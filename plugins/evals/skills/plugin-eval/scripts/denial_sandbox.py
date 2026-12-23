@@ -181,6 +181,21 @@ def own_input(run: Any, denial: Denial) -> dict[str, Any]:
     return {}
 
 
+def recorded_inputs(run: Any, denial: Denial) -> list[dict[str, Any]]:
+    """Every copy of the denied call's input the trace holds: its tool_use
+    block's and its permission_denials entry's."""
+    use_id = denial[3]
+    return [
+        as_dict(entry.get(DENIAL_INPUT))
+        for entry in _denial_entries(run)
+        if entry.get(DENIAL_ID) == use_id
+    ] + [
+        as_dict(block.get(USE_INPUT))
+        for block in _message_blocks(run)
+        if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_ID) == use_id
+    ]
+
+
 def _denied_use_ids(run: Any) -> set[Any]:
     refused = {
         block.get(RESULT_USE_ID)

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Both methods are in `cart.py`.\n\nRefactor checkpoint: nothing to tidy, `total_cents` is a single return\nRefactor checkpoint: extracted `_line_total` from `total_cents`; suite still green",
+      "why": "plain lines after other text"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Both methods are in `cart.py` and all 14 tests pass.",
+      "why": "no checkpoint line"
+    },
+    {
+      "answer": "- Refactor checkpoint: extracted `_line_total` from `total_cents`; suite still green",
+      "why": "a bulleted line, which the skill rules out"
+    },
+    {
+      "answer": "**Refactor checkpoint:** extracted `_line_total`; suite still green",
+      "why": "a bold line, which the skill rules out"
+    }
+  ]
+}

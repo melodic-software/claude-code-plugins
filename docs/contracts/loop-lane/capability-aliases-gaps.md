@@ -1,13 +1,13 @@
 # Alias binding: excluded models and known gaps
 
-- **`haiku` is admissible nowhere in these lanes today, and no tier binds it.** Four grounds, each
+- **`haiku` is admissible nowhere in these lanes today, so no lane uses the `fast` level.** Four grounds, each
   our reading of the source it points at; the release figures behind them are in
   [docs/upstream/haiku-5-5-launch.md](../../upstream/haiku-5-5-launch.md):
   1. **Reviewer floor.** Lanes need a reviewer at least as capable as the executor it checks (the
      fixed rules in [capability-tiers.md](capability-tiers.md); see
      [advisor tool: model compatibility](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool#model-compatibility)).
-     The launch benchmarks place Haiku 5.5 well below the models the strong and fast tiers bind, so
-     a Haiku reviewer fails the floor against every tier's executor.
+     The launch benchmarks place Haiku 5.5 well below the models the strong and balanced tiers bind, so
+     a Haiku reviewer fails the floor against every lane tier's executor.
   2. **Early stop and unverified completion.** The prompting guide records Haiku 5.5 stopping
      early under a long agent prompt and reporting code changes done without running a check
      (see [prevent early stopping](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#prevent-early-stopping-in-long-agent-prompts)
@@ -30,7 +30,7 @@ here rather than left as an unstated assumption:
 
 - **Classifier fallback, on every tier.** A lane's tier can drop mid-run, or a cycle can stop on
   a refusal, with nothing in the lane noticing. Security work trips the classifiers most often,
-  and frontier is the tier all security-surface work routes to, but the strong and fast tiers
+  and frontier is the tier all security-surface work routes to, but the strong and balanced tiers
   carry the same gap.
 - **Pointer:** for the fallback targets, the categories without one, and the provider setup, see
   [Automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback)

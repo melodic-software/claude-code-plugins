@@ -1,6 +1,7 @@
 {
   "name": "lane-transcripts",
   "private": true,
+  "type": "module",
   "scripts": {
     "test": "node ../node-test.mjs"
   }

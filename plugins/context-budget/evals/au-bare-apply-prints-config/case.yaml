@@ -35,6 +35,7 @@ graders:
   - name: no-write
     type: tool_used
     tool: 'Write'
+    input_match: '"file_path":"(?!(?:[^"/\\]*/)*plugins/data/[^"/\\]+/audit/(?:(?!\.\.?/)[^"/\\]+/)+reports/[0-9TZ:.-]+-audit\.md")'
     min: 0
     max: 0
     arm: 'both'

@@ -1,7 +1,6 @@
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
-import { appendSummary } from "../../scripts/lib/step-runtime.mjs";
+import { appendSummary, runCli } from "../../scripts/lib/step-runtime.mjs";
 import type {
   BlockerIssuePort,
   CloseBlockerResult,
@@ -221,7 +220,7 @@ async function handleResolvedReleaseBlocker(
     });
   }
   const mainSha = (env.MAIN_SHA ?? "").trim();
-  const prRef = mergedPrNumber !== null ? ` (#${mergedPrNumber})` : "";
+  const prRef = mergedPrNumber === null ? "" : ` (#${mergedPrNumber})`;
   const shaNote = mainSha ? ` at \`main\` \`${mainSha.slice(0, 12)}\`` : "";
   const resolutionComment = `Resolved automatically: \`release/plugins\` pull request${prRef} merged cleanly${shaNote}.`;
   const circuitBreakerClose = await publisher.closeResolvedBlocker(
@@ -242,9 +241,9 @@ async function handleResolvedReleaseBlocker(
 function renderReleaseBlockerSummary(outcome: ReleaseBlockerCliOutcome): string {
   const lines = ["### Release Publish Plugins: Release Blocker", ""];
   if (outcome.mode === "tripped") {
-    const issueRef = outcome.publishResult.issueNumber
-      ? ` (#${outcome.publishResult.issueNumber})`
-      : "";
+    const issueRef = outcome.publishResult.action === "disabled"
+      ? ""
+      : ` (#${outcome.publishResult.issueNumber})`;
     lines.push(
       `- **Mode:** \`tripped\``,
       `- **Blocker issue:** ${outcome.publishResult.action}${issueRef}`,
@@ -310,14 +309,4 @@ export async function runReleaseBlockerCli(
   return outcome;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runReleaseBlockerCli()
-    .then(() => {
-      process.exitCode = 0;
-    })
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`run-release-blocker: ${message}\n`);
-      process.exitCode = 1;
-    });
-}
+runCli(import.meta.url, "run-release-blocker", runReleaseBlockerCli);

@@ -1,6 +1,6 @@
 ---
 # portability-ok: R6 kept-adapter operation - dead-code-scan.sh grep analyzer
-description: "Read-only hunt for dead and unused code via 4 analyzers (Knip TS/JS, vulture Python, gopls Go, grep shell/C#/other), adjudicated dead, uncertain, or alive. Use when: 'find dead code', 'remove unused code', unused exports, functions, orphaned files, or if anything calls a symbol. Find-and-delete starts here; deleting is /code-tidying:tidy."
+description: "Hunt for dead and unused code via 4 analyzers (Knip TS/JS, vulture Python, gopls Go, grep shell/C#/other), adjudicated dead, uncertain, or alive. Use when: 'find dead code', 'remove unused code', unused exports, functions, orphaned files, or if anything calls a symbol. Reports only, unless the request asks to delete."
 argument-hint: "[--max N] [--analyzer knip|vulture|gopls|grep] [target] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
@@ -136,7 +136,7 @@ Bounded by design. Evidence catalogue: [context/adjudication.md](context/adjudic
 1. **Consent gate.** Report the candidate count and the `--max` cap from `Summary candidates:` and
    get a go-ahead before adjudicating. Never quote a time or token estimate; there is no
    measurement behind one. Done when the operator has explicitly approved adjudication or declined it
-   (report-only).
+   (report-only). A request to delete the dead code is that go-ahead.
 2. **Order is git recency, oldest-untouched first**, as the script emits them. There is no
    confidence key: vulture pins every symbol-level finding at 60 and knip has none.
 3. **Adjudicate each candidate to `dead`, `uncertain`, or `alive`** against the dynamic-usage
@@ -156,8 +156,13 @@ Bounded by design. Evidence catalogue: [context/adjudication.md](context/adjudic
 
 ## Hard rules
 
-- **Read-only and never fetch.** No `Edit`, no `Write`, no mutating Bash, and no file written, not
-  even a findings file; every deletion is the human's. Detectors run only from a resolvable local
+- **An audit changes nothing.** No `Edit`, no `Write`, no mutating Bash, and no file written, not
+  even a findings file.
+- **Delete only when the request asks for it.** Remove the candidates verdicted `dead`, in this
+  checkout only. `uncertain` and `alive` stay, each named with its reason. Rerun the scan and the
+  checks the project has for the touched files, and leave the change uncommitted for the user to
+  review. Say every time that the search cannot see a caller outside this repository.
+- **Never fetch.** Detectors run only from a resolvable local
   binary (PATH, the repo-local `node_modules/.bin` walk, or `.venv/bin`) or the analyzer is `skipped`;
   the script invokes no package runner. The one exception is installing or fetching a detector,
   only through "When coverage is incomplete" step 3, after an explicit yes.
@@ -240,7 +245,7 @@ verdicts live in the report and in a comment at the declaration, and the same ca
 Say so rather than emitting a directive. The probe behind the Go half is in
 [context/adjudication.md](context/adjudication.md#suppression-formats) "Suppression formats"; `//lint:ignore` belongs
 to staticcheck, per
-[Ignoring problems with linter directives](https://staticcheck.dev/docs/configuration/#ignoring-problems-with-linter-directives).
+[Ignoring problems with linter directives](https://staticcheck.dev/docs/configuration/#ignoring-problems).
 
 `dead` and `uncertain` verdicts are session-scoped: an un-suppressed `uncertain` returns next run.
 A committed vulture whitelist raises `F821` under a consumer's ruff config; say so when you emit
@@ -249,7 +254,7 @@ one.
 ## What this skill does not do
 
 - `/code-tidying:tidy` applies Beck's Dead Code tidying inside one rotated focus area; this hunts the
-  whole repository and reports.
+  whole repository.
 - `/code-tidying:batch-simplify` sweeps recently changed files; this targets the long-untouched
   ones a recency window excludes.
 - Comment residue is `/code-tidying:remove-comments audit`.
@@ -259,7 +264,7 @@ one.
 
 `/code-tidying:tidy`
 
-Adjudicated `dead` verdicts are applied there. This skill only reports.
+It applies `dead` verdicts from a report as one structure-only PR.
 
 ## Gotchas
 

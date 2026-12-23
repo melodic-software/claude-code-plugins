@@ -37,8 +37,8 @@ assert_row() {
   fi
 }
 
-home="$(mktemp -d)"
-repo="$(mktemp -d)"
+home="$(mktemp -d)" || exit 2
+repo="$(mktemp -d)" || exit 2
 trap 'rm -rf "$home" "$repo"' EXIT
 
 out="$(bash "$SCRIPT" --repo-root "$repo" --home "$home")"
@@ -76,14 +76,14 @@ else
   pass "no lanes key, no lanes row"
 fi
 
-lanes_repo="$(mktemp -d)"
+lanes_repo="$(mktemp -d)" || exit 2
 mkdir -p "$lanes_repo/docs/conventions"
 printf 'lanes:\n  go:\n    enabled: false\n' >"$lanes_repo/docs/conventions/code-metrics.yaml"
 out="$(bash "$SCRIPT" --repo-root "$lanes_repo" --home "$home")"
 rm -rf "$lanes_repo"
 assert_row "a leftover lanes key warns" "$out" "WARN  key lanes +a config layer sets the retired top-level lanes key"
 
-retired_repo="$(mktemp -d)"
+retired_repo="$(mktemp -d)" || exit 2
 mkdir -p "$retired_repo/.claude"
 printf 'size:\n  file_lines: 420\n' >"$retired_repo/.claude/code-metrics.yaml"
 out="$(bash "$SCRIPT" --repo-root "$retired_repo" --home "$home")"
@@ -91,7 +91,7 @@ rm -rf "$retired_repo"
 assert_row "a retired team file alone leaves the team layer absent" "$out" "INFO  layer team +absent"
 assert_row "the retired team file location warns" "$out" "WARN  layer team location +.*is not read; .*setup apply moves its keys"
 assert_row "the retired team file supplies no reference" "$out" "reference file_lines +1000 \(layer: bundled default\)"
-home_repo="$(mktemp -d)"
+home_repo="$(mktemp -d)" || exit 2
 mkdir -p "$home_repo/.claude"
 printf 'size:\n  file_lines: 430\n' >"$home_repo/.claude/code-metrics.yaml"
 out="$(bash "$SCRIPT" --repo-root "$home_repo" --home "$home_repo")"
@@ -143,7 +143,7 @@ assert_contains "bad layer names the construct" "$out" "FAIL  layer userConfig"
 assert_contains "bad layer names the line" "$out" "line 2"
 rm -rf "$home/cfg"
 
-fake="$(mktemp -d)"
+fake="$(mktemp -d)" || exit 2
 trap 'rm -rf "$home" "$repo" "$fake"' EXIT
 cp -R "$PLUGIN_ROOT/scripts" "$fake/scripts"
 stub_counter() {
@@ -170,7 +170,9 @@ printf '#!/bin/sh\n' >"$repo/node_modules/.bin/projtool"
 chmod +x "$repo/node_modules/.bin/projtool"
 stub_counter 'import shutil; ok = shutil.which("projtool"); print("{}") if ok else sys.exit(1)'
 out="$(cd "$repo" && CLAUDE_PLUGIN_ROOT="$fake" bash "$SCRIPT" --repo-root "$repo" --home "$home")"
-assert_row "a project-local tool resolves from the fixture directory" "$out" "PASS  collector line-counter"
+assert_row "a repository-local tool does not run without the opt-in" "$out" "FAIL  collector line-counter"
+out="$(cd "$repo" && CODE_METRICS_REPOSITORY_TOOLS=1 CLAUDE_PLUGIN_ROOT="$fake" bash "$SCRIPT" --repo-root "$repo" --home "$home")"
+assert_row "the opt-in lets a repository-local tool resolve from the fixture directory" "$out" "PASS  collector line-counter"
 
 printf '%s\n' 'import sys' \
   'if sys.argv[1] == "probe":' '    sys.exit(1)' \
@@ -180,7 +182,7 @@ rc=$?
 assert_eq "a missing collector exits 0" 0 "$rc"
 assert_row "a missing probe is an INFO missing row with its hint" "$out" "INFO  collector line-counter +missing; install the stub tool"
 
-eco_repo="$(mktemp -d)"
+eco_repo="$(mktemp -d)" || exit 2
 trap 'rm -rf "$home" "$repo" "$fake" "$eco_repo"' EXIT
 mkdir -p "$eco_repo/.claude/ecosystems"
 printf 'globs:\n  - "**/*.py"\n' >"$eco_repo/.claude/ecosystems/python.yaml"
@@ -208,6 +210,13 @@ printf 'globs:\n  - "**/*.rs"\n' >"$eco_repo/docs/conventions/ecosystems/rust.ya
 out="$(bash "$SCRIPT" --repo-root "$eco_repo" --home "$fake")"
 assert_row "a record at the convention home is honored" "$out" "PASS  ecosystem rust.yaml +parses; its globs and enabled key are honored for language detection"
 assert_row "a legacy record the convention home shadows asks for its removal" "$out" "WARN  ecosystem .claude/ecosystems/rust.yaml +is not read: docs/conventions/ecosystems/rust.yaml takes its place; delete it"
+mv "$eco_repo/docs/conventions/ecosystems/rust.yaml" "$eco_repo/docs/conventions/ecosystems/rust.org.yaml"
+rm "$eco_repo/.claude/ecosystems/rust.yaml"
+out="$(bash "$SCRIPT" --repo-root "$eco_repo" --home "$fake")"
+assert_row "an org record alone is honored for its language" "$out" "PASS  ecosystem rust.org.yaml +parses; its globs and enabled key are honored for language detection"
+mv "$eco_repo/docs/conventions/ecosystems/rust.org.yaml" "$eco_repo/.claude/ecosystems/rust.org.yaml"
+out="$(bash "$SCRIPT" --repo-root "$eco_repo" --home "$fake")"
+assert_row "an org record at the legacy location is reported as not read" "$out" "WARN  ecosystem .claude/ecosystems/rust.org.yaml +is not read: an org record is read only from docs/conventions/ecosystems/"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

@@ -17,7 +17,7 @@ Tone:
 <serious / playful / bitter / intimate / comic / other>
 
 Section target:
-<verse / chorus / bridge / refrain / unknown>
+<verse / chorus / bridge / a verse's refrain / unknown>
 
 Process:
 1. Focus the idea in one clear paragraph.

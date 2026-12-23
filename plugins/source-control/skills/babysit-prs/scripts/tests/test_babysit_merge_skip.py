@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/lib/hold-path-classes.json
+# test-scope: plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
 from __future__ import annotations
 
 import copy

@@ -203,5 +203,4 @@ exec_out="$(bash "$SCRIPT_DIR/redact-connection.sh" 2>&1)"
 assert_equals "executing the wrapper exits 2" "$?" "2"
 assert_contains "executing the wrapper says to source it" "$exec_out" "source this file"
 
-printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish_cases

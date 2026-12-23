@@ -33,7 +33,11 @@ import tempfile
 from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
+
+import claude_config_dir
 
 VALID_CATEGORIES: set[str] = {
     "blocking",
@@ -463,7 +467,7 @@ def action_stats(
     by_category: Counter[str] = Counter(i.get("category", "unknown") for i in issues)
     by_status: Counter[str] = Counter(i.get("status", "unknown") for i in issues)
     today = _today()
-    stale_count = sum(_is_stale(i, today, 7, missing_is_stale=False) for i in issues)
+    stale_count = sum(_is_stale(i, today, 8, missing_is_stale=False) for i in issues)
 
     blocking = [
         {
@@ -701,7 +705,7 @@ def resolve_data_dir(cli_data_dir: Path | None) -> Path:
 
     Precedence: --data-dir flag, then an inherited CLAUDE_PLUGIN_DATA whose
     last path segment names this plugin, then its conventional location under
-    ~/.claude/plugins/data/ (plugin_data_id). The Bash tool does not carry this plugin's
+    plugins/data/ in CLAUDE_CONFIG_DIR, else ~/.claude (plugin_data_id). The Bash tool does not carry this plugin's
     CLAUDE_PLUGIN_DATA, and another plugin's SessionStart hook can export its
     own data directory under that name, so any other inherited value is
     ignored. Never the plugin's own install directory: that is replaced on
@@ -715,7 +719,8 @@ def resolve_data_dir(cli_data_dir: Path | None) -> Path:
     segment = Path(env_dir.rstrip("/\\")).name if env_dir else ""
     if segment == "harness-ops" or segment.startswith("harness-ops-"):
         return Path(env_dir).resolve()
-    return Path.home() / ".claude" / "plugins" / "data" / plugin_data_id(PLUGIN_ROOT)
+    config_dir: Path = cast(Any, claude_config_dir).resolve_claude_config_dir()
+    return config_dir / "plugins" / "data" / plugin_data_id(PLUGIN_ROOT)
 
 
 def _build_update_kwargs(args: argparse.Namespace) -> dict[str, Any]:

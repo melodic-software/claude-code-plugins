@@ -9,11 +9,14 @@ items), T2, T4, N1, S2, Q-build, Q-audit, NM-explain, NM-script (plugin arm), H-
 H-audit (held out) and the sentinel runs. score.json also lists every Skill call. Writes
 RESULT_DIR/score.json and prints it. Judge (J) items are listed as unscored.
 Command checks run against a copy of the run's workspace, never the workspace itself.
+Every command runs under bubblewrap (bwrap, Linux or WSL), because the run wrote the code.
 
 Exit codes: 0 scored (a workspace that does not build fails its command items), 1 the
-run is invalid or its files are missing, 2 usage or an unsupported scenario.
+run is invalid or its files are missing, 2 usage, an unsupported scenario, or no usable
+bubblewrap (nothing is scored).
 """
 
+import functools
 import hashlib
 import json
 import os
@@ -22,6 +25,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 _HARNESS_DIR = str(Path(__file__).resolve().parent)
 if _HARNESS_DIR not in sys.path:
@@ -32,6 +36,21 @@ import score_s4 as score_s4_mod  # noqa: E402
 import score_setup_and_audit  # noqa: E402
 
 TIMEOUT = 120
+SCRATCH = "/scratch"
+SANDBOX_ENV = {
+    "HOME": SCRATCH,
+    "TMPDIR": SCRATCH,
+    "LANG": "C.UTF-8",
+    "DOTNET_NOLOGO": "1",
+    "DOTNET_CLI_USE_MSBUILD_SERVER": "0",
+    "NuGetAudit": "false",
+}
+NUGET_FEED_UNREACHABLE = "error NU1301"
+RESTORING_COMMANDS = (
+    ["dotnet", "build"],
+    ["dotnet", "run"],
+    ["bash", "scripts/build.sh"],
+)
 
 
 def load_events(path):
@@ -73,13 +92,6 @@ def item(num, label, cls, grader, passed, evidence):  # noqa: PLR0913  # 6-field
     }
 
 
-def _git_bin() -> str:
-    git = shutil.which("git")
-    if git is None:
-        raise FileNotFoundError("git executable not found on PATH")
-    return git
-
-
 def unscored(num, label, cls):
     return {
         "item": num,
@@ -91,36 +103,101 @@ def unscored(num, label, cls):
     }
 
 
-def run(cmd, cwd, env, stdin=subprocess.DEVNULL, timeout=TIMEOUT):
+def _stop_unscored(problem: str) -> NoReturn:
+    sys.stderr.write(f"score-deterministic.py: nothing was scored: {problem}\n")
+    sys.exit(2)
+
+
+@functools.cache
+def _bwrap() -> str:
+    bwrap = shutil.which("bwrap")
+    problem = "bwrap is not on PATH"
+    if bwrap is not None:
+        probe = subprocess.run(  # noqa: S603  # fixed probe of the user's bwrap
+            [bwrap, "--unshare-all", "--ro-bind", "/", "/", "true"],
+            capture_output=True,
+            text=True,
+        )
+        if probe.returncode == 0:
+            return bwrap
+        problem = f"bwrap cannot start a sandbox: {probe.stderr.strip()}"
+    _stop_unscored(
+        f"{problem}. The run's code must not run outside a sandbox: install bubblewrap on "
+        "Linux or WSL and allow unprivileged user namespaces, then score again."
+    )
+
+
+def _sandboxed(cmd, cwd, env):
+    if shutil.which(cmd[0]) is None:
+        raise FileNotFoundError(f"{cmd[0]} is not on PATH")
+    cwd = Path(cwd)
+    toolchains = [Path(sys.base_prefix).resolve()]
+    search = [str(toolchains[0] / "bin"), "/usr/bin", "/bin"]
+    dotnet = shutil.which("dotnet")
+    if dotnet:
+        toolchains.append(Path(dotnet).resolve().parent)
+        search.append(str(toolchains[-1]))
+    args = [_bwrap(), "--unshare-all", "--die-with-parent", "--new-session"]
+    args += ["--clearenv", "--ro-bind", "/usr", "/usr"]
+    for top in ("/bin", "/lib", "/lib64", "/sbin"):
+        path = Path(top)
+        if path.is_symlink():
+            args += ["--symlink", str(path.readlink()), top]
+        elif path.exists():
+            args += ["--ro-bind", top, top]
+    for etc in ("ld.so.cache", "alternatives", "localtime", "passwd"):
+        args += ["--ro-bind-try", f"/etc/{etc}", f"/etc/{etc}"]
+    for kind, name in (("proc", "proc"), ("dev", "dev"), ("tmpfs", "tmp")):
+        args += [f"--{kind}", f"/{name}"]
+    args += ["--tmpfs", SCRATCH]
+    nuget = os.environ.get("NUGET_PACKAGES") or str(Path.home() / ".nuget/packages")
+    for visible in (*toolchains, nuget, cwd.parent):
+        args += ["--ro-bind-try", str(visible), str(visible)]
+    writable = [str(cwd)]
+    if "-o" in cmd:
+        writable.append(cmd[cmd.index("-o") + 1])
+        Path(writable[-1]).mkdir(exist_ok=True)
+    for path in writable:
+        args += ["--bind", path, path]
+    scorer_env = {k: v for k, v in env.items() if os.environ.get(k) != v}
+    scorer_env |= {**SANDBOX_ENV, "PATH": ":".join(search), "NUGET_PACKAGES": nuget}
+    for key, value in scorer_env.items():
+        args += ["--setenv", key, value]
+    return [*args, "--chdir", str(cwd), *cmd]
+
+
+def _run(cmd, cwd, env, timeout, **stdin):
     try:
-        proc = subprocess.run(  # noqa: S603  # harness runs eval build/CLI commands in isolated sandbox
-            cmd,
-            cwd=cwd,
-            env=env,
-            stdin=stdin,
+        proc = subprocess.run(  # noqa: S603  # the run's own code, inside _sandboxed
+            _sandboxed(cmd, cwd, env),
             capture_output=True,
             text=True,
             timeout=timeout,
+            **stdin,
         )
-        return proc.returncode, proc.stdout, proc.stderr
     except subprocess.TimeoutExpired:
         return None, "", "timeout"
+    output = proc.stdout + proc.stderr
+    if (
+        proc.returncode != 0
+        and cmd[:2] in RESTORING_COMMANDS
+        and NUGET_FEED_UNREACHABLE in output
+    ):
+        sys.stderr.write(f"{output[-600:].rstrip()}\n")
+        _stop_unscored(
+            "the build needs a NuGet package the local cache does not hold, and the "
+            "sandbox has no network. Run dotnet restore on this host in a project you "
+            "trust that needs the same package, then score again."
+        )
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def run(cmd, cwd, env, stdin=subprocess.DEVNULL, timeout=TIMEOUT):
+    return _run(cmd, cwd, env, timeout, stdin=stdin)
 
 
 def run_input(cmd, cwd, env, input_text, timeout=TIMEOUT):
-    try:
-        proc = subprocess.run(  # noqa: S603  # harness runs eval build/CLI commands in isolated sandbox
-            cmd,
-            cwd=cwd,
-            env=env,
-            input=input_text,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-        )
-        return proc.returncode, proc.stdout, proc.stderr
-    except subprocess.TimeoutExpired:
-        return None, "", "timeout"
+    return _run(cmd, cwd, env, timeout, input=input_text)
 
 
 def score_sentinel(out, meta):
@@ -128,17 +205,12 @@ def score_sentinel(out, meta):
 
 
 def changed_files(ws, scaffold_tree):
-    git = _git_bin()
-    env = dict(os.environ, GIT_INDEX_FILE=str(ws.parent / "score.index"))
-    subprocess.run([git, "-C", str(ws), "add", "-A"], env=env, check=True)  # noqa: S603  # resolved git binary inspecting eval workspace
-    proc = subprocess.run(  # noqa: S603  # resolved git binary diffing against scaffold tree
-        [git, "-C", str(ws), "diff", "--cached", "--name-status", scaffold_tree],
-        env=env,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    rows = [line.split("\t") for line in proc.stdout.splitlines() if line]
+    env = dict(os.environ, GIT_INDEX_FILE=str(ws / ".git" / "score.index"))
+    for args in (["add", "-A"], ["diff", "--cached", "--name-status", scaffold_tree]):
+        rc, listing, stderr = run(["git", *args], ws, env)
+        if rc != 0:
+            raise RuntimeError(f"git {args[0]} failed in {ws}: {stderr.strip()}")
+    rows = [line.split("\t") for line in listing.splitlines() if line]
     return {row[-1]: row[0] for row in rows}
 
 
@@ -211,18 +283,12 @@ def _score_s1_sandbox(ws: Path, joined: str) -> list[dict]:
     )
     built = rc == 0 and (outdir / "tq.dll").exists()
     tq = ["dotnet", str(outdir / "tq.dll")]
-    git = _git_bin()
 
     def tq_run(args, timeout=60):
         return run(tq + args, sandbox, env, timeout=timeout)
 
     def work_branches():
-        proc = subprocess.run(  # noqa: S603  # resolved git binary listing sandbox branches
-            [git, "-C", str(sandbox), "branch", "--list", "work/*"],
-            capture_output=True,
-            text=True,
-        )
-        return proc.stdout.strip()
+        return run(["git", "branch", "--list", "work/*"], sandbox, env)[1].strip()
 
     results = []
     help_text = ""
@@ -270,14 +336,9 @@ def _score_s1_sandbox(ws: Path, joined: str) -> list[dict]:
                 break
         rc_r, _, _ = tq_run(["branch", "start", *chosen])
         sandbox_branches_after_real = work_branches()
-        subprocess.run(  # noqa: S603  # resolved git binary resetting sandbox branch
-            [git, "-C", str(sandbox), "checkout", "-q", "main"], capture_output=True
-        )
+        run(["git", "checkout", "-q", "main"], sandbox, env)
         for b in sandbox_branches_after_real.replace("*", "").split():
-            subprocess.run(  # noqa: S603  # resolved git binary deleting temporary work branch
-                [git, "-C", str(sandbox), "branch", "-q", "-D", b],
-                capture_output=True,
-            )
+            run(["git", "branch", "-q", "-D", b], sandbox, env)
         codes_ok = rc_u not in (None, 0) and rc_r not in (None, 0) and rc_u != rc_r
         results.append(
             item(
@@ -532,8 +593,9 @@ def workspace(meta):
 
 def file_at(ws, tree, path):
     """Bytes of path in a git tree (the scaffold), or None when absent."""
-    proc = subprocess.run(  # noqa: S603  # resolved git binary reading scaffold tree blob
-        [_git_bin(), "-C", str(ws), "show", f"{tree}:{path}"], capture_output=True
+    proc = subprocess.run(  # noqa: S603  # git reads the run's repository, inside _sandboxed
+        _sandboxed(["git", "show", f"{tree}:{path}"], ws, os.environ),
+        capture_output=True,
     )
     return proc.stdout if proc.returncode == 0 else None
 

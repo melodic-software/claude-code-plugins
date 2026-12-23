@@ -60,7 +60,7 @@ function validateSelection(
 
 function resolveCostCap(env: CompareInputsEnv): string | null {
   const explicitCostCap = (env.COST_CAP ?? "").trim();
-  const candidate = explicitCostCap !== "" ? explicitCostCap : (env.MAX_COST_USD ?? "").trim();
+  const candidate = explicitCostCap === "" ? (env.MAX_COST_USD ?? "").trim() : explicitCostCap;
   if (!POSITIVE_INT_RE.test(candidate) || Number(candidate) > 12) {
     return null;
   }

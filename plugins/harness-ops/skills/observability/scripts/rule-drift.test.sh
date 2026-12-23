@@ -15,7 +15,7 @@ fail() {
   FAILED=$((FAILED + 1))
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 REPO="$TMP/repo"

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -18,15 +17,11 @@ import {
   resolveConventionHome,
   validateWindow,
 } from "./hotspots.mjs";
+import { makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./hotspots.mjs", import.meta.url));
-const BASE_ENV = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_COMMITTER_NAME: "fixture",
-  GIT_COMMITTER_EMAIL: "fixture@example.com",
-};
+const BASE_ENV = { ...makeCleanEnv(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+const DEEP_SOURCE = "function f() {\n    if (1) {\n        if (2) {\n            work();\n        }\n    }\n}\n";
 
 function makeSandbox() {
   const work = mkdtempSync(join(tmpdir(), "hotspots-test-"));
@@ -43,17 +38,15 @@ function makeSandbox() {
     return repo;
   };
   let seq = 0;
-  const commit = (repo, { author = "Alice Dev", email = "alice@example.com", date, files, remove = [] }) => {
-    for (const [rel, content] of Object.entries(files ?? {})) {
+  const commit = (repo, { author = "Alice Dev", email = "alice@example.com", date, files = {}, remove = [] }) => {
+    for (const [rel, content] of Object.entries(files)) {
       const full = join(repo, rel);
       mkdirSync(dirname(full), { recursive: true });
       writeFileSync(full, content);
-      git(repo, ["add", "--", rel]);
     }
-    for (const rel of remove) {
-      unlinkSync(join(repo, rel));
-      git(repo, ["rm", "-q", "--", rel]);
-    }
+    const written = Object.keys(files);
+    if (written.length > 0) git(repo, ["add", "--", ...written]);
+    if (remove.length > 0) git(repo, ["rm", "-q", "--", ...remove]);
     seq += 1;
     const extra = {
       GIT_AUTHOR_NAME: author,
@@ -84,24 +77,11 @@ function isoDaysAgo(days) {
   return d.toISOString().replace(/\.\d+Z$/, "Z");
 }
 
-function snapshotTree(dir) {
-  const entries = [];
-  const walk = (cur, prefix) => {
-    for (const name of readdirSync(cur).sort()) {
-      const full = join(cur, name);
-      const rel = prefix ? `${prefix}/${name}` : name;
-      const st = statSync(full);
-      if (st.isDirectory()) {
-        entries.push(`D:${rel}`);
-        walk(full, rel);
-      } else {
-        const hash = createHash("sha256").update(readFileSync(full)).digest("hex");
-        entries.push(`F:${rel}:${st.size}:${hash}`);
-      }
-    }
-  };
-  walk(dir, "");
-  return entries.join("\n");
+function tinyRepo(sb, name) {
+  const repo = sb.initRepo(name);
+  sb.commit(repo, { date: isoDaysAgo(2), files: { "src/a.js": "        a()\n" } });
+  sb.commit(repo, { date: isoDaysAgo(1), files: { "src/a.js": "        a()\n        b()\n" } });
+  return repo;
 }
 
 test("computeIndent counts 4-space logical indentation, expands tabs, skips blank lines, handles CRLF", () => {
@@ -215,9 +195,7 @@ test("shallow clone gate stops and emits structured gap without computing churn"
 test("window clamping shrinks to actual history span when repo is younger than --since, and gaps very short history", () => {
   const sb = makeSandbox();
   try {
-    const tiny = sb.initRepo("tiny");
-    sb.commit(tiny, { date: isoDaysAgo(2), files: { "src/a.js": "        a()\n" } });
-    sb.commit(tiny, { date: isoDaysAgo(1), files: { "src/a.js": "        a()\n        b()\n" } });
+    const tiny = tinyRepo(sb, "tiny");
     const tinyReport = sb.runJson(tiny, ["--no-config", "--since", "90 days ago"]);
     assert.equal(tinyReport.status, "gap");
     assert.equal(tinyReport.window_clamped, true);
@@ -253,7 +231,6 @@ test("bot-author exclusion filters bots on %an, keeps human noreply emails, and 
   const sb = makeSandbox();
   try {
     const repo = sb.initRepo("authors");
-    const deep = "function x() {\n    if (a) {\n        if (b) {\n            run();\n        }\n    }\n}\n";
     sb.commit(repo, {
       author: "Human Dev",
       email: "12345+humandev@users.noreply.github.com",
@@ -265,7 +242,7 @@ test("bot-author exclusion filters bots on %an, keeps human noreply emails, and 
         author: "Human Dev",
         email: "12345+humandev@users.noreply.github.com",
         date: isoDaysAgo(40 - i),
-        files: { "src/core.js": `${deep}// ${i}\n` },
+        files: { "src/core.js": `${DEEP_SOURCE}// ${i}\n` },
       });
     }
     sb.commit(repo, { author: "Human Dev", date: isoDaysAgo(20), files: { "src/small1.js": "const a = 1;\n" } });
@@ -277,7 +254,7 @@ test("bot-author exclusion filters bots on %an, keeps human noreply emails, and 
           author: bot,
           email: "bot@example.com",
           date: isoDaysAgo(15 - i),
-          files: { "src/bot-noisy.js": `${deep}// ${bot}-${i}\n` },
+          files: { "src/bot-noisy.js": `${DEEP_SOURCE}// ${bot}-${i}\n` },
         });
       }
     }
@@ -285,7 +262,7 @@ test("bot-author exclusion filters bots on %an, keeps human noreply emails, and 
       sb.commit(repo, {
         author: "Sync Daemon",
         date: isoDaysAgo(10 - i),
-        files: { "src/sync.js": `${deep}// sync-${i}\n` },
+        files: { "src/sync.js": `${DEEP_SOURCE}// sync-${i}\n` },
       });
     }
 
@@ -310,7 +287,6 @@ test(".gitattributes exclusions (linguist-generated, linguist-vendored, export-i
   const sb = makeSandbox();
   try {
     const repo = sb.initRepo("attrs");
-    const deep = "function f() {\n    if (1) {\n        if (2) {\n            work();\n        }\n    }\n}\n";
     sb.commit(repo, {
       date: isoDaysAgo(120),
       files: {
@@ -339,19 +315,19 @@ test(".gitattributes exclusions (linguist-generated, linguist-vendored, export-i
       sb.commit(repo, {
         date: isoDaysAgo(20 - i),
         files: {
-          "src/real.js": `${deep}// ${i}\n`,
-          "gen/auto.js": `${deep}// ${i}\n`,
-          "gen/keep.js": `${deep}// ${i}\n`,
-          "vendor/lib.js": `${deep}// ${i}\n`,
-          "dist/bundle.js": `${deep}// ${i}\n`,
-          "team-skip/a.js": `${deep}// ${i}\n`,
-          "local-skip/b.js": `${deep}// ${i}\n`,
-          "cli-skip/c.js": `${deep}// ${i}\n`,
+          "src/real.js": `${DEEP_SOURCE}// ${i}\n`,
+          "gen/auto.js": `${DEEP_SOURCE}// ${i}\n`,
+          "gen/keep.js": `${DEEP_SOURCE}// ${i}\n`,
+          "vendor/lib.js": `${DEEP_SOURCE}// ${i}\n`,
+          "dist/bundle.js": `${DEEP_SOURCE}// ${i}\n`,
+          "team-skip/a.js": `${DEEP_SOURCE}// ${i}\n`,
+          "local-skip/b.js": `${DEEP_SOURCE}// ${i}\n`,
+          "cli-skip/c.js": `${DEEP_SOURCE}// ${i}\n`,
           "bin/img.dat": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, i]),
         },
       });
     }
-    sb.commit(repo, { date: isoDaysAgo(12), files: { "src/deleted.js": deep } });
+    sb.commit(repo, { date: isoDaysAgo(12), files: { "src/deleted.js": DEEP_SOURCE } });
     sb.commit(repo, { date: isoDaysAgo(11), remove: ["src/deleted.js"] });
     sb.commit(repo, { date: isoDaysAgo(5), files: { "src/low1.js": "const a = 1;\n", "src/low2.js": "const b = 2;\n", "src/low3.js": "const c = 3;\n" } });
 
@@ -442,9 +418,7 @@ test("history-depth gate applies to all git approxidate window formats, POSIX ER
 
   const sb = makeSandbox();
   try {
-    const tiny = sb.initRepo("tiny-approx");
-    sb.commit(tiny, { date: isoDaysAgo(2), files: { "src/a.js": "        a()\n" } });
-    sb.commit(tiny, { date: isoDaysAgo(1), files: { "src/a.js": "        a()\n        b()\n" } });
+    const tiny = tinyRepo(sb, "tiny-approx");
     for (const win of ["2160 hours ago", "3.months.ago", "6 months"]) {
       const rep = sb.runJson(tiny, ["--no-config", "--since", win]);
       assert.equal(rep.status, "gap", win);
@@ -453,7 +427,6 @@ test("history-depth gate applies to all git approxidate window formats, POSIX ER
     }
 
     const repo = sb.initRepo("ere-and-usercfg");
-    const deep = "function f() {\n    if (1) {\n        if (2) {\n            work();\n        }\n    }\n}\n";
     sb.commit(repo, {
       date: isoDaysAgo(120),
       files: {
@@ -464,11 +437,11 @@ test("history-depth gate applies to all git approxidate window formats, POSIX ER
       sb.commit(repo, {
         date: isoDaysAgo(20 - i),
         files: {
-          "src/real.js": `${deep}// ${i}\n`,
-          "gen/auto.js": `${deep}// ${i}\n`,
-          "generated123.txt": `${deep}// ${i}\n`,
-          "yarn.lock": `${deep}// ${i}\n`,
-          "user-skip/u.js": `${deep}// ${i}\n`,
+          "src/real.js": `${DEEP_SOURCE}// ${i}\n`,
+          "gen/auto.js": `${DEEP_SOURCE}// ${i}\n`,
+          "generated123.txt": `${DEEP_SOURCE}// ${i}\n`,
+          "yarn.lock": `${DEEP_SOURCE}// ${i}\n`,
+          "user-skip/u.js": `${DEEP_SOURCE}// ${i}\n`,
         },
       });
     }
@@ -516,6 +489,20 @@ test("history-depth gate applies to all git approxidate window formats, POSIX ER
       },
     });
     assert.equal(resolveConventionHome(badHome), null, "shared resolver rejects .git segment");
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test("a quoted path with an emoji keeps its name in the ranking", { skip: process.platform === "win32" }, () => {
+  const sb = makeSandbox();
+  try {
+    const repo = sb.initRepo("emoji");
+    const name = 'a "\u{1F600}" b.js';
+    sb.commit(repo, { date: isoDaysAgo(3), files: { [name]: "const a = 1;\n" } });
+    assert.deepEqual(sb.runJson(repo, ["--no-config", "--since", "1 day ago"]).rows, []);
+    sb.commit(repo, { files: { [name]: "const a = 2;\n" } });
+    assert.deepEqual(sb.runJson(repo, ["--no-config", "--since", "1 day ago"]).rows.map((r) => r.path), [name]);
   } finally {
     sb.cleanup();
   }

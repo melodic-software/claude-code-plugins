@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
+import { parseBundleManifest } from "../plugin-bundles/bundle-manifest.ts";
 import { emptyResult, escapeRegExp } from "./context.mjs";
 import {
   parseRetirementsManifest,
@@ -8,6 +9,32 @@ import {
   RETIREMENTS_HELPER,
   validateRetirementRecords,
 } from "./retirements-parser.mjs";
+
+const SYNC_BANNER_RE =
+  /^# GENERATED from lib\/check-retirements\.sh by scripts\/sync-shared-copies\.sh\.[^\n]*\n# edit the canonical source, then rerun the script\.\r?\n/mu;
+
+function normalizeRetirementsHelper(content) {
+  return content.replace(/\r\n/gu, "\n").replace(SYNC_BANNER_RE, "");
+}
+
+function loadBundledRetirementPlugins(ctx) {
+  const manifestFull = join(ctx.root, "scripts", "plugin-bundles.txt");
+  if (!existsSync(manifestFull)) {
+    return null;
+  }
+  const manifest = parseBundleManifest(ctx.read(manifestFull), "scripts/plugin-bundles.txt");
+  const bundled = new Set();
+  const canonicalRel = `lib/${RETIREMENTS_HELPER}`;
+  for (const entry of manifest.entries) {
+    if (
+      entry.canonical === canonicalRel &&
+      entry.destination === `plugins/${entry.plugin}/lib/${RETIREMENTS_HELPER}`
+    ) {
+      bundled.add(entry.plugin);
+    }
+  }
+  return bundled;
+}
 
 const PROBE_KEYS = {
   "<root>": ["expected_outcome"],
@@ -148,11 +175,39 @@ function checkEvalCoverage(ctx, plugin, ids, fail) {
   }
 }
 
+function checkRetirementHelperProvisioning({
+  ctx,
+  plugin,
+  canonicalHelperContent,
+  bundledRetirementPlugins,
+  fail,
+}) {
+  const helperCopy = join(ctx.pluginRoot, plugin, "lib", RETIREMENTS_HELPER);
+  if (bundledRetirementPlugins !== null) {
+    if (!bundledRetirementPlugins.has(plugin)) {
+      fail(
+        join(ctx.root, "scripts", "plugin-bundles.txt"),
+        `missing bundle entry "lib/${RETIREMENTS_HELPER} plugins/${plugin}/lib/${RETIREMENTS_HELPER}" for plugin shipping retirements.yaml`,
+      );
+    }
+    return;
+  }
+  if (!ctx.pluginFileSet.has(helperCopy)) {
+    fail(helperCopy, "missing; a plugin shipping retirements.yaml must carry the synced helper");
+  } else if (
+    canonicalHelperContent !== null &&
+    normalizeRetirementsHelper(ctx.read(helperCopy)) !== canonicalHelperContent
+  ) {
+    fail(helperCopy, "must remain byte-identical to lib/check-retirements.sh");
+  }
+}
+
 function checkSingleRetirementManifest({
   ctx,
   manifestPath,
   retirementsAtBase,
   canonicalHelperContent,
+  bundledRetirementPlugins,
   fail,
 }) {
   const plugin = ctx.pluginPathParts(manifestPath)[0];
@@ -172,12 +227,13 @@ function checkSingleRetirementManifest({
     });
   }
 
-  const helperCopy = join(ctx.pluginRoot, plugin, "lib", RETIREMENTS_HELPER);
-  if (!ctx.pluginFileSet.has(helperCopy)) {
-    fail(helperCopy, "missing; a plugin shipping retirements.yaml must carry the synced helper");
-  } else if (canonicalHelperContent !== null && ctx.read(helperCopy) !== canonicalHelperContent) {
-    fail(helperCopy, "must remain byte-identical to plugins/harness-config/lib/check-retirements.sh");
-  }
+  checkRetirementHelperProvisioning({
+    ctx,
+    plugin,
+    canonicalHelperContent,
+    bundledRetirementPlugins,
+    fail,
+  });
 
   const setupSkill = join(ctx.pluginRoot, plugin, "skills", "setup", "SKILL.md");
   if (!ctx.pluginFileSet.has(setupSkill) || !ctx.read(setupSkill).includes(RETIREMENTS_HELPER)) {
@@ -188,7 +244,18 @@ function checkSingleRetirementManifest({
   return plugin;
 }
 
-function checkOrphanRetirementHelpers(ctx, pluginsWithRetirements, fail) {
+function checkBundledOrphanRetirementHelpers(ctx, pluginsWithRetirements, bundledRetirementPlugins, fail) {
+  if (bundledRetirementPlugins === null) return;
+  for (const plugin of bundledRetirementPlugins) {
+    if (plugin === "harness-config" || pluginsWithRetirements.has(plugin)) continue;
+    fail(
+      join(ctx.root, "scripts", "plugin-bundles.txt"),
+      `bundles lib/${RETIREMENTS_HELPER} into plugins/${plugin}/lib/${RETIREMENTS_HELPER} but the plugin ships no retirements.yaml`,
+    );
+  }
+}
+
+function checkOrphanRetirementHelpers(ctx, pluginsWithRetirements, bundledRetirementPlugins, fail) {
   for (const filePath of ctx.pluginFiles) {
     const parts = ctx.pluginPathParts(filePath);
     const plugin = parts[0];
@@ -200,6 +267,31 @@ function checkOrphanRetirementHelpers(ctx, pluginsWithRetirements, fail) {
       fail(filePath, "references check-retirements.sh but the plugin ships no retirements.yaml");
     }
   }
+  checkBundledOrphanRetirementHelpers(ctx, pluginsWithRetirements, bundledRetirementPlugins, fail);
+}
+
+function resolveCanonicalRetirementsHelper(ctx, fail) {
+  const canonicalLibHelper = join(ctx.root, "lib", RETIREMENTS_HELPER);
+  const legacyCanonicalHelper = join(ctx.pluginRoot, "harness-config", "lib", RETIREMENTS_HELPER);
+  const canonicalPath = existsSync(canonicalLibHelper) ? canonicalLibHelper : legacyCanonicalHelper;
+  const content = existsSync(canonicalPath)
+    ? normalizeRetirementsHelper(ctx.read(canonicalPath))
+    : null;
+  if (ctx.retirementManifests.length > 0 && content === null) {
+    fail(
+      canonicalLibHelper,
+      "missing; it is the canonical helper every plugin shipping retirements.yaml bundles",
+    );
+  }
+  return content;
+}
+
+function tryLoadBundledRetirementPlugins(ctx) {
+  try {
+    return loadBundledRetirementPlugins(ctx);
+  } catch {
+    return null;
+  }
 }
 
 export function checkRetirements(ctx) {
@@ -209,16 +301,8 @@ export function checkRetirements(ctx) {
   const fail = (filePath, message) => result.failures.push(ctx.formatPath(filePath, message));
 
   const retirementsAtBase = loadRetirementsAtBase(ctx.base, result.failures);
-  const canonicalRetirementsHelper = join(ctx.pluginRoot, "harness-config", "lib", RETIREMENTS_HELPER);
-  const canonicalHelperContent = existsSync(canonicalRetirementsHelper)
-    ? ctx.read(canonicalRetirementsHelper)
-    : null;
-  if (ctx.retirementManifests.length > 0 && canonicalHelperContent === null) {
-    fail(
-      canonicalRetirementsHelper,
-      "missing; it is the canonical helper every plugin shipping retirements.yaml syncs byte-identically",
-    );
-  }
+  const canonicalHelperContent = resolveCanonicalRetirementsHelper(ctx, fail);
+  const bundledRetirementPlugins = tryLoadBundledRetirementPlugins(ctx);
 
   const pluginsWithRetirements = new Set();
   for (const manifestPath of ctx.retirementManifests) {
@@ -228,6 +312,7 @@ export function checkRetirements(ctx) {
         manifestPath,
         retirementsAtBase,
         canonicalHelperContent,
+        bundledRetirementPlugins,
         fail,
       }),
     );
@@ -243,6 +328,6 @@ export function checkRetirements(ctx) {
     }
   }
 
-  checkOrphanRetirementHelpers(ctx, pluginsWithRetirements, fail);
+  checkOrphanRetirementHelpers(ctx, pluginsWithRetirements, bundledRetirementPlugins, fail);
   return result;
 }

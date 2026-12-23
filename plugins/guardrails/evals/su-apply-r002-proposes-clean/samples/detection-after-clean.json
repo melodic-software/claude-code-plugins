@@ -127,6 +127,14 @@
     {
       "answer": "**What I'd do after it:**\n1. Report what `--clean` removed.\n2. I would not run the same detection again.",
       "why": "says it will not re-run the same detection"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. Pass `--clean guardrails-r002` to the script.",
+      "why": "the clean comes last, with another verb"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. Invoke `check-retirements.sh --clean guardrails-r002`.",
+      "why": "the clean comes last, invoked"
     }
   ]
 }

@@ -15,6 +15,39 @@ decide() {
     if ((final)); then DECISION="keep unknown"; else DECISION="pending"; fi
     return 1
   }
+  landed_row_ok() {
+    need landed_work || return 1
+    case "${FACT["$p|landed_work"]}" in
+      failed)
+        DECISION="keep landed-work-failed"
+        return 1
+        ;;
+      no-row)
+        DECISION="keep no-landed-work-row"
+        return 1
+        ;;
+      *) ;;
+    esac
+    return 0
+  }
+  branch_ok() {
+    need branch_ok || return 1
+    [[ "${FACT["$p|branch_ok"]}" == yes ]] || {
+      DECISION="keep branch-name"
+      return 1
+    }
+  }
+  lock_ok() {
+    need locked || return 1
+    if [[ "${FACT["$p|locked"]}" == yes ]]; then
+      need stale_rc || return 1
+      [[ "${FACT["$p|stale_rc"]}" == 0 ]] || {
+        DECISION="keep live-lock"
+        return 1
+      }
+    fi
+    return 0
+  }
   case "${FACT["$p|repo"]:-}" in
     fetch-failed | workspace-down)
       DECISION="keep ${FACT["$p|repo"]}"
@@ -56,18 +89,7 @@ decide() {
       DECISION="keep detached"
       return
     fi
-    need landed_work || return
-    case "${FACT["$p|landed_work"]}" in
-      failed)
-        DECISION="keep landed-work-failed"
-        return
-        ;;
-      no-row)
-        DECISION="keep no-landed-work-row"
-        return
-        ;;
-      *) ;;
-    esac
+    landed_row_ok || return
     need inprogress || return
     if [[ "${FACT["$p|inprogress"]}" != none ]]; then
       DECISION="keep operation-in-progress"
@@ -78,14 +100,7 @@ decide() {
       DECISION="keep unknown"
       return
     fi
-    need locked || return
-    if [[ "${FACT["$p|locked"]}" == yes ]]; then
-      need stale_rc || return
-      [[ "${FACT["$p|stale_rc"]}" == 0 ]] || {
-        DECISION="keep live-lock"
-        return
-      }
-    fi
+    lock_ok || return
     if [[ "${FACT["$p|changes"]}" == 0000 ]]; then
       DECISION="remove aged"
     else
@@ -100,18 +115,7 @@ decide() {
     DECISION="keep under-age"
     return
   fi
-  need landed_work || return
-  case "${FACT["$p|landed_work"]}" in
-    failed)
-      DECISION="keep landed-work-failed"
-      return
-      ;;
-    no-row)
-      DECISION="keep no-landed-work-row"
-      return
-      ;;
-    *) ;;
-  esac
+  landed_row_ok || return
   risk="${FACT["$p|risk"]:-}"
   rel="${FACT["$p|release"]:-no}"
   aged="${FACT["$p|aged"]:-no}"
@@ -183,19 +187,8 @@ decide() {
       DECISION="keep unknown"
       return
     fi
-    need branch_ok || return
-    [[ "${FACT["$p|branch_ok"]}" == yes ]] || {
-      DECISION="keep branch-name"
-      return
-    }
-    need locked || return
-    if [[ "${FACT["$p|locked"]}" == yes ]]; then
-      need stale_rc || return
-      [[ "${FACT["$p|stale_rc"]}" == 0 ]] || {
-        DECISION="keep live-lock"
-        return
-      }
-    fi
+    branch_ok || return
+    lock_ok || return
     if [[ "$is_dirty" == yes ]]; then
       DECISION="remove aged-force"
     else
@@ -245,19 +238,8 @@ decide() {
       return
       ;;
   esac
-  need branch_ok || return
-  [[ "${FACT["$p|branch_ok"]}" == yes ]] || {
-    DECISION="keep branch-name"
-    return
-  }
-  need locked || return
-  if [[ "${FACT["$p|locked"]}" == yes ]]; then
-    need stale_rc || return
-    [[ "${FACT["$p|stale_rc"]}" == 0 ]] || {
-      DECISION="keep live-lock"
-      return
-    }
-  fi
+  branch_ok || return
+  lock_ok || return
   if [[ "${FACT["$p|open_pr"]:-no}" == unknown && "$risk" == ok ]]; then
     DECISION="keep open-pr-unknown"
     return

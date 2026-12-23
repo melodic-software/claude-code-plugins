@@ -2,6 +2,7 @@ import process from "node:process";
 
 import { createGitHub, graphQLReader } from "../../scripts/lib/github-client.mjs";
 import type { FailedJobSummary, MergeQueueRemovalEvent } from "./classify-ejection.ts";
+import { FAILURE_CONCLUSIONS } from "./config.ts";
 
 export type GitHubClient = (
   method: string,
@@ -227,13 +228,6 @@ const LIST_PAGE_SIZE = 20;
 const MAX_LIST_PAGES = 10;
 const MAX_PR_FILE_PAGES = 30;
 
-const FAILURE_JOB_CONCLUSIONS = new Set([
-  "failure",
-  "timed_out",
-  "action_required",
-  "startup_failure",
-]);
-
 interface RawGraphQlPrNode {
   readonly id?: string;
   readonly number?: number;
@@ -290,6 +284,12 @@ export function splitRepository(repository: string): readonly [string, string] {
   return [parts[0], parts[1]] as const;
 }
 
+type CreateGitHubClient = (
+  options: Pick<GitHubAdapterConfig, "token" | "apiUrl" | "fetchImpl"> & {
+    readonly log: (line: string) => void;
+  },
+) => GitHubClient;
+
 export function resolveGitHubClient(config: GitHubAdapterConfig): GitHubClient {
   if (config.github) {
     return config.github;
@@ -297,14 +297,14 @@ export function resolveGitHubClient(config: GitHubAdapterConfig): GitHubClient {
   if (!config.token) {
     throw new Error("GitHub adapter requires either a github client or a token");
   }
-  return createGitHub({
+  return (createGitHub as CreateGitHubClient)({
     token: config.token,
     apiUrl: config.apiUrl,
     fetchImpl: config.fetchImpl,
     log: (line: string) => {
       process.stderr.write(`${line}\n`);
     },
-  }) as GitHubClient;
+  });
 }
 
 function normalizeActorLogin(actor: { readonly __typename?: string; readonly login?: string }): string {
@@ -504,7 +504,7 @@ async function fetchOpenPullRequestsPage(
   const records = rawNodes
     .filter((node): node is RawGraphQlPrNode => node !== null && node !== undefined)
     .slice(0, variables.first)
-    .map(normalizePullRequestNode);
+    .map((node) => normalizePullRequestNode(node));
   const endCursor = normalizeCursor(connection?.pageInfo?.endCursor);
   return {
     records,
@@ -662,7 +662,7 @@ export function createGitHubQueueReader(config: GitHubAdapterConfig): MergeQueue
       }
       const effectiveTotal = totalCount ?? jobs.length;
       const failedJobs = jobs.filter((job) =>
-        FAILURE_JOB_CONCLUSIONS.has(job.conclusion.trim().toLowerCase()),
+        FAILURE_CONCLUSIONS.has(job.conclusion.trim().toLowerCase()),
       );
       return Object.freeze({
         totalCount: effectiveTotal,

@@ -11,14 +11,6 @@ trap 'rm -rf "$WORK"' EXIT
 source "$SCRIPT_DIR/test-helpers.sh"
 test_helpers::contract_lane
 
-lacks() {
-  if [[ "$last_out" != *"$1"* ]]; then
-    pass "$2"
-  else
-    fail "$2 — output was: $last_out"
-  fi
-}
-
 fresh_packet() {
   local p="$WORK/packet"
   rm -rf "$p"

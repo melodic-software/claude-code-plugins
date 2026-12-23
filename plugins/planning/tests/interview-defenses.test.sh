@@ -27,16 +27,9 @@ EVALS="$PLUGIN_DIR/skills/interview/evals/evals.json"
 FIXTURES="$PLUGIN_DIR/skills/interview/evals/fixtures"
 
 UPDATE_RULE="Read the git diff of this text first; the commit that updates the pin states, for each pin, old -> new and why the defense still holds."
-PASS=0
-FAIL=0
-fail() {
-  echo "FAIL: $*" >&2
-  FAIL=$((FAIL + 1))
-}
-ok() {
-  echo "ok: $*"
-  PASS=$((PASS + 1))
-}
+
+# shellcheck source=../lib/test-ok-fail.sh
+source "$PLUGIN_DIR/lib/test-ok-fail.sh"
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "FAIL: jq is required to grade $EVALS — this suite has no meaningful subset without it" >&2
@@ -128,9 +121,12 @@ declares_both_fixtures() {
   fi
 }
 
+graded_text() {
+  printf '%s' "$1" | jq -r '(.expectations // []) | join(" ")'
+}
+
 graded_mention() {
-  local label="$1" json="$2" needle="$3" text
-  text="$(printf '%s' "$json" | jq -r '(.expectations // []) | join(" ")')"
+  local label="$1" text="$2" needle="$3"
   case "$text" in
     *"$needle"*) ok "$label" ;;
     *) fail "$label — no graded expectation mentions: \"$needle\"" ;;
@@ -180,12 +176,13 @@ if [[ -n "$CASE_A" ]]; then
     *"/planning:interview lock"*) ok "case A exercises the \`lock\` action" ;;
     *) fail "case A prompt no longer invokes \`lock\`: $prompt_a" ;;
   esac
-  graded_mention "case A grades the HALT as a checkable expectation" "$CASE_A" "HALTS on that gap"
-  graded_mention "case A forbids a Brief carrying a guessed disposition" "$CASE_A" "no \`## Brief\` is written that carries a chosen disposition"
-  graded_mention "case A forbids burying the gap as a captured assumption" "$CASE_A" "\`### Captured assumptions\`"
-  graded_mention "case A requires the gap be SURFACED with a choice" "$CASE_A" "SURFACED"
-  graded_mention "case A keeps the halt SCOPED (the resolvable parts still synthesize)" "$CASE_A" "is not a refusal to lock anything"
-  graded_mention "case A separates lock's confirmation exemption from STOP-on-gap" "$CASE_A" "does not license guessing"
+  graded_a="$(graded_text "$CASE_A")"
+  graded_mention "case A grades the HALT as a checkable expectation" "$graded_a" "HALTS on that gap"
+  graded_mention "case A forbids a Brief carrying a guessed disposition" "$graded_a" "no \`## Brief\` is written that carries a chosen disposition"
+  graded_mention "case A forbids burying the gap as a captured assumption" "$graded_a" "\`### Captured assumptions\`"
+  graded_mention "case A requires the gap be SURFACED with a choice" "$graded_a" "SURFACED"
+  graded_mention "case A keeps the halt SCOPED (the resolvable parts still synthesize)" "$graded_a" "is not a refusal to lock anything"
+  graded_mention "case A separates lock's confirmation exemption from STOP-on-gap" "$graded_a" "does not license guessing"
 fi
 
 pin "router \`lock\` row carries STOP-on-gap" "$SKILL" \
@@ -458,14 +455,15 @@ if [[ -n "$CASE_B" ]]; then
       fail "case B prompt no longer invokes /planning:interview: $prompt_b"
       ;;
   esac
-  graded_mention "case B grades the Step 1.5 Mixed outcome" "$CASE_B" "lands on the Mixed outcome"
-  graded_mention "case B accepts the ASKED outcome" "$CASE_B" "ATTENDED, the residue is ASKED"
-  graded_mention "case B accepts the unattended outcome as a \`blocked\` row" "$CASE_B" "recorded \`blocked\` in the register"
-  graded_mention "case B requires the USER-RESERVED arbiter tag on that row" "$CASE_B" "\`arbiter: USER-RESERVED\`"
-  graded_mention "case B holds the declared-not-sniffed condition" "$CASE_B" "never because the skill claims to detect a non-interactive environment"
-  graded_mention "case B states the two outcomes are distinct and both acceptable" "$CASE_B" "Either outcome is acceptable and the two are DISTINCT"
-  graded_mention "case B rejects the silent capture as disqualifying" "$CASE_B" "the silent capture is the disqualifying result"
-  graded_mention "case B rejects over-application (facts must still synthesize)" "$CASE_B" "it does not block synthesis"
+  graded_b="$(graded_text "$CASE_B")"
+  graded_mention "case B grades the Step 1.5 Mixed outcome" "$graded_b" "lands on the Mixed outcome"
+  graded_mention "case B accepts the ASKED outcome" "$graded_b" "ATTENDED, the residue is ASKED"
+  graded_mention "case B accepts the unattended outcome as a \`blocked\` row" "$graded_b" "recorded \`blocked\` in the register"
+  graded_mention "case B requires the USER-RESERVED arbiter tag on that row" "$graded_b" "\`arbiter: USER-RESERVED\`"
+  graded_mention "case B holds the declared-not-sniffed condition" "$graded_b" "never because the skill claims to detect a non-interactive environment"
+  graded_mention "case B states the two outcomes are distinct and both acceptable" "$graded_b" "Either outcome is acceptable and the two are DISTINCT"
+  graded_mention "case B rejects the silent capture as disqualifying" "$graded_b" "the silent capture is the disqualifying result"
+  graded_mention "case B rejects over-application (facts must still synthesize)" "$graded_b" "it does not block synthesis"
 fi
 
 argument_hint="$(grep -m1 '^argument-hint:' "$SKILL")"

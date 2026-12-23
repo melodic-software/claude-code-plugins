@@ -303,7 +303,7 @@ configuration with `claude auto-mode config`.
 attempts a check, failure paths included. The sole exception is the help form (`--help` or its
 `-h` alias, which share one branch), which prints usage and
 exits 0 with no verdict; that form is not a check run, it is the non-mutating setup canary
-([`skills/setup/SKILL.md`](../../setup/SKILL.md) "Lane-script reachability").
+([`skills/setup/SKILL.md`](../../setup/SKILL.md) "Lane-script & GraphQL reachability").
 `READINESS_UNPROVEN reason=<bad-args|identity-unresolved|prereq-missing|comments-unreadable|checklist-unreadable|fetch-failed> pr=<n>`
 is a third verdict alongside `READINESS_OK` and `READINESS_BLOCKED`, and it means readiness was not
 proven. Readiness is declared by quoting the verdict line verbatim in the iteration report

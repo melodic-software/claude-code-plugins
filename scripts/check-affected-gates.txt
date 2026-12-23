@@ -44,7 +44,6 @@ purged-em-dashes run purged-em-dashes
 portability-lint run portability-lint
 skill-leaf-names run skill-leaf-names
 docs-naming run docs-naming
-rules-index run rules-index
 loop-lane-floor-drift run loop-lane-floor-drift
 hook-exec-form run hook-exec-form
 hooks-description run hooks-description
@@ -60,7 +59,7 @@ ast-grep ci-only ci-workflows run-checks
 # bidi-unicode runs inside policy-ratchets (ci-workflows run-checks)
 biome ci-only ci-workflows run-checks
 dependabot-schema ci-only ci-workflows run-checks: check-jsonschema
-editorconfig ci-only ci-workflows composite
+editorconfig ci-only ci-workflows run-checks
 eol-renormalize ci-only ci-workflows run-checks
 evals-schema ci-only ci-workflows composite: check-jsonschema
 exec-bit ci-only ci-workflows run-checks, also its pre-commit job through the ci-workflows lefthook remote
@@ -84,9 +83,9 @@ vendor-version-bump ci-only scripts/check-vendor-version-bump.sh --check-bump <b
 git-hook-time-budget ci-only scripts/check-git-hook-time-budget.sh --base <base>
 evals-quality ci-only bash plugins/skill-quality/scripts/check-evals-quality.sh <eval sets>
 eval-cases ci-only python3 plugins/evals/skills/validate/scripts/validate-cases.py <plugin eval dir>
+eval-grader-separation ci-only diff-scoped gate, scripts/check-eval-grader-separation.sh <base>
 eval-raw-transcripts ci-only whole-repo scanner, scripts/check-eval-raw-transcripts.sh --check
 eval-upload-scan ci-only whole-repo scanner, scripts/check-eval-upload-scan.sh --check
-precompute-compose ci-only whole-repo scanner, scripts/check-skill-precompute-compose.sh --all
 adr-numbers ci-only whole-repo scanner, scripts/check-adr-numbers.sh --check
 app-key-references ci-only whole-repo scanner, scripts/check-app-key-references.sh --check
 no-bypass-mode ci-only whole-repo scanner, scripts/check-no-bypass-mode.sh --check

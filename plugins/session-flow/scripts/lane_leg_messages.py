@@ -20,8 +20,12 @@ import sys
 import zlib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from io_streams import utf8_streams
+
 
 def main(argv: list[str]) -> int:
+    utf8_streams()
     parser = argparse.ArgumentParser(
         prog="lane_leg_messages.py", description=__doc__.splitlines()[0]
     )

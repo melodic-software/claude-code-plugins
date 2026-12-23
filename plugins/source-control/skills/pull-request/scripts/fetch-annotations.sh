@@ -81,7 +81,7 @@ FILTERED=$(printf '%s' "$CHECK_RUNS_RAW" |
       | {id, name, conclusion, status}
       | select($failed_only == 0
                or (.conclusion | IN("failure", "timed_out", "action_required", "cancelled")))
-    ')
+    ' 2>/dev/null) || die 2 "the check-runs response for $HEAD_SHA could not be read"
 
 if [[ -z "$FILTERED" ]]; then
   exit 0
