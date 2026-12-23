@@ -28,17 +28,6 @@ exclude glob the matcher cannot compile) is named with its file, key and value
 and dropped: the key resolves from a valid higher layer, else the bundled
 default, never from a lower layer.
 
-The consumer's ecosystem files (`docs/conventions/ecosystems/<language>.yaml`, the
-marketplace-wide ecosystem-commands convention) resolve through that
-convention's four layers (`~/.claude/ecosystems/<language>.yaml`, then the
-repository's `<language>.org.yaml`, `<language>.yaml` and
-`<language>.local.yaml`) for their `globs` and `enabled` keys. A team or
-personal file absent from `docs/conventions/ecosystems/` is read from the
-legacy `.claude/ecosystems/`; with both present the first wins and a warning
-names both. Only a language in the resolved
-`languages` mapping reads its ecosystem file: the bundled languages, plus any id a
-layer lists under `languages`. A record whose id no layer lists creates no language.
-
 Usage:
   resolve-config.py [options] [<user.yaml> [<team.yaml> [<local.yaml>]]]
 

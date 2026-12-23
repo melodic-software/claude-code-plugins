@@ -4,6 +4,8 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { parsesAsMapping } from "./yaml-mapping.mjs";
+
 export const COMMAND_KEYS = [
   "build-cmd",
   "test-cmd",
@@ -511,7 +513,9 @@ const NON_EMPTY_LIST = /^(?:\[\s*[^\s\],][^]*\]|- +\S[^]*)$/;
 
 function orgKeyCites(ecosystem, src) {
   const rel = `docs/conventions/ecosystems/${ecosystem}.org.yaml`;
-  const lines = (src.read(rel) ?? "").split(LINE_BREAK).map((line) => line.replace(/(?:^|\s)#.*$/, ""));
+  const text = src.read(rel) ?? "";
+  if (!parsesAsMapping(text)) return new Map();
+  const lines = text.split(LINE_BREAK).map((line) => line.replace(/(?:^|\s)#.*$/, ""));
   const cites = new Map();
   const globs = [];
   let key;

@@ -239,6 +239,34 @@ describe("write mode", needsGit, () => {
       return run(["verify", "--record", record, "--base", "HEAD", "--repo", root], `${THREE[1]}\n`);
     };
 
+    it("reads an org record that does not parse as absent, in both modes", () => {
+      for (const broken of ["check-cmd: {bad\n", 'check-cmd: "bad\n', 'check-cmd: "a" b\n', "check-cmd: a: b\n", ORG_GLOBS, "  stray\n"]) {
+        const root = orgFixture(`${ORG_GLOBS}test-cmd: "org-test"\n${broken}`);
+        assertRefused(writeDraft(root), /give at least one non-empty --glob/);
+        const withoutGlobs = verifyText(root, DIFFERENCE);
+        assert.equal(withoutGlobs.status, 1, broken);
+        assert.match(withoutGlobs.stderr, /no non-empty globs list/);
+        const complete = verifyText(root, ORG_GLOBS + DIFFERENCE);
+        assert.equal(complete.status, 0, complete.stderr);
+      }
+    });
+
+    it("keeps the keys of an org record written in any common YAML form", () => {
+      const forms = [
+        "check-cmd: |\n  a: {b\n\n  # c\n",
+        "notes: >-\n  folded\n",
+        'notes: "two\n  lines \\u0041"\n',
+        "notes: two\n  plain lines\n",
+        "tool-pin: {ruff: '1.2', shfmt: \"3\"}\n",
+        "gates:\n- name: a\n  cmd: |\n    b: [\n  trigger-globs: [\n    '*.ts', # c\n  ]\n",
+        "requires:\n  check-cmd:\n    - name: a\n      probe: b\n",
+      ];
+      for (const form of forms) {
+        const root = orgFixture(`---\n${ORG_GLOBS}${form}test-cmd: "org-test"\n`);
+        assertRefused(writeDraft(root), /typescript\.test-cmd: .*already sets it/);
+      }
+    });
+
     it("verifies a record with no globs, and refuses an empty globs list", () => {
       const root = orgFixture();
       const passed = verifyText(root, DIFFERENCE);
