@@ -14,17 +14,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import cast
 
-_PARSER = Path(__file__).resolve().parents[3] / "scripts" / "parse_transcript.py"
+_PLUGIN_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
+if str(_PLUGIN_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_PLUGIN_SCRIPTS))
+
+import plugin_paths  # noqa: E402  (plugin-level scripts/plugin_paths.py)
+
+_PARSER = _PLUGIN_SCRIPTS / "parse_transcript.py"
 _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _PARSE_TIMEOUT_SECONDS = 300
 
 
-def read_usage(session_id: str, session_data_dir: str) -> dict | None:
+def read_usage(session_id: str, session_data_dir: str) -> dict[str, object] | None:
     """The parser's `plugin_usage` for one session, or None when it has none."""
     try:
         run = subprocess.run(  # noqa: S603 -- runs local parse_transcript.py with sys.executable
@@ -38,10 +46,10 @@ def read_usage(session_id: str, session_data_dir: str) -> dict | None:
         usage = json.loads(run.stdout)["data"]["plugin_usage"]
     except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError):
         return None
-    return usage if isinstance(usage, dict) else None
+    return cast("dict[str, object]", usage) if isinstance(usage, dict) else None
 
 
-def stamp(ledger: Path, usage: dict) -> bool:
+def stamp(ledger: Path, usage: dict[str, object]) -> bool:
     """Replace the ledger's `plugin_usage` frontmatter line with `usage`."""
     try:
         text = ledger.read_text(encoding="utf-8")
@@ -54,17 +62,9 @@ def stamp(ledger: Path, usage: dict) -> bool:
         line for line in match[1].split("\n") if not line.startswith("plugin_usage:")
     ]
     lines.append(f"plugin_usage: {json.dumps(usage, ensure_ascii=False)}")
-    fresh = ledger.with_name(f"{ledger.name}.stamp")
-    try:
-        fresh.write_text(
-            "---\n" + "\n".join(lines) + "\n---\n" + text[match.end() :],
-            encoding="utf-8",
-        )
-        fresh.replace(ledger)
-    except OSError:
-        fresh.unlink(missing_ok=True)
-        return False
-    return True
+    stamped = "---\n" + "\n".join(lines) + "\n---\n" + text[match.end() :]
+    payload = stamped.replace("\n", os.linesep)
+    return plugin_paths.write_error(ledger, payload, keep_mode=True) is None
 
 
 def main() -> int:
@@ -80,7 +80,8 @@ def main() -> int:
     if not stamp(args.ledger, usage):
         print("plugin_usage not stamped: no ledger frontmatter", file=sys.stderr)
         return 1
-    print(f"plugin_usage stamped: {len(usage.get('skills', {}))} skill(s)")
+    skills = cast("dict[str, object]", usage.get("skills", {}))
+    print(f"plugin_usage stamped: {len(skills)} skill(s)")
     return 0
 
 
