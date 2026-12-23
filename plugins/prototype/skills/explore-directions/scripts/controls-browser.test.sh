@@ -79,8 +79,4 @@ run "$here/controls-browser-alone.js" alone
 page "--card-gap" '{"placement": "top-left", "controls": ['
 run "$here/controls-browser-corner.js" corner
 
-if ((fails)); then
-  echo "controls-browser: $fails failed"
-  exit 1
-fi
-echo "controls-browser: all passed"
+browser_report controls-browser
