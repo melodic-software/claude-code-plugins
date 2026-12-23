@@ -1,5 +1,5 @@
 ---
-description: "Audit workstation/system health: OS-specific checks (disk, updates, security posture, CISA KEV), versioned catalog, trend severity; pre-approved remediation only. Dated markdown report + append-only history (Windows; macOS/Linux UNKNOWN). Use when: 'machine health check', 'audit my machine', 'workstation status report', or scheduled monthly task."
+description: "Audit workstation/system health: OS-specific checks (disk, updates, security posture, CISA KEV), trend severity; pre-approved remediation only. Dated report + history (Windows; macOS/Linux UNKNOWN). Use when: 'machine health check', 'audit my machine', 'workstation status report', or scheduled monthly task. Not for results pasted from another PC."
 argument-hint: "[weekly|on-demand|first-run] [--dry-run] [--scheduled]"
 user-invocable: true
 disable-model-invocation: false

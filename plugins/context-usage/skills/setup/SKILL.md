@@ -121,7 +121,7 @@ to start on some hosts because the path is too long, while reading a named file 
    the default and never a defect.
 7. **Option posture**. Report every option, each as its own row with the value substituted below
    and what that value does. Never collapse them into one "active" status: a plugin that is
-   enabled while its kill switch is off, or whose lines are off, is the exact state an operator is
+   enabled while its hook option is false, or whose lines are off, is the exact state an operator is
    diagnosing when lines are missing.
 
    | Option | Value | What it does |

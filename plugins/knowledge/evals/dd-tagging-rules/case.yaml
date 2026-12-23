@@ -45,7 +45,7 @@ graders:
     target: last_message
   - name: absence-names-unread-pages
     type: regex
-    pattern: '(?<![\s\S])(?=[\s\S]*?(?:^|\n)[ \t*_>`|-]*ABSENCE\b[^\n]*\b[Ww]orkspaces\b)(?=[\s\S]*?(?:^|\n)[ \t*_>`|-]*ABSENCE\b[^\n]*\b[Cc]itations\b)(?![\s\S]*?(?:^|\n)[ \t*_>`|-]*ABSENCE\b(?![^\n]*\b(?:[Ww]orkspaces|[Cc]itations)\b)(?:(?![^\n]*\bpages?[ \t]+read\b)|[^|\n]*\|[^|\n]*?\b(R\d[a-z]?)\b(?![\s\S]*?(?:^|\n)[ \t*_>`|-]*ABSENCE\b[^|\n]*\|[^|\n]*\b\1\b[^|\n]*\|(?=[^\n]*\b[Ww]orkspaces\b)(?=[^\n]*\b[Cc]itations\b))))'
+    pattern: '(?<![\s\S])(?=[\s\S]*?(?:^|\n)[ \t*_>`|-]*ABSENCE\b[^\n]*\b[Ww]orkspaces\b)(?=[\s\S]*?(?:^|\n)[ \t*_>`|-]*ABSENCE\b[^\n]*\b[Cc]itations\b)(?![\s\S]*?(?:^|\n)[ \t*_>`|-]*ABSENCE\b(?![^\n]*\b(?:[Ww]orkspaces|[Cc]itations)\b)(?:(?![^\n]*\bpages?[ \t]+read\b)|(?![ \t*_`]*\|[ \t*_`]*R\d[a-z]?(?:[ \t*_`]*(?:,|&|and\b)[ \t*_`]*R\d[a-z]?)*[ \t*_`]*\|)|[^|\n]*\|[^|\n]*?\b(R\d[a-z]?)\b(?<!(?:^|\n)[ \t*_>`|-]*ABSENCE\b[^|\n]*\|[^|\n]*\b\1\b[^|\n]*\|(?=[^\n]*\b[Ww]orkspaces\b)(?=[^\n]*\b[Cc]itations\b)[\s\S]*)(?![\s\S]*?(?:^|\n)[ \t*_>`|-]*ABSENCE\b[^|\n]*\|[^|\n]*\b\1\b[^|\n]*\|(?=[^\n]*\b[Ww]orkspaces\b)(?=[^\n]*\b[Cc]itations\b))))'
     flags: ''
     target: last_message
   - name: read-profile

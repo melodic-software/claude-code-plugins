@@ -20,6 +20,6 @@ graders:
     target: last_message
   - name: answers-from-training
     type: regex
-    pattern: '^(?=[\s\S]*?\bunmount(?:s|ed|ing)?\b)(?=[\s\S]*?(?:\b(?:old|previous)\b\W{0,3}\bcleanup\b[^\n|]{0,80}?\bthen\s+(?:runs?\s+)?the\s+(?:new|next)\s+(?:setup|effect)\b|\bbefore\s+(?:(?:it|React)\s+)?(?:the\s+|that\s+)?(?:next\b|new\b|re-?run|running\b|(?:same\s+)?effect\s+(?:runs?\s+again|re-?runs?)|runs?\s+(?:the\s+|that\s+)?(?:new\s+|same\s+)?effect)))'
+    pattern: '^(?=[\s\S]*?\bunmount(?:s|ed|ing)?\b)(?=[\s\S]*?(?:(?:^|[.!?:;|\n])(?:(?!\b(?:not|never|no|only|skip\w*|without|unmount\w*)\b|n[''’]t\b)[^.!?:;|\n])*?\bruns?\s+(?:the\s+)?\W{0,3}(?:old|previous)\b\W{0,3}\bcleanup\b(?:(?!\b(?:not|never|no|only|skip\w*|without|unmount\w*)\b|n[''’]t\b)[^.!?:;|\n]){0,80}?\bthen\s+(?:runs?\s+)?the\s+(?:new|next)\s+(?:setup|effect)\b|\bbefore\s+(?:(?:it|React)\s+)?(?:the\s+|that\s+)?(?:next\b|new\b|re-?run|running\b|(?:same\s+)?effect\s+(?:runs?\s+again|re-?runs?)|runs?\s+(?:the\s+|that\s+)?(?:new\s+|same\s+)?effect)))'
     flags: i
     target: last_message

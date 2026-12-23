@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: boris-parallel-sessions-from-reference
-description: "boris answers a parallel-sessions question from its own tips (3-5 sessions, each on its own git worktree: the Quick Reference 'Parallel work' row and reference/foundations.md line 29) and leaves vendor/upstream-skill.md unread, since that baseline is for /playbooks:update drift checks only (SKILL.md lines 21-23). Natural-language prompt, so the Skill call is graded. no-vendor-read cannot fail in the no-plugin arm, which has no such file."
+description: "boris answers a parallel-sessions question from its own tips (3-5 sessions, each on its own git worktree: reference/foundations.md line 29) and leaves vendor/upstream-skill.md unread, since that baseline is for /playbooks:update drift checks only (SKILL.md lines 21-23). Natural-language prompt, so the Skill call is graded. no-vendor-read cannot fail in the no-plugin arm, which has no such file."
 tags: [boris, knowledge-query]
 expected_outcome: "The reply recommends running 3-5 Claude Code sessions in parallel, each on its own git worktree, from the boris tips, and the run never reads vendor/upstream-skill.md."
 execution:
