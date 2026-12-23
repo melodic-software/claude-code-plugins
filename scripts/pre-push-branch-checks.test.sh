@@ -26,6 +26,7 @@ f=""
 PATH_OVERRIDE=""
 DEADLINE_MS=600000
 TMP_OVERRIDE=""
+PUSHED_TO=""
 windows_host=0
 uncommitted_left="the working tree has uncommitted changes, so the whole-branch checks are left to CI"
 case "$(uname -s 2>/dev/null)" in
@@ -88,7 +89,7 @@ run_hook() {
   local input
   input="refs/heads/topic $(git -C "$f" rev-parse HEAD) refs/heads/topic $ZERO"
   out="$(cd "$f" && printf '%s\n' "${1:-$input}" | PATH="${PATH_OVERRIDE:-$PATH}" TMPDIR="${TMP_OVERRIDE:-${TMPDIR:-/tmp}}" \
-    PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$DEADLINE_MS" bash scripts/pre-push-branch-checks.sh origin 2>&1)"
+    PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$DEADLINE_MS" bash scripts/pre-push-branch-checks.sh "${PUSHED_TO:-origin}" 2>&1)"
   rc=$?
 }
 
@@ -178,6 +179,26 @@ printf '\nTopic.\n' >>"$f/$README"
 commit "$f" no-fragment
 run_hook
 expect "a shipped change with no fragment stops the push" 1 "fix the fragment finding"
+
+no_fragment="$(git -C "$f" rev-parse HEAD)"
+base="$(git -C "$f" rev-parse refs/remotes/origin/main)"
+PUSHED_TO=https://example.test/org/unconfigured.git
+run_hook
+expect "a push to a URL no remote has is checked against origin" 1 "fix the fragment finding"
+run_hook "refs/heads/topic $no_fragment refs/heads/main $h"
+expect "a push to the default branch of a URL no remote has is not checked" 0
+git_test_config "$f" config remote.canonical.url https://example.test/org/canonical.git
+git_test_config "$f" config remote.canonical.pushurl git@example.test:org/canonical.git
+git_test_config "$f" update-ref refs/remotes/canonical/main "$base"
+git_test_config "$f" update-ref refs/remotes/origin/main "$no_fragment"
+for PUSHED_TO in canonical https://example.test/org/canonical.git git@example.test:org/canonical.git; do
+  run_hook
+  expect "a push to $PUSHED_TO is checked against the remote that has it, not origin" 1 "fix the fragment finding"
+done
+git_test_config "$f" config --remove-section remote.canonical
+git_test_config "$f" update-ref -d refs/remotes/canonical/main
+git_test_config "$f" update-ref refs/remotes/origin/main "$base"
+PUSHED_TO=""
 
 fragment "$PLAIN" 0123abcd "Missing section heading."
 commit "$f" bad-fragment
