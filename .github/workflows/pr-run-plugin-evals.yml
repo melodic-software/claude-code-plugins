@@ -170,6 +170,8 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out the default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -441,6 +443,8 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out the default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

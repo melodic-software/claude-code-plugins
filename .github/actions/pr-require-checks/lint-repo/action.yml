@@ -20,8 +20,12 @@ inputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
+    with:
+      full-blobs: ${{ contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) }}
   - name: Set up Python
     uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
     with:
@@ -72,7 +76,7 @@ runs:
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/typos@main
     with:
-      options-json: ${{ format('{{"standards-ref":{0},"paths":{1},"exclude":"vendor/gitleaks/gitleaks-rules.json plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/** .github/verify-legacy-fails.json"}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main'), toJSON(steps.typos_paths.outputs.paths)) }}
+      options-json: ${{ format('{{"standards-ref":{0},"paths":{1},"exclude":"vendor/gitleaks/gitleaks-rules.json plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/**"}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main'), toJSON(steps.typos_paths.outputs.paths)) }}
   - name: Scan for secrets
     id: gitleaks
     continue-on-error: true

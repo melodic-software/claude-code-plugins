@@ -86,7 +86,6 @@ evals-quality ci-only bash plugins/skill-quality/scripts/check-evals-quality.sh 
 eval-cases ci-only python3 plugins/evals/skills/validate/scripts/validate-cases.py <plugin eval dir>
 eval-raw-transcripts ci-only whole-repo scanner, scripts/check-eval-raw-transcripts.sh --check
 eval-upload-scan ci-only whole-repo scanner, scripts/check-eval-upload-scan.sh --check
-precompute-compose ci-only whole-repo scanner, scripts/check-skill-precompute-compose.sh --all
 adr-numbers ci-only whole-repo scanner, scripts/check-adr-numbers.sh --check
 app-key-references ci-only whole-repo scanner, scripts/check-app-key-references.sh --check
 no-bypass-mode ci-only whole-repo scanner, scripts/check-no-bypass-mode.sh --check

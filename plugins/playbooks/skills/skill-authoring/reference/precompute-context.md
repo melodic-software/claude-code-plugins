@@ -154,14 +154,15 @@ the command text that any git the command runs stays inside the worktree: a comm
 at runtime, syntax it cannot parse, or an expansion such as `${!name}` or `${ command; }` that
 could run a command the text does not spell out. Whether a plain `$VAR` read is accepted is
 unsettled; `/source-control:worktree` (if enabled) owns the record, under "Accepted command shapes
-for body-time and subagent Bash". The compose gate (`scripts/check-skill-precompute-compose.sh`)
-fires only when a pre-compute block holds a git command and more than one injection line.
+for body-time and subagent Bash". A block may hold a git command and other injection lines.
 
-**Record.** Claim: the refusal cases in the paragraph above and the git-only scope of the compose gate.
+**Record.** Claim: the refusal cases in the paragraph above, and that a mixed block runs.
 Basis: <https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation> (Command
-shape) and the gather-block composition record in `/source-control:worktree`.
-As of: 2026-09-28. Recheck: the Command shape bullet changes which expansions are refused, or a
-release note again changes which Bash forms an isolated session accepts.
+shape) and the
+[gather-block record](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation).
+As of: 2026-09-28 for the refusal cases, 2026-12-23 for the mixed block. Recheck: the Command shape
+bullet changes which expansions are refused, or a release note again changes which Bash forms an
+isolated session accepts.
 
 ### Write for either `pipefail` setting; the repeated guard is correct under both
 
