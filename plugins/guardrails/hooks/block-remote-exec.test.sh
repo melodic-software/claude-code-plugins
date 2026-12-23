@@ -159,6 +159,16 @@ run_case "allow-list permits -p package spec" 'npx -p ctx7@latest ctx7 docs reac
   CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ALLOW="ctx7"
 run_case "allow-list permits scoped package with version" 'npx @scope/tool@1.2.3 run' 0 '' Bash \
   CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ALLOW="@scope/tool"
+run_case "allow-list permits exact pinned name@version entry" 'npx ctx7@2.0.0 docs react' 0 '' Bash \
+  CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ALLOW="ctx7@2.0.0"
+run_case "allow-list blocks different version when exact pin configured" 'npx ctx7@2.0.1 docs react' 2 '--no-install' Bash \
+  CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ALLOW="ctx7@2.0.0"
+run_case "allow-list blocks alias/URL version spec on allowed name" 'npx ctx7@npm:evil-pkg docs' 2 '--no-install' Bash \
+  CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ALLOW="ctx7"
+run_case "allow-list blocks --registry override on allowed name" 'npx --registry https://evil.test ctx7 docs' 2 '--no-install' Bash \
+  CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ALLOW="ctx7"
+run_case "allow-list blocks -p allowed with -c shell call" 'npx -p ctx7 -c "echo hi"' 2 '--no-install' Bash \
+  CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ALLOW="ctx7"
 run_case "allow-list still blocks unlisted package" 'npx eslint .' 2 'block_remote_exec_allow' Bash \
   CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ALLOW="ctx7, ccusage, playwright"
 run_case "allow-list still blocks mixed -p with unlisted package" 'npx -p ctx7 -p evil-pkg cmd' 2 '--no-install' Bash \

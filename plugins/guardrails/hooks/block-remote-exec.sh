@@ -158,38 +158,31 @@ rex::unwrap_cmd() {
   _rex_out=("${w[@]:i}")
 }
 
-rex::npx_pkg_name() {
-  local p="${1,,}"
-  if [[ "$p" == @*/* ]]; then
-    local scope="${p%%/*}" rest="${p#*/}"
-    p="${scope}/${rest%%@*}"
-  else
-    p="${p%%@*}"
-  fi
-  _rex_pkg_name="$p"
+rex::npx_pkg_allowed() {
+  local spec="${1,,}" allowed
+  local re_plain='^(@[a-z0-9._-]+/[a-z0-9._-]+|[a-z0-9._-]+)@[a-z0-9._^~+-]+$'
+  [[ -n "$spec" && "$spec" != *,* ]] || return 1
+  for allowed in "${_rex_npx_allow[@]}"; do
+    [[ "$spec" == "$allowed" ]] && return 0
+    if [[ "$spec" =~ $re_plain && "${BASH_REMATCH[1]}" == "$allowed" ]]; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 rex::npx_pkgs_allowed() {
   ((${#_rex_npx_allow[@]} > 0 && $# > 0)) || return 1
-  local spec allowed matched _rex_pkg_name=""
+  local spec
   for spec in "$@"; do
-    [[ -n "$spec" ]] || return 1
-    rex::npx_pkg_name "$spec"
-    matched=0
-    for allowed in "${_rex_npx_allow[@]}"; do
-      if [[ "$_rex_pkg_name" == "$allowed" ]]; then
-        matched=1
-        break
-      fi
-    done
-    ((matched)) || return 1
+    rex::npx_pkg_allowed "$spec" || return 1
   done
   return 0
 }
 
 rex::check_npx() {
   local -a args=("$@") pkgs=()
-  local i=1 n=${#args[@]} has_no_install=0 has_pkg=0 has_p_flag=0 has_call=0 a
+  local i=1 n=${#args[@]} has_no_install=0 has_pkg=0 has_p_flag=0 has_call=0 allow_unsafe_flag=0 a
   ((n > 1)) || return 0
   while ((i < n)); do
     a="${args[i]}"
@@ -200,6 +193,9 @@ rex::check_npx() {
         ;;
       --yes | -y)
         has_no_install=0
+        ((i++))
+        ;;
+      -q | --quiet)
         ((i++))
         ;;
       --version | -v | --help | -h)
@@ -235,9 +231,11 @@ rex::check_npx() {
         ((i++))
         ;;
       --userconfig | --prefix | --cache | --registry | -w | --workspace | --node-options)
+        allow_unsafe_flag=1
         ((i += 2))
         ;;
       -*)
+        allow_unsafe_flag=1
         ((i++))
         ;;
       *)
@@ -248,7 +246,7 @@ rex::check_npx() {
     esac
   done
   if ((has_pkg && ! has_no_install)); then
-    if ((! has_call || has_p_flag)) && rex::npx_pkgs_allowed ${pkgs[@]+"${pkgs[@]}"}; then
+    if ((! has_call && ! allow_unsafe_flag)) && rex::npx_pkgs_allowed ${pkgs[@]+"${pkgs[@]}"}; then
       return 0
     fi
     # shellcheck disable=SC2016  # literal backticks in refusal text; single-quoted so prerequisite scanner does not see a command

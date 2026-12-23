@@ -91,7 +91,7 @@
     "block_remote_exec_allow": {
       "type": "string",
       "title": "Block-remote-exec allow-list",
-      "description": "Comma-separated npm package names (without version suffixes, e.g. ctx7,ccusage,playwright) permitted to run via npx without --no-install or --no. Empty by default; curl and wget piped into a shell are always blocked when the guard is on.",
+      "description": "Comma-separated npm packages (name or exact name@version, e.g. ctx7,ccusage,playwright) permitted to run via npx without --no-install or --no (not with --registry or --call). Empty by default; curl/wget pipe-to-shell is always blocked when on.",
       "default": ""
     },
     "block_credential_read_enabled": {
