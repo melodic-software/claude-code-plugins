@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.5.4] - 2026-12-23
+
+### Changed
+
+- The generated hold floor in `merge-holds.mjs` classes `.github/workflows/on-red-main-recovery.yml` as `gate`, ahead of the file the standards sync delivers.
+
 ## [21.5.3] - 2026-12-22
 
 ### Fixed
