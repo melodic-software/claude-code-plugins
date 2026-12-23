@@ -43,7 +43,7 @@ jobs:
     environment:
       name: plugin-release
       deployment: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -136,7 +136,7 @@ jobs:
     environment:
       name: plugin-release
       deployment: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     cache-mode: none
     permissions:
@@ -236,7 +236,7 @@ jobs:
       contains(',success,skipped,', format(',{0},', needs.build.result)) &&
       (needs.merge.outputs.needs-blocker-reconcile == 'true' ||
       needs.build.outputs.tripped == 'true')
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
