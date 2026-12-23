@@ -60,10 +60,22 @@ if [[ "${1:-}" == "--worker" ]]; then
   # Concurrent pwsh starts sharing one MultiCoreJit profile can crash: https://github.com/dotnet/runtime/issues/121977
   export DOTNET_MultiCoreJitMinNumCpus=65535
   start=$SECONDS
-  if [[ -n "${CI_SKIP_PYTHON_UNIT_SUITES:-}" && ":${CI_SKIP_PYTHON_UNIT_SUITES}:" == *":${suite}:"* ]]; then
-    CI_SKIP_PYTHON_UNIT=1 bash "$suite" >"$log.out" 2>&1 || rc=$?
-  else
-    bash "$suite" >"$log.out" 2>&1 || rc=$?
+  run_suite="$suite"
+  if [[ -n "${PLUGIN_TEST_ASSEMBLED_ROOT:-}" && "$suite" == plugins/* ]]; then
+    run_suite="$PLUGIN_TEST_ASSEMBLED_ROOT/$suite"
+    if [[ ! -f "$run_suite" ]]; then
+      echo "error: assembled suite missing: $run_suite" >"$log.out"
+      rc=1
+      run_suite=""
+    fi
+  fi
+  if [[ -n "$run_suite" ]]; then
+    unset USE_ASSEMBLED_PLUGINS
+    if [[ -n "${CI_SKIP_PYTHON_UNIT_SUITES:-}" && ":${CI_SKIP_PYTHON_UNIT_SUITES}:" == *":${suite}:"* ]]; then
+      CI_SKIP_PYTHON_UNIT=1 bash "$run_suite" >"$log.out" 2>&1 || rc=$?
+    else
+      bash "$run_suite" >"$log.out" 2>&1 || rc=$?
+    fi
   fi
   secs=$((SECONDS - start))
   require_log_dir
@@ -306,6 +318,24 @@ if ((shard_total > 1)); then
   fi
   tests=("${leg[@]}")
 fi
+if [[ -f "$script_dir/ensure-assembled-plugins.sh" ]]; then
+  assembled_rc=0
+  bash "$script_dir/ensure-assembled-plugins.sh" --should-use || assembled_rc=$?
+  case "$assembled_rc" in
+    0)
+      PLUGIN_TEST_ASSEMBLED_ROOT="$(bash "$script_dir/ensure-assembled-plugins.sh" --print-root)"
+      export PLUGIN_TEST_ASSEMBLED_ROOT
+      bash "$script_dir/ensure-assembled-plugins.sh" --from-args "${tests[@]}" || exit 2
+      ;;
+    1)
+      unset PLUGIN_TEST_ASSEMBLED_ROOT
+      ;;
+    *)
+      exit 2
+      ;;
+  esac
+fi
+
 serial_suites=()
 parallel_suites=()
 suite_keys=()

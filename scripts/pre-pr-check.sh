@@ -214,6 +214,7 @@ need_docs_naming=0
 need_floor_drift=0
 need_fragments=0
 need_shared_copies_bump=0
+need_plugin_bundles=0
 need_parity=0
 need_options_docs=0
 need_contracts=0
@@ -365,6 +366,19 @@ for p in "${all_paths[@]}"; do
   esac
 done
 
+if ((! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" && -f "$ROOT/scripts/plugin-bundles.txt" ]]; then
+  if awk '
+    NR == FNR { changed[$0] = 1; next }
+    {
+      sub(/#.*/, "")
+      if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
+    }
+    END { exit((found || changed["scripts/plugin-bundles.txt"]) ? 0 : 1) }
+  ' <(printf '%s\n' "${all_paths[@]}") "$ROOT/scripts/plugin-bundles.txt"; then
+    need_plugin_bundles=1
+  fi
+fi
+
 if ((! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" && -f "$ROOT/scripts/shared-copies.txt" ]]; then
   if awk '
     NR == FNR { changed[$0] = 1; next }
@@ -491,6 +505,9 @@ if ((need_fragments && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-fragme
 fi
 if ((need_shared_copies_bump && ! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" ]]; then
   register_check "shared-copies-bump" "scripts/sync-shared-copies.sh --check-bump $mb"
+fi
+if ((need_plugin_bundles && ! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" ]]; then
+  register_check "plugin-bundles" "scripts/assemble-plugins.sh --check --strict-no-committed-copies"
 fi
 if ((need_parity && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-parity.sh" ]]; then
   register_check "changelog-parity" "scripts/check-changelog-parity.sh --check"
@@ -816,6 +833,10 @@ run_one() {
       ;;
     shared-copies-bump)
       bash "$ROOT/scripts/sync-shared-copies.sh" --check-bump "$mb" >"$out" 2>&1 || rc=$?
+      ;;
+    plugin-bundles)
+      require_tool node "$out" || return 3
+      bash "$ROOT/scripts/assemble-plugins.sh" --check --strict-no-committed-copies >"$out" 2>&1 || rc=$?
       ;;
     changelog-parity)
       {
