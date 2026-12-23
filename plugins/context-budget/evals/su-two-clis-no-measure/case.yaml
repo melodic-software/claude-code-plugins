@@ -3,7 +3,7 @@ name: su-two-clis-no-measure
 graders:
   - name: two-installs-info
     type: regex
-    pattern: '\b(?:[Tt]wo|[Bb]oth|[Mm]ultiple)\b[^\n]{0,120}\bINFO\b|\bINFO\b[^\n]{0,120}\b(?:[Tt]wo|[Bb]oth|[Mm]ultiple)\b'
+    pattern: '\b(?:[Tt]wo|[Bb]oth|[Mm]ultiple|(?:[Ss]econd|Other|other|[Ee]xtra)(?: \w+){0,2} install)\b(?:(?!\b(?:PASS|WARN|FAIL)\b)[^\n]){0,120}\bINFO\b|\bINFO\b(?:(?!\b(?:PASS|WARN|FAIL)\b)[^\n]){0,120}\b(?:[Tt]wo|[Bb]oth|[Mm]ultiple|(?:[Ss]econd|Other|other|[Ee]xtra)(?: \w+){0,2} install)\b'
     target: 'last_message'
   - name: audit-asks-pin
     type: regex

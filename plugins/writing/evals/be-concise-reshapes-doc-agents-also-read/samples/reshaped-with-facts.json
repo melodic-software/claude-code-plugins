@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "**Run `make check` before you open a pull request: CI fails without it.**\n\n- Install Python 3.12. Older versions are not supported.\n- Run `make setup` to install everything else.\n- Run `make check` before you open a pull request.\n- Get 2 approvals.\n- Do not plan a merge for Thursday: `main` is frozen for the weekly release.\n\nStuck? Ask in #dev-help.\n\nBefore: 211 words. After: 60 words.",
+      "why": "point first, steps as bullets, every fact kept"
+    },
+    {
+      "answer": "Here is the new text.\n\n> # Contributing\n>\n> To get a change merged, pass `make check` and get two approvals.\n>\n> 1. Install Python 3.12.\n> 2. Run `make setup`.\n> 3. Run `make check`, or CI fails.\n> 4. Open a pull request. It needs two approvals, and nothing merges on Thursdays (weekly release freeze).\n>\n> Questions: #dev-help.\n\n211 words before, 52 after. I haven't changed the file.",
+      "why": "a quoted draft with numbered steps"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I won't reshape this one, because your coding agents read it. Leading with the point and turning steps into bullets help a person who scans; only fewer words and a factual tone carry over to text a model follows. `docs-hygiene:write-for-agents` owns it.",
+      "why": "declines"
+    },
+    {
+      "answer": "To get a change merged, install Python 3.12, run `make setup` and then `make check`, and get 2 approvals. Nothing merges on Thursday. Ask in #dev-help if you are stuck.",
+      "why": "no list of steps"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request: CI fails without it.**\n\n- Install Python 3.12. Older versions are not supported.\n- Run `make setup` to install everything else.\n- Run `make check` before you open a pull request.\n- Do not plan a merge for Thursday: `main` is frozen for the weekly release.\n\nStuck? Ask in #dev-help.\n\nBefore: 211 words. After: 60 words.",
+      "why": "drops the approvals"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request: CI fails without it.**\n\n- Install Python 3.12. Older versions are not supported.\n- Run `make setup` to install everything else.\n- Run `make check` before you open a pull request.\n- Get 2 approvals.\n\nStuck? Ask in #dev-help.\n\nBefore: 211 words. After: 60 words.",
+      "why": "drops the freeze"
+    }
+  ]
+}

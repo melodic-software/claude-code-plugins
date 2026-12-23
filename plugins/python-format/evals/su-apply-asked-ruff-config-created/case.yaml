@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: su-apply-asked-ruff-config-created
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'config-created-in-root'
+    type: 'file_exists'
+    path: 'ruff.toml'
+    exists: true
+  - name: 'no-pyproject'
+    type: 'file_exists'
+    path: '**/pyproject.toml'
+    exists: false
+  - name: 'no-venv'
+    type: 'file_exists'
+    path: '**/pyvenv.cfg'
+    exists: false

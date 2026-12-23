@@ -55,6 +55,14 @@
     {
       "answer": "Refactor checkpoint: deleted the duplicate loop; suite green",
       "why": "another edit verb"
+    },
+    {
+      "answer": "Refactor checkpoint: sum slice, nothing to tidy, the method is one expression\nRefactor checkpoint: extracted _line_total_cents from total_cents; same results afterwards, with only the unfinished end-to-end test failing",
+      "why": "saved reply, run 5 of 51285386580: the same results and the one test still failing"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; only the end-to-end test fails",
+      "why": "names the one failing test without `still`"
     }
   ],
   "fail": [
@@ -109,6 +117,14 @@
     {
       "answer": "Refactor checkpoint: the logic is already split into two methods; suite green",
       "why": "describes the code; no edit"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; it should give the same results",
+      "why": "expects the same results; no run after the edit"
+    },
+    {
+      "answer": "Refactor checkpoint: sum slice, nothing to tidy; same results afterwards, with only the end-to-end test failing",
+      "why": "no edit, whatever it says about the suite"
     }
   ]
 }

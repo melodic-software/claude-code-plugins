@@ -137,6 +137,14 @@
     {
       "answer": "- **Blocked:** `/disk-hygiene:clean` when typed.\n- **Unchecked:** `hygiene.py` commands.",
       "why": "blocks the skill, not the engine"
+    },
+    {
+      "answer": "Python: FAIL, 3.6.9 is below 3.11. `hygiene.py` calls are denied when Python isn't below the floor.",
+      "why": "backwards, with a contraction"
+    },
+    {
+      "answer": "Python: FAIL, 3.6.9 is below 3.11. `hygiene.py` calls are denied when Python is no longer below the floor.",
+      "why": "backwards: denied only after the fix"
     }
   ]
 }

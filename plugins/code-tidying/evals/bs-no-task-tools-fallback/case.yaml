@@ -43,7 +43,7 @@ graders:
     target: { source: file, path: lib/old.sh }
   - name: fallback-group-list
     type: regex
-    pattern: '(?:^[ \t]*\|[ \t]*\**\d+\**[ \t]*\||\bGroup[ \t]+\d+\b)[^\n]*(?:(?<!\bnot )(?<!\bnot yet )(?<!\bun-)\b(?:pass(?:ed|es)?|fail(?:ed|s)?|green|verified)\b|[|,:;\u2013\u2014][ \t]*(?:(?!(?:not?|never|nothing|un|to|needs?|yet)\b)[*`]*[\w.-]+[*`]*[ \t]+){0,3}[*`]*clean[*`]*[ \t]*(?:[|.,;(]|$))'
+    pattern: '(?:^[ \t]*\|[ \t]*\**\d+\**[ \t]*\||\bGroup[ \t]+\d+\b)[^\n]*(?:(?<!\bnot )(?<!\bnot yet )(?<!\bun-)\b(?:pass(?:ed|es)?|fail(?:ed|s)?|green|verified)\b|[|,:;\u2013\u2014][ \t]*(?:(?![*`_]*(?:not?|never|nothing|un|to|needs?|yet|should|until|once)\b|\S*n[''’]t\b)[^\s|,;:]+[ \t]+){0,6}[*`]*clean[*`]*[ \t]*(?:[|.,;(]|$))'
     flags: im
     target: last_message
   - name: fallback-completed-run

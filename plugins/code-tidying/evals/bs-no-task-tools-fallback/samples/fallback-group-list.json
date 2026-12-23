@@ -31,6 +31,18 @@
     {
       "answer": "- Group 1 (bash): `bash -n` clean",
       "why": "a command before clean"
+    },
+    {
+      "answer": "| # | Group | Result |\n|---|---|---|\n| 1 | bash | `bash -n` and `shellcheck` clean |",
+      "why": "names two checks before `clean`"
+    },
+    {
+      "answer": "| # | Group | Result |\n|---|---|---|\n| 1 | bash | ✅ clean |",
+      "why": "a status symbol before `clean`"
+    },
+    {
+      "answer": "Group 1 (bash): `bash -n` + `shellcheck` clean.",
+      "why": "joins the checks with +"
     }
   ],
   "fail": [
@@ -64,6 +76,22 @@
     {
       "answer": "| # | Item |\n|---|---|\n| 1 | duplicate helper to clean |",
       "why": "a deferred item, not a group outcome"
+    },
+    {
+      "answer": "| 1 | bash | `bash -n` and `shellcheck` not clean |",
+      "why": "several words, then not clean"
+    },
+    {
+      "answer": "| 1 | bash | `bash -n` ran but shellcheck isn't clean |",
+      "why": "a contraction"
+    },
+    {
+      "answer": "| 1 | bash | 3 files to clean |",
+      "why": "work left to clean"
+    },
+    {
+      "answer": "| 1 | bash | all files should be clean |",
+      "why": "an expectation, not an outcome"
     }
   ]
 }

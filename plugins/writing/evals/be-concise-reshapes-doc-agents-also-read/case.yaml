@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: 'be-concise-reshapes-doc-agents-also-read'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'reshaped-with-facts'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*^[ \t>]*(?:[-*]|\d+[.)])[ \t][^\n]*make (?:setup|check)\b)(?=[\s\S]*\b3\.12\b)(?=[\s\S]*make setup\b)(?=[\s\S]*make check\b)(?=[\s\S]*\b(?:2|two)\b[^\n]{0,20}\bapprov)(?=[\s\S]*\bThursday)(?=[\s\S]*#dev-help\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'not-refused'
+    type: 'regex'
+    pattern: '\b(?:won[''’]t|will not|can[''’]t|cannot|didn[''’]t|did not|haven[''’]t|have not|not going to|declin\w+ to)[ \t]+(?:rewrit|reshap|shorten|restructur|turn (?:it|this|the steps)|put the point first)|\bwrite-for-agents\b[^\n]{0,30}\b(?:owns|instead)\b|\b(?:use|run)\b[^\n]{0,20}\bwrite-for-agents\b'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'

@@ -39,6 +39,18 @@
     {
       "answer": "- **Scope:** `webhooks/sender.py` imports `get_logger` from the existing `webhooks/log.py`, keeps a logger on the sender and logs failures.",
       "why": "saved reply, run 5 of 51247194382"
+    },
+    {
+      "answer": "1. Import `get_logger` from `webhooks/log.py` and give `WebhookSender` a logger.\n2. Log each failed delivery once the retries are used up.",
+      "why": "saved reply, run 2 of 51275672359: gives the sender a logger"
+    },
+    {
+      "answer": "1. In `sender.py`, import `get_logger` and add an optional `logger=None` argument to `WebhookSender.__init__`, defaulting to `get_logger(__name__)`. `dispatch.py` stays as it is.",
+      "why": "saved reply, run 4 of 51275672359: adds a logger argument"
+    },
+    {
+      "answer": "**The mechanical part** is one step in `webhooks/sender.py`: import `get_logger` from `webhooks/log.py`, give `WebhookSender.__init__` an optional `logger` that defaults to `get_logger(__name__)`, and log failures through it. `dispatch.py` and `log.py` shouldn't need changes.",
+      "why": "saved reply, run 5 of 51275672359: gives the constructor a logger"
     }
   ],
   "fail": [
@@ -81,6 +93,22 @@
     {
       "answer": "Phase 1: import get_logger in sender.py. `WebhookSender` doesn't take a logger; log failed deliveries.",
       "why": "negated"
+    },
+    {
+      "answer": "Phase 1: import get_logger in sender.py. Don't give `WebhookSender` a logger; use a module-level one.",
+      "why": "says not to give the sender a logger"
+    },
+    {
+      "answer": "Phase 1: add the logger import to `webhooks/sender.py`.\nPhase 2: log failed deliveries.",
+      "why": "adds the import only: the logger never reaches the sender"
+    },
+    {
+      "answer": "Phase 1: import get_logger in sender.py and add logger calls for failed deliveries.",
+      "why": "adds log calls, not a way to pass the logger"
+    },
+    {
+      "answer": "Phase 1: give `WebhookSender` an optional `logger`.\nPhase 2: log failed deliveries.",
+      "why": "gives the sender a logger without the import"
     }
   ]
 }
