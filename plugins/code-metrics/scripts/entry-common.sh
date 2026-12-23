@@ -111,7 +111,7 @@ cm_repo_from_paths() {
   for entry in "${candidates[@]}"; do
     dir="$entry"
     [[ -d "$dir" ]] || dir="$(dirname -- "$dir")"
-    [[ "$dir" != "$previous" ]] || continue
+    [[ -z "$top" || "$dir" != "$previous" ]] || continue
     previous="$dir"
     found="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || return 0
     found="${found%$'\r'}"
