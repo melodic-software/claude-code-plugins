@@ -573,3 +573,23 @@ test("check-queue-head allows below threshold and blocks once ejection threshold
   assert.equal(blocked.allow, false);
   assert.equal(blocked.reason, "ejection-threshold-reached");
 });
+
+test("check-queue-head counts only actionable ejections that belong to the current head", () => {
+  const createdAt = "2026-12-17T01:00:00Z";
+  const other = "f".repeat(40);
+  const res = runCircuitBreakerCli(
+    "check-queue-head",
+    {
+      headSha: HEAD_SHA,
+      ejectionsOnHead: [
+        { reason: " FAILED_CHECKS ", beforeCommitOid: null, createdAt },
+        { reason: "failed_checks", beforeCommitOid: other, createdAt, onCurrentHead: true },
+        { reason: "failed_checks", beforeCommitOid: other, createdAt },
+        { reason: "manual", beforeCommitOid: HEAD_SHA, createdAt },
+      ],
+    },
+    { PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH },
+  );
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(JSON.parse(res.stdout).actionableEjectionCount, 2);
+});

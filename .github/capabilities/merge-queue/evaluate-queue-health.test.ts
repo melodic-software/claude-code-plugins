@@ -367,3 +367,37 @@ test("rejects invalid clock Date, fails closed on truncated labels or forks, and
   assert.equal(skipReasons.get("pr:#22602"), "labels-truncated");
   assert.equal(skipReasons.get("pr:#22603"), "duplicate-pr");
 });
+
+test("records why a stale release PR or fragment is skipped", () => {
+  const { releaseCircuitBreaker } = DEFAULT_MERGE_QUEUE_POLICY;
+  const quietPolicy = {
+    ...DEFAULT_MERGE_QUEUE_POLICY,
+    releaseCircuitBreaker: {
+      ...releaseCircuitBreaker,
+      blockerIssue: { ...releaseCircuitBreaker.blockerIssue, enabled: false },
+    },
+  };
+  const skipReasons = (createdAt: string, policy = DEFAULT_MERGE_QUEUE_POLICY) =>
+    evaluateWatchdogFindings(
+      {
+        openReleasePr: {
+          number: 7,
+          headRefName: "release/plugins",
+          headSha: "a".repeat(40),
+          createdAt,
+          updatedAt: createdAt,
+          isInMergeQueue: false,
+          labels: [],
+        },
+        oldestUnconsumedFragment: { path: ".changes/a/x.md", createdAt },
+        ejectedRegularPrs: [],
+      },
+      policy,
+      new Date("2026-12-17T12:00:00Z"),
+    ).skipped.map(({ subject, reason }) => `${subject} ${reason}`);
+  const both = (reason: string) => [`release-pr:#7 ${reason}`, `fragment:.changes/a/x.md ${reason}`];
+  assert.deepEqual(skipReasons("not-a-date"), both("invalid-timestamp"));
+  assert.deepEqual(skipReasons("2026-12-17T11:59:00Z", quietPolicy), both("within-age-threshold"));
+  assert.deepEqual(skipReasons("2026-01-01T00:00:00Z", quietPolicy), both("blocker-issue-disabled"));
+  assert.deepEqual(skipReasons("2026-01-01T00:00:00Z"), []);
+});

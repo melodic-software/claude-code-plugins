@@ -5,12 +5,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import {
-  type EvalLegOptions,
-  OPTIONS_FILE_NAME,
-  readJsonFile,
-  writeGithubOutputs,
-} from "./shared.ts";
+import { readLegOptions, writeGithubOutputs } from "./shared.ts";
 
 export interface ReadPassEnv {
   readonly OUT?: string | undefined;
@@ -75,9 +70,7 @@ export function runReadPass(
     return { status: proc.status ?? 1, stdout: proc.stdout ?? "" };
   },
 ): ReadPassResult {
-  const options = env.RUNNER_TEMP
-    ? readJsonFile<EvalLegOptions>(path.join(env.RUNNER_TEMP, OPTIONS_FILE_NAME))
-    : null;
+  const options = readLegOptions(env.RUNNER_TEMP);
   const outDir = env.OUT ?? "";
   const stageDir = env.STAGE ?? "";
   const plugin = env.PLUGIN || options?.plugin || "";

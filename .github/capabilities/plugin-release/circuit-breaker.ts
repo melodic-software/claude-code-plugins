@@ -1,4 +1,5 @@
 import type { MergeQueuePolicy } from "../merge-queue/config.ts";
+import { actionableReasonSet } from "../merge-queue/config.ts";
 
 type ReleasePrCiState = "success" | "pending" | "failure" | "none";
 
@@ -138,22 +139,27 @@ function countFailingChecks(
   return checkCounts;
 }
 
-function summarizeActionableEjections(
-  snapshot: ReleasePrCircuitSnapshot,
+export function actionableEjectionsOnHead(
+  ejections: readonly ReleaseEjectionRecord[],
+  headSha: string,
   policy: MergeQueuePolicy,
-): EjectionMetrics {
-  const actionableReasons = new Set(
-    policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),
-  );
-  const normalizedHead = normalizeSha(snapshot.headSha);
-  const matching = snapshot.ejectionsOnHead.filter((record) => {
+): readonly ReleaseEjectionRecord[] {
+  const actionableReasons = actionableReasonSet(policy);
+  const normalizedHead = normalizeSha(headSha);
+  return ejections.filter((record) => {
     const matchesHead =
       record.beforeCommitOid === null ||
       Boolean(record.onCurrentHead) ||
       normalizeSha(record.beforeCommitOid) === normalizedHead;
-    const isActionable = actionableReasons.has(record.reason.trim().toLowerCase());
-    return matchesHead && isActionable;
+    return matchesHead && actionableReasons.has(record.reason.trim().toLowerCase());
   });
+}
+
+function summarizeActionableEjections(
+  snapshot: ReleasePrCircuitSnapshot,
+  policy: MergeQueuePolicy,
+): EjectionMetrics {
+  const matching = actionableEjectionsOnHead(snapshot.ejectionsOnHead, snapshot.headSha, policy);
 
   const checkCounts = countFailingChecks(matching);
   let maxObserved = 0;
