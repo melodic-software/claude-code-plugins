@@ -179,7 +179,7 @@ class DirCase(unittest.TestCase):
     def apply(self, *ops):
         rc, out, err = self.run_ops(*ops)
         self.assertEqual(rc, 0, out + err)
-        return out + err
+        return out
 
     def refused(self, *ops):
         return self.assert_refused(
