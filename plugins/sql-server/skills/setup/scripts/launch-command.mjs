@@ -11,6 +11,18 @@ const WINDOWS_PATH = /^[A-Za-z]:\\/;
 const POWERSHELL_APOSTROPHES = /['‘’‚‛]/g;
 const UNSAFE_CHARACTER = /[\u0000-\u001F\u007F-\u009F‘-‛]/;
 
+/** What node runs to start one server: the launch script, then its arguments in the registered order. */
+export const launchArgs = ({ launchPath, configPath, dataDir, environments, write, approvalOptOut }) => [
+  launchPath,
+  '--config',
+  configPath,
+  '--data-dir',
+  dataDir,
+  ...environments.flatMap((environment) => ['--environment', environment]),
+  ...(write ? ['--write'] : []),
+  ...(approvalOptOut ? ['--no-approval'] : []),
+];
+
 /**
  * The `claude` argv (without `claude`) that registers one sql-server stdio server at user scope.
  * `${NAME}` stays literal so Claude Code, not a shell, resolves each variable when it starts the server:
@@ -71,14 +83,7 @@ export function registrationArgv({
       name,
       '--',
       nodePath,
-      launchPath,
-      '--config',
-      configPath,
-      '--data-dir',
-      dataDir,
-      ...environments.flatMap((environment) => ['--environment', environment]),
-      ...(write ? ['--write'] : []),
-      ...(approvalOptOut ? ['--no-approval'] : []),
+      ...launchArgs({ launchPath, configPath, dataDir, environments, write, approvalOptOut }),
     ],
   };
 }
