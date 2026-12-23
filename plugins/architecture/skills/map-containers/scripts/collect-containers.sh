@@ -173,7 +173,13 @@ touch "$all_proj" "$deploy" "$refs" "$modules" "$extras" "$edges" "$hits" "$cont
 git -C "$root" ls-tree -r --name-only -z HEAD | tr '\0' '\n' | LC_ALL=C sort >"$files_list"
 dirty_n="$(git -C "$root" --no-optional-locks status --porcelain --untracked-files=no 2>/dev/null | awk 'END { print NR }')"
 
-declare -A is_project=() is_deployable=()
+has_project() {
+  awk -v id="$1" '$0 == id { found = 1 } END { exit !found }' "$all_proj"
+}
+
+is_deployable() {
+  awk -F'\t' -v id="$1" '$1 == id { found = 1 } END { exit !found }' "$deploy"
+}
 
 sdk_is() {
   [[ "$sdk" == "$1" || "$sdk" == "$1"/* ]]
@@ -187,7 +193,6 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     *) continue ;;
   esac
   printf '%s\n' "$rel" >>"$all_proj"
-  is_project["$rel"]=1
 done <"$files_list"
 
 while IFS= read -r rel || [[ -n "$rel" ]]; do
@@ -309,7 +314,6 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ "$generic_host" -eq 1 ]] && evidence="$evidence; $rel: Host.CreateDefaultBuilder"
   [[ "$api_marker" -eq 1 ]] && evidence="$evidence; $rel: api-endpoint"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$rel" "$name" "$kind" "$technology" "$evidence" "$dir" >>"$deploy"
-  is_deployable["$rel"]=1
 done <"$all_proj"
 
 containment="project-references"
@@ -361,7 +365,7 @@ else
       if ! resolved="$(normalize_inside "$joined")"; then
         continue
       fi
-      [[ -n "${is_project[$resolved]+x}" ]] || continue
+      has_project "$resolved" || continue
       printf '%s\t%s\t%s: %s\n' "$id" "$resolved" "$id" "$decl" >>"$refs"
     done < <(dotnet_reference_records "$root/$id")
   done <"$all_proj"
@@ -378,7 +382,8 @@ while IFS=$'\t' read -r origin_id current || [[ -n "$origin_id" ]]; do
   [[ -n "$origin_id" ]] || continue
   while IFS=$'\t' read -r to ev; do
     [[ -n "$to" ]] || continue
-    [[ -n "${is_project[$to]+x}" && -z "${is_deployable[$to]+x}" ]] || continue
+    is_deployable "$to" && continue
+    has_project "$to" || continue
     mark="$origin_id|$to"
     [[ -n "${seen_mod[$mark]+x}" ]] && continue
     seen_mod["$mark"]=1

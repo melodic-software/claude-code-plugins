@@ -163,11 +163,12 @@ function mermaid_label(s) {
   gsub(/\n/, " ", s)
   return s
 }
-function want_vertex(key) {
+function want_vertex(key, label) {
   if (key == "" || key in vseen) return
   vseen[key] = 1
   vn++
   vorder[vn] = key
+  vlabel[key] = label
 }
 function want_draw(src, dst,    k) {
   if (src == "" || dst == "" || src == dst) {
@@ -180,8 +181,8 @@ function want_draw(src, dst,    k) {
   dn++
   dsrc[dn] = src
   ddst[dn] = dst
-  want_vertex(src)
-  want_vertex(dst)
+  want_vertex(src, vertex_label(src))
+  want_vertex(dst, vertex_label(dst))
 }
 function vertex_label(key) {
   return (key in pkg_label) ? pkg_label[key] : key
@@ -289,7 +290,7 @@ END {
       for (i = 1; i <= nn; i++) {
         if (node_kind[i] != "project") continue
         key = node_key(node_id[i])
-        want_vertex(key)
+        want_vertex(key, key)
       }
     }
   }
@@ -371,7 +372,7 @@ END {
       add_line("flowchart LR")
       for (i = 1; i <= vn; i++) {
         key = vorder[i]
-        add_line("  " vid[key] "[\"" mermaid_label(vertex_label(key)) "\"]")
+        add_line("  " vid[key] "[\"" mermaid_label(vlabel[key]) "\"]")
       }
       for (i = 1; i <= dn; i++) {
         add_line("  " vid[dsrc[i]] " --> " vid[ddst[i]])

@@ -897,7 +897,7 @@ read_rust() {
 has_jvm() { [[ ${#pom_files[@]} -gt 0 || ${#gradle_files[@]} -gt 0 || ${#settings_files[@]} -gt 0 ]]; }
 
 read_jvm() {
-  local -A pom_recs=() gnode=() is_settings=()
+  local -A is_pom=() gnode=() is_settings=()
   local rel dir rec kind a b n cur sdir gkey
 
   gradle_edge() {
@@ -973,8 +973,8 @@ read_jvm() {
   done
 
   for rel in "${pom_files[@]+"${pom_files[@]}"}"; do
-    pom_recs[$rel]="$(jvm_pom_records "$root/$rel")"
-    add_project_node "$rel" "$(printf '%s\n' "${pom_recs[$rel]}" | record_value name)"
+    is_pom[$rel]=1
+    add_project_node "$rel" "$(jvm_pom_records "$root/$rel" | record_value name)"
   done
   for rel in "${pom_files[@]+"${pom_files[@]}"}"; do
     dir="$(proj_dir_of "$rel")"
@@ -985,7 +985,7 @@ read_jvm() {
             add_unread_manifest "$rel" "$b"
           elif n="$(normalize_within_root "$dir" "$a")"; then
             [[ "$a" == *.xml ]] || n="${n:+$n/}pom.xml"
-            if [[ -n "${pom_recs[$n]+x}" ]]; then
+            if [[ -n "${is_pom[$n]+x}" ]]; then
               [[ "$n" == "$rel" ]] || add_edge "$rel" "$n" "project" "resolved" "$rel: $b"
             else
               add_edge "$rel" "$a" "project" "unresolved" "$rel: $b"
@@ -997,7 +997,7 @@ read_jvm() {
         unread) add_unread_manifest "$rel" "$a" ;;
         *) ;;
       esac
-    done <<<"${pom_recs[$rel]}"
+    done < <(jvm_pom_records "$root/$rel")
   done
 }
 
