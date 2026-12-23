@@ -1377,7 +1377,7 @@ suite drives in a browser: the join note and a refused join, Claude's take, the 
 Reconnecting, the new guest link, the ended session, the Host view per role, the phone header and height, and
 the views sharing data.
 `align.js` (about 3 minutes) is the pixel pass over every view it lists; `ALIGN_VIEWS` and
-`ALIGN_SIZES` narrow it. CI runs it in four parts by size, `align-a.test.sh` to `align-d.test.sh`, each
+`ALIGN_SIZES` narrow it. CI runs it in five parts by size, `align-a.test.sh` to `align-e.test.sh`, each
 the sizes its `PARTS` puts in that part.
 
 `ui_journey.js` drives the page in Chromium against `ensure-running` on spare ports with the fake
