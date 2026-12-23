@@ -69,7 +69,7 @@ FWG_WATCH=0
 [[ "$FWG_COMMAND" == *--watch* ]] && FWG_WATCH=1
 ((FWG_UNTIL || FWG_WATCH)) || exit 0
 
-hook::jq_fields "$INPUT" '.tool_input.run_in_background // false | tostring' || exit 0
+hook::jq_fields "$INPUT" '.tool_input.run_in_background' || exit 0
 [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] && exit 0
 
 FWG_HIT=""
