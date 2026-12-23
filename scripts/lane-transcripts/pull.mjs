@@ -93,22 +93,6 @@ export const TRANSCRIPT_CALLERS = {
   "ci-workflows/unblock-pull-request.yml": ["on-pull-request-unblock.yml"],
   "_measure-skill-edit-propose.yml": ["measure-skill-edit.yml"],
 };
-/** ci-workflows reusables this repository calls whose jobs run no agent leg through `_execute-agent.yml`, so upload no transcript. */
-export const NO_TRANSCRIPT_REUSABLES = [
-  "admit-work-items.yml",
-  "analyze-telemetry.yml",
-  "check-links-online.yml",
-  "intake-label-outside-actor-activity.yml",
-  "maintenance-delete-stale-branches.yml",
-  "maintenance-file-dead-links.yml",
-  "maintenance-file-recurring-issues.yml",
-  "maintenance-scan-codeql.yml",
-  "merge-pull-request.yml",
-  "post-merge-detect-silent-revert.yml",
-  "pr-scan-dependencies.yml",
-  "run-checks.yml",
-  "verify-trigger.yml",
-];
 const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key]?.flatMap(runWorkflowsOf) ?? [key];
 /** The workflows whose runs upload transcripts: the pull lists each one's newest runs. */
 export const RUN_WORKFLOWS = [...new Set(Object.keys(TRANSCRIPT_JOB_IDS).flatMap(runWorkflowsOf))];
