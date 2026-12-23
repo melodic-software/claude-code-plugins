@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { rateLimitLatch, SERVER_RETRY_BUDGET_MS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { detailSuffix, GITHUB_API_URL, GitHubError, isFault, paginate, requestGitHub, responseDetail } from "./github-request-core.mjs";
-import { ATTEMPT_TIMEOUT_MS, brokenBody, errorLabel, isGraphQLRead, networkFailure, RESEND_ONCE, retryRequest } from "./retry-core.mjs";
+import { ATTEMPT_TIMEOUT_MS, brokenText, errorLabel, isGraphQLRead, networkFailure, RESEND_ONCE, retryRequest } from "./retry-core.mjs";
 
 const SERVER_RETRY_DELAYS_MS = [2000, 4000];
 
@@ -130,8 +130,11 @@ export function conditionalReads(send, store = readStore()) {
     const response = await send(url, kept === undefined ? init : { ...init, headers: withHeader(init.headers, "If-None-Match", kept.etag) });
     if (kept !== undefined && response.status === 304) return replayNotModified(kept, response);
     const etag = response.headers?.get?.("etag");
-    if (key !== null && etag && response.status === 200 && !(await brokenBody(response))) {
-      store.set(key, { url: String(url), etag, body: await response.clone().text(), headers: [...response.headers] });
+    if (key !== null && etag && response.status === 200) {
+      const body = await response.clone().text();
+      if (!brokenText(body, response.headers.get("content-type"))) {
+        store.set(key, { url: String(url), etag, body, headers: [...response.headers] });
+      }
     }
     return response;
   };
