@@ -16,7 +16,7 @@ CLI, every command keyed by `--session <id>`:
 The data root is `--data-root` when given (the Bash tool lacks `CLAUDE_PLUGIN_DATA`), else
 `plugin_paths.data_root`. `compact_focus_enabled` gates every write and every print to the
 PreCompact hook: the user's own value (`--enabled`, else `CLAUDE_PLUGIN_OPTION_COMPACT_FOCUS_ENABLED`)
-wins when set, else the repository's `docs/conventions/session-flow.yaml`, else on
+wins when set, else `session-flow.yaml` in the repository's convention home, else on
 (docs/contracts/hook-enablement/README.md, "Precedence"). `print` is read-only and exits 0.
 `hook` always exits 0, prints only the focus file on PreCompact, and logs to stderr only.
 Exit codes elsewhere: 0 done or skipped, 2 usage, invalid session id or no data root.
@@ -33,22 +33,19 @@ import re
 import sys
 import time
 import traceback
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve()
 sys.path.insert(0, str(SCRIPT.parent))
 import plugin_paths  # noqa: E402
+from convention_home import convention_home_dir  # noqa: E402
 
 PLUGIN_ROOT = SCRIPT.parent.parent
 FOLDER = "focus"
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
 SETTING = "compact_focus_enabled"
 OPTION_ENV = "CLAUDE_PLUGIN_OPTION_COMPACT_FOCUS_ENABLED"
-REPO_FILE = Path("docs") / "conventions" / "session-flow.yaml"
-REPO_LINE = re.compile(
-    rf"^{SETTING}:[ \t]*(?P<value>[^#\r\n]*?)[ \t]*(?:#.*)?$", re.MULTILINE
-)
 CAP = 9000
 LOCK_WAIT_SECONDS = 2.0
 SWEEP_AGE_SECONDS = 14 * 86400
@@ -120,8 +117,8 @@ def focus_paths(root: Path, session: str) -> tuple[Path, Path]:
     return folder / f"{session}.md", folder / f"{session}.lock"
 
 
-def _boolean(value: str | None) -> bool | None:
-    return {"true": True, "false": False}.get(value) if value is not None else None
+def _boolean(value: str) -> bool | None:
+    return {"true": True, "false": False}.get(value)
 
 
 def _user_value(given: str | None, env: Mapping[str, str]) -> str | None:
@@ -142,37 +139,54 @@ def _git_root(start: Path) -> Path | None:
     return None
 
 
-def _repo_value(project_dir: Path, home: Path) -> str | None:
+def _repo_value(setting: str, project_dir: Path, home: Path) -> tuple[str, str] | None:
+    """`setting`'s value in the repository's `session-flow.yaml` and that file's relative path."""
     root = _git_root(project_dir)
     if root is None or root == home or root in home.parents:
         return None
-    try:
-        text = (root / REPO_FILE).read_text(encoding="utf-8")
-    except OSError:
+    folder = convention_home_dir(root)
+    if folder is None:
         return None
-    match = REPO_LINE.search(text)
-    return match.group("value") if match else None
+    path = folder / "session-flow.yaml"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    match = re.search(
+        rf"^{setting}:[ \t]*(?P<value>[^#\r\n]*?)[ \t]*(?:#.*)?$", text, re.MULTILINE
+    )
+    return (match.group("value"), str(path.relative_to(root))) if match else None
+
+
+def setting_enabled(
+    setting: str,
+    user: str | None,
+    env: Mapping[str, str],
+    project_dir: Path,
+    log: Callable[..., None],
+) -> bool:
+    """`setting` from the user's value, else the repository's, else on; an invalid value is logged
+    and dropped."""
+    if user is not None:
+        decided = _boolean(user)
+        if decided is not None:
+            return decided
+        log("invalid_setting", key=setting, layer="user_option", value=json.dumps(user))
+    home = Path(env.get("HOME") or Path.home()).resolve()
+    repo = _repo_value(setting, project_dir.resolve(), home)
+    if repo is not None:
+        value, layer = repo
+        decided = _boolean(value)
+        if decided is not None:
+            return decided
+        log("invalid_setting", key=setting, layer=layer, value=json.dumps(value))
+    return True
 
 
 def enabled(
     env: Mapping[str, str], project_dir: Path, user_given: str | None = None
 ) -> bool:
-    user = _user_value(user_given, env)
-    if user is not None:
-        decided = _boolean(user)
-        if decided is not None:
-            return decided
-        log("invalid_setting", key=SETTING, layer="user_option", value=json.dumps(user))
-    home = Path(env.get("HOME") or Path.home()).resolve()
-    repo = _repo_value(project_dir.resolve(), home)
-    if repo is not None:
-        decided = _boolean(repo)
-        if decided is not None:
-            return decided
-        log(
-            "invalid_setting", key=SETTING, layer=str(REPO_FILE), value=json.dumps(repo)
-        )
-    return True
+    return setting_enabled(SETTING, _user_value(user_given, env), env, project_dir, log)
 
 
 def parse(text: str) -> dict[str, str]:

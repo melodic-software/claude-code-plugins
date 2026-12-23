@@ -89,6 +89,19 @@ def _convention_binding_in_doc(top: Path, candidate_name: str) -> str | None:
     return _parse_convention_home_region(text)
 
 
+def convention_home_dir(top: Path) -> Path | None:
+    """The folder `top`'s `AGENTS.md` or `CLAUDE.md` binds, else `docs/conventions` whether or not
+    it exists; None when the home is declined or the bound folder is not usable."""
+    for candidate_name in ("AGENTS.md", "CLAUDE.md"):
+        binding = _convention_binding_in_doc(top, candidate_name)
+        if binding == "declined":
+            return None
+        if binding is not None:
+            rel = _valid_convention_relpath(binding)
+            return _resolve_dir_within(top / rel, top) if rel is not None else None
+    return top / "docs" / "conventions"
+
+
 def resolve_convention_home(
     repo_top: Path | None, home: Path | None = None
 ) -> Path | None:
@@ -100,15 +113,8 @@ def resolve_convention_home(
     if top == user_home or top in user_home.parents:
         return None
 
-    for candidate_name in ("AGENTS.md", "CLAUDE.md"):
-        binding = _convention_binding_in_doc(top, candidate_name)
-        if binding == "declined":
-            return None
-        if binding is not None:
-            rel = _valid_convention_relpath(binding)
-            return _resolve_dir_within(top / rel, top) if rel is not None else None
-
-    return _resolve_dir_within(top / "docs" / "conventions", top)
+    folder = convention_home_dir(top)
+    return _resolve_dir_within(folder, top) if folder is not None else None
 
 
 def _strip_yaml_comment(raw: str) -> str:
