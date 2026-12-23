@@ -204,7 +204,7 @@ assert_eq "an unreadable --repo is a usage error" "2" "$(
 root="$(new_fixture)"
 printf 'x\n' >"$root/docs/é_A.md"
 git -C "$root" add -A
-crlf_jq="$(crlf_jq_dir "$TEST_TMPDIR")"
+crlf_jq="$(crlf_jq_dir "$TEST_TMPDIR")" || exit 2
 out="$(PATH="$crlf_jq:$PATH" bash "$SUT" --root "$root" 2>&1)"
 assert_contains "a non-ASCII name is reported as written, with a CRLF jq" "$out" "OFFENDER	docs/é_A.md	docs/é-a.md"
 

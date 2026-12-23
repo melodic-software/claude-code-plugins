@@ -41,7 +41,7 @@ assert_absent() {
 
 crlf_jq_dir() {
   local dir
-  dir="$(mktemp -d "$1/crlf-jq.XXXXXX")"
+  dir="$(mktemp -d "$1/crlf-jq.XXXXXX")" || exit 2
   printf '#!/usr/bin/env bash\nREAL=%q\n' "$(command -v jq)" >"$dir/jq"
   cat >>"$dir/jq" <<'EOF'
 set -o pipefail

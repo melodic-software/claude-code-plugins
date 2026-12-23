@@ -109,7 +109,7 @@ assert_contains "a function of this script is not a regenerator" "$(check "$root
 
 root="$(new_repo)"
 set_key "$root" generated '[{"path":"build/out.json","regenerate":"true"}]'
-crlf_jq="$(crlf_jq_dir "$TEST_TMPDIR")"
+crlf_jq="$(crlf_jq_dir "$TEST_TMPDIR")" || exit 2
 out="$(PATH="$crlf_jq:$PATH" check "$root")"
 assert_eq "CRLF jq: a valid configuration has no FAIL row" "" "$(grep '^FAIL' <<<"$out")"
 assert_contains "CRLF jq: the regenerator resolves" "$out" "PASS  generated build/out.json"
