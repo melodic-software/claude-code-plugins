@@ -408,6 +408,12 @@ assert_not_contains "a user whole-tool deny does not remove the tool" "$OUT" "re
 OUT=$(merge "$LOCKED
 conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly false")
 assert_not_contains "a later drop-in that turns the lock off is followed" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
+OUT=$(merge "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly \"false\"")
+assert_not_contains "a quoted false is read as false" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
+OUT=$(merge "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly \"yes\"")
+assert_contains "an unreadable lock value is read as on" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
 
 if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   on_terminal() {

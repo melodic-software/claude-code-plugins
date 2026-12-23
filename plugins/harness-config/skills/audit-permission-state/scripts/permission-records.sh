@@ -15,8 +15,9 @@ function text_of(start,   i, s) {
 function tool_of(t,   p) { p = index(t, "("); return p ? substr(t, 1, p - 1) : t }
 
 function managed_lock(on) {
-  if ($2 == "managed" && $4 == "allowManagedPermissionRulesOnly" && ($5 == "true" || $3 != "registry")) return $5 == "true"
-  return on
+  if ($2 != "managed" || $4 != "allowManagedPermissionRulesOnly" || $5 == "null") return on
+  if ($5 != "false" && $5 != "\"false\"") return 1
+  return $3 == "registry" ? on : 0
 }
 '
 

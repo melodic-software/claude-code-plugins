@@ -210,6 +210,14 @@ assert_contains "under the managed lock a lower rule cannot outrank a managed on
 OUT=$(report "$LOCKED
 conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly false")
 assert_contains "a later drop-in that turns the lock off is followed" "$OUT" "managed loosenable rule the managed allow rule Bash(ls)"
+for value in '"true"' '"yes"' 1 null; do
+  OUT=$(report "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly $value")
+  assert_contains "a later drop-in value of $value leaves the lock on" "$OUT" "managed enforced allow Bash(ls)"
+done
+OUT=$(report "$LOCKED
+conf managed registry allowManagedPermissionRulesOnly false")
+assert_contains "a merged registry false does not loosen the file's lock" "$OUT" "managed enforced allow Bash(ls)"
 
 OUT=$(report 'managed file absent /policy/managed-settings.json
 managed dropin-dir present /policy/managed-settings.d
