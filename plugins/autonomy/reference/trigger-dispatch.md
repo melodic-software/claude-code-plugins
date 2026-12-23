@@ -111,9 +111,9 @@ security governance surface; the adapter stamps, never defines, and no repo-loca
   classification rather than trusting the stamped value: the effective class is the higher
   of the inherited class and the class the security-surface rules derive for the target.
 - `channel-feed`, and any signal the rules cannot resolve, carries no stamped class. `signal.routine`
-  identifies a routine-fired temporal run only, and envelope validation rejects the stamp on a
-  detector-fired temporal signal and on every non-temporal class, so a `channel-feed` signal
-  never carries a routine run. A `channel-feed` signal is held `human-gated` by the
+  identifies a routine-fired temporal run only, and the adopter's admission seam must reject the
+  stamp on a detector-fired temporal signal and on every non-temporal class, so a `channel-feed`
+  signal never carries a routine run. A `channel-feed` signal is held `human-gated` by the
   [admission policy](guardrails/admission-policy.md)'s shipped surface-class row.
 
 An item with no stamped class is evaluated with the work-class axis `"*"` once the
@@ -148,7 +148,8 @@ Serialization is a JSON-fenced marker record on the queued item (the return-acco
 convention's marker-record precedent): the marker `<!-- autonomy:signal:v1 -->` plus one
 fenced JSON block holding the record, written by the adapter at enqueue. `schema_version`
 starts at `"1.0"` with additive evolution under the same reviewed-migration governance as
-every contract schema. Keys:
+every contract schema. No envelope checker ships: the adopter's admission seam must enforce every
+form rule and rejection this contract states. Keys:
 
 | Key | Value |
 |---|---|

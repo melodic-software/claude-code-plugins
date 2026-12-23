@@ -167,10 +167,10 @@ The resolution is never admission data. Its two consumers are:
 
 1. An input to the human-landed *prepared* change to the settings-as-code security binding, never
    a write to that surface.
-2. A **narrowing-only** influence on the repo-local `routines.enabled` section, which existing
-   envelope conformance already validates claims against. An identity may be enabled only when
-   its verdict clears; an identity with no protected classification entry fails the routine
-   identity trust hold and enqueues human-gated regardless.
+2. A **narrowing-only** influence on the repo-local `routines.enabled` section, which the
+   adopter's admission seam must validate [envelope claims](trigger-dispatch.md#signal-envelope)
+   against. An identity may be enabled only when its verdict clears; an identity with no protected
+   classification entry fails the routine identity trust hold and enqueues human-gated regardless.
 
 A repo-local input to a protected path would be the precise agent-writable bypass the
 classification obligation forbids.

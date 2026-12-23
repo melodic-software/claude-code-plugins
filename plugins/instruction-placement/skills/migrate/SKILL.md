@@ -134,7 +134,7 @@ step with nothing to do is a result, not an omission:
 
 | State | What Apply does |
 |---|---|
-| `agents-only` | Nothing, unless [the rule below](#when-a-shim-is-worth-keeping) says a shim is needed. Then **create the shim only**: a `CLAUDE.md` containing exactly `@AGENTS.md`. Steps 1, 2, 3 and 5 are no-ops; step 6 still runs |
+| `agents-only` | **Create the shim only** where [the rule below](#when-a-shim-is-worth-keeping) calls for one, as every `UNWIRED` row from `render-index.sh wiring` does: a `CLAUDE.md` containing exactly `@AGENTS.md`. Otherwise write nothing. Steps 1, 2, 3 and 5 are no-ops; step 6 still runs |
 | `content-in-claude` | The full sequence: split the content, then create the shim where none existed |
 | `both-with-content` | The full sequence, deciding per section which file it belongs in, then reduce `CLAUDE.md` to the import |
 | `shim-with-comment` | **Strip the comment only.** The note moves into `AGENTS.md` or is deleted, the operator's call |
@@ -242,13 +242,17 @@ in three cases. A migration leaves the shim in place; keep it afterwards, or add
 - some sessions run a CLI older than 2.1.277, CI pins (the `ACTION` rows) included;
 - some sessions have the built-in `cc-plugin-agents-md` plugin disabled, or are a kind that reads
   `CLAUDE.md` files only;
-- a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` with real content sits in the directory or
-  above it, because Claude Code then reads that file instead of the `AGENTS.md`.
+- a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` stays in the directory or above it, a kept
+  shim included, because Claude Code then reads that file instead of the `AGENTS.md`.
 
-Ask the operator about the first two where the repository cannot show them. If none holds, say
-the shims can go and what changes: a nested `AGENTS.md` without a shim did not load on a Write in
-its directory, only on a Read; whether a directly read file fires the `InstructionsLoaded` hook depends
-on the CLI version; and code in a `PATHDET` row stops finding the path. Measurements:
+So a repository's shims go all together or not at all: a root `CLAUDE.md` of any kind stops every
+nested `AGENTS.md` without its own.
+
+Ask the operator about the first two where the repository cannot show them. If neither holds and the
+third finds only shims, say they can all go and what changes: a nested `AGENTS.md` without a shim did
+not load on a Write in its directory, only on a Read; whether a directly read file fires the
+`InstructionsLoaded` hook depends on the CLI version; and code in a `PATHDET` row stops finding the
+path. Measurements:
 `${CLAUDE_PLUGIN_ROOT}/context/verified-mechanics.md`, "What a shim still changes".
 
 - **Pointer**: for when Claude Code reads `AGENTS.md`, when that support is unavailable, and what
@@ -308,9 +312,6 @@ in sync after the move.
 
 ## Gotchas
 
-- **The root `CLAUDE.md` is what suppresses a nested `AGENTS.md`, so both move together.** A repo
-  that adds nested `AGENTS.md` files while keeping a content-bearing root `CLAUDE.md` gets files
-  that review as correct and load nothing.
 - **Warn about `/init` in the PR body** of a repository whose contributors run it: say what it would
   do to the moved content ([Set up a project CLAUDE.md](https://code.claude.com/docs/en/memory#set-up-a-project-claude-md)).
 - **A prose shim is a finding, not a shim.** The plan converts a `CLAUDE.md` sentence asking for

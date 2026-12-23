@@ -8,4 +8,4 @@ bump: major
 
 ### Changed
 
-- `/instruction-placement:migrate apply` adds a `CLAUDE.md` shim beside an existing `AGENTS.md` only when that rule calls for one.
+- `/instruction-placement:migrate apply` adds a `CLAUDE.md` shim beside an existing `AGENTS.md` only when that rule calls for one: for older or `CLAUDE.md`-only sessions, or where any `CLAUDE.md` on the path, a root shim included, stops the `AGENTS.md` from loading.
