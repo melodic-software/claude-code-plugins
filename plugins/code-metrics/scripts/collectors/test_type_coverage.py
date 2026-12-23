@@ -116,7 +116,16 @@ class TypeCoverageProbeTests(unittest.TestCase):
             empty.mkdir()
             project = Path(tmp) / "project"
             make_project(project, local_stub=True)
-            result = run("probe", path_prefix=empty, cwd=project)
+            result = run_adapter(
+                SCRIPT,
+                "tc",
+                "probe",
+                env_opts=RunEnv(
+                    path_prefix=empty,
+                    cwd=project,
+                    env_extra={"CODE_METRICS_REPOSITORY_TOOLS": "1"},
+                ),
+            )
             self.assertEqual((result.returncode, result.stdout.strip()), (0, "2.30.1"))
 
 

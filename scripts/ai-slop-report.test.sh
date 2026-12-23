@@ -14,15 +14,15 @@ command -v git >/dev/null 2>&1 || {
   exit 2
 }
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 EM_DASH=$'\xe2\x80\x94'
 
 mkfixture() {
   local repo
-  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
-  git_init_safe "$repo" >/dev/null 2>&1
+  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
+  git_init_safe "$repo" || exit 2
   git_test_config "$repo" checkout -q -b main 2>/dev/null || true
   printf 'seed\n' >"$repo/README.md"
   git_test_config "$repo" add -A >/dev/null
@@ -67,7 +67,7 @@ exits() {
   fi
 }
 
-REPO="$(mkfixture)"
+REPO="$(mkfixture)" || exit 2
 printf 'A sentence with an em dash %s right here in the middle of it.\n' "$EM_DASH" \
   >"$REPO/docs.md"
 git_test_config "$REPO" add -A >/dev/null
@@ -78,7 +78,7 @@ contains "a finding is annotated as a warning on its file and line" "$RUN_OUT" \
   "::warning file=docs.md,line=1::ai-slop/audit/rule-em-dash:"
 contains "the total is reported" "$RUN_OUT" "1 ai-slop finding(s) in 1 changed markdown file(s)"
 
-ESC_REPO="$(mkfixture)"
+ESC_REPO="$(mkfixture)" || exit 2
 printf 'An em dash %s then %%0A::error::forged in the same line.\n' "$EM_DASH" >"$ESC_REPO/esc.md"
 git_test_config "$ESC_REPO" add -A >/dev/null
 git_test_config "$ESC_REPO" commit -qm esc >/dev/null
@@ -86,7 +86,7 @@ run "$ESC_REPO" main
 contains "a %-escape in an excerpt is encoded" "$RUN_OUT" "%250A::error::forged"
 lacks "a %-escape in an excerpt cannot start a workflow command" "$RUN_OUT" " %0A::error::forged"
 
-CLEAN_REPO="$(mkfixture)"
+CLEAN_REPO="$(mkfixture)" || exit 2
 printf 'A plain sentence with nothing to report in it at all.\n' >"$CLEAN_REPO/clean.md"
 git_test_config "$CLEAN_REPO" add -A >/dev/null
 git_test_config "$CLEAN_REPO" commit -qm clean >/dev/null
@@ -95,7 +95,7 @@ exits "a clean file exits 0" 0 "$RUN_CODE"
 lacks "a clean file annotates nothing" "$RUN_OUT" "::warning"
 contains "a clean file says so" "$RUN_OUT" "no ai-slop findings in 1 changed markdown file(s)"
 
-SEED_REPO="$(mkfixture)"
+SEED_REPO="$(mkfixture)" || exit 2
 printf 'A sentence with an em dash %s in a file nobody changed.\n' "$EM_DASH" \
   >"$SEED_REPO/README.md"
 git_test_config "$SEED_REPO" add -A >/dev/null
@@ -111,14 +111,14 @@ exits "a diff with no markdown exits 0" 0 "$RUN_CODE"
 lacks "a diff with no markdown annotates nothing" "$RUN_OUT" "::warning"
 contains "a diff with no markdown says so" "$RUN_OUT" "changes no markdown file"
 
-DEL_REPO="$(mkfixture)"
+DEL_REPO="$(mkfixture)" || exit 2
 git_test_config "$DEL_REPO" rm -q README.md >/dev/null
 git_test_config "$DEL_REPO" commit -qm delete >/dev/null
 run "$DEL_REPO" main
 exits "a deletion exits 0" 0 "$RUN_CODE"
 lacks "a deletion annotates nothing" "$RUN_OUT" "::warning"
 
-CAP_REPO="$(mkfixture)"
+CAP_REPO="$(mkfixture)" || exit 2
 : >"$CAP_REPO/many.md"
 for i in $(seq 1 60); do
   printf 'Sentence number %s with an em dash %s inside it for the detector.\n' \
@@ -136,7 +136,7 @@ else
 fi
 contains "the summary names the total, not the cap" "$RUN_OUT" "60 ai-slop finding(s)"
 
-REPO2="$(mkfixture)"
+REPO2="$(mkfixture)" || exit 2
 RUN_OUT="$(cd "$REPO2" && env GITHUB_EVENT_NAME=push bash "$SCRIPT" "" 2>&1)"
 RUN_CODE=$?
 exits "empty base on push exits 0" 0 "$RUN_CODE"

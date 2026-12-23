@@ -412,19 +412,21 @@ export function isContainerFileName(name) {
 
 export function readRecordedEcosystems(root) {
   const dir = join(root, "docs", "conventions", "ecosystems");
-  const found = [];
+  const relByEcosystem = new Map();
   try {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      if (!/\.ya?ml$/i.test(entry.name)) continue;
-      found.push({
-        ecosystem: entry.name.replace(/\.ya?ml$/i, "").toLowerCase(),
-        rel: `docs/conventions/ecosystems/${entry.name}`,
-      });
+    const names = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.ya?ml$/i.test(entry.name))
+      .map((entry) => entry.name)
+      .sort(cmp);
+    for (const name of names) {
+      const ecosystem = name.replace(/(?:\.(?:org|local))?\.ya?ml$/i, "").toLowerCase();
+      relByEcosystem.set(ecosystem, `docs/conventions/ecosystems/${name}`);
     }
   } catch {
   }
-  return found.sort((a, b) => cmp(a.ecosystem, b.ecosystem));
+  return [...relByEcosystem]
+    .map(([ecosystem, rel]) => ({ ecosystem, rel }))
+    .sort((a, b) => cmp(a.ecosystem, b.ecosystem));
 }
 
 export function classifyRepoFiles(files) {

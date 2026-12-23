@@ -223,11 +223,17 @@ class FailClosedTests(GateHarness):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("CANNOT RUN", result.stderr)
 
-    def test_malformed_defaults_json_cannot_clear_the_gate(self) -> None:
-        self.write()
-        self.defaults_path.write_text("{not json", encoding="utf-8")
-        result = run(self.defaults_path, self.doc_path)
-        self.assertEqual(result.returncode, 2, result.stderr)
+    def test_malformed_input_cannot_clear_the_gate(self) -> None:
+        for path, data in (
+            (self.defaults_path, b"{not json"),
+            (self.defaults_path, b"\xff"),
+            (self.doc_path, b"\xff"),
+        ):
+            with self.subTest(path=path.name, data=data):
+                self.write()
+                path.write_bytes(data)
+                result = run(self.defaults_path, self.doc_path)
+                self.assertEqual(result.returncode, 2, result.stderr)
 
     def test_a_document_without_the_keys_section_cannot_clear_the_gate(self) -> None:
         self.doc = self.doc.replace("## Keys", "## Configuration keys")

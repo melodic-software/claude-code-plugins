@@ -17,10 +17,8 @@ mkdir -p "$REPO/.work"
 WORK="$(mktemp -d "$REPO/.work/parity-check.XXXXXX")" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
-paths=("$REL_SCRIPTS")
-git -C "$REPO" cat-file -e "$base:plugins/testing/skills/audit/adapters" 2>/dev/null &&
-  paths+=("plugins/testing/skills/audit/adapters")
-git -C "$REPO" archive "$base" "${paths[@]}" | tar -x -C "$WORK" || {
+git -C "$REPO" archive "$base" "$REL_SCRIPTS" plugins/testing/skills/audit/adapters \
+  plugins/testing/scripts plugins/testing/lib | tar -x -C "$WORK" || {
   echo "ERROR: cannot extract $REL_SCRIPTS at $base" >&2
   exit 2
 }
@@ -28,38 +26,31 @@ BASE_SCAN="$WORK/$REL_SCRIPTS/cant-fail-scan.sh"
 NEW_SCAN="$SCRIPT_DIR/cant-fail-scan.sh"
 
 cat >"$WORK/dump.awk" <<'EOF'
-function pick(a, b) { return a != "" ? a : b }
 BEGIN {
-  printf "ANY=%s\n", pick(ANY_ERE, R_ANY)
-  printf "MOCKA=%s\n", pick(MOCKA_ERE, R_MOCKA)
-  printf "MOCKC=%s\n", pick(MOCKC_ERE, R_MOCKC)
-  printf "STRIP=%s\n", pick(STRIP_ERE, R_STRIP)
-  printf "START=%s\n", pick(pick(TEST_START_ERE, ATTR_ERE), R_START)
-  printf "SKIP=%s\n", pick(pick(pick(TEST_SKIP_ERE, SKIP_DECOR_ERE), ATTR_SKIP_ERE), R_SKIP)
-  printf "SUITE_SKIP=%s\n", pick(SUITE_SKIP_ERE, R_SUITE_SKIP)
-  printf "EXEMPT=%s\n", pick(EXEMPT_ERE, R_EXEMPT)
-  printf "EQ_CALL2=%s\n", pick(TAUT_FUNCS, R_CALL2)
+  printf "ANY=%s\n", R_ANY
+  printf "MOCKA=%s\n", R_MOCKA
+  printf "MOCKC=%s\n", R_MOCKC
+  printf "STRIP=%s\n", R_STRIP
+  printf "START=%s\n", R_START
+  printf "SKIP=%s\n", R_SKIP
+  printf "SUITE_SKIP=%s\n", R_SUITE_SKIP
+  printf "EXEMPT=%s\n", R_EXEMPT
+  printf "EQ_CALL2=%s\n", R_CALL2
   exit
 }
 EOF
 
 dump_engine() {
-  local dir="$1" lang="$2" out="$3" id table vars
-  if [[ -r "$dir/adapter-load.awk" ]]; then
-    case "$lang" in
-      js) id=js-jest ;;
-      js-vitest) id=js-vitest ;;
-      py) id=py-pytest ;;
-      cs) id=cs-xunit ;;
-      *) return 2 ;;
-    esac
-    table="$WORK/table.$$"
-    awk -f "$dir/adapter-load.awk" "$dir"/../adapters/*.yaml >"$table" || return 2
-    vars=(-v ADAPTER="$id" -v ADAPTER_TABLE="$table")
-  else
-    vars=(-v LANG_ID="${lang%-vitest}")
-  fi
-  awk "${vars[@]}" -f "$dir/mask-js.awk" -f "$dir/cant-fail-scan.awk" -f "$WORK/dump.awk" /dev/null >"$out"
+  local dir="$1" lang="$2" out="$3" id table="$WORK/table.$$"
+  case "$lang" in
+    js) id=js-jest ;;
+    js-vitest) id=js-vitest ;;
+    py) id=py-pytest ;;
+    cs) id=cs-xunit ;;
+    *) return 2 ;;
+  esac
+  awk -f "$dir/adapter-load.awk" "$dir"/../adapters/*.yaml >"$table" || return 2
+  awk -v ADAPTER="$id" -v ADAPTER_TABLE="$table" -f "$dir/mask-js.awk" -f "$dir/cant-fail-scan.awk" -f "$WORK/dump.awk" /dev/null >"$out"
 }
 
 failed=0
@@ -81,9 +72,11 @@ for bin in gawk mawk; do
   legs=$((legs + 1))
 
   for lang in js js-vitest py cs; do
-    PATH="$shim:$PATH" dump_engine "$WORK/$REL_SCRIPTS" "$lang" "$WORK/re.base" || true
-    PATH="$shim:$PATH" dump_engine "$SCRIPT_DIR" "$lang" "$WORK/re.new" || true
-    if diff -u "$WORK/re.base" "$WORK/re.new" >"$WORK/re.diff"; then
+    if ! PATH="$shim:$PATH" dump_engine "$WORK/$REL_SCRIPTS" "$lang" "$WORK/re.base" ||
+      ! PATH="$shim:$PATH" dump_engine "$SCRIPT_DIR" "$lang" "$WORK/re.new"; then
+      failed=$((failed + 1))
+      echo "FAIL [$bin] regex parity: $lang: an engine did not load"
+    elif diff -u "$WORK/re.base" "$WORK/re.new" >"$WORK/re.diff"; then
       echo "PASS [$bin] regex parity: $lang"
     else
       failed=$((failed + 1))

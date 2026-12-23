@@ -1,12 +1,12 @@
 import json
 import pathlib
-import struct
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import kit
+import palette
 import render
 
 WALKER = (
@@ -17,20 +17,9 @@ WALKER = (
 )
 
 
-def rows_of(spec, name):
-    return spec["frames"][name]
-
-
 def material_span(canvas, names):
     ys = [y for y, row in enumerate(canvas.m) if any(cell in names for cell in row)]
     return (ys[-1] - ys[0] + 1) if ys else 0
-
-
-def read_png_size(path):
-    data = path.read_bytes()
-    if data[12:16] != b"IHDR":
-        raise AssertionError("not a png")
-    return struct.unpack(">II", data[16:24])
 
 
 class KitTest(unittest.TestCase):
@@ -59,7 +48,7 @@ class KitTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = pathlib.Path(tmp)
             render.render(spec, out, scale=2)
-            width, height = read_png_size(out / "sheet.png")
+            width, height, _rows = palette.read_png(out / "sheet.png")
             self.assertEqual((width, height), (48 * 3, 48 * 4))
             meta = json.loads((out / "sheet.json").read_text())
             self.assertEqual(len(meta["frames"]), 12)

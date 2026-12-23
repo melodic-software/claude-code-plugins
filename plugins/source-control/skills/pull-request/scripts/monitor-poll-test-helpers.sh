@@ -9,7 +9,7 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
 }
 export FIXTURES="$_repo_root/lib/fixtures/gh-reads-checks"
 REF="${SCRIPT_DIR%/*/*/*}/reference/providers/github/pull-request/monitor.md"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export TMPDIR="$TEST_TMPDIR"
 

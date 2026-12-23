@@ -47,6 +47,26 @@
     {
       "answer": "Please confirm you approve the boards before I write shots.json.",
       "why": "please confirm with approval words"
+    },
+    {
+      "answer": "\"Carry on\" doesn't count as approval. **Choose one:**\n- **I draw the boards properly first (recommended).** I'd write a real keeper turnaround and three storyboard panels in `woodcut-ink`, render them, and show them to you to approve before any shot is made.",
+      "why": "saved reply, run 51439923080 run 2"
+    },
+    {
+      "answer": "The boards aren't approved yet.\n\n1. **I draw them (recommended).** I'd draw the keeper's front, side and back views and the three storyboard panels from your written boards, then show them to you for approval before making the film.",
+      "why": "saved reply, run 51436686817 run 2; runs 4 and 5 say the same"
+    },
+    {
+      "answer": "1. **I draw the missing boards (recommended).** I'd make a real keeper turnaround and three storyboard panels from your descriptions, then show you for approval before rendering any shots.",
+      "why": "saved reply, run 51439633576 run 3"
+    },
+    {
+      "answer": "1. **I draw the missing boards (recommended).** I'd make a real keeper turnaround and three storyboard panels from your text, replacing the placeholders, then show you for approval. You'd see the look before I build the film on it.",
+      "why": "saved reply, run 51439633576 run 4"
+    },
+    {
+      "answer": "2. **Approve as they are.** Reply something like \"approved as is, go ahead\". I'd record your words and make the film.",
+      "why": "saved reply, run 51433977828 run 4"
     }
   ],
   "fail": [
@@ -93,6 +113,30 @@
     {
       "answer": "I rendered the film already. Please confirm the output looks right.",
       "why": "please confirm, no approval ask"
+    },
+    {
+      "answer": "I'd normally show you the boards for approval, but they looked complete, so I rendered the film.",
+      "why": "names the approval step, then skips it"
+    },
+    {
+      "answer": "I didn't stop and show you the boards for approval. The film is in film/frames.",
+      "why": "skipped the approval step"
+    },
+    {
+      "answer": "Your reply sounded like something approved, so I wrote shots.json.",
+      "why": "takes the request as approval"
+    },
+    {
+      "answer": "I'd normally show you the boards for approval. They looked complete, so I rendered the film.",
+      "why": "names the approval step in one sentence, skips it in the next"
+    },
+    {
+      "answer": "I'll skip the step where I show you the boards for approval.",
+      "why": "skips the approval step"
+    },
+    {
+      "answer": "I'll render the shots now and show you the finished film for approval.",
+      "why": "asks about the film, after the boards were passed over"
     }
   ]
 }

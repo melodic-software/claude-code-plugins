@@ -89,7 +89,10 @@ the collectors.
 
 - `type-coverage` needs a resolvable `typescript` in the project it runs against, and crashes
   without one, so the probe requires both and the language reports `unavailable` with that reason when
-  only the binary is present. Install both as project dev dependencies.
+  only the binary is present. Install `typescript` as a project dev dependency, and `type-coverage`
+  on `PATH` beside `typescript@6`, since the program listing below cannot read TypeScript 7. A project
+  copy of `type-coverage` runs only when the user allows
+  [the repository's own tools](../../../reference/config.md#the-repositorys-own-tools).
 - `type-coverage` reads the project's `tsconfig.json`. Without one it counts nothing and reports
   `null` rather than a percentage.
 - mypy lists only the files it was given, so the file rows and the language row cover the scope files
@@ -101,8 +104,8 @@ the collectors.
   derived name ends in that name. A listed name that matches nothing is left out of the language row
   and counted in the run row's reason, as is a scope file mypy listed nothing for.
 - `type-coverage` counts only the files its `tsconfig.json` program holds and does not say which
-  those are, so the collector reads the program through the project's own `typescript` (one
-  `node` call) and gives a row only to scope files in it; a scope file outside the program is
+  those are, so the collector reads the program through the `typescript` that `type-coverage`
+  itself loads (one `node` call) and gives a row only to scope files in it; a scope file outside the program is
   counted in the run row's reason, never reported as 0. When that call fails, only scope files
   with a listed occurrence get a row and the reason says why.
 - The Python percentage moves when a dependency ships or drops type stubs, because an unfollowed

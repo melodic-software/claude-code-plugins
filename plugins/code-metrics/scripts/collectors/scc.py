@@ -24,6 +24,7 @@ from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
+    argv_path,
     dispatch,
     normalize,
     path_probe,
@@ -51,7 +52,7 @@ def _chunks(files: list[str]) -> list[list[str]]:
     current: list[str] = []
     used = 0
     for path in files:
-        cost = len(path) + 1
+        cost = len(argv_path(path)) + 1
         if current and used + cost > budget:
             chunks.append(current)
             current, used = [], 0
@@ -150,8 +151,8 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         return 3
     rows: list[dict] = []
     for chunk in _chunks(files):
-        result = subprocess.run(  # noqa: S603 - resolved scc binary argv
-            [exe, "--by-file", "--format", "json", *chunk],
+        result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
+            [exe, "--by-file", "--format", "json", *map(argv_path, chunk)],
             capture_output=True,
             text=True,
             check=False,

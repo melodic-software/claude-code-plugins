@@ -10,7 +10,7 @@ AUDIT="$SELF_DIR/selection-audit.sh"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 git_repo() {
@@ -687,6 +687,40 @@ if [[ "$rc" -eq 1 && "$out" == *"| not selected (unmapped file: its language cor
   ok "replay: in a planned tree, a suite outside the unmapped file's corpus is not selected"
 else
   fail "replay planned outside the corpus: exit $rc: $out"
+fi
+
+mkdir -p "$TMP_ROOT/gh-bin"
+cat >"$TMP_ROOT/gh-bin/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"${GH_CALLS:?}"
+case "$*" in
+  *"/runs/9 "*) printf '%s\t7\t2026-01-01T00:00:00Z\n' "${GH_BAD:?}" ;;
+  *"/workflows/7/runs"*) printf '11\t%s\n12\t%s\n' "${GH_GOOD:?}" "$GH_GOOD" ;;
+  *"/runs/9/jobs"*) printf '90\tsuccess\n91\tfailure\n' ;;
+  *"/runs/11/jobs"*) printf '110\tsuccess\n' ;;
+  *"/runs/12/jobs"*) printf '120\tsuccess\n' ;;
+  "run view 9 "*) printf 'FAIL: suites/x.test.sh (exit 1)\nFAIL: suites/y.test.sh (exit 1)\n' ;;
+  "run view 11 "*) echo "names no suite" ;;
+  "run view 12 "*) printf 'PASS suites/x.test.sh\nPASS suites/y.test.sh\n' ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$TMP_ROOT/gh-bin/gh"
+rc=0
+out="$(cd "$r" && env -u RUNNER_TEMP PATH="$TMP_ROOT/gh-bin:$PATH" GH_CALLS="$TMP_ROOT/gh-calls" GH_BAD="${sha[covered]}" GH_GOOD="$good" \
+  bash "$AUDIT" red-replay --run-id 9 --repo o/r --out "$TMP_ROOT/red" 2>&1)" || rc=$?
+# shellcheck disable=SC2016 # false-positive: the backticks are literal Markdown code spans
+if [[ "$rc" -eq 1 && "$out" == *"2 failing suite(s) found"* && "$out" == *'### `suites/x.test.sh`'*"Selected by 1 of 2 commit(s)"* &&
+  "$out" == *'### `suites/y.test.sh`'*"**Selection miss**"* && ! -e "$TMP_ROOT/red/logs/9.90.log" ]]; then
+  ok "red-replay: replays each failing suite since the last green run that names it"
+else
+  fail "red-replay: exit $rc: $out"
+fi
+listed="$(grep -c '/jobs?' "$TMP_ROOT/gh-calls")"
+if [[ "$listed" -eq 3 ]]; then
+  ok "red-replay: lists each run's jobs once, however many suites failed"
+else
+  fail "red-replay: listed jobs $listed time(s), want 3"
 fi
 
 for args in "trace --shard 2/2" "bogus" "replay --suite x"; do

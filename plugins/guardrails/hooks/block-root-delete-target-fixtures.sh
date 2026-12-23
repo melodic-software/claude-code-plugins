@@ -55,7 +55,7 @@ rdt_pspl() {
 
 rdt_allowed_roots_fixture() {
   mkdir -p "$RDT_TOP/.work"
-  RDT_AB=$(mktemp -d "$RDT_TOP/.work/rdt-allowed-roots.XXXXXX")
+  RDT_AB=$(mktemp -d "$RDT_TOP/.work/rdt-allowed-roots.XXXXXX") || exit 2
   RDT_AR="$RDT_AB/root"
   RDT_AR2="$RDT_AB/root2"
   RDT_AL="$RDT_AB/linkroot"

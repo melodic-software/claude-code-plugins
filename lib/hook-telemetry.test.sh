@@ -9,7 +9,7 @@ source "$LIB_DIR/hook-telemetry.sh"
 # shellcheck source=hook-test-sink.sh
 source "$LIB_DIR/hook-test-sink.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
 PASS=0
@@ -73,7 +73,7 @@ else
   fail "sink unset: rc=$rc out=$out"
 fi
 
-EMPTY_BIN="$(mktemp -d)"
+EMPTY_BIN="$(mktemp -d)" || exit 2
 SINK_FILE2="$WORK/nojq-sink.jsonl"
 STUB2="$WORK/nojq-stub.sh"
 cat >"$STUB2" <<EOF
