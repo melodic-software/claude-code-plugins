@@ -643,7 +643,6 @@ def shown(line: str) -> str:
     return text.replace("\t", "\\t")
 
 
-SITE_FIELDS = ("class", "path", "line", "col", "form", "reason", "anchor", "text")
 SiteRow = tuple[str, str, int, int, str, str, str, str]
 
 
@@ -665,7 +664,19 @@ def _emit_find_output(
     if fmt == "json":
         payload = [
             {"class": "skip", "path": rel, "reason": why} for rel, why in skips
-        ] + [dict(zip(SITE_FIELDS, row, strict=True)) for row in rows]
+        ] + [
+            {
+                "class": row[0],
+                "path": row[1],
+                "line": row[2],
+                "col": row[3],
+                "form": row[4],
+                "reason": row[5],
+                "anchor": row[6],
+                "text": row[7],
+            }
+            for row in rows
+        ]
         print(json.dumps(payload, indent=2))
         return
     for rel, why in skips:
