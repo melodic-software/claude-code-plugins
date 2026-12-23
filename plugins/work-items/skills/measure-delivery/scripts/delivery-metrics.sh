@@ -263,11 +263,13 @@ fi
 if ! git -C "$REPO" log --first-parent --merges --format='%H %ct %P' "$BRANCH" -- >"$TMP/merges"; then
   read_failed "git-read-failed" "git log" "git log failed listing the merges on $BRANCH"
 fi
+: >"$TMP/members"
 : >"$TMP/member_msgs"
 while read -r sha ct first rest; do
   ((ct >= SINCE_EPOCH)) || continue
   read -r -a others <<<"$rest"
-  if ! git -C "$REPO" log --format="$sha%x1f%H%x1f%at%x1f%B%x1e" "${others[@]}" "^$first" -- >>"$TMP/member_msgs"; then
+  if ! git -C "$REPO" log --format="$sha%x09%H%x09%at" "${others[@]}" "^$first" -- >>"$TMP/members" ||
+    ! git -C "$REPO" log --format="$sha%x1f%B%x1e" "${others[@]}" "^$first" -- >>"$TMP/member_msgs"; then
     read_failed "git-read-failed" "git log" "git log failed for the commits merged by $sha"
   fi
 done <"$TMP/merges"
@@ -276,7 +278,7 @@ if ! jq -rn --rawfile bodies "$TMP/bodies" --rawfile member_msgs "$TMP/member_ms
   --argjson since "$SINCE_EPOCH" '
   def records: split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f"));
   (($bodies | records | map(select((.[1] | tonumber) >= $since) | [.[0], (.[2] // "")]))
-   + ($member_msgs | records | map([.[0], (.[3] // "")])))[]
+   + ($member_msgs | records | map([.[0], (.[1] // "")])))[]
   | .[0] as $d | .[1] | scan("This reverts (?:commit )?([0-9a-f]{40})") | "\($d)\t\(.[0])"
 ' >"$TMP/named"; then
   read_failed "revert-parse-failed" "jq" "could not read the revert lines"
@@ -295,6 +297,7 @@ ELAPSED_NOW="$(elapsed_ms)"
 jq -n \
   --rawfile raw "$TMP/deploys" \
   --rawfile bodies "$TMP/bodies" \
+  --rawfile members "$TMP/members" \
   --rawfile member_msgs "$TMP/member_msgs" \
   --rawfile reachable "$TMP/reachable" \
   --argjson since "$SINCE_EPOCH" \
@@ -354,13 +357,15 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
 | ($all | map(select(.ct >= $since))) as $scope
 # Each squash landing by the pull request number that ends its subject.
 | (reduce ($all[] | {n: (.subject | capture("\\(#(?<n>[0-9]+)\\)$").n), sha, ct}) as $p ({}; .[$p.n] = $p)) as $by_pr
-| ($member_msgs | records) as $msgs
-| ($msgs | map({deploy: .[0], sha: .[1], at: (.[2] | tonumber?)})) as $mem
+| ($members | split("\n") | map(select(length > 0) | split("\t")
+  | {deploy: .[0], sha: .[1], at: (.[2] | tonumber)})) as $mem
 | (reduce $all[] as $d ({}; .[$d.sha] = $d.sha)
    | reduce $mem[] as $m (.; .[$m.sha] //= $m.deploy)) as $owner
 | (reduce $mem[] as $m ({}; .[$m.deploy] += [$m.at])) as $member_at
-| (reduce $msgs[] as $m ({}; .[$m[0]] += [($m[3] // "") | split("\n")[0]])) as $member_subjects
-| (reduce ($reachable | split("\n")[] | select(length > 0) | split("\t")) as $p ({}; .[$p[0]] += [$p[1]])) as $named_by
+| ($member_msgs | records) as $msgs
+| (reduce $msgs[] as $m ({}; .[$m[0]] += "\n" + ($m[1] // ""))) as $member_text
+| (reduce $msgs[] as $m ({}; .[$m[0]] += [($m[1] // "") | split("\n")[0]])) as $member_subjects
+| (reduce ($reachable | split("\n") | map(select(length > 0)))[] as $p ({}; .[$p] = true)) as $reach
 # Candidate subject strings that revert subjects may look up in $all.
 | def candidate_subjects($s):
     [$s
@@ -381,6 +386,7 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
    end) as $by_subject
 | ($scope | map(. as $r
     | ($body_by_sha[$r.sha] // "") as $body
+    | ($member_text[$r.sha] // "") as $m_text
     # The latest earlier deployment, not this one, whose subject, with or
     # without its trailing pull request number, is $s.
     | def subject_target($s):
@@ -390,7 +396,10 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
     # The deployments a revert subject names: the quoted subject of `Revert "<s>"`
     # or `revert(<scope>): ... "<s>"`, or the text after `revert(<scope>): `.
     def subject_targets($s): [candidate_subjects($s)[] | subject_target(.)] | unique;
-    (($named_by[$r.sha] // []) | unique | map(select(($owner[.] // "") != $r.sha))) as $named
+    (if $body == "" and $m_text == "" then []
+       else [$body + "\n" + $m_text | scan("This reverts (?:commit )?([0-9a-f]{40})") | .[0]]
+            | unique | map(select(($owner[.] // "") != $r.sha and $reach[$r.sha + "\t" + .] == true))
+       end) as $named
     | ($named | map($owner[.] // empty) | unique) as $by_sha
     | (.subject | revert_form) as $own_revert
     # Pull requests a revert names: `Reverts [owner/repo]#<n>` in its body, or a
