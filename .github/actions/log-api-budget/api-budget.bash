@@ -1,10 +1,17 @@
 # shellcheck shell=bash
 
-api_budget_read() {
-  local state=${RUNNER_TEMP:-}/api-budget/${1:-} lines
-  if [[ -z ${RUNNER_TEMP:-} || ! ${1:-} =~ ^[a-z][a-z0-9-]{0,39}$ ]] || ! mkdir -p "${state%/*}" 2>/dev/null; then
+api_budget_token_ok() { [[ -n ${RUNNER_TEMP:-} && $1 =~ ^[a-z][a-z0-9-]{0,39}$ ]]; }
+
+api_budget_state_file() {
+  state=${RUNNER_TEMP:-}/api-budget/$1
+  if ! api_budget_token_ok "$1" || ! mkdir -p "${state%/*}" 2>/dev/null; then
     state=/dev/null
   fi
+}
+
+api_budget_read() {
+  local state lines
+  api_budget_state_file "${1:-}"
   lines=$(awk -v state="$state" -v route="${3:-other}" "$API_BUDGET_ROUTE"'
     function val(k, re) { return (k in h && h[k] ~ re) ? h[k] : "na" }
     function flush() {
@@ -38,7 +45,7 @@ api_budget_wrap_gh() {
   [[ -n ${API_BUDGET_ERR_FD:-} ]] || exec {API_BUDGET_ERR_FD}>&2
   # shellcheck disable=SC2329 # called by the script that sources this file
   gh() {
-    local arg out pool route rc=0
+    local arg out pool route include=0 rc=0
     pool=$(api_budget_pool "$@")
     api_budget_refuse "$pool" "gh $*" || return 1
     ! api_budget_is_content "$@" || api_budget_count_content
@@ -46,7 +53,6 @@ api_budget_wrap_gh() {
       api_budget_pass "$@"
       return
     fi
-    route=$(api_budget_route "$@")
     for arg; do
       case $arg in
         --silent | --slurp | --paginate)
@@ -54,16 +60,8 @@ api_budget_wrap_gh() {
           return
           ;;
         -i | --include)
-          out=$(mktemp 2>/dev/null) || {
-            api_budget_pass "$@"
-            return
-          }
-          api_budget_traced "$out" "$@" || rc=$?
-          api_budget_observe "$out" "$pool" "gh $*" || rc=1
-          api_budget_read "$API_BUDGET_GH_TOKEN" "$out" "$route" >/dev/null
-          cat "$out"
-          rm -f "$out"
-          return "$rc"
+          include=1
+          break
           ;;
         *) ;;
       esac
@@ -72,9 +70,19 @@ api_budget_wrap_gh() {
       api_budget_pass "$@"
       return
     }
-    api_budget_traced "$out" api -i "${@:2}" || rc=$?
+    route=$(api_budget_route "$@")
+    if ((include)); then
+      api_budget_traced "$out" "$@" || rc=$?
+    else
+      api_budget_traced "$out" api -i "${@:2}" || rc=$?
+    fi
     api_budget_observe "$out" "$pool" "gh $*" || rc=1
-    api_budget_read "$API_BUDGET_GH_TOKEN" "$out" "$route"
+    if ((include)); then
+      api_budget_read "$API_BUDGET_GH_TOKEN" "$out" "$route" >/dev/null
+      cat "$out"
+    else
+      api_budget_read "$API_BUDGET_GH_TOKEN" "$out" "$route"
+    fi
     rm -f "$out"
     return "$rc"
   }
@@ -104,13 +112,13 @@ api_budget_pass() {
 
 api_budget_known_reset() {
   local file=${RUNNER_TEMP:-}/api-budget/${API_BUDGET_GH_TOKEN:-}
-  [[ -n ${RUNNER_TEMP:-} && ${API_BUDGET_GH_TOKEN:-} =~ ^[a-z][a-z0-9-]{0,39}$ && -f $file ]] || return 1
+  api_budget_token_ok "${API_BUDGET_GH_TOKEN:-}" && [[ -f $file ]] || return 1
   awk -v pool="$1" -v route="${2:-}" -v now="$(date +%s)" '$1 ~ /^[0-9][0-9][0-9]$/ && $6 == pool && $7 == route && $5 ~ /^[0-9]+$/ && length($5) <= 12 && $5 + 0 > now + 0 && !($5 in seen) { seen[$5]; n++; at = $5 }
     END { if (n != 1) exit 1; print at }' "$file"
 }
 
 api_budget_traced() {
-  local out=$1 log rc=0 skip=0 nl=0 first state=${RUNNER_TEMP:-}/api-budget/${API_BUDGET_GH_TOKEN:-}
+  local out=$1 log rc=0 skip=0 nl=0 first state
   shift
   log=$(mktemp 2>/dev/null) || {
     if [[ $out == - ]]; then command gh "$@"; else command gh "$@" >"$out"; fi
@@ -123,9 +131,7 @@ api_budget_traced() {
     read -r first <"$out" 2>/dev/null
     [[ ! ${first:-} =~ ^HTTP/[0-9.]+\ [0-9]{3} ]] || skip=1
   fi
-  if [[ -z ${RUNNER_TEMP:-} || ! ${API_BUDGET_GH_TOKEN:-} =~ ^[a-z][a-z0-9-]{0,39}$ ]] || ! mkdir -p "${state%/*}" 2>/dev/null; then
-    state=/dev/null
-  fi
+  api_budget_state_file "${API_BUDGET_GH_TOKEN:-}"
   [[ $(tail -c 1 "$log" | od -An -c) != *'\n'* ]] || nl=1
   awk -v state="$state" -v skip="$skip" -v nl="$nl" "$API_BUDGET_ROUTE"'
     /^\* Request at / { open++; next }
@@ -480,12 +486,17 @@ api_budget_emit_stops() {
   return 0
 }
 
-api_budget_emit_content() {
-  local file=${RUNNER_TEMP:-}/api-budget/content-creation where workflow=${GITHUB_WORKFLOW_REF:-}
-  [[ -n ${RUNNER_TEMP:-} && -s $file ]] || return 0
+api_budget_where() {
+  local workflow=${GITHUB_WORKFLOW_REF:-}
   workflow=${workflow%%@*}
   workflow=${workflow#*/*/}
   where="workflow=${workflow:-na} job=${GITHUB_JOB:-na} run=${GITHUB_RUN_ID:-na} attempt=${GITHUB_RUN_ATTEMPT:-na}"
+}
+
+api_budget_emit_content() {
+  local file=${RUNNER_TEMP:-}/api-budget/content-creation where
+  [[ -n ${RUNNER_TEMP:-} && -s $file ]] || return 0
+  api_budget_where
   sort -n "$file" | awk -v where="$where" '/^[0-9]+$/ { t[++n] = $1; while (t[n] - t[j + 1] >= 60) j++; if (n - j > max) max = n - j }
     END { if (n) printf "::notice title=api-budget::content-creation %s count=%d max-per-minute=%d\n", where, n, max }'
   return 0
@@ -495,7 +506,7 @@ api_budget_emit_calls() {
   local token file
   for token; do
     file=${RUNNER_TEMP:-}/api-budget/$token
-    [[ -n ${RUNNER_TEMP:-} && $token =~ ^[a-z][a-z0-9-]{0,39}$ ]] || continue
+    api_budget_token_ok "$token" || continue
     [[ -s $file ]] || file=/dev/null
     awk '$1 != 304 { n++ } $1 == 304 { m++ } $6 == "graphql" || $2 == "graphql" { g++; next }
       $1 == 304 { next }
@@ -517,7 +528,7 @@ api_budget_emit_routes() {
   local token file
   for token; do
     file=${RUNNER_TEMP:-}/api-budget/$token
-    [[ -n ${RUNNER_TEMP:-} && $token =~ ^[a-z][a-z0-9-]{0,39}$ ]] || continue
+    api_budget_token_ok "$token" || continue
     [[ -s $file ]] || file=/dev/null
     awk "$API_BUDGET_ROUTE"' $1 == 304 { next }
       { r = "other" }
@@ -535,10 +546,8 @@ api_budget_emit_routes() {
 }
 
 api_budget_emit() {
-  local token file where workflow=${GITHUB_WORKFLOW_REF:-}
-  workflow=${workflow%%@*}
-  workflow=${workflow#*/*/}
-  where="workflow=${workflow:-na} job=${GITHUB_JOB:-na} run=${GITHUB_RUN_ID:-na} attempt=${GITHUB_RUN_ATTEMPT:-na}"
+  local token file where
+  api_budget_where
   for token; do
     file=${RUNNER_TEMP:-}/api-budget/$token
     [[ -n ${RUNNER_TEMP:-} && -s $file ]] || continue
