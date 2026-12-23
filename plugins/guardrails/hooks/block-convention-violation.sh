@@ -100,6 +100,14 @@ ensure_convention_patterns() {
         CONV_DEPS+=("$conv_main/$conv_personal")
     fi
   fi
+  local conv_std conv_shipped="components/commit-convention/commit-convention.yml"
+  if [[ -n "${STANDARDS_DIR:-}" ]]; then
+    CONV_DEPS+=("$STANDARDS_DIR/$conv_shipped")
+  else
+    for conv_std in "${conv_common:-$REPO_ROOT/.git}"/info/lefthook-remotes/*-main; do
+      CONV_DEPS+=("$conv_std/$conv_shipped")
+    done
+  fi
   local conv_proot="" conv_pindex="" conv_pexclude="" conv_ppaths="" conv_excl=""
   if [[ -e "$REPO_ROOT/$conv_personal" || -L "$REPO_ROOT/$conv_personal" ]]; then
     conv_proot="$REPO_ROOT"

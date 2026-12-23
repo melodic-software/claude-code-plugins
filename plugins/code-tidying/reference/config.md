@@ -36,11 +36,19 @@ it, or it changes what the `necessary` posture keeps. A key that only tunes how
 Every file sits in `<home>`. `comment-policy.yaml` is validated by
 [`schemas/comment-policy.schema.json`](../schemas/comment-policy.schema.json), which serves the
 personal override and the org baseline too. `scripts/comment-settings.sh` is the one reader of the
-comment and remover keys; its `--files` prints the five file names in read order.
+comment and remover keys; its `--files` prints the five file names in read order, after
+`source-control.yaml`, which can name a standards repository.
 
 `comment-policy.org.yaml` is the org baseline, the lowest file layer for the policy keys: a sync
-writes it into each repository of the organization, and nobody edits it in place. The plugin ships
-none, so a repository without it resolves from its own files. Against it:
+writes it into a repository, and nobody edits it in place. A repository without the file whose
+`<home>/source-control.yaml` sets `standards_repository: <owner>/<repo>` takes the baseline from a
+checkout of that repository, `components/comment-policy/comment-policy.org.yaml` in `STANDARDS_DIR`,
+else in the checkout lefthook keeps in the clone
+(`<git common dir>/info/lefthook-remotes/<repo>-main`); the output then names
+`<owner>/<repo>:components/comment-policy/comment-policy.org.yaml` as the file. Nothing is fetched:
+with no checkout, `comment_lint` and `comment_posture` each get an `invalid` line that says so and
+gives the fix, and the lower layers still apply. The plugin ships no baseline, so a repository with
+neither the file nor the key resolves from its own files. Against the baseline:
 
 - Each lint list is the org entries, then the team entries, each entry once.
 - The team file may tighten `comment_lint` (`off` < `report` < `block`) and `comment_posture`

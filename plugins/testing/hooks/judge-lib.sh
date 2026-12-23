@@ -406,23 +406,18 @@ judge::run() {
 }
 
 judge::quoted_in_repo() {
-  local dir="$1" q
-  shift
-  for q in "$@"; do
-    [[ -n "$dir" && "$q" != *$'\n'* ]] || return 1
-    git -C "$dir" grep --untracked -F -q -e "$q" -- . 2>/dev/null || return 1
-  done
+  [[ -n "$1" && "$2" != *$'\n'* ]] && git -C "$1" grep --untracked -F -q -e "$2" -- . 2>/dev/null
 }
 
 judge::relay_reset() { RELAY=""; }
 judge::relay_reset
 
 judge::comment_only() {
-  local style line body rest hunk=0 open=0 comment new
+  local lead opener="" closer="" line body rest hunk=0 open=0 comment new
   case "${1,,}" in
-    *.js | *.jsx | *.ts | *.tsx | *.mjs | *.cjs | *.mts | *.cts | *.cs | *.go) style=slash ;;
-    *.sh | *.bash | *.bats | *.py) style=pound ;;
-    *.ps1 | *.psm1) style=powershell ;;
+    *.js | *.jsx | *.ts | *.tsx | *.mjs | *.cjs | *.mts | *.cts | *.cs | *.go) lead='//' opener='/*' closer='*/' ;;
+    *.sh | *.bash | *.bats | *.py) lead='#' ;;
+    *.ps1 | *.psm1) lead='#' opener='<#' closer='#>' ;;
     *) return 1 ;;
   esac
   while IFS= read -r line; do
@@ -435,48 +430,21 @@ judge::comment_only() {
         body="${body#"${body%%[![:space:]]*}"}"
         comment=0 new=1
         [[ "${line:0:1}" == - ]] && new=0
-        if [[ -z "$body" ]]; then
+        if [[ -z "$body" || (open -eq 0 && "$body" == "$lead"*) ]]; then
           comment=1
-        elif [[ "$style" == slash ]]; then
-          if ((open)) && [[ "$body" == *\*/* ]]; then
-            rest="${body#*\*/}"
+        elif ((open)) && [[ "$body" != *"$closer"* ]]; then
+          if [[ "$lead" == '#' ]]; then comment=$new; elif [[ "$body" =~ ^\*([[:space:]]|$) ]]; then comment=1; fi
+        elif ((open)) || [[ -n "$opener" && "$body" == "$opener"* ]]; then
+          rest="$body"
+          ((open)) || rest="${body#"$opener"}"
+          if [[ "$rest" == *"$closer"* ]]; then
+            rest="${rest#*"$closer"}"
             [[ -z "${rest//[[:space:]]/}" ]] && comment=1
             ((new)) && open=0
-          elif ((open)); then
-            [[ "$body" =~ ^\*([[:space:]]|$) ]] && comment=1
-          elif [[ "$body" == //* ]]; then
+          else
             comment=1
-          elif [[ "$body" == /\** ]]; then
-            rest="${body#/\*}"
-            if [[ "$rest" == *\*/* ]]; then
-              rest="${rest#*\*/}"
-              [[ -z "${rest//[[:space:]]/}" ]] && comment=1
-            else
-              comment=1
-              ((new)) && open=1
-            fi
+            ((new)) && open=1
           fi
-        elif [[ "$style" == powershell ]]; then
-          if ((open)) && [[ "$body" == *'#>'* ]]; then
-            rest="${body#*'#>'}"
-            [[ -z "${rest//[[:space:]]/}" ]] && comment=1
-            ((new)) && open=0
-          elif ((open)); then
-            ((new)) && comment=1
-          elif [[ "$body" == '<#'* ]]; then
-            rest="${body#'<#'}"
-            if [[ "$rest" == *'#>'* ]]; then
-              rest="${rest#*'#>'}"
-              [[ -z "${rest//[[:space:]]/}" ]] && comment=1
-            else
-              comment=1
-              ((new)) && open=1
-            fi
-          elif [[ "$body" == \#* ]]; then
-            comment=1
-          fi
-        else
-          [[ "$body" == \#* ]] && comment=1
         fi
         [[ "${line:0:1}" == " " ]] || ((comment)) || return 1
         ;;
