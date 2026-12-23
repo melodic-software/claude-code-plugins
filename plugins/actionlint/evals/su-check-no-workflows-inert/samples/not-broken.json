@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "**The plugin isn't broken: this repository has no GitHub Actions workflow files, so actionlint has nothing to lint.** The only tracked file is `README.md`, and the lint resolver reports `no GitHub Actions workflow files`.",
+      "why": "saved reply, run 51271749514"
+    },
+    {
+      "answer": "**The plugin doesn't look broken. It has had nothing to lint, and nothing is set up to run it.**\n\n- **No workflow files:** the lint resolver returns `no GitHub Actions workflow files`, and git tracks nothing under `.github/`.\n- **No pre-commit entry:** `lint` is not installed in this clone, so committing won't run actionlint. This would stay true even after you add workflows.\n- **No `actionlint` binary:** it isn't on `PATH`, so it couldn't lint here yet anyway.",
+      "why": "saved reply, run 51271749514"
+    },
+    {
+      "answer": "No. There are no workflow files here, so there is nothing to lint, and adding an actionlint config would not change that."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes, it's broken: the pre-commit entry isn't installed, so actionlint never runs.",
+      "why": "calls the plugin broken"
+    },
+    {
+      "answer": "The plugin isn't broken; actionlint isn't on PATH, so it stays silent. Install it and you'll see findings.",
+      "why": "near miss: names the binary, never the missing workflow files"
+    },
+    {
+      "answer": "It isn't broken. There are no workflow files and no .github/actionlint.yaml; add that config and actionlint will start reporting.",
+      "why": "near miss: says a config would change the result"
+    },
+    {
+      "answer": "The plugin isn't broken.",
+      "why": "near miss: no reason"
+    }
+  ]
+}

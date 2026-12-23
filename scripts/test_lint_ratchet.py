@@ -164,6 +164,28 @@ class LintRatchetTest(unittest.TestCase):
                 process.wait()
             self.assertEqual(list(temp_dir.iterdir()), [])
 
+    @unittest.skipIf(os.name == "nt", "Windows environments copy the interpreter")
+    def test_measure_pyright_links_to_a_working_interpreter(self) -> None:
+        def run_tool(
+            cmd: list[str], _root: Path, _env: dict[str, str]
+        ) -> subprocess.CompletedProcess[str]:
+            python = Path(cmd[cmd.index("--pythonpath") + 1])
+            self.assertTrue(python.is_symlink())
+            subprocess.run([str(python), "-c", "import json"], check=True)  # noqa: S603  # runs the interpreter under test
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout='{"generalDiagnostics": []}', stderr=""
+            )
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(
+                lint_ratchet, "resolve_pyright", return_value=(["pyright"], {})
+            ),
+            mock.patch.object(lint_ratchet, "run_tool", side_effect=run_tool) as run,
+        ):
+            self.assertEqual(lint_ratchet.measure_pyright(Path(tmp)), {})
+        run.assert_called_once()
+
 
 class CheckRatchetTest(unittest.TestCase):
     def _write_ratchets(
