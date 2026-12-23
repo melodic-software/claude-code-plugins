@@ -227,7 +227,7 @@ rc=0
 out=$(run "$m" --json --out "$m/findings.json" 2>&1) || rc=$?
 assert_exit "case 2: error-severity findings exit 1" 1 "$rc"
 assert_eq "case 2: four deny patterns are errors" "4" "$(jq '[.findings[] | select(.identity.check | endswith("-deny")) | select(.severity=="error")] | length' <<<"$out")"
-assert_eq "case 2: ask pattern is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push *)") | .severity' <<<"$out")"
+assert_eq "case 2: a missing ask pattern is info" "info" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push *)") | .severity' <<<"$out")"
 assert_eq "case 2: allow-completeness rows are info" "3" "$(jq '[.findings[] | select(.identity.check | endswith("/allow-completeness")) | select(.severity=="info")] | length' <<<"$out")"
 assert_eq "case 2: findings file written" "true" "$([[ -f "$m/findings.json" ]] && echo true || echo false)"
 assert_eq "case 2: findings file rows match the document" "$(jq '.findings | length' <<<"$out")" "$(jq '.findings | length' "$m/findings.json")"
@@ -362,7 +362,7 @@ rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 push_ask="$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push *)") | .detail' <<<"$out")"
 assert_contains "case 3b: the live-hook row is used" "$push_ask" "a live PreToolUse hook already blocks it"
-assert_contains "case 3b: the live-hook row says an ask rule blocks unattended lanes" "$push_ask" "auto-denied under dontAsk"
+assert_contains "case 3b: the live-hook row says an ask rule blocks unattended pushes" "$push_ask" "auto-denied under dontAsk"
 
 m="$(make_machine manifest-exec)"
 mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/plugins/guard/hooks"
@@ -1702,56 +1702,16 @@ for ud in "$m/home/.claude" "${spellings[@]}"; do
   assert_eq "case 48 ($ud): one home-local info finding" "info" "$(jq -r '[.findings[] | select(.identity.check | endswith("/G/skill-override-home-local")) | .severity] | join(" ")' <<<"$out")"
 done
 
-lane_settings='{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)","Bash(git reset --hard *)"]}}'
-ask_row() { jq -r --arg f "$2" '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push *)") | .[$f]' <<<"$1"; }
-force_sev() { jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$1"; }
-for lane in c3-autonomous adopted human-only none; do
-  m="$(make_machine "lane-$lane")"
-  printf '%s\n' "$lane_settings" >"$m/project/.claude/settings.json"
-  mkdir -p "$m/project/docs/conventions"
-  case "$lane" in
-    c3-autonomous | human-only)
-      printf 'babysit_loop_tier: worker\nbabysit_loop_merge: %s\n' "$lane" >"$m/project/docs/conventions/source-control.yaml"
-      ;;
-    adopted)
-      printf 'babysit_loop_fixing: worker\n' >"$m/project/docs/conventions/source-control.yaml"
-      ;;
-    *) ;;
-  esac
-  rc=0
-  out=$(run "$m" --json 2>&1) || rc=$?
-  assert_eq "case 49 ($lane): force-push deny stays error" "error" "$(force_sev "$out")"
-  assert_contains "case 49 ($lane): ask row says it blocks unattended lanes" "$(ask_row "$out" detail)" "auto-denied under dontAsk"
-  case "$lane" in
-    c3-autonomous)
-      assert_eq "case 49 ($lane): ask row is info" "info" "$(ask_row "$out" severity)"
-      assert_contains "case 49 ($lane): the signal is named" "$(ask_row "$out" detail)" "babysit_loop_merge: c3-autonomous in the team-tracked docs/conventions/source-control.yaml"
-      ;;
-    adopted)
-      assert_eq "case 49 ($lane): ask row is info" "info" "$(ask_row "$out" severity)"
-      assert_contains "case 49 ($lane): the baseline rung is named" "$(ask_row "$out" detail)" "baseline c2-mechanical"
-      ;;
-    *)
-      assert_eq "case 49 ($lane): ask row stays warning" "warning" "$(ask_row "$out" severity)"
-      assert_contains "case 49 ($lane): ask row asks about auto-mode sessions" "$(ask_row "$out" detail)" "if this repository runs auto-mode or unattended sessions"
-      ;;
-  esac
-done
-
-m="$(make_machine "lane-legacy-only")"
-printf '%s\n' "$lane_settings" >"$m/project/.claude/settings.json"
-printf '## babysit_loop_tier\n\nworker\n\n## babysit_loop_merge\n\nc3-autonomous\n' >"$m/project/.claude/source-control.md"
+m="$(make_machine push-ask)"
+printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)"]}}' >"$m/project/.claude/settings.json"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
-assert_eq "case 49 (legacy-only): ask row stays warning" "warning" "$(ask_row "$out" severity)"
-
-m="$(make_machine "lane-yaml-rejected")"
-printf '%s\n' "$lane_settings" >"$m/project/.claude/settings.json"
-mkdir -p "$m/project/docs/conventions"
-printf 'babysit_loop_tier: worker\nbabysit_loop_tier: safe\n' >"$m/project/docs/conventions/source-control.yaml"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
-assert_eq "case 49 (yaml-rejected): ask row stays warning" "warning" "$(ask_row "$out" severity)"
+missing_row() { jq -r --arg c "missing-pattern:$1" --arg f "$2" '.findings[] | select(.identity.claim==$c) | .[$f]' <<<"$out"; }
+assert_exit "case 49: missing push and reset denies still fail the audit" 1 "$rc"
+assert_eq "case 49: the force-push deny stays an error" "error" "$(missing_row "Bash(git push --force *)" severity)"
+assert_eq "case 49: the hard-reset deny stays an error" "error" "$(missing_row "Bash(git reset --hard *)" severity)"
+assert_eq "case 49: the push ask row is info" "info" "$(missing_row "Bash(git push *)" severity)"
+assert_contains "case 49: the push ask row says it blocks unattended pushes" "$(missing_row "Bash(git push *)" detail)" "auto-denied under dontAsk"
 
 m="$(make_machine nulkey)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"ab\u0000cd":1} | .permissions += {"xy\u0000zw":1}' >"$m/project/.claude/settings.json"

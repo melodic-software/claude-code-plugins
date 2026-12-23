@@ -136,7 +136,7 @@ judge() {
     input=$payload
     [[ "$kind" == twin ]] && input=$twin
     rc=0
-    out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR HOME="$TEST_TMPDIR/home" TMPDIR="$TEST_TMPDIR/tmp" \
+    out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=true HOME="$TEST_TMPDIR/home" TMPDIR="$TEST_TMPDIR/tmp" \
       CLAUDE_PLUGIN_ROOT="$(native "$ROOT")" CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data" \
       CLAUDE_PROJECT_DIR="$(native "$dir")" PATH="$TEST_TMPDIR/bin:$PATH" \
       "${launch[@]}" <<<"$input" 2>"$TEST_TMPDIR/err") || rc=$?
