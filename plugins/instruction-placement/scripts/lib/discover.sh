@@ -305,17 +305,19 @@ _ip_reaches() {
   local from="$1" want="$2" depth="${3:-0}"
   [[ -f "$from" ]] || return 1
 
-  local _ip_real
-  _ip_realpath_into "$from"
-  [[ "$_ip_real" == "$want" ]] && return 0
+  local resolved import_real
+  resolved="$(ip_realpath "$from")"
+  [[ "$resolved" == "$want" ]] && return 0
   ((depth >= 4)) && return 1
 
   local imported
   while IFS= read -r imported; do
     [[ -z "$imported" ]] && continue
-    _ip_realpath_into "$imported"
-    [[ "$_ip_real" == "$want" ]] && return 0
-    _ip_reaches "$_ip_real" "$want" $((depth + 1)) && return 0
+    import_real="$(ip_realpath "$imported")"
+    [[ "$import_real" == "$want" ]] && return 0
+    if [[ -f "$import_real" ]] && _ip_reaches "$import_real" "$want" $((depth + 1)); then
+      return 0
+    fi
   done < <(_ip_imports_of "$from")
   return 1
 }

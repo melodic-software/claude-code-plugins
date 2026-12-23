@@ -243,14 +243,32 @@ manifest_list_prefix() {
   awk -F'\t' -v pre="$2/" 'index($3, pre) == 1 { printf "%s\t%s\t%s\n", $1, $2, substr($3, length(pre) + 1) }' "$1"
 }
 
-load_discover() {
-  ! declare -F ip_frontmatter_findings >/dev/null || return 0
-  [[ -f "$DISCOVER" ]] || {
-    printf 'check-rule-globs.sh: discover.sh not found at %s\n' "$DISCOVER" >&2
-    return 1
+resolve_fs_realpath() {
+  local p="$1" dir base target hops=0
+  [[ -n "$p" && -e "$p" ]] || {
+    printf '%s' "$p"
+    return 0
   }
-  # shellcheck source=./lib/discover.sh
-  . "$DISCOVER"
+  case "$p" in
+    */*) dir="${p%/*}" ;;
+    *) dir=. ;;
+  esac
+  dir="$(CDPATH='' cd -P -- "${dir:-/}" 2>/dev/null && pwd -P)" || {
+    printf '%s' "$p"
+    return 0
+  }
+  base="${p##*/}"
+  while [[ -L "$dir/$base" ]] && ((hops < 32)); do
+    target="$(readlink "$dir/$base" 2>/dev/null)" || break
+    [[ -n "$target" ]] || break
+    case "$target" in
+      /*) dir="$(CDPATH='' cd -P -- "$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
+      *) dir="$(CDPATH='' cd -P -- "$dir/$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
+    esac
+    base="$(basename "$target")"
+    hops=$((hops + 1))
+  done
+  printf '%s/%s' "$dir" "$base"
 }
 
 resolve_manifest_rules() {
@@ -329,10 +347,9 @@ resolve_manifest_rules() {
         fi
       else
         ext_path="$RESOLVED_PATH"
-        load_discover || exit 1
         if [[ -f "$ext_path" && "$vpath" == *.md ]] &&
           [[ "$vpath" == .claude/rules/* || "$vpath" == */.claude/rules/* ]]; then
-          ext_real="$(ip_realpath "$ext_path")"
+          ext_real="$(resolve_fs_realpath "$ext_path")"
           printf 'EXT:%s\tEXT:%s\t%s\n' "$ext_real" "$ext_real" "$vpath" >>"$raw_files"
         elif [[ -d "$ext_path" ]]; then
           local ext_root="$ext_path" ext_v="$vpath" ext_f
@@ -343,7 +360,7 @@ resolve_manifest_rules() {
           if [[ -d "$ext_root" ]]; then
             while IFS= read -r ext_f; do
               [[ -n "$ext_f" ]] || continue
-              ext_real="$(ip_realpath "$ext_f")"
+              ext_real="$(resolve_fs_realpath "$ext_f")"
               printf 'EXT:%s\tEXT:%s\t%s\n' "$ext_real" "$ext_real" "$ext_v/${ext_f#"$ext_root"/}" >>"$raw_files"
             done < <(find -L "$ext_root" -type f -name '*.md' 2>/dev/null)
           fi
@@ -449,7 +466,14 @@ run_glob_tools() {
 
 scan_frontmatter() {
   local dir="$1" out="$2" rule rows
-  load_discover || return 1
+  if ! declare -F ip_frontmatter_findings >/dev/null; then
+    [[ -f "$DISCOVER" ]] || {
+      printf 'check-rule-globs.sh: discover.sh not found at %s\n' "$DISCOVER" >&2
+      return 1
+    }
+    # shellcheck source=./lib/discover.sh
+    . "$DISCOVER"
+  fi
   while IFS= read -r rule; do
     [[ -n "$rule" ]] || continue
     rows="$(cd "$dir" && ip_frontmatter_findings "$rule")" || return 1
