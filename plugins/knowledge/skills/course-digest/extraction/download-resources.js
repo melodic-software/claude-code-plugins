@@ -9,6 +9,7 @@ import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./utils.js";
 
 const UNSAFE_FILENAME_CHARS = /[\\/\p{Cc}]+/gu;
+const UNSAFE_WINDOWS_FILENAME_CHARS = /[<>:"|?*\\/\p{Cc}]+/gu;
 const DOWNLOADS_DIR = "code/downloads";
 const SLIDES_DIR = "slides";
 const RESOURCES_DIR = "resources";
@@ -119,9 +120,10 @@ function walkModules(dir, buckets) {
   }
 }
 
-function resourceFilename(resource) {
+export function resourceFilename(resource, platform = process.platform) {
   const name = resource.label || basename(new URL(resource.href).pathname);
-  return name.replace(UNSAFE_FILENAME_CHARS, "-").replace(/^\.+$/, "") || "download";
+  const unsafe = platform === "win32" ? UNSAFE_WINDOWS_FILENAME_CHARS : UNSAFE_FILENAME_CHARS;
+  return name.replace(unsafe, "-").replace(/^\.+$/, "") || "download";
 }
 
 function fileKey(dir, name) {

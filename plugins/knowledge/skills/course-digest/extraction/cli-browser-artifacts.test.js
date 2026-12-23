@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { SCRAPE_REGEX_SOURCES, scrapeCurriculumInBrowser } from "./build-course-json.js";
+import { resourceFilename } from "./download-resources.js";
 
 const tempDirs = [];
 const tempDir = (prefix) => {
@@ -146,6 +147,14 @@ describe("resource CLIs", () => {
     });
     expect(output).toContain("FAIL: loop.zip — More than 5 redirects");
     expect(status).toBe(0);
+  });
+
+  it.each([
+    ["win32", "Week 1- What is DI-.pdf"],
+    ["linux", "Week 1: What is DI?.pdf"],
+  ])("download-resources names a file validly on %s", (platform, expected) => {
+    const resource = { label: "Week 1: What is DI?.pdf", href: "https://courses.example.test/1" };
+    expect(resourceFilename(resource, platform)).toBe(expected);
   });
 
   it("download-resources keeps a file with its URL when an earlier lesson adds the same label", async () => {
