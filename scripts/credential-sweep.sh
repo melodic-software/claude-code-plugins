@@ -178,7 +178,6 @@ fetch_pages() {
   done
 }
 
-# fetch_or_gap REPO SOURCE WHAT FETCH_PAGES_ARG...: a gap for any failure but 3, the sweep's stop.
 fetch_or_gap() {
   local r="$1" source="$2" what="$3" rc
   shift 3

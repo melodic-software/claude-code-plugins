@@ -1,7 +1,9 @@
 import { execFile as nodeExecFile, spawn as nodeSpawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { isFullWindowsPath, system32Path } from './windows-paths.mjs';
+
+/** @param {string} value a path that is absolute and names its own drive or share */
+const isFullWindowsPath = (value) => path.win32.isAbsolute(value) && !/^[\\/](?![\\/])/.test(value);
 
 const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -151,8 +153,9 @@ export function allowedEnvTag(env, allowedEnv, platform) {
  * @returns {string | undefined}
  */
 function taskkillPath(env) {
-  const system32 = system32Path(env);
-  return system32 === undefined ? undefined : path.win32.join(system32, 'taskkill.exe');
+  const name = Object.keys(env).find((key) => key.toUpperCase() === 'SYSTEMROOT');
+  const root = name === undefined ? undefined : env[name];
+  return typeof root === 'string' && isFullWindowsPath(root) ? path.win32.join(root, 'System32', 'taskkill.exe') : undefined;
 }
 
 /**
