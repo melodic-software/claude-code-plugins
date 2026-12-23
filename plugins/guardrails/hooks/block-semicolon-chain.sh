@@ -256,7 +256,6 @@ bsc::target_of() {
   return 1
 }
 
-# A setup command tests nothing, so its success says nothing about the step before the `;`.
 bsc::is_setup() {
   local -a _bsc_out=()
   bsc::unwrap_cmd "$@"
@@ -341,7 +340,7 @@ bsc::shell_c_of() {
 }
 
 bsc::check_stmt() {
-  local under="$1" depth="$2"
+  local unconditional="$1" depth="$2"
   shift 2
   (($# > 0)) || return 0
   if ((depth < 2)); then
@@ -350,7 +349,7 @@ bsc::check_stmt() {
       [[ "$_bsc_nested" == *';'* ]] && bsc::scan "$_bsc_nested" $((depth + 1))
     fi
   fi
-  ((under)) || return 0
+  ((unconditional)) || return 0
   local _bsc_target=""
   if bsc::target_of "$@"; then
     bsc::block "$_bsc_target"
@@ -362,7 +361,7 @@ bsc::scan() {
   local n=${#s} i=0 ch next
   local nl=$'\n' tab=$'\t'
   local -a cur=() cur_q=() prev=() prev_q=()
-  local tok="" has_tok=0 tok_q=0 sep="" prev_ok=0 carry=0 pipe_setup=1 under
+  local tok="" has_tok=0 tok_q=0 sep="" prev_ok=0 carry=0 pipe_setup=1 unconditional
   local hd_delim="" hd_strip=0
   local re_hd='^<<(-?)[[:space:]]*('\''([A-Za-z0-9_.-]+)'\''|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+)|([A-Za-z0-9_.-]+))'
 
@@ -494,7 +493,6 @@ bsc::scan() {
     bsc::_scan_nested "${s:sub_from:i-sub_from-(sub_depth == 0)}"
   }
 
-  # An unquoted or double-quoted `...` runs as a command: append it to the token and scan its body.
   bsc::_skip_backtick() {
     local body="" c2
     tok+='`'
@@ -521,14 +519,12 @@ bsc::scan() {
     local next_sep="$1"
     bsc::_flush_tok
     if ((${#cur[@]} > 0)); then
-      # under: this statement runs whatever the step before the `;` returned. A pipe passes that to every
-      # later stage; `&&` passes it on only when the whole pipeline is setup.
-      under=$carry
-      [[ "$sep" == ";" && "$prev_ok" -eq 1 ]] && under=1
-      bsc::is_control_lead "${cur[0]}" && under=0
-      bsc::check_stmt "$under" "$depth" "${cur[@]}"
+      unconditional=$carry
+      [[ "$sep" == ";" && "$prev_ok" -eq 1 ]] && unconditional=1
+      bsc::is_control_lead "${cur[0]}" && unconditional=0
+      bsc::check_stmt "$unconditional" "$depth" "${cur[@]}"
       carry=0
-      if ((under)); then
+      if ((unconditional)); then
         [[ "$sep" == "|" ]] || pipe_setup=1
         bsc::is_setup "${cur[@]}" || pipe_setup=0
         [[ "$next_sep" == "|" ]] && carry=1

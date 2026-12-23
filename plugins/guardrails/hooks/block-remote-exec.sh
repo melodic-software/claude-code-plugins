@@ -151,17 +151,13 @@ rex::unwrap_cmd() {
 _rex_npx_allow=",${CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_NPX_ALLOW:-},"
 _rex_npx_allow="${_rex_npx_allow//[[:space:]]/}"
 
-# An entry is a package name (any version) or an exact name@version. A version holding `:` or `/`
-# (npm:, git, URL, path) fetches some other package, so only the plain form reduces to the name.
 rex::npx_pkg_allowed() {
-  local spec="$1" re='^(@?[A-Za-z0-9._/-]+)@[A-Za-z0-9._^~+-]+$'
+  local spec="$1" re_registry_version='^(@?[A-Za-z0-9._/-]+)@[A-Za-z0-9._^~+-]+$'
   [[ -n "$spec" && "$spec" != *,* ]] || return 1
   [[ "$_rex_npx_allow" == *,"$spec",* ]] && return 0
-  [[ "$spec" =~ $re && "$_rex_npx_allow" == *,"${BASH_REMATCH[1]}",* ]]
+  [[ "$spec" =~ $re_registry_version && "$_rex_npx_allow" == *,"${BASH_REMATCH[1]}",* ]]
 }
 
-# True when every package this npx call can download is listed. Any flag not named here fails: it could
-# change the registry, run a shell string, or take the next word as its value.
 rex::npx_allowed() {
   local i=1 seen=0 a
   [[ "$_rex_npx_allow" != ,, ]] || return 1
@@ -555,7 +551,6 @@ rex::scan() {
     rex::_scan_nested "${s:sub_from:i-sub_from-(sub_depth == 0)}"
   }
 
-  # An unquoted or double-quoted `...` runs as a command: append it to the token and scan its body.
   rex::_skip_backtick() {
     local body="" c2
     tok+='`'
@@ -628,7 +623,6 @@ rex::scan() {
           last_sep=pipe
           ;;
         nl)
-          # A blank stage continues the pipeline only right after `|`; otherwise the newline ends it.
           if [[ "$last_sep" != pipe ]]; then
             pipe_has_dl=""
             last_dl=""

@@ -212,12 +212,18 @@ _bgpc_strip_to() {
   __bgpc_o="$out$t"
 }
 
+_bgpc_form_takes_target() {
+  [[ "$1" != gh-@(pr|issue|discussion)-create ]]
+}
+
+_bgpc_form_has_repo_flag() {
+  [[ "$1" != curl && "$1" != gh-api ]]
+}
+
 _bgpc_texts=()
 _bgpc_term_texts=()
 _bgpc_skip_repo_val=0
 _bgpc_expect_content_val=0
-# The form of each GHPOST_TEXTS word, and where each segment starts: what a flag means, and whether a
-# target operand can appear, depend on the command.
 _bgpc_word_form=()
 _bgpc_word_first=()
 for _bgpc_i in "${!GHPOST_SEG_FORM[@]}"; do
@@ -245,8 +251,7 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
         _bgpc_skip_repo_val=0
         _bgpc_expect_content_val=0
         _bgpc_target_seen=0
-        # A create command takes no target operand.
-        [[ "$_bgpc_form" == gh-@(pr|issue|discussion)-create ]] && _bgpc_target_seen=1
+        _bgpc_form_takes_target "$_bgpc_form" || _bgpc_target_seen=1
       fi
       ((++_bgpc_w))
       for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
@@ -271,8 +276,7 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
           -d) [[ "$_bgpc_form" == curl ]] && _bgpc_expect_content_val=1 ;;
           -f) [[ "$_bgpc_form" == gh-api ]] && _bgpc_expect_content_val=1 ;;
           -R* | --repo | --repo=*)
-            # curl's -R is --remote-time, and gh api has no repository flag.
-            if [[ "$_bgpc_form" != curl && "$_bgpc_form" != gh-api ]]; then
+            if _bgpc_form_has_repo_flag "$_bgpc_form"; then
               _bgpc_is_target_arg=1
               [[ "$_bgpc_t" == -R || "$_bgpc_t" == --repo ]] && _bgpc_skip_repo_val=1
             fi
@@ -311,7 +315,6 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
   _bgpc_texts+=("$_bgpc_t")
   ((_bgpc_is_target_arg)) || _bgpc_term_texts+=("$_bgpc_t")
 done
-# Text piped into a post that reads its body from stdin.
 for _bgpc_t in ${GHPOST_STDIN_TEXTS[@]+"${GHPOST_STDIN_TEXTS[@]}"}; do
   _bgpc_match_triage "$_bgpc_t" && block_triage "$GHPOST_POST" "$_bgpc_triage_hit"
   _bgpc_term_texts+=("$_bgpc_t")

@@ -392,7 +392,6 @@ ghpost::segment() {
   fi
   ghpost::_cmd_name_to cmd "$1"
   shift
-  # GHPOST_PRODUCED: text the echo or printf segments just before this one wrote; a filter keeps it.
   case "$cmd" in
     echo | printf | write-output) GHPOST_PRODUCED+=("$*") ;;
     cat | tee | sed | tr | envsubst | eval | gh | curl | gh_pr_artifact_publish | gh_issue_artifact_publish) ;;
