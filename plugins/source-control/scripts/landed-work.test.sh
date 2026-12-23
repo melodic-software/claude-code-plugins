@@ -5,6 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=landed-work-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/landed-work-test-fixtures.sh"
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 assert_eq "path-key strips a trailing slash" "$(bash "$ENGINE" --path-key "/a/b/")" "$(bash "$ENGINE" --path-key "/a/b")"
 BACKSLASH="$(printf '\134')"

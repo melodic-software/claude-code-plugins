@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-git-hook-time-budget.sh scripts/check-git-hook-time-budget-test-fixtures.sh
+# test-scope: scripts/check-git-hook-time-budget.sh scripts/git-hook-time-budget-test-fixtures.sh
 set -uo pipefail
 unset GITHUB_ACTIONS
 
-# shellcheck source=check-git-hook-time-budget-test-fixtures.sh
-. "$(dirname "${BASH_SOURCE[0]}")/check-git-hook-time-budget-test-fixtures.sh" || exit 2
+# shellcheck source=git-hook-time-budget-test-fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/git-hook-time-budget-test-fixtures.sh" || exit 2
 
 slow_commit='sleep 5' excluded_case flow "a slow entry in a flow-style exclude_tags list runs outside the total" \
   commit-entry '  exclude_tags: [other, "commit-entry"]'

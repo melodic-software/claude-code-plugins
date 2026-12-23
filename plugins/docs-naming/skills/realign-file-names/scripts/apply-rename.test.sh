@@ -508,7 +508,7 @@ CASE_GROUPS=(
   "4 plan_from_another_branch"
   "4 pending_record_applies"
   "4 root_outside_cwd"
-  "1 linked_worktree"
+  "4 linked_worktree"
 )
 SHARD_COUNT=5
 

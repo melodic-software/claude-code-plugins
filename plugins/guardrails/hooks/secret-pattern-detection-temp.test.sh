@@ -6,6 +6,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=secret-pattern-detection-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/secret-pattern-detection-test-fixtures.sh"
+trap 'd1_cleanup; rm -rf "$TEST_TMPDIR"' EXIT
 
 if ((D1_WIN)); then
   D1_TEMP=$(cygpath -l -m "${TEMP:-${TMP:-/tmp}}")

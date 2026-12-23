@@ -6,6 +6,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=secret-pattern-detection-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/secret-pattern-detection-test-fixtures.sh"
+trap 'd1_cleanup; rm -rf "$TEST_TMPDIR"' EXIT
 
 OUT=$(bash "$HOOK" <<<"$(write_json "$FIXTURE" 'just some normal code here')" 2>&1)
 RC=$?

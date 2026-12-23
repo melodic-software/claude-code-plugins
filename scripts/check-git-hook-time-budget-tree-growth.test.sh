@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-git-hook-time-budget.sh scripts/check-git-hook-time-budget-test-fixtures.sh
+# test-scope: scripts/check-git-hook-time-budget.sh scripts/git-hook-time-budget-test-fixtures.sh
 set -uo pipefail
 unset GITHUB_ACTIONS
 
-# shellcheck source=check-git-hook-time-budget-test-fixtures.sh
-. "$(dirname "${BASH_SOURCE[0]}")/check-git-hook-time-budget-test-fixtures.sh" || exit 2
+# shellcheck source=git-hook-time-budget-test-fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/git-hook-time-budget-test-fixtures.sh" || exit 2
 
 # shellcheck disable=SC2016
 WHOLE_TREE='git ls-files | while read -r f; do git hash-object "$f" >/dev/null; done'

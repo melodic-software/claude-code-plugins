@@ -38,7 +38,6 @@ test-windows-secrets-1 plugins/harness-ops/skills/audit-skill-visibility/scripts
 test-windows-secrets-2 plugins/guardrails/hooks/secret-pattern-detection-output.test.sh
 test-windows-secrets-2 plugins/guardrails/hooks/secret-pattern-detection-temp.test.sh
 test-windows-secrets-3 plugins/guardrails/hooks/secret-pattern-detection-exempt.test.sh
-test-windows-secrets-3 plugins/guardrails/hooks/secret-pattern-prefilter.test.sh
 test-windows-write-row-1 plugins/guardrails/hooks/write-row-parity.test.sh@1/4
 test-windows-write-row-2 plugins/guardrails/hooks/write-row-parity.test.sh@2/4
 test-windows-write-row-3 plugins/guardrails/hooks/write-row-parity.test.sh@3/4
@@ -79,6 +78,7 @@ test-windows-landed-1 plugins/source-control/scripts/landed-work.test.sh
 test-windows-landed-2 plugins/source-control/scripts/landed-work-pr-proof.test.sh
 test-windows-landed-3 plugins/source-control/scripts/landed-work-window.test.sh
 test-windows-landed-3 plugins/source-control/scripts/test_worktree_inventory.py
+test-windows-landed-3 plugins/guardrails/hooks/secret-pattern-prefilter.test.sh
 test-windows-reap-1 plugins/source-control/scripts/worktree-reap.test.sh
 test-windows-reap-2 plugins/source-control/scripts/worktree-reap-settings.test.sh
 test-windows-reap-3 plugins/source-control/scripts/worktree-reap-guards.test.sh
