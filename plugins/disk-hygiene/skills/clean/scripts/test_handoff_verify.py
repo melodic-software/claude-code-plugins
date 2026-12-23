@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene.py plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
+# test-scope: plugins/disk-hygiene/lib/claude_config_dir.py plugins/disk-hygiene/lib/claude_projects.py plugins/disk-hygiene/lib/data_root_state.py plugins/disk-hygiene/lib/engine_grammar.py plugins/disk-hygiene/lib/hint_conditions.py
+# test-scope: plugins/disk-hygiene/lib/plugin_cache_versions.py plugins/disk-hygiene/lib/policy_cascade.py plugins/disk-hygiene/lib/yaml_subset.py
+# test-scope: plugins/disk-hygiene/skills/clean/reference/baseline-policy.json plugins/disk-hygiene/skills/clean/scripts/deep_inventory.py plugins/disk-hygiene/skills/clean/scripts/inventory_classifiers.py plugins/disk-hygiene/skills/clean/scripts/investigated_catalog.py plugins/disk-hygiene/skills/clean/scripts/ranking_signals.py
 
 from __future__ import annotations
 
