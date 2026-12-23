@@ -38,7 +38,7 @@ git_verdict() {
 settings_verdict() {
   local dir="$1" out
   shift
-  out=$(env "$@" node "$dir/settings-write-ask.mjs" <<<"$SETTINGS_PAYLOAD")
+  out=$(env "$@" bash "$dir/settings-write-ask.sh" <<<"$SETTINGS_PAYLOAD")
   case "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$out" 2>/dev/null)" in
     ask) echo ask ;;
     deny) echo deny ;;

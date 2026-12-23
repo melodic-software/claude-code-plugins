@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { apiBudgetEnv } from "../lib/api-budget-library.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "compare-head.sh");
 const PULL = JSON.parse(readFileSync(new URL("fixtures/captured-held-pull.json", import.meta.url), "utf8"));
@@ -13,6 +14,7 @@ const CAPTURED_HEADERS = readFileSync(new URL("fixtures/captured-pull-200.header
 const VECTORS = JSON.parse(readFileSync(new URL("../../actions/log-api-budget/rate-guard.vectors.json", import.meta.url), "utf8"));
 const REPO = PULL.head.repo.full_name;
 const HEAD = PULL.head.sha;
+const API_BUDGET = await apiBudgetEnv();
 
 const STATUS_TEXT = { 200: "OK", 403: "Forbidden", 429: "Too Many Requests", 502: "Bad Gateway", 503: "Service Unavailable", 504: "Gateway Timeout" };
 
@@ -325,7 +327,7 @@ test("with api-budget.bash active via RUNNER_TEMP, waiting past x-ratelimit-rese
         exitCode: 0,
       },
     ]);
-    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, RUNNER_TEMP: work, MAX_WAIT_SECONDS: "60" });
+    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, RUNNER_TEMP: work, ...API_BUDGET, MAX_WAIT_SECONDS: "60" });
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.equal(readFileSync(countFile, "utf8"), "2");
     assert.equal(readFileSync(sleepLog, "utf8").trim(), "13");

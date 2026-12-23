@@ -153,7 +153,7 @@ merge-queue:
   assert.equal(policy.releaseCircuitBreaker.maxRebuildsPerBase, 1);
   assert.equal(policy.releaseCircuitBreaker.blockerIssue.bypassLabel, "");
   assert.equal(policy.watchdog.strandedPrGraceMinutes, 90);
-  assert.equal(policy.watchdog.releasePrMaxAgeHours, 6);
+  assert.equal(policy.watchdog.releasePrMaxAgeHours, 16);
   assert.equal(policy.ownedBranchPrefixes.includes("chore/custom-sync"), true);
 
   const emptyLabelPolicy = withTempYaml(

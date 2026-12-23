@@ -13,7 +13,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=persist-report.sh
 source "$SCRIPT_DIR/persist-report.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 export CLAUDE_PLUGIN_DATA="$TMP/code-metrics-test"
 ROOT="$CLAUDE_PLUGIN_DATA/reports"

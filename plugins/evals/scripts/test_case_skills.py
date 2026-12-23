@@ -20,19 +20,19 @@ case_skills = _load_case_skills()
 Reference = case_skills.Reference
 
 
-def skill_grader(input_match, name="fired", path="graders/fired.md"):
+def skill_grader(input_match, path="graders/fired.md"):
     return (
-        name,
+        "fired",
         {"type": "tool_used", "tool": "Skill", "input_match": input_match},
         path,
     )
 
 
-def agent_grader(input_match, name="dispatched", path="graders/dispatched.md"):
+def agent_grader(input_match):
     return (
-        name,
+        "dispatched",
         {"type": "tool_used", "tool": "Agent", "input_match": input_match},
-        path,
+        "graders/dispatched.md",
     )
 
 

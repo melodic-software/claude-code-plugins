@@ -24,12 +24,7 @@ assert_eq "an existing file resolves" "0" "$RUN_RC"
 assert_contains "the resolution is reported" "resolved=" "$RUN_OUT"
 
 # discriminating-skip-required: silent rewriting of a working path is the
-run_pathfix "$WORK/real-file.txt"
-if [[ "$RUN_OUT" == *"note=None"* ]]; then
-  pass "a working spelling is left alone, with no conversion note"
-else
-  fail "a working spelling is left alone" "note=None" "$RUN_OUT"
-fi
+assert_contains "a working spelling is left alone, with no conversion note" "note=None" "$RUN_OUT"
 
 run_pathfix "/d/definitely/not/here/at/all.txt"
 assert_eq "a nonexistent path fails" "1" "$RUN_RC"

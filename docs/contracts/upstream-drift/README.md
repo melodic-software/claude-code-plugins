@@ -395,7 +395,7 @@ still a manual re-fetch at trigger time. Recheck trigger for the deferral itself
 real defect a stored hash would have flagged, or a fleet audit completes without re-fetching every
 stamped claim in its scope, at which point a hash store becomes its own designed issue, not an
 inline addition here. The second event fired with the 2026-11-04 disposition sweep
-([CHANGELOG 4.2.0](CHANGELOG.md)); the design is
+(CHANGELOG 4.2.0 in git history); the design is
 [#3567](https://github.com/melodic-software/claude-code-plugins/issues/3567), and the deferral
 holds until it lands.
 
@@ -631,7 +631,7 @@ file that states no trigger*, **would not have caught
 prompted the question. That surface carried no stamp at all, so a stamp-anchored grep had nothing to
 match on. The named check is shaped for a *half-conforming* record; the failure that actually ships
 is the *zero-part* one. The check was later built on its own build trigger
-([CHANGELOG 4.2.0](CHANGELOG.md)) and still does not cover this class, so it is not evidence that
+(CHANGELOG 4.2.0 in git history) and still does not cover this class, so it is not evidence that
 mechanization does.
 
 The zero-part shape has no deterministic check available. Deciding whether a sentence restates an
@@ -644,7 +644,7 @@ suppression list that quiets the false positives also hides the true ones.
 
 - **Pointer**: for the reasoning-only tier and the worth-mechanizing routing rule, see
   `melodic-software/standards` `standards/engineering/enforceability-tiers.md`; the worked
-  instance is above. Re-derived and upheld in [CHANGELOG 4.2.0](CHANGELOG.md).
+  instance is above. Re-derived and upheld in CHANGELOG 4.2.0 (git history).
 - **Recheck trigger** (a named trigger on this decision): a third upstream-fact carrier with no
   record reaches `main` after this decision
   (two are already on the record: `plugin-quality`, corrected in its 0.4.0, and `architecture`,
@@ -663,11 +663,11 @@ Why:
 - The [disposition sweep of 2026-11-04](https://github.com/melodic-software/claude-code-plugins/issues/3465#issuecomment-6633945050)
   applied 0 dispositions.
 - One class is fix-eligible: the owner declared fingerprint-confirmed near-verbatim findings
-  eligible on 2026-11-02 (`plugins/attribution/CHANGELOG.md` 0.15.0; [CHANGELOG 4.2.0](CHANGELOG.md)),
+  eligible on 2026-11-02 (`plugins/attribution/CHANGELOG.md` 0.15.0; CHANGELOG 4.2.0 in git history),
   superseding the 2026-10-30 ruling that none was. No sweep has applied one, so the gate waits on the
   first applied disposition, not on an eligible class.
 - The sweep's zero is not evidence the repository is clean: most files got only the automatic scan
-  and most closures hold candidates no panel judged ([CHANGELOG 4.2.0](CHANGELOG.md)). It does not
+  and most closures hold candidates no panel judged (CHANGELOG 4.2.0 in git history). It does not
   show the gate would pass, or that a predicate for it would be right.
 
 - **Recheck trigger**: the first disposition sweep that applies at least one disposition, recorded
@@ -741,7 +741,7 @@ section-exemption list already recognizes.
 
 ## Versioning
 
-This contract is versioned in [`CHANGELOG.md`](CHANGELOG.md). Changing a required part, the
+This contract is versioned in git history. Changing a required part, the
 canonical name, or an enforceability verdict is a major bump; additive guidance is a minor bump;
 docs-only clarification is a patch.
 

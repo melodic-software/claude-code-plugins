@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/sync-fleet.sh"
 PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
 HELPER="$PLUGIN_ROOT/../source-control/scripts/worktree-create.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 FAILED=0
 pass() { printf 'PASS: %s\n' "$1"; }

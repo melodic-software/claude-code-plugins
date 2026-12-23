@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { isIntervalFrame } from "@melodic/video-digestion/frames/dedup";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
@@ -57,5 +58,20 @@ describe("extractAnchorFrames input", () => {
     const args = spawn.mock.calls[0][1];
     expect(args.includes("-user_agent")).toBe(row.sendsUserAgent);
     expect(args.includes("Mozilla/5.0")).toBe(row.sendsUserAgent);
+  });
+});
+
+describe("extractAnchorFrames result", () => {
+  it("gives an anchor frame the capture type dedup reads from its file name", async () => {
+    const spawn = vi.fn(async (_command, args) => {
+      fs.writeFileSync(args.at(-1), "png");
+      return { success: true };
+    });
+    const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "anchor-frames-"));
+    onTestFinished(() => fs.rmSync(outputDir, { recursive: true, force: true }));
+
+    const [frame] = await extractAnchorFrames("video.mp4", outputDir, [1], { spawn });
+
+    expect(frame.isInterval).toBe(isIntervalFrame(frame.file));
   });
 });

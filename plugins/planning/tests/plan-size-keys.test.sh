@@ -11,24 +11,15 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SETUP="$PLUGIN_DIR/skills/setup/scripts/setup-apply.mjs"
 
-WORKROOT="$(mktemp -d)"
+WORKROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKROOT"' EXIT
 FAKE_HOME="$WORKROOT/home"
 mkdir -p "$FAKE_HOME"
 
 # shellcheck source=../lib/test-ok-fail.sh
 source "$PLUGIN_DIR/lib/test-ok-fail.sh"
-
-check_file() {
-  local label="$1" expected="$2" text="$3" repo code
-  repo="$(mktemp -d "$WORKROOT/repo.XXXXXX")"
-  git -C "$repo" init -q
-  mkdir -p "$repo/docs/conventions"
-  printf '%s\n' "$text" >"$repo/docs/conventions/planning.yaml"
-  HOME="$FAKE_HOME" node "$SETUP" --root "$repo" --check >/dev/null 2>&1
-  code=$?
-  if [[ "$code" -eq "$expected" ]]; then ok "$label"; else fail "$label (exit $code)"; fi
-}
+# shellcheck source=./lib/planning-config-checks.sh
+source "$PLUGIN_DIR/tests/lib/planning-config-checks.sh"
 
 check_file 'all three bands pass' 0 'plan_size_bands:
   trivial: 2
@@ -54,7 +45,6 @@ else
   fail "the schema defaults are trivial 1, small 5, medium 15, inventory 10 (got: $got)"
 fi
 
-section() { awk -v start="$2" -v stop="$3" 'index($0, start) == 1 { on = 1; print; next } on && index($0, stop) == 1 { exit } on' "$1"; }
 home_keys="$(section "$PLUGIN_DIR/reference/config.md" '## Convention-home keys' '## ')"
 for row in '^\| .plan_size_bands. \|.*\| .trivial: 1., .small: 5., .medium: 15. \|' '^\| .plan_inventory_min_files. \|.*\| .10. \|'; do
   if grep -qE "$row" <<<"$home_keys"; then ok "config.md row: $row"; else fail "config.md row: $row"; fi

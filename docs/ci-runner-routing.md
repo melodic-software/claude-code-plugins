@@ -1,8 +1,20 @@
 # CI runner routing
 
-This repository is public, so every lane runs on GitHub-hosted runners, free for
-public repositories: `ubuntu-24.04-arm`, `ubuntu-24.04` or `ubuntu-slim`, as each
-job's `runs-on` states, for all of them except three. The
+A job on Linux x64 names a runner role, not a machine:
+`${{ vars.RUNNER_ROLE_<ROLE> || 'ubuntu-24.04' }}`. The roles are:
+
+- `LIGHT`: short jobs (15 minutes or less) with no stored secret and no write
+  permission except `issues` and `pull-requests`.
+- `BUILD`: longer or heavier jobs with the same credential limits.
+- `AGENT`: jobs that run a model with model credentials.
+- `HOSTED_LIGHT` and `HOSTED_BUILD`: the same sizes for jobs that hold any other
+  credential.
+
+This repository is public and cannot read the organization role variables, so
+every role falls back to `ubuntu-24.04` here, which is free for public
+repositories. A job on another platform names its GitHub-hosted machine:
+`ubuntu-24.04-arm`, `windows-2025` or `macos-26`. Several selection, lint and
+test jobs in `.github/workflows/pr-require-checks.yml` run on `ubuntu-24.04-arm`. The
 `check-hook-budget-windows` job in `.github/workflows/pr-require-checks.yml`
 times the git hooks in Git Bash on `windows-2025` and gates `ci-status`.
 The informational Windows lane `test-windows` runs `windows-2025` in its own
@@ -28,8 +40,8 @@ App identifier. Each reusable workflow from `melodic-software/ci-workflows` is
 called at `@main` and has an approved contract in
 [`components/runner-policy/policy.json`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/policy.json)
 of `melodic-software/standards`, which the `lint-repo` job's runner-policy step
-reads at the run's standards commit. Each call passes its `runner` input
-explicitly.
+reads at the run's standards commit. No call passes a machine: each shared job
+names its own role.
 
 ## Routing and failure behavior
 

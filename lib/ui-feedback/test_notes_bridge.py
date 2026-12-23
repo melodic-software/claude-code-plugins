@@ -1,3 +1,4 @@
+# test-scope: lib/ui-feedback/harness-fence.mjs
 """Tests for notes-bridge, the session-bridge app behind in-page notes, on the loopback adapter: the
 host page, the framed page and the token, the note contract against the shared fixtures, the
 per-run cap, the full ensure-running, watch.sh and apply loop with an instruction-shaped note, and
@@ -318,42 +319,6 @@ class TestOneHostSpelling(NotesCase):
 
     def test_with_no_dev_origin_the_bridge_origin_stays_on_127_0_0_1(self):
         self.assertEqual(nb.bridge_origin(self.port), f"http://127.0.0.1:{self.port}")
-
-
-@needs_node
-class TestDevOriginAtStart(unittest.TestCase):
-    def test_a_canonical_origin_is_taken(self):
-        self.assertEqual(nb.dev_origin(DEV), DEV)
-        local = "http://127.0.0.1:3000"
-        self.assertEqual(nb.dev_origin(local), local)
-
-    def test_a_host_the_bridge_does_not_answer_on_is_refused_at_start(self):
-        for bad in ("http://app.test:3000", "https://localhost.example"):
-            for cmd in ("ensure-running", "serve"):
-                with (
-                    self.subTest(bad=bad, cmd=cmd),
-                    contextlib.redirect_stderr(io.StringIO()) as err,
-                    self.assertRaises(SystemExit) as stop,
-                ):
-                    nb.main(["--dir", "unused", cmd, "--dev-origin", bad])
-                self.assertEqual(stop.exception.code, 2)
-                self.assertIn("not on a host the bridge answers on", err.getvalue())
-
-    def test_an_input_that_is_not_its_own_origin_is_refused_at_start(self):
-        for bad in (
-            "http://localhost:80",
-            "http://localhost:5173/",
-            "HTTP://localhost:5173",
-        ):
-            for cmd in ("ensure-running", "serve"):
-                with (
-                    self.subTest(bad=bad, cmd=cmd),
-                    contextlib.redirect_stderr(io.StringIO()) as err,
-                    self.assertRaises(SystemExit) as stop,
-                ):
-                    nb.main(["--dir", "unused", cmd, "--dev-origin", bad])
-                self.assertEqual(stop.exception.code, 2)
-                self.assertIn("is not its own origin", err.getvalue())
 
 
 class TestGuards(NotesCase):

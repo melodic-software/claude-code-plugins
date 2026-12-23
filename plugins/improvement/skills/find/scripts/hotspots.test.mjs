@@ -520,3 +520,17 @@ test("history-depth gate applies to all git approxidate window formats, POSIX ER
     sb.cleanup();
   }
 });
+
+test("a quoted path with an emoji keeps its name in the ranking", { skip: process.platform === "win32" }, () => {
+  const sb = makeSandbox();
+  try {
+    const repo = sb.initRepo("emoji");
+    const name = 'a "\u{1F600}" b.js';
+    sb.commit(repo, { date: isoDaysAgo(3), files: { [name]: "const a = 1;\n" } });
+    assert.deepEqual(sb.runJson(repo, ["--no-config", "--since", "1 day ago"]).rows, []);
+    sb.commit(repo, { files: { [name]: "const a = 2;\n" } });
+    assert.deepEqual(sb.runJson(repo, ["--no-config", "--since", "1 day ago"]).rows.map((r) => r.path), [name]);
+  } finally {
+    sb.cleanup();
+  }
+});
