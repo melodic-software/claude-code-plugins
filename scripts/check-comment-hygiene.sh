@@ -36,7 +36,7 @@ else
   sha="$(sed -nE 's#.*uses:[[:space:]]*melodic-software/ci-workflows/\.github/workflows/run-checks\.yml@([0-9a-f]{40}|main).*#\1#p' <<<"$pinned")"
   sha="${sha%%$'\n'*}"
   [[ -n "$sha" ]] || {
-    echo "comment-hygiene: no run-checks.yml uses line at main or a SHA in $WORKFLOW at $pin_rev" >&2
+    echo "comment-hygiene: no run-checks.yml uses line at main or a SHA in $WORKFLOW at $pin_rev. Fix: restore that line there. Not a fix: naming a ref in CHECK_COMMENT_HYGIENE_PIN." >&2
     exit 2
   }
 fi
@@ -50,7 +50,7 @@ while IFS= read -r tok; do
   case "$tok" in
     ':(exclude)'?*) excludes+=("${tok#':(exclude)'}") ;;
     *)
-      echo "comment-hygiene: unsupported pathspec in automation.json checks.runChecks.commentHygieneExclude: $tok" >&2
+      echo "comment-hygiene: unsupported pathspec in automation.json checks.runChecks.commentHygieneExclude: $tok. Fix: write it as ':(exclude)<path>'. Not a fix: excluding more paths." >&2
       exit 2
       ;;
   esac

@@ -282,7 +282,7 @@ printf '\n' >>"$repo/settings.json"
 git_test_config "$repo" commit -q -am paths-change
 run -- --base "$(git_test_config "$repo" rev-parse HEAD~1)"
 check "a machine-paths entry that is not an exclusion fails closed" \
-  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"does not exclude anything"* ]]'
+  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"does not exclude anything"*"Not a fix:"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_paths"
 printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
 git_test_config "$repo" add settings.json

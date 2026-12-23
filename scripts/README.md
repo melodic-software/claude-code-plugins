@@ -117,7 +117,7 @@ Every gate below has a local form.
 | `policy-ratchets` | `node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref origin/main --files <paths>` | Zero-dep CLI from cached `standards`; wired automatically into `scripts/pre-pr-check.sh` and `scripts/check-affected.sh`. |
 | `PR Check Contract` | `scripts/check-pr-contract-local.sh --title "<title>" --body-file <path>` | Runs cached `pr-convention-policy.mjs`, `check-body-sections.sh --contract`, `ci-squash-header-lines.sh` and `ci-follow-ups-marker.sh`. |
 
-`scripts/check-affected.sh` runs the rows that apply to a diff, `typos`, `machine-specific-paths`, `plugin-options-docs`, `changelog-parity`, `comment-hygiene`, `vocabulary` and `markdown` among them, and prints `CI only: <gate>` for every hygiene gate it leaves to CI, the whole-repo scanners included. Its `machine-specific-paths` check repeats the composite's scan and exemptions over `plugins/guardrails/lib/path-detection/machine-path-patterns.sh`, the copy of the patterns file the composite sources, with the `machineSpecificPathsExclude` pathspecs that `automation.json` holds on both the branch and `origin/main`. `scripts/check-affected-gates.txt` lists each gate and how it is covered.
+`scripts/check-affected.sh` runs the rows that apply to a diff, `typos`, `machine-specific-paths`, `plugin-options-docs`, `changelog-parity`, `comment-hygiene`, `vocabulary` and `markdown` among them, and prints `CI only: <gate>` for every hygiene gate it leaves to CI, the whole-repo scanners included. Its `machine-specific-paths` check repeats the composite's scan and exemptions over `plugins/guardrails/lib/path-detection/machine-path-patterns.sh`, the copy of the patterns file the composite sources, with the `machineSpecificPathsExclude` pathspecs of the branch's `automation.json` that leave out nothing `origin/main` scans. `scripts/check-affected-gates.txt` lists each gate and how it is covered.
 `scripts/aggregate-hygiene-results.sh` consumes CI step outcomes; it does not run the gates.
 
 - **Claim:** every row of the mapping table is a local command; `machine-specific-paths` runs the
@@ -125,7 +125,7 @@ Every gate below has a local form.
 - **Basis:** the #3522 owner decision (document running the composite's script from a
   `ci-workflows` checkout). Verified: the script runs standalone and needs only `EXTENSIONS` and
   `EXCLUDE`.
-- **Check:** `scripts/check-affected-parity.test.sh` fetches the composite at the `run-checks.yml` ref in
+- **Check:** `scripts/check-affected.test.sh` fetches the composite at the `run-checks.yml` ref in
   `.github/workflows/_pr-run-checks.yml` and fails when its `extensions` default or its patterns
   file differs from what `scripts/check-affected.sh` uses, or when its entry script and
   `scripts/check-affected.sh` disagree on a case.

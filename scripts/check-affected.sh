@@ -602,7 +602,7 @@ machine_paths_check() {
   while IFS= read -r g; do
     [[ -n "$g" ]] || continue
     if [[ "$g" != ':(exclude)'* && "$g" != ':!'* && "$g" != ':^'* ]]; then
-      echo "machine-specific-paths: automation.json checks.runChecks.machineSpecificPathsExclude holds '$g', which does not exclude anything. Fix: write it as ':(exclude)<path>', or remove it."
+      echo "machine-specific-paths: automation.json checks.runChecks.machineSpecificPathsExclude holds '$g', which does not exclude anything. Fix: write it as ':(exclude)<path>', or remove it. Not a fix: excluding more paths."
       return 1
     fi
     machine_paths_excludes+=("$g")

@@ -163,7 +163,7 @@ settings "$pin_a" ':!src/**'
 git_test_config "$repo" commit -q -am "other pathspec magic"
 run -- HEAD src/bad.py
 check "a pathspec form it does not read exits 2 rather than scanning too much" \
-  '[[ $RC == 2 && $ERR == *"unsupported pathspec"* ]]'
+  '[[ $RC == 2 && $ERR == *"unsupported pathspec"*"Fix: write it as"*"Not a fix:"* ]]'
 
 git_test_config "$repo" rm -q automation.json
 git_test_config "$repo" commit -q -m "no settings"
@@ -174,7 +174,7 @@ check "a HEAD without automation.json exits 2 and names the fix" \
 printf 'jobs: {}\n' >"$repo/.github/workflows/_pr-run-checks.yml"
 git_test_config "$repo" commit -q -am "no pin"
 run -- HEAD src/bad.py
-check "no pinned uses line exits 2" '[[ $RC == 2 && $ERR == *"no run-checks.yml uses line"* ]]'
+check "no pinned uses line exits 2" '[[ $RC == 2 && $ERR == *"no run-checks.yml uses line"*"Fix: restore that line"*"Not a fix:"* ]]'
 git_test_config "$repo" reset -q --hard base
 
 printf 'name: fixture\n' >"$tmp/action.yml"
