@@ -249,7 +249,7 @@ check() {
   }
   [[ -n "$langs" ]] || printf 'no tracked test file matches any adapter files: glob\n'
 
-  local pkg eslint cs cfgtxt ruff sel ign ext_sel
+  local pkg eslint cs cfgtxt
   pkg="$(lint_text package.json)"
   eslint="$(lint_text 'eslint.config.*' '.eslintrc*' package.json)"
   cs="$(lint_text '*.csproj' Directory.Packages.props Directory.Build.props)"
@@ -275,17 +275,19 @@ check() {
     fi
   }
   ruff_rule() {
-    local s on=0
+    local sel ign s on=0
+    sel="$(ruff_codes select)"
+    ign="$(ruff_codes ignore)"
     if [[ -z "$sel" && "$2" -eq 1 ]]; then on=1; fi
-    for s in $sel $ext_sel; do [[ "$s" == ALL || "$1" == "$s"* ]] && on=1; done
+    for s in $sel $(ruff_codes extend-select); do [[ "$s" == ALL || "$1" == "$s"* ]] && on=1; done
     for s in $ign; do [[ "$1" == "$s"* ]] && on=0; done
     if ((on)); then report python "ruff $1" PRESENT "selected in the ruff config"; else report python "ruff $1" FINDING "select $1 (or its prefix) in the ruff config"; fi
   }
   ruff_codes() {
-    awk -v k="$1" '
+    lint_text pyproject.toml ruff.toml .ruff.toml | awk -v k="$1" '
       $0 ~ "^[ \t]*" k "[ \t]*=[ \t]*\\[" { on = 1 }
       on { s = $0; while (match(s, /["'"'"'][A-Z]+[0-9]*["'"'"']/)) { print substr(s, RSTART + 1, RLENGTH - 2); s = substr(s, RSTART + RLENGTH) }
-           if ($0 ~ /\]/) on = 0 }' <<<"$ruff"
+           if ($0 ~ /\]/) on = 0 }'
   }
 
   local l
@@ -304,13 +306,10 @@ check() {
         grep -Eqi 'Include="NUnit"' <<<"$cs" && dotnet_rule NUnit2009 NUnit.Analyzers NUnit.Analyzers
         ;;
       python)
-        ruff="$(lint_text pyproject.toml ruff.toml .ruff.toml)"
-        if ! grep -Eq '^\[(tool\.)?ruff|^(extend-)?select|^\[lint' <<<"$ruff"; then
+        # shellcheck disable=SC2143 # grep -q would SIGPIPE lint_text under pipefail
+        if [[ -z "$(lint_text pyproject.toml ruff.toml .ruff.toml | grep -E '^\[(tool\.)?ruff|^(extend-)?select|^\[lint')" ]]; then
           report python ruff FINDING "no ruff config found; configure ruff with PLR0124, PT011 and F631"
         else
-          sel="$(ruff_codes select)"
-          ign="$(ruff_codes ignore)"
-          ext_sel="$(ruff_codes extend-select)"
           ruff_rule PLR0124 1
           ruff_rule PT011 0
           ruff_rule F631 1
