@@ -24,7 +24,6 @@
   },
   "overrides": {
     "katex": ">=0.18.2",
-    "markdown-it": "15.0.3",
     "re2js": "2.8.7",
     "glob": "14.0.6"
   },
