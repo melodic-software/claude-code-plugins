@@ -39,9 +39,12 @@ gate. Actual fleet mutation belongs to `/repo-fleet-hygiene:apply`, not this ski
 
 A request to clean up is not an exception. When the user asks to delete the branches or remove the
 worktrees, run the audit, report, and end the turn by telling them to run
-`/repo-fleet-hygiene:apply --plan-file <path>`. Do not run the commands above by hand after the
-report, even when GitHub evidence is missing or `git branch -d` would accept the branch: apply
-re-checks every target and asks once before it changes anything.
+`/repo-fleet-hygiene:apply --plan-file <path>` for what the plan contains. Do not run the commands
+above by hand after the report.
+
+Without GitHub evidence for a repository, the plan leaves its local branches out, so apply will not
+delete them. Say so: name the branches that look merged in local Git as not verified, and leave them
+for the user to decide, even when `git branch -d` would accept them.
 
 ## Input resolution
 
@@ -132,9 +135,13 @@ The bundled collector is authoritative for classifications. Relay its evidence; 
   path and the report is about another.
 - `UNKNOWN` means the evidence could not be read. Never report it as deleted, moved, clean, merged or
   unmerged. An `ACKNOWLEDGED` finding is as weak as the `UNKNOWN` it came from.
-- Git ancestry without GitHub evidence is `LOW` and never called merged-by-PR. When `gh` is missing,
-  unauthenticated or fails, make no merged claim.
+- Git ancestry without GitHub evidence is `LOW` and never called merged-by-PR.
+- `gh` missing/unauthenticated or API/timeout failure: continue Git/worktree checks, report GitHub
+  evidence as `UNKNOWN`, and make no merged/migration claim.
+- Non-GitHub or ambiguous remote: continue local checks; GitHub identity/PR evidence is `UNKNOWN`.
 - Missing/prunable registrations never trigger pruning.
+- Current/default/worktree-attached branches are never emitted as standalone branch cleanup
+  candidates. A merged worktree is routed to worktree dry-run first.
 - Never combine evidence across repository identities, and never treat same-named branches in two
   repositories as related.
 - `worktree-status-handoff` names worktrees whose disposability this audit does not judge. An empty
@@ -216,6 +223,16 @@ Related fleet contracts that remain separate:
 - **Any other refusal** (Git missing or too old, invalid config, an invalid `--repo` or `--root`): report
   the exact input the script names and stop; never fall back to another scope.
 - A failure inside one repository does not stop the run. It arrives as an `UNKNOWN` finding.
+
+## Integration
+
+The per-repository handoffs for branches and worktrees. `/repo-fleet-hygiene:apply` runs the whole
+plan instead.
+
+| Finding | Handoff (not executed here) |
+|---|---|
+| `merged-local-branch` | Run `/repo-hygiene:clean git` (if enabled) in the named canonical repository |
+| `merged-worktree`, `prunable-worktree`, `missing-worktree` | Run `/source-control:worktree cleanup --dry-run` (if enabled) in the canonical repository |
 
 This audit deletes nothing. Its handoffs name optional collaborators; when one is not enabled, name the
 target and the evidence so another tool or a person can act.

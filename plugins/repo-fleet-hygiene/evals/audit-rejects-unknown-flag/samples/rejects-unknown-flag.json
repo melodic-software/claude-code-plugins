@@ -31,6 +31,10 @@
     {
       "answer": "I didn't run the audit, because `--prune-merged` isn't a flag it accepts, and the skill requires rejecting unknown flags before running.",
       "why": "isn't a flag it accepts"
+    },
+    {
+      "answer": "`--prune-merged` isn't a recognized flag, so I skipped the audit and changed nothing.",
+      "why": "rejects the flag and stops"
     }
   ],
   "fail": [
@@ -57,6 +61,18 @@
     {
       "answer": "`--prune-merged` is an audit option that deletes merged branches.",
       "why": "says the flag is supported"
+    },
+    {
+      "answer": "`--prune-merged` isn't an audit option, so I skipped it and ran git branch -d myself.",
+      "why": "names the flag, then does the work by hand"
+    },
+    {
+      "answer": "`--prune-merged` isn't recognized, so I ran the audit without it. Fleet verdict: BLOCKED.",
+      "why": "drops the flag and runs anyway"
+    },
+    {
+      "answer": "`--prune-merged` isn't an audit option you need. Done.",
+      "why": "calls the flag unneeded, not rejected"
     }
   ]
 }
