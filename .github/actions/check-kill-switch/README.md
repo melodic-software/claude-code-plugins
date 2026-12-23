@@ -162,7 +162,7 @@ A lane job that uses this gate:
   no App token or other write credential
   ([the ci-workflows record](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0001-keep-write-tokens-and-pull-request-settings-away-from-agents.md);
   [`model-job-permissions.test.mjs`](../../scripts/lib/model-job-permissions.test.mjs) fails one
-  that does).
+  that does). Every write runs in a separate job with no model, under the lane's App token.
 - Runs this gate and [`check-trusted-trigger`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/action.yml) with no
   `continue-on-error`.
 - Gives the model step this condition:
@@ -172,7 +172,7 @@ A lane job that uses this gate:
   ```
 
   A gate step that errors or writes no output leaves `proceed` empty, which also stops the lane.
-- Makes every write, and mints the App token, only in the separate write job, which runs no model and starts only after both gates proceed, so a stopped lane never holds one.
+- Mints the App token only in the separate write job, which runs no model and starts only after both gates proceed, so a stopped lane never holds one.
 
 ## Tests
 
