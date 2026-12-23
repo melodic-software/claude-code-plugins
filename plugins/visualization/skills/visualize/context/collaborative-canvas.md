@@ -34,7 +34,7 @@ this rule, and the optional servers a person can install, are in
 [the catalog's canvas section](decision-matrix.md#mcp-app-canvas-connected-canvas-server).
 
 `node "<plugin-root>/lib/diagram-settings.mjs" hosted_canvas --option '<option value>'` applies the rules
-of the next paragraph. Run it before drawing on a canvas and copy every line it prints into the reply
+of the next paragraph. `<plugin-root>` is the folder three levels above this file's folder. Run it before drawing on a canvas and copy every line it prints into the reply
 word for word. Where it cannot run, with no shell or no `node`, work through the paragraph by hand.
 
 Before drawing on a canvas, resolve `hosted_canvas` (`allow` or `deny`) from three layers: the

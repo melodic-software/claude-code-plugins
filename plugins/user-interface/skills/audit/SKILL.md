@@ -132,13 +132,8 @@ In the second, "every item here" is the `touch` concern's symptoms and their fix
    `${user_config.css_browser_target}`, `css_important` = `${user_config.css_important}`,
    `css_layer` = `${user_config.css_layer}`, `css_token_fallback` =
    `${user_config.css_token_fallback}`. Leave a key out when its value is empty or still reads as a
-   literal `${user_config.` placeholder.
-   When every value is empty or its default (`avoid` for `css_important`, `ask` for
-   `css_token_fallback`), skip the file and `--user-config`: detect.mjs applies the same defaults.
-   When the request names a concern, add `--concern <id>` (`motion` for its sub-modes): the output
-   then holds that row of the concern table as `concern`.
-   Then run
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --signals-only --user-config "<that file>"`
+   literal `${user_config.` placeholder. Then run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --user-config "<that file>"`
    and delete the file. Read `project`, `config.values`, `config.provenance` and `config.layers`.
    Find the project's tokens and conventions. Judge each value against the order in
    [values.md](../../reference/values.md). With no shell, no `node` or no Write tool,
@@ -155,8 +150,7 @@ In the second, "every item here" is the `touch` concern's symptoms and their fix
 3. **Read the principles.** Read `${CLAUDE_PLUGIN_ROOT}/reference/principles.md` once per run,
    before any concern. It applies to every interface type; judge the code in scope against the rules
    it tags (plain-language copy) once, not once per concern.
-4. **Pick concerns.** Read `${CLAUDE_PLUGIN_ROOT}/reference/concerns.json`. A `concern` row step 1
-   printed stands in for that file. Each row is a concern, and
+4. **Pick concerns.** Read `${CLAUDE_PLUGIN_ROOT}/reference/concerns.json`. Each row is a concern, and
    every path in a row (`spokes[].path`, `recipes[]`, `audit.procedure`) resolves against `${CLAUDE_PLUGIN_ROOT}`.
    - A named `<concern>` or a sub-mode picks its concern alone.
    - `launch` takes every row, ordered by `audit.order`.

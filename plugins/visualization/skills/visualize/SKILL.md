@@ -158,7 +158,7 @@ available, degrade **visibly** to the best terminal form with a one-line notice.
 the Artifact surface exists. Auto, and any medium that does not publish, keeps the page on the
 machine; a publishing one prefers publishing but degrades the same way.
 
-When a canvas server is connected, read [`${CLAUDE_SKILL_DIR}/context/collaborative-canvas.md`](context/collaborative-canvas.md) "Canvas server"; its `hosted_canvas` option value is `${user_config.hosted_canvas}`. Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+When a canvas server is connected, read [`${CLAUDE_SKILL_DIR}/context/collaborative-canvas.md`](context/collaborative-canvas.md) "Canvas server"; its `hosted_canvas` option value is `${user_config.hosted_canvas}`.
 
 When the form is a diagram, read [`${CLAUDE_SKILL_DIR}/context/diagram-target.md`](context/diagram-target.md) to resolve `diagram_target`; its option value is `${user_config.diagram_target}`, and its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
