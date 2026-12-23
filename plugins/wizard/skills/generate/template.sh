@@ -285,24 +285,27 @@ _assignable_key() {
   fi
 }
 
+_check_key_target() {
+  _valid_key "$1"
+  _assignable_key "$1"
+  _check_env_target
+}
+
 # shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot
 ask() {
   local __wiz_key="$1" __wiz_prompt="$2" __wiz_current __wiz_input __wiz_rc=0
-  _valid_key "$__wiz_key"
-  _assignable_key "$__wiz_key"
-  _check_env_target
+  _check_key_target "$__wiz_key"
   if ((_WIZARD_DRY_RUN)); then
     note "$__wiz_prompt (dry run: not asked)"
     printf -v "$__wiz_key" '%s' ""
     return 0
   fi
   __wiz_current=$(_existing "$__wiz_key") || __wiz_rc=$?
-  _ask_prompt "$__wiz_prompt" "$__wiz_current"
-  read -r -e -u 3 __wiz_input || fatal "terminal closed while reading $__wiz_key, aborting"
-  while ((__wiz_rc == 2)) && [[ -z "$__wiz_input" ]]; do
-    warn "couldn't read the saved $__wiz_key in $ENV_FILE, so enter it again"
-    _ask_prompt "$__wiz_prompt" ""
+  while true; do
+    _ask_prompt "$__wiz_prompt" "$__wiz_current"
     read -r -e -u 3 __wiz_input || fatal "terminal closed while reading $__wiz_key, aborting"
+    ((__wiz_rc == 2)) && [[ -z "$__wiz_input" ]] || break
+    warn "couldn't read the saved $__wiz_key in $ENV_FILE, so enter it again"
   done
   [[ -z "$__wiz_input" && -n "$__wiz_current" ]] && __wiz_input="$__wiz_current"
   printf -v "$__wiz_key" '%s' "$__wiz_input"
@@ -326,14 +329,12 @@ ask_secret() {
     return 0
   fi
   __wiz_current=$(_existing "$__wiz_key") || __wiz_rc=$?
-  _ask_prompt "$__wiz_prompt" "$__wiz_current"
-  read -rs -u 3 __wiz_input || fatal "terminal closed while reading secret $__wiz_key, aborting"
-  printf '\n'
-  while ((__wiz_rc == 2)) && [[ -z "$__wiz_input" ]]; do
-    warn "couldn't read the saved $__wiz_key in $ENV_FILE, so enter it again"
-    _ask_prompt "$__wiz_prompt" ""
+  while true; do
+    _ask_prompt "$__wiz_prompt" "$__wiz_current"
     read -rs -u 3 __wiz_input || fatal "terminal closed while reading secret $__wiz_key, aborting"
     printf '\n'
+    ((__wiz_rc == 2)) && [[ -z "$__wiz_input" ]] || break
+    warn "couldn't read the saved $__wiz_key in $ENV_FILE, so enter it again"
   done
   __wiz_bytes=$(LC_ALL=C && printf '%s' "${#__wiz_input}")
   if ((__wiz_bytes >= _WIZARD_LINE_MAX)); then
@@ -368,9 +369,7 @@ _check_env_ignored() {
 # shellcheck disable=SC2310  # a failed _existing is the handled read-back mismatch
 write_env() {
   local __wiz_key="$1" __wiz_value="$2" __wiz_escaped __wiz_tmp __wiz_back
-  _valid_key "$__wiz_key"
-  _assignable_key "$__wiz_key"
-  _check_env_target
+  _check_key_target "$__wiz_key"
   _check_env_ignored
   if ((_WIZARD_DRY_RUN)); then
     printf -v "$__wiz_key" '%s' "$__wiz_value"
@@ -443,12 +442,16 @@ _gh_read_back() {
   fi
 }
 
+_gh_written() {
+  if [[ "$1" == secret ]]; then WRITTEN_SECRET+=("$2"); else WRITTEN_VAR+=("$2"); fi
+}
+
 # shellcheck disable=SC2310  # _gh_ready/_resolve_repo are status-returning gates; every false branch is handled
 _gh_set() {
   local kind="$1" name="$2" value="$3" err
   _valid_key "$name"
   if ((_WIZARD_DRY_RUN)); then
-    if [[ "$kind" == secret ]]; then WRITTEN_SECRET+=("$name"); else WRITTEN_VAR+=("$name"); fi
+    _gh_written "$kind" "$name"
     printf '  would set GitHub %s %s\n' "$kind" "$name"
     return 0
   fi
@@ -467,7 +470,7 @@ _gh_set() {
     return 0
   fi
   if err=$(printf '%s' "$value" | gh "$kind" set "$name" --repo "$GH_REPO" 2>&1 >/dev/null); then
-    if [[ "$kind" == secret ]]; then WRITTEN_SECRET+=("$name"); else WRITTEN_VAR+=("$name"); fi
+    _gh_written "$kind" "$name"
     printf '  %s✓ set%s GitHub %s %s in %s\n' "$GREEN" "$RESET" "$kind" "$name" "$GH_REPO"
     if _gh_read_back "$kind" "$name" "$value"; then
       printf '  %s✓ read back%s GitHub %s %s: present\n' "$GREEN" "$RESET" "$kind" "$name"
