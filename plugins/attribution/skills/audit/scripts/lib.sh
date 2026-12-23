@@ -8,7 +8,6 @@ source "$_CFG_LIB/config-root.sh"
 # shellcheck source=plugins/attribution/lib/opt-value.sh
 source "$_CFG_LIB/opt-value.sh"
 
-# json_str_to VAR VALUE: json_str without the subshell of a command substitution.
 json_str_to() {
   local -n _js_dest="$1"
   local _js="$2"
@@ -27,7 +26,6 @@ json_str() {
   printf '%s' "$quoted"
 }
 
-# Sets REPLY to the directory part of a path, as dirname prints it.
 dir_of() {
   local p="$1"
   while [[ "$p" == */ && "$p" != / ]]; do p="${p%/}"; done
@@ -87,7 +85,6 @@ cfg_layer_add() {
 # shellcheck disable=SC2034  # read by the sourcing script
 CFG_SOURCE=""
 
-# cfg_scalar VAR KEY [ERE] [DEFAULT]: CFG_SOURCE stays empty when DEFAULT is used.
 cfg_scalar() {
   local -n _cfg_dest="$1"
   local _cfg_key="$2" _cfg_ere="${3:-}" _cfg_layer _cfg_v _cfg_out="${4:-}" _cfg_src=""
@@ -146,7 +143,6 @@ cfg_layers_print() {
   fi
 }
 
-# The awk program text that decides what a stamp line is, so that the inventory
 # and the expiry check agree. A program that uses it calls stamp_init() in BEGIN.
 # shellcheck disable=SC2016,SC2034  # awk text, read by the sourcing script
 STAMP_AWK='

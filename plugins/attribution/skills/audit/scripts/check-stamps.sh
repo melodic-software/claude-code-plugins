@@ -424,7 +424,6 @@ while IFS=$'\t' read -r kind file line c4 c5 c6; do
   esac
 done <<<"$RECORDS"
 
-# Sets REPLY to the repo-relative path, or to "" when there is none.
 rel_path() {
   local abs="$1" rel
   REPLY=""

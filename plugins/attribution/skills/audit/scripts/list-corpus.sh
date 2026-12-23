@@ -146,15 +146,11 @@ DEFAULT_OFF=0
 
 declare -A GIT_PLACED=()
 
-# Sets REPLY to the path relative to ROOT, or to the path as written when git
-# does not place it under ROOT.
 rel_to_root() {
   local p="$1" dir base="" placed
   if [[ -d "$p" ]]; then
     dir="$p"
   elif [[ "$p" == *[\\:$'\n']* ]]; then
-    # Windows spellings: dirname there also splits on a backslash and a drive.
-    # A newline: command substitution drops the trailing ones.
     dir="$(dirname -- "$p")"
     dir="${dir:-.}"
     base="$(basename -- "$p")"
