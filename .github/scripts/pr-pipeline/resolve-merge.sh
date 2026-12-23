@@ -43,12 +43,8 @@ load_self_merging_app_ids() {
     in_list && !/^[[:space:]]*(#.*)?$/ { in_list = 0 }
   ' "$pipeline_file")"
   if [[ -n "$raw_ids" ]]; then
-    self_merging_app_ids_json="$(printf '%s\n' "$raw_ids" | tr ', ' '\n' | awk '/^[1-9][0-9]*$/' | jq -s -c 'unique')"
+    self_merging_app_ids_json="$(ids_to_json "$raw_ids")"
   fi
-}
-
-emit() {
-  printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
 }
 
 emit_result() {
@@ -230,8 +226,7 @@ if [[ "$event" == "workflow_run" ]]; then
   if [[ "${WR_PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]]; then
     pr_number="$WR_PR_NUMBER"
   else
-    pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" |
-      jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
+    pr_number="$(open_pr_for_commit "$repo" "$wr_head_sha")"
     if [[ ! "$pr_number" =~ ^[1-9][0-9]*$ && "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" ]]; then
       resolve_dispatch_review_run
     fi
@@ -270,13 +265,16 @@ pr_author="${pr_fields[5]:-}"
 pr_author_id="${pr_fields[6]:-0}"
 auto_merge_armed="${pr_fields[7]:-false}"
 has_hold_label="${pr_fields[8]:-false}"
+is_dependabot="false"
+if [[ "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
+  is_dependabot="true"
+fi
 
 [[ "$pr_state" == "open" ]] || skip "PR #$pr_number is $pr_state"
 [[ "$is_fork" == "false" ]] || skip "PR #$pr_number is from a fork"
 [[ "$is_draft" == "false" ]] || skip "PR #$pr_number is draft"
 [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || skip "PR #$pr_number has invalid head SHA"
 
-self_merging_app_ids_json="[]"
 load_self_merging_app_ids
 if [[ "$event" != "workflow_dispatch" && "$pr_author_id" =~ ^[1-9][0-9]*$ ]]; then
   # shellcheck disable=SC2016
@@ -297,58 +295,58 @@ if [[ "$event" == "workflow_run" ]]; then
   fi
 fi
 
-# shellcheck disable=SC2016
-TRUSTED_FILTER='
-  .path == ".github/workflows/on-pull-request-review.yml"
-  and .head_sha == $sha
-  and .head_repository.full_name == $repo
-  and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
-  and .status == "completed"
-  and .conclusion != "skipped"
-  and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
-  and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
-'
-
 find_trusted_pipeline_runs() {
   local repo="$1" head_sha="$2" pr_number="$3"
   gh api "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20" |
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
-      "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | reverse | .[]"
+      "[.workflow_runs // [] | .[] | select($COMPLETED_REVIEW_RUN_FILTER)] | sort_by(.id) | reverse | .[]"
 }
 
 resolve_latest_pipeline_verdict() {
   local repo="$1" head_sha="$2" pr_number="$3"
-  local candidates candidate c_id c_attempt c_suite c_conclusion c_outcome
-  fp_run_id=""
-  fp_run_attempt="1"
-  fp_suite_id=""
-  fp_conclusion=""
-  fp_outcome="missing"
+  local candidates
   candidates="$(find_trusted_pipeline_runs "$repo" "$head_sha" "$pr_number")"
-  while IFS= read -r candidate; do
-    [[ -n "$candidate" ]] || continue
-    c_id="$(jq -r '.id // empty' <<<"$candidate")"
-    [[ -n "$c_id" ]] || continue
-    c_attempt="$(jq -r '.run_attempt // 1' <<<"$candidate")"
-    c_suite="$(jq -r '.check_suite_id // empty' <<<"$candidate")"
-    c_conclusion="$(jq -r '.conclusion // empty' <<<"$candidate")"
-    c_outcome="$(resolve_merge_verdict "$repo" "$c_id" "$c_attempt" "$c_suite" "$pr_number" "$c_conclusion")"
-    if [[ "$c_outcome" == "skipped" ]]; then
-      continue
+  latest_verdict_from_candidates "$candidates" "$repo" "$pr_number" "$base_ref"
+}
+
+trusted_checks_run() {
+  local conclusion="$1"
+  # shellcheck disable=SC2016
+  gh api "repos/$repo/actions/runs/$wr_run_id" |
+    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" --arg conclusion "$conclusion" 'select(
+      .path == ".github/workflows/pr-require-checks.yml"
+      and .head_sha == $sha
+      and .head_repository.full_name == $repo
+      and .event == "pull_request"
+      and .status == "completed"
+      and .conclusion == $conclusion
+      and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
+    ) // {}'
+}
+
+emit_dependabot_result() {
+  local tier_json tier reasons missing_reviews
+  tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
+  tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
+  reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
+  if [[ "$tier" != "auto" ]]; then
+    resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
+    if [[ "$fp_outcome" != "pass" ]]; then
+      skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
     fi
-    fp_run_id="$c_id"
-    fp_run_attempt="$c_attempt"
-    fp_suite_id="$c_suite"
-    fp_conclusion="$c_conclusion"
-    fp_outcome="$c_outcome"
-    return 0
-  done <<<"$candidates"
+    missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
+    [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
+  fi
+  if [[ "$has_hold_label" == "true" ]]; then
+    emit_result hold true
+  fi
+  emit_result pass false
 }
 
 # shellcheck disable=SC2310 # the non-zero return IS the handled case
 maybe_rerun_ci_status() {
   local target_repo="$1" target_run_id="$2" target_attempt="$3"
-  local prc_jobs prc_jobs_rc job_class att1_jobs att1_rc att1_class rerun_rc
+  local prc_jobs prc_jobs_rc job_class rerun_rc
   [[ "$target_run_id" =~ ^[1-9][0-9]*$ ]] || return 1
   prc_jobs_rc=0
   prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)" || prc_jobs_rc=$?
@@ -366,25 +364,7 @@ maybe_rerun_ci_status() {
       else "ineligible" end
   ' <<<"$prc_jobs")" || return 1
   if [[ "$job_class" == "contract-only" && "$target_attempt" -gt 1 ]]; then
-    att1_rc=0
-    att1_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/1/jobs?per_page=100" 2>/dev/null)" || att1_rc=$?
-    if [[ "$att1_rc" -ne 0 || -z "$att1_jobs" ]]; then
-      job_class="ineligible"
-    else
-      # shellcheck disable=SC2016
-      att1_class="$(jq -r '
-        (.total_count // 999) as $total
-        | (.jobs // []) as $jobs
-        | any($jobs[]; .name != "CI Status" and .conclusion != "skipped") as $has_non_skipped_lane
-        | any($jobs[]; .name != "CI Status" and .conclusion == "success") as $has_passing_lane
-        | all($jobs[] | select(.name != "CI Status"); .status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) as $other_ok
-        | if $total > 100 or ($jobs | length) == 0 then "ineligible"
-          elif $has_passing_lane and $other_ok then "eligible"
-          elif $has_non_skipped_lane then "ineligible"
-          else "contract-only" end
-      ' <<<"$att1_jobs" 2>/dev/null)" || return 1
-      job_class="$att1_class"
-    fi
+    job_class="$(first_attempt_ci_class "$target_repo" "$target_run_id")" || return 1
   fi
   if [[ "$job_class" == "contract-only" ]]; then
     return 2
@@ -438,40 +418,14 @@ reconcile_ci_status_rerun() {
 }
 
 if [[ "$event" == "pull_request_target" ]]; then
-  if [[ "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
-    tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
-    tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
-    reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
-    if [[ "$tier" != "auto" ]]; then
-      resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
-      if [[ "$fp_outcome" != "pass" ]]; then
-        skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
-      fi
-      missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
-      [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
-    fi
-  else
+  if [[ "$is_dependabot" != "true" ]]; then
     skip "pull_request_target merge trigger applies only to verified dependabot[bot] PRs"
   fi
-  if [[ "$has_hold_label" == "true" ]]; then
-    emit_result hold true
-  fi
-  emit_result pass false
+  emit_dependabot_result
 fi
 
 if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "${WR_CONCLUSION:-}" == "failure" ]]; then
-  # shellcheck disable=SC2016
-  CHECKS_FAIL_FILTER='
-    .path == ".github/workflows/pr-require-checks.yml"
-    and .head_sha == $sha
-    and .head_repository.full_name == $repo
-    and .event == "pull_request"
-    and .status == "completed"
-    and .conclusion == "failure"
-    and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
-  '
-  checks_run="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
-    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($CHECKS_FAIL_FILTER) // {}")"
+  checks_run="$(trusted_checks_run failure)"
   [[ "$checks_run" != "{}" && -n "$checks_run" ]] || skip "workflow_run $wr_run_id failed trusted failed pr-require-checks verification"
   prc_attempt="$(jq -r '.run_attempt // 1' <<<"$checks_run")"
   resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
@@ -487,45 +441,19 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
 fi
 
 if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-require-checks.yml" ]]; then
-  if [[ "$pr_author" != "dependabot[bot]" || "$pr_author_id" != "$DEPENDABOT_BOT_ID" ]]; then
+  if [[ "$is_dependabot" != "true" ]]; then
     skip "PR Require Checks merge trigger applies only to verified dependabot[bot] auto-tier PRs"
   fi
-  # shellcheck disable=SC2016
-  CHECKS_RUN_FILTER='
-    .path == ".github/workflows/pr-require-checks.yml"
-    and .head_sha == $sha
-    and .head_repository.full_name == $repo
-    and .event == "pull_request"
-    and .status == "completed"
-    and .conclusion == "success"
-    and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
-  '
-  checks_run="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
-    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($CHECKS_RUN_FILTER) // {}")"
+  checks_run="$(trusted_checks_run success)"
   [[ "$checks_run" != "{}" && -n "$checks_run" ]] || skip "workflow_run $wr_run_id failed trusted pr-require-checks verification"
-
-  tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
-  tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
-  reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
-  if [[ "$tier" != "auto" ]]; then
-    resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
-    if [[ "$fp_outcome" != "pass" ]]; then
-      skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
-    fi
-    missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
-    [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
-  fi
-  if [[ "$has_hold_label" == "true" ]]; then
-    emit_result hold true
-  fi
-  emit_result pass false
+  emit_dependabot_result
 fi
 
 dispatch_resolved_outcome=""
 if [[ "$event" == "workflow_run" ]]; then
   if [[ "$dispatch_review_run" != "true" ]]; then
     run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
-      jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($TRUSTED_FILTER) // {}")"
+      jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($COMPLETED_REVIEW_RUN_FILTER) // {}")"
     [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted on-pull-request-review verification"
     wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
     wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
@@ -541,7 +469,7 @@ else
 fi
 
 explicit_review_block="false"
-if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
+if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$is_dependabot" == "true" ]]; then
   tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
   tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
   if [[ "$has_hold_label" == "true" ]]; then
@@ -577,7 +505,7 @@ else
   if [[ "$pipeline_outcome" == "skipped" ]]; then
     skip "On Pull Request Review run $wr_run_id skipped Review Pull Request (no-op twin or exempt trigger)"
   fi
-  if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
+  if [[ "$pipeline_outcome" == "pass" && "$is_dependabot" == "true" ]]; then
     tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
     tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
     if [[ "$tier" != "auto" ]]; then
