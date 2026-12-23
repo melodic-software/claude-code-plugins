@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import functools
 import importlib.util
-import json
 import os
 import re
 import shutil
@@ -63,8 +62,6 @@ PLUGIN_WIDE_FILES = frozenset(
 )
 PLUGIN_WIDE_DIRS = frozenset(["hooks"])
 DESCRIPTION_KEYS = ("description", "when_to_use")
-
-GLOSSARY_PATHS = ("docs/glossary.md", "GLOSSARY.md")
 
 HERE = Path(__file__).resolve().parent
 
@@ -303,7 +300,7 @@ def diff_cut_hunks(
 
 
 def _file_diff(repo_root, diff_base, rel_path, options, old_path=None):
-    """The file's `-U0` diff and `options` with the glossary, comment style and literal lines of
+    """The file's `-U0` diff and `options` with the comment style and literal lines of
     its base text filled in; None when git fails. `old_path` is the base path of a renamed file."""
     merge_base = resolve_merge_base(repo_root, diff_base)
     sides = (
@@ -316,7 +313,6 @@ def _file_diff(repo_root, diff_base, rel_path, options, old_path=None):
         return None
     base = git_show(repo_root, merge_base, old_path or rel_path) or ""
     return diff_text, options._replace(
-        pairs=decided_term_pairs(repo_root, merge_base),
         comment_style=no_run_text.comment_style(rel_path, base),
         literal_lines=_markdown_literal_lines(rel_path, base),
     )
@@ -361,7 +357,6 @@ def diff_blobs_has_cut(repo_root, merge_base, old_path, new_path):
     return diff_hunks.has_cut_hunks(
         diff_text,
         CutHunkOptions(
-            pairs=decided_term_pairs(repo_root, merge_base),
             comment_style=no_run_text.comment_style(new_path, base),
         ),
     )
@@ -435,69 +430,28 @@ def _is_subsequence(old_tokens, new_tokens):
     return all(token in it for token in old_tokens)
 
 
-@functools.lru_cache(maxsize=None)  # noqa: UP033  # Python 3.8 minimum (MIN_PYTHON)
-def decided_term_pairs(repo_root, rev):
-    """The glossary's rejected-to-decided term pairs at `rev`, empty when no glossary exists."""
-    for path in GLOSSARY_PATHS:
-        text = git_show(repo_root, rev, path)
-        if text is not None:
-            return no_run_text._parse_rejected_terms(text)
-    return ()
-
-
-def swap_rename_pairs(repo_root, merge_base, deleted, added):
-    """(deleted, added) path pairs git did not pair as a rename whose path and content differ only
-    by decided-term swaps."""
-    pairs = []
-    unused = list(added)
-    for old_path in deleted:
-        for new_path in unused:
-            if is_no_run_file_change(repo_root, merge_base, old_path, new_path):
-                pairs.append((old_path, new_path))
-                unused.remove(new_path)
-                break
-    return pairs
-
-
-def is_no_run_file_change(repo_root, merge_base, old_path, new_path, hidden=False):
-    """True when `old_path` at merge_base and `new_path` at HEAD differ only by decided-term swaps
-    (path and content) and whole-comment-line deletions; under `evals/`, comment deletions count
-    only when `hidden`."""
-    pairs = decided_term_pairs(repo_root, merge_base)
-    if Path(new_path).suffix.lower() in SCRIPT_EXTENSIONS:
-        pairs = ()
-    old_id, new_id = old_path.split("/")[:4], new_path.split("/")[:4]
-    if old_id != new_id and old_id[2:3] in (["skills"], ["agents"], ["commands"]):
-        return False
-    if old_path != new_path and not no_run_text.is_term_swap_only(
-        old_path, new_path, pairs
-    ):
-        return False
+def is_no_run_file_change(repo_root, merge_base, rel_path, hidden=False):
+    """True when `rel_path` at merge_base and at HEAD differ only by whole-comment-line
+    deletions; under `evals/`, comment deletions count only when `hidden`."""
     done = _git(
-        repo_root, "diff", "-U0", f"{merge_base}:{old_path}", f"HEAD:{new_path}"
+        repo_root, "diff", "-U0", f"{merge_base}:{rel_path}", f"HEAD:{rel_path}"
     )
     if done.returncode != 0:
         return False
     hunks = no_run_text._raw_hunks(done.stdout)
     style = no_run_text.comment_style(
-        new_path,
-        git_show(repo_root, merge_base, old_path) or "",
+        rel_path,
+        git_show(repo_root, merge_base, rel_path) or "",
         hidden,
         _parse_case_yaml_text,
     )
     return bool(hunks) and all(
-        no_run_text._hunk_is_no_run(old, new, pairs, style, start)
-        for start, old, new in hunks
+        no_run_text._hunk_is_no_run(old, new, style, start) for start, old, new in hunks
     )
 
 
-def _value_text(value):
-    return value if isinstance(value, str) else json.dumps(value, sort_keys=True)
-
-
-def _classify_description_change(base_fm, head_fm, pairs=(), plugins=frozenset()):
-    """`cut`, `additive`, `exempt` (routing clauses, skill tokens, decided terms, letter case or
-    emphasis only) or None; a cut in either key wins, then an additive edit."""
+def _classify_description_change(base_fm, head_fm, plugins=frozenset()):
+    """`cut`, `additive`, `exempt` (routing clauses, skill tokens, letter case or emphasis only) or None; a cut in either key wins, then an additive edit."""
     status = None
     for key in DESCRIPTION_KEYS:
         old_val = base_fm.get(key)
@@ -509,7 +463,7 @@ def _classify_description_change(base_fm, head_fm, pairs=(), plugins=frozenset()
         elif new_val is None:
             key_status = "cut"
         elif no_run_text.is_routing_only_change(
-            str(old_val), str(new_val), pairs, plugins
+            str(old_val), str(new_val), plugins
         ) or case_text.is_case_or_emphasis_only(str(old_val), str(new_val)):
             key_status = "exempt"
         else:
@@ -525,22 +479,14 @@ def _classify_description_change(base_fm, head_fm, pairs=(), plugins=frozenset()
     return status
 
 
-def _classify_other_frontmatter(base_fm, head_fm, pairs=()):
-    """An added key, or a non-`name` value changed only by decided-term swaps, is additive."""
+def _classify_other_frontmatter(base_fm, head_fm):
+    """An added key is additive; a changed or removed value is a cut."""
     base_other = {k: v for k, v in base_fm.items() if k not in DESCRIPTION_KEYS}
     head_other = {k: v for k, v in head_fm.items() if k not in DESCRIPTION_KEYS}
     if base_other == head_other:
         return None
-    for key, old_val in base_other.items():
-        new_val = head_other.get(key)
-        if new_val != old_val and (
-            new_val is None
-            or key == "name"
-            or not no_run_text.is_term_swap_only(
-                _value_text(old_val), _value_text(new_val), pairs
-            )
-        ):
-            return "cut"
+    if any(head_other.get(key) != value for key, value in base_other.items()):
+        return "cut"
     return "additive"
 
 
@@ -576,15 +522,14 @@ def classify_skill_md(repo_root, diff_base, merge_base, rel_path):
     base_fm = _parse_frontmatter_loose(base_fm_raw)
     head_fm = _parse_frontmatter_loose(head_fm_raw)
 
-    pairs = decided_term_pairs(repo_root, merge_base)
     plugin_dir = Path(repo_root) / "plugins"
     plugins = (
         frozenset(p.name for p in plugin_dir.iterdir())
         if plugin_dir.is_dir()
         else frozenset()
     )
-    desc_class = _classify_description_change(base_fm, head_fm, pairs, plugins)
-    other_fm_class = _classify_other_frontmatter(base_fm, head_fm, pairs)
+    desc_class = _classify_description_change(base_fm, head_fm, plugins)
+    other_fm_class = _classify_other_frontmatter(base_fm, head_fm)
 
     body_class = None
     cut_flags = None
@@ -834,8 +779,7 @@ def skill_md_cut_groups(
     head = cast("tuple[str, str]", _split_frontmatter_loose(head_text))
     base_fm = cast(Any, _parse_frontmatter_loose(base[0]))
     head_fm = cast(Any, _parse_frontmatter_loose(head[0]))
-    pairs: Any = decided_term_pairs(repo_root, merge_base)
-    other: Any = _classify_other_frontmatter(base_fm, head_fm, pairs)
+    other: Any = _classify_other_frontmatter(base_fm, head_fm)
     if other == "cut":
         return None
     if base[1] == head[1]:

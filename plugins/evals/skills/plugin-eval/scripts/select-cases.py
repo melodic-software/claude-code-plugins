@@ -67,7 +67,7 @@ COMPARE_REFUSED_ADVICE = (
 )
 NO_RUN_EXEMPT_REASON = (
     "the description or when_to_use edit changes only routing clauses, skill tokens,"
-    " glossary-decided terms, letter case or emphasis, so it runs no case"
+    " letter case or emphasis, so it runs no case"
 )
 ADDED_TEXT_ADVICE = (
     "text added here runs no case; link the observed failure behind each new"
