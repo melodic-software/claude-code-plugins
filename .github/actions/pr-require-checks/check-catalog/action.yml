@@ -43,10 +43,6 @@ runs:
     with:
       path: ~/.npm
       key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-  - name: Check the claude-code install-script pin matches the lockfile
-    if: inputs.run-tests == 'true'
-    shell: bash
-    run: node .github/scripts/pr-require-checks/install-script-pin.mjs check
   - name: Check rendered-view HTML assets
     if: inputs.run-tests == 'true'
     shell: bash

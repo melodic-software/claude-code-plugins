@@ -127,7 +127,7 @@ lines, band and contract file do not depend on it. Organization-admin features a
 - No CI check or other enforcement for mods until a concrete need appears. Review applies the
   convention.
 - Stability is judged on the docs pages and on the header of the per-build types, rechecked on
-  every pin bump by the replaced criterion 5 in
+  every new Claude Code release by the replaced criterion 5 in
   [go-no-go.md](../upstream/claude-code-mods/go-no-go.md#criterion-5-as-replaced). The wording of
   the upstream `mods/README.md` no longer gates.
 
@@ -242,8 +242,8 @@ step without the managed-settings write or drops it.
 
 Every pointer above outside the amendment is as of 2026-10-03, Claude Code 2.1.288. Re-derive this record when:
 
-- a pull request bumps the `@anthropic-ai/claude-code` pin in `package.json`: run the quick check in
-  [go-no-go.md](../upstream/claude-code-mods/go-no-go.md#quick-check-for-a-claude-code-pin-bump);
+- Claude Code has a new release. Nothing starts this check, so a person runs the quick check in
+  [go-no-go.md](../upstream/claude-code-mods/go-no-go.md#quick-check-for-a-claude-code-release);
 - a docs page under `docs/en/plugins/mods/` adds an early-access or "without notice" warning;
 - `sec-default` starts holding a hook or `$` call either guard mod uses (the table under
   [Where the guard mods run](#where-the-guard-mods-run)), or a guard mod starts using one the table

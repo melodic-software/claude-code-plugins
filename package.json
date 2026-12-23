@@ -14,7 +14,6 @@
     "#github/*": "./.github/*"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-code": "2.1.354",
     "@biomejs/biome": "2.6.11",
     "@playwright/cli": "0.1.27",
     "@playwright/mcp": "0.0.88",
@@ -27,8 +26,5 @@
     "markdown-it": "15.0.3",
     "re2js": "2.8.7",
     "glob": "14.0.6"
-  },
-  "allowScripts": {
-    "@anthropic-ai/claude-code@2.1.354": true
   }
 }
