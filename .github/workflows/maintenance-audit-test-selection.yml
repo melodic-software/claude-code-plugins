@@ -69,6 +69,9 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
           install-only: 'true'
+      - name: Install Claude Code
+        timeout-minutes: 5
+        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
       - name: Install locked test toolchains
         timeout-minutes: 5
         run: node .github/capabilities/selection-audit/run-selection-audit.ts install-toolchains
