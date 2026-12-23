@@ -74,7 +74,7 @@ scripts/context-zone.test.sh
 tsconfig.json
 
 # No dedicated check: accepted. The ck-notice-runs-bundled-checker eval case
-# gives context-usage, multi-agent and review the same two graders, so each
+# gives context-usage and multi-agent the same two graders, so each
 # commits the same sample tool calls; this script's own --check is the gate.
 # Canonical copy: the file under plugins/multi-agent/evals/; copy it into the
 # other plugins to fix a drift failure, or remove the line when one plugin's
