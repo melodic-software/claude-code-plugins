@@ -85,7 +85,7 @@ A diff that affects nothing prints `no affected cases`. Otherwise one block per 
 | `suite-only:` | Deterministic run-requiring cases of a plugin with no changed file under its `skills/`, `agents/`, `context/` or `evals/` (a case whose grader reads another plugin's changed skill, or a change to only the plugin's `reference/`), then the reason; a compare run refuses such a plugin; printed only where the repository's `.github/scripts/plugin-eval/compare-arms.sh` exists | Dispatch no compare run for them; merge first, then run them in a suite run on the default branch |
 | `judged:` | Run-requiring cases whose graders are all judged | Run them where a judge grades them, and check that judge against labeled samples first |
 | `run-after-merge:` | Triggering and no-fire cases of an additive-only `description` or `when_to_use` edit | Merge first, then run them on the default branch |
-| `affected-no-run:` | Cases the change touches that the policy runs nothing for (added body text, scripts, samples) | Nothing; they are listed so the author sees them |
+| `affected-no-run:` | Cases the change touches that the policy runs nothing for (added body text, scripts, sample-proven grader changes, samples) | Nothing; they are listed so the author sees them |
 | `no-run-exempt:` | Skills whose `description` or `when_to_use` edit is routing-only or a decided-term swap, then the reason; their triggering and no-fire cases are in `affected-no-run:` | Nothing |
 | `uncovered:` | A changed skill or agent with no affected case, `plugin:skill(--flag,...)` for a flag-conditioned cut no case's prompt passes, or `plugin:skill(covers:...)` for a cut section no case's `covers.txt` reaches | Add a case with `/evals:design` |
 | `plugin-wide:` | Hooks, `.mcp.json`, `plugin.json` or settings changed | No automatic run; judge whether a case should run |
@@ -107,6 +107,25 @@ selects every case of the skill.
 
 Which skill a case tests comes from the plugin's shared `case_skills.py` rule, the same rule
 `/evals:validate` reads, so the two never disagree on a case.
+
+## Sample-proven graders
+
+A deterministic grader's verdict depends only on the answer it reads, so recorded answers prove a
+change to one without an agent run. A case goes to `affected-no-run:` when all of these hold:
+
+- The change touches only graders and `samples/` of the case (`graders/*.md`, the `graders` list of
+  `case.yaml`, `matchers.json`). Nothing else in the plugin, or in a sibling the case loads,
+  changed outside other cases' folders.
+- Every changed grader is a `regex`, `tool_used`, `tool_order` or `file_exists` grader before and
+  after, and only fields that decide its verdict changed. A new `type`, `target`, `weight`, `arm`
+  or grader name keeps the run, as does a `tool` changed to or from `Skill`.
+- `samples/<grader>.json` holds a must-pass and a must-fail answer and every answer it held before.
+- The new grader sorts every sample correctly and the old one missorts at least one, by the check
+  `/evals:validate` runs. A pattern is graded by `node` or `bun`; with neither on PATH the run stays.
+- No other case reads the changed file, and no file of the case names its own folder.
+
+Any doubt keeps the run, including a `tool_order` grader with an `input_match`, which that check
+grades only under Python.
 
 ## Section covers
 

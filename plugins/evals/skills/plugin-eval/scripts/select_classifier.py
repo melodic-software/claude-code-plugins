@@ -15,6 +15,7 @@ class SelectionDeps(NamedTuple):
     select_mapping: Any
     case_covers: Any
     eval_visibility: Any
+    grader_proof: Any
     arms: int
     plugin_script_dirs: frozenset[str]
     plugin_doc_files: frozenset[str]
@@ -100,6 +101,7 @@ class SelectionState:
         self.modified_dispatchers: list[str] = []
         self.skill_or_agent_plugins: set[str] = set()
         self.no_run_paths: set[str] = set()
+        self.proven_graders: dict[str, bool] = {}
 
     def no_run_edit(
         self,
@@ -130,6 +132,15 @@ class SelectionState:
                 self.repo_root, self.merge_base, rel_path, rel_path, hidden
             )
         )
+
+    def _graders_proven(self, eval_abs: str, case: Any, suite_cases: list[Any]) -> bool:
+        if case.rel_dir not in self.proven_graders:
+            self.proven_graders[case.rel_dir] = (
+                self.deps.grader_proof.proven_by_samples(
+                    self.repo_root, self.merge_base, eval_abs, case, suite_cases
+                )
+            )
+        return self.proven_graders[case.rel_dir]
 
     def expand_entries(
         self, entries: list[tuple[str, str, str | None]]
@@ -298,6 +309,10 @@ class SelectionState:
                     and select_mapping.is_description_only_case_edit(
                         self.repo_root, self.merge_base, rel_path, inner
                     )
+                )
+                or (
+                    set(sharing) == {owning_case}
+                    and self._graders_proven(eval_abs, owning_case, suite_cases)
                 )
             ):
                 self.no_run_cases[plugin].add(owning_case)

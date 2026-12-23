@@ -208,6 +208,11 @@ def _case_yaml_hidden(target, cases, eval_norm, deleted):
     )
 
 
+def case_file_hidden(eval_abs, target_abs, cases):
+    """Whether no file of `cases` names `target_abs` or a folder holding it. Unsure is visible."""
+    return _case_yaml_hidden(_norm_path(target_abs), cases, _norm_path(eval_abs), ())
+
+
 def _file_hides_target(
     fpath: str,
     text: str | None,

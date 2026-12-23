@@ -52,6 +52,7 @@ VALIDATE_CASES_PY = str(HERE.parents[1] / "validate" / "scripts" / "validate-cas
 SELECT_MAPPING_PY = str(HERE / "select_mapping.py")
 SELECT_CLASSIFIER_PY = str(HERE / "select_classifier.py")
 EVAL_VISIBILITY_PY = str(HERE / "eval_visibility.py")
+GRADER_PROOF_PY = str(HERE / "grader_proof.py")
 SELECT_PLUGINS_MJS = (".github", "scripts", "plugin-eval", "select-plugins.mjs")
 COMPARE_ARMS_SH = (".github", "scripts", "plugin-eval", "compare-arms.sh")
 SELECT_PLUGINS_HEADER = "a selected plugin changes more than"
@@ -87,6 +88,7 @@ validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
 select_mapping = _load_module("evals_select_mapping", SELECT_MAPPING_PY)
 select_classifier = _load_module("evals_select_classifier", SELECT_CLASSIFIER_PY)
 eval_visibility = _load_module("evals_eval_visibility", EVAL_VISIBILITY_PY)
+grader_proof = _load_module("evals_grader_proof", GRADER_PROOF_PY)
 
 NO_SIBLINGS: frozenset[str] = frozenset()
 
@@ -560,6 +562,7 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
         select_mapping=select_mapping,
         case_covers=case_covers,
         eval_visibility=eval_visibility,
+        grader_proof=grader_proof,
         arms=ARMS,
         plugin_script_dirs=PLUGIN_SCRIPT_DIRS,
         plugin_doc_files=PLUGIN_DOC_FILES,

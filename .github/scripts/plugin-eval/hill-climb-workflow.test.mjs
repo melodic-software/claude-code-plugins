@@ -226,7 +226,7 @@ test("every pass runs 3 runs per case per arm under --max-cost-usd 5, with no to
   const run = step(leg, "Run the pass");
   assert.match(run, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/run-pass\.sh\n/);
   assert.equal(runPassScript.match(/^claude plugin eval /gm).length, 1);
-  assert.match(runPassScript, /--max-cost-usd "\$MAX_COST" --runs 3 --scaffold --keep-temp/);
+  assert.match(runPassScript, /if \[\[ "\$\{RUNS:-\}" != 5 \]\]; then RUNS=3; fi\n[\s\S]*--max-cost-usd "\$MAX_COST" --runs "\$RUNS" --scaffold --keep-temp/);
   assert.match(run, /MAX_COST: \$\{\{ steps\.opts\.outputs\.max-cost-usd \}\}\n/);
   assert.equal(resolveLegOptions({ MODE: "pass", LEG: "key" }).maxCostUsd, "5");
   assert.doesNotMatch(main, /max-cost-usd:/);

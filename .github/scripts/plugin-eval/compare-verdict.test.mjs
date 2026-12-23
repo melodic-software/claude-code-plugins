@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { MARKER, comment, gradedLine, judge, lossFloor, main, recordLines } from "./compare-verdict.mjs";
+import { MARKER, comment, gradedLine, judge, judgeAfterAlone, lossFloor, main, recordLines } from "./compare-verdict.mjs";
 
 const BASE = "a".repeat(40);
 const HEAD = "b".repeat(40);
@@ -281,6 +281,63 @@ test("the comment lists each VOID grader by case and grader name", () => {
   assert.ok(text.includes("- VOID grader: `p1-rules`, `writes-proposal`:"));
 });
 
+const alone = (results, validity = VALID) => judgeAfterAlone({ after: results, afterValidity: validity });
+
+const upTo = (n) => Array.from({ length: n + 1 }, (_, i) => i);
+/** Every arm of two graders at 3 and at 5 runs, one per pair of pass counts. */
+const everyArm = [3, 5].flatMap((runs) => upTo(runs).flatMap((g1) => upTo(runs).map((g2) => ({ runs, g1, g2 }))));
+const armOf = ({ runs, g1, g2 }, extra) => arm({ g1, g2, ...extra }, { runs });
+
+test("an after arm decides alone exactly when each grader fails at most one run", () => {
+  for (const after of everyArm) {
+    const want = Math.min(after.g1, after.g2) >= after.runs - 1 ? "PASS" : null;
+    assert.equal(alone(armOf(after))?.verdict ?? null, want, JSON.stringify(after));
+  }
+});
+
+test("no before arm shows a loss against an after arm that decides alone", () => {
+  const decided = everyArm.filter((after) => alone(armOf(after)));
+  assert.ok(decided.length > 0);
+  for (const after of decided) {
+    const measured = armOf(after, { "writes-proposal": after.runs });
+    for (const before of everyArm) {
+      const plain = armOf(before, { "writes-proposal": before.runs });
+      const verdicts = [verdictOf(plain, measured), verdictOf(advised(armOf(before, { "writes-proposal": 0 })), measured)];
+      assert.deepEqual(verdicts, ["PASS", "PASS"], JSON.stringify({ before, after }));
+    }
+  }
+});
+
+test("an after arm proves nothing alone when it is not VALID, judged, ungraded, empty or short", () => {
+  const good = () => arm({ g1: 3 });
+  assert.equal(alone(good()).verdict, "PASS");
+  assert.equal(alone(good(), "verdict: INVALID (denied) case-scoped: p1-rules\n"), null);
+  assert.equal(alone(good(), ""), null);
+  assert.equal(alone({ cases: [] }), null);
+  assert.equal(alone(null), null);
+  assert.equal(alone(arm({ g1: 2 }, { runs: 2 })), null);
+  for (const type of ["llm", "baseline"]) {
+    const judged = good();
+    judged.cases[0].graders = [{ name: "g1", type }];
+    assert.equal(alone(judged), null, type);
+  }
+  const ungraded = good();
+  ungraded.cases[0].arms.with[1].graders = [];
+  assert.equal(alone(ungraded), null);
+  const low = good();
+  low.cases[0].arms.with.forEach((row) => (row.score = 0));
+  assert.equal(alone(low), null, "the mean score counts too");
+  assert.equal(alone({ cases: [...good().cases, ...good().cases] }), null, "two cases share a name");
+});
+
+test("a PASS from the after arm alone records the head and says the before arm did not run", () => {
+  const text = comment(alone(arm({ g1: 2 })), { base: BASE, head: HEAD, runId: "7", runUrl: "https://github.com/o/r/actions/runs/7" });
+  assert.match(text, /^Passed: .*no before arm could show a loss and none ran\.$/m);
+  assert.match(text, /\| `p1-rules` \| not run \| 0\.667 \(3 runs\) \| PASS \|/);
+  assert.ok(text.includes(recordLines(HEAD, "7")[0]));
+  assert.ok(text.includes("- Cost: 0.30 USD"));
+});
+
 const DIR = mkdtempSync(join(tmpdir(), "compare-verdict-"));
 after(() => rmSync(DIR, { recursive: true, force: true }));
 const writeArm = (name, results, validity = VALID) => {
@@ -315,6 +372,12 @@ test("main exits 0 with the record on PASS, 1 without it on LOSS, and 2 on bad i
     assert.ok(!readFileSync(advisoryOut, "utf8").includes("eval-pair"));
     assert.ok(warnings.some((line) => line.startsWith("::warning title=Compare Verdict (advisory)::")), warnings.join("\n"));
     console.log = () => {};
+    const onlyOut = join(DIR, "after-only.md");
+    const only = (dir) => [...args("", dir, onlyOut).slice(2), "--after-only"];
+    assert.equal(main(only(writeArm("a5", arm({ g1: 0 })))), 1);
+    assert.ok(!existsSync(onlyOut), "an undecided after arm writes no comment");
+    assert.equal(main(only(writeArm("a6", arm({ g1: 2 })))), 0);
+    assert.ok(readFileSync(onlyOut, "utf8").includes(recordLines(HEAD, "77")[1]));
     assert.equal(main(["--before", DIR]), 2);
     assert.equal(main(args(join(DIR, "missing"), join(DIR, "missing"), join(DIR, "x.md"))), 2);
   } finally {

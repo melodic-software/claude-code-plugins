@@ -35,6 +35,9 @@ on:
       manifest-sha256:
         description: SHA-256 of that artifact's manifest.sha256.
         value: ${{ jobs.run-eval-subscription.outputs.manifest-sha256 || jobs.run-eval.outputs.manifest-sha256 }}
+      decides:
+        description: Whether an eval-compare pass alone rules out a loss (docs/review/evals.md).
+        value: ${{ jobs.run-eval-subscription.outputs.decides || jobs.run-eval.outputs.decides }}
 
 permissions: {}
 

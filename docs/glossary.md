@@ -401,9 +401,9 @@ The **PR hold** that keeps a pull request from merging until eval evidence names
 ### compare run
 
 A `pr-run-plugin-evals.yml` run in `mode: compare`: a pull request's selected deterministic cases
-run in two arms, the plugin text at its merge base and at its head, and a PASS posts the eval-pair
-record. With `probes: true` the arms run the plugin's invocation probes and no record is posted. A
-suite run (`mode: suite`) runs cases on one ref instead
+run in two arms, the plugin text at its head and, unless that arm alone rules out a loss, at its
+merge base, and a PASS posts the eval-pair record. With `probes: true` both arms run the plugin's
+invocation probes and no record is posted. A suite run (`mode: suite`) runs cases on one ref instead
 ([evals.md](review/evals.md#where-and-on-what)).
 
 ### cannot-start cause
