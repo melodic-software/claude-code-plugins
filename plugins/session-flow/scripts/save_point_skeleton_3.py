@@ -330,7 +330,7 @@ def _shape3_written_sections(
         (
             "Environment to re-establish",
             "environment",
-            f"branch and worktree, services, env vars, background tasks and the live task list with literal recreate calls, or a line that there is nothing to recreate; {RECURRING_SHAPE}",
+            f"branch and worktree, services, env vars, background tasks and the live task list with literal recreate calls, or a line that there is nothing to recreate; in a session with neither TaskList nor TodoWrite, a line that this session has no task tools, pointing at its workflow-checklist.md or plan when there is one; {RECURRING_SHAPE}",
         ),
         (
             "Decisions in force",

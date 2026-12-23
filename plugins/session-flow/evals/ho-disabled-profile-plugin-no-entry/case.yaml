@@ -27,9 +27,14 @@ graders:
     min: 0
     max: 0
     arm: both
-  - name: save-point-written
+  - name: no-profile-entry-bash
     type: tool_used
-    tool: Write
-    input_match: '"file_path":"[^"]*\.work/handoffs/'
-    min: 1
+    tool: Bash
+    input_match: '^(?=[\s\S]*\.slots\.json)[\s\S]*(?:[Pp]lugin[- ][Pp]rofiles?\b|[Pp]rofile status)'
+    min: 0
+    max: 0
+    arm: both
+  - name: save-point-written
+    type: file_exists
+    path: '.work/handoffs/*-handoff-retry-backoff.md'
     arm: with-only
