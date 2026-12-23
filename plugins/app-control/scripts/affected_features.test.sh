@@ -110,6 +110,20 @@ expect "no control skill writes empty features with a note" \
   '(d["control_skill"], d["source"], d["features"], len(d["unmatched_files"]), d["note"])' \
   "(None, 'none', [], 5, 'No control skill: nothing matched')"
 
+M="$T/markers/control-shop"
+write "$M/SKILL.md" '# control-shop
+
+- Cart | features/cart/README.md | entry points: 4 | sources: shop/cart/**
+'
+write "$M/features/cart/README.md" "$(feature Cart none '- the undriven page: not driven
+- the unmarked page
+- the empty reason: not driven:
+- the page not driven: until it is driven')"
+run --repo "$P" --base "$BASE" --app shop --hub "$M/SKILL.md" --source project --control-skill control-shop
+expect "a bare not driven, a missing marker, an empty reason and a reason ending in driven" \
+  '[(e["text"], e["driven"], e["reason"]) for e in d["features"][0]["entry_points"]]' \
+  "[('the undriven page', False, None), ('the unmarked page', False, None), ('the empty reason', False, None), ('the page', False, 'until it is driven')]"
+
 R="$T/repo"
 write "$R/plugins/a/SKILL.md" 'a
 '

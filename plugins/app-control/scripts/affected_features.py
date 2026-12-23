@@ -113,16 +113,10 @@ def index_lines(lines):
 
 def entry_point(line):
     s = re.sub(r"^[-*]\s+", "", line)
-    m = re.fullmatch(r"(.*?)(?::\s*|\s+)not driven:\s*(.*)", s)
-    if m:
-        return {"text": m[1], "driven": False, "reason": m[2] or None}
-    m = re.fullmatch(r"(.*?)(?::\s*|\s+)not driven", s)
-    if m:
-        return {"text": m[1], "driven": False, "reason": None}
-    m = re.fullmatch(r"(.*?)(?::\s*|\s+)driven", s)
-    if m:
-        return {"text": m[1], "driven": True, "reason": None}
-    return {"text": s, "driven": False, "reason": None}
+    m = re.fullmatch(r"(.*?)(?::\s*|\s+)(?:(driven)|not driven(?::\s*(.*))?)", s)
+    if not m:
+        return {"text": s, "driven": False, "reason": None}
+    return {"text": m[1], "driven": bool(m[2]), "reason": m[3] or None}
 
 
 def feature_id(path):
@@ -257,8 +251,7 @@ def run(a):
     out_dir = Path(a.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "affected.json"
-    if path.exists() or path.is_symlink():
-        path.unlink()
+    path.unlink(missing_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)

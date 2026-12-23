@@ -207,9 +207,7 @@ def synthetic(work):
     if not mp4.is_file():
         return 1
     extract.main([str(work / "work"), "--video", str(mp4)])
-    ds = json.loads(workdir.index(work / "work").read_text(encoding="utf-8"))[
-        "drawings"
-    ]
+    ds = workdir.drawings(work / "work")
     starts = [sum(SYN_HOLDS[:k]) / 24 for k in range(len(SYN_HOLDS))]
     case(
         f"decode: {len(SYN_HOLDS)} drawings at their first frames",
@@ -254,7 +252,7 @@ def main(video, work):
     work = empty(work)
     shutil.copy(FIXTURE, workdir.overrides(work))
     extract.main([str(work), "--video", str(video)])
-    n = len(json.loads(workdir.index(work).read_text(encoding="utf-8"))["drawings"])
+    n = len(workdir.drawings(work))
     if n != EXPECTED:
         sys.exit(f"decoded {n} drawings, expected {EXPECTED}")
     rc = measure.main([str(work), "--tag", "regress"])
