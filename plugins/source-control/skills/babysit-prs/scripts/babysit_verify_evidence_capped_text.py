@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import importlib
 import re
-import sys
 from dataclasses import dataclass
 from datetime import datetime
-from types import ModuleType
 from typing import Any
 
 from babysit_util import json_object
@@ -15,15 +12,9 @@ from babysit_verify_evidence_constants import (
     CAPPED_CLOSE_RE,
     LANE_STOPPED_FEEDBACK,
     NOT_CONVERGING,
+    _ve,
 )
 from babysit_verify_evidence_models import _first_line, _started_attempt
-
-
-def _ve() -> ModuleType:
-    return sys.modules.get("babysit_verify_evidence") or importlib.import_module(
-        "babysit_verify_evidence"
-    )
-
 
 FINDINGS_MAX = 60000
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
@@ -88,11 +79,10 @@ class _CappedCloseBodiesRequest:
     admission: str = AGENT_READY
 
 
-def capped_close_bodies(*args: Any, **kwargs: Any) -> tuple[str, str | None]:
+def capped_close_bodies(req: _CappedCloseBodiesRequest) -> tuple[str, str | None]:
     """The comment on the closed pull request and, with an issue, the one on
     that issue: the marker first, then what happened and every FAIL's
     findings."""
-    req = _CappedCloseBodiesRequest(*args, **kwargs)
     heads = sorted({str(e["head"]) for e in req.findings})
     why = f" ({_inert(req.detail)})" if req.detail else ""
     stop = (
@@ -170,15 +160,22 @@ def _gh_write(args: list[str], what: str, *, missing_ok: bool = False) -> None:
         raise RuntimeError(f"{what}: {proc.stderr.strip()}")
 
 
+def _post_comment(repo: str, number: int, body: str | None, what: str) -> None:
+    _gh_write(
+        [
+            "api",
+            "-X",
+            "POST",
+            f"repos/{repo}/issues/{number}/comments",
+            "-f",
+            f"body={body}",
+        ],
+        what,
+    )
+
+
 def _login_is(user: Any, identity: str) -> bool:
     return str(json_object(user).get("login") or "").lower() == identity.lower()
-
-
-def _marked(
-    comments: list[dict[str, Any]], identity: str, number: int
-) -> re.Match[str] | None:
-    found = _capped_record(comments, identity, number)
-    return found[0] if found else None
 
 
 def _capped_record(
@@ -264,7 +261,6 @@ __all__ = [
     "_inert",
     "_lane_removals",
     "_login_is",
-    "_marked",
     "_spent",
     "capped_close_bodies",
     "capped_close_marker",
