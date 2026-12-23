@@ -9,7 +9,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CROSS="$SCRIPT_DIR/cross-check.sh"
 DETECT="$SCRIPT_DIR/detect.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export HOME="$TEST_TMPDIR/home"
 export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig"
@@ -18,6 +18,28 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
 EXPECTED_CASES=28
+
+em_dash_rows() {
+  local file="$1" line
+  shift
+  for line in "$@"; do
+    printf 'Finding: rule=ai-slop/audit/rule-em-dash file=%s line=%d fired=zero-tolerance excerpt=x\n' "$file" "$line"
+  done
+}
+cross_check_with_config() {
+  local root="$TEST_TMPDIR/$1"
+  shift
+  mkdir -p "$root/docs/conventions"
+  git init -q "$root" >/dev/null 2>&1
+  printf '%s\n' "$@" >"$root/docs/conventions/ai-slop.yaml"
+  out="$(CLAUDE_PROJECT_DIR="$root" bash "$CROSS" --targets "$T" --detector "$D" 2>&1)"
+}
+cross_check_dir() {
+  local targets="$TEST_TMPDIR/$2-targets.tsv" detector="$TEST_TMPDIR/$2-detector.txt"
+  bash "$DETECT" --list-targets "$1" >"$targets" 2>/dev/null
+  bash "$DETECT" --paths-file "$targets" >"$detector" 2>/dev/null
+  out="$(bash "$CROSS" --targets "$targets" --detector "$detector" 2>&1)"
+}
 
 EM=$'\xe2\x80\x94'
 F="$TEST_TMPDIR/docs"
@@ -66,9 +88,9 @@ assert_exit "usage: no --targets exits 2" 2 "$rc"
 
 D="$TEST_TMPDIR/detector.txt"
 {
-  printf 'Finding: rule=ai-slop/audit/rule-em-dash file=plain.md line=%d fired=zero-tolerance excerpt=x\n' 3 5
-  printf 'Finding: rule=ai-slop/audit/rule-em-dash file=listfence.md line=6 fired=zero-tolerance excerpt=x\n'
-  printf 'Finding: rule=ai-slop/audit/rule-em-dash file=markers.md line=%d fired=zero-tolerance excerpt=x\n' 6 7
+  em_dash_rows plain.md 3 5
+  em_dash_rows listfence.md 6
+  em_dash_rows markers.md 6 7
   printf 'Declined: file=filemark.md cause=file-marker\n'
 } >"$D"
 out="$(bash "$CROSS" --targets "$T" --detector "$D" 2>&1)"
@@ -76,14 +98,14 @@ assert_not_contains "agree: matching counts print no Disagree row" "$out" "Disag
 assert_contains "agree: a declined file is skipped" "$out" "CrossCheck: file=filemark.md skipped=declined"
 assert_contains "agree: total counts compared files only" "$out" "CrossCheck total: files=3 disagreements=0"
 
-printf 'Finding: rule=ai-slop/audit/rule-em-dash file=plain.md line=4 fired=zero-tolerance excerpt=x\n' >>"$D"
+em_dash_rows plain.md 4 >>"$D"
 out="$(bash "$CROSS" --targets "$T" --detector "$D" 2>&1)"
 assert_contains "disagree: a wrong detector count names the extra line" "$out" \
   "Disagree: file=plain.md detector=3 cross_check=2 detector_only=4 cross_check_only=-"
 assert_contains "disagree: the total counts it" "$out" "CrossCheck total: files=3 disagreements=1"
 
 D2="$TEST_TMPDIR/detector-lines.txt"
-printf 'Finding: rule=ai-slop/audit/rule-em-dash file=plain.md line=%d fired=zero-tolerance excerpt=x\n' 3 4 >"$D2"
+em_dash_rows plain.md 3 4 >"$D2"
 printf 'plain.md\t%s\n' "$F/plain.md" >"$TEST_TMPDIR/plain.tsv"
 out="$(bash "$CROSS" --targets "$TEST_TMPDIR/plain.tsv" --detector "$D2" 2>&1)"
 rc=$?
@@ -94,46 +116,34 @@ assert_contains "disagree: equal counts over different lines name both sides" "$
 D3="$TEST_TMPDIR/detector-excerpt.txt"
 {
   printf 'Finding: rule=ai-slop/audit/rule-em-dash file=plain.md line=3 fired=zero-tolerance excerpt=a line=9 fired=b\n'
-  printf 'Finding: rule=ai-slop/audit/rule-em-dash file=plain.md line=5 fired=zero-tolerance excerpt=x\n'
+  em_dash_rows plain.md 5
 } >"$D3"
 out="$(bash "$CROSS" --targets "$TEST_TMPDIR/plain.tsv" --detector "$D3" 2>&1)"
 assert_contains "disagree: an excerpt holding line= does not move the parsed line" "$out" \
   "CrossCheck total: files=1 disagreements=0"
 
 D4="$TEST_TMPDIR/detector-dup.txt"
-printf 'Finding: rule=ai-slop/audit/rule-em-dash file=plain.md line=%d fired=zero-tolerance excerpt=x\n' 3 3 5 >"$D4"
+em_dash_rows plain.md 3 3 5 >"$D4"
 out="$(bash "$CROSS" --targets "$TEST_TMPDIR/plain.tsv" --detector "$D4" 2>&1)"
 assert_contains "disagree: a line reported twice differs by count only" "$out" \
   "Disagree: file=plain.md detector=3 cross_check=2 detector_only=- cross_check_only=-"
 
 D5="$TEST_TMPDIR/detector-filemark.txt"
-printf 'Finding: rule=ai-slop/audit/rule-em-dash file=filemark.md line=1 fired=zero-tolerance excerpt=x\n' >"$D5"
+em_dash_rows filemark.md 1 >"$D5"
 printf 'filemark.md\t%s\n' "$F/filemark.md" >"$TEST_TMPDIR/filemark.tsv"
 out="$(bash "$CROSS" --targets "$TEST_TMPDIR/filemark.tsv" --detector "$D5" 2>&1)"
 assert_contains "disagree: a file marker resets the line set" "$out" \
   "Disagree: file=filemark.md detector=1 cross_check=0 detector_only=1 cross_check_only=-"
 
-A="$TEST_TMPDIR/allowcfg"
-mkdir -p "$A/docs/conventions"
-git init -q "$A" >/dev/null 2>&1
-printf '%s\n' 'rule_allowed_paths:' '  rule-em-dash: ["plain.*"]' >"$A/docs/conventions/ai-slop.yaml"
-out="$(CLAUDE_PROJECT_DIR="$A" bash "$CROSS" --targets "$T" --detector "$D" 2>&1)"
+cross_check_with_config allowcfg 'rule_allowed_paths:' '  rule-em-dash: ["plain.*"]'
 assert_contains "allowed: a rule_allowed_paths file is skipped" "$out" "CrossCheck: file=plain.md skipped=rule-allowed"
 assert_not_contains "allowed: and never compared" "$out" "Disagree: file=plain.md"
 
-X="$TEST_TMPDIR/disabledcfg"
-mkdir -p "$X/docs/conventions"
-git init -q "$X" >/dev/null 2>&1
-printf '%s\n' 'disabled_rules: ["rule-em-dash"]' >"$X/docs/conventions/ai-slop.yaml"
-out="$(CLAUDE_PROJECT_DIR="$X" bash "$CROSS" --targets "$T" --detector "$D" 2>&1)"
+cross_check_with_config disabledcfg 'disabled_rules: ["rule-em-dash"]'
 assert_contains "disabled: the comparison is skipped" "$out" "CrossCheck: comparison skipped: rule-em-dash disabled"
 assert_not_contains "disabled: no file rows" "$out" "CrossCheck: file="
 
-RT="$TEST_TMPDIR/real-targets.tsv"
-RD="$TEST_TMPDIR/real-detector.txt"
-bash "$DETECT" --list-targets "$F" >"$RT" 2>/dev/null
-bash "$DETECT" --paths-file "$RT" >"$RD" 2>/dev/null
-out="$(bash "$CROSS" --targets "$RT" --detector "$RD" 2>&1)"
+cross_check_dir "$F" real
 assert_contains "real detector: zero disagreements over the fixtures" "$out" "CrossCheck total: files=5 disagreements=0"
 
 G="$TEST_TMPDIR/gen"
@@ -143,11 +153,7 @@ mkdir -p "$G"
   printf '<!-- BEGIN GENERATED: x. Run scripts/x.py -->\nInside %s it.\n<!-- END GENERATED: x -->\n' "$EM"
   printf 'After %s it.\n' "$EM"
 } >"$G/generated.md"
-GT="$TEST_TMPDIR/gen-targets.tsv"
-GD="$TEST_TMPDIR/gen-detector.txt"
-bash "$DETECT" --list-targets "$G" >"$GT" 2>/dev/null
-bash "$DETECT" --paths-file "$GT" >"$GD" 2>/dev/null
-out="$(bash "$CROSS" --targets "$GT" --detector "$GD" 2>&1)"
+cross_check_dir "$G" gen
 assert_contains "generated: the region's lines are not counted" "$out" "generated.md em_dash_lines=2"
 assert_contains "generated: the detector agrees" "$out" "CrossCheck total: files=1 disagreements=0"
 
@@ -159,26 +165,8 @@ mkdir -p "$FM"
   printf '%s\n' '---'
   printf 'Prose %s dash.\n' "$EM"
 } >"$FM/frontmatter.md"
-FMT="$TEST_TMPDIR/fm-targets.tsv"
-FMD="$TEST_TMPDIR/fm-detector.txt"
-bash "$DETECT" --list-targets "$FM" >"$FMT" 2>/dev/null
-bash "$DETECT" --paths-file "$FMT" >"$FMD" 2>/dev/null
-out="$(bash "$CROSS" --targets "$FMT" --detector "$FMD" 2>&1)"
+cross_check_dir "$FM" fm
 assert_contains "frontmatter: em dashes in YAML frontmatter are not counted" "$out" "frontmatter.md em_dash_lines=1"
 assert_contains "frontmatter: the detector agrees" "$out" "CrossCheck total: files=1 disagreements=0"
 
-echo
-TOTAL=$((CASE_NUM + SKIPPED))
-RC=0
-if [[ "$TOTAL" -ne "$EXPECTED_CASES" ]]; then
-  RC=1
-  printf 'CASE COUNT MISMATCH: ran %d cases (%d pass/fail + %d host skip), expected %d.\n' \
-    "$TOTAL" "$CASE_NUM" "$SKIPPED" "$EXPECTED_CASES" >&2
-fi
-if [[ "$FAILED" -ne 0 ]]; then
-  RC=1
-  echo "$FAILED of $CASE_NUM cases FAILED, $SKIPPED host skip(s)"
-elif [[ "$RC" -eq 0 ]]; then
-  echo "All $CASE_NUM cases passed, $SKIPPED host skip(s)"
-fi
-exit "$RC"
+finish_cases "$EXPECTED_CASES"

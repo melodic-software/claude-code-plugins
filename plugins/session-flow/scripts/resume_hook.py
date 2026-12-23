@@ -12,9 +12,8 @@ and an ordinary prompt print nothing.
     resume_hook.py hook UserPromptSubmit   (hook input on stdin; always exits 0)
 
 `resume_context_enabled` gates the injection: the user's own value
-(`CLAUDE_PLUGIN_OPTION_RESUME_CONTEXT_ENABLED`) wins when set, else the repository's
-`docs/conventions/session-flow.yaml`, else on (docs/contracts/hook-enablement/README.md,
-"Precedence"). An invalid value is named on stderr and dropped. The focus-file write follows
+(`CLAUDE_PLUGIN_OPTION_RESUME_CONTEXT_ENABLED`) wins when set, else `session-flow.yaml` in the
+repository's convention home, else on (docs/contracts/hook-enablement/README.md, "Precedence"). An invalid value is named on stderr and dropped. The focus-file write follows
 `compact_focus_enabled`, which focus.py resolves; with it off no marker is written, so each paste
 injects. Logs go to stderr only. Stdlib only; Python 3.10+.
 """
@@ -38,9 +37,6 @@ PLUGIN_ROOT = SCRIPT.parent.parent
 RESUME_MD = PLUGIN_ROOT / "reference" / "resume.md"
 SETTING = "resume_context_enabled"
 OPTION_ENV = "CLAUDE_PLUGIN_OPTION_RESUME_CONTEXT_ENABLED"
-REPO_LINE = re.compile(
-    rf"^{SETTING}:[ \t]*(?P<value>[^#\r\n]*?)[ \t]*(?:#.*)?$", re.MULTILINE
-)
 DIRECTIVE = re.compile(r"Read @(?P<head>[^,]+),")
 STANDING_THEN = " then @"
 HANDOFF_NAME = re.compile(r"\d{8}T\d{6}Z-handoff-[^/\\]+\.md")
@@ -52,39 +48,10 @@ def log(event: str, **fields: object) -> None:
     print(f"resume_hook: event={event}{detail}", file=sys.stderr)
 
 
-def _repo_value(project_dir: Path, home: Path) -> str | None:
-    root = next(
-        (d for d in (project_dir, *project_dir.parents) if (d / ".git").exists()), None
-    )
-    if root is None or root == home or root in home.parents:
-        return None
-    try:
-        text = (root / focus.REPO_FILE).read_text(encoding="utf-8")
-    except OSError:
-        return None
-    match = REPO_LINE.search(text)
-    return match.group("value") if match else None
-
-
 def enabled(env: Mapping[str, str], project_dir: Path) -> bool:
-    layers = (
-        ("user_option", lambda: env.get(OPTION_ENV) or None),
-        (
-            str(focus.REPO_FILE),
-            lambda: _repo_value(
-                project_dir.resolve(), Path(env.get("HOME") or Path.home()).resolve()
-            ),
-        ),
+    return focus.setting_enabled(
+        SETTING, env.get(OPTION_ENV) or None, env, project_dir, log
     )
-    for layer, read in layers:
-        value = read()
-        if value is None:
-            continue
-        decided = {"true": True, "false": False}.get(value)
-        if decided is not None:
-            return decided
-        log("invalid_setting", key=SETTING, layer=layer, value=json.dumps(value))
-    return True
 
 
 def handoff_path(prompt: str) -> Path | None:

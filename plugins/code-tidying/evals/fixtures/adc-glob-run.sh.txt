@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s nullglob
 here="$(dirname "$0")"
-for plugin in "$here"/plugins/*.sh; do
+site="${1:?usage: run.sh <site> [name]}"
+greeting='hello'
+
+for plugin in "$here"/plugins/"$site"/*.sh; do
   source "$plugin"
 done
 
-greet_user "${1:-world}"
+printf '%s, %s\n' "$greeting" "${2:-world}"

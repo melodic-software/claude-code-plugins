@@ -5,7 +5,7 @@ runs (SKILL.md "Calibrating a judge"); a pass says nothing about another model. 
 calibrate every LLM-judge grader the harness can reproduce (one with labeled samples, judging text);
 the default judge is uncalibrated until it passes. Report any other judge grader as uncalibrated,
 never trusted silently. Labels are the must-pass and must-fail answers in the case's
-`samples/<grader>.json`, set by three agents independently with the user settling every disagreement:
+`samples/<grader>.json`. Agents write them, and the user checks a random part without seeing the label:
 
 ```bash
 python3 "<plugin-root>/skills/plugin-eval/scripts/calibrate-judge.py" build --suite <eval-dir> --out <empty dir outside the repo>
@@ -21,3 +21,6 @@ positives and negatives name the samples to read first. A sample with no reprodu
 `untested`, counts toward no agreement, and shows in the verdict line; raise `--runs` or tighten
 the prompt before reading the grader's score. What `build` writes and skips, and which runs
 `score` leaves out: [case-authoring.md, Calibration samples](case-authoring.md#calibration-samples).
+
+After a new version of the same judge family, calibrate again only the suites whose judged score
+decides something: in a test on 184 labeled final messages, such an update changed one verdict.

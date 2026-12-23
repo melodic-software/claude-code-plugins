@@ -45,7 +45,9 @@
 # from the TIME lines of whole-tree main runs 46188045729, 46190709434 and
 # 46194314561, and the parts split out of
 # check-git-hook-time-budget, landed-work, secret-pattern-detection and
-# worktree-reap 2026-12-23, shared out from their old rows and local runs. A shell suite
+# worktree-reap 2026-12-23, shared out from their old rows and local runs, and
+# check-git-hook-time-budget-entries and its two standards parts 2026-12-23 from
+# run 51445079143. A shell suite
 # runs from the moment run-plugin-tests.sh could start it (three at a time) to
 # its result block, a Python suite from its pytest command to the next one, at
 # least 1. A suite not listed counts the mean of the listed suites of its
@@ -816,6 +818,8 @@ scripts/check-git-hook-time-budget-entries.test.sh 6
 scripts/check-git-hook-time-budget-excluded.test.sh 6
 scripts/check-git-hook-time-budget-over-budget.test.sh 6
 scripts/check-git-hook-time-budget-sizing.test.sh 6
+scripts/check-git-hook-time-budget-standards-dir.test.sh 5
+scripts/check-git-hook-time-budget-standards.test.sh 11
 scripts/check-git-hook-time-budget-tree-growth.test.sh 8
 scripts/check-guardrails-ps-differential.test.sh 28
 scripts/check-hook-exec-form.test.sh 9
@@ -834,7 +838,6 @@ scripts/check-plugin-imports.test.sh 1
 scripts/check-plugin-manifest-presence.test.sh 1
 scripts/check-publisher-token-alignment.test.sh 1
 scripts/check-purged-em-dashes.test.sh 2
-scripts/check-queue-front-matter.test.sh 1
 scripts/check-script-contract.test.sh 26
 scripts/check-shell-portability.test.sh 23
 scripts/check-silent-revert.test.sh 31
@@ -842,7 +845,6 @@ scripts/check-silent-skips.test.sh 1
 scripts/check-skill-count-claims.test.sh 1
 scripts/check-skill-leaf-names.test.sh 1
 scripts/check-skill-portability.test.sh 2
-scripts/check-skill-precompute-compose.test.sh 1
 scripts/check-spoke-plugin-root.test.sh 1
 scripts/check-stale-base-overlap.test.sh 1
 scripts/check-standards-contract-bump.test.sh 2
@@ -905,6 +907,4 @@ plugins/knowledge/skills/video-digest/extraction 12
 plugins/knowledge/vendor/node-launcher 1
 plugins/knowledge/vendor/repo-analysis 1
 plugins/knowledge/vendor/video-digestion 1
-plugins/miro/server 11
-plugins/sql-server 1
 scripts/lane-transcripts 1

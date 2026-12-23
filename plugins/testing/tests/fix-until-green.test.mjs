@@ -18,9 +18,9 @@ const fail = (file, n = 1, suspects = []) =>
 const SHA = 'a'.repeat(40)
 const red = failures => ({ passed: false, exitCode: 1, failures, head: SHA })
 const GREEN = { passed: true, exitCode: 0, failures: [], head: SHA }
-const allowed = prompt => JSON.parse(prompt.match(/<data name="allowed-files">\n([\s\S]*?)\n<\/data>/)[1])
 const data = (prompt, name) => { const m = prompt.match(new RegExp('<data name="' + name + '">\\n([\\s\\S]*?)\\n</data>')); return m ? JSON.parse(m[1]) : undefined }
-const requested = prompt => { const m = prompt.match(/<data name="requested-files">\n([\s\S]*?)\n<\/data>/); return m ? JSON.parse(m[1]) : [] }
+const allowed = prompt => data(prompt, 'allowed-files')
+const requested = prompt => data(prompt, 'requested-files') ?? []
 
 function makeReply(runs, over = {}) {
   return (prompt, o) => {
@@ -358,13 +358,15 @@ test('a group with no file in scope is not dispatched, and a round with none sto
 })
 
 test('a fixer that needs an editable in-scope file gets it next round without a re-run', async () => {
-  const runs = [red([...fail('test/a.test.js')]), GREEN]
-  const ask = { status: 'out-of-scope', rootCause: 'bug in src/a.js', filesChanged: [], outsideFile: 'src/a.js' }
-  const { result, calls } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': ask }))
-  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'git:1', 'fix:2:1', 'run:2', 'verify'])
-  assert.deepEqual(allowed(one(calls, 'fix:2:1').prompt), ['src/a.js', 'test/a.test.js'])
-  assert.deepEqual(result.changes[0].widened, ['src/a.js'])
-  assert.equal(result.green, true)
+  const runs = [{ ...red([...fail('test/a.test.js')]), root: '/srv/repo' }, GREEN]
+  for (const outsideFile of ['src/a.js', '/srv/repo/src/a.js']) {
+    const ask = { status: 'out-of-scope', rootCause: 'bug in src/a.js', filesChanged: [], outsideFile }
+    const { result, calls } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': ask }))
+    assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'git:1', 'fix:2:1', 'run:2', 'verify'])
+    assert.deepEqual(allowed(one(calls, 'fix:2:1').prompt), ['src/a.js', 'test/a.test.js'])
+    assert.deepEqual(result.changes[0].widened, ['src/a.js'])
+    assert.equal(result.green, true)
+  }
 })
 
 test('a requested file that is out of scope, protected or unsafe stops the run', async () => {
@@ -592,6 +594,8 @@ test('command and failure text reach prompts inside a fence they cannot close', 
 
 const TEST_AND_SRC = [red(fail('a.test.js', 1, ['src/a.js'])), GREEN]
 const sawBoth = { passed: true, weakened: [], head: SHA, changedFiles: ['a.test.js', 'src/a.js'] }
+const runWithBase = base =>
+  run({ command: 'x' }, makeReply(TEST_AND_SRC, { verify: sawBoth, 'run:base': { changedFiles: sawBoth.changedFiles, ...base } }))
 
 test('a green run with no test file changed runs no base re-run', async () => {
   const v = { ...sawBoth, changedFiles: ['src/a.js'] }
@@ -603,8 +607,7 @@ test('a green run with no test file changed runs no base re-run', async () => {
 })
 
 test('a green run that edited a test file escalates when the base re-run fails', async () => {
-  const base = { ...red(fail('a.test.js')), changedFiles: ['a.test.js', 'src/a.js'] }
-  const { result, calls } = await run({ command: 'x' }, makeReply(TEST_AND_SRC, { verify: sawBoth, 'run:base': base }))
+  const { result, calls } = await runWithBase(red(fail('a.test.js')))
   assert.equal(result.green, false)
   assert.equal(result.stoppedBecause, 'green-needs-test-edits')
   assert.deepEqual(result.testEdits, ['a.test.js'])
@@ -620,8 +623,7 @@ test('a green run that edited a test file escalates when the base re-run fails',
 })
 
 test('a base re-run that passes keeps the run green and still lists the test edits', async () => {
-  const base = { ...GREEN, changedFiles: ['a.test.js', 'src/a.js'] }
-  const { result } = await run({ command: 'x' }, makeReply(TEST_AND_SRC, { verify: sawBoth, 'run:base': base }))
+  const { result } = await runWithBase(GREEN)
   assert.equal(result.green, true)
   assert.equal(result.stoppedBecause, 'green')
   assert.deepEqual(result.testEdits, ['a.test.js'])
@@ -646,15 +648,13 @@ test('the base re-run runs with finalVerify off, and a null result is not green'
 })
 
 test('a base re-run that leaves the repository changed differently stops the run', async () => {
-  const base = { ...GREEN, changedFiles: ['a.test.js', 'src/a.js', 'src/other.js'] }
-  const { result } = await run({ command: 'x' }, makeReply(TEST_AND_SRC, { verify: sawBoth, 'run:base': base }))
+  const { result } = await runWithBase({ ...GREEN, changedFiles: ['a.test.js', 'src/a.js', 'src/other.js'] })
   assert.equal(result.green, false)
   assert.equal(result.stoppedBecause, 'outside-edit')
 })
 
 test('a base re-run that cannot run its command stops as an environment failure, not a test-edit dependency', async () => {
-  const base = { ...red([]), environmentFailure: true, note: 'Cannot find module vitest', changedFiles: ['a.test.js', 'src/a.js'] }
-  const { result } = await run({ command: 'x' }, makeReply(TEST_AND_SRC, { verify: sawBoth, 'run:base': base }))
+  const { result } = await runWithBase({ ...red([]), environmentFailure: true, note: 'Cannot find module vitest' })
   assert.equal(result.green, false)
   assert.equal(result.stoppedBecause, 'base-rerun-env-failed')
   assert.equal(result.baseRerun.environmentFailure, true)
@@ -662,8 +662,7 @@ test('a base re-run that cannot run its command stops as an environment failure,
 })
 
 test('a base re-run whose tests ran and failed is not an environment failure', async () => {
-  const base = { ...red(fail('a.test.js')), environmentFailure: false, changedFiles: ['a.test.js', 'src/a.js'] }
-  const { result } = await run({ command: 'x' }, makeReply(TEST_AND_SRC, { verify: sawBoth, 'run:base': base }))
+  const { result } = await runWithBase({ ...red(fail('a.test.js')), environmentFailure: false })
   assert.equal(result.stoppedBecause, 'green-needs-test-edits')
   assert.equal(result.baseRerun.environmentFailure, false)
 })

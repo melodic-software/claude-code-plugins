@@ -4,13 +4,15 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { apiBudgetLibrary } from "../../scripts/lib/api-budget-library.mjs";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { createRateLimitLatch } from "./rate-guard.mjs";
 
 const ROOT = process.getuid?.() === 0;
-const LIB = new URL("./api-budget.bash", import.meta.url).pathname;
+const LIB = await apiBudgetLibrary();
 
 const RUNNER = {
+  API_BUDGET_FORMAT: "notice",
   GITHUB_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-require-checks.yml@refs/pull/9/merge",
   GITHUB_JOB: "ci-status",
   GITHUB_RUN_ID: "39931677333",

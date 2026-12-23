@@ -158,7 +158,7 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    pair, and any fail-closed reason, followed by one line naming the step 0 bootstrap check's
    findings (each option and its problem), or that the bootstrap is complete as far as that check
    can see. When a cell's `line` reports a demotion, report that line; the escalation it names
-   follows Escalation in [`../SKILL.md`](../SKILL.md), and this step adds no write path. Effective rung: tracked rung, C3 raise when `autopilot` + `--merge c3-this-run` typed (other `--merge` floors), C5 hold, see "Explicit-`autopilot` widening" in [`../SKILL.md`](../SKILL.md). A PR with no
+   follows Escalation in [`../SKILL.md`](../SKILL.md), and this step adds no write path. Effective rung: tracked rung, C3 raise when `autopilot` + `--merge c3-this-run` typed (other `--merge` floors), C5 hold, see "Explicit-`autopilot` + `--merge c3-this-run`" in [`../SKILL.md`](../SKILL.md). A PR with no
    close-linked item is not eligible, at any rung, including the explicit-`autopilot` widening. A PR still
    carrying the do-not-merge label at partition time is not eligible at any rung; the
    label hold binds here, in the partition, because a merge-capable babysit-prs tier's ordinary
@@ -171,7 +171,7 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    deterministic pre-partition, never narrative guidance handed to the invoked skill. Two further
    withholdings bind here, both because the downstream merge gate inspects neither surface: a PR
    whose close-linked item wears the human-gated role label without the machine escalation marker
-   is operator-*parked* (Escalation in [`../SKILL.md`](../SKILL.md)), not eligible at any rung, routed to the `safe` pass;
+   is operator-*parked* ("Operator-parked items" in [pre-escalation-dispatch.md](pre-escalation-dispatch.md)), not eligible at any rung, routed to the `safe` pass;
    and a PR carrying human blocking feedback (a human `CHANGES_REQUESTED` review, explicit human
    blocking language, or an unresolved inline human thread) is not eligible either, because a
    merge-capable tier's own runbook widens thread scope to human threads, which under this lane
@@ -221,7 +221,7 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
      non-report-only PR is invoked at `safe` (fixes and reports; never resolves threads or merges). An empty eligible set means only `safe` per-PR invocations this cycle.
      Under the explicit-`autopilot` widening, a merge-eligible PR blocked on a machine-escalated
      `needs-human` item, an open finding, or a contradictory thread gets the leased fresh-subagent
-     resolution dispatch ("Explicit-`autopilot` widening" and Escalation in [`../SKILL.md`](../SKILL.md)) ahead of its `autopilot` per-PR invocation, not instead of it, and only where the next bullet permits it.
+     resolution dispatch ("Explicit-`autopilot` + `--merge c3-this-run`" and Escalation in [`../SKILL.md`](../SKILL.md)) ahead of its `autopilot` per-PR invocation, not instead of it, and only where the next bullet permits it.
    - **Dimension overrides bind by tier flooring, never narrative, and bind every capability this
      step exercises, not only the tier keyword it passes on.** Before invoking, lower the tier for
      a PR to the highest babysit-prs tier whose behavior exceeds no resolved dimension override

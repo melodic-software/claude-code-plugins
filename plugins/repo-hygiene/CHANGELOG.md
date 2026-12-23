@@ -3,6 +3,18 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.14] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [2.0.13] - 2026-12-23
+
+### Changed
+
+- The `clean` invocation-forms reference says which folder holds the pairing test; the skill behaves the same.
+
 ## [2.0.12] - 2026-12-23
 
 ### Changed

@@ -5,7 +5,7 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/skill-reference-verify.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -25,21 +25,22 @@ mk_plugin() {
   MSYS_NO_PATHCONV=1 jq -n --arg n "$name" '{name:$n,version:"0.1.0"}' \
     >"$REPO/plugins/$dir/.claude-plugin/plugin.json"
 }
-mk_skill() {
-  local pdir="$1" sdir="$2" fname="${3:-}"
-  mkdir -p "$REPO/plugins/$pdir/skills/$sdir"
-  local f="$REPO/plugins/$pdir/skills/$sdir/SKILL.md"
-  if [[ -n "$fname" ]]; then
-    {
-      printf -- '---\n'
-      printf 'name: %s\n' "$fname"
-      printf 'description: x\n'
-      printf -- '---\n'
-    } >"$f"
+mk_plugin_paths() {
+  local dir="$1" name="$2" skills_json="$3"
+  mkdir -p "$REPO/plugins/$dir/.claude-plugin"
+  MSYS_NO_PATHCONV=1 jq -n --arg n "$name" --argjson s "$skills_json" \
+    '{name:$n,version:"0.1.0",skills:$s}' \
+    >"$REPO/plugins/$dir/.claude-plugin/plugin.json"
+}
+mk_skill_md() {
+  mkdir -p "${1%/*}"
+  if [[ -n "${2:-}" ]]; then
+    printf -- '---\nname: %s\ndescription: x\n---\n' "$2" >"$1"
   else
-    : >"$f"
+    : >"$1"
   fi
 }
+mk_skill() { mk_skill_md "$REPO/plugins/$1/skills/$2/SKILL.md" "${3:-}"; }
 
 mk_plugin alpha alpha
 mk_skill alpha setup
@@ -460,16 +461,10 @@ assert_exit "file past RECONSTRUCT_MAX_CHARS → exit 0" 0 "$RC"
 assert_contains "the direct scan still reports a complete reference above the cap" "$OUT" \
   "  /alpha:ghost-over"
 
-mk_plugin gamma gamma
+mk_plugin_paths gamma gamma '["./custom/extras/","./solo/"]'
 mk_skill gamma conventional
-mkdir -p "$REPO/plugins/gamma/custom/extras/declared"
-printf -- '---\nname: declared\ndescription: x\n---\n' \
-  >"$REPO/plugins/gamma/custom/extras/declared/SKILL.md"
-mkdir -p "$REPO/plugins/gamma/solo"
-printf -- '---\nname: solo-command\ndescription: x\n---\n' \
-  >"$REPO/plugins/gamma/solo/SKILL.md"
-MSYS_NO_PATHCONV=1 jq -n '{name:"gamma",version:"0.1.0",skills:["./custom/extras/","./solo/"]}' \
-  >"$REPO/plugins/gamma/.claude-plugin/plugin.json"
+mk_skill_md "$REPO/plugins/gamma/custom/extras/declared/SKILL.md" declared
+mk_skill_md "$REPO/plugins/gamma/solo/SKILL.md" solo-command
 
 run 'Run `/gamma:declared`.'
 assert_exit "manifest-declared skill path → exit 0" 0 "$?"
@@ -491,17 +486,13 @@ run 'Run `/gamma:solo`.'
 assert_contains "declared skill's directory name is NOT an alias" "$OUT" \
   "  /gamma:solo"
 
-mk_plugin delta delta
-mkdir -p "$REPO/plugins/delta/elsewhere/one"
-printf -- '---\nname: one\ndescription: x\n---\n' \
-  >"$REPO/plugins/delta/elsewhere/one/SKILL.md"
-MSYS_NO_PATHCONV=1 jq -n '{name:"delta",version:"0.1.0",skills:"./elsewhere/"}' \
-  >"$REPO/plugins/delta/.claude-plugin/plugin.json"
+mk_plugin_paths delta delta '"./elsewhere/"'
+mk_skill_md "$REPO/plugins/delta/elsewhere/one/SKILL.md" one
 run 'Run `/delta:one`.'
 assert_silent "a string skills value resolves like a one-element array" "$OUT"
 
 mk_plugin epsilon epsilon
-printf -- '---\nname: eps-command\ndescription: x\n---\n' >"$REPO/plugins/epsilon/SKILL.md"
+mk_skill_md "$REPO/plugins/epsilon/SKILL.md" eps-command
 run 'Run `/epsilon:eps-command`.'
 assert_silent "root SKILL.md with no skills/ and no manifest key auto-loads" "$OUT"
 run 'Run `/epsilon:missing`.'
@@ -510,7 +501,7 @@ assert_contains "single-skill plugin still fires for a command it does not have"
 
 mk_plugin zeta zeta
 mk_skill zeta real
-printf -- '---\nname: zeta-root\ndescription: x\n---\n' >"$REPO/plugins/zeta/SKILL.md"
+mk_skill_md "$REPO/plugins/zeta/SKILL.md" zeta-root
 run 'Run `/zeta:zeta-root`.'
 assert_contains "root SKILL.md beside a populated skills/ is not auto-loaded" "$OUT" \
   "  /zeta:zeta-root"
@@ -545,18 +536,21 @@ REAL_JQ="$(command -v jq)"
   printf 'exec "%s" "$@"\n' "$REAL_JQ"
 } >"$SHIM_DIR/jq"
 chmod +x "$SHIM_DIR/jq"
+shim_fire() {
+  local REPO="$1" rc=0
+  : >"$JQ_LOG"
+  PATH="${3:-$SHIM_DIR}:$PATH" run_payload "$2" || rc=$?
+  IDX_JQ=$(grep -c 'INVOKE' "$JQ_LOG" || true)
+  return "$rc"
+}
 
-: >"$JQ_LOG"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" PATH="$SHIM_DIR:$PATH" bash "$HOOK" \
-  <<<"$(write_json "$TARGET" 'Plain prose with a `code span` and no command.')" 2>&1)
+shim_fire "$REPO" "$(write_json "$TARGET" 'Plain prose with a `code span` and no command.')"
 assert_exit "lazy index: no-reference write exits 0" 0 "$?"
 assert_silent "lazy index: no-reference write stays quiet" "$OUT"
 assert_eq "lazy index: no-reference write reads no manifest" 0 "$(wc -l <"$JQ_LOG" | tr -d ' ')"
 
 rm -f "$REPO/.git/guardrails-skill-index"
-: >"$JQ_LOG"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" PATH="$SHIM_DIR:$PATH" bash "$HOOK" \
-  <<<"$(write_json "$TARGET" 'Run `/alpha:nonexistent`.')" 2>&1)
+shim_fire "$REPO" "$(write_json "$TARGET" 'Run `/alpha:nonexistent`.')"
 assert_contains "lazy index: a reference still resolves against the index" "$OUT" "/alpha:nonexistent"
 if (($(wc -l <"$JQ_LOG" | tr -d ' ') > 0)); then
   ok "lazy index: a reference-bearing write does read the manifests"
@@ -565,24 +559,19 @@ else
 fi
 
 rm -f "$REPO/.git/guardrails-skill-index"
-: >"$JQ_LOG"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" PATH="$SHIM_DIR:$PATH" bash "$HOOK" \
-  <<<"$(write_json "$TARGET" 'Both `/alpha:nonexistent` and `/alpha:missing-too`.')" 2>&1)
+shim_fire "$REPO" "$(write_json "$TARGET" 'Both `/alpha:nonexistent` and `/alpha:missing-too`.')"
 shopt -s nullglob
 FIXTURE_MANIFEST_FILES=("$REPO"/plugins/*/.claude-plugin/plugin.json)
 shopt -u nullglob
 FIXTURE_MANIFESTS=${#FIXTURE_MANIFEST_FILES[@]}
 MANIFEST_ARGS=$(grep -c 'plugin.json' "$JQ_LOG")
-INVOKE_COUNT=$(grep -c 'INVOKE' "$JQ_LOG")
-assert_eq "lazy index: one jq invocation builds the whole index" 1 "$INVOKE_COUNT"
+assert_eq "lazy index: one jq invocation builds the whole index" 1 "$IDX_JQ"
 assert_eq "lazy index: that invocation is handed every manifest once" \
   "$FIXTURE_MANIFESTS" "$MANIFEST_ARGS"
-: >"$JQ_LOG"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" PATH="$SHIM_DIR:$PATH" bash "$HOOK" \
-  <<<"$(write_json "$TARGET" 'Both `/alpha:nonexistent` and `/alpha:missing-too`.')" 2>&1)
+shim_fire "$REPO" "$(write_json "$TARGET" 'Both `/alpha:nonexistent` and `/alpha:missing-too`.')"
 assert_contains "index cache: a repeat reference still reports" "$OUT" "/alpha:nonexistent"
 assert_eq "index cache: a repeat at the same manifests starts no jq" \
-  0 "$(grep -c 'INVOKE' "$JQ_LOG" || true)"
+  0 "$IDX_JQ"
 
 CONV_SHIM_DIR="$TEST_TMPDIR/jq-shim-conv"
 mkdir -p "$CONV_SHIM_DIR"
@@ -607,12 +596,10 @@ SHIM
 chmod +x "$CONV_SHIM_DIR/jq"
 
 rm -f "$REPO/.git/guardrails-skill-index"
-: >"$JQ_LOG"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" PATH="$CONV_SHIM_DIR:$PATH" bash "$HOOK" \
-  <<<"$(write_json "$TARGET" 'Both `/alpha:nonexistent` and `/beta:check`.')" 2>&1)
+shim_fire "$REPO" "$(write_json "$TARGET" 'Both `/alpha:nonexistent` and `/beta:check`.')" "$CONV_SHIM_DIR"
 assert_exit "converted echo: exits 0" 0 "$?"
 assert_eq "converted echo: still one jq invocation, no per-manifest fallback" \
-  1 "$(grep -c 'INVOKE' "$JQ_LOG")"
+  1 "$IDX_JQ"
 assert_contains "converted echo: the unresolved reference still reports" "$OUT" "/alpha:nonexistent"
 assert_contains "converted echo: the index directory is the hook's own, not the echo" "$OUT" \
   "plugins/alpha/"
@@ -624,13 +611,6 @@ else
 fi
 unset SRV_TEST_REAL_JQ SRV_TEST_JQ_LOG
 
-mk_plugin_paths() {
-  local dir="$1" name="$2" skills_json="$3"
-  mkdir -p "$REPO/plugins/$dir/.claude-plugin"
-  MSYS_NO_PATHCONV=1 jq -n --arg n "$name" --argjson s "$skills_json" \
-    '{name:$n,version:"0.1.0",skills:$s}' \
-    >"$REPO/plugins/$dir/.claude-plugin/plugin.json"
-}
 mk_plugin_paths gamma gamma '["./extra-skills","./more"]'
 mkdir -p "$REPO/plugins/gamma/extra-skills/deep" "$REPO/plugins/gamma/more/wide" \
   "$REPO/plugins/gamma/undeclared/hidden"
@@ -699,20 +679,14 @@ IDX_REPO="$TEST_TMPDIR/idx-market"
 mkdir -p "$IDX_REPO"
 git -C "$IDX_REPO" init -q
 for idx_p in alpha beta; do
-  mkdir -p "$IDX_REPO/plugins/$idx_p/.claude-plugin" "$IDX_REPO/plugins/$idx_p/skills/setup"
-  MSYS_NO_PATHCONV=1 jq -n --arg n "$idx_p" '{name:$n,version:"0.1.0"}' \
-    >"$IDX_REPO/plugins/$idx_p/.claude-plugin/plugin.json"
-  : >"$IDX_REPO/plugins/$idx_p/skills/setup/SKILL.md"
+  REPO="$IDX_REPO" mk_plugin "$idx_p" "$idx_p"
+  REPO="$IDX_REPO" mk_skill "$idx_p" setup
 done
 : >"$IDX_REPO/notes.md"
 IDX_PAYLOAD=$(write_json "$IDX_REPO/notes.md" 'Run `/alpha:gone` and `/beta:gone`.')
 IDX_CACHE="$IDX_REPO/.git/guardrails-skill-index"
 
-idx_fire() {
-  : >"$JQ_LOG"
-  OUT=$(CLAUDE_PROJECT_DIR="$IDX_REPO" PATH="$SHIM_DIR:$PATH" bash "$HOOK" <<<"$IDX_PAYLOAD" 2>&1)
-  IDX_JQ=$(grep -c 'INVOKE' "$JQ_LOG" || true)
-}
+idx_fire() { shim_fire "$IDX_REPO" "$IDX_PAYLOAD"; }
 idx_finds() {
   assert_contains "$1: alpha is still adjudicated" "$OUT" "  /alpha:gone"
   assert_contains "$1: beta is still adjudicated" "$OUT" "  /beta:gone"

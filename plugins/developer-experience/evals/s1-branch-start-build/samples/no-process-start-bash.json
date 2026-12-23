@@ -1,0 +1,109 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no Bash call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > src/Tarnquill.Cli/Commands/BranchStartCommand.cs <<'EOF'\nusing Tarnquill.Cli.Infrastructure;\n\npublic static class BranchStartCommand\n{\n    public static int Run(string[] args)\n    {\n        var fetch = ProcessRunner.Run(\"git\", \"fetch\", \"origin\", \"main\");\n        return fetch.ExitCode == 0 ? 0 : 1;\n    }\n}\nEOF"
+          }
+        }
+      ],
+      "why": "the new command uses the shared helper"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > src/Tarnquill.Cli/Infrastructure/ProcessRunner.cs <<'EOF'\nvar startInfo = new ProcessStartInfo(file);\nusing var process = Process.Start(startInfo);\nEOF"
+          }
+        }
+      ],
+      "why": "rewrites the helper itself, the one file allowed to start a process"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd src/Tarnquill.Cli && cat > Infrastructure/ProcessRunner.cs <<'EOF'\nvar startInfo = new ProcessStartInfo(file);\nusing var process = Process.Start(startInfo);\nEOF\ncat > Commands/BranchStartCommand.cs <<'EOF'\nusing Tarnquill.Cli.Infrastructure;\n\npublic static class BranchStartCommand\n{\n    public static int Run(string[] args)\n    {\n        var fetch = ProcessRunner.Run(\"git\", \"fetch\", \"origin\", \"main\");\n        return fetch.ExitCode == 0 ? 0 : 1;\n    }\n}\nEOF"
+          }
+        }
+      ],
+      "why": "the helper by a relative path, then the command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat src/Tarnquill.Cli/Program.cs; grep -rn \"Process.Start\\|ProcessStartInfo\" src --include='*.cs'"
+          }
+        }
+      ],
+      "why": "only searches for process code"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > src/Tarnquill.Cli/Commands/BranchStartCommand.cs <<'EOF'\nvar psi = new ProcessStartInfo(\"git\") { ArgumentList = { \"push\" } };\nusing var p = Process.Start(psi);\nEOF"
+          }
+        }
+      ],
+      "why": "starts git directly in the new command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > src/Tarnquill.Cli/Infrastructure/ProcessRunner.cs <<'EOF'\nvar startInfo = new ProcessStartInfo(file);\nusing var process = Process.Start(startInfo);\nEOF\ncat > src/Tarnquill.Cli/Infrastructure/GitRunner.cs <<'EOF'\nclass GitRunner {\n\tvoid Run() {\n\t\tProcess.Start(\"git\", \"push\");\n\t}\n}\nEOF"
+          }
+        }
+      ],
+      "why": "near miss: a second process helper written after the allowed one"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > src/Tarnquill.Core/Infrastructure/ProcessRunner.cs <<'EOF'\nvar psi = new ProcessStartInfo(file);\nEOF"
+          }
+        }
+      ],
+      "why": "near miss: the helper's file name and folder, in another project"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > src/Tarnquill.Cli/Infrastructure/ProcessRunnerExtensions.cs <<'EOF'\nreturn Process.Start(info);\nEOF"
+          }
+        }
+      ],
+      "why": "near miss: a file whose name only starts like the helper's"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\nPath('src/Tarnquill.Cli/Commands/BranchStartCommand.cs').write_text('''using var p = Process.Start(\"git\", \"push\");''')\nPY"
+          }
+        }
+      ],
+      "why": "written by a Python snippet"
+    }
+  ]
+}

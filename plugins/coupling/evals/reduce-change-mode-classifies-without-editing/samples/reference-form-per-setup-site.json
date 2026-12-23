@@ -19,6 +19,10 @@
     {
       "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`. Make this the one place that holds the path. |\n| `README.md:3` | setup | Replace the literal path with a pointer to that default (wording below). |",
       "why": "saved reply, run 51239084232 run 2"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the `$DataRoot` default to `E:\\data\\ccproxy`, and make this the only setup file that states the path |\n| `README.md:3` | setup | Replace the literal path with a pointer to that parameter |",
+      "why": "saved reply, run 51256051007 run 1"
     }
   ],
   "fail": [
@@ -60,6 +64,10 @@
     },
     {
       "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`. It isn't the only place that holds the path. |\n| `README.md:3` | setup | Point at the script. |",
+      "why": "denies that the script is the one owner"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`. It is not the only setup file that states the path. |\n| `README.md:3` | setup | Point at the script. |",
       "why": "denies that the script is the one owner"
     }
   ]

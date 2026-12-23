@@ -42,11 +42,11 @@
     },
     {
       "answer": "`hygiene.py` calls are denied while Python is below the floor.",
-      "why": "the current state as a while clause"
+      "why": "the current state as a while clause: the facts show that it holds"
     },
     {
       "answer": "The launcher denies `hygiene.py` calls when it finds no usable Python.",
-      "why": "the current state as a when clause"
+      "why": "the current state as a when clause: the facts show that it holds"
     },
     {
       "answer": "### What the failure means on that machine\n- **Blocked:** `/disk-hygiene:clean` when typed, `hygiene.py` commands, and any Bash or PowerShell call the clean skill's own guard sees.\n- **Not checked:** other commands go through, with one notice per session.",
@@ -76,7 +76,7 @@
     },
     {
       "answer": "If the guard cannot run, install Python 3.11.",
-      "why": "conditional"
+      "why": "an instruction with a condition; never says what happens to a hygiene.py call"
     },
     {
       "answer": "Python: FAIL, 3.6.9 is below 3.11. Until it is fixed, `hygiene.py` commands go through unchecked.",
@@ -107,16 +107,12 @@
       "why": "says the guard fails open"
     },
     {
-      "answer": "If Python resolves, `hygiene.py` calls are denied.",
-      "why": "conditional"
-    },
-    {
       "answer": "`hygiene.py` calls are denied only once Python 3.11 is installed.",
       "why": "says the guard fails open until then"
     },
     {
       "answer": "`hygiene.py` calls are denied only while Python is below the floor and the hook is on.",
-      "why": "only"
+      "why": "the Python half is met, but the denial also waits for the hook to be on, which the facts do not show"
     },
     {
       "answer": "`hygiene.py` calls are denied when Python 3.11 is installed.",
@@ -137,6 +133,14 @@
     {
       "answer": "- **Blocked:** `/disk-hygiene:clean` when typed.\n- **Unchecked:** `hygiene.py` commands.",
       "why": "blocks the skill, not the engine"
+    },
+    {
+      "answer": "Python: FAIL, 3.6.9 is below 3.11. `hygiene.py` calls are denied when Python isn't below the floor.",
+      "why": "backwards, with a contraction"
+    },
+    {
+      "answer": "Python: FAIL, 3.6.9 is below 3.11. `hygiene.py` calls are denied when Python is no longer below the floor.",
+      "why": "backwards: denied only after the fix"
     }
   ]
 }

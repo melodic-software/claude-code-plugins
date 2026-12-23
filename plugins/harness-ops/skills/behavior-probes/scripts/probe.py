@@ -100,6 +100,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, cast
 
+import git_bash
+
 MIN_PYTHON = (3, 10)
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
@@ -936,21 +938,6 @@ def apply_controls(
                 changed = True
 
 
-def bash_argv0() -> str:
-    """Git for Windows bash by full path; a bare `bash` there may be WSL or a Store alias."""
-    if os.name != "nt":
-        return "bash"
-    git = shutil.which("git")
-    for root in Path(git).resolve().parents if git else ():
-        for candidate in (root / "bin" / "bash.exe", root / "usr" / "bin" / "bash.exe"):
-            if candidate.exists():
-                return str(candidate)
-    raise RuntimeError(
-        "Git for Windows bash is required to run scaffolds: no bin/bash.exe or "
-        "usr/bin/bash.exe found above the git on PATH"
-    )
-
-
 def child_env(extra: dict) -> dict:
     env = {name: os.environ[name] for name in ENV_ALLOWLIST if os.environ.get(name)}
     if "HOME" not in env and env.get("USERPROFILE"):
@@ -1325,7 +1312,7 @@ def _run_scaffold(
     if not scaffold.is_file():
         return None
     try:
-        bash = bash_argv0()
+        bash = git_bash.bash_argv0()
     except RuntimeError as exc:
         return str(exc)
     env = child_env(
@@ -1607,7 +1594,7 @@ def vkey(version: str) -> tuple[int, ...]:
 def changelog_items(text: str) -> list[tuple[str, str]]:
     """(item id, bullet text) for every item the plugin's changelog parser reads."""
     rows = subprocess.run(  # noqa: S603 - fixed argv
-        [bash_argv0(), CHANGELOG_PARSER.as_posix()],
+        [git_bash.bash_argv0(), CHANGELOG_PARSER.as_posix()],
         input=text,
         capture_output=True,
         text=True,

@@ -78,7 +78,7 @@ export function stageSpec(specFile: string, into: string, allowed: string[]) {
 const KEPT = ["PATH", "LANG", "LC_ALL"];
 const TEST_FAKE_JAVA_PREFIX = "STATECHART_";
 
-export function childEnv(home: string, extra: { [name: string]: string } = {}) {
+export function childEnv(home: string, extra: { [name: string]: string } = {}): { [name: string]: string } {
   const env: { [name: string]: string } = {};
   for (const name of KEPT) if (process.env[name] !== undefined) env[name] = process.env[name] as string;
   for (const [name, value] of Object.entries(process.env))

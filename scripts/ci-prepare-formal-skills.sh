@@ -29,13 +29,12 @@ git_fetch() {
 
 git -C "$BASE_DIR" worktree remove --force "$TARGET_DIR" 2>/dev/null || rm -rf "$TARGET_DIR"
 
+unshallow=()
 if [[ "$(git -C "$BASE_DIR" rev-parse --is-shallow-repository 2>/dev/null || echo false)" == "true" ]]; then
-  git_fetch --no-tags --filter=blob:none --unshallow origin \
-    "refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
-else
-  git_fetch --no-tags --filter=blob:none origin \
-    "refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+  unshallow=(--unshallow)
 fi
+git_fetch --no-tags --filter=blob:none "${unshallow[@]}" origin \
+  "refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
 
 if ! git -C "$BASE_DIR" cat-file -e "$TARGET_SHA^{commit}" 2>/dev/null; then
   git_fetch --no-tags --filter=blob:none origin "$TARGET_SHA"

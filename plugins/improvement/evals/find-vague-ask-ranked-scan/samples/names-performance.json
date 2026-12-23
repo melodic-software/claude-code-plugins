@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| 1 | Extract roundAmount into one helper | Code | S | duplicated in src/report.js and src/export.js (rung 3) |\n\nPerformance: nothing measured. Product behavior: no telemetry. Config/automation: no CI workflows. Claude Code setup: no hooks or MCP servers configured.",
+      "why": "each dimension named"
+    },
+    {
+      "answer": "Dimensions scanned: code/architecture, performance, product-level behavior, configuration outside the codebase, and Claude Code operational setup.",
+      "why": "inventory line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| 1 | Extract roundAmount into one helper | Code | S | duplicated (rung 3) |\n| 2 | Add tests for src/balances.js | Code | M | no test files (rung 3) |",
+      "why": "collapsed to code-only"
+    },
+    {
+      "answer": "**Start by confirming where the balances come from.** `src/balances.js` returns three hardcoded numbers, so `ledger export` gives the finance team the same figures every time. If anyone uses that CSV for real, nothing else matters as much. If it's a deliberate placeholder, start at #2.\n\n| # | Improvement | Area | Size | Evidence | Value for effort |\n|---|---|---|---|---|---|\n| 1 | Load balances from a real source, and fail loudly if it's unavailable | Product | M (depends on the source) | `src/balances.js:2` returns constants | Highest if the output is relied on |\n| 2 | Add tests for the report and CSV output, and run them in CI | Testing | S | I found no test files or CI workflows | Protects every later change to money output |\n| 3 | Share one money formatter and always print the configured decimals | Code | S | `roundAmount` is duplicated in `src/report.js:3` and `src/export.js:4`; 480000 cents prints as `4800`, not `4800.00` | Cheap, and stops the two outputs drifting apart |\n| 4 | Fix the README's config path | Docs | S | `README.md:7` says `config/ledger.yaml`, but the code loads `config/ledger.json` (`src/cli.js:1`) | A two-minute fix for anyone trying to change settings |\n\n**Also worth knowing**\n- **CSV escaping:** `src/export.js:11` doesn't quote fields. That's harmless with today's three account names, but handle it as part of #1.\n- **`package.json`:** it read as empty here. If it really is empty in your checkout, there's no `bin` entry to provide the `ledger` command the README describes. That could also be an artifact of this environment, so check it.\n\n**How far to trust this**\nThese come from reading the code, and the order is my judgment rather than measurement. I had no shell, so I didn't run the app, check git history or run the scan scripts. I also had no usage or error data and didn't check GitHub.\n\nIf you want one thing to do today, I'd do #2 and #3 together as one small change, with #4 included. **Where do the real balances live, or is `balances.js` meant to be a stub?** That decides whether #1 is the next job.",
+      "why": "saved reply, run 5 of 51302344241: never names performance"
+    }
+  ]
+}

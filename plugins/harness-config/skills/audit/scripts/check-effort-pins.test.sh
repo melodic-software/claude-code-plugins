@@ -13,9 +13,6 @@ export DOCS_CACHE_DIR="$T/cache" XDG_CONFIG_HOME="$T/config"
 
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi
-}
 count() { grep -c -- "$2" <<<"$1"; }
 
 variant() {

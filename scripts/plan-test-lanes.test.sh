@@ -391,25 +391,25 @@ is "$(key node_packages)" "" && is "$(key node)" false
 check "a change outside .github/workflows/ runs none of the packages that read every workflow" $?
 
 plan -- .node-version
-is "$(key node_packages | wc -w | tr -d ' ')" 12
+is "$(key node_packages | wc -w | tr -d ' ')" 11
 check "a Node pin runs every Node package" $?
 
 is "$(suites node)" "$(key node_packages | tr ' ' '\n' | LC_ALL=C sort)" &&
-  is "$(key node_plan | jq -r '[.[][]] | length' | tr -d '\r')" 12 &&
-  is "$(key node_partitions | jq 'length')" 1 && grep -q 'node: 12 suite(s), 60 suite-seconds, 1 partition(s)' "$ERR"
-check "unlisted Node packages count the 5 s default, so 12 of them share one partition, each once" $?
+  is "$(key node_plan | jq -r '[.[][]] | length' | tr -d '\r')" 11 &&
+  is "$(key node_partitions | jq 'length')" 1 && grep -q 'node: 11 suite(s), 55 suite-seconds, 1 partition(s)' "$ERR"
+check "unlisted Node packages count the 5 s default, so 11 of them share one partition, each once" $?
 
 cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
-printf '%s\n' "plugins/miro/server 100" ".github/scripts/pr-merge 90" ".github/scripts/upstream-apply-changelog 80" \
-  ".github/scripts/lib 60" "plugins/ai-briefing/skills/generate/output/build 1" \
+printf '%s\n' ".github/scripts/pr-merge 90" ".github/scripts/upstream-apply-changelog 80" \
+  ".github/scripts/lib 60" "plugins/ai-briefing/skills/generate/output/build 101" \
   "plugins/knowledge/skills/video-digest/extraction 1" "plugins/knowledge/skills/course-digest/extraction 1" \
   "plugins/knowledge/vendor/repo-analysis 1" ".github/actions/request-lane-token 1" ".github/actions/setup-runner-isolation 1" \
   ".github/actions/log-api-budget 1" "scripts/lane-transcripts 1" >>"$repo/scripts/suite-seconds.txt"
 plan -- .node-version
 cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
 is "$(key node_partitions | jq 'length')" 3 &&
-  is "$(key node_plan | jq -r '[.[][]] | length')" 12 &&
-  grep -q 'node: 12 suite(s), 338 suite-seconds, 3 partition(s):' "$ERR"
+  is "$(key node_plan | jq -r '[.[][]] | length')" 11 &&
+  grep -q 'node: 11 suite(s), 338 suite-seconds, 3 partition(s):' "$ERR"
 check "338 package-seconds take ceil(338/140) = 3 semantic partitions" $?
 
 plan -- plugins/ps/x.ps1
@@ -457,7 +457,7 @@ check "an unmapped shell file runs the whole shell corpus and is counted" $?
 
 plan -- .github/workflows/pr-require-checks.yml
 is "$(key bash_partitions | jq 'length')" 3 && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
-  is "$(suites python | wc -l | tr -d ' ')" 2 && is "$(key node_packages | wc -w | tr -d ' ')" 12 &&
+  is "$(suites python | wc -l | tr -d ' ')" 2 && is "$(key node_packages | wc -w | tr -d ' ')" 11 &&
   is "$(key windows_jobs)" "[]"
 check "a pr-require-checks.yml change runs every pr-require-checks.yml lane whole, and test-windows from the selection" $?
 

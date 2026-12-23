@@ -11,7 +11,7 @@ SCAN="$SELF_DIR/../plugins/testing/skills/audit/scripts/cant-fail-scan.sh"
 # shellcheck source=test-git-helpers.sh
 . "$SELF_DIR/test-git-helpers.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 CLEAN_TEST='import unittest

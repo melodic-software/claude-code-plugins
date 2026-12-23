@@ -48,7 +48,7 @@ max-complexity = 12
 max-args = 5
 
 [lint.per-file-ignores]
-# pytest asserts with plain `assert`, which S101 flags:
+# false-positive: pytest asserts with plain `assert`, and test calls pass fixed arguments:
 # https://docs.astral.sh/ruff/rules/assert/
 "**/tests/**" = ["S101", "S603"]
 "test_*.py" = ["S101", "S603"]

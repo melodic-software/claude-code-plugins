@@ -35,7 +35,7 @@ itself.
 ## Threshold
 
 `babysit_loop_no_progress_threshold` in the layered config, its team value read from
-`docs/conventions/source-control.yaml` (key table in `SKILL.md`'s config reference; default 3).
+`docs/conventions/source-control.yaml` (key table in [config-resolution-policy.md](../../../reference/config-resolution-policy.md#loop-lane-keys-babysit_loop_); default 3).
 
 ## Stall escalation
 

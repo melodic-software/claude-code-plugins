@@ -24,7 +24,7 @@ if ! have_gnu_date && ! have_bsd_date; then
   exit 0
 fi
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 mkdir -p "$TMP/no-network"
 printf '#!/usr/bin/env bash\necho "gh: Not Found (HTTP 404)" >&2\nexit 1\n' >"$TMP/no-network/gh"
 chmod +x "$TMP/no-network/gh"

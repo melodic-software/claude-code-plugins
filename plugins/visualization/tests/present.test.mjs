@@ -18,6 +18,8 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const HOME = join(scratch, "home");
 mkdirSync(join(HOME, ".claude"), { recursive: true });
 const checkDeck = ({ layers, ...input }) => gate({ ...input, layers: { home: HOME, project: null, dataDir: null, ...layers } });
+const cliEnv = { ...process.env, HOME, USERPROFILE: HOME, CLAUDE_PLUGIN_DATA: "", CLAUDE_PROJECT_DIR: join(scratch, "no-project") };
+const runCli = (args, env = cliEnv) => spawnSync(process.execPath, [CHECK, ...args], { encoding: "utf8", env });
 
 let n = 0;
 function deck(slides, index = { v: 4, title: "Talk", order: Object.keys(slides) }, root = join(scratch, `deck-${(n += 1)}`)) {
@@ -28,6 +30,8 @@ function deck(slides, index = { v: 4, title: "Talk", order: Object.keys(slides) 
 }
 const slide = (id, body) => `<section id="${id}" style="background:#fbfbf8;padding:128px">${body}</section>`;
 const plain = { cover: slide("cover", "<h1 style=\"font-size:96px\">Merge queues</h1><p>a &lt;b&gt; one = 2 url(x)</p><aside>Hi.</aside>") };
+const FAKE_KEY = `${"sk-"}ant-${"x".repeat(24)}`;
+const credentialDeck = () => deck(plain, { v: 4, title: FAKE_KEY, order: ["cover"] });
 
 function repo(files, ignore = []) {
   const dir = join(scratch, `repo-${(n += 1)}`);
@@ -45,6 +49,18 @@ function repo(files, ignore = []) {
 const TEAM = "docs/conventions/rendered-views.yaml";
 const PERSONAL = "docs/conventions/rendered-views.local.yaml";
 
+describe("entry guards", () => {
+  test("each script runs when its plugin is reached through a symlink", { skip: process.platform === "win32" }, () => {
+    const link = join(scratch, "plugin-link");
+    symlinkSync(PLUGIN, link);
+    for (const script of ["skills/present/scripts/check-deck.mjs", "lib/diagram-file-check.mjs", "lib/mermaid-inline.mjs"]) {
+      const run = spawnSync(process.execPath, [join(link, script)], { encoding: "utf8" });
+      assert.equal(run.status, 2, `${script}: ${run.stdout}${run.stderr}`);
+      assert.match(run.stderr, /usage/i, script);
+    }
+  });
+});
+
 describe("check-deck", () => {
   test("a clean deck from a public or repository-free source publishes, and names the title to create with", () => {
     for (const visibility of ["PUBLIC", "NONE"]) {
@@ -61,12 +77,10 @@ describe("check-deck", () => {
     assert.equal(checkDeck({ root, visibility: "PRIVATE", cls: "K1", layers: { argument: "artifact" } }).result.medium, "artifact");
   });
   test("a credential in any deck file, the title included, stays local", () => {
-    const key = `${"sk-"}ant-${"x".repeat(24)}`;
-    const root = deck(plain, { v: 4, title: key, order: ["cover"] });
-    const { result } = checkDeck({ root, visibility: "PUBLIC", cls: "K0" });
+    const { result } = checkDeck({ root: credentialDeck(), visibility: "PUBLIC", cls: "K0" });
     assert.equal(result.medium, "file");
     assert.match(result.reason, /^deck line \d+ looks like a Anthropic key$/);
-    assert.ok(!JSON.stringify(result).includes(key));
+    assert.ok(!JSON.stringify(result).includes(FAKE_KEY));
   });
   test("a private source kept local by the gate reports file and why, not the artifact default", () => {
     const { result } = checkDeck({ root: deck(plain), visibility: "PRIVATE", cls: "K1" });
@@ -74,11 +88,10 @@ describe("check-deck", () => {
     assert.equal(result.report[0], "view: file (publish gate: repository visibility is PRIVATE, not PUBLIC)");
   });
   test("a credential kept local by the gate reports file and why, not the artifact default", () => {
-    const key = `${"sk-"}ant-${"x".repeat(24)}`;
-    const { result } = checkDeck({ root: deck(plain, { v: 4, title: key, order: ["cover"] }), visibility: "PUBLIC", cls: "K0" });
+    const { result } = checkDeck({ root: credentialDeck(), visibility: "PUBLIC", cls: "K0" });
     assert.equal(result.medium, "file");
     assert.match(result.report[0], /^view: file \(publish gate: deck line \d+ looks like a Anthropic key\)$/);
-    assert.ok(!result.report.join("\n").includes(key));
+    assert.ok(!result.report.join("\n").includes(FAKE_KEY));
   });
   for (const [what, index] of [
     ["no title", { v: 4, order: ["cover"] }],
@@ -239,31 +252,28 @@ describe("check-deck", () => {
     mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, "pages-publish"), `#!/bin/sh\ntouch "${marker}"\n`);
     chmodSync(join(bin, "pages-publish"), 0o755);
-    const env = { ...process.env, HOME, USERPROFILE: HOME, CLAUDE_PLUGIN_DATA: "", CLAUDE_PROJECT_DIR: join(scratch, "no-project"), PATH: `${bin}${delimiter}${process.env.PATH}` };
-    const out = spawnSync(process.execPath, [CHECK, deck(plain), "PUBLIC", "--class", "K0", "--argument", "hosted"], { encoding: "utf8", env });
+    const env = { ...cliEnv, PATH: `${bin}${delimiter}${process.env.PATH}` };
+    const out = runCli([deck(plain), "PUBLIC", "--class", "K0", "--argument", "hosted"], env);
     assert.equal(out.status, 0, out.stderr);
     assert.equal(JSON.parse(out.stdout).medium, "artifact");
     assert.equal(existsSync(marker), false);
   });
 
   test("the CLI refuses a missing class or an unknown flag, and reads only the given layers", () => {
-    const env = { ...process.env, HOME, USERPROFILE: HOME, CLAUDE_PLUGIN_DATA: "", CLAUDE_PROJECT_DIR: join(scratch, "no-project") };
-    const run = (args) => spawnSync(process.execPath, [CHECK, ...args], { encoding: "utf8", env });
     const root = deck(plain);
-    assert.equal(run([root, "PUBLIC"]).status, 2);
-    assert.equal(run([root, "PUBLIC", "--class", "K3"]).status, 2);
-    assert.equal(run([root, "PUBLIC", "--class", "K0", "--explicit"]).status, 2);
-    assert.equal(run([root, "PUBLIC", "--class", "K0", "--argument", "maybe"]).status, 2);
-    assert.equal(JSON.parse(run([root, "public", "--class", "K0"]).stdout).medium, "artifact");
-    assert.equal(JSON.parse(run([root, "PRIVATE", "--class", "K0", "--option", "${user_config.medium}"]).stdout).medium, "file");
-    assert.equal(JSON.parse(run([root, "PRIVATE", "--class", "K0", "--argument", "artifact"]).stdout).medium, "artifact");
-    assert.equal(run([root, "PUBLIC", "--class", "K0", "--argument", "auto"]).status, 2);
-    assert.equal(run([join(scratch, "missing"), "PUBLIC", "--class", "K0"]).status, 2);
+    assert.equal(runCli([root, "PUBLIC"]).status, 2);
+    assert.equal(runCli([root, "PUBLIC", "--class", "K3"]).status, 2);
+    assert.equal(runCli([root, "PUBLIC", "--class", "K0", "--explicit"]).status, 2);
+    assert.equal(runCli([root, "PUBLIC", "--class", "K0", "--argument", "maybe"]).status, 2);
+    assert.equal(JSON.parse(runCli([root, "public", "--class", "K0"]).stdout).medium, "artifact");
+    assert.equal(JSON.parse(runCli([root, "PRIVATE", "--class", "K0", "--option", "${user_config.medium}"]).stdout).medium, "file");
+    assert.equal(JSON.parse(runCli([root, "PRIVATE", "--class", "K0", "--argument", "artifact"]).stdout).medium, "artifact");
+    assert.equal(runCli([root, "PUBLIC", "--class", "K0", "--argument", "auto"]).status, 2);
+    assert.equal(runCli([join(scratch, "missing"), "PUBLIC", "--class", "K0"]).status, 2);
   });
 
   test("the output says whether the deck publishes, so the skill names no medium", () => {
-    const env = { ...process.env, HOME, USERPROFILE: HOME, CLAUDE_PLUGIN_DATA: "", CLAUDE_PROJECT_DIR: join(scratch, "no-project") };
-    const run = (args) => JSON.parse(spawnSync(process.execPath, [CHECK, ...args], { encoding: "utf8", env }).stdout);
+    const run = (args) => JSON.parse(runCli(args).stdout);
     const root = deck(plain);
     assert.equal(run([root, "PUBLIC", "--class", "K0"]).publishes, true);
     assert.equal(run([root, "PRIVATE", "--class", "K0"]).publishes, false);

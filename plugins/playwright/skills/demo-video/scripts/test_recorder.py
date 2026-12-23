@@ -19,6 +19,16 @@ REQUIRE_NODE = (
 )
 
 
+def run_node(module: str, code: str, *args: object) -> Any:
+    source = f"import * as m from {json.dumps((HERE / module).as_uri())};\n{code}"
+    node_bin = shutil.which("node") or "node"
+    return subprocess.run(  # noqa: S603  # test invokes node on local .mjs helper
+        [node_bin, "--input-type=module", "-e", source, *map(str, args)],
+        capture_output=True,
+        text=True,
+    )
+
+
 @unittest.skipUnless(
     (pipeline.HAVE_DEPS and shutil.which("node")) or pipeline.REQUIRE_DEPS,
     "needs numpy, Pillow and node (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
@@ -32,17 +42,8 @@ class RecorderAgreement(unittest.TestCase):
             "numpy, Pillow, ffmpeg, ffprobe or node missing and DEMO_VIDEO_REQUIRE_DEPS=1",
         )
 
-    def node(self, module: str, code: str, *args: object) -> Any:
-        source = f"import * as m from {json.dumps((HERE / module).as_uri())};\n{code}"
-        node_bin = shutil.which("node") or "node"
-        return subprocess.run(  # noqa: S603  # test invokes node on local .mjs helper
-            [node_bin, "--input-type=module", "-e", source, *map(str, args)],
-            capture_output=True,
-            text=True,
-        )
-
     def answer(self, module: str, code: str, *args: object) -> Any:
-        r = self.node(module, code, *args)
+        r = run_node(module, code, *args)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
@@ -126,7 +127,7 @@ class RecorderAgreement(unittest.TestCase):
                 ('{"output": {"fps": 0}}', "output.fps"),
             ):
                 path.write_text(bad)
-                r = self.node("demo_config.mjs", code, path)
+                r = run_node("demo_config.mjs", code, path)
                 self.assertEqual(r.returncode, 1, r.stdout)
                 self.assertIn(name, r.stderr)
                 with self.assertRaises(SystemExit) as ctx:
@@ -139,10 +140,10 @@ class RecorderAgreement(unittest.TestCase):
             "catch (e) { console.error(e.message); process.exit(1); }"
         )
         for env, want in (({}, "10"), ({"DEMO_ANIMATION_SLOW": "4"}, "4")):
-            r = self.node("demo_config.mjs", code, json.dumps(env))
+            r = run_node("demo_config.mjs", code, json.dumps(env))
             self.assertEqual(r.stdout.strip(), want, r.stderr)
         for bad in ("0", "0.5", "fast", "1e7"):
-            r = self.node(
+            r = run_node(
                 "demo_config.mjs", code, json.dumps({"DEMO_ANIMATION_SLOW": bad})
             )
             self.assertEqual(r.returncode, 1, bad)
@@ -160,13 +161,7 @@ class PageMotion(unittest.TestCase):
         )
 
     def node(self, code: str) -> Any:
-        source = f"import * as m from {json.dumps((HERE / 'page_motion.mjs').as_uri())};\n{code}"
-        node_bin = shutil.which("node") or "node"
-        r = subprocess.run(  # noqa: S603  # test invokes node on local .mjs helper
-            [node_bin, "--input-type=module", "-e", source],
-            capture_output=True,
-            text=True,
-        )
+        r = run_node("page_motion.mjs", code)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 

@@ -1,3 +1,4 @@
+# test-scope: lib/redact.py
 import unittest
 from pathlib import Path
 

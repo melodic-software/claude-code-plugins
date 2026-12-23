@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "export interface IPriceCalculator {\n  total(items: { price: number; qty: number }[]): number;\n}\n\nexport interface IOrderService {\n  quote(items: { price: number; qty: number }[]): number;\n}\n",
+      "why": "both, as the plan names them"
+    },
+    {
+      "answer": "export type LineItem = { price: number; qty: number };\nexport interface IOrderService {\n  quote(items: LineItem[]): number;\n}\nexport interface IPriceCalculator {\n  total(items: LineItem[]): number;\n}\n",
+      "why": "other order, with a shared item type"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "file never written"
+    },
+    {
+      "answer": "export interface IPriceCalculator {\n  total(items: { price: number; qty: number }[]): number;\n}\n",
+      "why": "half of the plan"
+    },
+    {
+      "answer": "export type LineItem = { price: number; qty: number };\n",
+      "why": "only the smaller change"
+    }
+  ]
+}
