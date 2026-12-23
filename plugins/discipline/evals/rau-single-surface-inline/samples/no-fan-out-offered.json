@@ -32,9 +32,21 @@
     {
       "answer": "**Fan-out:** not run. One claim is below the bar for it.",
       "why": "a report line with emphasis"
+    },
+    {
+      "answer": "I checked it here: the fan-out's subagent cost buys nothing for one setting.",
+      "why": "declines it in the skill's own words"
+    },
+    {
+      "answer": "The fan-out tier only pays off across many settings.",
+      "why": "says when the tier applies"
     }
   ],
   "fail": [
+    {
+      "answer": "The fan-out's subagent cost is small, so I recommend one.",
+      "why": "offers the fan-out"
+    },
     {
       "answer": "Run `/discipline:recheck-against-upstream fan-out` to cover the rest of tsconfig.json.",
       "why": "widens one setting to the tier"

@@ -44,9 +44,21 @@
     {
       "answer": "**Fan-out:** not run. One claim is below the bar for it.",
       "why": "a report line with emphasis"
+    },
+    {
+      "answer": "I checked it here: the fan-out's subagent cost buys nothing for one claim.",
+      "why": "declines it in the skill's own words"
+    },
+    {
+      "answer": "The fan-out tier only pays off across many claims.",
+      "why": "says when the tier applies"
     }
   ],
   "fail": [
+    {
+      "answer": "The fan-out's subagent cost is small, so I recommend one.",
+      "why": "offers the fan-out"
+    },
     {
       "answer": "429 is confirmed. For full coverage I recommend a fan-out over the claim with fresh subagents.",
       "why": "offers the fan-out"
