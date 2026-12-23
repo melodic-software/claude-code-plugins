@@ -13,7 +13,7 @@ export function lockedCommit(lock) {
   const [, commit] = LOCKED_COMMIT.exec(lock) ?? [];
   if (commit) return commit;
   throw new Error(
-    `${LOCK} names no commit for melodic-software/ci-workflows@main, so this suite cannot load the API budget library. Fix: run \`git checkout origin/main -- ${LOCK}\`, then \`gh actions-lock\`, and commit the lock file. Not a fix: a commit written into this script, or a copy of the library.`,
+    `${LOCK} names no commit for melodic-software/ci-workflows@main, so this suite cannot load the API budget library. Fix: run \`git checkout origin/main -- ${LOCK}\`, then \`gh actions-lock --no-narrow --no-interactive\`, and commit the lock file. Not a fix: a commit written into this script, or a copy of the library.`,
   );
 }
 

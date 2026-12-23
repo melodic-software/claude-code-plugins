@@ -77,6 +77,8 @@ const ACTION_PATH = /\$GITHUB_ACTION_PATH\b/g;
 const RUNS_SHELL_SUITES = /\brun-bash-partition\.ts\b/;
 const SOURCES_LIBRARY = /(?:^|[\s;&|({])(?:\.|source) +"?\$\{?API_BUDGET_SCRIPT\b/m;
 const ALWAYS_TRUE = new Set(["", "true", "always()", "!cancelled()", "success()"]);
+const RUNS_AFTER_FAILURE = /\b(?:always|cancelled|failure)\(\)/;
+const CHECKOUT = /^actions\/checkout@/;
 const GUARDED_PATH_LIST = /(?:^|\/)merge-holds\.mjs$/;
 
 const repoFs = {
@@ -243,13 +245,14 @@ const detector = ({ read, exists }) => {
       .map((part) => part.trim())
       .filter((part) => !ALWAYS_TRUE.has(part));
   };
-  const expanded = (steps, inherited = [], actionPath = "") =>
+  const expanded = (steps, inherited = [], outerNeedsSuccess = false, actionPath = "") =>
     steps.flatMap((step) => {
       const conditions = [...inherited, ...conditionsOf(step)];
+      const needsSuccess = outerNeedsSuccess || !RUNS_AFTER_FAILURE.test(step.if ?? "");
       const action = step.uses?.split(" ")[0].match(LOCAL_ACTION)?.[1];
       const file = `${action}/action.yml`;
       const inner = action && exists(file) && parse(read(file)).runs.steps;
-      return inner ? expanded(inner, conditions, action) : [{ ...step, conditions, actionPath }];
+      return inner ? expanded(inner, conditions, needsSuccess, action) : [{ ...step, conditions, needsSuccess, actionPath }];
     });
   const setsUpLibrary = ({ uses = "", with: inputs }) =>
     /\/setup-api-budget@/.test(uses) && (inputs?.mode ?? "setup") === "setup";
@@ -262,14 +265,14 @@ const detector = ({ read, exists }) => {
     );
   const runsBeforeLibrary = (job) => {
     const steps = expanded(job.steps ?? []);
+    const firstThatCanFail = steps.findIndex(({ uses = "" }) => !CHECKOUT.test(uses) && !setsUpLibrary({ uses }));
+    const setups = steps.map((step, at) => ({ ...step, at })).filter(setsUpLibrary);
+    const guards = (setup, step, at) =>
+      setup.at < at &&
+      setup.conditions.every((part) => step.conditions.includes(part)) &&
+      (step.needsSuccess || !setup.needsSuccess || setup.at < firstThatCanFail);
     return steps
-      .filter(
-        (step, at) =>
-          loadsLibrary(step) &&
-          !steps
-            .slice(0, at)
-            .some((earlier) => setsUpLibrary(earlier) && earlier.conditions.every((part) => step.conditions.includes(part))),
-      )
+      .filter((step, at) => loadsLibrary(step) && !setups.some((setup) => guards(setup, step, at)))
       .map((step) => step.name ?? step.run.split("\n")[0]);
   };
   const missingSetup = (workflows) =>
@@ -614,4 +617,21 @@ test("missingSetup() counts a conditional setup only for a step under the same c
   for (const always of ["always()", "!cancelled()", "${{ !cancelled() }}", true]) {
     assert.deepEqual(jobs([{ ...SETUP, if: always }, loading]), [], String(always));
   }
+});
+
+test("missingSetup() counts a setup that a failed step skips only for a step that is skipped too", () => {
+  const uses = "melodic-software/ci-workflows/.github/actions/setup-api-budget@main";
+  const { missingSetup } = fixture;
+  const jobs = (steps) => missingSetup({ "a.yml": { jobs: { j: { steps } } } });
+  const checkout = { uses: "actions/checkout@v7" };
+  const mayFail = { run: "npm test" };
+  const loading = { name: "Load", run: "bash scripts/wraps.sh" };
+  for (const condition of ["always()", "!cancelled()", "failure()", "${{ failure() }}"]) {
+    const afterFailure = { ...loading, if: condition };
+    assert.deepEqual(jobs([mayFail, { uses }, afterFailure]), ['a.yml:j: "Load"'], condition);
+    assert.deepEqual(jobs([mayFail, { uses, if: "success()" }, afterFailure]), ['a.yml:j: "Load"'], condition);
+    assert.deepEqual(jobs([checkout, { uses }, mayFail, afterFailure]), [], condition);
+    assert.deepEqual(jobs([mayFail, { uses, if: "!cancelled()" }, afterFailure]), [], condition);
+  }
+  assert.deepEqual(jobs([mayFail, { uses }, loading]), []);
 });

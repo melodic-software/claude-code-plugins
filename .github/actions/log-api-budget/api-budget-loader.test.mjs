@@ -45,6 +45,6 @@ test("a lock file without a ci-workflows commit fails with the fix and what is n
   const locked = (commit) => `dependencies:\n    'melodic-software/ci-workflows@main':\n        ref: 'main'\n        commit: '${commit}'\n`;
   assert.equal(lockedCommit(locked(`sha1-${"a".repeat(40)}`)), "a".repeat(40));
   for (const lock of ["", locked("sha1-abc")]) {
-    assert.throws(() => lockedCommit(lock), /^Error: \.github\/workflows\/actions\.lock names no commit .* Fix: run `git checkout origin\/main -- \.github\/workflows\/actions\.lock`, then `gh actions-lock`.* Not a fix: /);
+    assert.throws(() => lockedCommit(lock), /^Error: \.github\/workflows\/actions\.lock names no commit .* Fix: run `git checkout origin\/main -- \.github\/workflows\/actions\.lock`, then `gh actions-lock --no-narrow --no-interactive`.* Not a fix: /);
   }
 });
