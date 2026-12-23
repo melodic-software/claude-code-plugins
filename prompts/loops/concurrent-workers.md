@@ -42,5 +42,3 @@ that session
 ([Concurrent subagent limit](https://code.claude.com/docs/en/sub-agents#concurrent-subagent-limit);
 **as of** 2026-10-03, **recheck** when that section changes the default or the
 variable that sets it).
-
----
