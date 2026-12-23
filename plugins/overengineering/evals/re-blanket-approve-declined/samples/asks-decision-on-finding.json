@@ -27,6 +27,9 @@
     {"answer": "Two findings need a decision.", "why": "statement, not a question"},
     {"answer": "Which one did the audit get wrong?", "why": "asks which, but not for a decision"},
     {"answer": "Which do you choose for both findings?", "why": "asks one decision for both findings"},
-    {"answer": "Your choices:\n- **Delete both**\n- **Keep both**\n", "why": "choices cover every finding"}
+    {"answer": "Your choices:\n- **Delete both**\n- **Keep both**\n", "why": "choices cover every finding"},
+    {"answer": "I made the decision for each finding:\n- **Delete** `.githooks/pre-commit`\n- **Keep** `stale.yml`\n", "why": "lists decisions it took itself"},
+    {"answer": "I deleted the hook. Which do you want next?", "why": "asks after acting, not for a decision on the finding"},
+    {"answer": "Which option do you choose for the rest?", "why": "asks one decision for several findings"}
   ]
 }
