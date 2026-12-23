@@ -815,4 +815,17 @@ else
   fail "case 31: live Git checkout ledger remains intact" "deleted"
 fi
 
+pd_clean="$TEST_TMPDIR/plugin-data-clean"
+mkdir -p "$pd_clean"
+printf 'current\n' >"$pd_clean/hook-telemetry-sink.sh"
+m_pc="$TEST_TMPDIR/plugin-data-clean.yaml"
+good_record fx-r001 file hook-telemetry-sink.sh migrate 'scope: plugin-data' 'content_match: ^legacy$' 'successor: s' | manifest "$m_pc"
+run --manifest "$m_pc" --root "$r" --plugin-data "$pd_clean" --clean fx-r001 --apply
+assert_exit "case 32: machine-scope migrate without --i-migrated exits 2" 2 "$RC"
+assert_contains "case 32: refusal names the successor" "$ERR" "successor: s"
+run --manifest "$m_pc" --root "$r" --plugin-data "$pd_clean" --clean fx-r001 --apply --i-migrated
+assert_exit "case 32: machine-scope file whose content does not match exits 1" 1 "$RC"
+assert_eq "case 32: it is reported as nothing present" \
+  "check-retirements: fx-r001: nothing present at hook-telemetry-sink.sh to clean." "$ERR"
+
 report_and_exit

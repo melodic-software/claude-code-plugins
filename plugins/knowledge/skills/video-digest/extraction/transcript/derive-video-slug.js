@@ -5,6 +5,14 @@ export const YOUTUBE_WATCH_EPIC_DIR = "youtube-watch";
 const MAX_TITLE_CHARS = 40;
 
 /**
+ * @param {string} workRoot
+ * @returns {string} the `.work/<watch-epic>/` directory every slice lands in
+ */
+export function watchEpicDir(workRoot) {
+  return path.join(workRoot, ".work", YOUTUBE_WATCH_EPIC_DIR);
+}
+
+/**
  * @param {string} text
  * @returns {string}
  */
@@ -67,5 +75,5 @@ export function resolveWorkSliceDir(repoRoot, videoSlug) {
       `Unsafe slice slug ${JSON.stringify(videoSlug)}: must match [A-Za-z0-9_-]+ (one directory under .work/${YOUTUBE_WATCH_EPIC_DIR}/)`,
     );
   }
-  return path.join(repoRoot, ".work", YOUTUBE_WATCH_EPIC_DIR, videoSlug);
+  return path.join(watchEpicDir(repoRoot), videoSlug);
 }

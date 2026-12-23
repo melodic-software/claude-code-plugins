@@ -105,7 +105,7 @@ def write_private(path, text):
         replace_into(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
-            Path(tmp).unlink()
+            tmp.unlink()
         raise
 
 
@@ -114,7 +114,7 @@ def make_private_dir(path):
     path = Path(path)
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not WINDOWS:
-        Path(path).chmod(0o700)
+        path.chmod(0o700)
     return path
 
 
@@ -316,6 +316,12 @@ def command_line(pid):
     return args or None
 
 
+def _stat_fields(pid: int) -> list[str]:
+    """The fields after the process name in /proc/<pid>/stat: [0] is the state, [19] the start time."""
+    stat = (Path("/proc") / str(pid) / "stat").read_text()
+    return stat.rsplit(")", 1)[1].split()
+
+
 def started(pid):
     """When pid's process began, as an opaque string, or None when that cannot be read. A pid with
     its start names one process: a later program the OS gives the pid to starts later. Windows:
@@ -332,12 +338,7 @@ def started(pid):
                 return None
             return str(times[0].dwHighDateTime << 32 | times[0].dwLowDateTime)
     try:
-        return (
-            (Path("/proc") / str(pid) / "stat")
-            .read_text()
-            .rsplit(")", 1)[1]
-            .split()[19]
-        )
+        return _stat_fields(pid)[19]
     except (OSError, IndexError):
         if Path("/proc/self/stat").exists():
             return None
@@ -369,8 +370,7 @@ def _running(pid):
     except PermissionError:
         return True
     try:
-        stat = (Path("/proc") / str(pid) / "stat").read_text()
-        return stat.rsplit(")", 1)[1].split()[0] != "Z"
+        return _stat_fields(pid)[0] != "Z"
     except (OSError, IndexError):
         pass
     out = _output(["ps", "-o", "stat=", "-p", str(pid)])

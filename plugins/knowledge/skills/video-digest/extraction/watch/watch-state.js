@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -13,8 +13,11 @@ import { describeTimeRange } from "../lib/time-range.js";
 import {
   normalizePortableTempPath,
   resolveTempSession,
+  resolveTmpRoot,
   serializeTempSession,
+  TEMP_SESSION_DIR_KEYS,
 } from "../lib/temp-session-paths.js";
+import { readJsonObject } from "../lib/watch-frame-index.js";
 
 /**
  * @typedef {Object} PhaseRecord
@@ -193,20 +196,6 @@ export function markPhaseComplete(state, phase, metrics = {}) {
 }
 
 /**
- * @param {string} filePath
- * @returns {Record<string, unknown> | null}
- */
-function readJsonObject(filePath) {
-  try {
-    const parsed = JSON.parse(readFileSync(filePath, "utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    return /** @type {Record<string, unknown>} */ (parsed);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Vision-phase metrics from the triage manifest and promotion map.
  * Missing artifacts count as zero so `mark-phase vision` never stores `{}`.
  *
@@ -240,23 +229,6 @@ export function computeVisionMetrics(sliceDir) {
 }
 
 /**
- * Directory fields of a temp session. Cleanup never invents other paths.
- * @type {("workDir" | "framesDir" | "contactSheetsDir")[]}
- */
-const TEMP_SESSION_DIR_KEYS = ["workDir", "framesDir", "contactSheetsDir"];
-
-/**
- * @returns {string}
- */
-function osTempRoot() {
-  try {
-    return realpathSync.native(os.tmpdir());
-  } catch {
-    return path.resolve(os.tmpdir());
-  }
-}
-
-/**
  * The real directory inside the OS temp dir, or null.
  * A missing path, a file, the temp root itself, or anything outside it is not removable.
  * The caller deletes this resolved path, the one the check validated. The leaf is
@@ -273,7 +245,7 @@ function resolveRemovableTempDir(dir) {
   } catch {
     return null;
   }
-  const rel = path.relative(osTempRoot(), real);
+  const rel = path.relative(resolveTmpRoot(os.tmpdir()), real);
   if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return null;
   try {
     if (!lstatSync(real).isDirectory()) return null;
@@ -323,10 +295,7 @@ const PHASE_ORDER = MARKABLE_PHASES.filter((phase) => phase !== "companion");
  * @returns {keyof WatchPhases|null}
  */
 export function findNextPhase(phases) {
-  for (const phase of PHASE_ORDER) {
-    if (phases[phase] === null) return phase;
-  }
-  return null;
+  return PHASE_ORDER.find((phase) => phases[phase] === null) ?? null;
 }
 
 const LINE_BREAKING_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g;

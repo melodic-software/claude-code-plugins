@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isHookEnabled } from '../lib/hook-enabled.mjs'
 
 export const PLUGIN_ROOT = nativePath.dirname(nativePath.dirname(fileURLToPath(import.meta.url)))
-export const SCRIPT_EXTENSIONS = ['.sh', '.mjs', '.js', '.cjs', '.py']
+const SCRIPT_EXTENSIONS = ['.sh', '.mjs', '.js', '.cjs', '.py']
 const NOT_RUNNABLE_DIRS = ['evals', 'tests']
 const INTERPRETERS = {
   bash: /^-[A-Za-z]*c/,
@@ -25,12 +25,8 @@ const SHELL_OPTION_WITH_VALUE = /^[-+][oO]$/
 const isWindows = pathApi => pathApi.sep === '\\'
 
 function canonical(p, pathApi) {
-  let s = String(p).replaceAll('\\', '/')
-  if (isWindows(pathApi)) {
-    const msys = /^\/([A-Za-z])(\/|$)/.exec(s)
-    if (msys) s = `${msys[1]}:/${s.slice(3)}`
-    s = s.toLowerCase()
-  }
+  let s = fromMsys(String(p).replaceAll('\\', '/'), pathApi)
+  if (isWindows(pathApi)) s = s.toLowerCase()
   return s.length > 1 ? s.replace(/\/+$/, '') : s
 }
 
@@ -93,10 +89,6 @@ function expand(word, ctx) {
     .replace(/^~(?=\/|$)/, ctx.home)
     .replace(/^\$\{?HOME\}?(?=\/|$)/, ctx.home)
     .replaceAll(/\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT(?![A-Za-z0-9_])/g, ctx.roots[0])
-}
-
-export function splitCommand(command) {
-  return splitSegments(command).map(seg => seg.words)
 }
 
 function splitSegments(command) {
@@ -216,8 +208,7 @@ function rootPattern(ctx) {
 }
 
 function segmentTouchesRoot(words, ctx, pattern) {
-  return words.some(raw => {
-    const word = expand(raw, ctx)
+  return words.some(word => {
     if (pattern.test(word) || globReachesRoot(word, ctx)) return true
     const value = /^--?[A-Za-z][A-Za-z0-9-]*=/.test(word) ? word.slice(word.indexOf('=') + 1) : word
     const pathLike = value.startsWith('/') || (PATH_CHAR.test(value[0] ?? '') && value[0] !== '-')
@@ -258,7 +249,7 @@ function bashTouchesRoot(command, ctx) {
       return false
     }
     if (sep !== '&&') segCtx = ctx
-    return segmentTouchesRoot(raw, here, pattern) && !runsPluginScript(words, here)
+    return segmentTouchesRoot(words, here, pattern) && !runsPluginScript(words, here)
   })
 }
 

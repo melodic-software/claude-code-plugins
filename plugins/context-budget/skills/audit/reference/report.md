@@ -88,8 +88,8 @@ mode; the displayed fraction in cli-parse mode).
 - **Precision is carried, not dropped.** `display-rounded` numbers are presented as approximate
   (`~`); exact integers plain. Never mix the two in one comparison.
 - **The report is persisted** to `<data-dir>/reports/<UTC-timestamp>-audit.md`, one file per
-  run, never overwriting an earlier report. The ledger's latest rows are summarized at the
-  end when any exist (each with its own stamp).
+  run, never overwriting an earlier report. The ledger's latest rows are summarized
+  just before the next steps when any exist (each with its own stamp).
 
 ## What the report never does
 

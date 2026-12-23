@@ -23,6 +23,7 @@ import {
 } from "../lib/synthesis-filename.js";
 import { readJsonFile, writeJsonFile } from "../lib/watch-frame-index.js";
 import { parseSessionsFromClaimInventory } from "../lib/watch-slice-sessions.js";
+import { listSynthesisPngs } from "../lib/watch-vision-validation.js";
 import { slugifyTitle } from "../transcript/derive-video-slug.js";
 import { renderKeyFramesManifest } from "./render-key-frames-manifest.js";
 
@@ -229,11 +230,7 @@ export function repairSynthesisPromotions(sliceDir, { dryRun = false } = {}) {
   const decisionsPath = lanePath(absSlice, LANES.keyFrames, "promotion-decisions.json");
   const synthesisDir = lanePath(absSlice, LANES.keyFrames, "frames");
   const doc = readJsonFile(decisionsPath);
-  const reserved = new Set(
-    fs.existsSync(synthesisDir)
-      ? fs.readdirSync(synthesisDir).filter((f) => f.endsWith(".png"))
-      : [],
-  );
+  const reserved = new Set(listSynthesisPngs(absSlice));
 
   const { renamed, rejected, sessionsFixed, renamePairs } = repairPromotionRows(
     doc,

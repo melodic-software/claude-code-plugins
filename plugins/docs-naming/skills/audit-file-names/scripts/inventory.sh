@@ -11,6 +11,8 @@ RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh"
 ROOT_SCOPES="${SCRIPT_DIR%/*/*/*}/scripts/root-scopes.jq"
 # shellcheck source=plugins/docs-naming/lib/load-config.sh
 . "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
+# shellcheck source=plugins/docs-naming/lib/root-scopes.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
 
 die() {
   printf 'inventory: %s\n' "$1" >&2
@@ -139,11 +141,11 @@ REGEX="$(cfg '.file_names.regex')"
   gap_or_die rule-unimplemented file_names.rule "rule '$RULE' is not implemented by this version (known: lower-kebab)"
 [[ -n "$REGEX" ]] || gap_or_die config-unreadable file_names.regex "the configuration carries no regex"
 
-SCOPES="$(printf '%s' "$CONFIG" | jq -c -f "$ROOT_SCOPES" 2>/dev/null | tr -d '\r')" ||
+SCOPES="$(root_scopes)" ||
   gap_or_die config-unreadable file_names.roots "the configuration's roots are not strings or {path, extensions, exempt_paths} objects"
 n_scopes="$(printf '%s' "$SCOPES" | jq 'length')"
 [[ "${n_scopes:-0}" -gt 0 ]] || gap_or_die config-unreadable file_names.roots "the configuration declares no roots"
-unsafe="$(printf '%s' "$SCOPES" | jq -r '[.[].unsafe | values][0] // empty' | tr -d '\r')"
+unsafe="$(unsafe_scope)"
 [[ -z "$unsafe" ]] || gap_or_die config-unreadable file_names.roots "a root's path or exempt_paths entry $unsafe"
 
 roots_pathspec=()
@@ -287,8 +289,8 @@ fi
 
 printf '%s\n' "$report" | jq -R -s -c \
   --arg script "$HANDOFF_SCRIPT" --arg repo "$GAP_REPO" --arg regex "$REGEX" \
-  --arg roots "$roots_joined" --argjson scanned "$scanned" --argjson start "$START_MS" \
-  --argjson now "$(now_ms)" '
+  --arg roots "$roots_joined" --argjson scanned "$scanned" \
+  --argjson elapsed "$(elapsed_ms)" '
   def loc: if test("^[^/]") and (test("(^|/)\\.\\.(/|$)|\\\\|^[A-Za-z]:") | not) then . else "." end;
   def reasons: ["a directory already folds to this path", "two offenders propose this same name"];
   [split("\n")[] | select(length > 0) | split("\t")] as $rows
@@ -322,8 +324,8 @@ printf '%s\n' "$report" | jq -R -s -c \
       schema_version: "candidate-handoff/v1",
       producer: {plugin: "docs-naming", skill: "audit-file-names", script: $script},
       repo: $repo,
-      status: (if ($gaps | length) == 0 then "ok" elif $scanned == 0 then "gap" else "partial" end),
-      elapsed_ms: ([$now - $start, 0] | max),
+      status: (if $scanned == 0 then "gap" else "ok" end),
+      elapsed_ms: $elapsed,
       candidates: ($collisions + $offenders),
       gaps: $gaps
     }'

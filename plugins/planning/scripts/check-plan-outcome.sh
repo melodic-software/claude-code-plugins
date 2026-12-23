@@ -29,6 +29,9 @@ die() {
   exit 2
 }
 
+# shellcheck source=lib/fence.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/fence.sh" || die "could not load lib/fence.sh beside this script"
+
 plan=""
 approval_only=0
 while [[ $# -gt 0 ]]; do
@@ -59,16 +62,9 @@ done
 if [[ "$approval_only" -eq 1 ]]; then
   value="$(
     tr -d '\r' <"$plan" |
-      awk '
-        match($0, /^[ \t]*(```+|~~~+)/) {
-          fence = substr($0, RSTART, RLENGTH)
-          sub(/^[ \t]*/, "", fence)
-          bare = (substr($0, RSTART + RLENGTH) ~ /^[ \t]*$/)
-          if (!in_fence) { in_fence = 1; fence_ch = substr(fence, 1, 1); fence_len = length(fence); next }
-          if (substr(fence, 1, 1) == fence_ch && length(fence) >= fence_len && bare) in_fence = 0
-          next
-        }
-        !in_fence { print }
+      awk "$fence_awk"'
+        indented_fence($0) || in_fence { next }
+        { print }
       ' |
       sed -nE 's/^[[:space:]]*(\*\*)?Approval:(\*\*)?[[:space:]]*(.*[^[:space:]])?[[:space:]]*$/\3/p' |
       grep -vE '^(<.*>|[Tt][Bb][Dd]\.?)?$' | head -n 1
@@ -82,37 +78,35 @@ if [[ "$approval_only" -eq 1 ]]; then
 fi
 
 structural="$(
-  awk '
+  awk "$fence_awk"'
     BEGIN { ID_RE = "^[A-Z][A-Za-z]?[A-Za-z]?[0-9]+[A-Za-z0-9]*" }
     function flush_phase() {
       if (in_phase && !phase_sanity) missing_sanity = missing_sanity " " phase_name
     }
-    # A behavior item stays open over its indented continuation lines, so a cite
-    # wrapped onto a later line counts; no-cite is decided when the item closes.
-    function b_scan(text,    n, cid) {
-      n = 0
-      while (match(text, /AC[0-9]+/)) {
-        cid = substr(text, RSTART, RLENGTH)
+    # Adds each new id in text to order, whose [0] is the count, and returns how many ids text holds.
+    function collect_ids(text, id_re, seen, order,    n, id) {
+      while (match(text, id_re)) {
+        id = substr(text, RSTART, RLENGTH)
         text = substr(text, RSTART + RLENGTH)
         n++
-        if (!(cid in b_cited)) { bc_n++; bc_order[bc_n] = cid; b_cited[cid] = 1 }
+        if (!(id in seen)) { order[++order[0]] = id; seen[id] = 1 }
       }
-      return n
+      return n + 0
     }
+    function item_text(line) {
+      sub(/^ ?[-*+][ \t]+/, "", line)
+      sub(/^\[[ xX]\][ \t]+/, "", line)
+      sub(/^[*_]+/, "", line)
+      return line
+    }
+    # A behavior item stays open over its indented continuation lines, so a cite
+    # wrapped onto a later line counts; no-cite is decided when the item closes.
     function close_b() {
       if (b_open && !b_cites) b_nocite = b_nocite " " b_open_id
       b_open = 0
     }
     { sub(/\r$/, "") }
-    match($0, /^[ \t]*(```+|~~~+)/) {
-      fence = substr($0, RSTART, RLENGTH)
-      sub(/^[ \t]*/, "", fence)
-      bare = (substr($0, RSTART + RLENGTH) ~ /^[ \t]*$/)
-      if (!in_fence) { in_fence = 1; fence_ch = substr(fence, 1, 1); fence_len = length(fence); next }
-      if (substr(fence, 1, 1) == fence_ch && length(fence) >= fence_len && bare) in_fence = 0
-      next
-    }
-    in_fence { next }
+    indented_fence($0) || in_fence { next }
     /^#+[ \t]/ {
       heading = $0
       close_b()
@@ -161,10 +155,7 @@ structural="$(
       breakage_text[breakages] = text
     }
     in_ac && /^ ?[-*+][ \t]+/ {
-      text = $0
-      sub(/^ ?[-*+][ \t]+/, "", text)
-      sub(/^\[[ xX]\][ \t]+/, "", text)
-      sub(/^[*_]+/, "", text)
+      text = item_text($0)
       if (match(text, /^AC[0-9]+/) && substr(text, RLENGTH + 1, 1) !~ /[A-Za-z0-9]/) {
         id = substr(text, 1, RLENGTH)
         if (id in ac_def) ac_dup = ac_dup " " id
@@ -174,21 +165,14 @@ structural="$(
     in_phase && /^[ \t]*([-*+][ \t]+)?\*\*Satisfies:\*\*/ {
       text = $0
       sub(/^[ \t]*([-*+][ \t]+)?\*\*Satisfies:\*\*/, "", text)
-      while (match(text, /AC[0-9]+/)) {
-        id = substr(text, RSTART, RLENGTH)
-        text = substr(text, RSTART + RLENGTH)
-        if (!(id in sat)) { sat_n++; sat_order[sat_n] = id; sat[id] = 1 }
-      }
+      collect_ids(text, "AC[0-9]+", sat, sat_order)
     }
     in_behavior && b_open {
-      if ($0 ~ /^[ \t]+[^ \t]/ && $0 !~ /^[ \t]*([-*+][ \t]+|(\*\*)?Process criteria:)/) b_cites += b_scan($0)
+      if ($0 ~ /^[ \t]+[^ \t]/ && $0 !~ /^[ \t]*([-*+][ \t]+|(\*\*)?Process criteria:)/) b_cites += collect_ids($0, "AC[0-9]+", b_cited, bc_order)
       else if ($0 ~ /[^ \t]/) close_b()
     }
     in_behavior && /^ ?[-*+][ \t]+/ {
-      text = $0
-      sub(/^ ?[-*+][ \t]+/, "", text)
-      sub(/^\[[ xX]\][ \t]+/, "", text)
-      sub(/^[*_]+/, "", text)
+      text = item_text($0)
       if (match(text, /^B[0-9]+/) && substr(text, RLENGTH + 1, 1) !~ /[A-Za-z0-9]/) {
         id = substr(text, 1, RLENGTH)
         text = substr(text, RLENGTH + 1)
@@ -196,26 +180,18 @@ structural="$(
         else { b_n++; b_order[b_n] = id; b_def[id] = 1 }
         b_open = 1
         b_open_id = id
-        b_cites = b_scan(text)
+        b_cites = collect_ids(text, "AC[0-9]+", b_cited, bc_order)
       }
     }
     in_behavior && /^[ \t]*([-*+][ \t]+)?(\*\*)?Process criteria:/ {
       text = $0
       sub(/^[ \t]*([-*+][ \t]+)?(\*\*)?Process criteria:/, "", text)
-      while (match(text, /AC[0-9]+/)) {
-        id = substr(text, RSTART, RLENGTH)
-        text = substr(text, RSTART + RLENGTH)
-        if (!(id in proc)) { proc_n++; proc_order[proc_n] = id; proc[id] = 1 }
-      }
+      collect_ids(text, "AC[0-9]+", proc, proc_order)
     }
     in_phase && /^[ \t]*([-*+][ \t]+)?\*\*Delivers:\*\*/ {
       text = $0
       sub(/^[ \t]*([-*+][ \t]+)?\*\*Delivers:\*\*/, "", text)
-      while (match(text, /B[0-9]+/)) {
-        id = substr(text, RSTART, RLENGTH)
-        text = substr(text, RSTART + RLENGTH)
-        if (!(id in deliv)) { deliv_n++; deliv_order[deliv_n] = id; deliv[id] = 1 }
-      }
+      collect_ids(text, "B[0-9]+", deliv, deliv_order)
     }
     {
       if (in_phase && $0 ~ /Sanity Check/) phase_sanity = 1
@@ -279,11 +255,11 @@ structural="$(
       printf "decision_rows=%d\n", decision_rows
       printf "blast_level=%d\n", blast_level
       for (id in tag_id) {
+        have_tag_id = 1
         if (id in row_id) mapped++
         else no_row = no_row " " id
       }
       # A plan with only bare tags passes: a row that merely starts like an id (S3, UTF8) is not one.
-      for (id in tag_id) have_tag_id = 1
       if (have_tag_id) for (id in row_id) if (!(id in tag_id)) no_tag = no_tag " " id
       printf "mapped=%d\n", mapped
       printf "id_without_row=%s\n", no_row
@@ -293,22 +269,22 @@ structural="$(
         if (ac_order[i] in sat) ac_mapped++
         else ac_unmapped = ac_unmapped " " ac_order[i]
       }
-      for (i = 1; i <= sat_n; i++) if (!(sat_order[i] in ac_def)) ac_unknown = ac_unknown " " sat_order[i]
+      for (i = 1; i <= sat_order[0]; i++) if (!(sat_order[i] in ac_def)) ac_unknown = ac_unknown " " sat_order[i]
       printf "ac_ids=%d\n", ac_n
-      printf "ac_cited=%d\n", sat_n
+      printf "ac_cited=%d\n", sat_order[0]
       printf "ac_mapped=%d\n", ac_mapped
       printf "ac_unmapped=%s\n", ac_unmapped
       printf "ac_unknown=%s\n", ac_unknown
       printf "ac_noid=%s\n", ac_noid
       printf "ac_dup=%s\n", ac_dup
-      for (i = 1; i <= bc_n; i++) {
+      for (i = 1; i <= bc_order[0]; i++) {
         if (!(bc_order[i] in ac_def)) b_unknown = b_unknown " " bc_order[i]
         else if (bc_order[i] in proc) b_both = b_both " " bc_order[i]
       }
-      for (i = 1; i <= proc_n; i++) if (!(proc_order[i] in ac_def) && !(proc_order[i] in b_cited)) b_unknown = b_unknown " " proc_order[i]
+      for (i = 1; i <= proc_order[0]; i++) if (!(proc_order[i] in ac_def) && !(proc_order[i] in b_cited)) b_unknown = b_unknown " " proc_order[i]
       for (i = 1; i <= ac_n; i++) if (!(ac_order[i] in b_cited) && !(ac_order[i] in proc)) b_uncited = b_uncited " " ac_order[i]
       for (i = 1; i <= b_n; i++) if (!(b_order[i] in deliv)) b_undelivered = b_undelivered " " b_order[i]
-      for (i = 1; i <= deliv_n; i++) if (!(deliv_order[i] in b_def)) b_unknown_deliv = b_unknown_deliv " " deliv_order[i]
+      for (i = 1; i <= deliv_order[0]; i++) if (!(deliv_order[i] in b_def)) b_unknown_deliv = b_unknown_deliv " " deliv_order[i]
       printf "behavior_heads=%d\n", behavior_heads
       printf "behavior_first=%d\n", behavior_first
       printf "b_n=%d\n", b_n
@@ -323,39 +299,26 @@ structural="$(
   ' "$plan"
 )" || die "could not parse: $plan"
 
-field() { printf '%s\n' "$structural" | sed -n "s/^$1=//p"; }
+phases="" untagged="" missing_sanity=""
+tagged="" decisions_table="" decision_rows="" mapped="" id_without_row="" row_without_tag=""
+blast_level="" breakages="" breakage_invalid=""
+ac_ids="" ac_cited="" ac_mapped="" ac_unmapped="" ac_unknown="" ac_noid="" ac_dup=""
+behavior_heads="" behavior_first="" b_n="" b_dup="" b_nocite="" b_unknown="" b_uncited=""
+b_both="" b_undelivered="" b_unknown_deliv=""
+while IFS= read -r line; do
+  [[ "$line" == bare_tag=* ]] || printf -v "${line%%=*}" '%s' "${line#*=}"
+done <<<"$structural"
 
-phases="$(field phases)"
-untagged="$(field untagged)"
-missing_sanity="$(field missing_sanity)"
-tagged="$(field tagged)"
-decisions_table="$(field decisions_table)"
-decision_rows="$(field decision_rows)"
-blast_level="$(field blast_level)"
-mapped="$(field mapped)"
-id_without_row="$(field id_without_row)"
-row_without_tag="$(field row_without_tag)"
-breakages="$(field breakages)"
-breakage_invalid="$(field breakage_invalid)"
-ac_ids="$(field ac_ids)"
-ac_cited="$(field ac_cited)"
-ac_mapped="$(field ac_mapped)"
-ac_unmapped="$(field ac_unmapped)"
-ac_unknown="$(field ac_unknown)"
-ac_noid="$(field ac_noid)"
-ac_dup="$(field ac_dup)"
-behavior_heads="$(field behavior_heads)"
-behavior_first="$(field behavior_first)"
-b_n="$(field b_n)"
-b_dup="$(field b_dup)"
-b_nocite="$(field b_nocite)"
-b_unknown="$(field b_unknown)"
-b_uncited="$(field b_uncited)"
-b_both="$(field b_both)"
-b_undelivered="$(field b_undelivered)"
-b_unknown_deliv="$(field b_unknown_deliv)"
+commas() {
+  local items="${1# }"
+  printf '%s' "${items// /,}"
+}
 
-commas() { sed 's/^ //; s/ /,/g' <<<"$1"; }
+add_items() {
+  [[ -n "$2" ]] || return 0
+  detail+=" $1=$(commas "$2")"
+  verdict=fail
+}
 
 failed=0
 report() {
@@ -369,13 +332,13 @@ else
   report phases fail "count=0 (no '### Phase N:' heading outside a code fence)"
 fi
 
-if [[ -z "${untagged// /}" ]]; then
+if [[ -z "$untagged" ]]; then
   report status-tags pass "untagged=none"
 else
   report status-tags fail "untagged=${untagged# }"
 fi
 
-if [[ "$phases" -ge 1 && -z "${missing_sanity// /}" ]]; then
+if [[ "$phases" -ge 1 && -z "$missing_sanity" ]]; then
   report sanity-checks pass "missing=none"
 elif [[ "$phases" -lt 1 ]]; then
   report sanity-checks fail "missing=no-phases"
@@ -386,14 +349,11 @@ fi
 if [[ "$tagged" -eq 0 ]]; then
   report decisions pass "tagged=0"
 elif [[ "$decisions_table" -eq 1 && "$decision_rows" -ge 1 ]]; then
+  verdict=pass
   detail="tagged=$tagged rows=$decision_rows mapped=$mapped"
-  [[ -z "${id_without_row// /}" ]] || detail+=" id-without-row=$(commas "$id_without_row")"
-  [[ -z "${row_without_tag// /}" ]] || detail+=" row-without-tag=$(commas "$row_without_tag")"
-  if [[ "$detail" == *-without-* ]]; then
-    report decisions fail "$detail"
-  else
-    report decisions pass "$detail"
-  fi
+  add_items id-without-row "$id_without_row"
+  add_items row-without-tag "$row_without_tag"
+  report decisions "$verdict" "$detail"
 elif [[ "$decisions_table" -eq 1 ]]; then
   report decisions fail "tagged=$tagged rows=0 (the Decision table has no row)"
 else
@@ -408,7 +368,7 @@ else
   report blast-radius fail "level=missing (no Blast radius line naming LOW, MEDIUM, HIGH or CRITICAL)"
 fi
 
-if [[ -z "${breakage_invalid// /}" ]]; then
+if [[ -z "$breakage_invalid" ]]; then
   report planned-breakage pass "declarations=$breakages"
 else
   report planned-breakage fail "invalid=$(commas "$breakage_invalid")"
@@ -416,20 +376,17 @@ fi
 
 if [[ "$ac_ids" -eq 0 && "$ac_cited" -eq 0 ]]; then
   report criteria pass "ids=0"
-  if [[ -n "${ac_noid// /}" ]]; then
+  if [[ -n "$ac_noid" ]]; then
     printf 'warning=criteria-without-ids count=%s (no acceptance criterion carries an AC<n> id, so none is traced to a phase)\n' "$(wc -w <<<"$ac_noid" | tr -d ' ')"
   fi
 else
+  verdict=pass
   detail="ids=$ac_ids mapped=$ac_mapped"
-  [[ -z "${ac_unmapped// /}" ]] || detail+=" unmapped=$(commas "$ac_unmapped")"
-  [[ -z "${ac_unknown// /}" ]] || detail+=" unknown=$(commas "$ac_unknown")"
-  [[ -z "${ac_noid// /}" ]] || detail+=" without-id=$(commas "$ac_noid")"
-  [[ -z "${ac_dup// /}" ]] || detail+=" duplicate=$(commas "$ac_dup")"
-  if [[ "$detail" == "ids=$ac_ids mapped=$ac_mapped" ]]; then
-    report criteria pass "$detail"
-  else
-    report criteria fail "$detail"
-  fi
+  add_items unmapped "$ac_unmapped"
+  add_items unknown "$ac_unknown"
+  add_items without-id "$ac_noid"
+  add_items duplicate "$ac_dup"
+  report criteria "$verdict" "$detail"
 fi
 
 if [[ "$ac_ids" -eq 0 ]]; then
@@ -438,20 +395,20 @@ if [[ "$ac_ids" -eq 0 ]]; then
 elif [[ "$behavior_heads" -eq 0 ]]; then
   report behaviors fail "list=missing (no '### Behavior' heading opens '## Plan')"
 else
+  verdict=pass
   detail="behaviors=$b_n ids=$ac_ids"
-  [[ "$behavior_first" -eq 1 ]] || detail+=" list=not-first"
-  [[ -z "${b_dup// /}" ]] || detail+=" duplicate=$(commas "$b_dup")"
-  [[ -z "${b_nocite// /}" ]] || detail+=" no-cite=$(commas "$b_nocite")"
-  [[ -z "${b_unknown// /}" ]] || detail+=" unknown-cite=$(commas "$b_unknown")"
-  [[ -z "${b_uncited// /}" ]] || detail+=" uncited=$(commas "$b_uncited")"
-  [[ -z "${b_both// /}" ]] || detail+=" cited-and-process=$(commas "$b_both")"
-  [[ -z "${b_undelivered// /}" ]] || detail+=" undelivered=$(commas "$b_undelivered")"
-  [[ -z "${b_unknown_deliv// /}" ]] || detail+=" unknown-delivers=$(commas "$b_unknown_deliv")"
-  if [[ "$detail" == "behaviors=$b_n ids=$ac_ids" ]]; then
-    report behaviors pass "$detail"
-  else
-    report behaviors fail "$detail"
+  if [[ "$behavior_first" -ne 1 ]]; then
+    detail+=" list=not-first"
+    verdict=fail
   fi
+  add_items duplicate "$b_dup"
+  add_items no-cite "$b_nocite"
+  add_items unknown-cite "$b_unknown"
+  add_items uncited "$b_uncited"
+  add_items cited-and-process "$b_both"
+  add_items undelivered "$b_undelivered"
+  add_items unknown-delivers "$b_unknown_deliv"
+  report behaviors "$verdict" "$detail"
 fi
 
 readonly max_path_hits=20
