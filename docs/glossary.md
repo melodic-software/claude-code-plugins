@@ -245,12 +245,13 @@ capacity with no model.
 
 ### admission
 
-The check, with no model, that lets a triage-approved issue into the build queue or defers,
-refuses or parks it: the second piece of **approve**
-(`on-work-admission.yml`, which calls `admit-work-items.yml` in `melodic-software/ci-workflows`). The
+The check, with no model, that decides from rules and capacity which `agent-ready` issues have room
+to be built now and which are deferred, blocked or skipped: the second piece of **approve**
+(`on-work-admission.yml`, which calls `admit-work-items.yml` in `melodic-software/ci-workflows`). It
+reports its decision and changes no issue; `on-work-implement.yml` picks the issue it builds. The
 ADR admission test (`/architecture:adr`, the "Admission test (advisory)" step) is a separate sense.
 
-Distinct from the **queue**: the `agent-ready` issues admission let in, waiting for a build run.
+Distinct from the **queue**: the `agent-ready` issues waiting for a build run.
 
 Avoid: approval, commitment point
 
@@ -258,11 +259,11 @@ Avoid: approval, commitment point
 
 Intake's step that drafts the intended outcome, acceptance criteria and open questions for a thin
 issue, or lists the done-when items a lane run cannot do on a held one, and posts them as the lanes
-App's elaboration comment, progressive elaboration in the PMI sense. The same step splits an issue
-admission parks as Size Large into native sub-issues, or posts why it does not. No lane runs it
-today; `/source-control:babysit-prs` still reads its comments. Distinct from the
-pull-request refinement and unblocking stage (`on-pull-request-unblock`). The comment keeps its
-stored `<!-- intake-triage refinement -->` marker.
+App's elaboration comment, progressive elaboration in the PMI sense. The same step splits a Size
+Large issue into native sub-issues, or posts why it does not. No lane runs it today;
+`/source-control:babysit-prs` still reads its comments. Distinct from the pull-request
+refinement and unblocking stage (`on-pull-request-unblock`). The comment keeps its stored
+`<!-- intake-triage refinement -->` marker.
 
 Avoid: refine (for intake)
 
@@ -271,7 +272,8 @@ Avoid: refine (for intake)
 A work-item status with two meanings today, kept apart by context until the park states are
 decided on [#19771](https://github.com/melodic-software/claude-code-plugins/issues/19771):
 **verified** in **triage** (the claim held up,
-`/work-items:triage`), and parked by **admission** for a refusal that is not a hold.
+`/work-items:triage`), and parked by `/source-control:babysit-prs` when it closes a pull request
+whose issue has used its fresh attempts (`merge.verify-cap-attempts`).
 
 ### work class
 
