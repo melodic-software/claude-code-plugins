@@ -178,7 +178,7 @@ is "$(key bash_partitions | jq 'length')" 2 &&
 check "a partition's serial suites run before its longest suite can start, so they add to its weight" $?
 
 plan -- plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh plugins/a/a.sh plugins/c/c.sh
-is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation inventory duckdb"]'
+is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation duckdb"]'
 check "a partition's needs name the optional toolchains of its own suites only" $?
 
 cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
@@ -186,7 +186,7 @@ awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 90 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1'
 plan -- plugins/a/a.sh plugins/c/c.sh plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh
 cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
 is "$(key bash_partitions | jq 'length')" 3 &&
-  is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation","inventory duckdb"]'
+  is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation","duckdb"]'
 check "a toolchain adds 5 s to its partition and keeps optional toolchains isolated from pure base" $?
 
 plan -- plugins/speech/sp.sh

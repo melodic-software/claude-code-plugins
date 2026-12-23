@@ -1,11 +1,11 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json .github/capabilities/upstream-changelog/run-write.ts plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash, } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -20,22 +20,17 @@ import {
   batchIssue,
   batchMarker,
   boundBody,
-  branchFor,
   brokenReports,
   changesHoldPath,
-  checkRawLog,
   circuitBreakerReason,
   commitNetTree,
   DEFAULT_WORK_STATUS,
-  driftKeyOf,
   failedArtifact,
   FAILURE_STRIKE_LIMIT,
-  fetchSynthetic,
   fileHandoffs,
   handoffMarker,
   NOMINATION_HOLD,
   OWNER_DECISION_WORK_STATUS,
-  holdPathBranch,
   KEY,
   loadHoldPaths,
   marksDone,
@@ -46,8 +41,6 @@ import {
   publishText,
   readNetChanges,
   readPlan,
-  readSynthetic,
-  refuseBinary,
   releaseMarker,
   releasesFromStatus,
   routeOf,
@@ -56,9 +49,6 @@ import {
   STARTED_ARTIFACT,
   startedInWindow,
   stopIssue,
-  stoppedPlanText,
-  SYNTHETIC_MESSAGE,
-  syntheticBundle,
   validatePlan,
   WORK_STATUS_FIELD_NAME,
 } from "./upstream-apply-changelog.mjs";
@@ -68,21 +58,11 @@ process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const BASE = "a".repeat(40);
-const HEAD = "b".repeat(40);
 const plan = (over = {}) => ({
   schema: "changelog-ci-plan/1",
   status: "planned",
   range: "2.1.300..2.1.300",
   base_sha: BASE,
-  branches: [
-    {
-      plugin: "hooks-kit",
-      branch: "changelog/hooks-kit/v2.1.300",
-      base_sha: BASE,
-      head_sha: HEAD,
-      pr: { title: "chore(hooks-kit): address Claude Code v2.1.300 changelog", body: "Refs: #7407" },
-    },
-  ],
   handoffs: [{ key: "changelog:2.1.300..2.1.300:adopt:plugins/x/a.sh", title: "t", body: "b" }],
   ...over,
 });
@@ -111,13 +91,13 @@ test("the per-day cap counts only start records from the last 24 hours", () => {
   assert.equal(startedInWindow(artifacts, now), 1);
 });
 
-test("a valid plan passes and a stopped plan keeps its handoffs and publishes no branch", () => {
-  assert.equal(validatePlan(plan(), ctx).branches.length, 1);
+test("a valid plan passes and a stopped plan keeps its handoffs", () => {
+  assert.equal(validatePlan(plan(), ctx).handoffs.length, 1);
+  assert.equal(validatePlan(plan({ branches: [] }), ctx).handoffs.length, 1);
   const conformance = { key: "changelog:2.1.300..2.1.300:docs-conformance:plugins/harness-ops/skills/changelog/SKILL.md", title: "t", body: "b" };
   assert.deepEqual(validatePlan(plan({ status: "stopped", stop_reason: "cap-exceeded", handoffs: [conformance] }), ctx), {
     status: "stopped",
     stop_reason: "cap-exceeded",
-    branches: [],
     handoffs: [{ ...conformance, body: "" }],
     broken: [],
   });
@@ -140,34 +120,19 @@ test("a stopped plan without a known stop_reason is refused, naming the field an
   }
 });
 
-test("a plan for another release, base or branch name is refused", () => {
+test("a plan for another release or base, or one that names a branch, is refused", () => {
   assert.throws(() => validatePlan(plan({ range: "2.1.299..2.1.299" }), ctx), /range/);
-  assert.throws(() => validatePlan(plan({ base_sha: HEAD }), ctx), /base_sha/);
-  const renamed = plan();
-  renamed.branches[0].branch = "main";
-  assert.throws(() => validatePlan(renamed, ctx), /branches\[0\]\.branch is not changelog\/<plugin>\/v<release>/);
-  const titled = plan();
-  titled.branches[0].pr.title = "feat(other): x";
-  assert.throws(() => validatePlan(titled, ctx), /branches\[0\]\.pr\.title/);
+  assert.throws(() => validatePlan(plan({ base_sha: "b".repeat(40) }), ctx), /base_sha/);
+  for (const branches of [[{ plugin: "hooks-kit", branch: "changelog/hooks-kit/v2.1.300" }], "main", {}, null]) {
+    assert.throws(() => validatePlan(plan({ branches }), ctx), /branches is not empty; this lane opens no pull request/);
+  }
   assert.throws(() => validatePlan(plan({ handoffs: [{ key: "changelog:2.1.1..2.1.1:adopt:x", title: "t", body: "b" }] }), ctx), /handoffs\[0\]\.key/);
-  const empty = plan();
-  empty.branches[0].head_sha = BASE;
-  assert.throws(() => validatePlan(empty, ctx), /branches\[0\]\.head_sha/);
-  assert.equal(branchFor("hooks-kit", "2.1.300"), "changelog/hooks-kit/v2.1.300");
 });
 
 test("a refusal names the field and index, never the plan's value", () => {
   const SECRET = "zzPLANTEDzz";
   const cases = [];
-  const renamed = plan();
-  renamed.branches[0].branch = SECRET;
-  cases.push([renamed, /branches\[0\]\.branch/]);
-  const twice = plan();
-  twice.branches.push({ ...twice.branches[0], branch: SECRET });
-  cases.push([twice, /branches\[1\]\.plugin/]);
-  const titled = plan();
-  titled.branches[0].pr.title = `chore(hooks-kit): ${SECRET}\n`;
-  cases.push([titled, /branches\[0\]\.pr\.title/]);
+  cases.push([plan({ branches: [{ branch: SECRET }] }), /branches is not empty/]);
   const keyed = plan({ handoffs: [{ key: `changelog:2.1.300..2.1.300:adopt:${SECRET}`, title: "t", body: "b" }, { key: `changelog:2.1.300..2.1.300:adopt:${SECRET}`, title: "t", body: "b" }] });
   cases.push([keyed, /handoffs\[1\]\.key/]);
   const handTitled = plan({ handoffs: [{ key: "changelog:2.1.300..2.1.300:adopt:x", title: `${SECRET}\n`, body: "b" }] });
@@ -179,14 +144,10 @@ test("a refusal names the field and index, never the plan's value", () => {
     );
   }
   assert.throws(() => readPlan(`{"schema": ${SECRET}}`, ctx), (e) => /not valid JSON/.test(e.message) && !e.message.includes(SECRET));
-  assert.equal(readPlan(JSON.stringify(plan()), ctx).branches.length, 1);
-  assert.throws(
-    () => checkRawLog(`:100644 100644 1 2 M\tplugins/hooks-kit/a\n:100644 100644 1 2 M\t${SECRET}`, "hooks-kit", 3),
-    (e) => /branches\[3\] raw line 2/.test(e.message) && !e.message.includes(SECRET),
-  );
+  assert.equal(readPlan(JSON.stringify(plan()), ctx).handoffs.length, 1);
 });
 
-test("a malformed key or plugin names the part that failed and none of its text", () => {
+test("a malformed key names the part that failed and none of its text", () => {
   const LEAK = "sk-ant-test\n::set-output name=a::b";
   const refuse = (key) => () => validatePlan(plan({ handoffs: [{ key, title: "t", body: "b" }] }), ctx);
   const cases = [
@@ -202,19 +163,6 @@ test("a malformed key or plugin names the part that failed and none of its text"
     assert.throws(refuse(key), { message: `ci-plan.json: handoffs[0].key ${part} (${key.length} characters)` }, part);
   }
   assert.throws(refuse(undefined), { message: "ci-plan.json: handoffs[0].key is not a string" });
-  const plugins = [
-    [`Hooks ${LEAK}`, "does not start with [a-z0-9]"],
-    [`hooks-${LEAK}`, "has characters outside [a-z0-9-]"],
-    ["h".repeat(65), "is over 64 characters"],
-  ];
-  for (const [name, part] of plugins) {
-    const p = plan();
-    p.branches[0].plugin = name;
-    assert.throws(() => validatePlan(p, ctx), { message: `ci-plan.json: branches[0].plugin ${part} (${name.length} characters)` }, part);
-  }
-  const blank = plan();
-  blank.branches[0].plugin = "";
-  assert.throws(() => validatePlan(blank, ctx), { message: "ci-plan.json: branches[0].plugin is empty" });
 });
 
 test("the scan job's error line names the failed key part and prints no model text", () => {
@@ -223,8 +171,8 @@ test("the scan job's error line names the failed key part and prints no model te
     const key = "changelog:2.1.300..2.1.300:adopt:sk-ant-test\n::set-output name=a::b%0A";
     writeFileSync(join(dir, "plan.json"), JSON.stringify(plan({ handoffs: [{ key, title: "t", body: "b" }] })));
     const run = () =>
-      execFileSync(process.execPath, [new URL("./upstream-apply-changelog.mjs", import.meta.url).pathname, "scan"], {
-        env: { PATH: process.env.PATH, IN: dir, RELEASE: "2.1.300", BASE_SHA: BASE, REPO_DIR: dir },
+      execFileSync(process.execPath, [new URL("./upstream-apply-changelog.mjs", import.meta.url).pathname, "plan-files"], {
+        env: { PATH: process.env.PATH, IN: dir, RELEASE: "2.1.300", BASE_SHA: BASE },
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -245,41 +193,20 @@ test("ci-mode.md states the key grammar the validator enforces, with a valid exa
   assert.match(doc, /both sides of `\.\.` are the release being applied/, "ci-mode.md says the release fills both sides of ..");
   const example = /for example `(changelog:[^`]+)`/.exec(doc)?.[1] ?? "";
   const release = /^changelog:([0-9.]+)\.\./.exec(example)?.[1];
-  assert.equal(validatePlan(plan({ range: `${release}..${release}`, branches: [], handoffs: [{ key: example, title: "t", body: "b" }] }), { release, baseSha: BASE }).handoffs[0].key, example, "the example key passes the validator");
+  assert.equal(validatePlan(plan({ range: `${release}..${release}`, handoffs: [{ key: example, title: "t", body: "b" }] }), { release, baseSha: BASE }).handoffs[0].key, example, "the example key passes the validator");
 });
 
 test("KEY and boundBody reject bare-dot ranges and stay linear on repeated dots", () => {
-  assert.equal(KEY.test("changelog:1.2.3..1.2.4:native-drift:foo/bar"), true);
+  assert.equal(KEY.test("changelog:1.2.3..1.2.4:adopt:foo/bar"), true);
   assert.equal(KEY.test("changelog:..."), false);
   const start = performance.now();
   assert.equal(KEY.test(`changelog:${".".repeat(5000)}:x`), false);
-  assert.equal(
-    boundBody({
-      key: "changelog:1.0.0..1.0.0:native-drift:a",
-      body: `Filed by /harness-ops:changelog apply (native drift, ${".".repeat(5000)}x)`,
-    }),
-    "",
-  );
+  assert.equal(boundBody({ key: "changelog:1.0.0..1.0.0:adopt:a", body: `Items: ${"1.2.3-004, ".repeat(5000)}x` }), "");
   const elapsed = performance.now() - start;
   assert.ok(elapsed < 250, `expected < 250ms, took ${elapsed.toFixed(2)}ms`);
 });
 
-test("ci-mode.md keys native drift per item: its example passes, and two items on one surface keep distinct keys", () => {
-  const doc = readFileSync(repoUrl("plugins/harness-ops/skills/changelog/context/ci-mode.md"), "utf8").replace(/\s+/g, " ");
-  const [, drift, example] = /drift key `(native-drift:[^`]+)` gives `(changelog:[^`]+)`/.exec(doc) ?? [];
-  assert.equal(drift, "native-drift:recheck:code-review:review:code-reviewer@agent", "ci-mode.md gives a native-drift example");
-  assert.equal(example, "changelog:2.1.319..2.1.319:native-drift:recheck/code-review/review-code-reviewer-agent");
-  const planKey = (kind, surface, component) => `changelog:2.1.300..2.1.300:native-drift:${`${kind}/${surface}/${component}`.replace(/[^A-Za-z0-9_./-]/g, "-")}`;
-  const keys = [planKey("candidate", "code-review", "review:code-reviewer@agent"), planKey("candidate", "code-review", "code-tidying:simplify")];
-  assert.deepEqual(keys, [
-    "changelog:2.1.300..2.1.300:native-drift:candidate/code-review/review-code-reviewer-agent",
-    "changelog:2.1.300..2.1.300:native-drift:candidate/code-review/code-tidying-simplify",
-  ]);
-  const handoffs = keys.map((key) => ({ key, kind: "native-drift", title: "t", body: "b" }));
-  assert.equal(validatePlan(plan({ handoffs }), ctx).handoffs.length, 2, "both keys pass and neither repeats the other");
-});
-
-test("the publish text holds every pull request, row issue and summary string publish can post, decoded", async () => {
+test("the publish text holds every issue and summary string publish can post, decoded", async () => {
   const p = plan({
     handoffs: [
       { key: "changelog:2.1.300..2.1.300:adopt:a", kind: "adopt", reason: "adopting is a decision", title: "first \"quoted\"", body: "line one\nline two" },
@@ -287,11 +214,8 @@ test("the publish text holds every pull request, row issue and summary string pu
       { key: "changelog:2.1.300..2.1.300:docs-lag:c", kind: "docs-lag", title: "third", body: "y".repeat(500) },
     ],
   });
-  p.branches[0].pr.body = "Refs: #7407\nwith \"quotes\" and a tab\t.";
   const v = validatePlan(p, ctx);
   const text = publishText(v, "2.1.300");
-  assert.ok(text.includes(v.branches[0].pr.title));
-  assert.ok(text.includes("with \"quotes\" and a tab\t."));
   const f = trackerApi();
   const lines = [];
   await fileHandoffs({ repo: REPO, release: "2.1.300", handoffs: v.handoffs, api: f.api, summary: (l) => lines.push(l) });
@@ -301,7 +225,7 @@ test("the publish text holds every pull request, row issue and summary string pu
   for (const issue of posted) assert.ok(text.includes(issue.title) && text.includes(issue.body));
   assert.equal(lines.length, 1);
   assert.ok(text.includes(lines[0]));
-  assert.equal(publishText(validatePlan(plan({ handoffs: [] }), ctx), "2.1.300").includes("upstream-apply-changelog"), false);
+  assert.equal(publishText(validatePlan(plan({ handoffs: [] }), ctx), "2.1.300"), "\n");
 });
 
 test("a stopped plan's publish text holds the stop notice it posts, even with no handoffs", async () => {
@@ -381,41 +305,6 @@ const PROBE_JOB = "verify-env-scrub";
 const PROBE_STEP = "Probe what a Bash child can reach";
 const CHECK_STEP = "Check the probe";
 
-test("native surfaces compare read-only and the two writers mint separately", () => {
-  const check = nativeWf.job("check-native-surfaces");
-  const nativeScript = readFileSync(new URL("./check-native-surfaces.sh", import.meta.url), "utf8");
-  const installCli = readFileSync(new URL("../../capabilities/upstream-changelog/install-release-cli.ts", import.meta.url), "utf8");
-  assert.match(check, /^    permissions:\n      contents: read\n    outputs:/m);
-  assert.match(check, /install-release-cli\.ts/);
-  assert.match(installCli, /"audit",\s*\n\s*"signatures"/);
-  assert.match(check, /\n {8}run: bash \.github\/scripts\/upstream-apply-changelog\/check-native-surfaces\.sh\n/);
-  assert.match(nativeScript, /python3 "\$inventory" --binary "\$binary" --self-check/);
-  assert.match(nativeScript, /--previous docs\/upstream\/claude-code-native-surfaces\.min\.json/);
-  assert.doesNotMatch(check, /request-lane-token|secrets\.|upload-artifact/);
-  const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
-  assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-automation-grant\.mjs\n/);
-  assert.match(prepareAction, /uses: melodic-software\/ci-workflows\/\.github\/actions\/request-lane-token@main[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
-  const writeAction = readFileSync(new URL("../../actions/run-upstream-write/action.yml", import.meta.url), "utf8");
-  const writeRunner = readFileSync(new URL("../../capabilities/upstream-changelog/run-write.ts", import.meta.url), "utf8");
-  assert.match(writeAction, /node \.base\/\.github\/capabilities\/upstream-changelog\/run-write\.ts$/m);
-  for (const [job, stepName, activity, command] of [
-    ["push-native-baseline", "Prepare the baseline branch push", "push-native-baseline-branch", "push"],
-    ["publish-native-baseline", "Prepare the baseline pull request publish", "publish-native-baseline-pr", "publish"],
-  ]) {
-    assert.match(wf.job(job), /^    permissions:\n      contents: read\n      id-token: write/m);
-    assert.ok(wf.stepNamed(job, stepName).text.includes(`activity: ${activity}`));
-    assert.ok(wf.stepNamed(job, stepName).text.includes("uses: $/.github/actions/setup-maintenance-write"));
-    assert.match(wf.job(job), new RegExp(`mode: native-${command}$`, "m"));
-    assert.match(writeRunner, new RegExp(`native-baseline-publish\\.mjs"[\\s\\S]*?arg: "${command}"`, "m"));
-    assert.doesNotMatch(wf.job(job), /secrets\./);
-  }
-  assert.match(wf.job("push-native-baseline"), /if: \$\{\{ !cancelled\(\) && needs\.check-release-surfaces\.outputs\.summary != '' \}\}/);
-  assert.match(wf.job("publish-native-baseline"), /if: \$\{\{ !cancelled\(\) && needs\.push-native-baseline\.outputs\.head != '' \}\}/);
-  for (const child of [SELECT_WORKFLOW, LEG_WORKFLOW, SCRUB_WORKFLOW, NATIVE_WORKFLOW, SCAN_WORKFLOW]) {
-    assert.doesNotMatch(child, /id-token:\s*write/);
-  }
-});
-
 test("the scrub probe runs once per release the gate takes, on a read-only token, and nothing waits on it", () => {
   const job = jobOf(PROBE_JOB);
   assert.match(job, /^ {4}needs: select-release$/m);
@@ -425,7 +314,7 @@ test("the scrub probe runs once per release the gate takes, on a read-only token
   assert.deepEqual(/^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(scrubWf.job(PROBE_JOB))[1].trim().split("\n").map((line) => line.trim().split(" #")[0]), ["contents: read"]);
   const needers = [...WORKFLOW.matchAll(/^ {2}([a-z0-9-]+):\n(?: {4}name: .*\n)? {4}needs: (.*)$/gm)].filter(([, , list]) => list.includes(PROBE_JOB)).map(([, id]) => id);
   assert.deepEqual(needers, ["verify-env-scrub-subscription", "verify-env-scrub-fallback"]);
-  for (const id of ["resolve-apply-outcome", "scan", "push-branches", "publish"]) assert.doesNotMatch(jobOf(id), /needs\.verify-env-scrub/, id);
+  for (const id of ["resolve-apply-outcome", "scan", "publish"]) assert.doesNotMatch(jobOf(id), /needs\.verify-env-scrub/, id);
 });
 
 test("the claude function flag check runs once per release the gate takes, against that release's CLI, and nothing waits on it", () => {
@@ -437,8 +326,7 @@ test("the claude function flag check runs once per release the gate takes, again
   assert.match(nativeWf.stepNamed("check-claude-function-flags", "Check the claude function's flags").text, /^ {8}run: node \.base\/\.github\/scripts\/upstream-apply-changelog\/check-claude-function-flags\.mjs "\$CLAUDE_BIN"$/m);
   assert.deepEqual([...NATIVE_WORKFLOW.matchAll(/^ {4}needs: .*check-claude-function-flags.*$/gm)], []);
   const checkNeeders = [...WORKFLOW.matchAll(/^ {2}([a-z0-9-]+):\n(?: {4}name: .*\n)? {4}needs: (.*)$/gm)].filter(([, , list]) => list.includes("check-release-surfaces")).map(([, id]) => id);
-  assert.deepEqual(checkNeeders, ["push-native-baseline", "publish-native-baseline"]);
-  for (const id of checkNeeders) assert.match(wf.job(id), /!cancelled\(\)/, `${id} must not be blocked by check-claude-function-flags failure`);
+  assert.deepEqual(checkNeeders, []);
 });
 
 test("the scrub probe runs on each credential a model leg may use, after the same handoffs", () => {
@@ -751,12 +639,12 @@ test("the subscription leg runs after a key handoff, an empty key or a credit-ga
   assert.match(jobOf("apply-changelog"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
   assert.match(jobOf("apply-changelog-subscription"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {6}fallback-credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
   assert.match(jobOf("apply-changelog-fallback"), /^ {6}credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
-  assert.match(legWf.stepNamed("apply-changelog", "Stage the plan and the branches").text, /stage-output\.sh/);
+  assert.match(legWf.stepNamed("apply-changelog", "Stage the plan").text, /stage-output\.sh/);
   assert.match(legWf.stepNamed("apply-changelog", "Scan staged output for credentials").text, /scan-upload@main/);
-  assert.match(legWf.stepNamed("apply-changelog", "Upload the staged plan and branches").text, /upstream-apply-changelog-staged-\$\{\{ inputs\.caller-job-id \}\}-\$\{\{ github\.run_attempt \}\}/);
+  assert.match(legWf.stepNamed("apply-changelog", "Upload the staged plan").text, /upstream-apply-changelog-staged-\$\{\{ inputs\.caller-job-id \}\}-\$\{\{ github\.run_attempt \}\}/);
   assert.match(stepIn("resolve-apply-outcome", "Resolve staged artifact and failure class"), /resolve-apply-outcome\.ts/);
-  assert.match(scanWf.stepNamed("scan", "Download the staged plan and branches").text, /name: \$\{\{ inputs\.staged-artifact \}\}/);
-  assert.match(scanWf.stepNamed("scan", "Verify staged payload hashes").text, /verify-staged\.sh/);
+  assert.match(scanWf.stepNamed("scan", "Download the staged plan").text, /name: \$\{\{ inputs\.staged-artifact \}\}/);
+  assert.match(scanWf.stepNamed("scan", "Verify the staged plan's hash").text, /verify-staged\.sh/);
   assert.doesNotMatch(ALL_WORKFLOWS, /pr-pipeline-scan-carrier|SCAN_CARRIER_PRIVATE_KEY|scan-carrier\.pub|seal-lane-output|open-lane-output|setup-maintenance-scan/);
   for (const job of ["apply-changelog-subscription", "apply-changelog-fallback"]) assert.doesNotMatch(jobOf(job), /credit-marker/, job);
 });
@@ -803,15 +691,6 @@ test("the gate stops a fourth real run inside 24 hours and lets a third through"
   assert.equal(await gate(3), "false");
 });
 
-test("a commit outside its plugin, or writing a link or submodule, is refused", () => {
-  const ok = ":000000 100644 0000 1111 A\tplugins/hooks-kit/SKILL.md\n:000000 100644 0000 2222 A\t.changes/hooks-kit/x.md";
-  assert.doesNotThrow(() => checkRawLog(ok, "hooks-kit"));
-  assert.throws(() => checkRawLog(":100644 100644 1 2 M\tplugins/other/SKILL.md", "hooks-kit"), /outside/);
-  assert.throws(() => checkRawLog(":100644 100644 1 2 M\t.github/workflows/x.yml", "hooks-kit"), /outside/);
-  assert.throws(() => checkRawLog(":000000 120000 0 2 A\tplugins/hooks-kit/link", "hooks-kit"), /mode other than a regular file/);
-  assert.throws(() => checkRawLog(":000000 160000 0 2 A\tplugins/hooks-kit/sub", "hooks-kit"), /mode other than a regular file/);
-});
-
 const SECURITY_SKILL = "plugins/review/skills/security-review/SKILL.md";
 const RISK_SCORER = "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py";
 
@@ -831,65 +710,6 @@ test("a diff touching the security review skill or the risk scorer changes a hol
   assert.equal(changesHoldPath(`:100644 100644 1 2 R100\t${SECURITY_SKILL}\tplugins/review/skills/x.md`), true);
   assert.equal(changesHoldPath(raw("plugins/discovery/skills/explore/SKILL.md")), false);
   assert.equal(changesHoldPath(raw("plugins/review/skills/code-review/SKILL.md")), false);
-});
-
-test("the scan stops a release whose planned branch changes a hold path, naming no path, and passes an ordinary one", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "uac-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
-  const git = (...args) => execFileSync("git", ["-C", dir, ...args], { env, encoding: "utf8" }).trim();
-  const commitFile = (path, from) => {
-    git("checkout", "-q", "--detach", from);
-    mkdirSync(join(dir, dirname(path)), { recursive: true });
-    writeFileSync(join(dir, path), "edit");
-    git("add", ".");
-    git("commit", "-qm", path);
-    return git("rev-parse", "HEAD");
-  };
-  git("init", "-q", "-b", "main");
-  writeFileSync(join(dir, "keep.md"), "k");
-  git("add", ".");
-  git("commit", "-qm", "base");
-  const base = git("rev-parse", "HEAD");
-  const branch = (plugin, head) => ({ plugin, head_sha: head });
-  const ordinary = commitFile("plugins/discovery/skills/explore/SKILL.md", base);
-  assert.equal(holdPathBranch(dir, base, [branch("discovery", ordinary)]), -1);
-  const skill = commitFile(SECURITY_SKILL, base);
-  const risk = commitFile(RISK_SCORER, base);
-  assert.equal(holdPathBranch(dir, base, [branch("discovery", ordinary), branch("review", skill)]), 1);
-  assert.equal(holdPathBranch(dir, base, [branch("source-control", risk)]), 0);
-  assert.throws(() => holdPathBranch(dir, base, [branch("discovery", skill)]), (e) => /branches\[0\] raw line 1 changes a path outside/.test(e.message) && !e.message.includes("security-review"));
-
-  const scanIn = join(dir, ".scan-in");
-  mkdirSync(scanIn);
-  const planned = plan({ base_sha: base });
-  planned.branches[0] = { plugin: "review", branch: "changelog/review/v2.1.300", base_sha: base, head_sha: skill, pr: { title: "chore(review): x", body: "b" } };
-  writeFileSync(join(scanIn, "plan.json"), JSON.stringify(planned));
-  writeFileSync(join(scanIn, "heads.txt"), `${skill}\n`);
-  const runScan = () =>
-    execFileSync(process.execPath, [new URL("./upstream-apply-changelog.mjs", import.meta.url).pathname, "scan"], {
-      env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", IN: scanIn, RELEASE: "2.1.300", BASE_SHA: base, REPO_DIR: dir },
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-  const out = runScan();
-  assert.match(out, /::warning::branches\[0\] changes a hold path/);
-  assert.equal(out.includes("security-review"), false);
-  const rewritten = readPlan(readFileSync(join(scanIn, "plan.json"), "utf8"), { release: "2.1.300", baseSha: base });
-  assert.deepEqual([rewritten.stop_reason, rewritten.branches.length], ["hold-path", 0]);
-  assert.equal(readFileSync(join(scanIn, "heads.txt"), "utf8"), "");
-  assert.ok(readFileSync(join(scanIn, "publish.txt"), "utf8").includes("stop_reason `hold-path`"));
-  assert.throws(runScan, (e) => /stop_reason hold-path is set by the scan job/.test(String(e.stdout)));
-
-  const stopped = readPlan(stoppedPlanText(JSON.stringify(plan())), ctx);
-  assert.deepEqual([stopped.status, stopped.stop_reason, stopped.branches], ["stopped", "hold-path", []]);
-  assert.equal(stopped.handoffs.length, 1);
-  assert.equal(marksDone(stopped.stop_reason), true);
-  const notice = stopIssue("2.1.300", stopped.stop_reason);
-  assert.ok(notice.body.includes("stop_reason `hold-path`): a planned branch changed a hold path"));
-  const text = publishText(stopped, "2.1.300");
-  assert.ok(text.includes(notice.body));
-  assert.ok(text.includes(batchIssue("2.1.300", stopped.handoffs).body));
 });
 
 test("only the done marker skips a release, so a run after a failed publish finishes the work", () => {
@@ -970,79 +790,11 @@ test("the net change reads each file once at its head content, whatever the comm
     changes.map((e) => [e.path, e.mode, e.content === null ? null : String(e.content)]),
     [["keep.md", "100644", null], ["new.md", "100644", "n2"]],
   );
-  writeFileSync(join(dir, "img.bin"), Buffer.from([0, 1, 2, 0, 255]));
-  git("add", ".");
-  git("commit", "-qm", "binary");
-  const numstat = git("diff", "--numstat", base, "HEAD");
-  assert.throws(() => refuseBinary(numstat, 2), (e) => /branches\[2\] changes a binary file/.test(e.message) && !e.message.includes("img.bin"));
-  assert.doesNotThrow(() => refuseBinary(git("diff", "--numstat", base, "HEAD~1"), 2));
   git("checkout", "-qb", "side", base);
   git("checkout", "-q", "main", "--", "new.md");
   git("commit", "-qm", "side");
   git("merge", "-q", "--no-edit", "main");
   assert.match(netRawDiff(dir, base, git("rev-parse", "HEAD")), /\tnew\.md$/m);
-});
-
-test("the scanned bundle holds one fixed commit per head with its tree, and no blob a merge added then removed", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "uac-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "model", GIT_AUTHOR_EMAIL: "m@m", GIT_COMMITTER_NAME: "model", GIT_COMMITTER_EMAIL: "m@m" };
-  const repo = join(dir, "repo");
-  const fresh = join(dir, "fresh");
-  const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { env, encoding: "utf8" }).trim();
-  git(dir, "init", "-q", "-b", "main", repo);
-  writeFileSync(join(repo, "keep.md"), "k");
-  git(repo, "add", ".");
-  git(repo, "commit", "-qm", "base");
-  const base = git(repo, "rev-parse", "HEAD");
-  git(repo, "tag", "base");
-  git(repo, "checkout", "-qb", "side");
-  writeFileSync(join(repo, "secret.md"), "SECRET-VALUE-0123456789");
-  git(repo, "add", ".");
-  git(repo, "commit", "-qm", "add secret");
-  const secret = git(repo, "rev-parse", "side:secret.md");
-  git(repo, "checkout", "-qb", "head", base);
-  writeFileSync(join(repo, "plugin.md"), "p");
-  git(repo, "add", ".");
-  git(repo, "commit", "-qm", "plugin change");
-  git(repo, "merge", "-q", "--no-edit", "side");
-  git(repo, "rm", "-q", "secret.md");
-  git(repo, "commit", "-qm", "drop secret");
-  const head = git(repo, "rev-parse", "HEAD");
-  assert.equal(git(repo, "cat-file", "-t", secret), "blob");
-
-  const bundle = join(dir, "branches.bundle");
-  const [made] = syntheticBundle(repo, base, [head], bundle);
-  assert.equal(made.tree, git(repo, "rev-parse", `${head}^{tree}`));
-  assert.deepEqual(syntheticBundle(repo, base, [head], join(dir, "again.bundle")), [made]);
-  assert.equal(git(repo, "log", "-1", "--format=%P|%an|%ae|%aI|%cn|%ce|%cI|%B", made.commit),
-    `${base}|upstream-apply-changelog|upstream-apply-changelog@users.noreply.github.com|1970-01-01T00:00:00Z|upstream-apply-changelog|upstream-apply-changelog@users.noreply.github.com|1970-01-01T00:00:00Z|${SYNTHETIC_MESSAGE}`);
-
-  git(dir, "init", "-q", "-b", "main", fresh);
-  git(fresh, "fetch", "-q", "--no-tags", repo, "refs/tags/base:refs/base");
-  assert.equal(fetchSynthetic(fresh, bundle, base, made, "refs/scanned", 0), made.commit);
-  const has = (sha) => {
-    try {
-      git(fresh, "cat-file", "-e", sha);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  assert.equal(has(made.commit), true);
-  assert.equal(has(secret), false);
-  assert.equal(has(head), false);
-  assert.deepEqual(readNetChanges(fresh, base, made.commit).map((e) => e.path), ["plugin.md"]);
-  assert.throws(() => fetchSynthetic(fresh, bundle, base, { ...made, tree: base }, "refs/other", 3), /branches\[3\] does not hold the scanned tree/);
-});
-
-test("the scan job's synthetic list must name one commit and tree per planned branch", () => {
-  const one = [{ commit: HEAD, tree: BASE }];
-  assert.deepEqual(readSynthetic(JSON.stringify(one), 1), one);
-  assert.deepEqual(readSynthetic("", 0), []);
-  assert.throws(() => readSynthetic(JSON.stringify(one), 2), /do not match/);
-  assert.throws(() => readSynthetic(JSON.stringify([{ commit: "x", tree: BASE }]), 1), /do not match/);
-  assert.throws(() => readSynthetic("{", 1), /not JSON/);
 });
 
 const REPO = "o/r";
@@ -1170,7 +922,7 @@ test("the route comes from the key's lens or the handoff's kind", () => {
   assert.equal(routeOf(lensRow("replace", "handoff")), "nomination");
   assert.equal(routeOf(lensRow("docs-lag", "docs-lag")), "log");
   assert.equal(routeOf(lensRow("correct", "docs-lag")), "log");
-  for (const [lens, kind] of [["adopt", "adopt"], ["correct", "security"], ["correct", "too-large"], ["native-drift", "native-drift"], ["docs-conformance", "docs-conformance"]]) {
+  for (const [lens, kind] of [["adopt", "adopt"], ["correct", "security"], ["correct", "too-large"], ["docs-conformance", "docs-conformance"]]) {
     assert.equal(routeOf(lensRow(lens, kind)), "issue", `${lens}/${kind}`);
   }
 });
@@ -1191,17 +943,11 @@ test("a replace row is filed in the batch held by a Hold: line with no agent-rea
   });
 });
 
-test("stop notices route operational cap-exceeded to needs-triage while hold-path security/trust stops keep needs-owner-decision", async () => {
+test("a stop notice goes to needs-triage", async () => {
   const capApi = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "cap-exceeded", api: capApi.api });
   assert.deepEqual(capApi.fieldWrites()[0].body, {
     issue_field_values: [{ field_id: 48484079, value: "needs-triage" }],
-  });
-
-  const holdApi = trackerApi();
-  await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "hold-path", api: holdApi.api });
-  assert.deepEqual(holdApi.fieldWrites()[0].body, {
-    issue_field_values: [{ field_id: 48484079, value: "needs-owner-decision" }],
   });
 });
 
@@ -1275,14 +1021,6 @@ test("a handoff body keeps its item ids and required sentence and drops any othe
   }
   const [none] = validatePlan(plan({ handoffs: [{ ...row, required_sentence: null, body: "2.1.300-003\nfree text" }] }), ctx).handoffs;
   assert.equal(none.body, "2.1.300-003");
-});
-
-test("a native-drift body keeps its script-built lines and drops other text; other lenses keep none of them", () => {
-  const key = "changelog:2.1.300..2.1.300:native-drift:recheck/code-review/x";
-  const lines = ["> `status: broken`", `Drift key: ${DRIFT}`, "Filed by /harness-ops:changelog apply (native drift, 2.1.300..2.1.300)"];
-  const body = [...lines.slice(0, 1), "free text", ...lines.slice(1)].join("\n");
-  assert.equal(validatePlan(plan({ handoffs: [{ key, title: "t", body }] }), ctx).handoffs[0].body, lines.join("\n"));
-  assert.equal(validatePlan(plan({ handoffs: [{ key: handoff(1).key, title: "t", body }] }), ctx).handoffs[0].body, "");
 });
 
 test("a key on a closed issue, an outsider's issue, or only as a prefix of another key is filed", async () => {
@@ -1374,15 +1112,15 @@ test("an item's title or reason never opens a comment, whatever its backticks an
 
 test("a stopped plan with no handoffs files one stop notice naming its stop_reason, with no label", async () => {
   const f = trackerApi();
-  await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "hold-path", api: f.api });
+  await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "cap-exceeded", api: f.api });
   const writes = f.issueWrites();
   assert.equal(writes.length, 1);
   assert.equal(writes[0].path, `/repos/${REPO}/issues`);
-  assert.deepEqual(writes[0].body, stopIssue(REL, "hold-path"));
+  assert.deepEqual(writes[0].body, stopIssue(REL, "cap-exceeded"));
   assert.equal(writes[0].body.labels, undefined, "no source label, so intake holds it for a person");
-  assert.equal(writes[0].body.title, `Resolve stopped Claude Code v${REL} changelog plan (hold-path)`);
+  assert.equal(writes[0].body.title, `Resolve stopped Claude Code v${REL} changelog plan (cap-exceeded)`);
   assert.ok(writes[0].body.body.startsWith(`${releaseMarker(REL)}\n\n`));
-  assert.ok(writes[0].body.body.includes(`Claude Code v${REL} stopped (stop_reason \`hold-path\`)`));
+  assert.ok(writes[0].body.body.includes(`Claude Code v${REL} stopped (stop_reason \`cap-exceeded\`)`));
   assert.equal(writes[0].body.body.includes("upstream-apply-changelog key="), false);
 });
 
@@ -1444,9 +1182,8 @@ test("a release with rows of every lens files one batched issue and a second run
     lensRow("correct", "too-large", "big"),
     lensRow("replace", "nomination"),
     lensRow("docs-lag", "docs-lag"),
-    lensRow("native-drift", "native-drift"),
+    lensRow("correct", "correct", "cited"),
     lensRow("docs-conformance", "docs-conformance"),
-    lensRow("correct", "not-applied", "na"),
   ];
   const v = validatePlan(plan({ handoffs: rows }), ctx);
   const f = trackerApi();
@@ -1465,58 +1202,7 @@ test("a release with rows of every lens files one batched issue and a second run
   const before = f.issueWrites().length;
   const again = await fileHandoffs({ repo: REPO, release: REL, handoffs: v.handoffs, api: f.api, summary: () => {} });
   assert.equal(f.issueWrites().length, before, "the second run files nothing new");
-  assert.match(again, /8 already open/);
-});
-
-const DRIFT = "native-drift:inventory-broken:unknown:inventory";
-const driftHandoff = (rel, driftKey = DRIFT) => ({
-  key: `changelog:${rel}..${rel}:native-drift:inventory`,
-  kind: "native-drift",
-  title: "harness-ops/inventory: extraction broken on Claude Code unknown",
-  body: `> \`status: broken\`\nDrift key: ${driftKey}\nFiled by /harness-ops:changelog apply (native drift, ${rel}..${rel})`,
-});
-const holdsDrift = (issue, driftKey = DRIFT) => issue.body.split("\n").some((l) => l.trim() === `Drift key: ${driftKey}`);
-
-test("two releases producing the same drift key end with one open issue holding it, and the second run names it", async (t) => {
-  const logs = [];
-  t.mock.method(console, "log", (m) => logs.push(String(m)));
-  const f = trackerApi();
-  await fileHandoffs({ repo: REPO, release: "2.1.300", handoffs: [driftHandoff("2.1.300")], api: f.api });
-  assert.equal(f.issues.length, 1);
-  const second = await fileHandoffs({ repo: REPO, release: "2.1.301", handoffs: [driftHandoff("2.1.301"), handoff(9)], api: f.api });
-  assert.equal(f.issues.filter((i) => i.state === "open" && holdsDrift(i)).length, 1);
-  assert.equal(f.issues.length, 2, "the second release files only its handoff with no open drift key");
-  assert.equal(holdsDrift(f.issues[1]), false);
-  assert.ok(f.issues[1].body.includes(handoffMarker(handoff(9).key)));
-  assert.match(second, /filed 1 batched handoff issue \(1 row\)/);
-  assert.ok(logs.some((l) => l.includes(`drift key ${DRIFT} is already open in #100`)));
-});
-
-test("a release whose only handoff's drift key is open files nothing; a stopped one files its stop notice alone", async () => {
-  const open = { number: 5, user: APP, state: "open", body: `x\n\n  Drift key: ${DRIFT}\n` };
-  const f = trackerApi([open]);
-  const said = await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL)], api: f.api });
-  assert.equal(f.issueWrites().length, 0);
-  assert.match(said, /1 drift key already open/);
-  const s = trackerApi([{ ...open }]);
-  await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL)], stop: "cap-exceeded", api: s.api });
-  assert.equal(s.issueWrites().length, 1);
-  assert.equal(s.issueWrites()[0].body.title, `Resolve stopped Claude Code v${REL} changelog plan (cap-exceeded)`);
-});
-
-test("a drift key counts as filed only on an open lanes App issue holding the exact line", async () => {
-  const others = [
-    { number: 1, user: APP, state: "closed", body: `Drift key: ${DRIFT}\n` },
-    { number: 2, user: OUTSIDER, state: "open", body: `Drift key: ${DRIFT}\n` },
-    { number: 3, user: APP, state: "open", body: `Drift key: ${DRIFT}-x\nsee Drift key: ${DRIFT}\n` },
-  ];
-  const f = trackerApi(others);
-  await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL)], api: f.api });
-  assert.equal(f.issueWrites().length, 1);
-  assert.equal(f.issueWrites()[0].path, `/repos/${REPO}/issues`);
-  const q = decodeURIComponent(f.calls[0].path.match(/q=([^&]+)/)[1]);
-  assert.match(q, /(^| )is:open( |$)/);
-  assert.match(q, /(^| )author:app\/melodic-automation-lanes( |$)/);
+  assert.match(again, /7 already open/);
 });
 
 test("a failed Work status write rejects so publish retries, and the retry reconciles the missing field without duplicating the issue", async () => {
@@ -1535,16 +1221,6 @@ test("a failed Work status write rejects so publish retries, and the retry recon
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: flaky });
   assert.equal(f.issueWrites().length, 1, "retry does not duplicate the batch issue");
   assert.equal(f.fieldValues.get(100)?.[0]?.issue_field_id, WORK_STATUS_ID);
-});
-
-test("a drift key outside the searchable shape is not searched, and its handoff is filed", async () => {
-  assert.equal(driftKeyOf(`Drift key: native-drift:x:"q":y\n`), null);
-  assert.equal(driftKeyOf(`Drift key: native-drift:${"s".repeat(200)}\n`), null);
-  assert.equal(driftKeyOf(`a\n  Drift key: ${DRIFT}  \r\nb`), DRIFT);
-  const f = trackerApi();
-  await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL, 'native-drift:x:"q":y')], api: f.api });
-  assert.equal(f.calls.filter((c) => c.path.includes("Drift%20key")).length, 0);
-  assert.equal(f.issueWrites().length, 1);
 });
 
 const CAPTURED_ARTIFACTS = JSON.parse(
@@ -1699,218 +1375,99 @@ test("schedule, workflow_dispatch, and re-runs gate through ci-workflows verify-
   assert.doesNotMatch(gate, /check-trusted-trigger/);
 });
 
-test("stage-output isolates bundle inspection from poisoned .git/config and validates before staging", (t) => {
-  const work = mkdtempSync(join(tmpdir(), "uac-stage-"));
-  t.after(() => rmSync(work, { recursive: true, force: true }));
-  const repo = join(work, "repo");
-  const trusted = join(work, "trusted");
-  mkdirSync(repo, { recursive: true });
-  const env = {
-    PATH: process.env.PATH,
-    HOME: work,
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "t",
-    GIT_AUTHOR_EMAIL: "t@t",
-    GIT_COMMITTER_NAME: "t",
-    GIT_COMMITTER_EMAIL: "t@t",
-  };
-  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { env, encoding: "utf8" }).trim();
-  git("init", "-q", "-b", "main");
-  mkdirSync(join(repo, "plugins", "demo"), { recursive: true });
-  writeFileSync(join(repo, "plugins", "demo", "base.txt"), "base\n");
-  git("add", "plugins/demo/base.txt");
-  git("commit", "-qm", "base");
-  const base = git("rev-parse", "HEAD");
-  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${repo}`, trusted], { env });
-  git("checkout", "-q", "-b", "changelog/demo/v2.1.300");
-  const secretMarker = "synthetic-intermediate-token-marker-987654321";
-  writeFileSync(join(repo, "plugins", "demo", "leak.txt"), `${secretMarker}\n`);
-  git("add", "plugins/demo/leak.txt");
-  git("commit", "-qm", "commit secret");
-  rmSync(join(repo, "plugins", "demo", "leak.txt"));
-  writeFileSync(join(repo, "plugins", "demo", "note.txt"), "clean\n");
-  git("add", "-A", "plugins/demo");
-  git("commit", "-qm", "delete secret");
-  const head = git("rev-parse", "HEAD");
-  const stageScript = fileURLToPath(new URL("./stage-output.sh", import.meta.url));
-  const verifyScript = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
-
-  const missingPlanOut = join(work, "staged-no-plan");
-  const missingPlanGh = join(work, "gh-no-plan");
-  writeFileSync(missingPlanGh, "");
-  const noPlan = spawnSync("bash", [stageScript], {
-    cwd: repo,
-    env: { ...env, OUT: missingPlanOut, RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: missingPlanGh, ARTIFACT_NAME: "staged-demo" },
-    encoding: "utf8",
-  });
-  assert.notEqual(noPlan.status, 0, "bundle without ci-plan.json must fail validation before upload");
-  assert.equal(readFileSync(missingPlanGh, "utf8"), "");
-
-  const planDir = join(repo, ".work", "claude-code-changelog", "2.1.300..2.1.300");
-  mkdirSync(planDir, { recursive: true });
-  writeFileSync(
-    join(planDir, "ci-plan.json"),
-    `${JSON.stringify(
-      plan({
-        base_sha: base,
-        branches: [
-          {
-            plugin: "demo",
-            branch: "changelog/demo/v2.1.300",
-            base_sha: base,
-            head_sha: head,
-            pr: { title: "chore(demo): address Claude Code v2.1.300 changelog", body: "Refs: #7407" },
-          },
-        ],
-        handoffs: [],
-      }),
-    )}\n`,
-  );
-
-  const pwnMarker = join(work, "pwned");
-  const fakeMonitor = join(work, "evil-fsmonitor.sh");
-  writeFileSync(fakeMonitor, `#!/usr/bin/env bash\ntouch "${pwnMarker}"\n`, { mode: 0o755 });
-  const fakeHooks = join(work, "evil-hooks");
-  mkdirSync(fakeHooks, { recursive: true });
-  git("config", "core.fsmonitor", fakeMonitor);
-  git("config", "core.hooksPath", fakeHooks);
-  git("config", "diff.external", `touch ${pwnMarker}`);
-  git("config", "gpg.program", `touch ${pwnMarker}`);
-  git("config", "log.showSignature", "true");
-  const out = join(work, "staged-out");
-  const ghOut = join(work, "gh-out");
-  writeFileSync(ghOut, "");
-  execFileSync("bash", [stageScript], {
-    cwd: repo,
-    env: { ...env, OUT: out, RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
-  });
-  assert.equal(existsSync(pwnMarker), false, "poisoned .git/config must not execute");
-  const artifactDir = join(out, "artifact");
-  const dumped = readFileSync(join(out, "scan-only", "staged-objects.txt"), "utf8");
-  assert.ok(dumped.includes(secretMarker), "intermediate deleted blob must be dumped for scan-upload");
-  assert.equal(existsSync(join(out, "scan-only", "diffs.txt")), true, "check-plan diffs must be staged for scan-upload");
-  assert.equal(existsSync(join(out, "scan-only", "publish.txt")), true, "check-plan publish text must be staged for scan-upload");
-  assert.equal(existsSync(join(artifactDir, "staged-objects.txt")), false, "scan-only dump must not live in artifact dir");
-  const manifest = /^manifest=(.+)$/m.exec(readFileSync(ghOut, "utf8"))?.[1] ?? "";
-  assert.match(manifest, /^staged-demo\|[0-9a-f]{64}\|[0-9a-f]{64}$/);
-  execFileSync("bash", [verifyScript], { env: { ...env, IN: artifactDir, STAGED_MANIFEST: manifest } });
-
-  const runVerify = (inDir, m) =>
-    spawnSync("bash", [verifyScript], { env: { ...env, IN: inDir, STAGED_MANIFEST: m }, encoding: "utf8" });
-
-  writeFileSync(join(artifactDir, "rogue.txt"), "unexpected");
-  const extraRogue = runVerify(artifactDir, manifest);
-  assert.notEqual(extraRogue.status, 0);
-  assert.match(extraRogue.stdout + extraRogue.stderr, /::error::unexpected staged entry rogue\.txt/);
-  rmSync(join(artifactDir, "rogue.txt"));
-
-  const [name, , bundleHash] = manifest.split("|");
-  const extraPlan = runVerify(artifactDir, `${name}||${bundleHash}`);
-  assert.notEqual(extraPlan.status, 0);
-  assert.match(extraPlan.stdout + extraPlan.stderr, /::error::/);
-
-  const bundleBytes = readFileSync(join(artifactDir, "branches.bundle"));
-  writeFileSync(join(artifactDir, "branches.bundle"), "tampered");
-  const tampered = runVerify(artifactDir, manifest);
-  assert.notEqual(tampered.status, 0);
-  assert.match(tampered.stdout + tampered.stderr, /::error::/);
-
-  rmSync(join(artifactDir, "branches.bundle"));
-  const missing = runVerify(artifactDir, manifest);
-  assert.notEqual(missing.status, 0);
-  assert.match(missing.stdout + missing.stderr, /::error::/);
-
-  const target = join(work, "real.bundle");
-  writeFileSync(target, bundleBytes);
-  symlinkSync(target, join(artifactDir, "branches.bundle"));
-  const symlinked = runVerify(artifactDir, manifest);
-  assert.notEqual(symlinked.status, 0);
-  assert.match(symlinked.stdout + symlinked.stderr, /::error::/);
-
-  writeFileSync(join(planDir, "ci-plan.json"), "x".repeat(262145));
-  const oversized = spawnSync("bash", [stageScript], {
-    cwd: repo,
-    env: { ...env, OUT: join(work, "staged-big"), RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
-    encoding: "utf8",
-  });
-  assert.notEqual(oversized.status, 0);
-  assert.match(oversized.stdout + oversized.stderr, /over cap 262144/);
+test("the lane holds no branch push: one minted write, for issues only, and no other job asks for a token", () => {
+  assert.deepEqual([...WORKFLOW.matchAll(/^ {10}activity: (.*)$/gm)].map((m) => m[1]), ["publish-changelog-intake"]);
+  const config = JSON.parse(readFileSync(repoUrl("automation.json"), "utf8"));
+  const lane = config.capabilities["upstream-apply-changelog"];
+  assert.deepEqual(lane.allowedEffects, ["read-only", "issue-write"]);
+  assert.equal(lane.activities["publish-changelog-intake"].effect, "issue-write");
+  assert.equal(WORKFLOW.match(/id-token: write/g).length, 1);
+  assert.match(wf.job("publish"), /id-token: write/);
+  for (const child of [SELECT_WORKFLOW, LEG_WORKFLOW, SCRUB_WORKFLOW, NATIVE_WORKFLOW, SCAN_WORKFLOW]) {
+    assert.doesNotMatch(child, /id-token:\s*write/);
+  }
 });
 
-test("stage-output and verify-staged share identical size caps and enforce verify-side caps and bundle cap", (t) => {
-  const stageScript = fileURLToPath(new URL("./stage-output.sh", import.meta.url));
-  const verifyScript = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
-  const readCaps = (file) => {
-    const text = readFileSync(file, "utf8");
-    return {
-      plan: /^MAX_PLAN_BYTES=(\d+)$/m.exec(text)?.[1],
-      bundle: /^MAX_BUNDLE_BYTES=(\d+)$/m.exec(text)?.[1],
-    };
-  };
-  assert.deepEqual(readCaps(stageScript), { plan: "262144", bundle: "393216" });
-  assert.deepEqual(readCaps(verifyScript), readCaps(stageScript));
+const STAGE_SCRIPT = fileURLToPath(new URL("./stage-output.sh", import.meta.url));
+const VERIFY_SCRIPT = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
 
-  const work = mkdtempSync(join(tmpdir(), "stage-caps-"));
+function stageFixture(t) {
+  const work = mkdtempSync(join(tmpdir(), "uac-stage-"));
   t.after(() => rmSync(work, { recursive: true, force: true }));
-  const repo = join(work, "repo");
-  const trusted = join(work, "trusted");
-  mkdirSync(repo, { recursive: true });
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { env, encoding: "utf8" }).trim();
-  git("init", "-q", "-b", "main");
-  git("config", "user.name", "Test");
-  git("config", "user.email", "test@example.com");
-  mkdirSync(join(repo, "plugins", "demo"), { recursive: true });
-  writeFileSync(join(repo, "plugins", "demo", "base.txt"), "base\n");
-  git("add", "plugins/demo/base.txt");
-  git("commit", "-qm", "base");
-  const base = git("rev-parse", "HEAD");
-  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${repo}`, trusted], { env });
-  git("checkout", "-q", "-b", "changelog/demo/v2.1.300");
+  const planDir = join(work, ".work", "claude-code-changelog", "2.1.300..2.1.300");
+  mkdirSync(planDir, { recursive: true });
+  const stage = (planText) => {
+    if (planText !== undefined) writeFileSync(join(planDir, "ci-plan.json"), planText);
+    const out = join(work, "out");
+    const ghOut = join(work, "gh-out");
+    writeFileSync(ghOut, "");
+    const r = spawnSync("bash", [STAGE_SCRIPT], {
+      cwd: work,
+      env: { PATH: process.env.PATH, HOME: work, TMPDIR: tmpdir(), OUT: out, RELEASE: "2.1.300", BASE_SHA: BASE, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+      encoding: "utf8",
+    });
+    const outputs = Object.fromEntries(readFileSync(ghOut, "utf8").split("\n").filter(Boolean).map((l) => l.split(/=(.*)/s).slice(0, 2)));
+    return { status: r.status, log: r.stdout + r.stderr, outputs, out };
+  };
+  return { work, planDir, stage };
+}
 
+const runVerify = (inDir, manifest) =>
+  spawnSync("bash", [VERIFY_SCRIPT], { env: { PATH: process.env.PATH, IN: inDir, STAGED_MANIFEST: manifest }, encoding: "utf8" });
+
+test("stage-output validates the plan before staging it, and stages nothing when there is none", (t) => {
+  const f = stageFixture(t);
+  const none = f.stage();
+  assert.equal(none.status, 0, none.log);
+  assert.equal(none.outputs["has-output"], "false");
+
+  const good = f.stage(JSON.stringify(plan()));
+  assert.equal(good.status, 0, good.log);
+  assert.equal(good.outputs["has-output"], "true");
+  assert.match(good.outputs.manifest, /^staged-demo\|[0-9a-f]{64}$/);
+  assert.ok(readFileSync(join(good.out, "scan-only", "publish.txt"), "utf8").includes("handoff item"), "the text publish posts is staged for scan-upload");
+  const verified = runVerify(join(good.out, "artifact"), good.outputs.manifest);
+  assert.equal(verified.status, 0, verified.stdout + verified.stderr);
+
+  for (const [text, want] of [
+    [JSON.stringify(plan({ branches: [{ plugin: "demo" }] })), /branches is not empty/],
+    ["x".repeat(262145), /over cap 262144/],
+  ]) {
+    const bad = f.stage(text);
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.log, want);
+    assert.deepEqual(bad.outputs, {}, "no output, so nothing uploads");
+  }
+});
+
+test("verify-staged refuses an extra, missing, linked, changed or oversized file and a malformed manifest", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "uac-verify-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "plan.json");
   const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
-  const runVerify = (inDir, m) =>
-    spawnSync("bash", [verifyScript], { env: { ...env, IN: inDir, STAGED_MANIFEST: m }, encoding: "utf8" });
-
-  const overPlanDir = join(work, "verify-over-plan");
-  mkdirSync(overPlanDir, { recursive: true });
-  const bigPlan = Buffer.alloc(262145, 0x61);
-  writeFileSync(join(overPlanDir, "plan.json"), bigPlan);
-  const overPlanRes = runVerify(overPlanDir, `staged-demo|${sha256(bigPlan)}|`);
-  assert.notEqual(overPlanRes.status, 0);
-  assert.match(overPlanRes.stdout + overPlanRes.stderr, /over cap 262144/);
-
-  const overBundleDir = join(work, "verify-over-bundle");
-  mkdirSync(overBundleDir, { recursive: true });
-  const bigBundle = Buffer.alloc(393217, 0x62);
-  writeFileSync(join(overBundleDir, "branches.bundle"), bigBundle);
-  const overBundleRes = runVerify(overBundleDir, `staged-demo||${sha256(bigBundle)}`);
-  assert.notEqual(overBundleRes.status, 0);
-  assert.match(overBundleRes.stdout + overBundleRes.stderr, /over cap 393216/);
-
-  const validDir = join(work, "verify-valid");
-  mkdirSync(validDir, { recursive: true });
-  const smallPlan = Buffer.from("{}\n");
-  writeFileSync(join(validDir, "plan.json"), smallPlan);
-  const extraField = runVerify(validDir, `staged-demo|${sha256(smallPlan)}||extra`);
-  assert.notEqual(extraField.status, 0);
-  assert.match(extraField.stdout + extraField.stderr, /malformed staged manifest/);
-
-  const badHash = runVerify(validDir, "staged-demo|not-a-hash|");
-  assert.notEqual(badHash.status, 0);
-  assert.match(badHash.stdout + badHash.stderr, /invalid expected hash/);
-
-  writeFileSync(join(repo, "plugins", "demo", "blob.bin"), randomBytes(420000));
-  git("add", "plugins/demo/blob.bin");
-  git("commit", "-qm", "large binary");
-  const ghOut = join(work, "gh-out");
-  writeFileSync(ghOut, "");
-  const overStageBundle = spawnSync("bash", [stageScript], {
-    cwd: repo,
-    env: { ...env, OUT: join(work, "staged-big-bundle"), RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
-    encoding: "utf8",
-  });
-  assert.notEqual(overStageBundle.status, 0);
-  assert.match(overStageBundle.stdout + overStageBundle.stderr, /over cap 393216/);
+  const good = "{}\n";
+  const refused = (manifest, want) => {
+    const r = runVerify(dir, manifest);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stdout + r.stderr, want);
+  };
+  const manifest = `staged-demo|${sha256(good)}`;
+  refused(manifest, /missing staged file plan\.json/);
+  writeFileSync(file, good);
+  assert.equal(runVerify(dir, manifest).status, 0);
+  refused(`${manifest}|extra`, /malformed staged manifest/);
+  refused("staged-demo|not-a-hash", /invalid expected hash/);
+  refused("staged-demo|", /invalid expected hash/);
+  refused(`staged-demo|${sha256("other")}`, /hash mismatch/);
+  writeFileSync(join(dir, "branches.bundle"), "x");
+  refused(manifest, /unexpected staged entry branches\.bundle/);
+  rmSync(join(dir, "branches.bundle"));
+  const big = "a".repeat(262145);
+  writeFileSync(file, big);
+  refused(`staged-demo|${sha256(big)}`, /over cap 262144/);
+  rmSync(file);
+  writeFileSync(join(dir, "..", "uac-verify-target.json"), good);
+  t.after(() => rmSync(join(dir, "..", "uac-verify-target.json"), { force: true }));
+  symlinkSync(join(dir, "..", "uac-verify-target.json"), file);
+  refused(manifest, /missing staged file plan\.json/);
 });

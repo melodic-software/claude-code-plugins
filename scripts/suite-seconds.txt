@@ -367,14 +367,8 @@ plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visib
 plugins/harness-ops/skills/behavior-probes/scripts/test_probe.py 1
 plugins/harness-ops/skills/changelog/scripts/changelog-status.test.sh 1
 plugins/harness-ops/skills/changelog/scripts/discover-surfaces.test.sh 1
-plugins/harness-ops/skills/changelog/scripts/native_drift.test.sh 1
-plugins/harness-ops/skills/changelog/scripts/test_native_drift.py 1
 plugins/harness-ops/skills/inventory/scripts/test_compare_reports.py 1
-plugins/harness-ops/skills/inventory/scripts/test_fixture_parse.py 2
 plugins/harness-ops/skills/inventory/scripts/test_inventory.py 2
-plugins/harness-ops/skills/inventory/scripts/test_inventory_under_parser.py 2
-plugins/harness-ops/skills/inventory/scripts/test_parser_reader.py 18
-plugins/harness-ops/skills/inventory/scripts/test_reader_findings.py 2
 plugins/harness-ops/skills/known-issues/scripts/check-all.test.sh 1
 plugins/harness-ops/skills/known-issues/scripts/test_registry_manager.py 1
 plugins/harness-ops/skills/lanes/scripts/lane-launcher.test.sh 38

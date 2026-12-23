@@ -34,7 +34,7 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Set up Python
     uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

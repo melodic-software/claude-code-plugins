@@ -32,18 +32,9 @@ const { tempDir } = await import(
 const BESPOKE_CAPABILITIES = {
   "upstream-apply-changelog": {
     enabled: true,
-    allowedEffects: ["branch-push", "pull-request-write"],
+    allowedEffects: ["issue-write"],
     activities: {
-      "apply-changelog-branches": { enabled: true, effect: "branch-push" },
-      "publish-changelog-intake": {
-        enabled: true,
-        effect: "pull-request-write",
-      },
-      "push-native-baseline-branch": { enabled: true, effect: "branch-push" },
-      "publish-native-baseline-pr": {
-        enabled: true,
-        effect: "pull-request-write",
-      },
+      "publish-changelog-intake": { enabled: true, effect: "issue-write" },
     },
   },
   "measure-skill-edit": {
@@ -70,27 +61,9 @@ const BESPOKE_CAPABILITIES = {
 const BESPOKE_CASES = [
   [
     "upstream-apply-changelog",
-    "apply-changelog-branches",
-    "branch-push",
-    { contents: "write", "pull-requests": "read", issues: "read" },
-  ],
-  [
-    "upstream-apply-changelog",
     "publish-changelog-intake",
-    "pull-request-write",
-    { contents: "read", "pull-requests": "write", issues: "write" },
-  ],
-  [
-    "upstream-apply-changelog",
-    "push-native-baseline-branch",
-    "branch-push",
-    { contents: "write", "pull-requests": "read", issues: "read" },
-  ],
-  [
-    "upstream-apply-changelog",
-    "publish-native-baseline-pr",
-    "pull-request-write",
-    { contents: "read", "pull-requests": "write", issues: "write" },
+    "issue-write",
+    { contents: "read", "pull-requests": "read", issues: "write" },
   ],
   [
     "measure-skill-edit",

@@ -171,7 +171,7 @@ class BaselineFile(unittest.TestCase):
     """`merge.baseline-file` is read through the merge config reader, unset is
     None, and the stricter config keeps it only when both sides name it."""
 
-    FILE = "docs/upstream/claude-code-native-surfaces.min.json"
+    FILE = "docs/upstream/baseline.json"
 
     def test_the_configured_file_is_read(self) -> None:
         text = LANE_PIPELINE.replace(

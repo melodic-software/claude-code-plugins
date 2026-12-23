@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Native-overlap detection, registry generation, and freshness self-check.
 
-Three subcommands over one committed store:
+Four subcommands over one committed store:
 
   detect      Merge an inventory JSON (native side) with a repo-tree scan of
               plugin components (target side) and the seeded candidate pairs,
@@ -15,26 +15,24 @@ Three subcommands over one committed store:
               the pair until either side's text changes.
 
 Requires Python 3.11+ and nothing else - stdlib only, matching the sibling
-inventory extractor's no-third-party discipline.
+inventory script's no-third-party discipline.
 
 EXIT CODES - a deliberate divergence, stated so it never reads as an accident.
 The repo's shell gates use 0 clean / 1 findings / 2 usage-or-environment error.
-This script instead follows the sibling `inventory.py --self-check` contract,
-because a consumer wiring both into one lane needs one taxonomy for "the data
-is stale but honest":
+This script separates broken data from data that could not be checked in full:
 
   0  ok        - everything checked passed
   1  broken    - a defect the registry owns: malformed store, missing trigger,
                  view drift, baked line with no store row, non-defer extraction
                  row whose component carries no Boundary section naming it
   3  degraded  - checked what could be checked; something was not locally
-                 decidable (no CLI on PATH) or is stale-but-honest (recorded
-                 extraction version differs from the current build)
+                 decidable (no `--upstream-sha`) or is stale-but-honest (a
+                 recorded upstream commit is not the current one)
   2  argparse  - reserved for usage errors, so a mistyped flag can never be
                  mistaken for a degraded run
 
 A degraded run is a passing run for gate purposes. The conditions it reports -
-an upstream release the registry does not own, an absent CLI - are not defects
+an upstream commit the registry does not own - are not defects
 in the data, and a chronically red gate on a condition nobody can fix here is
 worse than an annotated pass.
 """
@@ -67,7 +65,7 @@ STORE_SCHEMA = 1
 PAIRS_SCHEMA = 1
 INVENTORY_SCHEMA = 1
 
-INVENTORY_KEYS = ("builtin_commands", "bundled_skills", "plugin_backed", "integrity")
+INVENTORY_KEYS = ("builtin_commands", "bundled_skills", "integrity")
 
 VERDICTS = ("prefer-native", "prefer-ours", "complementary", "superseded", "defer")
 NATIVE_CLASSES = (
@@ -110,27 +108,22 @@ BAKED_FLAGS = (
     "suggest_sentence",
 )
 
-PLUGIN_COMPONENT_LANE = "builtin_plugins"
 LANE_ORDER = (
     "builtin_commands",
     "bundled_skills",
     "bundled_workflows",
-    "plugin_backed",
     "builtin_agents",
     "builtin_tools",
-    PLUGIN_COMPONENT_LANE,
 )
 LANE_OF_CLASS = {
     "builtin-command": "builtin_commands",
     "bundled-skill": "bundled_skills",
     "bundled-workflow": "bundled_workflows",
-    "plugin-backed-builtin": "plugin_backed",
     "builtin-agent": "builtin_agents",
     "builtin-tool": "builtin_tools",
 }
 ROUTE_ONLY_CLASSES = ("session-skill", "builtin-agent", "builtin-tool")
 CLASS_OF_LANE = {lane: klass for klass, lane in LANE_OF_CLASS.items()}
-CLASS_OF_LANE[PLUGIN_COMPONENT_LANE] = "plugin-backed-builtin"
 
 
 LANES: tuple[tuple[str, str, str], ...] = (
@@ -191,7 +184,6 @@ RESURFACED = "resurfaced: description changed"
 BARE_DATE_TRIGGER_RE = re.compile(
     r"^\W*(?:by|after|before|on|from)?\W*\d{4}(?:-\d{2}(?:-\d{2})?)?\W*$", re.IGNORECASE
 )
-VERSION_RE = re.compile(r"(\d+\.\d+\.\d+)")
 UPSTREAM_SHA_RE = re.compile(r"\b(?=[0-9a-f]*[a-f])[0-9a-f]{8,40}\b")
 
 VIEW_HEADER = """# Native surfaces registry
@@ -360,36 +352,12 @@ def is_filtered(entry: Any) -> bool:
 
 
 def native_surfaces(lane_payloads: dict[str, Any]) -> list[discover.Surface]:
-    plugin_backed = lane_payloads.get("plugin_backed") or {}
-    surfaces: list[discover.Surface] = []
-    seen: set[str] = set()
-    filtered: set[str] = set()
-    for lane, payload in lane_payloads.items():
-        if lane == "plugin_backed":
-            continue
-        for name, entry in payload.items():
-            if lane == PLUGIN_COMPONENT_LANE and name in seen:
-                continue
-            if is_filtered(entry):
-                filtered.add(name)
-                continue
-            registrations = registrations_of(entry)
-            seen.add(name)
-            klass, source = (
-                (CLASS_OF_LANE["plugin_backed"], "plugin_backed")
-                if name in plugin_backed
-                else (CLASS_OF_LANE[lane], lane)
-            )
-            surfaces.append(discover.Surface.build(name, klass, source, registrations))
-    for name, plugin in plugin_backed.items():
-        if name not in seen and name not in filtered:
-            registrations = [{"name": name, "plugin_name": plugin}]
-            surfaces.append(
-                discover.Surface.build(
-                    name, CLASS_OF_LANE["plugin_backed"], "plugin_backed", registrations
-                )
-            )
-    return surfaces
+    return [
+        discover.Surface.build(name, CLASS_OF_LANE[lane], lane, registrations_of(entry))
+        for lane, payload in lane_payloads.items()
+        for name, entry in payload.items()
+        if not is_filtered(entry)
+    ]
 
 
 def registration_evidence(registrations: list[dict[str, Any]]) -> list[str]:
@@ -397,7 +365,7 @@ def registration_evidence(registrations: list[dict[str, Any]]) -> list[str]:
     if len(registrations) > 1:
         evidence.append(
             f"name collision: {len(registrations)} distinct registrations share "
-            "this name in the extraction; a per-registration property (model "
+            "this name in the inventory; a per-registration property (model "
             "invocability, gating) is read from the registration the row's "
             "evidence names, never from the bare name"
         )
@@ -410,20 +378,10 @@ def registration_evidence(registrations: list[dict[str, Any]]) -> list[str]:
             evidence.append(f"{tag}aliases: {', '.join(entry['aliases'])}")
         if entry.get("description"):
             evidence.append(f"{tag}native description: {entry['description']}")
-        if entry.get("roster"):
-            evidence.append(f"{tag}agent roster: {entry['roster']}")
-        if isinstance(entry.get("deferred"), bool):
-            evidence.append(
-                f"{tag}tool loading: {'deferred' if entry['deferred'] else 'up front'}"
-            )
         model = discover.invocability([entry])["model_invocable"]
         if model is not None:
-            flagged = {"disable_model_invocation", "model_invocable"} & set(
-                entry.get("flag_driven") or []
-            )
             evidence.append(
                 f"{tag}model invocation: {'enabled' if model else 'disabled'}"
-                + (" (flag-driven at runtime)" if flagged else "")
             )
     return evidence
 
@@ -473,10 +431,10 @@ def dismissal_drift(
     return drift
 
 
-def current_cli_version() -> tuple[str | None, str]:
+def current_cli_version() -> str | None:
     exe = shutil.which("claude")
     if exe is None:
-        return None, "claude not on PATH"
+        return None
     try:
         proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
             [exe, "--version"],
@@ -485,14 +443,10 @@ def current_cli_version() -> tuple[str | None, str]:
             timeout=30,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return None, f"claude --version failed: {exc}"
-    if proc.returncode != 0:
-        return None, f"claude --version exited {proc.returncode}"
-    match = VERSION_RE.search(proc.stdout or "")
-    if match is None:
-        return None, "no version found in `claude --version` output"
-    return match.group(1), f"claude --version ({exe})"
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = AS_OF_RE.search(proc.stdout or "") if proc.returncode == 0 else None
+    return match.group() if match else None
 
 
 def _row_label(row: Any, index: int) -> str:
@@ -1351,13 +1305,9 @@ def _failed(problems: list[str]) -> bool:
     return bool(problems)
 
 
-def build_native_index(
-    inventory: dict[str, Any], lane_payloads: dict[str, Any]
-) -> dict[str, dict[str, Any]]:
+def build_native_index(lane_payloads: dict[str, Any]) -> dict[str, dict[str, Any]]:
     native_index: dict[str, dict[str, Any]] = {}
     for lane in LANE_ORDER:
-        if lane == "plugin_backed":
-            continue
         for name, entry in (lane_payloads.get(lane) or {}).items():
             held = native_index.get(name)
             if held is None or (is_filtered(held["entry"]) and not is_filtered(entry)):
@@ -1366,15 +1316,6 @@ def build_native_index(
                     "lane": lane,
                     "entry": entry,
                 }
-    for name, plugin in (inventory.get("plugin_backed") or {}).items():
-        enriched = native_index.get(name)
-        native_index[name] = {
-            "class": "plugin-backed-builtin",
-            "lane": "plugin_backed",
-            "entry": enriched["entry"]
-            if enriched
-            else {"name": name, "plugin_name": plugin},
-        }
     return native_index
 
 
@@ -1383,50 +1324,14 @@ def lane_of(seen: dict[str, Any]) -> str | None:
 
 
 def lanes_of_class(klass: Any) -> set[str]:
+    if klass == "plugin-backed-builtin":
+        return {"builtin_commands", "bundled_skills"}
     return {lane for lane, c in CLASS_OF_LANE.items() if c == klass}
-
-
-def plugin_component_payload(
-    plugins: dict[str, Any],
-) -> dict[str, list[dict[str, Any]]]:
-    out: dict[str, list[dict[str, Any]]] = {}
-    for plugin, rec in plugins.items():
-        if not isinstance(rec, dict) or rec.get("in_loader") is False:
-            continue
-        base = {"plugin_name": plugin, "gated": rec.get("gated") is True}
-        out.setdefault(plugin, []).append(
-            {
-                **base,
-                "name": plugin,
-                "component_kind": "plugin",
-                "description": rec.get("description"),
-                "aliases": rec.get("aliases") or [],
-            }
-        )
-        for kind in ("skills", "agents", "commands"):
-            for comp in rec.get(kind) or []:
-                name = comp.get("name") if isinstance(comp, dict) else None
-                if not isinstance(name, str) or not name:
-                    continue
-                reg = {
-                    **base,
-                    "name": name,
-                    "component_kind": kind[:-1],
-                    "description": comp.get("description"),
-                }
-                if kind == "agents":
-                    reg["user_invocable"] = False
-                elif isinstance(comp.get("user_invocable"), bool):
-                    reg["user_invocable"] = comp["user_invocable"]
-                out.setdefault(name, []).append(reg)
-    return out
 
 
 def _lane_payloads(inventory: dict[str, Any]) -> dict[str, Any]:
     return {
-        lane: plugin_component_payload(inventory[lane])
-        if lane == PLUGIN_COMPONENT_LANE
-        else inventory.get(lane)
+        lane: inventory[lane]
         for lane in LANE_ORDER
         if isinstance(inventory.get(lane), dict)
     }
@@ -1461,7 +1366,7 @@ def _load_detect_inputs(
         _fail(
             "inventory is missing key(s) this consumer reads: "
             + ", ".join(missing)
-            + " - the extractor's integrity block guards extraction drift, not its own "
+            + " - the inventory's integrity block guards page drift, not its own "
             "key names, so a missing key is reported as broken rather than read as an "
             "empty surface"
         )
@@ -1536,7 +1441,7 @@ class _DetectContext:
         self.known_skills = set(self.components["skills"])
         self.known_agents = set(self.components["agents"])
         self.lane_payloads = _lane_payloads(inventory)
-        self.native_index = build_native_index(inventory, self.lane_payloads)
+        self.native_index = build_native_index(self.lane_payloads)
         self.store_verdicts = _store_verdicts(Path(args.store))
         self.store_dismissals = _store_dismissals(Path(args.store))
         self.corpus = load_components(repo)
@@ -1575,7 +1480,7 @@ class _DetectContext:
         for lane in broken:
             problems = (self.lane_state(lane) or {}).get("problems") or []
             notes.append(
-                f"the `{lane}` lane of this extraction is broken"
+                f"the `{lane}` lane of this inventory is broken"
                 + (f" ({'; '.join(problems)})" if problems else "")
                 + " - presence or absence in that lane is not re-derivable from "
                 "this run"
@@ -1651,7 +1556,7 @@ class _DetectContext:
                 "fingerprints": self.fingerprints(spec.key, spec.registrations),
                 "resurfaced": spec.resurfaced,
                 "evidence": [
-                    f"`{name}` present in the extraction as {spec.klass}",
+                    f"`{name}` present in the inventory as {spec.klass}",
                     *registration_evidence(spec.registrations),
                     spec.scored_line,
                     *notes,
@@ -1670,13 +1575,11 @@ class _DetectContext:
             evidence: list[str] = []
             if seen is None:
                 evidence.append(
-                    f"`{name}` is absent from this extraction - absence from "
-                    "the extraction is a statement about the extraction, not the product"
+                    f"`{name}` is absent from this inventory - the docs pages list a "
+                    "floor, so absence is no statement about the product"
                 )
             else:
-                evidence.append(
-                    f"`{name}` present in the extraction as {seen['class']}"
-                )
+                evidence.append(f"`{name}` present in the inventory as {seen['class']}")
                 evidence.extend(registration_evidence(registrations_of(seen["entry"])))
             observed_lane = lane_of(seen) if seen else None
             seeded_lanes = (
@@ -1819,8 +1722,6 @@ class _DetectContext:
     def report_integrity(self) -> dict[str, Any]:
         info: dict[str, Any] = {
             "status": self.status,
-            "cli_version": self.integrity.get("cli_version"),
-            "validated_against": self.integrity.get("validated_against"),
             "counts_are": "floors" if self.status != "ok" else "totals",
         }
         if self.lanes is not None:
@@ -1956,40 +1857,6 @@ def cmd_generate(args: argparse.Namespace) -> int:
     return 0
 
 
-def _check_cli_version_advisories(
-    rows: list[dict[str, Any]], cli_version: str | None
-) -> list[str]:
-    recorded = sorted(
-        {
-            match.group(1)
-            for row in rows
-            if row["observation"]["class"] == "extraction"
-            for match in [VERSION_RE.search(row["observation"]["detail"])]
-            if match
-        }
-    )
-    current, how = (
-        (cli_version, "--cli-version") if cli_version else current_cli_version()
-    )
-    if current is None:
-        return [
-            f"CLI version comparison not locally decidable ({how}); the recorded "
-            f"extraction version(s) {', '.join(recorded) or 'none'} were not checked"
-        ]
-    if not recorded:
-        return [
-            f"no extraction-evidence row records a version to compare against {current}"
-        ]
-    stale = [version for version in recorded if version != current]
-    if stale:
-        return [
-            f"recorded extraction version(s) {', '.join(stale)} differ from the "
-            f"current build {current} (read via {how}); rows sourced from them are "
-            "stale-but-honest until re-derived"
-        ]
-    return []
-
-
 def _check_upstream_sha_advisories(
     rows: list[dict[str, Any]], upstream_shas: list[str] | None
 ) -> list[str]:
@@ -2099,7 +1966,6 @@ def cmd_self_check(args: argparse.Namespace) -> int:
             f"{', '.join(unbaked_boundary)}"
         )
 
-    advisories.extend(_check_cli_version_advisories(rows, args.cli_version))
     advisories.extend(_check_upstream_sha_advisories(rows, args.upstream_sha))
 
     if _failed(problems):
@@ -2120,7 +1986,7 @@ def cmd_self_check(args: argparse.Namespace) -> int:
 
 def _load_dismiss_sources(
     args: argparse.Namespace,
-) -> tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any]] | None:
+) -> tuple[Path, dict[str, Any], dict[str, Any]] | None:
     store_path = Path(args.store)
     if not store_path.is_file():
         _fail(f"no store at {store_path}; a dismissal is recorded in an adopted store")
@@ -2138,14 +2004,14 @@ def _load_dismiss_sources(
     if not isinstance(inventory, dict) or inventory.get("schema") != INVENTORY_SCHEMA:
         _fail(f"inventory `schema` must be {INVENTORY_SCHEMA}")
         return None
-    seen = build_native_index(inventory, _lane_payloads(inventory)).get(args.native)
+    seen = build_native_index(_lane_payloads(inventory)).get(args.native)
     if seen is None:
         _fail(
-            f"`{args.native}` is absent from this extraction; a dismissal fingerprints "
+            f"`{args.native}` is absent from this inventory; a dismissal fingerprints "
             "the native registration text, so the surface must be observed"
         )
         return None
-    return store_path, store, inventory, seen
+    return store_path, store, seen
 
 
 def cmd_dismiss(args: argparse.Namespace) -> int:
@@ -2153,7 +2019,7 @@ def cmd_dismiss(args: argparse.Namespace) -> int:
     loaded = _load_dismiss_sources(args)
     if loaded is None:
         return 1
-    store_path, store, inventory, seen = loaded
+    store_path, store, seen = loaded
     if not NATIVE_NAME_RE.fullmatch(args.native):
         _fail(f"--native must match {NATIVE_NAME_RE.pattern}")
         return 1
@@ -2187,9 +2053,7 @@ def cmd_dismiss(args: argparse.Namespace) -> int:
             "overlap is never dismissed (change the row instead)"
         )
         return 1
-    as_of = str(
-        args.as_of or (inventory.get("integrity") or {}).get("cli_version") or ""
-    ).strip()
+    as_of = (args.as_of or current_cli_version() or "").strip()
     entry = {
         "native": {"name": args.native, "class": seen["class"]},
         "component": component,
@@ -2294,15 +2158,6 @@ def build_parser(default_repo: Path, default_pairs: Path) -> argparse.ArgumentPa
         help="deterministic freshness gate over store, view, and baked lines",
     )
     self_check.add_argument(
-        "--cli-version",
-        default=None,
-        help=(
-            "compare recorded extraction versions against this value instead of probing "
-            "`claude --version` (test and offline-CI seam; neither path ever re-extracts "
-            "the binary)"
-        ),
-    )
-    self_check.add_argument(
         "--upstream-sha",
         action="append",
         default=None,
@@ -2334,7 +2189,7 @@ def build_parser(default_repo: Path, default_pairs: Path) -> argparse.ArgumentPa
     dismiss.add_argument(
         "--as-of",
         default=None,
-        help="Claude Code version ruled against (default: the inventory's cli_version)",
+        help="Claude Code version ruled against (default: `claude --version`)",
     )
     dismiss.add_argument(
         "--date", default=None, help="ruling date, YYYY-MM-DD (default: today)"

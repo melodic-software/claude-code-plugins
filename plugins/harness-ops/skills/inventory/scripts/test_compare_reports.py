@@ -20,20 +20,19 @@ import compare_reports as cr
 def _report(**agent: object) -> dict:
     rec = {
         "description": "Fast search",
-        "description_source": "constant",
         "disallowed_tools": ["Agent", "Edit"],
-        "disallowed_tools_source": "literal",
     }
     rec.update(agent)
     return {
         "schema": 1,
         "host": {"python": "3.14.0"},
         "sources": {
-            "binary": {
-                "path": "/a",
-                "elapsed_seconds": 1.0,
-                "selected_by": "x",
-                "size": 9,
+            "docs": {
+                "commands": {
+                    "url": "https://example.test",
+                    "age_seconds": 1,
+                    "stale": False,
+                }
             }
         },
         "builtin_agents": {"Explore": rec},
@@ -57,22 +56,24 @@ class TestClassification(unittest.TestCase):
     def test_run_metadata_is_ignored(self) -> None:
         new = _report()
         new["host"] = {"python": "3.15.0"}
-        new["sources"]["binary"].update(path="/b", elapsed_seconds=2.0, selected_by="y")
+        new["sources"]["docs"]["commands"].update(
+            age_seconds=900, stale=True, reason="http-503"
+        )
         self.assertEqual(cr.compare(_report(), new)["changes"], [])
 
     def test_metadata_keys_outside_sources_are_compared(self) -> None:
-        old, new = _report(path="/a"), _report(path="/b")
-        self.assertEqual(_classes(old, new), {AGENT + "/path": "value->value"})
+        old, new = _report(file="/a"), _report(file="/b")
+        self.assertEqual(_classes(old, new), {AGENT + "/file": "value->value"})
 
     def test_a_key_that_only_starts_with_sources_is_compared(self) -> None:
         old, new = _report(), _report()
-        old["sources_summary"] = {"path": "/a", "elapsed_seconds": 1.0}
-        new["sources_summary"] = {"path": "/b", "elapsed_seconds": 2.0}
+        old["sources_summary"] = {"file": "/a", "age_seconds": 1}
+        new["sources_summary"] = {"file": "/b", "age_seconds": 2}
         self.assertEqual(
             _classes(old, new),
             {
-                "/sources_summary/path": "value->value",
-                "/sources_summary/elapsed_seconds": "value->value",
+                "/sources_summary/file": "value->value",
+                "/sources_summary/age_seconds": "value->value",
             },
         )
 
@@ -83,68 +84,6 @@ class TestClassification(unittest.TestCase):
             {AGENT + "/description": "value->value"},
         )
         self.assertTrue(result["failed"])
-
-    def test_a_list_that_turns_partial_is_wrong_to_unresolved(self) -> None:
-        new = _report(disallowed_tools=["Agent"], disallowed_tools_source="partial")
-        result = cr.compare(_report(), new)
-        self.assertEqual(
-            {r["pointer"]: r["class"] for r in result["changes"]},
-            {
-                AGENT + "/disallowed_tools": "wrong->unresolved",
-                AGENT + "/disallowed_tools_source": "wrong->unresolved",
-            },
-        )
-        self.assertFalse(result["failed"])
-
-    def test_a_partial_list_that_resolves_is_unresolved_to_resolved(self) -> None:
-        old = _report(disallowed_tools=["Agent"], disallowed_tools_source="partial")
-        new = _report(disallowed_tools=["Agent", "Edit", "Artifact"])
-        self.assertEqual(set(_classes(old, new).values()), {"unresolved->resolved"})
-
-    def test_an_ellipsis_placeholder_marks_a_string_unresolved(self) -> None:
-        old = _report(description="Use … here")
-        new = _report(description="Use Grep here")
-        self.assertEqual(
-            _classes(old, new), {AGENT + "/description": "unresolved->resolved"}
-        )
-
-    def test_an_ellipsis_element_marks_a_list_unresolved(self) -> None:
-        old, new = {"names": ["…", "Agent"]}, {"names": ["Agent", "Edit"]}
-        self.assertEqual(_classes(old, new), {"/names": "unresolved->resolved"})
-
-    def test_a_literal_value_holding_an_ellipsis_is_resolved(self) -> None:
-        old = _report(description="Wait…", description_source="literal")
-        new = _report(description="Wait!", description_source="literal")
-        result = cr.compare(old, new)
-        self.assertEqual(
-            {r["pointer"]: r["class"] for r in result["changes"]},
-            {AGENT + "/description": "value->value"},
-        )
-        self.assertTrue(result["failed"])
-        old = _report(description="More…", description_source="frontmatter")
-        new = _report(description="Less", description_source="frontmatter")
-        self.assertEqual(_classes(old, new), {AGENT + "/description": "value->value"})
-
-    def test_a_constant_holding_an_ellipsis_stays_unresolved(self) -> None:
-        old = _report(description="Use … here", description_source="constant")
-        self.assertEqual(
-            _classes(old, _report(description="Use Grep here")),
-            {AGENT + "/description": "unresolved->resolved"},
-        )
-
-    def test_an_element_holding_an_ellipsis_marks_a_list_unresolved(self) -> None:
-        old = {"description_variants": ["Use … here", "Short"]}
-        new = {"description_variants": ["Use Grep here", "Short"]}
-        self.assertEqual(
-            _classes(old, new), {"/description_variants": "unresolved->resolved"}
-        )
-
-    def test_two_different_partial_values_are_value_to_value(self) -> None:
-        old = _report(disallowed_tools=["A"], disallowed_tools_source="partial")
-        new = _report(disallowed_tools=["B"], disallowed_tools_source="partial")
-        self.assertEqual(
-            _classes(old, new), {AGENT + "/disallowed_tools": "value->value"}
-        )
 
     def test_an_inserted_name_is_one_change_not_a_shift(self) -> None:
         new = _report(disallowed_tools=["Agent", "Artifact", "Edit"])
@@ -267,12 +206,12 @@ class TestCli(unittest.TestCase):
 
     def test_json_output(self) -> None:
         a = self._write("a.json", _report())
-        b = self._write("b.json", _report(description="…"))
+        b = self._write("b.json", _report(model="opus"))
         code, out, _ = self._run(a, b, "--json")
         self.assertEqual(code, 0)
         data = json.loads(out)
-        self.assertEqual(data["counts"]["wrong->unresolved"], 1)
-        self.assertEqual(data["changes"][0]["new"], "…")
+        self.assertEqual(data["counts"]["added"], 1)
+        self.assertEqual(data["changes"][0]["new"], "opus")
 
     def test_bad_input_exits_2(self) -> None:
         a = self._write("a.json", _report())

@@ -1204,7 +1204,7 @@
         "/harness-config:audit-permission-state to see which deny rules are in effect beside these mods."
       ],
       "related": [
-        "Built-in mod coverage via binary extraction: /harness-ops:inventory",
+        "Every other surface this machine can invoke: /harness-ops:inventory",
         "Settings correctness: /harness-config:audit"
       ]
     },
@@ -1256,9 +1256,8 @@
     },
     "harness-ops:changelog": {
       "next": [
-        "Candidates and fired triggers filed by Phase 5: `/harness-ops:audit-native-overlap`.",
+        "Replace rows nominated by Phase 4: `/harness-ops:audit-native-overlap`.",
         "Items filed as raw intake, and rows filed by Phase 4: `/work-items:triage`.",
-        "A revalidation item: `/harness-ops:inventory`.",
         "Behavior probes the range touches: `/harness-ops:behavior-probes live`."
       ],
       "related": [

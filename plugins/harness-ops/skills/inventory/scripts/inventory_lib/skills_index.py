@@ -15,7 +15,7 @@ from inventory_lib.disk_plugins import (
     _load_json,
     _manifest_paths,
 )
-from inventory_lib.js_object_walk import _frontmatter
+from inventory_lib.frontmatter import frontmatter
 
 
 def _skill_overrides(scopes: dict[str, Path]) -> dict[str, Any]:
@@ -72,7 +72,7 @@ def _index_record(
         text = skill_md.read_text(encoding="utf-8", errors="replace")
     except OSError:
         text = ""
-    fm = _frontmatter(text)
+    fm = frontmatter(text)
     skill = root_skill or skill_md.parent.name
     return {
         "plugin": plugin,

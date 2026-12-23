@@ -40,7 +40,6 @@ pure plugins/harness-ops/skills/audit-install-state/scripts/install_state.test.s
 pure plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.test.sh plugins/harness-ops/skills/audit-native-overlap/scripts/test_overlap.py
 pure plugins/harness-ops/skills/audit-plugin-landscape/scripts/landscape_ages.test.sh plugins/harness-ops/skills/audit-plugin-landscape/scripts/test_landscape_ages.py
 pure plugins/harness-ops/skills/behavior-probes/scripts/probe.test.sh plugins/harness-ops/skills/behavior-probes/scripts/test_probe.py
-pure plugins/harness-ops/skills/changelog/scripts/native_drift.test.sh plugins/harness-ops/skills/changelog/scripts/test_native_drift.py
 
 # knowledge (8)
 pure plugins/knowledge/skills/docpage-digest/scripts/check-fences-exact.test.sh plugins/knowledge/skills/docpage-digest/scripts/test_check_fences_exact.py

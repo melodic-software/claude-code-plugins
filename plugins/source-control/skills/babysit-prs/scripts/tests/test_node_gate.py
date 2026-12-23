@@ -1,6 +1,6 @@
 # test-scope: .github/actions/pr-require-checks/test-bash/action.yml .github/actions/pr-require-checks/test-python/action.yml .github/workflows/maintenance-audit-test-selection.yml
 # test-scope: lib/ui-feedback/node_gate.py plugins/evals/skills/plugin-eval/scripts/node_gate.py plugins/evals/skills/validate/scripts/node_gate.py
-# test-scope: plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py plugins/harness-ops/skills/inventory/scripts/node_gate.py
+# test-scope: plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py
 import os
 import pathlib
 import shutil
@@ -21,7 +21,6 @@ NODE_GATE_COPIES = (
     "plugins/evals/skills/plugin-eval/scripts/node_gate.py",
     "plugins/evals/skills/validate/scripts/node_gate.py",
     "plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py",
-    "plugins/harness-ops/skills/inventory/scripts/node_gate.py",
 )
 
 

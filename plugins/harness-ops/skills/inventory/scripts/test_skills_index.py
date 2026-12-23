@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the inventory extractor's `--skills-index` mode.
+"""Tests for the inventory script's `--skills-index` mode.
 
 Each case builds a config dir, a project and a marketplace checkout in a
 temporary directory, so the suite never reads this machine's plugins.
@@ -17,6 +17,7 @@ import tempfile
 import unittest
 
 import inventory as inv
+from inventory_lib import disk_plugins, skills_index
 
 
 def _skill(path: pathlib.Path, name: str, description: str, extra: str = "") -> None:
@@ -73,7 +74,7 @@ class TestSkillsIndex(unittest.TestCase):
         self.write(path, data)
 
     def index(self) -> dict[tuple[str, str | None], dict]:
-        records = inv.skills_index(self.root, self.project)
+        records = skills_index.skills_index(self.root, self.project)
         return {(r["plugin"], r["skill"]): r for r in records}
 
     def run_main(self, *args: str) -> list[dict]:
@@ -157,14 +158,16 @@ class TestSkillsIndex(unittest.TestCase):
         self.install("on", "go")
         name = self.failed_clone()
         self.assertEqual(
-            sorted(inv.scan_installed(self.root)), ["mkt"], "temp clone counted"
+            sorted(disk_plugins.scan_installed(self.root)),
+            ["mkt"],
+            "temp clone counted",
         )
         self.assertNotIn(f"leftover@{name}", {p for p, _ in self.index()})
 
     def test_only_the_cli_temp_clone_name_is_skipped(self) -> None:
         version = self.root / "plugins" / "cache" / "temp_git" / "kept" / "1.0.0"
         self.write(version / ".claude-plugin" / "plugin.json", {"name": "kept"})
-        self.assertIn("temp_git", inv.scan_installed(self.root))
+        self.assertIn("temp_git", disk_plugins.scan_installed(self.root))
 
     def test_cached_copy_wins_over_checkout_copy(self) -> None:
         self.add_entry({"name": "on", "source": "./plugins/on"})

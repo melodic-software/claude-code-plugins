@@ -37,10 +37,6 @@ export function installToolchains(): void {
     "--requirement",
     "plugins/animation/requirements.txt",
   ]);
-  run("python", [
-    "plugins/harness-ops/skills/inventory/scripts/parser_reader.py",
-    "--install",
-  ]);
   run("node", [
     "node_modules/playwright/cli.js",
     "install",

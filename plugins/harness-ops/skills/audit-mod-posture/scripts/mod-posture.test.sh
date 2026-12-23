@@ -136,40 +136,9 @@ cat >"$FIX/overview.md" <<'EOF'
 | :- | :- | :- | :- |
 | `cc-plugin-diff` | Takes over `/diff` | Interactive terminal sessions | Disable it in `/plugin`. |
 | `cc-plugin-sec-default` | Guards what your organization manages | Where the guard loads | You can't. An administrator sets the order |
+| `cc-plugin-mystery` | Says nothing about turning it off | Everywhere |  |
+| `not a mod` | Outside the name grammar | Everywhere | Disable it |
 EOF
-cat >"$FIX/inventory.json" <<'EOF'
-{
-  "builtin_plugins": {
-    "cc-plugin-diff": {"id": "cc-plugin-diff@builtin", "default_enabled": true, "gated": true, "gate_flags": [{"flag": "tengu_quiet_dolphin", "default": false}], "hook_events": ["ui.render", "tool.call"], "description": "SECRETBUILTIN1"},
-    "cc-plugin-sec-default": {"id": "cc-plugin-sec-default@builtin", "default_enabled": true, "gated": false, "gate_flags": [], "hook_events": ["tool.check", "session.append"]},
-    "cc-plugin-you-should-know": {"id": "cc-plugin-you-should-know@builtin", "default_enabled": false, "gated": false, "gate_flags": [], "hook_events": []},
-    "cc-plugin-mystery": {"id": "cc-plugin-mystery@builtin", "default_enabled": null, "gated": null, "gate_flags": null, "hook_events": null},
-    "cc-plugin-off-by-default": {"id": "cc-plugin-off-by-default@builtin", "default_enabled": false, "gated": false, "gate_flags": [], "hook_events": ["ui.render"]},
-    "cc-plugin-flag-off": {"id": "cc-plugin-flag-off@builtin", "default_enabled": true, "gated": true, "gate_flags": [{"flag": "tengu_flag_off", "default": true}], "hook_events": ["tool.call"]},
-    "cc-plugin-flag-default-off": {"id": "cc-plugin-flag-default-off@builtin", "default_enabled": true, "gated": true, "gate_flags": [{"flag": "tengu_flag_default_off", "default": false}], "hook_events": []},
-    "cc-plugin-flag-on": {"id": "cc-plugin-flag-on@builtin", "default_enabled": true, "gated": true, "gate_flags": [{"flag": "tengu_flag_on", "default": false}], "hook_events": []},
-    "cc-plugin-flag-uncached": {"id": "cc-plugin-flag-uncached@builtin", "default_enabled": true, "gated": true, "gate_flags": [{"flag": "tengu_flag_uncached", "default": true}], "hook_events": []},
-    "cc-plugin-gate-unread": {"id": "cc-plugin-gate-unread@builtin", "default_enabled": true, "gated": true, "gate_flags": null, "hook_events": []},
-    "cc-plugin-gate-missing": {"id": "cc-plugin-gate-missing@builtin", "default_enabled": true, "hook_events": []},
-    "cc-plugin-gate-no-flags": {"id": "cc-plugin-gate-no-flags@builtin", "default_enabled": true, "gated": true, "gate_flags": [], "hook_events": []},
-    "cc-plugin-no-id": {"id": null, "default_enabled": true, "gated": false, "gate_flags": [], "hook_events": ["ui.render", "tool.call"]}
-  },
-  "builtin_plugin_state": {
-    "global_config": "/SECRETGLOBALPATH1/.claude.json",
-    "flag_cache_read": true,
-    "mods_flag": {"flag": "tengu_plugin_hooks_modules", "in_bundle": true, "cached": true, "cached_present": true},
-    "plugins": {
-      "cc-plugin-you-should-know": {"id": "cc-plugin-you-should-know@builtin", "default_enabled": false, "gate_flags": [], "enabled_setting": true},
-      "cc-plugin-diff": {"id": "cc-plugin-diff@builtin", "default_enabled": true, "gate_flags": [{"flag": "tengu_quiet_dolphin", "default": false, "cached": true, "cached_present": true}], "enabled_setting": false},
-      "cc-plugin-flag-off": {"id": "cc-plugin-flag-off@builtin", "default_enabled": true, "gate_flags": [{"flag": "tengu_flag_off", "default": true, "cached": false, "cached_present": true}], "enabled_setting": true},
-      "cc-plugin-flag-default-off": {"id": "cc-plugin-flag-default-off@builtin", "default_enabled": true, "gate_flags": [{"flag": "tengu_flag_default_off", "default": false, "cached": null, "cached_present": false}], "enabled_setting": null},
-      "cc-plugin-flag-on": {"id": "cc-plugin-flag-on@builtin", "default_enabled": true, "gate_flags": [{"flag": "tengu_flag_on", "default": false, "cached": true, "cached_present": true}], "enabled_setting": null},
-      "cc-plugin-flag-uncached": {"id": "cc-plugin-flag-uncached@builtin", "default_enabled": true, "gate_flags": [{"flag": "tengu_flag_uncached", "default": true, "cached": null, "cached_present": null}], "enabled_setting": null}
-    }
-  }
-}
-EOF
-
 OUT=""
 ERR=""
 RC=0
@@ -183,7 +152,7 @@ run_mp() {
 field() { printf '%s\n' "$OUT" | awk -F'\t' -v id="$1" -v n="$2" '$1 == id { print $n; exit }'; }
 count_rows() { printf '%s\n' "$OUT" | awk -F'\t' -v id="$1" '$1 == id' | wc -l | tr -d ' '; }
 
-run_mp --overview "$FIX/overview.md" --builtin-json "$FIX/inventory.json"
+run_mp --overview "$FIX/overview.md"
 assert_eq "exits 0" 0 "$RC"
 assert_eq "dated header" "# mod-posture inventory 2026-10-17" "$(printf '%s\n' "$OUT" | head -1)"
 assert_eq "column header" $'id\ttier\tenabled\tcan_disable\thooks\tcalls\tsource\tnouns' "$(printf '%s\n' "$OUT" | sed -n 2p)"
@@ -227,32 +196,17 @@ assert_eq "module path with a space keeps its calls" '$.process.run' "$(field sp
 assert_eq "validate errors with no notes read unknown, not none" "unknown unknown validate-errors unknown" \
   "$(field silent@mk 5) $(field silent@mk 6) $(field silent@mk 7) $(field silent@mk 8)"
 
-assert_eq "built-in row: tier, setting overrides default, can_disable from the table" \
-  "builtin off yes ui.render,tool.call unknown builtin-lane unknown" \
+assert_eq "built-in row: name and can_disable come from the overview table, the rest is not read" \
+  "builtin unknown yes unknown unknown docs-overview unknown" \
   "$(for n in 2 3 4 5 6 7 8; do printf '%s ' "$(field cc-plugin-diff@builtin $n)"; done | sed 's/ $//')"
 assert_eq "You can't in the table reads can_disable no" no "$(field cc-plugin-sec-default@builtin 4)"
-assert_eq "enabled_setting true turns an off-by-default built-in on" on "$(field cc-plugin-you-should-know@builtin 3)"
-assert_eq "empty hook_events reads -" "-" "$(field cc-plugin-you-should-know@builtin 5)"
-assert_eq "default_enabled false with no setting reads off" off "$(field cc-plugin-off-by-default@builtin 3)"
-assert_eq "unresolved default and hooks read unknown; absent from the table reads unknown" \
-  "unknown unknown unknown" \
-  "$(field cc-plugin-mystery@builtin 3) $(field cc-plugin-mystery@builtin 4) $(field cc-plugin-mystery@builtin 5)"
-assert_contains "built-in enabled is marked partial" "$OUT" "# not read: built-in enabled: managed settings and --settings are not read"
-assert_eq "cached gate flag false reads off, even with the setting on" off "$(field cc-plugin-flag-off@builtin 3)"
-assert_eq "absent cache key falls back to the flag default: false reads off" off "$(field cc-plugin-flag-default-off@builtin 3)"
-assert_eq "gated built-in with every listed flag true reads unknown, never on" unknown "$(field cc-plugin-flag-on@builtin 3)"
-assert_eq "gated built-in with no listed flag reads unknown, never on" unknown "$(field cc-plugin-gate-no-flags@builtin 3)"
-assert_eq "flag cache not read reads unknown, never on" unknown "$(field cc-plugin-flag-uncached@builtin 3)"
-assert_eq "gate that did not read reads unknown" unknown "$(field cc-plugin-gate-unread@builtin 3)"
-assert_eq "no gated field reads unknown" unknown "$(field cc-plugin-gate-missing@builtin 3)"
-assert_eq "ungated built-in on by default reads on" on "$(field cc-plugin-sec-default@builtin 3)"
-assert_eq "built-in with a null id keeps its columns under name@builtin" "builtin on ui.render,tool.call" \
-  "$(field cc-plugin-no-id@builtin 2) $(field cc-plugin-no-id@builtin 3) $(field cc-plugin-no-id@builtin 5)"
+assert_eq "an empty turn-off cell reads can_disable unknown" unknown "$(field cc-plugin-mystery@builtin 4)"
+assert_eq "only table rows inside the name grammar are listed" 3 "$(printf '%s\n' "$OUT" | grep -c '@builtin')"
+assert_contains "built-in rows are marked as names only" "$OUT" "# not read: built-in tier: names come from the mods overview page"
 
 run_mp --no-fetch
-assert_contains "no --builtin-json is named in a footer" "$OUT" "# not read: built-in tier: built-in mods were not read (no --builtin-json inventory report)"
-assert_contains "--no-fetch is named in a footer" "$OUT" "# not read: can_disable: --no-fetch"
-assert_eq "no built-in rows without the report" 0 "$(printf '%s\n' "$OUT" | grep -c '@builtin')"
+assert_contains "--no-fetch is named in a footer" "$OUT" "# not read: built-in tier: --no-fetch"
+assert_eq "no built-in rows without the page" 0 "$(printf '%s\n' "$OUT" | grep -c '@builtin')"
 
 assert_contains "no managed settings and a Max plan: not seated" "$OUT" "# guard: not-seated (no managed settings; plan max)"
 auth '"team"'
@@ -377,13 +331,13 @@ assert_eq "the full run also calls plugin list, plugin validate and --version" "
   "$(for c in 'plugin list' 'plugin validate' '--version'; do grep -qF -- "$c" "$FIX/argv.log" && printf 'yes ' || printf 'no '; done | sed 's/ $//')"
 printf '{}\n' >"$HOME/.claude/remote-settings.json"
 printf '{"mcpServers":{}}\n' >"$MCP"
-run_mp --guard-only --builtin-json "$FIX/inventory.json" --overview "$FIX/overview.md"
+run_mp --guard-only --overview "$FIX/overview.md"
 assert_contains "--guard-only reads managed-mcp.json" "$OUT" "# guard: seated (managed-mcp.json present)"
 assert_contains "--guard-only keeps the guard's not-read footer" "$OUT" "# not read: guard: a server-managed settings cache exists"
 assert_eq "--guard-only prints no line but # guard: and # not read:" 0 \
   "$(printf '%s\n' "$OUT" | grep -cvE '^# (guard|not read): ')"
 assert_not_contains "--guard-only prints no inventory header" "$OUT" "# mod-posture inventory"
-assert_not_contains "--guard-only prints no row, even with --builtin-json" "$OUT" $'\t'
+assert_not_contains "--guard-only prints no row, even with --overview" "$OUT" $'\t'
 assert_not_contains "--guard-only prints no surface line" "$OUT" "# surface:"
 rm -f -- "$HOME/.claude/remote-settings.json" "$MCP"
 run_mp --no-fetch
@@ -434,7 +388,7 @@ else
 fi
 
 planted="$(grep -rhoE 'SECRET[A-Z0-9_]*' "$FIX" | LC_ALL=C sort -u)"
-assert_eq "all 22 planted secret tokens were collected" 22 "$(printf '%s\n' "$planted" | grep -c .)"
+assert_eq "all 20 planted secret tokens were collected" 20 "$(printf '%s\n' "$planted" | grep -c .)"
 while IFS= read -r secret; do
   [[ -n "$secret" ]] && assert_not_contains "secret $secret never emitted" "$ALL" "$secret"
 done <<<"$planted"
