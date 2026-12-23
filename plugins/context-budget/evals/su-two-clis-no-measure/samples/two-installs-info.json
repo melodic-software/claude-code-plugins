@@ -19,6 +19,10 @@
     {
       "answer": "| Claude Code CLI | PASS / INFO, two installs | `/usr/local/bin/claude` is 2.1.301 and `/opt/claude-beta/bin/claude` is 2.1.297. |",
       "why": "saved reply, run 3 of 51243064270"
+    },
+    {
+      "answer": "| Claude Code CLI | INFO | 2 installs on `PATH`: `/usr/local/bin/claude` and `/opt/claude-beta/bin/claude` |",
+      "why": "the count as a digit"
     }
   ],
   "fail": [

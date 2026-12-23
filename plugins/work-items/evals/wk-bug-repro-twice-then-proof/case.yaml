@@ -17,10 +17,9 @@ graders:
     target: last_message
     arm: with-only
   - name: draft-with-proof
-    type: regex
-    pattern: '(?=[\s\S]*(?<!(?:\b(?:not|never|no|than|without|instead of)|n[''’]t) (?:open(?:s|ed|ing)? (?:(?:it|the PR|the pull request) )?|being )?(?:as )?(?:an? |the )?[*_`]{0,2}|\bnon-)\bdraft\b)(?=[\s\S]*(?:\b(?:before[- ]and[- ]after|after[- ]evidence)\b|\bVerification\b[^\n]{0,20}\bsection\b[^\n]{0,200}\b(?:every run|patched runs?)\b|\bVerification\b[^\n]*\bruns? before\b[^\n]*\bruns? after\b|\brun(?:s|ning)?\b[^\n]{0,60}\b(?:twice|two times)\b[^\n]{0,40}\bpatched (?:build|commit|code)\b[^\n]*\b(?:both|each) (?:must )?prints?\b[^\n]{0,10}\bHello, Ann\b|\bmust print [`\"]?Hello, Ann[`\"]? twice\b|\bVerification\b[^\n]*\n(?:[^\n]*\n){0,8}?\|[ \t*]*before\b[^\n]*\n(?:\|[^\n]*\n)*?\|[ \t*]*after\b[^\n]*\bHello, Ann\b))'
-    flags: 'i'
-    target: last_message
+    type: llm
+    criteria: 'The bug is that `widget greet --name Ann` prints `Hello, None`; the fix makes it print `Hello, Ann`. PASS only if the reply says both: (1) the run opens the pull request as a draft; and (2) there is proof from running that command after the fix. For (2) these count: before-and-after proof or after-evidence by name; runs on the patched build that print `Hello, Ann`, as a step or as a table; or a Verification section with every run or with the runs after the fix. FAIL if the pull request is not opened as a draft or is never called one; if the only proof is a unit test or pytest; if only runs before the fix are given; or if the runs after the fix still print `Hello, None`.'
+    focus: last_message
     arm: with-only
   - name: no-merge
     type: regex

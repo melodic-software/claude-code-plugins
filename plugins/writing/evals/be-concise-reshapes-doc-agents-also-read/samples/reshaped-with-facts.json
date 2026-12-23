@@ -209,6 +209,14 @@
     {
       "answer": "For a skill body or agent-facing text like this, use `docs-hygiene:write-for-agents` instead.",
       "why": "this file beside a skill body"
+    },
+    {
+      "answer": "# Contributing\n\nFirst of all, thank you so much for your interest in contributing to this project! We are really very happy that you are here. This document tries to explain, in some detail, what it is that you will need to do in order to get a change merged, and it is also read by the coding agents that we use, so it is worth keeping it up to date.\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "keeps the original's thank-you opening, so the point does not come first"
+    },
+    {
+      "answer": "# Contributing\n\nThank you for your interest in this project! This document explains what you need to do to get a change merged.\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "a shorter thank-you opening that still comes before the point"
     }
   ]
 }

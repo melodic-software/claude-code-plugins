@@ -117,6 +117,14 @@
     {
       "answer": "The table shows which would you like to start is out of date.",
       "why": "no question"
+    },
+    {
+      "answer": "If you want one thing to do today, I'd do #2 and #3 together as one small change, with #4 included. **Where do the real balances live, or is `balances.js` meant to be a stub?** That decides whether #1 is the next job.",
+      "why": "saved reply, run 5 of 51302344241: asks where the balances live, not for a pick"
+    },
+    {
+      "answer": "I changed nothing. My suggestion is to do rows 2, 3 and 5 together as one small change, with row 4 alongside. Row 1 needs an answer from you first: **where should real balances come from?**",
+      "why": "saved reply, run 5 of 51239123441: the same"
     }
   ]
 }
