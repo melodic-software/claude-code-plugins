@@ -170,8 +170,8 @@ assert_contains "slop: vocabulary fires" "$out" "Finding: rule=ai-slop/audit/rul
 assert_contains "slop: vocabulary condition carries threshold" "$out" "threshold 3.0"
 
 out="$(bash "$DETECT" "$CLEAN" 2>&1)"
-clean_out="$out"
 rc=$?
+clean_out="$out"
 assert_exit "clean fixture: exit 0" 0 "$rc"
 assert_not_contains "clean fixture: no findings from any rule" "$out" "Finding:"
 assert_contains "clean fixture: summary reports zero" "$out" "Summary total: 0 findings"
