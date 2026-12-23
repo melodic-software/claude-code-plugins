@@ -73,20 +73,15 @@ Exit 0 on success, 2 on a usage error or an unreadable input.
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import sys
 from pathlib import Path
 from typing import Any, NamedTuple
 
-MIN_PYTHON = (3, 9)
-SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import crap as crap_module
 
-_spec = importlib.util.spec_from_file_location("crap", SCRIPT_DIR / "crap.py")
-if _spec is None or _spec.loader is None:
-    raise ImportError(f"cannot load crap.py from {SCRIPT_DIR}")
-crap_module = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(crap_module)
+MIN_PYTHON = (3, 9)
 
 NO_END_LINES = "the resolved collector reports no function end lines"
 MISSING_SHOWN = 5
@@ -138,23 +133,10 @@ def resolve(
     for candidate in candidates:
         if candidate in scope:
             return candidate
-    matches: dict[str, int] = {}
-    for candidate in candidates:
-        parts = candidate.split("/")
-        for target in scope:
-            wanted = target.split("/")
-            if len(wanted) <= len(parts) and parts[-len(wanted) :] == wanted:
-                matches[target] = max(matches.get(target, 0), len(wanted))
-    if matches:
-        return _unique_longest(matches)
-    for candidate in candidates:
-        parts = candidate.split("/")
-        for target in scope:
-            wanted = target.split("/")
-            if len(parts) < len(wanted) and wanted[-len(parts) :] == parts:
-                matches[target] = max(matches.get(target, 0), len(parts))
-    if matches:
-        return _unique_longest(matches)
+    for target_is_suffix in (True, False):
+        matches = _suffix_matches(candidates, scope, target_is_suffix)
+        if matches:
+            return _unique_longest(matches)
     base = candidates[0].rsplit("/", 1)[-1]
     if base in (ambiguous or ()):
         return None
@@ -162,13 +144,25 @@ def resolve(
     return basename_matches[0] if len(basename_matches) == 1 else None
 
 
+def _suffix_matches(
+    candidates: list[str], scope: list[str], target_is_suffix: bool
+) -> dict[str, int]:
+    matches: dict[str, int] = {}
+    for candidate in candidates:
+        for target in scope:
+            suffix, whole = (
+                (target, candidate) if target_is_suffix else (candidate, target)
+            )
+            if whole.endswith("/" + suffix):
+                matches[target] = max(matches.get(target, 0), suffix.count("/") + 1)
+    return matches
+
+
 def _basename(path: str) -> str:
     return normalize(path).rsplit("/", 1)[-1]
 
 
 def _unique_longest(matches: dict[str, int]) -> str | None:
-    if not matches:
-        return None
     longest = max(matches.values())
     winners = [target for target, length in matches.items() if length == longest]
     return winners[0] if len(winners) == 1 else None
@@ -192,6 +186,11 @@ def _lines(raw: Any) -> dict[int, int]:
 
 def _int(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _fold_lines(accumulated: dict[int, int], incoming: dict[int, int]) -> None:
+    for number, hits in incoming.items():
+        accumulated[number] = max(accumulated.get(number, 0), hits)
 
 
 def _fold_statements(accumulated: dict[str, Any], incoming: dict[str, Any]) -> None:
@@ -265,8 +264,7 @@ def merge_artifacts(
                 entry["formats"].append(fmt)
             if "statements" not in section:
                 entry["measures_lines"] = True
-            for number, hits in _lines(section.get("lines")).items():
-                entry["lines"][number] = max(entry["lines"].get(number, 0), hits)
+            _fold_lines(entry["lines"], _lines(section.get("lines")))
             _fold_statements(entry["statements"], section.get("statements") or {})
             for function in section.get("functions") or []:
                 _fold_function(
@@ -316,8 +314,7 @@ def _fold_function(
         existing["hit"] = max(hits) if hits else None
         if incoming["lines"]:
             folded = dict(existing["lines"] or {})
-            for number, count in incoming["lines"].items():
-                folded[number] = max(folded.get(number, 0), count)
+            _fold_lines(folded, incoming["lines"])
             existing["lines"] = folded
         claimed.add(index)
         return
@@ -548,6 +545,10 @@ def _build_join_measures(
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     measures: list[dict[str, Any]] = []
     unjoined: dict[str, list[dict[str, Any]]] = {}
+    rows_by_file: dict[str, list[dict[str, Any]]] = {}
+    for row in cyclomatic if merged else ():
+        if row.get("end_line") is not None:
+            rows_by_file.setdefault(normalize(row["file"]), []).append(row)
     for path in scope:
         entry = merged.get(path)
         if not entry:
@@ -572,11 +573,7 @@ def _build_join_measures(
                 "labels": ["file-level"],
             }
         )
-        siblings = [
-            row
-            for row in cyclomatic
-            if normalize(row["file"]) == path and row.get("end_line") is not None
-        ]
+        siblings = rows_by_file.get(path, [])
         for row in siblings:
             joined = dict(row)
             joined["file"] = path

@@ -40,8 +40,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from pathglob import matches as glob_matches
+from registry_lines import clean, read_registry
 
-CLUSTER_MARKER = " -> "
 RULES = ("report", "crossing", "crossing-or-growth")
 GUIDANCE = (
     "Split each failing file along a real responsibility boundary, so each part "
@@ -121,23 +121,13 @@ def _files(row: dict) -> list[str]:
     return list(dict.fromkeys([row["file"], *copies]))
 
 
-def _clean(path: str) -> str:
-    return path.replace("\\", "/").lstrip("/")
-
-
 def read_clusters(paths: list[str]) -> list[tuple[str, list[str]]]:
-    clusters: list[tuple[str, list[str]]] = []
-    for path in paths:
-        with Path(path).open(encoding="utf-8") as handle:
-            for raw in handle:
-                line = raw.strip()
-                if line.startswith("#") or CLUSTER_MARKER not in line:
-                    continue
-                canonical, _, rest = line.partition(CLUSTER_MARKER)
-                clusters.append(
-                    (_clean(canonical.strip()), [_clean(t) for t in rest.split()])
-                )
-    return clusters
+    return [
+        (canonical, members)
+        for path in paths
+        for _, _, canonical, members in read_registry(path)
+        if members
+    ]
 
 
 def read_manifest(path: str | None) -> set[tuple[str, str]]:
@@ -148,7 +138,7 @@ def read_manifest(path: str | None) -> set[tuple[str, str]]:
         for raw in handle:
             fields = raw.split()
             if len(fields) >= 2 and not fields[0].startswith("#"):
-                pairs.add((_clean(fields[0]), _clean(fields[1])))
+                pairs.add((clean(fields[0]), clean(fields[1])))
     return pairs
 
 
@@ -157,7 +147,7 @@ def canonical_of(
     clusters: list[tuple[str, list[str]]],
     manifest: set[tuple[str, str]],
 ) -> str | None:
-    path = _clean(path)
+    path = clean(path)
     for canonical, members in clusters:
         if (
             path != canonical

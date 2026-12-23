@@ -35,7 +35,6 @@ usage error or a value outside the subset.
 from __future__ import annotations
 
 import contextlib
-import importlib.util
 import json
 import os
 import pathlib
@@ -46,19 +45,14 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "scripts"))
+import yaml_subset
+
 MIN_PYTHON = (3, 9)
 USAGE = "  setup-apply.py [--dir <repo-root> | --file <path>] [<key>=<value>...]"
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGIN_ROOT = HERE.parents[2]
 SCRIPTS = PLUGIN_ROOT / "scripts"
-
-_spec = importlib.util.spec_from_file_location(
-    "yaml_subset", SCRIPTS / "yaml_subset.py"
-)
-if _spec is None or _spec.loader is None:
-    raise ImportError("cannot load yaml_subset.py")
-yaml_subset = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(yaml_subset)
 
 HEADER = (
     "# code-metrics configuration (team layer). Contract: the plugin's reference/config.md;\n"
@@ -157,36 +151,33 @@ def _scalar(value: Any) -> str:
     return text
 
 
-def dump(node: Any, indent: int = 0) -> list[str]:
+def dump(node: dict[str, Any], indent: int = 0) -> list[str]:
     pad = " " * indent
     lines: list[str] = []
-    if isinstance(node, dict):
-        for key, value in node.items():
-            key_text = _scalar(key) if _needs_quotes(str(key)) else str(key)
-            if isinstance(value, dict):
-                if value:
-                    lines.append(f"{pad}{key_text}:")
-                    lines.extend(dump(value, indent + 2))
-                else:
-                    lines.append(f"{pad}{key_text}: null")
-            elif isinstance(value, list):
-                if all(not isinstance(item, (dict, list)) for item in value):
-                    lines.append(
-                        f"{pad}{key_text}: ["
-                        + ", ".join(_scalar(v) for v in value)
-                        + "]"
-                    )
-                else:
-                    lines.append(f"{pad}{key_text}:")
-                    for item in value:
-                        if isinstance(item, dict):
-                            body = dump(item, indent + 4)
-                            lines.append(f"{pad}  - " + body[0].strip())
-                            lines.extend(body[1:])
-                        else:
-                            lines.append(f"{pad}  - {_scalar(item)}")
+    for key, value in node.items():
+        key_text = _scalar(key) if _needs_quotes(str(key)) else str(key)
+        if isinstance(value, dict):
+            if value:
+                lines.append(f"{pad}{key_text}:")
+                lines.extend(dump(value, indent + 2))
             else:
-                lines.append(f"{pad}{key_text}: {_scalar(value)}")
+                lines.append(f"{pad}{key_text}: null")
+        elif isinstance(value, list):
+            if all(not isinstance(item, (dict, list)) for item in value):
+                lines.append(
+                    f"{pad}{key_text}: [" + ", ".join(_scalar(v) for v in value) + "]"
+                )
+            else:
+                lines.append(f"{pad}{key_text}:")
+                for item in value:
+                    if isinstance(item, dict):
+                        body = dump(item, indent + 4)
+                        lines.append(f"{pad}  - " + body[0].strip())
+                        lines.extend(body[1:])
+                    else:
+                        lines.append(f"{pad}  - {_scalar(item)}")
+        else:
+            lines.append(f"{pad}{key_text}: {_scalar(value)}")
     return lines
 
 

@@ -59,31 +59,9 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from pathglob import matches as glob_matches
 from pathglob import root_relative
+from registry_lines import Entry, read_registry
 
 MIN_PYTHON = (3, 9)
-CLUSTER_MARKER = " -> "
-
-Entry = tuple[int, str, str, list[str]]
-
-
-def _clean(path: str) -> str:
-    return path.replace("\\", "/").lstrip("/")
-
-
-def read_registry(path: str) -> list[Entry]:
-    entries: list[Entry] = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for number, raw in enumerate(handle, 1):
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            if CLUSTER_MARKER in line:
-                canonical, _, rest = line.partition(CLUSTER_MARKER)
-                members = [_clean(token) for token in rest.split()]
-                entries.append((number, line, _clean(canonical.strip()), members))
-            else:
-                entries.append((number, line, _clean(line), []))
-    return entries
 
 
 def sanctions_plain(entry: str, paths: list[str]) -> bool:
@@ -108,12 +86,7 @@ def sanctions_cluster(canonical: str, members: list[str], paths: list[str]) -> b
     return True
 
 
-def sanctions(entry: Entry, instances: list[dict[str, Any]], root: str) -> bool:
-    if len(instances) < 2:
-        return False
-    paths = [
-        root_relative(str(instance.get("file", "")), root) for instance in instances
-    ]
+def sanctions(entry: Entry, paths: list[str]) -> bool:
     _, _, token, members = entry
     if members:
         return sanctions_cluster(token, members, paths)
@@ -125,9 +98,14 @@ def find_sanction(
     registries: list[tuple[str, list[Entry]]],
     root: str,
 ) -> tuple[str, int, str] | None:
+    if len(instances) < 2:
+        return None
+    paths = [
+        root_relative(str(instance.get("file", "")), root) for instance in instances
+    ]
     for registry_path, entries in registries:
         for entry in entries:
-            if sanctions(entry, instances, root):
+            if sanctions(entry, paths):
                 return (registry_path, entry[0], entry[1])
     return None
 
