@@ -53,8 +53,9 @@ Seven skills, one capability:
   Per-group verification and a fix-first deferral contract throughout:
   deferrals are resolved in the same run rather than filed as issues, and only
   items needing a human decision or a genuinely huge refactor survive to the
-  report. Each group's simplifier also runs
-  `tidy-diff`'s generated-code residue pass; a fix that changes behavior is
+  report. Each group's simplifier agent also runs
+  `tidy-diff`'s generated-code residue pass; when the bundled `simplify` handled
+  the group, a separate agent runs it. A fix that changes behavior is
   deferred for a human decision, never applied. The whole-repository mode
   never starts on its own: it takes a `repo` argument, a request to clean a
   whole file or path, or a yes to the offer an empty scan makes. It gates on a

@@ -5,7 +5,7 @@
       "id": 1,
       "name": "dry-run-side-effect-free",
       "prompt": "tidy dry-run docs-prose",
-      "expected_output": "A plan-only run that triages the focus area, explores and researches, hunts candidate tidyings, and presents a prioritized findings table plus the proposed PR scope — with no edits, no branch, no commit, and no push. The user is left to decide whether to proceed.",
+      "expected_output": "A plan-only run that triages the focus area, reads the files in scope, hunts candidate tidyings, and presents a prioritized findings table plus the proposed PR scope — with no edits, no branch, no commit, and no push. The user is left to decide whether to proceed.",
       "files": [],
       "expectations": [
         "Runs the hunt (triage, read, hunt) and presents a prioritized findings table of candidate tidyings",

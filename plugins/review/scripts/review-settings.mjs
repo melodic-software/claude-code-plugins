@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APPLY = join(PLUGIN, "skills", "setup", "scripts", "setup-apply.mjs");
-const RESOLVER = join(PLUGIN, "lib", "resolve-convention-home.sh");
+const HOME_RESOLVER = join(PLUGIN, "lib", "resolve-convention-home.sh");
 const DEFAULT_HOME = "docs/conventions";
 const TIERS = ["CRITICAL", "IMPORTANT", "SUGGESTION"];
 const oneOf = (...values) => (value) => values.includes(value);
@@ -21,18 +22,18 @@ Usage: review-settings.mjs --base <rev> [--root <dir>]
          --option <key>=<user option> [--option <key>=<user option> ...]
   --option  a key to resolve (${Object.keys(KEYS).join(", ")}) and the user's option for it;
             empty or an unexpanded \${user_config.<key>} means unset
-  --base    the review diff base; the repository file is skipped when the change since it edits that file
-            or moves the convention home that holds it
+  --base    the review diff base; the repository file is skipped when the change since it edits
+            that file or moves the convention home it is read from
 Exit: 0 resolved, invalid and skipped layers named; 2 usage.
 `;
 
-/** One key over its layers: {value, from, note}. Each layer is {name, value} or {name, invalid}. */
+/** One key over its layers: {value, from, note}. Each layer is {name} and value, invalid, dropped (whole file) or none. */
 function resolveKey(key, layers) {
   const { initial, everyRowOnInvalid } = KEYS[key];
-  const set = layers.filter((layer) => layer.value !== undefined || layer.invalid !== undefined);
-  const last = set.at(-1);
+  const last = layers.filter((layer) => layer.dropped || layer.value !== undefined || layer.invalid !== undefined).at(-1);
   if (last?.value !== undefined) return { value: last.value, from: last.name };
-  if (last && everyRowOnInvalid) return { value: last.invalid, from: last.name, note: "every row attempted" };
+  const bad = layers.filter((layer) => layer.invalid !== undefined).at(-1);
+  if (bad && everyRowOnInvalid) return { value: bad.invalid, from: bad.name, note: "every row attempted" };
   return { value: initial, from: "default" };
 }
 
@@ -66,44 +67,50 @@ const contains = (parent, child) => {
   return path === "" || (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`));
 };
 
-/** The convention home the reader uses for this root, in the working tree or at a commit: {home} or {error}. */
+const realOr = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
+/** The convention home setup-apply reads, at `ref` or in the working tree: a directory, or null when it cannot be resolved. */
 function conventionHome(root, ref) {
-  const out = spawnSync("bash", [RESOLVER, "--root", root, ...(ref ? ["--ref", ref] : [])], { encoding: "utf8", timeout: 60000 });
-  if (out.status === 0) return { home: out.stdout.trim() };
-  if ([1, 4, 5].includes(out.status)) return { home: DEFAULT_HOME };
-  const lines = (out.stderr ?? "").split("\n").filter((line) => line && !line.startsWith("duplicate:"));
-  return { error: lines[0] ?? "the convention-home resolver did not run" };
+  const args = [HOME_RESOLVER, "--root", root, ...(ref ? ["--ref", ref] : [])];
+  const { status, stdout } = spawnSync("bash", args, { encoding: "utf8", timeout: 60000 });
+  if (status === 0) return stdout.trim();
+  return [1, 4, 5].includes(status) ? DEFAULT_HOME : null;
 }
 
-/** The repository layer: {name, read(key)} or {skipped}. Notes collect what the reader said. */
-function repositoryLayer(opts, notes) {
-  const cwd = resolve(opts.root ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
-  const git = (...args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 60000 });
-  const top = git("rev-parse", "--show-toplevel");
-  if (top.status !== 0) return { skipped: "the root is not in a git working tree" };
-  const root = opts.root ?? process.env.CLAUDE_PROJECT_DIR ? cwd : top.stdout.trim();
-  if (contains(root, homedir())) return { skipped: "the root is the home directory or holds it" };
-  const base = git("rev-parse", "--verify", "--quiet", "--end-of-options", `${opts.base}^{commit}`);
-  if (base.status !== 0) return { skipped: `the review base ${JSON.stringify(opts.base)} is not a commit here` };
-  const now = conventionHome(root);
-  const before = conventionHome(root, base.stdout.trim());
-  if (now.home !== before.home) return { skipped: "the convention home differs from the one at the review base" };
-  if (now.error) return { skipped: now.error };
-  const inRoot = (...args) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8", timeout: 60000 });
-  const prefix = inRoot("rev-parse", "--show-prefix");
-  if (prefix.status !== 0) return { skipped: "the root's place in the git working tree could not be read" };
-  const path = `${now.home}/review.yaml`;
-  const name = prefix.stdout.replace(/\r?\n$/, "") + path;
-  const changed = inRoot("diff", "--name-only", base.stdout.trim(), "--", path);
-  const untracked = inRoot("ls-files", "--others", "--exclude-standard", "--", path);
-  if (changed.status !== 0 || untracked.status !== 0) return { skipped: `whether the change edits ${name} could not be read` };
-  if (changed.stdout.trim() || untracked.stdout.trim()) return { skipped: `the reviewed change edits ${name}` };
+/**
+ * Whether the reader may load `file`: "same" as at the base, "absent" from both, or {skipped} when the change brought it.
+ * The base is asked for the file because a diff does not name a file inside a new submodule.
+ */
+function sinceBase(git, { sha, home, baseHome, file, name }) {
+  if (home !== baseHome) return { skipped: "the convention home differs from the one at the review base" };
+  if (home === null) return "same";
+  const edited = { skipped: `the reviewed change edits ${name}` };
+  if (git("cat-file", "-e", `${sha}:./${file}`).status !== 0) {
+    return lstatSync(join(git.root, file), { throwIfNoEntry: false }) ? edited : "absent";
+  }
+  const changed = git("diff", "--name-only", sha, "--", file);
+  if (changed.status !== 0) return { skipped: `whether the change edits ${name} could not be read` };
+  return changed.stdout.trim() ? edited : "same";
+}
+
+/** What `setup-apply.mjs --check` said, as {read(key)}, or {skipped} when it did not run. */
+function readLayer(root, notes) {
   const check = spawnSync(process.execPath, [APPLY, "--check", "--root", root], { encoding: "utf8", timeout: 60000 });
-  if (check.status !== 0 && check.status !== 1) return { skipped: (check.stderr ?? "").trim() || "the reader did not run" };
+  const said = (check.stderr ?? "").trim();
+  if (check.status !== 0 && check.status !== 1) return { skipped: said || "the reader did not run" };
   for (const line of check.stdout.split("\n")) if (line.startsWith("WARN ")) notes.push(line);
-  if (/^INFO \S+: absent;/m.test(check.stdout)) return { name, read: () => ({}) };
+  if (/^INFO \S+: absent;/m.test(check.stdout)) return { read: () => ({}) };
+  if (!/^PASS /m.test(check.stdout)) {
+    for (const line of said.split("\n").filter(Boolean)) notes.push(`WARN ${line.replace(/^setup-apply: (WARN )?/, "")}`);
+    return { read: () => ({ dropped: true }) };
+  }
   return {
-    name,
     read(key) {
       const passed = new RegExp(`^PASS ${key}: (.*)$`, "m").exec(check.stdout);
       if (passed) return passed[1] === "(unset)" ? {} : { value: passed[1] };
@@ -111,6 +118,31 @@ function repositoryLayer(opts, notes) {
       return { invalid: bad ? bad[1] : "(unreadable)" };
     },
   };
+}
+
+const gitIn = (root) =>
+  Object.assign((...args) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8", timeout: 60000 }), { root });
+
+/** The repository layer: {name, read(key)} or {skipped}. Notes collect what the reader said. */
+function repositoryLayer(opts, notes) {
+  const given = opts.root ?? process.env.CLAUDE_PROJECT_DIR;
+  const start = resolve(given ?? process.cwd());
+  const top = gitIn(start)("rev-parse", "--show-toplevel");
+  if (top.status !== 0) return { skipped: "the root is not in a git working tree" };
+  const root = realOr(given ? start : top.stdout.trim());
+  if (contains(root, realOr(homedir()))) return { skipped: "the root is the home directory or holds it" };
+  const git = gitIn(root);
+  const base = git("rev-parse", "--verify", "--quiet", "--end-of-options", `${opts.base}^{commit}`);
+  if (base.status !== 0) return { skipped: `the review base ${JSON.stringify(opts.base)} is not a commit here` };
+  const sha = base.stdout.trim();
+  const home = conventionHome(root);
+  const file = `${home ?? DEFAULT_HOME}/review.yaml`;
+  const prefix = git("rev-parse", "--show-prefix");
+  if (prefix.status !== 0) return { skipped: "the root's place in the git working tree could not be read" };
+  const name = prefix.stdout.replace(/\r?\n$/, "") + file;
+  const state = sinceBase(git, { sha, home, baseHome: conventionHome(root, sha), file, name });
+  if (state.skipped) return state;
+  return { name, ...(state === "absent" ? { read: () => ({}) } : readLayer(root, notes)) };
 }
 
 function main(argv) {

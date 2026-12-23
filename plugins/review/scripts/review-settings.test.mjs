@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, "review-settings.mjs");
 const FILE = "docs/conventions/review.yaml";
-const dir = mkdtempSync(join(tmpdir(), "review-settings-"));
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "review-settings-")));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -145,23 +145,59 @@ test("a change that moves the convention home never sets its own values", () => 
   assert.deepEqual(resolved(root, args), ["reproduce_findings: label (docs/standards/review.yaml)"]);
 });
 
-test("a file that does not parse drops the layer for every key", () => {
-  const lines = resolved(repo("fanout_diversity: [\n"), ["--base", "HEAD", ...option("fanout_diversity", "model")]);
-  assert.equal(lines[0], "fanout_diversity: lens (default)");
-  assert.match(lines[1], /^WARN /);
+test("a submodule or a symlink in place of the convention home never sets or drops a value", () => {
+  const user = "reproduce_findings: require (userConfig)";
+  const source = repo();
+  writeFileSync(join(source, "review.yaml"), "reproduce_findings: 'off'\n");
+  commit(source, "settings");
+  const root = repo();
+  const base = git(root, "rev-parse", "HEAD");
+  git(root, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", source, "docs/conventions");
+  commit(root, "submodule");
+  assert.deepEqual(resolved(root, ["--base", base, ...option("reproduce_findings", "require")]), [user, `INFO repository layer skipped: the reviewed change edits ${FILE}`]);
+  const linked = repo();
+  mkdirSync(join(linked, "docs"));
+  mkdirSync(join(linked, "empty"));
+  symlinkSync(join(linked, "empty"), join(linked, "docs/conventions"), "junction");
+  assert.deepEqual(resolved(linked, ["--base", "HEAD", ...option("reproduce_findings", "require")]), [user]);
+});
+
+test("a file the reader refuses or cannot parse drops the layer for every key and says why", () => {
+  const args = ["--base", "HEAD", ...option("fanout_diversity", "model"), ...option("reproduce_findings_floor", "CRITICAL")];
+  const dropped = ["fanout_diversity: lens (default)", "reproduce_findings_floor: IMPORTANT (default)"];
+  const unparsed = resolved(repo("fanout_diversity: [\n"), args);
+  assert.deepEqual(unparsed.slice(0, 2), dropped);
+  assert.match(unparsed[2], /^WARN /);
+  const root = repo("fanout_diversity: codex\n");
+  linkSync(join(root, FILE), join(dir, "second-link.yaml"));
+  const refused = resolved(root, args);
+  assert.deepEqual(refused.slice(0, 2), dropped);
+  assert.match(refused[2], /^WARN docs\/conventions\/review\.yaml has 2 hard links/);
+  const badFloor = resolved(root, ["--base", "HEAD", ...option("reproduce_findings_floor", "HIGH")]);
+  assert.equal(badFloor[0], "reproduce_findings_floor: HIGH is not a tier (userConfig); every row attempted");
+  const broken = repo("fanout_diversity: codex\n");
+  writeFileSync(join(broken, "AGENTS.md"), pointer("../outside"));
+  commit(broken, "bind");
+  const homeless = resolved(broken, args);
+  assert.deepEqual(homeless.slice(0, 2), dropped);
+  assert.match(homeless[2], /^WARN FAIL: invalid pointer path in AGENTS\.md/);
 });
 
 test("the root rule skips a home directory", () => {
   const root = repo("fanout_diversity: model\n");
   const lines = resolved(root, ["--base", "HEAD", ...option("fanout_diversity", "")], { HOME: root, USERPROFILE: root });
   assert.deepEqual(lines, ["fanout_diversity: lens (default)", "INFO repository layer skipped: the root is the home directory or holds it"]);
+  const link = join(dir, "home-link");
+  symlinkSync(root, link, "junction");
+  assert.deepEqual(resolved(root, ["--base", "HEAD", ...option("fanout_diversity", "")], { HOME: link, USERPROFILE: link }), lines);
 });
 
 test("the keys' values and defaults match the schema", () => {
   const schema = JSON.parse(readFileSync(join(HERE, "..", "schemas/review.schema.json"), "utf8")).properties;
   const root = repo();
-  for (const key of ["fanout_diversity", "reproduce_findings", "reproduce_findings_floor"]) {
-    for (const value of schema[key].enum) {
+  for (const key of ["fanout_diversity", "fanout_act_on_cap", "reproduce_findings", "reproduce_findings_floor"]) {
+    assert.deepEqual(resolved(root, ["--base", "HEAD", ...option(key, "")]), [`${key}: ${schema[key].default} (default)`]);
+    for (const value of schema[key].enum ?? []) {
       const lines = resolved(root, ["--base", "HEAD", ...option(key, value)]);
       assert.equal(lines.length, 1);
       assert.match(lines[0], new RegExp(`^${key}: ${value} \\(`));
