@@ -12,7 +12,7 @@ SCRIPT="$SELF_DIR/trace-changed-suites.sh"
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 repo="$TMP/repo"

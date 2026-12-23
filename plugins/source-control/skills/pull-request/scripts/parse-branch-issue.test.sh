@@ -14,7 +14,7 @@ fi
 PASS=0
 FAIL=0
 
-FIXTURES="$(mktemp -d)"
+FIXTURES="$(mktemp -d)" || exit 2
 trap 'rm -rf "$FIXTURES"' EXIT
 export HOME="${FIXTURES}/empty-home"
 export CLAUDE_PROJECT_DIR="${FIXTURES}/empty-repo"
@@ -95,8 +95,8 @@ track() {
 }
 
 new_case() {
-  CASE_HOME="$(mktemp -d "${FIXTURES}/home.XXXXXX")"
-  CASE_REPO="$(mktemp -d "${FIXTURES}/repo.XXXXXX")"
+  CASE_HOME="$(mktemp -d "${FIXTURES}/home.XXXXXX")" || exit 2
+  CASE_REPO="$(mktemp -d "${FIXTURES}/repo.XXXXXX")" || exit 2
   git init -q "$CASE_REPO"
 }
 
@@ -293,7 +293,7 @@ run_cfg "home project root skips team and personal override" \
   "$WN" "" - "12" 0 "$HOME_NOTE"
 
 new_case
-CASE_REPO="$(mktemp -d "${FIXTURES}/ancestor.XXXXXX")"
+CASE_REPO="$(mktemp -d "${FIXTURES}/ancestor.XXXXXX")" || exit 2
 CASE_HOME="${CASE_REPO}/home"
 mkdir -p "$CASE_HOME"
 git init -q "$CASE_REPO"
@@ -303,7 +303,7 @@ run_cfg "an ancestor of home also skips team and personal override" \
   "$WN" "" - "12" 0 "$HOME_NOTE"
 
 new_case
-CASE_REPO="$(mktemp -d "${FIXTURES}/norepo.XXXXXX")"
+CASE_REPO="$(mktemp -d "${FIXTURES}/norepo.XXXXXX")" || exit 2
 yaml_layer "${CASE_REPO}/$TEAM_YAML_REL" '-([0-9]+)$'
 write_personal_yaml "${CASE_REPO}/$PERSONAL_YAML_REL" '-([0-9]+)$'
 run_cfg "a root outside any git repository skips team and personal override" \

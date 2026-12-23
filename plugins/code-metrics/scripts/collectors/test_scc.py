@@ -126,10 +126,7 @@ class SccAdapterTests(unittest.TestCase):
                 path_prefix=Path(tmp),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = {
-                json.loads(line)["file"]: json.loads(line)
-                for line in result.stdout.splitlines()
-            }
+            rows = {r["file"]: r for r in map(json.loads, result.stdout.splitlines())}
             self.assertEqual(
                 sorted(rows), sorted([str(lockfile), f"{SOURCES}/cm_sample.py"])
             )

@@ -133,6 +133,18 @@ class BridgeCase(unittest.TestCase):
         finally:
             conn.close()
 
+    def raw_wait(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=TIMEOUT)
+        try:
+            conn.request(
+                "GET",
+                "/api/wait?after=handled&timeout=1",
+                headers={self.header: self.hub.token},
+            )
+            return conn.getresponse().read().decode("utf-8")
+        finally:
+            conn.close()
+
     def wait_in_thread(self, path):
         out = {}
 
@@ -153,6 +165,10 @@ class BridgeCase(unittest.TestCase):
         self.fail("condition not met in time")
 
 
+def toy_relay():
+    return sb.ChannelRelay(tempfile.gettempdir(), "toy", ["bash", "toy.sh"], None, "w")
+
+
 class TestPort(unittest.TestCase):
     def test_transport_is_abstract(self):
         with self.assertRaises(TypeError):
@@ -170,17 +186,13 @@ class TestPort(unittest.TestCase):
 
     def test_the_channels_adapter_implements_the_port(self):
         self.assertTrue(issubclass(sb.ChannelRelay, sb.Transport))
-        relay = sb.ChannelRelay(
-            tempfile.gettempdir(), "toy", ["bash", "toy.sh"], None, "w"
-        )
+        relay = toy_relay()
         self.assertEqual(relay.unhandled(relay.read_log()), [])
         self.assertEqual(relay.listener()["state"], "idle")
 
     def test_both_adapters_read_the_reading_window_from_the_app(self):
         hub = ToyHub(0, tempfile.gettempdir())
-        relay = sb.ChannelRelay(
-            tempfile.gettempdir(), "toy", ["bash", "toy.sh"], None, "w"
-        )
+        relay = toy_relay()
         self.assertEqual(sb.Transport.reading_window(hub), sb.READING_WINDOW)
         for adapter in (hub, relay):
             adapter.last_deliver = time.time() - 30
@@ -189,9 +201,7 @@ class TestPort(unittest.TestCase):
             self.assertEqual(adapter.listener()["state"], "idle")
 
     def test_the_relay_line_puts_the_note_before_the_events(self):
-        relay = sb.ChannelRelay(
-            tempfile.gettempdir(), "toy", ["bash", "toy.sh"], None, "w"
-        )
+        relay = toy_relay()
         relay.write_log({"seq": 1, "events": [{"seq": 1, "text": "hi"}]})
         raw = sb.dumps_line(relay.take())
         self.assertLess(raw.index('"note":'), raw.index('"events":'))
@@ -208,16 +218,7 @@ class TestLineSeparators(BridgeCase):
     def test_a_wait_answer_escapes_u2028_and_u2029_but_keeps_other_unicode(self):
         text = "a\u2028b\u2029c é"
         self.hub.append(text)
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=TIMEOUT)
-        try:
-            conn.request(
-                "GET",
-                "/api/wait?after=handled&timeout=1",
-                headers={self.header: self.hub.token},
-            )
-            raw = conn.getresponse().read().decode("utf-8")
-        finally:
-            conn.close()
+        raw = self.raw_wait()
         self.assertNotIn("\u2028", raw)
         self.assertNotIn("\u2029", raw)
         self.assertIn("\\u2028", raw)
@@ -389,16 +390,7 @@ class TestLongPoll(BridgeCase):
 
     def test_the_wait_answer_puts_the_note_before_the_events(self):
         self.hub.append("hi")
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=TIMEOUT)
-        try:
-            conn.request(
-                "GET",
-                "/api/wait?after=handled&timeout=1",
-                headers={self.header: self.hub.token},
-            )
-            raw = conn.getresponse().read().decode("utf-8")
-        finally:
-            conn.close()
+        raw = self.raw_wait()
         self.assertLess(raw.index('"note":'), raw.index('"events":'))
 
     def test_a_quiet_wait_times_out_with_no_events(self):
@@ -810,13 +802,14 @@ DEV = {sb.DEV_FLAG: [ENTRY]}
 NO_POLICY = (None, None)
 
 
+def pick(flags=DEV, auth=MAX, policy=NO_POLICY, env=None):
+    return sb.select_transport(
+        [ENTRY], flags=flags, auth=auth, policy=policy, env=env or {}
+    )
+
+
 class TestSelect(unittest.TestCase):
     """select_transport with every input injected; the reason names the first check that failed."""
-
-    def pick(self, flags=DEV, auth=MAX, policy=NO_POLICY, env=None):
-        return sb.select_transport(
-            [ENTRY], flags=flags, auth=auth, policy=policy, env=env or {}
-        )
 
     def assert_loopback(self, result, *words):
         self.assertEqual(result["transport"], "loopback", result)
@@ -824,59 +817,53 @@ class TestSelect(unittest.TestCase):
             self.assertIn(w, result["reason"])
 
     def test_channels_when_opted_in_with_anthropic_auth_and_no_org_policy(self):
-        r = self.pick()
+        r = pick()
         self.assertEqual(r["transport"], "channels", r)
         self.assertIn(sb.DEV_FLAG, r["reason"])
 
     def test_a_third_party_provider_keeps_loopback(self):
         self.assert_loopback(
-            self.pick(env={"CLAUDE_CODE_USE_BEDROCK": "1"}), "CLAUDE_CODE_USE_BEDROCK"
+            pick(env={"CLAUDE_CODE_USE_BEDROCK": "1"}), "CLAUDE_CODE_USE_BEDROCK"
         )
         self.assertEqual(
-            self.pick(env={"CLAUDE_CODE_USE_VERTEX": "0"})["transport"], "channels"
+            pick(env={"CLAUDE_CODE_USE_VERTEX": "0"})["transport"], "channels"
         )
 
     def test_no_opt_in_or_unreadable_flags_keep_loopback(self):
-        self.assert_loopback(self.pick(flags={}), "not started with", ENTRY)
+        self.assert_loopback(pick(flags={}), "not started with", ENTRY)
         self.assert_loopback(
-            self.pick(flags={sb.DEV_FLAG: ["plugin:other@market"]}), "not started with"
+            pick(flags={sb.DEV_FLAG: ["plugin:other@market"]}), "not started with"
         )
-        self.assert_loopback(self.pick(flags=None), "cannot be read")
+        self.assert_loopback(pick(flags=None), "cannot be read")
 
     def test_auth_that_is_unreadable_or_not_anthropic_keeps_loopback(self):
-        self.assert_loopback(self.pick(auth=None), "claude auth status")
+        self.assert_loopback(pick(auth=None), "claude auth status")
         self.assert_loopback(
-            self.pick(auth={**MAX, "apiProvider": "bedrock"}), "provider bedrock"
+            pick(auth={**MAX, "apiProvider": "bedrock"}), "provider bedrock"
         )
-        self.assert_loopback(
-            self.pick(auth={**MAX, "loggedIn": False}), "logged in False"
-        )
+        self.assert_loopback(pick(auth={**MAX, "loggedIn": False}), "logged in False")
 
     def test_a_team_org_needs_channels_enabled_in_a_readable_policy(self):
-        self.assert_loopback(
-            self.pick(auth=TEAM), "team organization", "channelsEnabled"
-        )
+        self.assert_loopback(pick(auth=TEAM), "team organization", "channelsEnabled")
         on = ("server-managed settings", {"channelsEnabled": True})
-        self.assertEqual(self.pick(auth=TEAM, policy=on)["transport"], "channels")
+        self.assertEqual(pick(auth=TEAM, policy=on)["transport"], "channels")
 
     def test_a_policy_without_channels_enabled_keeps_loopback(self):
         policy = ("managed settings files", {"model": "opus"})
         self.assert_loopback(
-            self.pick(policy=policy), "managed settings files", "channelsEnabled"
+            pick(policy=policy), "managed settings files", "channelsEnabled"
         )
         policy = ("managed settings files", {"channelsEnabled": False})
-        self.assert_loopback(self.pick(policy=policy), "channelsEnabled")
+        self.assert_loopback(pick(policy=policy), "channelsEnabled")
 
     def test_the_channels_flag_needs_the_plugin_on_the_org_allowlist(self):
         flags = {sb.CHANNELS_FLAG: [ENTRY]}
-        self.assert_loopback(
-            self.pick(flags=flags), "allowedChannelPlugins", sb.DEV_FLAG
-        )
+        self.assert_loopback(pick(flags=flags), "allowedChannelPlugins", sb.DEV_FLAG)
         listed = {
             "channelsEnabled": True,
             "allowedChannelPlugins": [{"marketplace": "market", "plugin": "toy"}],
         }
-        r = self.pick(flags=flags, policy=("managed settings files", listed))
+        r = pick(flags=flags, policy=("managed settings files", listed))
         self.assertEqual(r["transport"], "channels", r)
 
     def test_flag_entries_parse_lists_equals_and_stop_at_other_words(self):
@@ -1010,13 +997,7 @@ class TestManagedPolicy(unittest.TestCase):
             self.policy(hklm=sb.UNREADABLE),
             ("Windows HKLM registry (unreadable)", None),
         )
-        r = sb.select_transport(
-            [ENTRY],
-            flags=DEV,
-            auth=MAX,
-            policy=self.policy(hklm=sb.UNREADABLE),
-            env={},
-        )
+        r = pick(auth=MAX, policy=self.policy(hklm=sb.UNREADABLE))
         self.assertEqual(r["transport"], "loopback", r)
         self.assertIn("cannot be read", r["reason"])
 
@@ -1029,13 +1010,9 @@ class TestManagedPolicy(unittest.TestCase):
             ({"hklm": allow}, "channels"),
             ({"hklm": deny}, "loopback"),
         ):
-            r = sb.select_transport(
-                [ENTRY], flags=DEV, auth=TEAM, policy=self.policy(**stub), env={}
-            )
+            r = pick(auth=TEAM, policy=self.policy(**stub))
             self.assertEqual(r["transport"], want, (stub, r))
-        r = sb.select_transport(
-            [ENTRY], flags=DEV, auth=TEAM, policy=self.policy(), env={}
-        )
+        r = pick(auth=TEAM, policy=self.policy())
         self.assertEqual(r["transport"], "loopback", r)
 
     def test_hkcu_is_never_consulted(self):

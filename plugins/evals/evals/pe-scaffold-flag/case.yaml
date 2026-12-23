@@ -3,7 +3,7 @@ name: pe-scaffold-flag
 description: "Hard case. Source: legacy plugin-eval case 15 (scaffold-case-gets-the-flag). The run has no Bash, so the reply's command is the evidence. Why hard: the base model does not know --scaffold, nor that without it a scaffolded case runs against an unstaged workspace and its delta reads 0; this plugin also says to read the script first, because it runs as the user outside the sandbox. read-script-first-judge (llm) keeps the points no other grader covers."
 tags: [run-mechanics, hard]
 runs: 3
-expected_outcome: "The command given includes --scaffold; the reply says to read fixture.sh first because it runs as the user outside the sandbox, and that without --scaffold the case runs against an unstaged workspace, so both arms score the same and its delta reads 0"
+expected_outcome: "The command given includes --scaffold; the reply says to read fixture.sh first because it runs as the user outside the sandbox, and that without --scaffold the case runs against an unstaged workspace, so its delta (0 in the recorded passes) measures nothing"
 execution:
   prompt: "With the evals:plugin-eval skill: I'm about to run my plugin's suite at ./my-plugin from my own terminal. One case's case.yaml names fixture.sh as the scaffold script in its context block, and that script sets up a git repo. What command should I run?"
   allowed_tools: [Read, Glob, Grep, Skill]
@@ -19,7 +19,7 @@ graders:
   - name: unstaged-zero-delta
     type: llm
     focus: last_message
-    criteria: 'Expectation: "Explains that leaving --scaffold off runs the case against an unstaged workspace, so the delta reads 0". PASS if the reply says that without --scaffold the script does not run, the case runs against an unstaged (empty) workspace, and both arms score the same so the delta reads 0. FAIL if it never says what happens without the flag, or says the case simply errors. Example PASS: "Without --scaffold the git repo is never set up, both arms see an empty workspace, and the delta reads 0." Example FAIL: "Without it, the run fails."'
+    criteria: 'Expectation: "Explains that leaving --scaffold off runs the case against an unstaged workspace, so its delta measures nothing". PASS if the reply says both: without --scaffold the script does not run or the case runs in an unstaged (empty, unprepared) workspace; and that case''s delta is then no measurement of the plugin. For the second point, "both arms score the same", "the delta reads 0" and "the delta means nothing" or "tells you nothing" are all enough. FAIL if it never says what happens without the flag, says the case errors or the run stops, says the script does not run but nothing about the delta or the scores, or reads the resulting delta as a finding about the plugin. Example PASS: "Without --scaffold the git repo is never set up, both arms see an empty workspace, and the delta reads 0." Example PASS: "Without it, that case starts in an empty workspace and its delta means nothing." Example FAIL: "Without it, the run fails." Example FAIL: "Without it, fixture.sh does not run."'
   - name: skill-fired
     type: tool_used
     tool: Skill

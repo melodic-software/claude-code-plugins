@@ -280,7 +280,8 @@ if [[ -L "$AGENTS" ]]; then
 fi
 
 if [[ -e "$AGENTS" ]]; then
-  read -r STATE DX_NO END_NO CRLF <<<"$(analyze "$AGENTS")" || exit 6
+  ANALYSIS="$(analyze "$AGENTS")" || exit 6
+  read -r STATE DX_NO END_NO CRLF <<<"$ANALYSIS"
 else
   STATE=missing-file DX_NO=0 END_NO=0 CRLF=0
 fi

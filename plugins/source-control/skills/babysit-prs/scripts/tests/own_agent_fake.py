@@ -157,7 +157,7 @@ class FakeGitHub:
         self.tokens[name] = kwargs.get("env_overrides")
         if self.fail == name:
             return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
-        return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+        return self._ok(args, answer)
 
     def field_values(self) -> list[dict[str, Any]]:
         """Each field's value the events leave, as `issueFieldValues` nodes."""
@@ -177,6 +177,9 @@ class FakeGitHub:
 
     def _ok(self, args: list[str], answer: Any) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+
+    def _missing(self, args: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
 
     def _serve_graphql(
         self, args: list[str], kwargs: dict[str, Any]
@@ -218,7 +221,7 @@ class FakeGitHub:
             return self.served("comments", args, kwargs, [self.comments])
         if f"repos/{REPO}/issues/{ISSUE}/events?per_page=100" in args:
             return self.served("issue-events", args, kwargs, [self.issue_events])
-        if any(a == f"repos/{REPO}/issues/{ISSUE}/issue-field-values" for a in args):
+        if f"repos/{REPO}/issues/{ISSUE}/issue-field-values" in args:
             assert f"X-GitHub-Api-Version: {ve.merge_policy.FIELD_API_VERSION}" in args
             rows = [
                 {"issue_field_id": OTHER_FIELD, "single_select_option": {"id": SMALL}}
@@ -241,9 +244,7 @@ class FakeGitHub:
             f"repos/{REPO}/contents/{ve.merge_policy.CONFIG_PATH}?ref={MAIN_TIP}",
         ]:
             if self.config_absent:
-                return subprocess.CompletedProcess(
-                    args, 1, "", "gh: Not Found (HTTP 404)"
-                )
+                return self._missing(args)
             content = base64.b64encode(self.config.encode()).decode()
             return self.served(
                 "config",
@@ -279,13 +280,11 @@ class FakeGitHub:
                     args, 1, "", "gh: Server Error (HTTP 502)"
                 )
             if self.binding is None:
-                return subprocess.CompletedProcess(
-                    args, 1, "", "gh: Not Found (HTTP 404)"
-                )
+                return self._missing(args)
             return subprocess.CompletedProcess(args, 0, self.binding, "")
         team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
         if any(a.startswith(team) for a in args):
-            return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
+            return self._missing(args)
         return None
 
     def __call__(

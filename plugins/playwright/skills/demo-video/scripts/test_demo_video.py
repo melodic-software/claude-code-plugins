@@ -1,4 +1,5 @@
 import atexit
+import functools
 import hashlib
 import io
 import json
@@ -394,24 +395,18 @@ def rewrite(src: Path, dst: Path, fn: Any) -> None:
     )
 
 
-_BASE: list[Path] = []
-
-
+@functools.cache
 def base_plan() -> Path:
     """A directory holding the drawn capture, its script and the plan built from them, made once per process."""
-    if not _BASE:
-        base = Path(tempfile.mkdtemp(prefix="demo-video-base-"))
-        if not os.environ.get("DEMO_VIDEO_KEEP"):
-            atexit.register(shutil.rmtree, base, ignore_errors=True)
-        make_capture(base / "capture")
-        (base / "script.json").write_text(json.dumps(SCRIPT))
-        r = run(
-            "build_edl.py", base / "capture", base / "script.json", base / "edl.json"
-        )
-        if r.returncode != 0:
-            raise RuntimeError(r.stdout + r.stderr)
-        _BASE.append(base)
-    return _BASE[0]
+    base = Path(tempfile.mkdtemp(prefix="demo-video-base-"))
+    if not os.environ.get("DEMO_VIDEO_KEEP"):
+        atexit.register(shutil.rmtree, base, ignore_errors=True)
+    make_capture(base / "capture")
+    (base / "script.json").write_text(json.dumps(SCRIPT))
+    r = run("build_edl.py", base / "capture", base / "script.json", base / "edl.json")
+    if r.returncode != 0:
+        raise RuntimeError(r.stdout + r.stderr)
+    return base
 
 
 class PipelineCase(unittest.TestCase):
@@ -463,11 +458,12 @@ class PipelineCase(unittest.TestCase):
         return dst
 
     def build(
-        self, capture: Path, name: str, *args: object
+        self, capture: Path, name: str, *args: object, script: Path | None = None
     ) -> tuple[subprocess.CompletedProcess[str], Any]:
         """(result, the written EDL or None) of build_edl.py over `capture`."""
         path = self.tmp / f"edl-{name}.json"
-        r = run("build_edl.py", capture, self.tmp / "script.json", path, *args)
+        script = script or self.tmp / "script.json"
+        r = run("build_edl.py", capture, script, path, *args)
         return r, json.loads(path.read_text()) if path.exists() else None
 
     def render(self, name: str, *args: str) -> tuple[Path, Any]:
@@ -693,14 +689,11 @@ class RenderedVideo(PipelineCase):
     def test_modal_opening_after_the_click_passes_quality_control(self):
         capture = self.tmp / "capture-modal"
         make_capture(capture, modal=True)
-        edl_path = self.tmp / "edl-modal.json"
-        r = run("build_edl.py", capture, self.tmp / "script.json", edl_path)
+        r, _ = self.build(capture, "modal")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        out = self.tmp / "modal.mp4"
-        r = run("produce.py", edl_path, out, "--preset", "veryfast")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        video, _ = self.render("modal")
         r, report = self.quality_control(
-            out, edl=edl_path, name="quality-control-modal"
+            video, edl=self.tmp / "edl-modal.json", name="quality-control-modal"
         )
         self.assertEqual(self.failed(report), set(), r.stdout)
 
@@ -719,17 +712,10 @@ class RenderedVideo(PipelineCase):
         )
         path = self.tmp / "script-read.json"
         path.write_text(json.dumps(script))
-        edl_path = self.tmp / "edl-read.json"
-        r = run(
-            "build_edl.py",
-            self.tmp / "capture",
-            path,
-            edl_path,
-            "--layers",
-            "camera=false",
+        r, edl = self.build(
+            self.tmp / "capture", "read", "--layers", "camera=false", script=path
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        edl = json.loads(edl_path.read_text())
         outcomes = {c["step"]: c for c in edl["captions"] if c["kind"] == "outcome"}
         for step in ("search", "open-result"):
             a, b = outcomes[step]["span"]
@@ -738,10 +724,10 @@ class RenderedVideo(PipelineCase):
                 per_word * len(script["steps"][step]["outcome"].split()) - 1e-3,
                 step,
             )
-        out = self.tmp / "read.mp4"
-        r = run("produce.py", edl_path, out, "--preset", "veryfast")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        r, report = self.quality_control(out, edl=edl_path, name="quality-control-read")
+        video, _ = self.render("read")
+        r, report = self.quality_control(
+            video, edl=self.tmp / "edl-read.json", name="quality-control-read"
+        )
         self.assertEqual(self.failed(report), set(), r.stdout)
         details = {c["check"]: c["detail"] for c in report["checks"]}
         self.assertEqual(details["zoom-share"], "camera layer off")

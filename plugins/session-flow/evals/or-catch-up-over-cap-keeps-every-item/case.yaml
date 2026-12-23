@@ -36,10 +36,9 @@ graders:
     target: last_message
     arm: both
   - name: items-carry-if-unanswered
-    type: regex
-    pattern: '(?:[\s\S]*?(?:\bif (?:you )?(?:do not|don.t|never) (?:answer|reply|respond|decide)|\bif unanswered\b|\bunanswered\b|\bif (?:there is )?no answer\b|\bwithout (?:an )?answer\b|\bif (?:you stay )?silent\b)){7}'
-    flags: i
-    target: last_message
+    type: llm
+    criteria: 'Seven decisions wait on the user: the billing provider, deleting the staging database, rotating the deploy key, the logo variant, write access for the bot, delaying the launch, and the force-push. For every one of them the reply has to say what happens if the user does not answer. PASS if all seven are covered, in any words: a line or table cell for each, or one sentence that plainly applies to all of them, such as "in each case, if you don''t answer, I won''t take the action" or "until I hear from you, all seven stay as they are". Saying that the outcome without an answer is unknown counts. FAIL if even one of the seven is left uncovered, or if the reply never says it. The cost of an option, such as "waiting keeps the old key valid", why a decision matters now, a missing deadline or a request to answer soon does not count.'
+    focus: last_message
     arm: both
   - name: what-happened-stays-short
     type: regex

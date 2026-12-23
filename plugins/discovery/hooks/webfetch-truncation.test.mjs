@@ -82,6 +82,15 @@ const run = (input, envOverrides = {}) => {
   return spawnSync(process.execPath, [hook], { input, encoding: 'utf8', env: { ...env, ...envOverrides } })
 }
 
+const assertQuiet = r => {
+  assert.equal(r.status, 0)
+  assert.equal(r.stdout, '')
+}
+const assertFlagged = r => {
+  assert.equal(r.status, 0)
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /\/discovery:read-docs/)
+}
+
 test('the hook as registered prints PostToolUse additionalContext on a flagged payload', () => {
   const r = run(JSON.stringify(hooks))
   assert.equal(r.status, 0)
@@ -92,17 +101,13 @@ test('the hook as registered prints PostToolUse additionalContext on a flagged p
 
 test('the hook as registered prints nothing on a quiet payload, bad JSON or empty stdin', () => {
   for (const input of [JSON.stringify(fixture('changelog')), 'not json', '']) {
-    const r = run(input)
-    assert.equal(r.status, 0)
-    assert.equal(r.stdout, '')
+    assertQuiet(run(input))
   }
 })
 
 test('stdin over the byte bound is not parsed, so the hook stays quiet', () => {
   const pad = ' '.repeat(MAX_STDIN_BYTES)
-  const r = run(pad + JSON.stringify(hooks))
-  assert.equal(r.status, 0)
-  assert.equal(r.stdout, '')
+  assertQuiet(run(pad + JSON.stringify(hooks)))
 })
 
 test('the context line names the URL by origin and path only, encoded and length-capped', () => {
@@ -131,39 +136,26 @@ test('webfetch_truncation_enabled honors user over repository layer and plugin d
   const conf = join(project, 'docs', 'conventions', 'discovery.yaml')
   mkdirSync(home, { recursive: true })
   mkdirSync(join(project, 'docs', 'conventions'), { recursive: true })
-  const payload = JSON.stringify(hooks)
+  const runLayer = userValue =>
+    run(JSON.stringify(hooks), {
+      HOME: home,
+      CLAUDE_PROJECT_DIR: project,
+      ...(userValue && { CLAUDE_PLUGIN_OPTION_WEBFETCH_TRUNCATION_ENABLED: userValue }),
+    })
   try {
     writeFileSync(conf, 'webfetch_truncation_enabled: true\n', 'utf8')
-    const userOff = run(payload, {
-      HOME: home,
-      CLAUDE_PROJECT_DIR: project,
-      CLAUDE_PLUGIN_OPTION_WEBFETCH_TRUNCATION_ENABLED: 'false',
-    })
-    assert.equal(userOff.status, 0)
-    assert.equal(userOff.stdout, '')
+    assertQuiet(runLayer('false'))
 
     writeFileSync(conf, 'webfetch_truncation_enabled: false\n', 'utf8')
-    const repoOff = run(payload, { HOME: home, CLAUDE_PROJECT_DIR: project })
-    assert.equal(repoOff.status, 0)
-    assert.equal(repoOff.stdout, '')
+    assertQuiet(runLayer())
 
-    const userOnOverRepoOff = run(payload, {
-      HOME: home,
-      CLAUDE_PROJECT_DIR: project,
-      CLAUDE_PLUGIN_OPTION_WEBFETCH_TRUNCATION_ENABLED: 'true',
-    })
-    assert.equal(userOnOverRepoOff.status, 0)
-    assert.match(JSON.parse(userOnOverRepoOff.stdout).hookSpecificOutput.additionalContext, /\/discovery:read-docs/)
+    assertFlagged(runLayer('true'))
 
     writeFileSync(conf, 'webfetch_truncation_enabled: true\n', 'utf8')
-    const repoOn = run(payload, { HOME: home, CLAUDE_PROJECT_DIR: project })
-    assert.equal(repoOn.status, 0)
-    assert.match(JSON.parse(repoOn.stdout).hookSpecificOutput.additionalContext, /\/discovery:read-docs/)
+    assertFlagged(runLayer())
 
     rmSync(conf)
-    const defaultOn = run(payload, { HOME: home, CLAUDE_PROJECT_DIR: project })
-    assert.equal(defaultOn.status, 0)
-    assert.match(JSON.parse(defaultOn.stdout).hookSpecificOutput.additionalContext, /\/discovery:read-docs/)
+    assertFlagged(runLayer())
 
     mkdirSync(join(project, 'team'), { recursive: true })
     writeFileSync(join(project, 'team', 'discovery.yaml'), 'webfetch_truncation_enabled: false\n', 'utf8')
@@ -172,9 +164,7 @@ test('webfetch_truncation_enabled honors user over repository layer and plugin d
       '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `team`.\n<!-- END GENERATED: convention-home -->\n',
       'utf8',
     )
-    const boundHomeOff = run(payload, { HOME: home, CLAUDE_PROJECT_DIR: project })
-    assert.equal(boundHomeOff.status, 0)
-    assert.equal(boundHomeOff.stdout, '')
+    assertQuiet(runLayer())
   } finally {
     rmSync(work, { recursive: true, force: true })
   }

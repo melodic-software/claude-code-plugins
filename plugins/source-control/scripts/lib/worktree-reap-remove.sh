@@ -109,7 +109,7 @@ remove_if_unchanged() {
   fi
   if [[ "${FACT["$path|stale_aged"]:-no}" == yes ]]; then
     cur_touch="$(worktree_last_touch_epoch "$path" 2>/dev/null || true)"
-    if ! worktree_epoch_aged "$cur_touch" "$now" "$stale_days"; then
+    if ! worktree_epoch_is_stale "$cur_touch" "$now" "$stale_days"; then
       emit_record "$path" "$repo" "$branch" "$head" keep tree-touched-after-scan kept
       return 1
     fi

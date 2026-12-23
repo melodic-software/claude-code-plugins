@@ -128,8 +128,6 @@ lib_missing() {
 . "$SCRIPT_DIR/lib/worktree-reap-host.sh" 2>/dev/null || lib_missing worktree-reap-host.sh
 # shellcheck source=lib/run-capped.sh
 . "$SCRIPT_DIR/lib/run-capped.sh" 2>/dev/null || lib_missing run-capped.sh
-# shellcheck source=lib/landed-work-parallel.sh
-. "$SCRIPT_DIR/lib/landed-work-parallel.sh" 2>/dev/null || lib_missing landed-work-parallel.sh
 
 dry_run=false
 hours=""
@@ -675,7 +673,7 @@ for repo in "${repo_list[@]}"; do
 
   rm -f -- "$probe_dir"/*
   t0="${EPOCHREALTIME/[.,]/}"
-  run_bounded_jobs 8 carried_worker "${!cand[@]}"
+  run_bounded_pool 8 carried_worker "${!cand[@]}"
   phase_add carried "$t0"
 
   eligible=()

@@ -46,8 +46,6 @@ lib_missing() {
 . "$SCRIPT_DIR/lib/worktree-reap-host.sh" 2>/dev/null || lib_missing worktree-reap-host.sh
 # shellcheck source=lib/run-capped.sh
 . "$SCRIPT_DIR/lib/run-capped.sh" 2>/dev/null || lib_missing run-capped.sh
-# shellcheck source=lib/landed-work-parallel.sh
-. "$SCRIPT_DIR/lib/landed-work-parallel.sh" 2>/dev/null || lib_missing landed-work-parallel.sh
 # shellcheck source=lib/worktree-facts.sh
 . "$SCRIPT_DIR/lib/worktree-facts.sh" 2>/dev/null || lib_missing worktree-facts.sh
 # shellcheck source=lib/worktree-holders.sh
@@ -687,7 +685,7 @@ for repo in "${repo_list[@]}"; do
         printf '%s|%s|%s|%s|%s\n' "$inc_rc" "${inc_st:--}" "$h_rc" "${h_new:--}" "$h_aged" >"$gfile"
       }
 
-      run_bounded_jobs "$jobs" check_guards_worker "${!cand[@]}"
+      run_bounded_pool "$jobs" check_guards_worker "${!cand[@]}"
 
       locked_cands=()
       for ci in "${!cand[@]}"; do
@@ -817,7 +815,7 @@ for repo in "${repo_list[@]}"; do
           fi
           if [[ "${FACT["$p|stale_aged"]:-no}" == yes ]]; then
             cur_touch="$(worktree_last_touch_epoch "$p" 2>/dev/null || true)"
-            if ! worktree_epoch_aged "$cur_touch" "$now" "$stale_days"; then
+            if ! worktree_epoch_is_stale "$cur_touch" "$now" "$stale_days"; then
               rm_result keep tree-touched-after-scan kept
               return 0
             fi
@@ -869,7 +867,7 @@ for repo in "${repo_list[@]}"; do
           fi
         } 8>&-
 
-        run_bounded_jobs "$jobs" prep_recovery_worker "${!to_remove[@]}"
+        run_bounded_pool "$jobs" prep_recovery_worker "${!to_remove[@]}"
         for ri in "${!to_remove[@]}"; do
           remove_under_claim_guard "$ri"
         done
@@ -885,7 +883,7 @@ for repo in "${repo_list[@]}"; do
               chmod -R u+w -- "$1" 2>/dev/null || true
               rm -rf -- "$1" 2>/dev/null || true
             }
-            run_bounded_jobs "$jobs" rm_trash_item "${trash_items[@]}"
+            run_bounded_pool "$jobs" rm_trash_item "${trash_items[@]}"
           fi
           for ri in "${!to_remove[@]}"; do
             [[ -f "$rm_res_dir/trash.$ri" ]] || continue

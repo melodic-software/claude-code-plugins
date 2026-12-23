@@ -261,19 +261,11 @@ has "status: complete" "a batched ledger completes"
 
 run 1 "a batched finding whose corroborator repeats its own primary is rejected" --notes "$(batch_ledger b-dup.md "https://code.claude.com/docs/en/hooks#x saved=$WORK/research/post.md span=Hooks run in parallel")"
 has "research-corroborators section=Errors title=second claim distinct-checked=1" "the batched finding short of corroborators is named"
-if [[ "$last_out" == *"title=first claim"* ]]; then
-  fail "the other batched finding is not named — output was: $last_out"
-else
-  pass "the other batched finding is not named"
-fi
+lacks "title=first claim" "the other batched finding is not named"
 
 run 1 "a first batched finding whose corroborator repeats its own primary is rejected" --notes "$(batch_ledger b-dup-first.md "$B_C" "https://code.claude.com/docs/en/skills#x saved=$SAVED_C span=\"a default of 1.\"")"
 has "research-corroborators section=Errors title=first claim distinct-checked=1" "the first batched finding short of corroborators is named"
-if [[ "$last_out" == *"title=second claim"* ]]; then
-  fail "the valid second batched finding is not named — output was: $last_out"
-else
-  pass "the valid second batched finding is not named"
-fi
+lacks "title=second claim" "the valid second batched finding is not named"
 
 CLAIM_ONLY="$(
   notes claim-only.md <<'EOF'

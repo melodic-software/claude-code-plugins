@@ -145,6 +145,36 @@ worktree_facts_parse_z() {
   _worktree_facts_flush
 }
 
+run_bounded_pool() {
+  local max_jobs="$1" active=0
+  shift
+  local fn="$1"
+  shift
+  if ((max_jobs <= 1 || $# <= 1)); then
+    local item
+    for item in "$@"; do
+      "$fn" "$item"
+    done
+    return 0
+  fi
+  local item
+  for item in "$@"; do
+    { "$fn" "$item" || true; } &
+    active=$((active + 1))
+    if ((active >= max_jobs)); then
+      local wrc=0
+      wait -n 2>/dev/null || wrc=$?
+      if ((wrc == 127 || wrc == 2)); then
+        wait
+        active=0
+      else
+        active=$((active - 1))
+      fi
+    fi
+  done
+  wait
+}
+
 worktree_fact_row() {
   local -a cols=()
   local field

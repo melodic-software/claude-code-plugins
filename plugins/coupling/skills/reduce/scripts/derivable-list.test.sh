@@ -8,7 +8,7 @@ SCRIPT="$(host_path "$SCRIPT_DIR/derivable-list.py")"
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -170,6 +170,16 @@ OUT=$(dl --root "$(host_path "$FX")" ../outside/secret loose.json blob.bin)
 assert_exit "K2: skip rows still exit 0" 0 $?
 assert_eq "K2: outside, untracked and binary arguments are skipped" \
   $'skip\t../outside/secret\toutside-root\nskip\tloose.json\tuntracked\nskip\tblob.bin\tbinary' "$OUT"
+
+FX=$(new_fixture deep)
+plugin_dirs "$FX" ant
+python3 -c 'print("[" * 200000 + "]" * 200000)' >"$FX/deep.json"
+put "$FX" loose.txt one
+stage "$FX"
+OUT=$(dl --root "$(host_path "$FX")" deep.json loose.txt)
+assert_exit "K3: JSON nested past the recursion limit still exits 0" 0 $?
+assert_eq "K3: it is skipped and the next path is still read" \
+  $'skip\tdeep.json\tunreadable\nno-list\t0\t0\tloose.txt\t-' "$OUT"
 
 FX=$(new_fixture symlink)
 plugin_dirs "$FX" ant bee cat dog elk

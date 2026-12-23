@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
-IFS=$'\t' read -r REPO_FF _ORIGIN_FF <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_FF _ORIGIN_FF < <(mkrepo_with_origin) || exit 2
 ROOT_FF="$TEST_TMPDIR/root-ff"
 mkdir -p "$ROOT_FF"
 git -C "$REPO_FF" worktree add -q --no-track -b feat/ff "$ROOT_FF/wt-ff" origin/main >/dev/null 2>&1
@@ -13,7 +13,7 @@ git -C "$REPO_FF" remote set-url origin "$TEST_TMPDIR/no-such-origin"
 RUN_FF="$(run_reap --root "$ROOT_FF")"
 assert_eq "record: a failed fetch records the repo's worktree" "keep fetch-failed kept" "$(row "$RUN_FF" /wt-ff)"
 
-IFS=$'\t' read -r REPO_MISS _ORIGIN_MISS <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_MISS _ORIGIN_MISS < <(mkrepo_with_origin) || exit 2
 ROOT_MISS="$TEST_TMPDIR/root-miss"
 mkdir -p "$ROOT_MISS"
 git -C "$REPO_MISS" worktree add -q --no-track -b feat/miss "$ROOT_MISS/wt-miss" origin/main >/dev/null 2>&1
@@ -22,7 +22,7 @@ rm -rf "${ROOT_MISS:?}/wt-miss"
 RUN_MISS="$(run_reap --root "$ROOT_MISS" --dry-run)"
 assert_eq "record: a missing directory is keep missing" "keep missing kept" "$(row "$RUN_MISS" /wt-miss)"
 
-IFS=$'\t' read -r REPO_ST _ORIGIN_ST <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_ST _ORIGIN_ST < <(mkrepo_with_origin) || exit 2
 ROOT_ST="$TEST_TMPDIR/root-st"
 mkdir -p "$ROOT_ST"
 git -C "$REPO_ST" worktree add -q --no-track -b feat/st "$ROOT_ST/wt-st" origin/main >/dev/null 2>&1
@@ -44,7 +44,7 @@ EOF
 RUN_WEIRD="$(WORKTREE_REAP_SCRIPTS="$WEIRD_SCRIPTS" run_reap --root "$ROOT_ST" --dry-run)"
 assert_eq "record: a fact value no case names is keep unknown" "keep unknown kept" "$(row "$RUN_WEIRD" /wt-st)"
 
-IFS=$'\t' read -r REPO_OK _ORIGIN_OK <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_OK _ORIGIN_OK < <(mkrepo_with_origin) || exit 2
 ROOT_OK="$TEST_TMPDIR/root-ok"
 mkdir -p "$ROOT_OK"
 git -C "$REPO_OK" worktree add -q -b feat/ok "$ROOT_OK/wt-ok" origin/main >/dev/null 2>&1

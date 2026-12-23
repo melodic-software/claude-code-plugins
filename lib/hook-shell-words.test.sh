@@ -68,6 +68,12 @@ done
 es_to=""
 hook::extract_bash_subject_to es_to Bash 'TOKEN="a b" curl x'
 if [[ "$es_to" == Bash ]]; then ok "subject: a quoted assignment value never reaches the subject"; else fail "subject leaked: $es_to"; fi
+printf -v es_cmd '%*s' 40000 ''
+es_to=$(
+  ulimit -t 10 2>/dev/null
+  hook::extract_bash_subject Bash "FOO=${es_cmd// /a} git status"
+)
+if [[ "$es_to" == Bash:git ]]; then ok "extract_bash_subject passes a 40000-character assignment within 10 CPU seconds"; else fail "extract_bash_subject long assignment: $es_to"; fi
 unset es_case es_tool es_cmd es_want es_to es_print
 
 hook::env_s_split "FOO='a b' \"c\\ d\" --flag"

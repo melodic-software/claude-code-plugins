@@ -29,10 +29,10 @@ on:
         type: string
         default: ""
     secrets:
-      credential:
+      AGENT_CREDENTIAL:
         description: Credential secret for this probe leg.
         required: false
-      fallback-credential:
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN:
         description: Fallback subscription secret checked for presence on the subscription leg.
         required: false
     outputs:
@@ -55,7 +55,7 @@ defaults:
 jobs:
   verify-env-scrub:
     name: Verify Env Scrub Leg
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_AGENT || 'ubuntu-24.04' }}
     timeout-minutes: 15
     cache-mode: read
     permissions:
@@ -103,7 +103,7 @@ jobs:
         if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          options-json: ${{ format('{{"leg":{0},"role":"issue-lane","credential-set":{1},"fallback-set":{2},"key-off":{3},"reason":{4}}}', toJSON(inputs.leg), toJSON(secrets.credential != ''), toJSON(secrets.fallback-credential != ''), toJSON(steps.key-switch.outputs.key-off != 'false'), toJSON(inputs.prev-reason)) }}
+          options-json: ${{ format('{{"leg":{0},"role":"issue-lane","credential-set":{1},"fallback-set":{2},"key-off":{3},"reason":{4}}}', toJSON(inputs.leg), toJSON(secrets.AGENT_CREDENTIAL != ''), toJSON(secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != ''), toJSON(steps.key-switch.outputs.key-off != 'false'), toJSON(inputs.prev-reason)) }}
 
       - name: Apply the Claude managed settings
         if: steps.models.outcome == 'success'
@@ -132,9 +132,9 @@ jobs:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
           CAPTURE_PROBE_EXTRA_NAMES: ${{ inputs.key-name }}
         with:
-          api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
-          subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
-          fallback-token: ${{ inputs.leg == 'fallback' && secrets.credential || '' }}
+          api-key: ${{ inputs.leg == 'key' && secrets.AGENT_CREDENTIAL || '' }}
+          subscription-token: ${{ inputs.leg == 'subscription' && secrets.AGENT_CREDENTIAL || '' }}
+          fallback-token: ${{ inputs.leg == 'fallback' && secrets.AGENT_CREDENTIAL || '' }}
           options-json: ${{ format('{{"lane":"on-claude-code-release","role":"issue-lane","prompt-file":{0},"preamble":"You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.","fallback-ready":{1},"model":{2},"max-turns":"6","permission-mode":"dontAsk","sandbox":"false","cli-version":{3},"tools":"Bash\nRead","allowed-tools":"Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)","disallowed-tools":"Read(//proc/**)\nRead(//sys/**)\nRead(/{4}/**)\nRead(~/.config/**)\nRead(~/.git-credentials)\nEdit(//proc/**)\nEdit(/{4}/**)\nEdit(./.base/**)\nGlob\nGrep\nEdit\nWrite\nNotebookEdit\nWebFetch\nWebSearch\nAgent\nmcp__*","leg-timeout-minutes":"5"}}', toJSON(format('{0}/upstream-apply-changelog-probe.md', runner.temp)), toJSON(inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || ''), toJSON(steps.models.outputs.model), toJSON(inputs.release), runner.temp) }}
 
       - name: Upload the probe's sealed transcript

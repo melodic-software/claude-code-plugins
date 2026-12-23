@@ -8,7 +8,7 @@ CHECK="$HERE/index-check.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 RENDER="$PLUGIN/scripts/render-index.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 

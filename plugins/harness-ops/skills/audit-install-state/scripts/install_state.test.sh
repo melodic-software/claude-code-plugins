@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/.claude-plugin/plugin.json
 # test-scope: plugins/harness-ops/skills/audit-install-state/SKILL.md
-# test-scope: plugins/harness-ops/skills/audit-install-state/scripts/test_install_state.py
+# test-scope: plugins/harness-ops/skills/audit-install-state/scripts/test_install_state.py plugins/harness-ops/lib/managed-scope.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

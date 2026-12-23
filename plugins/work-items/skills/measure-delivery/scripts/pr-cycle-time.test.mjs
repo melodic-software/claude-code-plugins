@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -398,10 +399,23 @@ test("searchMergedSlices records truncation at minimum slice width and usage err
     checkUsage(["--repo", dir, "--format", "csv"]);
     checkUsage(["--repo", dir, "--json", "--format", "md"]);
     checkUsage(["--repo", dir, "--since", "2026/01/05"]);
+    checkUsage(["--repo", dir, "--since", "2026-02-31", "--until", "2026-04-01"]);
     checkUsage(["--repo", dir, "--since", "2026-02-01", "--until", "2026-01-01"]);
     checkUsage(["--repo", dir, "--json", "--handoff-json"]);
     checkUsage(["--repo", dir, "--unattended", "--unattended"]);
     checkUsage(["fetch", "--repo", dir]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("both report scripts run through a symlinked path", () => {
+  const dir = mkdtempSync(join(tmpdir(), "prct-link-"));
+  try {
+    const link = join(dir, "scripts");
+    symlinkSync(import.meta.dirname, link, "junction");
+    assert.match(execFileSync(process.execPath, [join(link, "pr-cycle-time.mjs"), "--help"], { encoding: "utf8" }), /pr-cycle-time/);
+    assert.throws(() => execFileSync(process.execPath, [join(link, "merge-risk-failures.mjs"), "--unknown"], { stdio: "pipe" }), { status: 2 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

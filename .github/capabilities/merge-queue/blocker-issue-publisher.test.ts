@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs
+// test-scope: .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -442,12 +442,11 @@ test("publishBlocker syncBody updates issue title and body on open fingerprint c
   );
   assert.equal(openRes.action, "existing-open");
   assert.equal(patches.length, 1);
-  assert.equal((patches[0].body as { title: string }).title, "Updated title on base2");
-  assert.ok((patches[0].body as { body: string }).body.includes("New base2 body"));
+  const openPatchBody = patches[0]?.body as { title: string; body: string };
+  assert.equal(openPatchBody.title, "Updated title on base2");
+  assert.ok(openPatchBody.body.includes("New base2 body"));
   assert.ok(
-    (patches[0].body as { body: string }).body.includes(
-      "<!-- merge-queue-blocker-fingerprint base2:head2:ejection -->",
-    ),
+    openPatchBody.body.includes("<!-- merge-queue-blocker-fingerprint base2:head2:ejection -->"),
   );
 
   const reopenPatches: { path: string; body: unknown }[] = [];
@@ -484,7 +483,7 @@ test("publishBlocker syncBody updates issue title and body on open fingerprint c
   );
   assert.equal(reopenRes.action, "reopened");
   assert.equal(reopenPatches.length, 1);
-  const patchBody = reopenPatches[0].body as { state: string; state_reason: string; title: string; body: string };
+  const patchBody = reopenPatches[0]?.body as { state: string; state_reason: string; title: string; body: string };
   assert.equal(patchBody.state, "open");
   assert.equal(patchBody.state_reason, "reopened");
   assert.equal(patchBody.title, "Wednesday release blocked");

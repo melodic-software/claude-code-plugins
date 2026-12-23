@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=exclude-paths.sh
 source "$SCRIPT_DIR/exclude-paths.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 PASS=0
@@ -70,12 +70,19 @@ assert_glob_match "leading / normalized" "/vendor/**" "vendor/x.md"
 
 repo_new() {
   local d
-  d="$(mktemp -d "$TMP/repo.XXXXXX")"
+  d="$(mktemp -d "$TMP/repo.XXXXXX")" || exit 2
   git -C "$d" init -q
   printf '%s\n' "$d"
 }
 
-r1="$(repo_new)"
+expect_excluded() {
+  if (cd "$2" && exclude_paths_is_excluded "$3"); then ok "$1"; else bad "$1 ($3 was kept)"; fi
+}
+expect_kept() {
+  if (cd "$2" && ! exclude_paths_is_excluded "$3"); then ok "$1"; else bad "$1 ($3 was excluded)"; fi
+}
+
+r1="$(repo_new)" || exit 2
 mkdir -p "$r1/docs/conventions" "$r1/vendor/sub" "$r1/notes"
 cat >"$r1/docs/conventions/docs-hygiene.yaml" <<'EOF'
 exclude_paths:
@@ -84,18 +91,18 @@ exclude_paths:
   - "ROOT.md"
 EOF
 exclude_paths_load "$r1"
-if (cd "$r1" && exclude_paths_is_excluded "vendor/sub/a.md"); then ok "block list excludes vendor/sub/a.md"; else bad "block list should exclude vendor/sub/a.md"; fi
-if (cd "$r1" && exclude_paths_is_excluded "top.generated.md"); then ok "block list excludes root **/*.generated.md"; else bad "block list should exclude root **/*.generated.md"; fi
-if (cd "$r1" && exclude_paths_is_excluded "notes/sub.generated.md"); then ok "block list excludes nested **/*.generated.md"; else bad "block list should exclude nested **/*.generated.md"; fi
-if (cd "$r1" && exclude_paths_is_excluded "ROOT.md"); then ok "block list excludes exact root file"; else bad "block list should exclude ROOT.md"; fi
-if (cd "$r1" && exclude_paths_is_excluded "$r1/vendor/sub/a.md"); then ok "absolute path under repo root excluded"; else bad "absolute path under repo root should be excluded"; fi
-if (cd "$r1" && ! exclude_paths_is_excluded "notes/keep.md"); then ok "unmatched path is kept"; else bad "notes/keep.md should not be excluded"; fi
-if (cd "$r1" && ! exclude_paths_is_excluded "$TMP/outside/vendor/a.md"); then ok "path outside repo root is never excluded"; else bad "outside path should not be excluded"; fi
-if (cd "$r1/notes" && exclude_paths_is_excluded "../vendor/sub/a.md"); then ok "parent traversal from subdir excludes ../vendor/sub/a.md"; else bad "parent traversal from subdir should exclude ../vendor/sub/a.md"; fi
-if (cd "$r1" && exclude_paths_is_excluded "$r1/notes/../vendor/nonexistent/a.md"); then ok "lexical parent traversal for nonexistent path excludes vendor"; else bad "lexical parent traversal should exclude nonexistent vendor path"; fi
-if (cd "$r1/notes" && ! exclude_paths_is_excluded "../../outside/vendor/a.md"); then ok "parent traversal escaping repo root is not excluded"; else bad "parent traversal escaping repo root should not be excluded"; fi
+expect_excluded "block list excludes vendor/sub/a.md" "$r1" "vendor/sub/a.md"
+expect_excluded "block list excludes root **/*.generated.md" "$r1" "top.generated.md"
+expect_excluded "block list excludes nested **/*.generated.md" "$r1" "notes/sub.generated.md"
+expect_excluded "block list excludes exact root file" "$r1" "ROOT.md"
+expect_excluded "absolute path under repo root excluded" "$r1" "$r1/vendor/sub/a.md"
+expect_kept "unmatched path is kept" "$r1" "notes/keep.md"
+expect_kept "path outside repo root is never excluded" "$r1" "$TMP/outside/vendor/a.md"
+expect_excluded "parent traversal from subdir excludes ../vendor/sub/a.md" "$r1/notes" "../vendor/sub/a.md"
+expect_excluded "lexical parent traversal for nonexistent path excludes vendor" "$r1" "$r1/notes/../vendor/nonexistent/a.md"
+expect_kept "parent traversal escaping repo root is not excluded" "$r1/notes" "../../outside/vendor/a.md"
 
-r2="$(repo_new)"
+r2="$(repo_new)" || exit 2
 mkdir -p "$r2/docs/conventions"
 printf 'exclude_paths: ["mirror/**", "exact.md"]\n' >"$r2/docs/conventions/docs-hygiene.yaml"
 exclude_paths_load "$r2"
@@ -105,7 +112,7 @@ else
   bad "flow list load failed"
 fi
 
-r3="$(repo_new)"
+r3="$(repo_new)" || exit 2
 mkdir -p "$r3/team-conventions"
 cat >"$r3/AGENTS.md" <<'EOF'
 <!-- BEGIN GENERATED: convention-home -->
@@ -120,11 +127,11 @@ else
   bad "custom convention home should be honored"
 fi
 
-r4="$(repo_new)"
+r4="$(repo_new)" || exit 2
 mkdir -p "$r4/docs/conventions"
 printf 'exclude_paths: "vendor/**"\n' >"$r4/docs/conventions/docs-hygiene.yaml"
-err4="$(exclude_paths_load "$r4" 2>&1)"
-exclude_paths_load "$r4" 2>/dev/null
+exclude_paths_load "$r4" 2>"$TMP/err"
+err4="$(<"$TMP/err")"
 if [[ "$err4" == *"WARN"* && "${#EXCLUDE_PATHS_PATTERNS[@]}" -eq 0 ]]; then
   ok "scalar exclude_paths warns and drops layer"
 else
@@ -132,15 +139,15 @@ else
 fi
 
 printf 'exclude_paths:\n  - ""\n' >"$r4/docs/conventions/docs-hygiene.yaml"
-err5="$(exclude_paths_load "$r4" 2>&1)"
-exclude_paths_load "$r4" 2>/dev/null
+exclude_paths_load "$r4" 2>"$TMP/err"
+err5="$(<"$TMP/err")"
 if [[ "$err5" == *"WARN"* && "${#EXCLUDE_PATHS_PATTERNS[@]}" -eq 0 ]]; then
   ok "empty item in exclude_paths warns and drops layer"
 else
   bad "empty item should warn and drop (err=$err5)"
 fi
 
-r5="$(repo_new)"
+r5="$(repo_new)" || exit 2
 mkdir -p "$r5/docs/conventions"
 printf 'exclude_paths: ["vendor/**"]\n' >"$r5/docs/conventions/docs-hygiene.yaml"
 if (HOME="$r5" exclude_paths_load "$r5" && [[ "${#EXCLUDE_PATHS_PATTERNS[@]}" -eq 0 ]]); then
