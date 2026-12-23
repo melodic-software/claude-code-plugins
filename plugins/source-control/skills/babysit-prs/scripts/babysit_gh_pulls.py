@@ -159,6 +159,19 @@ def resolve_authors(value: str | None) -> list[str]:
     return list(resolved.values())
 
 
+def _record_rows(
+    rows: Any, found: dict[str, tuple[str, int]], default_repo: str = ""
+) -> None:
+    for row in json_array(rows):
+        if not is_json_object(row):
+            continue
+        repo_obj = json_object(row.get("repository"))
+        repo = str(repo_obj.get("nameWithOwner") or default_repo).casefold()
+        number = row.get("number")
+        if repo and number:
+            found[f"{repo}#{number}"] = (repo, int(number))
+
+
 def _search_prs_for_owners(
     owners: list[str], limit: int, author: str | None
 ) -> tuple[dict[str, tuple[str, int]], list[str]]:
@@ -191,14 +204,7 @@ def _search_prs_for_owners(
                 continue
             errors.append(f"owner search {owner}: {exc}")
             continue
-        for row in json_array(rows):
-            if not is_json_object(row):
-                continue
-            repo_obj = json_object(row.get("repository"))
-            repo = str(repo_obj.get("nameWithOwner") or "").casefold()
-            number = row.get("number")
-            if repo and number:
-                found[f"{repo}#{number}"] = (repo, int(number))
+        _record_rows(rows, found)
     return found, errors
 
 
@@ -282,14 +288,7 @@ def _list_prs_for_repo(
             f"repository reconcile {repo}: result limit {per_repo_limit} reached; "
             "queue may be incomplete"
         )
-    for row in json_array(rows):
-        if not is_json_object(row):
-            continue
-        repo_obj = json_object(row.get("repository"))
-        repo_name = str(repo_obj.get("nameWithOwner") or repo).casefold()
-        number = row.get("number")
-        if repo_name and number:
-            found[f"{repo_name}#{number}"] = (repo_name, int(number))
+    _record_rows(rows, found, repo)
 
 
 def _list_prs_for_owners(
