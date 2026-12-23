@@ -659,6 +659,7 @@ CARRY_REFUSES: tuple[str, ...] = (
     "plugins/testing/skills/run-e2e/scripts/**",
     "plugins/testing/scripts/**",
     ".github/recurring-schedule.json",
+    ".github/standards-sync-review-exempt.json",
     "docs/upstream/**",
     "plugins/evals/skills/validate/scripts/**",
     "plugins/evals/skills/plugin-eval/scripts/**",
