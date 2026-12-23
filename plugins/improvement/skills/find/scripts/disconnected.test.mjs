@@ -424,3 +424,32 @@ test("disconnected ignores ASP.NET framework appsettings sections, supports $ im
     fx.cleanup();
   }
 });
+
+test("disconnected resolves non-identifier config keys and imports used on either side, and skips a kill switch", () => {
+  const fx = createFixtureDir("disconnected-reads-");
+  try {
+    fx.write("config.example.json", '{\n  "read-key": 1,\n  "dead-key": 2,\n  "test-key": 3,\n  "plainDead": 4\n}\n');
+    fx.write("src/index.js", 'const early = before;\nimport { before, after, never } from "./x.js";\nuse(after, cfg["read-key"]);\n');
+    fx.write("src/index.test.js", 'cfg["test-key"];\n');
+    fx.write("tool.py", "early = first\nfrom m import first, second, unused\nprint(second)\n");
+    fx.write("flags.json", '{\n  "opsKillSwitch": true,\n  "oldFlag": true\n}\n');
+    const res = runCli(["--repo", fx.dir, "--json"]);
+    assert.equal(res.status, 0, res.stderr);
+    const ids = JSON.parse(res.stdout).candidates.map((c) => c.id);
+    assert.deepEqual(ids, [
+      "disconnected:dead-config-key:dead-key",
+      "disconnected:dead-config-key:plainDead",
+      "disconnected:dead-config-key:test-key",
+      "disconnected:stale-on-flag:oldFlag",
+      "disconnected:unused-import:src/index.js:never",
+      "disconnected:unused-import:tool.py:unused",
+    ]);
+  } finally {
+    fx.cleanup();
+  }
+
+  const badMax = runCli(["--max-files", "0"]);
+  assert.deepEqual([badMax.status, badMax.stderr], [2, 'error: --max-files "0" must be an integer between 1 and 50000\n']);
+  const noNow = runCli(["--now", "2026-01-01"]);
+  assert.deepEqual([noNow.status, noNow.stderr], [2, 'error: unknown argument "--now"\n']);
+});
