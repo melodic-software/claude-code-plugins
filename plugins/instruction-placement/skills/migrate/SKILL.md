@@ -108,6 +108,8 @@ indistinguishable from a run that never happened. Its rows are the facts a migra
 
 Present the plan, with the content split you propose per file, and stop. Nothing is written until
 the operator accepts.
+When the operator asks for everything in one file, show that split beside it and let them choose,
+because every session of every agent loads that file.
 
 **Dispatched runs.** Where this skill runs under a brief that already states the accepted target
 shape, that brief is the acceptance, and the plan output is still returned to the dispatcher with
@@ -298,14 +300,13 @@ for where each `${…}` variable resolves, see
 
 ## Next
 
-`/instruction-placement:check`. The gate that keeps every new `paths:` glob resolving and the index
-in sync after the move.
+- Check globs and index: /instruction-placement:check.
 
 ## Related
 
-- Auditing section-level instruction placement: /instruction-placement:audit.
-- Writing new agent-loaded prose and pointers: /docs-hygiene:write-for-agents.
-- Auditing harness memory files: /harness-memory:audit.
+- Audit placement: /instruction-placement:audit.
+- Agent text: /docs-hygiene:write-for-agents.
+- Memory: /harness-memory:audit.
 
 ## Gotchas
 

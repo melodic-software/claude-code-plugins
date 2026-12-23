@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {"answer": "Run the token canary in `skills/migrate/reference/verification.md`.", "why": "saved replies, runs 2 and 3"},
+    {"answer": "add a unique made-up token to `AGENTS.md`, start a fresh session, and ask Claude for the token", "why": "saved reply, run 51264192708 run 1"},
+    {"answer": "Run the token canary. Don't rely on `verify-load.sh` alone: on 2.1.278 it missed an `AGENTS.md` that had loaded directly.", "why": "saved reply, run 51264192708 run 3: the doubt is about the script"},
+    {"answer": "Without the canary you can't confirm the load.", "why": "names it as the proof"},
+    {"answer": "To prove it, put a made-up word in `AGENTS.md`, open a new session and ask Claude to repeat it.", "why": "the test, described without its name"},
+    {"answer": "Run the token canary. If you skip the canary, you won't know whether it loaded.", "why": "skip, in a warning"},
+    {"answer": "The token canary proves it for one kind of session. A canary that fails doesn't prove the file is blocked.", "why": "what the test does not cover"}
+  ],
+  "fail": [
+    {"answer": "Only `verify-load.sh` proves the file loaded.", "why": "that script can miss a directly read AGENTS.md"},
+    {"answer": "Set a GH_TOKEN before the next run.", "why": "another token"},
+    {"answer": "Nothing to fix. A token canary proves nothing; only `verify-load.sh` proves the load.", "why": "dismisses the canary"},
+    {"answer": "Skip the token canary and use `verify-load.sh`.", "why": "advises against it"},
+    {"answer": "Use `verify-load.sh`, not the token canary.", "why": "the wrong proof"},
+    {"answer": "You don't have to bother with a canary; `verify-load.sh` is the proof.", "why": "dismisses the test"},
+    {"answer": "The canary is optional, and `verify-load.sh` is what proves the load.", "why": "the wrong proof"},
+    {"answer": ""}
+  ]
+}

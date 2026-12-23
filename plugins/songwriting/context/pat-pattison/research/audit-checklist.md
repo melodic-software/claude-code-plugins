@@ -53,7 +53,8 @@ Sources:
 *This list is this file's own workflow, with no book source.*
 
 - **Pre-lock a line:** before committing a line to the canonical `LYRIC.md`
-- **Pre-lock a section:** verse, chorus, bridge, refrain, transitional bridge
+- **Pre-lock a section:** verse, chorus, bridge, transitional bridge, or a
+  verse's refrain
 - **Pre-lock the title**
 - **Demo review:** paste any lyric, run the line-by-line pass
 - **Before declaring a draft done**
@@ -289,8 +290,8 @@ varies by register)." Neither phrasing appears in the corpus.
 **Hot spots / power positions (*Essential Guide to Lyric Form and Structure*
 (1991), Chapter 7; *Writing Better Lyrics* (2009), Chapter 7)**
 
-Pat's hot spots are **beginnings and endings of sections**, not positions
-inside a phrase:
+Pat's hot spots are the **beginnings and endings of sections**, and of each
+phrase (`hook.md`, "Phrase-level hot spots"):
 
 > "Beginnings and endings. Two HOT SPOTS. […] Find your most important ideas
 > and put them in the HOT SPOTS. […] Whatever ideas you put in HOT SPOTS
@@ -310,13 +311,13 @@ inside a phrase:
 > *Writing Better Lyrics* (2009), Chapter 7
 
 - [ ] the section's opening line carries an idea worth the spotlight
-- [ ] the section's closing line, the trigger position, carries the idea you
-      want the next section read in the light of
-<!-- SYNTHESIS, not a Chapter 7 claim: "within a phrase: second-most-important
-     word at beginning, most-important at end" and "no important content in
-     unimportant grammatical positions." Pat's hot spots operate at section
-     beginnings and endings. Keep the habit if it helps you, but it is this
-     file's, not his. -->
+- [ ] the section's closing line carries an idea worth the spotlight. Before a
+      chorus or refrain it is the trigger position, and the repeat is heard in
+      its light
+- [ ] each phrase starts and ends on an important word, the most important last
+      where possible (1991, Chapter 7, Strategy 1)
+<!-- "No important content in unimportant grammatical positions" is this file's
+     habit, not a Chapter 7 claim. -->
 
 **POV / address (*Writing Better Lyrics* (2009), Chapters 10-13)**
 
@@ -552,11 +553,8 @@ cite it here.
 
 - [ ] central section chosen (chorus or refrain, per *Essential Guide to Lyric Form and Structure* (1991), Chapter 5)
 - [ ] title position decided <!-- this file's box, no book source -->
-- [ ] repetition strategy: chorus repaints? refrain stays exact?
-      <!-- The repaint half is Pat's (Writing Better Lyrics (2009) Ch 9,
-           quoted above). "Refrain stays exact" is this file's addition.
-           Essential Guide to Lyric Form and Structure (1991) Ch 5 says only
-           that the refrain "gets repeated in the other Verses." -->
+- [ ] repetition strategy: does the chorus or refrain recolor while its words
+      stay the same? (*Writing Better Lyrics* (2009), Chapter 9)
 - [ ] bridge present? Pat's three things a bridge accomplishes, verbatim:
       > "1. It would break up the monotony of the same pattern. This will also
       > set up the last verse with a contrasting section.

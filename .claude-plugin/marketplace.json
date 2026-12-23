@@ -1441,35 +1441,6 @@
       ]
     },
     {
-      "name": "miro",
-      "source": "./plugins/miro",
-      "category": "design",
-      "tags": [
-        "miro",
-        "mcp",
-        "boards",
-        "sticky-notes",
-        "eventstorming",
-        "diagramming",
-        "visual-collaboration"
-      ],
-      "defaultEnabled": false
-    },
-    {
-      "name": "sql-server",
-      "source": "./plugins/sql-server",
-      "category": "development",
-      "tags": [
-        "sql-server",
-        "azure-sql",
-        "t-sql",
-        "database",
-        "read-only",
-        "mcp"
-      ],
-      "defaultEnabled": false
-    },
-    {
       "name": "autonomy",
       "source": "./plugins/autonomy",
       "category": "autonomy",

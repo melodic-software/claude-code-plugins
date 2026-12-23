@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DISCOVER="$SCRIPT_DIR/discover.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -192,7 +192,7 @@ assert_contains "a bracketed directory name stays literal" "$odd_out" "Server: [
 assert_exit "a path with a newline does not repeat another file's records" 1 \
   "$(grep -c '^Tool file: cards/node/src/server.ts$' <<<"$odd_out")"
 
-outside="$(mktemp -d)"
+outside="$(mktemp -d)" || exit 2
 assert_exit "--path outside project refused (exit 3)" 3 "$(
   CLAUDE_PROJECT_DIR="$proj" bash "$DISCOVER" --path "$outside" 2>/dev/null
   echo $?

@@ -8,7 +8,7 @@ DECIDE="$SCRIPT_DIR/decide-rebuild.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 FAILED=0
 
@@ -80,7 +80,7 @@ commit() { tg commit -q --allow-empty -m "$1"; }
 new_fixture() {
   local origin="$TMP/origin.$RANDOM$RANDOM"
   git init -q --bare -b main "$origin"
-  R="$(mktemp -d "$TMP/clone.XXXXXX")"
+  R="$(mktemp -d "$TMP/clone.XXXXXX")" || exit 2
   git clone -q "$origin" "$R" 2>/dev/null
   tg checkout -q -b main
   mkdir -p "$R/scripts"

@@ -1108,28 +1108,28 @@ class SuiteTests(unittest.TestCase):
         (root / "bin" / "bash.exe").write_text("")
         git = str(root / "cmd" / "git.exe")
         with (
-            mock.patch.object(probe, "os", SimpleNamespace(name="nt")),
-            mock.patch.object(probe.shutil, "which", return_value=git),
+            mock.patch.object(probe.git_bash, "os", SimpleNamespace(name="nt")),
+            mock.patch("path_lookup.which_absolute", return_value=git),
         ):
             self.assertEqual(
-                probe.bash_argv0(), str((root / "bin" / "bash.exe").resolve())
+                probe.git_bash.bash_argv0(), str((root / "bin" / "bash.exe").resolve())
             )
 
     def test_windows_without_git_bash_fails_instead_of_bare_bash(self):
         from unittest import mock
 
         with (
-            mock.patch.object(probe, "os", SimpleNamespace(name="nt")),
-            mock.patch.object(probe.shutil, "which", return_value=None),
+            mock.patch.object(probe.git_bash, "os", SimpleNamespace(name="nt")),
+            mock.patch("path_lookup.which_absolute", return_value=None),
             self.assertRaisesRegex(RuntimeError, "Git for Windows bash"),
         ):
-            probe.bash_argv0()
+            probe.git_bash.bash_argv0()
 
     def test_non_windows_bash_is_bare_bash(self):
         from unittest import mock
 
-        with mock.patch.object(probe, "os", SimpleNamespace(name="posix")):
-            self.assertEqual(probe.bash_argv0(), "bash")
+        with mock.patch.object(probe.git_bash, "os", SimpleNamespace(name="posix")):
+            self.assertEqual(probe.git_bash.bash_argv0(), "bash")
 
     def test_scaffold_path_reaches_bash_with_forward_slashes(self):
         from unittest import mock
@@ -1147,7 +1147,7 @@ class SuiteTests(unittest.TestCase):
 
         with mock.patch.object(probe.subprocess, "run", fake_run):
             probe.run_case(c, probe.fake_runner, keep=False, live=False)
-        self.assertEqual(calls[0][0], probe.bash_argv0())
+        self.assertEqual(calls[0][0], probe.git_bash.bash_argv0())
         self.assertEqual(calls[0][1], (c["dir"] / "scaffold.sh").as_posix())
 
     def test_suite_ceiling_skips_the_rest(self):

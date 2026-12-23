@@ -16,7 +16,7 @@ const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const { RateLimited, runGh, seamBash } = await import(_pluginUrl("lib/gh-run.mjs").href);
@@ -211,6 +211,10 @@ const SEARCH = `query($q: String!, $after: String) {
 }`;
 
 const day = (epoch) => new Date(epoch * 1000).toISOString().slice(0, 10);
+export function dayEpoch(text) {
+  const ms = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : NaN;
+  return Number.isFinite(ms) && day(ms / 1000) === text ? ms / 1000 : null;
+}
 const iso = (epoch) => new Date(epoch * 1000).toISOString().replace(".000Z", "Z");
 
 export function searchMergedSlices({
@@ -329,8 +333,9 @@ function parseArgs(argv, now) {
   if (!["json", "md"].includes(opts.format)) throw new UsageError("--format is json or md");
   if (opts.action === "fetch" && !opts.out) throw new UsageError("fetch needs --out FILE");
   const epoch = (d, flag) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new UsageError(`${flag} must be a YYYY-MM-DD date`);
-    return Date.parse(`${d}T00:00:00Z`) / 1000;
+    const seconds = dayEpoch(d);
+    if (seconds === null) throw new UsageError(`${flag} must be a YYYY-MM-DD date`);
+    return seconds;
   };
   opts.until = opts.until ? epoch(opts.until, "--until") + 86400 : Math.floor(now / 1000);
   opts.since = opts.since ? epoch(opts.since, "--since") : Math.floor((opts.until - 84 * 86400) / 86400) * 86400;
@@ -368,4 +373,4 @@ export function main(argv, now = Date.now()) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main(process.argv.slice(2));
+if (existsSync(process.argv[1] ?? "") && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exitCode = main(process.argv.slice(2));

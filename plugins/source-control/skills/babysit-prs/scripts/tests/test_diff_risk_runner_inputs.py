@@ -10,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_workflow_yaml as workflow_yaml
 import diff_risk
 from diff_risk import COST_CODE
 
@@ -118,7 +119,7 @@ class RunnerInputs(unittest.TestCase):
         )
         text += "  m:\n    strategy:\n      matrix:\n        os: [big-runner]\n"
         with mock.patch.object(
-            _risk, "_yaml_entries", wraps=_risk._yaml_entries
+            workflow_yaml, "yaml_entries", wraps=workflow_yaml.yaml_entries
         ) as read:
             found = _risk._runner_input_values(text, {})
         self.assertLessEqual(read.call_count, 2)
@@ -165,19 +166,19 @@ class RunnerInputs(unittest.TestCase):
             ),
         ):
             with self.subTest(text=text):
-                pairs = dict(_risk._flow_pairs((), text))
+                pairs = dict(workflow_yaml.flow_pairs((), text))
                 self.assertIn((key,), pairs)
 
     def test_a_long_flow_word_without_a_colon_is_read_in_linear_time(self):
         started = time.process_time()
         for body in ("x" * 20000, 'a: "\\' * 10000):
-            _risk._yaml_entries("jobs:\n  a:\n    with: {" + body + "}\n")
+            workflow_yaml.yaml_entries("jobs:\n  a:\n    with: {" + body + "}\n")
         self.assertLess(time.process_time() - started, 2)
 
     def test_many_unclosed_flow_expressions_are_read_in_linear_time(self):
         line = "{" + ", ".join(f"k{n}: ${{{{" for n in range(4000)) + "}"
         started = time.process_time()
-        _risk._yaml_entries(f"jobs:\n  a:\n    with: {line}\n")
+        workflow_yaml.yaml_entries(f"jobs:\n  a:\n    with: {line}\n")
         self.assertLess(time.process_time() - started, 2)
 
     def test_a_runner_named_setting_that_is_not_a_runner_does_not_hold(self):

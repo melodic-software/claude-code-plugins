@@ -32,7 +32,7 @@ after each answer. A round fired from inside another workflow's phase ignores `s
 
 **Rounds fire at phase boundaries.** Reached from inside another workflow's phase, emit the whole
 open set where the caller hands over, not partway through its phase; a mid-phase blocking question
-states its justification in one line ([`loop.md`](loop.md) "Where a round may fire").
+states its justification in one line ([`loop-decision-tree.md`](loop-decision-tree.md) "Where a round may fire").
 
 **Write, check, register, send.** For each round:
 

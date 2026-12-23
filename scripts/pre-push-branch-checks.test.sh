@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-changelog-fragments.sh scripts/check-changelog-parity.sh scripts/sync-plugin-options-docs.py
-# test-scope: scripts/generate-marketplace.mjs scripts/generate-catalog.mjs
+# test-scope: scripts/generate-marketplace.mjs .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/package.json scripts/generate-catalog.mjs
 # test-scope: scripts/generate-cheatsheet.mjs scripts/cheatsheet-config.mjs scripts/fragment-plugins.txt scripts/lib/*
 # test-scope: scripts/lint-ratchet.py scripts/run-ruff.sh ruff.toml biome.json
+# test-scope: scripts/node-subprojects.txt scripts/outside-node-packages.txt scripts/outside-node-exclusions.txt
 # test-scope: .github/lint-ratchets.json .github/requirements-ci.txt
 # test-scope: .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json docs/catalog.md docs/skill-cheat-sheet.md
 set -uo pipefail
@@ -49,7 +50,9 @@ snapshot() {
       ':(exclude,glob)plugins/*/skills/*/SKILL.md' \
       ':(exclude)plugins/session-flow/skills/workflow/context/steps.md' \
       ':(exclude).github/lint-ratchets.json' \
-      ':(exclude).github/requirements-ci.txt' &&
+      ':(exclude).github/requirements-ci.txt' \
+      ':(exclude).github/capabilities/package.json' \
+      ':(exclude).github/capabilities/plugin-release/marketplace-projector.ts' &&
     tree="$(git_test_config "$dir" write-tree)" &&
     git_test_config "$dir" update-ref refs/heads/main "$(git_test_config "$dir" commit-tree "$tree" -p "$REAL_HEAD" -m "fixture: plugin files the hook reads")" &&
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
@@ -655,6 +658,90 @@ topic
 commit "$f" binary-nul-big-file
 run_hook
 expect "a NUL-containing binary file over 1,000 lines is excluded from line-crossing" 0
+
+topic
+cat >"$f/scripts/unwrapped-suite.test.mjs" <<'EOF'
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("passes", () => {
+  assert.equal(1, 1);
+});
+EOF
+commit "$f" unwrapped-node-suite
+run_hook
+expect "an unwrapped .test.mjs outside any Node package stops the push via node-suite-wrappers" 1 \
+  "scripts/unwrapped-suite.test.mjs is a selected Node suite that no lane runs" \
+  "node-suite-wrappers failed; fix:"
+
+cat >"$f/scripts/unwrapped-suite.test.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+node scripts/node-test.mjs scripts/unwrapped-suite.test.mjs
+EOF
+chmod +x "$f/scripts/unwrapped-suite.test.sh"
+commit "$f" wrapped-node-suite
+run_hook
+expect "a .test.mjs with a sibling .test.sh wrapper passes node-suite-wrappers" 0
+if [[ "$out" != *"node-suite-wrappers"* ]]; then
+  ok "wrapped .test.mjs emitted no node-suite-wrappers warning or failure"
+else
+  fail "wrapped .test.mjs unexpectedly triggered node-suite-wrappers output: $out"
+fi
+
+wrapped_base="$(git -C "$f" rev-parse HEAD)"
+git_test_config "$f" update-ref refs/remotes/origin/main "$wrapped_base"
+rm -f "$f/scripts/unwrapped-suite.test.sh"
+commit "$f" deleted-sibling-wrapper
+run_hook
+expect "deleting a sibling .test.sh while leaving its .test.mjs stops the push via node-suite-wrappers" 1 \
+  "scripts/unwrapped-suite.test.mjs is a selected Node suite that no lane runs" \
+  "node-suite-wrappers failed; fix:"
+git_test_config "$f" update-ref refs/remotes/origin/main "$orig_origin_main"
+
+topic
+mkdir -p "$f/.github/scripts/lib"
+cat >"$f/.github/scripts/lib/covered-suite.test.mjs" <<'EOF'
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("passes", () => {
+  assert.equal(1, 1);
+});
+EOF
+commit "$f" outside-node-package-suite
+run_hook
+expect "a .test.mjs under an outside-node-packages.txt package passes node-suite-wrappers without a .test.sh" 0
+
+topic
+printf 'scripts/custom-excluded/\n' >>"$f/scripts/outside-node-exclusions.txt"
+mkdir -p "$f/scripts/custom-excluded"
+cat >"$f/scripts/custom-excluded/excluded-suite.test.mjs" <<'EOF'
+export const x = 1;
+EOF
+commit "$f" outside-node-exclusions-suite
+run_hook
+expect "a .test.mjs under outside-node-exclusions.txt passes node-suite-wrappers without a .test.sh" 0
+
+topic
+printf 'scripts/custom-subproject/pkg scripts/custom-subproject/\n' >>"$f/scripts/node-subprojects.txt"
+mkdir -p "$f/scripts/custom-subproject"
+cat >"$f/scripts/custom-subproject/subproject-suite.test.mjs" <<'EOF'
+export const x = 1;
+EOF
+commit "$f" node-subproject-suite
+run_hook
+expect "a .test.mjs under a node-subprojects.txt owner passes node-suite-wrappers without a .test.sh" 0
+
+topic
+mkdir -p "$f/plugins/$PLAIN/hooks"
+cat >"$f/plugins/$PLAIN/hooks/hook-suite.test.ts" <<'EOF'
+export const x = 1;
+EOF
+fragment "$PLAIN" 0000000f
+commit "$f" plugin-hooks-ts-suite
+run_hook
+expect "a plugins/*/hooks/*.test.ts suite passes node-suite-wrappers without a .test.sh" 0
 
 unfetched_base_case
 

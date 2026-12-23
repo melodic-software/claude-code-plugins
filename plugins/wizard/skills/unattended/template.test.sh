@@ -34,6 +34,7 @@ run_pwsh() {
   code=$?
   printf '%s' "$code"
 }
+transcript_of() { find "$TEST_TMPDIR/$1" -name 'transcript-*.log' | head -1; }
 
 code="$(run_pwsh scratch "Test-Path -LiteralPath '$TEST_TMPDIR' -PathType Container")"
 if [[ "$code" == 0 && "$(tr -d '\r' <"$TEST_TMPDIR/scratch.out")" == True ]]; then
@@ -152,7 +153,7 @@ code="$(WIZARD_TEST_SECRET="$SECRET" run_pwsh redact "
   Get-Content -Raw (Join-Path \$dir 'result-latest.json')
 ")"
 msg="$(cat "$TEST_TMPDIR/redact.out")"
-transcript="$(find "$TEST_TMPDIR/redact" -name 'transcript-*.log' | head -1)"
+transcript="$(transcript_of "redact")"
 if [[ "$msg" == *'"schema": "cutover.result/1"'* || "$msg" == *'"schema":  "cutover.result/1"'* ]] &&
   [[ -f "$TEST_TMPDIR/redact/result-latest.json" ]] &&
   ! grep -Fq "$SECRET" "$transcript" &&
@@ -448,7 +449,7 @@ code="$(run_pwsh irrlist "
   'declared=' + (\$json.irreversible_actions -join '|')
 ")"
 msg="$(cat "$TEST_TMPDIR/irrlist.out")"
-transcript="$(find "$TEST_TMPDIR/irrlist" -name 'transcript-*.log' | head -1)"
+transcript="$(transcript_of "irrlist")"
 if grep -Fq 'irreversible actions: wsl --unregister Ubuntu-26.04; git push --force' "$transcript" &&
   [[ "$msg" == *'schema=cutover.result/1'* && "$msg" == *'declared=wsl --unregister Ubuntu-26.04|git push --force'* ]]; then
   pass "the declared irreversible list is in the transcript and the result JSON"
@@ -463,7 +464,7 @@ code="$(run_pwsh irrnone "
   'count=' + @(\$json.irreversible_actions).Count
 ")"
 msg="$(cat "$TEST_TMPDIR/irrnone.out")"
-transcript="$(find "$TEST_TMPDIR/irrnone" -name 'transcript-*.log' | head -1)"
+transcript="$(transcript_of "irrnone")"
 if grep -Fq 'irreversible actions: none' "$transcript" && [[ "$msg" == *'present=True'* && "$msg" == *'count=0'* ]]; then
   pass "a run that declares nothing says none and emits an empty list"
 else
@@ -626,25 +627,24 @@ run_launch() {
 }
 
 summarize() {
-  pwsh -NoProfile -Command "
-    \$json = Get-Content -Raw '$1' | ConvertFrom-Json
-    'mode=' + \$json.mode + ' status=' + \$json.status + ' steps=' + \$json.planned.steps + ' resources=' + \$json.planned.resources + ' irreversible=' + \$json.planned.irreversible + ' secrets=' + \$json.planned.secrets + ' delta=' + ((\$json.delta | ForEach-Object name) -join '|') + ' held=' + (\$json.held_resources -join ',')
-  "
+  jq -r '"mode=\(.mode // "") status=\(.status // "") steps=\(.planned.steps // "") resources=\(.planned.resources // "") irreversible=\(.planned.irreversible // "") secrets=\(.planned.secrets // "") delta=\([.delta[]?.name] | join("|")) held=\([.held_resources[]?] | join(","))"' "$1" | tr -d '\r'
+}
+
+launch_dry() {
+  dir="$TEST_TMPDIR/$1"
+  code="$(run_launch "$1" "$2" "$3")"
+  summary="$(summarize "$dir/results/result-dry-latest.json" 2>&1)"
+  prompted=0
+  [[ "$(<"$dir/err")" == *NonInteractive* ]] && prompted=1
 }
 
 DRY_DELTA='delta=make marker|guard fleet|wait gone|secret DRY_UNSET_SECRET|irreversible wipe held='
-for mode in whatif test; do
-  flag="-WhatIf"
-  [[ "$mode" == test ]] && flag="-Test"
-  dir="$TEST_TMPDIR/dry-$mode"
-  code="$(run_launch "dry-$mode" "$DRY_STAGES" "$flag")"
-  summary="$(summarize "$dir/results/result-dry-latest.json" 2>&1)"
+for spec in whatif:-WhatIf test:-Test; do
+  IFS=: read -r mode flag <<<"$spec"
+  launch_dry "dry-$mode" "$DRY_STAGES" "$flag"
   # portability-ok: false positive, plain sort with no -V option
   outside="$(cd "$dir" && find . -type f -not -path './results/*' | sort | tr '\n' ' ')"
   leftovers="$(find "$dir" -maxdepth 1 -name 'marker*' | tr '\n' ' ')"
-  prompted=0
-  # portability-ok: false positive, fixed-string grep with no -P option
-  grep -Fq 'NonInteractive' "$dir/err" && prompted=1
   if [[ "$code" == 0 ]] &&
     [[ "$summary" == "mode=$mode status=ok steps=5 resources=1 irreversible=1 secrets=0 $DRY_DELTA" ]] &&
     [[ -z "$leftovers" ]] &&
@@ -792,19 +792,24 @@ STORE_MOCK="$(
 function Get-Secret {
     [CmdletBinding()]
     param([string] $Name, [switch] $AsPlainText)
-    if ($Name -like 'STORE_*') { "store-$Name" }
+    if ($Name -like 'STORE_*' -or $Name -like 'ALL_*') { "store-$Name" }
 }
 PS
 )"
 
-code="$(run_pwsh store-present "
-  $SECRET_MOCKS
-  $STORE_MOCK
-  Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/store-present' -Secrets @(@{ Name = 'STORE_A' }) -Stages {
-    \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name 'STORE_A'))
-  }
-  \$global:Log -join '|'
-")"
+resolve_one() {
+  local name="$1" secret="$2" prelude="${3:-}"
+  run_pwsh "$name" "
+    $SECRET_MOCKS
+    $prelude
+    Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$name' -Secrets @(@{ Name = '$secret' }) -Stages {
+      \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name '$secret'))
+    }
+    \$global:Log -join '|'
+  "
+}
+
+code="$(resolve_one store-present STORE_A "$STORE_MOCK")"
 msg="$(tail -n 1 "$TEST_TMPDIR/store-present.out")"
 if [[ "$code" == 0 && "$msg" == 'got:store-STORE_A' ]]; then
   pass "a declared secret resolves from the credential store when the store has it"
@@ -853,7 +858,7 @@ code="$(run_pwsh store-nonstring "
   \$global:Log -join '|'
 ")"
 msg="$(tail -n 1 "$TEST_TMPDIR/store-nonstring.out")"
-transcript="$(find "$TEST_TMPDIR/store-nonstring" -name 'transcript-*.log' | head -1)"
+transcript="$(transcript_of "store-nonstring")"
 leaked=0
 for value in cred-pw-XYZ hash-pw-XYZ System.Management.Automation.PSCredential System.Collections.Hashtable System.Byte; do
   # portability-ok: false positive, fixed-string grep with no -P option
@@ -914,13 +919,7 @@ for spec in macos:security:pass linux:pass:security; do
   log="$TEST_TMPDIR/$tag.log"
   : >"$log"
 
-  code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-present" "
-    $SECRET_MOCKS
-    Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$tag-present' -Secrets @(@{ Name = 'NATIVE_A' }) -Stages {
-      \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name 'NATIVE_A'))
-    }
-    \$global:Log -join '|'
-  ")"
+  code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" resolve_one "$tag-present" NATIVE_A)"
   msg="$(tail -n 1 "$TEST_TMPDIR/$tag-present.out")"
   # portability-ok: false positive, plain sort with no -V option
   consulted="$(sort -u "$log" | tr '\n' ' ')"
@@ -946,14 +945,7 @@ for spec in macos:security:pass linux:pass:security; do
   fi
 
   : >"$log"
-  code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-miss" "
-    $SECRET_MOCKS
-    \$PSNativeCommandUseErrorActionPreference = \$true
-    Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$tag-miss' -Secrets @(@{ Name = 'UNKNOWN_A' }) -Stages {
-      \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name 'UNKNOWN_A'))
-    }
-    \$global:Log -join '|'
-  ")"
+  code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" resolve_one "$tag-miss" UNKNOWN_A "\$PSNativeCommandUseErrorActionPreference = \$true")"
   msg="$(tail -n 1 "$TEST_TMPDIR/$tag-miss.out")"
   # portability-ok: false positive, plain sort with no -V option
   consulted="$(sort -u "$log" | tr '\n' ' ')"
@@ -965,13 +957,7 @@ for spec in macos:security:pass linux:pass:security; do
 
   if [[ "$plat" == linux ]]; then
     : >"$log"
-    code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-dir" "
-      $SECRET_MOCKS
-      Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$tag-dir' -Secrets @(@{ Name = 'DIR_A' }) -Stages {
-        \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name 'DIR_A'))
-      }
-      \$global:Log -join '|'
-    ")"
+    code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" resolve_one "$tag-dir" DIR_A)"
     msg="$(tail -n 1 "$TEST_TMPDIR/$tag-dir.out")"
     if [[ "$code" == 0 && "$msg" == 'prompt:Secret DIR_A|got:typed-DIR_A' && ! -s "$log" ]]; then
       pass "$plat: a name that is a pass directory, not an entry, is never read and the prompt answers"
@@ -984,11 +970,7 @@ for spec in macos:security:pass linux:pass:security; do
   printf 'file-beats-store' >"$TEST_TMPDIR/$tag-file-vs-store"
   code="$(ALL_ENV=env-value STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-precedence" "
     $SECRET_MOCKS
-    function Get-Secret {
-      [CmdletBinding()]
-      param([string] \$Name, [switch] \$AsPlainText)
-      if (\$Name -like 'ALL_*') { \"store-\$Name\" }
-    }
+    $STORE_MOCK
     Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$tag-precedence' -Secrets @(
       @{ Name = 'ALL_ENV'; FilePath = '$TEST_TMPDIR/$tag-file-vs-env' },
       @{ Name = 'ALL_FILE'; FilePath = '$TEST_TMPDIR/$tag-file-vs-store' },
@@ -1015,7 +997,7 @@ for spec in macos:security:pass linux:pass:security; do
       Write-Host ('value ' + (Resolve-UnattendedSecret -Name 'NATIVE_LEAK'))
     }
   ")"
-  transcript="$(find "$TEST_TMPDIR/$tag-leak" -name 'transcript-*.log' | head -1)"
+  transcript="$(transcript_of "$tag-leak")"
   leaked=0
   # portability-ok: false positive, fixed-string grep with no -P option
   grep -Fq 'native-NATIVE_LEAK' "$transcript" "$TEST_TMPDIR/$tag-leak/result-latest.json" && leaked=1
@@ -1090,7 +1072,7 @@ code="$(LEAK_ENV=env-secret-value run_pwsh leak "
   \$json = Get-Content -Raw '$TEST_TMPDIR/leak/result-latest.json' | ConvertFrom-Json
   'names=' + (\$json.secrets -join '|')
 ")"
-transcript="$(find "$TEST_TMPDIR/leak" -name 'transcript-*.log' | head -1)"
+transcript="$(transcript_of "leak")"
 leaked=0
 for value in env-secret-value file-secret-value store-STORE_LEAK typed-LEAK_PROMPT; do
   # portability-ok: false positive, fixed-string grep with no -P option
@@ -1136,15 +1118,9 @@ Invoke-UnattendedRun -ResultDirectory (Join-Path $env:DRY_DIR 'results') -Secret
 }
 PS
 )"
-for mode in whatif test; do
-  flag="-WhatIf"
-  [[ "$mode" == test ]] && flag="-Test"
-  dir="$TEST_TMPDIR/dry-declared-$mode"
-  code="$(run_launch "dry-declared-$mode" "$DECLARED_STAGES" "$flag")"
-  summary="$(summarize "$dir/results/result-dry-latest.json" 2>&1)"
-  prompted=0
-  # portability-ok: false positive, fixed-string grep with no -P option
-  grep -Fq 'NonInteractive' "$dir/err" && prompted=1
+for spec in whatif:-WhatIf test:-Test; do
+  IFS=: read -r mode flag <<<"$spec"
+  launch_dry "dry-declared-$mode" "$DECLARED_STAGES" "$flag"
   delta_listed=0
   # portability-ok: false positive, fixed-string grep with no -P option
   grep -Fq '"DRY_DECL_UNSET"' "$dir/results/result-dry-latest.json" && delta_listed=1

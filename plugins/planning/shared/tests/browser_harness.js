@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
+const zlib = require("node:zlib");
 
 const here = __dirname, shared = path.resolve(here, "..");
 
@@ -53,8 +54,9 @@ function suite(name) {
   async function start(slug) {
     const dir = path.join(tmp, "topic", "shared", slug); dirs.push(dir);
     const up = await upOnSparePort(port => share(dir, "ensure-running", "--guest-port", String(port)));
-    joinKeys.set(new URL(up.localUrl).origin, guestKey(dir));
-    return { dir, localUrl: up.localUrl, ownerUrl: fs.readFileSync(up.ownerLinkFile, "utf8").trim(), guestKey: guestKey(dir) };
+    const key = guestKey(dir);
+    joinKeys.set(new URL(up.localUrl).origin, key);
+    return { dir, localUrl: up.localUrl, ownerUrl: fs.readFileSync(up.ownerLinkFile, "utf8").trim(), guestKey: key };
   }
   /** Save bytes in the session's staging folder and add them as an asset; returns its id. */
   function asset(dir, file, bytes) {
@@ -77,7 +79,7 @@ function suite(name) {
 
 /** Pages that record page errors, console errors, CSP violations and every 429 answer they get. */
 function recorder(browser) {
-  const errors = [], csp = [], too = [];
+  const errors = [], too = [];
   const pages = [];
   async function open(url, { context = {}, init } = {}) {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, ...context });
@@ -100,7 +102,7 @@ function recorder(browser) {
     return page;
   }
   async function cspViolations() {
-    const out = [...csp];
+    const out = [];
     for (const p of pages) if (!p.isClosed()) out.push(...(await p.evaluate(() => window.__csp || []).catch(() => [])));
     return out;
   }
@@ -157,19 +159,21 @@ async function joinAs(page, name) {
   return (await snap(page)).me.pid;
 }
 
+const pngChunk = (type, data) => {
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+  const td = Buffer.concat([Buffer.from(type, "ascii"), data]), crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td));
+  return Buffer.concat([len, td, crc]);
+};
+function encodePng(w, h, raw) {
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk("IHDR", ihdr), pngChunk("IDAT", zlib.deflateSync(raw)), pngChunk("IEND", Buffer.alloc(0))]);
+}
+
 /** A w x h PNG, light gray with a dark band over rows y0..y1 (a stand-in screenshot with a "button" to mark). */
 function png(w, h, [y0, y1] = [-1, -1]) {
-  const zlib = require("node:zlib");
   const row = shade => Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, shade)]);
   const light = row(0xdd), dark = row(0x33);
-  const raw = Buffer.concat(Array.from({ length: h }, (_, y) => (y >= y0 && y <= y1 ? dark : light)));
-  const chunk = (type, data) => {
-    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
-    const td = Buffer.concat([Buffer.from(type, "ascii"), data]), crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td));
-    return Buffer.concat([len, td, crc]);
-  };
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  return encodePng(w, h, Buffer.concat(Array.from({ length: h }, (_, y) => (y >= y0 && y <= y1 ? dark : light))));
 }
 
 /** Open the question's "Claude on this question" section when it is folded; true once its body shows. */
@@ -178,4 +182,4 @@ async function openClaude(page) {
   if ((await t.getAttribute("aria-expanded")) !== "true") await t.click();
   return until(page, () => !document.querySelector(".vf-clbody").hidden);
 }
-module.exports = { loadPlaywright, suite, recorder, until, settled, snap, joinAs, png, upOnSparePort, openClaude, guestKey };
+module.exports = { loadPlaywright, suite, recorder, until, settled, snap, joinAs, encodePng, png, upOnSparePort, openClaude, guestKey };

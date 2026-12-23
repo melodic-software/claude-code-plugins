@@ -30,7 +30,6 @@ jobs:
       issues: write
       pull-requests: write
     with:
-      runner: ubuntu-slim
       label-name: 'security: outside-actor'
       needs-human-label: needs-human
 
@@ -51,6 +50,5 @@ jobs:
       issues: write
       pull-requests: write
     with:
-      runner: ubuntu-slim
       label-name: 'security: outside-actor'
       needs-human-label: needs-human

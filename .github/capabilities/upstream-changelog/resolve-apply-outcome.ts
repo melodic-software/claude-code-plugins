@@ -36,22 +36,15 @@ function readLeg(
   };
 }
 
-function firstMatchOrLast(
-  legs: readonly LegSnapshot[],
-  matches: (leg: LegSnapshot) => boolean,
-): LegSnapshot {
-  return legs.find(matches) ?? legs[legs.length - 1];
-}
-
 export function resolveApplyOutcome(
   env: Readonly<Record<string, string | undefined>>,
 ): ApplyOutcome {
-  const legs = [readLeg(env, "FB"), readLeg(env, "SUB"), readLeg(env, "KEY")];
+  const keyLeg = readLeg(env, "KEY");
+  const legs = [readLeg(env, "FB"), readLeg(env, "SUB"), keyLeg];
   const anyRan = legs.some((leg) => leg.ran);
-  const stagedManifest = firstMatchOrLast(legs, (leg) => leg.ran).manifest;
-  const laneClass = firstMatchOrLast(
-    legs,
-    (leg) => leg.ran && leg.laneClass !== "",
+  const stagedManifest = (legs.find((leg) => leg.ran) ?? keyLeg).manifest;
+  const laneClass = (
+    legs.find((leg) => leg.ran && leg.laneClass !== "") ?? keyLeg
   ).laneClass;
   const pipeIdx = stagedManifest.indexOf("|");
   const stagedArtifact =

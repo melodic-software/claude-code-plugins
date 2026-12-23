@@ -201,52 +201,31 @@ signal_managed_head() {
     | if ($managers | split(" ") | index($l)) then "yes" else "no" end' <<<"$PULL" 2>/dev/null | tr -d '\r')"
 }
 
-signal_rewrite() {
+rewrite_allowed() {
   if [[ -n "$PR" ]]; then
     local head_repo
     head_repo=$(pull '.head.repo.full_name // empty')
-    [[ -n "$head_repo" && "${head_repo,,}" == "${REPO,,}" ]] || {
-      echo blocked
-      return
-    }
+    [[ -n "$head_repo" && "${head_repo,,}" == "${REPO,,}" ]] || return 1
   else
     local push_remote push_url url url_repo remote_heads
-    push_remote=$(bash "$RESOLVER" --push "$BRANCH" 2>/dev/null) || {
-      echo blocked
-      return
-    }
-    push_url=$(git remote get-url --push --all "$push_remote" 2>/dev/null) || {
-      echo blocked
-      return
-    }
+    push_remote=$(bash "$RESOLVER" --push "$BRANCH" 2>/dev/null) || return 1
+    push_url=$(git remote get-url --push --all "$push_remote" 2>/dev/null) || return 1
     while IFS= read -r url; do
       url_repo=$(github_repo_of "$url")
-      [[ -n "$url_repo" && "${url_repo,,}" == "${REPO,,}" ]] || {
-        echo blocked
-        return
-      }
+      [[ -n "$url_repo" && "${url_repo,,}" == "${REPO,,}" ]] || return 1
     done <<<"$push_url"
-    remote_heads=$(GIT_TERMINAL_PROMPT=0 git ls-remote "$push_remote" "refs/heads/$BRANCH" 2>/dev/null) || {
-      echo blocked
-      return
-    }
-    [[ -n "$remote_heads" ]] || {
-      echo allowed
-      return
-    }
+    remote_heads=$(GIT_TERMINAL_PROMPT=0 git ls-remote "$push_remote" "refs/heads/$BRANCH" 2>/dev/null) || return 1
+    [[ -n "$remote_heads" ]] || return 0
   fi
-  [[ "$ALLOW_REWRITE" == 1 && -n "$HEAD_REF" ]] || {
-    echo blocked
-    return
-  }
-  local rules verdict
+  [[ "$ALLOW_REWRITE" == 1 && -n "$HEAD_REF" ]] || return 1
+  local rules
   rules=$(paged "repos/$REPO/rules/branches/$(uri "$HEAD_REF")")
-  [[ -n "$rules" ]] || {
-    echo blocked
-    return
-  }
-  verdict=$(jq -r 'if any(.[]; .type == "non_fast_forward") then "blocked" else "allowed" end' <<<"$rules" 2>/dev/null)
-  printf '%s\n' "${verdict:-blocked}"
+  [[ -n "$rules" ]] || return 1
+  jq -e 'any(.[]; .type == "non_fast_forward") | not' <<<"$rules" >/dev/null 2>&1
+}
+
+signal_rewrite() {
+  if rewrite_allowed; then echo allowed; else echo blocked; fi
 }
 
 signal_other_authors() {

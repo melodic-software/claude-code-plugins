@@ -146,7 +146,6 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
 
   if (repoHasDocs && !DOC_WORKFLOW_RE.test(workflowName) && !DOC_WORKFLOW_RE.test(relPath)) {
     let onLine = -1;
-    let onIndent = 0;
     const onEvents = new Map();
     for (let idx = 0; idx < lines.length; idx += 1) {
       const raw = lines[idx];
@@ -157,7 +156,6 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
         const m = /^(\s*)["']?on["']?:\s*(.*)$/.exec(noComment);
         if (m && indent === 0) {
           onLine = idx + 1;
-          onIndent = indent;
           const inline = m[2].trim();
           if (inline) {
             const cleaned = inline.replace(/^\[|\]$/g, "");
@@ -172,7 +170,7 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
         }
         continue;
       }
-      if (indent <= onIndent) break;
+      if (indent === 0) break;
 
       const listEv = /^\s*-\s*(push|pull_request|pull_request_target)\s*$/.exec(noComment);
       if (listEv) {
@@ -240,11 +238,11 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
           keyVal = km[1].trim().replace(/^["']|["']$/g, "");
           keyLine = b.line;
         }
-        if (/^\s*restore-keys:\s*$/.test(b.text) && k + 1 < blockLines.length) {
+        if (/^\s*restore-keys:\s*(?:[|>][-+\d]*)?\s*$/.test(b.text) && k + 1 < blockLines.length) {
           restoreFirst = blockLines[k + 1].text.trim().replace(/^["']|["']$/g, "");
         } else {
           const rm = /^\s*restore-keys:\s*(.+)$/.exec(b.text);
-          if (rm && rm[1].trim() !== "|") {
+          if (rm) {
             restoreFirst = rm[1].trim().replace(/^["']|["']$/g, "");
           }
         }
@@ -312,7 +310,7 @@ export function evaluateRunHistory(windowResults) {
     const durations = [];
     for (const r of w.runs) {
       if (r.status !== "completed") continue;
-      completedRuns.push({ ...r, window: w.range });
+      completedRuns.push(r);
       const startMs = Date.parse(r.run_started_at ?? "");
       const endMs = Date.parse(r.updated_at ?? "");
       if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
@@ -330,7 +328,7 @@ export function evaluateRunHistory(windowResults) {
 
   const totalCompleted = completedRuns.length;
   if (totalCompleted === 0) {
-    return { totalCompleted: 0, candidates, summaryMetrics: null };
+    return { totalCompleted: 0, candidates };
   }
 
   const fullRange =
@@ -488,13 +486,6 @@ export function evaluateRunHistory(windowResults) {
   return {
     totalCompleted,
     candidates,
-    summaryMetrics: {
-      totalCompleted,
-      failures: failures.length,
-      attemptRetries,
-      unchangedShaReruns,
-      windowMedians,
-    },
   };
 }
 

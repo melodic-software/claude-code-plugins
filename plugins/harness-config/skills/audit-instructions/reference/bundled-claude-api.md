@@ -1,6 +1,6 @@
 # The bundled `claude-api` skill, as this skill relates to it
 
-Records behind the `## Boundary` section in `SKILL.md`. Each row is our decision, a pointer to the
+Records behind the `` ## Bundled `claude-api` and `doctor` boundaries `` section in `SKILL.md`. Each row is our decision, a pointer to the
 upstream section that holds the specific, the date the decision was last derived, and the
 observable event that obliges re-deriving it; the specific itself is read live at the pointer. The
 section carries the conclusion; this file carries what it rests on. Nothing here asserts that the

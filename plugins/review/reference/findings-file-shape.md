@@ -11,7 +11,7 @@ consume.
 
 ## Findings-writer contract
 
-Persist the ranked report (post-normalization) to the findings location (SKILL.md "Shared inputs"):
+Persist the ranked report (post-normalization) to the findings location defined in [`change-set.md`](change-set.md) "Findings location" (SKILL.md "Shared inputs"):
 
 ```bash
 TS="$(date -u +%Y%m%dT%H%M%SZ)"   # colon-free, Windows-safe
