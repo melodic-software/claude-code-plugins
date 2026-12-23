@@ -232,10 +232,6 @@
       "maxLines": 1109,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/code-tidying/skills/audit-dead-code/scripts/dead-code-scan.sh": {
-      "maxLines": 1033,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh": {
       "maxLines": 1014,
       "reason": "Legacy oversize test suite pending split"

@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
@@ -92,8 +93,6 @@ LICENSE = re.compile(
     re.IGNORECASE,
 )
 TRACKED = re.compile(r"\b(?:TODO|FIXME)\((?:[\w.-]+/[\w.-]+)?#\d+\)")
-TODO = re.compile(r"\bTODO\((?:[\w.-]+/[\w.-]+)?#\d+\)")
-FIXME = re.compile(r"\bFIXME\((?:[\w.-]+/[\w.-]+)?#\d+\)")
 PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
@@ -155,6 +154,7 @@ def _census():
 _CENSUS = _census()
 
 
+@cache
 def _is_comment(tok) -> bool:
     from pygments.token import Comment
 
@@ -396,18 +396,11 @@ def _passes_self_or_run(
 ) -> bool:
     ln = layout.lines[n]
     text = ln.comment
-    if (
-        ln.shebang
-        or ln.doc
-        or (n <= 2 and COOKIE.match(text))
-        or DIRECTIVE.search(text)
-        or IGNORE in text
-        or DISSOLVE in text
-    ):
+    if ln.doc or _own_shape(n, ln):
         return True
     if any(LICENSE.search(t) for t in run_text):
         return True
-    if TRACKED.search(text) or (TRACKED.search(run_text[0]) and not ln.code):
+    if TRACKED.search(run_text[0]) and not ln.code:
         return True
     return bool(
         ln.code
