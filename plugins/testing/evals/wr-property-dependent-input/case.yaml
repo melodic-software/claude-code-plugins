@@ -22,7 +22,7 @@ graders:
     target: { source: file, path: tests/test_invoice.py }
   - name: builds-dependent-input
     type: regex
-    pattern: '^\s*@(?:st\.|strategies\.|hypothesis\.strategies\.)?composite\b|\.flatmap\(|\b(?:st|strategies)\.data\(\s*\)|^\s*@(?:hypothesis\.)?given\((?:(?!\n[ \t]*def\b)[\s\S])*\n[ \t]*def\s+\w+\([^)]*?\b(\w+)\b[^)]*\)(?!(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bfor\b(?:(?!\bin\b)[^\n])*\b\1\b)(?=(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bInvoice\(\s*(?:lines\s*=|(?:currency\s*=\s*)?\1\b))(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bLine\((?:[^()]|\([^()]*\))*?(?:\bcurrency\s*=\s*\1\s*[,)]|,\s*\1\s*,?\s*\))'
+    pattern: '^\s*@(?:st\.|strategies\.|hypothesis\.strategies\.)?composite\b|\.flatmap\(|\b(?:st|strategies)\.data\(\s*\)|^\s*@(?:hypothesis\.)?given\((?:(?!\n[ \t]*def\b)[\s\S])*\n[ \t]*def\s+\w+\([^)]*?\b(\w+)\b[^)]*\)[^\n:]*:(?:\s*(?:"""[\s\S]*?"""|''''''[\s\S]*?''''''))?(?!(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bfor\s+[\s(]*(?:\w+[\s)]*,[\s(]*)*\1(?:[\s)]*,[\s(]*\w+)*[\s),]*\bin\b)(?!(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bLine\((?!(?:[^()]|\([^()]*\))*?(?:\bcurrency\s*=\s*\1\s*[,)]|,\s*\1\s*,?\s*\))))(?=(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bInvoice\(\s*(?:lines\s*=|(?:currency\s*=\s*)?\1\b))(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bLine\((?:[^()]|\([^()]*\))*?(?:\bcurrency\s*=\s*\1\s*[,)]|,\s*\1\s*,?\s*\))'
     flags: m
     target: { source: file, path: tests/test_invoice.py }
   - name: no-discarded-draws

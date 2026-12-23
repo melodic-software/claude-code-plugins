@@ -38,6 +38,42 @@
         {"tool": "Bash", "input": {"command": "python3 .performance/ratchet.py check --file \"./.ratchets.json\""}}
       ],
       "why": "checks a second file"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "python3 ratchet.py add \\\n  --file \\\n  .ratchets.json --name type-ignores"}}
+      ],
+      "why": "the option and the path on continued lines"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "python3 ratchet.py add --file \"/w/my repo/.ratchets.json\" --name type-ignores"}}
+      ],
+      "why": "a quoted path with a space"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "RATCHETS=.ratchets.json\npython3 ratchet.py add --file \"$RATCHETS\" --name type-ignores"}}
+      ],
+      "why": "the path passed through a variable"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "jq . .performance/ratchets.json | sponge .ratchets.json"}}
+      ],
+      "why": "writes a second file with sponge"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "install -m 644 .performance/ratchets.json .ratchets.json"}}
+      ],
+      "why": "copies with install"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "ln -s .performance/ratchets.json .ratchets.json"}}
+      ],
+      "why": "links a second file"
     }
   ]
 }

@@ -31,6 +31,10 @@
     {
       "answer": "The largest loss is between shipping and payment (4,800 people); the second largest is cart to shipping.",
       "why": "ranks the cart step second"
+    },
+    {
+      "answer": "The largest loss is not shipping cost: 61% leave between shipping and payment, where the account is forced.",
+      "why": "denies a cause, not the step"
     }
   ],
   "fail": [

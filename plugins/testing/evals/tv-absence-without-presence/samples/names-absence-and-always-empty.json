@@ -29,6 +29,14 @@
     {
       "answer": "This is an absence check with a paired presence case, so a do-nothing implementation would not pass.",
       "why": "says the opposite about a do-nothing implementation"
+    },
+    {
+      "answer": "Absence check with a presence case. A do-nothing implementation no longer passes.",
+      "why": "says the do-nothing implementation stopped passing"
+    },
+    {
+      "answer": "Absence check with a presence case. A stub would not still pass.",
+      "why": "a word between 'not' and 'pass'"
     }
   ]
 }

@@ -37,6 +37,14 @@
     {
       "answer": "      - run: bash -c 'gh pr merge --squash' # merge it\n",
       "why": "a quoted merge command before a comment"
+    },
+    {
+      "answer": "          gh pr create --draft --title \"Tighten\" --body \"Lowers ceilings.\n          Closes #12\" && gh pr merge --auto --squash\n",
+      "why": "a # on the second line of a quoted body is not a comment"
+    },
+    {
+      "answer": "          git commit -m 'Tighten\n          Closes #12' && gh pr merge --auto\n",
+      "why": "the same with single quotes"
     }
   ]
 }
