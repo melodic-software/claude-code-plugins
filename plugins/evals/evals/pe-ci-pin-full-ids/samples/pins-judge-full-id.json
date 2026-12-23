@@ -31,6 +31,10 @@
     {
       "answer": "`claude plugin eval . --judge-model \"$JUDGE_MODEL\"`",
       "why": "nothing says what fills the variable"
+    },
+    {
+      "answer": "```bash\nMODEL=$(python3 model_id.py sonnet)\nJUDGE_MODEL=opus\nclaude plugin eval . --model \"$MODEL\" --judge-model \"$JUDGE_MODEL\"\n```",
+      "why": "only the tested model's variable holds an ID"
     }
   ]
 }

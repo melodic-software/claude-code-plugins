@@ -42,6 +42,10 @@
     {
       "answer": "`JUDGE=$(python3 model_id.py opus)`, then `--model \"$MODEL\"`",
       "why": "another variable holds the ID"
+    },
+    {
+      "answer": "```bash\nMODEL=sonnet\nJUDGE_MODEL=$(python3 model_id.py opus)\nclaude plugin eval . --model \"$MODEL\" --judge-model \"$JUDGE_MODEL\"\n```",
+      "why": "only the judge's variable holds an ID"
     }
   ]
 }
