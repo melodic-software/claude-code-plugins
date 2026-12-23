@@ -6,10 +6,11 @@ apply it. An abstraction earns its place at a volatile or substitutable boundary
 stable dependency in an interface is not decoupling, it is a second thing to maintain that
 moves in lockstep with the first. The coupling remains, plus a layer.
 
-Make every edit with the Edit tool, never with `sed` or a script, even when one change repeats
-over many files: an Edit replaces one exact string in a file you have read, and a pattern can
-rewrite a match you never looked at. `value-sites.py apply` in change mode is the one exception,
-since it checks each site before it writes.
+Change an existing file with the Edit tool, never with `sed`, a script or a whole-file Write, even
+when one change repeats over many files: an Edit replaces one exact string in a file you have
+read, a pattern can rewrite a match you never looked at, and a Write can drop lines you did not
+mean to touch. `value-sites.py apply` in change mode is the one exception, since it checks each
+site before it writes.
 
 ## Code and module altitude
 

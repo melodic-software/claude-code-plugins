@@ -149,7 +149,7 @@ When no bundled or project focus area covers the target files, pass globs in pla
 
 ## Workflow (8 phases)
 
-Run in order. Each phase has one job.
+Run in order. Each phase has one job, and every phase runs whatever the tidying's size.
 
 ### Phase A. Triage
 
@@ -167,9 +167,11 @@ Create `chore/tidy-<area>-YYYY-MM-DD` from `origin/<default-branch>` the way the
 
 ### Phase C. Read
 
-Read the files in scope, their callers, and the project's conventions until you can tell a tidying from a behavior change. For a scope too large to read in this context, invoke `/discovery:explore` (if enabled) via the Skill tool. Look something up only when a candidate depends on a fact the repository cannot confirm, starting with the focus area's preferred research sources.
+Understand before changing; this holds even for a one-line tidying, since rework from skipped research costs more than the research.
 
-Read the full messages of the commits that last changed the files in scope too (`git log -5 -- <path>`). A commit body often holds the only reason for a value, such as an outside limit behind a timeout; carry that reason into Phase D as a Beck 14 candidate.
+1. Read the files in scope, their callers, and 5-10 representative files in the focus area to understand current patterns, conventions, and existing tidyings, until you can tell a tidying from a behavior change. For a scope too large to read in this context, invoke `/discovery:explore` (if enabled) via the Skill tool.
+2. Read the full messages of the commits that last changed the files in scope (`git log -5 -- <path>`). A commit body often holds the only reason for a value, such as an outside limit behind a timeout; carry that reason into Phase D as a Beck 14 candidate.
+3. Do a focused inline research pass (official docs + the focus area's preferred sources) before editing.
 
 ### Phase D. Hunt + prioritize + scope-budget enforce
 
