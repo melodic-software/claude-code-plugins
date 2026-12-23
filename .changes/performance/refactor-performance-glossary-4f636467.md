@@ -4,4 +4,4 @@ bump: patch
 
 ### Removed
 
-- The performance glossary. The skills and the technique catalog say what a term means where they use it.
+- The performance glossary. The technique catalog now says itself what a cold start, a fresh load and a warm navigation are.

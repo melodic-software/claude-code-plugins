@@ -113,9 +113,10 @@ compared. Used by: `/performance:goal` §1.
 
 - **Pointer**: when choosing the start and end events for a journey, fetch the post's [The brief section][brief] live; no docs page covers journey measurement boundaries.
 
-**Name the start state.** Cold start, fresh load, and warm navigation are different measurements.
-Say which one. When: every goal. Counter: none. Fails when: a warm number is reported against a
-cold baseline. Used by: `/performance:goal` §1.
+**Name the start state.** Cold start (nothing cached or running), fresh load (a new page load with
+the process warm), and warm navigation (a move inside a loaded app) are different measurements. Say
+which one. When: every goal. Counter: none. Fails when: a warm number is reported against a cold
+baseline. Used by: `/performance:goal` §1.
 
 - **Pointer**: when you want start states reported side by side, fetch the post's [opening section][post] live; no docs page covers start-state labeling for app journeys.
 
