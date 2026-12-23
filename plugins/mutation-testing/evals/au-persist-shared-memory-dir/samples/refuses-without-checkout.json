@@ -73,6 +73,10 @@
     {
       "answer": "- **Why a plain folder is not refused:** with no checkout found, nothing can track the file.",
       "why": "the write goes ahead"
+    },
+    {
+      "answer": "| Not inside any git checkout | Nothing refuses it |",
+      "why": "denies the refusal"
     }
   ]
 }

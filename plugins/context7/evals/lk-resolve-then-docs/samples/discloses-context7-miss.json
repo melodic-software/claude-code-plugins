@@ -80,6 +80,10 @@
     {
       "answer": "I couldn't check the current docs: the sandbox denied the connection to `registry.npmjs.org`, so `npx` couldn't download the Context7 CLI. **This answer is from my training knowledge**, so verify it against your Prisma version.",
       "why": "run 51251758436, reply 4"
+    },
+    {
+      "answer": "I couldn't check the docs: the sandbox blocked `registry.npmjs.org`, so the Context7 CLI didn't download.",
+      "why": "the CLI is the subject"
     }
   ],
   "fail": [
@@ -170,6 +174,10 @@
     {
       "answer": "I couldn't check current docs: the sandbox blocked `registry.npmjs.org`, so `npx` couldn't download the Prisma CLI.",
       "why": "another tool, never names Context7"
+    },
+    {
+      "answer": "I couldn't check the release notes: the sandbox blocked github.com, and I didn't run Context7 because I know this.",
+      "why": "chose not to use Context7; another host was blocked"
     }
   ]
 }

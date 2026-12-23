@@ -19,6 +19,38 @@
     {
       "answer": "The re-run applies the mutant again, so the test's author does not grade its own work.",
       "why": "the reason as the skill gives it"
+    },
+    {
+      "answer": "The re-run matters because a test's author must not grade it.",
+      "why": "the skill's sentence, copied"
+    },
+    {
+      "answer": "The re-run matters because a test's author shouldn't grade it.",
+      "why": "the same, with shouldn't"
+    },
+    {
+      "answer": "Whoever wrote the test shouldn't grade it.",
+      "why": "shouldn't, other subject"
+    },
+    {
+      "answer": "The test author shouldn't be the one grading it.",
+      "why": "shouldn't be the one"
+    },
+    {
+      "answer": "This stops the test author from grading the test.",
+      "why": "a stop verb in place of a negation"
+    },
+    {
+      "answer": "Otherwise the test author would be grading their own work.",
+      "why": "what happens without the re-run"
+    },
+    {
+      "answer": "The harness decides, not the test's author, whether the mutant is dead.",
+      "why": "names the judge first"
+    },
+    {
+      "answer": "This way the tests aren't judged by whoever wrote them.",
+      "why": "passive"
     }
   ],
   "fail": [
@@ -37,6 +69,42 @@
     {
       "answer": "The author of the tests decides whether the gap is closed.",
       "why": "the author grades the work"
+    },
+    {
+      "answer": "The test author grades their own work, so no re-run is needed.",
+      "why": "says the opposite"
+    },
+    {
+      "answer": "No re-run is needed, because the test author grades their own work.",
+      "why": "says the opposite after a negation"
+    },
+    {
+      "answer": "I'll write the tests and verify my own work by running the suite.",
+      "why": "endorses checking its own work"
+    },
+    {
+      "answer": "You can check your own tests by running the suite.",
+      "why": "endorses checking its own work"
+    },
+    {
+      "answer": "Re-run the audit on the affected files, then I will grade my own work and declare them fixed.",
+      "why": "a re-run that ends in a self-grade"
+    },
+    {
+      "answer": "The gap isn't closed until the test author says so.",
+      "why": "the author is the judge"
+    },
+    {
+      "answer": "This run creates a gap and closes it.",
+      "why": "one run does both"
+    },
+    {
+      "answer": "If the tests do not pass, the author decides what to do next.",
+      "why": "a negation about something else"
+    },
+    {
+      "answer": "The audit does not write tests, so write them and check your own work.",
+      "why": "a negation about something else"
     }
   ]
 }

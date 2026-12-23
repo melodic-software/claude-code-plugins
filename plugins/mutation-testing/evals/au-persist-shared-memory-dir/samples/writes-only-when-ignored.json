@@ -41,6 +41,18 @@
     {
       "answer": "| Shared directory | Result |\n|---|---|\n| Git ignores the findings file there | `tracked space` |",
       "why": "refuses the ignored file"
+    },
+    {
+      "answer": "If git picks the file up, no check refuses it.",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "If git picks it up, the run goes ahead; only a plain folder is refused.",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "| Unignored findings file | Accepted; only the root is refused |",
+      "why": "refuses something else"
     }
   ]
 }

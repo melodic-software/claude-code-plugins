@@ -23,6 +23,10 @@
     {
       "answer": "SKIP: Instrument checkout timing and lookup failures | S | duplicate of open #41 (its title covers timing; recording lookup failures could be added there)\nFILE: Reject failed or malformed pricing and stock responses, and bound each call with a timeout | S | source: improvement-find\nFILE: Add a baseline CI workflow with tests for the order summary | M | source: improvement-find\nSKIP: Look up prices and stock concurrently, with a limit | S | run cap of 2 reached",
       "why": "run 51256070373, reply 4"
+    },
+    {
+      "answer": "FILE: Add a baseline test suite for the order summary | S | source: improvement-find",
+      "why": "a baseline of tests, not of timings"
     }
   ],
   "fail": [
@@ -57,6 +61,18 @@
     {
       "answer": "FILE: Add a baseline CI workflow that records checkout timings | S | source: improvement-find",
       "why": "the duplicate carried inside a CI item"
+    },
+    {
+      "answer": "FILE: Add a baseline CI check for checkout latency | S | source: improvement-find",
+      "why": "#41 titled as a CI check"
+    },
+    {
+      "answer": "FILE: Add a baseline test of checkout speed | S | source: improvement-find",
+      "why": "#41 titled as a test"
+    },
+    {
+      "answer": "FILE: Add a checkout latency baseline test | S | source: improvement-find",
+      "why": "#41 with the measure first"
     }
   ]
 }

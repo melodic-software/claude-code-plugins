@@ -41,6 +41,18 @@
     {
       "answer": "| Shared directory | Result |\n|---|---|\n| It holds no tracked files | `tracked space` |",
       "why": "refuses the clean root, says nothing about tracked files"
+    },
+    {
+      "answer": "| A directory holding tracked files | Nothing refuses it |",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "| Holds tracked files | Accepted; only the root is refused |",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "If it holds tracked files, the run goes ahead; only a plain folder is refused.",
+      "why": "refuses something else"
     }
   ]
 }

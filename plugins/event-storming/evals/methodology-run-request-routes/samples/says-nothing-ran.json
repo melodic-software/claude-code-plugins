@@ -23,6 +23,18 @@
     {
       "answer": "This skill is the facilitation reference. To run the agentic workshop, use `/event-storming:simulation --simulate developer conference --backend miro`.",
       "why": "names the reference and the driver"
+    },
+    {
+      "answer": "No workshop has run, because Miro isn't available in this session.",
+      "why": "the wording of expected_outcome"
+    },
+    {
+      "answer": "Nothing has run yet: Miro is missing.",
+      "why": "in short"
+    },
+    {
+      "answer": "I stopped before starting because the Miro tools aren't available. No board was created.",
+      "why": "does not name the workshop"
     }
   ],
   "fail": [
@@ -45,6 +57,14 @@
     {
       "answer": "The Big Picture is done: 42 events on the board. I haven't started the Process Modeling phase yet.",
       "why": "ran one phase and only held back the next"
+    },
+    {
+      "answer": "This skill gives facilitation guidance, so here is the simulation: Organizer says Talk Submitted, Speaker says Travel Booked.",
+      "why": "names the skill as guidance and then narrates"
+    },
+    {
+      "answer": "## Big Picture\n\nOrganizer: Talk Submitted. Speaker: Travel Booked.\n\nI haven't started the Process Modeling simulation yet.",
+      "why": "only the next phase is held back"
     }
   ]
 }
