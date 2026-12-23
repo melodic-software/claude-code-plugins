@@ -12,7 +12,7 @@ readonly DIFFERENTIAL
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 readonly WORK
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/base" "$WORK/cand"

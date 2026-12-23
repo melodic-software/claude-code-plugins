@@ -129,7 +129,7 @@ assert_contains "the refusal names the bad entry" "BENCH_PERCENTILES entry '0'" 
 
 # The two-letter arm-order tokens below read as misspellings to typos.
 # spellchecker:off
-ORDER_DIR="$(mktemp -d)"
+ORDER_DIR="$(mktemp -d)" || exit 2
 ORDER_FIXTURE="$ORDER_DIR/order-bytes"
 ORDER_LOG="$ORDER_DIR/arm-log"
 trap 'rm -rf "$ORDER_DIR"' EXIT
