@@ -264,7 +264,6 @@ def _listed_runs(
     floor: datetime,
     now: datetime,
     *,
-    record: bool = False,
     dispatched: list[Run] | None = None,
 ) -> tuple[list[tuple[str, Run]], list[Run] | None]:
     pm = _pm()
@@ -272,8 +271,6 @@ def _listed_runs(
     schedule = pm._runs(owner, name, FULL_RUN_WORKFLOW, "schedule", branch, floor, now)
     if dispatched is None:
         dispatched = pm._dispatch_runs(ctx, floor, now)
-    if record:
-        ctx.dispatch_listing = (floor, dispatched)
     listed = [(SIGNAL_SCHEDULE, r) for r in schedule] + [
         (SIGNAL_DISPATCH, r) for r in dispatched
     ]
@@ -293,12 +290,11 @@ def _listed_runs(
         if not pm._canary_absent(owner, name, exc):
             raise
         canaries = None
-    if record:
-        ctx.judged_runs = {
-            r.id: r.updated_at
-            for r in [r for _, r in listed] + (canaries or [])
-            if r.status == "completed" and r.updated_at is not None
-        }
+    ctx.judged_runs = {
+        r.id: r.updated_at
+        for r in [r for _, r in listed] + (canaries or [])
+        if r.status == "completed" and r.updated_at is not None
+    }
     if canaries is None:
         return full_runs, None
     canary_runs = sorted(

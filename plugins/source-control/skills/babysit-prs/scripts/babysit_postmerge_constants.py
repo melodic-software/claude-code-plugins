@@ -149,9 +149,7 @@ DISARM_MUTATION = (
 )
 
 PIN_RUNGS = ("C2", "C3")
-PIN_RE = re.compile(
-    r"^<!-- babysit-merge-pin sha=([0-9a-f]{40})(?: rung=(C2|C3))? -->$"
-)
+PIN_RE = policy.PIN_LINE
 PIN_RECORD_RE = re.compile(
     rf"{PIN_RE.pattern}|^<!-- babysit-merge-unpin sha=([0-9a-f]{{40}}) -->$"
 )
@@ -172,7 +170,6 @@ PIN_COMMENTS = (
 SETTLED_RE = re.compile(r"^<!-- babysit-merge-settled sha=([0-9a-f]{40}) -->$")
 
 _QUARANTINE_RE = re.compile(r"<!-- post-merge-quarantine suite=(\S+) -->")
-_UNREAD = object()
 NEEDS_HUMAN_STATE = "needs-human"
 
 VERIFYING_WORKFLOWS = frozenset(
@@ -273,7 +270,6 @@ __all__ = [
     "_RECORD_TEXT",
     "_SECOND",
     "_SUITE_RE",
-    "_UNREAD",
     "AutoMerge",
     "IsHuman",
 ]

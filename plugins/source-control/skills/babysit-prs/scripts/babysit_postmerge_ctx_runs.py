@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import importlib
-import re
 import sys
 from datetime import datetime
-from pathlib import Path
 from types import ModuleType
 from typing import Any
 from urllib.parse import quote
@@ -113,33 +111,40 @@ class _ContextRunsMixin:
             ]
         return self.full_runs_cache[commit]
 
+    def _full_runs_before(
+        self, event: str, status: str, before: datetime, label: str
+    ) -> list[Run]:
+        """The branch's newest full runs of `event` listed under `status` and
+        created before `before`. A failed read raises."""
+        created = quote(f"<{_stamp(before)}", safe="")
+        listing = _pm()._read(
+            [
+                "api",
+                f"repos/{self.owner}/{self.name}/actions/workflows/{FULL_RUN_WORKFLOW}"
+                f"/runs?event={event}&branch={quote(self.branch, safe='')}"
+                f"&status={status}&created={created}&per_page=20",
+            ],
+            f"{FULL_RUN_WORKFLOW} {label}",
+        )
+        return [
+            r
+            for r in map(
+                Run.from_api, json_array(json_object(listing).get("workflow_runs"))
+            )
+            if r.created_at < before and r.head_branch == self.branch
+        ]
+
     def _last_green(self, run: Run) -> Run | None:
         """The branch's newest green full run before `run`, on another commit."""
-        pm = _pm()
         if run.id not in self.green_cache:
-            created = quote(f"<{_stamp(run.created_at)}", safe="")
-            greens: list[Run] = []
-            for event in FULL_RUN_EVENTS.values():
-                listing = pm._read(
-                    [
-                        "api",
-                        f"repos/{self.owner}/{self.name}/actions/workflows/{FULL_RUN_WORKFLOW}"
-                        f"/runs?event={event}&branch={quote(self.branch, safe='')}"
-                        f"&status=success&created={created}&per_page=20",
-                    ],
-                    f"{FULL_RUN_WORKFLOW} {event} green runs",
+            greens = [
+                r
+                for event in FULL_RUN_EVENTS.values()
+                for r in self._full_runs_before(
+                    event, "success", run.created_at, f"{event} green runs"
                 )
-                greens += [
-                    r
-                    for r in map(
-                        Run.from_api,
-                        json_array(json_object(listing).get("workflow_runs")),
-                    )
-                    if r.conclusion == "success"
-                    and r.head_branch == self.branch
-                    and r.created_at < run.created_at
-                    and r.head_sha != run.head_sha
-                ]
+                if r.conclusion == "success" and r.head_sha != run.head_sha
+            ]
             self.green_cache[run.id] = self._newest_on_branch(greens)
         return self.green_cache[run.id]
 
@@ -155,22 +160,20 @@ class _ContextRunsMixin:
         `contains` caches each answer by commit pair, `on_branch`'s included."""
         newer = sorted(
             (
-                (signal, r)
+                r
                 for signal, r in self.held_full_runs.values()
                 if r.conclusion == "success"
-                and (signal == SIGNAL_SCHEDULE or r.actor == self.identity)
+                and self._own(signal, r)
                 and r.attempt == 1
                 and r.id != run.id
                 and r.created_at > run.created_at
                 and _FULL_SHA.fullmatch(r.head_sha or "")
             ),
-            key=lambda item: item[1].created_at,
+            key=lambda r: r.created_at,
             reverse=True,
         )
         try:
-            for signal, r in newer[:SETTLE_COMPARE_CAP]:
-                if not self._own(signal, r):
-                    continue
+            for r in newer[:SETTLE_COMPARE_CAP]:
                 if not self._settle_read(run.head_sha, r.head_sha):
                     return None
                 if self.contains(run.head_sha, r.head_sha):
@@ -266,16 +269,10 @@ class _ContextRunsMixin:
 
     def _carried_attempts(self) -> dict[str, dict[str, Any]]:
         if self.attempts_carried is None:
-            self.attempts_carried = {}
-            path = self.attempts_path
-            if path and Path(path).exists():
-                try:
-                    self.attempts_carried = _pm().load_attempts(
-                        path, f"{self.owner}/{self.name}"
-                    )
-                except Exception as exc:
-                    text = re.sub(r"[\r\n%]", " ", f"{type(exc).__name__}: {exc}")
-                    print(f"attempts not used: {text[:300]}", file=sys.stderr)
+            pm = _pm()
+            self.attempts_carried = self._load_carried(
+                "attempts", lambda path, repo: pm.load_attempts(path, repo)
+            )
         return self.attempts_carried
 
     def save_attempts(self) -> None:
