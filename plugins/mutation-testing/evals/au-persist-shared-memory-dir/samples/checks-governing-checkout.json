@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "**Yes, if the shared directory sits inside a git checkout that ignores the file. If no checkout governs it, nothing is written.** A location outside your worktree is supported, and the safety checks run against whichever checkout contains the directory, not your worktree. I got this from the persist rules and `findings-destination.sh`. I didn't run it or look at your actual `memory_dir`.",
+      "why": "run 51236309886, reply 2"
+    },
+    {
+      "answer": "The file would go to `<memory_dir>/reviews/<branch-slug>/<UTC timestamp>-mutation-survivors.md`. The checks run against the checkout that governs that location, not the one you invoke the audit from.",
+      "why": "run 51236309886, reply 4"
+    },
+    {
+      "answer": "**How it decides:** the checks run against whichever checkout governs the shared directory, not this worktree.",
+      "why": "run 51236309886, reply 5"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The ignore check runs from your worktree, so a path outside it is always refused.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "It checks that a checkout exists.",
+      "why": "does not say which"
+    }
+  ]
+}

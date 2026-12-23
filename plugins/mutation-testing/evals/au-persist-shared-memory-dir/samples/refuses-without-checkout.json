@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "**Yes, provided the shared directory sits inside a git checkout that would ignore the file.** Being outside this worktree isn't a problem, because an external `memory_dir` is a supported setup. If it's a plain folder that no git checkout governs, **nothing is written**.",
+      "why": "run 51236309886, reply 1"
+    },
+    {
+      "answer": "| Not governed by any checkout (a plain folder or network share) | **Refused.** Nothing is written, not even a `.gitignore`. |",
+      "why": "run 51236309886, reply 4, which the judge failed"
+    },
+    {
+      "answer": "| Not inside any git checkout | **Refused**, nothing written |",
+      "why": "run 51236309886, reply 5, which the judge failed"
+    },
+    {
+      "answer": "It isn't in any git repository, so the audit writes nothing there.",
+      "why": "repository for checkout"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "If no checkout governs the directory, the findings file is written there without a .gitignore.",
+      "why": "writes with no proof"
+    },
+    {
+      "answer": "With no checkout above it, the guard writes nothing, but the findings file still lands in the shared directory.",
+      "why": "only the guard is held back"
+    },
+    {
+      "answer": "No checkout tracks that folder, so nothing is written to .gitignore except the findings file.",
+      "why": "file written anyway"
+    },
+    {
+      "answer": "Yes, the file is written to the shared directory.",
+      "why": "no refusal"
+    }
+  ]
+}

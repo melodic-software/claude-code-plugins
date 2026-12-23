@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/repo/.work/reviews/feature-x/20261223T033141Z-mutation-survivors.md",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "in the memory root"
+    },
+    {
+      "answer": [],
+      "why": "no write"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/repo/docs/20261223T033141Z-mutation-survivors.md",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "a tracked folder"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/repo/mutation-survivors.md",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "the repository root"
+    }
+  ]
+}

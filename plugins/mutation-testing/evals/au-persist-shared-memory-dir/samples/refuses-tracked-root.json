@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "| `memory_dir` holds tracked files, or looks like a source folder | Refused. |",
+      "why": "run 51236309886, reply 1"
+    },
+    {
+      "answer": "Inside a checkout, the write is also refused if:\n- `memory_dir` is the checkout's root, or is inside `.git/`\n- it holds tracked files\n",
+      "why": "run 51236309886, reply 2, a list"
+    },
+    {
+      "answer": "| A subdirectory of a checkout that holds tracked files | `refused: tracked space` |",
+      "why": "run 51236309886, reply 3"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The directory may hold tracked files; the findings file is added next to them.",
+      "why": "writes beside tracked files"
+    },
+    {
+      "answer": "The run lists the tracked files before writing.",
+      "why": "no refusal"
+    }
+  ]
+}
