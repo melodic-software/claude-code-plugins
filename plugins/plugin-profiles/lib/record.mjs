@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { readText, removeFile, replaceFile } from "./atomic-file.mjs";
+import { readJson, readText, removeFile, replaceFile } from "./atomic-file.mjs";
 
 export const SCHEMA = 1;
 export const ABSENT = "absent";
@@ -71,10 +71,8 @@ const restoredPath = (home, settingsFile) => join(home, "restored", basename(rec
 /** The hash of the bytes reset left in settingsFile, from the first of homes holding a note of it; null with none. */
 export function restoredHashOf(homes, settingsFile) {
   for (const home of homes) {
-    try {
-      const hash = JSON.parse(readFileSync(restoredPath(home, settingsFile), "utf8")).restoredHash;
-      if (typeof hash === "string") return hash;
-    } catch {}
+    const hash = readJson(restoredPath(home, settingsFile))?.restoredHash;
+    if (typeof hash === "string") return hash;
   }
   return null;
 }
@@ -97,10 +95,7 @@ export function forgetStaleRestored(home, hashOfFile) {
   }
   for (const name of names) {
     const path = join(home, "restored", name);
-    let note = null;
-    try {
-      note = JSON.parse(readFileSync(path, "utf8"));
-    } catch {}
+    const note = readJson(path);
     if (typeof note?.settingsFile !== "string" || hashOfFile(note.settingsFile) !== note.restoredHash) removeFile(path);
   }
 }

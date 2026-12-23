@@ -185,13 +185,11 @@ if topic_ready seam-phrasing "$seam_needle"; then
       END {
         seen = 0
         for (i = 1; i <= NR; i++) {
-          if (line[i] ~ /plugin install/ || line[i] ~ /marketplace add/) continue
+          if (line[i] ~ /plugin install|marketplace add/) continue
           if (!cross_plugin(line[i])) continue
           seen++
-          window = line[i]
-          if (i + 1 <= NR) window = window "\n" line[i + 1]
-          if (i + 2 <= NR) window = window "\n" line[i + 2]
-          if (window ~ /installed/ || window ~ /enabled/ || window ~ /Absent:/ || window ~ /fallback/) continue
+          window = line[i] "\n" line[i + 1] "\n" line[i + 2]
+          if (window ~ /installed|enabled|Absent:|fallback/) continue
           printf "probe: seam-phrasing status=candidate convention=%s component=%s:%d note=no gate or fallback within three lines; confirm the line instructs the invocation\n", conv, comp, i
         }
         print "seam-invocations=" seen

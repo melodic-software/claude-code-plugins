@@ -1,4 +1,4 @@
-import { profileNamed, sourcesOf } from "./profile-files.mjs";
+import { installCommand, marketplaceOf, mergeOf, profileNamed } from "./profile-files.mjs";
 
 /** @typedef {"session" | "folder" | "initial"} Target */
 
@@ -7,7 +7,6 @@ export class PlanError extends Error {}
 export const TARGET_LEVEL = { session: "session", folder: "local", initial: "user" };
 const PRECEDENCE = ["managed", "session", "local", "project", "user"];
 
-const marketplaceOf = (id) => id.slice(id.lastIndexOf("@") + 1);
 const entriesOf = (layers, level) => layers[level]?.enabledPlugins ?? {};
 
 /** Close over dependencies before applying explicit exclusions. */
@@ -53,13 +52,10 @@ export function plan({ catalog, profile: name, inventory, layers, current = laye
   if (!(target in TARGET_LEVEL)) throw new PlanError(`unknown target ${JSON.stringify(target)}: use session, folder or initial`);
   const chosen = profileNamed(catalog, name);
   if (!chosen) throw new PlanError(`no profile named ${JSON.stringify(name)}`);
-  const always = catalog.alwaysOn;
   const blocked = excludedAlwaysOn(catalog, chosen);
   if (blocked.length) throw new PlanError(`profile ${name} excludes always-on members: ${blocked.join(", ")}`);
 
-  const sources = sourcesOf(catalog, chosen);
-  const leftOut = sources.includes(always) ? [] : [...always.plugins, ...always.optional];
-  const all = (field) => sources.flatMap((p) => [...p[field]]);
+  const { sources, all, leftOut, governed } = mergeOf(catalog, chosen);
   const members = new Set(all("plugins"));
   const optional = new Set(all("optional").filter((id) => !members.has(id)));
   const exclude = new Set(all("exclude"));
@@ -71,7 +67,6 @@ export function plan({ catalog, profile: name, inventory, layers, current = laye
   const wanted = [...members, ...[...optional].filter((id) => inventory.has(id)), ...repoEnabled];
   const desired = profileMembers(wanted, inventory, exclude);
   for (const id of added) desired.add(id);
-  const governed = new Set([...members, ...optional, ...exclude, ...leftOut].map(marketplaceOf));
 
   const writes = {};
   const pinned = [];
@@ -101,10 +96,9 @@ export function plan({ catalog, profile: name, inventory, layers, current = laye
   const offAt = (id) => PRECEDENCE.find((level) => entriesOf(layers, level)[id] !== undefined) ?? null;
   const dependenciesOff = [...neededBy].map(([id, by]) => ({ id, neededBy: by.sort(), offAt: offAt(id) }));
 
-  const install = (id) => `claude plugin install ${id}`;
   const missing = [
-    ...[...desired].filter((id) => !inventory.has(id) && !optional.has(id)).map((id) => ({ id, optional: false, install: install(id) })),
-    ...[...optional].filter((id) => !inventory.has(id)).map((id) => ({ id, optional: true, install: install(id) })),
+    ...[...desired].filter((id) => !inventory.has(id) && !optional.has(id)).map((id) => ({ id, optional: false, install: installCommand(id) })),
+    ...[...optional].filter((id) => !inventory.has(id)).map((id) => ({ id, optional: true, install: installCommand(id) })),
   ];
 
   const enabled = Object.keys(writes).filter((id) => writes[id] && !Object.is(effective(current, id), true));
