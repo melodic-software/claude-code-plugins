@@ -290,7 +290,7 @@ first_heredoc_subject() {
       strips+=("${#BASH_REMATCH[2]}")
       n=$((n + 1))
     done
-  done <<<"$cmd"
+  done < <(printf '%s\n' "$cmd")
   ((want < n)) || subj="$first"
   [[ -n "$subj" ]] && printf '%s%s' "$((n == 1))" "$subj"
   return 0
@@ -324,7 +324,7 @@ first_herestring_subject() {
       hs_quote="${line: -1}"
       in_hs=1
     fi
-  done <<<"$cmd"
+  done < <(printf '%s\n' "$cmd")
   ((found)) && printf '%s%s' "$single" "$subj"
   return 0
 }
