@@ -60,6 +60,12 @@ Describe 'Get-RunDelta' -Tag 'lib' {
         $delta | Should -Match '^no change vs 2026-04-22$'
     }
 
+    It 'names the prior run in ISO form when it has no severity counts' {
+        $prior = '{"run_id":"2026-04-22T12:00:00.0000000Z"}' | ConvertFrom-Json
+        Get-RunDelta -HistoryTail @($prior) -CurrentSeverityCounts @{} |
+            Should -Be 'no comparable data in prior run 2026-04-22T12:00:00.0000000Z'
+    }
+
     It 'discloses cadence-deferred checks so a skip-driven total drop is not read as a health delta' {
         $prior = New-PriorRun -RunId '2026-04-22T00:00:00-04:00' -SeverityCountsByCategory @{
             security = @{ OK = 2; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 }

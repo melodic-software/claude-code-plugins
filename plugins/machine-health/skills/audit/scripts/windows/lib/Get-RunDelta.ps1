@@ -39,7 +39,7 @@ function Get-RunDelta {
 
     $prior = $HistoryTail[-1]
     if (-not $prior.PSObject.Properties['severity_counts']) {
-        return "no comparable data in prior run $($prior.run_id)"
+        return "no comparable data in prior run $(Format-MarkdownCell $prior.run_id)"
     }
 
     $deltas = [System.Collections.Generic.List[string]]::new()

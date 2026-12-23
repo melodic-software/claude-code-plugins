@@ -392,12 +392,12 @@ Describe 'Invoke-MachineHealthCheck with a checked TODO.md and no approvals.json
     }
 }
 
-Describe 'Invoke-MachineHealthCheck with a remediable finding and no approval' -Tag 'orchestrator' {
+Describe 'Invoke-MachineHealthCheck with remediable findings that lack approval' -Tag 'orchestrator' {
     BeforeAll {
         $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-unapproved'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         $overlay = $script:QuietOverlay | ConvertFrom-Json
-        ($overlay.checks | Where-Object id -EQ 'services').enabled = $true
+        $overlay.checks | Where-Object id -In @('services', 'disk-space') | ForEach-Object { $_.enabled = $true }
         $overlay | ConvertTo-Json -Depth 5 |
             Set-Content -LiteralPath (Join-Path $script:stateBase 'catalog\checks.local.jsonc') -Encoding utf8
         $copy = Join-Path $script:root 'skill'
@@ -405,25 +405,41 @@ Describe 'Invoke-MachineHealthCheck with a remediable finding and no approval' -
         foreach ($part in @('SKILL.md', 'catalog', 'reference', 'scripts')) {
             Copy-Item -LiteralPath (Join-Path $script:SkillRoot $part) -Destination $copy -Recurse
         }
-        Set-Content -LiteralPath (Join-Path $copy 'scripts\windows\checks\Test-Services.ps1') -Encoding utf8 -Value @'
+        $stub = @'
 param([switch] $Human)
 . (Join-Path $PSScriptRoot '..\lib\Write-HealthResult.ps1')
-New-HealthResult -Id 'services' -Category 'services' -Os 'windows' -Severity 'WARN' -Summary 'one stopped' | Write-HealthResult
+New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summary 'stub' | Write-HealthResult
 '@
-        $output = Join-Path $script:root 'output'
-        & pwsh -NoProfile -NonInteractive -File (Join-Path $copy 'scripts\windows\Invoke-MachineHealthCheck.ps1') `
-            -OutputBase $output -StateBase $script:stateBase -RunMode on-demand -SkipBanner -Force 2>$null | Out-Null
-        $script:Report = Get-ChildItem -LiteralPath (Join-Path $output 'reports') -Filter 'health-*.md' | Get-Content -Raw
-        $script:Log = Get-ChildItem -LiteralPath (Join-Path $script:stateBase 'logs') -Filter 'run-*.log' | Get-Content -Raw
+        $checks = Join-Path $copy 'scripts\windows\checks'
+        Set-Content -LiteralPath (Join-Path $checks 'Test-Services.ps1') -Encoding utf8 -Value ($stub -f 'services', 'services')
+        Set-Content -LiteralPath (Join-Path $checks 'Test-DiskHealth.ps1') -Encoding utf8 -Value ($stub -f 'disk-space', 'storage')
+        Set-Content -LiteralPath (Join-Path $copy 'scripts\windows\remediations\Restart-StoppedService.ps1') -Encoding utf8 `
+            -Value '[CmdletBinding()] param($Finding, $ExcludedService) ''[{"id":"restart-stopped-service","target":"svc-a","succeeded":true}]'''
+        $script:Orchestrate = {
+            param([string] $Name)
+            $output = Join-Path $script:root $Name
+            & pwsh -NoProfile -NonInteractive -File (Join-Path $script:root 'skill\scripts\windows\Invoke-MachineHealthCheck.ps1') `
+                -OutputBase $output -StateBase $script:stateBase -RunMode on-demand -SkipBanner -Force 2>$null | Out-Null
+            Get-ChildItem -LiteralPath (Join-Path $output 'reports') -Filter 'health-*.md' | Get-Content -Raw
+        }
     }
 
     AfterAll {
         Remove-MachineHealthTempDir -Path $script:root
     }
 
-    It 'says in the report and the run log that approval is missing' {
-        $script:Report | Should -Match '_No remediations attempted \(not approved: restart-stopped-service\)\._'
-        $script:Log | Should -Match 'remediations_skipped reason=not_approved ids=restart-stopped-service'
+    It 'names every remediation in the report and the run log when none is approved' {
+        & $script:Orchestrate 'none' |
+            Should -Match '_No remediations attempted \(not approved: restart-stopped-service, clear-temp-files\)\._'
+        Get-ChildItem -LiteralPath (Join-Path $script:stateBase 'logs') -Filter 'run-*.log' | Get-Content -Raw |
+            Should -Match 'remediations_skipped reason=not_approved ids=restart-stopped-service,clear-temp-files'
+    }
+
+    It 'names the remediation that is not approved below the attempts of the approved one' {
+        Set-Content -LiteralPath (Join-Path $script:stateBase 'state\approvals.json') -Encoding utf8 `
+            -Value '{"schema_version":"1.0","remediations":{"restart-stopped-service":{"approved":true}}}'
+        & $script:Orchestrate 'mixed' |
+            Should -Match '- \*\*OK\*\* restart-stopped-service - svc-a\r?\n\r?\n_Not attempted \(not approved: clear-temp-files\)\._'
     }
 }
 

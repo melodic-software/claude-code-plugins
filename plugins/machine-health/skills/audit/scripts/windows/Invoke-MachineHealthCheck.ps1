@@ -802,10 +802,12 @@ $glanceRows
             '_No remediation conditions met this run._'
         }
     } else {
-        ($remediationAttempts | ForEach-Object {
-            $mark = if ($_.succeeded) { 'OK' } else { 'FAIL' }
-            "- **$mark** $($_.id) - $($_.target)"
-        }) -join "`n"
+        $lines = @($remediationAttempts | ForEach-Object {
+                $mark = if ($_.succeeded) { 'OK' } else { 'FAIL' }
+                "- **$mark** $($_.id) - $($_.target)"
+            })
+        if ($unapproved.Count -gt 0) { $lines += "`n_Not attempted (not approved: $($unapproved -join ', '))._" }
+        $lines -join "`n"
     }
 
     $discoverySection = Get-DiscoveryMarkdown -Proposals $discoveredChecks
