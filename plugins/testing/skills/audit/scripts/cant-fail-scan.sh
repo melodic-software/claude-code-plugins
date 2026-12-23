@@ -228,7 +228,6 @@ WALK_ERR="$SCRATCH/walk-errors"
 ADAPTER_TABLE="$SCRATCH/adapters"
 : >"$WALK_ERR"
 EXTEND_FILE=""
-ENGINE_DIR=""
 
 TOP=""
 REPO_PREFIX=""
@@ -308,7 +307,7 @@ if ! awk -v EXTEND="$EXTEND_FILE" -f "$LOADER" "$ADAPTER_DIR"/*.yaml ${tc_extra[
   exit 2
 fi
 adapter_ids=()
-declare -A a_lang=() a_globs=() a_cglobs=() a_cregex=() a_detect=() a_advisory=()
+declare -A a_lang=() a_advisory=()
 all_globs=()
 while IFS=$'\t' read -r id key val; do
   [[ -n "${a_lang[$id]+x}" ]] || {
@@ -317,13 +316,7 @@ while IFS=$'\t' read -r id key val; do
   }
   case "$key" in
     language) a_lang[$id]="$val" ;;
-    files)
-      a_globs[$id]+="$val"$'\n'
-      all_globs+=("$val")
-      ;;
-    claim_by_content.files) a_cglobs[$id]+="$val"$'\n' ;;
-    claim_by_content.any_regex) a_cregex[$id]+="$val"$'\n' ;;
-    detect.any_regex) a_detect[$id]+="$val"$'\n' ;;
+    files) all_globs+=("$val") ;;
     advisory) [[ "$val" == true ]] && adapter_on "$id" && a_advisory[$id]=1 ;;
     *) ;;
   esac
@@ -497,26 +490,19 @@ f_loc=()
 f_detail=()
 f_lang=()
 f_sev=()
-n_cf1=0
+gating=0
+strict_sev=advisory
+((strict)) && strict_sev=gating
 n_adv=0
-n_cf2=0
-n_cf3=0
-x_cf1=0
-x_cf3=0
-n_cfg1=0
-n_cfg2=0
-x_cfg1=0
-x_cfg2=0
-d_cfg1=0
-d_cfg2=0
-n_ia=0
-n_cr=0
-n_st=0
-n_ca=0
-n_rd=0
-n_so=0
-n_wo=0
-n_to=0
+declare -A fired=() exempt=() cfg_fired=() cfg_declined=() cfg_exempt=()
+GATING_RULES=(zero-assertion recomputed-expectation conditional-assertion inert-assertion)
+REPORT_ONLY_RULES=(constant-restatement source-text-read recomputed-derived snapshot-only weak-oracle throw-only-oracle)
+for rule in "${GATING_RULES[@]}" mock-only-oracle "${REPORT_ONLY_RULES[@]}"; do
+  fired[$rule]=0 exempt[$rule]=0
+done
+for rule in flaky-passes-suite only-not-forbidden; do
+  cfg_fired[$rule]=0 cfg_declined[$rule]=0 cfg_exempt[$rule]=0
+done
 
 SOURCE_EXT_RE='\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py|cs|razor|go|sh|bash|ps1|psm1|vue|svelte)$'
 TRACKED_LOADED=0
@@ -527,7 +513,6 @@ declare -A DIR_PHYSICAL=()
 load_tracked_index() {
   ((TRACKED_LOADED)) && return 0
   TRACKED_LOADED=1
-  [[ -n "$TOP" ]] || TOP="$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
   [[ -n "$TOP" ]] || return 0
   TOP_PHYSICAL="$(cd "$TOP" 2>/dev/null && pwd -P)" || return 0
   local tf
@@ -567,28 +552,35 @@ source_target() {
 tc_dropped=0
 tc_gate=0
 tc_ungate=0
-rule_override() {
-  case "${rule_level[$1]:-}" in
+add_finding() {
+  local slug="$1" sev="$5"
+  case "${rule_level[$slug]:-}" in
     off)
       tc_dropped=$((tc_dropped + 1))
       return 1
       ;;
-    warn) [[ "$2" -eq 1 ]] && tc_ungate=$((tc_ungate + 1)) ;;
-    error) [[ "$2" -eq 0 ]] && tc_gate=$((tc_gate + 1)) ;;
+    warn)
+      [[ "$sev" == gating ]] && tc_ungate=$((tc_ungate + 1))
+      sev=advisory
+      ;;
+    error)
+      [[ "$sev" == gating ]] || tc_gate=$((tc_gate + 1))
+      sev=gating
+      ;;
     *) ;;
   esac
-  return 0
+  [[ "$sev" == gating ]] && gating=$((gating + 1))
+  f_rule+=("$slug")
+  f_loc+=("$2")
+  f_detail+=("$3")
+  f_lang+=("$4")
+  f_sev+=("$sev")
 }
 
 engine() {
-  "$AWK_BIN" -v ADAPTER="${file_adapter[$1]}" -v ADAPTER_TABLE="$ADAPTER_TABLE" -v SCOPE="$SCOPE_LINES" -v BLOCKS="$list_blocks" \
-    -f "$MASK_AWK" -f "$AWK_PROG" "$1"
-}
-
-engine_batch() {
-  local adapter_id="$1"
-  shift
-  "$AWK_BIN" -v BATCH=1 -v ADAPTER="$adapter_id" -v ADAPTER_TABLE="$ADAPTER_TABLE" -v SCOPE="$SCOPE_LINES" -v BLOCKS="$list_blocks" \
+  local batch="$1" id="$2"
+  shift 2
+  "$AWK_BIN" -v BATCH="$batch" -v ADAPTER="$id" -v ADAPTER_TABLE="$ADAPTER_TABLE" -v SCOPE="$SCOPE_LINES" -v BLOCKS="$list_blocks" \
     -f "$MASK_AWK" -f "$AWK_PROG" "$@"
 }
 
@@ -596,7 +588,7 @@ declare -A BATCH_RECS=()
 BATCH_MODE=0
 
 scan_one() {
-  local file="$1" rel kind slug line detail target gates sev rec_buf
+  local file="$1" rel kind slug line detail target sev rec_buf id="${file_adapter[$1]}"
   rel="$REPO_PREFIX${file#"$ROOT"/}"
   if [[ ! -f "$file" || ! -r "$file" ]]; then
     unreadable=$((unreadable + 1))
@@ -614,7 +606,7 @@ scan_one() {
       return 0
     fi
   else
-    rec_buf="$(engine "$file" 2>>"$WALK_ERR")"
+    rec_buf="$(engine 0 "$id" "$file" 2>>"$WALK_ERR")"
   fi
   while IFS=$'\t' read -r kind slug line detail; do
     [[ -n "$kind" ]] || continue
@@ -629,67 +621,30 @@ scan_one() {
       K) blk_lines+=("block $rel:$slug $line $detail") ;;
       L) lost=$((lost + 1)) ;;
       F)
-        gates=0
-        sev="report-only"
+        sev=report-only
         case "$slug" in
           zero-assertion | recomputed-expectation | conditional-assertion | inert-assertion)
-            if [[ -z "${a_advisory[${file_adapter[$file]}]:-}" || "$strict" -eq 1 ]]; then
-              gates=1
-              sev="gating"
-            else
-              sev="advisory"
-            fi
+            sev=gating
+            [[ -n "${a_advisory[$id]:-}" ]] && sev="$strict_sev"
             ;;
-          mock-only-oracle)
-            if [[ "$strict" -eq 1 ]]; then
-              gates=1
-              sev="gating"
-            else
-              sev="advisory"
-            fi
-            ;;
+          mock-only-oracle) sev="$strict_sev" ;;
           *) ;;
         esac
-        if [[ ${#rule_level[@]} -gt 0 ]]; then
-          rule_override "$slug" "$gates" || continue
-          case "${rule_level[$slug]:-}" in
-            error) sev="gating" ;;
-            warn) sev="advisory" ;;
-            *) ;;
-          esac
+        add_finding "$slug" "$rel:$line" "$detail" "${a_lang[$id]}" "$sev" || continue
+        if [[ -z "${fired[$slug]+x}" ]]; then
+          printf 'engine drift: unknown finding rule %s\n' "$slug" >>"$WALK_ERR"
+          continue
         fi
-        f_rule+=("$slug")
-        f_loc+=("$rel:$line")
-        f_detail+=("$detail")
-        f_lang+=("${a_lang[${file_adapter[$file]}]}")
-        f_sev+=("$sev")
-        case "$slug" in
-          zero-assertion) n_cf1=$((n_cf1 + 1)) ;;
-          recomputed-expectation) n_cf2=$((n_cf2 + 1)) ;;
-          mock-only-oracle) n_cf3=$((n_cf3 + 1)) ;;
-          inert-assertion) n_ia=$((n_ia + 1)) ;;
-          constant-restatement) n_cr=$((n_cr + 1)) ;;
-          source-text-read) n_st=$((n_st + 1)) ;;
-          conditional-assertion) n_ca=$((n_ca + 1)) ;;
-          recomputed-derived) n_rd=$((n_rd + 1)) ;;
-          snapshot-only) n_so=$((n_so + 1)) ;;
-          weak-oracle) n_wo=$((n_wo + 1)) ;;
-          throw-only-oracle) n_to=$((n_to + 1)) ;;
-          *) printf 'engine drift: unknown finding rule %s\n' "$slug" >>"$WALK_ERR" ;;
-        esac
-        case "$slug" in
-          zero-assertion | recomputed-expectation | conditional-assertion | inert-assertion) [[ -n "${a_advisory[${file_adapter[$file]}]:-}" ]] && n_adv=$((n_adv + 1)) ;;
-          *) ;;
-        esac
+        fired[$slug]=$((fired[$slug] + 1))
+        [[ " ${GATING_RULES[*]} " == *" $slug "* && -n "${a_advisory[$id]:-}" ]] && n_adv=$((n_adv + 1))
         ;;
       X)
         exempted=$((exempted + 1))
-        case "$slug" in
-          zero-assertion) x_cf1=$((x_cf1 + 1)) ;;
-          recomputed-expectation | inert-assertion | constant-restatement | source-text-read | conditional-assertion | recomputed-derived | snapshot-only | weak-oracle | throw-only-oracle) ;;
-          mock-only-oracle) x_cf3=$((x_cf3 + 1)) ;;
-          *) printf 'engine drift: unknown exempt rule %s\n' "$slug" >>"$WALK_ERR" ;;
-        esac
+        if [[ -n "${exempt[$slug]+x}" ]]; then
+          exempt[$slug]=$((exempt[$slug] + 1))
+        else
+          printf 'engine drift: unknown exempt rule %s\n' "$slug" >>"$WALK_ERR"
+        fi
         ;;
       E) printf 'engine: %s %s\n' "${slug:-}" "${line:-}" >>"$WALK_ERR" ;;
       *) printf 'engine drift: unrecognized record kind %s\n' "$kind" >>"$WALK_ERR" ;;
@@ -715,36 +670,27 @@ scan_config() {
         fi
         ;;
       F)
-        rule_override "$slug" "$strict" || continue
-        f_rule+=("$slug")
-        f_loc+=("$rel:$line")
-        f_detail+=("$detail")
-        f_lang+=(config)
-        if [[ "${rule_level[$slug]:-}" == error ]] || [[ "$strict" -eq 1 && "${rule_level[$slug]:-}" != warn ]]; then
-          f_sev+=(gating)
+        add_finding "$slug" "$rel:$line" "$detail" config "$strict_sev" || continue
+        if [[ -n "${cfg_fired[$slug]+x}" ]]; then
+          cfg_fired[$slug]=$((cfg_fired[$slug] + 1))
         else
-          f_sev+=(advisory)
+          printf 'engine drift: unknown config finding rule %s\n' "$slug" >>"$WALK_ERR"
         fi
-        case "$slug" in
-          flaky-passes-suite) n_cfg1=$((n_cfg1 + 1)) ;;
-          only-not-forbidden) n_cfg2=$((n_cfg2 + 1)) ;;
-          *) printf 'engine drift: unknown config finding rule %s\n' "$slug" >>"$WALK_ERR" ;;
-        esac
         ;;
       X)
         exempted=$((exempted + 1))
-        case "$slug" in
-          flaky-passes-suite) x_cfg1=$((x_cfg1 + 1)) ;;
-          only-not-forbidden) x_cfg2=$((x_cfg2 + 1)) ;;
-          *) printf 'engine drift: unknown config exempt rule %s\n' "$slug" >>"$WALK_ERR" ;;
-        esac
+        if [[ -n "${cfg_exempt[$slug]+x}" ]]; then
+          cfg_exempt[$slug]=$((cfg_exempt[$slug] + 1))
+        else
+          printf 'engine drift: unknown config exempt rule %s\n' "$slug" >>"$WALK_ERR"
+        fi
         ;;
       D)
-        case "$slug" in
-          flaky-passes-suite) d_cfg1=$((d_cfg1 + 1)) ;;
-          only-not-forbidden) d_cfg2=$((d_cfg2 + 1)) ;;
-          *) printf 'engine drift: unknown config decline rule %s\n' "$slug" >>"$WALK_ERR" ;;
-        esac
+        if [[ -n "${cfg_declined[$slug]+x}" ]]; then
+          cfg_declined[$slug]=$((cfg_declined[$slug] + 1))
+        else
+          printf 'engine drift: unknown config decline rule %s\n' "$slug" >>"$WALK_ERR"
+        fi
         ;;
       E) printf 'config engine: %s %s\n' "${slug:-}" "${line:-}" >>"$WALK_ERR" ;;
       *) printf 'engine drift: unrecognized config record kind %s\n' "$kind" >>"$WALK_ERR" ;;
@@ -754,15 +700,11 @@ scan_config() {
 
 scan_files=(${js_files[@]+"${js_files[@]}"} ${py_files[@]+"${py_files[@]}"} ${cs_files[@]+"${cs_files[@]}"}
   ${sh_files[@]+"${sh_files[@]}"} ${ps_files[@]+"${ps_files[@]}"} ${go_files[@]+"${go_files[@]}"})
-max_jobs=1
 if [[ -z "$FILE" && ${#scan_files[@]} -gt 1 ]]; then
   max_jobs="${CANT_FAIL_SCAN_JOBS:-}"
   [[ "$max_jobs" =~ ^[1-9][0-9]*$ ]] || max_jobs="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null)"
   [[ "$max_jobs" =~ ^[1-9][0-9]*$ ]] || max_jobs=1
-fi
-if [[ -z "$FILE" && ${#scan_files[@]} -gt 1 ]]; then
   BATCH_MODE=1
-  ENGINE_DIR="$SCRATCH"
   declare -A adapter_buckets=()
   for f in "${scan_files[@]}"; do
     [[ -f "$f" && -r "$f" && -s "$f" ]] || continue
@@ -774,7 +716,6 @@ if [[ -z "$FILE" && ${#scan_files[@]} -gt 1 ]]; then
   for id in "${!adapter_buckets[@]}"; do
     mapfile -t bucket_files <<<"${adapter_buckets[$id]%$'\n'}"
     nb="${#bucket_files[@]}"
-    ((nb > 0)) || continue
     n_slots="$max_jobs"
     ((nb < n_slots)) && n_slots="$nb"
     min_slots=$(((nb + 199) / 200))
@@ -790,19 +731,19 @@ if [[ -z "$FILE" && ${#scan_files[@]} -gt 1 ]]; then
       fi
       if ((max_jobs > 1)); then
         {
-          engine_batch "$id" "${batch_slice[@]}" >"$ENGINE_DIR/b$batch_idx.part" 2>"$ENGINE_DIR/b$batch_idx.err"
-          mv "$ENGINE_DIR/b$batch_idx.part" "$ENGINE_DIR/b$batch_idx"
+          engine 1 "$id" "${batch_slice[@]}" >"$SCRATCH/b$batch_idx.part" 2>"$SCRATCH/b$batch_idx.err"
+          mv "$SCRATCH/b$batch_idx.part" "$SCRATCH/b$batch_idx"
         } &
         running=$((running + 1))
       else
-        engine_batch "$id" "${batch_slice[@]}" >"$ENGINE_DIR/b$batch_idx" 2>"$ENGINE_DIR/b$batch_idx.err"
+        engine 1 "$id" "${batch_slice[@]}" >"$SCRATCH/b$batch_idx" 2>"$SCRATCH/b$batch_idx.err"
       fi
       batch_idx=$((batch_idx + 1))
     done
   done
   ((max_jobs > 1)) && wait
   for ((bi = 0; bi < batch_idx; bi++)); do
-    [[ -s "$ENGINE_DIR/b$bi.err" ]] && cat "$ENGINE_DIR/b$bi.err" >>"$WALK_ERR"
+    [[ -s "$SCRATCH/b$bi.err" ]] && cat "$SCRATCH/b$bi.err" >>"$WALK_ERR"
     cur_bf=""
     while IFS= read -r bline; do
       if [[ "$bline" == FILE$'\t'* ]]; then
@@ -811,25 +752,28 @@ if [[ -z "$FILE" && ${#scan_files[@]} -gt 1 ]]; then
       elif [[ -n "$cur_bf" ]]; then
         BATCH_RECS["$cur_bf"]+="$bline"$'\n'
       fi
-    done <"$ENGINE_DIR/b$bi"
+    done <"$SCRATCH/b$bi"
   done
 fi
-for i in "${!scan_files[@]}"; do
-  scan_one "${scan_files[$i]}" "$i"
+for f in ${scan_files[@]+"${scan_files[@]}"}; do
+  scan_one "$f"
 done
 
-cfg_dirs=()
-declare -A cfg_seen=()
-for f in ${cfg_files[@]+"${cfg_files[@]}"}; do
-  dir_of "$f"
-  cfg_dir="$DIR_OF"
-  if [[ -z "${cfg_seen[$cfg_dir]:-}" ]]; then
-    cfg_seen["$cfg_dir"]=1
-    cfg_dirs+=("$cfg_dir")
-  fi
-done
-cfg_shadowed=$((cfg_enum - ${#cfg_dirs[@]}))
-for d in ${cfg_dirs[@]+"${cfg_dirs[@]}"}; do
+unique_dirs() {
+  local f
+  local -A seen=()
+  UNIQ_DIRS=()
+  for f in "$@"; do
+    dir_of "$f"
+    [[ -z "${seen[$DIR_OF]:-}" ]] || continue
+    seen["$DIR_OF"]=1
+    UNIQ_DIRS+=("$DIR_OF")
+  done
+}
+
+unique_dirs ${cfg_files[@]+"${cfg_files[@]}"}
+cfg_shadowed=$((cfg_enum - ${#UNIQ_DIRS[@]}))
+for d in ${UNIQ_DIRS[@]+"${UNIQ_DIRS[@]}"}; do
   for ext in ts js mts mjs cts cjs; do
     if [[ -f "$d/playwright.config.$ext" ]]; then
       scan_config "$d/playwright.config.$ext"
@@ -863,16 +807,7 @@ scan_retry() {
     fi
     case "$rec" in
       F)
-        rule_override "$slug" "$strict" || continue
-        f_rule+=("$slug")
-        f_loc+=("$rel:$line")
-        f_detail+=("$detail")
-        f_lang+=("config-$kind")
-        if [[ "${rule_level[$slug]:-}" == error ]] || [[ "$strict" -eq 1 && "${rule_level[$slug]:-}" != warn ]]; then
-          f_sev+=(gating)
-        else
-          f_sev+=(advisory)
-        fi
+        add_finding "$slug" "$rel:$line" "$detail" "config-$kind" "$strict_sev" || continue
         n_rcfg=$((n_rcfg + 1))
         ;;
       X)
@@ -885,12 +820,8 @@ scan_retry() {
   done < <(awk -v KIND="$kind" -v NAME="${file##*/}" -f "$MASK_AWK" -f "$RETRY_AWK" "$file" 2>>"$WALK_ERR")
 }
 
-declare -A rc_seen=()
-for f in ${rc_py_files[@]+"${rc_py_files[@]}"}; do
-  dir_of "$f"
-  d="$DIR_OF"
-  [[ -z "${rc_seen[$d]:-}" ]] || continue
-  rc_seen["$d"]=1
+unique_dirs ${rc_py_files[@]+"${rc_py_files[@]}"}
+for d in ${UNIQ_DIRS[@]+"${UNIQ_DIRS[@]}"}; do
   picked=""
   for n in "${PYTEST_NAMES[@]}"; do
     c="$d/$n"
@@ -906,12 +837,8 @@ for f in ${rc_py_files[@]+"${rc_py_files[@]}"}; do
   done
   [[ -z "$picked" ]] || scan_retry pytest "$picked"
 done
-rc_seen=()
-for f in ${rc_vt_files[@]+"${rc_vt_files[@]}"}; do
-  dir_of "$f"
-  d="$DIR_OF"
-  [[ -z "${rc_seen[$d]:-}" ]] || continue
-  rc_seen["$d"]=1
+unique_dirs ${rc_vt_files[@]+"${rc_vt_files[@]}"}
+for d in ${UNIQ_DIRS[@]+"${UNIQ_DIRS[@]}"}; do
   picked=""
   for n in vitest vite; do
     for e in "${VITEST_EXTS[@]}"; do
@@ -926,13 +853,10 @@ for f in ${rc_js_files[@]+"${rc_js_files[@]}"}; do
   scan_retry jest "$f"
 done
 
-cfg_findings=$((n_cfg1 + n_cfg2 + n_rcfg))
-advisory=$((n_cf3 + cfg_findings + n_adv))
-report_only=$((n_cr + n_st + n_rd + n_so + n_wo + n_to))
-total=$((n_cf1 + n_cf2 + n_ca + n_ia + n_cf3 + cfg_findings + report_only))
-gating=$((n_cf1 + n_cf2 + n_ca + n_ia - n_adv))
-[[ "$strict" -eq 1 ]] && gating=$((gating + n_cf3 + cfg_findings + n_adv))
-gating=$((gating + tc_gate - tc_ungate))
+cfg_findings=$((${cfg_fired["flaky-passes-suite"]} + ${cfg_fired["only-not-forbidden"]} + n_rcfg))
+advisory=$((${fired["mock-only-oracle"]} + cfg_findings + n_adv))
+total=$cfg_findings
+for rule in "${!fired[@]}"; do total=$((total + fired[$rule])); done
 walk_errors=0
 while IFS= read -r err_line || [[ -n "$err_line" ]]; do
   [[ "$err_line" == *[!$' \t']* ]] && walk_errors=$((walk_errors + 1))
@@ -941,9 +865,9 @@ read_gap() {
   ((unreadable > 0 || cfg_unreadable > 0 || walk_errors > 0))
 }
 enumerated=$((enum_js + enum_py + enum_cs + enum_sh + enum_ps + enum_go))
-fired_blocks=$((n_cf1 + n_cf3 + x_cf1 + x_cf3))
-declined_cf1=$((blocks - n_cf1 - x_cf1))
-declined_cf3=$((blocks - n_cf3 - x_cf3))
+declined_zero=$((blocks - ${fired["zero-assertion"]} - ${exempt["zero-assertion"]}))
+declined_mock=$((blocks - ${fired["mock-only-oracle"]} - ${exempt["mock-only-oracle"]}))
+fired_blocks=$((2 * blocks - declined_zero - declined_mock))
 
 rule_id() {
   printf 'testing/audit/rule-%s' "$1"
@@ -1066,11 +990,16 @@ retry_counts() {
 }
 
 surfaces_line() {
+  local rule report_only=()
+  for rule in "${REPORT_ONLY_RULES[@]}"; do report_only+=("${fired[$rule]}"); done
   printf 'Ran: [testing:audit — %d test file(s) examined (js/ts %d, python %d, csharp %d, bash %d, powershell %d, go %d), %d test block(s) parsed; findings: testing/audit/rule-zero-assertion %d, testing/audit/rule-recomputed-expectation %d, testing/audit/rule-conditional-assertion %d, testing/audit/rule-inert-assertion %d, testing/audit/rule-mock-only-oracle %d; report-only findings (never gate --check): testing/audit/rule-constant-restatement %d, testing/audit/rule-source-text-read %d, testing/audit/rule-recomputed-derived %d, testing/audit/rule-snapshot-only %d, testing/audit/rule-weak-oracle %d, testing/audit/rule-throw-only-oracle %d; declined (examined, rule did not fire): rule-zero-assertion %d, rule-mock-only-oracle %d, rule-recomputed-expectation not tallied (line-scoped rule; v1 does not count candidate assertions); exempted via cant-fail-ok: %d; playwright configs: %d examined of %d enumerated (%d shadowed, %d without a recognizable config object, %d unreadable); config findings: testing/audit/rule-flaky-passes-suite %d, testing/audit/rule-only-not-forbidden %d; config declined (examined, rule did not fire): rule-flaky-passes-suite %d, rule-only-not-forbidden %d; config exempted via cant-fail-ok: rule-flaky-passes-suite %d, rule-only-not-forbidden %d; retry settings: %s; retry-setting findings: testing/audit/rule-flaky-passes-suite %d, declined %d, exempted %d]. Returned no result: [%s].\n' \
     "$examined" "$enum_js" "$enum_py" "$enum_cs" "$enum_sh" "$enum_ps" "$enum_go" "$blocks" \
-    "$n_cf1" "$n_cf2" "$n_ca" "$n_ia" "$n_cf3" "$n_cr" "$n_st" "$n_rd" "$n_so" "$n_wo" "$n_to" "$declined_cf1" "$declined_cf3" "$exempted" \
+    "${fired["zero-assertion"]}" "${fired["recomputed-expectation"]}" "${fired["conditional-assertion"]}" \
+    "${fired["inert-assertion"]}" "${fired["mock-only-oracle"]}" "${report_only[@]}" "$declined_zero" "$declined_mock" "$exempted" \
     "$cfg_examined" "$cfg_enum" "$cfg_shadowed" "$cfg_unparsed" "$cfg_unreadable" \
-    "$n_cfg1" "$n_cfg2" "$d_cfg1" "$d_cfg2" "$x_cfg1" "$x_cfg2" \
+    "${cfg_fired["flaky-passes-suite"]}" "${cfg_fired["only-not-forbidden"]}" \
+    "${cfg_declined["flaky-passes-suite"]}" "${cfg_declined["only-not-forbidden"]}" \
+    "${cfg_exempt["flaky-passes-suite"]}" "${cfg_exempt["only-not-forbidden"]}" \
     "$(retry_counts)" "$n_rcfg" "$d_rcfg" "$x_rcfg" \
     "$(if read_gap; then
       printf '%d unreadable test file(s), %d unreadable playwright config(s), %d walk/read error line(s)' "$unreadable" "$cfg_unreadable" "$walk_errors"
@@ -1133,15 +1062,14 @@ advisory_note() {
     local ids
     ids="$(printf '%s\n' "${!a_advisory[@]}" | sort | paste -sd, - | sed 's/,/, /g')"
     printf 'note: %d finding(s) are advisory in --check (use --strict to gate them): mock-only-oracle %d, playwright config rules %d, advisory adapters (%s) %d%s.\n' \
-      "$advisory" "$n_cf3" "$((n_cfg1 + n_cfg2))" "$ids" "$n_adv" \
+      "$advisory" "${fired["mock-only-oracle"]}" "$((cfg_findings - n_rcfg))" "$ids" "$n_adv" \
       "$( ((n_rcfg)) && printf ', pytest/vitest/jest retry settings %d' "$n_rcfg")"
   fi
-  local pair n=0 list=""
-  for pair in "constant-restatement $n_cr" "source-text-read $n_st" \
-    "recomputed-derived $n_rd" "snapshot-only $n_so" "weak-oracle $n_wo" "throw-only-oracle $n_to"; do
-    [[ "${rule_level[${pair% *}]:-}" != error ]] || continue
-    n=$((n + ${pair#* }))
-    list+="${list:+, }$pair"
+  local rule n=0 list=""
+  for rule in "${REPORT_ONLY_RULES[@]}"; do
+    [[ "${rule_level[$rule]:-}" != error ]] || continue
+    n=$((n + fired[$rule]))
+    list+="${list:+, }$rule ${fired[$rule]}"
   done
   if [[ "$n" -gt 0 ]]; then
     printf 'note: %d finding(s) are report-only and never gate --check, --strict included: %s.\n' "$n" "$list"
@@ -1153,7 +1081,6 @@ f_proj=()
 f_ci=()
 f_kind=()
 f_order=()
-f_ctx_done=0
 wf_loaded=0
 wf_files=0
 wf_cmds=0
@@ -1174,9 +1101,15 @@ norm_path() {
   NP="${out[*]-}"
 }
 
+wf_lines() {
+  local f="$1"
+  shift
+  LC_ALL=C sed -E -e 's/\r$//' -e '/^[[:space:]]*#/d' -e 's/[[:space:]]#.*$//' "$@" "$f"
+}
+
 wf_runs_elsewhere() {
   local body local_uses cmds
-  body="$(LC_ALL=C sed -E -e 's/\r$//' -e '/^[[:space:]]*#/d' -e 's/[[:space:]]#.*$//' "$1" 2>/dev/null)"
+  body="$(wf_lines "$1" 2>/dev/null)"
   local_uses="$(LC_ALL=C grep -E '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*["'\'']?\./' <<<"$body")"
   LC_ALL=C grep -qvE 'uses:[[:space:]]*["'\'']?\./\.github/workflows/|^$' <<<"$local_uses" && return 0
   cmds="$(LC_ALL=C sed -E -e 's/(&&|\|\||;|\|)/\n/g' <<<"$body" |
@@ -1227,7 +1160,7 @@ load_workflows() {
       done
       if ((! found)); then wf_targets+=("dir|"); fi
       if ((whole)); then wf_unsure=1; fi
-    done < <(LC_ALL=C sed -E -e 's/\r$//' -e '/^[[:space:]]*#/d' -e 's/[[:space:]]#.*$//' -e 's/(&&|\|\||;|\|)/\n/g' "$wf" |
+    done < <(wf_lines "$wf" -e 's/(&&|\|\||;|\|)/\n/g' |
       LC_ALL=C grep -E '(^|[^[:alnum:]_.-])dotnet[[:space:]]+(test|build)([[:space:]]|$)' |
       LC_ALL=C grep -vE '^[[:space:]]*(-[[:space:]]+)?(name|if|id|uses|description):')
   done
@@ -1319,8 +1252,6 @@ kind_of_project() {
 }
 
 resolve_contexts() {
-  ((f_ctx_done)) && return 0
-  f_ctx_done=1
   local i file d f proj first=() rest=()
   for i in ${f_rule[@]+"${!f_rule[@]}"}; do
     proj=""

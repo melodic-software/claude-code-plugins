@@ -141,6 +141,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 
 import plugin_paths  # noqa: E402  (plugin_paths.py beside this script)
 import save_point  # noqa: E402  (save_point.py beside this script)
+from convention_home import read_session_flow_yaml  # noqa: E402
 from handoff_chain import STANDING_DIR  # noqa: E402
 from io_streams import utf8_streams  # noqa: E402
 from tidy_work_ops import (  # noqa: E402, F401  (re-exported for callers/tests)
@@ -485,8 +486,7 @@ def _resolve_concern_dirs(
     home: Path | None,
 ) -> tuple[str, ...]:
     names: list[str] = list(CONCERN_DIRS)
-    cfg = plugin_paths.read_session_flow_yaml(repo_top, home)
-    yaml_extras = cfg.get("extra_concern_dirs")
+    yaml_extras = read_session_flow_yaml(repo_top, home).get("extra_concern_dirs")
     if isinstance(yaml_extras, list):
         for raw in yaml_extras:
             if (
@@ -799,7 +799,7 @@ def resolve_roots(
         top = plugin_paths.git_toplevel(Path.cwd())
         configured_memory: str | None = memory_dir
         if not configured_memory and top is not None:
-            yaml_mem = plugin_paths.read_session_flow_yaml(top, home).get("memory_dir")
+            yaml_mem = read_session_flow_yaml(top, home).get("memory_dir")
             if isinstance(yaml_mem, str) and yaml_mem.strip():
                 configured_memory = yaml_mem.strip()
         memory = (

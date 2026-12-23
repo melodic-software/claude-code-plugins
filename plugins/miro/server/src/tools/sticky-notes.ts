@@ -4,6 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { jsonResponse } from "../response.ts";
+import { collectUpTo } from "./collect.ts";
+import { boardIdSchema } from "./schemas.ts";
 
 export const STICKY_NOTE_COLORS = [
   "gray",
@@ -74,7 +76,7 @@ export function registerStickyNoteTools(
     "miro_create_sticky_note",
     "Create one sticky note on a Miro board, optionally inside a frame (parent_id). Use this for a single note; to place several, use miro_bulk_create_sticky_notes (up to 20 per call). Returns the new note's { id, type } plus the content, color and position as sent. Run miro_detect_overlaps after placing many notes to find ones that cover each other.",
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
       content: z.string().describe("Text content for the sticky note"),
       color: z.enum(STICKY_NOTE_COLORS).default("light_yellow").describe("Fill color"),
       x: z.number().default(0).describe(POSITION_X_DESCRIPTION),
@@ -107,7 +109,7 @@ export function registerStickyNoteTools(
     "miro_update_sticky_note",
     "Update an existing sticky note's content, color or position. Use this to change a note in place instead of deleting and recreating it. Only the fields you pass change; omitted fields keep their current values. Shape cannot be changed here: delete the note and create it again with the new shape. Returns { id, status: \"updated\" }, not the note's new state; read it back with miro_list_board_items.",
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
       item_id: z.string().describe("The sticky note item ID"),
       content: z.string().optional().describe("New text content"),
       color: z.enum(STICKY_NOTE_COLORS).optional().describe("New fill color"),
@@ -137,7 +139,7 @@ export function registerStickyNoteTools(
     "miro_list_board_items",
     "List items on a Miro board. Use this to see what is on a board, and to get item IDs, before changing or deleting items. Returns an array of { id, type, data, position }, with data and position only when Miro sends them. Stops at limit (default 20, max 1000) and gives no sign that more items exist: a result of exactly limit items may be incomplete, so raise limit if it is below 1000, or list one type at a time; at 1000 items of one type, the rest cannot be listed with this tool. Connectors are listed only when type is 'connector'; each then carries startItemId and endItemId, the IDs of the items it joins.",
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
       type: z
         .enum(BOARD_ITEM_TYPES)
         .optional()
@@ -154,28 +156,21 @@ export function registerStickyNoteTools(
     { readOnlyHint: true, openWorldHint: true },
     async ({ board_id, type, limit }) => {
       const board = await api.getBoard(board_id);
-      const items: Array<Record<string, unknown>> = [];
       if (type === "connector") {
-        for await (const connector of board.getAllConnectors()) {
-          items.push({
-            id: connector.id,
-            type: connector.type ?? "connector",
-            ...(connector.startItem?.id ? { startItemId: connector.startItem.id } : {}),
-            ...(connector.endItem?.id ? { endItemId: connector.endItem.id } : {}),
-          });
-          if (items.length >= limit) break;
-        }
-      } else {
-        for await (const item of board.getAllItems({ type })) {
-          items.push({
-            id: item.id,
-            type: item.type,
-            ...(item.data && typeof item.data === "object" ? { data: item.data } : {}),
-            ...(item.position ? { position: item.position } : {}),
-          });
-          if (items.length >= limit) break;
-        }
+        const connectors = await collectUpTo(board.getAllConnectors(), limit, (connector) => ({
+          id: connector.id,
+          type: connector.type ?? "connector",
+          ...(connector.startItem?.id ? { startItemId: connector.startItem.id } : {}),
+          ...(connector.endItem?.id ? { endItemId: connector.endItem.id } : {}),
+        }));
+        return jsonResponse(connectors);
       }
+      const items = await collectUpTo(board.getAllItems({ type }), limit, (item) => ({
+        id: item.id,
+        type: item.type,
+        ...(item.data && typeof item.data === "object" ? { data: item.data } : {}),
+        ...(item.position ? { position: item.position } : {}),
+      }));
       return jsonResponse(items);
     },
   );
@@ -184,7 +179,7 @@ export function registerStickyNoteTools(
     "miro_delete_item",
     "Delete one item from a Miro board. Confirm the item ID with miro_list_board_items first. Pass type 'connector' to delete a connector; any other type, or none, deletes through the item endpoint, which does not reach connectors. Returns { id, status: \"deleted\" }. To delete a whole board, use miro_delete_board.",
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
       item_id: z.string().describe("The item ID to delete"),
       type: z
         .enum(BOARD_ITEM_TYPES)

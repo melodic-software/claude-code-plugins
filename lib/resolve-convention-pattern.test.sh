@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG STANDARDS_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -667,6 +667,100 @@ sep="$(mktemp -d "$TEST_TMPDIR/sep.XXXXXX")"
 mv "$r/.git" "$sep/repo.git"
 assert_eq "personal: a repository reached only through GIT_DIR and GIT_WORK_TREE is still read" \
   '^PERSONAL-[0-9]+: .+' "$(GIT_DIR="$sep/repo.git" GIT_WORK_TREE="$r" run "$r" 2>/dev/null)"
+
+STD_KEY="standards_repository: acme/rules"
+SHIPPED=components/commit-convention/commit-convention.yml
+SHIPPED_BODY="dialect: posix-ere"$'\n'"$(sp '^STD-[0-9]+: .+')"$'\npr_title_pattern: Same as `subject_pattern`.'
+standards() {
+  addfile "$1/.git/info/lefthook-remotes/rules-main" "$SHIPPED" "${2:-$SHIPPED_BODY}"
+}
+std_run() {
+  out="$("${1:-run}" "$2" "${3:-subject_pattern}" 2>"$TEST_TMPDIR/std.err")"
+  rc=$?
+  STD="$rc|$out|$(<"$TEST_TMPDIR/std.err")"
+}
+
+r="$(newrepo "$STD_KEY")"
+standards "$r"
+std_run run "$r"
+assert_eq "standards: the named repository's checkout supplies the subject" "0|^STD-[0-9]+: .+|" "$STD"
+std_run run "$r" pr_title_pattern
+assert_eq "standards: it supplies the PR title too" "0|^STD-[0-9]+: .+|" "$STD"
+std_run layer "$r"
+assert_eq "standards: --layer names the file and its repository" "0|$SHIPPED of acme/rules|" "$STD"
+wt="$(newworktree "$r")"
+std_run run "$wt"
+assert_eq "standards: a linked worktree reads the clone's one checkout" "0|^STD-[0-9]+: .+|" "$STD"
+
+addfolder "$r" "$(sp '^OWN: .+')"
+std_run run "$r"
+assert_eq "standards: a tracked folder-form file wins" "0|^OWN: .+|" "$STD"
+r="$(newrepo "$STD_KEY"$'\n'"$(sp '^TEAM: .+')")"
+standards "$r"
+std_run run "$r"
+assert_eq "standards: a subject in the team YAML wins" "0|^TEAM: .+|" "$STD"
+std_run run "$r" pr_title_pattern
+assert_eq "standards: its PR-title deferral takes the team YAML's subject" "0|^TEAM: .+|" "$STD"
+r="$(newrepo "$STD_KEY")"
+standards "$r"
+addpersonal "$r" "$P_BODY"
+std_run run "$r"
+assert_eq "standards: it wins over the personal file" "0|^STD-[0-9]+: .+|" "$STD"
+
+for body in "" "trailer_policy: none" "standards_repository: none"; do
+  r="$(newrepo "$body")"
+  standards "$r"
+  std_run run "$r"
+  assert_eq "standards: a repository that names none (${body:-no team file}) reads nothing and says nothing" "1||" "$STD"
+done
+r="$(newrepo "$STD_KEY")"
+standards "$r"
+git -C "$r" rm -q --cached "$TEAM_YAML"
+std_run run "$r"
+assert_eq "standards: an untracked team file does not opt the repository in" "1||" "$STD"
+
+r="$(newrepo "$STD_KEY")"
+for key in subject_pattern pr_title_pattern; do
+  std_run run "$r" "$key"
+  assert_eq "standards: no checkout -> no enforcement of $key, and the diagnostic names the repository and the fix" "1||yes" \
+    "$rc|$out|$(grep -q 'names acme/rules.*no checkout.*lefthook install.*STANDARDS_DIR' "$TEST_TMPDIR/std.err" && echo yes)"
+done
+assert_eq "standards: the fix sits in the 300 bytes a caller shows" yes \
+  "$(grep -q 'STANDARDS_DIR' < <(head -c 300 "$TEST_TMPDIR/std.err") && echo yes)"
+addpersonal "$r" "$P_BODY"
+std_run run "$r"
+assert_eq "standards: no checkout -> the personal file still applies, with no diagnostic" "0|^PERSONAL-[0-9]+: .+|" "$STD"
+
+r="$(newrepo "$STD_KEY")"
+mkdir -p "$r/.git/info/lefthook-remotes/rules-main"
+std_run run "$r"
+assert_eq "standards: a checkout that ships no convention is no convention, not an error" "1||" "$STD"
+other="$(mktemp -d "$TEST_TMPDIR/std.XXXXXX")"
+addfile "$other" "$SHIPPED" "$(sp '^ENV: .+')"
+standards "$r"
+STANDARDS_DIR="$other" std_run run "$r"
+assert_eq "standards: STANDARDS_DIR wins over the lefthook checkout" "0|^ENV: .+|" "$STD"
+STANDARDS_DIR="$TEST_TMPDIR/absent" std_run run "$r"
+assert_eq "standards: a STANDARDS_DIR that is no directory is reported" "1||yes" \
+  "$rc|$out|$(grep -q 'no checkout' "$TEST_TMPDIR/std.err" && echo yes)"
+for body in "$(printf 'dialect: pcre\n%s' "$(sp '^X: .+')")" "subject_pattern: ''" "$(sp '^(?:x): .+')"; do
+  r="$(newrepo "$STD_KEY")"
+  standards "$r" "$body"
+  std_run run "$r"
+  assert_eq "standards: a shipped file that cannot be enforced ($(head -n 1 <<<"$body")) disables enforcement with a diagnostic" "1||yes" \
+    "$rc|$out|$(grep -q 'enforcement disabled' "$TEST_TMPDIR/std.err" && echo yes)"
+done
+r="$(newrepo "$STD_KEY")"
+addfolder "$r" $'dialect: posix-ere\npr_title_pattern: \'^T: .+\''
+standards "$r" "$(printf 'dialect: pcre\n%s' "$(sp '^X: .+')")"
+std_run run "$r"
+assert_eq "standards: the shipped file's dialect is checked though a folder-form file declares its own" "1||yes" \
+  "$rc|$out|$(grep -q "of acme/rules declares dialect 'pcre'" "$TEST_TMPDIR/std.err" && echo yes)"
+r="$(newrepo "$STD_KEY")"
+standards "$r" "subject_pattern: ''"$'\npr_title_pattern: Same as `subject_pattern`.'
+std_run run "$r" pr_title_pattern
+assert_eq "standards: a PR title that defers to an empty shipped subject is reported" "1||yes" \
+  "$rc|$out|$(grep -q "of acme/rules carries 'subject_pattern' with an empty value" "$TEST_TMPDIR/std.err" && echo yes)"
 
 r="$(newrepo "")"
 out="$(layer "$r")"

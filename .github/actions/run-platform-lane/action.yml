@@ -28,8 +28,11 @@ outputs:
   run-windows:
     description: "`true` when at least one Windows lane is selected (`plan` mode)."
     value: ${{ steps.plan.outputs.run_windows }}
+  macos-lanes:
+    description: JSON array of selected macOS matrix lane names (`plan` mode).
+    value: ${{ steps.plan.outputs.macos_lanes }}
   run-macos:
-    description: "`true` when test-macos-planning-shared is selected (`plan` mode)."
+    description: "`true` when at least one macOS lane is selected (`plan` mode)."
     value: ${{ steps.plan.outputs.run_macos }}
   steps:
     description: JSON array of selected platform step keys (`plan` mode).
