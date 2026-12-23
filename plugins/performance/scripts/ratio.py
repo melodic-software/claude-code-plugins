@@ -56,22 +56,15 @@ Exit: 0 reported or suppressed; 2 a precondition failed.
 
 from __future__ import annotations
 
-import math
 import os
 import statistics
-import sys
-from typing import NoReturn
 
 import pathfix
+from summarize import fail, percentile, percentile_floor
 
 LABEL_WIDTH = 28
 DEFAULT_MIN_PAIRS = 20
 DISAGREEMENT_FACTOR = 2.0
-
-
-def fail(message: str) -> NoReturn:
-    print(f"HARNESS FAIL: {message}", file=sys.stderr)
-    raise SystemExit(2)
 
 
 def env(name: str) -> str:
@@ -86,9 +79,7 @@ def env(name: str) -> str:
 
 
 def load(path: str) -> list[int]:
-    resolved, note = pathfix.resolve_existing(path)
-    if note:
-        print(f"NOTE: {note}", file=sys.stderr)
+    resolved = pathfix.resolve_reported(path)
     try:
         with resolved.open(encoding="utf-8") as handle:
             raw = handle.read()
@@ -113,19 +104,6 @@ def load(path: str) -> list[int]:
     return values
 
 
-def percentile_floor(p: float) -> int:
-    return math.ceil(1.0 / (1.0 - p / 100.0))
-
-
-def percentile(values: list[int], p: float) -> float:
-    ordered = sorted(values)
-    k = (len(ordered) - 1) * p / 100.0
-    lower, upper = math.floor(k), math.ceil(k)
-    if lower == upper:
-        return float(ordered[lower])
-    return ordered[lower] + (ordered[upper] - ordered[lower]) * (k - lower)
-
-
 def ratio_of_percentile(
     old: list[int], new: list[int], p: float, pairs_count: int, minimum: int
 ) -> tuple[str, float | None]:
@@ -135,10 +113,10 @@ def ratio_of_percentile(
     floor = percentile_floor(p)
     if len(old) < floor:
         return f"{label}=REFUSED(n={len(old)}<{floor})", None
-    denominator = percentile(new, p)
+    denominator = percentile(sorted(new), p)
     if denominator <= 0:
         return f"{label}=REFUSED(comparison p{p:.0f}=0ms, below clock resolution)", None
-    value = percentile(old, p) / denominator
+    value = percentile(sorted(old), p) / denominator
     return f"{label}={value:.2f}x", value
 
 
