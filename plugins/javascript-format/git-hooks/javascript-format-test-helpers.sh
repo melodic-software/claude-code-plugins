@@ -1,5 +1,8 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2153,SC2154 # CHECK, WORK, BIN, REAL_HOME and REAL_BIOME come from the sourcing suite
+: "${CHECK:?set by the sourcing suite}"
+: "${WORK:?set by the sourcing suite}"
+: "${REAL_HOME:?set by the sourcing suite}"
+: "${REAL_BIOME:?set by the sourcing suite}"
 
 PASS=0
 FAIL=0
@@ -44,7 +47,7 @@ stage() {
 check() {
   local repo="$1" out rc
   shift
-  out="$(cd "$repo" && PATH="$BIN:$PATH" bash "$CHECK" "$@" 2>"$WORK/stderr")"
+  out="$(cd "$repo" && PATH="${BIN:?set by the sourcing suite}:$PATH" bash "$CHECK" "$@" 2>"$WORK/stderr")"
   rc=$?
   printf '%s|%s|%s' "$rc" "$out" "$(cat "$WORK/stderr")"
 }
