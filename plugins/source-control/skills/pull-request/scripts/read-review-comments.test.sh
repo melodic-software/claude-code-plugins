@@ -42,6 +42,10 @@ printf '%s\n' '#!/usr/bin/env bash' \
   'esac' \
   'for a in "$@"; do' \
   '  case "$a" in' \
+  '  repos/*/contents/*) f="${a#repos/}"; f="${f//\//_}"' \
+  '    [[ ! -e "$FIX/fail-contents" ]] || { printf "HTTP/2.0 500 Error\r\n\r\n"; exit 1; }' \
+  '    [[ -f "$FIX/$f" ]] || { printf "HTTP/2.0 404 Not Found\r\n\r\n"; exit 1; }' \
+  '    printf "HTTP/2.0 200 OK\r\n\r\n"; cat "$FIX/$f"; exit 0 ;;' \
   '  repos/*/issues/*/comments) n="${a%/comments}"; key="issue-comments-${n##*/}" ;;' \
   '  repos/*/pulls/*/comments) n="${a%/comments}"; key="comments-${n##*/}" ;;' \
   '  repos/*/pulls/*/reviews) n="${a%/reviews}"; key="reviews-${n##*/}" ;;' \
@@ -145,6 +149,45 @@ touch "$F/fail-one-11"
 run "$F" --pr 11 --repo o/r
 assert_eq "--pr: a failed read of the PR exits 2 with empty stdout" "2:" "$RC:$OUT"
 rm -f "$F/fail-one-11"
+
+T="$TEST_TMPDIR/trusted-list"
+mkdir -p "$T"
+cp "$F/repo.json" "$T/"
+printf '%s\n' '{"number":81,"user":{"login":"ann"},"merged_at":"2026-09-01T00:00:00Z"}' >"$T/one-81.json"
+printf '%s\n' '[
+  {"id":1,"in_reply_to_id":null,"user":{"id":501,"login":"mia","type":"User"},"author_association":"MEMBER","path":"a.ts","line":1,"body":"member"},
+  {"id":2,"in_reply_to_id":null,"user":{"id":502,"login":"lee","type":"User"},"author_association":"COLLABORATOR","path":"a.ts","line":2,"body":"listed"},
+  {"id":3,"in_reply_to_id":null,"user":{"id":503,"login":"gus","type":"User"},"author_association":"COLLABORATOR","path":"a.ts","line":3,"body":"unlisted"},
+  {"id":4,"in_reply_to_id":null,"user":{"id":504,"login":"ada","type":"User"},"author_association":"COLLABORATOR","path":"a.ts","line":4,"body":"agent"},
+  {"id":5,"in_reply_to_id":null,"user":{"id":505,"login":"kim","type":"User"},"author_association":"NONE","path":"a.ts","line":5,"body":"listed stranger"}
+]' >"$T/comments-81.json"
+printf '%s\n' '[{"user":{"id":503,"login":"gus","type":"User"},"author_association":"COLLABORATOR","body":"unlisted review"}]' >"$T/reviews-81.json"
+cp "$F/threads-12.json" "$T/threads-81.json"
+LIST='{"version":1,"actors":[{"id":502,"login":"lee","kind":"human"},{"id":504,"login":"ada","kind":"bot"},{"id":505,"login":"kim","kind":"human"}]}'
+OWN_LIST="$T/o_r_contents_.github_standards_trusted-actors_trusted-actors.json"
+STANDARDS_LIST="$T/acme_standards_contents_components_trusted-actors_trusted-actors.json"
+SETTINGS="$T/o_r_contents_docs_conventions_source-control.yaml"
+list_case() {
+  run "$T" --pr 81
+  assert_eq "trusted list: $1" "0:$2" "$RC:$(q '[.[].body]')"
+}
+list_case "none, so every collaborator counts" '["unlisted review","member","listed","unlisted","agent"]'
+printf '%s\n' "$LIST" >"$OWN_LIST"
+list_case "the repository's copy names the collaborators that count" '["member","listed"]'
+printf '%s\n' '{"version":2,"actors":[]}' >"$OWN_LIST"
+list_case "an invalid list leaves no collaborator" '["member"]'
+rm -f "$OWN_LIST"
+printf 'trusted_actors_source: standards\nstandards_repository: acme/standards\n' >"$SETTINGS"
+list_case "standards without a readable list leaves no collaborator" '["member"]'
+printf '%s\n' "$LIST" >"$STANDARDS_LIST"
+list_case "the standards repository's list names them" '["member","listed"]'
+printf 'trusted_actors_source: standards\n' >"$SETTINGS"
+list_case "standards with no repository leaves no collaborator" '["member"]'
+printf 'trusted_actors_source: other\n' >"$SETTINGS"
+list_case "an unknown source leaves no collaborator" '["member"]'
+rm -f "$SETTINGS"
+touch "$T/fail-contents"
+list_case "a failed read leaves no collaborator" '["member"]'
 
 O="$TEST_TMPDIR/open-pr"
 mkdir -p "$O"
