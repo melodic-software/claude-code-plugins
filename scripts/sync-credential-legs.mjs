@@ -30,14 +30,14 @@ function parse(job) {
   for (const line of job.slice(at + 1)) {
     const name = STEP.exec(line)?.[1];
     const last = steps.at(-1) ?? first;
-    if (name !== undefined) {
+    if (name === undefined) {
+      last.body.push(line);
+      last.id ??= STEP_ID.exec(line)?.[1];
+    } else {
       const lead = [];
       while (last.body.length > 1 && (last.body.at(-1) === "" || STEP_COMMENT.test(last.body.at(-1)))) lead.unshift(last.body.pop());
       if (last === first && last.body.length > 1) throw new Error(`sync-credential-legs: a line before the first step: ${last.body[1]}`);
       steps.push({ name, lead, body: [line] });
-    } else {
-      last.body.push(line);
-      last.id ??= STEP_ID.exec(line)?.[1];
     }
   }
   return { header: job.slice(0, at + 1), steps };

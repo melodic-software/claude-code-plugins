@@ -86,6 +86,27 @@ def streams(video):
     return json.loads(out)["streams"]
 
 
+def ffmpeg(*args: object) -> bytes:
+    return subprocess.run(  # noqa: S603
+        [shutil.which("ffmpeg") or "ffmpeg", "-v", "error", *map(str, args)],
+        stdout=subprocess.PIPE,
+        check=True,
+    ).stdout
+
+
+def screenshot_moment(
+    data: dict[str, str], moment_id: str = "shot", narration: str = "The page."
+) -> dict[str, object]:
+    return {
+        "id": moment_id,
+        "chapter": "risk",
+        "template": "screenshot",
+        "data": data,
+        "narration": narration,
+        "covers": [],
+    }
+
+
 def tone_narration(folder, script):
     """narrate.py's output shape for script, over a tone: words 0.35 s apart, paragraphs 0.6 s apart."""
     folder.mkdir()
@@ -102,23 +123,16 @@ def tone_narration(folder, script):
     (folder / "voice.json").write_text(
         json.dumps({"backend": "test-tone", "voice": "sine", "attempts": []})
     )
-    ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
-    subprocess.run(  # noqa: S603
-        [
-            ffmpeg_bin,
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            f"sine=frequency=440:duration={duration}",
-            "-ar",
-            "24000",
-            "-ac",
-            "1",
-            str(folder / "narration.wav"),
-        ],
-        check=True,
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        f"sine=frequency=440:duration={duration}",
+        "-ar",
+        "24000",
+        "-ac",
+        "1",
+        folder / "narration.wav",
     )
     return folder
 
@@ -232,16 +246,7 @@ class Refusals(unittest.TestCase):
 
     def test_screenshot_without_sidecar_is_refused(self):
         path = self.board(
-            lambda d: d["moments"].append(
-                {
-                    "id": "shot",
-                    "chapter": "risk",
-                    "template": "screenshot",
-                    "data": {"image": "shot.png"},
-                    "narration": "The page.",
-                    "covers": [],
-                }
-            )
+            lambda d: d["moments"].append(screenshot_moment({"image": "shot.png"}))
         )
         r = run("--storyboard", path, "--out", self.dir / "out", "--no-audio")
         self.assertNotEqual(r.returncode, 0)
@@ -251,14 +256,7 @@ class Refusals(unittest.TestCase):
     def test_screenshot_whose_sidecar_file_is_missing_is_refused(self):
         path = self.board(
             lambda d: d["moments"].append(
-                {
-                    "id": "shot",
-                    "chapter": "risk",
-                    "template": "screenshot",
-                    "data": {"image": "shot.png", "sidecar": "shot.txt"},
-                    "narration": "The page.",
-                    "covers": [],
-                }
+                screenshot_moment({"image": "shot.png", "sidecar": "shot.txt"})
             )
         )
         r = run("--storyboard", path, "--out", self.dir / "out", "--no-audio")
@@ -347,14 +345,24 @@ class Renders(unittest.TestCase):
     def manifest(self, out):
         return json.loads((out / "manifest.json").read_text(encoding="utf-8"))
 
+    def assert_digest(self, out: Path, entry: dict[str, object]) -> None:
+        data = (out / str(entry["path"])).read_bytes()
+        self.assertEqual(
+            entry["sha256"],
+            hashlib.sha256(data).hexdigest(),
+            f"{entry['path']} digest",
+        )
+        self.assertEqual(entry["bytes"], len(data), f"{entry['path']} size")
+
     def test_narrated_render_is_4k_h264_with_aac_chapters_and_legible_frames(self):
         r, out = self.narrated
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        kinds = {(s["codec_type"], s["codec_name"]) for s in streams(out / "video.mp4")}
+        found = streams(out / "video.mp4")
+        kinds = {(s["codec_type"], s["codec_name"]) for s in found}
         self.assertTrue(
             {("video", "h264"), ("audio", "aac"), ("subtitle", "mov_text")} <= kinds
         )
-        self.assertIn("yuv420p", {s.get("pix_fmt") for s in streams(out / "video.mp4")})
+        self.assertIn("yuv420p", {s.get("pix_fmt") for s in found})
         m = self.manifest(out)
         self.assertEqual((m["video"]["width"], m["video"]["height"]), (3840, 2160))
         self.assertEqual(
@@ -382,13 +390,7 @@ class Renders(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         m = self.manifest(out)
         for entry in [m["video"], *m["contact_sheet"]]:
-            data = (out / entry["path"]).read_bytes()
-            self.assertEqual(
-                entry["sha256"],
-                hashlib.sha256(data).hexdigest(),
-                f"{entry['path']} digest",
-            )
-            self.assertEqual(entry["bytes"], len(data), f"{entry['path']} size")
+            self.assert_digest(out, entry)
 
     def test_each_chapter_part_of_a_split_video_names_the_sha256_of_its_bytes(self):
         r, whole = self.silent
@@ -412,13 +414,7 @@ class Renders(unittest.TestCase):
         )
         for part in m["parts"]:
             self.assertFalse(Path(part["path"]).is_absolute(), part["path"])
-            data = (out / part["path"]).read_bytes()
-            self.assertEqual(part["bytes"], len(data), f"{part['path']} size")
-            self.assertEqual(
-                part["sha256"],
-                hashlib.sha256(data).hexdigest(),
-                f"{part['path']} digest",
-            )
+            self.assert_digest(out, part)
 
     def test_each_screenshot_is_published_with_its_own_scanned_sidecar_inside_the_output(
         self,
@@ -430,37 +426,27 @@ class Renders(unittest.TestCase):
             "two": "Audit log\nNo entries yet\n",
         }
         moments = []
-        ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
         for name, text in texts.items():
-            subprocess.run(  # noqa: S603
-                [
-                    ffmpeg_bin,
-                    "-v",
-                    "error",
-                    "-f",
-                    "lavfi",
-                    "-i",
-                    "color=c=0x336699:s=640x360",
-                    "-frames:v",
-                    "1",
-                    str(src / f"{name}.png"),
-                ],
-                check=True,
+            ffmpeg(
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=0x336699:s=640x360",
+                "-frames:v",
+                "1",
+                src / f"{name}.png",
             )
             (src / f"{name}.txt").write_text(text, encoding="utf-8")
             moments.append(
-                {
-                    "id": f"shot-{name}",
-                    "chapter": "risk",
-                    "template": "screenshot",
-                    "data": {
+                screenshot_moment(
+                    {
                         "image": f"{name}.png",
                         "sidecar": f"{name}.txt",
                         "alt": name,
                     },
-                    "narration": f"The {name} page.",
-                    "covers": [],
-                }
+                    f"shot-{name}",
+                    f"The {name} page.",
+                )
             )
         out = self.dir / "screens"
         r = run_1080p(
@@ -693,25 +679,17 @@ class Renders(unittest.TestCase):
         self.assertIn(r.returncode, (0, 1), r.stderr)
         m = self.manifest(out)
         self.assertEqual(m["encode"]["profile"], "stitcher")
-        ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
-        pixel = subprocess.run(  # noqa: S603
-            [
-                ffmpeg_bin,
-                "-v",
-                "error",
-                "-i",
-                str(out / "frames" / "m001.png"),
-                "-vf",
-                "crop=1:1:0:0",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgb24",
-                "-",
-            ],
-            capture_output=True,
-            check=True,
-        ).stdout
+        pixel = ffmpeg(
+            "-i",
+            out / "frames" / "m001.png",
+            "-vf",
+            "crop=1:1:0:0",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-",
+        )
         self.assertEqual(pixel, b"\xff\xff\xff")
 
 

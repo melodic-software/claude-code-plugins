@@ -47,11 +47,9 @@ entry 1.2.0 1 '### Added
 
 build_fixture() {
   local r="$1" list="$2"
+  git init -q -b main "$r"
+  set_fixture_identity "$r"
   {
-    git init -q -b main "$r"
-    git -C "$r" config user.email t@t.t
-    git -C "$r" config user.name t
-    git -C "$r" config commit.gpgsign false
     git -C "$r" config core.autocrlf false
     mkdir -p "$r/scripts"
     cp -R "$REPO_SCRIPTS/lib" "$r/scripts/"

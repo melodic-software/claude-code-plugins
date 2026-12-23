@@ -220,6 +220,22 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     assert.deepEqual(ev.data, { tool: "Bash", subject: "Bash:git", form: "push-force" });
   });
 
+  test("reset --soft <remote-ref> matches bash parity", () => {
+    for (const cmd of [
+      "git reset --soft origin/main",
+      "git reset --s origin/main",
+      "git reset --soft refs/remotes/origin/main",
+      "git reset --soft remotes/origin/main",
+      "git reset --soft @{u}",
+      "git reset --soft HEAD~1",
+    ]) {
+      const nodeRes = runHook("node", { tool_name: "Bash", cwd: repoSha1, tool_input: { command: cmd } }, repoSha1);
+      const bashRes = runHook("bash", { tool_name: "Bash", cwd: repoSha1, tool_input: { command: cmd } }, repoSha1);
+      assert.equal(nodeRes.status, bashRes.status, `exit parity for: ${cmd}`);
+      assert.equal(nodeRes.stderr, bashRes.stderr, `stderr parity for: ${cmd}`);
+    }
+  });
+
   test("refuses a clone or fetch from a local shallow or partial clone and allows other sources", () => {
     const sb = path.join(lps, "shallow-blobless");
     const consumer = path.join(lps, "consumer");

@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EMIT="$SCRIPT_DIR/emit-findings.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -28,12 +28,6 @@ skip() {
 }
 assert_match() {
   if [[ "$2" =~ $3 ]]; then pass "$1"; else fail "$1" "matches: $3" "$2"; fi
-}
-assert_file() {
-  if [[ -f "$2" ]]; then pass "$1"; else fail "$1" "exists: $2" "absent"; fi
-}
-assert_no_file() {
-  if [[ -e "$2" ]]; then fail "$1" "absent: $2" "exists"; else pass "$1"; fi
 }
 assert_fails() {
   local label="$1"
@@ -1169,6 +1163,10 @@ INEL_BODY="$(cat "$INEL")"
 assert_eq "a copy declaring no fingerprint-confirmed tier emits no row" \
   "$(grep -c '^| [0-9]' "$INEL")" "0"
 assert_contains "it is counted as not relay-eligible" "$INEL_BODY" "Not relay-eligible: 1"
+assert_not_contains "it is not miscounted as a judgment finding" \
+  "$INEL_BODY" "judgment findings"
+assert_not_contains "an ineligible copy still leaks no payload" \
+  "$INEL_BODY" "INELIGIBLECANARY"
 
 write_report stamp-unreadable-tier.json '{
   "counts": {"files": 2},
@@ -1242,10 +1240,6 @@ assert_eq "and the relay-eligible finding beside it survives" \
 assert_contains "and the not-found finding is withheld and counted" \
   "$(cat "$GSC")" "1 judgment"
 assert_not_contains "and its payload never reaches the file" "$(cat "$GSC")" "GSCCANARY"
-assert_not_contains "it is not miscounted as a judgment finding" \
-  "$INEL_BODY" "judgment findings"
-assert_not_contains "an ineligible copy still leaks no payload" \
-  "$INEL_BODY" "INELIGIBLECANARY"
 
 write_report unparsed-unknown-rule.json '{
   "counts": {"files": 2},

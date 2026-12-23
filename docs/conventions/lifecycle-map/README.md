@@ -110,7 +110,7 @@ So the table has only the step and what it produces.
 
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
-| Build and queue the plugin release (`release-publish-plugins.yml`) | own run | git host | no | schedule; push to main that changes `.changes/`; `workflow_dispatch`; PR Require Checks completes on `release/plugins` | changelog fragments on main; release PR state | signed commit on `release/plugins`; release PR opened or updated; merge-queue enqueue | 1232 runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Build and queue the plugin release (`release-publish-plugins.yml`) | own run | git host | no | schedule (2x/day at 06:41 and 18:41 UTC); push to main that changes `.changes/` (build only); `workflow_dispatch` (`build` or `merge` Ship Now) | changelog fragments on main; release PR state | signed commit on `release/plugins`; release PR opened or updated; merge-queue enqueue | 1232 runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Changelog fragments for Dependabot merges (`release-generate-dependabot-changelog-fragments.yml`) | own run | git host | no | push to main that changes dependency manifests; schedule; `workflow_dispatch` | main history of Dependabot merges | commit on `release/dependabot-fragments`; PR with auto-merge armed | 34 runs, median 0.7 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Apply a Claude Code release (`upstream-apply-changelog.yml`) | own run | git host | yes | schedule, every 4 hours; `workflow_dispatch` | Claude Code release list | handoff issues | 168 runs, median 0.5 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | `apply-changelog`: 2 transcripts: skills harness-ops:changelog ×2; subagents Explore ×3, general-purpose ×2 |
 | Select changelog release (`_upstream-apply-changelog-select.yml`) | step in `upstream-apply-changelog.yml` | orchestrator | no | called by `upstream-apply-changelog.yml` | default branch tip; optional release input | selected release version and initial credential leg | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
@@ -151,7 +151,7 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 | `bash-format` | Required CI runs its `lint-full.sh` |
 | `code-metrics` | Required CI runs its `audit-size.sh --check` |
 | `context7` | File upstream drift runs its `lookup` skill's `update.sh` drift check |
-| `evals` | Plugin evals, One skill-edit eval pass and Measure a skill edit run its case validator and scoring scripts; Required CI runs its `validate-cases.py` |
+| `evals` | Plugin evals and One skill-edit eval pass run its case validator and scoring scripts; Required CI runs its `validate-cases.py` |
 | `firecrawl` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `formal-verification` | Required CI runs its `check.mjs` |
 | `guardrails` | Required CI runs its `reference-verify.sh` |
@@ -178,11 +178,11 @@ otherwise they run only in a person's own Claude Code session:
 `discipline`, `discovery`, `disk-hygiene`, `display-redaction`, `docs-hygiene`, `docs-naming`, `domain-driven-design`,
 `education`, `engineering-guidance`, `eol-normalizer`, `event-storming`, `explainer-video`, `external-agents`, `fleet`,
 `gaming`, `github`, `go-format`, `harness-config`, `harness-memory`, `implementation`, `improvement`,
-`javascript-format`, `kindle-dedrm`, `knowledge`, `machine-health`, `markdown-format`, `mcp-tools`, `miro`,
+`javascript-format`, `kindle-dedrm`, `knowledge`, `machine-health`, `markdown-format`, `mcp-tools`,
 `multi-agent`, `mutation-testing`, `naming`, `overengineering`, `pixel-art`, `planning`, `playgrounds`, `plugin-diagnostics`,
 `plugin-profiles`, `plugin-quality`, `powershell-format`, `prototype`, `python-format`,
 `repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `review`, `songwriting`,
-`speech`, `spelling`, `sql-server`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
+`speech`, `spelling`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
 `verification`, `visualization`, `wizard`, `work-items`, `writing`, `x`.
 
 ## Simplify pass on every pull request

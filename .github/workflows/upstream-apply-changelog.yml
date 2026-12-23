@@ -18,7 +18,7 @@ jobs:
   check-latest-release:
     name: Check Latest Release
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 2
     cache-mode: none
     permissions: { contents: read }
@@ -55,14 +55,13 @@ jobs:
     permissions: { actions: read, contents: read, issues: read }
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-slim
       options-json: ${{ format('{{"allow-schedule":{0}}}', toJSON(github.run_attempt == '1')) }}
 
   report-refused-trigger:
     name: Report Refused Trigger
     needs: verify-trigger
     if: needs.verify-trigger.outputs.trigger-trusted != '' && github.run_attempt == '1'
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: { issues: write }
@@ -99,7 +98,7 @@ jobs:
       base-sha: ${{ needs.select-release.outputs.base-sha }}
       credit-marker: ${{ needs.select-release.outputs.credit-marker }}
     secrets:
-      credential: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
+      AGENT_CREDENTIAL: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
 
   apply-changelog-subscription:
     name: Apply Changelog Subscription
@@ -117,8 +116,8 @@ jobs:
       base-sha: ${{ needs.select-release.outputs.base-sha }}
       prev-reason: ${{ needs.apply-changelog.outputs.next-reason || needs.select-release.outputs.next-reason }}
     secrets:
-      credential: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
-      fallback-credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      AGENT_CREDENTIAL: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   apply-changelog-fallback:
     name: Apply Changelog Fallback
@@ -136,13 +135,13 @@ jobs:
       base-sha: ${{ needs.select-release.outputs.base-sha }}
       prev-reason: ${{ needs.apply-changelog-subscription.outputs.next-reason }}
     secrets:
-      credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      AGENT_CREDENTIAL: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   resolve-apply-outcome:
     name: Resolve Apply Outcome
     needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback]
     if: ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' }}
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: { contents: read }
@@ -197,7 +196,7 @@ jobs:
     name: Publish
     needs: [select-release, scan]
     if: ${{ !cancelled() && needs.scan.outputs.clean == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 15
     cache-mode: read
     permissions: { contents: read, id-token: write }
@@ -250,7 +249,7 @@ jobs:
     name: Record Failure
     needs: [select-release, resolve-apply-outcome, publish]
     if: ${{ !cancelled() && needs.resolve-apply-outcome.outputs.record-failure == 'true' && needs.publish.outputs.done != 'true' }}
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: {}

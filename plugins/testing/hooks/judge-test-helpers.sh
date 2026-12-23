@@ -19,7 +19,7 @@ finish() {
   ((FAIL == 0))
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 SYS_TMP="${TMPDIR:-/tmp}"
 SYS_TMP="${SYS_TMP%/}"
 if [[ -z "$TMP" || ! -d "$TMP" || "$TMP" != "$SYS_TMP"/?* ]]; then

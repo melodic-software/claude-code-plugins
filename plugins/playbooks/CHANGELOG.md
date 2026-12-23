@@ -4,6 +4,18 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.43.6] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.43.5] - 2026-12-23
+
+### Fixed
+
+- The pre-compute reference no longer names the deleted compose gate: a worktree-isolated session runs a block that mixes a git command with other lines.
+
 ## [0.43.4] - 2026-12-23
 
 ### Removed

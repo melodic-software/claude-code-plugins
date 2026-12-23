@@ -7,11 +7,34 @@ if [[ -d ${TMPDIR:-} ]] && git -C "$TMPDIR" rev-parse --git-dir >/dev/null 2>&1;
   exit 2
 fi
 
+GIT_TEST_TEMP_ROOT="$(cd "${TMPDIR:-/tmp}" && pwd -P)" || exit 2
+
+git_test_dir_refusal() {
+  local dir="$1" physical
+  if [[ -z "$dir" ]]; then
+    printf 'an empty path'
+  elif [[ ! -d "$dir" ]]; then
+    printf 'not a folder'
+  else
+    physical="$(cd "$dir" && pwd -P)"
+    [[ "$physical" == "$GIT_TEST_TEMP_ROOT"/* ]] || printf 'outside the temporary folder'
+  fi
+}
+
+git_test_refuse() {
+  printf '%s: refusing %s: it is %s.\nFix: create the folder with mktemp -d under %s, stop the suite when mktemp fails, and make the repository in it with git_init_test_repo. Calling git directly is not a fix.\n' \
+    "$1" "${2:-<empty>}" "$3" "$GIT_TEST_TEMP_ROOT" >&2
+}
+
 git_test_config() {
-  local dir="$1"
+  local dir="$1" refusal
   shift
-  if [[ -z "$dir" ]] || [[ "${1:-}" != init && "${1:-}" != clone && ! -e "$dir/.git" && ! -f "$dir/HEAD" ]]; then
-    echo "git_test_config: refusing a path that is not a repository root: ${dir:-<empty>}" >&2
+  refusal="$(git_test_dir_refusal "$dir")"
+  if [[ -z "$refusal" && "${1:-}" != init && "${1:-}" != clone && ! -e "$dir/.git" && ! -f "$dir/HEAD" ]]; then
+    refusal="not a repository root"
+  fi
+  if [[ -n "$refusal" ]]; then
+    git_test_refuse git_test_config "$dir" "$refusal"
     return 1
   fi
   git -C "$dir" \
@@ -26,19 +49,13 @@ git_test_config() {
 }
 
 git_init_safe() {
-  local dir="$1"
-  if [[ -z "$dir" || ! -d "$dir" ]]; then
-    echo "git_init_safe: missing or non-directory path: ${dir:-<empty>}" >&2
-    return 1
-  fi
-  local abs_dir repo_root
-  abs_dir="$(cd "$dir" && pwd)"
+  local dir="$1" repo_root physical
   repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || true
-  if [[ -n "$repo_root" ]]; then
-    local abs_repo
-    abs_repo="$(cd "$repo_root" && pwd)"
-    if [[ "$abs_dir" == "$abs_repo" || "$abs_dir" == "$abs_repo"/* ]]; then
-      echo "git_init_safe: refusing path inside current repository: $abs_dir" >&2
+  if [[ -n "$repo_root" && -d "$dir" ]]; then
+    physical="$(cd "$dir" && pwd)"
+    repo_root="$(cd "$repo_root" && pwd)"
+    if [[ "$physical" == "$repo_root" || "$physical" == "$repo_root"/* ]]; then
+      git_test_refuse git_init_safe "$dir" "inside the current repository"
       return 1
     fi
   fi

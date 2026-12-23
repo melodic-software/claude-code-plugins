@@ -108,7 +108,7 @@ function retryFailureReason({ error, response, broken, limited }) {
 
 async function waitWriteResendOnce({ method, url, error, response, log, sleep }) {
   await response?.body?.cancel().catch(() => {});
-  const what = error !== undefined ? `failed (${errorLabel(error)})` : `answered ${response.status}`;
+  const what = error === undefined ? `answered ${response.status}` : `failed (${errorLabel(error)})`;
   log(`::warning::${method} ${url} ${what}; sending it again in ${WRITE_RETRY_DELAY_MS} ms (it is safe to send twice; retry 1 of 1)`);
   await sleep(WRITE_RETRY_DELAY_MS);
 }

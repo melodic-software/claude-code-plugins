@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/../scripts/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 STUB_DIR="$TEST_TMPDIR/stub"
@@ -86,7 +86,7 @@ chmod +x "$STUB_DIR/claude"
 
 native_of() { (cd "$1" && { pwd -W 2>/dev/null || pwd -P; }); }
 
-REPO="$(mkrepo)"
+REPO="$(mkrepo)" || exit 2
 OTHER="$TEST_TMPDIR/other"
 mkdir -p "$OTHER"
 OTHER_NATIVE="$(native_of "$OTHER")"

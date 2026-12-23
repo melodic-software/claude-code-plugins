@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exit 0 = parity holds; 1 = a reader diverged; 2 = the gate could not run.
-# test-scope: plugins/*/skills/*/SKILL.md
+# test-scope: plugins/*/skills/*/SKILL.md .python-version
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2

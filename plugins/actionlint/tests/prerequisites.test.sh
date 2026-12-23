@@ -47,7 +47,7 @@ if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
   exit
 fi
 
-PROBE_DIR="$(mktemp -d)"
+PROBE_DIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "${PROBE_DIR:?}"' EXIT
 ln -s "$(command -v git)" "$PROBE_DIR/git"
 PROBE_NODE="$(node -p process.execPath)"

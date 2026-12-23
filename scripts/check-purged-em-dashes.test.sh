@@ -249,10 +249,7 @@ else
   fail "an unknown argument is exit 2 (rc=$RC): $OUT"
 fi
 
-OUT="$(EM_DASH_PURGED_ROOT="$REPO" EM_DASH_PURGED_PATHS="only-clean.txt" \
-  EM_DASH_SLOP_CONFIG="does-not-exist.yaml" EM_DASH_DETECT="$DETECT" \
-  bash "$SUT" 2>&1)"
-RC=$?
+run_cfg "does-not-exist.yaml" "$REPO" "only-clean.txt"
 if ((RC == 2)); then
   ok "an unreadable detector config is exit 2"
 else

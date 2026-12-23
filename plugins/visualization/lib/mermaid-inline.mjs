@@ -16,9 +16,9 @@
  * while the two differ. The bundle is fetched only by `install`; a page loads nothing remote.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 export const PIN = {
   url: "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js",
@@ -121,7 +121,7 @@ function parse(argv) {
   return { mode, ...opts };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   let opts;
   try {
     opts = parse(process.argv.slice(2));

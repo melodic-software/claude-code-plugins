@@ -15,10 +15,10 @@ if ! strace -f -qq -e trace=execve -o /dev/null /bin/true >/dev/null 2>&1; then
   skip_suite "strace cannot ptrace here (container seccomp or /proc/sys/kernel/yama/ptrace_scope)"
 fi
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-REPO="$(mkrepo)"
+REPO="$(mkrepo)" || exit 2
 OUTSIDE="$TEST_TMPDIR/outside"
 mkdir -p "$OUTSIDE" "$REPO/sub"
 git -C "$REPO" config worktreeroot.path "$OUTSIDE"
