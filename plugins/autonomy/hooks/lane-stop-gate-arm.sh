@@ -105,8 +105,7 @@ find "$DIR" -type f -mtime +"$GATE_ARM_TTL_DAYS" -delete 2>/dev/null
 
 CLAIM=$(gate_arm_claim_path "$ID") && rm -f -- "$CLAIM" 2>/dev/null
 
-NOW=""
-gate_epoch_seconds_to NOW
+NOW=$(date +%s 2>/dev/null) || NOW=""
 [[ "$NOW" =~ ^[0-9]+$ ]] || {
   err "could not read the current epoch time for the record's TTL stamp"
   exit 4
