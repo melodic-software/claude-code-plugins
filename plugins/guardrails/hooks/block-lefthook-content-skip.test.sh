@@ -194,7 +194,8 @@ run = \"true\"")" 2
 payload_case "Edit adds a scan skip to lefthook-local.yml (blocked)" "$(edit_json "$LOCAL" "    - name: $PC
       skip: true")" 2
 for exclusion in 'exclude_tags: [security]' 'exclude_tags: security' $'exclude_tags:\n  - lint\n  - security' \
-  $'exclude_tags:\n  - my lint # slow\n\n  - security' 'exclude_tags: [my lint, security]'; do
+  $'exclude_tags:\n  - my lint # slow\n\n  - security' 'exclude_tags: [my lint, security]' \
+  'exclude_tags: &t [security]' $'exclude_tags: !!seq\n  - lint\n  - &s security'; do
   payload_case "Write ${exclusion//$'\n'/ } to lefthook-local.yml (blocked)" \
     "$(write_json "$LOCAL" $'pre-commit:\n  '"${exclusion//$'\n'/$'\n'  }"$'\n')" 2
 done
@@ -203,6 +204,8 @@ payload_case "Write exclude_tags = [\"security\"] to .lefthook-local.toml (block
   "$(write_json "$TEST_TMPDIR/repo/.lefthook-local.toml" $'[pre-push]\nexclude_tags = [\n  "security",\n]\n')" 2
 payload_case "Write exclude_tags without a scan tag (allowed)" \
   "$(write_json "$LOCAL" $'# security stays on\npre-commit:\n  exclude_tags: [lint]\n')" 0
+payload_case "Write a commented-out scan tag (allowed)" \
+  "$(write_json "$LOCAL" $'pre-commit:\n  exclude_tags:\n    - lint\n    # - security\n    - docs\n')" 0
 payload_case "Write exclude_tags with a scan tag to another file (allowed)" \
   "$(write_json "$TEST_TMPDIR/repo/lefthook.yml" $'pre-commit:\n  exclude_tags: [security]\n')" 0
 payload_case "Write an unrelated skip to lefthook-local.yml (allowed)" "$(write_json "$LOCAL" "$OTHER")" 0
@@ -238,11 +241,11 @@ replace_case "Edit whose old_string is not in a file that skips a scan (blocked)
 
 for config in $'pre-commit:\n  skip: true\n' $'pre-push: # slow\n\n  # comment\n  parallel: true\n  skip:\n    - merge\n' \
   $'pre-commit:\n  skip: [merge, rebase]\n' $'pre-commit:\n  only: false\n' $'pre-commit:\n  only:\n    - ref: none\n' \
-  $'pre-commit: {only: true, skip: true}\n' $'pre-commit:\n    jobs:\n    - name: lint\n      run: lint\n    skip: true\n'; do
+  $'pre-commit: {only: true, skip: true}\n' $'pre-commit: &a\n  skip: true\n' $'pre-push : !!map {skip: true}\n' $'pre-commit:\n    jobs:\n    - name: lint\n      run: lint\n    skip: true\n'; do
   payload_case "Write ${config//$'\n'/ } (blocked)" "$(write_json "$LOCAL" "$config")" 2
 done
 for config in $'pre-commit:\n  skip: false\n  only: true\n' $'commit-msg:\n  skip: true\npre-commit:\n  parallel: true\n' \
-  $'pre-commit:\n  parallel: true\ncommit-msg:\n  skip: true\n' $'pre-commit: {jobs: [{name: lint, skip: true}]}\n'; do
+  $'pre-commit:\n  # skip: true\n  parallel: true\ncommit-msg:\n  skip: true\n' $'pre-commit: {jobs: [{name: lint, skip: true}]}\n'; do
   payload_case "Write ${config//$'\n'/ } (allowed)" "$(write_json "$LOCAL" "$config")" 0
 done
 LOCAL_JSON="$TEST_TMPDIR/repo/lefthook-local.json"

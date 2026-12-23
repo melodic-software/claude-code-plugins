@@ -27,16 +27,17 @@ LEFTHOOK_EXCLUDE_VALUE_FIRST_ERE='-value[[:space:]:]+([^;|&]*)env:/?lefthook_exc
 LEFTHOOK_WORD_ERE="^('[^']*'|\"[^\"]*\"|[^][:space:]'\";|&)}]+)*"
 LEFTHOOK_VALUE_TAG_ERE="(^|,)[[:space:]]*($_LF_TAGS)[[:space:]]*(,|$)"
 
-_LF_LIST_TAG="($_LF_TAGS)([^[:alnum:]_-]|$)"
-_LF_LIST_INLINE="[]})[:space:]]*(:|[+|]?=|\\.[a-z]+\\()[[:space:].+(]*(\\[([^]]*[[:space:],])?)?$_LF_LIST_TAG"
-_LF_LIST_START="([[:space:]]*:|[^/"$'\n'"]*/[[:space:]]*[ai])"
-_LF_LIST_ITEMS="$_LF_LIST_START([[:space:]]*(#|-[[:space:]])[^"$'\n'"]*)*[[:space:]]*-[[:space:]]+$_LF_LIST_TAG"
+_LF_NODE_PROPERTIES='[[:space:]]*([&!][^[:space:]]*[[:space:]]*)*'
+_LF_LIST_TAG="$_LF_NODE_PROPERTIES($_LF_TAGS)([^[:alnum:]_-]|$)"
+_LF_LIST_INLINE="[]})[:space:]]*(:|[+|]?=|\\.[a-z]+\\()[[:space:].+(]*$_LF_NODE_PROPERTIES(\\[([^]]*[[:space:],])?)?$_LF_LIST_TAG"
+_LF_LIST_START="([[:space:]]*:$_LF_NODE_PROPERTIES|[^/"$'\n'"]*/[[:space:]]*[ai])"
+_LF_LIST_ITEMS="$_LF_LIST_START([[:space:]]*(#|-[[:space:]])[^"$'\n'"]*"$'\n'")*[[:space:]]*-[[:space:]]+$_LF_LIST_TAG"
 LEFTHOOK_CONFIG_TAG_ERE="exclude_tags($_LF_LIST_INLINE|$_LF_LIST_ITEMS)"
 
 _LF_SCAN_HOOK='(pre-commit|pre-push)'
 _LF_SKIP_KEY='(skip|only)'
-LEFTHOOK_HOOK_BLOCK_ERE="(^|[^[:alnum:]_.-])$_LF_SCAN_HOOK(:|\\])[[:space:]]*(#.*)?$"
-LEFTHOOK_HOOK_BRACE_ERE="(^|[^[:alnum:]_.-])${_LF_SCAN_HOOK}[[:space:]]*[:=][[:space:]]*"
+LEFTHOOK_HOOK_BLOCK_ERE="(^|[^[:alnum:]_.-])${_LF_SCAN_HOOK}[[:space:]]*(:|\\])$_LF_NODE_PROPERTIES(#.*)?$"
+LEFTHOOK_HOOK_BRACE_ERE="(^|[^[:alnum:]_.-])${_LF_SCAN_HOOK}[[:space:]]*[:=]$_LF_NODE_PROPERTIES"
 LEFTHOOK_HOOK_PATH_ERE="$_LF_SCAN_HOOK\\]?[.[]+$_LF_SKIP_KEY\\]?[[:space:]]*[+|]?[:=][[:space:]]*([^=[:space:],})]+)"
 LEFTHOOK_SKIP_ENTRY_ERE="(^|[,[:space:]])${_LF_SKIP_KEY}[[:space:]]*[:=][[:space:]]*([^[:space:],#]*)"
 
