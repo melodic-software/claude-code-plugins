@@ -43,11 +43,10 @@ from __future__ import annotations
 import posixpath
 import re
 from collections import Counter
-from datetime import datetime, timezone
 from typing import Any, cast
 
 import transcript_reader
-from transcript_values import AUTOMATED_ENTRYPOINTS, epoch
+from transcript_values import AUTOMATED_ENTRYPOINTS, _iso, epoch
 
 EVENT_CAP = 200
 PERMISSION_INPUT_CHARS = 80
@@ -313,8 +312,7 @@ class FrictionScan:
         self.events: list[dict] = []
         self.counts: Counter[tuple[str, str]] = Counter()
         self.dropped = 0
-        self.calls: dict[str, tuple[str, dict, float | None, str]] = {}
-        self.denied_ids: set[str] = set()
+        self.calls: dict[str, tuple[str, dict, float | None]] = {}
         self.seen: set[tuple[str, str]] = set()
         self.duplicates = 0
         self.awaiting_next: list[dict] = []
@@ -340,11 +338,7 @@ class FrictionScan:
         self, kind: str, ts: float | None, **fields: object
     ) -> dict[str, object]:
         event = {
-            "ts": datetime.fromtimestamp(ts, timezone.utc).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            )
-            if ts
-            else None,
+            "ts": _iso(ts or None),
             "side": self.side,
             "agent": self.agent,
             "kind": kind,
@@ -357,6 +351,29 @@ class FrictionScan:
             self.events.append(event)
         else:
             self.dropped += 1
+        return event
+
+    def _permission_event(
+        self,
+        kind: str,
+        ts: float | None,
+        call: tuple[str | None, str | None, tuple[str | None, list[str], str | None]],
+        extras: dict,
+        **fields: object,
+    ) -> dict[str, object]:
+        """Records the event of one `call` (its id, tool name and `tool_shape`) and logs it for `permission_log`."""
+        use_id, tool, (shape, flags, target) = call
+        event = self._event(
+            kind,
+            ts,
+            tool_use_id=use_id,
+            tool=tool,
+            shape=shape,
+            flags=flags,
+            target=target,
+            **fields,
+        )
+        self.logged.append((event, extras))
         return event
 
     def _first(self, use_id: str | None, kind: str) -> bool:
@@ -386,7 +403,7 @@ class FrictionScan:
             self._event("interrupt", ts)
         elif kind == "result":
             for denial in transcript_reader.permission_denials(record):
-                if denial["tool_use_id"] in self.denied_ids:
+                if (denial["tool_use_id"], "denied") in self.seen:
                     self.duplicates += 1
                     continue
                 if not self._first(denial["tool_use_id"], "denied/result"):
@@ -396,31 +413,22 @@ class FrictionScan:
                     if denial["reason_type"] in ("classifier", "hook")
                     else "rule"
                 )
-                shape, flags, target = tool_shape(
+                shaped = tool_shape(
                     denial["tool_name"] or "?", denial["tool_input"], self.cwd
                 )
-                event = self._event(
+                self._permission_event(
                     "denied",
                     ts,
-                    tool_use_id=denial["tool_use_id"],
-                    tool=denial["tool_name"],
-                    shape=shape,
-                    flags=flags,
-                    target=target,
+                    (denial["tool_use_id"], denial["tool_name"], shaped),
+                    {
+                        "reason_type": denial["reason_type"],
+                        "reason_code": None,
+                        "denial_kind": None,
+                    },
                     cause=cause,
                     reason=denial["reason_type"],
                     hook=None,
                     source="result",
-                )
-                self.logged.append(
-                    (
-                        event,
-                        {
-                            "reason_type": denial["reason_type"],
-                            "reason_code": None,
-                            "denial_kind": None,
-                        },
-                    )
                 )
 
     def _attachment(self, record: dict[str, Any]) -> None:
@@ -476,7 +484,7 @@ class FrictionScan:
                 tool_input = block.get("input")
                 if not isinstance(tool_input, dict):
                     tool_input = {}
-                self.calls.setdefault(block["id"], (name, tool_input, ts, self.side))
+                self.calls.setdefault(block["id"], (name, tool_input, ts))
                 if self.awaiting_next:
                     for denial in self.awaiting_next:
                         denial["next_tool"] = name
@@ -488,10 +496,11 @@ class FrictionScan:
                     else None
                 )
                 if isinstance(command, str):
-                    self.perf["ci_wait_calls"] += bool(CI_WAIT_RE.search(command))
-                    self.perf["polling_calls"] += bool(
+                    ci_wait = bool(CI_WAIT_RE.search(command))
+                    self.perf["ci_wait_calls"] += ci_wait
+                    self.perf["polling_calls"] += not ci_wait and bool(
                         POLL_RE.search(command)
-                    ) and not CI_WAIT_RE.search(command)
+                    )
 
     def _user(self, record: dict, ts: float | None) -> None:
         use_id = transcript_reader.tool_result_id(record)
@@ -557,9 +566,7 @@ class FrictionScan:
             self._event("approve-reply", ts, target=text)
 
     def _tool_result(self, record: dict, use_id: str, ts: float | None) -> None:
-        name, tool_input, started, _side = self.calls.get(
-            use_id, ("?", {}, None, self.side)
-        )
+        name, tool_input, started = self.calls.get(use_id, ("?", {}, None))
         if started is not None and ts is not None and ts - started > 0:
             wait = ts - started
             self.max_tool_wait_s = max(self.max_tool_wait_s, wait)
@@ -588,35 +595,30 @@ class FrictionScan:
             return
         if permission is None:
             return
-        shape, flags, target = tool_shape(name, tool_input, self.cwd)
         decision = record.get("permissionDecision")
         code = decision.get("reasonCode") if isinstance(decision, dict) else None
+        reason_code = code if isinstance(code, str) else None
         extras = {
             "reason_type": permission["reason_type"],
-            "reason_code": code if isinstance(code, str) else None,
+            "reason_code": reason_code,
             "denial_kind": permission["denial_kind"],
         }
         if denied:
             if not self._first(use_id, "denied"):
                 return
-            self.denied_ids.add(use_id)
             if OBSERVER_FLAG in text[:200]:
                 permission.update(cause="observer", reason=None)
-            event = self._event(
+            event = self._permission_event(
                 "denied",
                 ts,
-                tool_use_id=use_id,
-                tool=name,
-                shape=shape,
-                flags=flags,
-                target=target,
+                (use_id, name, tool_shape(name, tool_input, self.cwd)),
+                extras,
                 cause=permission["cause"],
                 reason=permission["reason"],
                 hook=permission["hook"],
                 source=permission["source"],
                 reason_type=permission["reason_type"],
             )
-            self.logged.append((event, extras))
             if permission["cause"] == "hook":
                 event["next_tool"] = event["next_ok"] = None
                 self.awaiting_next.append(event)
@@ -625,21 +627,16 @@ class FrictionScan:
             and permission["reason_type"] != "rule"
             and self._first(use_id, "prompt-approved")
         ):
-            reason_code = code if isinstance(code, str) else None
             hook = self._asking_hook(use_id, decision, reason_code)
-            event = self._event(
+            self._permission_event(
                 "prompt-approved",
                 ts,
-                tool_use_id=use_id,
-                tool=name,
-                shape=shape,
-                flags=flags,
-                target=target,
+                (use_id, name, tool_shape(name, tool_input, self.cwd)),
+                extras,
                 source=permission["source"],
                 **({"reason_code": reason_code} if reason_code else {}),
                 **({"hook": hook} if hook else {}),
             )
-            self.logged.append((event, extras))
 
     def permission_log(self, scrub, input_chars: int) -> list[dict]:
         """Every `denied` and `prompt-approved` event as a condensed row, strings through `scrub`."""
