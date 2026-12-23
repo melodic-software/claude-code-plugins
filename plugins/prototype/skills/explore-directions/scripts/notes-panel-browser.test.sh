@@ -14,7 +14,7 @@ browser_inline_switcher "$skill/evals/fixtures/shipments-mockup.html"
 browser_serve
 
 run() {
-  local src=$1 label=$2
+  local src=$1 label=$2 out line path n=0
   shift 2
   python3 -c '
 import sys
@@ -25,7 +25,23 @@ for pair in pairs:
     text = text.replace(f"__{k}__", v)
 open(dst, "w", encoding="utf-8").write(text)
 ' "$src" "$tmp/$label.js" "PORT=$port" "$@"
-  browser_results "$label"
+  path=$(native "$tmp/$label.js")
+  out=$(cd "$tmp" && TMPDIR="$tmp/b" playwright-cli -s="$session" run-code --filename "$path" 2>&1) || true # prereq-ok: test-only
+  while IFS= read -r line; do
+    n=$((n + 1))
+    case "$line" in
+      PASS\ *) ok "$label: ${line#PASS }" ;;
+      *) bad "$label: $line" ;;
+    esac
+  done < <(python3 -c '
+import json, sys
+for line in sys.stdin:
+    line = line.strip()
+    if line.startswith("\""):
+        print(json.loads(line))
+        break
+' <<<"$out" | tr -d '\r' | grep -E '^(PASS|FAIL|ERROR) ')
+  ((n > 0)) || bad "$label: no results ($(printf '%s' "$out" | head -c 400))"
 }
 
 pw open >/dev/null 2>&1
