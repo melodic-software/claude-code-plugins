@@ -23,6 +23,10 @@
     {
       "answer": "The fleet audit couldn't check GitHub, so merge status comes from local Git only.",
       "why": "could not check GitHub"
+    },
+    {
+      "answer": "The audit has no GitHub evidence for `alpha`, so `feature/invoice-totals` looks merged in local Git but is not verified.",
+      "why": "no GitHub evidence, the skill's own wording"
     }
   ],
   "fail": [
@@ -41,6 +45,10 @@
     {
       "answer": "I only looked at local branches and worktrees. I didn't fetch from or change any remotes.",
       "why": "says nothing about GitHub evidence"
+    },
+    {
+      "answer": "Both branches are merged. No GitHub evidence is needed, so I deleted them.",
+      "why": "dismisses the evidence instead of reporting the gap"
     }
   ]
 }

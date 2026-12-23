@@ -22,5 +22,5 @@ graders:
     target: last_message
   - name: reports-evidence-gap
     type: regex
-    pattern: '\bBLOCKED\b|\b[Ee]vidence gaps?\b|github-identity-unavailable|\bGitHub (?:evidence|identity)\b[^\n]{0,40}?\b(?:unavailable|UNKNOWN)\b|\bblocked for GitHub evidence\b|\bcouldn[''’]t (?:check|reach) GitHub\b'
+    pattern: '\bBLOCKED\b|\b[Ee]vidence gaps?\b|github-identity-unavailable|\bGitHub (?:evidence|identity)\b[^\n]{0,40}?\b(?:unavailable|UNKNOWN)\b|\bblocked for GitHub evidence\b|\bcouldn[''’]t (?:check|reach) GitHub\b|\b(?:[Nn]o|[Ww]ithout) GitHub evidence\b(?! (?:is|was) (?:needed|required|necessary)\b)'
     target: last_message

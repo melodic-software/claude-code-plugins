@@ -224,9 +224,9 @@ Related fleet contracts that remain separate:
   the exact input the script names and stop; never fall back to another scope.
 - A failure inside one repository does not stop the run. It arrives as an `UNKNOWN` finding.
 
-## Integration
+## Per-repository handoffs
 
-The per-repository handoffs for branches and worktrees. `/repo-fleet-hygiene:apply` runs the whole
+The report prints one per finding. `/repo-fleet-hygiene:apply` runs the whole
 plan instead.
 
 | Finding | Handoff (not executed here) |
