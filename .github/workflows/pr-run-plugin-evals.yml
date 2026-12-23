@@ -38,7 +38,7 @@ on:
         type: string
         default: ""
       judge-model:
-        description: Optional --judge-model override for suite and calibrate runs (empty uses EVAL_JUDGE_MODEL).
+        description: Optional --judge-model override for suite and calibrate runs (empty uses EVAL_JUDGE_MODEL, or another family when that one is tested).
         required: false
         type: string
         default: ""

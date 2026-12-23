@@ -608,7 +608,7 @@ test("one step turns the model and judge names into full IDs before any step tha
   const models = leg.step("run-eval", "models");
   const input = (name, fallback) => `\${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.${name} || env.${fallback} }}`;
   assert.equal(models.env.MODEL, input("model", "EVAL_MODEL"), "only a dispatch overrides the job setting");
-  assert.equal(models.env.JUDGE_MODEL, input("judge-model", "EVAL_JUDGE_MODEL"));
+  assert.equal(models.env.JUDGE_MODEL, "${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || '' }}", "the script sees whether the judge was asked for");
   assert.deepEqual(Object.keys(models.env), ["MODEL", "JUDGE_MODEL"], "the lookup gets no credential");
   assert.doesNotMatch(models.text, /continue-on-error/, "a name that does not resolve stops the job");
   assert.match(models.text, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/resolve-models\.sh\n/);
@@ -640,6 +640,19 @@ test("one step turns the model and judge names into full IDs before any step tha
         assert.match(result.stderr, /^::error::model_id: /);
       }
     }
+
+    writeFileSync(join(work, "claude"), `#!/usr/bin/env bash\necho '{"type":"system","subtype":"init","model":"claude-'"\${!#}"'-0"}'\n`, { mode: 0o755 });
+    const judge = (tested, asked = "") => {
+      const result = resolve({ PATH: `${work}:${process.env.PATH}`, EVAL_JUDGE_MODEL: "opus", MODEL: tested, JUDGE_MODEL: asked });
+      assert.equal(result.status, 0, result.stderr);
+      return /^judge-model=claude-([a-z]+)-0$/m.exec(result.output)?.[1];
+    };
+    assert.equal(judge("sonnet"), "opus");
+    assert.equal(judge("haiku"), "opus");
+    assert.equal(judge("opus"), "sonnet", "the default never judges its own family");
+    assert.equal(judge("claude-opus-1"), "sonnet", "another version of the judge is the same family");
+    assert.equal(judge("opus", "opus"), "opus", "a judge that was asked for wins");
+    assert.equal(judge("sonnet", "haiku"), "haiku");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -785,7 +798,7 @@ test("suite mode defaults ablation to none, wires ablation to both legs, and nam
   const leg = workflowText(legText);
   assert.equal(leg.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
   assert.equal(leg.step("run-eval", "eval").env.ABLATION, "${{ steps.opts.outputs.ablation }}");
-  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: sonnet\n {2}EVAL_JUDGE_MODEL: sonnet\n/);
+  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: sonnet\n {2}EVAL_JUDGE_MODEL: opus\n/);
 });
 
 test("eval leg emits, scans, and uploads automation-otel-evals telemetry under always() && !cancelled() with 7-day retention", () => {
