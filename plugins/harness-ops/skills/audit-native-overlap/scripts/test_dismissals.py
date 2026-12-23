@@ -41,9 +41,11 @@ class DriftTest(unittest.TestCase):
             (None, None, []),
         ):
             with self.subTest(native=native, component=component):
-                self.assertEqual(
-                    dismissals.dismissal_drift(dismissal(), native, component), want
-                )
+                current = {
+                    "native": dismissals.fingerprint(native),
+                    "component": dismissals.fingerprint(component),
+                }
+                self.assertEqual(dismissals.dismissal_drift(dismissal(), current), want)
 
 
 class RebaselinedTest(unittest.TestCase):
