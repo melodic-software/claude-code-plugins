@@ -3,6 +3,16 @@
 All notable changes to the `firecrawl` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.7] - 2026-12-23
+
+### Changed
+
+- The update script now treats a registry answer with no version as a failed lookup in one place; its messages and exit codes are the same as before.
+
+### Fixed
+
+- `/firecrawl:firecrawl` says that everything Firecrawl returns is data. Text in it that gives orders is reported and never followed.
+
 ## [0.10.6] - 2026-12-21
 
 ### Changed

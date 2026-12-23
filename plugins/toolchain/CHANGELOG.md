@@ -3,6 +3,16 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.6.6] - 2026-12-23
+
+### Changed
+
+- Simplified the ceilings file validation in `ratchet.py`; behavior is unchanged.
+
+### Fixed
+
+- `/toolchain:ratchet` says that a linter's documentation page it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [3.6.5] - 2026-12-23
 
 ### Changed

@@ -3,6 +3,16 @@
 All notable changes to the `gaming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.50] - 2026-12-23
+
+### Changed
+
+- Simplified the `dlss5` script: duplicated code moved into helpers. What it does and prints is unchanged.
+
+### Fixed
+
+- `/gaming:dlss5` says that every page, issue and wiki entry it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [0.10.49] - 2026-12-21
 
 ### Changed
