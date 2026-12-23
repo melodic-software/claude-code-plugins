@@ -28,7 +28,8 @@ Sources, one adapter each:
               .claude/ecosystems/*.yaml of a name not there: each command line
               of check-cmd is an analyzer-pack-rule, of test-cmd a
               behavior-test, of build-cmd a compiler-setting, of fix-cmd a
-              formatter
+              formatter. A command of an <ecosystem>.org.yaml counts only while
+              the team's <ecosystem>.yaml does not set its key
   test files  tracked files named *.test.*, *.spec.*, *_test.*, test_*.* or
               *Tests.*, outside fixtures and testdata directories, one
               behavior-test row per file (a unit of files, not of test cases)
@@ -289,6 +290,10 @@ esac
 eco_n=0
 for f in docs/conventions/ecosystems/*.yaml .claude/ecosystems/*.yaml; do
   [[ -e "$f" ]] || continue
+  if [[ "$f" == .claude/*.org.yaml ]]; then
+    note "ecosystems: $f is not read: an org record is read only from docs/conventions/ecosystems/, where the organization's sync writes it; delete this file"
+    continue
+  fi
   if [[ "$f" == .claude/* && -e "docs/conventions/ecosystems/${f##*/}" ]]; then
     note "ecosystems: $f is not read: docs/conventions/ecosystems/${f##*/} takes its place; delete it"
     continue
@@ -300,7 +305,15 @@ for f in docs/conventions/ecosystems/*.yaml .claude/ecosystems/*.yaml; do
   eco_n=$((eco_n + 1))
   name="${f##*/}"
   name="${name%.yaml}"
+  team=""
+  if [[ "$name" == *.org ]]; then
+    name="${name%.org}"
+    for team in "docs/conventions/ecosystems/$name.yaml" ".claude/ecosystems/$name.yaml" ""; do
+      [[ -r "$team" ]] && break
+    done
+  fi
   while IFS=$'\t' read -r key cmd; do
+    [[ -n "$team" ]] && grep -qE "^[\"']?${key}[\"']?[[:space:]]*:" "$team" && continue
     case "$key" in
       check-cmd) rung=analyzer-pack-rule ;;
       test-cmd) rung=behavior-test ;;
@@ -313,8 +326,8 @@ for f in docs/conventions/ecosystems/*.yaml .claude/ecosystems/*.yaml; do
     function val(v) { sub(/^[[:space:]]+/, "", v); sub(/[[:space:]]+$/, "", v); return v }
     block && /^[^[:space:]#]/ { block = "" }
     block { l = val($0); if (l != "" && l !~ /^#/) print block "\t" l; next }
-    /^(check|test|build|fix)-cmd:/ {
-      k = $0; sub(/:.*/, "", k); v = $0; sub(/^[^:]*:/, "", v); v = val(v)
+    /^["\047]?(check|test|build|fix)-cmd["\047]?[[:space:]]*:/ {
+      k = $0; sub(/:.*/, "", k); gsub(/["\047[:space:]]/, "", k); v = $0; sub(/^[^:]*:/, "", v); v = val(v)
       if (v ~ /^#/) v = ""
       else if (v !~ /^["\047]/) sub(/[[:space:]]+#.*$/, "", v)
       if (v == "|" || v == ">" || v == "|-" || v == ">-") { block = k; next }

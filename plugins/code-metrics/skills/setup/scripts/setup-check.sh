@@ -161,6 +161,10 @@ ecos=()
 languages=()
 for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/ecosystems/*.yaml; do
   [[ -f "$eco" ]] || continue
+  if [[ "$eco" == "$REPO_ROOT/.claude/ecosystems/"*.org.yaml ]]; then
+    row WARN "ecosystem .claude/ecosystems/${eco##*/}" "is not read: an org record is read only from docs/conventions/ecosystems/, where the organization's sync writes it; delete this file"
+    continue
+  fi
   if [[ "$eco" == "$REPO_ROOT/.claude/ecosystems/"* && -f "$REPO_ROOT/docs/conventions/ecosystems/${eco##*/}" ]]; then
     row WARN "ecosystem .claude/ecosystems/${eco##*/}" "is not read: docs/conventions/ecosystems/${eco##*/} takes its place; delete it"
     continue
@@ -168,6 +172,7 @@ for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/
   language="${eco##*/}"
   language="${language%.yaml}"
   language="${language%.local}"
+  language="${language%.org}"
   ecos+=("$eco")
   languages+=("$language")
 done
