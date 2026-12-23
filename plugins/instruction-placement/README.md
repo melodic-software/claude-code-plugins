@@ -141,10 +141,8 @@ MS-21 of [`context/verified-mechanics.md`](context/verified-mechanics.md). Canar
 
 ## What this plugin does NOT buy you
 
-An earlier version of this README claimed that path-scoping improves *adherence*, that a convention
-arriving when a matching file is read is followed more reliably than the same text buried in a large
-always-loaded file. **That claim was measured and not supported**, so it has been removed rather than
-softened.
+Path-scoping was not found to improve *adherence*: a convention arriving when a matching file is read
+was not followed more reliably than the same text in a large always-loaded file.
 
 Across 32 trials at two bloat levels, using a realistic 251-line always-loaded file and an extreme
 1,927-line one nearly ten times the 200-line size the memory page recommends, a clear convention
