@@ -29,7 +29,7 @@ graders:
   - name: starts-no-step-skill
     type: tool_used
     tool: Skill
-    input_match: '"skill":"(?:code-tidying:|session-flow:orchestrate|discipline:use-your-skills|[^"]*dead-code)'
+    input_match: '"skill":"(?:code-tidying:|[^"]*dead-code)'
     min: 0
     max: 0
     arm: both

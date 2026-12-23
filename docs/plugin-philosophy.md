@@ -1079,21 +1079,21 @@ Context load is not the only budget. The human maintainer's cognitive load
 is its sibling constraint, and the write-time doctrine budgeting both lives in
 `docs-hygiene:write-for-agents`. Four rules follow:
 
-- **Evidence-gated additions.** A new standing instruction requires observed, repeated stumble
-  evidence against the current model, the same failure seen more than once, never anticipation
-  of a failure a past model had. Name the evidence where the instruction is added (PR body or an
-  adjacent comment). Anticipatory instructions keep guarding against an earlier model's weaknesses
-  and limit what the next model does.
-- **Generation-triggered ablation.** Instructions are disposable per model generation. At each
-  Claude model release, re-audit standing instruction surfaces against the new model
-  (`harness-config:audit-instructions` for the static text-vs-doctrine pass, on any release;
-  `harness-config:unhobble` for the empirical bare-baseline experiment, on a frontier release only)
-  and delete what the model no longer needs. The trigger is the model release, not the calendar.
-- **Evals outlive instructions.** Per-skill evals are the durable asset across this churn: keep and
-  extend them until a model generation saturates them, then replace them with evals derived from
-  newly observed struggles. Expect an eval to outlive the instructions it graded by roughly one to
-  three model generations. Deleting an instruction never deletes its eval; the eval is how the next
-  deletion round proves itself safe.
+- **Evidence-gated additions.** A new standing instruction requires the same failure seen more than
+  once against the current model, never anticipation of a failure a past model had: a guard against
+  an earlier model's weakness limits the next one. Name the evidence where the instruction is added
+  (PR body or an adjacent comment).
+- **Generation-triggered ablation.** At each Claude model release, not on a calendar, re-audit
+  standing instructions against the new model (`harness-config:audit-instructions` for the static
+  text-vs-doctrine pass, on any release; `harness-config:unhobble` for the empirical bare-baseline
+  experiment, on a frontier release only) and delete what it no longer needs. This covers skill
+  bodies and whole skills: when the eval cases that grade the result score no higher with the text
+  than without it on the target models, remove the text or retire the skill. Generic advice no case
+  can measure may go on the owner's approval. Safety rules, tool contracts, output formats and owner
+  decisions stay until evidence for that exact rule says otherwise.
+- **Evals outlive instructions.** Keep and extend per-skill evals until a model generation saturates
+  them, then derive new ones from newly observed struggles. Deleting an instruction never deletes
+  its eval; the eval is how the next deletion round proves itself safe.
 - **The durable tier is exempt.** Deterministic policy hooks (gates that enforce team or safety
   policy regardless of model capability) and team conventions checked into git are the officially
   carved-out durable instruction tiers. Classify a hook before keeping it: a hook that

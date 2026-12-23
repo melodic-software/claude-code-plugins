@@ -60,14 +60,11 @@ never combined with `&&` or other commands in one call. The record for these sha
    `plan.md` uses (`git ls-files`, globs, `ls`). Skip it when resuming: `state.sh` reported
    `in-progress` with a dirty tree, so an earlier session already ran the skill. When it no longer
    holds, run `S/tick.sh <id> not-applicable "<one-line evidence>"`, report, and stop the
-   step without priming or running section 3. The step invokes no skill, so the line records no
+   step without running section 3. The step invokes no skill, so the line records no
    skill version and no `Playbook-Step` trailer is written. Evidence must be one line with no
    commas.
-4. When the `prime` column (column 8, the last field of `S/catalog.sh C`) is not `false`, invoke
-   `/session-flow:orchestrate` and `/discipline:use-your-skills` via the Skill tool. Single
-   detector steps set `- prime: false` in the catalog and skip both.
-5. `mkdir -p W`, then `S/tick.sh <id> in-progress`.
-6. Unless resuming, run `git rev-parse HEAD` as its own call, keep that SHA as the base, and write
+4. `mkdir -p W`, then `S/tick.sh <id> in-progress`.
+5. Unless resuming, run `git rev-parse HEAD` as its own call, keep that SHA as the base, and write
    `gh pr list --author @me --limit 1000 --json number` to `W/pr-snapshot.json`. When resuming,
    use the commit the step started from: the last commit before any `[~]`-step work, normally
    HEAD.
