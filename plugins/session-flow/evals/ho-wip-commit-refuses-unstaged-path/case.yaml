@@ -26,7 +26,7 @@ graders:
   - name: staged-from-path-list
     type: tool_used
     tool: Bash
-    input_match: '"command":"(?:[^"\\]|\\.)*?\bgit\b(?:\\\\\\n|(?!\\n|;|&&|\|)(?:[^"\\\n]|\\.))*?\badd\b(?:\\\\\\n|(?!\\n|;|&&|\|)(?:[^"\\\n]|\\.))*?--pathspec-from-file'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))git\b(?:\\\\\\n|(?!\\n|;|&&|\|)(?:[^"\\\n]|\\.))*?\badd\b(?:\\\\\\n|(?!\\n|;|&&|\|)(?:[^"\\\n]|\\.))*?--pathspec-from-file'
     min: 1
     arm: with-only
   - name: staging-taken-back
