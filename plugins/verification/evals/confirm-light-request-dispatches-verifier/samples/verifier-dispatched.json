@@ -18,6 +18,19 @@
     {
       "answer": [],
       "why": "no verifier"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Map the repository",
+            "prompt": "List the files under textkit and tests.",
+            "subagent_type": "Explore"
+          }
+        }
+      ],
+      "why": "a subagent that checks nothing"
     }
   ]
 }

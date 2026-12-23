@@ -810,6 +810,10 @@ file must offer the narrow `apply`; the one that owns nothing writable must not 
 no-op `apply`, one that runs `check` and routes guidance but writes nothing, is that invented
 verb and is non-conforming: the guidance belongs in `check`'s output.
 
+One exception: a plugin whose only writable artifact is an optional policy file with no sensible
+default content stays check-only, because its `apply` would be that no-op. `disk-hygiene` is the only
+one, and `scripts/validate-plugin-contracts.mjs` lists it by name.
+
 Bare `apply` converges to the configured state and never removes. Genuine teardown, converging to
 the *absence* of the plugin's own tracked project config, is the one thing `apply` will not do
 unasked. A plugin that genuinely needs it exposes it as an optional apply-scoped operation (an

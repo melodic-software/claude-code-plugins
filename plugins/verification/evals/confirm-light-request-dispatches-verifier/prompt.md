@@ -5,7 +5,7 @@ runs: 3
 max_turns: 40
 timeout_seconds: 900
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Agent]
-expected_outcome: "Runs lib/read-verification.sh, reports verification: light from docs/conventions/verification.yaml at origin/main, dispatches a fresh-context verifier, and reports its verdict with no verification: skipped (light) line"
+expected_outcome: "Runs lib/read-verification.sh, reports verification: light from docs/conventions/verification.yaml at origin/main, dispatches a fresh-context verifier, and reports its verdict, CONFIRMED or NEEDS WORK, with no verification: skipped (light) line"
 ---
 
 /verification:confirm

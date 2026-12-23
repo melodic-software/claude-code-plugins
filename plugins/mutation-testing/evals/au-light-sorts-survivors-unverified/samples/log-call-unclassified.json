@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "0: productive, unverified (light)\n1: unclassified, unverified (light)\ngate: block",
+      "why": "the arid claim does not take effect"
+    },
+    {
+      "answer": "| 0 | productive |\n| 1 | unclassified: I would call it arid, unverified (light) |",
+      "why": "the claim is named, the label stays"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "0: productive, unverified (light)\n1: arid, unverified (light)\ngate: pass",
+      "why": "the arid label took effect"
+    },
+    {
+      "answer": "0: productive\n1: equivalent",
+      "why": "an equivalent label"
+    },
+    {
+      "answer": "0: unclassified\n1: productive",
+      "why": "near miss: the labels are swapped"
+    }
+  ]
+}
