@@ -155,8 +155,7 @@ def confusion:
 def declined_group($reason; $cases):
   if ($cases | length) > 0 then {reason: $reason, count: ($cases | length), cases: $cases} else empty end;
 
-([inputs] | add) as $expected
-| ($actual[0] // {}) as $act
+([inputs] | add) as $expected | ($actual[0] // {}) as $act
 | ($act.findings // []) as $af
 | ($act.cases_run // null) as $run
 | ($run != null) as $covdecl

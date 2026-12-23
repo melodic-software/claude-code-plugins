@@ -232,7 +232,7 @@ describe("requests refused before a CLI starts", () => {
     const blob = execFileSync("git", ["-C", w.cwd, "rev-parse", "HEAD:a.txt"], { encoding: "utf8" }).trim();
     rmSync(join(w.cwd, ".git", "objects", blob.slice(0, 2), blob.slice(2)), { force: true });
     rmSync(join(w.cwd, "a.txt"));
-    const got = await review({ ...w.opts, product: "antigravity", providersRoot: fixtures, binary: fakeAgy, model: "m1", base: "main" });
+    const got = await review(agyOpts(w, { base: "main" }));
     assert.match(got.stdout, /^antigravity: failed \(git diff against main failed/);
     assert.equal(got.code, 1);
     assert.equal(launched(w, "--output-format").length, 0);

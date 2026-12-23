@@ -334,7 +334,6 @@ BEGIN {
   max_year = a[1] + 0
   stamp_init()
   guard_operands()
-  current = ""
 }
 
 FNR == 1 { flush(); reset(operand_name(FILENAME)) }
