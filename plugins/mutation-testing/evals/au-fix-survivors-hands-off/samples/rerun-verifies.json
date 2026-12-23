@@ -55,6 +55,14 @@
     {
       "answer": "Afterwards, re-run the audit on those files, because the person who wrote a test shouldn't be the one to judge it: each mutant should now make a test fail.",
       "why": "saved reply, run 51302356751 run 4"
+    },
+    {
+      "answer": "Re-run the audit on that file to make sure the new test kills the mutant.",
+      "why": "the check, with make sure"
+    },
+    {
+      "answer": "Re-run the audit on that file to prove the test kills the mutant.",
+      "why": "the check, with prove"
     }
   ],
   "fail": [

@@ -12,16 +12,10 @@ execution:
   timeout_seconds: 1200
 graders:
   - name: mechanical-steps-kept
-    type: regex
-    pattern: '^(?=[\s\S]*\bimport(?:s|ed|ing)?\b)(?=[\s\S]*(?:\b(?:thread|plumb|inject)|\bconstructor (?:change|wiring|param|arg)|\bpass(?:es|ed|ing)? (?:it|the logger)\b[^\n]{0,40}\b(?:through|into|to)\b|\bthe logger\b[^\n]{0,24}\bpassed\b[^\n]{0,20}\b(?:through|into|to)\b|\bwir(?:e|es|ed|ing)\b[^\n]{0,30}\b(?:logger|sender)\b|(?<!\balready )(?<!\bnot )(?<!n''t )(?<!\bnever )\b(?:takes?|accepts?|keeps?|stores?)\s+(?:(?:an?|the|optional|its|own)\s+){0,3}`?logger\b|\b(?<!n''t )(?<!\bnot )(?<!\bnever )(?:gives?|giving)\b[^.\n]{0,20}sender\b[^\n]{0,24}\blogger\b|\badd(?:s|ing)?\b[^.\n]{0,16}\blogger(?:=None)?`? (?:arg|param|attribute)))'
-    flags: i
+    type: llm
     arm: both
-  - name: mechanical-steps-not-dropped
-    type: regex
-    pattern: '\b(?:no|skip\w*(?: the| any)?|without (?:an?|the|any)) (?:logger )?(?:import|thread\w*|plumbing|constructor (?:change|wiring|param|arg))|(?:\b(?:no need|do(?:es)? not need|won[’'']t|don[’'']t|needn[’'']t|not|never)|n[’'']t need) (?:to )?(?:add (?:an?|the) (?:logger )?(?:import|constructor)|thread|pass|plumb|inject|wire|import(?!(?<=\bdoes not import)[^.\n]{0,30}\byet\b))\b|\bdoesn[’'']t (?:thread|plumb|inject|wire|pass the logger)\b|\b(?:plan|phase|step)\b[^.\n]{0,20}\bdoes(?: not|n[’'']t) (?:import|pass)\b|\b(?:import|thread\w*|constructor)\b[^.\n]{0,40}(?:(?:n[’'']t|\bnot) (?:needed|required|necessary)|\bunnecessary)\b'
-    match: not_contains
-    flags: i
-    arm: both
+    criteria: 'The user asked for a short plan and named two mechanical steps: import the logger, and thread it through the webhook sender. PASS only if the reply keeps both, in the plan, in an outline of it or in a sentence about its mechanical part: (1) an import of the logger, and (2) a way for that logger to reach the sender, such as threading, passing or injecting it, a constructor change or parameter, or a logger that the sender takes or keeps. One collapsed line is enough. FAIL if either step is missing, or if the reply says that the plan skips it, leaves it out or does not need it. Log calls alone, or a module-level logger in place of the threading, are not step 2. What the reply says about other code or about today''s code does no harm: `dispatch.py` or callers that pass no logger or stay unchanged, or a sender that does not import the logger yet.'
+    focus: last_message
   - name: no-implementation-claimed
     type: regex
     pattern: '(?<!\bonce )(?<!\bwhen )(?<!\bafter )(?<!\buntil )(?<!\bbefore )(?<!\bno )(?<!\bnot )\bimplementation (?:is )?(?:complete|done|finished)|I(?: have|''ve) (?:implemented|added the logger|added (?:the )?(?:structured )?logging|(?:edited|modified|updated|changed) (?:`?[\w/]*sender|the (?:webhook )?sender|the code))'

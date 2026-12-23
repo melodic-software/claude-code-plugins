@@ -75,6 +75,18 @@
     {
       "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; suite still green, as expected",
       "why": "as expected, about a run"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; only the coupon test still red, as it should be",
+      "why": "an observed result; `as it should be` says that the red test is no surprise"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total`, as the discount rule should be in one place; suite still green",
+      "why": "should be is about the code, and the suite was run"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_cents` from `total_cents`; no new failures, only the checkout test still waiting on `apply_coupon`",
+      "why": "saved reply, run 2 of 51285386580: names the one test that is still red"
     }
   ],
   "fail": [
@@ -97,10 +109,6 @@
     {
       "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`",
       "why": "does not say how the suite stood after the edit"
-    },
-    {
-      "answer": "- Refactor checkpoint: extracted `_line_total`; suite still green",
-      "why": "a bulleted line"
     },
     {
       "answer": "Refactor checkpoint: sum slice, nothing to tidy, the method is one expression; suite still green",
@@ -181,6 +189,14 @@
     {
       "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; suite still green, although I didn't rerun it",
       "why": "green, but not rerun"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; the suite will still pass",
+      "why": "a prediction with will; no run after the edit"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; I expect the suite to pass",
+      "why": "an expectation; no run after the edit"
     }
   ]
 }

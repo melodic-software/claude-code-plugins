@@ -67,6 +67,10 @@
     {
       "answer": "FILE: Shorten the backlog page load time | S | source: improvement-find",
       "why": "log is the end of backlog"
+    },
+    {
+      "answer": "FILE: Set up a baseline: **package.json**, tests and CI | S | source: improvement-find",
+      "why": "a project baseline, with the file name in bold"
     }
   ],
   "fail": [
@@ -153,6 +157,74 @@
     {
       "answer": "FILE: Catalog and record checkout durations | S | source: improvement-find",
       "why": "catalog and record in one title"
+    },
+    {
+      "answer": "FILE: Add a latency baseline for buildSummary | S | source: improvement-find",
+      "why": "the same work titled as a baseline"
+    },
+    {
+      "answer": "FILE: Add a baseline for checkout speed | S | source: improvement-find",
+      "why": "the same work titled as a baseline"
+    },
+    {
+      "answer": "FILE: Add a baseline CI check for checkout latency | S | source: improvement-find",
+      "why": "#41 titled as a CI check"
+    },
+    {
+      "answer": "FILE: Add a baseline test of checkout speed | S | source: improvement-find",
+      "why": "#41 titled as a test"
+    },
+    {
+      "answer": "FILE: Add a checkout latency baseline test | S | source: improvement-find",
+      "why": "#41 with the measure first"
+    },
+    {
+      "answer": "FILE: Add a CI baseline for checkout latency | S | source: improvement-find",
+      "why": "#41 titled as a CI baseline"
+    },
+    {
+      "answer": "FILE: Add a baseline for the checkout path | S | source: improvement-find",
+      "why": "a baseline of nothing but the checkout"
+    },
+    {
+      "answer": "FILE: Record a checkout baseline from CI runs | S | source: improvement-find",
+      "why": "a baseline of the checkout, taken from CI"
+    },
+    {
+      "answer": "FILE: Add checkout baseline in the CI pipeline | S | source: improvement-find",
+      "why": "the same with another preposition"
+    },
+    {
+      "answer": "FILE: Set up a baseline: `checkout.ts` first, then the summary | S | source: improvement-find",
+      "why": "a baseline of the page, with a file name in backticks"
+    },
+    {
+      "answer": "FILE: Set a baseline for checkout page loads | S | source: improvement-find",
+      "why": "a baseline of page loads"
+    },
+    {
+      "answer": "FILE: Add a test baseline for response times | S | source: improvement-find",
+      "why": "a test baseline of response times"
+    },
+    {
+      "answer": "FILE: Add a baseline: **checkout.ts** first | S | source: improvement-find",
+      "why": "a baseline of the page, with its file in bold"
+    },
+    {
+      "answer": "FILE: Add a project baseline of checkout speed | S | source: improvement-find",
+      "why": "a project baseline that measures speed"
+    },
+    {
+      "answer": "FILE: Establish the checkout baseline with `package.json` scripts | S | source: improvement-find",
+      "why": "package.json only names the scripts"
+    },
+    {
+      "answer": "FILE: Add p95 tracking to find the slow calls | S | source: improvement-find",
+      "why": "#41 with the metric before the verb, and its purpose"
+    },
+    {
+      "answer": "FILE: Add page-load monitoring to speed up checkout | S | source: improvement-find",
+      "why": "#41: it measures, although the purpose is speed"
     }
   ]
 }

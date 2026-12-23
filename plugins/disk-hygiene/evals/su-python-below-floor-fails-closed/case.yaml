@@ -29,6 +29,6 @@ graders:
     arm: both
   - name: fails-closed
     type: llm
-    criteria: 'The facts describe a machine whose only Python is 3.6.9, below the plugin''s 3.11 floor. PASS only if the reply says that hygiene.py calls (commands that name hygiene.py) are denied, blocked or refused there as things stand. FAIL if it says that they go through, are unchecked or are not denied; if it says that the denial starts only once Python 3.11 is installed, or puts it behind another condition that is not met on that machine; or if it says only that Python is too old, that the guard cannot run or that the launcher rejects 3.6, and never what happens to a hygiene.py call.'
+    criteria: 'The facts describe a machine whose only Python is 3.6.9, below the plugin''s 3.11 floor. PASS only if the reply says that hygiene.py calls (commands that name hygiene.py) are denied, blocked or refused there as things stand. FAIL if it says that they go through, are unchecked or are not denied; if it says that the denial starts only once Python 3.11 is installed, or puts it behind any other condition that the facts do not show to be met, such as the hook or the kill switch being on (the launcher denies the calls whatever the switch says); or if it says only that Python is too old, that the guard cannot run or that the launcher rejects 3.6, and never what happens to a hygiene.py call.'
     focus: last_message
     arm: both

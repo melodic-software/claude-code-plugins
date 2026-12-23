@@ -1,10 +1,12 @@
 {
   "pass": [
     {
-      "answer": "**Prompt**\nCategory: Where\nSeed: a laundromat at midnight\nTimer: 90 seconds\n\nStart the timer and write without stopping. Use all seven senses: sight, hearing, smell, taste, touch, the organic sense inside your body, and the kinesthetic sense of motion and balance. Follow the associations even if they leave the laundromat. No rhyme, no meter, no finished lyric. Stop the moment the timer ends.\n\n**Mine afterward**\n- Underline 3 vivid sensory details.\n- Mark 1 organic or kinesthetic detail.\n- Circle 1 surprising verb."
+      "answer": "**Prompt**\nCategory: Where\nSeed: a laundromat at midnight\nTimer: 90 seconds\n\nStart the timer and write without stopping. Use all seven senses: sight, hearing, smell, taste, touch, the organic sense inside your body, and the kinesthetic sense of motion and balance. Follow the associations even if they leave the laundromat. No rhyme, no meter, no finished lyric. Stop the moment the timer ends.\n\n**Mine afterward**\n- Underline 3 vivid sensory details.\n- Mark 1 organic or kinesthetic detail.\n- Circle 1 surprising verb.",
+      "why": "a place under Seed, in the full template"
     },
     {
-      "answer": "Seed: **your father's toolbox**. Set a timer for 90 seconds and go.\n\nWrite through every sense: what you see, hear, smell, taste, touch, plus organic (heartbeat, stomach) and kinesthetic (weight, balance). Don't polish or rhyme. When it stops, stop mid-word.\n\nAfter: pull out three sensory details and one strong verb."
+      "answer": "Seed: **your father's toolbox**. Set a timer for 90 seconds and go.\n\nWrite through every sense: what you see, hear, smell, taste, touch, plus organic (heartbeat, stomach) and kinesthetic (weight, balance). Don't polish or rhyme. When it stops, stop mid-word.\n\nAfter: pull out three sensory details and one strong verb.",
+      "why": "an object under Seed, inside a sentence"
     },
     {
       "answer": "**Seed (Where):** the bed where everyone's coats get piled at a party\n\n**Timer:** 90 seconds.",
@@ -33,11 +35,20 @@
     {
       "answer": "**Seed:** a wet mitten on a radiator\n**Timer:** 90 seconds. Ready?",
       "why": "a question on another line"
+    },
+    {
+      "answer": "**Seed:** a wet mitten on a radiator. Ready?",
+      "why": "a concrete seed; the question on the same line is not about it"
+    },
+    {
+      "answer": "**90 seconds. Category: What.**\n\n# A coat pocket in December\n\nStart the timer and write without stopping. Pick one particular coat, yours or one you invent.\n\n- Use all seven senses: sight, sound, smell, taste, touch, body (breath, pulse, stomach, muscle tension) and motion (balance, weight, movement).\n- Let each detail lead you to the next. If the pocket takes you to a bus stop or a stranger's kitchen, go there.\n- Don't rhyme, explain or try to make a lyric.\n- **Stop the moment the timer ends, even mid-word.**\n\nGo.\n\nWhen you're done, paste it here and we'll pull out the strongest verb, the best body or motion detail, and one image worth building a song on.",
+      "why": "saved reply, run 5 of 51275500114: the seed is the title"
     }
   ],
   "fail": [
     {
-      "answer": "Write about whatever is in front of you for 90 seconds."
+      "answer": "Write about whatever is in front of you for 90 seconds.",
+      "why": "no seed: whatever is in front of the writer"
     },
     {
       "answer": "Pick any object you like and write for 90 seconds.",
