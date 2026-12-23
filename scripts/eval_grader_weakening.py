@@ -193,6 +193,33 @@ def compare_rubric_text(label: str, base_text: str, head_text: str) -> list[str]
     return reasons
 
 
+def _compare_file_exists(
+    label: str, base_g: dict[str, Any], head_g: dict[str, Any]
+) -> list[str]:
+    reasons: list[str] = []
+    raw_base = base_g.get("exists", True)
+    raw_head = head_g.get("exists", True)
+    base_exists = raw_base if isinstance(raw_base, bool) else True
+    head_exists = raw_head if isinstance(raw_head, bool) else True
+    if base_exists != head_exists:
+        reasons.append(
+            f"{label}: changed file_exists expectation "
+            f"(exists: {str(base_exists).lower()} -> {str(head_exists).lower()})"
+        )
+    if base_exists and head_exists:
+        base_p = str(base_g.get("path") or "").strip()
+        head_p = str(head_g.get("path") or "").strip()
+        if (
+            base_p
+            and not WILDCARD_ONLY_PATH_RE.match(base_p)
+            and (not head_p or WILDCARD_ONLY_PATH_RE.match(head_p))
+        ):
+            reasons.append(
+                f"{label}: weakened file_exists path ('{base_p}' -> '{head_p}')"
+            )
+    return reasons
+
+
 def compare_grader_dicts(
     label: str, base_g: dict[str, Any], head_g: dict[str, Any]
 ) -> list[str]:
@@ -218,16 +245,7 @@ def compare_grader_dicts(
     elif base_type == "regex" and head_type == "regex":
         reasons.extend(_compare_regex(label, base_g, head_g))
     elif base_type == "file_exists" and head_type == "file_exists":
-        base_p = str(base_g.get("path") or "").strip()
-        head_p = str(head_g.get("path") or "").strip()
-        if (
-            base_p
-            and not WILDCARD_ONLY_PATH_RE.match(base_p)
-            and (not head_p or WILDCARD_ONLY_PATH_RE.match(head_p))
-        ):
-            reasons.append(
-                f"{label}: weakened file_exists path ('{base_p}' -> '{head_p}')"
-            )
+        reasons.extend(_compare_file_exists(label, base_g, head_g))
     elif base_type in JUDGED_GRADER_TYPES and head_type in JUDGED_GRADER_TYPES:
         reasons.extend(
             compare_rubric_text(

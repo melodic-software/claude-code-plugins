@@ -311,8 +311,7 @@ def _parse_mapping(
             break
         key_m = KEY_LINE_RE.match(content)
         if not key_m:
-            idx += 1
-            continue
+            raise ParseError(f"unsupported YAML line: {content!r}")
         k = key_m.group(1)
         v_str = key_m.group(2)
         idx += 1
@@ -335,10 +334,24 @@ def parse_yaml_mapping(text: str, rel_path: str) -> dict[str, Any]:
     prepared = _prepare_yaml_lines(text)
     if not prepared:
         return {}
-    value, _ = _parse_block(prepared, 0, 0)
+    value, next_idx = _parse_block(prepared, 0, 0)
+    if next_idx < len(prepared):
+        raise ParseError(
+            f"{rel_path}: unparsed trailing YAML near {prepared[next_idx][1]!r}"
+        )
     if not isinstance(value, dict):
         raise ParseError(f"{rel_path}: expected YAML mapping")
     return cast(dict[str, Any], value)
+
+
+def parse_frontmatter_mapping(text: str, rel_path: str) -> dict[str, Any]:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    end_idx = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), -1)
+    if end_idx == -1:
+        raise ParseError(f"{rel_path}: unterminated YAML frontmatter")
+    return parse_yaml_mapping("\n".join(lines[1:end_idx]), rel_path)
 
 
 def parse_markdown_grader(text: str, rel_path: str) -> dict[str, Any]:

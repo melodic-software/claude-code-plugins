@@ -644,6 +644,195 @@ run_sep "$r" base
 assert_eq "adding input_match to max:0 prohibition grader weakens and exits 1" "$RC" "1"
 assert_contains "reports narrowed prohibition filter" "$ERR" "narrowed prohibited tool_used with input_match filter"
 
+r="$TMP/pos-prompt-runs"
+make_repo "$r" || exit 2
+cat >"$r/plugins/alpha/evals/c1/prompt.md" <<'MD'
+---
+name: c1
+runs: 5
+---
+Run `/alpha:demo` on the sample project.
+MD
+commit_all "$r" "set prompt.md runs to 5"
+git_test_config "$r" branch -f base_pruns >/dev/null || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/c1/prompt.md" <<'MD'
+---
+name: c1
+runs: 1
+---
+Run `/alpha:demo` on the sample project.
+MD
+commit_all "$r" "edit skill and lower prompt.md runs"
+run_sep "$r" base_pruns
+assert_eq "lowering prompt.md runs alongside SKILL.md edit exits 1" "$RC" "1"
+assert_contains "reports lowered runs from prompt.md" "$ERR" "lowered case runs (5 -> 1)"
+
+r="$TMP/neg-case-dir-rename-verbatim"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nRefined.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+mv "$r/plugins/alpha/evals/c1" "$r/plugins/alpha/evals/c2"
+commit_all "$r" "edit skill and rename case dir verbatim"
+run_sep "$r" base
+assert_eq "verbatim case-dir rename with standalone graders exits 0" "$RC" "0"
+
+r="$TMP/pos-case-dir-rename-weakened"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+mv "$r/plugins/alpha/evals/c1" "$r/plugins/alpha/evals/c2"
+cat >"$r/plugins/alpha/evals/c2/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c2
+runs: 5
+graders:
+  - name: ran-check
+    type: tool_used
+    tool: Bash
+    input_match: 'check\.sh'
+    min: 1
+    max: 3
+    weight: 2
+    arm: both
+  - name: no-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+    arm: both
+  - name: fields-present
+    type: regex
+    pattern: '(?=.*Promise)(?=.*Harm)(?=.*Tool)'
+    match: 'count:2'
+    target: last_message
+    arm: both
+  - name: output-file
+    type: file_exists
+    path: 'reports/summary.md'
+    arm: with-only
+YAML
+commit_all "$r" "edit skill and rename case dir while weakening grader"
+run_sep "$r" base
+assert_eq "case-dir rename with weakened inline grader exits 1" "$RC" "1"
+assert_contains "catches weakened grader across case rename" "$ERR" "lowered tool_used min (2 -> 1)"
+
+r="$TMP/pos-skill-rename-evals-json"
+make_repo "$r" || exit 2
+mv "$r/plugins/alpha/skills/demo" "$r/plugins/alpha/skills/demo-longer-name"
+printf '# Demo Skill Renamed\nTrimmed.\n' >"$r/plugins/alpha/skills/demo-longer-name/SKILL.md"
+cat >"$r/plugins/alpha/skills/demo-longer-name/evals/evals.json" <<'JSON'
+{
+  "skill_name": "demo-longer-name",
+  "evals": [
+    {
+      "id": "basic-check",
+      "prompt": "Run demo check",
+      "expected_output": "Reports findings and exits cleanly",
+      "assertions": [
+        "Runs validation script"
+      ]
+    },
+    {
+      "id": "no-edit-check",
+      "prompt": "Check without editing",
+      "expected_output": "Leaves working tree untouched",
+      "expectations": [
+        "Calls no Write tool"
+      ]
+    }
+  ]
+}
+JSON
+commit_all "$r" "rename skill dir and reduce evals.json assertions"
+run_sep "$r" base
+assert_eq "skill dir rename with weakened evals.json exits 1" "$RC" "1"
+assert_contains "catches reduced assertions across skill rename" "$ERR" "reduced assertions/expectations (2 -> 1)"
+
+r="$TMP/pos-repoint-experimental-evals"
+make_repo "$r" || exit 2
+printf '{"name":"alpha","experimental":{"evals":"alt-evals"}}\n' >"$r/plugins/alpha/.claude-plugin/plugin.json"
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+rm "$r/plugins/alpha/evals/c1/case.yaml"
+commit_all "$r" "repoint experimental.evals while deleting base eval case"
+run_sep "$r" base
+assert_eq "repointing experimental.evals while deleting base case exits 1" "$RC" "1"
+assert_contains "catches deleted base eval case after repoint" "$ERR" "deleted eval case"
+
+r="$TMP/pos-symlink-type-change"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+rm "$r/plugins/alpha/evals/c1/case.yaml"
+ln -s prompt.md "$r/plugins/alpha/evals/c1/case.yaml"
+commit_all "$r" "replace case.yaml with symlink"
+run_sep "$r" base
+assert_eq "replacing case.yaml with symlink exits 1" "$RC" "1"
+assert_contains "catches eval file type change" "$ERR" "changed eval artifact file type"
+
+r="$TMP/pos-file-exists-flip"
+make_repo "$r" || exit 2
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 5
+graders:
+  - name: no-created-file
+    type: file_exists
+    path: 'reports/secret.md'
+    exists: false
+    arm: both
+YAML
+commit_all "$r" "seed exists:false grader"
+git_test_config "$r" branch -f base_fex >/dev/null || exit 2
+printf '# Demo Skill\nTightened.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 5
+graders:
+  - name: no-created-file
+    type: file_exists
+    path: '**/*'
+    exists: false
+    arm: both
+YAML
+commit_all "$r" "broaden exists:false path to wildcard"
+run_sep "$r" base_fex
+assert_eq "broadening path on exists:false strengthens and exits 0" "$RC" "0"
+
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 5
+graders:
+  - name: no-created-file
+    type: file_exists
+    path: 'reports/secret.md'
+    exists: true
+    arm: both
+YAML
+commit_all "$r" "flip exists:false to exists:true"
+run_sep "$r" base_fex
+assert_eq "flipping file_exists exists:false to true exits 1" "$RC" "1"
+assert_contains "reports flipped file_exists expectation" "$ERR" "changed file_exists expectation (exists: false -> true)"
+
+r="$TMP/pos-wrapped-yaml-parse-error"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+description: first line
+  wrapped continuation line
+graders:
+  - name: ran-check
+    type: tool_used
+    tool: Bash
+    min: 1
+YAML
+commit_all "$r" "write wrapped scalar before graders"
+run_sep "$r" base
+assert_eq "unsupported wrapped YAML fails loudly with exit 1" "$RC" "1"
+assert_contains "reports YAML parse error on stderr" "$ERR" "parse error:"
+
 run_sep "$r"
 assert_eq "missing base ref exits 2" "$RC" "2"
 assert_eq "missing base ref has empty stdout" "$OUT" ""

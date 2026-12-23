@@ -33,6 +33,7 @@ from eval_grader_weakening import (  # noqa: E402
 # outside-limit: python3 -I omits the script directory from sys.path
 from eval_grader_yaml import (  # noqa: E402
     ParseError,
+    parse_frontmatter_mapping,
     parse_markdown_grader,
     parse_yaml_mapping,
 )
@@ -40,6 +41,7 @@ from eval_grader_yaml import (  # noqa: E402
 INSTRUCTION_TOP_DIRS = frozenset({"agents", "commands", "reference", "context"})
 SKILL_EXCLUDED_SUBDIRS = frozenset({"evals", "tests", "fixtures"})
 EVAL_DIR_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+KNOWN_DIFF_STATUSES = frozenset({"A", "M", "D", "R", "C", "T"})
 DEFAULT_RUNS = 3
 
 
@@ -53,6 +55,13 @@ class DiffEntry:
     old_path: str
     new_path: str
     similarity: int | None = None
+
+
+@dataclass(frozen=True)
+class EvalDiff:
+    entry: DiffEntry
+    old_eroot: str | None
+    new_eroot: str | None
 
 
 @dataclass(frozen=True)
@@ -233,15 +242,18 @@ def plugin_of(rel_path: str) -> str | None:
     return None
 
 
-def resolve_eval_dir_name(reader: RepoReader, plugin: str) -> str:
+def resolve_eval_dir_name(reader: RepoReader, plugin: str, side: str) -> str:
     manifest_path = f"plugins/{plugin}/.claude-plugin/plugin.json"
-    for content in (reader.read_head(manifest_path), reader.read_base(manifest_path)):
-        if not content:
-            continue
+    content = (
+        reader.read_base(manifest_path)
+        if side == "base"
+        else reader.read_head(manifest_path)
+    )
+    if content:
         try:
             data = json.loads(content)
         except ValueError:
-            continue
+            return "evals"
         if isinstance(data, dict):
             data_map = cast(dict[str, Any], data)
             exp = data_map.get("experimental")
@@ -302,6 +314,14 @@ def _load_case_graders(
                 name = str(item_map.get("name") or f"unnamed-{idx}")
                 graders[name] = item_map
 
+    prompt_path = f"{case_dir}/prompt.md"
+    prompt_text = read_fn(prompt_path)
+    if prompt_text is not None:
+        prompt_fm = parse_frontmatter_mapping(prompt_text, prompt_path)
+        prompt_runs = to_int(prompt_fm.get("runs"))
+        if prompt_runs is not None:
+            runs = prompt_runs
+
     graders_dir = f"{case_dir}/graders"
     for gpath in reader.list_dir(side, graders_dir):
         if not gpath.endswith(".md"):
@@ -316,11 +336,13 @@ def _load_case_graders(
     return graders, runs
 
 
-def check_case_dir_weakening(reader: RepoReader, case_dir: str) -> list[Weakening]:
+def check_case_dir_weakening(
+    reader: RepoReader, old_case_dir: str, new_case_dir: str
+) -> list[Weakening]:
     weakenings: list[Weakening] = []
-    base_graders, base_runs = _load_case_graders(reader, "base", case_dir)
-    head_graders, head_runs = _load_case_graders(reader, "head", case_dir)
-    case_path = f"{case_dir}/case.yaml"
+    base_graders, base_runs = _load_case_graders(reader, "base", old_case_dir)
+    head_graders, head_runs = _load_case_graders(reader, "head", new_case_dir)
+    case_path = f"{new_case_dir}/case.yaml"
 
     if base_runs is not None or head_runs is not None:
         eff_b = DEFAULT_RUNS if base_runs is None else base_runs
@@ -424,26 +446,28 @@ def _is_retired_skill_eval(rel_path: str, retired_skills: set[tuple[str, str]]) 
     )
 
 
-def _check_modified_eval_file(
-    reader: RepoReader, entry: DiffEntry, eval_root: str
-) -> list[Weakening]:
-    old_text = reader.read_base(entry.old_path)
-    new_text = reader.read_head(entry.new_path)
+def _check_modified_eval_file(reader: RepoReader, ev: EvalDiff) -> list[Weakening]:
+    if ev.new_eroot is None:
+        return []
+    old_text = reader.read_base(ev.entry.old_path)
+    new_text = reader.read_head(ev.entry.new_path)
     if old_text is None or new_text is None:
         return []
-    prefix = eval_root + "/"
-    inner = entry.new_path[len(prefix) :].split("/")
+    prefix = ev.new_eroot + "/"
+    if not ev.entry.new_path.startswith(prefix):
+        return []
+    inner = ev.entry.new_path[len(prefix) :].split("/")
     if inner == ["evals.json"]:
-        return check_evals_json_weakening(entry.new_path, old_text, new_text)
+        return check_evals_json_weakening(ev.entry.new_path, old_text, new_text)
     if len(inner) == 3 and inner[1] == "graders" and inner[2].endswith(".md"):
         return []
     if len(inner) == 3 and inner[1] == "samples" and inner[2].endswith(".json"):
-        return check_samples_json_weakening(entry.new_path, old_text, new_text)
+        return check_samples_json_weakening(ev.entry.new_path, old_text, new_text)
     if len(inner) == 2 and inner[1] == "matchers.json":
-        return check_matchers_json_weakening(entry.new_path, old_text, new_text)
-    if is_rubric_file(entry.new_path):
+        return check_matchers_json_weakening(ev.entry.new_path, old_text, new_text)
+    if is_rubric_file(ev.entry.new_path):
         return [
-            Weakening(entry.new_path, r)
+            Weakening(ev.entry.new_path, r)
             for r in compare_rubric_text("rubric", old_text, new_text)
         ]
     return []
@@ -453,7 +477,7 @@ def _record_deleted_entry(
     entry: DiffEntry,
     eroot: str,
     deleted_cases: set[str],
-    touched_case_dirs: set[str],
+    touched_case_pairs: set[tuple[str, str]],
 ) -> Weakening | None:
     case_dir = _case_dir_for_eval_file(entry.old_path, eroot)
     reason = _deleted_artifact_reason(entry.old_path, eroot)
@@ -465,8 +489,12 @@ def _record_deleted_entry(
             return Weakening(entry.old_path, reason)
         return None
     if case_dir is not None and entry.old_path.endswith(".md"):
-        touched_case_dirs.add(case_dir)
+        touched_case_pairs.add((case_dir, case_dir))
     return None
+
+
+def _is_case_definition_path(rel_path: str) -> bool:
+    return rel_path.endswith(("/case.yaml", "/prompt.md")) or "/graders/" in rel_path
 
 
 def _dedupe_weakenings(
@@ -485,32 +513,91 @@ def _dedupe_weakenings(
     return filtered
 
 
+def _collect_case_renames(eval_diffs: list[EvalDiff]) -> dict[str, str]:
+    case_renames: dict[str, str] = {}
+    for ev in eval_diffs:
+        if ev.entry.status != "R" or not ev.old_eroot or not ev.new_eroot:
+            continue
+        old_role = _eval_artifact_role(ev.entry.old_path, ev.old_eroot)
+        new_role = _eval_artifact_role(ev.entry.new_path, ev.new_eroot)
+        if old_role not in ("case.yaml", "prompt.md") or old_role != new_role:
+            continue
+        old_cd = _case_dir_for_eval_file(ev.entry.old_path, ev.old_eroot)
+        new_cd = _case_dir_for_eval_file(ev.entry.new_path, ev.new_eroot)
+        if old_cd and new_cd and old_cd != new_cd:
+            case_renames[old_cd] = new_cd
+    return case_renames
+
+
+def _record_modified_case_pair(
+    ev: EvalDiff,
+    case_renames: dict[str, str],
+    touched_case_pairs: set[tuple[str, str]],
+) -> None:
+    if not (
+        _is_case_definition_path(ev.entry.old_path)
+        or _is_case_definition_path(ev.entry.new_path)
+    ):
+        return
+    old_cd = (
+        _case_dir_for_eval_file(ev.entry.old_path, ev.old_eroot)
+        if ev.old_eroot
+        else None
+    )
+    new_cd = (
+        _case_dir_for_eval_file(ev.entry.new_path, ev.new_eroot)
+        if ev.new_eroot
+        else None
+    )
+    if not old_cd or not new_cd:
+        return
+    mapped_new = case_renames.get(old_cd, new_cd)
+    if old_cd != new_cd and mapped_new != new_cd:
+        touched_case_pairs.add((old_cd, old_cd))
+    else:
+        touched_case_pairs.add((old_cd, mapped_new))
+
+
 def _collect_plugin_weakenings(
     reader: RepoReader,
-    eval_entries: list[tuple[DiffEntry, str]],
+    eval_diffs: list[EvalDiff],
     retired_skills: set[tuple[str, str]],
 ) -> list[Weakening]:
     weakenings: list[Weakening] = []
     deleted_cases: set[str] = set()
-    touched_case_dirs: set[str] = set()
+    touched_case_pairs: set[tuple[str, str]] = set()
+    case_renames = _collect_case_renames(eval_diffs)
 
-    for entry, eroot in eval_entries:
-        if entry.status == "D":
-            if _is_retired_skill_eval(entry.old_path, retired_skills):
+    for ev in eval_diffs:
+        status = ev.entry.status
+        if status == "D":
+            if ev.old_eroot is None or _is_retired_skill_eval(
+                ev.entry.old_path, retired_skills
+            ):
                 continue
-            item = _record_deleted_entry(entry, eroot, deleted_cases, touched_case_dirs)
+            item = _record_deleted_entry(
+                ev.entry, ev.old_eroot, deleted_cases, touched_case_pairs
+            )
             if item is not None:
                 weakenings.append(item)
-        elif entry.status in ("M", "R"):
-            case_dir = _case_dir_for_eval_file(entry.new_path, eroot)
-            if case_dir is not None and (
-                entry.new_path.endswith("/case.yaml") or "/graders/" in entry.new_path
-            ):
-                touched_case_dirs.add(case_dir)
-            weakenings.extend(_check_modified_eval_file(reader, entry, eroot))
+        elif status == "T":
+            role = _eval_artifact_role(
+                ev.entry.old_path, ev.old_eroot
+            ) or _eval_artifact_role(ev.entry.new_path, ev.new_eroot)
+            if role is not None:
+                weakenings.append(
+                    Weakening(
+                        ev.entry.new_path,
+                        "changed eval artifact file type (symlink/mode replacement)",
+                    )
+                )
+        elif status in ("M", "R"):
+            _record_modified_case_pair(ev, case_renames, touched_case_pairs)
+            weakenings.extend(_check_modified_eval_file(reader, ev))
 
-    for case_dir in sorted(touched_case_dirs - deleted_cases):
-        weakenings.extend(check_case_dir_weakening(reader, case_dir))
+    for old_cd, new_cd in sorted(touched_case_pairs):
+        if old_cd not in deleted_cases:
+            weakenings.extend(check_case_dir_weakening(reader, old_cd, new_cd))
 
     return _dedupe_weakenings(weakenings, deleted_cases)
 
@@ -535,82 +622,24 @@ def _eval_artifact_role(rel_path: str, eval_root: str | None) -> str | None:
     return None
 
 
-def _classify_rename_entry(
-    entry: DiffEntry,
-    old_plugin: str | None,
-    new_plugin: str | None,
-    old_eval_dir: str | None,
-    new_eval_dir: str | None,
-) -> tuple[list[tuple[str, str]], list[tuple[str, DiffEntry, str]]]:
-    inst_hits: list[tuple[str, str]] = []
-    eval_hits: list[tuple[str, DiffEntry, str]] = []
-    old_inst = is_instruction_path(entry.old_path)
-    new_inst = is_instruction_path(entry.new_path)
-    if (old_inst or new_inst) and not (
-        old_inst and new_inst and entry.similarity == 100
-    ):
-        target_plugin = new_plugin or old_plugin
-        if target_plugin is not None:
-            inst_hits.append((target_plugin, entry.new_path))
-
-    old_eroot = (
-        eval_root_of(entry.old_path, old_eval_dir) if old_eval_dir is not None else None
-    )
-    new_eroot = (
-        eval_root_of(entry.new_path, new_eval_dir) if new_eval_dir is not None else None
-    )
-    old_role = _eval_artifact_role(entry.old_path, old_eroot)
-    new_role = _eval_artifact_role(entry.new_path, new_eroot)
-    if old_plugin is not None and old_eroot is not None and old_role is not None:
-        same_plugin = old_plugin == new_plugin
-        same_role = same_plugin and old_role == new_role
-        if not same_role:
-            eval_hits.append(
-                (
-                    old_plugin,
-                    DiffEntry("D", entry.old_path, entry.old_path, None),
-                    old_eroot,
-                )
-            )
-        elif old_role == "grader":
-            old_cd = _case_dir_for_eval_file(entry.old_path, old_eroot)
-            new_cd = (
-                _case_dir_for_eval_file(entry.new_path, new_eroot)
-                if new_eroot is not None
-                else None
-            )
-            if old_cd != new_cd:
-                eval_hits.append(
-                    (
-                        old_plugin,
-                        DiffEntry("D", entry.old_path, entry.old_path, None),
-                        old_eroot,
-                    )
-                )
-            elif entry.similarity != 100:
-                eval_hits.append((old_plugin, entry, old_eroot))
-        elif entry.similarity != 100:
-            eval_hits.append((old_plugin, entry, old_eroot))
-    return inst_hits, eval_hits
-
-
 @dataclass
 class _DiffBuckets:
     retired_plugins: set[str]
     allowed_plugins: frozenset[str]
     inst_by_plugin: dict[str, set[str]]
-    eval_by_plugin: dict[str, list[tuple[DiffEntry, str]]]
-    eval_dir_cache: dict[str, str]
+    eval_by_plugin: dict[str, list[EvalDiff]]
+    eval_dir_cache: dict[tuple[str, str], str]
 
 
 def _get_eval_dir(
-    reader: RepoReader, buckets: _DiffBuckets, plugin: str | None
+    reader: RepoReader, buckets: _DiffBuckets, plugin: str | None, side: str
 ) -> str | None:
     if plugin is None:
         return None
-    if plugin not in buckets.eval_dir_cache:
-        buckets.eval_dir_cache[plugin] = resolve_eval_dir_name(reader, plugin)
-    return buckets.eval_dir_cache[plugin]
+    key = (plugin, side)
+    if key not in buckets.eval_dir_cache:
+        buckets.eval_dir_cache[key] = resolve_eval_dir_name(reader, plugin, side)
+    return buckets.eval_dir_cache[key]
 
 
 def _is_active_plugin(buckets: _DiffBuckets, plugin: str | None) -> bool:
@@ -621,39 +650,71 @@ def _is_active_plugin(buckets: _DiffBuckets, plugin: str | None) -> bool:
     )
 
 
-def _ingest_diff_entry(
+def _ingest_rename_entry(
     reader: RepoReader, entry: DiffEntry, buckets: _DiffBuckets
 ) -> None:
     old_plugin = plugin_of(entry.old_path)
     new_plugin = plugin_of(entry.new_path)
-    if entry.status == "R":
-        inst_hits, eval_hits = _classify_rename_entry(
-            entry,
-            old_plugin,
-            new_plugin,
-            _get_eval_dir(reader, buckets, old_plugin),
-            _get_eval_dir(reader, buckets, new_plugin),
-        )
-        for p, path in inst_hits:
-            if _is_active_plugin(buckets, p):
-                buckets.inst_by_plugin[p].add(path)
-        for p, ev_entry, eroot in eval_hits:
-            if _is_active_plugin(buckets, p):
-                buckets.eval_by_plugin[p].append((ev_entry, eroot))
+    old_inst = is_instruction_path(entry.old_path)
+    new_inst = is_instruction_path(entry.new_path)
+    if (old_inst or new_inst) and not (
+        old_inst and new_inst and entry.similarity == 100
+    ):
+        target_plugin = new_plugin or old_plugin
+        if _is_active_plugin(buckets, target_plugin) and target_plugin is not None:
+            buckets.inst_by_plugin[target_plugin].add(entry.new_path)
+
+    old_eval_dir = _get_eval_dir(reader, buckets, old_plugin, "base")
+    new_eval_dir = _get_eval_dir(reader, buckets, new_plugin, "head")
+    old_eroot = eval_root_of(entry.old_path, old_eval_dir) if old_eval_dir else None
+    new_eroot = eval_root_of(entry.new_path, new_eval_dir) if new_eval_dir else None
+    old_role = _eval_artifact_role(entry.old_path, old_eroot)
+    new_role = _eval_artifact_role(entry.new_path, new_eroot)
+    if (
+        old_plugin is None
+        or old_eroot is None
+        or old_role is None
+        or not _is_active_plugin(buckets, old_plugin)
+    ):
         return
 
+    if old_plugin != new_plugin or old_role != new_role:
+        synthetic_del = DiffEntry("D", entry.old_path, entry.old_path, None)
+        buckets.eval_by_plugin[old_plugin].append(
+            EvalDiff(synthetic_del, old_eroot, None)
+        )
+        return
+
+    buckets.eval_by_plugin[old_plugin].append(EvalDiff(entry, old_eroot, new_eroot))
+
+
+def _ingest_diff_entry(
+    reader: RepoReader, entry: DiffEntry, buckets: _DiffBuckets
+) -> None:
+    if entry.status not in KNOWN_DIFF_STATUSES:
+        raise CheckEnvError(
+            f"unexpected git diff status '{entry.status}' for {entry.new_path}"
+        )
+    if entry.status == "R":
+        _ingest_rename_entry(reader, entry, buckets)
+        return
+
+    old_plugin = plugin_of(entry.old_path)
+    new_plugin = plugin_of(entry.new_path)
     plugin = new_plugin or old_plugin
     if not _is_active_plugin(buckets, plugin) or plugin is None:
         return
-    eval_dir = _get_eval_dir(reader, buckets, plugin) or "evals"
+
     if is_instruction_path(entry.new_path) or is_instruction_path(entry.old_path):
         buckets.inst_by_plugin[plugin].add(entry.new_path)
         return
-    eroot = eval_root_of(entry.new_path, eval_dir) or eval_root_of(
-        entry.old_path, eval_dir
-    )
-    if eroot is not None:
-        buckets.eval_by_plugin[plugin].append((entry, eroot))
+
+    base_dir = _get_eval_dir(reader, buckets, plugin, "base") or "evals"
+    head_dir = _get_eval_dir(reader, buckets, plugin, "head") or "evals"
+    old_eroot = eval_root_of(entry.old_path, base_dir)
+    new_eroot = eval_root_of(entry.new_path, head_dir)
+    if old_eroot is not None or new_eroot is not None:
+        buckets.eval_by_plugin[plugin].append(EvalDiff(entry, old_eroot, new_eroot))
 
 
 def analyze_diff(
