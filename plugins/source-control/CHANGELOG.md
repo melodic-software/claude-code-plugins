@@ -3,6 +3,20 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.6.2] - 2026-12-23
+
+### Changed
+
+- Internal cleanup of the babysit merge gate scripts; behavior is unchanged.
+
+- Removed duplicated and unused code from the `babysit-prs` post-merge check and merge-gate scripts; behavior is unchanged.
+
+- The nightly worktree reap lists each repository's worktrees once instead of three times and finds repositories with fewer processes; the reap, review lane, doctor, promotion evidence and babysit scripts were simplified with the same decisions and output.
+
+- The bundled pre-PR ordering reference no longer quotes a chaining table that `verification` has dropped.
+
+- babysit-prs: parse the work-item tracker binding once per process instead of once per label lookup.
+
 ## [21.6.1] - 2026-12-23
 
 ### Changed

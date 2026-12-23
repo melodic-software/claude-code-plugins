@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.14.1] - 2026-12-23
+
+### Changed
+
+- README: added `tidy-work` to the contents, corrected how the hooks start, and removed two repeated option notes.
+
 ## [11.14.0] - 2026-12-23
 
 ### Changed
