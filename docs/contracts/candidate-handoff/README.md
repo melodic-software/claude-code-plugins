@@ -141,8 +141,8 @@ Adopting this contract adds no dependency between plugins:
   1. **Direct emission.** Its `--json` prints a `candidate-handoff/v1` envelope. This form suits a
      producer whose `--json` prints no other versioned document yet.
   2. **Lossless mapping.** Its `--json` keeps printing an existing versioned document (for
-     example `code-metrics/v3`), and its adopter file documents a mapping from that document to the
-     envelope: the source `schema_version`, one row per envelope field naming the source field or
+     example `code-metrics/v3`), and the plugin documents a mapping from that document to the
+     envelope under its own `reference/` directory (or an active adopter note): the source `schema_version`, one row per envelope field naming the source field or
      the constant it takes, and who applies the mapping. Lossless means every envelope field is
      computed from the source document by that table alone, with no judgment, and a source field a
      candidate needs is never dropped.
@@ -154,7 +154,7 @@ contract at run time carries byte-identical copies of this file and the schema u
 
 ## Adopters
 
-Adopting plugins carry their own copy of this contract and schema under `reference/`.
+Adopters are discoverable by searching `plugins/` for `candidate-handoff/v1`. A plugin carries a synced copy of this contract and schema under `reference/` only when it cites the contract at run time.
 
 ## Examples and their test
 
