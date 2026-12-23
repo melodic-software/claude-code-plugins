@@ -156,10 +156,6 @@ while (($# > 0)); do
   esac
   shift
 done
-if [[ ! "$jobs" =~ ^[1-9][0-9]*$ ]]; then
-  echo "error: --jobs must be a positive integer (got '$jobs')" >&2
-  exit 2
-fi
 require_positive_ints() {
   local v
   for v in "$@"; do
@@ -169,7 +165,7 @@ require_positive_ints() {
     fi
   done
 }
-require_positive_ints "PLUGIN_TEST_PRINT_LOCK_WAIT:$PRINT_LOCK_WAIT_SECONDS"
+require_positive_ints "--jobs:$jobs" "PLUGIN_TEST_PRINT_LOCK_WAIT:$PRINT_LOCK_WAIT_SECONDS"
 if [[ -v PLUGIN_TEST_DEADLINE && ! "$PLUGIN_TEST_DEADLINE" =~ ^[0-9]+$ ]]; then
   echo "error: PLUGIN_TEST_DEADLINE must be epoch seconds (got '$PLUGIN_TEST_DEADLINE')" >&2
   exit 2
@@ -315,7 +311,8 @@ parallel_suites=()
 suite_keys=()
 for i in "${!tests[@]}"; do
   t="${tests[$i]}"
-  suite_keys[i]="$(printf '%06d' "$i")"
+  printf -v key '%06d' "$i"
+  suite_keys[i]="$key"
   if [[ -n "${is_serial[$t]+x}" ]]; then
     serial_suites+=("${suite_keys[$i]}:$t")
   else

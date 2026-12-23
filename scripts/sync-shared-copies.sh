@@ -151,7 +151,8 @@ render() {
 rendered="$(mktemp)"
 reg_section="$(mktemp)"
 reg_full="$(mktemp)"
-trap 'rm -f "$rendered" "$reg_section" "$reg_full"' EXIT
+diff_list="$(mktemp)"
+trap 'rm -f "$rendered" "$reg_section" "$reg_full" "$diff_list"' EXIT
 each_copy() {
   local fn="$1" src copy
   for src in "${srcs[@]}"; do
@@ -181,10 +182,27 @@ write_copy() {
   fi
 }
 
+same_content() {
+  local hashes first
+  hashes="$(git hash-object --no-filters -- "$@" 2>/dev/null)" || return 1
+  first="${hashes%%$'\n'*}"
+  hashes="${hashes//"$first"/}"
+  [[ -z "${hashes//$'\n'/}" ]]
+}
+
 drifted=0
+hashed_src=""
+copies_match=0
 check_copy() {
-  local src="$1" copy="$2" rendered="$3"
-  if ! cmp -s "$rendered" "$copy"; then
+  local src="$1" copy="$2" rendered="$3" copies=()
+  if [[ "$src" != "$hashed_src" ]]; then
+    hashed_src="$src"
+    copies_match=0
+    mapfile -t copies <<<"${copies_of[$src]%$'\n'}"
+    # shellcheck disable=SC2310  # the non-zero return IS the answer
+    if same_content "$rendered" "${copies[@]}"; then copies_match=1; fi
+  fi
+  if ((! copies_match)) && ! cmp -s "$rendered" "$copy"; then
     echo "DRIFT: $copy differs from the copy $src generates" >&2
     drifted=1
   fi
@@ -194,18 +212,24 @@ check_copy() {
   fi
 }
 
+only_copies_of() {
+  local rel="$1" src="$2" p
+  for p in plugins/*/"$rel"; do
+    [[ -e "$p" ]] || continue
+    [[ "${src_of[$p]:-}" == "$src" ]] || return 1
+  done
+}
+
 build_registry_section() {
-  local out_file="$1" src copy rel p
-  local -A rel_count=() rel_canon=() seen_rel=() emit_plain=() src_rel_count=() src_rel_copies=()
-  local -a src_rels=() members=() disk_matches=() rel_copies=()
-  local rel_clean_plugins=1 wildcard_clean=1
+  local out_file="$1" src copy rel
+  local -A rel_canon=() src_rel_count=() src_rel_copies=()
+  local -a src_rels=() members=() rel_copies=()
 
   for src in "${srcs[@]}"; do
     while IFS= read -r copy; do
       [[ -n "$copy" ]] || continue
       rel="${copy#plugins/}"
       rel="${rel#*/}"
-      rel_count["$rel"]=$((${rel_count["$rel"]:-0} + 1))
       if [[ -z "${rel_canon[$rel]:-}" ]]; then
         rel_canon["$rel"]="$src"
       elif [[ "${rel_canon[$rel]}" != "$src" ]]; then
@@ -213,29 +237,6 @@ build_registry_section() {
       fi
     done <<<"${copies_of[$src]}"
   done
-
-  shopt -s nullglob
-  for rel in "${!rel_count[@]}"; do
-    case "${rel##*/}" in
-      SKILL.md | README.md | plugin.json | CHANGELOG.md | evals.json | hooks.json | .gitignore)
-        continue
-        ;;
-      *) ;;
-    esac
-    ((rel_count["$rel"] >= 2)) || continue
-    [[ "${rel_canon[$rel]}" != "__CONFLICT__" ]] || continue
-    disk_matches=(plugins/*/"$rel")
-    rel_clean_plugins=1
-    for p in ${disk_matches[@]+"${disk_matches[@]}"}; do
-      [[ -e "$p" ]] || continue
-      if [[ "${src_of[$p]:-}" != "${rel_canon[$rel]}" ]]; then
-        rel_clean_plugins=0
-        break
-      fi
-    done
-    ((rel_clean_plugins)) && emit_plain["$rel"]=1
-  done
-  shopt -u nullglob
 
   {
     printf '%s\n' "$begin_marker"
@@ -259,36 +260,23 @@ build_registry_section() {
         fi
       done <<<"${copies_of[$src]}"
 
-      for rel in "${src_rels[@]}"; do
-        if [[ -n "${emit_plain[$rel]:-}" && -z "${seen_rel[$rel]:-}" ]]; then
-          seen_rel["$rel"]=1
-          printf '\n# Dedicated check: %s --check. Canonical:\n# %s.\n%s\n' \
-            "$self" "$src" "$rel"
-        fi
-      done
-
       members=()
       for rel in "${src_rels[@]}"; do
-        wildcard_clean=0
-        if ((src_rel_count["$rel"] >= 2)); then
-          wildcard_clean=1
-          shopt -s nullglob
-          disk_matches=(plugins/*/"$rel")
-          shopt -u nullglob
-          for p in ${disk_matches[@]+"${disk_matches[@]}"}; do
-            [[ -e "$p" ]] || continue
-            if [[ "${src_of[$p]:-}" != "$src" ]]; then
-              wildcard_clean=0
-              break
-            fi
-          done
-        fi
-        if ((wildcard_clean)); then
-          members+=("plugins/*/$rel")
-        else
+        # shellcheck disable=SC2310  # the non-zero return IS the answer
+        if ((src_rel_count["$rel"] < 2)) || ! only_copies_of "$rel" "$src"; then
           mapfile -t rel_copies <<<"${src_rel_copies[$rel]}"
           members+=("${rel_copies[@]}")
+          continue
         fi
+        members+=("plugins/*/$rel")
+        [[ "${rel_canon[$rel]}" != "__CONFLICT__" ]] || continue
+        case "${rel##*/}" in
+          SKILL.md | README.md | plugin.json | CHANGELOG.md | evals.json | hooks.json | .gitignore) ;;
+          *)
+            printf '\n# Dedicated check: %s --check. Canonical:\n# %s.\n%s\n' \
+              "$self" "$src" "$rel"
+            ;;
+        esac
       done
       if ((${#members[@]} > 0)); then
         printf '\n# Dedicated check: %s --check.\n# Cluster line for the duplication audit: the root canonical and the copies.\n%s -> %s\n' \
@@ -396,18 +384,17 @@ sync_cluster_registry() {
   local mode="$1"
   [[ -e "$cluster_registry" || -L "$cluster_registry" ]] || return 0
   # shellcheck disable=SC2310  # the non-zero return IS the answer
-  if ! inside_root "$cluster_registry" || [[ ! -f "$cluster_registry" || -L "$cluster_registry" ]]; then
+  if ! inside_root "$cluster_registry" || [[ ! -f "$cluster_registry" ]]; then
     echo "error: $cluster_registry is not a regular file inside the checkout (no symbolic link)." >&2
     exit 2
   fi
   build_registry_section "$reg_section"
   render_full_registry "$reg_section" "$reg_full"
+  ! cmp -s "$reg_full" "$cluster_registry" || return 0
   if [[ "$mode" == sync ]]; then
-    if ! cmp -s "$reg_full" "$cluster_registry"; then
-      cat "$reg_full" >"$cluster_registry"
-      echo "generated: $cluster_registry"
-    fi
-  elif ! cmp -s "$reg_full" "$cluster_registry"; then
+    cat "$reg_full" >"$cluster_registry"
+    echo "generated: $cluster_registry"
+  else
     echo "DRIFT: $cluster_registry differs from generated section for $registry" >&2
     drifted=1
   fi
@@ -435,19 +422,26 @@ fragment_hint() {
 }
 
 check_bump() {
-  local base="$1" src copy rest plugin manifest base_version head_version stale=0 changed=0 src_changed rc mb
+  local base="$1" src copy rest plugin manifest base_version head_version stale=0 changed=0 src_changed rc mb path
   local -a stale_plugins=() stale_srcs=()
-  local -A stale_seen=() src_seen=()
+  local -A stale_seen=() src_seen=() diffed=()
   gate_entry::require_base "$base" "error: base ref $base does not resolve to a commit."
   if ! mb="$(git merge-base "$base" HEAD)"; then
     echo "error: 'git merge-base $base HEAD' failed (no common ancestor, or history not fetched deeply enough); refusing to pass without checking." >&2
     exit 2
   fi
+  if ! git diff --name-only -z --no-renames "$mb" -- >"$diff_list"; then
+    echo "error: 'git diff $mb' failed; refusing to pass without checking." >&2
+    exit 2
+  fi
+  while IFS= read -r -d '' path; do
+    diffed["$path"]=1
+  done <"$diff_list"
   for src in "${srcs[@]}"; do
     src_changed=0
     while IFS= read -r copy; do
       [[ -n "$copy" ]] || continue
-      git diff --quiet "$mb" -- "$src" "$copy" && continue
+      [[ -n "${diffed[$src]:-}${diffed[$copy]:-}" ]] || continue
       src_changed=1
       rest="${copy#plugins/}"
       plugin="${rest%%/*}"

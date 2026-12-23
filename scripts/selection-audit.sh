@@ -135,6 +135,14 @@ traceable() {
     grep -vxF -e scripts/selection-audit.test.sh -e scripts/selection-audit-rollup.test.sh -e scripts/hook-census.test.sh
 }
 
+to_shell_wrapper() {
+  local -n _suite="$1"
+  case "$_suite" in
+    *.test.mjs | *.test.ts) [[ ! -f "${_suite%.test.*}.test.sh" ]] || _suite="${_suite%.test.*}.test.sh" ;;
+    *) ;;
+  esac
+}
+
 cmd_changed() {
   local base="" include_selected=0 f
   while (($#)); do
@@ -153,8 +161,7 @@ cmd_changed() {
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     suite="$f"
-    [[ "$f" == *.test.mjs && -f "${f%.test.mjs}.test.sh" ]] && suite="${f%.test.mjs}.test.sh"
-    [[ "$f" == *.test.ts && -f "${f%.test.ts}.test.sh" ]] && suite="${f%.test.ts}.test.sh"
+    to_shell_wrapper suite
     if traceable <<<"$suite" >/dev/null; then
       seen[$suite]=1
       if ! comment_only "$merge" "$f"; then
@@ -177,8 +184,7 @@ cmd_changed() {
       ((sel_rc == 0)) || die "selector ($SELECTOR) failed for $base...HEAD (exit $sel_rc)"
       while IFS= read -r s; do
         [[ -n "$s" ]] || continue
-        [[ "$s" == *.test.mjs && -f "${s%.test.mjs}.test.sh" ]] && s="${s%.test.mjs}.test.sh"
-        [[ "$s" == *.test.ts && -f "${s%.test.ts}.test.sh" ]] && s="${s%.test.ts}.test.sh"
+        to_shell_wrapper s
         [[ -f "$s" ]] || continue
         traceable <<<"$s" >/dev/null || continue
         keep[$s]=1
@@ -344,21 +350,35 @@ cmd_trace() {
   done >"$out/edges.tsv"
   : >"$out/selected.tsv"
   : >"$out/verdicts.tsv"
-  k=0
-  while IFS= read -r f; do
-    printf -v key '%06d' "$k"
-    k=$((k + 1))
-    awk -v f="$f" '{ print f "\t" $0 }' "$out/sel/$key.out" >>"$out/selected.tsv"
-    if grep -q '^not checked' "$out/sel/$key.err"; then
-      echo "not checked: $(sed -n 's/^not checked: //p' "$out/sel/$key.err" | head -n1)"
-    elif grep -q '^UNMAPPED:' "$out/sel/$key.err"; then
-      echo "unmapped: CI runs its fallback corpus"
-    elif [[ -s "$out/sel/$key.out" ]]; then
-      echo "selects $(wc -l <"$out/sel/$key.out") other suite(s)"
-    else
-      grep -m1 -E "^(no-suite|deleted)" "$out/sel/$key.err" || echo 'selects no suite'
-    fi | awk -v f="$f" '{ print f "\t" $0 }' >>"$out/verdicts.tsv"
-  done <"$out/files"
+  awk -v out="$out" '
+    {
+      base = out "/sel/" sprintf("%06d", NR - 1)
+      selected = 0
+      while ((getline line < (base ".out")) > 0) {
+        selected++
+        print $0 "\t" line >(out "/selected.tsv")
+      }
+      close(base ".out")
+      unchecked = unmapped = 0
+      reason = none = ""
+      while ((getline line < (base ".err")) > 0) {
+        if (line ~ /^not checked/) {
+          unchecked = 1
+          if (reason == "" && sub(/^not checked: /, "", line)) reason = line
+        } else if (line ~ /^UNMAPPED:/) {
+          unmapped = 1
+        } else if (none == "" && line ~ /^(no-suite|deleted)/) {
+          none = line
+        }
+      }
+      close(base ".err")
+      if (unchecked) verdict = "not checked: " reason
+      else if (unmapped) verdict = "unmapped: CI runs its fallback corpus"
+      else if (selected) verdict = "selects " selected " other suite(s)"
+      else verdict = none == "" ? "selects no suite" : none
+      print $0 "\t" verdict >(out "/verdicts.tsv")
+    }
+  ' "$out/files"
   awk -F'\t' '
     function pkg_covered(suite, file,   i, o, t) {
       if (suite !~ /\.test\.(mjs|ts)$/) return 0
@@ -536,15 +556,19 @@ cmd_replay() {
   return "$rc"
 }
 
+declare -A RUN_JOBS=()
 job_logs() {
-  local repo="$1" run="$2" dir="$3" want="${4:-}" id conclusion
-  gh api --paginate "repos/$repo/actions/runs/$run/jobs?per_page=100" \
-    --jq '.jobs[] | [.id, .conclusion] | @tsv' |
-    while IFS=$'\t' read -r id conclusion; do
-      [[ -z "$want" || "$conclusion" == "$want" ]] || continue
-      [[ -s "$dir/$run.$id.log" ]] ||
-        gh run view "$run" -R "$repo" --job "$id" --log >"$dir/$run.$id.log" 2>/dev/null || true
-    done
+  local repo="$1" run="$2" dir="$3" want="${4:-}" id conclusion listing="${RUN_JOBS[$2]:-}"
+  if [[ -z "$listing" ]]; then
+    listing="$(gh api --paginate "repos/$repo/actions/runs/$run/jobs?per_page=100" \
+      --jq '.jobs[] | [.id, .conclusion] | @tsv')" && RUN_JOBS[$run]="$listing"
+  fi
+  while IFS=$'\t' read -r id conclusion; do
+    [[ -n "$id" ]] || continue
+    [[ -z "$want" || "$conclusion" == "$want" ]] || continue
+    [[ -s "$dir/$run.$id.log" ]] ||
+      gh run view "$run" -R "$repo" --job "$id" --log >"$dir/$run.$id.log" 2>/dev/null || true
+  done <<<"$listing"
 }
 
 cmd_red_replay() {

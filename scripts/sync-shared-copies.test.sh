@@ -69,6 +69,12 @@ if [[ "$(cat "$root/plugins/beta/lib/esc.mjs")" == "$before" && "$out" != *alpha
 else
   bad "--check leaves the drifted copy as it found it" "copy rewritten or alpha reported"
 fi
+mv "$root/plugins/beta/lib/esc.mjs" "$root/beta-copy"
+out="$(run --check)"
+expect "--check fails on a missing copy" 1 $? "$out"
+LAST_OUTPUT="$out"
+assert_output_contains "--check names the missing copy" "DRIFT: plugins/beta/lib/esc.mjs differs"
+mv "$root/beta-copy" "$root/plugins/beta/lib/esc.mjs"
 git -C "$root" checkout -q -- .
 
 printf 'export const esc = (s) => String(s ?? "");\n' >"$root/lib/esc.mjs"
