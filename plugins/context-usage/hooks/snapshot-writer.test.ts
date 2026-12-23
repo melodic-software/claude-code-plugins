@@ -1,11 +1,13 @@
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { writeSnapshotFile } from './snapshot-writer.js'
 
 const LIMIT = 1 << 20
+const UNUSED_ENGINE = {} as unknown as EngineInterface
 
-test('size limit: the body is measured in UTF-8 bytes', async $ => {
+test('size limit: the body is measured in UTF-8 bytes', async () => {
   const reason = async (text: string) => {
-    const res = await writeSnapshotFile($, '/snapshots/s.json', text)
+    const res = await writeSnapshotFile(UNUSED_ENGINE, '/snapshots/s.json', text)
     return res.status === 'failed' ? res.reason : res.status
   }
   for (const [char, bytes] of [['a', 1], ['é', 2], ['→', 3], ['😀', 4], ['\ud800', 3], ['\udc00', 3]] as const) {
