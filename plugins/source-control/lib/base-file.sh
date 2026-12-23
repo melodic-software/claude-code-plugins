@@ -83,6 +83,43 @@ base_file_list_check() {
   fi
 }
 
+base_file_items() {
+  local key="$1" name="$2" extra="${3:-$2}" q="[\"']?" seen=$'\n' k v rest idx sub top
+  BASE_FILE_REASON="" BASE_FILE_MAX=-1
+  unset BASE_FILE_ITEM
+  declare -gA BASE_FILE_ITEM=()
+  if (($(grep -cE "^[[:space:]]*${q}${key}${q}[[:space:]]*:" <<<"$BASE_FILE_DOC") > 1)); then
+    BASE_FILE_REASON="$key appears more than once"
+    return 1
+  fi
+  base_file_records || return 1
+  while IFS=$'\t' read -r k v; do
+    case "$k" in "$key" | "$key".*) ;; *) continue ;; esac
+    rest="${k#"$key".}"
+    idx="${rest%%.*}"
+    sub="${rest#"$idx".}"
+    top="${sub%%.*}"
+    if [[ "$k" == "$key" ]]; then
+      BASE_FILE_REASON="$key is not a list"
+    elif [[ ! "$idx" =~ ^[0-9]+$ ]]; then
+      BASE_FILE_REASON="$key is a mapping, not a list"
+    elif [[ "$rest" == "$idx" || "$top" =~ ^[0-9]+$ ]]; then
+      BASE_FILE_REASON="$key item $idx is not a {$name, enabled} mapping"
+    elif [[ "$top" != "$name" && "$top" != enabled && "$top" != "$extra" ]]; then
+      BASE_FILE_REASON="$key item $idx has an unknown key '$top'"
+    elif [[ "$sub" != "$top" ]]; then
+      BASE_FILE_REASON="$key item $idx's $top is not a single value"
+    elif [[ "$seen" == *$'\n'"$k"$'\n'* ]]; then
+      BASE_FILE_REASON="$key item $idx repeats a key"
+    fi
+    [[ -z "$BASE_FILE_REASON" ]] || return 1
+    seen+="$k"$'\n'
+    BASE_FILE_ITEM["$idx.$sub"]="$v"
+    ((idx <= BASE_FILE_MAX)) || BASE_FILE_MAX=$idx
+  done <<<"$BASE_FILE_RECORDS"
+  base_file_list_check "$key"
+}
+
 base_file_read_key() {
   local mode="$1" key="$2" k v
   BASE_FILE_VALUE="" BASE_FILE_HAS=0
