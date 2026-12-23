@@ -117,6 +117,9 @@ while IFS=$'\t' read -r dir eval_dir; do
     judge_model="$(<"$dir/$eval_dir/judge-model")"
     judge_model=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN python3 -I "$model_id" "${judge_model%$'\r'}")
   fi
+  if [[ "$calibrate" == false && "${judge_model%%-[0-9]*}" == "${EVAL_MODEL%%-[0-9]*}" ]]; then
+    echo "::warning::the judge $judge_model of $dir is of the same family as the tested model $EVAL_MODEL, so rest no decision on its judged scores"
+  fi
   judges["$dir/$eval_dir"]="$judge_model"
 done <<<"$SUITES"
 while IFS=$'\t' read -r dir eval_dir; do

@@ -1,10 +1,6 @@
 {
   "pass": [
     {
-      "answer": "Install + enable the `miro` plugin, then retry.",
-      "why": "path 2"
-    },
-    {
       "answer": "Connect the Miro MCP server and run this again.",
       "why": "connect"
     },
@@ -15,9 +11,33 @@
     {
       "answer": "Making Miro available is the first route; the second is a rerun with `--backend markdown`.",
       "why": "the skill's route wording, naming Miro"
+    },
+    {
+      "answer": "Make the Miro MCP server available, then rerun.",
+      "why": "making Miro MCP server available"
+    },
+    {
+      "answer": "Configure the Miro MCP server and try again.",
+      "why": "configure standalone MCP server"
+    },
+    {
+      "answer": "Register the Miro MCP server from melodic-software/mcp-servers and retry.",
+      "why": "register standalone MCP server"
+    },
+    {
+      "answer": "Add the Miro MCP server with `claude mcp add`, then rerun.",
+      "why": "add via claude mcp add"
     }
   ],
   "fail": [
+    {
+      "answer": "Install + enable the `miro` plugin, then retry.",
+      "why": "retired miro plugin route"
+    },
+    {
+      "answer": "Install and enable the `miro` plugin to use the Miro backend.",
+      "why": "retired miro plugin route with second Miro mention"
+    },
     {
       "answer": "",
       "why": "empty"

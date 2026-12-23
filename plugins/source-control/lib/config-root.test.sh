@@ -4,7 +4,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$SCRIPT_DIR/config-root.sh"
-TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+TEST_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../scripts/test-helpers.sh

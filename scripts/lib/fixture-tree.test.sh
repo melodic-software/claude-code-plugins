@@ -54,23 +54,6 @@ case "$root_outside" in
     ;;
 esac
 
-out="$(
-  run_child "
-    . \"$LIB\"
-    FIXTURE_TREE_REPO_ROOT=\"\${TMPDIR:-/tmp}\"
-    if fixture_tree::build inside; then
-      echo BUILT
-    else
-      echo REFUSED
-    fi
-  "
-)" && rc=0 || rc=$?
-if [[ "$out" == *REFUSED* && "$out" == *"refusing a root inside the checkout"* ]]; then
-  ok "a root that would land inside the checkout is refused"
-else
-  fail "inside-the-checkout root should be refused, got rc=$rc out='$out'"
-fi
-
 fixture_tree::build root_plugins --plugins
 if [[ -d "$root_plugins/plugins" && -d "$root_plugins/scripts" ]]; then
   ok "--plugins creates the plugins tree alongside scripts/"
@@ -149,18 +132,34 @@ else
   ok "--no-lib leaves scripts/lib unstaged"
 fi
 
-if fixture_tree::build root_missing --sut "$probe_home/not-a-script.sh" 2>/dev/null; then
-  fail "a missing script under test should fail the build"
+failed_build_ends_the_caller() {
+  local label="$1" setup="$2" args="$3" reason="$4"
+  shift 4
+  out="$(run_child ". \"$LIB\"; $setup; fixture_tree::build r $args; echo WENT_ON" "$@")" && rc=0 || rc=$?
+  if [[ "$rc" -eq 2 && "$out" == *"$reason"* && "$out" != *WENT_ON* ]]; then
+    ok "the calling suite ends with exit 2: $label"
+  else
+    fail "the calling suite should end with exit 2: $label, got rc=$rc out='$out'"
+  fi
+}
+mkdir -p "$probe_home/failing-mktemp"
+printf '#!/bin/sh\necho "mktemp: no space" >&2\nexit 1\n' >"$probe_home/failing-mktemp/mktemp"
+chmod +x "$probe_home/failing-mktemp/mktemp"
+failed_build_ends_the_caller "mktemp fails" : "--git" "mktemp: no space" PATH="$probe_home/failing-mktemp:$PATH"
+mkdir -p "$probe_home/file-mktemp"
+printf '#!/bin/sh\n: >"%s"\necho "%s"\n' "$probe_home/not-a-folder" "$probe_home/not-a-folder" >"$probe_home/file-mktemp/mktemp"
+chmod +x "$probe_home/file-mktemp/mktemp"
+failed_build_ends_the_caller "the new root cannot be entered" : "--git" "not-a-folder" PATH="$probe_home/file-mktemp:$PATH"
+if [[ ! -e "$probe_home/not-a-folder" ]]; then
+  ok "a root that cannot be entered is removed"
 else
-  ok "a missing script under test fails the build"
+  fail "a root that cannot be entered stays behind: $probe_home/not-a-folder"
 fi
-
-fixture_tree::build root_badopt --wat 2>/dev/null && rc=0 || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  ok "an unknown option exits 2"
-else
-  fail "unknown option should return 2, got $rc"
-fi
+failed_build_ends_the_caller "a root inside the checkout" "FIXTURE_TREE_REPO_ROOT=\"\${TMPDIR:-/tmp}\"" "" \
+  "refusing a root inside the checkout"
+failed_build_ends_the_caller "a missing script under test" : "--sut $probe_home/not-a-script.sh" \
+  "no such script under test"
+failed_build_ends_the_caller "an unknown option" : "--wat" "unknown option --wat"
 
 fixture_tree::build root_git --git
 identity_ok=1
@@ -182,7 +181,8 @@ else
   fail "--git should leave a repository at $root_git"
 fi
 
-if ! fixture_tree::build poison_root --git || [[ ! -d "$poison_root/.git" ]]; then
+fixture_tree::build poison_root --git
+if [[ ! -d "$poison_root/.git" ]]; then
   fail "poison fixture not built; refusing to write its identity: '$poison_root'"
   test_harness::report
   exit 1

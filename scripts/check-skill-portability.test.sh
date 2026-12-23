@@ -135,7 +135,7 @@ fi
 rm -f "$f" "$EMPTY_TOKENS"
 
 f="$(tmpfile 'nothing to flag here')"
-scan_tmp="$(mktemp -d)"
+scan_tmp="$(mktemp -d)" || exit 2
 TMPDIR="$scan_tmp" scan_paths "$f" >/dev/null 2>&1
 rc=$?
 left="$(ls -A "$scan_tmp")"

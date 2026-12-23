@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# test-scope: plugins/code-tidying/scripts/ps-tokens.ps1
 """Black-box tests for change-shape.py.
 
 Runs the script as a subprocess so the exit-code contract a shell gate relies

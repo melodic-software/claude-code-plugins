@@ -1,7 +1,8 @@
 # shellcheck shell=bash disable=SC2034 # the org-standards-*.test.sh suites that source this file read its variables
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/org-standards.sh"
-TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+TEST_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 export GIT_CONFIG_GLOBAL=/dev/null

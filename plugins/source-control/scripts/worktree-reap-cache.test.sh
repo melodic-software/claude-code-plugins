@@ -17,7 +17,7 @@ for a in "\$@"; do [[ "\$a" == */wt-? ]] && printf '%s\n' "\${a##*/}" >>"$LW_LOG
 exec bash "$SCRIPT_DIR/landed-work.sh" "\$@"
 EOF
 : >"$LW_LOG"
-IFS=$'\t' read -r REPO_CACHE _ORIGIN_CACHE <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_CACHE _ORIGIN_CACHE < <(mkrepo_with_origin) || exit 2
 ROOT_CACHE="$TEST_TMPDIR/root-cache"
 mkdir -p "$ROOT_CACHE"
 for n in a b c; do

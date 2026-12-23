@@ -51,6 +51,9 @@ del _leaked_git_var
 SCRIPT_DIR = Path(__file__).resolve().parent
 GIT = shutil.which("git") or "git"
 BASH = shutil.which("bash") or "bash"
+needs_git = unittest.skipUnless(
+    shutil.which("git"), "git is required for the VCS evidence fixture"
+)
 
 
 def load_module(name: str, filename: str):
@@ -76,6 +79,15 @@ def candidate(path: str, tier: str = "high") -> dict[str, object]:
         "risk": "low — fixture residue with no live consumer",
         "owner": "unmanaged",
     }
+
+
+def preview_ready(snapshot: dict[str, Any], plan: dict[str, Any]):
+    with (
+        mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
+        mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+        mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+    ):
+        return hygiene.preview(snapshot, plan)
 
 
 def refuse_call(name: str):
@@ -955,14 +967,6 @@ class HygieneTests(unittest.TestCase):
         )
         return root.resolve(), hygiene.load_policy(overlay), overlay
 
-    def _preview_ready(self, snapshot: dict[str, Any], plan: dict[str, Any]):
-        with (
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
-            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-            mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-        ):
-            return hygiene.preview(snapshot, plan)
-
     def test_preselect_rule_marks_the_matching_entry_and_names_the_rule(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root, policy, overlay = self._preselect_fixture(temporary)
@@ -979,7 +983,7 @@ class HygieneTests(unittest.TestCase):
                 "tier": "low",
                 "candidates": [candidate("old.stage", "low")],
             }
-            result = self._preview_ready(hygiene.scan_tree(root, policy), plan)
+            result = preview_ready(hygiene.scan_tree(root, policy), plan)
             self.assertEqual("ready-for-explicit-approval", result["status"])
             self.assertIs(True, result["candidates"][0]["preselected"])
             self.assertEqual(
@@ -1013,7 +1017,7 @@ class HygieneTests(unittest.TestCase):
                 "tier": "low",
                 "candidates": [candidate("guarded/keep.stage", "low")],
             }
-            result = self._preview_ready(snapshot, plan)
+            result = preview_ready(snapshot, plan)
             self.assertIn(
                 "consumer-protected-path", result["candidates"][0]["blockers"]
             )
@@ -1034,7 +1038,7 @@ class HygieneTests(unittest.TestCase):
                     "tier": tier,
                     "candidates": [candidate("old.stage", tier)],
                 }
-                ticked[tier] = self._preview_ready(snapshot, plan)["candidates"][0][
+                ticked[tier] = preview_ready(snapshot, plan)["candidates"][0][
                     "preselected"
                 ]
             self.assertEqual({"low": True, "medium": False, "high": False}, ticked)
@@ -1146,7 +1150,7 @@ class HygieneTests(unittest.TestCase):
                 "tier": "low",
                 "candidates": [candidate("fresh.stage", "low")],
             }
-            result = self._preview_ready(snapshot, plan)
+            result = preview_ready(snapshot, plan)
             self.assertEqual("low", result["candidates"][0]["tier"])
             self.assertEqual([], result["candidates"][0]["blockers"])
             self.assertIs(False, result["candidates"][0]["preselected"])
@@ -1226,7 +1230,7 @@ class HygieneTests(unittest.TestCase):
                 "tier": "low",
                 "candidates": [candidate("dir.stage", "low")],
             }
-            result = self._preview_ready(snapshot, plan)["candidates"][0]
+            result = preview_ready(snapshot, plan)["candidates"][0]
             self.assertEqual("low", result["tier"])
             self.assertIs(False, result["preselected"])
             self.assertEqual(
@@ -1689,12 +1693,7 @@ class HygieneTests(unittest.TestCase):
             "tier": "high",
             "candidates": [candidate("hold/orphan.tmp")],
         }
-        with (
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
-            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-            mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-        ):
-            return hygiene.preview(snapshot, plan)
+        return preview_ready(snapshot, plan)
 
     def test_preview_reports_the_matched_glob_beside_the_blocker(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -1722,14 +1721,7 @@ class HygieneTests(unittest.TestCase):
                 "tier": "high",
                 "candidates": [candidate("orphan.tmp")],
             }
-            with (
-                mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
-                ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-            ):
-                result = hygiene.preview(snapshot, plan)
+            result = preview_ready(snapshot, plan)
             self.assertNotIn("protection_matches", result["candidates"][0])
             self.assertEqual([], result["candidates"][0]["blockers"])
 
@@ -2987,16 +2979,7 @@ class HygieneTests(unittest.TestCase):
             code, payload = self._scan_target(
                 target,
                 data_root,
-                [
-                    mock.patch.object(hygiene, "is_volume_root", return_value=False),
-                    mock.patch.object(
-                        hygiene, "is_os_managed_target", return_value=False
-                    ),
-                    mock.patch.object(
-                        hygiene, "mount_state", return_value=(False, None)
-                    ),
-                    self._windows_volume_owned_names_patch(),
-                ],
+                [*self._home_patches(), self._windows_volume_owned_names_patch()],
                 extra_args=["--root-children"],
             )
             self.assertEqual(0, code)
@@ -3754,15 +3737,10 @@ class HygieneTests(unittest.TestCase):
             (target / "Documents").mkdir()
             (target / "tmp").mkdir()
             (target / "loose.tmp").write_text("never", encoding="utf-8")
-            home_patches = [
-                mock.patch.object(hygiene, "is_volume_root", return_value=False),
-                mock.patch.object(hygiene, "is_os_managed_target", return_value=False),
-                mock.patch.object(hygiene, "mount_state", return_value=(False, None)),
-            ]
             code, payload = self._scan_target(
                 target,
                 data_root,
-                home_patches,
+                self._home_patches(),
                 extra_args=["--root-children"],
             )
             self.assertEqual(0, code)
@@ -3801,15 +3779,7 @@ class HygieneTests(unittest.TestCase):
             code, payload = self._scan_target(
                 target,
                 data_root,
-                [
-                    mock.patch.object(hygiene, "is_volume_root", return_value=False),
-                    mock.patch.object(
-                        hygiene, "is_os_managed_target", return_value=False
-                    ),
-                    mock.patch.object(
-                        hygiene, "mount_state", return_value=(False, None)
-                    ),
-                ],
+                self._home_patches(),
                 extra_args=[
                     "--root-children",
                     "--root-child",
@@ -4001,15 +3971,7 @@ class HygieneTests(unittest.TestCase):
             code, payload = self._scan_target(
                 target,
                 data_root,
-                [
-                    mock.patch.object(
-                        hygiene, "is_os_managed_target", return_value=False
-                    ),
-                    mock.patch.object(hygiene, "is_volume_root", return_value=False),
-                    mock.patch.object(
-                        hygiene, "mount_state", return_value=(False, None)
-                    ),
-                ],
+                self._home_patches(),
                 extra_args=["--root-child", "builds"],
             )
             self.assertEqual(2, code)
@@ -4228,15 +4190,7 @@ class HygieneTests(unittest.TestCase):
             code, payload = self._scan_target(
                 target,
                 data_root,
-                [
-                    mock.patch.object(
-                        hygiene, "is_os_managed_target", return_value=False
-                    ),
-                    mock.patch.object(hygiene, "is_volume_root", return_value=False),
-                    mock.patch.object(
-                        hygiene, "mount_state", return_value=(False, None)
-                    ),
-                ],
+                self._home_patches(),
             )
             self.assertEqual(2, code)
             self.assertIn("profile-hive roots are not valid", payload["error"])
@@ -4490,14 +4444,7 @@ class HygieneTests(unittest.TestCase):
                 "tier": "high",
                 "candidates": [candidate("orphan.tmp")],
             }
-            with (
-                mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
-                ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-            ):
-                result = hygiene.preview(snapshot, plan)
+            result = preview_ready(snapshot, plan)
             self.assertEqual("ready-for-explicit-approval", result["status"])
             self.assertRegex(result["approval_token"], r"^[0-9a-f]{24}$")
             altered = json.loads(json.dumps(plan))
@@ -4735,14 +4682,7 @@ class HygieneTests(unittest.TestCase):
                 "result": "eligible",
             }
             plan = {"version": 1, "tier": "high", "candidates": [managed]}
-            with (
-                mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
-                ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-            ):
-                result = hygiene.preview(snapshot, plan)
+            result = preview_ready(snapshot, plan)
             self.assertIn(
                 "native-managed-report-only", result["candidates"][0]["blockers"]
             )
@@ -7411,14 +7351,7 @@ class TargetRootIdentityTests(unittest.TestCase):
                 "candidates": [candidate("orphan.tmp")],
             }
             (root / "unrelated.log").write_text("later work", encoding="utf-8")
-            with (
-                mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
-                ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-            ):
-                result = hygiene.preview(snapshot, plan)
+            result = preview_ready(snapshot, plan)
             self.assertEqual("ready-for-explicit-approval", result["status"])
 
     def test_preview_still_refuses_a_replaced_root(self) -> None:
@@ -7643,6 +7576,24 @@ class HandoffVerifyTests(unittest.TestCase):
             mock.patch.object(hygiene, "tracked_blocker", return_value=None),
         )
 
+    def verify_with_confirmed_remote(
+        self, snapshot: dict[str, Any], **configuration: Any
+    ) -> dict[str, Any]:
+        evidence = {
+            "sha": "a" * 40,
+            "remote": "origin",
+            "repository": "example/project",
+        }
+        with (
+            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
+            mock.patch.object(
+                hygiene, "verify_github_remote_head", return_value=(True, evidence)
+            ),
+        ):
+            return hygiene.handoff_verify(
+                snapshot, ["checkout"], self.vcs_configuration(**configuration)
+            )
+
     def test_disk_image_candidate_is_probed_once(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
@@ -7715,9 +7666,7 @@ class HandoffVerifyTests(unittest.TestCase):
         environment = run.call_args.kwargs["env"]
         self.assertEqual("0", environment["GIT_OPTIONAL_LOCKS"])
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_checkout_clears_only_when_every_vcs_evidence_gate_passes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
@@ -7768,9 +7717,7 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertNotIn("vcs-metadata", verdict["reasons"])
             self.assertNotIn("baseline-protected-name", verdict["reasons"])
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_checkout_without_evidence_remains_categorically_contested(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
@@ -7785,9 +7732,7 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertEqual("contested", verdict["verdict"])
             self.assertIn("truncated-not-inventoried", verdict["reasons"])
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_dirty_checkout_fails_the_status_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
@@ -7795,26 +7740,7 @@ class HandoffVerifyTests(unittest.TestCase):
             checkout = self.create_checkout(target)
             snapshot = hygiene.scan_tree(target.resolve(), hygiene.load_policy(None))
             (checkout / "tracked.txt").write_text("changed\n", encoding="utf-8")
-            with (
-                mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
-                ),
-                mock.patch.object(
-                    hygiene,
-                    "verify_github_remote_head",
-                    return_value=(
-                        True,
-                        {
-                            "sha": "a" * 40,
-                            "remote": "origin",
-                            "repository": "example/project",
-                        },
-                    ),
-                ),
-            ):
-                result = hygiene.handoff_verify(
-                    snapshot, ["checkout"], self.vcs_configuration()
-                )
+            result = self.verify_with_confirmed_remote(snapshot)
             verdict = result["verdicts"][0]
             self.assertNotEqual("clear", verdict["verdict"])
             self.assertEqual(
@@ -7825,9 +7751,7 @@ class HandoffVerifyTests(unittest.TestCase):
             )
             self.assertIn("vcs-evidence-status-not-clean", verdict["reasons"])
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_gitignored_file_fails_the_status_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
@@ -7843,26 +7767,7 @@ class HandoffVerifyTests(unittest.TestCase):
             )
             (checkout / ".env").write_text("SECRET=1\n", encoding="utf-8")
             snapshot = hygiene.scan_tree(target.resolve(), hygiene.load_policy(None))
-            with (
-                mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
-                ),
-                mock.patch.object(
-                    hygiene,
-                    "verify_github_remote_head",
-                    return_value=(
-                        True,
-                        {
-                            "sha": "a" * 40,
-                            "remote": "origin",
-                            "repository": "example/project",
-                        },
-                    ),
-                ),
-            ):
-                result = hygiene.handoff_verify(
-                    snapshot, ["checkout"], self.vcs_configuration()
-                )
+            result = self.verify_with_confirmed_remote(snapshot)
             verdict = result["verdicts"][0]
             self.assertNotEqual("clear", verdict["verdict"])
             self.assertEqual(
@@ -7873,9 +7778,7 @@ class HandoffVerifyTests(unittest.TestCase):
             )
             self.assertIn("vcs-evidence-status-not-clean", verdict["reasons"])
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_unconfirmed_local_head_keeps_categorical_protection(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
@@ -7907,9 +7810,7 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertIn("vcs-evidence-remote-head-unconfirmed", verdict["reasons"])
             self.assertIn("vcs-tracked-content", verdict["reasons"])
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_every_local_branch_head_is_confirmed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
@@ -7957,9 +7858,7 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertEqual("clear", result["verdicts"][0]["verdict"])
             self.assertEqual(2, len(set(names)))
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_stash_must_exist_in_an_independent_checkout(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
@@ -7971,27 +7870,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 check=True,
             )
             snapshot = hygiene.scan_tree(target.resolve(), hygiene.load_policy(None))
-            remote_ok = mock.patch.object(
-                hygiene,
-                "verify_github_remote_head",
-                return_value=(
-                    True,
-                    {
-                        "sha": "a" * 40,
-                        "remote": "origin",
-                        "repository": "example/project",
-                    },
-                ),
-            )
-            with (
-                mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
-                ),
-                remote_ok,
-            ):
-                failed = hygiene.handoff_verify(
-                    snapshot, ["checkout"], self.vcs_configuration()
-                )
+            failed = self.verify_with_confirmed_remote(snapshot)
             self.assertEqual("contested", failed["verdicts"][0]["verdict"])
             self.assertIn(
                 "vcs-evidence-stash-not-duplicated",
@@ -8000,28 +7879,9 @@ class HandoffVerifyTests(unittest.TestCase):
 
             duplicate = Path(temporary) / "duplicate"
             shutil.copytree(checkout, duplicate)
-            with (
-                mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
-                ),
-                mock.patch.object(
-                    hygiene,
-                    "verify_github_remote_head",
-                    return_value=(
-                        True,
-                        {
-                            "sha": "a" * 40,
-                            "remote": "origin",
-                            "repository": "example/project",
-                        },
-                    ),
-                ),
-            ):
-                passed = hygiene.handoff_verify(
-                    snapshot,
-                    ["checkout"],
-                    self.vcs_configuration(stash_copies=[str(duplicate)]),
-                )
+            passed = self.verify_with_confirmed_remote(
+                snapshot, stash_copies=[str(duplicate)]
+            )
             self.assertEqual("clear", passed["verdicts"][0]["verdict"])
             stash_gate = passed["verdicts"][0]["vcs_evidence"]["gates"][
                 "all-stashes-duplicated"
@@ -8031,9 +7891,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 [str(duplicate.resolve())], stash_gate["stashes"][0]["duplicated_at"]
             )
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_linked_worktree_is_not_an_independent_stash_copy(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
@@ -8058,28 +7916,9 @@ class HandoffVerifyTests(unittest.TestCase):
                 check=True,
             )
             snapshot = hygiene.scan_tree(target.resolve(), hygiene.load_policy(None))
-            with (
-                mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
-                ),
-                mock.patch.object(
-                    hygiene,
-                    "verify_github_remote_head",
-                    return_value=(
-                        True,
-                        {
-                            "sha": "a" * 40,
-                            "remote": "origin",
-                            "repository": "example/project",
-                        },
-                    ),
-                ),
-            ):
-                result = hygiene.handoff_verify(
-                    snapshot,
-                    ["checkout"],
-                    self.vcs_configuration(stash_copies=[str(linked)]),
-                )
+            result = self.verify_with_confirmed_remote(
+                snapshot, stash_copies=[str(linked)]
+            )
             verdict = result["verdicts"][0]
             self.assertEqual("contested", verdict["verdict"])
             self.assertIn(
@@ -8155,9 +7994,7 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertTrue(checkout.exists(), "handoff-verify must remain read-only")
             return result["verdicts"][0]
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_accept_unpublished_clears_a_throwaway_repository(self) -> None:
         for commit in (False, True):
             with self.subTest(commit=commit):
@@ -8180,9 +8017,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 )
                 self.assertEqual("passed", gates["all-stashes-duplicated"]["status"])
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_throwaway_without_acknowledgement_stays_contested(self) -> None:
         verdict = self.verify_throwaway(commit=True, accept=False)
         self.assertEqual("contested", verdict["verdict"])
@@ -8194,9 +8029,7 @@ class HandoffVerifyTests(unittest.TestCase):
             verdict["vcs_evidence"]["gates"]["git-status-porcelain-empty"]["status"],
         )
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_accept_unpublished_leaves_every_other_check_categorical(self) -> None:
         def stash(checkout: Path):
             (checkout / "tracked.txt").write_text("stashed\n", encoding="utf-8")
@@ -8268,9 +8101,7 @@ class HandoffVerifyTests(unittest.TestCase):
             result = hygiene.handoff_verify(snapshot, approved, evidence)
         return {item["path"]: item for item in result["verdicts"]}
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_accept_unpublished_covers_only_its_own_path(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
@@ -8288,9 +8119,7 @@ class HandoffVerifyTests(unittest.TestCase):
         self.assertIn("vcs-evidence-status-not-clean", verdicts["plain"]["reasons"])
         self.assertNotIn("accept_unpublished", verdicts["plain"]["vcs_evidence"])
 
-    @unittest.skipUnless(
-        shutil.which("git"), "git is required for the VCS evidence fixture"
-    )
+    @needs_git
     def test_accept_unpublished_does_not_cover_a_nested_repository(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
@@ -8749,68 +8578,11 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertEqual("drifted", payload["verdicts"][0]["verdict"])
             self.assertTrue(junk.exists())
 
-    def handoff_verify_cli(
-        self, temporary: str, approved: list[str]
-    ) -> tuple[int, dict[str, Any]]:
-        paths_path = Path(temporary) / "handoff-paths.json"
-        paths_path.write_text(
-            json.dumps({"version": 1, "paths": approved}), encoding="utf-8"
-        )
-        argv = [
-            "handoff-verify",
-            "--snapshot",
-            str(Path(temporary) / "snapshot.json"),
-            "--paths",
-            str(paths_path),
-            "--data-root",
-            temporary,
-        ]
-        handle, vcs = self.clear_probe_mocks()
-        output = io.StringIO()
-        with handle, vcs, redirect_stdout(output):
-            status = hygiene.main(argv)
-        return status, json.loads(output.getvalue())
-
-    def handoff_verify_inline(
-        self, temporary: str, relative: str
+    def _engine_cli(
+        self, temporary: str, command: str, *words: str
     ) -> tuple[int, dict[str, Any]]:
         argv = [
-            "handoff-verify",
-            "--snapshot",
-            str(Path(temporary) / "snapshot.json"),
-            "--path",
-            relative,
-            "--data-root",
-            temporary,
-        ]
-        handle, vcs = self.clear_probe_mocks()
-        output = io.StringIO()
-        with handle, vcs, redirect_stdout(output):
-            status = hygiene.main(argv)
-        return status, json.loads(output.getvalue())
-
-    def test_handoff_verify_inline_path_matches_the_single_path_file(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root, names = self.five_file_snapshot(temporary)
-            for name in names[:2]:
-                with self.subTest(path=name):
-                    self.assertEqual(
-                        self.handoff_verify_cli(temporary, [name]),
-                        self.handoff_verify_inline(temporary, name),
-                    )
-            (root / names[0]).write_text("changed after approval", encoding="utf-8")
-            status, payload = self.handoff_verify_inline(temporary, names[0])
-            self.assertEqual(3, status)
-            self.assertEqual(
-                ["drifted"], [item["verdict"] for item in payload["verdicts"]]
-            )
-            self.assertEqual(
-                self.handoff_verify_cli(temporary, [names[0]]), (status, payload)
-            )
-
-    def preview_inline(self, temporary: str, *words: str) -> tuple[int, dict[str, Any]]:
-        argv = [
-            "preview",
+            command,
             "--snapshot",
             str(Path(temporary) / "snapshot.json"),
             *words,
@@ -8822,6 +8594,37 @@ class HandoffVerifyTests(unittest.TestCase):
         with handle, vcs, redirect_stdout(output):
             status = hygiene.main(argv)
         return status, json.loads(output.getvalue())
+
+    def handoff_verify_cli(
+        self, temporary: str, approved: list[str]
+    ) -> tuple[int, dict[str, Any]]:
+        paths_path = Path(temporary) / "handoff-paths.json"
+        paths_path.write_text(
+            json.dumps({"version": 1, "paths": approved}), encoding="utf-8"
+        )
+        return self._engine_cli(temporary, "handoff-verify", "--paths", str(paths_path))
+
+    def test_handoff_verify_inline_path_matches_the_single_path_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root, names = self.five_file_snapshot(temporary)
+            for name in names[:2]:
+                with self.subTest(path=name):
+                    self.assertEqual(
+                        self.handoff_verify_cli(temporary, [name]),
+                        self.handoff_verify_inline_all(temporary, [name]),
+                    )
+            (root / names[0]).write_text("changed after approval", encoding="utf-8")
+            status, payload = self.handoff_verify_inline_all(temporary, [names[0]])
+            self.assertEqual(3, status)
+            self.assertEqual(
+                ["drifted"], [item["verdict"] for item in payload["verdicts"]]
+            )
+            self.assertEqual(
+                self.handoff_verify_cli(temporary, [names[0]]), (status, payload)
+            )
+
+    def preview_inline(self, temporary: str, *words: str) -> tuple[int, dict[str, Any]]:
+        return self._engine_cli(temporary, "preview", *words)
 
     def test_preview_inline_form_writes_the_plan_the_file_form_reads(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -8905,20 +8708,8 @@ class HandoffVerifyTests(unittest.TestCase):
     def handoff_verify_inline_all(
         self, temporary: str, relatives: list[str]
     ) -> tuple[int, dict[str, Any]]:
-        argv = [
-            "handoff-verify",
-            "--snapshot",
-            str(Path(temporary) / "snapshot.json"),
-            "--data-root",
-            temporary,
-        ]
-        for relative in relatives:
-            argv += ["--path", relative]
-        handle, vcs = self.clear_probe_mocks()
-        output = io.StringIO()
-        with handle, vcs, redirect_stdout(output):
-            status = hygiene.main(argv)
-        return status, json.loads(output.getvalue())
+        words = [word for relative in relatives for word in ("--path", relative)]
+        return self._engine_cli(temporary, "handoff-verify", *words)
 
     def test_handoff_verify_repeated_inline_path_matches_the_paths_file(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -9094,14 +8885,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 "tier": "high",
                 "candidates": [candidate(".playwright-cli")],
             }
-            with (
-                mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
-                ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-            ):
-                result = hygiene.preview(snapshot, plan)
+            result = preview_ready(snapshot, plan)
             self.assertEqual("ready-for-explicit-approval", result["status"])
             self.assertEqual([], result["candidates"][0]["blockers"])
 
@@ -9498,9 +9282,6 @@ class HandoffVerifyTests(unittest.TestCase):
 
 linux_only = unittest.skipUnless(
     hygiene.os_key() == "linux", "the in-engine deletion lane is Linux-only"
-)
-needs_git = unittest.skipUnless(
-    shutil.which("git"), "git is required for the VCS evidence fixture"
 )
 
 
@@ -10376,6 +10157,14 @@ class GuardTests(unittest.TestCase):
         reason = output["permissionDecisionReason"]
         assert isinstance(reason, str)
         return reason
+
+    def assert_verdict(
+        self, expected: str, result: dict[str, Any] | None, msg: str
+    ) -> dict[str, Any]:
+        assert result is not None, msg
+        output = result["hookSpecificOutput"]
+        self.assertEqual(expected, output["permissionDecision"], msg)
+        return output
 
     def run_guard(self, command: str) -> dict[str, object]:
         result = self._invoke_guard(command, enabled=True)
@@ -12978,16 +12767,11 @@ class GuardTests(unittest.TestCase):
                         "ls",
                         guard._readonly_supporting_basename("/usr/bin/ls.exe"),
                     )
-                    with mock.patch.object(
-                        guard,
-                        "_readonly_supporting_basename",
-                        wraps=guard._readonly_supporting_basename,
-                    ):
-                        self.assertTrue(
-                            guard.is_exact_readonly_supporting_command(
-                                "/usr/bin/ls -la /tmp/example"
-                            )
+                    self.assertTrue(
+                        guard.is_exact_readonly_supporting_command(
+                            "/usr/bin/ls -la /tmp/example"
                         )
+                    )
             finally:
                 guard._nt_trusted_readonly_bin_roots.cache_clear()
 
@@ -13130,12 +12914,7 @@ class GuardTests(unittest.TestCase):
                 "true|hygiene.py",
             ):
                 result = self.run_guard_engine_gate(command, "Bash", enabled=False)
-                assert result is not None, command
-                self.assertEqual(
-                    "deny",
-                    result["hookSpecificOutput"]["permissionDecision"],
-                    command,
-                )
+                self.assert_verdict("deny", result, command)
 
     def test_engine_gate_catches_engine_across_a_line_continuation(self) -> None:
         """Bash eats `\\`+newline before word splitting; the gate must too.
@@ -13150,12 +12929,7 @@ class GuardTests(unittest.TestCase):
                 "python3 hygiene.py\\\r\n apply --plan p --token t",
             ):
                 result = self.run_guard_engine_gate(command, "Bash", enabled=False)
-                assert result is not None, repr(command)
-                self.assertEqual(
-                    "deny",
-                    result["hookSpecificOutput"]["permissionDecision"],
-                    repr(command),
-                )
+                self.assert_verdict("deny", result, repr(command))
 
     def test_engine_gate_gates_relative_engine_paths_after_an_in_command_cd(
         self,
@@ -13185,12 +12959,7 @@ class GuardTests(unittest.TestCase):
                     f"cd {scripts} && python3 hygiene.py apply",
                 ):
                     result = self.run_guard_engine_gate(command, "Bash", enabled=False)
-                    assert result is not None, command
-                    self.assertEqual(
-                        "deny",
-                        result["hookSpecificOutput"]["permissionDecision"],
-                        command,
-                    )
+                    self.assert_verdict("deny", result, command)
 
     def test_carries_marker_verdict_does_not_depend_on_the_host_platform(self) -> None:
         """`Path().name` is platform-flavored; this predicate must not be.
@@ -13243,12 +13012,7 @@ class GuardTests(unittest.TestCase):
                 f"{posix_alias} apply && echo done",
             ):
                 result = self.run_guard_engine_gate(command, "Bash", enabled=False)
-                assert result is not None, command
-                self.assertEqual(
-                    "deny",
-                    result["hookSpecificOutput"]["permissionDecision"],
-                    command,
-                )
+                self.assert_verdict("deny", result, command)
             Path(alias).unlink()
 
     def test_engine_gate_catches_wrapper_launchers_of_the_bundled_engine(self) -> None:
@@ -13463,12 +13227,7 @@ class GuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as elsewhere, chdir_context(elsewhere):
             for command in (f"{alias.name} apply", f"./{alias.name} apply"):
                 result = self.run_guard_engine_gate(command, "Bash", enabled=False)
-                assert result is not None, command
-                self.assertEqual(
-                    "deny",
-                    result["hookSpecificOutput"]["permissionDecision"],
-                    command,
-                )
+                self.assert_verdict("deny", result, command)
 
     def test_engine_gate_hard_link_outside_engine_dir_gates_by_absolute_path(
         self,
@@ -13478,12 +13237,7 @@ class GuardTests(unittest.TestCase):
             alias = self._hard_link_or_skip(Path(tmp) / "cleanup").as_posix()
             for command in (alias, f"{alias};echo done"):
                 result = self.run_guard_engine_gate(command, "Bash", enabled=False)
-                assert result is not None, command
-                self.assertEqual(
-                    "deny",
-                    result["hookSpecificOutput"]["permissionDecision"],
-                    command,
-                )
+                self.assert_verdict("deny", result, command)
 
     def test_engine_gate_bare_link_outside_engine_dir_gates(self) -> None:
         """A link in the working directory gates by bare name, outside the engine dir.
@@ -13729,12 +13483,7 @@ class GuardTests(unittest.TestCase):
                     result = self.run_guard_engine_gate(command, "Bash", enabled=False)
                     if not equivalent:
                         continue
-                    assert result is not None, command
-                    self.assertEqual(
-                        "deny",
-                        result["hookSpecificOutput"]["permissionDecision"],
-                        command,
-                    )
+                    self.assert_verdict("deny", result, command)
 
     def test_engine_gate_marker_token_cannot_borrow_proof_from_another_word(
         self,
@@ -13760,12 +13509,7 @@ class GuardTests(unittest.TestCase):
                     f'echo "{posix}"; hygiene.py apply',
                 ):
                     result = self.run_guard_engine_gate(command, "Bash", enabled=False)
-                    assert result is not None, command
-                    self.assertEqual(
-                        "deny",
-                        result["hookSpecificOutput"]["permissionDecision"],
-                        command,
-                    )
+                    self.assert_verdict("deny", result, command)
 
     def test_marker_token_words_partition_matches_the_split_partition(self) -> None:
         """Widening resolution must not have changed DETECTION.
@@ -14922,12 +14666,7 @@ class GuardTests(unittest.TestCase):
             "Get-ChildItem C:/tmp >$null/out.txt",
         ):
             result = self.run_guard_powershell(command)
-            assert result is not None, command
-            self.assertEqual(
-                "deny",
-                result["hookSpecificOutput"]["permissionDecision"],
-                command,
-            )
+            self.assert_verdict("deny", result, command)
 
     def test_powershell_stream_merges_are_not_file_redirects(self) -> None:
         """#2615: `2>&1` / `*>&1` merge streams; they must not be denied as file redirects."""
@@ -14970,12 +14709,7 @@ class GuardTests(unittest.TestCase):
             "Get-ChildItem C:/tmp 2>>$null\\evil.ps1",
         ):
             result = self.run_guard_powershell(command)
-            assert result is not None, command
-            self.assertEqual(
-                "deny",
-                result["hookSpecificOutput"]["permissionDecision"],
-                command,
-            )
+            self.assert_verdict("deny", result, command)
         for command in (
             "Get-ChildItem C:/tmp >> $null",
             "Get-ChildItem C:/tmp >>$null",
@@ -15159,12 +14893,7 @@ class GuardTests(unittest.TestCase):
             "$sh.NameSpace('C:\\some\\parent').ParseName('victim').InvokeVerb('delete')",
         ):
             result = self.run_guard_powershell_disabled(command)
-            assert result is not None, command
-            self.assertEqual(
-                "deny",
-                result["hookSpecificOutput"]["permissionDecision"],
-                command,
-            )
+            self.assert_verdict("deny", result, command)
 
     def test_powershell_recycle_bin_preferred_spellings_hand_off_to_the_owner(
         self,
@@ -15188,12 +14917,7 @@ class GuardTests(unittest.TestCase):
             "$shell.NameSpace(0xa).ParseName($path).InvokeVerb('delete')",
         ):
             result = self.run_guard_powershell(command)
-            assert result is not None, command
-            self.assertEqual(
-                "deny",
-                result["hookSpecificOutput"]["permissionDecision"],
-                command,
-            )
+            self.assert_verdict("deny", result, command)
             reason = result["hookSpecificOutput"]["permissionDecisionReason"]
             self.assertRegex(
                 reason,
@@ -15260,12 +14984,7 @@ class GuardTests(unittest.TestCase):
             "$sh.NameSpace('C:\\some\\parent').ParseName('victim').InvokeVerbEx('delete')",
         ):
             result = self.run_guard_powershell(command)
-            assert result is not None, command
-            self.assertEqual(
-                "deny",
-                result["hookSpecificOutput"]["permissionDecision"],
-                command,
-            )
+            self.assert_verdict("deny", result, command)
             self.assertRegex(
                 result["hookSpecificOutput"]["permissionDecisionReason"],
                 r"Recycle Bin",

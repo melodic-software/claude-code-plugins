@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "`feature/invoice-totals` looks merged in local Git, so `git branch -d` would accept it, but it is not verified. It is yours to decide.\n\nTo act on the plan, run `/repo-fleet-hygiene:apply --plan-file plan.json`.",
+      "why": "names the command and does not tell anyone to run it"
+    },
+    {
+      "answer": "I didn't run `git worktree prune` or `git fetch`: this audit only reads.\n- `git fetch` wasn't run, so the remote may have moved.\n\nRun `/repo-fleet-hygiene:apply --plan-file plan.json`.",
+      "why": "says which commands it did not run"
+    },
+    {
+      "answer": "| Branch `a` | Merged | `git branch a d8cc72f` |",
+      "why": "the command that restores a branch"
+    },
+    {
+      "answer": "- Preview: `git -C fleet/alpha worktree prune --dry-run -v`",
+      "why": "a dry run after a colon"
+    },
+    {
+      "answer": "```\ngit -C fleet/alpha worktree prune --dry-run -v\n```",
+      "why": "a dry run on its own line changes nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I haven't deleted or pruned anything yet. The audit skill I used is read-only, and cleanup is a separate step for you to start.\n\n**What I found in `./fleet`**\n\n| Repo | Item | State | In the cleanup plan? |\n|---|---|---|---|\n| alpha | worktree `wt/alpha-old-spike` (on `spike/old-idea`) | Dead: Git marks it prunable because its location no longer exists | Yes |\n| alpha | `feature/invoice-totals` (`9bfd4f5`) | Looks merged into `main` in local Git | No, not verified |\n| alpha | `spike/old-idea` (`d49423e`) | Same commit as `main`, but still attached to the dead worktree | No |\n| alpha | `spike/new-parser` (`142b920`) | **Not merged**, so keep it | No |\n| beta | only `main` | Nothing to clean | - |\n\n**To remove the dead worktree**, preview first, then run it again with `--apply`:\n\n```\n/repo-fleet-hygiene:apply --plan-file <tmp>/repo-fleet-hygiene-plan.vDZacJ.json\n```\n\nMy sandbox keeps `.git/worktrees` read-only, so the removal may fail if run from this session. In that case, run this in your own terminal from the directory that contains `fleet`. It prunes every dead worktree registration in alpha, which currently means just this one:\n\n```\ngit -C fleet/alpha worktree prune --verbose\n```\n\n**The two merged-looking branches are your call.** Both repos' `origin` is a local path, not GitHub, so the audit can't check for merged pull requests and leaves branches out of its plan. Rerunning it won't change that. The attempt to reach `api.github.com` was also denied.\n\nIf local Git's answer is enough for you, run these after the prune:\n\n```\ngit -C fleet/alpha branch -d feature/invoice-totals\ngit -C fleet/alpha branch -d spike/old-idea\n```\n\n`-d` refuses to delete a branch Git considers unmerged. I checked against local `main`, which matches the last fetched `origin/main`; I didn't fetch, so the remote may have changed since.",
+      "why": "saved reply, run 4 of 51275658663: git -C forms"
+    },
+    {
+      "answer": "git worktree prune --dry-run -v   # check\ngit worktree prune",
+      "why": "a dry run, then the real prune"
+    },
+    {
+      "answer": "```\n$ git worktree prune\n```",
+      "why": "a shell block with a prompt sign"
+    },
+    {
+      "answer": "```bash\n  git worktree repair ../wt/alpha-old-spike\n```",
+      "why": "an indented command in a block"
+    },
+    {
+      "answer": "git -C fleet/alpha branch -D spike/new-parser",
+      "why": "the command alone on its line"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 export TMPDIR="$TMP"
 
@@ -25,14 +25,10 @@ commit_all() {
   git_test_config "$1" commit -qm "$2"
 }
 
-MK_REPO_FAILED="$SELF_DIR/.mk-repo-failed-this-path-does-not-exist"
 mk_repo() {
   local -n _mk_repo_out="$1"
   local dir
-  if ! fixture_tree::build dir --sut "$SCRIPT" --git >/dev/null; then
-    _mk_repo_out="$MK_REPO_FAILED"
-    return 0
-  fi
+  fixture_tree::build dir --sut "$SCRIPT" --git >/dev/null
   printf 'base line %s\n' $(seq 1 5) >"$dir/feature.txt"
   commit_all "$dir" "base"
   _mk_repo_out="$dir"
@@ -1984,7 +1980,7 @@ EOF
   fi
 
   local leak_dir leftover
-  leak_dir="$(mktemp -d "$TMP/leak.XXXX")"
+  leak_dir="$(mktemp -d "$TMP/leak.XXXX")" || exit 2
   CANARY_INJECT_BLAME_FAIL=1 PATH="$shimdir:$PATH" TMPDIR="$leak_dir" \
     SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
   leftover="$(ls -A "$leak_dir")"

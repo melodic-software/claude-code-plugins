@@ -166,6 +166,9 @@ out="$(env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$TEST_TMP
 assert_eq "case 12: a page without the row's marker is unread" \
   "docs-raw: url=https://docs.example.com/page state=unread reason=no-content" "$out"
 
+assert_eq "case 13: the script uses no case-modifying expansion or mapfile, which bash 3.2 lacks" "" \
+  "$(grep -nE '\$\{[^}]*(\^\^?|,,?)\}|mapfile|readarray' "$SCRIPT")"
+
 if [[ $FAILED -gt 0 ]]; then
   printf '\n%d failure(s)\n' "$FAILED" >&2
   exit 1

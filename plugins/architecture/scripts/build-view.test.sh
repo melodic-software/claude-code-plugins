@@ -94,7 +94,8 @@ for (const kind of kinds) {
   check(`${kind}: builds under the temp directory`, built.status === 0 && built.stdout.trim().startsWith(work), built.stderr);
   const path = `${work}/${kind}-good.html`;
   copyFileSync(built.stdout.trim(), path);
-  check(`${kind}: the page passes the interactive profile`, verify(path).status === 0, verify(path).stdout);
+  const checked = verify(path);
+  check(`${kind}: the page passes the interactive profile`, checked.status === 0, checked.stdout);
 }
 
 const page = `${work}/dependencies-good.html`;
@@ -104,12 +105,7 @@ check("an edge row is named by its two ends", rows.some((row) => row.kind === "e
 check("a scalar becomes a fact and an array a count", dataOf(page).facts.includes("result: ok") && dataOf(page).facts.includes("nodes: 3"));
 check("every key the template binds is in the data", ["title", "facts", "rows"].every((key) => key in dataOf(page)) && rows.every((row) => ["kind", "name", "fields"].every((key) => key in row)));
 
-const scoped = dataOf(copyAndPath(build("components", good, "--from", "B/B.csproj")));
-function copyAndPath(result) {
-  const path = `${work}/scoped.html`;
-  copyFileSync(result.stdout.trim(), path);
-  return path;
-}
+const scoped = dataOf(build("components", good, "--from", "B/B.csproj").stdout.trim());
 check("--from keeps the closure of that node", scoped.rows.map((row) => row.name).join("|") === "B/B.csproj|C/C.csproj|B/B.csproj -> C/C.csproj", JSON.stringify(scoped.rows.map((row) => row.name)));
 check("--from names its scope in a fact", scoped.facts[0] === "scope: reachable from B/B.csproj");
 
@@ -127,14 +123,15 @@ const mixed = write("mixed", {
     { from: "A", to: "D", kind: "project", status: "unresolved" },
   ],
 });
-const mixedScoped = dataOf(copyAndPath(build("components", mixed, "--from", "A")));
+const mixedScoped = dataOf(build("components", mixed, "--from", "A").stdout.trim());
 check("--from follows resolved project edges only", mixedScoped.rows.map((row) => row.name).join("|") === "A|B|A -> B", JSON.stringify(mixedScoped.rows.map((row) => row.name)));
 
 const hostileBuilt = build("dependencies", bad);
 check("hostile text builds and passes the profile", hostileBuilt.status === 0, hostileBuilt.stderr);
 const badPath = `${work}/bad.html`;
 copyFileSync(hostileBuilt.stdout.trim(), badPath);
-check("hostile text passes the profile", verify(badPath).status === 0, verify(badPath).stdout);
+const badChecked = verify(badPath);
+check("hostile text passes the profile", badChecked.status === 0, badChecked.stdout);
 const badPage = readFileSync(badPath, "utf8");
 check("hostile text stays inside the JSON block", !badPage.includes("<img src=x") && !badPage.includes("<svg onload"));
 

@@ -12,7 +12,7 @@ fail() {
   printf 'FAIL: %s\n  %s\n' "$1" "$2" >&2
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 CONF="$TMP/proj/.claude/repo-fleet-hygiene.conf"
 

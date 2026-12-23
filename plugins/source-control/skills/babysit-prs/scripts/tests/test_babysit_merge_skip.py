@@ -1,3 +1,4 @@
+# test-scope: plugins/source-control/lib/merge-holds.mjs
 from __future__ import annotations
 
 import copy
