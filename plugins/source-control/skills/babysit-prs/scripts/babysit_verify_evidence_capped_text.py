@@ -261,6 +261,7 @@ __all__ = [
     "_inert",
     "_lane_removals",
     "_login_is",
+    "_post_comment",
     "_spent",
     "capped_close_bodies",
     "capped_close_marker",
