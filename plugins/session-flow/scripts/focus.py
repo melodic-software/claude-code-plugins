@@ -37,12 +37,11 @@ import traceback
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve()
-sys.path.insert(0, str(SCRIPT.parent))
-import plugin_paths  # noqa: E402
-from convention_home import session_flow_yaml_text  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import plugin_paths
+from convention_home import session_flow_yaml_text
 
-PLUGIN_ROOT = SCRIPT.parent.parent
+PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 FOLDER = "focus"
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
 SETTING = "compact_focus_enabled"
@@ -140,7 +139,8 @@ def _repo_layer(
     setting: str, env: Mapping[str, str], project_dir: Path
 ) -> tuple[str, str] | None:
     root = _git_root(project_dir.resolve())
-    found = session_flow_yaml_text(root, Path(env.get("HOME") or Path.home()))
+    home = Path(env.get("HOME") or Path.home())
+    found = session_flow_yaml_text(root, home, declined_uses_default=True)
     if root is None or found is None:
         return None
     path, text = found

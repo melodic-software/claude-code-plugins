@@ -192,6 +192,25 @@ def test_repository_setting_is_read_from_the_bound_convention_home(
     assert fire(project, directive(handoff)).stdout == ""
 
 
+def test_repository_setting_applies_when_the_convention_home_was_declined(
+    env: dict[str, str], handoff: Path
+) -> None:
+    repo = handoff.parents[2]
+    (repo / "AGENTS.md").write_text(
+        "<!-- BEGIN GENERATED: convention-home -->\n"
+        "declined\n"
+        "<!-- END GENERATED: convention-home -->\n",
+        encoding="utf-8",
+    )
+    conventions = repo / "docs" / "conventions"
+    conventions.mkdir(parents=True)
+    (conventions / "session-flow.yaml").write_text(
+        "resume_context_enabled: false\n", encoding="utf-8"
+    )
+    project = {**env, "CLAUDE_PROJECT_DIR": str(repo)}
+    assert fire(project, directive(handoff)).stdout == ""
+
+
 def test_a_repository_file_that_is_not_utf8_leaves_the_default(
     env: dict[str, str], handoff: Path
 ) -> None:

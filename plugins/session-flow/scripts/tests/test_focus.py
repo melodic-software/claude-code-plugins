@@ -96,7 +96,7 @@ def payload(event: str, project: Path, **fields: object) -> str:
 
 def precompact(
     env: dict[str, str], project: Path, trigger: str = "auto"
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     body = payload("PreCompact", project, trigger=trigger, custom_instructions=None)
     return run(env, "hook", "PreCompact", stdin=body, cwd=project)
 
@@ -251,6 +251,20 @@ def test_repo_false_turns_off_when_user_unset(
     assert precompact(env, project).stdout == "", (
         "the repository layer decides when the user set nothing"
     )
+
+
+def test_repo_false_applies_when_the_convention_home_was_declined(
+    env: dict[str, str], project: Path
+) -> None:
+    set_focus(env, "--goal", "repo says off")
+    (project / "AGENTS.md").write_text(
+        "<!-- BEGIN GENERATED: convention-home -->\n"
+        "declined\n"
+        "<!-- END GENERATED: convention-home -->\n",
+        encoding="utf-8",
+    )
+    write_repo_setting(project, "false")
+    assert precompact(env, project).stdout == ""
 
 
 def test_user_true_wins_over_repo_false(env: dict[str, str], project: Path) -> None:

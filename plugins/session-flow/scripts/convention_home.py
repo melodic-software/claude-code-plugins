@@ -1,7 +1,8 @@
 """The repository settings session-flow reads from its convention home.
 
 - `resolve_convention_home(repo_top, home)` is the folder a repository keeps its conventions in: the
-  one its `AGENTS.md` or `CLAUDE.md` names, else `docs/conventions`, else None.
+  one its `AGENTS.md` or `CLAUDE.md` names, else `docs/conventions`, else None. A repository that
+  declined a home gets None, or `docs/conventions` with `declined_uses_default`.
 - `session_flow_yaml_text(repo_top, home)` is that folder's `session-flow.yaml` as its path and text,
   or None when there is none to read.
 - `read_session_flow_yaml(repo_top, home)` is the same file as a dict, empty when there
@@ -92,7 +93,10 @@ def _convention_binding_in_doc(top: Path, candidate_name: str) -> str | None:
 
 
 def resolve_convention_home(
-    repo_top: Path | None, home: Path | None = None
+    repo_top: Path | None,
+    home: Path | None = None,
+    *,
+    declined_uses_default: bool = False,
 ) -> Path | None:
     """Resolve a repository's ADR 0075 convention home, or fallback ``docs/conventions``."""
     if repo_top is None:
@@ -105,6 +109,8 @@ def resolve_convention_home(
     for candidate_name in ("AGENTS.md", "CLAUDE.md"):
         binding = _convention_binding_in_doc(top, candidate_name)
         if binding == "declined":
+            if declined_uses_default:
+                break
             return None
         if binding is not None:
             rel = _valid_convention_relpath(binding)
@@ -174,9 +180,14 @@ def _parse_session_flow_yaml_lines(lines: list[str]) -> dict[str, object]:
 
 
 def session_flow_yaml_text(
-    repo_top: Path | None, home: Path | None = None
+    repo_top: Path | None,
+    home: Path | None = None,
+    *,
+    declined_uses_default: bool = False,
 ) -> tuple[Path, str] | None:
-    conv_home = resolve_convention_home(repo_top, home)
+    conv_home = resolve_convention_home(
+        repo_top, home, declined_uses_default=declined_uses_default
+    )
     if conv_home is None:
         return None
     path = conv_home / "session-flow.yaml"
