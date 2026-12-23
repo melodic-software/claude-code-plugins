@@ -162,7 +162,7 @@ _bgpc_extract_repo_slug_to() {
     -R?*) raw="${raw#-R}" ;;
     *) ;;
   esac
-  [[ "$raw" == *[\$\`]* ]] && return 0
+  [[ "$raw" == *[\$\`]* || "$raw" == *'/..'* || "$raw" == *'../'* || "$raw" == *'/./'* ]] && return 0
   local re_url='^https?://[^/[:space:]]+/(repos/)?([^/[:space:]]+/[^/[:space:]#?]+)'
   local re_ssh='^[^@[:space:]]+@[^:[:space:]]+:([^/[:space:]]+/[^/[:space:]#?]+)'
   local re_ep='^/?repos/([^/[:space:]]+/[^/[:space:]#?]+)'
@@ -422,13 +422,10 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
         _bgpc_expect_content_val=0
       elif ((_bgpc_skip_noncontent_val)); then
         _bgpc_skip_noncontent_val=0
-        case "$_bgpc_t" in
-          -R | --repo | --repo=* | -[a-zA-Z]*R*)
-            _bgpc_seg_had_target=1
-            _bgpc_seg_unparsable_target=1
-            ;;
-          *) ;;
-        esac
+        if [[ "$_bgpc_t" == -R || "$_bgpc_t" == -R?* || "$_bgpc_t" == --repo || "$_bgpc_t" == --repo=* || "$_bgpc_t" =~ ^-[dfwace]+R ]]; then
+          _bgpc_seg_had_target=1
+          _bgpc_seg_unparsable_target=1
+        fi
       else
         case "$_bgpc_form" in
           curl)
@@ -471,21 +468,18 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
             ;;
           *)
             case "$_bgpc_t" in
-              -R | --repo | -[a-zA-Z]*R)
+              -b | --body | -t | --title)
+                _bgpc_expect_content_val=1
+                ;;
+              -b?* | --body=* | -t?* | --title=*) ;;
+              -R | --repo)
                 _bgpc_skip_repo_val=1
                 _bgpc_is_target_arg=1
                 _bgpc_seg_had_target=1
                 ;;
-              --repo=*)
+              -R?* | --repo=*)
                 _bgpc_is_target_arg=1
                 _bgpc_record_seg_target "$_bgpc_t"
-                ;;
-              -[a-zA-Z]*R?*)
-                _bgpc_is_target_arg=1
-                _bgpc_record_seg_target "-R${_bgpc_t#*R}"
-                ;;
-              -b | --body | -t | --title)
-                _bgpc_expect_content_val=1
                 ;;
               -F | --body-file | -B | --base | -H | --head | -l | --label | -m | --milestone | -p | --project | --template)
                 _bgpc_skip_noncontent_val=1
@@ -493,7 +487,17 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
               -a | --assignee | -r | --reviewer)
                 [[ "$_bgpc_form" == gh-pr-review ]] || _bgpc_skip_noncontent_val=1
                 ;;
-              -*) ;;
+              -*)
+                if [[ "$_bgpc_t" =~ ^-[dfwace]+R(.*)$ ]]; then
+                  _bgpc_is_target_arg=1
+                  if [[ -z "${BASH_REMATCH[1]}" ]]; then
+                    _bgpc_skip_repo_val=1
+                    _bgpc_seg_had_target=1
+                  else
+                    _bgpc_record_seg_target "-R${BASH_REMATCH[1]}"
+                  fi
+                fi
+                ;;
               *)
                 if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
                   if ((! _bgpc_pos_target_seen)); then

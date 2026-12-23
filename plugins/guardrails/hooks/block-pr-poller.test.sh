@@ -327,6 +327,12 @@ deny "foreground Bash nested while read inside while true poll" \
   --command 'while true; do gh pr checks 7 | while read -r l; do echo "$l"; done; sleep 60; done'
 deny "foreground Bash finite while read beside for seq poll" \
   --command 'while read -r l; do echo "$l"; done < f; for i in $(seq 60); do gh pr checks 7; sleep 10; done'
+deny "foreground Bash nested while true after for do" \
+  --command 'for pr in 7 8; do while true; do gh pr checks $pr; sleep 60; done; done'
+deny "foreground Bash until after if then" \
+  --command 'if true; then until gh pr checks 7; do sleep 30; done; fi'
+expect_both "foreground Bash cat heredoc writing a poll script passes" 0 \
+  --command $'cat > poll.sh <<'\''EOF'\''\nwhile true; do\n  gh pr checks 7\n  sleep 60\ndone\nEOF'
 expect_both "PowerShell tool" 0 --tool PowerShell --command "$CHECKS"
 
 expect_both "kill switch off: allowed" 0 --tool Monitor --command "$CHECKS" \

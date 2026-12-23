@@ -406,7 +406,7 @@ out of scope until such a signal exists.
   and a command over `MAX_COMMAND_LEN` is refused by the first guard that
   carries the ceiling before anything tokenizes it (#4528).
 - **A dispatcher that ends without a verdict denies the call.** The
-  exec-form rows (Write/Edit/NotebookEdit, MCP and `Monitor`) pass
+  exec-form rows (MCP and `Monitor`) pass
   `hooks/exec-bash.mjs --fail-closed --require-verdict` (#7681).
   `--fail-closed` denies a signal or any exit other than 0 and 2. Under
   `--require-verdict` the launcher names a marker file in
@@ -416,8 +416,8 @@ out of scope until such a signal exists.
   empty output, which without the marker would read as an allow. An abort in the dispatcher's
   own code writes no marker either, so it is denied too. A guard's own crash
   still settles through the boundary above, and the chain finishes with its
-  verdict. The `Bash|PowerShell` rows source `run-guards.sh --closed` instead and
-  exit 2 unless it set `RUN_GUARDS_VERDICT=1`.
+  verdict. The `Write|Edit|NotebookEdit` and `Bash|PowerShell` rows source
+  `run-guards.sh --closed` instead and exit 2 unless it set `RUN_GUARDS_VERDICT=1`.
 - **The content guards cover the GitHub MCP write lane; the scope is exactly two
   tools.** `secret-pattern-detection` and `hardcoded-path-check` inspect
   `mcp__github__push_files` (every entry of its `files` array, not just the

@@ -364,6 +364,21 @@ GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   quiet "clustered short flag -dR private records target and allows private term" \
   "gh pr create -dR org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "attached -Rorg/public-repo overrides private-origin cwd" \
+  "gh pr comment 12 -Rorg/public-repo --body 'See my-private-repo'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "attached -b value containing uppercase R is still scanned" \
+  "gh pr comment 12 -R org/public-repo -b'See Release notes in my-private-repo'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "attached -b value ending in uppercase R is still scanned" \
+  "gh pr comment 12 -R org/public-repo -b'See my-private-repo R'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "attached -t title containing uppercase R is still scanned" \
+  "gh pr create -R org/public-repo -t'Release my-private-repo' --body 'ok'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "curl URL with dot-segment traversal fails closed" \
+  "curl -X POST https://api.github.com/repos/org/my-private-repo/../public-repo/issues/1/comments -d '{\"body\":\"my-private-repo\"}'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   deny "HOST/OWNER/REPO -R targeting public repo blocks private term" \
   "gh pr create -R github.com/org/public-repo --title 'feat: x' --body 'Updates my-private-repo docs'" term
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
@@ -389,6 +404,12 @@ GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   deny "multi-remote repo with a public upstream remote fails closed" \
   "gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term
 WD="$OLD_WD"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "attached -R=owner/repo parsed outside private cwd allows private term" \
+  "gh pr create -R=org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "attached -Rowner/repo parsed outside private cwd allows private term" \
+  "gh pr create -Rorg/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
 quiet "unconfigured blocked terms allows arbitrary repo name" "gh pr comment 12 --body 'See my-private-repo for details'"
 
 rc=0

@@ -796,6 +796,9 @@ run_guards::run_rest() {
       RUN_GUARDS_REPORT=1
       OUTS=()
       RC=0
+      # Bash 5.3 quirk: in a subshell forked from an EXIT trap, a nested EXIT
+      # trap does not fire until a `source` returns cleanly; sourcing the
+      # already-guarded file satisfies that without redefining functions.
       # shellcheck source=abort-boundary.sh
       source "$_RG_DIR/abort-boundary.sh"
       run_guards::run_from "$1"

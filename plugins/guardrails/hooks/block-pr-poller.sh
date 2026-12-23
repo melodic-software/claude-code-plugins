@@ -225,6 +225,30 @@ PRP_RANGE_RE='\{[^}]*\.\.[^}]*\}'
 [[ "$PRP_COMMAND" =~ $PRP_PR_RE ]] ||
   { [[ "$PRP_COMMAND" =~ $PRP_API_RE ]] && [[ "$PRP_COMMAND" =~ $PRP_PATH_RE ]]; } || exit 0
 
+_prp_strip_heredocs_to() {
+  local -n __prp_hd_out="$1"
+  local line="" out="" delim="" strip_tabs=0
+  local re_hd='(^|[^<])<<(-?)[[:space:]]*['"'"'"]?([A-Za-z_][A-Za-z0-9_]*)['"'"'"]?'
+  local re_shell='(^|[;&|[:space:]])(sh|bash|zsh|dash|ksh|mksh)([[:space:]]|$)'
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ -n "$delim" ]]; then
+      local cmp="$line"
+      ((strip_tabs)) && cmp="${cmp#"${cmp%%[!$'\t']*}"}"
+      [[ "$cmp" == "$delim" ]] && delim=""
+      continue
+    fi
+    out+="$line$PRP_NL"
+    if [[ "$line" =~ $re_hd ]]; then
+      local pre="${line%%<<*}"
+      if [[ ! "$pre" =~ $re_shell ]]; then
+        [[ "${BASH_REMATCH[2]}" == "-" ]] && strip_tabs=1 || strip_tabs=0
+        delim="${BASH_REMATCH[3]}"
+      fi
+    fi
+  done <<<"$2"
+  __prp_hd_out="$out"
+}
+
 _prp_strip_quotes_comments_to() {
   local -n __prp_out="$1"
   local s="$2" i=0 n=${#2} ch prev=" " in_sq=0 in_dq=0 out=""
@@ -280,10 +304,14 @@ if [[ "$PRP_TOOL" == Bash ]]; then
   [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || PRP_FG_BASH=1
 fi
 PRP_SCAN="$PRP_COMMAND"
-((PRP_FG_BASH)) && _prp_strip_quotes_comments_to PRP_SCAN "$PRP_COMMAND"
-PRP_FG_WHILE_RE="(^|[;&|(${PRP_NL}])[[:space:]]*(while|until)[[:space:]]"
+if ((PRP_FG_BASH)); then
+  [[ "$PRP_SCAN" == *'<<'* ]] && _prp_strip_heredocs_to PRP_SCAN "$PRP_SCAN"
+  _prp_strip_quotes_comments_to PRP_SCAN "$PRP_SCAN"
+fi
+PRP_KW_PRE="(^|[;&|(${PRP_NL}])[[:space:]]*((do|then|else|time|!|\\{)[[:space:]]+)*"
+PRP_FG_WHILE_RE="${PRP_KW_PRE}(while|until)[[:space:]]"
 PRP_DO_RE="(^|[;&|${PRP_NL}[:space:]])do([[:space:];${PRP_NL}]|$)"
-PRP_WHILE_READ_RE="(^|[;&|(${PRP_NL}])[[:space:]]*while[[:space:]]+([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*read([[:space:]]|\$)"
+PRP_WHILE_READ_RE="${PRP_KW_PRE}while[[:space:]]+([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*read([[:space:]]|\$)"
 PRP_LIST_CMD_RE='gh[[:space:]]+(pr|issue)[[:space:]]+list'
 if ((PRP_FG_BASH)); then
   if [[ "$PRP_SCAN" =~ $PRP_FG_WHILE_RE && "$PRP_SCAN" =~ $PRP_DO_RE ]]; then

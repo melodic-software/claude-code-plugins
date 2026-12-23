@@ -27,9 +27,16 @@ hook::buffer_stdin_to INPUT 2>/dev/null || exit 0
 if ! hook::jq_fields "$INPUT" '.tool_name' '.tool_input.file_path' '.tool_input.notebook_path' '.cwd'; then
   if ! { hook::_fast_fields_supported && hook::_fast_fields "$INPUT" '.tool_name' '.tool_input.file_path' '.tool_input.notebook_path' '.cwd'; }; then
     if ! command -v jq >/dev/null 2>&1; then
-      _swa_raw_low="${INPUT,,}"
-      if [[ "$_swa_raw_low" == *settings.json* || "$_swa_raw_low" == *settings.local.json* || "$_swa_raw_low" == *managed-settings* ]]; then
-        _swa_emit_deny
+      _swa_fb_path=""
+      if hook::_fast_file_path_to _swa_fb_path "$INPUT"; then
+        hook::normalize_path_to _swa_fb_path "$_swa_fb_path"
+        _swa_fb_re='/(settings(\.local)?\.json|managed-settings(\.d/[^/]+)?\.json)$'
+        [[ "${_swa_fb_path,,}" =~ $_swa_fb_re ]] && _swa_emit_deny
+      else
+        _swa_raw_low="${INPUT,,}"
+        if [[ "$_swa_raw_low" == *settings.json* || "$_swa_raw_low" == *settings.local.json* || "$_swa_raw_low" == *managed-settings* ]]; then
+          _swa_emit_deny
+        fi
       fi
     fi
     exit 0

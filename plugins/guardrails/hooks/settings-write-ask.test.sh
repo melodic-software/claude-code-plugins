@@ -156,6 +156,8 @@ assert_denies "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_pat
   "missing jq: large >4KB settings.json payload fails closed"
 assert_silent "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/src/app.js","content":"%s"}}' "$REPO" "$REPO" "$LARGE_PAD" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")" \
   "missing jq: large non-settings payload passes silently"
+assert_silent "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/docs/setup.md","content":"Edit .claude/settings.json %s"}}' "$REPO" "$REPO" "$LARGE_PAD" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")" \
+  "missing jq: large non-settings payload mentioning settings.json in content passes silently"
 
 assert_denies "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json"}}' "$REPO" "$REPO" | HOME="$FAKEHOME" bash "$HOOK")" \
   "CLAUDE_CODE_SESSION_ATTENDED unset denies"
