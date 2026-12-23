@@ -41,7 +41,7 @@ assert_contains "names the orphan file" "$OUT" "loose.md"
 assert_eq "orphan count == 1" "1" "$(run "$H4" --count)"
 
 H8="$TEST_TMPDIR/h8"
-M8=$(mem_dir_for "$H8")
+M8=$(mem_dir_for "$H8" "$REPO")
 printf '# Index\n- [docs](https://example.com/page.md)\n- [a](./a.md)\n' >"$M8/MEMORY.md"
 printf 'a\n' >"$M8/a.md"
 assert_eq "a web link is not a topic file and ./ names one in the memory dir" "0" "$(run "$H8" --count)"
