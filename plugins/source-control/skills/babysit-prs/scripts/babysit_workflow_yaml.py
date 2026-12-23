@@ -1,10 +1,6 @@
 """GitHub workflow YAML text scanners and strict loader for `diff_risk`.
 
-Pure workflow-text readers with no policy rules and no imports from
-`diff_risk`: line-based entry/flow-mapping scanning (re-exported from
-`babysit_workflow_yaml_flow`), quoting/comment/block-scalar state machines,
-and an optional PyYAML strict loader that rejects repeated keys, anchors,
-and aliases.
+Pure workflow-text readers with no policy rules and no imports from `diff_risk`.
 """
 
 from __future__ import annotations
@@ -49,7 +45,6 @@ def opens_block_scalar(line: str) -> bool:
 
 
 def _rstripped_end(text: str, end: int) -> int:
-    """The length of `text[:end].rstrip()`, read without copying the text."""
     while end and text[end - 1].isspace():
         end -= 1
     return end
@@ -70,7 +65,6 @@ def node_properties_start(text: str, end: int) -> int:
 
 
 def _quote_can_open(line: str, head: int) -> bool:
-    """Whether a quote after `line[:head]` opens a quoted scalar."""
     before = _rstripped_end(line, head)
     last = line[before - 1] if before else ""
     key = _rstripped_end(line, before - 1) if last == ":" else 0
@@ -105,14 +99,11 @@ def _open_quote_carry(
 
 
 def uncommented(line: str, quote: str) -> tuple[str, str]:
-    """`line` up to a YAML comment, a `#` after whitespace outside quotes,
-    and the quote of a quoted scalar still open at its end; `quote` carries
-    one in from the line before. A quote opens a scalar only where one can
-    start: the line's start, after `: `, `- ` or `? `, after the `:` of a
-    quoted or bracketed key (a flow mapping's `{"K":"v"}`), or after `[`,
-    `{` or `,`. A quote inside a plain scalar is text to YAML, but the line
-    is read as if it opened one, to the line's end at most, so a ` #` after
-    it never hides the rest."""
+    """Return `line` up to any unquoted `#` comment and any quote still open.
+
+    `quote` carries an open quoted scalar in from the previous line; quotes
+    inside plain scalars stay closed at line end so ` #` never hides the rest.
+    """
     carry = bool(quote)
     i = word = 0
     word_carry = (-1, False)

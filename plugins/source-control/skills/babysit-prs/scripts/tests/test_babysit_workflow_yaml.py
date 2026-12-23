@@ -1,5 +1,3 @@
-"""Unit tests for the standalone `babysit_workflow_yaml` workflow-text scanner."""
-
 from __future__ import annotations
 
 import ast
@@ -139,9 +137,6 @@ class ScannerBehaviorTests(unittest.TestCase):
 
 
 class NodePropertyReadingIsLinear(unittest.TestCase):
-    """The raw-text workflow reading strips anchors and tags and finds block
-    scalar openers in one pass, so a long line of them is read in linear time."""
-
     def test_node_properties_are_stripped_from_the_end_only(self) -> None:
         def strip(text: str) -> str:
             return text[: workflow_yaml.node_properties_start(text, len(text))]
