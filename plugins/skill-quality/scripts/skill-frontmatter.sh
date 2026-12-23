@@ -47,7 +47,7 @@ function fm_strip_comment(v,   n, q, i, ch) {
 }
 '
 
-# shellcheck disable=SC2016,SC2034  # awk source for the sourcing scripts
+# shellcheck disable=SC2016,SC2034 # false-positive: awk source, read by the scripts that source this file
 SKILL_FENCE_AWK='
 function fence_line(   mark) {
   if ($0 !~ /^[[:space:]]*(```|~~~)/) return 0

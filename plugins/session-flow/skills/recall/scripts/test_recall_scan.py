@@ -22,7 +22,7 @@ SCAN = HERE / "recall_scan.py"
 PLUGIN_ROOT = HERE.parents[2]
 sys.path[:0] = [str(HERE), str(PLUGIN_ROOT / "scripts")]
 
-import recall_scan  # noqa: E402
+import recall_scan  # noqa: E402  # outside-limit: the import works only after the sys.path change above
 import transcript_run  # noqa: E402  (scripts/transcript_run.py)
 import transcript_sources  # noqa: E402  (scripts/transcript_sources.py)
 
