@@ -33,10 +33,11 @@ import sys
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    emit_parsed,
     normalize,
+    path_probe,
     require_python,
     version_in,
-    version_output,
 )
 
 NAME = "gocognit"
@@ -45,20 +46,13 @@ MEASURE = "cognitive"
 
 
 def probe() -> int:
-    exe = shutil.which(NAME)
-    if not exe:
-        print(f"{NAME} not on PATH", file=sys.stderr)
-        return 1
-    for flag in ("-version", "--version"):
-        output = version_output(exe, NAME, flag)
-        if output is None:
-            return 1
-        found = version_in(output)
-        if found is not None:
-            print(found)
-            return 0
-    print(module_version(exe) or "version unavailable (gocognit has no version flag)")
-    return 0
+    return path_probe(
+        NAME,
+        ("-version", "--version"),
+        lambda exe: (
+            module_version(exe) or "version unavailable (gocognit has no version flag)"
+        ),
+    )
 
 
 def module_version(exe: str) -> str | None:
@@ -129,18 +123,13 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         text=True,
         check=False,
     )
-    try:
-        rows = translate(result.stdout, language, files)
-    except (ValueError, TypeError, AttributeError) as exc:
-        print(
-            f"{NAME}.py: no parseable {NAME} output ({exc}); "
-            f"stderr: {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_parsed(
+        NAME,
+        NAME,
+        result,
+        lambda raw: translate(raw, language, files),
+        (ValueError, TypeError, AttributeError),
+    )
 
 
 def measures() -> None:

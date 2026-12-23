@@ -19,59 +19,39 @@ checker="$here/check-rule-globs.sh"
 
 checks_init pre-commit "$@" || exit 0
 
+is_rule_path() {
+  case "$1" in
+    .claude | */.claude | .claude/rules | */.claude/rules | .claude/rules/* | */.claude/rules/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 relevant=0
 changed=0
 while IFS= read -r -d '' st && IFS= read -r -d '' f; do
   changed=1
-  case "$st" in
-    R* | C*) IFS= read -r -d '' f2 || break ;;
-    *) f2="" ;;
-  esac
-  case "$st" in
-    D* | R* | T*)
-      relevant=1
-      break
-      ;;
-    *) ;;
-  esac
-  case "$f" in
-    .claude | */.claude | .claude/rules | */.claude/rules | .claude/rules/* | */.claude/rules/*)
-      relevant=1
-      break
-      ;;
-    *) ;;
-  esac
-  case "$f2" in
-    .claude | */.claude | .claude/rules | */.claude/rules | .claude/rules/* | */.claude/rules/*)
-      relevant=1
-      break
-      ;;
-    *) ;;
-  esac
+  if [[ "$st" == [DT]* ]] || is_rule_path "$f"; then
+    relevant=1
+    break
+  fi
 done < <(checks_diff --no-renames --name-status -z)
 
 if ((! relevant)) && [[ "$CHECKS_MODE" == worktree ]]; then
   while IFS= read -r -d '' f; do
     changed=1
-    case "$f" in
-      .claude | */.claude | .claude/rules | */.claude/rules | .claude/rules/* | */.claude/rules/*)
-        relevant=1
-        break
-        ;;
-      *) ;;
-    esac
+    if is_rule_path "$f"; then
+      relevant=1
+      break
+    fi
   done < <(git ls-files --others --exclude-standard -z)
 fi
 
 if ((! relevant && changed)); then
   while IFS= read -r -d '' entry; do
-    case "$entry" in
-      120000\ *)
-        relevant=1
-        break
-        ;;
-      *) ;;
-    esac
+    if [[ "$entry" == "120000 "* ]]; then
+      relevant=1
+      break
+    fi
   done < <(git ls-files -s -z -- ':(glob)**/.claude' ':(glob)**/.claude/rules' ':(glob)**/.claude/rules/**' 2>/dev/null)
 fi
 

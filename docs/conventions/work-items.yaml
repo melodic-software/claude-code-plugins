@@ -26,8 +26,8 @@ morning_brief:
     - on-scan-architecture.yml
     - on-mutation-tests.yml
     - on-command-label.yml
-    - measure-skill-edit.yml
     - pr-run-plugin-evals.yml
+    - on-claude-code-release.yml
     - upstream-apply-changelog.yml
   lane_outcome_contract_ref:
     - "https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/publish-stage-telemetry/action.yml"

@@ -459,6 +459,12 @@ commit_all "$alt"
 ip_index_target_loaded "$alt" "AGENTS.md" >/dev/null 2>&1
 assert_eq "an import from .claude/CLAUDE.md also makes the target reachable" "0" "$?"
 
+dirimport="$(mktemp -d "$TMP/x.XXXX")"
+mkdir -p "$dirimport/realdir"
+printf '@realdir\n' >"$dirimport/CLAUDE.md"
+_ip_reaches "$dirimport/CLAUDE.md" "$(ip_realpath "$dirimport/realdir")" 0
+assert_eq "an import that resolves to the wanted directory reaches it" "0" "$?"
+
 walk="$(mktemp -d "$TMP/x.XXXX")"
 mkdir -p "$walk/svc/deep/.claude" "$walk/other"
 printf '@AGENTS.md\n' >"$walk/CLAUDE.md"

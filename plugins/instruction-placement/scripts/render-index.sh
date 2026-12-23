@@ -316,28 +316,19 @@ if [[ "$SUBCOMMAND" == "reachable" ]]; then
 fi
 
 nested_agents_wiring() {
-  local nested dir want entry wired blocker unwired=0
+  local nested dir want _ip_wired _ip_blocker unwired=0
   while IFS= read -r nested; do
     [[ -n "$nested" ]] || continue
     [[ "$(basename "$nested")" == "AGENTS.md" ]] || continue
     dir="$(dirname "$nested")"
     want="$(ip_realpath "$nested")"
-    wired=""
-    blocker=""
-    while IFS= read -r entry; do
-      [[ -n "$entry" ]] || continue
-      [[ -n "$blocker" ]] || blocker="${entry#./}"
-      if _ip_reaches "$entry" "$want" 0; then
-        wired="${entry#./}"
-        break
-      fi
-    done < <(ip_entry_points_on_path "." "$dir")
-    if [[ -n "$wired" ]]; then
-      printf 'WIRED\t%s\t%s reaches it\n' "$nested" "$wired"
-    elif [[ -z "$blocker" ]]; then
+    _ip_find_wiring "." "$dir" "$want"
+    if [[ -n "$_ip_wired" ]]; then
+      printf 'WIRED\t%s\t%s reaches it\n' "$nested" "$_ip_wired"
+    elif [[ -z "$_ip_blocker" ]]; then
       printf 'NATIVE\t%s\tno CLAUDE.md on its path, so Claude Code reads it on a Read in that directory where AGENTS.md support is available\n' "$nested"
     else
-      printf 'UNWIRED\t%s\t%s is read instead of it and does not import it, so it never loads\n' "$nested" "$blocker"
+      printf 'UNWIRED\t%s\t%s is read instead of it and does not import it, so it never loads\n' "$nested" "$_ip_blocker"
       unwired=1
     fi
   done < <(ip_discover_nested_instructions .)
@@ -427,7 +418,7 @@ case "$SUBCOMMAND" in
     if [[ "$begin_count" -eq 1 ]]; then
       if block_is_empty "$BLOCK"; then
         awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
-        $0 == b { skipping = 1; if (blankheld) blankheld = 0; next }
+        $0 == b { skipping = 1; blankheld = 0; next }
         $0 == e { skipping = 0; next }
         skipping { next }
         /^$/ { blankheld = 1; next }

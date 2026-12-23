@@ -9,15 +9,21 @@ docs/review/skills-and-agents.md. Report-only: exit 0 whenever it ran.
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any
 
-TARGET = re.compile(r"(?<![\w/.-])/([a-z0-9-]+):([a-z0-9-]+)")
-SECTION = re.compile(r"^## (.+?)[ \t]*$")
-FENCE = re.compile(r"^\s*(```|~~~)")
-IF_ENABLED = re.compile(r"\s*\(if enabled\)")
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.lib.skill_markdown import (  # noqa: E402
+    FENCE_RE,
+    SECTION_RE,
+    TARGET_RE,
+    body_lines,
+    unguarded_mentions,
+)
 
 
 def die(message):
@@ -25,19 +31,8 @@ def die(message):
     sys.exit(2)
 
 
-def body_lines(text):
-    lines = text.splitlines()
-    start = 0
-    if lines and lines[0].strip() == "---":
-        for i in range(1, len(lines)):
-            if lines[i].strip() == "---":
-                start = i + 1
-                break
-    return [(n + 1, lines[n]) for n in range(start, len(lines))]
-
-
 def targets(text):
-    return {f"/{p}:{s}" for p, s in TARGET.findall(text)}
+    return {f"/{p}:{s}" for p, s in TARGET_RE.findall(text)}
 
 
 def sections(lines):
@@ -46,9 +41,9 @@ def sections(lines):
     current = None
     fenced = False
     for number, line in lines:
-        if FENCE.match(line):
+        if FENCE_RE.match(line):
             fenced = not fenced
-        heading = None if fenced else SECTION.match(line)
+        heading = None if fenced else SECTION_RE.match(line)
         if heading:
             current = heading.group(1) if heading.group(1) in found else None
             continue
@@ -74,19 +69,6 @@ def dependencies(manifest):
         if isinstance(name, str):
             names.add(name.split("@", 1)[0])
     return names
-
-
-def unguarded(line, own, plugins, declared):
-    for match in TARGET.finditer(line):
-        plugin = match.group(1)
-        if plugin == own or plugin in declared or plugin not in plugins:
-            continue
-        end = match.end()
-        if match.start() > 0 and line[match.start() - 1] == "`":
-            close = line.find("`", end)
-            end = close + 1 if close != -1 else end
-        if not IF_ENABLED.match(line, end):
-            yield match.group(0)
 
 
 def describe(name, want, have):
@@ -143,7 +125,7 @@ def _audit_skill(
     wording: list[str] = [
         f'{rel}:{number}: {target} lacks "(if enabled)"'
         for number, line in outside
-        for target in unguarded(line, plugin, plugins, declared)
+        for target in unguarded_mentions(line, plugin, plugins, declared)
     ]
     return key, row is None, diff, wording
 

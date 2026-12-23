@@ -196,22 +196,23 @@ def check_denials(
     network = {r: network_denials(r, {d[3] for d in every[r]}) for r in traced}
     offline = {
         r: network[r]
-        if is_probe(r.case, root)
-        or is_control(r.case, root)
-        or is_no_network(r.case, root)
+        if network[r]
+        and (
+            is_probe(r.case, root)
+            or is_control(r.case, root)
+            or is_no_network(r.case, root)
+        )
         else []
         for r in traced
     }
-    found = {
-        r: buckets[r].remaining + [d for d in network[r] if d not in offline[r]]
-        for r in traced
-    }
+    online = {r: [] if offline[r] else network[r] for r in traced}
+    found = {r: buckets[r].remaining + online[r] for r in traced}
     denied = [r for r in traced if every[r] or network[r]]
     unread = {
         r: found[r]
         if cfg.count_unread
         and found[r]
-        and not [d for d in network[r] if d not in offline[r]]
+        and not online[r]
         and not any(grader_reads(r, d, root) for d in every[r])
         else []
         for r in traced
@@ -219,7 +220,7 @@ def check_denials(
     warned = [
         r
         for r in denied
-        if len(network[r]) == len(offline[r])
+        if not online[r]
         and (
             not found[r]
             or bool(unread[r])

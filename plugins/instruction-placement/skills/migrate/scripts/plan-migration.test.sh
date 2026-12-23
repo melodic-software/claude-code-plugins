@@ -119,6 +119,14 @@ assert_contains "the canonical import without a trailing newline is shim" "$OUT"
 assert_contains "the canonical import with its trailing newline is shim" "$OUT" "DIR	nl	shim	11	"
 assert_contains "the canonical root import is shim" "$OUT" "DIR	.	shim	11	"
 
+WIDE="$TMP/utf16"
+make_repo "$WIDE"
+printf '\377\376H\0i\0\r\0\n\0' >"$WIDE/CLAUDE.md"
+commit_all "$WIDE" "a ten-byte UTF-16 CLAUDE.md"
+OUT=$(bash "$SCRIPT" --root "$WIDE" --home "$TMP/nohome" 2>"$TMP/utf16.err")
+assert_contains "a UTF-16 CLAUDE.md of shim length is content" "$OUT" "DIR	.	content-in-claude	10	0"
+assert_eq "and prints nothing on stderr" "" "$(<"$TMP/utf16.err")"
+
 TOOLS="$TMP/tools"
 make_repo "$TOOLS"
 mkdir -p "$TOOLS/.cursor/rules" "$TOOLS/.codex" "$TOOLS/.github" "$TOOLS/.claude" "$TOOLS/src"

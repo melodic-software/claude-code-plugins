@@ -54,12 +54,16 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import functools
 import json
 import sys
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from pathglob import root_relative
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 MIN_PYTHON = (3, 9)
 SCHEMA = "code-metrics/v3"
@@ -272,36 +276,38 @@ def _missing_note(paths: list[str]) -> str:
     return f"; missing: {shown}"
 
 
-def _anchor_path(path: Any, root_text: str) -> Any:
-    return root_relative(path, root_text) if isinstance(path, str) and path else path
+def _anchor_path(path: Any, rebase: Callable[[str], str]) -> Any:
+    return rebase(path) if isinstance(path, str) and path else path
 
 
-def _rebase_instances(rows: Any, root_text: str) -> None:
+def _rebase_instances(rows: Any, rebase: Callable[[str], str]) -> None:
     for instance in rows or []:
         if isinstance(instance, dict):
-            instance["file"] = _anchor_path(instance.get("file"), root_text)
+            instance["file"] = _anchor_path(instance.get("file"), rebase)
 
 
-def _anchor_measures_and_excluded(doc: dict[str, Any], root_text: str) -> None:
+def _anchor_measures_and_excluded(
+    doc: dict[str, Any], rebase: Callable[[str], str]
+) -> None:
     for row in doc.get("measures") or []:
         if "file" in row:
-            row["file"] = _anchor_path(row["file"], root_text)
-        _rebase_instances(row.get("instances"), root_text)
+            row["file"] = _anchor_path(row["file"], rebase)
+        _rebase_instances(row.get("instances"), rebase)
         replicas = row.get("replicas")
         if isinstance(replicas, dict):
             replicas["files"] = [
-                _anchor_path(item, root_text) for item in replicas.get("files") or []
+                _anchor_path(item, rebase) for item in replicas.get("files") or []
             ]
     for group in doc.get("excluded") or []:
-        _rebase_instances(group.get("instances"), root_text)
+        _rebase_instances(group.get("instances"), rebase)
 
 
-def _anchor_run_rows(doc: dict[str, Any], root_text: str) -> None:
+def _anchor_run_rows(doc: dict[str, Any], rebase: Callable[[str], str]) -> None:
     notes: list[tuple[str, str]] = []
     for row in doc.get("run") or []:
         missing = row.get("missing")
         if isinstance(missing, list):
-            anchored = sorted(_anchor_path(item, root_text) for item in missing)
+            anchored = sorted(_anchor_path(item, rebase) for item in missing)
             notes.append((_missing_note(missing), _missing_note(anchored)))
             row["missing"] = anchored
     for row in doc.get("run") or []:
@@ -336,8 +342,9 @@ def anchor_document(doc: dict[str, Any], root: str, kind: str) -> dict[str, Any]
     if not root_text or root_text.endswith(":"):
         root_text += "/"
 
-    _anchor_measures_and_excluded(doc, root_text)
-    _anchor_run_rows(doc, root_text)
+    rebase = functools.cache(functools.partial(root_relative, root=root_text))
+    _anchor_measures_and_excluded(doc, rebase)
+    _anchor_run_rows(doc, rebase)
     doc["root"] = {"kind": kind, "path": root_text}
     doc["scan_root"] = root_relative(str(Path.cwd()), root_text)
     previous = doc.get("summary") or {}

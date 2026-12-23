@@ -88,7 +88,7 @@ test("a red summary names the failed cases or the suite that did not run in one 
   assert.match(summarizeScript, /summarize\.mjs "\$results" [^\n]*--annotation "\$annotation" >"\$summary"/);
   assert.ok(summarizeScript.indexOf('echo "::$token::"') < summarizeScript.indexOf('line="$(head -n 1 "$annotation")"'));
   assert.match(summarizeScript, /\$\{line\/#::error \/::warning \}/);
-  assert.match(summarizeScript, /echo "::error title=Plugin eval did not run%3A \$\{name\/\/\[\$'\\r\\n%:,'\]\/_\}::No result was written/);
+  assert.match(summarizeScript, /echo "::error title=Plugin eval did not run%3A \$\{plugin\/\/\[\$'\\r\\n%:,'\]\/_\}::No result was written/);
   assert.match(summarizeScript, /elif \[\[ ! -e "\$annotation" \]\]; then\n\s+echo "::error title=Plugin eval did not run%3A [^\n]*::The result could not be read\."/);
   const { jobInputs, step } = workflowText(text);
   assert.match(text, /\n {6}advisory: \{[^\n]*default: false \}\n/);
@@ -134,7 +134,7 @@ test("a pull request run redacts its summary and uploads no results", async () =
   const dispatchPlan = buildFinalizationPlan({ MODE: "suite", EVENT_NAME: "workflow_dispatch", STAGE_GO: "true", JUDGE_HANDOFF: "false" }, null);
   assert.equal(dispatchPlan.redactFlag, "");
   assert.equal(dispatchPlan.suiteDispatchReady, true);
-  assert.match(summarizeScript, /summarize\.mjs "\$results" --plugin "\$name" "\$\{redact\[@\]\}"/);
+  assert.match(summarizeScript, /summarize\.mjs "\$results" --plugin "\$plugin" "\$\{redact\[@\]\}"/);
   const scan = actionStep(finalizeActionText, "Scan the upload for credentials");
   assert.match(scan, /if: always\(\) && steps\.plan\.outputs\.suite-dispatch-ready == 'true'\n/);
   assert.match(scan, /\n {6}id: scan-upload\n/);
@@ -892,9 +892,9 @@ test("a probes compare shows each arm's fire rates and leaves no record for a me
   }
 });
 
-test("eval and hill-climb workflows call ci-workflows check-upstream-status fail-open", () => {
+test("the eval leg workflow calls ci-workflows check-upstream-status fail-open", () => {
   const gate = "melodic-software/ci-workflows/.github/actions/check-upstream-status@main";
-  for (const name of ["pr-run-plugin-evals-leg.yml", "measure-skill-edit.yml"]) {
+  for (const name of ["pr-run-plugin-evals-leg.yml"]) {
     const wf = readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
     const steps = wf.split(gate).length - 1;
     assert.ok(steps >= 1, `${name} calls ${gate}`);

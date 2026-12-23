@@ -98,12 +98,13 @@ def side($t): "  \($t)";
 # shellcheck disable=SC2016  # jq source, not shell expansion
 rec() {
   jq -nc --arg cred "$CRED_RE" '$ARGS.named | del(.cred)
-    | .key |= gsub("(?=\($cred))(?<c>.)"; "[\(.c)]"; "i")' \
+    | .key |= gsub("(?=\($cred))(?<c>.)"; "[\(.c)]"; "i")
+    | if .verdict == "default-unexamined" then del(.value) else . end' \
     --arg key "$1" --arg value "$2" --arg verdict "$3" "${@:4}"
 }
 
 unexamined() {
-  rec "$1" "" default-unexamined --arg skipped_because "$2" | jq -c 'del(.value)'
+  rec "$1" "" default-unexamined --arg skipped_because "$2"
 }
 
 expand_home() {

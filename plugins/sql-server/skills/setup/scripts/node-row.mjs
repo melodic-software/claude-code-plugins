@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { spawnRunner } from './register.mjs';
+import { exitOf, spawnRunner } from './register.mjs';
 
 const enginesFloor = () => JSON.parse(readFileSync(new URL(import.meta.resolve('#package')), 'utf8')).engines.node;
 
@@ -36,10 +36,7 @@ export function nodeRow({ execPath = process.execPath, version = process.version
  */
 export function nodeVersionOf(path, { run = spawnRunner() } = {}) {
   const result = run(path, ['--version']);
-  if (result.status !== 0) {
-    const how = result.error ? `could not start (${result.error.code ?? result.error.message})` : `exited with status ${result.status}`;
-    return { ok: false, reason: `${path} --version ${how}` };
-  }
+  if (result.status !== 0) return { ok: false, reason: `${path} --version ${exitOf(result)}` };
   const match = /^v(\d+\.\d+\.\d+)\s*$/.exec(result.stdout ?? '');
   if (!match) return { ok: false, reason: `${path} --version printed no v<major>.<minor>.<patch> version` };
   return { ok: true, version: match[1] };

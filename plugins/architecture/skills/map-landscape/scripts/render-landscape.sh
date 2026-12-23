@@ -243,7 +243,6 @@ function emit_node(k, rel) {
   efrom[en] = from
   etarget[en] = to
   elabel[en] = type " (" cnt ")"
-  erel[en] = rel
   if (!(to in seen)) { seen[to] = 1; tos[++tn] = to }
   torel[to] = rel
   weight[to] += cnt
@@ -328,7 +327,7 @@ END {
     fk = localkey[efrom[i]]
     if (fk == "" || !(fk in isnode)) { unresolved++; continue }
     if (!(etarget[i] in drawn)) continue
-    printf "edge\t%s\t%s\t%s\t%s\n", aliasof[fk], aliasof[etarget[i]], elabel[i], erel[i]
+    printf "edge\t%s\t%s\t%s\n", aliasof[fk], aliasof[etarget[i]], elabel[i]
     drawn_edges++
   }
   printf "omit\t%d\n", ne - shown_ext
@@ -342,6 +341,43 @@ remote_state="$(record_string remote 'not used')"
 
 omit_ext="$(printf '%s\n' "$model" | awk -F'\t' '$1 == "omit" { print $2 }')"
 
+draw_nodes() {
+  printf '%s\n' "$model" | awk -F'\t' -v dialect="$1" '
+    function system_line(row, ind, ext,   f) {
+      split(row, f, "\t")
+      if (dialect == "mermaid") printf "%sSystem%s(%s, \"%s\", \"%s\")\n", ind, (ext ? "_Ext" : ""), f[2], f[4], f[6]
+      else printf "%s%s = softwareSystem \"%s\" \"%s\"%s\n", ind, f[2], f[4], f[6], (ext ? " \"External\"" : "")
+    }
+    function open_owner(owner) {
+      if (dialect == "mermaid") printf "%sEnterprise_Boundary(b%d, \"%s\") {\n", outer, b++, owner
+      else printf "%sgroup \"%s\" {\n", outer, owner
+      cur = owner
+    }
+    function close_owner() {
+      if (cur != "") print outer "}"
+      cur = ""
+    }
+    BEGIN { outer = (dialect == "mermaid" ? "  " : "    "); b = 0 }
+    $1 == "node" && $5 == "internal" { io[++n] = $0; own[n] = $7 }
+    $1 == "node" && $5 == "external" { eo[++m] = $0 }
+    END {
+      for (i = 1; i <= n; i++) {
+        # A boundary is captioned with an organization. "unknown" is the absence
+        # of one, so an ownerless repository sits outside every boundary.
+        if (own[i] == "unknown") {
+          close_owner()
+          system_line(io[i], outer, 0)
+          continue
+        }
+        if (own[i] != cur) { close_owner(); open_owner(own[i]) }
+        system_line(io[i], outer "  ", 0)
+      }
+      close_owner()
+      for (i = 1; i <= m; i++) system_line(eo[i], outer, 1)
+    }
+  '
+}
+
 if [[ "$dialect" == "mermaid" ]]; then
   target="$outdir/landscape.md"
   {
@@ -353,35 +389,7 @@ if [[ "$dialect" == "mermaid" ]]; then
     printf 'A system with no probed runtime is one this checkout names but does not\n'
     printf 'contain.\n\n'
     printf '```mermaid\nC4Context\n  title System Landscape\n'
-    printf '%s\n' "$model" | awk -F'\t' '
-      $1 == "node" && $5 == "internal" { io[++n] = $0 }
-      $1 == "node" && $5 == "external" { eo[++m] = $0 }
-      END {
-        b = 0
-        for (i = 1; i <= n; i++) {
-          split(io[i], f, "\t")
-          # An enterprise boundary is captioned with an organization. "unknown"
-          # is the absence of one, so a repository with no resolvable owner is
-          # drawn at the top level rather than inside a boundary naming nothing.
-          if (f[7] == "unknown") {
-            if (cur != "") { print "  }"; cur = "" }
-            printf "  System(%s, \"%s\", \"%s\")\n", f[2], f[4], f[6]
-            continue
-          }
-          if (f[7] != cur) {
-            if (cur != "") print "  }"
-            printf "  Enterprise_Boundary(b%d, \"%s\") {\n", b++, f[7]
-            cur = f[7]
-          }
-          printf "    System(%s, \"%s\", \"%s\")\n", f[2], f[4], f[6]
-        }
-        if (cur != "") print "  }"
-        for (i = 1; i <= m; i++) {
-          split(eo[i], f, "\t")
-          printf "  System_Ext(%s, \"%s\", \"%s\")\n", f[2], f[4], f[6]
-        }
-      }
-    '
+    draw_nodes mermaid
     printf '\n'
     printf '%s\n' "$model" | awk -F'\t' '$1 == "edge" { printf "  Rel(%s, %s, \"%s\")\n", $2, $3, $4 }'
     printf '```\n'
@@ -393,33 +401,7 @@ else
   target="$outdir/landscape.dsl"
   {
     printf 'workspace {\n  model {\n'
-    printf '%s\n' "$model" | awk -F'\t' '
-      $1 == "node" && $5 == "internal" { io[++n] = $0 }
-      $1 == "node" && $5 == "external" { eo[++m] = $0 }
-      END {
-        for (i = 1; i <= n; i++) {
-          split(io[i], f, "\t")
-          # A group is captioned with an organization. "unknown" is the absence
-          # of one, so an ownerless repository sits outside every group.
-          if (f[7] == "unknown") {
-            if (cur != "") { print "    }"; cur = "" }
-            printf "    %s = softwareSystem \"%s\" \"%s\"\n", f[2], f[4], f[6]
-            continue
-          }
-          if (f[7] != cur) {
-            if (cur != "") print "    }"
-            printf "    group \"%s\" {\n", f[7]
-            cur = f[7]
-          }
-          printf "      %s = softwareSystem \"%s\" \"%s\"\n", f[2], f[4], f[6]
-        }
-        if (cur != "") print "    }"
-        for (i = 1; i <= m; i++) {
-          split(eo[i], f, "\t")
-          printf "    %s = softwareSystem \"%s\" \"%s\" \"External\"\n", f[2], f[4], f[6]
-        }
-      }
-    '
+    draw_nodes structurizr
     printf '%s\n' "$model" | awk -F'\t' '$1 == "edge" { printf "    %s -> %s \"%s\"\n", $2, $3, $4 }'
     printf '  }\n  views {\n    systemLandscape "landscape" {\n'
     printf '      include *\n      autoLayout\n    }\n'

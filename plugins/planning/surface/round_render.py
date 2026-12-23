@@ -307,7 +307,7 @@ def render_lightning(text: str) -> str:
     dash and the alternatives' letters; warning and commitment lines when present; the
     `say "more Q<N>"` hint before the round's closing text."""
     segs = round_segments(text.splitlines(keepends=True))
-    header = segs[0][2] if segs and segs[0][0] == "header" else []
+    header = segs[0][2]
     eol = eol_of(header[0]) if header else "\n"
     order: list[str] = []
     entries: dict[str, dict[str, Any]] = {}

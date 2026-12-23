@@ -13,7 +13,8 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_ENABLED CLAUDE_PROJECT_DIR \
-  CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ENABLED CLAUDE_PLUGIN_OPTION_HARDCODED_PATH_CHECK_ENABLED
+  CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ENABLED CLAUDE_PLUGIN_OPTION_HARDCODED_PATH_CHECK_ENABLED \
+  CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_BLOCKED_TERMS GUARDRAILS_PRIVATE_REPO_NAMES
 
 GH_PREFIX='ghp_'
 TOK="${GH_PREFIX}$(printf 'x%.0s' {1..36})"
@@ -47,6 +48,10 @@ deny() {
     else
       ok "deny: $1 -> the reason never echoes the value"
     fi
+  elif [[ "$3" == triage ]]; then
+    assert_contains "deny: $1 -> names internal triage" "$OUT_D" "internal debug/triage"
+  elif [[ "$3" == term ]]; then
+    assert_contains "deny: $1 -> names blocked term" "$OUT_D" "configured blocked term"
   else
     assert_contains "deny: $1 -> names the path class" "$OUT_D" "path detected"
   fi
@@ -225,6 +230,77 @@ deny "gh_issue_artifact_publish helper with secret in body-file" "gh_issue_artif
 quiet "gh pr-artifact publish clean body" "gh pr-artifact publish 42 --name verdict --body 'all checks passed'"
 quiet "gh issue artifact create clean body" "gh issue artifact create 42 --name report --body 'mutation summary'"
 quiet "gh_pr_artifact_publish helper clean body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file clean.md"
+
+printf '## Summary\n\n## suspectedBugs\n- race in cache\n' >"$WD/triage.md"
+printf 'Refers to org/my-private-repo#42 in notes.\n' >"$WD/priv.md"
+deny "gh pr create with ## suspectedBugs heading" "gh pr create --title 'fix: x' --body '## Summary
+## suspectedBugs
+- item'" triage
+deny "gh pr comment with ### Suspected Bugs heading" "gh pr comment 12 --body '### Suspected Bugs
+- flake'" triage
+deny "gh issue create with ## Internal Triage heading" "gh issue create --title t --body '## Internal Triage
+notes'" triage
+deny "gh pr comment with suspectedBugs JSON field" "gh pr comment 12 --body '{\"suspectedBugs\": [\"a\"]}'" triage
+deny "gh pr comment with bold suspectedBugs field" "gh pr comment 12 --body '**suspectedBugs**: none'" triage
+deny "gh pr comment with body-file holding suspectedBugs" "gh pr comment 12 --body-file triage.md" triage
+deny "curl JSON body holding ## suspectedBugs" 'curl -X POST https://api.github.com/repos/o/r/issues/1/comments -d "{\"body\":\"## suspectedBugs\\nfoo\"}"' triage
+deny "PowerShell gh pr comment holding suspectedBugs" "gh pr comment 12 --body '## suspectedBugs'" triage PowerShell
+quiet "clean body mentioning bug in prose" "gh pr comment 12 --body 'Fixed a bug we suspected in the parser.'"
+quiet "clean body with normal headings" "gh pr create --title 'fix: parser' --body '## Summary
+Fixes #42
+## Verification
+Ran unit tests.'"
+CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ENABLED=false CLAUDE_PLUGIN_OPTION_HARDCODED_PATH_CHECK_ENABLED=false \
+  deny "triage heading still blocks when secret and path options are off" "gh pr comment 12 --body '## suspectedBugs'" triage
+
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo,internal-infra" \
+  deny "env var blocks private repo name in PR body" "gh pr create --title 'feat: x' --body 'See my-private-repo for details'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo,internal-infra" \
+  deny "env var blocks second private repo name in body-file" "gh pr comment 12 --body-file priv.md" term
+CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_BLOCKED_TERMS="my-private-repo, corp-host-01" \
+  deny "plugin option blocks configured term case-insensitively" "gh issue create --title t --body 'Observed on CORP-HOST-01'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var allows clean body" "gh pr comment 12 --body 'All checks pass.'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var respects word boundaries (no substring FP)" "gh pr comment 12 --body 'See my-private-repository-docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var ignores -R target repository flag when body is clean" "gh pr comment 12 -R org/my-private-repo --body 'Looks good.'"
+GH="gh"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var ignores leading --repo flag when body is clean" "$GH pr --repo org/my-private-repo comment 12 --body 'Looks good.'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "env var blocks private repo name in second segment body even if first segment targeted it" \
+  "$GH pr --repo org/my-private-repo comment 1 --body ok && $GH pr --repo org/public comment 2 --body org/my-private-repo" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var ignores gh api endpoint path when body is clean" \
+  "gh api repos/org/my-private-repo/issues/1/comments -f body='Looks good.'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var ignores PR URL target operand when body is clean" \
+  "gh pr comment https://github.com/org/my-private-repo/pull/12 --body 'Looks good.'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var ignores curl GitHub API URL when body is clean" \
+  "curl -X POST https://api.github.com/repos/org/my-private-repo/issues/1/comments -d '{\"body\":\"Looks good.\"}'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "env var still blocks private repo URL inside --body" \
+  "gh pr comment 12 --body 'https://github.com/org/my-private-repo/pull/12'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "gh pr create -d (draft bool) does not swallow --body URL" \
+  "gh pr create -d --title t --body 'https://github.com/org/my-private-repo/pull/12 details'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "gh pr create -d (draft bool) keeps -R target repo exemption" \
+  "gh pr create -d -R org/my-private-repo --title x --body ok"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "gh pr create -f (fill bool) keeps -R target repo exemption" \
+  "gh pr create -f -R org/my-private-repo"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "piped producer into --body-file - blocks private repo term" \
+  "echo 'my-private-repo' | gh pr comment 12 --body-file -" term
+deny "piped producer into --body-file - blocks triage heading" \
+  "echo '## suspectedBugs' | gh pr comment 12 --body-file -" triage
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "piped clean producer into -R target repo --body-file - allowed" \
+  "echo 'All checks pass.' | gh pr comment 12 -R org/my-private-repo --body-file -"
+quiet "unconfigured blocked terms allows arbitrary repo name" "gh pr comment 12 --body 'See my-private-repo for details'"
 
 rc=0
 CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_ENABLED=false bash "$HOOK" <<<"$(payload Bash "gh pr comment 1 --body '$TOK'")" >/dev/null 2>&1 || rc=$?

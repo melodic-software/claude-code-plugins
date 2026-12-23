@@ -38,11 +38,11 @@ from pathlib import Path
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    emit_parsed,
     match_path,
     normalize,
+    path_probe,
     require_python,
-    version_in,
-    version_output,
 )
 
 NAME = "multimetric"
@@ -51,19 +51,13 @@ CYCLOMATIC_LANGUAGES = ("bash",)
 
 
 def probe() -> int:
-    exe = shutil.which(NAME)
-    if not exe:
-        print(f"{NAME} not on PATH", file=sys.stderr)
-        return 1
-    output = version_output(exe, NAME)
-    if output is None:
-        return 1
-    print(
-        version_in(output)
-        or installed_version(exe)
-        or "version unavailable (multimetric has no version flag)"
+    return path_probe(
+        NAME,
+        fallback=lambda exe: (
+            installed_version(exe)
+            or "version unavailable (multimetric has no version flag)"
+        ),
     )
-    return 0
 
 
 def installed_version(exe: str) -> str | None:
@@ -154,18 +148,13 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     result = subprocess.run(  # noqa: S603 - resolved multimetric binary argv
         [exe, *files], capture_output=True, text=True, check=False
     )
-    try:
-        rows = translate(result.stdout, language, measure, files)
-    except (ValueError, TypeError) as exc:
-        print(
-            f"{NAME}.py: no parseable {NAME} output ({exc}); "
-            f"stderr: {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_parsed(
+        NAME,
+        NAME,
+        result,
+        lambda raw: translate(raw, language, measure, files),
+        (ValueError, TypeError),
+    )
 
 
 def measures() -> None:

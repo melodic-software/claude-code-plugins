@@ -1,21 +1,7 @@
-function trim(s) { gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", s); return s }
-function jesc(s) { if (redact_secret_value(s)) s = "[redacted]"; gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
-function dirof(p) { if (sub(/\/[^\/]*$/, "", p)) return p; return "." }
-function base(p) { sub(/.*\//, "", p); return p }
-function dir_env(t,    d) { d = dirof(t); return d == "." ? "default" : base(d) }
-function fail(reason) { print reason > flag; failed = 1; exit 0 }
 function jp(p, k) { return p == "" ? k : p "." k }
 function ck(k) { return CAP ? toupper(substr(k, 1, 1)) substr(k, 2) : k }
 
-BEGIN { pfx = tool; sub(/-yaml$/, "", pfx); nfiles = 0 }
-{
-  if (FNR == 1) {
-    f = FILENAME
-    sub(/^\.\//, "", f)
-    files[++nfiles] = f
-  }
-  src[f] = src[f] $0 "\n"
-}
+BEGIN { pfx = tool; sub(/-yaml$/, "", pfx) }
 
 function uncomment(s,    L, k, c, q, out, pc) {
   L = length(s); q = ""; out = ""
@@ -346,7 +332,6 @@ function parse_file(f, s,    i, first, full, c) {
 }
 function parse_all(    i) { for (i = 1; i <= nfiles; i++) parse_file(files[i], src[files[i]]) }
 
-function unresolved(raw) { RES_OK = 0; return "unresolved:" raw }
 function unres(f, p,    t) {
   t = serialize(f, p)
   RES_SEC = (index(t, "{{resolve:") > 0 || index(t, "secure:") > 0 || index(t, "fn::secret:") > 0)
@@ -359,33 +344,6 @@ function get(sc, p, dflt) {
 function show(sc, p, dflt,    v) {
   v = get(sc, p, dflt)
   return RES_SEC ? "[redacted]" : v
-}
-
-function node(sc, id, type, name, ev) {
-  printf "{\"id\":\"%s\",\"env\":\"%s\",\"tool\":\"%s\",\"kind\":\"compute\",\"name\":\"%s\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(id), jesc(S_env[sc]), tool, jesc(name), jesc(type), jesc(ev) >> nodes
-  note_compute(S_env[sc], id, type)
-}
-
-function param(sc, c, k, v, sec, ev,    e, red, pk) {
-  e = S_env[sc]
-  red = (sec || redact_secret(k, v)) ? "yes" : "no"
-  printf "{\"parameter\":\"%s\",\"env\":\"%s\",\"tool\":\"%s\",\"container\":\"%s\",\"value\":\"%s\",\"redacted\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(k), jesc(e), tool, jesc(c), jesc(red == "yes" ? "" : v), red, jesc(ev) >> params
-  pk = e SUBSEP c SUBSEP k
-  param_seen[pk] = 1
-  if (red == "yes") secret_val[pk] = v
-  else plain_val[pk] = v
-}
-
-function place(sc, c, img, reps, ports, compute, ev,    e) {
-  e = S_env[sc]
-  printf "{\"container\":\"%s\",\"env\":\"%s\",\"tool\":\"%s\",\"node\":\"%s\",\"compute\":\"%s\",\"image\":\"%s\",\"replicas\":\"%s\",\"ports\":\"%s\",\"networks\":\"\",\"evidence\":\"%s\"}\n", \
-    jesc(c), jesc(e), tool, jesc(compute != "" ? compute : e), jesc(compute), jesc(img), jesc(reps), jesc(ports), jesc(ev) >> places
-  placed[e SUBSEP c] = 1
-  image[e SUBSEP c] = img
-  replica_of[e SUBSEP c] = reps
-  if (ports != "") portjoin[e SUBSEP c] = ports
 }
 
 function ecs_container(sc, g, dflt, reps, cl, ev, sfx,    f, c, img, ports, pg, eg, m, j, pv, k, v) {
@@ -448,22 +406,5 @@ function map_ecs(sc,    f, n, i, j, id, pre, td, cl, nid, reps, img, gs, k, m, n
       for (k = 1; k <= m; k++) ecs_container(sc, gs[k], id, reps, cl, f, sfx)
       if (m == 0) place(sc, id sfx, unresolved("containerDefinitions"), reps, "", cl, f)
     }
-  }
-}
-
-function add_env(e, ev) {
-  if (!(e in env_seen)) { env_seen[e] = 1; env_list[++env_n] = e; env_ev[e] = ev }
-  else if (index(", " env_ev[e] ", ", ", " ev ", ") == 0) env_ev[e] = env_ev[e] ", " ev
-}
-
-function finish(    i, j, a, b, t) {
-  for (i = 1; i <= env_n; i++)
-    printf "{\"environment\":\"%s\",\"tool\":\"%s\",\"evidence\":\"%s\"}\n", jesc(env_list[i]), tool, jesc(env_ev[env_list[i]]) >> envs
-  for (i = 1; i <= env_n; i++) for (j = i + 1; j <= env_n; j++) {
-    a = env_list[i]; b = env_list[j]
-    if (a > b) { t = a; a = b; b = t }
-    container_diffs(a, b, tool)
-    param_port_diffs(a, b, tool)
-    node_diffs(a, b, tool)
   }
 }

@@ -58,14 +58,12 @@ baselined() {
 }
 
 files=()
-apply_baseline=0
 if ! gate_entry::classify "$@"; then
   usage
 fi
 
 case "$GE_MODE" in
   all)
-    apply_baseline=1
     while IFS= read -r f; do
       shell_portability_scope::includes "$f" && files+=("$f")
     done < <(
@@ -79,10 +77,8 @@ case "$GE_MODE" in
     files=("${GE_PATHS[@]}")
     ;;
   base)
-    apply_baseline=1
-    base="$GE_REF"
     changed=()
-    gate_entry::collect_changed changed "$base"
+    gate_entry::collect_changed changed "$GE_REF"
     for f in ${changed[@]+"${changed[@]}"}; do
       shell_portability_scope::includes "$f" || continue
       [[ -f "$f" ]] || continue
@@ -123,7 +119,7 @@ for file in "${files[@]}"; do
   }
   if [[ -n "$out" ]]; then
     # shellcheck disable=SC2310 # baselined only walks a static array
-    if ((apply_baseline)) && baselined "$file"; then
+    if [[ "$GE_MODE" != paths ]] && baselined "$file"; then
       baseline_still_hot["$file"]=1
       continue
     fi
@@ -138,7 +134,7 @@ for file in "${files[@]}"; do
   fi
 done
 
-if ((apply_baseline)) && ((${#baseline_entries[@]} > 0)); then
+if [[ "$GE_MODE" != paths ]] && ((${#baseline_entries[@]} > 0)); then
   for entry in "${baseline_entries[@]}"; do
     if [[ "$GE_MODE" == "all" || -n "${files_in_scope[$entry]:-}" ]]; then
       if [[ ! -f "$entry" ]]; then

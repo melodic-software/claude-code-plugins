@@ -21,19 +21,17 @@ because the tool itself resolved.
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 import sys
 
 from adapter_paths import (
-    UNKNOWN_VERSION,
     AdapterVerbs,
     dispatch,
+    emit_parsed,
     normalize,
+    path_probe,
     require_python,
-    version_in,
-    version_output,
 )
 
 NAME = "gocyclo"
@@ -42,20 +40,7 @@ MEASURE = "cyclomatic"
 
 
 def probe() -> int:
-    exe = shutil.which(NAME)
-    if not exe:
-        print(f"{NAME} not on PATH", file=sys.stderr)
-        return 1
-    for flag in ("-version", "--version"):
-        output = version_output(exe, NAME, flag)
-        if output is None:
-            return 1
-        found = version_in(output)
-        if found is not None:
-            print(found)
-            return 0
-    print(UNKNOWN_VERSION)
-    return 0
+    return path_probe(NAME, ("-version", "--version"))
 
 
 def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
@@ -108,18 +93,13 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     result = subprocess.run(  # noqa: S603  # trusted gocyclo executable resolved via shutil.which
         [exe, "-over", "0", *files], capture_output=True, text=True, check=False
     )
-    try:
-        rows = translate(result.stdout, language, files)
-    except ValueError as exc:
-        print(
-            f"{NAME}.py: no parseable {NAME} output ({exc}); "
-            f"stderr: {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_parsed(
+        NAME,
+        NAME,
+        result,
+        lambda raw: translate(raw, language, files),
+        (ValueError,),
+    )
 
 
 def measures() -> None:

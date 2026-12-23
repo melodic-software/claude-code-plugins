@@ -2,19 +2,14 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cb_cli="${CIRCUIT_BREAKER_CLI:-$here/../../capabilities/plugin-release/run-circuit-breaker.ts}"
+# shellcheck source=release-breaker.bash
+. "$here/release-breaker.bash"
 
 PR_ID="${PR_ID:-}"
 PR_NUMBER="${PR_NUMBER:-}"
 HEAD_SHA="${HEAD_SHA:-}"
 CIRCUIT_ACTION="${CIRCUIT_ACTION:-}"
 CIRCUIT_TRIPPED="${CIRCUIT_TRIPPED:-}"
-
-write_summary() {
-  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-    printf '%s\n' "$1" >>"$GITHUB_STEP_SUMMARY"
-  fi
-}
 
 if [[ "$CIRCUIT_TRIPPED" == true || "$CIRCUIT_ACTION" == trip-blocker || "$CIRCUIT_ACTION" == hold-waiting-for-main ]]; then
   echo "::notice::Release circuit breaker blocked queuing release pull request #$PR_NUMBER at $HEAD_SHA (${CIRCUIT_ACTION:-tripped}); not queuing."
@@ -32,21 +27,10 @@ if [[ "$queued" == true ]]; then
   write_summary "- **Queue outcome:** PR #$PR_NUMBER is already in the merge queue."
   exit 0
 fi
-# shellcheck disable=SC2016
-ejections_json="$(jq -c '
-  (.timelineItems.nodes // []) as $nodes
-  | ([$nodes | to_entries[] | select(.value.__typename == "HeadRefForcePushedEvent") | .key] | max // -1) as $last_fp
-  | [$nodes[($last_fp + 1):][]
-    | select((.__typename == null or .__typename == "RemovedFromMergeQueueEvent") and .reason != null)
-    | {reason: .reason, createdAt: (.createdAt // ""), beforeCommitOid: (.beforeCommit.oid // null), onCurrentHead: true}]
-' <<<"$node_json")"
-pipeline_cfg="${PIPELINE_CONFIG_FILE:-docs/conventions/pr-pipeline.yaml}"
-if [[ ! -r "$pipeline_cfg" ]]; then
-  pipeline_cfg=""
-fi
+ejections_json="$(ejections_on_head <<<"$node_json")"
 guard_json="$(jq -cn --arg headSha "$HEAD_SHA" --argjson ejections "$ejections_json" \
   '{headSha: $headSha, ejectionsOnHead: $ejections}' |
-  PIPELINE_CONFIG_FILE="$pipeline_cfg" node "$cb_cli" check-queue-head)"
+  run_breaker check-queue-head)"
 if [[ "$(jq -r '.allow' <<<"$guard_json")" != true ]]; then
   guard_reason="$(jq -r '.reason // "tripped"' <<<"$guard_json")"
   guard_count="$(jq -r '.actionableEjectionCount // 0' <<<"$guard_json")"

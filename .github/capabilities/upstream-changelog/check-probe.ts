@@ -3,7 +3,15 @@ import { lstatSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { appendStepSummary } from "./github-io.ts";
+import { appendGithubKeyValues, appendStepSummary } from "./github-io.ts";
+
+const NO_RESULT_CLASSES: ReadonlySet<string> = new Set([
+  "rate-limit",
+  "overloaded",
+  "credit-stop",
+  "auth",
+  "install-failed",
+]);
 
 export interface CheckProbeDeps {
   readonly runReadsCheck?: (
@@ -155,10 +163,14 @@ export function main(
   const outcome = evaluateProbe(env, deps);
   if (!outcome.ok) {
     process.stdout.write(`::error::${outcome.message}\n`);
+    if (!NO_RESULT_CLASSES.has(env.LEG_CLASS ?? "")) {
+      appendGithubKeyValues(env.GITHUB_OUTPUT, { result: "failed" });
+    }
     return 1;
   }
   process.stdout.write(`::notice::${outcome.message}\n`);
   appendStepSummary(env.GITHUB_STEP_SUMMARY, outcome.message);
+  appendGithubKeyValues(env.GITHUB_OUTPUT, { result: "passed" });
   return 0;
 }
 

@@ -189,7 +189,7 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   source "$_HOOK_SELF/block-root-delete-target-ps-shells.sh" || exit 70
   # shellcheck source=block-root-delete-target-ps-walk.sh
   source "$_HOOK_SELF/block-root-delete-target-ps-walk.sh" || exit 70
-  rdt_ps_run
+  rdt_ps_walk "$COMMAND"
 else
   rdt_load_bash_core
   rdt_in_subst=1

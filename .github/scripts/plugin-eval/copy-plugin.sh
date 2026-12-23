@@ -19,8 +19,7 @@ if top=$(git -C "$(dirname "$root")" rev-parse --show-toplevel 2>/dev/null); the
   exit 1
 fi
 copy() {
-  local dest checkout
-  dest="$root/$(basename "$1")"
+  local dest=$2 checkout
   rm -rf "$dest" "$dest.checkout"
   cp -a "$1" "$dest"
   # A scaffold script gets none of this shell's environment, so fixtures read the checkout from here:
@@ -29,9 +28,15 @@ copy() {
     printf '%s\n' "$checkout" >"$dest.checkout"
   fi
 }
-dest="$root/$(basename "$src")"
+name=$(basename "$src")
+dest="$root/$name"
+# An eval run cannot read a plugin directory that has the default eval directory's name:
+# https://code.claude.com/docs/en/plugin-evals#how-runs-are-isolated
+if [[ "$name" == evals ]]; then dest="$root/$name-plugin"; fi
 mkdir -p "$root"
-copy "$src"
+copy "$src" "$dest"
+rm -f "$dest.name"
+if [[ "${dest##*/}" != "$name" ]]; then printf '%s\n' "$name" >"$dest.name"; fi
 # A case may load a sibling plugin, which loads only when the eval runs from the copies' parent,
 # so each sibling the staged suite's cases load is copied beside this plugin and listed in $dest.siblings.
 rm -f "$dest.siblings"
@@ -51,7 +56,7 @@ print("\n".join(module.sibling_plugins(sys.argv[2])))
       echo "::error::$sibling is not a plugin directory beside $src, so its copy would not load as a sibling" >&2
       exit 1
     fi
-    copy "$sibling"
+    copy "$sibling" "$root/$name"
     printf '%s\n' "$name" >>"$dest.siblings"
   done <<<"$siblings"
 fi

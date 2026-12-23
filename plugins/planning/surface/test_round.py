@@ -7644,7 +7644,7 @@ class TestFmt(LedgerCase):
         self.assertEqual(rc, 0, out)
 
     def test_a_topic_that_is_a_shorthand_term_is_never_inserted_twice(self):
-        from round import name_first_bare
+        from round_fmt import name_first_bare
 
         codes = ({"Q1"}, {"store"})
         line = "Q1 decides and Q1 again"

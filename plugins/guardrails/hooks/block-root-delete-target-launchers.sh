@@ -12,7 +12,7 @@ rdt_runuser_argv() {
   local off="$1"
   shift
   local -a a=("$@")
-  local n=$# k=0 m w name hit hits opt ch val bad
+  local n=$# k=0 m w name hit ch val bad
   RDT_RU_CMDS=()
   RDT_RU_ARGV=()
   RDT_RU_QUOTED=()
@@ -30,21 +30,8 @@ rdt_runuser_argv() {
         ;;
       --?*)
         name="${w#--}"
-        name="${name%%=*}"
-        hit=""
-        hits=0
-        for opt in command session-command fast login preserve-environment pty no-pty shell group supp-group user whitelist-environment help version; do
-          if [[ "$opt" == "$name" ]]; then
-            hit="$opt"
-            hits=1
-            break
-          fi
-          if [[ -n "$name" && "$opt" == "$name"* ]]; then
-            hit="$opt"
-            hits=$((hits + 1))
-          fi
-        done
-        ((hits == 1)) || hit=""
+        rdt_unique_prefix_to hit "${name%%=*}" command session-command fast login preserve-environment pty no-pty \
+          shell group supp-group user whitelist-environment help version
         if [[ -z "$hit" ]]; then
           if ((${#RDT_RU_ARGV[@]} == 0)); then
             k=$((k + 1))
@@ -140,9 +127,8 @@ rdt_su_shell_run() {
     bash | sh | zsh | dash | ksh | mksh) return 0 ;;
     *) ;;
   esac
-  local -a av=(${RDT_RU_ARGV[@]+"${RDT_RU_ARGV[@]}"}) avq=(${RDT_RU_QUOTED[@]+"${RDT_RU_QUOTED[@]}"})
-  HOOK_SEG_WORD_QUOTED=(0 ${avq[@]+"${avq[@]:1}"})
-  rdt_check_segment "$prog" ${av[@]+"${av[@]:1}"}
+  HOOK_SEG_WORD_QUOTED=(0 ${RDT_RU_QUOTED[@]+"${RDT_RU_QUOTED[@]:1}"})
+  rdt_check_segment "$prog" ${RDT_RU_ARGV[@]+"${RDT_RU_ARGV[@]:1}"}
 }
 
 # shellcheck disable=SC2034  # RDT_SC_NEXT is read by rdt_check_segment in bash-segment.sh
@@ -290,8 +276,7 @@ rdt_parse_words() {
     fi
   done
   text="${ev[*]}"
-  rdt_scanned=$((rdt_scanned + ${#text}))
-  ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+  rdt_charge_scan "$text"
   rdt_parse "$text"
 }
 
@@ -317,16 +302,9 @@ rdt_watch_check() {
       --?*)
         l="${w#--}"
         if [[ "$l" != *=* ]]; then
-          hit=""
-          for c in beep color no-color differences errexit follow chgexit equexit exec help interval precise \
-            no-rerun shotsdir no-title no-wrap version; do
-            if [[ "$c" == "$l" ]]; then
-              hit=$c
-              break
-            fi
-            [[ "$c" == "$l"* ]] && hit+="$c "
-          done
-          case "${hit% }" in
+          rdt_unique_prefix_to hit "$l" beep color no-color differences errexit follow chgexit equexit exec help \
+            interval precise no-rerun shotsdir no-title no-wrap version
+          case "$hit" in
             exec) x=1 ;;
             interval | equexit | shotsdir) k=$((k + 1)) ;;
             *) ;;

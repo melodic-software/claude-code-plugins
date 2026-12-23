@@ -91,8 +91,8 @@ until main advances. A checkpoint that cannot be read proceeds with a warning.
 `force: "true"` on a `workflow_dispatch` run skips `lane-off` and `not-due`, never the switches,
 the budget or `at-cap`. The gate then also writes `enabled`, `every-days`, `max-open`, `open` and
 `last-run` for a later step. Each lane stop logs a `lane-gate` notice naming its cause. The gates
-that pass `lane` today are the first gates of `measure-skill-edit` (`check-inputs`),
-`upstream-apply-changelog` (`select-release`) and `pr-run-plugin-evals` (`compare-prepare`), and the
+that pass `lane` today are the first gates of `upstream-apply-changelog` and
+`on-claude-code-release` (`select-release`) and `pr-run-plugin-evals` (`compare-prepare`), and the
 eval leg's `run-eval` gate, which reads the block its caller names in `lane-block`
 (`pr-run-plugin-evals` on both of the evals workflow's leg calls). No workflow here passes
 `done-job` or `force`, or sets `FAILED_HEAD_SHA`, today.
@@ -113,7 +113,7 @@ while one exists.
 [`action.yml`](action.yml) declares each input with its default and description.
 
 Set `budget: "true"` only on a workflow's first gate on a schedule or event that begins a run's
-work. Today those are `measure-skill-edit` (`check-inputs`) and `upstream-apply-changelog`
+work. Today those are `upstream-apply-changelog` and `on-claude-code-release`
 (`select-release`). Every other gate reads the switches, and its lane block where it passes `lane`,
 only, so a low budget never throws away work already under way: the model legs, the writes, pushes
 and publishes after a model turn (including the gate inside `setup-maintenance-write`), the red-main
@@ -139,12 +139,12 @@ The step always exits 0. A stopped lane is an expected outcome, not a failure. A
 stop through `stop-notice` rather than a step of its own. `{why}` reads "the GITHUB_TOKEN budget is
 low until `<reset>` (epoch seconds), which stops" on a budget stop, "the lane's lanes block stops" on
 `lane-off`, `at-cap` or `not-due`, and "the lanes kill switch stops" otherwise, so neither a budget
-nor a block stop is read as a switch. `upstream-apply-changelog`'s `select-release` and the
-red-main report gate in `file-demotion-issues` pass `stop-notice`; the other gates write no notice
-and skip the steps their `proceed` guards. Four switch-only gates keep their own
+nor a block stop is read as a switch. The `select-release` gates of `upstream-apply-changelog` and
+`on-claude-code-release` and the red-main report gate in `file-demotion-issues` pass `stop-notice`; the other gates write no notice
+and skip the steps their `proceed` guards. Three switch-only gates keep their own
 `Stop when the kill switch is on` step, which writes `::error` and fails the job on a switch or
-lane-block stop: `pr-run-plugin-evals`'s `compare-prepare` and `compare-record`, the eval leg's
-`run-eval`, and `measure-skill-edit`'s `generate-edit`.
+lane-block stop: `pr-run-plugin-evals`'s `compare-prepare` and `compare-record`, and the eval leg's
+`run-eval`.
 
 Every stop also logs one stop record, a notice whose title is `stop-record` and whose message is
 JSON: `{"pool":"core","cause":"defer","reset":1800000000}` for a budget or defer stop,

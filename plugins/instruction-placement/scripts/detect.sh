@@ -555,8 +555,7 @@ emit_envelope() {
       return "[" out "]"
     }
     function candidate(id, dim, summary, path, line, evidence, conf, metrics) {
-      cands = cands (cands == "" ? "" : ",") \
-        "{\"id\":" esc(id) ",\"dimension\":\"" dim "\",\"summary\":" esc(summary) \
+      cand[++ncand] = "{\"id\":" esc(id) ",\"dimension\":\"" dim "\",\"summary\":" esc(summary) \
         ",\"locations\":[{\"path\":" esc(path) (line ? ",\"line\":" line : "") "}]" \
         ",\"evidence\":" esc(evidence) ",\"rung\":3,\"confidence\":\"" conf "\"" \
         ",\"metrics\":{" metrics "},\"size_hint\":\"S\",\"human_gated\":true}"
@@ -571,7 +570,6 @@ emit_envelope() {
       hintvals[k] = hintvals[k] (hintvals[k] == "" ? "" : ", ") $5
     }
     END {
-      cands = ""
       for (i = 1; i <= nrules; i++) {
         p = unscoped[i]
         if (!(p in tier)) continue
@@ -610,8 +608,9 @@ emit_envelope() {
       }
       status = ngaps == 0 ? "ok" : (nfiles == 0 ? "gap" : "partial")
       printf "{\"schema_version\":\"candidate-handoff/v1\",\"producer\":{\"plugin\":\"instruction-placement\",\"skill\":\"audit\",\"script\":\"scripts/detect.sh\"}"
-      printf ",\"repo\":%s,\"status\":\"%s\",\"elapsed_ms\":%d,\"candidates\":[%s],\"gaps\":[%s]}\n", \
-        esc(repo), status, elapsed, cands, gaps
+      printf ",\"repo\":%s,\"status\":\"%s\",\"elapsed_ms\":%d,\"candidates\":[", esc(repo), status, elapsed
+      for (i = 1; i <= ncand; i++) printf "%s%s", (i > 1 ? "," : ""), cand[i]
+      printf "],\"gaps\":[%s]}\n", gaps
     }'
 }
 

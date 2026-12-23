@@ -88,6 +88,10 @@ export const editDenyRules = (scopes) =>
   );
 
 const refsOf = (auth) => (auth?.type === 'sql-login' ? [auth.user, auth.password] : []);
+
+/** Every secret reference an environment holds: its read principal's, then its write principal's. */
+export const secretRefsOf = (entry) => [...refsOf(entry.auth), ...refsOf(entry.write?.auth)];
+
 const isFile = (path) => isAbsolute(path) && Boolean(statSync(path, { throwIfNoEntry: false })?.isFile());
 
 /**
@@ -107,7 +111,7 @@ export function controllingPaths({ configFile, claudeJson, config }) {
     if (!paths.some((known) => known.path === path)) paths.push({ kind, path });
   };
   for (const entry of Object.values(config?.environments ?? {})) {
-    for (const ref of [...refsOf(entry.auth), ...refsOf(entry.write?.auth)]) {
+    for (const ref of secretRefsOf(entry)) {
       if (!Array.isArray(ref?.command)) continue;
       add('command argv[0]', ref.command[0]);
       for (const argument of ref.command.slice(1)) if (isFile(argument)) add('command argument', argument);

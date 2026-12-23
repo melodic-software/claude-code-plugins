@@ -8,34 +8,42 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
+# Sets <dest> to the index of the brace that closes the `${` before <text>; returns 1 when none does.
+# shellcheck disable=SC2016  # literal `${` pattern; called from rdt_bare_var and rdt_reading_to
+rdt_close_brace_to() {
+  local __bc_s="$2" __bc_i __bc_d=1
+  for ((__bc_i = 0; __bc_i < ${#__bc_s}; __bc_i++)); do
+    case "${__bc_s:__bc_i:1}" in
+      '$')
+        if [[ "${__bc_s:__bc_i+1:1}" == '{' ]]; then
+          __bc_d=$((__bc_d + 1))
+          __bc_i=$((__bc_i + 1))
+        fi
+        ;;
+      '}')
+        __bc_d=$((__bc_d - 1))
+        if ((__bc_d == 0)); then
+          printf -v "$1" '%s' "$__bc_i"
+          return 0
+        fi
+        ;;
+      *) ;;
+    esac
+  done
+  return 1
+}
+
 # re_safe keeps the first reading's verdicts; rdt_check_case then judges ${NAME:?...} as $NAME.
 # shellcheck disable=SC2016  # literal `$` patterns; called from the operand loop
 rdt_bare_var() {
-  local s="$1" safe=1 unit inner i d n
+  local s="$1" safe=1 unit inner i
   local re_plain='^\$([a-z_][a-z0-9_]*|[0-9]|[@*#?$!-])' re_safe='^[a-z_][a-z0-9_]*:\?'
   [[ "$s" == '$'* ]] || return 1
   while [[ -n "$s" ]]; do
     if [[ "$s" == '${'* ]]; then
-      d=1
-      n=${#s}
-      for ((i = 2; i < n; i++)); do
-        case "${s:i:1}" in
-          '$')
-            if [[ "${s:i+1:1}" == '{' ]]; then
-              d=$((d + 1))
-              i=$((i + 1))
-            fi
-            ;;
-          '}')
-            d=$((d - 1))
-            ((d == 0)) && break
-            ;;
-          *) ;;
-        esac
-      done
-      ((i < n)) || return 0
-      unit="${s:0:i+1}"
-      inner="${s:2:i-2}"
+      rdt_close_brace_to i "${s:2}" || return 0
+      unit="${s:0:i+3}"
+      inner="${s:2:i}"
       [[ "$inner" =~ $re_safe ]] || safe=0
     elif [[ "$s" =~ $re_plain ]]; then
       unit="${BASH_REMATCH[0]}"
@@ -208,29 +216,12 @@ rdt_lit_shape() {
 
 # shellcheck disable=SC2016  # literal `${` patterns
 rdt_reading_to() {
-  local __ua_s="$2" __ua_o="" __ua_in __ua_w __ua_i __ua_d __ua_n __ua_hit=1
+  local __ua_s="$2" __ua_o="" __ua_in __ua_w __ua_i __ua_hit=1
   local __ua_re='^([A-Za-z_][A-Za-z0-9_]*):?([-?=+])'
   while [[ "$__ua_s" == *'${'* ]]; do
     __ua_o+="${__ua_s%%'${'*}"
     __ua_s="${__ua_s#*'${'}"
-    __ua_d=1
-    __ua_n=${#__ua_s}
-    for ((__ua_i = 0; __ua_i < __ua_n; __ua_i++)); do
-      case "${__ua_s:__ua_i:1}" in
-        '$')
-          if [[ "${__ua_s:__ua_i+1:1}" == '{' ]]; then
-            __ua_d=$((__ua_d + 1))
-            __ua_i=$((__ua_i + 1))
-          fi
-          ;;
-        '}')
-          __ua_d=$((__ua_d - 1))
-          ((__ua_d == 0)) && break
-          ;;
-        *) ;;
-      esac
-    done
-    if ((__ua_i >= __ua_n)); then
+    if ! rdt_close_brace_to __ua_i "$__ua_s"; then
       __ua_o+='${'
       break
     fi
@@ -423,12 +414,9 @@ rdt_brace_rec() {
 }
 
 rdt_delete_operand() {
-  local w="$1" q="$2" x rc
+  local w="$1" q="$2" x
   local -a bx=()
-  if [[ "$w" == "$RDT_IX_HOLE" ]]; then
-    rdt_block "interp-unplaceable" "a path the code computes"
-    return 0
-  fi
+  [[ "$w" == "$RDT_IX_HOLE" ]] && rdt_block "interp-unplaceable" "a path the code computes"
   if [[ -z "$w" ]]; then
     ((q == 1)) && rdt_block "root-operand" "/"
     rdt_block "empty-operand"
@@ -439,12 +427,7 @@ rdt_delete_operand() {
   if [[ "$w" == *'{'* ]] && ((q != 2 && q != 3)); then
     x="${w//[^\{]/}"
     ((${#w} > MAX_BRACE_WORD || ${#x} > MAX_BRACE_OPEN)) && rdt_block "brace-too-large" "of ${#w} bytes with ${#x} braces"
-    rc=0
-    rdt_brace_expand "$w" || rc=$?
-    if ((rc != 0)); then
-      rdt_block "brace" "'$w'"
-      return 0
-    fi
+    rdt_brace_expand "$w" || rdt_block "brace" "'$w'"
     if ((${#RDT_BX[@]} != 1)) || [[ "${RDT_BX[0]}" != "$w" ]]; then
       ((q == 1)) && rdt_block "brace" "'$w'"
       bx=(${RDT_BX[@]+"${RDT_BX[@]}"})

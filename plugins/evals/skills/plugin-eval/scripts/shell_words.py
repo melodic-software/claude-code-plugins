@@ -159,14 +159,19 @@ def assignment(parts: Sequence[WordPart]) -> re.Match[str] | None:
     return ASSIGNMENT.match(parts[0][0]) if parts[0][1] is None else None
 
 
+def _raw_text(parts: Sequence[WordPart]) -> str:
+    return "".join(text for text, _ in parts)
+
+
+def _substitute(text: str, names: dict[str, str]) -> str:
+    return EXPANSION.sub(
+        lambda m: names.get(m.group(1) or m.group(2), m.group(0)), text
+    )
+
+
 def expand(parts: Sequence[WordPart], names: dict[str, str]) -> str:
     return "".join(
-        text
-        if quote == "'"
-        else EXPANSION.sub(
-            lambda m: names.get(m.group(1) or m.group(2), m.group(0)), text
-        )
-        for text, quote in parts
+        text if quote == "'" else _substitute(text, names) for text, quote in parts
     )
 
 
@@ -204,7 +209,7 @@ def _apply_assignment(
     sure: bool,
 ) -> None:
     name = match.group(1)
-    raw = "".join(text for text, _ in parts)
+    raw = _raw_text(parts)
     _drop_mentioned(state.names, raw[match.end() :])
     expanded = expand([(parts[0][0][match.end() :], None), *parts[1:]], state.names)
     state.words.append((name + "=" + expanded, True, number))
@@ -224,10 +229,7 @@ def _flush_simple(
     op: str | None,
 ) -> None:
     lead = state.at_command
-    verb = next(
-        ("".join(t for t, _ in p) for p in simple if not assignment(p)),
-        None,
-    )
+    verb = next((_raw_text(p) for p in simple if not assignment(p)), None)
     number = (
         state.count
         if state.at_command and not (state.piped and verb in BASH_READERS)
@@ -246,7 +248,7 @@ def _flush_simple(
         if match is not None:
             _apply_assignment(state, parts, match, number, sure)
             continue
-        raw = "".join(text for text, _ in parts)
+        raw = _raw_text(parts)
         if lead and raw in RESETS:
             state.names.clear()
         if (lead and raw in COMPOUND) or (parts[0][1] is None and raw[:1] == "#"):
@@ -308,7 +310,7 @@ def _parse_opening_assignments(
             if match is None:
                 return None
             name = match.group(1)
-            value = parts[0][0][match.end() :] + "".join(t for t, _ in parts[1:])
+            value = parts[0][0][match.end() :] + _raw_text(parts[1:])
             unrecorded = bool(UNRECORDED_VALUE.search(value)) and not (
                 bare_names and bool(BARE_NAME.match(value))
             )
@@ -325,9 +327,7 @@ def _expand_inline_word(parts: list[WordPart], names: dict[str, str]) -> str | N
         if quote is None and ("<" in part or ">" in part):
             return None
         if quote != "'":
-            part = EXPANSION.sub(
-                lambda m: names.get(m.group(1) or m.group(2), m.group(0)), part
-            )
+            part = _substitute(part, names)
             pattern = UNQUOTED_EXPANSION if quote is None else QUOTED_EXPANSION
             if pattern.search(part):
                 return None
@@ -354,7 +354,7 @@ def inline_assignments(
     pending = False
     for token in tokens[start:]:
         raw = (
-            "".join(t for t, _ in token[1])
+            _raw_text(token[1])
             if token[0] == "word" and all(q is None for _, q in token[1])
             else None
         )
