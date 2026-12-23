@@ -2,4 +2,6 @@
 bump: none
 ---
 
-README text only. Nothing a session loads changes.
+### Changed
+
+- README text only. Nothing a session loads changes.
