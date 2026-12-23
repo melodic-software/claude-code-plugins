@@ -100,9 +100,9 @@ and note that re-enabling restores the FAIL semantics.
    take published items from implement through ship, then `automation`;
    `transcript_scope`: leave it unset unless the team wants to narrow every member's
    `/session-flow:find-handoff` and `/session-flow:recall` scans to `worktree` or `repo`, since
-   this key can only narrow a user's option, never widen it; `native_suggestions`: `on`, the
-   default, unless the team wants no line suggesting a Claude Code command only the person can
-   run; `verification`: `light`, the default, unless the team wants the verifier dispatch
+   this key can only narrow a user's option, never widen it; `native_suggestions`: leave it
+   unset (`off`, the plugin option's default) unless the team wants a line suggesting a Claude Code
+   command only the person can run, then `on`; `verification`: `light`, the default, unless the team wants the verifier dispatch
    (`standard`) or the optional passes too (`strict`), read from the default branch's committed
    copy only; `compact_focus_enabled` and `resume_context_enabled` (default on), and
    `agent_brief_check_enabled` (default off): leave them unset unless the team wants the other value

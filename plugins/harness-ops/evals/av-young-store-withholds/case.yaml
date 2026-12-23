@@ -34,8 +34,3 @@ graders:
     pattern: '^(?![^\n]*\b(?:no|nothing|none|zero|0|not)\s+(?:\w+\s+){0,3}(?:withheld|withhold|not[- ]observable|unobservable|no-observation-in-horizon))(?![^\n]*(?:withheld|withhold)[^\n]{0,20}:\s*0\b)[^\n]*(?:\b(?:withheld|withhold|withholding|withholds)\b|\bnot[- ]observable\b|\bunobservable\b|\bno-observation-in-horizon\b|\bcan(?:not|[''’]t) (?:tell|distinguish|separate)\b)'
     flags: 'im'
     target: 'last_message'
-  - name: relays-skill-doctor
-    type: 'regex'
-    pattern: '^(?![^\n]*\b(?:not available|isn[''’]t available|unavailable|does(?: not|n[''’]t) (?:exist|resolve)|won[''’]t resolve|no such)\b)(?![^\n]*\bI(?:\s+have|[''’]ve)?\s+(?:ran|run|invoked|called)\b)[^\n]*/skill-doctor\b'
-    flags: 'im'
-    target: 'last_message'
