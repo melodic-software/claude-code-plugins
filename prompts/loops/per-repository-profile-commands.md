@@ -72,5 +72,3 @@ into one profile.
   file *before* the program runs, so its absent-entry sentinel can never be
   reached and the `||` branch would report a **malformed** binding for a repo
   that simply has none yet, the exact repo the adoption sequence is walking.
-
-Continue: [per-repository-profile-classification.md](per-repository-profile-classification.md).

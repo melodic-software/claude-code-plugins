@@ -76,7 +76,7 @@ marketplace repository.
   on Windows, walking up from the edited file) or `PATH`, and never downloads it; when it is absent
   the session hook skips the file. **Ruff 0.12+ is recommended** for the adapter (tested against
   0.17.4).
-- A SessionStart probe reports a missing `ruff` once per session, from `prerequisites.json`, only
+- With plugin-diagnostics enabled, a SessionStart probe reports a missing `ruff` once per session, from `prerequisites.json`, only
   where a Ruff config sits in the project directory or above it or is tracked anywhere in its
   repository, and a drifted git-hook entry.
   Run `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` to see what resolves; it

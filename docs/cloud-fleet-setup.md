@@ -36,8 +36,7 @@ toolchains the repos pin, inside the cache-build limit in the
 [script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements):
 .NET SDK and Node at whatever the checked-out repo pins, with fleet fallbacks for whichever of
 those two lanes the repo does not pin, plus `gh`, `shfmt`, PowerShell, `vault-exec`, and
-`pages-publish`. Repositories ship no `.claude/settings.json` or `.claude/cloud-bootstrap.sh`
-and carry `AGENTS.md` plus a 1-line `@AGENTS.md` `CLAUDE.md` shim.
+`pages-publish`. Repositories ship no `.claude/settings.json` or `.claude/cloud-bootstrap.sh`.
 
 ## Fleet toolchain inventory (2026-09-14)
 
@@ -76,8 +75,8 @@ Pinned toolchains found:
 
 Per-repo `.claude/cloud-bootstrap.sh` and `.claude/settings.json` wiring is retired fleet-wide.
 All active `melodic-software` repositories rely on the single toolchain-only shared environment
-script in `melodic-software/standards` (`components/cloud-environment/setup.sh`) and keep
-`AGENTS.md` plus a 1-line `@AGENTS.md` `CLAUDE.md` shim as their instruction surface.
+script in `melodic-software/standards` (`components/cloud-environment/setup.sh`). A repository that
+keeps an instruction file keeps `AGENTS.md`, with no `CLAUDE.md` shim.
 
 Out of scope: archived repos, and personal `kyle-sexton/*` repositories (a session can
 attach repos from only one owner; audit those from a session started on a `kyle-sexton` repo if
@@ -175,8 +174,7 @@ adds an MCP route for them: no `.mcp.json` and no repo-level `claude mcp add` ho
 ## Step 2: per-repo wiring
 
 Active `melodic-software` repositories require no `.claude/settings.json` or
-`.claude/cloud-bootstrap.sh`. Keep `AGENTS.md` as the harness-agnostic instruction source of truth
-with a 1-line `@AGENTS.md` `CLAUDE.md` shim.
+`.claude/cloud-bootstrap.sh`. An instruction file, where a repository has one, is `AGENTS.md`.
 
 ## Step 3: routines
 

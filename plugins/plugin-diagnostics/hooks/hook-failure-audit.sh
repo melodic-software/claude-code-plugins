@@ -260,6 +260,8 @@ if [[ "$HAS_STALE" != "true" && ("$HAS_LAUNCH" == "true" || "$HAS_AMBIGUOUS" == 
   MSG="${MSG} Hook config changed on disk mid-session is not loaded yet. Run /reload-plugins to load the current config, or restart the session."
 fi
 
+MSG="${MSG} The user does not see this message: tell them which hook failed and the fix."
+
 hook::emit_system_message "$MSG"
 
 cursor_advance

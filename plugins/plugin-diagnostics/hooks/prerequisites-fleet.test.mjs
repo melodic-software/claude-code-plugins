@@ -192,12 +192,13 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
     assert.match(JSON.parse(lines[0]).systemMessage, /^alpha: alpha-tool not on the hook PATH/);
   });
 
-  test("hooks.json sets async: true on prerequisites-fleet and keeps node-notice synchronous", () => {
+  test("hooks.json runs both session-start notices synchronously, so the user sees them", () => {
     const hooks = JSON.parse(readFileSync(path.join(here, "hooks.json"), "utf8")).hooks.SessionStart;
     const nodeNotice = hooks.flatMap((entry) => entry.hooks).find((h) => h.command.includes("node-notice"));
     const prereqFleet = hooks.flatMap((entry) => entry.hooks).find((h) => h.command.includes("prerequisites-fleet.mjs"));
-    assert.equal(Boolean(nodeNotice?.async), false);
-    assert.equal(prereqFleet?.async, true);
+    assert.ok(nodeNotice && prereqFleet);
+    assert.equal(Boolean(nodeNotice.async), false);
+    assert.equal(Boolean(prereqFleet.async), false);
   });
 
   test("forwards CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH=true only when configured true for a plugin", async () => {
