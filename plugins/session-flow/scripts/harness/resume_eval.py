@@ -54,6 +54,7 @@ from harness_telemetry import (  # noqa: E402
     with_effort_env,
     with_effort_settings,
 )
+from plugin_eval_result import write_report  # noqa: E402
 
 MODEL_ID = "claude-opus-5-6"
 
@@ -848,43 +849,6 @@ def codex_tokens(events: list[dict], *, whole: bool = False) -> dict:
             if state_change and not whole:
                 break
     return {"turns": turns, "state_change": state_change, "m1": m1, "m3": m3}
-
-
-def write_report(graded_runs: list[dict], path, arm: str) -> None:
-    """Write one arm's graded runs as a plugin eval result, every run in the `with` arm.
-
-    `noise-report.py --baseline` compares two such files case by case, so each arm gets
-    its own file with the same case names. A graded run is
-    `{"case": <name>, "probes": {<probe id>: <passed>}, "error": <str|None>}`; one with
-    `nondelivery` is left out, so accuracy and its margin come from delivered runs and
-    `report`'s non-delivery check gates the rest.
-    """
-    cases: dict[str, list[dict]] = {}
-    for run in graded_runs:
-        if run.get("nondelivery"):
-            continue
-        graders = [
-            {"name": probe, "passed": bool(passed), "scored": True, "weight": 1}
-            for probe, passed in run["probes"].items()
-        ]
-        score = sum(g["passed"] for g in graders) / len(graders) if graders else None
-        cases.setdefault(run["case"], []).append(
-            {
-                "score": score,
-                "passed": score == 1,
-                "error": run.get("error"),
-                "graders": graders,
-            }
-        )
-    doc = {
-        "schemaVersion": 1,
-        "suite": {"name": f"resume-eval-{arm}"},
-        "partial": False,
-        "cases": [
-            {"name": name, "arms": {"with": runs}} for name, runs in cases.items()
-        ],
-    }
-    Path(path).write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
 
 
 def render_history(
