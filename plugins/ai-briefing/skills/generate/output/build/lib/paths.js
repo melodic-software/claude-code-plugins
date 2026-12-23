@@ -13,10 +13,9 @@ function envDir(name) {
 }
 
 export function validateProfileName(value) {
-  const windowsDeviceName = /^(?:con|prn|aux|nul|clock\$|com[1-9]|lpt[1-9])$/i;
+  const windowsDeviceName = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
   if (
     typeof value !== "string" ||
-    value.length < 1 ||
     value.length > 63 ||
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) ||
     windowsDeviceName.test(value)
@@ -60,18 +59,18 @@ export function deckPath(meetingNumber, extension, profile) {
   return path.join(meetingsDir(profile), `ai-meeting-${meetingNumber}.${extension}`);
 }
 
-export function buildOutDir(profile) {
-  return path.join(stateRoot(profile), "output", "build");
+export function buildOutDir() {
+  return path.join(stateRoot(), "output", "build");
 }
 
-export function slidesDataPath(profile) {
-  return path.join(buildOutDir(profile), "slides-data.js");
+export function slidesDataPath() {
+  return path.join(buildOutDir(), "slides-data.js");
 }
 
-export function shotsDir(profile) {
-  return path.join(buildOutDir(profile), "shots");
+export function shotsDir() {
+  return path.join(buildOutDir(), "shots");
 }
 
-export async function loadSlidesData(profile) {
-  return import(pathToFileURL(slidesDataPath(profile)).href);
+export async function loadSlidesData() {
+  return import(pathToFileURL(slidesDataPath()).href);
 }
