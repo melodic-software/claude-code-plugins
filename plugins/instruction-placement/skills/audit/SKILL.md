@@ -249,9 +249,8 @@ and a shim there would import `../AGENTS.md`.
 
 > `<path>` holds project instructions that could live in `AGENTS.md`, where other coding agents
 > read them too. Plan the move with `/instruction-placement:migrate plan`. Keep the `CLAUDE.md` as
-> the one-line `@AGENTS.md` shim: migrate's `cutover-check` decides when shims can come out, and
-> this audit never proposes removing one. Claude-specific text goes to `.claude/rules/<topic>.md`
-> with a `paths:` glob, per migrate's routing.
+> the one-line `@AGENTS.md` shim: this audit never proposes removing one. Claude-specific text goes
+> to `.claude/rules/<topic>.md` with a `paths:` glob, per migrate's routing.
 
 It is not a finding: no `finding_id`, no status, nothing `realign` acts on. It cancels none of the
 file's demote findings; the operator sequences those with the migration. Write it to the artifact's

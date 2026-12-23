@@ -107,7 +107,7 @@ plugin manifests and kept in sync by CI. Never hand-edit it; the category vocabu
 
 ## Autonomy
 
-- [`autonomy`](../plugins/autonomy): Contracts for governed autonomous agent operation: role topology, binding seam, telemetry, return accounting, trigger dispatch, a per-work-class guardrail matrix, a standing-routine catalog, and a runner charter. A guided setup skill writes an org's binding, wires OTLP telemetry (file default), human-attested return capture, and signal adapters behind one governed dispatch entrypoint, binds the guardrail matrix to isolation substrates after a live probe, and schedules routines.
+- [`autonomy`](../plugins/autonomy): Contracts for governed autonomous agent operation: role topology, binding seam, telemetry, return accounting, trigger dispatch, a per-work-class guardrail matrix, a standing-routine catalog, and a runner charter. A guided setup skill writes an org's binding and binds the guardrail matrix to isolation substrates after a live probe.
 
 ## Security
 

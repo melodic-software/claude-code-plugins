@@ -1,6 +1,6 @@
 # Wiring vs advisor
 
-Normative principle governing how guided setup (and every capability slice that extends it)
+Normative principle governing how guided setup (and the guardrail slice)
 lands change in an adopting org.
 
 ## WIRE

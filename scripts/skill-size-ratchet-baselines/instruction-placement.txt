@@ -1,5 +1,5 @@
 # Shrink-only skill size ratchet baseline for plugin `instruction-placement`.
 # Format: <router|spoke> <repo-relative-path> <ceiling-tokens>
 # Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.
-router plugins/instruction-placement/skills/migrate/SKILL.md 7244
+router plugins/instruction-placement/skills/migrate/SKILL.md 6096
 router plugins/instruction-placement/skills/realign/SKILL.md 5907

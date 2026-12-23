@@ -13,4 +13,3 @@
 docs/contracts/plugin-reconfiguration/README.md 1
 plugins/context-usage/reference/reader-contract.md 1
 plugins/harness-ops/skills/audit-skill-visibility/reference/usage-counters.md 1
-plugins/instruction-placement/skills/migrate/reference/sources.md 1

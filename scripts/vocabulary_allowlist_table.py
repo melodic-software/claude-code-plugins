@@ -145,7 +145,6 @@ ALLOWLIST = [
         for file in (
             "plugins/attribution/prerequisites.json",
             "plugins/attribution/skills/audit/reference/source-fetch.md",
-            "plugins/instruction-placement/skills/migrate/reference/sources.md",
             "plugins/plugin-quality/README.md",
             "plugins/plugin-quality/agents/auditor.md",
             "plugins/plugin-quality/prerequisites.json",

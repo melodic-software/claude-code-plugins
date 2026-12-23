@@ -132,9 +132,8 @@ posture is to write the shim while a root `CLAUDE.md` exists in a repository.
 
 The plugin treats an `AGENTS.md`, at the root or in a subdirectory, as shadowed wherever a
 `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` sits in the working directory or above it,
-and treats direct `AGENTS.md` reading as dependent on the CLI floor and session recorded in
-[`skills/migrate/reference/sources.md`](skills/migrate/reference/sources.md), "The minimum CLI
-version". Canary runs on 2.1.278 observed the shadowing.
+and treats direct `AGENTS.md` reading as dependent on the CLI floor and session in records MS-20 and
+MS-21 of [`context/verified-mechanics.md`](context/verified-mechanics.md). Canary runs on 2.1.278 observed the shadowing.
 
 - **Pointer**: for when Claude Code reads `AGENTS.md` and when that support is unavailable, see
   <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md> and
@@ -225,7 +224,6 @@ Conditions that should change this plugin, recorded so they are acted on rather 
 | Trigger | Action |
 |---|---|
 | Claude Code announces deferred surfaces, so an agent learns a rule exists without reading a covered path | Re-run the measurements; the index's justification weakens and the hard-deny classes may narrow |
-| Reading `AGENTS.md` directly stops depending on a remote feature flag, and every pinned `claude-code-action` installs a CLI that reads it | Run `/instruction-placement:migrate cutover-check` once it ships (#4281); when every condition is met, the `CLAUDE.md` shims a repository carries can come out |
 | A measurement shows a `Write`-triggered path-scoped rule arrives before the file is written. Record MS-5 in [`context/mechanics-sources.tsv`](context/mechanics-sources.tsv) documents the trigger, which shipped in Claude Code 2.1.288; MS-2 documents it for a nested `CLAUDE.md`. Whether the rule arrives before the write is unmeasured: see `context/verified-mechanics.md`, "The write-trigger gap" | Drop the structural deny on creation-governing content, and stamp the measurement in that gap |
 | Rules gain an official `description:` frontmatter field | Make the index's description source explicit rather than a preferred-if-present convention |
 | A second consumer needs the findings artifact | Promote its contract to a documented cross-plugin interface **before** that consumer ships, per the convention registry. The contract's stability guarantees and the three promotion prerequisites are already written down in [`context/findings-artifact.md`](context/findings-artifact.md); the owner doc is deliberately not written yet, because an interface with one implementation is a guess |
