@@ -36,7 +36,10 @@ control skill, [`reference/evidence.md`](skills/drive/reference/evidence.md) the
 report, [`reference/pid-binding.md`](skills/drive/reference/pid-binding.md) how a capture binds to
 the launched process, and [`reference/project-types.md`](skills/drive/reference/project-types.md) the fallbacks.
 
-This plugin has no prerequisites: the tools drive runs come from the project's control skill.
+Nothing is required up front. `python3` is optional: without it, drive's bundled scripts (an
+integrated app's pin check, the affected-features list and the capture script) cannot run. `node`
+is optional and runs only the prerequisites checker. The other tools drive runs come from
+the project's control skill.
 
 ## Configuration
 
@@ -79,10 +82,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
 
 <!-- END GENERATED: plugin options -->
-
-## Not yet in this plugin
-
-Reading an `app-control.yaml` override.
 
 ## Attribution
 
