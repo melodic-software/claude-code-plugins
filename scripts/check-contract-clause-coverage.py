@@ -111,6 +111,7 @@ def _marker_body(suffix: str) -> str:
     )
 
 
+MARKER_TEXT = "contract-restatement"
 MARKER_RE = re.compile(
     r"<!--\s*" + _marker_body("_html") + r"\s*-->"
     r"|(?:^|\s)(?:\#|//)\s*" + _marker_body("_line") + r"\s*$"
@@ -242,6 +243,8 @@ def tracked_markdown(root: Path) -> list[str]:
 
 
 def _markers_on(line: str) -> list[tuple[str | None, str]]:
+    if MARKER_TEXT not in line:
+        return []
     found: list[tuple[str | None, str]] = []
     for match in MARKER_RE.finditer(line):
         kind = match.group("kind_html") or match.group("kind_line")
@@ -253,14 +256,14 @@ def _markers_on(line: str) -> list[tuple[str | None, str]]:
 
 
 def _strip_markers(line: str) -> str:
-    return MARKER_RE.sub(" ", line)
+    return MARKER_RE.sub(" ", line) if MARKER_TEXT in line else line
 
 
 def flatten(numbered: list[tuple[int, str]]) -> tuple[str, list[int]]:
     parts: list[str] = []
     origins: list[int] = []
     for lineno, line in numbered:
-        collapsed = re.sub(r"\s+", " ", _strip_markers(line)).strip()
+        collapsed = " ".join(_strip_markers(line).split())
         if not collapsed:
             continue
         if parts:
