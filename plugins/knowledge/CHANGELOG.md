@@ -4,6 +4,12 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.11.2] - 2026-12-23
+
+### Fixed
+
+- `docpage-digest`: a benchmark or author-test row is `vendor-claimed` when no docs page searched for it states the claim, as the rule above the table says. The table still asked for a search of both whole docs corpora.
+
 ## [3.11.1] - 2026-12-23
 
 ### Fixed

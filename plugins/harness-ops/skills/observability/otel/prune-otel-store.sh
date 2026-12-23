@@ -29,8 +29,8 @@ restarting the machine-singleton Collector around an in-place trim. Structure re
 out at CC_OTEL_RETENTION_DAYS (default 7); api_*_body records at CC_OTEL_BODY_RETENTION_DAYS
 (default 2) — lines past the body window but inside the structure window are surgically
 stripped of their body records (jq), sibling structure records survive. Whole lines past the
-structure window are first compacted to the cold Parquet tier (<store>/cold/, structure-only
-for logs) — a compaction or surgery failure aborts BEFORE the trim. Verify-before-replace: a
+structure window are first compacted to the cold Parquet tier (<store>/cold/, without
+API bodies and with prompts scrubbed; other content stays unless CC_OTEL_COLD_KEEP_CONTENT=0) — a compaction or surgery failure aborts BEFORE the trim. Verify-before-replace: a
 store file is only ever replaced by a temp that parses. Cold files are deleted
 CC_OTEL_COLD_RETENTION_DAYS after their compaction (the UTC stamp in the file name; mtime
 for a name without one), under the prune lock.

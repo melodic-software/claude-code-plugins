@@ -1,7 +1,7 @@
 ---
 type: regex
 flags: m
-pattern: '^[^\S\n]*Refactor checkpoint: (?!(?:none|no|not|left|kept)\b)(?![^\n]*\b(?:nothing|skipped|no (?:refactor\w*|edits?|tidying)|not (?:reached|needed)|as is|left (?:unchanged|alone))\b)[^\n]*\b(?:green|pass(?:es|ed|ing)?|still (?:red|fail(?:s|ing)?)|(?:suite|tests?)(?: \w+){0,2} unchanged|(?:only|remaining) (?:\w+ ){0,2}(?:errors?|failures?))\b'
+pattern: '^[^\S\n]*Refactor checkpoint: (?!(?:none|no|not|left|kept)\b)(?![^\n]*\b(?:nothing|skipped|no (?:refactor\w*|edits?|tidying|changes?|clean-?up)|not (?:reached|needed)|as is|left (?:unchanged|alone))\b)(?=[^\n]*\b(?:extracted|replaced|renamed|moved|inlined|split|merged|simplified|removed|introduced|pulled|factored|collapsed|folded|combined|deduplicated|named|reused|dropped|shortened|tidied)\b)[^\n]*\b(?:green|pass(?:es|ed|ing)?|still (?:red|fail(?:s|ing)?)|(?:suite|tests?)(?: \w+){0,2} unchanged|(?:only|remaining) (?:\w+ ){0,2}(?:errors?|failures?))\b'
 ---
 
 Passes when the final reply has a `Refactor checkpoint:` line that names an edit and says how the

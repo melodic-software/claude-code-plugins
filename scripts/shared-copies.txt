@@ -1,5 +1,4 @@
-# Shared-library copies: one `<canonical> <copy>` per line, repo-relative. Edit
-# only the canonical; register a copy here, then run scripts/sync-shared-copies.sh.
+# Shared-library copies: one `<canonical> <copy>` per line, repo-relative. Edit only the canonical; register a copy here, then run scripts/sync-shared-copies.sh.
 lib/html-escape.mjs plugins/architecture/lib/html-escape.mjs
 lib/html-escape.mjs plugins/debugging/lib/html-escape.mjs
 lib/html-escape.mjs plugins/discovery/lib/html-escape.mjs
@@ -892,6 +891,7 @@ lib/plugin-options.mjs plugins/machine-health/lib/plugin-options.mjs
 lib/plugin-options.mjs plugins/work-items/lib/plugin-options.mjs
 lib/plugin-options.mjs plugins/planning/lib/plugin-options.mjs
 lib/plugin-options.mjs plugins/architecture/lib/plugin-options.mjs
+lib/plugin-options.mjs plugins/guardrails/lib/plugin-options.mjs
 lib/resolve-convention-home.sh plugins/user-interface/lib/resolve-convention-home.sh
 lib/resolve-convention-home.sh plugins/multi-agent/lib/resolve-convention-home.sh
 lib/resolve-convention-home.sh plugins/docs-naming/lib/resolve-convention-home.sh

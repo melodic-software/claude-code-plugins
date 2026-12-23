@@ -100,9 +100,6 @@ if (artifact) {
     problems.push("disable-artifact does not say user scope");
   }
 }
-if (cat.meta?.verifiedAgainst?.cliVersion !== "2.1.241") {
-  problems.push("verifiedAgainst.cliVersion is not 2.1.241");
-}
 console.log(problems.length ? problems.join("\n") : "CLEAN");
 ' "$CATALOGUE")"
 

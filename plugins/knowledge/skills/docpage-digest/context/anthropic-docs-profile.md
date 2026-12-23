@@ -364,7 +364,7 @@ the page (a figure, a caption, a summary box):
 
 | Row class | Tag |
 |---|---|
-| Benchmark method: how a measurement was set up (task set, configuration, scoring) | The vocabulary tag its content warrants (`cc-applicable` when it transfers to the harness), plus `unverified-inference` when applicability was inferred and `vendor-claimed` when it is blog-only |
+| Benchmark method: how a measurement was set up (task set, configuration, scoring) | The vocabulary tag its content warrants (`cc-applicable` when it transfers to the harness), plus `unverified-inference` when applicability was inferred and `vendor-claimed` when no docs page searched for it states it |
 | Benchmark result: a score, rate, comparison or trend | As for benchmark method |
 | The author's own test run: something the author reports running and observing | As for benchmark method |
 | Widget text: the furniture the `blog-apparatus` sub-shape lists, such as slider labels and preset names | `tag-exempt (blog-apparatus)`, only while the text neither directs the reader nor asserts a fact |

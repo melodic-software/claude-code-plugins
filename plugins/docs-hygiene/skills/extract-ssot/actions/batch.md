@@ -224,6 +224,8 @@ batch-size: <N>
 The log doubles as the batch retrospective and as source material for the PR description. When it
 records a new pattern, offer to file it as an issue on the marketplace repository: an edit to this
 plugin's installed files is lost at the next update.
+That repository is public. Describe the pattern in general terms, without paths, names or quoted text
+from the user's repository, and show the user the exact title and body before you file it.
 
 ## Side observations
 

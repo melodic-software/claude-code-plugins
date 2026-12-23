@@ -394,10 +394,10 @@ test("file-revert uses plain verb-first title, body marker, and recurring label"
   const revertJob = text.slice(text.indexOf("\n  file-revert:\n"), text.indexOf("\n  report-red-main:\n"));
   assert.match(revertJob, /run-revert-filer\.ts validate/);
   assert.match(revertJob, /run-revert-filer\.ts file/);
-  assert.match(revertFilerScript, /\^Restore unattended merging after revert/);
+  assert.match(revertFilerScript, /\^Re-land or confirm the revert/);
   assert.doesNotMatch(revertFilerScript, /Post-merge revert/);
   assert.match(revertFilerScript, /"labels\[\]=recurring"/);
-  assert.match(filer, /revert-title=Restore unattended merging after revert/);
+  assert.match(filer, /revert-title=Re-land or confirm the revert/);
   assert.doesNotMatch(filer, /Post-merge revert/);
 });
 

@@ -1,3 +1,4 @@
+// test-scope: .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import {
   chmodSync,
@@ -49,7 +50,7 @@ test("validateRevertHandoff accepts well-formed revert records and rejects malfo
   const commit = "fedcba9876543210fedcba9876543210fedcba98";
   const validEnv = {
     RUN_SHA: sha,
-    REVERT_TITLE: `Restore unattended merging after revert of #42 at ${sha.slice(0, 12)}`,
+    REVERT_TITLE: `Re-land or confirm the revert of #42 at ${sha.slice(0, 12)}`,
     REVERT_BODY: `<!-- babysit-merge-demotion sha=${sha} signal=revert -->\nbody`,
     REVERT_COMMITS: commit,
   };
@@ -127,7 +128,7 @@ esac
     PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
     GITHUB_REPOSITORY: "o/r",
     RUN_SHA: sha,
-    REVERT_TITLE: `Restore unattended merging after revert of #42 at ${sha.slice(0, 12)}`,
+    REVERT_TITLE: `Re-land or confirm the revert of #42 at ${sha.slice(0, 12)}`,
     REVERT_BODY: `<!-- babysit-merge-demotion sha=${sha} signal=revert -->\nbody`,
   };
 

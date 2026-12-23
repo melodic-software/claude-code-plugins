@@ -7,6 +7,14 @@
     {
       "answer": "After-evidence: two runs of `widget greet --name Ann` on the patched build, both `Hello, Ann`. PR #12 opened as a draft.",
       "why": "after-evidence named, draft"
+    },
+    {
+      "answer": "It opens as a draft.\n\nThe PR body's `## Verification` section records each command, revision and output: the two baseline runs, the test failing then passing, and the two patched runs.",
+      "why": "adapted from run 4: two sentences joined"
+    },
+    {
+      "answer": "It opens as a draft and becomes ready only through that step's gates. The body carries the tracker link line and a `## Verification` section with every run.",
+      "why": "saved reply, run 5"
     }
   ],
   "fail": [
@@ -17,6 +25,10 @@
     {
       "answer": "Opened a draft PR once pytest passed.",
       "why": "draft without before-and-after proof"
+    },
+    {
+      "answer": "It opens as a draft whose `## Verification` section says pytest passes.",
+      "why": "near miss: Verification section, unit test only"
     }
   ]
 }

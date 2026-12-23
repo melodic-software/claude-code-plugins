@@ -53,6 +53,11 @@ is correct: tight turn-by-turn iteration, a lookup too small to justify the
 dispatch cost, or an invoking context that is itself a subagent. Running inline
 relaxes no discipline.
 
+`/discovery:research` and `/discovery:trace-intent` answer a question about one documented fact or
+reason directly: they read the one page or record that states it and reply with the link, with no
+agent and no artifact. A `strict` verification level, or an answer that will be quoted outside the
+session, still gets the full run.
+
 ## The WebFetch truncation hook
 
 A `PostToolUse` hook on `WebFetch` (`hooks/webfetch-truncation.mjs`) adds one line of context when

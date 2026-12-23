@@ -698,8 +698,8 @@ the hook script and the libraries it sources, the bundled scripts, or the skill 
 the plugin ships. A `setup` skill's prose is a second copy of that account and goes stale without
 saying so, which is why `check` reads the artifact first, probes what it actually does, and reports a
 PASS/FAIL/INFO table with one remediation line per FAIL, modifying nothing. Where the artifact names
-several files, the check reads all of them: an entry script that sources a library will not by itself
-tell the reader what runs.
+several files, the check reads all of them, since an entry script hides what it sources, or runs the
+shipped command that reports from them (guardrails' `lib/list-options.mjs`).
 
 The readback is a property of the `setup` skill, not of the `apply` verb: it belongs to whichever
 action made or routed the change, so a check-only skill (below) carries it in `check`. Where the
@@ -809,6 +809,10 @@ settings can therefore differ legitimately: the one that also owns a documented 
 file must offer the narrow `apply`; the one that owns nothing writable must not invent one. A
 no-op `apply`, one that runs `check` and routes guidance but writes nothing, is that invented
 verb and is non-conforming: the guidance belongs in `check`'s output.
+
+One exception: a plugin whose only writable artifact is an optional policy file with no sensible
+default content stays check-only, because its `apply` would be that no-op. `disk-hygiene` is the only
+one, and `scripts/validate-plugin-contracts.mjs` lists it by name.
 
 Bare `apply` converges to the configured state and never removes. Genuine teardown, converging to
 the *absence* of the plugin's own tracked project config, is the one thing `apply` will not do

@@ -137,11 +137,11 @@ Tier is `mechanical` or `behavioral`. Each actionable finding includes a fenced 
 
 - **Closed `Proposed change` set:** (1) proposed removal/rewrite with fenced diff; (2) `no change proposed` (exempt from diff contract, e.g. `I15` managed policy or upstream-routed findings; add 1-line owner statement); (3) `RESIDENCY-UNRESOLVED: <Phase A condition>` (no diff, not a proposal, **skips Phase C** and `(unverified)` marker).
 - **Three required `OPINION` sections:** shadowed-definition `info` section (skills/subagents, excluding MCP servers), **Withheld** subsection (I6/I8 proposals suppressed by stopping condition + ground), and 1-line `OPINION` discovery note (available, not run, enabling flag `--opinion`).
-- **Closing subsections:** **Routing** (excluded upstream/memory surfaces + [AGENTS.md content-home advisory](reference/criteria.md#agentsmd-content-home-advisory)), **Recommended follow-through** (editorial/enforced cuts apply from report; other consequential cuts require a closed `/harness-config:unhobble watch` with qualifying sessions met and zero attributed rows), and **Sources** (code.claude.com memory + `.claude` docs + official prompting pages).
+- **Closing subsections:** **Routing** (excluded upstream/memory surfaces + [AGENTS.md content-home advisory](reference/criteria.md#agentsmd-content-home-advisory)), **Recommended follow-through** (editorial/enforced cuts apply from report; other consequential cuts require a no-loss eval or a closed `/harness-config:unhobble watch`, per Deletion tiers), and **Sources** (code.claude.com memory + `.claude` docs + official prompting pages).
 
 ## Next
 
-- An editorial or enforced cut is applied from the report; another consequential cut cites a closed watch: `/harness-config:unhobble watch`.
+- An editorial or enforced cut is applied from the report; another consequential cut cites a no-loss eval or a closed watch: `/harness-config:unhobble watch`.
 - A finding lands on the memory layer: `/harness-memory:audit`.
 - Project instructions still live in `CLAUDE.md`: `/instruction-placement:migrate plan`.
 - Posture guidance is absent rather than wrong: `/harness-config:audit-prompting-postures`.

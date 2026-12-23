@@ -15,6 +15,7 @@ Composes with `decision-framework.md` (gate before extraction), `citation-form.m
 ## Pre-extraction (before writing or extending the SSOT)
 
 Confirm these gates before writing or extending the SSOT; if any fails, record a defer decision in the working notes and stop without writing.
+A failure of row 5 changes the output instead: write no SSOT, apply the remedy the row names in place, and report it as `REMEDIED-normalize-wording`.
 
 | # | Check | Evidence required | Source |
 |---|-------|-------------------|--------|
@@ -22,7 +23,7 @@ Confirm these gates before writing or extending the SSOT; if any fails, record a
 | 2 | All 6 extraction-gate tests pass (Rule of Three, namable, stable, self-contained, bounded size, one level deep) | PASS/FAIL recorded per test | `decision-framework.md` |
 | 3 | Output type, stable headings, and encapsulation classification chosen | Consolidate / rule / skill / action rationale, pre-named headings, and citer-vs-caller classification | `decision-framework.md`, `citation-form.md`, `/docs-hygiene:audit-encapsulation` |
 | 4 | No recorded refutation, when the cluster states how a tool or mechanism behaves | The newest CHANGELOG entry of the owning component that touches the claim. A recorded refutation or dispute is binding: state the dispute in the SSOT or refuse, never settle it silently | the owning component's CHANGELOG |
-| 5 | Every call site can read the SSOT where it runs | A site inside a plugin or package shipped without the SSOT's repository cannot. Its output is normalize-inline: one byte-identical canonical sentence per site, each site's own details kept, and one provenance note per file, so do not rank such a cluster by lines saved | `decision-framework.md` "Output type: rule file vs skill" |
+| 5 | Every call site can read the SSOT where it runs | A site inside a plugin or package shipped without the SSOT's repository cannot. Its output is `normalize-wording`: one byte-identical canonical sentence per site, each site's own details kept, and one provenance note per file, so do not rank such a cluster by lines saved | `decision-framework.md` "Output type: rule file vs skill" |
 | 6 | User has reviewed the plan (`plan`/`execute` path) | Phase-boundary user gate before execute; under `batch`, opt-in replaces this gate (mark N/A) | `anti-patterns.md` #8; `orchestrated-mode.md` |
 
 ## Migration principles (batched or per-callsite)

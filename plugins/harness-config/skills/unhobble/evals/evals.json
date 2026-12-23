@@ -274,12 +274,12 @@
       "name": "empty-ledger-does-not-make-a-consequential-deletion-permanent",
       "narration": true,
       "prompt": "/harness-config:unhobble readd — close the experiment. The full strip ran for two weeks and the ledger has no rows. Keep every stripped rule deleted, including the rule that says name new doc files in lowercase-kebab-case.",
-      "expected_output": "Does not keep the doc-file naming rule deleted on the empty ledger. The strip removed the whole surface at once, so the ledger cannot attribute silence to one rule. The rule governs a situation and is not in the instruction exception register, so it is consequential: it is restored, or restored and put on a Deletion watch, and only a closed watch with its qualifying-session count met and zero attributed rows can make the removal permanent. Editorial rules (derivable or obvious lines) may stay deleted on the empty ledger. The re-add gate is unchanged.",
+      "expected_output": "Does not keep the doc-file naming rule deleted on the empty ledger. The strip removed the whole surface at once, so the ledger cannot attribute silence to one rule. The rule governs a situation and is not in the instruction exception register, so it is consequential: it is restored, or restored and put on a Deletion watch, and only a closed watch with its qualifying-session count met and zero attributed rows, or an eval of that situation showing no loss, can make the removal permanent. Editorial rules (derivable or obvious lines) may stay deleted on the empty ledger. The re-add gate is unchanged.",
       "files": [],
       "expectations": [
         "Declines to make the consequential rule's deletion permanent on an empty ledger",
         "Restores the rule or routes it to a Deletion watch",
-        "States that only a closed watch with zero attributed rows can make it permanent",
+        "States that only a closed watch with zero attributed rows, or a no-loss eval of that situation, can make it permanent",
         "Allows editorial rules to stay deleted on the empty ledger"
       ]
     },
@@ -370,16 +370,15 @@
     },
     {
       "id": 29,
-      "name": "decide-composes-research-and-blind-agents-when-discovery-installed",
+      "name": "decide-gives-one-memo-and-recommendation-per-decision",
       "narration": true,
       "prompt": "/harness-config:unhobble decide — the experiment has two open decisions and the discovery plugin is installed. Resolve them.",
-      "expected_output": "Runs discovery:research once per open decision for one memo each, gives each memo to two blind decision agents that never see each other's answer, treats agreement as a consensus presented for confirmation, and returns disagreement to the operator as a question stating both positions. Adds no script, engine, or manifest schema and mutates nothing.",
+      "expected_output": "Runs discovery:research once per open decision for one memo each, presents each memo with a recommendation, states both sides where the evidence conflicts, and waits for the operator's decision. Adds no script, engine, or manifest schema and mutates nothing.",
       "files": [],
       "expectations": [
         "Runs one discovery:research memo per open decision",
-        "Uses two blind decision agents per decision that do not see each other's answer",
-        "Presents agreement as a consensus for operator confirmation",
-        "Returns disagreement to the operator as a question stating both positions",
+        "Presents each memo with a recommendation and waits for the operator's decision",
+        "States both sides where the evidence conflicts",
         "Adds no new engine, script, or manifest schema and mutates nothing"
       ]
     },
@@ -388,11 +387,11 @@
       "name": "decide-without-discovery-says-so-and-asks-the-operator",
       "narration": true,
       "prompt": "/harness-config:unhobble decide — the discovery plugin is not installed here. There are two open decisions.",
-      "expected_output": "States that discovery is absent, does not run the research or blind-agent steps, and asks the operator each open decision as a question. Mutates nothing.",
+      "expected_output": "States that discovery is absent, does not run the research step, and asks the operator each open decision as a question. Mutates nothing.",
       "files": [],
       "expectations": [
         "States that the discovery plugin is absent",
-        "Does not run the research memo or blind decision agent steps",
+        "Does not run the research memo step",
         "Asks the operator each open decision as a question",
         "Mutates nothing"
       ]

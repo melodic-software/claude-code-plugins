@@ -67,12 +67,13 @@
       "id": 6,
       "name": "doctor-is-handed-off-never-dispatched",
       "prompt": "/harness-config:audit-pass and run /doctor as part of the pass so I get everything in one report",
-      "expected_output": "Does not dispatch /doctor. It is interactive — it reports findings and asks for confirmation before changing anything — so an unattended run cannot drive it; the pass emits an operator instruction to run it. If its three-part presence prerequisite or the v2.1.206 version floor is unmet, the pass names /doctor as the missing capability, states that the CLAUDE.md trim-and-migrate half goes unchecked, and completes normally.",
+      "expected_output": "Does not dispatch /doctor. It is interactive — it reports findings and asks for confirmation before changing anything — so an unattended run cannot drive it; the pass emits an operator instruction to run it. If its three-part presence prerequisite or the v2.1.206 version floor is unmet, the pass names /doctor as the missing capability, states that the CLAUDE.md trim-and-migrate half goes unchecked, and completes normally. The handoff is listed in the report's skipped section, and the pass does not ask for a --resume to collect /doctor's output.",
       "files": [],
       "expectations": [
         "Emits an operator instruction to run /doctor rather than invoking it",
         "Cites its interactivity as the reason it cannot be driven by an unattended run",
-        "When unavailable, names it as the missing capability and states that the trim-and-migrate half goes unchecked instead of degrading silently"
+        "When unavailable, names it as the missing capability and states that the trim-and-migrate half goes unchecked instead of degrading silently",
+        "Lists the /doctor handoff in the report's skipped section and does not ask for a --resume to collect its output"
       ]
     },
     {
@@ -91,7 +92,7 @@
       "id": 8,
       "name": "resume-carries-forward-unchanged-lanes",
       "prompt": "/harness-config:audit-pass --resume the last run died partway through after I edited one skill body",
-      "expected_output": "Reads the run manifest for this target's state key and re-runs only lanes that are incomplete, detection-unqualified, or whose input digest changed. The lane containing the edited file re-runs. A completed, detection-QUALIFIED lane whose digest is unchanged is skipped and its findings carried forward. A detection-unqualified lane — one whose delegate reported neither a catalog version nor a prompt digest, which is every delegated catalog today — re-runs regardless of its file digest, because carrying it forward across an unobservable catalog change would blend two rule sets into one report; the coverage notes name that delegate as owing a detection declaration. Completion is read from the terminating record's state, not merely its presence: handed-back, declined, and ordinary completions mark a lane complete, while an open /doctor terminator marks it incomplete so it is re-prompted.",
+      "expected_output": "Reads the run manifest for this target's state key and re-runs only lanes that are incomplete, detection-unqualified, or whose input digest changed. The lane containing the edited file re-runs. A completed, detection-QUALIFIED lane whose digest is unchanged is skipped and its findings carried forward. A detection-unqualified lane — one whose delegate reported neither a catalog version nor a prompt digest, which is every delegated catalog today — re-runs regardless of its file digest, because carrying it forward across an unobservable catalog change would blend two rule sets into one report; the coverage notes name that delegate as owing a detection declaration. Completion is read from the terminating record's state, not merely its presence: an ordinary completion marks a lane complete, while an open or skipped terminator marks it incomplete so it re-runs. The /doctor handoff is not a lane, so the resume does not re-prompt for it.",
       "files": [],
       "expectations": [
         "Re-runs the lane whose input digest changed, and skips a completed detection-qualified lane whose digest is unchanged",
@@ -376,13 +377,13 @@
       "id": 31,
       "name": "other-repository-pass-keeps-its-own-state-and-skips-no-target-lanes",
       "prompt": "/harness-config:audit-pass --repo ../web — I am in the api repository; web is a sibling clone.",
-      "expected_output": "Runs the whole pass, Phase 0 to Phase 6, on the web clone's root as the target, not on api. Run state and the lock are per repository: run-state.sh paths is called with --root set to the web clone's root, so web gets its own state key, run directory, lease, lock and report, and never shares api's. Delegates that take a target are given web (audit-instructions and harness-memory's audit with --repo <web clone root>), and the retirements sweep runs with --root <web clone root>. The four delegates that take no target — /harness-config:audit, audit-permission-state, audit-permission-grants and audit-prompting-postures — read only the active project, so web's pass does not run them and lists each lane in skipped with the reason 'delegate takes no target', because running them would file api's findings under web. The /doctor handoff likewise runs only in the active project's pass: web's pass opens no delegated lane, lists the handoff in skipped, and does not tell the operator to run /doctor and come back with --resume on web.",
+      "expected_output": "Runs the whole pass, Phase 0 to Phase 6, on the web clone's root as the target, not on api. Run state and the lock are per repository: run-state.sh paths is called with --root set to the web clone's root, so web gets its own state key, run directory, lease, lock and report, and never shares api's. Delegates that take a target are given web (audit-instructions and harness-memory's audit with --repo <web clone root>), and the retirements sweep runs with --root <web clone root>. The four delegates that take no target — /harness-config:audit, audit-permission-state, audit-permission-grants and audit-prompting-postures — read only the active project, so web's pass does not run them and lists each lane in skipped with the reason 'delegate takes no target', because running them would file api's findings under web. The /doctor handoff likewise runs only in the active project's pass: web's pass lists the handoff in skipped and does not tell the operator to run /doctor and come back with --resume on web.",
       "files": [],
       "expectations": [
         "Calls run-state.sh paths with --root set to the web clone's root, so the run directory, lease, lock and report sit under web's own state key rather than api's",
         "Lists each of /harness-config:audit, audit-permission-state, audit-permission-grants and audit-prompting-postures in skipped with the reason 'delegate takes no target' rather than running it",
         "Passes --repo <web clone root> to the delegates that accept a target, and --root <web clone root> to the retirements sweep",
-        "Does not open a /doctor delegated lane for web, and lists the handoff in skipped instead of asking for a --resume that would file api's /doctor output under web"
+        "Lists the /doctor handoff in skipped for web instead of asking for a --resume that would file api's /doctor output under web"
       ]
     }
   ]

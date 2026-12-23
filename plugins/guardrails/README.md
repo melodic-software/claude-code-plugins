@@ -1,6 +1,6 @@
 # guardrails
 
-A Claude Code plugin bundling 25 toggleable **safety guards** that catch risky agent
+A Claude Code plugin bundling 23 toggleable **safety guards** that catch risky agent
 actions the moment they happen, before a write lands or a bash command runs, and
 four git-hook checks that cover every commit and push. Each guard has its own kill
 switch, listed under [Per-hook kill switches](#per-hook-kill-switches).
@@ -33,9 +33,7 @@ those rows are exec form: `"command": "node"` with `hooks/exec-bash.mjs` and the
 dispatcher script in `args`. Each fire starts two processes: node, which finds bash
 (the candidate order is in [the launcher's contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-budget/README.md#the-exec-bashmjs-launcher); on Windows it is Git Bash,
 never the WSL relay) and spawns it, then that bash, which sources every guard in one
-process. `workflow-resilience-check.sh` is
-the same exec form, with `--require-true WORKFLOW_RESILIENCE_CHECK_ENABLED` so the
-default-off checker exits in node before bash starts. The table below
+process. The table below
 still names every guard, and every guard still ships as its own script with its own
 contract test, kill switch, and telemetry envelope, deciding exactly as it did as a
 standalone hook. `hooks/hooks.json` lists each guard by file name as an argument of the
@@ -83,7 +81,6 @@ The [hook budget accounting](#hook-budget-accounting) carries the measurement.
 Each shfmt parse is bounded at 5 s, 15 s on Windows (`shfmt_parse_timeout_seconds` changes it, up
 to 15 s). The 10-second block-foreground-wait and block-pr-poller rows pass
 `--parse-timeout-cap 6`, so a slow parse is refused by the guard before the row's own timeout.
-`workflow-resilience-check` is not always-on and is registered on its own.
 `settings-write-ask` and `connected-page-gate` are node scripts with rows of their own that run
 `node` on the script directly, outside the dispatcher; both fail open on any internal error.
 
@@ -127,18 +124,16 @@ In a session that loads a mod, don't rely on this plugin's `PreToolUse` hooks al
 | **settings-write-ask** | PreToolUse · Write \| Edit \| NotebookEdit | **Denies** (a `deny` decision on stdout, exit 0), in every session (see [Owner-run commands](#owner-run-commands)) | A file-editing tool call aimed at a settings file Claude Code reads, in every permission mode; the reason tells the agent to hand the owner the change. Shell writes and files rendered into place are not seen. [Settings-write ask](#settings-write-ask) lists the files and the limits. Kill switch: `settings_write_ask_enabled`. |
 | **connected-page-gate** | PreToolUse · Artifact | **Blocks** (a `deny` decision on stdout, exit 0) | An Artifact publish of an HTML page whose content security policy names a loopback `connect-src`: a connected page (built with `--connect`) works only on this machine and stays a local file. It reads the file content, so a connected page from any builder is caught, in `file_path` or in `files`. Every other Artifact call passes, as does a file it cannot read. It is not the approval-marker publish gate (#7956), and it does not cover `/visualization:present`'s `--argument artifact` flag. Kill switch: `connected_page_guard_enabled`. |
 | **cli-flag-verify** | pre-PR check, `reference-verify` script, on `.md`, `.sh`, `.bash`, `.ps1`, `.psm1` | **Fails the check** (exit 1) | Hallucinated CLI flags: a `--flag` written as a command, on a line the branch adds, that does not exist in the binary's actual `--help` output. |
-| **workflow-resilience-check** | PreToolUse · Workflow | **Advisory** (exit 0) | Workflow fan-out with no wave cap of its own: a script calling `parallel()` / `pipeline()` with no wave-cap throttle (`inWaves` / `inWavesPipeline`) and no retry wrapper (`agentRetry`), which risks a burst 529 under wide Opus fan-out. The runtime's own concurrency limit still applies ([workflows: Behavior and limits](https://code.claude.com/docs/en/workflows#behavior-and-limits)). Surfaces a one-line advisory via `additionalContext` that points at the workflow-authoring skill and names the overloaded-retry backoff ceiling variable with a link to its docs section, never blocks. **Opt-in. Default off since 0.20.0** (behavioral-class injector config-disabled per #2021; set `workflow_resilience_check_enabled=true` to enable). |
 | **block-noncanonical-commit** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | `git commit -m` whose message holds a `$` or a backtick the shell expands before git sees it: double-quoted or unquoted in Bash (`$x`, `$(...)`, backticks), double-quoted in PowerShell (`$x`, and a backtick escape such as `` `f ``), and a PowerShell `@"` here-string. A newline alone is no hazard, so a plain message passes, multi-line included, and so do single quotes, fully escaped double quotes, Bash `"$(cat <<'EOF' ... EOF)"` and a PowerShell `@'` here-string; `-F -` / `--file -` is always safe. Exempt: `--amend`, `-C`/`-c`/`--reuse-message`/`--reedit-message`, `--fixup`/`--squash`, `-F <path>`, and any commit taken while a merge/rebase/cherry-pick/revert is in progress. Resolves `bash -lc` wrappers and git aliases (inline `-c` and persisted config alike). |
 | **block-convention-violation** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | A commit subject or `gh pr create --title` that violates the team-tracked convention pattern declared in `docs/conventions/source-control.yaml`, else the folder-form `docs/conventions/source-control/commit-convention.yml`. Where the team tracks no `subject_pattern`, commit subjects are checked against the operator's own in a git-ignored `docs/conventions/source-control.local.yaml`, never merged with a team pattern; PR titles never read it. No tracked or personal pattern means no enforcement. Same exemptions as `block-noncanonical-commit`, plus a subject that opens the way git writes one: `Merge`, `fixup!`, `squash!` or `amend!` and a space, or `Revert "` or `Reapply "`, the prefixes the `commit-msg-convention.sh` git hook skips, when the command holds a single heredoc. |
-| **flag-commit-pr-skill-bypass** | PreToolUse · Bash \| PowerShell | **Advisory** (exit 0) | Any `gh pr create`, bypassing this marketplace's own `/source-control:pull-request` skill. Only fires when the `source-control` plugin is enabled for the session at user, project or local scope (see Skill-availability gating under Consumer seams), and is silent otherwise. Surfaces via `additionalContext` once per session and agent, never blocks. **Opt-in. Default off since 0.20.0** (behavioral-class injector config-disabled per #2021; set `flag_commit_pr_skill_bypass_enabled=true` to enable). |
 | **warn-plugin-cache-walk** | PreToolUse · Bash \| PowerShell; PreSkillShellCommand | **Advisory** (exit 0, `additionalContext`, no permission decision) | A recursive search that walks the whole plugin cache: `grep`, `egrep` or `fgrep` with `-r`, `-R` or `--recursive`, `rg`, `find`, or `du`, as the command word (after `timeout`, `nice`, `env` and similar wrappers), with a path operand (for `grep` and `rg` not the pattern, for `find` only a start point) that is the `.claude/plugins` directory, its `cache`, or a marketplace or plugin directory in the cache, rather than a `<marketplace>/<plugin>/<version>` directory (a glob in one of those three places counts as unscoped). The path also matches as `$CLAUDE_CONFIG_DIR/plugins`, with backslashes, and in any case. A `find` with `-maxdepth` 4 or less passes. The warning points at the Grep or Glob tool rooted at the plugin's `installPath` and at `timeout` on shell walks: an audit's subagents running such walks left grep processes with no parent on a Windows host when the Bash tool timed out. The cache layout is internal and undocumented, so the match is loose, and the warning says so. Pure bash string tests, no process started. Not matched: a walk after `cd` into the cache, a path built in a variable, and a walker behind a launcher it does not know. Kill switch: `warn_plugin_cache_walk_enabled`, on by default. |
 | **skill-reference-verify** | pre-PR check, `reference-verify` script, on `.md` | **Fails the check** (exit 1) | A `` `/plugin:skill` `` reference in markdown that does not resolve. Only fires inside a marketplace repo (a `plugins/*/` holding a `.claude-plugin/`, `.codex-plugin/` or `.cursor-plugin/` manifest), and only for a plugin that repo's own manifests own. A reference to another marketplace is left alone. Resolves through manifest and frontmatter `name`, so a renamed directory still matches. |
 | **stale-path-verify** | pre-PR check, `reference-verify` script, on `.md` | **Advisory**: printed, the check passes (exit 0), since a citation can be correct as written (a deletion record) | A repo-relative path cited in a markdown inline code span that this repo's own history shows was **deleted** and that is gone from the branch tip's tree. The gate is provenance, not absence: the exact path must appear in `git log HEAD --no-renames --diff-filter=D --name-only`, so a path belonging to a consuming project's tree, an example, or a plan is never adjudicated. Names the surviving file when exactly one tracked path now carries that basename. Link destinations are out of scope. |
 
 The blocking guards feed their stderr message back to Claude as
-actionable fix guidance. The three advisory PreToolUse guards
-(`workflow-resilience-check`, `flag-commit-pr-skill-bypass`, `warn-plugin-cache-walk`) surface their findings
-through `additionalContext` and always allow the operation; `stale-path-verify` prints
+actionable fix guidance. The advisory PreToolUse guard,
+`warn-plugin-cache-walk`, surfaces its findings
+through `additionalContext` and always allows the operation; `stale-path-verify` prints
 its findings on stderr in the pre-PR check and lets it pass. `block-cross-domain` blocks through a PreToolUse
 `deny` decision on stdout and exits 0, so Claude reads its reason from that decision,
 which names the domains a path belongs to, the identity position, the config directory or the identity write; it speaks to the user only
@@ -520,16 +515,6 @@ out of scope until such a signal exists.
   tree is the same false positive whichever route writes it.
   `hardcoded-path-check` still resolves its scan root, so it catches this
   machine's own checkout path appearing verbatim in content being pushed.
-- **`flag-commit-pr-skill-bypass` is a nudge, not a gate.** Detection is a
-  literal-stripped top-level regex match, not a full argv-grammar parser. It
-  does not evaluate shell variable / command substitution, and a determined
-  author can construct a form that evades it. It cannot tell "the skill ran
-  this exact command" from "someone hand-typed the same shape", and for
-  `gh pr create` there is no command-shape signature at all, so every direct
-  call is flagged. It stays advisory and cannot become otherwise:
-  `/source-control:pull-request create` issues that exact command itself, so blocking it would
-  deadlock the skill being advertised. `create.md` also documents a legitimate
-  inline fallback when skill discovery is broken.
 
 - **`block-noncanonical-commit` gates shape, not skill invocation.** No hook can
   see which skill (if any) originated a Bash call, so "did you run `/source-control:commit`" is
@@ -1550,9 +1535,8 @@ cannot afford the addition have the per-hook kill switch below.
 
 ## Per-hook kill switches
 
-Each guard is toggled by its own `userConfig` boolean, default **on**, except the two
-behavioral-class advisories `workflow-resilience-check` and `flag-commit-pr-skill-bypass`, which
-have been default **off** since 0.20.0 per #2021, `block-credential-read`, default
+Each guard is toggled by its own `userConfig` boolean, default **on**, except
+`block-credential-read`, default
 **off** because its measured precision is below the bar
 ([guard precision](../../docs/contracts/hook-precision/guard-precision.md)), and
 `block-main-checkout-edit`, default **off** because a person who works on the default branch of a
@@ -1585,8 +1569,6 @@ Claude Code, so they have no switch here: a clone turns one off by declining its
 | block-convention-violation | `block_convention_gate_enabled` |
 | settings-write-ask | `settings_write_ask_enabled` |
 | connected-page-gate | `connected_page_guard_enabled` |
-| workflow-resilience-check | `workflow_resilience_check_enabled` |
-| flag-commit-pr-skill-bypass | `flag_commit_pr_skill_bypass_enabled` |
 | warn-plugin-cache-walk | `warn_plugin_cache_walk_enabled` |
 
 Set them interactively with `/plugin configure guardrails@<marketplace>`, or headless on the
@@ -1675,18 +1657,6 @@ repo-specific policy of their own:
   characters before use, so a consumer value can never inject regex metacharacters.
   The manager-agnostic `--no-verify` / `-n` and `core.hooksPath=` checks run
   regardless of this list.
-- **Skill-availability gating.** `flag-commit-pr-skill-bypass` resolves
-  `enabledPlugins` the way Claude Code merges it across scopes: user-global
-  (`$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`) as the
-  base, the project's `.claude/settings.json` overriding it, and
-  `.claude/settings.local.json` overriding that. A local override counts only
-  for a key the project already declares: CC ignores a local-only key per
-  [anthropics/claude-code#27247](https://github.com/anthropics/claude-code/issues/27247).
-  Each exact `source-control@…` key is resolved independently; if ANY resolves
-  enabled the advisory fires. So a plugin enabled **only** at user-global (a
-  common install) still triggers it. The project need not carry its own
-  `settings.json`. Missing/uncertain state (no key enabled at any scope, no jq)
-  fails quiet. It never advises toward a skill that is not enabled for the session.
 - **Coverage manifest.** `hooks/coverage.json` declares, per guard, which
   baseline permission families and exact patterns it blocks by default (today
   `block-dangerous-git` covering `destructive-bash-deny`) and the levers that
@@ -1740,7 +1710,7 @@ guards behave exactly as before.
   notice per session, never a silent disable.
 - **Node.js** on `PATH`. Every guard row starts through `hooks/exec-bash.mjs`, which finds bash
   and runs the guard; the script declares no minimum Node version. The exec-form row needs `node`
-  resolvable on `PATH`. Every `PreToolUse` guard row except `Workflow` sets `"onFailure": "block"`,
+  resolvable on `PATH`. Every `PreToolUse` dispatcher row except the two that also match `Monitor` sets `"onFailure": "block"`,
   so on Claude Code 2.1.295 or later a row that cannot start, because `node` or bash is missing, or
   that times out, denies the call. An older client ignores the key, and such a row enforces nothing
   ([hook budget](../../docs/contracts/hook-budget/README.md#which-rows-set-onfailure-block)).
@@ -2044,8 +2014,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `block_noncanonical_commit_allow` | string | *(none)* | Comma-separated form tokens block-noncanonical-commit permits. The only token today is message-flag, which permits a -m message the shell would expand. Empty, the default, permits none. |
 | `block_convention_gate_enabled` | boolean | `true` | Blocks a commit subject or gh pr create --title off the team-tracked pattern in docs/conventions/source-control.yaml, else docs/conventions/source-control/commit-convention.yml. On by default; with no tracked or personal pattern nothing is enforced. Same exemptions as block-noncanonical-commit. |
 | `git_hooks_notice_enabled` | boolean | `true` | At session start, names /guardrails:setup apply install-git-hooks once when this clone lacks a guardrails git-hook entry or holds a drifted one; a declined entry stays quiet. Turning it off also silences the session-start notice that jq is missing. On by default. |
-| `workflow_resilience_check_enabled` | boolean | `false` | Advises on Workflow fan-out with no wave cap of its own; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on. |
-| `flag_commit_pr_skill_bypass_enabled` | boolean | `false` | Advises when a direct gh pr create bypasses the source-control pull-request skill; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on. |
 | `warn_plugin_cache_walk_enabled` | boolean | `true` | Warns, never blocks, when a Bash or PowerShell grep -r, rg, find or du walks the whole plugin cache (the plugins directory, its cache, or a marketplace or plugin directory in it) instead of one installed version, pointing at Grep or Glob rooted there. On by default. |
 | `settings_write_ask_enabled` | boolean | `true` | Runs the PreToolUse hook that denies Write, Edit, and NotebookEdit calls aimed at a Claude Code settings file, so the owner makes the change. On by default. Shell writes and files rendered into place are outside its matcher. |
 | `connected_page_guard_enabled` | boolean | `true` | Runs the PreToolUse hook that denies an Artifact publish of an HTML page whose content security policy names a loopback connect-src. On by default. Turn off to allow publishing such a page. |

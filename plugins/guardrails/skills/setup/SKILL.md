@@ -14,6 +14,8 @@ allowed-tools:
   - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs plan:*)"
   - "Bash(node \"${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs\" check \"${CLAUDE_PLUGIN_ROOT}\" --for hook:run-guards.sh)"
   - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs check ${CLAUDE_PLUGIN_ROOT} --for hook:run-guards.sh)"
+  - "Bash(node \"${CLAUDE_PLUGIN_ROOT}/lib/list-options.mjs\")"
+  - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/list-options.mjs)"
 shell: bash
 ---
 
@@ -57,12 +59,9 @@ the profile lacks and for confirmation.
 
 ## `check` (read-only)
 
-The guard scripts (`${CLAUDE_PLUGIN_ROOT}/hooks/*.sh`) and `hooks.json` are the single
-source of truth for the guard inventory and each guard's runtime needs.
-
-**Read it first.** Probe what it actually does, don't recite this file. Then read the
-pre-computed `jq` and `node` rows, run the remaining probes via Bash, and report a
-PASS/FAIL/INFO table with one remediation line per FAIL. Do not modify anything.
+Read the pre-computed `jq` and `node` rows, run the remaining probes via Bash, and report a
+PASS/FAIL/INFO table with one remediation line per FAIL. Report what a probe prints, never what this
+file says it should print. Open a guard's own script only to explain a row. Do not modify anything.
 
 When every guard's toggle is disabled, every prerequisite absent or below its floor, but `node`
 (step 3), downgrades from FAIL to INFO. Each guard exits through its enabled-gate before probing
@@ -83,11 +82,10 @@ no toggle.
 3. **`node`.** The pre-computed `node` row. FAIL if absent, with the README Requirements
    remediation: every guard row starts through `hooks/exec-bash.mjs`, so no guard starts
    without it. The README records what Claude Code documents about a hook that cannot start.
-4. **Per-guard toggles.** Report each guard's effective `<guard>_enabled` value, one row per
-   guard, so the user sees the live guard surface at a glance. The effective value is the
-   configured option, else that guard's `default` in `plugin.json`; the guards read it as the
-   `CLAUDE_PLUGIN_OPTION_<GUARD>_ENABLED` export. Defaults differ per guard (the advisory
-   opt-in guards ship `false`), so take each default from the manifest and never assume `true`.
+4. **Options.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/list-options.mjs"`. It prints every option the
+   manifest declares as `<option>\t<value>\t<source>`. Report one row per `<guard>_enabled` option
+   with its source, so the user sees which guards are on, and the other options in one table. A row
+   whose source starts `not observed` was not read: say so, and never give the default as its value.
 5. **Git-hook entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
    from the repository. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined`
    is INFO (this clone said no; silent at session start), and `missing`, `stale`, `modified` or `superseded`
@@ -96,8 +94,8 @@ no toggle.
    its install method from the plugin's `prerequisites.json`, so a lane or cloud setup script
    can provision it before an auto-mode session commits. Outside a git repository, report INFO
    and skip the step.
-6. **`block-dangerous-git` allowlist.** Report the effective `block_dangerous_git_allow`
-   value (patterns only, verbatim; it contains no secrets by design).
+6. **`block-dangerous-git` allowlist.** Report the `block_dangerous_git_allow`
+   value from step 4 (patterns only, verbatim; it contains no secrets by design).
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 8. **Retired conventions.** Run
@@ -290,7 +288,7 @@ Never runs from bare `apply`.
 5. **Remove.** With `remove`, delete exactly the rules step 2 (and step 3, for `user`) prints
    from that file, and nothing else. Every rule stays removable this way.
 6. **Report** the file, each rule added, already present or removed, and whether
-   `block_credential_read_enabled` is on, since only that guard covers interpreter reads.
+   `block_credential_read_enabled` is on (`check` step 4), since only that guard covers interpreter reads.
 
 ## `apply identity-domains` (explicit argument only)
 
