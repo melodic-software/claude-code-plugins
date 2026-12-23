@@ -213,7 +213,7 @@ class RepoReader:
             files = (
                 sorted(
                     p.relative_to(self.root).as_posix()
-                    for p in target.iterdir()
+                    for p in target.rglob("*")
                     if p.is_file()
                 )
                 if target.is_dir()
@@ -375,38 +375,58 @@ def check_case_dir_weakening(
     return weakenings
 
 
-def _case_dir_for_eval_file(rel_path: str, eval_root: str) -> str | None:
-    prefix = eval_root + "/"
-    if not rel_path.startswith(prefix):
+def _parse_eval_artifact(
+    rel_path: str, eval_root: str | None
+) -> tuple[str, str | None] | None:
+    if eval_root is None:
         return None
-    inner = rel_path[len(prefix) :].split("/")
-    if len(inner) == 2 and inner[1] in ("case.yaml", "prompt.md", "matchers.json"):
-        return f"{eval_root}/{inner[0]}"
-    if len(inner) == 3 and inner[1] == "graders" and inner[2].endswith(".md"):
-        return f"{eval_root}/{inner[0]}"
-    return None
-
-
-def _deleted_artifact_reason(rel_path: str, eval_root: str) -> str | None:
     prefix = eval_root + "/"
     if not rel_path.startswith(prefix):
         return None
     inner = rel_path[len(prefix) :].split("/")
     if inner == ["evals.json"]:
-        return "deleted legacy eval suite"
-    if len(inner) == 2 and inner[1] == "case.yaml":
-        return "deleted eval case"
-    if len(inner) == 2 and inner[1] == "prompt.md":
-        return "deleted eval prompt"
-    if len(inner) == 2 and inner[1] == "matchers.json":
-        return "deleted matcher spec"
-    if len(inner) == 3 and inner[1] == "graders" and inner[2].endswith(".md"):
-        return None
-    if len(inner) == 3 and inner[1] == "samples" and inner[2].endswith(".json"):
-        return "deleted grader samples"
+        return ("evals-json", None)
+    if len(inner) >= 2 and inner[-1] in ("case.yaml", "prompt.md", "matchers.json"):
+        case_dir = f"{eval_root}/{'/'.join(inner[:-1])}"
+        return (inner[-1], case_dir)
+    if len(inner) >= 3 and inner[-2] == "graders" and inner[-1].endswith(".md"):
+        case_dir = f"{eval_root}/{'/'.join(inner[:-2])}"
+        return ("grader", case_dir)
+    if len(inner) >= 3 and inner[-2] == "samples" and inner[-1].endswith(".json"):
+        case_dir = f"{eval_root}/{'/'.join(inner[:-2])}"
+        return ("sample", case_dir)
     if is_rubric_file(rel_path):
-        return "deleted eval rubric"
+        return ("rubric", None)
     return None
+
+
+def _case_dir_for_eval_file(rel_path: str, eval_root: str) -> str | None:
+    parsed = _parse_eval_artifact(rel_path, eval_root)
+    if parsed is None:
+        return None
+    role, case_dir = parsed
+    return (
+        case_dir
+        if role in ("case.yaml", "prompt.md", "matchers.json", "grader")
+        else None
+    )
+
+
+DELETED_ROLE_REASONS = {
+    "evals-json": "deleted legacy eval suite",
+    "case.yaml": "deleted eval case",
+    "prompt.md": "deleted eval prompt",
+    "matchers.json": "deleted matcher spec",
+    "sample": "deleted grader samples",
+    "rubric": "deleted eval rubric",
+}
+
+
+def _deleted_artifact_reason(rel_path: str, eval_root: str) -> str | None:
+    parsed = _parse_eval_artifact(rel_path, eval_root)
+    if parsed is None:
+        return None
+    return DELETED_ROLE_REASONS.get(parsed[0])
 
 
 def _collect_retirements(
@@ -448,25 +468,21 @@ def _is_retired_skill_eval(rel_path: str, retired_skills: set[tuple[str, str]]) 
 
 def _check_modified_eval_file(reader: RepoReader, ev: EvalDiff) -> list[Weakening]:
     eroot = ev.new_eroot or ev.old_eroot
-    if eroot is None:
+    parsed = _parse_eval_artifact(ev.entry.new_path, eroot)
+    if parsed is None:
         return []
     old_text = reader.read_base(ev.entry.old_path)
     new_text = reader.read_head(ev.entry.new_path)
     if old_text is None or new_text is None:
         return []
-    prefix = eroot + "/"
-    if not ev.entry.new_path.startswith(prefix):
-        return []
-    inner = ev.entry.new_path[len(prefix) :].split("/")
-    if inner == ["evals.json"]:
+    role, _ = parsed
+    if role == "evals-json":
         return check_evals_json_weakening(ev.entry.new_path, old_text, new_text)
-    if len(inner) == 3 and inner[1] == "graders" and inner[2].endswith(".md"):
-        return []
-    if len(inner) == 3 and inner[1] == "samples" and inner[2].endswith(".json"):
+    if role == "sample":
         return check_samples_json_weakening(ev.entry.new_path, old_text, new_text)
-    if len(inner) == 2 and inner[1] == "matchers.json":
+    if role == "matchers.json":
         return check_matchers_json_weakening(ev.entry.new_path, old_text, new_text)
-    if is_rubric_file(ev.entry.new_path):
+    if role == "rubric":
         return [
             Weakening(ev.entry.new_path, r)
             for r in compare_rubric_text("rubric", old_text, new_text)
@@ -562,6 +578,7 @@ def _collect_plugin_weakenings(
     reader: RepoReader,
     eval_diffs: list[EvalDiff],
     retired_skills: set[tuple[str, str]],
+    preserved_base_paths: frozenset[str] = frozenset(),
 ) -> list[Weakening]:
     weakenings: list[Weakening] = []
     deleted_cases: set[str] = set()
@@ -571,8 +588,10 @@ def _collect_plugin_weakenings(
     for ev in eval_diffs:
         status = ev.entry.status
         if status == "D":
-            if ev.old_eroot is None or _is_retired_skill_eval(
-                ev.entry.old_path, retired_skills
+            if (
+                ev.old_eroot is None
+                or ev.entry.old_path in preserved_base_paths
+                or _is_retired_skill_eval(ev.entry.old_path, retired_skills)
             ):
                 continue
             item = _record_deleted_entry(
@@ -607,23 +626,8 @@ def _collect_plugin_weakenings(
 
 
 def _eval_artifact_role(rel_path: str, eval_root: str | None) -> str | None:
-    if eval_root is None:
-        return None
-    prefix = eval_root + "/"
-    if not rel_path.startswith(prefix):
-        return None
-    inner = rel_path[len(prefix) :].split("/")
-    if inner == ["evals.json"]:
-        return "evals-json"
-    if len(inner) == 2 and inner[1] in ("case.yaml", "prompt.md", "matchers.json"):
-        return inner[1]
-    if len(inner) == 3 and inner[1] == "graders" and inner[2].endswith(".md"):
-        return "grader"
-    if len(inner) == 3 and inner[1] == "samples" and inner[2].endswith(".json"):
-        return "sample"
-    if is_rubric_file(rel_path):
-        return "rubric"
-    return None
+    parsed = _parse_eval_artifact(rel_path, eval_root)
+    return parsed[0] if parsed is not None else None
 
 
 @dataclass
@@ -723,7 +727,7 @@ def _ingest_diff_entry(
 
 def _check_eval_dir_repoint(
     reader: RepoReader, plugin: str, base_dir: str, head_dir: str
-) -> list[Weakening]:
+) -> tuple[list[Weakening], frozenset[str]]:
     base_root = f"plugins/{plugin}/{base_dir}"
     head_root = f"plugins/{plugin}/{head_dir}"
     base_files = reader.list_dir("base", base_root)
@@ -732,8 +736,9 @@ def _check_eval_dir_repoint(
         p for p in base_files if _eval_artifact_role(p, base_root) is not None
     ]
     if not base_artifacts:
-        return []
+        return [], frozenset()
     weakenings: list[Weakening] = []
+    preserved: set[str] = set()
     missing = 0
     checked_cases: set[str] = set()
     for bp in base_artifacts:
@@ -742,6 +747,7 @@ def _check_eval_dir_repoint(
         if hp not in head_files:
             missing += 1
             continue
+        preserved.add(bp)
         case_dir = _case_dir_for_eval_file(bp, base_root)
         if case_dir and case_dir not in checked_cases:
             checked_cases.add(case_dir)
@@ -755,7 +761,7 @@ def _check_eval_dir_repoint(
                 f"dropping {missing} eval artifact(s)",
             )
         )
-    return weakenings
+    return weakenings, frozenset(preserved)
 
 
 def analyze_diff(
@@ -777,16 +783,21 @@ def analyze_diff(
     findings: list[PluginFindings] = []
     for plugin in sorted(buckets.inst_by_plugin):
         weakenings: list[Weakening] = []
+        preserved_base: frozenset[str] = frozenset()
         base_dir = _get_eval_dir(reader, buckets, plugin, "base") or "evals"
         head_dir = _get_eval_dir(reader, buckets, plugin, "head") or "evals"
         if base_dir != head_dir:
-            weakenings.extend(
-                _check_eval_dir_repoint(reader, plugin, base_dir, head_dir)
+            repoint_w, preserved_base = _check_eval_dir_repoint(
+                reader, plugin, base_dir, head_dir
             )
+            weakenings.extend(repoint_w)
         if plugin in buckets.eval_by_plugin:
             weakenings.extend(
                 _collect_plugin_weakenings(
-                    reader, buckets.eval_by_plugin[plugin], retired_skills
+                    reader,
+                    buckets.eval_by_plugin[plugin],
+                    retired_skills,
+                    preserved_base,
                 )
             )
         weakenings = _dedupe_weakenings(weakenings, set())
@@ -865,7 +876,10 @@ def _build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="PLUGIN",
-        help="Explicitly allow a reviewed plugin waiver (repeatable or comma-separated).",
+        help=(
+            "Local verification override only (CI enforces strict separation); "
+            "repeatable or comma-separated; also reads EVAL_GRADER_SEPARATION_ALLOW_PLUGINS."
+        ),
     )
     return parser
 

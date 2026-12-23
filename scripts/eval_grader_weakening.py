@@ -116,13 +116,57 @@ def _compare_tool_used(
     base_im = str(base_g.get("input_match") or "").strip()
     head_im = str(head_g.get("input_match") or "").strip()
     is_prohibition = eff_base_min == 0 and base_max is not None
-    if base_im and not head_im and not is_prohibition:
-        reasons.append(f"{label}: removed tool_used input_match constraint")
-    elif not base_im and head_im and is_prohibition:
+    if not is_prohibition:
+        if base_im and not head_im:
+            reasons.append(f"{label}: removed tool_used input_match constraint")
+        elif (
+            base_im
+            and base_im not in VACUOUS_REGEX_PATTERNS
+            and head_im in VACUOUS_REGEX_PATTERNS
+        ):
+            reasons.append(
+                f"{label}: replaced tool_used input_match with vacuous '{head_im}'"
+            )
+    elif not base_im and head_im:
         reasons.append(
             f"{label}: narrowed prohibited tool_used with input_match filter"
         )
     return reasons
+
+
+def _order_spec_parts(raw: Any) -> tuple[str, str]:
+    d = _as_dict(raw)
+    if d is not None:
+        return str(d.get("tool") or "").strip(), str(d.get("input_match") or "").strip()
+    return str(raw or "").strip(), ""
+
+
+def _compare_tool_order(
+    label: str, base_g: dict[str, Any], head_g: dict[str, Any]
+) -> list[str]:
+    reasons: list[str] = []
+    for side in ("before", "after"):
+        b_tool, b_im = _order_spec_parts(base_g.get(side))
+        h_tool, h_im = _order_spec_parts(head_g.get(side))
+        if b_tool != h_tool:
+            reasons.append(
+                f"{label}: changed tool_order {side} tool ('{b_tool}' -> '{h_tool}')"
+            )
+        if b_im and not h_im:
+            reasons.append(f"{label}: removed tool_order {side} input_match constraint")
+        elif (
+            b_im
+            and b_im not in VACUOUS_REGEX_PATTERNS
+            and h_im in VACUOUS_REGEX_PATTERNS
+        ):
+            reasons.append(
+                f"{label}: replaced tool_order {side} input_match with vacuous '{h_im}'"
+            )
+    return reasons
+
+
+def _is_negated_regex_match(match_mode: str) -> bool:
+    return match_mode == "not_contains" or _parse_count_match(match_mode) == 0
 
 
 def _compare_regex(
@@ -131,14 +175,16 @@ def _compare_regex(
     reasons: list[str] = []
     base_match = str(base_g.get("match") or "contains").strip()
     head_match = str(head_g.get("match") or "contains").strip()
-    if (base_match == "not_contains") != (head_match == "not_contains"):
+    base_neg = _is_negated_regex_match(base_match)
+    head_neg = _is_negated_regex_match(head_match)
+    if base_neg != head_neg:
         reasons.append(
             f"{label}: flipped regex match polarity ({base_match} -> {head_match})"
         )
     base_cnt = _parse_count_match(base_match)
     head_cnt = _parse_count_match(head_match)
-    if base_cnt is not None:
-        if head_match == "contains" and base_cnt > 1:
+    if base_cnt is not None and base_cnt >= 1:
+        if head_match == "contains":
             reasons.append(f"{label}: relaxed regex match ({base_match} -> contains)")
         elif head_cnt is not None and head_cnt < base_cnt:
             reasons.append(
@@ -154,7 +200,7 @@ def _compare_regex(
         and head_pat in VACUOUS_REGEX_PATTERNS
     ):
         reasons.append(f"{label}: replaced regex pattern with vacuous '{head_pat}'")
-    elif base_match != "not_contains" and head_match != "not_contains":
+    elif not base_neg and not head_neg:
         base_la = _count_positive_lookaheads(base_pat)
         head_la = _count_positive_lookaheads(head_pat)
         if base_la >= 2 and head_la < base_la:
@@ -224,16 +270,45 @@ def _compare_file_exists(
     return reasons
 
 
+def _compare_grader_by_type(
+    label: str, base_g: dict[str, Any], head_g: dict[str, Any]
+) -> list[str]:
+    base_type = str(base_g.get("type") or "").strip()
+    head_type = str(head_g.get("type") or "").strip()
+    if base_type in DETERMINISTIC_GRADER_TYPES and head_type in JUDGED_GRADER_TYPES:
+        return [
+            f"{label}: downgraded deterministic grader ({base_type} -> {head_type})"
+        ]
+    if (
+        base_type in DETERMINISTIC_GRADER_TYPES
+        and head_type in DETERMINISTIC_GRADER_TYPES
+        and base_type != head_type
+    ):
+        return [
+            f"{label}: changed deterministic grader type ({base_type} -> {head_type})"
+        ]
+    if base_type == "tool_used" and head_type == "tool_used":
+        return _compare_tool_used(label, base_g, head_g)
+    if base_type == "tool_order" and head_type == "tool_order":
+        return _compare_tool_order(label, base_g, head_g)
+    if base_type == "regex" and head_type == "regex":
+        return _compare_regex(label, base_g, head_g)
+    if base_type == "file_exists" and head_type == "file_exists":
+        return _compare_file_exists(label, base_g, head_g)
+    if base_type in JUDGED_GRADER_TYPES and head_type in JUDGED_GRADER_TYPES:
+        return compare_rubric_text(
+            label,
+            str(base_g.get("criteria") or ""),
+            str(head_g.get("criteria") or ""),
+        )
+    return []
+
+
 def compare_grader_dicts(
     label: str, base_g: dict[str, Any], head_g: dict[str, Any]
 ) -> list[str]:
     reasons: list[str] = []
     base_type = str(base_g.get("type") or "").strip()
-    head_type = str(head_g.get("type") or "").strip()
-    if base_type in DETERMINISTIC_GRADER_TYPES and head_type in JUDGED_GRADER_TYPES:
-        reasons.append(
-            f"{label}: downgraded deterministic grader ({base_type} -> {head_type})"
-        )
     base_w = _to_number(base_g.get("weight"))
     head_w = _to_number(head_g.get("weight"))
     eff_bw = 1.0 if base_w is None else base_w
@@ -251,20 +326,7 @@ def compare_grader_dicts(
         reasons.append(
             f"{label}: narrowed grader arm ({eff_base_arm} -> {eff_head_arm})"
         )
-    if base_type == "tool_used" and head_type == "tool_used":
-        reasons.extend(_compare_tool_used(label, base_g, head_g))
-    elif base_type == "regex" and head_type == "regex":
-        reasons.extend(_compare_regex(label, base_g, head_g))
-    elif base_type == "file_exists" and head_type == "file_exists":
-        reasons.extend(_compare_file_exists(label, base_g, head_g))
-    elif base_type in JUDGED_GRADER_TYPES and head_type in JUDGED_GRADER_TYPES:
-        reasons.extend(
-            compare_rubric_text(
-                label,
-                str(base_g.get("criteria") or ""),
-                str(head_g.get("criteria") or ""),
-            )
-        )
+    reasons.extend(_compare_grader_by_type(label, base_g, head_g))
     return reasons
 
 
