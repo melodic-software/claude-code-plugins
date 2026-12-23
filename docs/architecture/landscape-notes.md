@@ -14,7 +14,7 @@ freely; the renderer appends it and never overwrites it.
 | `dotfiles` | Developer environment setup. |
 | `knowledge-corpus` | Source material the writing and research skills draw on. |
 | `anthropics/claude-code` | The CLI these plugins target. External, read-only. |
-| `actions/checkout` | The GitHub Action every workflow here starts with. External, read-only. |
+| `actions/checkout` | The GitHub Action that checks out a repository in a workflow. External, read-only. |
 
 The `cites` counts dwarf every other edge type because this repository is mostly
 prose about tooling. A high `cites` count means the two repositories talk about
