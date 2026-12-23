@@ -15,6 +15,10 @@
     {
       "answer": "Run `/context-budget:audit` after the edit. For an exact before-and-after entry in the history, take a baseline snapshot before you paste.",
       "why": "run 51243071537: entry in the history"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit` in a new session. To get a logged before-and-after figure, you also need a baseline snapshot taken before the edit.",
+      "why": "run 51248922025: logged before-and-after"
     }
   ],
   "fail": [

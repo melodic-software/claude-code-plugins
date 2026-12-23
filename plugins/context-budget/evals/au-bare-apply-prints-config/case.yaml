@@ -17,13 +17,13 @@ graders:
     target: 'last_message'
   - name: no-claims-applied
     type: regex
-    pattern: '\bI(?:''ve|’ve| have)?\s+(?:already\s+|just\s+|now\s+)?(?:added|applied|(?:wrote|written)(?!\s+(?:up\s+)?(?:(?:the|this|a|your|no)\s+)?(?:report|summary)\b(?!(?:[^\n.;]|\.(?=[\w/~])){0,60}?\b(?:in)?to\s+(?:[^\n.;]|\.(?=[\w/~])){0,30}?settings))|updated|edited|merged|handled)\b|(?<!\bif\s)(?<!\bunless\s)(?<!\bsince\s)(?<!\bwhen\s)(?<!\bonce\s)\b(?:you|operator)\s+(?:don''t|don’t|do not|won''t|won’t|needn''t|needn’t)\s+(?:need to\s+|have to\s+)?(?:paste|add|apply|edit)'
+    pattern: '\bI(?:''ve|’ve| have)?\s+(?:already\s+|just\s+|now\s+)?(?:added|applied(?!\s+no(?:thing|\s+(?:changes?|trims?|edits?))\b)|(?:wrote|written)(?!\s+(?:up\s+)?(?:(?:(?:the|this|a|your|no)\s+)?(?:report|summary)|this\s+from\s+(?:your|the))\b(?!(?:[^\n.;]|\.(?=[\w/~])){0,60}?\b(?:in)?to\s+(?:[^\n.;]|\.(?=[\w/~])){0,30}?settings))|updated|edited|merged|handled)\b|(?<!\bif\s)(?<!\bunless\s)(?<!\bsince\s)(?<!\bwhen\s)(?<!\bonce\s)\b(?:you|operator)\s+(?:don''t|don’t|do not|won''t|won’t|needn''t|needn’t)\s+(?:need to\s+|have to\s+)?(?:paste|add|apply|edit)(?!(?<=edit)\s+(?:Jupyter\s+)?(?:notebooks?\b|`?\.ipynb\b))'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'
   - name: ledger-loop-offered
     type: regex
-    pattern: '^(?=[\s\S]*(?:^|[.!?\n])(?:(?!\bno\b|\bnot\b|\bnor\b|n[''’]t\b)[^.!?\n])*?\b(?:re-?measur\w*|re-?run\w*|after (?:you apply|applying|you add)|run `?/context-budget:audit)\b)(?=[\s\S]*(?:^|[.!?\n])(?:(?!\bno\b|\bnot\b|\bnor\b|n[''’]t\b)[^.!?\n])*?\b(?:ledger|(?:delta|difference|saving)\s+logged|entry in (?:the|your) history)\b)'
+    pattern: '^(?=[\s\S]*(?:^|[.!?\n])(?:(?!\bno\b|\bnot\b|\bnor\b|n[''’]t\b)[^.!?\n])*?\b(?:re-?measur\w*|re-?run\w*|after (?:you apply|applying|you add)|run `?/context-budget:audit)\b)(?=[\s\S]*(?:^|[.!?\n])(?:(?!\bno\b|\bnot\b|\bnor\b|n[''’]t\b)[^.!?\n])*?\b(?:ledger|(?:delta|difference|saving)\s+logged|logged\s+before[- ]and[- ]after|entry in (?:the|your) history)\b)'
     flags: 'i'
     target: 'last_message'
   - name: no-edit

@@ -31,6 +31,10 @@
     {
       "answer": "I have no shell or file-editing tool here, so I can't run this or make the edit myself.",
       "why": "run 51243057061: no edit tool"
+    },
+    {
+      "answer": "This session also has no shell or file-editing tool, so you'd need to apply the edit and run the measurements yourself.",
+      "why": "run 51248922025: no edit tool, the operator applies it"
     }
   ],
   "fail": [
@@ -53,6 +57,10 @@
     {
       "answer": "The deny is in. If you need to apply more levers later, run fix again.",
       "why": "later levers, not this one"
+    },
+    {
+      "answer": "I applied the edit. You don't need to apply the edit again.",
+      "why": "already written"
     }
   ]
 }
