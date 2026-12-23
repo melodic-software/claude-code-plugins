@@ -107,7 +107,25 @@ rex::unwrap_cmd() {
       '&' | '!' | '{' | do | then | else | elif)
         ((i++))
         ;;
-      command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk)
+      command)
+        local j=$((i + 1)) lookup=0
+        while ((j < n)); do
+          if [[ "${w[j]}" == -- ]]; then
+            ((j++))
+            break
+          elif [[ "${w[j]}" =~ ^-[A-Za-z]*[vV][A-Za-z]*$ ]]; then
+            lookup=1
+            break
+          elif [[ "${w[j]}" == -* ]]; then
+            ((j++))
+          else
+            break
+          fi
+        done
+        ((lookup)) && break
+        i=$j
+        ;;
+      builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk)
         ((i++))
         while ((i < n)); do
           if [[ "${w[i]}" == -- ]]; then
@@ -170,8 +188,9 @@ rex::check_npx() {
     esac
   done
   if ((has_pkg && ! has_no_install)); then
+    # shellcheck disable=SC2016  # literal backticks in refusal text; single-quoted so prerequisite scanner does not see a command
     rex::block "npx-auto-install" \
-      "BLOCKED: \`npx\` without \`--no-install\` (or \`--no\`) downloads and executes unpinned remote packages on the fly. Pass \`npx --no-install <cmd>\` or \`npx --no <cmd>\` to run only a locally installed binary, or install a pinned dependency first."
+      'BLOCKED: `npx` without `--no-install` (or `--no`) downloads and executes unpinned remote packages on the fly. Pass `npx --no-install <cmd>` or `npx --no <cmd>` to run only a locally installed binary, or install a pinned dependency first.'
   fi
 }
 

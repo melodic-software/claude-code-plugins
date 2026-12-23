@@ -83,6 +83,10 @@ run_case "npx -v allowed" 'npx -v' 0
 run_case "npx --help allowed" 'npx --help' 0
 run_case "npx -h allowed" 'npx -h' 0
 run_case "bare npx with no args allowed" 'npx' 0
+run_case "command -v npx lookup allowed" 'command -v npx >/dev/null 2>&1 && echo "npx present" || echo "npx MISSING"' 0
+run_case "command -V npx lookup allowed" 'command -V npx' 0
+run_case "command -pv npx lookup allowed" 'command -pv npx' 0
+run_case "command -p npx execution blocked" 'command -p npx eslint .' 2 '--no-install'
 run_case "echo mentioning npx allowed" 'echo "run npx eslint"' 0
 run_case "git commit mentioning npx allowed" 'git commit -m "block npx without --no-install"' 0
 run_case "grep for npx allowed" 'grep -n npx package.json' 0

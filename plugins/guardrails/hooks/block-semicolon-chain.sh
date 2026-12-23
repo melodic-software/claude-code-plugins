@@ -116,7 +116,25 @@ bsc::unwrap_cmd() {
       '&' | '!' | '{')
         ((i++))
         ;;
-      command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk)
+      command)
+        local j=$((i + 1)) lookup=0
+        while ((j < n)); do
+          if [[ "${w[j]}" == -- ]]; then
+            ((j++))
+            break
+          elif [[ "${w[j]}" =~ ^-[A-Za-z]*[vV][A-Za-z]*$ ]]; then
+            lookup=1
+            break
+          elif [[ "${w[j]}" == -* ]]; then
+            ((j++))
+          else
+            break
+          fi
+        done
+        ((lookup)) && break
+        i=$j
+        ;;
+      builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk)
         ((i++))
         while ((i < n)); do
           if [[ "${w[i]}" == -- ]]; then

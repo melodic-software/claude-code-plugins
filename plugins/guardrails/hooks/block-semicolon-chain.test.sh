@@ -89,6 +89,8 @@ npm test; git push
 EOF" 0
 run_case "semicolon before non-git/gh command then && git push" 'rm -f old.log; npm test && git push' 0
 run_case "semicolon before git status (not commit/push)" 'echo hi; git status' 0
+run_case "semicolon before command -v git lookup allowed" 'npm test; command -v git' 0
+run_case "semicolon before command -p git push blocked" 'npm test; command -p git push' 2
 run_case "semicolon before git diff (not commit/push)" 'echo hi; git diff --stat' 0
 run_case "semicolon before gh issue list (not gh pr)" 'echo hi; gh issue list' 0
 run_case "brace group with single git commit" '{ git commit -m ok; }' 0
