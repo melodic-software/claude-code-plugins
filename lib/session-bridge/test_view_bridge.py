@@ -288,15 +288,18 @@ class TestLoop(unittest.TestCase):
         self.env = {**os.environ, "WATCH_ID": "suite"}
         self.addCleanup(self.control, "stop")
 
-    def control(self, *args):
+    def control(self, *args, env=None):
         bash = shutil.which("bash") or "bash"
         return subprocess.run(  # noqa: S603  # test invokes local view-bridge.sh
             [bash, str(self.bin / "view-bridge.sh"), "--dir", str(self.dir), *args],
             capture_output=True,
             text=True,
             timeout=TIMEOUT,
-            env=self.env,
+            env=env or self.env,
         )
+
+    def session(self):
+        return json.loads((self.dir / ".view-session.json").read_text(encoding="utf-8"))
 
     def post(self, port, token, msg):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
@@ -324,22 +327,7 @@ class TestLoop(unittest.TestCase):
         if dirname_bin is None:
             self.fail("dirname not found on PATH")
         (stubs / "dirname").symlink_to(dirname_bin)
-        bash_bin = shutil.which("bash")
-        if bash_bin is None:
-            self.fail("bash not found on PATH")
-        r = subprocess.run(  # noqa: S603  # test invokes local view-bridge.sh with stubbed PATH
-            [
-                bash_bin,
-                str(self.bin / "view-bridge.sh"),
-                "--dir",
-                str(self.dir),
-                "stop",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT,
-            env={**os.environ, "PATH": str(stubs)},
-        )
+        r = self.control("stop", env={**os.environ, "PATH": str(stubs)})
         self.assertEqual(r.returncode, 2)
         self.assertIn("missing prerequisite: python3", r.stderr)
 
@@ -363,9 +351,7 @@ class TestLoop(unittest.TestCase):
         again = json.loads(self.control("ensure-running").stdout)
         self.assertEqual(again["origin"], started["origin"])
 
-        session = json.loads(
-            (self.dir / ".view-session.json").read_text(encoding="utf-8")
-        )
+        session = self.session()
         canary = self.tmp / "canary"
         text = INJECTION.format(canary=canary)
         status = self.post(
@@ -417,9 +403,7 @@ class TestLoop(unittest.TestCase):
         r = self.control("ensure-running")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.control("lease").stdout.strip(), "no lease")
-        session = json.loads(
-            (self.dir / ".view-session.json").read_text(encoding="utf-8")
-        )
+        session = self.session()
         lock = {
             "action": "lock",
             "picked": ["phases-2"],
@@ -496,9 +480,7 @@ class TestLoop(unittest.TestCase):
         idle = 3
         r = self.control("ensure-running", "--idle-seconds", str(idle))
         self.assertEqual(r.returncode, 0, r.stderr)
-        session = json.loads(
-            (self.dir / ".view-session.json").read_text(encoding="utf-8")
-        )
+        session = self.session()
         bash = shutil.which("bash") or "bash"
         watch = subprocess.Popen(  # noqa: S603  # test invokes local watch.sh
             [bash, str(self.bin / "watch.sh"), str(self.dir)],
@@ -526,15 +508,13 @@ class TestLoop(unittest.TestCase):
             time.sleep(0.2)
         self.assertTrue(ended(), "no watcher: the server ends")
         self.assertFalse(sb.ping(session["port"]))
-        left = json.loads((self.dir / ".view-session.json").read_text("utf-8"))
+        left = self.session()
         self.assertNotIn("token", left)
         self.assertFalse((self.dir / ".view-session.env").exists())
 
         r = self.control("ensure-running")
         self.assertEqual(r.returncode, 0, r.stderr)
-        fresh = json.loads(
-            (self.dir / ".view-session.json").read_text(encoding="utf-8")
-        )
+        fresh = self.session()
         self.assertNotEqual(fresh["token"], session["token"])
         self.assertEqual(fresh["port"], session["port"])
 

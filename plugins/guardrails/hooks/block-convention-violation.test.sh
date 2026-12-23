@@ -5,7 +5,7 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-convention-violation.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -13,7 +13,7 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 
 newrepo() {
   local d
-  d="$(mktemp -d "$TEST_TMPDIR/repo.XXXXXX")"
+  d="$(mktemp -d "$TEST_TMPDIR/repo.XXXXXX")" || exit 2
   git -C "$d" init -q -b main
   if [[ -n "${1:-}" ]]; then
     mkdir -p "$d/docs/conventions"
@@ -43,19 +43,19 @@ PCRE=$'subject_pattern: \047^(?:feat|fix): .+\047'
 GOOD_COMMIT=$'git commit -F - --cleanup=verbatim <<\'EOF\'\nABC-123: do the thing\n\nBody line.\nEOF'
 BAD_COMMIT=$'git commit -F - --cleanup=verbatim <<\'EOF\'\njunk subject\n\nBody line.\nEOF'
 
-r="$(newrepo "")"
+r="$(newrepo "")" || exit 2
 run "no team file: violating subject allowed" "$r" "$BAD_COMMIT" 0
-r="$(newrepo 'trailer_policy: none')"
+r="$(newrepo 'trailer_policy: none')" || exit 2
 run "key absent: violating subject allowed" "$r" "$BAD_COMMIT" 0
-r="$(newrepo "$PCRE")"
+r="$(newrepo "$PCRE")" || exit 2
 run "PCRE pattern: non-enforceable, allowed" "$r" "$BAD_COMMIT" 0
-r="$(newrepo "")"
+r="$(newrepo "")" || exit 2
 mkdir -p "$r/.claude"
 printf '%s\n' $'## subject_pattern\n^[A-Z]+-[0-9]+: .+' >"$r/.claude/source-control.md"
 git -C "$r" add .claude/source-control.md
 run "retired markdown: a tracked .claude/source-control.md pattern is not enforced" "$r" "$BAD_COMMIT" 0
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 run "ticket pattern: conforming subject allowed" "$r" "$GOOD_COMMIT" 0
 run "ticket pattern: git bound to a variable, conforming subject allowed" "$r" "G=git; \$G${GOOD_COMMIT#git}" 0
 run "ticket pattern: git bound to a variable, violating subject blocked" "$r" "G=git; \$G${BAD_COMMIT#git}" 2
@@ -93,12 +93,12 @@ if (($(wc -l <"$GIT_LOG" | tr -d ' ') > 0)); then
 else
   bad "a commit forked git zero times — the shim never ran, so the zeros above cannot discriminate"
 fi
-r="$(newrepo "$CC")"
+r="$(newrepo "$CC")" || exit 2
 run "CC keyword: conforming feat: subject allowed" "$r" \
   $'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF' 0
 run "CC keyword: violating subject blocked" "$r" "$BAD_COMMIT" 2
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 addfolder "$r" "$CC"
 run "team yaml: conforming subject allowed" "$r" "$GOOD_COMMIT" 0
 run "team yaml: violating subject blocked" "$r" "$BAD_COMMIT" 2
@@ -109,8 +109,8 @@ run "team yaml: conforming PR title allowed" "$r" \
 run "team yaml: violating PR title blocked" "$r" \
   "gh pr create --title 'junk title' --body-file b.md" 2
 
-session_a="$(newrepo "$TICKET")"
-target_b="$(newrepo "$CC")"
+session_a="$(newrepo "$TICKET")" || exit 2
+target_b="$(newrepo "$CC")" || exit 2
 CC_COMMIT=$'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF'
 run "git -C target: a subject the target's convention allows passes" "$session_a" \
   "git -C '$target_b' ${CC_COMMIT#git }" 0
@@ -123,7 +123,7 @@ run "git -C relative target: resolved from the session directory" "$session_a" \
   "git -C '../${target_b##*/}' ${GOOD_COMMIT#git }" 2
 run "git -C targets in one command: the first subject is judged once, by its own target" "$session_a" \
   "git -C '$session_a' ${GOOD_COMMIT#git }"$'\n'"git -C '$target_b' ${CC_COMMIT#git }" 0
-no_conv="$(newrepo "")"
+no_conv="$(newrepo "")" || exit 2
 WIP_COMMIT=$'git commit -F - <<\'EOF\'\nwip: unconventional subject\nEOF'
 run "git -C targets: a first target with no convention still claims the first subject" "$session_a" \
   "git -C '$no_conv' ${WIP_COMMIT#git }"$'\n'"git -C '$session_a' ${GOOD_COMMIT#git }" 0
@@ -136,25 +136,25 @@ run "no -C: the session's convention still blocks the target's subject" "$sessio
 
 personal_repo() {
   local d
-  d="$(newrepo "${1:-}")"
+  d="$(newrepo "${1:-}")" || exit 2
   git -C "$d" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
   mkdir -p "$d/docs/conventions"
   printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$d/docs/conventions/source-control.local.yaml"
   printf '%s\n' 'docs/conventions/**/*.local.*' >"$d/.gitignore"
   printf '%s' "$d"
 }
-r="$(personal_repo "")"
+r="$(personal_repo "")" || exit 2
 run "personal layer, no team pattern: conforming subject allowed" "$r" "$GOOD_COMMIT" 0
 run "personal layer, no team pattern: violating subject blocked" "$r" "$BAD_COMMIT" 2
 run "personal layer: a PR title is never gated by it" "$r" \
   "gh pr create --title 'junk title' --body-file b.md" 0
-r="$(personal_repo "$CC")"
+r="$(personal_repo "$CC")" || exit 2
 run "personal layer under a team pattern: a subject only the team allows passes" "$r" \
   $'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF' 0
 run "personal layer under a team pattern: a subject only the personal file allows is blocked" "$r" \
   "$GOOD_COMMIT" 2
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 run "--amend exempt" "$r" "git commit --amend --no-edit" 0
 run "-C exempt" "$r" "git commit -C HEAD~1" 0
 run "--fixup exempt" "$r" "git commit --fixup abc123" 0
@@ -162,7 +162,7 @@ run "-F path exempt (message not on command line)" "$r" "git commit -F msg.txt" 
 run "-m form not stdin-form (mechanic gate's concern), allowed here" "$r" \
   "git commit -m 'junk subject'" 0
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 git -C "$r" commit -q --allow-empty -F - --cleanup=verbatim <<'EOF'
 ABC-1: seed
 EOF
@@ -170,7 +170,7 @@ mkdir -p "$(git -C "$r" rev-parse --absolute-git-dir)"
 touch "$(git -C "$r" rev-parse --absolute-git-dir)/MERGE_HEAD"
 run "sequencer: violating subject allowed mid-merge" "$r" "$BAD_COMMIT" 0
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 run "issue shape only: git -C \$W is not expanded, so no pattern loads (the literal-path cases below load one)" "$r" \
   $'W='"$r"$'; git -C $W commit -F - <<\'EOF\'\nMerge main abc into feature\nEOF' 0
 run "git-written Merge subject through a literal git -C path allowed with no MERGE_HEAD" "$r" \
@@ -209,17 +209,17 @@ run "a heredoc piped into the commit is still read" "$r" \
   $'python -I - <<\'A\'\nimport sys\nA\ncat <<\'B\' | git commit -F -\nbad subject\nB' 2
 run "a commit's own heredoc with a non-canonical first line stays blocked" "$r" \
   $'git commit -F - <<\'EOF\'\nimport sys\nEOF' 2
-r="$(newrepo "$CC")"
+r="$(newrepo "$CC")" || exit 2
 run "issue repro: the heredoc attached to git -C commit is the one read" "$r" \
   "python -I - x <<'EOF'"$'\nimport sys\nEOF\n'"git -C $r commit -q -F - <<'EOF'"$'\nfix: subject\nEOF' 0
 run "issue repro: git -C commit's own non-canonical heredoc stays blocked" "$r" \
   "git -C $r commit -q -F - <<'EOF'"$'\nimport sys\nEOF' 2
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 run "printf | git commit -F -: unreadable content, allowed" "$r" \
   "printf 'junk subject' | git commit -F -" 0
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 run "gh pr create: conforming --title allowed" "$r" \
   "gh pr create --title 'ABC-9: ship it' --body-file b.md" 0
 run "gh pr create: violating --title blocked" "$r" \
@@ -228,10 +228,10 @@ run "gh pr create: violating --title= blocked" "$r" \
   "gh pr create --title='junk title'" 2
 run "gh pr create: no --title never blocked" "$r" "gh pr create --web" 0
 run "gh pr edit --title out of scope, allowed" "$r" "gh pr edit 12 --title 'junk'" 0
-r="$(newrepo $'subject_pattern: \047^[A-Z]+-[0-9]+: .+\047')"
+r="$(newrepo $'subject_pattern: \047^[A-Z]+-[0-9]+: .+\047')" || exit 2
 run "no pr_title_pattern key: title not gated" "$r" "gh pr create --title 'junk'" 0
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 PS_GOOD=$'@\'\nABC-77: powershell subject\n\'@ | git commit -F - --cleanup=verbatim'
 PS_BAD=$'@\'\njunk subject\n\'@ | git commit -F - --cleanup=verbatim'
 run "PS: conforming here-string subject allowed" "$r" "$PS_GOOD" 0 PowerShell
@@ -269,7 +269,7 @@ run "PS: a bare CR is refused here, not deferred (blocked)" "$r" \
 run "PS: CRLF canonical conforming here-string (allowed)" "$r" \
   "$(printf '%s\r\n%s\r\n%s' "@'" "ABC-123: subject" "'@ | git commit -F -")" 0 PowerShell
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 run "leading-space subject validates RAW (blocked)" "$r" \
   $'git commit -F - --cleanup=verbatim <<\'EOF\'\n  ABC-123: spaced subject\nEOF' 2
 run "env-assignment-prefixed gh pr create --title (blocked)" "$r" \
@@ -278,7 +278,7 @@ run "env-wrapper gh pr create --title (blocked)" "$r" \
   "env GH_TOKEN=x gh pr create --title 'junk title'" 2
 run "inline alias commit: violating subject blocked" "$r" \
   $'git -c alias.c=commit c -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 git -C "$r" config alias.qc commit
 run "configured alias commit: violating subject blocked" "$r" \
   $'git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
@@ -288,13 +288,13 @@ run "configured alias commit: an earlier heredoc is not read as its subject" "$r
   $'python -I - <<\'A\'\nimport sys\nA\ngit qc -F - <<\'B\'\nABC-5: fine\nB' 0
 run "configured alias commit: its own heredoc after an earlier one stays checked" "$r" \
   $'cat > notes <<\'A\'\nABC-5: notes\nA\ngit qc -F - <<\'B\'\njunk subject\nB' 2
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 git -C "$r" config alias.whatchanged commit
 run "deprecated builtin alias.whatchanged: violating subject blocked" "$r" \
   $'git whatchanged -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
 run "deprecated builtin alias.whatchanged: conforming subject allowed" "$r" \
   $'git whatchanged -F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF' 0
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 git -C "$r" config alias.bugreport commit
 run "post-2.25 name alias.bugreport: violating subject blocked" "$r" \
   $'git bugreport -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
@@ -311,26 +311,26 @@ subrepo() {
   printf '%s' "$d"
 }
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 git -C "$r" config alias.qc commit
 run "env -u -C git <alias>: alias resolves in the TRUE repo (blocked)" "$r" \
   $'env -u -C git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
 run "env -u -C git <alias>: conforming subject still allowed" "$r" \
   $'env -u -C git qc -F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF' 0
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" git)"
 git -C "$d" config alias.qc commit
 run "env -u -C git <alias>: decoy repo at <cwd>/git is not read" "$r" \
   $'env -u -C git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" dec)"
 git -C "$d" config alias.qs 'commit -F - --cleanup=verbatim --'
 run "post-subcommand -C is not a chdir (decoy repo not read)" "$r" \
   $'git qs -C dec <<\'EOF\'\njunk subject\nEOF' 0
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" inner)"
 git -C "$d" config alias.qc commit
 run "env -C <dir> git <alias>: wrapper chdir is replayed (blocked)" "$r" \
@@ -341,7 +341,7 @@ run "env -C <dir> git <alias>: conforming subject still allowed" "$r" \
 run "env --chdir=<dir> git <alias>: attached long form is replayed" "$r" \
   $'env --chdir=inner git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
 
-r3="$(newrepo "$TICKET")"
+r3="$(newrepo "$TICKET")" || exit 2
 d3="$(subrepo "$r3" inner)"
 git -C "$d3" commit -q --allow-empty -F - --cleanup=verbatim <<'EOF'
 ABC-1: seed
@@ -349,12 +349,12 @@ EOF
 touch "$(git -C "$d3" rev-parse --absolute-git-dir)/MERGE_HEAD"
 run "wrapper chdir reaches the sequencer probe (exempt mid-merge)" "$r3" \
   $'env --chdir=inner git commit -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
-r4="$(newrepo "$TICKET")"
+r4="$(newrepo "$TICKET")" || exit 2
 subrepo "$r4" inner >/dev/null
 run "wrapper chdir, no sequencer: still content-gated" "$r4" \
   $'env --chdir=inner git commit -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" inner)"
 git -C "$d" config alias.qc '!git commit -F - --cleanup=verbatim'
 git -C "$d" commit -q --allow-empty -F - --cleanup=verbatim <<'EOF'
@@ -364,7 +364,7 @@ touch "$(git -C "$d" rev-parse --absolute-git-dir)/MERGE_HEAD"
 run "! alias through a wrapper chdir sees the moved-to sequencer" "$r" \
   $'env -C inner git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
 
-r2="$(newrepo "$TICKET")"
+r2="$(newrepo "$TICKET")" || exit 2
 d2="$(subrepo "$r2" inner)"
 git -C "$d2" config alias.qc '!git commit -F - --cleanup=verbatim'
 run "! alias through a wrapper chdir, no sequencer: still gated" "$r2" \
@@ -372,7 +372,7 @@ run "! alias through a wrapper chdir, no sequencer: still gated" "$r2" \
 run "! alias through a wrapper chdir, conforming subject allowed" "$r2" \
   $'env -C inner git qc -F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF' 0
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" inner)"
 git -C "$d" config alias.qc commit
 git -C "$d" commit -q --allow-empty -F - --cleanup=verbatim <<'EOF'
@@ -381,13 +381,13 @@ EOF
 touch "$(git -C "$d" rev-parse --absolute-git-dir)/MERGE_HEAD"
 run "git -C inner <alias>: sequencer in moved-to repo is exempt (#2166)" "$r" \
   $'git -C inner qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
-r5="$(newrepo "$TICKET")"
+r5="$(newrepo "$TICKET")" || exit 2
 d5="$(subrepo "$r5" inner)"
 git -C "$d5" config alias.qc commit
 run "git -C inner <alias>, no sequencer: still content-gated (#2166)" "$r5" \
   $'git -C inner qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 json=$(jq -n --arg c "$BAD_COMMIT" --arg d "$r" \
   '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
 CLAUDE_PROJECT_DIR="$r" CLAUDE_PLUGIN_OPTION_BLOCK_CONVENTION_GATE_ENABLED=false \
@@ -403,7 +403,7 @@ cache_run() {
 VIOLATING=$'git commit -F - <<\'EOF\'\nnot a ticket subject\nEOF\n'
 CONFORMING=$'git commit -F - <<\'EOF\'\nABC-1: a conforming subject\nEOF\n'
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 pd="$TEST_TMPDIR/pdata-cache"
 rm -rf "$pd"
 
@@ -469,14 +469,14 @@ cache_run "$r" "$pd" "$CONFORMING"
 assert_exit "cache: the superseded pattern is no longer enforced" 2 "$CACHE_RC"
 assert_contains "cache: entry now holds the new pattern" "$(sed -n '2p' "$CACHE_FILE")" "feat|fix"
 
-r2="$(newrepo "$TICKET")"
+r2="$(newrepo "$TICKET")" || exit 2
 json=$(jq -n --arg c "$VIOLATING" --arg d "$r2" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
 nodata_rc=0
 CLAUDE_PROJECT_DIR="$r2" env -u CLAUDE_PLUGIN_DATA bash "$HOOK" <<<"$json" >/dev/null 2>&1 ||
   nodata_rc=$?
 assert_exit "cache: unset plugin data still blocks a violating subject" 2 "$nodata_rc"
 
-r3="$(newrepo "$TICKET")"
+r3="$(newrepo "$TICKET")" || exit 2
 pd3="$TEST_TMPDIR/pdata-trunc"
 rm -rf "$pd3"
 cache_run "$r3" "$pd3" "$VIOLATING"
@@ -486,7 +486,7 @@ touch -d '+1 minute' "$TRUNC_FILE"
 cache_run "$r3" "$pd3" "$VIOLATING"
 assert_exit "cache: a truncated entry re-resolves rather than disabling the gate" 2 "$CACHE_RC"
 
-r4="$(newrepo "$TICKET")"
+r4="$(newrepo "$TICKET")" || exit 2
 pd4="$TEST_TMPDIR/pdata-gone"
 rm -rf "$pd4"
 cache_run "$r4" "$pd4" "$VIOLATING"
@@ -504,7 +504,7 @@ else
   bad "cache: stale entry served after the team file was deleted"
 fi
 
-r5="$(newrepo "")"
+r5="$(newrepo "")" || exit 2
 pd5="$TEST_TMPDIR/pdata-appear"
 rm -rf "$pd5"
 cache_run "$r5" "$pd5" "$CONFORMING"
@@ -533,7 +533,7 @@ std_ship() {
   printf "subject_pattern: '%s'\npr_title_pattern: Same as \`subject_pattern\`.\n" "$2" \
     >"$1/components/commit-convention/commit-convention.yml"
 }
-std="$(newrepo "standards_repository: acme/rules")"
+std="$(newrepo "standards_repository: acme/rules")" || exit 2
 std_co="$std/.git/info/lefthook-remotes/rules-main"
 std_pd="$TEST_TMPDIR/pdata-standards"
 cache_run "$std" "$std_pd" "$VIOLATING"
@@ -563,7 +563,7 @@ std_ship "$std_env" '^[A-Z]+-[0-9]+: .+'
 STANDARDS_DIR="$std_env" cache_run "$std" "$std_pd" "$CONFORMING"
 assert_exit "standards: STANDARDS_DIR replaces the cached pattern" 0 "$CACHE_RC"
 
-r6="$(newrepo "")"
+r6="$(newrepo "")" || exit 2
 addfolder "$r6" "$TICKET"
 pd6="$TEST_TMPDIR/pdata-team-yaml"
 rm -rf "$pd6"
@@ -578,7 +578,7 @@ assert_exit "cache: team yaml appeared -> its pattern now governs (ticket subjec
 cache_run "$r6" "$pd6" "$CONV_SUBJECT"
 assert_exit "cache: the team yaml's pattern is what is served warm" 0 "$CACHE_RC"
 
-r7="$(newrepo "")"
+r7="$(newrepo "")" || exit 2
 pd7="$TEST_TMPDIR/pdata-personal"
 rm -rf "$pd7"
 cache_run "$r7" "$pd7" "$VIOLATING"
@@ -591,7 +591,7 @@ touch -d '1 minute ago' "$r7/docs/conventions/source-control.local.yaml"
 cache_run "$r7" "$pd7" "$VIOLATING"
 assert_exit "cache: personal file appeared -> its pattern now governs (violating subject blocked)" 2 "$CACHE_RC"
 
-r8="$(newrepo "")"
+r8="$(newrepo "")" || exit 2
 pd8="$TEST_TMPDIR/pdata-main-personal"
 wt8="$TEST_TMPDIR/wt-main-personal"
 rm -rf "$pd8" "$wt8"
@@ -625,7 +625,7 @@ else
   echo "SKIP: main-checkout personal cache (git worktree add failed)"
 fi
 
-r9="$(newrepo "")"
+r9="$(newrepo "")" || exit 2
 pd9="$TEST_TMPDIR/pdata-wt-config"
 wt9="$TEST_TMPDIR/wt-own-personal"
 ig9="$TEST_TMPDIR/wt9-ignore"
@@ -705,7 +705,7 @@ assert_notice() {
   assert_contains "$1: model channel carries the diagnostic" "$ctx" "$2"
 }
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 stub_run "$r" 1 "" "" "$BAD_COMMIT"
 assert_exit "resolver exit 1, empty stderr: allowed" 0 "$GUARD_RC"
 assert_eq "resolver exit 1, empty stderr: no notice" "" "$GUARD_OUT"
@@ -784,7 +784,7 @@ stub_run "$r" 1 "resolve-convention-pattern: broken pointer" "" "gh pr create --
 assert_exit "title resolver fails, gh pr create --web: the call goes through" 0 "$GUARD_RC"
 assert_eq "title resolver fails, gh pr create --web: no notice" "" "$GUARD_OUT"
 
-r="$(newrepo "$TICKET")"
+r="$(newrepo "$TICKET")" || exit 2
 nul_rc=0
 CLAUDE_PROJECT_DIR="$r" bash "$HOOK" <<<"$(jq -n --arg d "$r" \
   '{tool_name:"Bash",tool_input:{command:("git status" + ([0]|implode))},cwd:$d}')" >/dev/null 2>&1 || nul_rc=$?
@@ -848,7 +848,7 @@ else
     fi
   }
 
-  rt="$(newrepo "$TICKET")"
+  rt="$(newrepo "$TICKET")" || exit 2
   rt_data="$TEST_TMPDIR/pdata-budget"
   rm -rf "$rt_data"
   trace_run commit "$rt" "$rt_data" "$GOOD_COMMIT"
@@ -862,7 +862,7 @@ else
   assert_site alias-probe "$BUDGET_ROWS"
 fi
 
-rd="$(newrepo "$TICKET")"
+rd="$(newrepo "$TICKET")" || exit 2
 expect_both "dispatched parity: violating subject blocked" 2 \
   --command "$BAD_COMMIT" --cwd "$rd" -- "CLAUDE_PROJECT_DIR=$rd"
 expect_both "dispatched parity: conforming subject allowed" 0 \
@@ -872,7 +872,7 @@ expect_both "dispatched parity: an earlier heredoc is not the commit's subject" 
   --cwd "$rd" -- "CLAUDE_PROJECT_DIR=$rd"
 expect_both "dispatched parity: git status is not a commit" 0 \
   --command "git status --short" --cwd "$rd" -- "CLAUDE_PROJECT_DIR=$rd"
-rn="$(newrepo "")"
+rn="$(newrepo "")" || exit 2
 expect_both "dispatched parity: no team file, no enforcement" 0 \
   --command "$BAD_COMMIT" --cwd "$rn" -- "CLAUDE_PROJECT_DIR=$rn"
 

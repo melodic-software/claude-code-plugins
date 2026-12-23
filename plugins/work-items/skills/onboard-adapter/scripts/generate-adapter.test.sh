@@ -141,6 +141,8 @@ assert_unrendered "no placeholder survives rendering (self-hosted)" \
 assert_contains "self-hosted README names the provider in the pin posture" \
   "$(cat "$SELF_ROOT/tools/work-item-tracker/adapters/acmetracker/README.md")" \
   "Acme Tracker is self-hosted"
+assert_contains "README renders the vendor suffix as code" "$(cat "$A/README.md")" \
+  "Default: \`.acme.example\` (the provider's own domain)."
 
 assert_eq "manifest provider" "acmetracker" "$(jq -r '.provider' "$A/capabilities.json")"
 assert_eq "manifest keeps a declared-true verb" "true" "$(jq -r '.verbs["get-item"]' "$A/capabilities.json")"
@@ -387,7 +389,7 @@ BASIC_A="$(last_root)/tools/work-item-tracker/adapters/acmetracker"
 assert_contains "basic auth requires an identity key" "$(cat "$BASIC_A/common.sh")" "auth_user"
 assert_contains "basic auth documents the identity key" "$(cat "$BASIC_A/README.md")" "auth_user"
 
-rc="$(gen "$(with '.features.leases = true | .verbs.claim = true | .verbs["renew-lease"] = true | .verbs.release = true | .verbs.reclaim = true | .features.sub_items = true | .verbs["list-sub-items"] = true | .verbs["add-sub-item"] = true | .limits.sub_items_per_parent = 100 | .limits.sub_item_depth = 8 | .verbs["link-blocks"] = true | .limits.dependencies_per_type = 50')")"
+rc="$(gen "$(with '.features.leases = true | .verbs.claim = true | .verbs["renew-lease"] = true | .verbs.release = true | .verbs.reclaim = true | .features.sub_items = true | .verbs["list-sub-items"] = true | .verbs["add-sub-item"] = true | .limits.sub_items_per_parent = 100 | .limits.sub_item_depth = 8 | .verbs["link-blocks"] = true | .limits.dependencies_per_type = 50 | .verbs[] = true')")"
 assert_eq "full-surface spec generates" "0" "$rc"
 FULL_ROOT="$(last_root)"
 FULL_A="$FULL_ROOT/tools/work-item-tracker/adapters/acmetracker"
@@ -440,6 +442,36 @@ verb "$FULL_A/claim.sh" "acmetracker:acme/webapp#1" --ttl-minutes 60
 assert_eq "claim scaffold rejects --ttl-minutes above 59 → exit 2" "2" "$?"
 assert_contains "claim scaffold documents --ttl-minutes" "$(cat "$FULL_A/claim.sh")" "[--ttl-minutes <n>]"
 assert_contains "release scaffold documents its usage" "$(cat "$FULL_A/release.sh")" "<id> --lease-comment-id <n>"
+
+ITEM="acmetracker:acme/webapp#1"
+while IFS='|' read -r want name args; do
+  read -r -a argv <<<"$args"
+  verb "$FULL_A/$name.sh" "${argv[@]}"
+  assert_eq "scaffold $name $args → exit $want" "$want" "$?"
+done <<EOF
+3|set-labels|$ITEM --add a,b --remove c
+2|set-labels|$ITEM
+3|set-fields|$ITEM --field 1=2 --field 3=4
+2|set-fields|$ITEM --field 1
+3|set-native-status|$ITEM --status Done
+2|set-native-status|$ITEM --status 7
+3|get-field-options|--field Size --repo acme/webapp
+2|get-field-options|--repo acme/webapp
+3|get-statuses|--field Status $ITEM acmetracker:acme/webapp#2
+2|get-statuses|--field Status github:o/r#1
+3|label-provenance|$ITEM --label a --label b
+2|label-provenance|$ITEM
+3|put-artifact|$ITEM --url https://example.com/a --name plan
+2|put-artifact|$ITEM --body a --url https://example.com/a
+3|list-artifacts|$ITEM --type plan --limit 5
+2|list-artifacts|$ITEM --type other
+3|get-artifact|$ITEM --name plan --version 2 --versions
+2|get-artifact|$ITEM --name plan --artifact 2
+3|link-relates|$ITEM --related-to acmetracker:acme/webapp#2
+2|link-relates|$ITEM --related-to $ITEM
+2|unlink-relates|$ITEM
+3|list-relates|$ITEM
+EOF
 
 bash "$FULL_A/get-item.sh" "acmetracker:acme/webapp#1" >/dev/null 2>&1
 assert_eq "no seam lib reachable → config exit 3" "3" "$?"

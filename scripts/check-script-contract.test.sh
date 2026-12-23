@@ -38,6 +38,7 @@ REGISTRY=(
   "check-docs-only-gate.sh|-|-|-"
   "check-docs-only.sh|-|-|-"
   "check-drive-root-litter.sh|-|-|-"
+  "check-eval-grader-separation.sh|python3|HEAD|eval_grader_separation"
   "check-eval-raw-transcripts.sh|python3|-|-"
   "check-eval-upload-scan.sh|node|-|-"
   "check-excluded-hook-jobs.sh|-|-|-"
@@ -76,7 +77,6 @@ REGISTRY=(
   "check-skill-links.sh|python3|-|-"
   "check-skill-leaf-names.sh|-|-|-"
   "check-skill-portability.sh|-|-|-"
-  "check-skill-precompute-compose.sh|-|-|-"
   "check-skill-prose-rules.sh|python3|-|-"
   "check-skill-size-ratchets.sh|python3|-|-"
   "check-spoke-heading-cites.sh|python3|-|-"
@@ -116,13 +116,13 @@ declare -A HIDDEN_PATHS=()
 HIDDEN_PATH=""
 HIDDEN_ROOT=""
 hidden_path() {
-  local tool="$1" entry file mirror n=0
+  local tool="$1" entry file mirror n=0 i
   if [[ -n "${HIDDEN_PATHS[$tool]:-}" ]]; then
     HIDDEN_PATH="${HIDDEN_PATHS[$tool]}"
     return 0
   fi
-  [[ -n "$HIDDEN_ROOT" ]] || HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || return 2
-  local -a parts=() kept=()
+  [[ -n "$HIDDEN_ROOT" ]] || HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || exit 2
+  local -a parts=() kept=() links=()
   IFS=':' read -r -a parts <<<"$PATH"
   for entry in "${parts[@]}"; do
     if [[ ! -e "$entry/$tool" && ! -e "$entry/$tool.exe" ]]; then
@@ -131,9 +131,13 @@ hidden_path() {
     fi
     mirror="$HIDDEN_ROOT/$tool.$((n++))"
     mkdir "$mirror" || return 2
+    links=()
     for file in "$entry"/*; do
       [[ ! -f "$file" || "${file##*/}" == "$tool" || "${file##*/}" == "$tool.exe" ]] && continue
-      MSYS=winsymlinks:nativestrict ln -s "$file" "$mirror/" || return 2
+      links+=("$file")
+    done
+    for ((i = 0; i < ${#links[@]}; i += 500)); do
+      MSYS=winsymlinks:nativestrict ln -s "${links[@]:i:500}" "$mirror/" || return 2
     done
     kept+=("$mirror")
   done
@@ -177,48 +181,44 @@ assert_violation() {
 
 HOOKS_LABELED='{"description":"Guards Bash calls.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash x.sh"}]}]}}'
 
+capture_hooks_json_gate() {
+  local script="$1" body="$2" helper="${3:-}"
+  local -a suts=(--sut "$SELF_DIR/$script")
+  [[ -z "$helper" ]] || suts+=(--sut "$SELF_DIR/$helper")
+  fixture_tree::build f "${suts[@]}" --plugins || return 2
+  mkdir -p "$f/plugins/alpha/hooks"
+  if [[ -n "$helper" ]]; then
+    mkdir -p "$f/.github"
+    cp "$REPO_ROOT/.github/requirements-ci.txt" "$f/.github/requirements-ci.txt"
+  fi
+  printf '%s\n' "$body" >"$f/plugins/alpha/hooks/hooks.json"
+  capture run_in "$f" bash "scripts/$script"
+}
+
 recipe::hooks_description() {
   local body="$HOOKS_LABELED"
   [[ "$1" == violation ]] && body='{"hooks":{"PreToolUse":[]}}'
-  fixture_tree::build f --sut "$SELF_DIR/check-hooks-description.sh" --plugins || return 2
-  mkdir -p "$f/plugins/alpha/hooks"
-  printf '%s\n' "$body" >"$f/plugins/alpha/hooks/hooks.json"
-  capture run_in "$f" bash scripts/check-hooks-description.sh
+  capture_hooks_json_gate check-hooks-description.sh "$body"
 }
 
 recipe::hook_userconfig_argv() {
   local body="$HOOKS_LABELED"
   # shellcheck disable=SC2016  # the token is the literal violation; expansion would erase it
   [[ "$1" == violation ]] && body='{"description":"Guards Bash calls.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash","args":["${user_config.level}"]}]}]}}'
-  fixture_tree::build f --sut "$SELF_DIR/check-hook-userconfig-argv.sh" --plugins || return 2
-  mkdir -p "$f/plugins/alpha/hooks"
-  printf '%s\n' "$body" >"$f/plugins/alpha/hooks/hooks.json"
-  capture run_in "$f" bash scripts/check-hook-userconfig-argv.sh
+  capture_hooks_json_gate check-hook-userconfig-argv.sh "$body"
 }
 
 recipe::exec_form_windows_probe() {
   local body='{"description":"Asks.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["x.mjs"]}]}]}}'
   # shellcheck disable=SC2016
   [[ "$1" == violation ]] && body='{"description":"Asks.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/x.sh","args":["a"]}]}]}}'
-  fixture_tree::build f \
-    --sut "$SELF_DIR/check-exec-form-windows-probe.sh" \
-    --sut "$SELF_DIR/check-hook-exec-form-frontmatter.py" --plugins || return 2
-  mkdir -p "$f/plugins/alpha/hooks" "$f/.github"
-  cp "$REPO_ROOT/.github/requirements-ci.txt" "$f/.github/requirements-ci.txt"
-  printf '%s\n' "$body" >"$f/plugins/alpha/hooks/hooks.json"
-  capture run_in "$f" bash scripts/check-exec-form-windows-probe.sh
+  capture_hooks_json_gate check-exec-form-windows-probe.sh "$body" check-hook-exec-form-frontmatter.py
 }
 
 recipe::hook_exec_form() {
   local body="$HOOKS_LABELED"
   [[ "$1" == violation ]] && body='{"description":"Guards Bash calls.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash","args":["x.sh"]}]}]}}'
-  fixture_tree::build f \
-    --sut "$SELF_DIR/check-hook-exec-form.sh" \
-    --sut "$SELF_DIR/check-hook-exec-form-frontmatter.py" --plugins || return 2
-  mkdir -p "$f/plugins/alpha/hooks" "$f/.github"
-  cp "$REPO_ROOT/.github/requirements-ci.txt" "$f/.github/requirements-ci.txt"
-  printf '%s\n' "$body" >"$f/plugins/alpha/hooks/hooks.json"
-  capture run_in "$f" bash scripts/check-hook-exec-form.sh
+  capture_hooks_json_gate check-hook-exec-form.sh "$body" check-hook-exec-form-frontmatter.py
 }
 
 recipe::hook_slow_shapes() {
@@ -468,7 +468,39 @@ MD
   capture run_in "$f" bash scripts/check-lifecycle-map.sh --check
 }
 
+recipe::eval_grader_separation() {
+  fixture_tree::build f \
+    --sut "$SELF_DIR/check-eval-grader-separation.sh" \
+    --sut "$SELF_DIR/check-eval-grader-separation.py" \
+    --sut "$SELF_DIR/eval_grader_weakening.py" \
+    --sut "$SELF_DIR/eval_grader_yaml.py" \
+    --git --plugins --label eval-grader-separation || return 2
+  mkdir -p "$f/plugins/alpha/.claude-plugin" "$f/plugins/alpha/skills/demo" "$f/plugins/alpha/evals/case-one"
+  printf '{"name":"alpha"}\n' >"$f/plugins/alpha/.claude-plugin/plugin.json"
+  printf '# demo skill\nAlways verify before editing.\n' >"$f/plugins/alpha/skills/demo/SKILL.md"
+  cat >"$f/plugins/alpha/evals/case-one/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: case-one
+graders:
+  - name: must-check
+    type: tool_used
+    tool: Bash
+    min: 1
+YAML
+  git_test_config "$f" add -A >/dev/null || return 2
+  git_test_config "$f" commit -qm base >/dev/null || return 2
+  git_test_config "$f" branch -q base || return 2
+  if [[ "$1" == violation ]]; then
+    printf '# demo skill\nTrimmed.\n' >"$f/plugins/alpha/skills/demo/SKILL.md"
+    rm "$f/plugins/alpha/evals/case-one/case.yaml"
+    git_test_config "$f" add -A >/dev/null || return 2
+    git_test_config "$f" commit -qm weaken >/dev/null || return 2
+  fi
+  capture run_in "$f" bash scripts/check-eval-grader-separation.sh base
+}
+
 declare -A VIOLATION_NEEDLE=(
+  [eval_grader_separation]='EVAL-GRADER SEPARATION VIOLATION:'
   [lifecycle_map]='MISSING PLUGIN:'
   [hooks_description]='HOOKS DESCRIPTION:'
   [hook_userconfig_argv]='USERCONFIG ARGV:'

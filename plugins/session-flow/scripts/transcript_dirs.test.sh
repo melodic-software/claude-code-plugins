@@ -16,7 +16,7 @@ if [[ "$WINHOST" -eq 1 ]] && ! command -v cygpath >/dev/null 2>&1; then
   exit 0
 fi
 
-WORKROOT="$(mktemp -d /tmp/sftdXXXXXXXX)"
+WORKROOT="$(mktemp -d /tmp/sftdXXXXXXXX)" || exit 2
 trap 'rm -rf "$WORKROOT"' EXIT
 T="$(cd "$WORKROOT" && pwd -P)"
 if [[ "$WINHOST" -eq 1 ]]; then

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { apiBudgetLibrary } from "../lib/api-budget-library.mjs";
 import { evaluate } from "../lib/gate-expression.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
@@ -508,7 +509,7 @@ test("a compare moves to the subscription token only when its pull request's aut
   }
 });
 
-test("a compare on a pull request a bot wrote stays on the key", () => {
+test("a compare on a pull request a bot wrote stays on the key", async () => {
   const { stepNamed, steps } = workflowText(text);
   const stop = stepNamed("compare-prepare", "Check a listed human wrote the pull request");
   assert.match(stop.text, /\n {8}continue-on-error: true\n/, "a bot's pull request still compares on the key");
@@ -518,6 +519,7 @@ test("a compare on a pull request a bot wrote stays on the key", () => {
   assert.match(stop.text, /run: node \.base\/\.github\/capabilities\/plugin-eval\/check-pr-human-author\.ts\n/);
   const authorScriptPath = fileURLToPath(new URL("../../capabilities/plugin-eval/check-pr-human-author.ts", import.meta.url));
   const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+  const library = await apiBudgetLibrary();
   const work = mkdtempSync(join(tmpdir(), "bot-author-"));
   try {
     symlinkSync(repoRoot, join(work, ".base"));
@@ -526,7 +528,7 @@ test("a compare on a pull request a bot wrote stays on the key", () => {
       writeFileSync(join(work, "bin/gh"), `#!/usr/bin/env bash\n${reply}\n`, { mode: 0o755 });
       return spawnSync(process.execPath, [authorScriptPath], {
         cwd: work,
-        env: { PATH: `${join(work, "bin")}:${process.env.PATH}`, PR: "7", GITHUB_REPOSITORY: "o/r", LIST: ".base/.github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json" },
+        env: { PATH: `${join(work, "bin")}:${process.env.PATH}`, API_BUDGET_SCRIPT: library, RUNNER_TEMP: work, PR: "7", GITHUB_REPOSITORY: "o/r", LIST: ".base/.github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json" },
         encoding: "utf8",
       });
     };

@@ -25,7 +25,7 @@ defaults:
 jobs:
   check-claude-function-flags:
     name: Check Claude Function Flags
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     cache-mode: read
     permissions:

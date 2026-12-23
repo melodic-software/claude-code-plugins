@@ -67,7 +67,9 @@ async page => {
     await marker("2");
     ok("the toggle shows the markers again after the reload, the run's earlier note's too", (await markers()) === "1,2" && (await page.getAttribute("#markers", "aria-pressed")) === "true", await markers());
 
-    const drawn = (want) => frame.waitForFunction((want) => [...document.documentElement.lastElementChild.children].filter((e) => !e.style.outline && e.textContent).map((e) => e.textContent).join() === want, want, { timeout: 5000 }).catch(() => {});
+    const drawn = async (want) => {
+      for (let i = 0; i < 50 && (await markers()) !== want; i++) await page.waitForTimeout(100);
+    };
     await page.click("#vprev");
     await drawn("1");
     ok("switching to variant C hides note 2's marker, made on variant A, and keeps note 1's, made outside every variant", (await shownVariant()) === "C" && (await markers()) === "1", `${await shownVariant()}: ${await markers()}`);

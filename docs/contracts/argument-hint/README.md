@@ -145,6 +145,6 @@ A skill that omits the key, or has no `**Arguments.**` line, is silent under the
 
 ## Versioning
 
-This contract is versioned in [`CHANGELOG.md`](CHANGELOG.md). Changing the budget, the bracket
+This contract is versioned in git history. Changing the budget, the bracket
 grammar, or whether a violation warns or fails is a major bump. Adding a malformed shape the gate
 warns on is a minor bump. Docs-only clarification is a patch.

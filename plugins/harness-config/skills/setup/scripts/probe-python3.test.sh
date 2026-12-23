@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/probe-python3.sh"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$SCRIPT_DIR/probe-python3.sh"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi; }
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 BASH_BIN="$(command -v bash)"
 stub() {
@@ -64,8 +60,4 @@ fi
 mkdir -p "$T/empty"
 assert_eq "no python3 on PATH prints absent" "absent" "$(PATH="$T/empty" "$BASH_BIN" "$SCRIPT")"
 
-if ((FAILED)); then
-  printf '%d failed\n' "$FAILED" >&2
-  exit 1
-fi
-echo "all passed"
+report_and_exit

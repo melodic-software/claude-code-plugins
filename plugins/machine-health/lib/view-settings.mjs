@@ -175,11 +175,11 @@ function loadRetiredSeen(state) {
 
 function buildRetiredNotice({ path, kind, shown, value, plugin, hasMediumOption }) {
   const to = RETIRED_DESTINATION[kind];
-  const caveat = !mediumOf(value)?.publishes
-    ? ""
-    : to === TEAM_FILE
+  const caveat = mediumOf(value)?.publishes
+    ? to === TEAM_FILE
       ? "; a team file never publishes, so that value would be ignored there"
-      : "; it publishes only while that file is untracked and gitignored";
+      : "; it publishes only while that file is untracked and gitignored"
+    : "";
   const status = rank({ path, kind }) >= 0 && isLocal(value) ? "is retired but still keeps the view local" : "is no longer read";
   const perUser = kind === "claude-user" && hasMediumOption ? `; per user, the ${plugin} plugin's medium option also works` : "";
   return {

@@ -28,8 +28,8 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK" "$UNRELATED"; }
 trap cleanup EXIT
 
@@ -533,7 +533,7 @@ for tmp_case in "compliant:$GOOD:0" "blocked:$BAD:2" "dense:@dense.md:2"; do
   else
     tmp_cmd="$(gh_body "$tmp_body")"
   fi
-  tmp_dir="$(mktemp -d "$WORK/tmp.XXXX")"
+  tmp_dir="$(mktemp -d "$WORK/tmp.XXXX")" || exit 2
   tmp_payload=$(mk_payload "$GATED" "$tmp_cmd")
   tmp_rc=0
   (cd "$UNRELATED" && printf '%s' "$tmp_payload" | TMPDIR="$tmp_dir" bash "$HOOK" >/dev/null 2>&1) || tmp_rc=$?

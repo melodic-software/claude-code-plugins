@@ -10,7 +10,11 @@ refs="repos/$GITHUB_REPOSITORY/git/refs"
 stage=release/plugins-next
 gh api -X DELETE "$refs/heads/$stage" --silent 2>/dev/null || true
 gh api -X POST "$refs" -f ref="refs/heads/$stage" -f sha="$MAIN_SHA" --silent
-git add -A -- plugins docs/contracts docs/conventions .changes
+stage_paths=(plugins docs/contracts docs/conventions .changes)
+if [[ -f .claude-plugin/marketplace.json ]]; then
+  stage_paths+=(.claude-plugin/marketplace.json)
+fi
+git add -A -- "${stage_paths[@]}"
 adds="$RUNNER_TEMP/additions.jsonl"
 dels="$RUNNER_TEMP/deletions.json"
 payload="$RUNNER_TEMP/payload.json"

@@ -103,9 +103,9 @@ function collectPluginOptionValues(
   const values = new Set<string>()
   for (const [entryKey, entry] of Object.entries(pluginConfigs)) {
     const match =
-      installId !== null
-        ? entryKey === installId
-        : entryKey === plugin || entryKey.startsWith(`${plugin}@`)
+      installId === null
+        ? entryKey === plugin || entryKey.startsWith(`${plugin}@`)
+        : entryKey === installId
     if (!match || !isObject(entry) || !isObject(entry.options) || !Object.hasOwn(entry.options, key)) continue
     const raw = entry.options[key]
     if (raw !== null && raw !== undefined) values.add(stringifyPluginOption(raw))
@@ -253,7 +253,7 @@ async function readRootFile(
   if (st !== 'unstubbed' && st.kind !== 'file') return null
   const text = await $.fs.read(path).catch(() => undefined)
   if (typeof text !== 'string') return null
-  return { text, realPath: st !== 'unstubbed' ? st.realPath : undefined }
+  return { text, realPath: st === 'unstubbed' ? undefined : st.realPath }
 }
 
 async function verifyConventionHomeDir(
@@ -301,7 +301,7 @@ export async function resolveConventionHome($: EngineInterface, root: string): P
   const agentsScan = scanConventionHome(agentsFile?.text ?? '')
   const claudeText = claudeFile?.text ?? ''
   const claudeScan = scanConventionHome(isPureAgentsShim(claudeText) ? '' : claudeText)
-  const chosen = agentsScan.state !== 'none' ? agentsScan : claudeScan
+  const chosen = agentsScan.state === 'none' ? claudeScan : agentsScan
   if (chosen.state === 'none' || chosen.state === 'empty') return 'docs/conventions'
   if (chosen.state !== 'one' || !isValidConventionHome(chosen.token)) return null
   return verifyConventionHomeDir($, cleanRoot, chosen.token.replace(/\/+$/, ''))
@@ -373,9 +373,9 @@ async function resolveRepoLayer(
   const homeDir = homeEnv || userProfile || ''
   if (isNoRepositoryLayer(root, homeDir)) return null
   const resolvedHome =
-    spec.home !== undefined
-      ? spec.home.replace(/^[\\/]+|[\\/]+$/g, '')
-      : await resolveConventionHome($, root)
+    spec.home === undefined
+      ? await resolveConventionHome($, root)
+      : spec.home.replace(/^[\\/]+|[\\/]+$/g, '')
   if (resolvedHome === null) return null
   const file = `${root.replace(/[\\/]+$/, '')}/${resolvedHome}/${spec.plugin}.yaml`
   const text = await readRegularRepoText($, file, spec.key, emit)
@@ -419,7 +419,7 @@ export async function resolveModHookEnabled(
 export function createModEnablement(options: PluginOptions, spec: ModHookEnablementSpec): ModEnablement {
   const usageError = validateSpec(spec)
   const raw = options[spec.key]
-  let enabled = usageError !== null ? true : typeof raw === 'boolean' ? raw : spec.defaultValue
+  let enabled = usageError === null ? (typeof raw === 'boolean' ? raw : spec.defaultValue) : true
   const disabledAtLoad = usageError === null && !spec.security && spec.defaultValue && Object.is(raw, false)
 
   return {

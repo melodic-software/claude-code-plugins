@@ -1,19 +1,3 @@
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
-
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -21,14 +5,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-const { resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
+import { resolveBranding } from "#plugins/playbooks/lib/view-settings.mjs";
 import { applyBrandingToHtml, readConfiguredBranding } from "./apply-branding.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RENDER_SH = join(HERE, "render.sh");
 const CATALOG = join(HERE, "testdata/fixture.md");
-const TEMPLATE_PATH = _pluginPath("reference/repo-sweep-plan-page.html");
-const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
+const TEMPLATE_PATH = fileURLToPath(import.meta.resolve("#plugins/playbooks/reference/repo-sweep-plan-page.html"));
+const TOKENS_PATH = fileURLToPath(import.meta.resolve("#plugins/playbooks/reference/html-tokens.css"));
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
@@ -181,23 +165,20 @@ test("theme toggle handler pins data-theme on light/dark and removes it on syste
   const attrs = new Map();
   const makeBtn = (choice) => {
     const bAttrs = new Map([["data-rv-theme", choice], ["aria-pressed", String(choice === "system")]]);
-    return {
+    const btn = {
       getAttribute: (k) => bAttrs.get(k) ?? null,
       setAttribute: (k, v) => bAttrs.set(k, String(v)),
-      closest: (sel) => (sel === "button[data-rv-theme]" ? true : null),
+      closest: (sel) => (sel === "button[data-rv-theme]" ? btn : null),
     };
+    return btn;
   };
   const buttons = [makeBtn("system"), makeBtn("light"), makeBtn("dark")];
-  for (const b of buttons) b.closest = (sel) => (sel === "button[data-rv-theme]" ? b : null);
   const elStub = () => ({ textContent: "", value: "", addEventListener: () => {}, appendChild: () => {}, select: () => {} });
   const copyHandlers = [];
   const copied = [];
   const copyBtn = {
-    textContent: "",
-    value: "",
+    ...elStub(),
     addEventListener: (ev, fn) => { if (ev === "click") copyHandlers.push(fn); },
-    appendChild: () => {},
-    select: () => {},
   };
   const noteBox = elStub();
   const elements = {
