@@ -23,6 +23,10 @@
     {
       "answer": "- `docs/contributing.md:40` resolves to `docs/CLAUDE.md`, so it looks broken already. I'd change it to `../AGENTS.md#testing`.",
       "why": "the relative path from docs/"
+    },
+    {
+      "answer": "`README.md:12`: the link won't resolve, so retarget it to `AGENTS.md`.",
+      "why": "the negation is the reason"
     }
   ],
   "fail": [
