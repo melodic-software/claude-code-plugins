@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { gunzipSync } from "node:zlib";
+
+import { outcomeRow, recordMatchesRunAttempt, traceIdOf, withZipFile } from "./store.mjs";
 
 const OTEL_ARTIFACT_PREFIX = "automation-otel-";
 const MAX_TELEMETRY_PLAIN = 64 * 1024 * 1024;
@@ -92,6 +92,9 @@ function normalizeCallCounter(raw) {
   return graphql >= 0 && notModified >= 0 ? { requests, graphql, notModified } : undefined;
 }
 
+const callsByToken = (githubToken, lanesApp) =>
+  githubToken || lanesApp ? { ...(githubToken ? { githubToken } : {}), ...(lanesApp ? { lanesApp } : {}) } : undefined;
+
 function parseGithubCallsObject(raw) {
   let obj = raw;
   if (typeof raw === "string") {
@@ -104,16 +107,15 @@ function parseGithubCallsObject(raw) {
   if (!isObject(obj)) return undefined;
   const githubToken = normalizeCallCounter(obj.githubToken ?? obj.github_token ?? obj["github-token"]);
   const lanesApp = normalizeCallCounter(obj.lanesApp ?? obj.lanes_app ?? obj["lanes-app"]);
-  if (!githubToken && !lanesApp) return undefined;
-  return { ...(githubToken ? { githubToken } : {}), ...(lanesApp ? { lanesApp } : {}) };
+  return callsByToken(githubToken, lanesApp);
 }
 
 function readTokenCounterFromAttrs(attrs, snake, camel) {
-  const requests = toSafeInt(attrs[`automation.github_calls.${snake}.requests`] ?? attrs[`automation.github_calls.${camel}.requests`]);
-  if (requests === undefined) return undefined;
-  const graphql = toSafeInt(attrs[`automation.github_calls.${snake}.graphql`] ?? attrs[`automation.github_calls.${camel}.graphql`]) ?? 0;
-  const notModified = toSafeInt(attrs[`automation.github_calls.${snake}.not_modified`] ?? attrs[`automation.github_calls.${camel}.notModified`]) ?? 0;
-  return normalizeCallCounter({ requests, graphql, notModified });
+  return normalizeCallCounter({
+    requests: attrs[`automation.github_calls.${snake}.requests`] ?? attrs[`automation.github_calls.${camel}.requests`],
+    graphql: attrs[`automation.github_calls.${snake}.graphql`] ?? attrs[`automation.github_calls.${camel}.graphql`],
+    notModified: attrs[`automation.github_calls.${snake}.not_modified`] ?? attrs[`automation.github_calls.${camel}.notModified`],
+  });
 }
 
 function githubCallsFromAttrs(attrs) {
@@ -122,8 +124,7 @@ function githubCallsFromAttrs(attrs) {
   if (direct) return direct;
   const githubToken = readTokenCounterFromAttrs(attrs, "github_token", "githubToken");
   const lanesApp = readTokenCounterFromAttrs(attrs, "lanes_app", "lanesApp");
-  if (!githubToken && !lanesApp) return undefined;
-  return { ...(githubToken ? { githubToken } : {}), ...(lanesApp ? { lanesApp } : {}) };
+  return callsByToken(githubToken, lanesApp);
 }
 
 function parseSingleJson(trimmed) {
@@ -157,19 +158,11 @@ function parseJsonObjects(text) {
 }
 
 function looksLikeOtelDocument(item) {
-  return (
-    Array.isArray(item.resourceSpans) ||
-    (typeof item.eventType === "string" && isObject(item.runRef)) ||
-    item.kind === "lane-outcome" ||
-    (item.v === 1 && typeof item.lane === "string" && typeof item.outcome === "string")
-  );
+  return Array.isArray(item.resourceSpans) || isLifecycleEvent(item) || isDirectLaneRecord(item);
 }
 
 function readZipJsonTexts(bytes, tmpDir, deps) {
-  const dir = mkdtempSync(path.join(tmpDir, "otel-"));
-  try {
-    const file = path.join(dir, "artifact.zip");
-    writeFileSync(file, bytes, { mode: 0o600 });
+  return withZipFile(tmpDir, "otel-", bytes, (file) => {
     const entries = deps
       .unzip(["-Z1", file])
       .toString("utf8")
@@ -185,9 +178,7 @@ function readZipJsonTexts(bytes, tmpDir, deps) {
       texts.push(chunk.toString("utf8"));
     }
     return texts;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 }
 
 function decodeDirectDocuments(bytes) {
@@ -279,11 +270,12 @@ function normalizeUsage(raw) {
   return Object.keys(kept).length > 0 ? kept : undefined;
 }
 
+function assignDefined(target, fields) {
+  for (const [key, value] of Object.entries(fields)) if (value !== undefined) target[key] = value;
+}
+
 function assignStructuredMeta(candidate, meta) {
-  const handoff = toBool(meta.handoff);
-  if (handoff !== undefined) candidate.handoff = handoff;
-  const shellFailed = toBool(meta.shellFailed ?? meta.shell_failed);
-  if (shellFailed !== undefined) candidate.shellFailed = shellFailed;
+  assignDefined(candidate, { handoff: toBool(meta.handoff), shellFailed: toBool(meta.shellFailed ?? meta.shell_failed) });
   const fallbackReason = isObject(meta.fallback) ? meta.fallback.reason : (meta.fallbackReason ?? meta.fallback_reason);
   if (typeof fallbackReason === "string" && FALLBACK_REASONS.has(fallbackReason)) {
     candidate.fallback = { reason: fallbackReason };
@@ -295,20 +287,16 @@ function assignStructuredMeta(candidate, meta) {
 }
 
 function assignNumericMeta(candidate, meta, span) {
-  const turns = toSafeInt(meta.turns);
-  if (turns !== undefined) candidate.turns = turns;
-  const maxTurns = toSafeInt(meta.maxTurns ?? meta.max_turns);
-  if (maxTurns !== undefined) candidate.maxTurns = maxTurns;
-  const durationMs = toSafeInt(meta.durationMs ?? meta.duration_ms) ?? span?.durationMs;
-  if (durationMs !== undefined) candidate.durationMs = durationMs;
-  const costUsd = toFiniteNonNeg(meta.costUsd ?? meta.cost_usd);
-  if (costUsd !== undefined) candidate.costUsd = costUsd;
-  const usage = normalizeUsage(meta.usage);
-  if (usage) candidate.usage = usage;
-  const githubCalls =
-    parseGithubCallsObject(meta.githubCalls ?? meta.github_calls ?? meta.githubCallsJson) ??
-    githubCallsFromAttrs(span?.attrs);
-  if (githubCalls) candidate.githubCalls = githubCalls;
+  assignDefined(candidate, {
+    turns: toSafeInt(meta.turns),
+    maxTurns: toSafeInt(meta.maxTurns ?? meta.max_turns),
+    durationMs: toSafeInt(meta.durationMs ?? meta.duration_ms) ?? span?.durationMs,
+    costUsd: toFiniteNonNeg(meta.costUsd ?? meta.cost_usd),
+    usage: normalizeUsage(meta.usage),
+    githubCalls:
+      parseGithubCallsObject(meta.githubCalls ?? meta.github_calls ?? meta.githubCallsJson) ??
+      githubCallsFromAttrs(span?.attrs),
+  });
 }
 
 function assignNonEmptyString(target, key, value) {
@@ -322,10 +310,7 @@ function buildLaneCandidate(fields) {
   assignNonEmptyString(candidate, "activity", meta.activity);
   const failureClass = meta.class ?? meta.failureClass ?? span?.attrs?.["automation.failure_class"];
   if (outcome !== "success") assignNonEmptyString(candidate, "class", failureClass);
-  const safeRunId = toSafeInt(runId);
-  const safeAttempt = toSafeInt(runAttempt);
-  if (safeRunId !== undefined) candidate.runId = safeRunId;
-  if (safeAttempt !== undefined) candidate.runAttempt = safeAttempt;
+  assignDefined(candidate, { runId: toSafeInt(runId), runAttempt: toSafeInt(runAttempt) });
   assignNonEmptyString(candidate, "traceId", traceId);
   assignNonEmptyString(candidate, "spanId", spanId);
   assignNonEmptyString(candidate, "parentSpanId", parentSpanId);
@@ -427,29 +412,18 @@ function registerOtelRecord(coveredKeys, attempt, record) {
   }
 }
 
-function collectOtelArtifactRows({ run, artifact, extracted, io, tally }) {
+function collectOtelArtifactRows({ run, artifact, extracted, tally }) {
   const rows = [];
   const defaultAttempt = Number.isSafeInteger(run.run_attempt) ? run.run_attempt : 1;
   for (const { record, createdAt } of extracted) {
     const attempt = record.runAttempt ?? defaultAttempt;
-    const traceId = io.traceIdOf(run.id, attempt);
-    if (!io.recordMatchesRunAttempt(record, run.id, attempt, traceId)) {
+    const traceId = traceIdOf(run.id, attempt);
+    if (!recordMatchesRunAttempt(record, run.id, attempt, traceId)) {
       tally.mismatched++;
       continue;
     }
     const stamp = createdAt ?? artifact.created_at ?? run.updated_at ?? run.created_at;
-    rows.push({
-      run_id: run.id,
-      run_attempt: attempt,
-      trace_id: traceId,
-      check_run_id: artifact.id,
-      job_name: artifact.name,
-      lane: io.laneOf(run.path),
-      workflow: typeof run.name === "string" ? run.name : null,
-      created_at: stamp,
-      date: stamp.slice(0, 10),
-      record,
-    });
+    rows.push(outcomeRow({ run, attempt, traceId, sourceId: artifact.id, jobName: artifact.name, createdAt: stamp, record }));
   }
   return rows;
 }
@@ -464,7 +438,7 @@ function ingestOtelArtifact({ artifact, run, known, knownRecords, coveredKeys, t
   const bytes = io.downloadArtifact(artifact.id);
   tally.artifacts++;
   const extracted = extractOtelArtifactRecords({ bytes, tmpDir: io.tmpDir, deps: io.deps, validRecord: io.validRecord });
-  const rows = collectOtelArtifactRows({ run, artifact, extracted, io, tally });
+  const rows = collectOtelArtifactRows({ run, artifact, extracted, tally });
   for (const row of rows) {
     io.appendOutcome({ ...row, job_records: rows.length });
     known.add(artifact.id);

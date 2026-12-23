@@ -12,7 +12,7 @@ import { generate } from "./keygen.mjs";
 import { tempDir } from "../../lib/test-tmp.mjs";
 import { ENTRY, NO_TRANSCRIPT_REUSABLES, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS, TRANSCRIPT_NAMES } from "./pull.mjs";
 import { artifact, fakeDeps, FOREVER, iso, MARKER, MESSAGES, NOW, run, sealed, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
-import { CAP_BYTES, parseArtifactName, paths, prune, query, readOutcomes, readRows, telemetrySpans, traceIdOf, transcriptMetrics, writeRows } from "./store.mjs";
+import { appendRow, CAP_BYTES, parseArtifactName, paths, prune, query, readOutcomes, readRows, telemetrySpans, traceIdOf, transcriptMetrics, writeRows } from "./store.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -816,4 +816,19 @@ test("prune drops lane-outcome records over a year old with the metrics rows", (
   writeFileSync(paths(sink).outcomes, [364, 366].map((days) => `${JSON.stringify({ check_run_id: days, created_at: iso(NOW - days * 86400_000) })}\n`).join(""));
   assert.equal(prune(sink, NOW).outcomes, 1);
   assert.deepEqual(readOutcomes(sink).map((o) => o.check_run_id), [364]);
+});
+
+test("an append starts a missing or empty file, follows a whole last line, and drops a tail cut inside a multi-byte character", () => {
+  const sink = sinkDir();
+  mkdirSync(sink, { recursive: true });
+  const file = paths(sink).metrics;
+  appendRow(sink, { id: 1 });
+  assert.equal(readFileSync(file, "utf8"), '{"id":1}\n');
+  writeFileSync(file, "");
+  appendRow(sink, { id: "é" });
+  appendRow(sink, { id: 2 });
+  assert.equal(readFileSync(file, "utf8"), '{"id":"é"}\n{"id":2}\n');
+  writeFileSync(file, Buffer.from('{"id":"é').subarray(0, -1), { flag: "a" });
+  appendRow(sink, { id: 3 });
+  assert.equal(readFileSync(file, "utf8"), '{"id":"é"}\n{"id":2}\n{"id":3}\n');
 });

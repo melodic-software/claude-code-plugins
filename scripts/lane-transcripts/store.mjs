@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 
 import { JOB_ID } from "./envelope.mjs";
 
@@ -9,9 +10,10 @@ export const TRANSCRIPT_DAYS = 30;
 export const METRICS_DAYS = 365;
 export const CAP_BYTES = 5_000_000_000;
 export const STALE_DAYS = 5;
+const MAX_PLAIN = 256 * 1024 * 1024;
 
 export const ARTIFACT = /^lane-transcript-(.+)-([1-9][0-9]{0,4})$/;
-const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+export const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 export function parseArtifactName(name) {
@@ -27,7 +29,7 @@ export function laneOf(workflowPath) {
 
 const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
 const amount = (value) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
-const asString = (value) => (typeof value === "string" ? value : null);
+export const asString = (value) => (typeof value === "string" ? value : null);
 export const OMITTED_REASONS = ["too-large", "credential"];
 
 /**
@@ -38,6 +40,26 @@ export function traceIdOf(runId, attempt) {
   if (!Number.isSafeInteger(runId) || runId < 1 || !Number.isSafeInteger(attempt) || attempt < 1) return null;
   return createHash("sha256").update(`lane-outcome:${runId}:${attempt}`).digest("hex").slice(0, 32);
 }
+
+export function recordMatchesRunAttempt(record, runId, runAttempt, traceId) {
+  const namesAttempt = record.runId !== undefined && record.runAttempt !== undefined;
+  if ((record.runId ?? runId) !== runId) return false;
+  if ((record.runAttempt ?? runAttempt) !== runAttempt) return false;
+  return namesAttempt || (record.traceId ?? traceId) === traceId;
+}
+
+export const outcomeRow = ({ run, attempt, traceId, sourceId, jobName, createdAt, record }) => ({
+  run_id: run.id,
+  run_attempt: attempt,
+  trace_id: traceId,
+  check_run_id: sourceId,
+  job_name: asString(jobName),
+  lane: laneOf(run.path),
+  workflow: asString(run.name),
+  created_at: createdAt,
+  date: createdAt.slice(0, 10),
+  record,
+});
 
 const modelShare = (u) => ({
   input_tokens: count(u?.inputTokens),
@@ -110,6 +132,19 @@ export function ensureDir(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
 }
 
+export function withZipFile(tmpDir, prefix, bytes, use) {
+  const dir = mkdtempSync(path.join(tmpDir, prefix));
+  try {
+    const file = path.join(dir, "artifact.zip");
+    writeFileSync(file, bytes, { mode: 0o600 });
+    return use(file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export const decodeTranscript = (gz) => JSON.parse(gunzipSync(gz, { maxOutputLength: MAX_PLAIN }).toString("utf8"));
+
 export function transcriptPath({ date, lane, run_id: runId, run_attempt: attempt, job_id: jobId }) {
   if (!DATE.test(date) || !SEGMENT.test(lane) || !JOB_ID.test(jobId)) throw new Error("bad-input: the row does not name a storable transcript");
   return path.join("transcripts", date, lane, `${runId}-${attempt}-${jobId}.json.gz`);
@@ -117,28 +152,11 @@ export function transcriptPath({ date, lane, run_id: runId, run_attempt: attempt
 
 export const telemetryPath = (row) => transcriptPath(row).replace(/\.json\.gz$/, ".otel.jsonl.gz");
 
-function countScopeSpans(scope, traceId) {
-  let spans = 0;
-  let joined = 0;
-  for (const span of Array.isArray(scope?.spans) ? scope.spans : []) {
-    spans++;
-    if (typeof span?.traceId === "string" && span.traceId.toLowerCase() === traceId) joined++;
-  }
-  return { spans, joined };
-}
-
-function countRequestSpans(request, traceId) {
-  let spans = 0;
-  let joined = 0;
-  for (const resource of Array.isArray(request?.resourceSpans) ? request.resourceSpans : []) {
-    for (const scope of Array.isArray(resource?.scopeSpans) ? resource.scopeSpans : []) {
-      const counts = countScopeSpans(scope, traceId);
-      spans += counts.spans;
-      joined += counts.joined;
-    }
-  }
-  return { spans, joined };
-}
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const spansOf = (request) =>
+  listOf(request?.resourceSpans)
+    .flatMap((resource) => listOf(resource?.scopeSpans))
+    .flatMap((scope) => listOf(scope?.spans));
 
 export function telemetrySpans(text, traceId) {
   let spans = 0;
@@ -154,9 +172,9 @@ export function telemetrySpans(text, traceId) {
     } catch {
       continue;
     }
-    const counts = countRequestSpans(request, traceId);
-    spans += counts.spans;
-    joined += counts.joined;
+    const found = spansOf(request);
+    spans += found.length;
+    joined += found.filter((span) => typeof span?.traceId === "string" && span.traceId.toLowerCase() === traceId).length;
   }
   return { telemetry_spans: spans, telemetry_joined_spans: joined };
 }
@@ -181,11 +199,21 @@ const jsonl = (rows) => rows.map((row) => `${JSON.stringify(row)}\n`).join("");
 export const writeRows = (sink, rows) => writeAtomic(paths(sink).metrics, jsonl(rows));
 export const writeOutcomes = (sink, rows) => writeAtomic(paths(sink).outcomes, jsonl(rows));
 
-function appendJsonl(file, row) {
-  if (existsSync(file)) {
-    const text = readFileSync(file, "utf8");
-    if (!text.endsWith("\n") && text !== "") truncateSync(file, Buffer.byteLength(completeText(text)));
+function endsMidLine(file) {
+  const fd = openSync(file, "r");
+  try {
+    const { size } = fstatSync(fd);
+    if (size === 0) return false;
+    const last = Buffer.alloc(1);
+    readSync(fd, last, 0, 1, size - 1);
+    return last[0] !== 0x0a;
+  } finally {
+    closeSync(fd);
   }
+}
+
+function appendJsonl(file, row) {
+  if (existsSync(file) && endsMidLine(file)) truncateSync(file, Buffer.byteLength(completeText(readFileSync(file, "utf8"))));
   writeFileSync(file, `${JSON.stringify(row)}\n`, { flag: "a", mode: 0o600 });
 }
 
@@ -214,14 +242,7 @@ export function failureClassOf(traceId, outcomesByTrace, jobId) {
   return { failure_class: [...classes][0], failure_class_source: "lane-outcome" };
 }
 
-export function outcomesByTrace(outcomes) {
-  const byTrace = new Map();
-  for (const outcome of outcomes) {
-    if (!byTrace.has(outcome.trace_id)) byTrace.set(outcome.trace_id, []);
-    byTrace.get(outcome.trace_id).push(outcome);
-  }
-  return byTrace;
-}
+export const outcomesByTrace = (outcomes) => Map.groupBy(outcomes, (outcome) => outcome.trace_id);
 
 export function readState(sink) {
   try {
@@ -300,7 +321,7 @@ export function prune(sink, now = Date.now(), { capBytes = CAP_BYTES } = {}) {
   }
   if (removed.cap > 0) writeRows(sink, kept);
   removeEmptyDirs(paths(sink).transcripts);
-  return { ...removed, bytes: sinkBytes(sink) };
+  return { ...removed, bytes: removed.cap > 0 ? sinkBytes(sink) : total };
 }
 
 function hasOutcome(row, outcome) {
