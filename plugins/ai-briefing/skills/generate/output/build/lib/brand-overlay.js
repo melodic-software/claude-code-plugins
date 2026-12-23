@@ -1,22 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { Hex6, THEME_COLOR_KEYS, THEME_FONT_KEYS } from "./schema.js";
 
 const LOGO_KEYS = ["logoColor", "logoWhite"];
-const COLOR_KEYS = [
-  "bg",
-  "bgAccent",
-  "bgCard",
-  "brandIndigo",
-  "brandRed",
-  "accent",
-  "accent2",
-  "accent3",
-  "text",
-  "textMuted",
-  "divider",
-];
-const FONT_KEYS = ["pptFontHead", "pptFontBody", "htmlFontHead", "htmlFontBody"];
 
 const brandSchema = z
   .object({
@@ -33,11 +20,10 @@ const fontSchema = z
   .min(1)
   .max(200)
   .regex(/^[A-Za-z0-9 ',._-]+$/, "font stacks may contain only portable font-family characters");
-const hexColorSchema = z.string().regex(/^[0-9A-Fa-f]{6}$/);
 const themeSchema = z
   .object({
-    ...Object.fromEntries(COLOR_KEYS.map((key) => [key, hexColorSchema.optional()])),
-    ...Object.fromEntries(FONT_KEYS.map((key) => [key, fontSchema.optional()])),
+    ...Object.fromEntries(THEME_COLOR_KEYS.map((key) => [key, Hex6.optional()])),
+    ...Object.fromEntries(THEME_FONT_KEYS.map((key) => [key, fontSchema.optional()])),
   })
   .strict();
 const overlaySchema = z

@@ -4,7 +4,7 @@ import { isAllowedUrlScheme } from "./url-policy.js";
 const Url = z.string().url().refine(isAllowedUrlScheme, {
   message: "URL scheme not allowed — only http, https, mailto, and tel are accepted",
 });
-const Hex6 = z.string().regex(/^[0-9A-Fa-f]{6}$/);
+export const Hex6 = z.string().regex(/^[0-9A-Fa-f]{6}$/);
 
 const Bullet = z.object({
   title: z.string().min(1),
@@ -130,13 +130,24 @@ const Meta = z.object({
   logoWhite: z.string(),
 });
 
+export const THEME_COLOR_KEYS = [
+  "bg",
+  "bgAccent",
+  "bgCard",
+  "brandIndigo",
+  "brandRed",
+  "accent",
+  "accent2",
+  "accent3",
+  "text",
+  "textMuted",
+  "divider",
+];
+export const THEME_FONT_KEYS = ["pptFontHead", "pptFontBody", "htmlFontHead", "htmlFontBody"];
+
 const Theme = z.object({
-  bg: Hex6, bgAccent: Hex6, bgCard: Hex6,
-  brandIndigo: Hex6, brandRed: Hex6,
-  accent: Hex6, accent2: Hex6, accent3: Hex6,
-  text: Hex6, textMuted: Hex6, divider: Hex6,
-  pptFontHead: z.string(), pptFontBody: z.string(),
-  htmlFontHead: z.string(), htmlFontBody: z.string(),
+  ...Object.fromEntries(THEME_COLOR_KEYS.map((key) => [key, Hex6])),
+  ...Object.fromEntries(THEME_FONT_KEYS.map((key) => [key, z.string()])),
 });
 
 const ProviderLogos = z.record(z.string(), z.string().nullable());
