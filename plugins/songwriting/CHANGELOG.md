@@ -3,6 +3,20 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.1] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Updated `/songwriting:suno` and `/songwriting:setup` MCP connection and sign-in instructions to point at direct native HTTP registration (`claude mcp add --transport http --scope user suno https://api.suno.com/mcp`, `codex mcp add suno --url https://api.suno.com/mcp`, or `https://api.suno.com/mcp` directly) and OAuth via `/mcp`, replacing references to the retired `suno` plugin.
+
+- Format the `datamuse.sh family` reply with one `jq` run instead of two. Modes, output and exit codes are unchanged.
+
+### Fixed
+
+- `/songwriting:object-writing generate` again stops and asks before it dispatches writers when a subagent-model setting would put them on a costlier model.
+
 ## [3.3.0] - 2026-12-23
 
 ### Changed

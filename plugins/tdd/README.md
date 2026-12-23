@@ -13,10 +13,11 @@ automatically when you ask a test design question.
 
 ## What it provides
 
-- **Routing table.** A hub SKILL.md routes each question to one of fourteen
-  author-attributed reference files (Beck methodology, Khorikov four pillars,
-  test doubles, testable architecture, integration testing, anti-patterns,
-  worked examples, and more), so only the relevant slice loads.
+- **Routing table.** A hub SKILL.md routes each question to one
+  reference file (Beck methodology, Khorikov four pillars, test doubles,
+  testable architecture, integration testing, anti-patterns, worked examples,
+  the web-sourced property-based and characterization testing pages, and
+  more), so only the relevant slice loads.
 - **Quick decision guide.** One-line answers to the twelve most common test
   design questions, with no reference file load needed.
 - **Author attribution throughout.** Shared concepts carry attributed

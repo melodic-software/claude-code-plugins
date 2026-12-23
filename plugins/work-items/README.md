@@ -3,8 +3,9 @@
 A Claude Code plugin that manages **development work items through a
 provider-neutral tracker seam**, a centralized, concurrent-safe alternative to
 file-based TODO lists, designed for teams where humans and autonomous agents
-pick work from the same queue. The skill core is backend-agnostic; GitHub is the
-bound adapter today.
+pick work from the same queue. The skill core is backend-agnostic: the
+`github` and `local-markdown` adapters are bundled, and `jira`, `gitea` and
+`linear` ship as seeds.
 
 The tracker's capabilities are split across eleven focused skills (plus a setup
 skill). Invoke the one that matches the job (or let Claude invoke it when you ask
@@ -178,7 +179,8 @@ enough that one skill no longer predicts its contents.
 ## Configuration
 
 `work_dispatch_concurrency_cap` caps how many worker rows of one plan phase, one
-dispatch wave, autonomous `/work-items:work` runs at once per item. When set, `/work-items:work` threads it into
+dispatch wave, autonomous `/work-items:work` runs at once per item, and each invocation runs
+exactly one item. Give a whole number. When set, `/work-items:work` threads it into
 `/implementation:implement-dispatch` as that skill's `--wave-cap` ceiling; left
 unset (its default state, the key declares no manifest default),
 `/implementation:implement-dispatch` applies its `implement_dispatch_wave_cap` operator option, else its internal
@@ -196,11 +198,12 @@ stall escalation. It escalates and keeps looping, never stops on a stall.
 `createdAt`, past which an open closing PR stops silently excluding its
 candidate: the lane escalates it and the drain report names it.
 
-`lane_instance` is this machine's writer identity for loop-lane telemetry. It
+`lane_instance` is this machine's writer identity for loop-lane telemetry, under the loop-lane
+convention's lane-instance identity rule. It
 suffixes each lane's telemetry sentinel marker
 (`work-items:work-loop@<id>`), so concurrently running lane instances each own
-their own status comment and none can overwrite another's durable state. Absent,
-it is a random id made once and kept in the plugin data dir; two lanes on one machine each need an
+their own status comment and none can overwrite another's durable state,
+such as its adaptive item cap. Absent, it is a random id made once and kept in the plugin data dir; two lanes on one machine each need an
 explicit value, since the id must be distinct across concurrent instances and
 stable across restarts. It appears verbatim in tracker comments, so the telemetry
 write rejects a hostname-shaped id.
@@ -345,15 +348,6 @@ gracefully when any of these are absent.
 carrying the binding-resolved container label (default `spec-container`), with items as native
 sub-items. This key changes the offered default answer and never bypasses approval. It declares no
 default so an unset value stays distinguishable from a configured one.
-
-**`work_dispatch_concurrency_cap`.** The cap is the size of one dispatch wave; `/work-items:work`
-runs exactly one item per invocation. Give a whole number of rows, since a row is discrete. The key
-declares no default, so an unset value stays distinguishable from a configured one, which a
-declared default would collapse into a hard cap.
-
-**`lane_instance`.** Follows the loop-lane convention's lane-instance identity rule. Each lane
-instance owning its own comment keeps one machine's durable state, such as its adaptive item cap,
-from being overwritten by another's.
 
 **`lane_app_slug`.** `/work-items:attend-queue` and `/work-items:triage` also trust `<slug>[bot]` as
 the author of an escalation marker

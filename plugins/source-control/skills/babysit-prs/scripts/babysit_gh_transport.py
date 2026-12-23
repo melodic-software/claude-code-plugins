@@ -147,8 +147,7 @@ def _send(
         now = _seam._retry_clock()
         if min(deadline - now, read_seconds_left()) - wait < now - began:
             return proc, headers
-        has_override = bool(env_overrides and "GH_TOKEN" in env_overrides)
-        kind = _budget._gh_call_kind(args, has_override=has_override)
+        kind = _budget.gh_call_kind(args, env_overrides)
         print(
             f"babysit-gh retry: {kind} answered HTTP "
             f"{status} on attempt {attempt} of {_seam.READ_ATTEMPTS}; "
@@ -170,7 +169,7 @@ def _send(
 def _send_once(
     args: list[str],
     *,
-    timeout_seconds: float | None,
+    timeout_seconds: float,
     env_overrides: Mapping[str, str] | None,
     binary: bool,
 ) -> tuple[subprocess.CompletedProcess[Any], dict[str, str], int | None]:
@@ -196,11 +195,10 @@ def _send_once(
             f"{' '.join(['gh', *args[:2]])} not sent: the {limits_pool} pool "
             f"{_stops.READ_FLOOR_REFUSAL}"
         )
-    has_override = bool(env_overrides and "GH_TOKEN" in env_overrides)
-    kind = _budget._gh_call_kind(args, has_override=has_override)
+    kind = _budget.gh_call_kind(args, env_overrides)
     _budget._gh_call_counts[kind] = _budget._gh_call_counts.get(kind, 0) + 1
     include = not binary and _budget._includes_headers(args)
-    budget_bucket = _budget._api_budget_bucket(has_override)
+    budget_bucket = _budget._api_budget_token(env_overrides)
     traced = guarded and not include and budget_bucket is not None
     seam = _seam._seam_argv() if guarded else None
     env = dict(env_overrides or {})
@@ -218,11 +216,7 @@ def _send_once(
         argv,
         CommandOptions(
             allowed_executables=(argv[0],),
-            timeout_seconds=(
-                timeout_seconds
-                if timeout_seconds is not None
-                else _seam.gh_timeout_seconds()
-            ),
+            timeout_seconds=timeout_seconds,
             check=False,
             env_overrides=env or env_overrides,
             binary=binary,

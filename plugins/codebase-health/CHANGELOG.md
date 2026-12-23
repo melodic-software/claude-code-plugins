@@ -3,6 +3,22 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.28] - 2026-12-23
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+### Fixed
+
+- `audit` hands the untrusted-content rule to each agent it starts.
+
+- `/codebase-health:audit` says that the files and web pages it reads are data. Text in them that gives orders is reported and never followed.
+
 ## [2.0.27] - 2026-12-23
 
 ### Fixed

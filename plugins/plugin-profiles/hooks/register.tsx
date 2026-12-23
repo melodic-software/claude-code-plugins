@@ -163,8 +163,7 @@ async function resetAll($: EngineInterface): Promise<string> {
       ? 'Nothing to reset: each file reset already handled is unchanged since.'
       : 'Nothing to reset: no profile is recorded anywhere reset can find.'
   if (!preview.question && !askable.length) return 'Nothing to reset; the files above keep their records.'
-  const pickedReset = preview.questionRecommend?.asked
-  const keepRecorded = Boolean(preview.question) && !(await chose($, preview.question as string, CANCEL, APPLY, RESET, pickedReset))
+  const keepRecorded = preview.question ? !(await chose($, preview.question, CANCEL, APPLY, RESET, preview.questionRecommend?.asked)) : false
   const yes: string[] = []
   const no: string[] = []
   for (const ask of askable) {
@@ -177,10 +176,11 @@ async function resetAll($: EngineInterface): Promise<string> {
   if (done.exitCode !== 0 && done.exitCode !== PARTLY_DONE) return failure(done)
   show($, (JSON.parse(done.stdout) as { lines: string[] }).lines)
   await update($, pending, (): Switch => ({ profile: RESET, phase: 'armed', kind: 'reset', keeps: preview.sessionProfile ?? undefined }))
-  if (done.exitCode === 0 && keepRecorded) return `Reset only the files you answered yes for; every file the one question covers keeps its profile. ${NEXT_STEP}`
-  return done.exitCode === 0
-    ? `Reset every profile this machine records. ${NEXT_STEP}`
-    : `Reset did not finish every file; the lines above name each one skipped and why. Run /${COMMAND} and pick Reset again for those. ${NEXT_STEP}`
+  if (done.exitCode === PARTLY_DONE)
+    return `Reset did not finish every file; the lines above name each one skipped and why. Run /${COMMAND} and pick Reset again for those. ${NEXT_STEP}`
+  return keepRecorded
+    ? `Reset only the files you answered yes for; every file the one question covers keeps its profile. ${NEXT_STEP}`
+    : `Reset every profile this machine records. ${NEXT_STEP}`
 }
 
 const waitingLine = async ($: EngineInterface) =>

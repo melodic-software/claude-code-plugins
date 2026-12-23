@@ -3,6 +3,17 @@
 All notable changes to the `domain-driven-design` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.12.0] - 2026-12-23
+
+### Added
+
+- The glossary skill proposes a clearer name before it defines a word, keeps no entry for a word that a schema, contract or shipped skill already defines for its users, writes other glossary terms in bold inside a definition, and sends a change to the repository that owns the word.
+- `lookup` follows an entry that links to another repository's glossary and returns the owning definition and rejected words, or reports the owner as unresolved when the link cannot be read.
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
 ## [0.11.21] - 2026-12-21
 
 ### Changed

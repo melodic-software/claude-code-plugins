@@ -36,6 +36,10 @@ prp::init_events() {
   PRP_MONITOR_HINT="Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict, and waits on one fixed event set). Without that skill, $PRP_EVENTS_HINT. $PRP_NO_PREVIEW_HINT"
 }
 
+prp::event_set() {
+  grep -oE 'com\.github\.[A-Za-z0-9_.]+' <<<"$1" | sort -u | paste -sd, -
+}
+
 prp::listen_rewrite_to() {
   local __prp_cmd="$PRP_LISTEN" __prp_head __prp_rest __prp_args __prp_value __prp_new __prp_got __prp_doc
   local __prp_list='com\.github\.[A-Za-z0-9_.]+(,com\.github\.[A-Za-z0-9_.]+)*'
@@ -59,7 +63,7 @@ prp::listen_rewrite_to() {
   __prp_args+=" ${BASH_REMATCH[8]}"
   [[ "$__prp_args" =~ $__prp_resource_re ]] || return 1
   __prp_new="$__prp_head$PRP_EVENTS${__prp_rest:${#__prp_value}}"
-  __prp_got="$(grep -oE 'com\.github\.[A-Za-z0-9_.]+' <<<"$__prp_new" | sort -u | paste -sd, -)"
+  __prp_got="$(prp::event_set "$__prp_new")"
   [[ "$__prp_got" == "$PRP_WANT" ]] || return 1
   __prp_doc=$(jq -c --arg c "$__prp_new" --arg ctx "guardrails replaced this gh event listen's --event list with the full set the pull-request monitor uses ($PRP_EVENTS); pass that same list on every wait, since each different set opens another subscription." \
     '{hookSpecificOutput: {hookEventName: "PreToolUse", updatedInput: (.tool_input + {command: $c}), additionalContext: $ctx}}' \
@@ -77,7 +81,7 @@ if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
   # shellcheck disable=SC2016  # matches the variable name as literal command text
   if [[ "$PRP_LISTEN" =~ (^|[^[:alnum:]_.-])gh[[:space:]]+event[[:space:]]+listen[[:space:]] && "$PRP_LISTEN" == */pull/* &&
     "$PRP_LISTEN" != *'$GH_PR_EVENT_TYPES'* && "$PRP_LISTEN" != *'${GH_PR_EVENT_TYPES}'* ]]; then
-    PRP_GOT="$(grep -oE 'com\.github\.[A-Za-z0-9_.]+' <<<"$PRP_LISTEN" | sort -u | paste -sd, -)"
+    PRP_GOT="$(prp::event_set "$PRP_LISTEN")"
     PRP_WANT="$(tr ',' '\n' <<<"$PRP_EVENTS" | sort -u | paste -sd, -)"
     if [[ "$PRP_GOT" != "$PRP_WANT" ]]; then
       PRP_LISTEN_REASON="BLOCKED: this gh event listen on a pull request does not pass the full event set, so it sleeps through a check finishing, a hold label clearing or a new push, and each different set opens another subscription. Use /source-control:pull-request monitor, or $PRP_EVENTS_HINT. $PRP_NO_PREVIEW_HINT"

@@ -1,5 +1,24 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.1] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Remove dead and duplicated code from the audit scripts, and start fewer processes per file in the progressive-disclosure scan. Output is unchanged.
+
+- The shared detector-findings reference says ADR files are exempt from the trigger-less stamp rule because their changes go through `/architecture:adr`, and no longer lists an ADR as a history file for the migration-phrasing rule.
+
+### Removed
+
+- `reference/ecosystem-resolution.md` and `reference/plugin-reconfiguration.md`: no skill reads them since the lint gate and the plugin options left.
+
+### Fixed
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value. Its text now says what an invalid `verification_skills` entry resolves to, and when no PASS line is printed.
+- `reference/config.md` names which skills read `exclude_paths` through a script that warns, and which read it in skill text.
+
 ## [6.0.0] - 2026-12-23
 
 ### Changed

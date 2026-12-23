@@ -3,6 +3,12 @@
 All notable changes to the `spelling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.6] - 2026-12-23
+
+### Changed
+
+- Skip the governing-config lookup on commits, where only `--resolve` uses its result, so the pre-commit check starts fewer processes per staged file.
+
 ## [5.1.5] - 2026-12-23
 
 ### Changed

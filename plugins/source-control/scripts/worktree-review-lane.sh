@@ -308,26 +308,26 @@ unlanded() {
     git -C "$path" "$@" "$head" --not --remotes
   fi
 }
-recent_publishes() {
+verdict_files() {
   shopt -s nullglob
-  local files=("$state_dir"/verdicts/*.json)
+  VERDICT_FILES=("$state_dir"/verdicts/*.json)
   shopt -u nullglob
-  ((${#files[@]})) || {
+  ((${#VERDICT_FILES[@]}))
+}
+recent_publishes() {
+  verdict_files || {
     printf 0
     return
   }
-  jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed" or .keep_reason == "issue-failed") and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
+  jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed" or .keep_reason == "issue-failed") and .epoch > $n - 72000)] | length' "${VERDICT_FILES[@]}" 2>/dev/null || printf 0
 }
 published_pr() {
-  local slug url urls=() files
+  local slug url urls=()
   slug="$(origin_slug)"
   [[ -n "$slug" ]] && gh_present || return 0
-  shopt -s nullglob
-  files=("$state_dir"/verdicts/*.json)
-  shopt -u nullglob
-  ((${#files[@]})) && mapfile -t urls < <(jq -rs --arg h "$head" --arg p "$path" --arg u "https://github.com/$slug/pull/" \
+  verdict_files && mapfile -t urls < <(jq -rs --arg h "$head" --arg p "$path" --arg u "https://github.com/$slug/pull/" \
     '[.[] | select(.verdict == "publish" and .head == $h and .path != $p) | .pr // empty | select(startswith($u))] | unique[]' \
-    "${files[@]}" 2>/dev/null)
+    "${VERDICT_FILES[@]}" 2>/dev/null)
   for url in ${urls[@]+"${urls[@]}"}; do
     if gh pr view "$url" -R "$slug" --json state,commits 2>/dev/null |
       jq -e --arg h "$head" '(.state == "OPEN" or .state == "MERGED") and any(.commits[]; .oid == $h)' >/dev/null 2>&1; then
@@ -608,20 +608,18 @@ for line in "${rows[@]}"; do
     skip live-lock
     continue
   fi
-  base="$(lane_repo_base "$repo")" || base=""
-  lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
-  held_rc=0
-  held="$(bash "$scripts/worktree-held-files.sh" "$path" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} 2>&1)" || held_rc=$?
-  ((held_rc == 0)) && held=""
-  ((held_rc <= 1)) || {
-    skip held-unreadable
-    continue
-  }
-  inc="$(bash "$scripts/worktree-include.sh" diff "$path" --main-root "$repo" --worktree-only 2>/dev/null)"
-  lane_verdict_key "$path" "$reason" "$held" "$inc" || {
-    skip key-unreadable
-    continue
-  }
+  lane_current_key "$scripts" "$repo" "$path" "$reason" "$SCRIPT_DIR/../lib/yaml-subset.awk"
+  case $? in
+    0) ;;
+    2)
+      skip held-unreadable
+      continue
+      ;;
+    *)
+      skip key-unreadable
+      continue
+      ;;
+  esac
   vfile="$(lane_verdict_file "$state_dir" "$path")"
   if lane_verdict_get "$vfile" "$now" "$recheck_days" && [[ "$LANE_V_HASH" == "$LANE_KEY" ]]; then
     skip verdicted
@@ -661,8 +659,8 @@ for line in "${rows[@]}"; do
     break
   fi
   answer="$(jq -c '.structured_output // empty' "$jdir/out" 2>/dev/null)"
-  judge_model="$(jq -r '(.modelUsage // {} | keys | sort | .[0]) // "opus"' "$jdir/out" 2>/dev/null)" || judge_model="opus"
-  [[ -n "$judge_model" ]] || judge_model="opus"
+  judge_model="$(jq -r '.modelUsage // {} | keys | sort | .[0] // empty' "$jdir/out" 2>/dev/null)"
+  judge_model="${judge_model:-opus}"
   last_model="$judge_model"
   if [[ -z "$answer" ]] || ! jq -e "$VALID" <<<"$answer" >/dev/null 2>&1; then
     invalid=$((invalid + 1))
@@ -698,10 +696,8 @@ for line in "${rows[@]}"; do
 done
 
 keeps="$(
-  shopt -s nullglob
-  files=("$state_dir"/verdicts/*.json)
-  if ((${#files[@]})); then
-    jq -cs '[.[] | select(.verdict == "keep")] | group_by(.keep_reason) | map({(.[0].keep_reason): length}) | add // {}' "${files[@]}" 2>/dev/null
+  if verdict_files; then
+    jq -cs '[.[] | select(.verdict == "keep")] | group_by(.keep_reason) | map({(.[0].keep_reason): length}) | add // {}' "${VERDICT_FILES[@]}" 2>/dev/null
   fi
 )"
 json_str "$last_model"

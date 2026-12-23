@@ -130,18 +130,20 @@ verdict() {
     "$1" "$2" "$3" "$freshness" "$pointer" "$4"
 }
 
+reject() {
+  echo "unusable: $2" >&2
+  verdict "$1" 0 0 unusable
+  exit 1
+}
+
 index="$slice/$index_name"
 
 if [[ ! -f "$index" ]]; then
-  echo "unusable: no $index_name at $slice" >&2
-  verdict "<none>" 0 0 unusable
-  exit 1
+  reject "<none>" "no $index_name at $slice"
 fi
 
 if [[ ! -s "$index" ]]; then
-  echo "unusable: index is empty: $index" >&2
-  verdict "$index" 0 0 unusable
-  exit 1
+  reject "$index" "index is empty: $index"
 fi
 
 slot_state="$(awk '
@@ -187,9 +189,7 @@ slot_state="$(awk '
   !fenced && line ~ /^# / { titled = 1 }
 ' "$index" "$index")"
 if [[ "$slot_state" == "in-progress" ]]; then
-  echo "unusable: index is still marked Run status: in progress; the run stopped before its final write: $index" >&2
-  verdict "$index" 0 0 unusable
-  exit 1
+  reject "$index" "index is still marked Run status: in progress; the run stopped before its final write: $index"
 fi
 
 referenced=()
@@ -199,9 +199,7 @@ while IFS= read -r name; do
 done < <(grep -oE "${sidecar_prefix}-[A-Za-z0-9._-]+\.md" "$index" | sort -u)
 
 if [[ ${#referenced[@]} -eq 0 ]]; then
-  echo "unusable: index names no ${sidecar_prefix}-<section>.md sidecar: $index" >&2
-  verdict "$index" 0 0 unusable
-  exit 1
+  reject "$index" "index names no ${sidecar_prefix}-<section>.md sidecar: $index"
 fi
 
 missing=0
