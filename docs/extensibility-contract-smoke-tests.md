@@ -191,10 +191,8 @@ claude -p "/smokemulti:echo" --plugin-dir <rig>/smokemulti \
   bare name alone.
 - **The CLI's own advisory prints the suffixed form.** Test C observed:
   `run /plugin configure smoketest@<marketplace> in Claude Code`, not `smoketest` alone.
-- **On 2.1.207 `claude plugin` had no `configure` subcommand** (verified against
-  `claude plugin --help`); `/plugin configure` was an interactive slash command only, there was no
-  headless probe of bare-vs-qualified resolution, and the docs named neither spelling. The CLI
-  reference now documents `claude plugin configure` and which id form it accepts:
+- **No headless probe of bare-vs-qualified resolution was possible on 2.1.207** (Test C), and the
+  docs named neither spelling. The CLI reference now documents which id form it accepts:
   [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure).
   It agrees with the fleet decision below.
 
