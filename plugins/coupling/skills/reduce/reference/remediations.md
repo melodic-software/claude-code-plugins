@@ -76,6 +76,7 @@ before it writes, and a generated file, which its own generator rewrites.
   inline (a knob nothing turns is speculative coupling to a future that has not arrived). The
   cross-cutting rule text lives in `docs/plugin-philosophy.md` § Design boundary → **Hardcoded
   consumer specifics**; this catalog keeps the remediation mechanism only.
+  Rule text: <https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md#hardcoded-consumer-specifics>
 - **Introduce events / mediator / pub-sub for many-to-many knowledge**: when N components each
   know M others by name, or a workflow hardcodes its observers, publish domain events and let
   subscribers register. This trades knowledge-of-identity for message coupling.
