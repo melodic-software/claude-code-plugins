@@ -83,19 +83,7 @@ def text_q(qid, *, depends=(), purpose="decide", **extra: Any):
 
 
 def choice_q(qid, *, purpose="poll", labels=("Card", "Saved method", "None")):
-    return {
-        "id": qid,
-        "text": f"Pick for {qid}?",
-        "alternatives": [],
-        "dependsOn": [],
-        "purpose": purpose,
-        "format": {
-            "kind": "choice",
-            "options": [
-                {"id": f"opt-{i}", "label": label} for i, label in enumerate(labels, 1)
-            ],
-        },
-    }
+    return options_q(qid, "choice", labels, purpose=purpose)
 
 
 def options_q(qid, kind, labels, *, purpose="decide"):
@@ -144,6 +132,23 @@ class SessionCase(unittest.TestCase):
             goal="Agree the payment step",
             owner_name="Kim",
             plugin_version="9.9.9",
+            clock=self.clock,
+            ids=self.ids,
+            validate_writes=True,
+        )
+
+    def reload(self, doc=None):
+        if doc is not None:
+            self.s.path.write_text(json.dumps(doc), encoding="utf-8")
+        return session.Session.load(
+            self.s.path, clock=self.clock, ids=self.ids, validate_writes=True
+        )
+
+    def start_capped(self, cap, name="capped.json"):
+        self.s, _ = session.Session.create(
+            self.tmp / name,
+            title="Capped",
+            settings={"roundCap": cap},
             clock=self.clock,
             ids=self.ids,
             validate_writes=True,
@@ -308,9 +313,7 @@ class TestPersistence(SessionCase):
         raw = json.loads((FIXTURES / "state-v7-live.json").read_text(encoding="utf-8"))
         self.assertEqual(raw["schemaVersion"], 7)
         shutil.copy(FIXTURES / "state-v7-live.json", self.path)
-        s = session.Session.load(
-            self.path, clock=self.clock, ids=self.ids, validate_writes=True
-        )
+        s = self.reload()
         kept = {k: v for k, v in raw.items() if k != "schemaVersion"}
         self.assertEqual(s.state, kept)
         self.assertEqual(
@@ -553,10 +556,7 @@ class TestJoin(SessionCase):
     def test_a_session_saved_without_a_guest_key_stays_keyless_after_a_load(self):
         doc = self.disk()
         doc["session"]["guestKey"] = ""
-        self.path.write_text(json.dumps(doc), encoding="utf-8")
-        s = session.Session.load(
-            self.path, clock=self.clock, ids=self.ids, validate_writes=True
-        )
+        s = self.reload(doc)
         self.assertTrue(s.join(None, {"name": "Ann"})["pid"])
         self.assertEqual(s.state["session"]["guestKey"], "")
         self.assertEqual(
@@ -1637,18 +1637,8 @@ class TestQuestionParsing(SessionCase):
 class TestRoundCap(SessionCase):
     """A session started with the host's roundCap setting holds a round to it; absent, to 8."""
 
-    def start(self, cap, name="capped.json"):
-        self.s, _ = session.Session.create(
-            self.tmp / name,
-            title="Capped",
-            settings={"roundCap": cap},
-            clock=self.clock,
-            ids=self.ids,
-            validate_writes=True,
-        )
-
     def test_a_cap_of_four_refuses_a_fifth_question_in_an_open_round(self):
-        self.start(4)
+        self.start_capped(4)
         five = [text_q(f"Q{i}") for i in range(1, 6)]
         err = self.refused_ops("too-long", {"op": "open-round", "questions": five})
         self.assertEqual(err.details["max"], 4)
@@ -1656,7 +1646,7 @@ class TestRoundCap(SessionCase):
         self.assertEqual(len(self.s.state["questions"]), 4)
 
     def test_a_cap_of_four_holds_the_next_round_against_a_proposal(self):
-        self.start(4)
+        self.start_capped(4)
         ann, _ = self.join("Ann")
         self.open_round(text_q("Q1"))
         props = [
@@ -1680,10 +1670,8 @@ class TestRoundCap(SessionCase):
         self.assertEqual(err.details["max"], 8)
 
     def test_a_reloaded_session_keeps_its_cap(self):
-        self.start(4)
-        self.s = session.Session.load(
-            self.s.path, clock=self.clock, ids=self.ids, validate_writes=True
-        )
+        self.start_capped(4)
+        self.s = self.reload()
         err = self.refused_ops(
             "too-long",
             {"op": "open-round", "questions": [text_q(f"Q{i}") for i in range(1, 6)]},
@@ -1693,7 +1681,7 @@ class TestRoundCap(SessionCase):
     def test_a_cap_outside_one_to_eight_is_refused_at_start(self):
         for cap in (0, 9, 2.5, True, "4"):
             with self.subTest(cap=cap), self.assertRaises(session.DomainError):
-                self.start(cap, name=f"bad-{cap}.json")
+                self.start_capped(cap, name=f"bad-{cap}.json")
 
 
 class TestStyle(SessionCase):
@@ -1720,9 +1708,7 @@ class TestStyle(SessionCase):
             "lightning",
             "a guest's page reads the style",
         )
-        self.s = session.Session.load(
-            self.s.path, clock=self.clock, ids=self.ids, validate_writes=True
-        )
+        self.s = self.reload()
         self.assertEqual(self.s.state["session"]["settings"]["style"], "lightning")
         self.apply({"op": "set-style", "style": "standard"})
         self.assertEqual(self.disk()["session"]["settings"]["style"], "standard")
@@ -1752,14 +1738,7 @@ class TestStyle(SessionCase):
         self.refused("bad-field", "update_settings", HOST, {"style": "fast"})
 
     def test_lightning_lifts_a_roundcap_of_four_to_eight(self):
-        self.s, _ = session.Session.create(
-            self.tmp / "capped.json",
-            title="Capped",
-            settings={"roundCap": 4},
-            clock=self.clock,
-            ids=self.ids,
-            validate_writes=True,
-        )
+        self.start_capped(4)
         five = [text_q(f"Q{i}") for i in range(1, 6)]
         self.assertEqual(
             self.refused_ops(
@@ -3834,8 +3813,47 @@ class TestInMemoryRecordsUnderTheLock(SessionCase):
         self.assertIn((self.ann, "chat"), self.s._last_write)
 
 
-class TestRequests(SessionCase):
-    """These tests describe the owner reviewing every answer: a session with "Review Claude's answers" on."""
+def research_result_op(rid, qid="Q1", summary="Most shops pin it right."):
+    return {
+        "op": "result",
+        "qid": qid,
+        "request": rid,
+        "kind": "research",
+        "used": [{"name": "discovery:research", "type": "skill"}],
+        "why": "Outside comparison.",
+        "summary": summary,
+        "sources": [{"title": "Patterns", "url": "https://example.com/p"}],
+        "report": "Seven of ten.",
+    }
+
+
+def host_result_op(rid, summary, *, kind="ask", why=""):
+    return {
+        "op": "result",
+        "qid": "Q1",
+        "request": rid,
+        "kind": kind,
+        "used": [],
+        "why": why,
+        "summary": summary,
+        "sources": [],
+        "report": "",
+    }
+
+
+def own_result(rid, summary):
+    return {
+        "id": rid,
+        "summary": summary,
+        "sources": [],
+        "report": "",
+        "used": [],
+        "why": "",
+    }
+
+
+class RequestCase(SessionCase):
+    result_op = staticmethod(research_result_op)
 
     def setUp(self):
         super().setUp()
@@ -3848,18 +3866,9 @@ class TestRequests(SessionCase):
             "request", pid, {"qid": "Q1", "kind": "research", "text": text, **extra}
         )["id"]
 
-    def result_op(self, rid, qid="Q1", summary="Most shops pin it right."):
-        return {
-            "op": "result",
-            "qid": qid,
-            "request": rid,
-            "kind": "research",
-            "used": [{"name": "discovery:research", "type": "skill"}],
-            "why": "Outside comparison.",
-            "summary": summary,
-            "sources": [{"title": "Patterns", "url": "https://example.com/p"}],
-            "report": "Seven of ten.",
-        }
+
+class TestRequests(RequestCase):
+    """These tests describe the owner reviewing every answer: a session with "Review Claude's answers" on."""
 
     def test_a_request_waits_pending_in_the_owners_queue(self):
         rid = self.ask(self.ann)
@@ -4047,7 +4056,7 @@ class TestRequests(SessionCase):
 class TestReviewFirstOldSessions(SessionCase):
     """A session from before "Review Claude's answers before they are shared" keeps today's review-first behavior."""
 
-    ask, result_op = TestRequests.ask, TestRequests.result_op
+    ask, result_op = RequestCase.ask, staticmethod(research_result_op)
 
     def setUp(self):
         super().setUp()
@@ -4077,7 +4086,16 @@ class TestReviewFirstOldSessions(SessionCase):
         self.assertIs(self.disk()["session"]["settings"]["reviewAnswers"], False)
 
 
-class TestInbox(TestRequests):
+PHONE_CTX = {
+    "view": "focus",
+    "device": "phone",
+    "browser": "safari",
+    "viewport": {"w": 390, "h": 844},
+    "errors": [],
+}
+
+
+class TestInbox(RequestCase):
     """Item 9: the host's own requests skip Run and Share. Item 11: each person's Inbox, its statuses and read marks."""
 
     def inbox(self, pid, group=None):
@@ -4208,13 +4226,7 @@ class TestInbox(TestRequests):
             self.ann,
             {
                 "text": "The button is gone.",
-                "ctx": {
-                    "view": "focus",
-                    "device": "phone",
-                    "browser": "safari",
-                    "viewport": {"w": 390, "h": 844},
-                    "errors": [],
-                },
+                "ctx": PHONE_CTX,
             },
         )
         self.act("update_settings", HOST, {"approveJoins": True})
@@ -4241,15 +4253,7 @@ class TestInbox(TestRequests):
     def test_handled_requests_and_reports_leave_what_waits_on_the_host(self):
         """Follow-up 23: a request the host ran, shared, discarded or cancelled, and a report it resolved, marked seen or
         asked Claude about, no longer wait on the host; a failed guest request waits until the host opens it."""
-        report = {
-            "ctx": {
-                "view": "focus",
-                "device": "phone",
-                "browser": "safari",
-                "viewport": {"w": 390, "h": 844},
-                "errors": [],
-            }
-        }
+        report = {"ctx": PHONE_CTX}
         shared, discarded, cancelled, failed = (
             self.ask(self.ann, t)
             for t in ("shared", "discarded", "cancelled", "failed")
@@ -4416,14 +4420,7 @@ class TestSelfRunner(SessionCase):
         return self.act(
             "post_my_result",
             pid,
-            {
-                "id": rid,
-                "summary": summary,
-                "sources": [],
-                "report": "",
-                "used": [],
-                "why": "",
-            },
+            own_result(rid, summary),
         )["id"]
 
     def test_only_the_requesters_own_secret_posts_its_result_which_waits_for_the_owner(
@@ -4476,19 +4473,7 @@ class TestSelfRunner(SessionCase):
             "request", self.bo, {"qid": "Q1", "kind": "ask", "text": "Host one"}
         )["id"]
         self.act("act_on_request", HOST, {"action": "run", "ids": [host_req]})
-        self.apply(
-            {
-                "op": "result",
-                "qid": "Q1",
-                "request": host_req,
-                "kind": "ask",
-                "used": [],
-                "why": "",
-                "summary": "Host says.",
-                "sources": [],
-                "report": "",
-            }
-        )
+        self.apply(host_result_op(host_req, "Host says."))
         self.act("act_on_request", HOST, {"action": "publish", "id": host_req})
         self.refused(
             "wrong-status",
@@ -4533,14 +4518,7 @@ class TestSelfRunner(SessionCase):
         self.assertEqual(self.s.state["requests"][0]["status"]["kind"], "failed")
 
     def test_a_self_request_makes_no_event_from_request_to_result(self):
-        body = {
-            "id": self.rid,
-            "summary": "The address step.",
-            "sources": [],
-            "report": "",
-            "used": [],
-            "why": "",
-        }
+        body = own_result(self.rid, "The address step.")
         self.act("claim_my_request", self.ann, {"id": self.rid})
         self.act("post_my_result", self.ann, body)
         other = self.act(
@@ -4638,19 +4616,7 @@ class TestSelfRunner(SessionCase):
             "request", self.bo, {"qid": "Q1", "kind": "research", "text": "Prices?"}
         )["id"]
         self.act("act_on_request", HOST, {"action": "run", "ids": [host_req]})
-        self.apply(
-            {
-                "op": "result",
-                "qid": "Q1",
-                "request": host_req,
-                "kind": "research",
-                "used": [],
-                "why": "Web.",
-                "summary": "Two shops.",
-                "sources": [],
-                "report": "",
-            }
-        )
+        self.apply(host_result_op(host_req, "Two shops.", kind="research", why="Web."))
         self.act("act_on_request", HOST, {"action": "publish", "id": host_req})
         self.send()
         (sent,) = self.events("round-sent")
@@ -4709,14 +4675,7 @@ class TestSelfRunnerLimits(SessionCase):
     def post(self, pid, rid, summary="S."):
         return self.s.post_my_result(
             pid,
-            {
-                "id": rid,
-                "summary": summary,
-                "sources": [],
-                "report": "",
-                "used": [],
-                "why": "",
-            },
+            own_result(rid, summary),
         )
 
     def answered(self, pid, qid, summary="S."):
@@ -4786,19 +4745,7 @@ class TestSelfRunnerLimits(SessionCase):
                     "request", self.bo, {"qid": "Q1", "kind": "ask", "text": "Host"}
                 )["id"]
                 self.act("act_on_request", HOST, {"action": "run", "ids": [rid]})
-                self.apply(
-                    {
-                        "op": "result",
-                        "qid": "Q1",
-                        "request": rid,
-                        "kind": "ask",
-                        "used": [],
-                        "why": "",
-                        "summary": summary,
-                        "sources": [],
-                        "report": "",
-                    }
-                )
+                self.apply(host_result_op(rid, summary))
                 xid = rid
             self.act("act_on_request", HOST, {"action": "publish", "id": xid})
 
@@ -5245,7 +5192,7 @@ class TestDigest(SessionCase):
             "request", self.ann, {"qid": "Q1", "kind": "research", "text": "Look it up"}
         )["id"]
         self.act("act_on_request", HOST, {"action": "run", "ids": [rid]})
-        xid = self.apply(TestRequests.result_op(None, rid))["results"][0]["id"]
+        xid = self.apply(research_result_op(rid))["results"][0]["id"]
         self.act("act_on_request", HOST, {"action": "publish", "id": xid})
         prop = self.act("propose", self.bo, {"text": "Ask about refunds"})["id"]
         d = self.digest()
@@ -5268,7 +5215,7 @@ class TestDigest(SessionCase):
             "request", self.ann, {"qid": "Q1", "kind": "research", "text": "Look it up"}
         )["id"]
         self.act("act_on_request", HOST, {"action": "run", "ids": [rid]})
-        self.apply(TestRequests.result_op(None, rid))
+        self.apply(research_result_op(rid))
         self.assertEqual(self.digest()["results"], [])
 
     def test_a_removed_persons_content_is_absent(self):
@@ -5665,8 +5612,7 @@ class TestSnapshots(SessionCase):
             text = json.dumps(snap)
             self.assertNotIn(self.owner_token, text)
             self.assertNotIn("tokenHash", text)
-            if viewer != self.bo:
-                self.assertNotIn("mentioned you", json.dumps(snap["me"]))
+            self.assertNotIn("mentioned you", json.dumps(snap["me"]))
 
     def test_view_and_device_info_reach_only_the_owner(self):
         self.assertNotIn("deviceInfo", json.dumps(self.s.snapshot(self.cy)))
@@ -5750,17 +5696,7 @@ class FormatCase(SessionCase):
         )
 
     def outcome(self, qid):
-        self.send()
-        digest = self.events("round-sent")[-1]["digest"]
-        self.assertIsNone(
-            session.schema.first_error(
-                digest,
-                session.schema.load("event", session.SCHEMA_DIR)["$defs"]["digest"],
-                "$",
-                session.schema.load("event", session.SCHEMA_DIR),
-            )
-        )
-        return next(q for q in digest["questions"] if q["id"] == qid)
+        return next(q for q in digest_of(self)["questions"] if q["id"] == qid)
 
 
 class TestFormatPicks(FormatCase):
@@ -8422,6 +8358,17 @@ class TestAnnotations(SessionCase):
         )
 
 
+def prototype_q(qid, variants, look=LOOK):
+    return {
+        **text_q(qid, rec=False),
+        "format": {
+            "kind": "prototype",
+            **({"lookAt": look} if look is not None else {}),
+            "variants": list(variants),
+        },
+    }
+
+
 def proto_q(qid, *variants):
     vs = [
         {
@@ -8432,10 +8379,7 @@ def proto_q(qid, *variants):
         }
         for v in variants
     ]
-    return {
-        **text_q(qid, rec=False),
-        "format": {"kind": "prototype", "lookAt": LOOK, "variants": vs},
-    }
+    return prototype_q(qid, vs)
 
 
 class TestPrototypeVersions(SessionCase):
@@ -8789,14 +8733,7 @@ class TestPrototypeViews(SessionCase):
         (self.ann,) = self.people("Ann")
 
     def proto(self, *variants, qid="Q1", look=LOOK):
-        return {
-            **text_q(qid, rec=False),
-            "format": {
-                "kind": "prototype",
-                **({"lookAt": look} if look is not None else {}),
-                "variants": list(variants),
-            },
-        }
+        return prototype_q(qid, variants, look)
 
     def stored(self, qid="Q1"):
         return next(q for q in self.disk()["questions"] if q["id"] == qid)["format"]
@@ -9044,10 +8981,7 @@ class TestLiveEntries(SessionCase):
         return next(e for e in self.disk()["lives"] if e["id"] == lid)
 
     def proto(self, *variants, qid="Q1"):
-        return {
-            **text_q(qid, rec=False),
-            "format": {"kind": "prototype", "lookAt": LOOK, "variants": list(variants)},
-        }
+        return prototype_q(qid, variants)
 
     def approve(self, lid, **body):
         return self.act("approve_live", HOST, {"id": lid, **body})
@@ -9699,6 +9633,12 @@ class StateFixtureCase(unittest.TestCase):
         )
         return s
 
+    def reloaded(self, s):
+        self.assertIsNone(
+            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
+        )
+        return session.Session.load(s.path, validate_writes=True)
+
 
 class TestStateFrom0bbffb3(StateFixtureCase):
     """state.json files written by 0bbffb3 load unchanged and take the Phase 4c writes. The
@@ -9727,10 +9667,7 @@ class TestStateFrom0bbffb3(StateFixtureCase):
         s.vote(cy, {"qid": "Q2", "card": f"p:{ann}", "on": True})
         self.assertEqual(s.state["votes"]["Q2"], {bo: f"p:{ann}"})
         self.assertEqual(s.state["backs"], {"Q2": {cy: [f"p:{ann}"]}})
-        self.assertIsNone(
-            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
-        )
-        reloaded = session.Session.load(s.path, validate_writes=True)
+        reloaded = self.reloaded(s)
         self.assertEqual(
             reloaded.state["session"]["intro"], "Why you're here: pick the offsite."
         )
@@ -9762,9 +9699,7 @@ class TestHistoryBounds(HideEditCase):
         self.act("hide_card", HOST, {"qid": "Q1", "card": self.bo_ref, "on": True})
         self.act("answer", self.bo, {"qid": "Q1", "text": "Second", "view": "focus"})
         self.act("answer", self.bo, {"qid": "Q1", "text": "Third", "view": "focus"})
-        history = self.s.card_history(HOST, {"qid": "Q1", "card": self.bo_ref})[
-            "history"
-        ]
+        history = self.history()
         self.assertEqual(
             [(v["text"], v["by"]) for v in history],
             [("Pay later, rude words here", self.bo), ("Second", self.bo)],
@@ -9853,9 +9788,7 @@ class TestHideHolds(HideEditCase):
         )
         self.assertNotIn(self.bo_ref, self.refs(self.cy))
         self.assertNotIn("cleared", self.disk())
-        history = self.s.card_history(HOST, {"qid": "Q1", "card": self.bo_ref})[
-            "history"
-        ]
+        history = self.history()
         self.assertEqual([v["text"] for v in history], ["Pay later, rude words here"])
 
     def test_hiding_or_editing_drops_the_mention_excerpt_the_answer_sent(self):
@@ -10115,10 +10048,7 @@ class TestStateFrom3153973(StateFixtureCase):
         s.edit_card(HOST, {"qid": "Q1", "card": f"p:{ann}", "text": "Dinner at seven"})
         s.lock(HOST, {"qid": "Q1", "card": f"p:{ann}"})
         self.assertEqual(s.state["locks"]["Q1"]["source"]["editedBy"], "host")
-        self.assertIsNone(
-            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
-        )
-        reloaded = session.Session.load(s.path, validate_writes=True)
+        reloaded = self.reloaded(s)
         self.assertEqual(reloaded.state["cleared"]["Q1"][0]["text"], "A pub crawl")
 
 
@@ -10148,10 +10078,7 @@ class TestStateFrom6579f21(StateFixtureCase):
         ann = next(p for p, v in s.state["people"].items() if v["name"] == "Ann")
         s.pick(ann, {"qid": "Q1", "option": "no", "view": "focus"})
         s.apply({"ops": [{"op": "remove-reference", "qid": "Q2", "index": 0}]})
-        self.assertIsNone(
-            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
-        )
-        reloaded = session.Session.load(s.path, validate_writes=True)
+        reloaded = self.reloaded(s)
         self.assertEqual(
             next(q for q in reloaded.state["questions"] if q["id"] == "Q1")["format"][
                 "rect"
@@ -10196,10 +10123,7 @@ class TestStateFrom3f9006c(StateFixtureCase):
                 },
             )
         self.assertEqual(ctx.exception.details["field"], "anchor.selector")
-        self.assertIsNone(
-            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
-        )
-        reloaded = session.Session.load(s.path, validate_writes=True)
+        reloaded = self.reloaded(s)
         self.assertEqual(
             [a["anchor"]["selector"] for a in reloaded.state["annotations"]],
             ["#pay", "img"],
@@ -10247,10 +10171,7 @@ class TestStateFromf6f1318(StateFixtureCase):
             },
         }
         self.assertEqual(s.annotate(ann, body)["id"], "A4")
-        self.assertIsNone(
-            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
-        )
-        reloaded = session.Session.load(s.path, validate_writes=True)
+        reloaded = self.reloaded(s)
         self.assertEqual(
             [a["id"] for a in reloaded.state["annotations"]], ["A1", "A2", "A3", "A4"]
         )
@@ -10278,20 +10199,10 @@ class TestStateFrom08ff888(StateFixtureCase):
         s.claim_my_request(bo, {"id": "R3"})
         s.post_my_result(
             bo,
-            {
-                "id": "R3",
-                "summary": "Bo's Claude says two days.",
-                "sources": [],
-                "report": "",
-                "used": [],
-                "why": "",
-            },
+            own_result("R3", "Bo's Claude says two days."),
         )
         self.assertEqual(len(s.state["log"]["events"]), events)
-        self.assertIsNone(
-            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
-        )
-        reloaded = session.Session.load(s.path, validate_writes=True)
+        reloaded = self.reloaded(s)
         self.assertEqual(
             [r["status"]["kind"] for r in reloaded.state["requests"]],
             ["pending", "done", "done"],
@@ -10315,14 +10226,7 @@ class TestStateFrom740e8da(StateFixtureCase):
         s.clock.tick()
         out = s.post_my_result(
             bo,
-            {
-                "id": "R3",
-                "summary": "Bo's Claude says two days.",
-                "sources": [],
-                "report": "",
-                "used": [],
-                "why": "",
-            },
+            own_result("R3", "Bo's Claude says two days."),
         )
         self.assertEqual([r["id"] for r in s.snapshot(ann)["results"]["Q1"]], ["X1"])
         self.assertEqual(
@@ -10330,10 +10234,7 @@ class TestStateFrom740e8da(StateFixtureCase):
         )
         s.clock.tick()
         self.assertEqual(s.issue_watcher(bo, {})["token"][:3], "tok")
-        self.assertIsNone(
-            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
-        )
-        reloaded = session.Session.load(s.path, validate_writes=True)
+        reloaded = self.reloaded(s)
         self.assertEqual(
             [r["published"] for r in reloaded.state["results"]["Q1"]],
             [True, True, False],
@@ -10374,10 +10275,7 @@ class TestStateFrom62d8520(StateFixtureCase):
             ),
             ([], ["The address step."]),
         )
-        self.assertIsNone(
-            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
-        )
-        session.Session.load(s.path, validate_writes=True)
+        self.reloaded(s)
 
 
 class TestWatcherKey(SessionCase):
@@ -10645,11 +10543,42 @@ class UploadCase(SessionCase):
             {"file": name, "size": len(data), "type": "application/pdf", **extra},
         )
 
-    def offered_and_accepted(self, pid, name="funnel.pdf", data=PDF):
-        uid = self.offer(pid, name, data)["id"]
+    def offered_and_accepted(self, pid, name="funnel.pdf", data=PDF, **extra):
+        uid = self.offer(pid, name, data, **extra)["id"]
         if pid != HOST:
             self.act("act_on_upload", HOST, {"id": uid, "action": "accept"})
         return uid
+
+    def received(self, pid, name, data, **extra):
+        uid = self.offered_and_accepted(pid, name, data, **extra)
+        self.send_all(pid, uid, data)
+        return uid
+
+    def check_shown_picture_cap(self, ext, head):
+        cap = 512 * 1024
+        ids = []
+        for name, size in ((f"at.{ext}", cap), (f"over.{ext}", cap + 1)):
+            data = head + bytes(size - len(head))
+            with mock.patch.object(session, "CHUNK_SIZE", 1024 * 1024):
+                uid = self.offered_and_accepted(self.ann, name=name, data=data)
+                self.clock.tick()
+                self.s.upload_chunk(self.ann, piece_meta(uid, 0, 1, data, data), data)
+            ids.append(uid)
+            self.clock.tick()
+        at, over = ids
+        self.act("act_on_upload", HOST, {"id": at, "action": "approve"})
+        self.refused(
+            "wrong-status", "act_on_upload", HOST, {"id": over, "action": "approve"}
+        )
+        self.act("chat", self.ann, {"text": "Two", "attachments": ids})
+        files = self.s.snapshot(self.bo)["files"]
+        self.assertEqual(
+            [files[at].get("image"), files[over].get("image")], [True, None]
+        )
+        shown = self.s.upload_image(self.bo, {"id": at})
+        self.assertEqual(shown["id"], at)
+        self.refused("not-found", "upload_image", self.bo, {"id": over})
+        return shown
 
     def chunk(self, pid, uid, index, data=PDF, **opts: Any):
         whole = opts.pop("whole", None)
@@ -11051,10 +10980,7 @@ class TestUploadLifecycle(UploadCase):
         )
 
     def test_no_view_names_a_path_and_only_the_owner_sees_a_preview(self):
-        thumb = (
-            "data:image/png;base64,"
-            + __import__("base64").b64encode(b"\x89PNG\r\n\x1a\n" + bytes(8)).decode()
-        )
+        thumb = data_url("png", b"\x89PNG\r\n\x1a\n" + bytes(8))
         pic = self.offered_and_accepted(
             self.ann, name="shot.png", data=b"\x89PNG\r\n\x1a\n" + bytes(300)
         )
@@ -11090,20 +11016,14 @@ class TestUploadLifecycle(UploadCase):
         )
 
     def test_a_preview_must_be_a_picture_of_the_kind_it_says(self):
-        bad = (
-            "data:image/png;base64,"
-            + __import__("base64").b64encode(b"<svg onload=x>").decode()
-        )
+        bad = data_url("png", b"<svg onload=x>")
         self.refused(
             "bad-field",
             "offer_upload",
             self.ann,
             {"file": "a.png", "size": 9, "type": "", "thumb": bad},
         )
-        good = (
-            "data:image/png;base64,"
-            + __import__("base64").b64encode(b"\x89PNG\r\n\x1a\n").decode()
-        )
+        good = data_url("png", b"\x89PNG\r\n\x1a\n")
         self.refused(
             "bad-field",
             "offer_upload",
@@ -11264,10 +11184,7 @@ class TestUploadAttachments(UploadCase):
         victim.write_bytes(b"keep me")
         doc = self.disk()
         doc["uploads"][0]["status"]["tmp"] = "../../victim.txt"
-        self.path.write_text(json.dumps(doc), encoding="utf-8")
-        self.s = session.Session.load(
-            self.path, clock=self.clock, ids=self.ids, validate_writes=True
-        )
+        self.s = self.reload(doc)
         self.refused(
             "wrong-status",
             "upload_chunk",
@@ -11946,11 +11863,7 @@ class TestAttachmentsEverywhere(UploadCase):
 
     def received_on_q1(self, pid, name):
         """A received picture offered on Q1 from a form: a draft until something carries it."""
-        uid = self.offer(pid, name, PIC, qid="Q1")["id"]
-        if pid != HOST:
-            self.act("act_on_upload", HOST, {"id": uid, "action": "accept"})
-        self.send_all(pid, uid, PIC)
-        return uid
+        return self.received(pid, name, PIC, qid="Q1")
 
     def loose(self, *uids):
         """The session reloaded with these uploads unmarked, neither a draft nor carried, as an offer from before forms
@@ -11960,10 +11873,7 @@ class TestAttachmentsEverywhere(UploadCase):
             if u["id"] in uids:
                 u.pop("draft", None)
                 u.pop("carried", None)
-        self.path.write_text(json.dumps(doc), encoding="utf-8")
-        self.s = session.Session.load(
-            self.path, clock=self.clock, ids=self.ids, validate_writes=True
-        )
+        self.s = self.reload(doc)
 
     def test_a_picture_on_a_question_that_no_record_carries_shows_under_it(self):
         pic, own, sent = (
@@ -12381,7 +12291,7 @@ class TestAttachmentsEverywhere(UploadCase):
             "comment", self.ann, {"qid": "Q1", "text": "Mine", "attachments": [hidden]}
         )["id"]
         self.act("hide_comment", HOST, {"qid": "Q1", "id": c, "on": True})
-        url = "data:image/png;base64," + __import__("base64").b64encode(PIC).decode()
+        url = data_url("png", PIC)
         self.assertEqual(
             self.s.snapshot(self.bo)["files"][pic],
             {
@@ -12467,32 +12377,7 @@ class TestAttachmentsEverywhere(UploadCase):
 
     def test_a_picture_reads_back_to_others_only_up_to_the_pasted_picture_cap(self):
         self.assertEqual(session.SHOWN_IMAGE_MAX, 512 * 1024)
-        ids = {}
-        for name, size in (("at.png", 512 * 1024), ("over.png", 512 * 1024 + 1)):
-            data = PIC[:8] + bytes(size - 8)
-            with mock.patch.object(session, "CHUNK_SIZE", 1024 * 1024):
-                uid = self.offered_and_accepted(self.ann, name=name, data=data)
-                self.clock.tick()
-                self.s.upload_chunk(self.ann, piece_meta(uid, 0, 1, data, data), data)
-            ids[name] = uid
-            self.clock.tick()
-        self.act("act_on_upload", HOST, {"id": ids["at.png"], "action": "approve"})
-        self.refused(
-            "wrong-status",
-            "act_on_upload",
-            HOST,
-            {"id": ids["over.png"], "action": "approve"},
-        )
-        self.act("chat", self.ann, {"text": "Two", "attachments": list(ids.values())})
-        files = self.s.snapshot(self.bo)["files"]
-        self.assertEqual(
-            [files[ids["at.png"]].get("image"), files[ids["over.png"]].get("image")],
-            [True, None],
-        )
-        self.assertEqual(
-            self.s.upload_image(self.bo, {"id": ids["at.png"]})["id"], ids["at.png"]
-        )
-        self.refused("not-found", "upload_image", self.bo, {"id": ids["over.png"]})
+        self.check_shown_picture_cap("png", PIC[:8])
 
     def test_reading_a_picture_back_builds_no_snapshot(self):
         pic = self.sent_pic(self.ann)
@@ -12720,11 +12605,7 @@ class TestGifs(UploadCase):
     guest's shows to others once the owner approves it; up to the shown-picture cap it reads back as a picture."""
 
     def sent(self, pid, name, data, kind="image/gif"):
-        uid = self.offer(pid, name, data, type=kind)["id"]
-        if pid != HOST:
-            self.act("act_on_upload", HOST, {"id": uid, "action": "accept"})
-        self.send_all(pid, uid, data)
-        return uid
+        return self.received(pid, name, data, type=kind)
 
     def test_a_gif87a_or_gif89a_is_recorded_and_read_back_as_a_gif_whatever_the_browser_says(
         self,
@@ -12799,33 +12680,8 @@ class TestGifs(UploadCase):
         )
 
     def test_a_gif_reads_back_as_a_picture_up_to_512_kb_and_past_it_is_a_file(self):
-        ids = {}
-        for name, size in (("at.gif", 512 * 1024), ("over.gif", 512 * 1024 + 1)):
-            data = GIF[:6] + bytes(size - 6)
-            with mock.patch.object(session, "CHUNK_SIZE", 1024 * 1024):
-                uid = self.offered_and_accepted(self.ann, name=name, data=data)
-                self.clock.tick()
-                self.s.upload_chunk(self.ann, piece_meta(uid, 0, 1, data, data), data)
-            ids[name] = uid
-            self.clock.tick()
-        self.act("act_on_upload", HOST, {"id": ids["at.gif"], "action": "approve"})
-        self.refused(
-            "wrong-status",
-            "act_on_upload",
-            HOST,
-            {"id": ids["over.gif"], "action": "approve"},
-        )
-        self.act("chat", self.ann, {"text": "Two", "attachments": list(ids.values())})
-        files = self.s.snapshot(self.bo)["files"]
-        self.assertEqual(
-            [files[ids["at.gif"]].get("image"), files[ids["over.gif"]].get("image")],
-            [True, None],
-        )
-        self.assertEqual(
-            self.s.upload_image(self.bo, {"id": ids["at.gif"]})["image"][:22],
-            "data:image/gif;base64,",
-        )
-        self.refused("not-found", "upload_image", self.bo, {"id": ids["over.gif"]})
+        shown = self.check_shown_picture_cap("gif", GIF[:6])
+        self.assertEqual(shown["image"][:22], "data:image/gif;base64,")
 
 
 class TestUploadHardening(UploadCase):
@@ -12835,10 +12691,7 @@ class TestUploadHardening(UploadCase):
     per session, 256,000 per person; 1 GiB unpacked and 100 to 1 per entry past 1 MiB for an archive."""
 
     def test_previews_cannot_grow_the_state_past_a_bound(self):
-        big = (
-            "data:image/png;base64,"
-            + __import__("base64").b64encode(PNG_HEAD + bytes(47_960)).decode()
-        )
+        big = data_url("png", PNG_HEAD + bytes(47_960))
         self.assertLessEqual(len(big), 64_000)
         everyone = [self.ann, self.bo, *self.people("Cy", "Di", "Ed", "Fay")]
         for pid in everyone:
@@ -12855,10 +12708,7 @@ class TestUploadHardening(UploadCase):
         self.assertLess(len(json.dumps(self.s.snapshot(HOST))), 1_200_000)
 
     def test_a_preview_goes_when_the_file_is_sent_or_fails(self):
-        small = (
-            "data:image/png;base64,"
-            + __import__("base64").b64encode(PNG_HEAD + bytes(8)).decode()
-        )
+        small = data_url("png", PNG_HEAD + bytes(8))
         pic = PNG_HEAD + bytes(300)
         sent = self.offer(self.ann, name="a.png", data=pic, thumb=small)["id"]
         self.act("act_on_upload", HOST, {"id": sent, "action": "accept"})
@@ -12911,10 +12761,7 @@ class TestUploadHardening(UploadCase):
             "at": self.clock.t,
             "by": HOST,
         }
-        self.path.write_text(json.dumps(doc), encoding="utf-8")
-        self.s = session.Session.load(
-            self.path, clock=self.clock, ids=self.ids, validate_writes=True
-        )
+        self.s = self.reload(doc)
         self.s.recover_uploads()
         self.assertEqual(
             (self.upload(uid)["status"]["kind"], self.upload(uid)["status"].get("why")),
@@ -13189,10 +13036,7 @@ class TestStateFromE27acc5(StateFixtureCase):
             },
         )
         self.assertEqual(s.snapshot(bo)["files"][uid]["status"], "done")
-        self.assertIsNone(
-            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
-        )
-        session.Session.load(s.path, validate_writes=True)
+        self.reloaded(s)
 
     def test_a_theme_written_without_a_palette_loads_unchanged_and_takes_one(self):
         s = self.load("state-written-e27acc5.json")
@@ -13210,10 +13054,7 @@ class TestStateFromE27acc5(StateFixtureCase):
         )
         s.update_settings(HOST, {"theme": {"palette": "midnight"}})
         s.set_prefs(bo, {"set": {"palette": "contrast"}})
-        self.assertIsNone(
-            session.document_error(json.loads(s.path.read_text(encoding="utf-8")))
-        )
-        reloaded = session.Session.load(s.path, validate_writes=True)
+        reloaded = self.reloaded(s)
         self.assertEqual(
             reloaded.state["session"]["settings"]["theme"],
             {"mode": "system", "accent": "teal", "palette": "midnight"},
