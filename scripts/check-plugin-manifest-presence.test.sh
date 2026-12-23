@@ -116,7 +116,7 @@ else
 fi
 printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\n' | write_marketplace
 
-OUTSIDE="$(mktemp -d)"
+OUTSIDE="$(mktemp -d)" || exit 2
 mkdir -p "$OUTSIDE/.claude-plugin"
 printf '{"name":"evil"}\n' >"$OUTSIDE/.claude-plugin/plugin.json"
 for src in "$OUTSIDE" 'C:/outside'; do

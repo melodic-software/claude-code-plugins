@@ -15,6 +15,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -24,13 +25,16 @@ import babysit_repo_config as rc
 NOT_FOUND = 404
 
 
-def file_response(text: str) -> subprocess.CompletedProcess[str]:
-    body = {
+def file_payload(text: str) -> dict[str, Any]:
+    return {
         "type": "file",
         "encoding": "base64",
         "content": base64.encodebytes(text.encode()).decode(),
     }
-    return subprocess.CompletedProcess([], 0, json.dumps(body), "")
+
+
+def file_response(text: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess([], 0, json.dumps(file_payload(text)), "")
 
 
 def http_error(status: int) -> subprocess.CompletedProcess[str]:

@@ -18,11 +18,7 @@ if [[ ! -r "$SUT" ]]; then
 fi
 
 TMP=""
-fixture_tree::build TMP --git --label loop-lane-floor-drift || {
-  fail "could not build the fixture repository"
-  test_harness::report
-  exit 1
-}
+fixture_tree::build TMP --git --label loop-lane-floor-drift
 
 SOURCE_REL="plugins/rate-limits/reference/reader-contract.md"
 EXACT_CONSUMERS=(
