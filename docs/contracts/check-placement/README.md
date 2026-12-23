@@ -47,7 +47,7 @@ and what reaches the model.
    Blocking guards that stop a tool call are a separate class and are not counted here.
 7. **CI never skips a check because a local hook reported a pass.** A hook can be missing,
    skipped or stale on any author's machine, so CI re-runs every check on the change.
-8. **The twice-daily full-tree CI run stays** as the backstop for what scoping to the change
+8. **The daily full-tree CI run stays** as the backstop for what scoping to the change
    misses (`.github/workflows/pr-require-checks.yml`, `schedule`).
 
 ### Formatters
@@ -508,7 +508,7 @@ Caveats:
 Each row is measured on the host named in its row. Other hosts re-measure. When a change touches
 a git-hook config or a script a hook entry calls, CI times every shipped `pre-commit` and
 `pre-push` entry on a fixed fixture and fails a hook over its budget, or a plugin entry this
-repository excludes that is over it alone
+repository does not load that is over it alone
 (`scripts/check-git-hook-time-budget.sh`); Claude Code hooks keep
 count budgets ([hook-budget](../hook-budget/README.md)). Placement shipped by this marketplace
 comes from these rows. When a hook is over its budget or within 10% of it, work in this order:

@@ -578,7 +578,7 @@ judge_entry() {
     fi
     return
   fi
-  missing="$(sed -n 's/.*SKIPPED: \(.*\) (missing).*/\1/p; s/.*NOTICE: \([^ ]*\) missing.*/\1/p; s/^standards-[a-z0-9-]*: \([^ ]*\)[^:]* is not on PATH.*/\1/p; s/^standards-[a-z0-9-]*: \([^ ]*\)[^:]* is not installed.*/\1/p' "$log" | head -n 1)"
+  missing="$(sed -n 's/.*SKIPPED: \(.*\) (missing).*/\1/p; s/.*NOTICE: \([^ ]*\) missing.*/\1/p; s/^FAIL: \([^ ]*\) missing\..*/\1/p; s/^standards-[a-z0-9-]*: \([^ ]*\)[^:]* is not on PATH.*/\1/p; s/^standards-[a-z0-9-]*: \([^ ]*\)[^:]* is not installed.*/\1/p' "$log" | head -n 1)"
   if [[ -n "$missing" && "$ci" == true ]]; then
     printf '  %-48s %9s  FAIL: %s is not installed on this runner, so the time was not measured. Fix: install it in the step list of the job that runs this gate. Not a fix: excluding or exempting the entry.\n' "$name" - "$missing" >&2
     over=1

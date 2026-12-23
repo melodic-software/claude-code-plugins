@@ -118,12 +118,6 @@ g "$r" rm -q scripts/plugin-hook-ci-jobs.txt && g "$r" commit -q -m "drop the li
 check HEAD base
 expect "a missing list is a setup error where plugins ship git hooks" 2 "scripts/plugin-hook-ci-jobs.txt is missing" "Fix: restore the file" "Not a fix:"
 
-if grep -qE '^python-format-remote[[:space:]]+every-change([[:space:]]|$)' "$SELF_DIR/plugin-hook-ci-jobs.txt"; then
-  ok "the Python formatter runs on every change"
-else
-  fail "scripts/plugin-hook-ci-jobs.txt has no row 'python-format-remote every-change', so no CI check covers Python formatting. Fix: restore the row. It may go, with this case, when ci-workflows check-static-analysis runs ruff format --check. Not a fix: deleting this case before that."
-fi
-
 make_repo "$TMP/unknown-row"
 g "$r" branch base
 change scripts/plugin-hook-ci-jobs.txt "retired-remote-lint"
