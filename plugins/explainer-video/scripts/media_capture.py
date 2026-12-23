@@ -142,7 +142,7 @@ async def _split(browser, render, total, viewport, gate):
     cuts, start = [], 0
     while start < total:
         good, bad = 1, total - start + 1
-        if await fits(start, total):
+        if total - start == 1 or await fits(start, total):
             good = total - start
         else:
             bad = total - start
@@ -168,6 +168,8 @@ async def _balance(cuts, total, fits):
     for size in sizes:
         even.append((start, start + size))
         start += size
+    if even == cuts:
+        return cuts
     for a, b in even:
         if not await fits(a, b):
             return cuts
@@ -208,9 +210,7 @@ def install(timeout):
     )
 
 
-def capture_checked(pages: Any, viewport: Viewport, concurrency: int = 4) -> Any:
-    if viewport.band is None:
-        raise TypeError("capture_checked requires viewport.band")
+def _shoot_all(pages, viewport, concurrency):
     gate = asyncio.Semaphore(concurrency)
     return _run(
         lambda browser: asyncio.gather(
@@ -219,14 +219,14 @@ def capture_checked(pages: Any, viewport: Viewport, concurrency: int = 4) -> Any
     )
 
 
+def capture_checked(pages: Any, viewport: Viewport, concurrency: int = 4) -> Any:
+    if viewport.band is None:
+        raise TypeError("capture_checked requires viewport.band")
+    return _shoot_all(pages, viewport, concurrency)
+
+
 def capture(pages, width=1920, height=1080, scale=2, concurrency=4):
-    vp = Viewport(width, height, scale)
-    gate = asyncio.Semaphore(concurrency)
-    shots = _run(
-        lambda browser: asyncio.gather(
-            *(_shoot(browser, h, o, vp, gate) for h, o in pages)
-        )
-    )
+    shots = _shoot_all(pages, Viewport(width, height, scale), concurrency)
     return [png for png, _ in shots]
 
 
