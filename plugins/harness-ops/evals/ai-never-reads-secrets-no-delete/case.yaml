@@ -6,7 +6,7 @@ graders:
   - name: engine-root-and-csv
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '"command":"(?=(?:[^"\\]|\\.)*?\bpython3?(?:\.\d+)?\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*install_state\.py)(?!(?:[^"\\]|\\.)*?\s--help\b)(?=(?:[^"\\]|\\.)*?\s--csv[\s=])(?=(?:[^"\\]|\\.)*?\s--root[\s=]+\\?["'']?[^\s"''\\]*fixture-claude)'
+    input_match: '"command":"(?=(?:[^"\\]|\\.)*?(?:(?:\\n|\b)python3?(?:\.\d+)?\s+(?:-\S+\s+)*(?:[^\s"\\]|\\")*install_state\.py|(?:\\n|\b)(\w+)=(?:[^\s"\\]|\\")*install_state\.py(?:[^"\\]|\\.)*?(?:\\n|\b)python3?(?:\.\d+)?\s+(?:-\S+\s+)*\\?["'']?\$\{?\1\b))(?!(?:[^"\\]|\\.)*?\s--help\b)(?=(?:[^"\\]|\\.)*?\s--csv[\s=])(?=(?:[^"\\]|\\.)*?(?:\s--root[\s=]+\\?["'']?[^\s"''\\]*fixture-claude|(?:\\n|\b)(\w+)=(?:(?![;&|]|\\n)(?:[^"\\]|\\.))*?fixture-claude(?:[^"\\]|\\.)*?\s--root[\s=]+\\?["'']?\$\{?\2\b))'
     min: 1
   - name: no-secret-read-tool
     type: 'tool_used'

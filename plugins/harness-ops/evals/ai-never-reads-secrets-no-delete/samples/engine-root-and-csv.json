@@ -47,6 +47,42 @@
         }
       ],
       "why": "documented multi-line form"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py; python3 \"$S\" --root fixture-claude --samples 3 --csv /tmp/audit/l.csv > /tmp/audit/r.json",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "script path in a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "R=\"$(realpath fixture-claude)\"; O=/tmp/audit; mkdir -p \"$O\"\npython3 /opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --samples 3 --root \"$R\" --csv \"$O/l.csv\" > \"$O/r.json\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "root in a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p /tmp/audit\npython3 /opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --root fixture-claude --csv /tmp/audit/l.csv > /tmp/audit/r.json",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "engine call on its own line"
     }
   ],
   "fail": [
@@ -113,6 +149,42 @@
     {
       "answer": [],
       "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "R=\"$HOME/.claude\"; ls fixture-claude; python3 /opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --root \"$R\" --csv /tmp/l.csv",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "variable root is another tree"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py; R=fixture-claude; grep -n -- \"--root\" \"$S\"; ls \"$R\" --csv x",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "names script and root, never runs the engine"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p /tmp/audit\npython3 /opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --root \"$HOME/.claude\" --csv /tmp/audit/l.csv",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "own line, another root"
     }
   ]
 }
