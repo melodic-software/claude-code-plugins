@@ -2,20 +2,14 @@
 
 from __future__ import annotations
 
-import importlib
 import json
-import sys
-from types import ModuleType
 from typing import Any, cast
 from urllib.parse import quote
 
 from babysit_gh import GraphQLUnavailableError
 from babysit_merge_constants import RULES_SECTION, SIGNATURE_REMEDIES
+from babysit_merge_primitives import _bm
 from babysit_util import dig, is_json_array, is_json_object, json_array, json_object
-
-
-def _bm() -> ModuleType:
-    return sys.modules.get("babysit_merge") or importlib.import_module("babysit_merge")
 
 
 def unresolved_threads(repo: str, number: int) -> list[dict[str, object]] | None:

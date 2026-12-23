@@ -27,46 +27,60 @@ def _label_names(node: dict[str, Any]) -> list[str] | None:
 
 
 @dataclass(frozen=True)
-class _LabelProvenanceRequest:
+class TrustReads:
+    """What the trust and vouch checks of one repository read with:
+    `timelines` keeps each issue timeline already read."""
+
     owner: str
     name: str
-    number: int
-    label: str
-    edited_at: Any
     human: Callable[[Any], bool]
     timelines: dict[int, list[dict[str, Any]]]
 
+    def timeline(self, number: int) -> list[dict[str, Any]]:
+        return _timeline(self.owner, self.name, number, self.timelines)
 
-def _label_provenance(*args: Any, **kwargs: Any) -> str | None:
+    def labeled(self, number: int, label: str) -> list[dict[str, Any]]:
+        return [
+            e
+            for e in self.timeline(number)
+            if e.get("event") == "labeled"
+            and json_object(e.get("label")).get("name") == label
+        ]
+
+
+def _not_in_person(event: dict[str, Any], human: Callable[[Any], bool]) -> bool:
+    return (
+        not human(_gh._rest_actor(event.get("actor")))
+        or event.get("performed_via_github_app") is not None
+    )
+
+
+def _label_provenance(
+    reads: TrustReads, number: int, label: str, edited_at: Any
+) -> str | None:
     """Why `label` on `number` is not trusted: the body must not be edited
     after its latest `labeled` event, and with `merge.vouch-provenance-hold`
     on (`_vouch_bot_hold`) that event must come from a human acting in person
     (no `performed_via_github_app`: an agent driving a human's token through
     an App is not the human)."""
-    req = _LabelProvenanceRequest(*args, **kwargs)
-    events = [
-        e
-        for e in _timeline(req.owner, req.name, req.number, req.timelines)
-        if e.get("event") == "labeled"
-        and json_object(e.get("label")).get("name") == req.label
-    ]
+    events = reads.labeled(number, label)
     if not events:
         return "no-labeled-event"
     latest = max(events, key=lambda e: _gh._time(e.get("created_at")))
     actor = _gh._rest_actor(latest.get("actor"))
     labeler = (
         "labeler-not-human"
-        if not req.human(actor)
+        if not reads.human(actor)
         else "labeler-via-app"
         if latest.get("performed_via_github_app") is not None
         else None
     )
     if labeler and (
         not (actor and actor.get("login"))
-        or _config._vouch_bot_hold(req.owner, req.name, req.number, labeler)
+        or _config._vouch_bot_hold(reads.owner, reads.name, number, labeler)
     ):
         return labeler
-    if req.edited_at and _gh._time(req.edited_at) > _gh._time(latest.get("created_at")):
+    if edited_at and _gh._time(edited_at) > _gh._time(latest.get("created_at")):
         return "body-edited-after-label"
     return None
 
@@ -105,10 +119,7 @@ def _untrusted_removed_by_non_human(
     return any(
         e.get("event") == "unlabeled"
         and _untrusted(json_object(e.get("label")).get("name"))
-        and (
-            not human(_gh._rest_actor(e.get("actor")))
-            or e.get("performed_via_github_app") is not None
-        )
+        and _not_in_person(e, human)
         for e in _timeline(owner, name, number, timelines)
     )
 
@@ -186,7 +197,7 @@ def with_hold_roles(
         return status
     seam = tuple(binding_states) or (*_models.HOLD_STATES, *roles)
     holds = tuple(dict.fromkeys(n for n in (*status.hold_states, *seam) if n))
-    mapped = {n.casefold() for _, group in status.labels for n in group}
+    mapped = {n.casefold() for n in status.mapped_labels}
     unset = tuple(n for n in unset_holds if n.casefold() not in mapped)
     if holds == status.hold_states and unset == status.unset_holds:
         return status
@@ -312,6 +323,18 @@ def status_bot_setters(
     )
 
 
+def _on_field(node: dict[str, Any], key: str, config: IssueStatusConfig) -> bool:
+    return json_object(node.get(key)).get("fullDatabaseId") == str(config.field_id)
+
+
+def _event_state(event: dict[str, Any]) -> Any:
+    """The state a Work status field event left, or None for a removal."""
+    kind = event.get("__typename")
+    if kind == "IssueFieldRemovedEvent":
+        return None
+    return event.get("newValue" if kind == "IssueFieldChangedEvent" else "value")
+
+
 def issue_status(
     repo: str, ref: str, number: int, config: IssueStatusConfig
 ) -> str | None:
@@ -345,14 +368,18 @@ def issue_status(
         raise _types.PolicyReadError(
             f"#{number} Work status: {len(values)} field values fill the page"
         )
-    field_id = str(config.field_id)
-
-    def ours(node: Any, key: str) -> bool:
-        return json_object(json_object(node).get(key)).get("fullDatabaseId") == field_id
-
-    value = next((json_object(v).get("name") for v in values if ours(v, "field")), None)
+    value = next(
+        (
+            v.get("name")
+            for v in map(json_object, values)
+            if _on_field(v, "field", config)
+        ),
+        None,
+    )
     ours_newest_first = [
-        json_object(e) for e in reversed(events) if ours(e, "issueField")
+        e
+        for e in map(json_object, reversed(events))
+        if _on_field(e, "issueField", config)
     ]
     actors = _standards.trusted_listing(repo, ref) if ours_newest_first else ()
     people = {
@@ -364,12 +391,7 @@ def issue_status(
     bots = {i for i, _ in status_bot_setters(actors, config.bot_setters)}
     for event in ours_newest_first:
         setter = json_object(event.get("actor")).get("databaseId")
-        kind = event.get("__typename")
-        state = (
-            None
-            if kind == "IssueFieldRemovedEvent"
-            else event.get("newValue" if kind == "IssueFieldChangedEvent" else "value")
-        )
+        state = _event_state(event)
         if type(setter) is not int or not (
             setter in people or (setter in bots and state != config.ready_state)
         ):
@@ -395,7 +417,7 @@ def status_label_names(
     included, is dropped, and a state adds its first label."""
     if config is None:
         return names
-    mapped = {n.casefold() for _, group in config.labels for n in group}
+    mapped = {n.casefold() for n in config.mapped_labels}
     kept = [n for n in names if n.casefold() not in mapped]
     label = next(iter(dict(config.labels).get(state, ())), None) if state else None
     return kept if label is None else [*kept, label]
@@ -471,13 +493,11 @@ def issue_status_set_since(*args: Any, **kwargs: Any) -> bool:
             f"#{req.number} Work status: the answer holds no list"
         )
     for event in map(json_object, events):
-        kind = event.get("__typename")
         if (
-            kind in ("IssueFieldAddedEvent", "IssueFieldChangedEvent")
-            and json_object(event.get("issueField")).get("fullDatabaseId")
-            == str(req.config.field_id)
-            and event.get("newValue" if kind == "IssueFieldChangedEvent" else "value")
-            == req.state
+            event.get("__typename")
+            in ("IssueFieldAddedEvent", "IssueFieldChangedEvent")
+            and _on_field(event, "issueField", req.config)
+            and _event_state(event) == req.state
             and _gh._login_key(json_object(event.get("actor")).get("login"))
             == _gh._login_key(req.login)
             and _gh._time(event.get("createdAt")) >= req.since
@@ -522,8 +542,10 @@ __all__ = (
     "ISSUE_STATUS_QUERY",
     "UNTRUSTED",
     "IssueStatusReader",
+    "TrustReads",
     "_label_names",
     "_label_provenance",
+    "_not_in_person",
     "_timeline",
     "_untrusted",
     "_untrusted_removed_by_non_human",
