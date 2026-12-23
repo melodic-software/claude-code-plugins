@@ -71,8 +71,7 @@ assert_contains "an unconfigured root falls back to the plugin data dir" "$OUT" 
 assert_not_contains "the fallback is not inside the repository" "$OUT" "$(basename "$REPO2")/"
 
 REPO3="$(mkrepo)"
-# shellcheck disable=SC2016
-CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT='${user_config.worktree_root}' \
+CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT="\${user_config.worktree_root}" \
   run_gate "$(payload "feat/gate-token" "$REPO3")" CLAUDE_PLUGIN_DATA="$DATA_DIR_NATIVE"
 assert_not_contains "an unexpanded placeholder is not used as a directory" "$OUT" 'user_config'
 assert_contains "an unexpanded placeholder falls through to the data dir" "$OUT" "worktrees"
