@@ -103,11 +103,12 @@ all of them, and `block-no-verify` keeps agents from `--no-verify` and hook-mana
    [`job.go`](https://github.com/evilmartians/lefthook/blob/v2.2.2/internal/run/controller/job.go)).
    Move such a skip under the group. Pointer: lefthook's [`lefthook-local`](https://lefthook.dev/examples/lefthook-local/),
    [`skip`](https://lefthook.dev/configuration/skip/) and
-   [`group`](https://lefthook.dev/configuration/group/) pages. The guardrails content scans
-   (`guardrails-remote-pre-commit-content` and `guardrails-remote-pre-push-content`, the secret and
-   machine-path scans) have no per-clone skip and print none, and the guardrails hooks refuse a
-   `lefthook-local` entry or `LEFTHOOK_EXCLUDE` that names one: when one is broken, the recovery is
-   the revert or fix on main in step 2.
+   [`group`](https://lefthook.dev/configuration/group/) pages. The secret and
+   machine-path scans of guardrails and of the standards remote (the jobs and tags listed in
+   [`lefthook-content-skip.sh`](../../../plugins/guardrails/hooks/lefthook-content-skip.sh)) have no
+   per-clone skip and print none, and the guardrails hooks refuse a `lefthook-local` entry or
+   `LEFTHOOK_EXCLUDE` that names such a job or tag, and a `skip` on all of `pre-commit` or
+   `pre-push`: when one is broken, the recovery is the revert or fix on main in step 2.
 2. **Fix main.** Revert the change that broke the job, or fix it, in this repository.
 3. **Pick up the fix.** `lefthook install` fetches every remote at once, whatever
    `refetch_frequency` says (`Install` in

@@ -3,6 +3,54 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.1.5] - 2026-12-23
+
+### Changed
+
+- The PowerShell command guards, stale-path-verify, skill-reference-verify and warn-plugin-cache-walk do less repeated scanning. What they block and report is unchanged.
+
+## [10.1.4] - 2026-12-23
+
+### Fixed
+
+- `block-no-verify` and `block-lefthook-content-skip` block a skip of the content scans under their current lefthook job names (`standards-pre-commit-content`, `standards-pre-push-content`, `standards-gitleaks`), not only the older `guardrails-remote-*` names. They also block a scan tag (`content-scan`, `gitleaks`, `guardrails`, `security`) in `LEFTHOOK_EXCLUDE` or in an `exclude_tags` list of a `lefthook-local` file, and a `skip` or `only` on all of `pre-commit` or `pre-push` there. The block message names the jobs, the tags, the fix, and what is not a fix.
+- `block-lefthook-content-skip` judges an Edit by the text it leaves in the file. An Edit that removes the last skip of a scan passes, also when `old_string` holds only part of the entry. An Edit that adds one line to an existing `exclude_tags` list, or removes only one of several skips, is blocked.
+
+## [10.1.3] - 2026-12-23
+
+### Changed
+
+- The commit, push and pull request body checks start fewer processes, and the Node dangerous-git check reads long PowerShell comparison lists faster.
+
+## [10.1.2] - 2026-12-23
+
+### Changed
+
+- Bash guards check a command holding a long here-doc much faster; what they block is unchanged.
+
+## [10.1.1] - 2026-12-23
+
+### Changed
+
+- Internal cleanup of the command guards: repeated parsing code now has one copy each, and long heredocs are checked faster. What is blocked or allowed is unchanged.
+
+## [10.1.0] - 2026-12-23
+
+### Added
+
+- The commit-convention guard and the `commit-msg` hook read the convention from the repository that `standards_repository` in `docs/conventions/source-control.yaml` names, when the repository sets no pattern of its own. A repository that names one and enforced nothing before is now checked, pull request titles in the guard included. They read a local checkout: `STANDARDS_DIR`, or the one lefthook keeps in the clone. With no checkout they say so and let the commit through.
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Simplify the merge-readiness check the merge guard runs; its verdicts and messages are unchanged.
+
+- Simplified the `identity-domains.sh` setup script. The map it writes is unchanged.
+
+- The README matches the current hook rows, git hooks, default-off guards and telemetry, and repeats less.
+
 ## [10.0.1] - 2026-12-23
 
 ### Fixed

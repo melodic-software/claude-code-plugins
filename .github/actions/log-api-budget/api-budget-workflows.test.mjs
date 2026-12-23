@@ -45,6 +45,9 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       "open-red-main-revert-pr": ["lanes-app", "lanes-app github-token"],
       "report-red-main-revert-failure": "github-token",
     },
+    "on-claude-code-release.yml": {
+      "select-release": "github-token",
+    },
     "upstream-apply-changelog.yml": {
       publish: ["lanes-app", "lanes-app github-token"],
     },
@@ -53,14 +56,6 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
     },
     "_upstream-apply-changelog-scan.yml": {
       scan: "github-token",
-    },
-    "measure-skill-edit.yml": {
-      "check-inputs": "github-token",
-      "push-branch": ["lanes-app", "lanes-app github-token"],
-      publish: ["lanes-app", "lanes-app github-token"],
-    },
-    "_measure-skill-edit-propose.yml": {
-      "generate-edit": "github-token",
     },
   };
   for (const [file, tokens] of Object.entries(jobs)) {

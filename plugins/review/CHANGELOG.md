@@ -3,6 +3,50 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.3] - 2026-12-23
+
+### Changed
+
+- The README no longer repeats what the options table, `reference/config.md` and the memory write gate section already state.
+
+## [14.0.2] - 2026-12-23
+
+### Changed
+
+- The review scripts share their plugin-path, publish-check and facts-reading code and run fewer `git` and `gh` commands; results are unchanged.
+
+## [14.0.1] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+## [14.0.0] - 2026-12-23
+
+### Changed
+
+- `/review:quality-gate` and `/review:fanout` point to `/toolchain:check` for builds and tests, and pass it their changed files so a stacked branch is checked against its own base.
+
+- Simplified the page server code behind connected views; the commands, output and page work as before.
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The `native_suggestions` option now defaults to `off`: `/review:council` and `/review:quality-gate pr` no longer end an attended run by suggesting `/code-review ultra`, and an unattended council run no longer writes a withheld line for it. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+### Removed
+
+- **BREAKING: the `code-review` skill of the `review` plugin is gone**, with its record of the bundled `code-review` skill. It held the rules for a CI wrapper that no longer exists. To review a pull request, use `/review:quality-gate pr` or Claude Code's bundled `/code-review <pr>`. A CI workflow that starts it must call another reviewer before it takes this version: copy the skill from the last 13.x release if you depend on it. `/review:security-review` stays.
+- **BREAKING: the `ecosystem-specialist` agent is gone.** `/toolchain:check` runs a repository's declared build, test and lint commands from the same `docs/conventions/ecosystems/` files. Without the `toolchain` plugin, run your project's own commands. Its saved memory under `agent-memory/review-ecosystem-specialist/` is no longer read; delete it when you like.
+
+### Fixed
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- `quality-gate pr --unattended` leaves out the withheld-suggestion line when `native_suggestions` is `off`, as `council` does.
+- `security-review`: a note in the summary that code bypasses the repository helper or pattern is also recorded as an uncovered rule.
+
 ## [13.12.1] - 2026-12-23
 
 ### Fixed

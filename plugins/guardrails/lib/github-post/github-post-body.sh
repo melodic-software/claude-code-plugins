@@ -36,7 +36,6 @@ ghpost::reset() {
   GHPOST_BODY=()
   GHPOST_BODY_SRC=()
   GHPOST_BODY_KIND=()
-  GHPOST_PATHS=()
   GHPOST_SEG_FORM=()
   GHPOST_SEG_START=()
   GHPOST_SEG_LEN=()
@@ -545,7 +544,6 @@ ghpost::bodies() {
   GHPOST_BODY=()
   GHPOST_BODY_SRC=()
   GHPOST_BODY_KIND=()
-  GHPOST_PATHS=(${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"} ${GHPOST_AUX_FILES[@]+"${GHPOST_AUX_FILES[@]}"})
   ((${#GHPOST_FILES[@]} && ${#GHPOST_WTARGETS[@]})) && GHPOST_WRITES=1
   for f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
     if ghpost::read_to c "$f"; then
@@ -559,14 +557,14 @@ ghpost::bodies() {
   if ((GHPOST_STDIN || GHPOST_SUBST || GHPOST_WRITES)) || [[ "$GHPOST_TOOL" == PowerShell ]]; then
     GHPOST_WHOLE=1
     ghpost::_add command "" "$GHPOST_COMMAND"
-    for c in ${GHPOST_TEXTS[@]+"${GHPOST_TEXTS[@]}"}; do ghpost::_add word "" "$c"; done
-    for c in ${GHPOST_ATTACH[@]+"${GHPOST_ATTACH[@]}"}; do ghpost::_add attach "" "$c"; done
+  fi
+  for c in ${GHPOST_TEXTS[@]+"${GHPOST_TEXTS[@]}"}; do ghpost::_add word "" "$c"; done
+  for c in ${GHPOST_ATTACH[@]+"${GHPOST_ATTACH[@]}"}; do ghpost::_add attach "" "$c"; done
+  if ((GHPOST_WHOLE)); then
     for c in ${GHPOST_AUX_TEXTS[@]+"${GHPOST_AUX_TEXTS[@]}"}; do ghpost::_add aux "" "$c"; done
+  fi
+  if ((GHPOST_WHOLE)) || [[ "$GHPOST_COMMAND" == *'`'* ]]; then
     files=(${GHPOST_AUX_FILES[@]+"${GHPOST_AUX_FILES[@]}"})
-  else
-    for c in ${GHPOST_TEXTS[@]+"${GHPOST_TEXTS[@]}"}; do ghpost::_add word "" "$c"; done
-    for c in ${GHPOST_ATTACH[@]+"${GHPOST_ATTACH[@]}"}; do ghpost::_add attach "" "$c"; done
-    [[ "$GHPOST_COMMAND" == *'`'* ]] && files=(${GHPOST_AUX_FILES[@]+"${GHPOST_AUX_FILES[@]}"})
   fi
   for f in ${files[@]+"${files[@]}"}; do
     ghpost::read_to c "$f" && ghpost::_add aux "$f" "$c"

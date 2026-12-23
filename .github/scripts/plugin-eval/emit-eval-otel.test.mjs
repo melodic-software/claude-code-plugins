@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/plugin-eval/emit-eval-otel.mjs .github/scripts/plugin-eval/run-plugin-eval.sh .github/scripts/plugin-eval/run-pass.sh .github/scripts/lib/step-runtime.mjs .github/capabilities/package.json .github/capabilities/plugin-eval-leg/prepare-telemetry.ts .github/capabilities/plugin-eval-leg/shared.ts .github/scripts/plugin-eval/fixtures/captured-results.json .github/scripts/plugin-eval/fixtures/dispatched-results.json .github/workflows/pr-run-plugin-evals-leg.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
+// test-scope: .github/scripts/plugin-eval/emit-eval-otel.mjs .github/scripts/plugin-eval/eval-handoff.mjs .github/scripts/plugin-eval/run-plugin-eval.sh .github/scripts/plugin-eval/run-pass.sh .github/scripts/lib/step-runtime.mjs .github/capabilities/package.json .github/capabilities/plugin-eval-leg/prepare-telemetry.ts .github/capabilities/plugin-eval-leg/shared.ts .github/scripts/plugin-eval/fixtures/captured-results.json .github/scripts/plugin-eval/fixtures/dispatched-results.json .github/workflows/pr-run-plugin-evals-leg.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -112,6 +112,20 @@ test("emits paired OTLP resourceSpans and lane-outcome records with cases[].maxT
     assert.equal(attrMap["gen_ai.request.effort"], "unset");
     assert.equal(attrMap["gen_ai.response.finish_reason"], "end_turn");
     assert.equal(attrMap["gen_ai.usage.cache_creation.input_tokens"], "98015");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("sends the models from the result, and the job's own only when there is no result", () => {
+  const work = mkdtempSync(join(tmpdir(), "eval-otel-models-"));
+  try {
+    const captured = cloneCaptured();
+    captured.cases = [];
+    const env = { MODE: "pass", OUT: work, OUTCOME: "success", EVAL_MODEL: "claude-haiku-5-5", EVAL_JUDGE_MODEL: "claude-fable-5-2", RUN_ID: "1" };
+    assert.deepEqual(buildEvalTelemetryRecord(env).models, ["claude-haiku-5-5", "claude-fable-5-2"]);
+    writeFileSync(join(work, "aggregate-result.json"), JSON.stringify(captured));
+    assert.deepEqual(buildEvalTelemetryRecord(env).models, ["claude-sonnet-5-5", "claude-opus-5-5"]);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -301,6 +315,28 @@ test("records zero cost, failureClass, handoff, error OTLP span when results.jso
     });
     assert.equal(badRun.status, 1);
     assert.match(badRun.stderr, /OUT_FILE is required/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("usage takes the first non-null alias, rounds fractions and sums runs over their traces", () => {
+  const work = mkdtempSync(join(tmpdir(), "eval-otel-usage-"));
+  try {
+    const file = join(work, "results.json");
+    const usageOf = (doc) => {
+      writeFileSync(file, JSON.stringify(doc));
+      return buildEvalTelemetryRecord({ RESULTS: file }).usage;
+    };
+    assert.deepEqual(usageOf({ usage: { input: null, input_tokens: 1.6, outputTokens: 2, cacheReadTokens: 3, cacheCreation: -1 } }), {
+      input: 2,
+      output: 2,
+      cacheRead: 3,
+      cacheCreation: 0,
+    });
+    writeFileSync(join(work, "trace.jsonl"), `${JSON.stringify({ type: "result", usage: { input_tokens: 5, cache_creation_input_tokens: 7 } })}\n`);
+    const runs = { with: [{ usage: { output: 4 } }], without: [{ tracePath: "trace.jsonl" }], bad: null };
+    assert.deepEqual(usageOf({ cases: [{ arms: runs }, null] }), { input: 5, output: 4, cacheRead: 0, cacheCreation: 7 });
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

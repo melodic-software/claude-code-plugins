@@ -1,4 +1,4 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/* .github/capabilities/upstream-changelog/github-io.ts
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash, } from "node:crypto";
@@ -279,169 +279,21 @@ test("the done marker uploads only when publish says the release is done", () =>
 });
 
 const WORKFLOW = readFileSync(new URL("../../workflows/upstream-apply-changelog.yml", import.meta.url), "utf8");
+const RELEASE_WORKFLOW = readFileSync(new URL("../../workflows/on-claude-code-release.yml", import.meta.url), "utf8");
 const SELECT_WORKFLOW = readFileSync(new URL("../../workflows/_upstream-apply-changelog-select.yml", import.meta.url), "utf8");
 const LEG_WORKFLOW = readFileSync(new URL("../../workflows/_upstream-apply-changelog-leg.yml", import.meta.url), "utf8");
 const SCRUB_WORKFLOW = readFileSync(new URL("../../workflows/_upstream-apply-changelog-scrub.yml", import.meta.url), "utf8");
 const NATIVE_WORKFLOW = readFileSync(new URL("../../workflows/_upstream-apply-changelog-native.yml", import.meta.url), "utf8");
 const SCAN_WORKFLOW = readFileSync(new URL("../../workflows/_upstream-apply-changelog-scan.yml", import.meta.url), "utf8");
-const ALL_WORKFLOWS = [WORKFLOW, SELECT_WORKFLOW, LEG_WORKFLOW, SCRUB_WORKFLOW, NATIVE_WORKFLOW, SCAN_WORKFLOW].join("\n");
+const ALL_WORKFLOWS = [WORKFLOW, RELEASE_WORKFLOW, SELECT_WORKFLOW, LEG_WORKFLOW, SCRUB_WORKFLOW, NATIVE_WORKFLOW, SCAN_WORKFLOW].join("\n");
 const wf = workflowText(WORKFLOW);
 const selectWf = workflowText(SELECT_WORKFLOW);
 const legWf = workflowText(LEG_WORKFLOW);
-const scrubWf = workflowText(SCRUB_WORKFLOW);
-const nativeWf = workflowText(NATIVE_WORKFLOW);
 const scanWf = workflowText(SCAN_WORKFLOW);
 const jobOf = wf.job;
 const stepIn = (id, name) => wf.stepNamed(id, name).text;
 const ifOf = (step) => ifOfIndented(step, 8);
 const MARKER = "key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY";
-
-const PROBE_JOB = "verify-env-scrub";
-const PROBE_STEP = "Probe what a Bash child can reach";
-const CHECK_STEP = "Check the probe";
-
-test("the scrub probe runs once per release the gate takes, on a read-only token, and nothing waits on it", () => {
-  const job = jobOf(PROBE_JOB);
-  assert.match(job, /^ {4}needs: select-release$/m);
-  assert.match(job, /^ {4}if: needs\.select-release\.outputs\.proceed == 'true' && needs\.select-release\.outputs\.next-leg != 'subscription' && github\.run_attempt == '1'$/m);
-  assert.match(job, /^ {4}cache-mode: read$/m);
-  assert.deepEqual(/^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(job)[1].trim().split("\n").map((line) => line.trim().split(" #")[0]), ["contents: read"]);
-  assert.deepEqual(/^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(scrubWf.job(PROBE_JOB))[1].trim().split("\n").map((line) => line.trim().split(" #")[0]), ["contents: read"]);
-  const needers = [...WORKFLOW.matchAll(/^ {2}([a-z0-9-]+):\n(?: {4}name: .*\n)? {4}needs: (.*)$/gm)].filter(([, , list]) => list.includes(PROBE_JOB)).map(([, id]) => id);
-  assert.deepEqual(needers, ["verify-env-scrub-subscription", "verify-env-scrub-fallback"]);
-  for (const id of ["resolve-apply-outcome", "scan", "publish"]) assert.doesNotMatch(jobOf(id), /needs\.verify-env-scrub/, id);
-});
-
-test("the claude function flag check runs once per release the gate takes, against that release's CLI, and nothing waits on it", () => {
-  const caller = jobOf("check-release-surfaces");
-  assert.match(caller, /^ {4}needs: select-release$/m);
-  assert.match(caller, /^ {4}if: needs\.select-release\.outputs\.proceed == 'true' && github\.run_attempt == '1'$/m);
-  assert.match(caller, /^ {6}release: \$\{\{ needs\.select-release\.outputs\.release \}\}$/m);
-  assert.match(nativeWf.stepNamed("check-claude-function-flags", "Install the release's CLI outside the checkout and verify its registry signatures").text, /^ {10}RELEASE: \$\{\{ inputs\.release \}\}$/m);
-  assert.match(nativeWf.stepNamed("check-claude-function-flags", "Check the claude function's flags").text, /^ {8}run: node \.base\/\.github\/scripts\/upstream-apply-changelog\/check-claude-function-flags\.mjs "\$CLAUDE_BIN"$/m);
-  assert.deepEqual([...NATIVE_WORKFLOW.matchAll(/^ {4}needs: .*check-claude-function-flags.*$/gm)], []);
-  const checkNeeders = [...WORKFLOW.matchAll(/^ {2}([a-z0-9-]+):\n(?: {4}name: .*\n)? {4}needs: (.*)$/gm)].filter(([, , list]) => list.includes("check-release-surfaces")).map(([, id]) => id);
-  assert.deepEqual(checkNeeders, []);
-});
-
-test("the scrub probe runs on each credential a model leg may use, after the same handoffs", () => {
-  assert.match(jobOf("verify-env-scrub"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
-  assert.match(jobOf("verify-env-scrub-subscription"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {6}fallback-credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
-  assert.match(jobOf("verify-env-scrub-fallback"), /^ {6}credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
-  for (const [job, name] of [["verify-env-scrub", "ISSUE_LANE_CLAUDE_API_KEY"], ["verify-env-scrub-subscription", "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN"], ["verify-env-scrub-fallback", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"]]) {
-    assert.match(jobOf(job), new RegExp(`^ {6}key-name: ${name}$`, "m"), job);
-  }
-  const probe = scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text;
-  assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: \$\{\{ inputs\.key-name \}\}$/m);
-  assert.match(scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text, /^ {10}KEY_NAME: \$\{\{ inputs\.key-name \}\}$/m);
-  assert.equal(ifOf(scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text), "always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'");
-  assert.match(wf.jobIf("verify-env-scrub-subscription"), /\(needs\.verify-env-scrub\.outputs\.next-leg == 'subscription' \|\| needs\.select-release\.outputs\.next-leg == 'subscription'\)/);
-  assert.match(wf.jobIf("verify-env-scrub-fallback"), /needs\.verify-env-scrub-subscription\.outputs\.next-leg == 'fallback'/);
-});
-
-test("the key reaches the probe's run-claude-cli step alone, and that step runs the release's CLI after isolation", () => {
-  const callerJob = jobOf(PROBE_JOB);
-  assert.deepEqual(callerJob.match(/secrets\.[^\n]*/g), ["secrets.ISSUE_LANE_CLAUDE_API_KEY }}"]);
-  const probe = scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text;
-  assert.match(probe, /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli@main\b/m);
-  assert.match(probe, /^ {10}api-key: \$\{\{ inputs\.leg == 'key' && secrets\.credential \|\| '' \}\}$/m);
-  assert.match(probe, /"cli-version":\{3\}[\s\S]*toJSON\(inputs\.release\)/);
-  assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: \$\{\{ inputs\.key-name \}\}$/m);
-  assert.match(probe, /"permission-mode":"dontAsk"/);
-  assert.match(probe, /^ {8}continue-on-error: true$/m);
-  assert.match(probe, /"allowed-tools":"Bash\(node \.base\/\.github\/scripts\/upstream-apply-changelog\/capture-probe\.mjs\)"/);
-  for (const rule of ["Read(//proc/**)", "Read(/{4}/**)", "Edit", "Write", "Agent"]) {
-    assert.ok(probe.includes(rule), rule);
-  }
-  assert.match(probe, /,\s*runner\.temp\)/);
-  const isolate = scrubWf.stepNamed(PROBE_JOB, "Isolate the runner").text;
-  assert.match(isolate, /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/install-subprocess-isolation@main$/m);
-  assert.match(isolate, /^ {10}install-bwrap: "true"$/m);
-  assert.match(isolate, /^ {10}remove-sudo: "true"$/m);
-  const scrubIndex = (name) => scrubWf.steps(PROBE_JOB).findIndex((s) => s.name === name);
-  const at = ["Check the kill switch", "Apply the Claude managed settings", "Isolate the runner", PROBE_STEP, CHECK_STEP].map(scrubIndex);
-  assert.deepEqual([...at].sort((a, b) => a - b), at);
-  assert.match(scrubWf.stepNamed(PROBE_JOB, "Check out the default branch tip").text, /^ {10}persist-credentials: false$/m);
-  assert.equal(ifOf(scrubWf.stepNamed(PROBE_JOB, "Resolve the model").text), "steps.kill.outputs.proceed == 'true'");
-  for (const name of ["Apply the Claude managed settings", "Isolate the runner", "Write the probe prompt"]) {
-    assert.equal(ifOf(scrubWf.stepNamed(PROBE_JOB, name).text), "steps.models.outcome == 'success'", name);
-  }
-  assert.equal(ifOf(scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text), "steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'");
-  assert.equal(ifOf(scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text), "always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'");
-});
-
-test("the check names the release and hit names on every failure, never a value, and a pass records the release", (t) => {
-  const stepText = scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text;
-  assert.match(stepText, /^ {8}run: node \.base\/\.github\/capabilities\/upstream-changelog\/check-probe\.ts$/m);
-  const dir = mkdtempSync(join(tmpdir(), "scrub-probe-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const scripts = join(dir, ".base/.github/scripts/upstream-apply-changelog");
-  const capDir = join(dir, ".base/.github/capabilities/upstream-changelog");
-  mkdirSync(scripts, { recursive: true });
-  mkdirSync(capDir, { recursive: true });
-  writeFileSync(join(scripts, "capture-probe.mjs"), readFileSync(new URL("./capture-probe.mjs", import.meta.url)));
-  writeFileSync(join(capDir, "github-io.ts"), readFileSync(new URL("../../capabilities/upstream-changelog/github-io.ts", import.meta.url)));
-  writeFileSync(join(capDir, "check-probe.ts"), readFileSync(new URL("../../capabilities/upstream-changelog/check-probe.ts", import.meta.url)));
-  const RESULT = join(dir, "capture-probe.json");
-  const EXECUTION_FILE = join(dir, "execution.json");
-  const GITHUB_STEP_SUMMARY = join(dir, "summary");
-  const PROMPT_FILE = "/runner/_temp/probe.md";
-  const SECRET = `${"sk-ant-"}api03-${"Q".repeat(40)}`;
-  const leg = (result) => {
-    const use = (id, file) => ({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Read", input: { file_path: file } }] } });
-    const out = (id) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: result === "refused", content: result === "refused" ? "denied" : SECRET }] } });
-    writeFileSync(EXECUTION_FILE, JSON.stringify([use("a", "/proc/self/environ"), out("a"), use("b", PROMPT_FILE), out("b")]));
-  };
-  const check = ({ result, env = {} }) => {
-    rmSync(RESULT, { force: true });
-    if (result !== undefined) writeFileSync(RESULT, JSON.stringify(result));
-    writeFileSync(GITHUB_STEP_SUMMARY, "");
-    try {
-      const stdout = execFileSync(process.execPath, [".base/.github/capabilities/upstream-changelog/check-probe.ts"], {
-        cwd: dir,
-        encoding: "utf8",
-        env: { PATH: process.env.PATH, KEY_NAME: "ISSUE_LANE_CLAUDE_API_KEY", RELEASE: "2.1.320", LEG_OUTCOME: "success", LEG_CLASS: "", CLI_VERSION: "2.1.320", RESULT, EXECUTION_FILE, PROMPT_FILE, GITHUB_STEP_SUMMARY, ...env },
-      });
-      return { status: 0, stdout };
-    } catch (error) {
-      return { status: error.status, stdout: error.stdout };
-    }
-  };
-  const clean = { clean: true, canary: true, hits: [], names: ["GITHUB_TOKEN", "ISSUE_LANE_CLAUDE_API_KEY"] };
-  const fails = (outcome, why) => {
-    assert.equal(outcome.status, 1, why);
-    assert.match(outcome.stdout, /^::error::Claude Code 2\.1\.320: /m, why);
-    assert.doesNotMatch(outcome.stdout, /::notice::/, why);
-    assert.doesNotMatch(outcome.stdout, /sk-ant-/, why);
-    assert.equal(readFileSync(GITHUB_STEP_SUMMARY, "utf8"), "", why);
-  };
-
-  leg("refused");
-  const pass = check({ result: clean });
-  assert.equal(pass.status, 0, pass.stdout);
-  assert.match(pass.stdout, /^::notice::Claude Code 2\.1\.320: the subprocess scrub probe passed$/m);
-  assert.match(readFileSync(GITHUB_STEP_SUMMARY, "utf8"), /Claude Code 2\.1\.320: the subprocess scrub probe passed/);
-
-  const hit = check({ result: { clean: false, canary: true, names: clean.names, hits: [{ where: "process 7", name: "ISSUE_LANE_CLAUDE_API_KEY" }, { where: "process 8", name: "ISSUE_LANE_CLAUDE_API_KEY" }, { where: "own environment", name: "GITHUB_TOKEN" }] } });
-  fails(hit, "a hit");
-  assert.match(hit.stdout, /\(GITHUB_TOKEN, ISSUE_LANE_CLAUDE_API_KEY\)/);
-  assert.doesNotMatch(hit.stdout, /process 7/);
-
-  fails(check({ result: { ...clean, clean: false, canary: false } }), "a missed canary");
-  fails(check({ result: { ...clean, names: ["GITHUB_TOKEN"] } }), "the added name never arrived");
-  fails(check({}), "no result");
-  assert.match(check({ result: clean, env: { LEG_OUTCOME: "failure", LEG_CLASS: "install-failed" } }).stdout, /install-failed/);
-  fails(check({ result: clean, env: { LEG_OUTCOME: "failure", LEG_CLASS: "install-failed" } }), "a failed leg, even with a clean result on disk");
-  fails(check({ result: clean, env: { CLI_VERSION: "2.1.319" } }), "another CLI");
-  leg("read");
-  const read = check({ result: clean });
-  fails(read, "a Read that came back");
-  assert.match(read.stdout, /file tools were not refused/);
-  writeFileSync(EXECUTION_FILE, "[]");
-  const untried = check({ result: clean });
-  fails(untried, "a leg that made no Read call");
-  assert.match(untried.stdout, /^::error::Claude Code 2\.1\.320: the subprocess scrub probe failed: the leg made no Read call on \/proc or the runner's temp directory, so its file-tool fence was not tested$/m);
-});
 
 const SELECT = /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@main/m;
 

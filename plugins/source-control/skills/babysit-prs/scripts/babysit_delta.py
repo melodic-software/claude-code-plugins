@@ -487,9 +487,8 @@ def _append_branch_signals(
     rec: dict[str, Any],
     refresh_for_head: dict[str, Any],
     refresh_status: str,
-    blockers: list[str],
-    material: list[str],
 ) -> None:
+    blockers, material = rec["blockers"], rec["material_findings"]
     if rec["is_draft"]:
         material.append("draft")
     if rec["merge_state"] == "DIRTY" or rec["mergeable"] == "CONFLICTING":
@@ -524,9 +523,8 @@ def _append_check_and_activity_signals(
     rec: dict[str, Any],
     fixable_failing: list[Any],
     intended_write_identity: str,
-    blockers: list[str],
-    material: list[str],
 ) -> None:
+    blockers, material = rec["blockers"], rec["material_findings"]
     checks = rec["checks"]
     if fixable_failing:
         blockers.append(f"{len(fixable_failing)} failing check(s)")
@@ -555,9 +553,8 @@ def _append_check_and_activity_signals(
         )
 
 
-def _append_feedback_signals(
-    rec: dict[str, Any], blockers: list[str], material: list[str]
-) -> None:
+def _append_feedback_signals(rec: dict[str, Any]) -> None:
+    blockers, material = rec["blockers"], rec["material_findings"]
     feedback, new_fb = rec["feedback"], rec["new_feedback"]
     if feedback["blocking"]:
         blockers.append(f"{len(feedback['blocking'])} blocking bot feedback item(s)")
@@ -589,9 +586,8 @@ def _append_review_and_change_signals(
     rec: dict[str, Any],
     changed: bool,
     new_to_state: bool,
-    blockers: list[str],
-    material: list[str],
 ) -> None:
+    blockers, material = rec["blockers"], rec["material_findings"]
     merge_state, head_sha = rec["merge_state"], rec["head_sha"]
     if merge_state in {"", "UNKNOWN"}:
         material.append("merge state unknown")
@@ -932,12 +928,12 @@ def classify_pr(
         "pending_worker_dispatch_unsuppressible": False,
         "pending_worker_dispatch_recorded_at": "",
     }
-    _append_branch_signals(rec, refresh_for_head, refresh_status, blockers, material)
+    _append_branch_signals(rec, refresh_for_head, refresh_status)
     _append_check_and_activity_signals(
-        rec, fixable_failing, config.intended_write_identity, blockers, material
+        rec, fixable_failing, config.intended_write_identity
     )
-    _append_feedback_signals(rec, blockers, material)
-    _append_review_and_change_signals(rec, changed, new_to_state, blockers, material)
+    _append_feedback_signals(rec)
+    _append_review_and_change_signals(rec, changed, new_to_state)
     rec["classification"] = (
         "active"
         if blockers

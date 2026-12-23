@@ -8,19 +8,19 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
+rdt_squeeze_slashes_to() {
+  local __sq_p="${2//\\//}" __sq_lead=""
+  if rdt_is_unc "$__sq_p"; then
+    __sq_lead=/
+    __sq_p="${__sq_p#/}"
+  fi
+  while [[ "$__sq_p" == *//* ]]; do __sq_p="${__sq_p//\/\//\/}"; done
+  printf -v "$1" '%s' "$__sq_lead$__sq_p"
+}
+
 rdt_normalize_to() {
   local __rdt_dest="$1" __rdt_s="$2"
-  __rdt_s="${__rdt_s//\\//}"
-  __rdt_s="${__rdt_s,,}"
-  local __rdt_lead=""
-  if [[ "$__rdt_s" == //* && "$__rdt_s" != ///* ]]; then
-    __rdt_lead="/"
-    __rdt_s="${__rdt_s#/}"
-  fi
-  while [[ "$__rdt_s" == *//* ]]; do
-    __rdt_s="${__rdt_s//\/\//\/}"
-  done
-  __rdt_s="$__rdt_lead$__rdt_s"
+  rdt_squeeze_slashes_to __rdt_s "${__rdt_s,,}"
   rdt_strip_nameless_to __rdt_s "$__rdt_s" 0
   printf -v "$__rdt_dest" '%s' "$__rdt_s"
 }
@@ -29,6 +29,16 @@ rdt_normalize_to() {
 rdt_strip_nameless_to() {
   local __sn_s="$2" __sn_min="$3" __sn_i __sn_d=0 __sn_k __sn_cut __sn_end
   local -a __sn_cuts=()
+  if [[ "$__sn_s" != *'${'* ]]; then
+    while [[ "$__sn_s" == */* ]]; do
+      __sn_cut="${__sn_s%/*}"
+      if ((${#__sn_cut} < __sn_min)) || [[ "${__sn_s##*/}" == *[[:alnum:]_]* ]]; then break; fi
+      __sn_s="$__sn_cut"
+    done
+    [[ -z "$__sn_s" && "$__sn_min" == 0 ]] && __sn_s="/"
+    printf -v "$1" '%s' "$__sn_s"
+    return 0
+  fi
   for ((__sn_i = 0; __sn_i < ${#__sn_s}; __sn_i++)); do
     case "${__sn_s:__sn_i:1}" in
       '$')
@@ -136,13 +146,8 @@ rdt_join_to() {
 }
 
 rdt_canon_to() {
-  local __rc_p="${2//\\//}" __rc_lead=""
-  if rdt_is_unc "$__rc_p"; then
-    __rc_lead=/
-    __rc_p="${__rc_p#/}"
-  fi
-  while [[ "$__rc_p" == *//* ]]; do __rc_p="${__rc_p//\/\//\/}"; done
-  __rc_p="$__rc_lead$__rc_p"
+  local __rc_p
+  rdt_squeeze_slashes_to __rc_p "$2"
   [[ "$__rc_p" == ?*/ && ! "$__rc_p" =~ ^[A-Za-z]:/$ ]] && __rc_p="${__rc_p%/}"
   hook::normalize_path_to __rc_p "$__rc_p"
   ((RDT_WIN)) && __rc_p="${__rc_p,,}"

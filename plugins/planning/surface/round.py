@@ -133,7 +133,6 @@ import json
 import re
 import shlex
 import sys
-import webbrowser  # noqa: F401
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -145,11 +144,12 @@ import session_bridge as bridge  # noqa: E402
 from interview_responses import (  # noqa: E402
     chain_end,
     check_alt,
+    clear_hold,
     is_handled,
     open_prereqs,
     proposal_answer,
-    rebuild_responses,
     release_user_holds,
+    unhandled_events,
 )
 from interview_server import NAME, Settings, repo_root  # noqa: E402
 from interview_state import derive_states, unchecked_constraints  # noqa: E402
@@ -157,48 +157,19 @@ from interview_store import (  # noqa: E402
     EMPTY_RESPONSES,
     LINE_CAP,
     load_json,
-    save_json,  # noqa: F401
 )
 from question_shape import restates  # noqa: E402
 from round_citations import (  # noqa: E402
-    CITATION,
-    LINK_FORMATTERS,
     LINK_FORMS,
-    LOOKUP,
-    ROUND_FILE,
     cmd_measures,
     cmd_show,
-    file_link,
-    link_citations,
-    link_path,
-    plain_link,
-    repo_top,
-    shown_rounds,
-    vscode_link,
 )
 from round_fmt import (  # noqa: E402
-    BOLD,
-    CONNECTIVES,
-    EMPHASIS_SKIP,
-    ITALIC,
-    NAMED_AFTER,
-    ROUND_CHECK,
-    ROUND_FIX,
-    SCOPE_LINE,
     cmd_fmt,
-    is_named,
-    name_first_bare,
-    plain_emphasis,
-    round_codes,
 )
 from round_inspect import (  # noqa: E402
     cmd_status,
-    effective,
     newest_round,
-    percentile,
-    print_latency,
-    seconds,
-    unhandled_events,
 )
 from round_ledger import (  # noqa: E402
     cmd_export,
@@ -210,298 +181,59 @@ from round_ledger import (  # noqa: E402
     cmd_resolve,
     cmd_supersede,
     cmd_sync_ledger,
-    edit_ledger,
-    last_recap_path,
-    read_last_recap,
-    record_ledger_sync,
     record_synced_ledger,
     report_notes,
     write_synced_ledger,
 )
 from round_ledger_init import (  # noqa: E402
-    OWNER_HEADING,
-    OWNER_LINE,
-    TEMPLATE,
-    claim_existing,
     cmd_init,
-    create_exclusive,
-    create_whole,
-    ledger_skeleton,
-    owner_of,
-    with_owner,
 )
 from round_lint import (  # noqa: E402
-    ASKS_USER,
     ASKS_USER_LEAD,
-    BARE_ISSUE_REF,
-    BASIS_LABEL,
-    BASIS_SENTENCES,
-    BRANCH_SOURCE_LINK,
-    CHECKED_AGAINST,
-    CODE_SPAN,
-    FACTS_REFERENCE,
-    FACTS_TABLE,
-    FIELD_INLINE_CONTENT,
-    FIELD_LINK,
-    ID_TOKEN,
-    LOCAL_FILE_REF,
-    MASS_SUPERSEDE,
-    REPO_SLUG,
-    SENTENCE_BREAK,
-    VISUAL_REF,
-    basis_label,
     lint_questions,
     rec_asks_user,
     sentence_count,
-    strings,
-    warn_bare_file_ref,
     warn_bare_issue_refs,
     warn_branch_source_links,
-    warn_mass_supersede,
     warn_rec_asks,
     warn_rec_visual,
     warn_unreferenced_facts,
 )
 from round_register import (  # noqa: E402
-    DECIDED_HEAD,
-    DECIDED_LINE,
-    PART_LINE,
-    QUESTION_TOPIC,
-    RETIRED,
     ROW_STATUSES,
-    cell_text,
     cmd_answer,
     cmd_next_id,
     cmd_register,
     cmd_scope_check,
-    round_entries,
-    scope_line,
-    scope_lines,
-    topic_text,
 )
 from round_render import (  # noqa: E402
-    ALT_ITEM,
-    BOLD_ANSWER,
-    BULLET_LABEL,
-    BULLET_LABELS,
-    DROPPED,
-    HELD_WAITS,
     LEVELS,
-    LIGHTNING_KEEP,
-    LIGHTNING_WARN,
-    LIST_ITEM,
-    MD_LINK,
-    PROTECTED,
-    QUESTION_LINE,
-    ROUND_FENCE,
-    ROUND_LABEL,
-    ROUND_LABELS,
-    alt_labels,
-    eol_of,
-    expand_held_back,
-    fence_step,
-    joined,
-    label_text,
     level_arg,
-    lightning_entry,
-    question_id,
-    read_held_back,
-    read_round,
-    render_lightning,
-    render_round,
-    round_segments,
-    write_raw,
 )
 from round_store import (  # noqa: E402
-    ACTIVITY_CAP,
     CONTEXT_CAP,
-    EXIT_LEDGER_DIFFERS,
-    EXIT_MISSING_PREREQUISITE,
     EXIT_REFUSED,
-    EXIT_SERVER_DID_NOT_START,
-    FINISH_SECONDS,
-    LOCK_NAME,
-    LOCK_SECONDS,
-    REC_BUDGET,
-    START_SECONDS,
     TEXT_CAP,
-    _lock,
-    _unlock,
-    capped_text,
-    exit_with,
     find,
-    ledger_lock,
     load,
-    lock_seconds,
     log_activity,
     now,
-    plugin_version,
     prepare,
     read_input,
-    replace_text,
     save,
     sidecar_lock,
     warn,
-    write_text,  # noqa: F401
 )
 from round_validate import (  # noqa: E402
-    LEDGER_VERSION,
     cmd_doctor,
     cmd_validate,
 )
 from server_lifecycle import (  # noqa: E402
-    clear_finished,
     cmd_ensure_running,
     cmd_lease,
     cmd_stop,
-    emoji_flag,
-    end_server,
-    end_watcher,
-    finish_on_stop,
-    open_browser,
-    pacing_value,
-    read_user_settings,
-    record_emoji_markers,
-    record_question_pacing,
-    start_server,
-    write_private,
 )
 
-__all__ = [
-    "ACTIVITY_CAP",
-    "ALT_ITEM",
-    "ASKS_USER",
-    "BARE_ISSUE_REF",
-    "BASIS_LABEL",
-    "BASIS_SENTENCES",
-    "BOLD",
-    "BOLD_ANSWER",
-    "BRANCH_SOURCE_LINK",
-    "BULLET_LABEL",
-    "BULLET_LABELS",
-    "CHECKED_AGAINST",
-    "CITATION",
-    "CODE_SPAN",
-    "CONNECTIVES",
-    "DECIDED_HEAD",
-    "DECIDED_LINE",
-    "DROPPED",
-    "EMPHASIS_SKIP",
-    "EXIT_LEDGER_DIFFERS",
-    "EXIT_MISSING_PREREQUISITE",
-    "EXIT_SERVER_DID_NOT_START",
-    "FACTS_REFERENCE",
-    "FACTS_TABLE",
-    "FIELD_INLINE_CONTENT",
-    "FIELD_LINK",
-    "FINISH_SECONDS",
-    "HELD_WAITS",
-    "ID_TOKEN",
-    "ITALIC",
-    "LEDGER_VERSION",
-    "LIGHTNING_KEEP",
-    "LIGHTNING_WARN",
-    "LINK_FORMATTERS",
-    "LIST_ITEM",
-    "LOCAL_FILE_REF",
-    "LOCK_NAME",
-    "LOCK_SECONDS",
-    "LOOKUP",
-    "MASS_SUPERSEDE",
-    "MD_LINK",
-    "NAMED_AFTER",
-    "OWNER_HEADING",
-    "OWNER_LINE",
-    "PART_LINE",
-    "PROTECTED",
-    "QUESTION_LINE",
-    "QUESTION_TOPIC",
-    "REC_BUDGET",
-    "REPO_SLUG",
-    "RETIRED",
-    "ROUND_CHECK",
-    "ROUND_FENCE",
-    "ROUND_FILE",
-    "ROUND_FIX",
-    "ROUND_LABEL",
-    "ROUND_LABELS",
-    "SCOPE_LINE",
-    "SENTENCE_BREAK",
-    "START_SECONDS",
-    "TEMPLATE",
-    "VISUAL_REF",
-    "_lock",
-    "_unlock",
-    "alt_labels",
-    "basis_label",
-    "capped_text",
-    "cell_text",
-    "claim_existing",
-    "clear_finished",
-    "create_exclusive",
-    "create_whole",
-    "edit_ledger",
-    "effective",
-    "emoji_flag",
-    "end_server",
-    "end_watcher",
-    "eol_of",
-    "exit_with",
-    "expand_held_back",
-    "fence_step",
-    "file_link",
-    "finish_on_stop",
-    "is_named",
-    "joined",
-    "label_text",
-    "last_recap_path",
-    "ledger_lock",
-    "ledger_skeleton",
-    "lightning_entry",
-    "link_citations",
-    "link_path",
-    "lock_seconds",
-    "name_first_bare",
-    "open_browser",
-    "owner_of",
-    "pacing_value",
-    "percentile",
-    "plain_emphasis",
-    "plain_link",
-    "plugin_version",
-    "print_latency",
-    "question_id",
-    "read_held_back",
-    "read_last_recap",
-    "read_round",
-    "read_user_settings",
-    "rebuild_responses",
-    "record_emoji_markers",
-    "record_ledger_sync",
-    "record_question_pacing",
-    "render_lightning",
-    "render_round",
-    "replace_text",
-    "repo_top",
-    "round_codes",
-    "round_entries",
-    "round_segments",
-    "scope_line",
-    "scope_lines",
-    "seconds",
-    "shown_rounds",
-    "start_server",
-    "strings",
-    "topic_text",
-    "vscode_link",
-    "warn_bare_file_ref",
-    "warn_mass_supersede",
-    "with_owner",
-    "write_private",
-    "write_raw",
-]
-
-DECISIONS = ("accept", "alt", "own", "defer", "hedged")
 SHORT_SHAPE = {
     "$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/short"
 }
@@ -643,18 +375,15 @@ def require_alt_review(qid, alts, keep):
         )
 
 
-def min_alts(q):
-    return 1 if q.get("binary") is True else 2
-
-
 def check_alt_count(qid, n, q):
-    if min_alts(q) == 2 and n < 2:
+    binary = q.get("binary") is True
+    if not binary and n < 2:
         sys.exit(
             f"refused: {qid} has {n} alternatives; every question needs at least 2 genuine "
             "alternatives besides the recommendation, or 1 when it is a yes/no question flagged "
             '"binary": true (R-I)'
         )
-    if min_alts(q) == 1 and n != 1:
+    if binary and n != 1:
         sys.exit(
             f"refused: {qid} has {n} alternatives; a binary question has exactly 1, "
             "the other answer (R-I)"
@@ -740,9 +469,18 @@ def _validate_question_fields(q):
         capped(f"{q['id']} commitment {i}", c, LINE_CAP)
 
 
+def check_new_id(doc, qid):
+    if any(x.get("id") == qid for x in doc["questions"]):
+        sys.exit(f"duplicate id: {qid} (refused; nothing was written)")
+
+
+def check_group(doc, qid, gid):
+    if gid not in {g["id"] for g in doc["groups"]}:
+        sys.exit(f"unknown group in {qid}: {gid} (add it with a group op)")
+
+
 def _validate_question_refs(doc, q, earlier):
-    if any(x.get("id") == q["id"] for x in doc["questions"]):
-        sys.exit(f"duplicate id: {q['id']} (refused; nothing was written)")
+    check_new_id(doc, q["id"])
     known = {x["id"] for x in doc["questions"]}
     for ref in [q.get("followUpOf"), q.get("supersedes"), *q.get("dependsOn", [])]:
         if ref and ref not in known:
@@ -758,8 +496,8 @@ def _validate_question_refs(doc, q, earlier):
                 f"refused: {q['id']} supersedes {q['supersedes']} but reuses its short "
                 f"title {old_short!r}; give the new question its own short title"
             )
-    if q.get("group") and q["group"] not in {g["id"] for g in doc["groups"]}:
-        sys.exit(f"unknown group in {q['id']}: {q['group']} (add it with a group op)")
+    if q.get("group"):
+        check_group(doc, q["id"], q["group"])
 
 
 def add_question(doc, q, repoint=False, latest=None, earlier=None):
@@ -816,11 +554,8 @@ def check_reconciles(q, known):
 
 
 def require_depends(d):
-    try:
-        s = json.loads((d / bridge.session_files(NAME)[0]).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        s = {}
-    user = s.get("userSettings") if isinstance(s, dict) else None
+    session = bridge.read_json(d / bridge.session_files(NAME)[0]) or {}
+    user = session.get("userSettings")
     settings, _ = Settings(repo_root(d)).resolve(
         d, user if isinstance(user, str) else None
     )
@@ -855,6 +590,18 @@ def check_depends(d, doc, qs):
         warn(why)
 
 
+def upstream_ids(doc, start):
+    """Every id reachable from `start` through dependsOn, `start` included."""
+    by_id = {x["id"]: x for x in doc["questions"]}
+    seen, todo = set(), list(start)
+    while todo:
+        p = todo.pop()
+        if p not in seen:
+            seen.add(p)
+            todo += (by_id.get(p) or {}).get("dependsOn") or []
+    return seen
+
+
 def repoint_dependents(doc, new, old, repoint):
     users = [
         x
@@ -871,13 +618,7 @@ def repoint_dependents(doc, new, old, repoint):
             f"{names} still depend on {old['id']}, which {new['id']} supersedes; "
             "--repoint moves them"
         ], []
-    by_id = {x["id"]: x for x in doc["questions"]}
-    below, todo = set(), list(new.get("dependsOn") or [])
-    while todo:
-        p = todo.pop()
-        if p not in below:
-            below.add(p)
-            todo += (by_id.get(p) or {}).get("dependsOn") or []
+    below = upstream_ids(doc, new.get("dependsOn") or [])
     moved, dropped = [], []
     for x in users:
         cycle = x["id"] in below
@@ -1036,11 +777,9 @@ def op_propose(d, doc, a):
             sys.exit(f"refused: propose {a.id or 'a question'} missing {req} ({gloss})")
     checked_short(a.id, a.short)
     capped(f"{a.id} title", a.title, LINE_CAP)
-    if any(x.get("id") == a.id for x in doc["questions"]):
-        sys.exit(f"duplicate id: {a.id} (refused; nothing was written)")
+    check_new_id(doc, a.id)
     if a.group is not None:
-        if a.group not in {g["id"] for g in doc["groups"]}:
-            sys.exit(f"unknown group in {a.id}: {a.group} (add it with a group op)")
+        check_group(doc, a.id, a.group)
         q["group"] = a.group
     if a.fromSeq is not None:
         events = load_json(d / "responses.json", EMPTY_RESPONSES).get("events", [])
@@ -1362,7 +1101,7 @@ def op_reply(d, doc, a):
     }
     if a.seq is not None:
         line["replyTo"] = a.seq
-    if (a.alt is not None or a.keepAlternatives) and not a.rec:
+    if (a.alternatives is not None or a.keepAlternatives) and not a.rec:
         sys.exit(
             f"refused: reply on {a.id} takes alternatives or keepAlternatives only with "
             "rec; use a revise op with `alternatives`"
@@ -1371,8 +1110,8 @@ def op_reply(d, doc, a):
         require_accepted(d, q, "a recommendation")
         affects = parse_affects(a.affects)
         require_affects(a.id, affects)
-        require_alt_review(a.id, a.alt, a.keepAlternatives)
-        alts = None if a.alt is None else checked_alts(q, a.alt)
+        require_alt_review(a.id, a.alternatives, a.keepAlternatives)
+        alts = None if a.alternatives is None else checked_alts(q, a.alternatives)
         check_rec_alts(
             a.id,
             a.rec,
@@ -1405,23 +1144,17 @@ def op_reply(d, doc, a):
 
 def checked_depends(doc, qid, deps):
     deps = list(dict.fromkeys([] if deps == ["none"] else deps))
-    by_id = {x["id"]: x for x in doc["questions"]}
-    unknown = [p for p in deps if p not in by_id]
+    known = {x["id"] for x in doc["questions"]}
+    unknown = [p for p in deps if p not in known]
     if unknown:
         sys.exit(f"unknown reference in {qid}: {', '.join(unknown)}")
     if qid in deps:
         sys.exit(f"refused: {qid} cannot depend on itself")
     for p in deps:
-        seen, todo = set(), [p]
-        while todo:
-            x = todo.pop()
-            if x == qid:
-                sys.exit(
-                    f"refused: {p} already depends on {qid}, so {qid} cannot depend on {p}"
-                )
-            if x not in seen:
-                seen.add(x)
-                todo += by_id.get(x, {}).get("dependsOn") or []
+        if qid in upstream_ids(doc, [p]):
+            sys.exit(
+                f"refused: {p} already depends on {qid}, so {qid} cannot depend on {p}"
+            )
     return deps
 
 
@@ -1441,22 +1174,22 @@ def _validate_revise_inputs(d, doc, q, a):
         capped(f"revise {field}", val, cap)
     if a.short is not None and a.short != q.get("short"):
         checked_short(a.id, a.short)
-    commits = a.commit
+    commits = a.commits
     if commits is not None:
         for i, c in enumerate(commits, 1):
             capped(f"revise commitment {i}", c, LINE_CAP)
     affects = parse_affects(a.affects)
-    if a.rec is not None or a.alt is not None or commits is not None:
+    if a.rec is not None or a.alternatives is not None or commits is not None:
         require_accepted(d, q, "a recommendation, alternatives or commitments")
     if a.rec is not None:
         require_affects(a.id, affects)
-        require_alt_review(a.id, a.alt, a.keepAlternatives)
+        require_alt_review(a.id, a.alternatives, a.keepAlternatives)
     elif a.keepAlternatives:
         sys.exit(f"refused: {a.id} keepAlternatives goes with a rec change")
     deps = None if a.dependsOn is None else checked_depends(doc, a.id, a.dependsOn)
     if a.group is not None and a.group not in {g["id"] for g in doc["groups"]}:
         sys.exit(f"refused: unknown group {a.group!r} for {a.id}")
-    alts = None if a.alt is None else checked_alts(q, a.alt)
+    alts = None if a.alternatives is None else checked_alts(q, a.alternatives)
     if a.rec is not None or alts is not None:
         check_rec_alts(
             a.id,
@@ -1604,8 +1337,8 @@ def op_revise(d, doc, a):
 
 
 def op_handle(_d, doc, a):
-    mark_handled(doc, a.seq)
-    return [], f"handled {', '.join(map(str, a.seq))}; handledSeq {doc['handledSeq']}"
+    mark_handled(doc, a.seqs)
+    return [], f"handled {', '.join(map(str, a.seqs))}; handledSeq {doc['handledSeq']}"
 
 
 def op_note_reply(_d, doc, a):
@@ -1680,8 +1413,7 @@ def op_archive(_d, doc, a):
     for q in qs:
         held = q.get("waiting")
         label = HOLD_LABELS.get(q.get("waitingBy"), HOLD_LABELS["claude"])
-        for key in ("waiting", "waitsOn", "waitingBy", "waitingSince"):
-            q.pop(key, None)
+        clear_hold(q)
         if held:
             q.setdefault("history", []).append(
                 {"at": at, "by": "claude", "text": f"No longer {label}."}
@@ -1870,8 +1602,7 @@ def op_wait(d, doc, a):
         sys.exit(f"refused: wait on {a.id} takes no by with clear")
     if a.clear:
         label = HOLD_LABELS[q.get("waitingBy") or "claude"]
-        for key in ("waiting", "waitsOn", "waitingBy", "waitingSince"):
-            q.pop(key, None)
+        clear_hold(q)
         line, msg = f"No longer {label}.", f"{a.id} no longer {label}"
     else:
         by = a.by or "claude"
@@ -2311,12 +2042,6 @@ def _build_op_args(op):
     args = argparse.Namespace(
         **{**defaults, **{k: v for k, v in op.items() if k != "op"}}
     )
-    if op["op"] in ("reply", "revise"):
-        args.alt = args.alternatives
-    if op["op"] == "revise":
-        args.commit = args.commits
-    if op["op"] == "handle":
-        args.seq = args.seqs
     return fn, args
 
 
@@ -2460,7 +2185,9 @@ def main(argv=None):
     s.set_defaults(fn=write_op(op_group_order, "group-order"))
 
     s = sub.add_parser("handle", help="mark page events handled with no reply")
-    s.add_argument("--seq", type=int, nargs="+", required=True)
+    s.add_argument(
+        "--seq", dest="seqs", metavar="SEQ", type=int, nargs="+", required=True
+    )
     s.set_defaults(fn=write_op(op_handle, "handle"))
 
     for name in APPLY_ONLY:

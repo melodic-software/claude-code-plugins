@@ -79,6 +79,16 @@ trace() {
   assigned["$1 $name"]+="${2#*=}"$'\n'
 }
 
+trace_hits() {
+  local hit file
+  while IFS= read -r hit; do
+    [[ -n "$hit" ]] || continue
+    file="${hit%%:*}"
+    hit="${hit#*:}"
+    trace "$file" "${hit#*:}"
+  done <<<"$hits"
+}
+
 value_of() {
   local file="$1" rhs="$2" up rel
   REPLY="?" DEPS=""
@@ -313,12 +323,7 @@ if ((${#use_files[@]})); then
   shellspecs=()
   for p in "${!use_files[@]}"; do shellspecs+=(":(literal)$p"); done
   grep_hits -e "${re_assign%'(.*)$'}"'"?\$.*([/%]|dirname)' -- "${shellspecs[@]}"
-  while IFS= read -r hit; do
-    [[ -n "$hit" ]] || continue
-    file="${hit%%:*}"
-    hit="${hit#*:}"
-    trace "$file" "${hit#*:}"
-  done <<<"$hits"
+  trace_hits
 fi
 while IFS= read -r hit; do
   [[ -n "$hit" ]] || continue
@@ -335,12 +340,7 @@ if ((${#pending[@]})); then
   for key in "${!assigned[@]}"; do
     [[ -n "${verify_files[${key% *}]:-}" && -n "${verify_names[${key##* }]:-}" ]] && unset 'assigned[$key]'
   done
-  while IFS= read -r hit; do
-    [[ -n "$hit" ]] || continue
-    file="${hit%%:*}"
-    hit="${hit#*:}"
-    trace "$file" "${hit#*:}"
-  done <<<"$hits"
+  trace_hits
   traced=() deps=() verified=1
   for p in "${pending[@]}"; do
     IFS=$'\t' read -r file n rel name <<<"$p"

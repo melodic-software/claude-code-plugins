@@ -6,10 +6,11 @@ import importlib
 import sys
 from collections.abc import Callable
 from dataclasses import KW_ONLY, dataclass, field
+from functools import cached_property
 from types import ModuleType
 from typing import Any
 
-from babysit_postmerge_constants import _UNREAD, DEMOTION_FILERS, FAILURE_NOTE
+from babysit_postmerge_constants import DEMOTION_FILERS, FAILURE_NOTE
 from babysit_postmerge_models import (
     Failure,
     PostMergeReadError,
@@ -47,15 +48,12 @@ class _DemotionFilingState:
     existing: list[dict[str, Any]]
     role_label: str
     report: dict[str, Any]
-    status: Any = _UNREAD
-    created: int = 0
     records: dict[str, dict[str, Any]] = field(default_factory=dict)
     notes_by_issue: dict[Any, list[Any]] = field(default_factory=dict)
 
-    def read_status(self) -> Any:
-        if self.status is _UNREAD:
-            self.status = _pm()._issue_status(self.owner, self.name)
-        return self.status
+    @cached_property
+    def status(self) -> Any:
+        return _pm()._issue_status(self.owner, self.name)
 
 
 def _remediate_quarantines(req: _RemediateRequest, report: dict[str, Any]) -> None:
@@ -114,7 +112,7 @@ def _file_new_demotion(
         and f.merge.number != failure.merge.number
     ]
     body = pm._issue_body(failure, {m.number: m for m in also}.values())
-    status = state.read_status()
+    status = state.status
     issue = pm._write(
         [
             "api",
@@ -129,7 +127,6 @@ def _file_new_demotion(
         ],
         "file the demotion issue",
     )
-    state.created += 1
     filed = json_object(issue).get("number")
     state.report["issues"].append(filed)
     if not isinstance(filed, int):
@@ -155,7 +152,7 @@ def _ensure_existing_notes(
     pm = _pm()
     if number not in state.notes_by_issue:
         if match.get("state") == "open" and isinstance(number, int):
-            status = state.read_status()
+            status = state.status
             if status:
                 try:
                     if pm._status_unset(state.owner, state.name, number, status):
@@ -229,7 +226,7 @@ def _remediate_failures(
             _file_new_demotion(req, state, failure)
         else:
             _update_existing_demotion(state, failure, match)
-    return state.created
+    return len(report["issues"])
 
 
 def remediate(*args: Any, **kwargs: Any) -> dict[str, Any]:

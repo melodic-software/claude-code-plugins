@@ -10,9 +10,14 @@ export function note(line: string): void {
   if (pending.length > 200) pending.shift()
 }
 
+/** What a caught value says: an error's message, or anything else as text. */
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 /** A piece's hook threw: one line, and the caller carries on. */
 export function failed(piece: string, what: string, error: unknown): void {
-  note(`the ${piece} piece's ${what} failed: ${error instanceof Error ? error.message : String(error)}`)
+  note(`the ${piece} piece's ${what} failed: ${messageOf(error)}`)
 }
 
 const failedBefore = new Set<string>()

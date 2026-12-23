@@ -83,10 +83,10 @@ Parse `$ARGUMENTS` with `overengineering:audit`'s vocabulary and **pass it throu
 - **Layer scope**: one or more of the **ten enforcement layers** in `findings-artifact.md`'s
   vocabulary; default `all`. Forwarded verbatim; it bounds the comparison too. The justification
   lane's five layers are not accepted, since the audit cannot walk them.
-- **`--unattended`**, anywhere in the arguments: forwarded as `--unattended`. **Attended is the
-  default**, never inferred. Under `--unattended`, ask nothing, offer nothing, take the
-  non-interactive defaults. The bare word `unattended` is not this flag and not a hint: stop and
-  name `--unattended`.
+- **`--unattended`**, anywhere in the arguments: forwarded as `--unattended`. Without it, a run
+  with nobody known to be present is still unattended. An unattended run asks nothing, offers
+  nothing and takes the non-interactive defaults. The bare word `unattended` is not this flag and not
+  a hint: stop and name `--unattended`.
 - **A target form** (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request
   in words) with its value: selects several repositories ("Over several repositories"). It is never
   forwarded: each repository's audit runs with its root anchored and no target form.

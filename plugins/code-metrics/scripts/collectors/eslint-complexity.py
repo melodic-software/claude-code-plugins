@@ -38,21 +38,18 @@ TypeScript parser for ESLint, so the file is labeled unverified.
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
-    match_path,
-    normalize,
+    emit_parsed,
+    eslint_results,
+    print_version,
     require_python,
-    version_or_unknown,
-    version_output,
+    resolve_eslint,
 )
 
 NAME = "eslint-complexity"
@@ -67,26 +64,12 @@ NO_CONFIGURATION = re.compile(
 )
 
 
-def resolve_eslint() -> str | None:
-    exe = shutil.which("eslint")
-    if exe:
-        return exe
-    local = Path("node_modules") / ".bin" / "eslint"
-    if local.is_file() and os.access(local, os.X_OK):
-        return str(local.resolve())
-    return None
-
-
 def probe() -> int:
     exe = resolve_eslint()
     if not exe:
         print("eslint not on PATH or in ./node_modules/.bin", file=sys.stderr)
         return 1
-    output = version_output(exe, "eslint")
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
-    return 0
+    return print_version(exe, "eslint")
 
 
 def no_configuration(result: subprocess.CompletedProcess) -> bool:
@@ -103,20 +86,9 @@ def no_configuration(result: subprocess.CompletedProcess) -> bool:
 
 
 def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
-    wanted_norm = {normalize(p): p for p in wanted}
-    document = json.loads(raw)
-    if not isinstance(document, list):
-        raise ValueError("eslint --format json did not print an array")
     rows: list[dict] = []
-    for result in document:
-        if not isinstance(result, dict):
-            continue
-        path = match_path(result.get("filePath", ""), wanted_norm)
-        if path is None:
-            continue
-        for message in result.get("messages") or []:
-            if message.get("ruleId") != RULE:
-                continue
+    for path, _, messages in eslint_results(raw, wanted, RULE):
+        for message in messages:
             match = COMPLEXITY_MESSAGE.match(message.get("message", ""))
             if not match:
                 continue
@@ -173,18 +145,13 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             file=sys.stderr,
         )
         return 4
-    try:
-        rows = translate(result.stdout, language, files)
-    except (ValueError, TypeError) as exc:
-        print(
-            f"{NAME}.py: no parseable eslint output ({exc}); "
-            f"stderr: {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_parsed(
+        NAME,
+        "eslint",
+        result,
+        lambda raw: translate(raw, language, files),
+        (ValueError, TypeError),
+    )
 
 
 def measures() -> None:

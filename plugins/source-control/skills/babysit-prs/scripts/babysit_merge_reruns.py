@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import importlib
 import json
-import sys
 from datetime import datetime, timedelta
-from types import ModuleType
 from typing import Any
 
 from babysit_merge_constants import (
@@ -18,11 +15,8 @@ from babysit_merge_constants import (
     PUBLISH_RATE_LIMIT_RERUN_DELAY,
     RATE_LIMIT_RERUN_DELAY,
 )
+from babysit_merge_primitives import _bm
 from babysit_util import is_json_object, json_array, json_object
-
-
-def _bm() -> ModuleType:
-    return sys.modules.get("babysit_merge") or importlib.import_module("babysit_merge")
 
 
 def rerun_delay(classes: frozenset[str]) -> timedelta:

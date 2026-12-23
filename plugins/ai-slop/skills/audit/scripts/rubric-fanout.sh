@@ -7,6 +7,8 @@ export LC_ALL=C
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/opt-value.sh
 source "$SCRIPT_DIR/lib/opt-value.sh"
+# shellcheck source=lib/git-safe.sh
+source "$SCRIPT_DIR/lib/git-safe.sh"
 CATALOG="$SCRIPT_DIR/../reference/catalog.md"
 ME="rubric-fanout.sh"
 
@@ -237,10 +239,6 @@ sidecar_bad() {
   return 1
 }
 
-git_safe() {
-  git -c core.fsmonitor= -c core.hooksPath=/dev/null "$@"
-}
-
 mtime() {
   stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
 }
@@ -342,7 +340,8 @@ cmd_plan() {
   local cur="" cur_p="" cur_w=0 cur_n=0 w dir ap
   for i in $ordered; do
     w=""
-    [[ -f "${paths[$i]}" && -r "${paths[$i]}" ]] && w="$(wc -w <"${paths[$i]}" 2>/dev/null | tr -d ' ')"
+    [[ -f "${paths[$i]}" && -r "${paths[$i]}" ]] && w="$(wc -w <"${paths[$i]}" 2>/dev/null)"
+    w="${w//[[:space:]]/}"
     [[ -n "$w" ]] || {
       echo "$ME: plan: cannot read ${paths[$i]}; counted as 0 words" >&2
       w=0
@@ -467,7 +466,6 @@ cmd_plan() {
         s = prose(line)
         for (i = 1; i <= nc; i++) h[i] += cue_hits(s, C[i])
       }
-      close(f)
       for (i = 1; i <= nc; i++) if (h[i]) { O[i] += h[i]; F[i]++; BO[b, i] += h[i]; BF[b, i]++ }
     }
     END {

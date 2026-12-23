@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
+// test-scope: .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/actions/log-api-budget/rate-limits.json .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -572,4 +572,24 @@ test("check-queue-head allows below threshold and blocks once ejection threshold
   const blocked = JSON.parse(blockedRes.stdout) as { allow: boolean; reason: string };
   assert.equal(blocked.allow, false);
   assert.equal(blocked.reason, "ejection-threshold-reached");
+});
+
+test("check-queue-head counts only actionable ejections that belong to the current head", () => {
+  const createdAt = "2026-12-17T01:00:00Z";
+  const other = "f".repeat(40);
+  const res = runCircuitBreakerCli(
+    "check-queue-head",
+    {
+      headSha: HEAD_SHA,
+      ejectionsOnHead: [
+        { reason: " FAILED_CHECKS ", beforeCommitOid: null, createdAt },
+        { reason: "failed_checks", beforeCommitOid: other, createdAt, onCurrentHead: true },
+        { reason: "failed_checks", beforeCommitOid: other, createdAt },
+        { reason: "manual", beforeCommitOid: HEAD_SHA, createdAt },
+      ],
+    },
+    { PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH },
+  );
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(JSON.parse(res.stdout).actionableEjectionCount, 2);
 });

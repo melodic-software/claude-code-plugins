@@ -1,6 +1,6 @@
 BEGIN { CAP = 1; CLUSTER_NAME_PROP = "ClusterName"; SERVICE_NAME_PROP = "ServiceName" }
 
-function resolve_param(sc, name, depth,    f, pf, r, sec) {
+function resolve_param(sc, name,    f, pf, r, sec) {
   f = S_file[sc]; pf = S_pf[sc]
   sec = (((f SUBSEP name) in SECP) || redact_secret_key(name))
   RES_OK = 1
@@ -14,7 +14,6 @@ function resolve_param(sc, name, depth,    f, pf, r, sec) {
 
 function resolve_at(sc, p, depth,    f, v, nm, out, rest, i, q, inner, r, sec, ok) {
   f = S_file[sc]; RES_SEC = 0; RES_OK = 1
-  if (depth > 8) return unres(f, p)
   if ((f SUBSEP p) in RV) {
     v = RV[f, p]
     if (index(v, "{{resolve:") > 0) RES_SEC = 1
@@ -23,7 +22,7 @@ function resolve_at(sc, p, depth,    f, v, nm, out, rest, i, q, inner, r, sec, o
   if (KN[f, p] != 1) return unres(f, p)
   if ((f SUBSEP p ".Ref") in RV) {
     nm = RV[f, p ".Ref"]
-    if ((f SUBSEP nm) in PDECL) return resolve_param(sc, nm, depth + 1)
+    if ((f SUBSEP nm) in PDECL) return resolve_param(sc, nm)
     return unres(f, p)
   }
   if ((f SUBSEP p ".Fn::Sub") in RV) {
@@ -38,7 +37,7 @@ function resolve_at(sc, p, depth,    f, v, nm, out, rest, i, q, inner, r, sec, o
       rest = substr(rest, q + 1)
       if (substr(inner, 1, 1) == "!") { out = out "${" substr(inner, 2) "}"; continue }
       if (!((f SUBSEP inner) in PDECL)) { ok = 0; break }
-      r = resolve_param(sc, inner, depth + 1)
+      r = resolve_param(sc, inner)
       if (RES_SEC) sec = 1
       if (!RES_OK) { ok = 0; break }
       out = out r

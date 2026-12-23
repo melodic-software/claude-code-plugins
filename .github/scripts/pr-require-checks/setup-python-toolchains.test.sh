@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/setup-python-toolchains.sh
+# test-scope: .github/scripts/pr-require-checks/setup-python-toolchains.sh .github/scripts/pr-require-checks/partition-toolchains.bash
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -44,7 +44,6 @@ PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
   grep -qF 'npm ci' "$TMP/calls.log" &&
-  grep -qxF 'npm install --no-save @anthropic-ai/claude-code@latest' "$TMP/calls.log" &&
   grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt --requirement plugins/animation/requirements.txt --requirement plugins/playwright/skills/demo-video/requirements.txt --requirement lib/media-render/requirements.txt' "$TMP/calls.log" &&
   grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log" &&
   grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log" &&

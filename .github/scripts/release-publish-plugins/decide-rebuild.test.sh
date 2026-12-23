@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/conventions/work-items.yaml docs/conventions/pr-pipeline.yaml .github/capabilities/package.json .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs
+# test-scope: .github/scripts/release-publish-plugins/release-breaker.bash docs/conventions/work-items.yaml docs/conventions/pr-pipeline.yaml .github/capabilities/package.json .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -148,6 +148,12 @@ echo '# not queued, merge conflict'
 new_fixture no
 FAKE_PRS="$(pr_json CONFLICTING)" run_decide
 check 'conflict: rebuild' true "$(val rebuild)"
+
+echo '# not queued, the circuit breaker fails to run'
+new_fixture no
+FAKE_PRS="$(pr_json CONFLICTING)" run_decide CIRCUIT_BREAKER_CLI="$TMP/absent-breaker.ts"
+check 'breaker failure: non-zero exit' 1 "$((RC != 0))"
+check 'breaker failure: no rebuild written' '' "$(val rebuild)"
 
 echo '# not queued, current'
 new_fixture no

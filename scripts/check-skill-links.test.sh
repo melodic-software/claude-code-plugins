@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/lib/skill_markdown.py # both skill gates import it
 # test-scope: scripts/skill-links.json # check-skill-links.py reads the accepted table
 # test-scope: plugins/*/skills/*/SKILL.md plugins/*/.claude-plugin/plugin.json # the checkout case scans every skill and manifest
 set -uo pipefail
@@ -12,6 +13,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 TMP=""
 fixture_tree::build TMP --sut check-skill-links.sh --sut check-skill-links.py --plugins --no-lib --label check-skill-links
+mkdir -p "$TMP/scripts/lib"
+cp "$SCRIPT_DIR/lib/skill_markdown.py" "$TMP/scripts/lib/" || exit 2
 
 skill() {
   mkdir -p "$TMP/plugins/$1/skills/$2"

@@ -606,33 +606,27 @@ FNR == NR {
   patterns[++np] = line
   next
 }
-function scan_logical(line, lineno, mask,   is_cmt, annotated_above, qline, cline, i) {
-  is_cmt = is_comment(line)
-  annotated_above = pending_annot
-  if (is_cmt) {
+function scan_logical(line, lineno, mask,   annotated_above, qline, cline, i) {
+  if (is_comment(line)) {
     if (is_annotated(line)) pending_annot = 1
-  } else {
-    pending_annot = 0
+    return
   }
-  if (is_cmt) return
+  annotated_above = pending_annot
+  pending_annot = 0
   qline = neutralize(line, mask)
   cline = collapse_subs(qline, mask)
   if (!joined && (is_annotated(line) || annotated_above)) return
-  for (i = 1; i <= np; i++) {
-    if (report_hit(line, lineno, patterns[i], annotated_above,
-      has_unguarded(qline, qline, patterns[i], mask, 1), qline, qline, mask, "ere")) continue
-    report_hit(line, lineno, patterns[i], annotated_above,
-      has_unguarded(cline, qline, patterns[i], mask, 1), cline, qline, mask, "ere")
-  }
-  if (CLS_AMP)
-    report_hit(line, lineno, AMPTOK, annotated_above,
-      subst_amp_hit(line, 1), line, qline, mask, "amp")
+  for (i = 1; i <= np; i++)
+    if (!report_hit(line, lineno, patterns[i], annotated_above, qline, qline, mask))
+      report_hit(line, lineno, patterns[i], annotated_above, cline, qline, mask)
+  if (CLS_AMP) report_hit(line, lineno, AMPTOK, annotated_above, line, qline, mask)
 }
-function next_hit(kind, view, q, p, m, from) {
-  if (kind == "amp") return subst_amp_hit(view, from)
+function next_hit(view, q, p, m, from) {
+  if (p == AMPTOK) return subst_amp_hit(view, from)
   return has_unguarded(view, q, p, m, from)
 }
-function report_hit(line, lineno, p, annotated_above, off, view, q, m, kind,   k, t) {
+function report_hit(line, lineno, p, annotated_above, view, q, m,   off, k, t) {
+  off = next_hit(view, q, p, m, 1)
   if (!joined) {
     if (off > 0) { hits[++nhits] = sprintf("%d: %s -> %s", lineno, p, line); return 1 }
     return 0
@@ -646,7 +640,7 @@ function report_hit(line, lineno, p, annotated_above, off, view, q, m, kind,   k
       hits[++nhits] = sprintf("%d: %s -> %s", physno[k], p, t)
       return 1
     }
-    off = next_hit(kind, view, q, p, m, off + 1)
+    off = next_hit(view, q, p, m, off + 1)
   }
   return 0
 }

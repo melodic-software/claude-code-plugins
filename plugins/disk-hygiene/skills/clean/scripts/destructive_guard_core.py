@@ -10,7 +10,6 @@ stdout.
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import stat
@@ -18,7 +17,10 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
+
+if TYPE_CHECKING:
+    import argparse
 
 _PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 _LIB_DIR = _PLUGIN_ROOT / "lib"
@@ -34,6 +36,10 @@ DecisionValue = Literal["allow", "deny"]
 
 owner_run_tail = cast("Callable[[str, str], str]", guard_shell_rules.owner_run_tail)
 _display_text = cast("Callable[[str], str]", guard_shell_rules.display_text)
+_normalize_case = cast("Callable[[str], str]", guard_shell_rules.normalize_case)
+_anchored_path = cast(
+    "Callable[[Path, Path | None], Path]", guard_shell_rules.anchored_path
+)
 
 MODE_BELT = "belt"
 MODE_ENGINE_GATE = "engine-gate"
@@ -111,7 +117,7 @@ class GuardContext:
     run_idle_timeout_seconds: float = RUN_IDLE_TIMEOUT_SECONDS
     path_ops: guard_shell_rules.PathOps = guard_shell_rules.DEFAULT_PATH_OPS
     readonly_head_options: guard_shell_rules.ReadonlyHeadOptions | None = None
-    hooks: EvaluationHooks | None = None
+    hooks: EvaluationHooks = EvaluationHooks()
 
     def normalized_mode(self) -> str:
         return self.mode if self.mode in {MODE_BELT, MODE_ENGINE_GATE} else MODE_BELT
@@ -179,10 +185,8 @@ class GuardDecision:
 
 
 def _data_root_key(value: str, *, cwd: Path | None = None) -> str:
-    candidate = Path(value).expanduser()
-    if cwd is not None and not candidate.is_absolute():
-        candidate = cwd / candidate
-    return guard_shell_rules.normalize_case(os.fspath(candidate.resolve(strict=False)))
+    candidate = _anchored_path(Path(value).expanduser(), cwd)
+    return _normalize_case(os.fspath(candidate.resolve(strict=False)))
 
 
 def _is_current_python(value: str, python_executable: str) -> bool:
@@ -192,9 +196,7 @@ def _is_current_python(value: str, python_executable: str) -> bool:
     try:
         runtime = Path(python_executable).resolve(strict=True)
         candidate = candidate_path.absolute()
-        return guard_shell_rules.normalize_case(
-            os.fspath(candidate)
-        ) == guard_shell_rules.normalize_case(
+        return _normalize_case(os.fspath(candidate)) == _normalize_case(
             os.fspath(runtime)
         ) and candidate.samefile(runtime)
     except OSError:
@@ -221,9 +223,7 @@ def is_newer_cached_engine(
     cwd: Path | None = None,
 ) -> bool:
     """True when ``value`` is this plugin's engine from a newer cached version."""
-    candidate = Path(value)
-    if cwd is not None and not candidate.is_absolute():
-        candidate = cwd / candidate
+    candidate = _anchored_path(Path(value), cwd)
     anchor = code_anchor if code_anchor is not None else Path(__file__).resolve()
     theirs = _cached_version(candidate, family_root)
     ours = _cached_version(anchor, family_root)
@@ -243,11 +243,8 @@ def within_plugin_cache_family(
 ) -> bool:
     if family_root is None:
         return False
-    candidate_path = Path(value)
-    if cwd is not None and not candidate_path.is_absolute():
-        candidate_path = cwd / candidate_path
     try:
-        candidate = candidate_path.resolve(strict=True)
+        candidate = _anchored_path(Path(value), cwd).resolve(strict=True)
     except OSError:
         return False
     return data_root_state.is_within(candidate, Path(family_root))
@@ -310,15 +307,6 @@ def classify_exact_engine_command(
     return None
 
 
-def is_exact_engine_apply(
-    command: str,
-    authority: str | None,
-    *,
-    context: GuardContext | None = None,
-) -> bool:
-    return classify_exact_engine_command(command, authority, context=context) == "apply"
-
-
 def is_exact_kill_switch_probe(
     command: str, *, context: GuardContext | None = None
 ) -> bool:
@@ -338,7 +326,7 @@ def is_exact_kill_switch_probe(
 
 
 def _relevance_check(context: GuardContext) -> Callable[[str, str], bool]:
-    if context.hooks is not None and context.hooks.engine_gate_relevant_fn is not None:
+    if context.hooks.engine_gate_relevant_fn is not None:
         return context.hooks.engine_gate_relevant_fn
     cwd = context.resolved_cwd()
     family_root = context.resolved_cache_family_root()
@@ -668,13 +656,24 @@ def _belt_released(
     )
 
 
+def _belt_released_decision(context: GuardContext) -> GuardDecision:
+    return GuardDecision(
+        decision="allow",
+        rule="belt-no-open-run",
+        reason="Belt stood down because no clean run is open.",
+        mode=context.normalized_mode(),
+        tool=context.tool_name,
+        deferred=True,
+    )
+
+
 def _evaluate_powershell(
     command: str,
     context: GuardContext,
     is_relevant: Callable[[str, str], bool],
 ) -> GuardDecision:
     mode = context.normalized_mode()
-    if context.hooks is not None and context.hooks.powershell_decision_fn is not None:
+    if context.hooks.powershell_decision_fn is not None:
         verdict = context.hooks.powershell_decision_fn(command, context.enabled)
     else:
         verdict = guard_shell_rules.powershell_decision(
@@ -692,14 +691,7 @@ def _evaluate_powershell(
             deferred=True,
         )
     if _belt_released(command, context, is_relevant):
-        return GuardDecision(
-            decision="allow",
-            rule="belt-no-open-run",
-            reason="Belt stood down because no clean run is open.",
-            mode=mode,
-            tool=context.tool_name,
-            deferred=True,
-        )
+        return _belt_released_decision(context)
     return GuardDecision(
         decision=cast(DecisionValue, verdict[0]),
         rule="powershell-deletion-spelling",
@@ -759,16 +751,13 @@ def _evaluate_engine_subcommand(
 
 
 def _check_kill_switch_probe(command: str, context: GuardContext) -> bool:
-    if context.hooks is not None and context.hooks.is_kill_switch_probe_fn is not None:
+    if context.hooks.is_kill_switch_probe_fn is not None:
         return context.hooks.is_kill_switch_probe_fn(command)
     return is_exact_kill_switch_probe(command, context=context)
 
 
 def _check_readonly_supporting(command: str, context: GuardContext) -> bool:
-    if (
-        context.hooks is not None
-        and context.hooks.is_readonly_supporting_fn is not None
-    ):
+    if context.hooks.is_readonly_supporting_fn is not None:
         return context.hooks.is_readonly_supporting_fn(command)
     return guard_shell_rules.is_exact_readonly_supporting_command(
         command, options=context.readonly_head_options
@@ -776,10 +765,7 @@ def _check_readonly_supporting(command: str, context: GuardContext) -> bool:
 
 
 def _classify_engine(command: str, context: GuardContext) -> str | None:
-    if (
-        context.hooks is not None
-        and context.hooks.classify_engine_command_fn is not None
-    ):
+    if context.hooks.classify_engine_command_fn is not None:
         return context.hooks.classify_engine_command_fn(
             command, context.authorized_data_root
         )
@@ -851,14 +837,7 @@ def evaluate_command(
         return _evaluate_engine_subcommand(command, command_kind, ctx)
 
     if _belt_released(command, ctx, is_relevant):
-        return GuardDecision(
-            decision="allow",
-            rule="belt-no-open-run",
-            reason="Belt stood down because no clean run is open.",
-            mode=mode,
-            tool=ctx.tool_name,
-            deferred=True,
-        )
+        return _belt_released_decision(ctx)
 
     return GuardDecision(
         decision="deny",
@@ -875,6 +854,8 @@ def evaluate_command(
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    import argparse
+
     parser = argparse.ArgumentParser(
         description=(
             "Evaluate a shell command against the disk-hygiene safety guard and "

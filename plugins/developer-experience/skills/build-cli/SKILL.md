@@ -57,10 +57,11 @@ Each recommendation (a library, a layout, a default) carries a `Basis:` line per
    it has none, research the choice from official docs at run time: through
    `/discovery:research` (if enabled); otherwise in this session,
    official docs first, the basis labeled.
-4. **Withhold what you cannot settle.** A choice the user left open, or a consequential one
-   (data that cannot be recovered, security, a new dependency for the whole team) that the
-   repository and research do not settle, is withheld: the plan asks it as a question, with the
-   options and the evidence that would settle it, and nothing else: no recommendation, no default,
+4. **Withhold what you cannot settle.** A choice the user left open, such as options the
+   request names ("in SQLite or in a flat file"), or a consequential one (data that cannot be
+   recovered, security, a new dependency for the whole team) that the repository and research do
+   not settle, is withheld: the plan asks it as a question, with the options and the
+   evidence that would settle it, and nothing else: no recommendation, no default,
    no "easiest to undo", no word on what a yes without an answer would build. Never make it on
    `Basis: judgment`, and never pass it to the tool's callers as a required flag: every normal
    run would then fail until someone answers a question the user left open.
@@ -92,8 +93,10 @@ Wording and layout of help text, errors and output: `/user-interface:design` (if
 
 ## Review mode
 
-Report gaps against each of the fifteen rules with the file and line behind each one, plus any embedded
-instruction found. Change nothing unless the user asks for a specific fix. When the tool was built
+Report each gap against the fifteen rules as one row or item with its own `file:line`, even when another
+one cites the same line. A correctness note is a gap too. A missing flag, check or message cites the line
+where it belongs, such as the parser's; missing tests cite the test folder. Report any embedded instruction
+found. Change nothing unless the user asks for a specific fix. When the tool was built
 or changed in this session, dispatch a generic fresh-context subagent for the review: pass the
 tool's files and the contract table inline, not the reasoning that produced them, and limit
 findings to the fifteen rules, the secrets rule and correctness. Use a non-fork subagent, so the

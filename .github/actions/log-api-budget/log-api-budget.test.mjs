@@ -4,8 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { readingLine, recordReading, routeOf } from "./api-budget.mjs";
-import { apiLimits, createRateLimitLatch, FALLBACK_NOTE, PLACEHOLDERS, poolOf, REST_PATH_WORDS, routeOk } from "./rate-guard.mjs";
+import { apiLimits, createRateLimitLatch, FALLBACK_NOTE, PLACEHOLDERS, poolOf, readingLine, recordReading, REST_PATH_WORDS, routeOf, routeOk } from "./rate-guard.mjs";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -672,6 +671,17 @@ test("gh guard: a -i call is counted in api-calls, and a 304 as not-modified", (
     );
     assert.equal(out.calls.length, 2);
     assert.match(out.stdout, /^::notice title=api-calls::github-token=1 not-modified=1 graphql=0 core-by-reset=\d+:1 core-unread=0\n$/);
+  }));
+
+test("gh guard: a -i call prints the whole answer once, keeps its exit code, and wins over a later pass-through flag", () =>
+  withDir((dir) => {
+    const out = guarded(
+      dir,
+      ['200 4000 - {"a":1}', '404 3999 - {"message":"Not Found"}'],
+      'gh api -i --paginate repos/o/r\nout=$(gh api --include repos/o/r) || echo "rc=$?"\ncat "$RUNNER_TEMP/api-budget/github-token"',
+    );
+    assert.deepEqual(out.calls, ["api -i --paginate repos/o/r", "api --include repos/o/r"]);
+    assert.match(out.stdout, /^HTTP\/2\.0 200 X\r\n(?:X-Ratelimit-\w+: \w+\r\n){4}\r\n\{"a":1\}\nrc=1\n200 5000 4000 na \d+ core repos\/\{repo\}\n404 5000 3999 na \d+ core repos\/\{repo\}\n$/);
   }));
 
 function scriptedGh(dir, lines) {

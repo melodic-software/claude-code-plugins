@@ -148,10 +148,6 @@
       "maxLines": 1906,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/ai-slop/skills/audit/scripts/lib/scan.awk": {
-      "maxLines": 1019,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/animation/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -354,10 +350,6 @@
     },
     "plugins/evals/skills/plugin-eval/scripts/run-validity.py": {
       "maxLines": 2320,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/evals/skills/plugin-eval/scripts/select_mapping.py": {
-      "maxLines": 1059,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/evals/skills/plugin-eval/scripts/test_run_validity.py": {

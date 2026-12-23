@@ -27,11 +27,21 @@ max_workers="${PYTHON_WORKERS:-3}"
 xdist_suites=()
 solo_suites=()
 parallel_suites=()
+declare -A xdist_flags=()
 while IFS= read -r suite; do
   [[ -n "$suite" ]] || continue
   case "$suite" in
-    plugins/planning/surface/* | plugins/planning/shared/tests/test_share.* | plugins/session-flow/scripts/tests/test_save_point.* | plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.* | plugins/planning/shared/tests/test_server.py | plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge.py | plugins/evals/skills/plugin-eval/scripts/test_run_validity.py | plugins/planning/shared/tests/test_tunnel.py)
+    plugins/session-flow/scripts/tests/test_save_point.* | plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.*)
       xdist_suites+=("$suite")
+      xdist_flags["$suite"]="-n auto --dist worksteal"
+      ;;
+    plugins/planning/shared/tests/test_server.py | plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge.py | plugins/evals/skills/plugin-eval/scripts/test_run_validity.py | plugins/planning/shared/tests/test_tunnel.py)
+      xdist_suites+=("$suite")
+      xdist_flags["$suite"]="-n 2 --dist loadscope"
+      ;;
+    plugins/planning/surface/* | plugins/planning/shared/tests/test_share.*)
+      xdist_suites+=("$suite")
+      xdist_flags["$suite"]="-n auto --dist loadscope"
       ;;
     plugins/evals/long-tasks/tests/test_long_tasks.py)
       solo_suites+=("$suite")
@@ -42,31 +52,22 @@ while IFS= read -r suite; do
   esac
 done <"$RUNNER_TEMP/partition-suites.txt"
 
-for suite in "${xdist_suites[@]}"; do
-  case "$suite" in
-    plugins/session-flow/scripts/tests/test_save_point.* | plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.*)
-      workers=(-n auto --dist worksteal)
-      ;;
-    plugins/planning/shared/tests/test_server.py | plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge.py | plugins/evals/skills/plugin-eval/scripts/test_run_validity.py | plugins/planning/shared/tests/test_tunnel.py)
-      workers=(-n 2 --dist loadscope)
-      ;;
-    *)
-      workers=(-n auto --dist loadscope)
-      ;;
-  esac
-  echo "python -m pytest -q -o tmp_path_retention_policy=none ${workers[*]} -- $suite # nonce $nonce" >&2
-  suite_rc=0
-  python -m pytest -q -o tmp_path_retention_policy=none "${workers[@]}" -- "$suite" || suite_rc=$?
+run_foreground() {
+  local suite="$1" suite_rc=0
+  local cmd=(python -m pytest -q -o tmp_path_retention_policy=none "${@:2}" -- "$suite")
+  echo "${cmd[*]} # nonce $nonce" >&2
+  "${cmd[@]}" || suite_rc=$?
   echo "pytest exit $suite_rc -- $suite # nonce $nonce" >&2
   [[ "$suite_rc" = 0 ]] || rc=1
+}
+
+for suite in "${xdist_suites[@]}"; do
+  read -ra workers <<<"${xdist_flags[$suite]}"
+  run_foreground "$suite" "${workers[@]}"
 done
 
 for suite in "${solo_suites[@]}"; do
-  echo "python -m pytest -q -o tmp_path_retention_policy=none -- $suite # nonce $nonce" >&2
-  suite_rc=0
-  python -m pytest -q -o tmp_path_retention_policy=none -- "$suite" || suite_rc=$?
-  echo "pytest exit $suite_rc -- $suite # nonce $nonce" >&2
-  [[ "$suite_rc" = 0 ]] || rc=1
+  run_foreground "$suite"
 done
 
 if ((${#parallel_suites[@]} > 0)); then
@@ -77,8 +78,18 @@ if ((${#parallel_suites[@]} > 0)); then
   declare -a tmps=()
   declare -a active_pids=()
 
+  finish_worker() {
+    local pid="$1" worker_rc="$2" idx
+    idx="${pid_to_idx[$pid]}"
+    unset 'pid_to_idx[$pid]'
+    cat "${logs[$idx]}"
+    echo "pytest exit $worker_rc -- ${names[$idx]} # nonce $nonce" >&2
+    rm -rf "${tmps[$idx]}"
+    [[ "$worker_rc" = 0 ]] || rc=1
+  }
+
   reap_any() {
-    local pid="" suite_rc=0 idx="" next_pids=() p p_rc=0
+    local pid="" suite_rc=0 next_pids=() p p_rc=0
     wait -n -p pid "${active_pids[@]}" || suite_rc=$?
     if [[ -z "${pid:-}" || -z "${pid_to_idx[$pid]+x}" ]]; then
       echo "::warning::wait -n -p returned no tracked pid; waiting on active workers individually" >&2
@@ -86,26 +97,16 @@ if ((${#parallel_suites[@]} > 0)); then
       for p in "${active_pids[@]}"; do
         p_rc=0
         wait "$p" || p_rc=$?
-        idx="${pid_to_idx[$p]}"
-        unset 'pid_to_idx[$p]'
-        cat "${logs[$idx]}"
-        echo "pytest exit $p_rc -- ${names[$idx]} # nonce $nonce" >&2
-        rm -rf "${tmps[$idx]}"
-        [[ "$p_rc" = 0 ]] || rc=1
+        finish_worker "$p" "$p_rc"
       done
       active_pids=()
       return 0
     fi
-    idx="${pid_to_idx[$pid]}"
-    unset 'pid_to_idx[$pid]'
     for p in "${active_pids[@]}"; do
       [[ "$p" == "$pid" ]] || next_pids+=("$p")
     done
     active_pids=("${next_pids[@]}")
-    cat "${logs[$idx]}"
-    echo "pytest exit $suite_rc -- ${names[$idx]} # nonce $nonce" >&2
-    rm -rf "${tmps[$idx]}"
-    [[ "$suite_rc" = 0 ]] || rc=1
+    finish_worker "$pid" "$suite_rc"
   }
 
   idx=0

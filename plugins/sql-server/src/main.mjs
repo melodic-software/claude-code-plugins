@@ -28,7 +28,7 @@ import { createRedactor } from './kernel/policy/redactor.mjs';
 import { createToolRegistry } from './kernel/policy/tool-registry.mjs';
 import { PORTS } from './kernel/ports/ports.mjs';
 import { createConfigGenerations } from './kernel/session/config-generation.mjs';
-import { createPoolRegistry } from './kernel/session/pool-registry.mjs';
+import { authOf, createPoolRegistry } from './kernel/session/pool-registry.mjs';
 import { createSession, formatEvent } from './kernel/session/session.mjs';
 import { UsageError, parseRegistrationArgs } from './mcp/launch-args.mjs';
 import { createServer as createMcpServer, serveStdio } from './mcp/server.mjs';
@@ -253,15 +253,14 @@ export function createTediousExecutor(
   const identity = conforming('identity', providers[registration.auth.type]);
   const port = conforming('driver', driverAdapter ?? (driver ? createTediousDriver({ load: () => driver }) : tediousDriver));
   conforming('clock', clock);
-  const pools = registry ?? createPoolRegistry({ driver: port, clock, log: (fields) => log(formatEvent(fields)) });
-  const session = createSession(registration, { registry: pools, identity, clock, role, log, maxConnections, idleTimeoutMs });
+  const session = createSession(registration, { registry, driver: port, identity, clock, role, log, maxConnections, idleTimeoutMs });
   return {
     ...readOperations(session),
     ...discoveryOperations(session),
     ...previewOperations(session),
     ...writeOperations(session),
     ...scriptOperations(session),
-    close: registry === undefined ? () => pools.close() : async () => {},
+    close: session.close,
   };
 }
 
@@ -312,23 +311,23 @@ export async function main({
     }
     throw error;
   }
-  const redactor = REDACTOR;
-  const writeLine = (line) => stderr.write(`${redactor.redact(line)}\n`);
+  const writeLine = (line) => stderr.write(`${REDACTOR.redact(line)}\n`);
+  const emit = (fields) => writeLine(formatEvent(fields));
   const secrets = createSecretProviders({
     env,
     clock,
     dataDir: launch.dataDir,
-    onCacheOff: () => writeLine(formatEvent({ event: 'last-known-good-off', reason: 'no --data-dir, and CLAUDE_PLUGIN_DATA is not set to an absolute path' })),
-    log: (fields) => writeLine(formatEvent(fields)),
+    onCacheOff: () => emit({ event: 'last-known-good-off', reason: 'no --data-dir, and CLAUDE_PLUGIN_DATA is not set to an absolute path' }),
+    log: emit,
   });
-  const identities = createIdentityProviders({ secrets, createCredential, register: redactor.register, warn: writeLine });
+  const identities = createIdentityProviders({ secrets, createCredential, register: REDACTOR.register, warn: writeLine });
   const makeExecutor = createExecutor ?? createTediousExecutor;
   let registry;
   let generations;
   /** A refused sign-in drops the principal's remembered command values; a retry is worth it only then. */
   const onLoginFailure = ({ environment, role }) => {
     const binding = generations?.peek().environments.get(environment)?.binding;
-    const auth = role === 'write' ? binding?.write?.auth : binding?.auth;
+    const auth = binding && authOf(binding, role);
     return auth !== undefined && Boolean(identities[auth.type]?.invalidate?.(environment, auth, { role }));
   };
   /** The executors of the generation in force. */
@@ -355,7 +354,7 @@ export async function main({
           pid: process.pid,
           now: () => clock.now(),
           refuseInside: [projectDir],
-          redact: redactor.redact,
+          redact: REDACTOR.redact,
           retentionDays: () => auditRetention.get(dir),
           ...protect,
         }),
@@ -366,7 +365,7 @@ export async function main({
     sinkFor(statsSinks, config.stats?.dir, (dir) =>
       conforming(
         'stats',
-        createJsonlStatsSink({ dir, pid: process.pid, now: () => clock.now(), refuseInside: [projectDir], ...protect, onError: (error) => writeLine(formatEvent({ event: 'stats-not-written', error })) }),
+        createJsonlStatsSink({ dir, pid: process.pid, now: () => clock.now(), refuseInside: [projectDir], ...protect, onError: (error) => emit({ event: 'stats-not-written', error }) }),
       ),
     );
   /** The config the first generation applied, and the stats sink of the one in force. */
@@ -384,7 +383,7 @@ export async function main({
       clock: conforming('clock', clock),
       limits: processLimits(config),
       onLoginFailure,
-      log: (fields) => writeLine(formatEvent(fields)),
+      log: emit,
     });
     const options = { registry, driverAdapter: driver, clock, identities, log: writeLine };
     startConfig ??= config;
@@ -400,12 +399,12 @@ export async function main({
     }
     const replaced = executors;
     executors = made;
-    closeAll(replaced).catch((error) => writeLine(formatEvent({ event: 'executor-close-failed', error })));
+    closeAll(replaced).catch((error) => emit({ event: 'executor-close-failed', error }));
     return served;
   };
   /** An applied change removed or repointed a role: its pools take no new call, and its remembered secrets drop. */
   const retire = ({ environment, role, auth, removed }) => {
-    registry?.retire(environment, role, { replace: !removed })?.catch?.((error) => writeLine(formatEvent({ event: 'retire-failed', environment, role, error })));
+    registry?.retire(environment, role, { replace: !removed })?.catch?.((error) => emit({ event: 'retire-failed', environment, role, error }));
     identities[auth.type]?.invalidate?.(environment, auth, { role });
   };
   const dataDir = pluginDataDir(launch.dataDir, env);
@@ -423,10 +422,10 @@ export async function main({
   const initial = generations.peek();
   if (initial.failure !== undefined) writeLine(`sql-server: ${initial.failure}`);
   const startAudit = startConfig === undefined ? undefined : auditFor(startConfig);
-  const scanned = Promise.all([reportUnresolved(startAudit, writeLine), pruneBeforeImagesOnStart(startAudit, writeLine)]);
+  const scanned = Promise.all([reportUnresolved(startAudit, emit), pruneBeforeImagesOnStart(startAudit, emit)]);
   const toolRegistry = registryFor(launch, startConfig, writeLine);
   const serverCopy = serverCopyNotice({ dataDir, copyRoot, runningVersion: version, configPath: launch.configPath });
-  if (serverCopy !== undefined) writeLine(formatEvent({ event: `server-copy-${serverCopy.state}`, running: serverCopy.running, plugin: serverCopy.plugin, next: serverCopy.next }));
+  if (serverCopy !== undefined) emit({ event: `server-copy-${serverCopy.state}`, running: serverCopy.running, plugin: serverCopy.plugin, next: serverCopy.next });
   const skills = loadSkillCatalog(fileURLToPath(new URL('../skills/', import.meta.url)), { log: writeLine });
   const server = createMcpServer({
     registry: toolRegistry,
@@ -440,7 +439,7 @@ export async function main({
     serverCopy,
   });
   try {
-    await serveStdio(server, { input, output, redact: redactor.redact, redactValues: redactor.redactValues });
+    await serveStdio(server, { input, output, redact: REDACTOR.redact, redactValues: REDACTOR.redactValues });
   } finally {
     generations.close();
     await scanned;
@@ -456,23 +455,23 @@ export async function main({
  * One stderr line per pending audit record no outcome closes, from any process that wrote to the
  * directory (a live one's write in flight included): its environment, id and time, never a value.
  */
-async function reportUnresolved(audit, writeLine) {
+async function reportUnresolved(audit, emit) {
   if (audit?.unresolved === undefined) return;
   try {
     const { records, corruptLines } = await audit.unresolved();
-    for (const { environment, id, time } of records) writeLine(formatEvent({ event: 'audit-unresolved', environment, id, time }));
-    if (corruptLines > 0) writeLine(formatEvent({ event: 'audit-corrupt-lines', count: corruptLines }));
+    for (const { environment, id, time } of records) emit({ event: 'audit-unresolved', environment, id, time });
+    if (corruptLines > 0) emit({ event: 'audit-corrupt-lines', count: corruptLines });
   } catch (error) {
-    writeLine(formatEvent({ event: 'audit-scan-failed', error }));
+    emit({ event: 'audit-scan-failed', error });
   }
 }
 
-async function pruneBeforeImagesOnStart(audit, writeLine) {
+async function pruneBeforeImagesOnStart(audit, emit) {
   if (audit?.pruneBeforeImages === undefined) return;
   try {
     const { removed } = await audit.pruneBeforeImages();
-    if (removed > 0) writeLine(formatEvent({ event: 'audit-before-images-pruned', removed }));
+    if (removed > 0) emit({ event: 'audit-before-images-pruned', removed });
   } catch (error) {
-    writeLine(formatEvent({ event: 'audit-before-image-prune-failed', error }));
+    emit({ event: 'audit-before-image-prune-failed', error });
   }
 }

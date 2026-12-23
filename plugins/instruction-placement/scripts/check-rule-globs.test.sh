@@ -542,6 +542,38 @@ rc=$?
 assert_eq "glob-tools exit 2 fails closed" "1" "$rc"
 assert_contains "glob-tools stderr is shown" "$out" "glob-tools: boom"
 
+write_rule "$TMP" "ext/rules/a.md" "nowhere/*.ts"
+ln -s a.md "$TMP/ext/rules/b.md"
+r_ext="$(new_repo)"
+printf 'a\n' >"$r_ext/a.txt"
+commit_all "$r_ext" base
+ln -s "../ext" "$r_ext/.claude"
+git -C "$r_ext" add -A
+out="$(bash "$SCRIPT" --staged --root "$r_ext" 2>&1)"
+rc=$?
+assert_eq "rules linked from outside the repository are checked" "1" "$rc"
+assert_eq "two paths to one outside file report once" \
+  ".claude/rules/a.md:1: paths glob 'nowhere/*.ts' is zero-match; fix the glob or retire the rule" "$out"
+
+mkdir "$TMP/unsearchable"
+out="$(cd "$TMP/unsearchable" && chmod 000 . && bash "$SCRIPT" --staged --root "$r_ext" 2>&1)"
+rc=$?
+chmod 700 "$TMP/unsearchable"
+assert_eq "an unsearchable current directory does not change the exit code" "1" "$rc"
+assert_eq "an unsearchable current directory does not change the output" \
+  ".claude/rules/a.md:1: paths glob 'nowhere/*.ts' is zero-match; fix the glob or retire the rule" "$out"
+
+NO_DISCOVER="$TMP/no-discover"
+mkdir -p "$NO_DISCOVER" "$TMP/ext-empty"
+cp "$SCRIPT" "$SCRIPT_DIR/glob-tools.sh" "$NO_DISCOVER/"
+r_noext="$(new_repo)"
+ln -s "../ext-empty" "$r_noext/.claude"
+git -C "$r_noext" add -A
+out="$(bash "$NO_DISCOVER/check-rule-globs.sh" --staged --root "$r_noext" 2>&1)"
+rc=$?
+assert_eq "an outside directory without rules passes when discover.sh is missing" "0" "$rc"
+assert_eq "an outside directory without rules prints nothing when discover.sh is missing" "" "$out"
+
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

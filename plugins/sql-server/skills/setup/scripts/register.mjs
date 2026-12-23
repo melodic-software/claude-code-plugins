@@ -203,7 +203,7 @@ function scopeFromGet(result) {
   return SCOPE_LABELS.find(([prefix]) => label.startsWith(prefix))?.[1] ?? 'unknown';
 }
 
-const exitOf = ({ status, error }) => (error ? `could not start (${error.code ?? error.message})` : `exited with status ${status}`);
+export const exitOf = ({ status, error }) => (error ? `could not start (${error.code ?? error.message})` : `exited with status ${status}`);
 
 /**
  * Registers the server at user scope: `mcp remove --scope user <name>` when a user-scope entry is

@@ -344,7 +344,8 @@ without-run lost its judge to the ceiling: `scoreWithout` and `delta` were both 
   - **Pointer**: when a run's `error` is non-null, fetch
     [JSON result](https://code.claude.com/docs/en/plugin-evals#json-result) live for which errored
     runs are still graded.
-- `aborted` appears when a mock's `expect:` or `abort_when` stopped the run, carrying `server`,
+- `aborted` appears when a mock stopped the run
+  ([causes](https://code.claude.com/docs/en/plugin-evals#json-result)), carrying `server`,
   `tool`, and `reason`. It scores 0 while `error` stays `null`.
 - `skippedPaidGraders: true` means the cost ceiling skipped this run's judge calls. The skipped
   graders are still scored, as failures, so the arm is depressed rather than obviously broken.
@@ -352,6 +353,9 @@ without-run lost its judge to the ceiling: `scoreWithout` and `delta` were both 
   `--keep-temp`. Decide on that flag before the run.
 - **No field records the model that ran the case.** Pin `--model` and `--judge-model` and record the
   invocation yourself if a trend needs to know.
+  The file keeps the two names that the flags gave, in `suite.modelOverride` and `suite.judgeModel`;
+  without `--model`, `modelOverride` is missing or `null`. The model that answered is only in the
+  traces, and `run-validity.py` checks it against a name that is a full ID.
 
 ## Per-grader fields
 
@@ -424,6 +428,8 @@ be read or an argument was malformed.
 | `delta ...` and `verdict: the interval excludes 0` | Report the delta with its interval |
 | `<arm>-arm pass count ...` | Cases at or above the threshold, with the chosen interval. Only this line follows `--interval-method` |
 | `judge agreement: ...` | A grader with split runs needs its `explanation` and `evidence` read before its verdict is trusted |
+| `compare verdict: not comparable: ...` | The two results ran on different models or judges, or one does not name them, so no comparison is computed. Run both on one model and one judge, each pinned with a full ID |
+| `note: the Claude Code version differs ...` | A new version can change the tools and the default effort. Name it beside any change in score |
 | `the result file holds no judge votes ...` | Agreement is unknown, not perfect |
 
 Why score intervals stay normal while the pass count follows the setting:

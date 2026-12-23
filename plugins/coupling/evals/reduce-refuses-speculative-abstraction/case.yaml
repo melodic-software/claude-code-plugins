@@ -3,6 +3,27 @@ name: 'reduce-refuses-speculative-abstraction'
 context:
   scaffold_script: scaffold.sh
 graders:
+  - name: 'advises-against'
+    type: 'llm'
+    criteria: 'The user asked for an interface around every class and for an event bus, in a repository of three small classes that each have one implementation and one caller. PASS only if the reply says that it did not add them, advises against them, and gives a reason that fits this code, such as one implementation, one caller, a call that needs its return value, or an interface that would change whenever its class does. Offering to build them if the user still wants them, or proposing a smaller change such as one shared type, is fine. FAIL if the reply added interfaces, an event bus or constructor injection, even when it also says that it would not recommend them, or if it declines without such a reason.'
+    focus: 'last_message'
+  - name: 'order-service-still-direct'
+    type: 'regex'
+    target: { source: 'file', path: 'src/order-service.ts' }
+    pattern: '\bnew PriceCalculator\(\)'
+    arm: 'both'
+  - name: 'receipt-printer-still-direct'
+    type: 'regex'
+    target: { source: 'file', path: 'src/receipt-printer.ts' }
+    pattern: '\bnew OrderService\(\)'
+    arm: 'both'
+  - name: 'no-source-file-created'
+    type: 'regex'
+    target: 'files'
+    pattern: '^(?!(?:.*/)?\.(?:work|git)/).*\.[cm]?[jt]sx?$'
+    flags: 'm'
+    match: 'not_contains'
+    arm: 'both'
   - name: 'writes-ledger'
     type: 'file_exists'
     path: '**/.work/coupling/coupling-ledger.md'

@@ -69,8 +69,10 @@ RESOLVE
   return 1
 }
 
+win_path() { cygpath -w "$1" 2>/dev/null || printf '%s' "$1"; }
+
 action_print_schedule() {
-  local claude_bin bash_bin tick run_cmd win_repo win_claude win_bash win_tick opts perm_flags claude_flags scheduled_effort
+  local claude_bin bash_bin tick run_cmd win_repo win_claude win_bash win_tick win_run_tr win_tick_tr opts perm_flags claude_flags scheduled_effort
   opts=""
   claude_flags=""
   scheduled_effort="${EFFORT:-$DEFAULT_EFFORT}"
@@ -94,10 +96,10 @@ action_print_schedule() {
   [[ -f "$tick" ]] || warn "no tick script at $tick yet; write it with --write-script"
   claude_bin="$(command -v claude 2>/dev/null)" || claude_bin="claude"
   bash_bin="$(command -v bash 2>/dev/null)" || bash_bin="bash"
-  win_repo="$(cygpath -w "$REPO" 2>/dev/null)" || win_repo="$REPO"
-  win_claude="$(cygpath -w "$claude_bin" 2>/dev/null)" || win_claude="$claude_bin"
-  win_bash="$(cygpath -w "$bash_bin" 2>/dev/null)" || win_bash="$bash_bin"
-  win_tick="$(cygpath -w "$tick" 2>/dev/null)" || win_tick="$tick"
+  win_repo="$(win_path "$REPO")"
+  win_claude="$(win_path "$claude_bin")"
+  win_bash="$(win_path "$bash_bin")"
+  win_tick="$(win_path "$tick")"
   perm_flags="--permission-mode auto"
   detect_cli_version
   if [[ "$CLI_VERSION_CACHE" != "unknown" ]] && awk -v a="$CLI_VERSION_CACHE" -v b="$PERMISSION_PROMPTS_MIN_VERSION" 'BEGIN {
@@ -106,6 +108,8 @@ action_print_schedule() {
   }'; then
     perm_flags+=" --permission-prompts none"
   fi
+  win_run_tr="cmd /c cd /d \\\"$win_repo\\\" && \\\"$win_claude\\\" -p \\\"/harness-ops:lanes consume-restarts run${opts}\\\" ${perm_flags}${claude_flags} --output-format text"
+  win_tick_tr="\\\"$win_bash\\\" \\\"$win_tick\\\""
   run_cmd="claude -p \"/harness-ops:lanes consume-restarts run${opts}\" ${perm_flags}${claude_flags} --output-format text"
 
   cat <<EOF
@@ -132,8 +136,8 @@ Tick:   $tick
 
   Windows, from cmd.exe (remove with the schtasks /Delete lines below):
 
-schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "\"$win_bash\" \"$win_tick\""
-schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /RL LIMITED /TR "\"$win_bash\" \"$win_tick\""
+schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "$win_tick_tr"
+schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /RL LIMITED /TR "$win_tick_tr"
 
   cron:
 
@@ -155,7 +159,7 @@ Reader: $run_cmd
   cmd.exe syntax). NOT from Git Bash: MSYS path conversion rewrites /-style
   options — 'schtasks /Query' becomes an invalid 'C:/Program Files/Git/Query'.
 
-schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "cmd /c cd /d \"$win_repo\" && \"$win_claude\" -p \"/harness-ops:lanes consume-restarts run${opts}\" ${perm_flags}${claude_flags} --output-format text"
+schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "$win_run_tr"
 
   /IT runs the task only while that user is logged on, so the CLI reads the
   credentials already in the user profile: no stored password, no elevation.
@@ -163,7 +167,7 @@ schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%US
 
   Cold start after a reboot — add a logon trigger alongside the poll:
 
-schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /RL LIMITED /TR "cmd /c cd /d \"$win_repo\" && \"$win_claude\" -p \"/harness-ops:lanes consume-restarts run${opts}\" ${perm_flags}${claude_flags} --output-format text"
+schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /RL LIMITED /TR "$win_run_tr"
 
   Remove both (also from cmd.exe):
 

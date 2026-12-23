@@ -3,6 +3,17 @@
 All notable changes to the `explainer-video` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.9] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Hooks read their on/off option slightly faster; option names and results are unchanged.
+
+- The stills renderer now measures and captures frames with one shared set of render settings; its output is the same as before.
+
 ## [4.0.8] - 2026-12-23
 
 ### Changed

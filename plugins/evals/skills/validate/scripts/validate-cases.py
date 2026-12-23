@@ -197,23 +197,20 @@ MIN_PYTHON = (3, 8)
 CASE_SKILLS_PY = str(Path(__file__).resolve().parents[3] / "scripts" / "case_skills.py")
 
 
-def _load_case_skills(path=CASE_SKILLS_PY):
-    spec = importlib.util.spec_from_file_location("evals_case_skills", path)
+def _load_shared(name: str, path: str) -> Any:
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {Path(path).name}")
     module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
 
-case_skills = _load_case_skills()
-_covers_spec = importlib.util.spec_from_file_location(
-    "evals_case_covers", Path(CASE_SKILLS_PY).with_name("case_covers.py")
+case_skills = _load_shared("evals_case_skills", CASE_SKILLS_PY)
+case_covers = _load_shared(
+    "evals_case_covers", str(Path(CASE_SKILLS_PY).with_name("case_covers.py"))
 )
-if _covers_spec is None or _covers_spec.loader is None:
-    raise ImportError("cannot load case_covers.py")
-case_covers: Any = importlib.util.module_from_spec(_covers_spec)
-sys.modules[_covers_spec.name] = case_covers
-_covers_spec.loader.exec_module(case_covers)
 REFERENCE_KINDS = case_skills.REFERENCE_KINDS
 
 PROMPT_KEYS = frozenset(
@@ -239,9 +236,7 @@ UNDOCUMENTED_PROMPT_KEYS = frozenset(["artifact_publish", "growthbook_overrides"
 EXECUTION_KEYS = ("max_turns", "timeout_seconds", "allowed_tools", "env")
 
 GRADER_TYPES = ("regex", "tool_order", "tool_used", "file_exists", "llm", "baseline")
-TYPE_MESSAGE = 'frontmatter must include "type:" ({})'.format(
-    " | ".join(["regex", "tool_order", "tool_used", "file_exists", "llm", "baseline"])
-)
+TYPE_MESSAGE = 'frontmatter must include "type:" ({})'.format(" | ".join(GRADER_TYPES))
 
 GRADER_COMMON = frozenset(["type", "weight", "arm", "name"])
 GRADER_FIELDS = {
@@ -889,7 +884,7 @@ def check_bounds(fields, case, findings):
         if key not in fields:
             continue
         value, path = fields[key]
-        if not isinstance(value, int) or isinstance(value, bool):
+        if not _whole(value):
             message = f'{key} "{value}" is not a number'
         elif value > high:
             message = f"{key} {value} over the maximum {high}"
@@ -1114,19 +1109,19 @@ def sibling_plugin(root, case_dir, entry):
 def case_siblings(root: Path | None, case_dir: str) -> set[Path]:
     """The resolved directories of the sibling plugins one case loads beside
     the plugin at root (sibling_root). A file that does not parse sets no
-    `plugins` field."""
+    `plugins` field, nor does one that never holds the word."""
     yaml_data = prompt_fm = None
     yaml_path = Path(case_dir) / "case.yaml"
     prompt_path = Path(case_dir) / "prompt.md"
     try:
-        if yaml_path.is_file():
+        if yaml_path.is_file() and "plugins" in read_text(yaml_path):
             yaml_data = read_case_yaml(yaml_path)
     except (ParseError, OSError):
         pass
     try:
         if prompt_path.is_file():
             block = split_frontmatter(read_text(prompt_path))
-            prompt_fm = None if block is None else parse_yaml(block)
+            prompt_fm = parse_yaml(block) if block and "plugins" in block else None
     except (ParseError, OSError):
         pass
     plugins = case_plugins(yaml_data, prompt_fm)
@@ -1151,7 +1146,7 @@ def sibling_plugins(eval_dir: str) -> list[str]:
 
 class SuiteContext(NamedTuple):
     eval_dir: str
-    containment: str | None
+    containment: str
     references: str | None
     findings: list[Any]
     js_jobs: list[Any]
@@ -1183,7 +1178,7 @@ def check_plugins(case_dir, suite: SuiteContext, value, case, path):
     refuses only entries under the eval directory that do not sit in their
     own case subdirectory (as of 2026-11-29); recheck when the CLI's
     containment-root message changes."""
-    if not isinstance(value, list) or suite.containment is None:
+    if not isinstance(value, list):
         return
     real_root = Path(suite.containment).resolve()
     real_case = Path(case_dir).resolve()
@@ -1263,11 +1258,10 @@ def history_chain_break(records):
         if uuid in seen:
             return number, f'repeats uuid "{uuid}"'
         seen.add(uuid)
-        expected = previous
-        if "parentUuid" not in record or record["parentUuid"] != expected:
-            if expected is None:
+        if "parentUuid" not in record or record["parentUuid"] != previous:
+            if previous is None:
                 return number, "is the first record and needs parentUuid null"
-            return number, f'needs parentUuid "{expected}", the previous record\'s uuid'
+            return number, f'needs parentUuid "{previous}", the previous record\'s uuid'
         previous = uuid
     return None
 
@@ -1927,34 +1921,7 @@ def js_passed(job, seen):
 
 
 def judge_js_jobs(jobs, results, findings):
-    for job, result in zip(jobs, results):  # noqa: B905  # Python 3.8 minimum (MIN_PYTHON)
-        case, name = job["case"], job["name"]
-        if "error" in result:
-            findings.append(
-                Finding(
-                    "FAIL",
-                    case,
-                    job["grader_path"],
-                    'grader "{}" pattern does not compile under JavaScript ({})'.format(
-                        name, result["error"]
-                    ),
-                )
-            )
-            continue
-        for (key, number, item, _), seen in zip(  # noqa: B905  # Python 3.8 minimum (MIN_PYTHON)
-            job["entries"], result["answers"]
-        ):
-            if js_passed(job, seen) == (key == "pass"):
-                continue
-            verdict = "fails" if key == "pass" else "passes"
-            findings.append(
-                Finding(
-                    "FAIL",
-                    case,
-                    job["sample_path"],
-                    f'{sample_label(key, number, item)} {verdict} grader "{name}" under JavaScript ({seen["count"]} matches)',
-                )
-            )
+    judge_js_engines(jobs, {"": results}, findings)
 
 
 def sample_label(key, number, item):
@@ -1969,6 +1936,8 @@ def _counts(seen):
 
 
 def judge_js_engines(jobs, runs, findings):
+    """Judge each engine's results; an engine named "" goes unnamed in the findings."""
+    prefixes = {engine: f"{engine}: " if engine else "" for engine in runs}
     for index, job in enumerate(jobs):
         case, name = job["case"], job["name"]
         graded = {}
@@ -1977,13 +1946,13 @@ def judge_js_engines(jobs, runs, findings):
             if "error" not in result:
                 graded[engine] = result["answers"]
                 continue
-            message = 'grader "%s" pattern does not compile under JavaScript (%s: %s)'
+            message = 'grader "%s" pattern does not compile under JavaScript (%s%s)'
             findings.append(
                 Finding(
                     "FAIL",
                     case,
                     job["grader_path"],
-                    message % (name, engine, result["error"]),
+                    message % (name, prefixes[engine], result["error"]),
                 )
             )
         for position, (key, number, item, _) in enumerate(job["entries"]):
@@ -2004,7 +1973,8 @@ def judge_js_engines(jobs, runs, findings):
                     "fails" if key == "pass" else "passes",
                     name,
                     ", ".join(
-                        f"{engine}: {count} matches" for engine, count in _counts(seen)
+                        f"{prefixes[engine]}{count} matches"
+                        for engine, count in _counts(seen)
                     ),
                 )
             else:
@@ -2095,9 +2065,7 @@ def grade_tool_used(options, calls):
     low = 1 if low is None else low
     high = options.get("max")
     for bound in (low, high):
-        if bound is not None and (
-            not isinstance(bound, int) or isinstance(bound, bool)
-        ):
+        if bound is not None and not _whole(bound):
             raise Unmirrored("min and max must be whole numbers")
     passed = count >= low and (high is None or count <= high)
     upper = "unbounded" if high is None else high
@@ -2218,6 +2186,7 @@ def load_samples(case_dir, case, findings):
 
 
 def run_samples(case, path, options, data, findings):
+    """Grade the samples offline. Returns the warning when they cannot be, else None."""
     kind = options["type"]
     for key in SAMPLE_KEYS:
         if not data.get(key):
@@ -2234,9 +2203,7 @@ def run_samples(case, path, options, data, findings):
             )
     for key in SAMPLE_KEYS:
         for number, item in enumerate(data.get(key) or [], start=1):
-            label = f"must-{key} sample {number}"
-            if item.get("why"):
-                label += ' ("{}")'.format(item["why"])
+            label = sample_label(key, number, item)
             problem = answer_error(kind, item["answer"])
             if problem:
                 findings.append(
@@ -2251,10 +2218,9 @@ def run_samples(case, path, options, data, findings):
             try:
                 passed, explanation = GRADE[kind](options, item["answer"])
             except Unmirrored as error:
-                findings.append(
-                    Finding("WARN", case, path, f"samples not checked: {error}")
-                )
-                return
+                unchecked = f"samples not checked: {error}"
+                findings.append(Finding("WARN", case, path, unchecked))
+                return unchecked
             if passed != (key == "pass"):
                 findings.append(
                     Finding(
@@ -2266,6 +2232,7 @@ def run_samples(case, path, options, data, findings):
                         ),
                     )
                 )
+    return None
 
 
 def check_samples(case, graders, samples, findings):
@@ -2313,15 +2280,10 @@ def check_samples(case, graders, samples, findings):
 
 
 class _CaseState:
-    def __init__(
-        self,
-        fields: dict[str, Any],
-        identity: dict[str, Any],
-        tag_sources: list[Any],
-    ) -> None:
-        self.fields = fields
-        self.identity = identity
-        self.tag_sources = tag_sources
+    def __init__(self) -> None:
+        self.fields: dict[str, Any] = {}
+        self.identity: dict[str, Any] = {}
+        self.tag_sources: list[Any] = []
         self.tags: Any = None
         self.prompt = ""
         self.yaml_data: Any = None
@@ -2432,7 +2394,6 @@ def _load_prompt_md(
     except ParseError as error:
         state.unread = True
         findings.append(unparsed(case, "prompt.md", error))
-        state.prompt_fm = None
     if state.prompt_fm is not None:
         _apply_prompt_frontmatter(case, state.prompt_fm, state, findings)
 
@@ -2501,7 +2462,7 @@ def analyze_case(case_dir: str, case: str, suite: SuiteContext) -> None:
     findings = suite.findings
     eval_dir = suite.eval_dir
     plugin_root = str(Path(eval_dir).parent)
-    state = _CaseState(fields={}, identity={}, tag_sources=[])
+    state = _CaseState()
     _load_case_yaml(case_dir, case, state, findings)
     _load_prompt_md(case_dir, case, state, findings)
 
@@ -2515,10 +2476,9 @@ def analyze_case(case_dir: str, case: str, suite: SuiteContext) -> None:
         check_identity(state.identity, state.prompt, prompt_file, case, findings)
     check_bounds(state.fields, case, findings)
     can_write = check_tools(state.fields, case, findings)
-    if plugin_root is not None:
-        check_skill_bash(plugin_root, state.fields, prompt_data, case, findings)
+    check_skill_bash(plugin_root, state.fields, prompt_data, case, findings)
     plugins = case_plugins(state.yaml_data, state.prompt_fm)
-    if suite.containment is not None and plugins is not None:
+    if plugins is not None:
         value, path = plugins
         check_plugins(case_dir, suite, value, case, path)
 

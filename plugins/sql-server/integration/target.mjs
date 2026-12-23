@@ -22,6 +22,9 @@ const APP_OBJECTS = [
   'CREATE TABLE billing.notes (id int NULL);',
 ];
 
+const addToRoles = (name, ...roles) => roles.map((role) => `ALTER ROLE ${role} ADD MEMBER [${name}];`);
+const loginUser = (name, ...roles) => [`CREATE USER [${name}] FOR LOGIN [${name}];`, ...addToRoles(name, ...roles)];
+
 export function fixtureBatches(target, { reader, readerPassword, writer, writerPassword }) {
   const azure = target.kind === 'azure';
   const user = (name, password) => (azure
@@ -30,10 +33,9 @@ export function fixtureBatches(target, { reader, readerPassword, writer, writerP
   const app = [
     ...APP_OBJECTS,
     user(reader, readerPassword),
-    `ALTER ROLE db_datareader ADD MEMBER [${reader}];`,
+    ...addToRoles(reader, 'db_datareader'),
     user(writer, writerPassword),
-    `ALTER ROLE db_datareader ADD MEMBER [${writer}];`,
-    `ALTER ROLE db_datawriter ADD MEMBER [${writer}];`,
+    ...addToRoles(writer, 'db_datareader', 'db_datawriter'),
   ];
   if (azure) return app;
   return [
@@ -60,8 +62,7 @@ export function secondEnvironmentBatches({ secondReader, secondReaderPassword })
     `USE [${SECOND_ENVIRONMENT_DATABASE}];`,
     'CREATE TABLE dbo.notes (id int NOT NULL PRIMARY KEY, body nvarchar(50) NOT NULL);',
     "INSERT INTO dbo.notes (id, body) VALUES (1, N'beta');",
-    `CREATE USER [${secondReader}] FOR LOGIN [${secondReader}];`,
-    `ALTER ROLE db_datareader ADD MEMBER [${secondReader}];`,
+    ...loginUser(secondReader, 'db_datareader'),
     'USE [master];',
   ];
 }
@@ -100,11 +101,8 @@ export function writeBoundBatches({ reader, writer }) {
     'CREATE TABLE dbo.before_img_log (log_id int IDENTITY(1,1) PRIMARY KEY, src_id int NOT NULL);',
     "CREATE TRIGGER dbo.before_img_after ON dbo.before_img AFTER UPDATE, DELETE AS BEGIN SET NOCOUNT ON; INSERT INTO dbo.before_img_log (src_id) SELECT id FROM deleted; SELECT N'trigger-output' AS msg, n FROM (VALUES (1), (2), (3), (4)) AS v(n); END;",
     "INSERT INTO dbo.before_img (name, amount, password, notes) VALUES (N'alpha', 10, N'secret-row-pw', N'Server=x;Password=inline-pw;'), (N'beta', 20, N'secret-row-pw-2', N'plain'), (N'gamma', 30, NULL, N'keep');",
-    `CREATE USER [${reader}] FOR LOGIN [${reader}];`,
-    `ALTER ROLE db_datareader ADD MEMBER [${reader}];`,
-    `CREATE USER [${writer}] FOR LOGIN [${writer}];`,
-    `ALTER ROLE db_datareader ADD MEMBER [${writer}];`,
-    `ALTER ROLE db_datawriter ADD MEMBER [${writer}];`,
+    ...loginUser(reader, 'db_datareader'),
+    ...loginUser(writer, 'db_datareader', 'db_datawriter'),
     'USE [master];',
   ];
 }
@@ -148,12 +146,8 @@ export function scriptBatches({ reader, writer }) {
     'CREATE QUEUE dbo.sx_queue;',
     'CREATE SERVICE sx_service ON QUEUE dbo.sx_queue ([DEFAULT]);',
     "DECLARE @h uniqueidentifier; BEGIN DIALOG @h FROM SERVICE sx_service TO SERVICE 'sx_service' ON CONTRACT [DEFAULT] WITH ENCRYPTION = OFF;",
-    `CREATE USER [${reader}] FOR LOGIN [${reader}];`,
-    `ALTER ROLE db_datareader ADD MEMBER [${reader}];`,
-    `CREATE USER [${writer}] FOR LOGIN [${writer}];`,
-    `ALTER ROLE db_datareader ADD MEMBER [${writer}];`,
-    `ALTER ROLE db_datawriter ADD MEMBER [${writer}];`,
-    `ALTER ROLE db_ddladmin ADD MEMBER [${writer}];`,
+    ...loginUser(reader, 'db_datareader'),
+    ...loginUser(writer, 'db_datareader', 'db_datawriter', 'db_ddladmin'),
     `GRANT VIEW DEFINITION TO [${writer}];`,
     `GRANT SEND ON SERVICE::sx_service TO [${writer}];`,
     `GRANT RECEIVE ON OBJECT::dbo.sx_queue TO [${writer}];`,
@@ -195,7 +189,7 @@ export function impersonatedReaderBatches({ labReader }) {
   return [
     'USE [app];',
     `CREATE USER [${labReader}] WITHOUT LOGIN;`,
-    `ALTER ROLE db_datareader ADD MEMBER [${labReader}];`,
+    ...addToRoles(labReader, 'db_datareader'),
     'USE [master];',
   ];
 }

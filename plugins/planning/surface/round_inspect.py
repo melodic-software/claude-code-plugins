@@ -17,9 +17,9 @@ if str(HERE) not in sys.path:
 
 import exporters as _exporters  # noqa: E402
 from interview_responses import (  # noqa: E402
-    is_handled,
     proposal_answer,
     release_user_holds,
+    unhandled_events,
 )
 from interview_state import derive_states  # noqa: E402
 from interview_store import EMPTY_RESPONSES, load_json  # noqa: E402
@@ -31,17 +31,6 @@ exporters: Any = _exporters
 def newest_round(doc: dict[str, Any]) -> int:
     questions: list[dict[str, Any]] = cast(list[dict[str, Any]], doc["questions"])
     return max([int(q.get("round", 1)) for q in questions] or [0])
-
-
-def unhandled_events(doc: dict[str, Any], r: dict[str, Any]) -> list[dict[str, Any]]:
-    events: list[dict[str, Any]] = cast(list[dict[str, Any]], r.get("events", []))
-    return [
-        e
-        for e in events
-        if not e.get("withdrawn")
-        and not e.get("autoHandled")
-        and not is_handled(doc, e.get("seq", 0))
-    ]
 
 
 def effective(q: dict[str, Any], resp: dict[str, Any]) -> str | None:

@@ -493,4 +493,32 @@ has "status: complete" "CRLF ledger completes"
 run 2 "missing --notes is usage"
 has "ERROR: --notes is required" "usage names the missing flag"
 
+graded_notes() {
+  local name="$1" errors="$2" standards="$3" emitted="$4"
+  printf '## Errors\n%s\n\n## Improvements\nnone\n\n## Quality of life\nnone\n\n## Standards alignment\n%s\n\n## Emitted findings\n%s\n' \
+    "$errors" "$standards" "$emitted" >"$WORK/$name"
+  printf '%s' "$WORK/$name"
+}
+
+run 1 "a marker outside its own section is rejected" --notes "$(graded_notes markers.md not-applicable none unresolved)"
+has "problem: marker-not-allowed section=Errors marker=not-applicable" "a misplaced not-applicable is named"
+has "problem: marker-not-allowed section=Emitted findings marker=unresolved" "a misplaced unresolved is named"
+if [[ "$last_out" == *"section-mixed"* || "$last_out" == *"section-empty"* ]]; then
+  fail "a misplaced marker still closes its section — output was: $last_out"
+else
+  pass "a misplaced marker still closes its section"
+fi
+
+run 1 "a bad research value and a missing primary are rejected" --notes "$(graded_notes research.md $'### odd tier\nevidence: e\nresearch: tier-9\n### no primary\nevidence: e\nresearch: tier-0' none not-applicable)"
+has "problem: research-bad-value section=Errors title=odd tier value=tier-9" "the bad research value is named"
+has "problem: research-missing-primary section=Errors title=no primary" "the missing primary is named"
+has "problem: research-corroborators section=Errors title=no primary distinct-checked=0" "the corroborator count is reported"
+
+run 1 "a finding does not inherit the fields of the one before it" --notes "$(graded_notes carry.md $'### full\nevidence: e\nremediation: r\nresearch: open-question\n### bare\nnote: n' $'### cited\nevidence: e\nconvention: c\ncomponent: d\n### uncited\nevidence: e' $'### judged\nplugin-said: p\nverdict: confirmed\nbasis: b\n### unjudged\nnote: n')"
+has "problem: finding-missing-evidence section=Errors title=bare" "evidence does not carry over"
+has "problem: finding-without-research section=Errors title=bare" "research does not carry over"
+has "problem: standards-finding-uncited section=Standards alignment title=uncited" "citations do not carry over"
+has "problem: emitted-missing-plugin-said title=unjudged" "the plugin's claim does not carry over"
+has "problem: emitted-bad-verdict title=unjudged value=" "the verdict does not carry over"
+
 contract_report collect-categories

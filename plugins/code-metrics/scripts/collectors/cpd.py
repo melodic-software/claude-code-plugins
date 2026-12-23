@@ -42,8 +42,6 @@ CPD covers no Bash or shell language (PMD's CPD-capable language list read
 
 from __future__ import annotations
 
-import json
-import os
 import shutil
 import subprocess
 import sys
@@ -54,16 +52,16 @@ from pathlib import Path
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    dup_min_lines,
+    dup_min_tokens,
+    emit_rows,
     int_or_none,
+    path_probe,
     relative_to_cwd,
     require_python,
-    version_or_unknown,
-    version_output,
 )
 
 NAME = "cpd"
-DEFAULT_MIN_TOKENS = "50"
-DEFAULT_MIN_LINES = "5"
 CPD_LANGUAGES = {
     "typescript": "ecmascript",
     "python": "python",
@@ -77,15 +75,7 @@ def _local(tag: str) -> str:
 
 
 def probe() -> int:
-    exe = shutil.which("pmd")
-    if not exe:
-        print("pmd not on PATH", file=sys.stderr)
-        return 1
-    output = version_output(exe, "pmd")
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
-    return 0
+    return path_probe("pmd")
 
 
 def translate(raw: str, language: str, min_lines: int) -> list[dict]:
@@ -140,9 +130,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print("pmd not on PATH", file=sys.stderr)
         return 3
-    min_lines = int_or_none(os.environ.get("CODE_METRICS_DUP_MIN_LINES")) or int(
-        DEFAULT_MIN_LINES
-    )
+    min_lines = dup_min_lines()
     work = tempfile.mkdtemp(prefix="code-metrics-cpd-")
     try:
         listing = Path(work) / "file-list.txt"
@@ -153,7 +141,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
                 exe,
                 "cpd",
                 "--minimum-tokens",
-                os.environ.get("CODE_METRICS_DUP_MIN_TOKENS") or DEFAULT_MIN_TOKENS,
+                dup_min_tokens(),
                 "--format",
                 "xml",
                 "--language",
@@ -175,9 +163,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             file=sys.stderr,
         )
         return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_rows(rows)
 
 
 def measures() -> None:

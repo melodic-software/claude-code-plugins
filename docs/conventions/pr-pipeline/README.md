@@ -18,8 +18,8 @@ Automation callers (`on-*.yml`) invoke reusable workflows in `melodic-software/c
 |---|---|
 | `pr-require-checks` | PR/MQ |
 | `pr-run-plugin-evals` | Dispatch |
-| `measure-skill-edit` | Dispatch |
 | `upstream-apply-changelog` | Schedule |
+| `on-claude-code-release` | Schedule |
 
 ## Claude Code CLI releases
 
@@ -37,10 +37,9 @@ A `./.base/` call moves to `$/` (dropping the inline ignore) only when every tri
 | `.github/workflows/intake-label-outside-actor-activity.yml` | `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment`, `pull_request_target` | 1 | keep | All five triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
 | `.github/workflows/on-pull-request-merge.yml` | `workflow_run`, `pull_request_target`, `workflow_dispatch` | 1 | convert | Switched API budget reporting to `melodic-software/ci-workflows/.github/actions/report-api-budget@main`, removing the `./.base/` action call. |
 | `.github/workflows/on-pull-request-unblock.yml` | `workflow_run`, `workflow_dispatch` | 1 | keep | Both triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
-| `.github/actions/setup-maintenance-write/action.yml` | `file-demotion-issues.yml`, `measure-skill-edit.yml`, `upstream-apply-changelog.yml` | 2 | convert | All three callers already invoke `setup-maintenance-write` via `$/` on trusted `main`, so inner `check-kill-switch` and `request-lane-token` calls use `$/` without inline zizmor ignores. |
+| `.github/actions/setup-maintenance-write/action.yml` | `file-demotion-issues.yml`, `upstream-apply-changelog.yml` | 2 | convert | Both callers already invoke `setup-maintenance-write` via `$/` on trusted `main`, so inner `check-kill-switch` and `request-lane-token` calls use `$/` without inline zizmor ignores. |
 | `.github/workflows/maintenance-delete-stale-branches.yml` | `schedule`, `workflow_dispatch` | 4 | convert | Both jobs gate on `refs/heads/main` and check out `github.sha` into `.base`; both triggers match `$/`. |
 | `.github/workflows/maintenance-file-recurring-issues.yml` | `schedule`, `workflow_dispatch` | 2 | convert | Checks out `github.sha` into `.base`; both triggers load the running commit `$/` loads. |
-| `.github/workflows/measure-skill-edit.yml` | `workflow_dispatch` | 12 | convert | Single trigger; `check-inputs` checks out and exports `base-sha: github.sha`, which every downstream job checks out into `.base`. |
 | `.github/workflows/on-pull-request-review.yml` | `pull_request`, `pull_request_target`, `workflow_dispatch` | 1 | convert (deferred) | Only `check-dispatch-head` calls the action; it gates on `workflow_dispatch` on `refs/heads/main` (never runs on PR triggers) and checks out `github.sha`. Kept on `./.base/` until `CI Status` accepts trusted `main` `workflow_dispatch` verdicts on PRs that modify this workflow. |
 | `.github/workflows/pr-run-plugin-evals.yml` | `workflow_dispatch` | 5 | convert | Single trigger; `compare-prepare` gates on `workflow_dispatch` on the default branch and exports `base-sha: github.sha`, reused by `compare-record`. |
 | `.github/workflows/pr-run-plugin-evals-leg.yml` | `workflow_call` (`pr-run-plugin-evals.yml`, `_measure-skill-edit-pass.yml`) | 4 | convert | Every caller runs on `workflow_dispatch`, invokes this workflow via `$/`, and passes `base-sha: github.sha`. |
@@ -66,7 +65,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Models
 
-[`automation.json`](../../../automation.json) (`execution.stages`) and `standards/components/model-routing/catalog.json` for `on-*.yml` callers; `.github/automation-lanes.json` (`modelRoutes`) for local lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
+`ci-workflows` `shared/configuration` (stage defaults), [`automation.json`](../../../automation.json) (`execution.stages`, exceptions) and `standards/components/model-routing/` for `on-*.yml` callers; `.github/automation-lanes.json` (`modelRoutes`) for local lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
 
 ### Funding
 

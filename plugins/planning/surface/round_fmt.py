@@ -17,8 +17,6 @@ if str(HERE) not in sys.path:
 import exporters as _exporters  # noqa: E402
 from round_register import round_entries, scope_line  # noqa: E402
 from round_render import (  # noqa: E402
-    LIST_ITEM,
-    QUESTION_LINE,
     FenceState,
     fence_step,
     question_id,
@@ -173,11 +171,7 @@ def _apply_scope_fix(
 ) -> list[str]:
     fixed: list[str] = []
     first = next(
-        (
-            i
-            for i, line in enumerate(lines)
-            if QUESTION_LINE.match(line) and not LIST_ITEM.match(line)
-        ),
+        (i for i, line in enumerate(lines) if question_id(line)),
         len(lines),
     )
     at = [i for i in range(first) if SCOPE_LINE.match(lines[i])]
@@ -225,10 +219,7 @@ def _apply_check_fixes(
                 fixed.append(f"fixed={no}:bare:{what}")
         elif kind == "emphasis" and no <= len(lines):
             line = lines[no - 1]
-            keep = bool(
-                (QUESTION_LINE.match(line) and not LIST_ITEM.match(line))
-                or KEEP_BOLD_LABEL.match(line)
-            )
+            keep = bool(question_id(line) or KEEP_BOLD_LABEL.match(line))
             new = plain_emphasis(line, keep)
             if new != line:
                 lines[no - 1] = new

@@ -44,6 +44,7 @@ from interview_responses import (
     rebuild_responses,
     release_user_holds,
     round_complete,
+    unhandled_events,
 )
 from interview_state import (
     answer_order,
@@ -72,6 +73,7 @@ from session_bridge import (
     LoopbackWatcher,
     now_iso,
     plugin_build,
+    read_json,
     serve,
     session_files,
 )
@@ -335,7 +337,7 @@ class Settings:
             return {}
         return data
 
-    def _note_once(self, data_dir, key, digest, message):
+    def _note_once(self, data_dir, key, digest, *messages):
         record = Path(data_dir) / RETIRED_SEEN
         try:
             seen = json.loads(record.read_text(encoding="utf-8"))
@@ -344,7 +346,8 @@ class Settings:
         seen = seen if isinstance(seen, dict) else {}
         if seen.get(key) == digest:
             return
-        self.note(message)
+        for message in messages:
+            self.note(message)
         with contextlib.suppress(OSError):
             record.write_text(
                 json.dumps({**seen, key: digest}) + "\n", encoding="utf-8"
@@ -471,33 +474,23 @@ class Settings:
         if raw is None:
             return
         shown = RETIRED_FILE.as_posix()
-        record = Path(data_dir) / RETIRED_SEEN
-        digest = hashlib.sha256(raw).hexdigest()
-        try:
-            seen = json.loads(record.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            seen = {}
-        seen = seen if isinstance(seen, dict) else {}
-        if seen.get(shown) == digest:
-            return
         try:
             data = json.loads(raw.decode("utf-8"))
         except ValueError:
             data = None
-        self.note(
-            f"{shown} is no longer read, and none of its values apply; move each one:"
-        )
-        if not isinstance(data, dict):
-            self.note(
+        if isinstance(data, dict):
+            moves = [f"  {k} goes to {self.retired_destination(k)}" for k in data]
+        else:
+            moves = [
                 f"  it is not a JSON object; its keys go to {SECTION} in {self.home_shown}/{TEAM_FILE}"
-            )
-            data = {}
-        for k in data:
-            self.note(f"  {k} goes to {self.retired_destination(k)}")
-        with contextlib.suppress(OSError):
-            record.write_text(
-                json.dumps({**seen, shown: digest}) + "\n", encoding="utf-8"
-            )
+            ]
+        self._note_once(
+            data_dir,
+            shown,
+            hashlib.sha256(raw).hexdigest(),
+            f"{shown} is no longer read, and none of its values apply; move each one:",
+            *moves,
+        )
 
 
 def find_visual(doc, vid):
@@ -779,11 +772,7 @@ class Hub(LoopbackWatcher):
 
     def user_settings(self):
         """The user settings file `round.py ensure-running --user-settings` recorded, if any."""
-        try:
-            s = json.loads((self.dir / SESSION_JSON).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        return s.get("userSettings") if isinstance(s, dict) else None
+        return (read_json(self.dir / SESSION_JSON) or {}).get("userSettings")
 
     def signature(self):
         user = self.user_settings()
@@ -1167,14 +1156,7 @@ class Hub(LoopbackWatcher):
         event.update(id=qid, undoSeq=target_seq)
 
     def unhandled(self, r):
-        doc = load_json(self.questions, {})
-        return [
-            e
-            for e in r.get("events", [])
-            if not e.get("withdrawn")
-            and not e.get("autoHandled")
-            and not is_handled(doc, e.get("seq", 0))
-        ]
+        return unhandled_events(load_json(self.questions, {}), r)
 
 
 class Handler(LoopbackHandler):

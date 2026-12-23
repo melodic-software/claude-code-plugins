@@ -7,21 +7,23 @@ Exit: 0 ok; 1 the rules are unusable or redaction failed; 2 a line is not a JSON
 
 from __future__ import annotations
 
+import functools
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from redact import load_redactor
 
 
-def _walk(value, redactor):
+def _walk(value, redact: Callable[[str], str], redact_key: Callable[[str], str]):
     if isinstance(value, str):
-        return redactor.redact(value)
+        return redact(value)
     if isinstance(value, list):
-        return [_walk(v, redactor) for v in value]
+        return [_walk(v, redact, redact_key) for v in value]
     if isinstance(value, dict):
-        return {redactor.redact(k): _walk(v, redactor) for k, v in value.items()}
+        return {redact_key(k): _walk(v, redact, redact_key) for k, v in value.items()}
     return value
 
 
@@ -38,6 +40,7 @@ def main() -> int:
     except UnicodeDecodeError:
         print("redact_rows.py: input is not UTF-8", file=sys.stderr)
         return 2
+    redact_key = functools.cache(redactor.redact)
     out = []
     for n, line in enumerate(text.split("\n"), 1):
         if not line.strip():
@@ -50,7 +53,11 @@ def main() -> int:
             print(f"redact_rows.py: line {n} is not a JSON object", file=sys.stderr)
             return 2
         out.append(
-            json.dumps(_walk(row, redactor), ensure_ascii=False, separators=(",", ":"))
+            json.dumps(
+                _walk(row, redactor.redact, redact_key),
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
         )
     sys.stdout.buffer.write("".join(f"{row}\n" for row in out).encode("utf-8"))
     return 0

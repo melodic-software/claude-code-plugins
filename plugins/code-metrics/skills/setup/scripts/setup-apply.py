@@ -157,36 +157,33 @@ def _scalar(value: Any) -> str:
     return text
 
 
-def dump(node: Any, indent: int = 0) -> list[str]:
+def dump(node: dict[str, Any], indent: int = 0) -> list[str]:
     pad = " " * indent
     lines: list[str] = []
-    if isinstance(node, dict):
-        for key, value in node.items():
-            key_text = _scalar(key) if _needs_quotes(str(key)) else str(key)
-            if isinstance(value, dict):
-                if value:
-                    lines.append(f"{pad}{key_text}:")
-                    lines.extend(dump(value, indent + 2))
-                else:
-                    lines.append(f"{pad}{key_text}: null")
-            elif isinstance(value, list):
-                if all(not isinstance(item, (dict, list)) for item in value):
-                    lines.append(
-                        f"{pad}{key_text}: ["
-                        + ", ".join(_scalar(v) for v in value)
-                        + "]"
-                    )
-                else:
-                    lines.append(f"{pad}{key_text}:")
-                    for item in value:
-                        if isinstance(item, dict):
-                            body = dump(item, indent + 4)
-                            lines.append(f"{pad}  - " + body[0].strip())
-                            lines.extend(body[1:])
-                        else:
-                            lines.append(f"{pad}  - {_scalar(item)}")
+    for key, value in node.items():
+        key_text = _scalar(key) if _needs_quotes(str(key)) else str(key)
+        if isinstance(value, dict):
+            if value:
+                lines.append(f"{pad}{key_text}:")
+                lines.extend(dump(value, indent + 2))
             else:
-                lines.append(f"{pad}{key_text}: {_scalar(value)}")
+                lines.append(f"{pad}{key_text}: null")
+        elif isinstance(value, list):
+            if all(not isinstance(item, (dict, list)) for item in value):
+                lines.append(
+                    f"{pad}{key_text}: [" + ", ".join(_scalar(v) for v in value) + "]"
+                )
+            else:
+                lines.append(f"{pad}{key_text}:")
+                for item in value:
+                    if isinstance(item, dict):
+                        body = dump(item, indent + 4)
+                        lines.append(f"{pad}  - " + body[0].strip())
+                        lines.extend(body[1:])
+                    else:
+                        lines.append(f"{pad}  - {_scalar(item)}")
+        else:
+            lines.append(f"{pad}{key_text}: {_scalar(value)}")
     return lines
 
 

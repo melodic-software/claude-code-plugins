@@ -68,6 +68,36 @@ else
   fail "non-advisory dispatched path failed: rc=$rc out='$out'"
 fi
 
+mkdir -p "$TMP_ROOT/ep/evals-plugin" "$out_dir/evals-plugin"
+printf 'evals\n' >"$TMP_ROOT/ep/evals-plugin.name"
+echo "exit 1" >"$out_dir/evals-plugin/exit-code"
+renamed="$(printf '%s\tevals-selected\n' "$TMP_ROOT/ep/evals-plugin")"
+: >"$summary"
+out="$(SUITES="$renamed" OUT="$out_dir" REDACT="" DISPATCHED=false ADVISORY=false RUNS=1 \
+  GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
+if [[ "$out" == *"::error title=Plugin eval did not run%3A evals::No result was written (exit 1)."* ]] &&
+  grep -qxF '### Plugin eval: evals' "$summary"; then
+  ok "a renamed copy's missing result is reported under the plugin's own name"
+else
+  fail "renamed copy, no result: out='$out' summary='$(cat "$summary")'"
+fi
+
+cat >"$WORK/.base/.github/scripts/plugin-eval/summarize.mjs" <<'JS'
+import { writeFileSync } from "node:fs";
+writeFileSync(process.argv[process.argv.indexOf("--annotation") + 1], "");
+console.log(`plugin ${process.argv[process.argv.indexOf("--plugin") + 1]}`);
+JS
+printf '{}\n' >"$out_dir/evals-plugin/results.json"
+: >"$summary"
+out="$(cd "$WORK" && SUITES="$renamed" OUT="$out_dir" REDACT="" DISPATCHED=true ADVISORY=false RUNS=3 \
+  RUNNER_TEMP="$TMP_ROOT/runner-temp-renamed" GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qxF 'plugin evals' "$summary" && [[ -f "$out_dir/evals-plugin/validity.txt" && ! -e "$out_dir/evals" ]]; then
+  ok "a renamed copy's result is read from the copy's folder and summarized under the plugin's own name"
+else
+  fail "renamed copy: rc=$rc out='$out' summary='$(cat "$summary")'"
+fi
+
 cat >"$WORK/.base/.github/scripts/plugin-eval/summarize.mjs" <<'JS'
 import { writeFileSync } from "node:fs";
 const idx = process.argv.indexOf("--annotation");

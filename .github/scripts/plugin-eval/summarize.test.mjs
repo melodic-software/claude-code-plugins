@@ -1,5 +1,5 @@
 // test-scope: plugins/skill-quality/scripts/measure-invocation.sh plugins/skill-quality/scripts/skill-frontmatter.sh .github/scripts/plugin-eval/fixtures/traces/* .github/scripts/plugin-eval/run-plugin-eval.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
-// test-scope: plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
+// test-scope: plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/model_id.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -37,6 +37,19 @@ for (const [name, reason] of [
     assert.match(out.stdout, /Result: NOT COMPARABLE$/m);
   });
 }
+
+test("the summary names the model and the judge from the result", () => {
+  const work = mkdtempSync(join(tmpdir(), "summarize-models-"));
+  try {
+    const result = JSON.parse(readFileSync(fixture("scored.json"), "utf8"));
+    Object.assign(result.suite, { modelOverride: "claude-sonnet-5-6", judgeModel: "claude-opus-5-6" });
+    writeFileSync(join(work, "results.json"), JSON.stringify(result));
+    assert.match(run(join(work, "results.json")).stdout, /Claude Code 2\.1\.310, model claude-sonnet-5-6, judge claude-opus-5-6, /);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  assert.match(run(fixture("scored.json")).stdout, /model unknown, judge unknown, /);
+});
 
 test("the health line reads whether the skill loaded and how many with-arm runs fired it", () => {
   const out = run(fixture("scored.json"));
@@ -392,7 +405,6 @@ exit 0
       HOME: homeDir,
       MAX_COST: "5",
       DISPATCH: "true",
-      MODEL: "",
       EVAL_MODEL: "claude-sonnet-5-5",
       EVAL_JUDGE_MODEL: "claude-sonnet-5-5",
       RUNS: "1",

@@ -53,6 +53,22 @@ class FilesFromTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 2)
 
 
+class MatchPathTests(unittest.TestCase):
+    def test_exact_suffix_and_unlisted_paths(self) -> None:
+        wanted = {"src/a.ts": "./src/a.ts", "b.ts": "b.ts"}
+        self.assertEqual(adapter_paths.match_path("src/a.ts", wanted), "./src/a.ts")
+        self.assertEqual(
+            adapter_paths.match_path("/repo/src/a.ts", wanted), "./src/a.ts"
+        )
+        self.assertIsNone(adapter_paths.match_path("/repo/src/xb.ts", wanted))
+
+    def test_the_first_listed_of_several_suffixes_wins(self) -> None:
+        short, long = {"index.ts": "short"}, {"src/index.ts": "long"}
+        location = "/repo/src/index.ts"
+        self.assertEqual(adapter_paths.match_path(location, {**short, **long}), "short")
+        self.assertEqual(adapter_paths.match_path(location, {**long, **short}), "long")
+
+
 class AdapterCommandLineTests(unittest.TestCase):
     def test_the_line_counter_reads_its_files_from_the_listing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

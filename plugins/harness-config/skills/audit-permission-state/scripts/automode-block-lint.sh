@@ -169,6 +169,8 @@ def subject_of(entry):
     return re.sub(r"[^a-z0-9]+", " ", label_of(entry).lower()).strip()
 
 
+current = {s: entries(config, s) for s in SECTIONS}
+built_ins = {s: entries(defaults, s) for s in SECTIONS}
 present = [s for s in SECTIONS if s in config]
 
 # `sections=4` alone answers a question nobody asked. The operator wants to know
@@ -184,8 +186,8 @@ present = [s for s in SECTIONS if s in config]
 # is customization, and the loudest kind.
 customized = []
 for _s in present:
-    _cur = entries(config, _s)
-    _base = entries(defaults, _s)
+    _cur = current[_s]
+    _base = built_ins[_s]
     if any(e not in _base for e in _cur) or any(e not in _cur for e in _base):
         customized.append(_s)
 if present:
@@ -211,14 +213,12 @@ if present:
 # built-in entries are gone. Naming how many are discarded is the finding: "you
 # dropped 65 soft_deny rules" is actionable where "missing $defaults" is not.
 for section in SECTIONS:
-    custom = entries(config, section)
+    custom = current[section]
     if not custom:
         continue
     if any(isinstance(e, str) and e.strip() == "$defaults" for e in custom):
         continue
-    built_in = entries(defaults, section)
-    if not built_in:
-        continue
+    built_in = built_ins[section]
     # A section that still carries every built-in entry verbatim was never
     # customized -- the CLI expands "$defaults" in its own output, so an
     # expanded section and an omitted one look identical from here except for
@@ -245,7 +245,7 @@ for section in SECTIONS:
 # says which two sections to reconcile rather than which one is right.
 by_subject = {}
 for section in ("allow", "soft_deny", "hard_deny"):
-    for entry in entries(config, section):
+    for entry in current[section]:
         subject = subject_of(entry)
         if not subject:
             continue
@@ -269,9 +269,9 @@ for subject, sections in sorted(by_subject.items()):
 # on the same subject can never fire. This is SEMANTIC shadowing inside the
 # classifier block -- a different surface from the syntactic non-matching the
 # permission-plane lint reports, with different inputs.
-hard_subjects = {s for s in map(subject_of, entries(config, "hard_deny")) if s}
+hard_subjects = {s for s in map(subject_of, current["hard_deny"]) if s}
 for section in ("allow", "soft_deny"):
-    for entry in entries(config, section):
+    for entry in current[section]:
         subject = subject_of(entry)
         if subject and subject in hard_subjects:
             finding(
@@ -290,8 +290,8 @@ for section in ("allow", "soft_deny"):
 # the shipped entries are not the operator's to edit.
 PROVENANCE = re.compile(r"\b20\d\d-\d\d-\d\d\b|https?://\S+/(?:issues|pull)/\d+|(?<![\w/.:-])(?:[\w.-]+/[\w.-]+)?#\d+\b")  # portability-ok: Python re inside the heredoc, not grep or sed
 for section in SECTIONS:
-    built_in = entries(defaults, section)
-    for entry in entries(config, section):
+    built_in = built_ins[section]
+    for entry in current[section]:
         if not isinstance(entry, str) or entry in built_in:
             continue
         hit = PROVENANCE.search(entry)

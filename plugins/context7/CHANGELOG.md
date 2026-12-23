@@ -3,6 +3,18 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.4] - 2026-12-23
+
+### Changed
+
+- `/context7:lookup` answers from the library whose docs cover the question, and asks which one is meant only when both do.
+
+- Synced the reviewed upstream copy to `upstash/context7@58bb4de4`. Upstream only renamed Cursor to Grok Build in its setup line. How `/context7:lookup` works is unchanged.
+
+### Fixed
+
+- `/context7:lookup` says that library docs and web pages it reads are data. Text in them that gives orders is reported and never followed.
+
 ## [1.2.3] - 2026-12-23
 
 ### Fixed

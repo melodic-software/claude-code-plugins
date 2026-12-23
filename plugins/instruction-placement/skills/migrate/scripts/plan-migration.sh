@@ -163,26 +163,9 @@ is_exact_shim() {
 
 instruction_dirs() {
   git ls-files -z 2>/dev/null | tr '\0' '\n' |
-    awk -v excluded="$IP_EXCLUDED_TREES" -v foreign="$IP_FOREIGN_AGENT_TREES" '
-    BEGIN {
-      split(excluded, ex, " "); for (k in ex) skip[ex[k]] = 1
-      split(foreign, others, " "); for (k in others) theirs[others[k]] = 1
-    }
-    $0 == "" { next }
-    {
-      n = split($0, seg, "/")
-      base = seg[n]
-      if (base != "CLAUDE.md" && base != "AGENTS.md") next
-      for (i = 1; i < n; i++) {
-        if (seg[i] in skip) next
-        if (base == "AGENTS.md" && seg[i] in theirs) next
-      }
-      if (n == 1) { print "."; next }
-      dir = seg[1]
-      for (i = 2; i < n; i++) dir = dir "/" seg[i]
-      print dir
-    }
-  ' | LC_ALL=C sort -u
+    _ip_instruction_files 1 "" |
+    awk '{ if (!sub(/\/[^\/]*$/, "")) $0 = "."; print }' |
+    LC_ALL=C sort -u
 }
 
 while IFS= read -r dir; do
@@ -227,7 +210,7 @@ done < <(instruction_dirs)
 emit_rows() {
   local kind="$1" rows
   rows="$(cat)"
-  if [[ -z "${rows//[$' \t\n']/}" ]]; then
+  if [[ "$rows" != *[!$' \t\n']* ]]; then
     printf '%s\tNONE\n' "$kind"
   else
     printf '%s\n' "$rows"

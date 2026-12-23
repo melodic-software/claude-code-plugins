@@ -80,4 +80,76 @@ else
   fail "filter_paths mismatch: got [$filtered] want [$want_filtered]"
 fi
 
+paths=$'a.sh\nb/c.sh\n\nb/d.md'
+filtered="$(standards_cache::filter_paths "" "" <<<"$paths")"
+if [[ "$filtered" == $'a.sh\nb/c.sh\nb/d.md' ]]; then
+  ok "filter_paths keeps every non-empty path when both glob lists are empty"
+else
+  fail "filter_paths with no globs mismatch: got [$filtered]"
+fi
+
+filtered="$(standards_cache::filter_paths $'\036**/*.sh' "" <<<"$paths")"
+if [[ "$filtered" == $'a.sh\nb/c.sh' ]]; then
+  ok "filter_paths skips an empty list entry and applies includes without excludes"
+else
+  fail "filter_paths include-only mismatch: got [$filtered]"
+fi
+
+filtered="$(standards_cache::filter_paths "" $'*.md\036b/*.sh' <<<"$paths")"
+if [[ "$filtered" == $'a.sh\nb/d.md' ]]; then
+  ok "filter_paths applies every exclude without includes"
+else
+  fail "filter_paths exclude-only mismatch: got [$filtered]"
+fi
+
+cat >"$TMP/other-remotes.yml" <<'YAML'
+remotes:
+  - configs:
+      # named before its remote
+      - components/lefthook/first.yaml
+    git_url: https://github.com/melodic-software/standards
+  - git_url: https://github.com/melodic-software/standards
+    configs: [components/lefthook/flow.yaml]
+  - {git_url: https://github.com/melodic-software/standards, configs: [components/lefthook/map.yaml]}
+  - ref: main
+    git_url: "https://example.invalid/hooks"
+    configs:
+      - one.yaml
+      - two.yaml
+pre-commit:
+  jobs:
+    - run: echo git_url
+YAML
+same() {
+  local what=$1 got=$2 want=$3
+  if [[ "$got" == "$want" ]]; then ok "$what"; else fail "$what: got [$got] want [$want]"; fi
+}
+same "other_remotes prints each remote that is not standards, once" \
+  "$(standards_cache::other_remotes "$TMP/other-remotes.yml")" https://example.invalid/hooks
+same "remote_configs reads configs listed before git_url" \
+  "$(standards_cache::remote_configs "$TMP/other-remotes.yml")" components/lefthook/first.yaml
+same "unread_remotes prints each standards remote whose configs it cannot read" \
+  "$(standards_cache::unread_remotes "$TMP/other-remotes.yml")" \
+  $'https://github.com/melodic-software/standards\na remote with no readable git_url'
+printf '%s\n' 'remotes: [{git_url: https://github.com/melodic-software/standards}]' 'pre-commit:' >"$TMP/flow.yml"
+same "unread_remotes reports a remotes section written on one line" \
+  "$(standards_cache::unread_remotes "$TMP/flow.yml")" "a remote with no readable git_url"
+same "unread_remotes prints nothing for a file it reads in full" \
+  "$(standards_cache::unread_remotes "$TMP/lefthook.yml")" ""
+
+cat >"$TMP/exclude.yml" <<'YAML'
+pre-commit:
+  exclude_tags:
+    - one  # slow
+    # a comment inside the list
+
+    - "two"
+  jobs:
+    - name: not-excluded
+pre-push:
+  exclude_tags: [three, 'four']
+YAML
+same "exclude_tags reads past comments and blank lines, in block and flow lists, with the hook of each name" \
+  "$(standards_cache::exclude_tags "$TMP/exclude.yml")" $'pre-commit\tone\npre-commit\ttwo\npre-push\tthree\npre-push\tfour'
+
 test_harness::report

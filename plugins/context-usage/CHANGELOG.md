@@ -5,6 +5,14 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.2] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- The compaction hook starts one fewer subshell, and duplicate code in the zone and snapshot hooks is removed; behavior is unchanged.
+
 ## [9.0.1] - 2026-12-23
 
 ### Changed

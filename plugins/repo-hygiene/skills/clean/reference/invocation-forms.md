@@ -46,7 +46,7 @@ Keep `context/*.md` on the `<skill-dir>` placeholder form. A command the model t
 `context/*.md` does not match the paired `allowed-tools` rules and will prompt or fall to the
 classifier. That is expected, because every granted script is also invoked from `SKILL.md`.
 
-`scripts/allowed-tools-pairing.test.sh` pins both halves: the paired contract on `SKILL.md`, and a
+`scripts/allowed-tools-pairing.test.sh` (under `plugins/repo-hygiene/`) pins both halves: the paired contract on `SKILL.md`, and a
 guard that `context/*.md` never carry a `${…}` token for a script path.
 
 ## The owner runs the destructive step

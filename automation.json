@@ -140,47 +140,33 @@
     ]
   },
   "execution": {
-    "policy": {
-      "blockedCapabilityTiers": [
-        "fast"
-      ]
-    },
     "defaultHarness": "claude-code",
-    "harnesses": [
-      "claude-code",
-      "codex-cli",
-      "gemini-cli"
-    ],
     "stages": {
       "work-triage": {
         "enabled": true,
         "profile": {
-          "workType": "triage",
-          "capabilityTier": "balanced"
+          "workType": "triage"
         },
         "effort": "medium"
       },
       "exploration": {
         "enabled": true,
         "profile": {
-          "workType": "exploration",
-          "capabilityTier": "balanced"
+          "workType": "exploration"
         },
         "effort": "medium"
       },
       "research": {
         "enabled": true,
         "profile": {
-          "workType": "research",
-          "capabilityTier": "frontier"
+          "workType": "research"
         },
         "effort": "high"
       },
       "work-implementation": {
         "enabled": true,
         "profile": {
-          "workType": "coding",
-          "capabilityTier": "frontier"
+          "workType": "coding"
         },
         "effort": "medium",
         "escalateOn": [
@@ -205,8 +191,7 @@
       "security-review": {
         "enabled": true,
         "profile": {
-          "workType": "security",
-          "capabilityTier": "frontier"
+          "workType": "security"
         },
         "effort": "high",
         "mode": "enforcing",
@@ -228,16 +213,14 @@
       "code-simplification": {
         "enabled": true,
         "profile": {
-          "workType": "simplification",
-          "capabilityTier": "balanced"
+          "workType": "simplification"
         },
         "effort": "medium"
       },
       "code-tidying": {
         "enabled": true,
         "profile": {
-          "workType": "tidying",
-          "capabilityTier": "balanced"
+          "workType": "tidying"
         },
         "effort": "low"
       }
@@ -725,23 +708,6 @@
         "publish-changelog-intake": {
           "enabled": true,
           "effect": "issue-write"
-        }
-      }
-    },
-    "measure-skill-edit": {
-      "enabled": true,
-      "allowedEffects": [
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "apply-skill-edit-branch": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "publish-skill-edit-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
         }
       }
     },

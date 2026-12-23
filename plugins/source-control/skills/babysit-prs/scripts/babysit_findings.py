@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from babysit_classify import (
+    author_login,
     count_effective_classified,
     count_findings,
     normalize_self_logins,
@@ -55,19 +56,13 @@ from babysit_gh import (
 from babysit_util import configure_stdio, is_json_array, is_json_object
 
 
-def _author_login(author: Any) -> str:
-    if is_json_object(author):
-        return str(author.get("login") or author.get("name") or "")
-    return str(author or "")
-
-
 def _comment(
-    author: Any, body: Any, thread: dict[str, Any] | None = None
+    item: dict[str, Any], thread: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     state = thread or {}
     return {
-        "author": _author_login(author),
-        "body": str(body or ""),
+        "author": author_login(item),
+        "body": str(item.get("body") or ""),
         "in_review_thread": thread is not None,
         "isResolved": bool(state.get("isResolved")),
         "isOutdated": bool(state.get("isOutdated")),
@@ -109,7 +104,7 @@ def fetch_live_comments(repo: str, number: int) -> list[dict[str, Any]]:
     leaves the gate on its complete REST/bash degrade count (`reference/loop.md`).
     """
     comments = [
-        _comment(row.get("author"), row.get("body"))
+        _comment(row)
         for rows in (
             fetch_issue_comments(repo, number),
             fetch_pull_request_reviews(repo, number),
@@ -126,7 +121,7 @@ def fetch_live_comments(repo: str, number: int) -> list[dict[str, Any]]:
                 "per-thread fetch cap; failing closed to the bash finding count"
             )
         comments.extend(
-            _comment(node.get("author"), node.get("body"), thread)
+            _comment(node, thread)
             for node in thread.get("comments") or []
             if is_json_object(node)
         )

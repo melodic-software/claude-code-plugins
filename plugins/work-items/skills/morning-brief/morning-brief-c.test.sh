@@ -761,6 +761,12 @@ LIVE_ST_Q="$(section "$(MB_GH_FIXTURES="$LIVE_ST" run_stub gql "${FIX_ARGS[@]:2}
 assert_not_contains "status live: a pr-pipeline.yaml model with an order: list reads an unset field" "$LIVE_ST_Q" "UNREADABLE"
 assert_contains "status live: an unset field reads as the order's last state" "$LIVE_ST_Q" "  needs-triage             1"
 assert_contains "status live: a set field counts under its state" "$LIVE_ST_Q" "  needs-human              1"
+mkdir -p "$TMP/gql-status-nocursor"
+cp "$LIVE_ST/"*.json "$TMP/gql-status-nocursor/"
+jq '.data.repository.issues.pageInfo.hasNextPage = true' "$LIVE_ST/api-graphql-first.json" >"$TMP/gql-status-nocursor/api-graphql-first.json"
+assert_contains "status live: a next page without a cursor is UNREADABLE" \
+  "$(section "$(MB_GH_FIXTURES="$TMP/gql-status-nocursor" run_stub gql "${FIX_ARGS[@]:2}" --merged-json "$TMP/merged-clean.json")" "== Queues")" \
+  "UNREADABLE: Work status: a Work status page reported more issues but no cursor to them"
 
 NATIVE_FIXTURES="$SCRIPT_DIR/../../tools/work-item-tracker/adapters/github/fixtures"
 jq -n --slurpfile defs "$NATIVE_FIXTURES/gh-planning-statuses.json" '{

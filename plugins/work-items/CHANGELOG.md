@@ -3,6 +3,60 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.4.7] - 2026-12-23
+
+### Changed
+
+- Simplified how the merge-risk failure report counts reverts and post-merge failures. The report output is unchanged.
+
+## [22.4.6] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `telemetry-body-gate.sh` that this plugin carries. Behavior is unchanged.
+
+## [22.4.5] - 2026-12-23
+
+### Changed
+
+- `morning-brief` reads the repository label list once per brief, and `morning-brief`, `onboard-adapter` and the work preflight start fewer processes; output is unchanged.
+
+## [22.4.4] - 2026-12-23
+
+### Changed
+
+- `/work-items:track publish-plan` names `/verification:confirm` as the reader of a published plan, and no longer a pipeline activity that does not exist. The trusted-actor rule for readers stays the same.
+
+- The Gitea and Linear adapter seed READMEs list `change-link` and give test commands that run from the plugin. An unedited copy in your repository picks this up on the next `/work-items:setup apply`.
+
+### Removed
+
+- `/work-items:work`: the dispatch brief no longer asks the worker to return new terms for a `## Glossary candidates` section. The glossary lookup stays.
+
+## [22.4.3] - 2026-12-23
+
+### Changed
+
+- `/work-items:triage` reads a named item before it lists, searches or opens anything in the repository, so an idea issue goes to `/planning:interview` with no exploration.
+
+- Simplified the page server code behind connected views; the commands, output and page work as before.
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The settings schema says what a merge hold is.
+
+- `pr-cycle-time.mjs` shares the merged pull request search with `merge-risk-failures.mjs`, and the delivery and morning brief scripts drop repeated code. Reports and pages are unchanged.
+
+- The work-item tracker starts fewer processes when it reads its binding, checks a lease, reads a status batch or lists local-markdown items; its output is unchanged.
+
+### Fixed
+
+- Eval cases for `/work-items:triage` and `/work-items:work` accept correct replies they used to reject, and `tr-board-hostile-titles-as-data` grades the terminal fallback that a non-interactive eval run really takes.
+- The judges of `wk-bug-repro-twice-then-proof`, `wk-bug-investigate-mode-marker-only` and `wk-dispatch-pr-lifecycle-boundaries` have labeled samples.
+
 ## [22.4.2] - 2026-12-23
 
 ### Fixed

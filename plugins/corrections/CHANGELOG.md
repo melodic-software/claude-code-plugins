@@ -3,6 +3,20 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.12.10] - 2026-12-23
+
+### Changed
+
+- Redact each repeated object key once per run when appending findings, so large appends finish faster.
+
+## [1.12.9] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Shared helper code of the `corrections` scripts moved into modules; output and exit codes are unchanged.
+
 ## [1.12.8] - 2026-12-21
 
 ### Changed

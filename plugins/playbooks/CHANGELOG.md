@@ -4,6 +4,28 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.43.2] - 2026-12-23
+
+### Changed
+
+- The `/repo-sweep` scripts share one definition of a finished step. Behavior is unchanged.
+
+## [0.43.1] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+### Fixed
+
+- The Haiku 5.5 and Sonnet 5.5 pages no longer link to the retired `review:ecosystem-specialist` agent.
+
+- **`skill-authoring`**: the rule for cutting text from a shipped skill now names `/docs-hygiene:write-for-agents` for the cut, because `/docs-hygiene:compress` only compares two versions.
+
 ## [0.43.0] - 2026-12-23
 
 ### Removed

@@ -20,18 +20,15 @@ SHELLCHECK_SHA256="8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e7
 
 install_shellcheck() {
   local bin="$runner_temp/shellcheck-bin"
-  local archive=""
+  local archive_dir="$runner_temp"
   mkdir -p "$bin"
   if [[ -n "$shellcheck_cache_dir" ]]; then
-    local cache="${shellcheck_cache_dir/#'~/'/$HOME/}"
-    mkdir -p "$cache"
-    archive="$cache/$SHELLCHECK_ASSET"
-    [[ -f "$archive" ]] ||
-      curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$archive" "$SHELLCHECK_URL"
-  else
-    archive="$runner_temp/$SHELLCHECK_ASSET"
-    curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$archive" "$SHELLCHECK_URL"
+    archive_dir="${shellcheck_cache_dir/#'~/'/$HOME/}"
+    mkdir -p "$archive_dir"
   fi
+  local archive="$archive_dir/$SHELLCHECK_ASSET"
+  [[ -n "$shellcheck_cache_dir" && -f "$archive" ]] ||
+    curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$archive" "$SHELLCHECK_URL"
   echo "$SHELLCHECK_SHA256  $archive" | sha256sum -c -
   if command -v unzip >/dev/null 2>&1; then
     unzip -o -j "$archive" shellcheck.exe -d "$bin" >/dev/null

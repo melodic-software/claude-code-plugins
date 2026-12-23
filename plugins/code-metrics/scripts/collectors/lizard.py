@@ -27,19 +27,21 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    emit_parsed,
+    function_line_values,
+    non_blank,
     normalize,
     path_probe,
     require_python,
+    source_lines,
 )
 
 NAME = "lizard"
@@ -51,20 +53,10 @@ def probe() -> int:
     return path_probe(NAME)
 
 
-def _source_lines(path: str, cache: dict[str, list[str]]) -> list[str]:
-    if path not in cache:
-        try:
-            with Path(path).open(encoding="utf-8", errors="replace") as handle:
-                cache[path] = handle.read().splitlines()
-        except OSError:
-            cache[path] = []
-    return cache[path]
-
-
 def translate(raw: str, language: str, measure: str, wanted: list[str]) -> list[dict]:
     """Rows for the requested files. Raises ValueError when no record parsed."""
     wanted_norm = {normalize(p): p for p in wanted}
-    cache: dict[str, list[str]] = {}
+    cache: dict[str, tuple[list[str], int]] = {}
     rows: list[dict] = []
     parsed = 0
     for record in csv.reader(io.StringIO(raw)):
@@ -81,15 +73,10 @@ def translate(raw: str, language: str, measure: str, wanted: list[str]) -> list[
         if measure == "cyclomatic":
             values: dict = {"cyclomatic": complexity}
         else:
-            lines = _source_lines(path, cache)
-            total = sum(1 for line in lines if line.strip())
-            inside = sum(1 for line in lines[start - 1 : end] if line.strip())
-            values = {
-                "function_lines": inside,
-                "function_lines_pct": round(100.0 * inside / total, 2)
-                if total
-                else None,
-            }
+            if path not in cache:
+                lines = source_lines(path)
+                cache[path] = (lines, non_blank(lines))
+            values = function_line_values(*cache[path], start, end)
         rows.append(
             {
                 "file": path.replace("\\", "/"),
@@ -131,18 +118,13 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         text=True,
         check=False,
     )
-    try:
-        rows = translate(result.stdout, language, measure, files)
-    except ValueError as exc:
-        print(
-            f"{NAME}.py: no parseable {NAME} output ({exc}); "
-            f"stderr: {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_parsed(
+        NAME,
+        NAME,
+        result,
+        lambda raw: translate(raw, language, measure, files),
+        (ValueError,),
+    )
 
 
 def measures() -> None:

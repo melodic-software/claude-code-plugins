@@ -170,7 +170,6 @@ is_self_reference() {
   return "$result"
 }
 
-HITS=""
 add_hit() {
   local target="$2" file="$3" o r
   is_fixture_file "$file" && return 0
@@ -189,7 +188,7 @@ add_hit() {
   is_reserved_owner "$o" && return 0
   is_placeholder_owner "$o" && return 0
   is_self_reference "$o/$r" && return 0
-  HITS="$HITS$1	$o/$r	$file"$'\n'
+  printf '%s\t%s\t%s\n' "$1" "$o/$r" "$file"
 }
 
 grep_tracked() {
@@ -198,77 +197,75 @@ grep_tracked() {
   git -C "$repo" grep -I -o -E -e "$pattern" -- "$@" 2>/dev/null
 }
 
-while IFS= read -r line; do
-  [[ -n "$line" ]] || continue
-  file="${line%%:*}"
-  match="${line#*:}"
-  ref="${match#*uses:}"
-  ref="${ref#"${ref%%[![:space:]]*}"}"
-  case "$ref" in
-    \"?*\")
-      ref="${ref#\"}"
-      ref="${ref%\"}"
-      ;;
-    \'?*\')
-      ref="${ref#\'}"
-      ref="${ref%\'}"
-      ;;
-    *) ;;
-  esac
-  case "$ref" in
-    ./* | docker://*) continue ;;
-    *) ;;
-  esac
-  add_hit uses-workflow "$ref" "$file"
-done < <(grep_tracked '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*[^[:space:]]+' \
-  '.github/workflows' '.github/actions' '*.yml' '*.yaml')
-
-while IFS= read -r line; do
-  [[ -n "$line" ]] || continue
-  file="${line%%:*}"
-  match="${line#*:}"
-  ref="${match##*[ \"]}"
-  case "$ref" in
-    ./* | ../* | /* | "") continue ;;
-    *) ;;
-  esac
-  add_hit installs-plugin "$ref" "$file"
-done < <(grep_tracked '(plugin marketplace add[[:space:]]+|"source"[[:space:]]*:[[:space:]]*")[A-Za-z0-9_./-]+' \
-  '*.json' '*.md')
-
-while IFS= read -r line; do
-  [[ -n "$line" ]] || continue
-  file="${line%%:*}"
-  match="${line#*:}"
-  ref="${match#*github.com/}"
-  add_hit depends-on "$ref" "$file"
-done < <(grep_tracked '(^|[^A-Za-z0-9.-])github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' 'go.mod' '*/go.mod')
-
-while IFS= read -r line; do
-  [[ -n "$line" ]] || continue
-  file="${line%%:*}"
-  match="${line#*:}"
-  case "$file" in
-    go.mod | */go.mod) continue ;;
-    *) ;;
-  esac
-  ref="${match#*github.com/}"
-  add_hit cites "$ref" "$file"
-done < <(grep_tracked '(^|[^A-Za-z0-9.-])github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
-
-if [[ -n "$owner" ]]; then
+{
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     file="${line%%:*}"
     match="${line#*:}"
-    ref="${match#*"$owner/"}"
-    add_hit cites "$owner/$ref" "$file"
-  done < <(grep_tracked "(^|[^A-Za-z0-9_./-])${owner}/[A-Za-z0-9_.-]+")
-fi
+    ref="${match#*uses:}"
+    ref="${ref#"${ref%%[![:space:]]*}"}"
+    case "$ref" in
+      \"?*\")
+        ref="${ref#\"}"
+        ref="${ref%\"}"
+        ;;
+      \'?*\')
+        ref="${ref#\'}"
+        ref="${ref%\'}"
+        ;;
+      *) ;;
+    esac
+    case "$ref" in
+      ./* | docker://*) continue ;;
+      *) ;;
+    esac
+    add_hit uses-workflow "$ref" "$file"
+  done < <(grep_tracked '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*[^[:space:]]+' \
+    '.github/workflows' '.github/actions' '*.yml' '*.yaml')
 
-[[ -n "$HITS" ]] || exit 0
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    file="${line%%:*}"
+    match="${line#*:}"
+    ref="${match##*[ \"]}"
+    case "$ref" in
+      ./* | ../* | /* | "") continue ;;
+      *) ;;
+    esac
+    add_hit installs-plugin "$ref" "$file"
+  done < <(grep_tracked '(plugin marketplace add[[:space:]]+|"source"[[:space:]]*:[[:space:]]*")[A-Za-z0-9_./-]+' \
+    '*.json' '*.md')
 
-printf '%s' "$HITS" | LC_ALL=C sort | awk -F'\t' \
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    file="${line%%:*}"
+    match="${line#*:}"
+    ref="${match#*github.com/}"
+    add_hit depends-on "$ref" "$file"
+  done < <(grep_tracked '(^|[^A-Za-z0-9.-])github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' 'go.mod' '*/go.mod')
+
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    file="${line%%:*}"
+    match="${line#*:}"
+    case "$file" in
+      go.mod | */go.mod) continue ;;
+      *) ;;
+    esac
+    ref="${match#*github.com/}"
+    add_hit cites "$ref" "$file"
+  done < <(grep_tracked '(^|[^A-Za-z0-9.-])github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
+
+  if [[ -n "$owner" ]]; then
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      file="${line%%:*}"
+      match="${line#*:}"
+      ref="${match#*"$owner/"}"
+      add_hit cites "$owner/$ref" "$file"
+    done < <(grep_tracked "(^|[^A-Za-z0-9_./-])${owner}/[A-Za-z0-9_.-]+")
+  fi
+} | LC_ALL=C sort | awk -F'\t' \
   -v from="$name" -v owner="$owner" -v cap="$FILE_CAP" '
   function esc(s) {
     gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s)

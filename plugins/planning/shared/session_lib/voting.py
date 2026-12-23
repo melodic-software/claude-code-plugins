@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from session_lib.constants import (
     MAX_NOTE,
     OPPOSITE,
@@ -27,12 +29,16 @@ def _card_format_points(kind, card):
 class VotingMixin:
     """Card/suggestion voting, go-with, reactions, disagreements, tallies, and flags."""
 
-    def _clear_choice_card_on_vote(self, qid, pid):
-        for mine in [
+    def _cards_of(self, qid: str, pid: str) -> list[dict[str, Any]]:
+        """Return a new list of pid's own answer cards on qid."""
+        return [
             c
             for c in self.state["cards"][qid]
             if c["kind"] == "person" and c["pid"] == pid
-        ]:
+        ]
+
+    def _clear_choice_card_on_vote(self, qid, pid):
+        for mine in self._cards_of(qid, pid):
             if self._is_other(mine) or not (mine["text"] or "attachments" in mine):
                 self._clear_card(qid, mine)
             else:
@@ -161,9 +167,7 @@ class VotingMixin:
                 raise DomainError(400, "cannot-vote-own", "That is your own answer.")
             self._mark_late(qid, pid, late)
             self._unpass(qid, pid)
-            for mine in [
-                c for c in st["cards"][qid] if c["kind"] == "person" and c["pid"] == pid
-            ]:
+            for mine in self._cards_of(qid, pid):
                 self._clear_card(qid, mine)
             votes = st["votes"].setdefault(qid, {})
             moved = votes.get(pid) not in (None, ref)

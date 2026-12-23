@@ -358,14 +358,17 @@ if CONFIG_HOME="$(config_home)"; then
 fi
 DECISION_LABEL="${DECISION_LABEL_ARG:-${CONFIG_DECISION_LABEL:-$DEFAULT_DECISION_LABEL}}"
 COST_SETTING_LAYERS=()
+CONFIG_LAYER=""
 config_value() {
   local var="$1" key="$2" kind="$3" default="$4" layer value file
+  CONFIG_LAYER=""
   if [[ -n "${!var}" ]]; then
-    COST_SETTING_LAYERS+=("$key=${!var} (flag)")
+    CONFIG_LAYER="$key=${!var} (flag)"
     return
   fi
   for layer in local team; do
     if [[ "$layer" == local ]]; then value="$CONFIG_LOCAL" file="work-items.local.yaml"; else value="$CONFIG_TEAM" file="work-items.yaml"; fi
+    [[ -n "$value" ]] || continue
     if [[ "$kind" == list ]]; then
       value="$(awk -F'\t' -v k="$key" '
         index($1, k ".") == 1 && substr($1, length(k) + 2) ~ /^[0-9]+$/ { printf "%s%s", (n++ ? "," : ""), $2 }
@@ -384,23 +387,25 @@ config_value() {
       *) [[ "$value" != *[[:cntrl:]]* ]] ;;
     esac || {
       printf 'morning-brief: %s: morning_brief.%s has an invalid value (%q); the default is used\n' "$file" "$key" "${value//$'\001'/}" >&2
-      COST_SETTING_LAYERS+=("$key=default (invalid in $file)")
+      CONFIG_LAYER="$key=default (invalid in $file)"
       printf -v "$var" '%s' "$default"
       return
     }
     [[ "$kind" == uint || "$kind" == percent ]] && value="$((10#$value))"
-    COST_SETTING_LAYERS+=("$key=$value ($file)")
+    CONFIG_LAYER="$key=$value ($file)"
     printf -v "$var" '%s' "$value"
     return
   done
   printf -v "$var" '%s' "$default"
 }
-config_value ORG_ARG org owner ""
+cost_config_value() {
+  config_value "$@"
+  [[ -z "$CONFIG_LAYER" ]] || COST_SETTING_LAYERS+=("$CONFIG_LAYER")
+}
+cost_config_value ORG_ARG org owner ""
 ENTERPRISE_ENV="${COST_ENTERPRISE:-}"
 COST_ENTERPRISE_ERR=""
-if ((ENTERPRISE_FLAG)); then
-  config_value ENTERPRISE_ARG enterprise slug ""
-elif [[ -n "$ENTERPRISE_ENV" ]]; then
+if ((! ENTERPRISE_FLAG)) && [[ -n "$ENTERPRISE_ENV" ]]; then
   if is_billing_slug "$ENTERPRISE_ENV"; then
     ENTERPRISE_ARG="$ENTERPRISE_ENV"
     COST_SETTING_LAYERS+=("enterprise=$ENTERPRISE_ARG (env)")
@@ -409,25 +414,23 @@ elif [[ -n "$ENTERPRISE_ENV" ]]; then
     printf 'morning-brief: COST_ENTERPRISE has an invalid value (%q); ignored\n' "$ENTERPRISE_ENV" >&2
   fi
 else
-  config_value ENTERPRISE_ARG enterprise slug ""
+  cost_config_value ENTERPRISE_ARG enterprise slug ""
 fi
-config_value SUBSCRIPTION_ARG subscription text ""
-config_value ACTIONS_INCLUDED_MINUTES actions_included_minutes amount ""
-config_value ACTIONS_INCLUDED_STORAGE_GB actions_included_storage_gb amount ""
-config_value USAGE_ALERT_PERCENT usage_alert_percent percent 50
-config_value LOG_CAP_ALERT_PERCENT log_cap_alert_percent percent 50
-config_value FORECAST_ALERT forecast_alert amount ""
-config_value REQUIRED_BUDGETS_ARG required_budgets list ""
-config_value ANOMALY_ALERT anomaly_alert text ""
-config_value EXPIRY_DAYS expiry_days uint 30
-config_value ALLOWED_COLLABORATORS_ARG allowed_collaborators list ""
-config_value WORKFLOW_READ_LIMIT workflow_read_limit uint 300
-n_cost_settings=${#COST_SETTING_LAYERS[@]}
+cost_config_value SUBSCRIPTION_ARG subscription text ""
+cost_config_value ACTIONS_INCLUDED_MINUTES actions_included_minutes amount ""
+cost_config_value ACTIONS_INCLUDED_STORAGE_GB actions_included_storage_gb amount ""
+cost_config_value USAGE_ALERT_PERCENT usage_alert_percent percent 50
+cost_config_value LOG_CAP_ALERT_PERCENT log_cap_alert_percent percent 50
+cost_config_value FORECAST_ALERT forecast_alert amount ""
+cost_config_value REQUIRED_BUDGETS_ARG required_budgets list ""
+cost_config_value ANOMALY_ALERT anomaly_alert text ""
+cost_config_value EXPIRY_DAYS expiry_days uint 30
+cost_config_value ALLOWED_COLLABORATORS_ARG allowed_collaborators list ""
+cost_config_value WORKFLOW_READ_LIMIT workflow_read_limit uint 300
 config_value LANDED_SAMPLE landed_sample uint 3
-LANDED_SETTING="${COST_SETTING_LAYERS[*]:n_cost_settings}"
+LANDED_SETTING="$CONFIG_LAYER"
 config_value LANE_WORKFLOWS_CONFIG lane_workflows list ""
 config_value LANE_OUTCOME_CONTRACT_REF lane_outcome_contract_ref list ""
-COST_SETTING_LAYERS=("${COST_SETTING_LAYERS[@]:0:n_cost_settings}")
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -536,6 +539,7 @@ register_section_source lanes "$LANE_RUNS_JSON" "" fetch_lanes_live object
 configure_section_live lanes 2 --lane-runs-json "--lane-runs-json is not an object" ""
 
 LABELS_CAPPED=0
+LABELS_READY=0
 fetch_repo_labels_gql() {
   gh_read "$WORK/labels.raw" label list "${REPO_ARGS[@]}" --limit "$LABEL_LIMIT" --json name -q '.[].name' || return 1
   tr -d '\r' <"$WORK/labels.raw" | jq -R -s 'split("\n") | map(select(length > 0))' >"$WORK/labels.all" || {
@@ -710,11 +714,9 @@ resolve_queue_labels
 STUCK_LABELS=("${QUEUE_LABELS[@]}")
 
 SECTIONS_TOTAL=11
-UNREADABLE=0
 UNREADABLE_NAMES=()
 
 unreadable() {
-  UNREADABLE=$((UNREADABLE + 1))
   UNREADABLE_NAMES+=("$1")
   echo "  UNREADABLE: ${2:-data source failed}"
   echo
@@ -780,6 +782,7 @@ STATUS_DEFS='
   def holds: $m["hold-states"] // [] | if length == 0 then ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"] else . end;
   def ready: $m["ready-state"] // "" | if . == "" then "agent-ready" else . end;
   def mapped: if . == null or IN($m.options[]) then . else error("Work status `\(.)` is no option of the model") end;
+  def event_to: if .__typename == "IssueFieldRemovedEvent" then null elif .__typename == "IssueFieldChangedEvent" then .newValue else .value end | mapped;
   def status_label($state): $m.labels[if $state == null then ($m.order // [] | last // "needs-triage") else $state end][0];
   def effective($state):
     ([$m.labels | to_entries[] | .value[] | fold]) as $mapped
@@ -788,12 +791,11 @@ STATUS_DEFS='
     | if $label == null then $kept else $kept + [$label] end;
   def state_since($state; $created):
     [ .[]? | select(.issueField.fullDatabaseId == ($m["field-id"] | tostring) and .createdAt != null)
-      | {at: .createdAt,
-         to: (if .__typename == "IssueFieldRemovedEvent" then null elif .__typename == "IssueFieldChangedEvent" then .newValue else .value end | mapped)} ]
+      | {at: .createdAt, to: event_to} ]
     | ([ .[] | select(.to == $state) | .at ] | max) // (if $state == null then $created else null end);
   def synthetic:
     reduce (.[]? | select(.issueField.fullDatabaseId == ($m["field-id"] | tostring))) as $e ({held: null, out: []};
-      (if $e.__typename == "IssueFieldRemovedEvent" then null elif $e.__typename == "IssueFieldChangedEvent" then $e.newValue else $e.value end | mapped) as $to
+      ($e | event_to) as $to
       | .out += [{at: $e.createdAt, actor: $e.actor,
                   from: (if $e.__typename == "IssueFieldChangedEvent" then $e.previousValue | mapped else .held end), to: $to}]
       | .held = $to)
@@ -835,27 +837,39 @@ STATUS_QUERY='
     }
     '"$STATUS_FRAGMENT"
 
-fetch_status_pages() {
-  local out="$1" cursor="" pages=0 args
-  : >"$out"
+append_gql_pages() {
+  local out="$1" limit="$2" page_info="$3" page_noun="$4" item_noun="$5" cursor="" pages=0 args
+  shift 5
   while :; do
-    args=(api graphql -f query="$STATUS_QUERY" -f owner="${REPO%%/*}" -f name="${REPO#*/}")
+    args=("$@")
     [[ -n "$cursor" ]] && args+=(-f endCursor="$cursor")
-    gh_read "$WORK/status.page" "${args[@]}" || return 1
-    cat "$WORK/status.page" >>"$out"
+    gh_read "$WORK/gql.page" "${args[@]}" || return 1
+    cat "$WORK/gql.page" >>"$out"
     pages=$((pages + 1))
-    cursor="$(jq -r '.data.repository.issues.pageInfo | if .hasNextPage != true then "" elif .endCursor == null then "!" else .endCursor end' \
-      "$WORK/status.page" 2>/dev/null)" || {
-      LAST_ERR="could not parse a Work status page"
+    cursor="$(jq -r "$page_info"' | if .hasNextPage != true then "" elif .endCursor == null then "!" else .endCursor end' \
+      "$WORK/gql.page" 2>/dev/null)" || {
+      LAST_ERR="could not parse $page_noun page"
       return 1
     }
     [[ "$cursor" != "!" ]] || {
-      LAST_ERR="a Work status page reported more issues but no cursor to them"
+      LAST_ERR="$page_noun page reported more $item_noun but no cursor to them"
       return 1
     }
     [[ -n "$cursor" ]] || return 0
-    ((pages >= STATUS_PAGE_LIMIT)) && return 0
+    ((pages >= limit)) && return 0
   done
+}
+
+fetch_status_pages() {
+  : >"$1"
+  append_gql_pages "$1" "$STATUS_PAGE_LIMIT" .data.repository.issues.pageInfo "a Work status" issues \
+    api graphql -f query="$STATUS_QUERY" -f owner="${REPO%%/*}" -f name="${REPO#*/}"
+}
+
+set_status_jq_error() {
+  local err
+  err="$(sed -n 's/^jq: error ([^)]*): //p' "$WORK/status.err" | head -n1)"
+  LAST_ERR="Work status: ${err:-could not parse the open-issue pages}"
 }
 
 STATUS_STATE=""
@@ -899,9 +913,7 @@ status_items_rest() {
        parent: ((.sub_issues_summary.total // 0) > (.sub_issues_summary.completed // 0)),
        labels: ([.labels[]?.name] | effective($v)), status: status_label($v), since: null, events: []}
   ' "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
-    local err
-    err="$(sed -n 's/^jq: error ([^)]*): //p' "$WORK/status.err" | head -n1)"
-    LAST_ERR="Work status: ${err:-could not parse the open-issue pages}"
+    set_status_jq_error
     return 1
   }
   STATUS_STATE=ok STATUS_VIA=rest
@@ -962,8 +974,7 @@ status_items() {
        since: (.fieldEvents.nodes | try state_since($v; $n.createdAt) catch error("#\($n.number): \(.)")),
        events: [.labelEvents.nodes[]? | select(.createdAt != null)]}
   ' "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
-    err="$(sed -n 's/^jq: error ([^)]*): //p' "$WORK/status.err" | head -n1)"
-    LAST_ERR="Work status: ${err:-could not parse the open-issue pages}"
+    set_status_jq_error
     return 1
   }
   STATUS_STATE=ok
@@ -1065,6 +1076,8 @@ print_native_statuses() {
   fi
   local out
   out="$(jq -r --slurpfile defs "$defs_file" '
+    def cell: (map(select(.parent)) | length) as $parents
+      | "\(length - $parents)" + (if $parents > 0 then " (+\($parents) with open sub-issues)" else "" end);
     [ .[] | select(has("pull_request") | not)
       | {status: (if (.status | type) == "object" and (.status.name | type) == "string" and (.status.name | length) > 0
                   then .status.name
@@ -1077,21 +1090,10 @@ print_native_statuses() {
         (reduce (($defs[0] // [])[] | .name // empty) as $n ([]; if index($n) then . else . + [$n] end)) as $ordered
         | ([ $items[] | .status | select(. != null) ] | unique) as $seen
         | ($ordered + [ $seen[] | select(. as $s | ($ordered | index($s)) | not) ]) as $names
-        | (reduce $names[] as $name ([];
-            ([ $items[] | select(.status == $name) ]) as $m
-            | ($m | length) as $total
-            | if $total == 0 then .
-              else
-                ([ $m[] | select(.parent == true) ] | length) as $parents
-                | ($total - $parents) as $leaf
-                | . + [{name: $name, text: (if $parents > 0 then "\($leaf) (+\($parents) with open sub-issues)" else "\($leaf)" end)}]
-              end)) as $rows
-        | ([ $items[] | select(.status == null) ]) as $unset_m
-        | ($unset_m | length) as $unset_total
-        | ([ $unset_m[] | select(.parent == true) ] | length) as $unset_parents
-        | ($unset_total - $unset_parents) as $unset_leaf
-        | ($rows + (if $unset_total > 0 then [{name: "unset", text: (if $unset_parents > 0 then "\($unset_leaf) (+\($unset_parents) with open sub-issues)" else "\($unset_leaf)" end)}] else [] end))
-        | .[] | "\(.name)\t\(.text)"
+        | ($names[] as $name | {name: $name, members: [ $items[] | select(.status == $name) ]}),
+          {name: "unset", members: [ $items[] | select(.status == null) ]}
+        | select(.members | length > 0)
+        | "\(.name)\t\(.members | cell)"
       end
   ' "$issues_file" 2>/dev/null)" || {
     native_unreadable "could not tally the open issues by native status"
@@ -1111,15 +1113,21 @@ print_native_statuses() {
   [[ -z "$partial" ]] || echo "  PARTIAL: $partial"
 }
 
+side_source_applies() {
+  local side_json="$1" section_json="$2"
+  [[ -n "$side_json" || (-z "$section_json" && -n "$REPO") ]]
+}
+
 print_queues() {
   echo "== Queues (open issues per label) =="
   local labels_to_show=() label n labels_available=0
-  if [[ -n "$REPO_LABELS_JSON" || (-z "$COUNTS_JSON" && -n "$REPO") ]]; then
+  if side_source_applies "$REPO_LABELS_JSON" "$COUNTS_JSON"; then
     if fetch_repo_label_names "$WORK/labels.json"; then
       labels_available=1
+      LABELS_READY=1
     fi
   fi
-  if [[ -n "$STATUS_JSON" || (-z "$COUNTS_JSON" && -n "$REPO") ]]; then
+  if side_source_applies "$STATUS_JSON" "$COUNTS_JSON"; then
     status_items || true
   fi
   if ((labels_available)); then
@@ -1144,7 +1152,7 @@ print_queues() {
     labels_to_show=("${QUEUE_LABELS[@]}")
   fi
   local rows=() capped=() unavailable=() via_list via_rest total parents
-  if [[ -n "$STATUS_JSON" || (-z "$COUNTS_JSON" && -n "$REPO") ]]; then
+  if side_source_applies "$STATUS_JSON" "$COUNTS_JSON"; then
     status_items || {
       unreadable queues "$LAST_ERR"
       return
@@ -1204,30 +1212,16 @@ print_queues() {
 
 STUCK_PAGE_LIMIT=10 # GitHub search returns at most 1,000 results: https://docs.github.com/en/graphql/reference/search#search
 fetch_search_gql() {
-  local out="$1" query="$2" search="$3" what="$4" cursor="" args pages=0
-  : >"$out"
-  while :; do
-    args=(api graphql -f query="$query" -f search="$search")
-    [[ -n "$cursor" ]] && args+=(-f endCursor="$cursor")
-    gh_read "$WORK/search.page" "${args[@]}" || return 1
-    cat "$WORK/search.page" >>"$out"
-    pages=$((pages + 1))
-    cursor="$(jq -r '
-      .data.search.pageInfo
-      | if .hasNextPage != true then ""
-        elif .endCursor == null then "!"
-        else .endCursor end
-    ' "$WORK/search.page" 2>/dev/null)" || {
-      LAST_ERR="could not parse a $what page"
-      return 1
-    }
-    [[ "$cursor" != "!" ]] || {
-      LAST_ERR="a $what page reported more results but no cursor to them"
-      return 1
-    }
-    [[ -n "$cursor" ]] || return 0
-    ((pages >= STUCK_PAGE_LIMIT)) && return 0
-  done
+  : >"$1"
+  append_gql_pages "$1" "$STUCK_PAGE_LIMIT" .data.search.pageInfo "a $4" results \
+    api graphql -f query="$2" -f search="$3"
+}
+
+# shellcheck disable=SC2016  # jq program, not shell
+SEARCH_CAPPED_JQ='[ .. | objects | select(has("data")) | .data.search | objects ] as $p | ($p[0].issueCount // 0) > ([ $p[].nodes[]? ] | length)'
+search_over_cap() { jq -s -e "$SEARCH_CAPPED_JQ" "$1" >/dev/null 2>&1; }
+search_pages_empty() {
+  jq -s -e '[ .. | objects | select(has("data")) | .data.search.nodes[]? ] | length == 0' "$1" >/dev/null 2>&1
 }
 
 fetch_stuck_label_gql() {
@@ -1260,8 +1254,6 @@ print_stuck() {
   if [[ -z "$STUCK_JSON" && -n "$REPO" && "$TRANSPORT" == "rest" ]]; then
     status_items || true
     SECTION_REST_MSG[stuck]="$([[ "$STATUS_VIA" == rest ]] && echo "Work status field" || echo label) events need GraphQL, which this session does not serve"
-  else
-    SECTION_REST_MSG[stuck]=""
   fi
   resolve_section stuck "" || return
   if ((${#STUCK_LABELS[@]} == 0)); then
@@ -1312,17 +1304,12 @@ print_stuck() {
       unreadable stuck "$label: could not parse the search pages"
       return
     }
-    if [[ -z "$STUCK_JSON" ]] &&
-      jq -s -e '[ .. | objects | select(has("data")) | .data.search.nodes[]? ] | length == 0' \
-        "$pages" >/dev/null 2>&1 &&
+    if [[ -z "$STUCK_JSON" ]] && search_pages_empty "$pages" &&
       search_zero_unconfirmed "$label" prs; then
       unavailable+=("$label")
       continue
     fi
-    if jq -s -e '
-      [ .. | objects | select(has("data")) | .data.search | objects ] as $p
-      | ($p[0].issueCount // 0) > ([ $p[].nodes[]? ] | length)
-    ' "$pages" >/dev/null 2>&1; then
+    if search_over_cap "$pages"; then
       ceiling+=("$label")
     fi
     jq -s -c --arg l "$label" --argjson prs "$by_status" '
@@ -1514,14 +1501,14 @@ fetch_decisions_rest() {
 print_decisions() {
   echo "== Parked decisions (${DECISION_LABEL}) with RECOMMENDED lines =="
   local decisions_file="$WORK/decisions.json"
-  if [[ -n "$STATUS_JSON" || (-z "$DECISIONS_JSON" && -n "$REPO") ]]; then
+  if side_source_applies "$STATUS_JSON" "$DECISIONS_JSON"; then
     status_items || true
   fi
   if [[ "$STATUS_STATE" == ok && -z "$DECISIONS_JSON" ]]; then
     echo '[]' >"$decisions_file"
   else
     if [[ -z "$DECISIONS_JSON" && (-n "$REPO" || -n "$REPO_LABELS_JSON") ]]; then
-      if fetch_repo_label_names "$WORK/labels.json" &&
+      if { ((LABELS_READY)) || fetch_repo_label_names "$WORK/labels.json"; } &&
         ! label_exists_in_repo "$DECISION_LABEL" "$WORK/labels.json"; then
         echo "  (decision label not found in this repo — pass --decision-label to customize)"
         echo
@@ -1534,7 +1521,7 @@ print_decisions() {
 
   local count
   count="$(jq -r 'length' "$decisions_file")"
-  if [[ -n "$STATUS_JSON" || (-z "$DECISIONS_JSON" && -n "$REPO") ]]; then
+  if side_source_applies "$STATUS_JSON" "$DECISIONS_JSON"; then
     status_items || {
       unreadable decisions "$LAST_ERR"
       return
@@ -1612,7 +1599,6 @@ print_decisions() {
     fi
   done
   if ((unread)); then
-    UNREADABLE=$((UNREADABLE + 1))
     UNREADABLE_NAMES+=("decisions")
   fi
   ((DECISIONS_PARTIAL)) && echo "  PARTIAL: the decision list reached its $DECISION_LIMIT-issue read cap; an issue past it is not shown"
@@ -1661,45 +1647,35 @@ fetch_telemetry_comments_rest() {
   jq 'map({body, author: .user})' "$WORK/telc.rest" >"$1"
 }
 
-fetch_telemetry_gql() {
+fetch_telemetry_via() {
+  local transport="$1" out="$2"
   if [[ -n "$TELEMETRY_ISSUE" ]]; then
     TELEMETRY_ISSUE_RESOLVED="$TELEMETRY_ISSUE"
   else
-    find_telemetry_issue_gql "$WORK/tel.issue" || {
-      graphql_blocked "$LAST_ERR" || LAST_ERR="issue search: $LAST_ERR"
+    "find_telemetry_issue_$transport" "$WORK/tel.issue" || {
+      telemetry_error_prefix "$transport" "issue search"
       return 1
     }
     TELEMETRY_ISSUE_RESOLVED="$(tr -d '[:space:]' <"$WORK/tel.issue")"
   fi
   if [[ -z "$TELEMETRY_ISSUE_RESOLVED" ]]; then
-    printf 'null\n' >"$1"
+    printf 'null\n' >"$out"
     return 0
   fi
-  fetch_telemetry_comments_gql "$1" || {
-    graphql_blocked "$LAST_ERR" || LAST_ERR="issue #$TELEMETRY_ISSUE_RESOLVED: $LAST_ERR"
+  "fetch_telemetry_comments_$transport" "$out" || {
+    telemetry_error_prefix "$transport" "issue #$TELEMETRY_ISSUE_RESOLVED"
     return 1
   }
 }
 
-fetch_telemetry_rest() {
-  if [[ -n "$TELEMETRY_ISSUE" ]]; then
-    TELEMETRY_ISSUE_RESOLVED="$TELEMETRY_ISSUE"
-  else
-    find_telemetry_issue_rest "$WORK/tel.issue" || {
-      LAST_ERR="issue search: $LAST_ERR"
-      return 1
-    }
-    TELEMETRY_ISSUE_RESOLVED="$(tr -d '[:space:]' <"$WORK/tel.issue")"
-  fi
-  if [[ -z "$TELEMETRY_ISSUE_RESOLVED" ]]; then
-    printf 'null\n' >"$1"
-    return 0
-  fi
-  fetch_telemetry_comments_rest "$1" || {
-    LAST_ERR="issue #$TELEMETRY_ISSUE_RESOLVED: $LAST_ERR"
-    return 1
-  }
+telemetry_error_prefix() {
+  [[ "$1" == gql ]] && graphql_blocked "$LAST_ERR" && return
+  LAST_ERR="$2: $LAST_ERR"
 }
+
+fetch_telemetry_gql() { fetch_telemetry_via gql "$1"; }
+
+fetch_telemetry_rest() { fetch_telemetry_via rest "$1"; }
 
 TELEMETRY_ISSUE_RESOLVED=""
 print_telemetry() {
@@ -1715,14 +1691,12 @@ print_telemetry() {
     return
   fi
   [[ -z "$TELEMETRY_JSON" && -n "$TELEMETRY_ISSUE_RESOLVED" ]] && echo "  source: issue #$TELEMETRY_ISSUE_RESOLVED"
-  local comments n
+  local comments
   comments="$(cat "$RESOLVED_SOURCE")"
-  n="$(jq -r 'length' <<<"$comments")"
   ((TELEMETRY_PARTIAL)) && echo "  PARTIAL: the telemetry issue search reached its $TELEMETRY_SEARCH_LIMIT-issue cap; the oldest match may lie past it"
   local i body lane last flags by any=0
-  for ((i = 0; i < n; i++)); do
-    body="$(jq -r ".[$i].body // \"\"" <<<"$comments" 2>/dev/null)"
-    [[ "$body" == "<!-- harness-ops:lane-telemetry marker="* ]] || continue
+  for i in $(jq -r 'range(length) as $i | select(.[$i].body? | strings | startswith("<!-- harness-ops:lane-telemetry marker=")) | $i' <<<"$comments"); do
+    body="$(jq -r ".[$i].body" <<<"$comments")"
     lane="$(grep -im1 -oE '(^|[^a-z])lane:[[:space:]]*[a-z0-9_-]+' <<<"$body" | sed -E 's/.*lane:[[:space:]]*//')"
     [[ -n "$lane" ]] || continue
     any=1
@@ -1961,35 +1935,38 @@ print_stranded() {
   echo
 }
 
+read_since_mark() {
+  local file_name="$1" fixture="$2" label="${1//-/_}" mark mark_epoch
+  SINCE_CUTOFF=$((NOW_EPOCH - 86400)) SINCE_WINDOW="first read on this machine: last 1d" SINCE_STAMP=""
+  [[ -z "$fixture" && -n "$REPO" ]] || return 0
+  SINCE_STAMP="$(stranded_bookmark_path)"
+  [[ -n "$SINCE_STAMP" ]] && SINCE_STAMP="${SINCE_STAMP%/*}/$file_name"
+  [[ -n "$SINCE_STAMP" && -f "$SINCE_STAMP" ]] || return 0
+  mark="$(tr -d '[:space:]' <"$SINCE_STAMP")"
+  mark_epoch="$(to_epoch "$mark")"
+  if [[ -n "$mark_epoch" ]]; then
+    SINCE_CUTOFF=$mark_epoch
+    SINCE_WINDOW="since $label"
+  else
+    SINCE_WINDOW="$label unparsable, ignored: last 1d"
+  fi
+}
+
 LANDED_FETCH_CUTOFF=""
 fetch_landed_gql() {
   fetch_merged_gql "$1" "$LANDED_FETCH_CUTOFF"
 }
 
 print_landed() {
-  local cutoff=$((NOW_EPOCH - 86400)) window="first read on this machine: last 1d" stamp="" mark mark_epoch
-  if [[ -z "$MERGED_JSON" && -n "$REPO" ]]; then
-    stamp="$(stranded_bookmark_path)"
-    [[ -n "$stamp" ]] && stamp="${stamp%/*}/landed-at"
-    if [[ -n "$stamp" && -f "$stamp" ]]; then
-      mark="$(tr -d '[:space:]' <"$stamp")"
-      mark_epoch="$(to_epoch "$mark")"
-      if [[ -n "$mark_epoch" ]]; then
-        cutoff=$mark_epoch
-        window="since landed_at"
-      else
-        window="landed_at unparsable, ignored: last 1d"
-      fi
-    fi
-  fi
+  read_since_mark landed-at "$MERGED_JSON"
+  local cutoff="$SINCE_CUTOFF" window="$SINCE_WINDOW" stamp="$SINCE_STAMP"
   echo "== Landed (merged since $(utc_stamp "$cutoff"): $window) =="
   [[ -n "$LANDED_SETTING" ]] && echo "  setting: $LANDED_SETTING"
   LANDED_FETCH_CUTOFF="$cutoff"
-  local reuse_override="$MERGED_JSON"
-  if [[ -z "$reuse_override" && -n "$REPO" && "$TRANSPORT" != "rest" && -n "$STRANDED_READ_CUTOFF" ]] && ((STRANDED_READ_CUTOFF <= cutoff)); then
-    reuse_override="$WORK/merged.json"
+  if [[ -z "$MERGED_JSON" && -n "$REPO" && "$TRANSPORT" != "rest" && -n "$STRANDED_READ_CUTOFF" ]] && ((STRANDED_READ_CUTOFF <= cutoff)); then
+    SECTION_OVERRIDE[landed]="$WORK/merged.json"
   fi
-  resolve_source landed "$reuse_override" fetch_landed_gql "" "$WORK/landed.json" || return
+  resolve_section landed "$WORK/landed.json" || return
   local merged_file="$RESOLVED_SOURCE"
 
   local landed
@@ -2062,8 +2039,6 @@ AGENT_DECIDED_JQ='
     ( if ($unknown | length) > 0 then "  PARTIAL: no \($label) labeled event among the last 100 label events of \($unknown | join(" ")); not placed in the window" else empty end ),
     ( if $capped then "  PARTIAL: a search read fewer issues than it counted; an issue past its cap is not shown" else empty end )
 '
-# shellcheck disable=SC2016  # jq program, not shell
-AGENT_DECIDED_CAPPED='[ .. | objects | select(has("data")) | .data.search | objects ] as $p | ($p[0].issueCount // 0) > ([ $p[].nodes[]? ] | length)'
 
 AGENT_DECIDED_CUTOFF=""
 AGENT_DECIDED_LANE_ID=""
@@ -2083,31 +2058,18 @@ fetch_agent_decided_live() {
   : >"$pages"
   for state in "is:open" "is:closed closed:>=${since%Z}+00:00"; do
     fetch_search_gql "$part" "$AGENT_DECIDED_QUERY" "repo:$REPO is:issue $state label:\"$AGENT_DECIDED_LABEL\"" agent-decided || return 1
-    jq -s -e "$AGENT_DECIDED_CAPPED" "$part" >/dev/null 2>&1 && AGENT_DECIDED_OVER_CAP=true
+    search_over_cap "$part" && AGENT_DECIDED_OVER_CAP=true
     [[ "$state" == is:open ]] &&
-      jq -s -e '[ .. | objects | select(has("data")) | .data.search.nodes[]? ] | length == 0' "$part" >/dev/null 2>&1 &&
+      search_pages_empty "$part" &&
       search_zero_unconfirmed "$AGENT_DECIDED_LABEL" && AGENT_DECIDED_UNCONFIRMED="$SEARCH_ZERO_NOTE"
     cat "$part" >>"$pages"
   done
 }
 
 print_agent_decided() {
-  local cutoff=$((NOW_EPOCH - 86400)) window="first read on this machine: last 1d" stamp="" mark mark_epoch
+  read_since_mark agent-decided-at "$AGENT_DECIDED_JSON"
+  local cutoff="$SINCE_CUTOFF" window="$SINCE_WINDOW" stamp="$SINCE_STAMP"
   local pages="$WORK/agent-decided.pages" out
-  if [[ -z "$AGENT_DECIDED_JSON" && -n "$REPO" ]]; then
-    stamp="$(stranded_bookmark_path)"
-    [[ -n "$stamp" ]] && stamp="${stamp%/*}/agent-decided-at"
-    if [[ -n "$stamp" && -f "$stamp" ]]; then
-      mark="$(tr -d '[:space:]' <"$stamp")"
-      mark_epoch="$(to_epoch "$mark")"
-      if [[ -n "$mark_epoch" ]]; then
-        cutoff=$mark_epoch
-        window="since agent_decided_at"
-      else
-        window="agent_decided_at unparsable, ignored: last 1d"
-      fi
-    fi
-  fi
   echo "== Agent-decided (labeled $AGENT_DECIDED_LABEL since $(utc_stamp "$cutoff"): $window) =="
   AGENT_DECIDED_CUTOFF="$cutoff"
   AGENT_DECIDED_LANE_ID="$LANE_IDENTITY_ARG"
@@ -2117,7 +2079,7 @@ print_agent_decided() {
   if [[ -n "$AGENT_DECIDED_JSON" ]]; then
     [[ -n "$AGENT_DECIDED_LANE_ID" ]] || AGENT_DECIDED_LANE_ID="$(jq -r '.laneIdentity // empty' "$RESOLVED_SOURCE")"
     jq -c '.pages // []' "$RESOLVED_SOURCE" >"$pages"
-    jq -s -e "$AGENT_DECIDED_CAPPED" "$pages" >/dev/null 2>&1 && AGENT_DECIDED_OVER_CAP=true
+    search_over_cap "$pages" && AGENT_DECIDED_OVER_CAP=true
   fi
   local lane_id="$AGENT_DECIDED_LANE_ID" over_cap="$AGENT_DECIDED_OVER_CAP" unconfirmed="$AGENT_DECIDED_UNCONFIRMED"
   out="$(jq -s -r --arg label "$AGENT_DECIDED_LABEL" --arg opener "$AGENT_DECISION_OPENER" --arg lane "$lane_id" \
@@ -2154,6 +2116,7 @@ LANE_DEFS='
       elif ($c | index("max-turns")) or test("error_max_turns|exceeding the configured maximum of [0-9]+|maximum number of turns"; "i") then "max-turns"
       elif $c | index("review-unposted") then "review-unposted"
       else "other" end;
+  def n_class($class): map(select(.class == $class)) | length;
   def hot($cap): $cap != null and . != null and . * 100 >= 80 * $cap;
   def median: if length == 0 then null elif length % 2 == 1 then .[length / 2 | floor] else (.[length / 2 - 1] + .[length / 2]) / 2 end;
   # The v1 lane-outcome records in a run text, at most 8: after each marker,
@@ -2206,16 +2169,19 @@ LANES_JQ="$LANE_DEFS"'
   | . as $wf
   | lane_runs($wf) as $r
   | ($r | map(select(.failed))) as $f
-  | ($f | map(select(.class == "rate-limit")) | length) as $stops
+  | ($f | n_class("rate-limit")) as $stops
   | ($r | group_by(.key) | map(sort_by(.created_at))) as $items
   | ([ $items[] | . as $g | range(1; length) | select($g[. - 1].class == "rate-limit") ] | length) as $restarts
-  | [ $items[] | select((map(select(.class == "rate-limit")) | length) >= 3)
-      | {n: (map(select(.class == "rate-limit")) | length), title: .[0].display_title, sha: (.[0].head_sha // "")[0:7], head: .[0].head} ] as $repeat
+  | [ $items[] | select(n_class("rate-limit") >= 3)
+      | {n: n_class("rate-limit"), title: .[0].display_title, sha: (.[0].head_sha // "")[0:7], head: .[0].head} ] as $repeat
   | ($r | map(.turns | numbers) | sort) as $ts
   | ($r | sort_by(.created_at) | map(.cap | numbers) | last) as $cap
   | (if ($ts | length) > 0 then $ts[((($ts | length) * 0.9) | ceil) - 1] else null end) as $p90
-  | ($f | map(select(.class == "max-turns")) | length) as $maxturns
-  | "  \($wf)  runs=\($r | length)  failed=\($f | length) [rate-limit \($stops), max-turns \($maxturns), auth \($f | map(select(.class == "auth")) | length), other \($f | map(select(.class == "other")) | length)\(($f | map(select(.class == "review-unposted")) | length) as $n | if $n > 0 then ", review-unposted \($n)" else "" end)\(($f | map(select(.class == "unread")) | length) as $u | if $u > 0 then ", unread \($u)" else "" end)]  limit-stops=\($stops)  restarts=\($restarts)\(($r | map(select(.shell)) | length) as $sh | if $sh > 0 then "  shell-failed=\($sh)" else "" end)",
+  | ($f | n_class("max-turns")) as $maxturns
+  | ($f | n_class("review-unposted")) as $unposted
+  | ($f | n_class("unread")) as $unread
+  | ($r | map(select(.shell)) | length) as $shell
+  | "  \($wf)  runs=\($r | length)  failed=\($f | length) [rate-limit \($stops), max-turns \($maxturns), auth \($f | n_class("auth")), other \($f | n_class("other"))\(if $unposted > 0 then ", review-unposted \($unposted)" else "" end)\(if $unread > 0 then ", unread \($unread)" else "" end)]  limit-stops=\($stops)  restarts=\($restarts)\(if $shell > 0 then "  shell-failed=\($shell)" else "" end)",
     (if ($ts | length) > 0 then
        "    turns: max=\($ts | last) p90=\($p90) cap=\($cap // "?") (\($ts | length) runs)"
        + (if $maxturns > 0 or ($p90 | hot($cap)) then "  CHECK: " + ([ (if $maxturns > 0 then "\($maxturns) max-turns failure(s)" else empty end), (if ($p90 | hot($cap)) then "p90 at or above 80% of the cap" else empty end) ] | join("; ")) + "; raise the cap or inspect the runs" else "" end)
@@ -2233,7 +2199,7 @@ MODELS_JQ="$LANE_DEFS"'
       name: .[0].name, profile: .[0].profile, runs: length,
       pass: (map(select(.conclusion == "success")) | length),
       median: (map(.turns | numbers) | sort | median),
-      hits: (map(select(.class == "max-turns")) | length),
+      hits: n_class("max-turns"),
       models: ([.[].models[]] | unique)
     })) as $cells
   | "  model usage by activity and profile (runs with a read lane record; no sizes):",
@@ -2419,13 +2385,11 @@ print_lanes() {
   ((LANE_RUNS_SHORT)) && echo "  PARTIAL: $LANE_RUNS_SHORT runs not listed: a lane passed the runs search's result cap in one day"
   ((LANES_PARTIAL)) && echo "  PARTIAL: annotations read for $LANE_READ_LIMIT runs, the newest 3 of each lane and then failed runs first; $LANES_PARTIAL more were not read (raise --lane-read-limit)"
   rows="$(jq "${lane_args[@]}" "$KEYS_JQ" 2>&1)" || {
-    UNREADABLE=$((UNREADABLE + 1))
     UNREADABLE_NAMES+=(lanes)
     rows="  UNREADABLE: could not parse the lane-outcome records: ${rows%%$'\n'*}"
   }
   [[ -n "$rows" ]] && echo "$rows"
   rows="$(jq "${lane_args[@]}" --argjson days "$LANE_DAYS" "$SPEND_JQ" 2>&1)" || {
-    UNREADABLE=$((UNREADABLE + 1))
     UNREADABLE_NAMES+=(lanes)
     rows="  UNREADABLE: could not read the lane spend: ${rows%%$'\n'*}"
   }
@@ -2496,7 +2460,7 @@ gql_stamp() {
 }
 
 fetch_touch_pages() {
-  local out="$1" start="$2" day_start day_end cursor pages args since fields="" query
+  local out="$1" start="$2" day_start day_end since fields="" query
   [[ "${STATUS_MODEL:-null}" == null ]] || fields="fields: timelineItems(itemTypes:$STATUS_EVENT_TYPES, last:100) { $STATUS_FIELD_EVENTS }"
   query="${TOUCH_QUERY/@FIELDS@/$fields}"
   [[ -z "$fields" ]] || query+=$'\n'"$STATUS_FRAGMENT"
@@ -2504,26 +2468,9 @@ fetch_touch_pages() {
   : >"$out"
   for ((day_start = start; day_start <= NOW_EPOCH; day_start += 86400)); do
     day_end=$((day_start + 86399))
-    cursor="" pages=0
-    while :; do
-      args=(api graphql -f query="$query" -f since="$since"
-        -f search="repo:$REPO updated:$(gql_stamp "$day_start" 00)..$(gql_stamp "$day_end" 59)")
-      [[ -n "$cursor" ]] && args+=(-f endCursor="$cursor")
-      gh_read "$WORK/touch.page" "${args[@]}" || return 1
-      cat "$WORK/touch.page" >>"$out"
-      pages=$((pages + 1))
-      cursor="$(jq -r '.data.search.pageInfo | if .hasNextPage != true then "" elif .endCursor == null then "!" else .endCursor end' \
-        "$WORK/touch.page" 2>/dev/null)" || {
-        LAST_ERR="could not parse an owner-touch page"
-        return 1
-      }
-      [[ "$cursor" != "!" ]] || {
-        LAST_ERR="an owner-touch page reported more results but no cursor to them"
-        return 1
-      }
-      [[ -n "$cursor" ]] || break
-      ((pages >= TOUCH_PAGE_LIMIT)) && break
-    done
+    append_gql_pages "$out" "$TOUCH_PAGE_LIMIT" .data.search.pageInfo "an owner-touch" results \
+      api graphql -f query="$query" -f since="$since" \
+      -f search="repo:$REPO updated:$(gql_stamp "$day_start" 00)..$(gql_stamp "$day_end" 59)" || return 1
   done
 }
 
@@ -2933,7 +2880,7 @@ cost_jq() {
 }
 
 billing_read() {
-  local out="$1" fixture="$2" path="$3" scope="${4:-${BILLING_SCOPE:-org}}" status=""
+  local out="$1" fixture="$2" path="$3" scope="${BILLING_SCOPE:-org}" status=""
   LAST_ERR=""
   if [[ -n "$fixture" ]]; then
     cp "$fixture" "$out"
@@ -2954,7 +2901,7 @@ billing_read() {
 }
 
 fetch_org_scan() {
-  local out="$1" repo branch archived name files=0 skipped=0
+  local out="$1" repo branch branch_ref archived name files=0 skipped=0
   rest_paginate_array "$WORK/org-repos" "orgs/$COST_ORG/repos?per_page=100&type=all" || return 1
   rest_paginate_array "$WORK/org-admins" "orgs/$COST_ORG/members?role=admin&per_page=100" || return 1
   : >"$WORK/scan-repos"
@@ -2968,21 +2915,24 @@ fetch_org_scan() {
       }
       jq --slurpfile c "$WORK/collab" '.collaborators = [$c[0][].login]' "$WORK/scan-repo" >"$WORK/scan-repo.next" &&
         mv "$WORK/scan-repo.next" "$WORK/scan-repo"
-      if gh_read "$WORK/wf-list" api "repos/$COST_ORG/$repo/contents/.github/workflows?ref=$(urlencode "$branch")"; then
+      branch_ref="$(urlencode "$branch")"
+      if gh_read "$WORK/wf-list" api "repos/$COST_ORG/$repo/contents/.github/workflows?ref=$branch_ref"; then
+        : >"$WORK/wf-texts"
         while IFS= read -r name; do
           if ((files >= WORKFLOW_READ_LIMIT)); then
             skipped=$((skipped + 1))
             continue
           fi
           gh_read "$WORK/wf" api -H "Accept: application/vnd.github.raw" \
-            "repos/$COST_ORG/$repo/contents/.github/workflows/$(urlencode "$name")?ref=$(urlencode "$branch")" || {
+            "repos/$COST_ORG/$repo/contents/.github/workflows/$(urlencode "$name")?ref=$branch_ref" || {
             LAST_ERR="$repo $name: $LAST_ERR"
             return 1
           }
           files=$((files + 1))
-          jq --arg p ".github/workflows/$name" --rawfile t "$WORK/wf" '.workflows += [{path: $p, text: $t}]' "$WORK/scan-repo" \
-            >"$WORK/scan-repo.next" && mv "$WORK/scan-repo.next" "$WORK/scan-repo"
+          jq -n --arg p ".github/workflows/$name" --rawfile t "$WORK/wf" '{path: $p, text: $t}' >>"$WORK/wf-texts"
         done < <(jq -r '.[]? | select(.type == "file" and (.name | test("\\.ya?ml$"))) | .name' "$WORK/wf-list")
+        jq --slurpfile w "$WORK/wf-texts" '.workflows = $w' "$WORK/scan-repo" >"$WORK/scan-repo.next" &&
+          mv "$WORK/scan-repo.next" "$WORK/scan-repo"
       elif [[ "$LAST_ERR" != *"HTTP 404"* ]]; then
         LAST_ERR="$repo workflows: $LAST_ERR"
         return 1
@@ -3014,9 +2964,17 @@ cost_gh_unread_reason() {
   fi
 }
 
+billing_unread_reason() {
+  if (($1 == 3)); then
+    cost_gh_unread_reason
+  else
+    billing_error_message "$1" "${BILLING_SCOPE:-org}" "$LAST_ERR"
+  fi
+}
+
 cost_github() {
   local usage="$WORK/billing-usage.json" budgets="$WORK/billing-budgets.json" scan="$WORK/org-scan.json" rc scanned=0
-  local billing_scope="${BILLING_SCOPE:-org}" usage_path="" budgets_path=""
+  local usage_path="" budgets_path=""
   if [[ -z "$BILLING_USAGE_JSON$BILLING_BUDGETS_JSON$ORG_SCAN_JSON" ]] && ((! GH_COST_LIVE && ! GH_BILLING_LIVE)); then
     cost_unreadable GitHub "$(cost_gh_unread_reason)" "${USAGE_LABELS[@]}" budgets "${SCAN_LABELS[@]}"
     return
@@ -3031,35 +2989,31 @@ cost_github() {
     LAST_ERR="$(cost_gh_unread_reason)"
   fi
   local scan_err="$LAST_ERR"
-  usage_path="$(billing_api_path usage "year=${COST_MONTH:0:4}&month=$((10#${COST_MONTH:5:2}))" 2>/dev/null || true)"
-  billing_read "$usage" "$BILLING_USAGE_JSON" "$usage_path" "$billing_scope"
+  usage_path="$(billing_api_path usage "year=$COST_YEAR&month=$COST_MON" 2>/dev/null || true)"
+  billing_read "$usage" "$BILLING_USAGE_JSON" "$usage_path"
   rc=$?
-  case $rc in
-    0)
-      cost_jq "$usage" "$USAGE_JQ" "" || cost_row UNREADABLE GitHub "usage $COST_MONTH" "could not parse the billing usage"
-      if ((scanned)); then
-        jq -n --slurpfile u "$usage" --slurpfile s "$scan" '{usage: $u[0], repos: $s[0].repos}' >"$WORK/included.json"
-      else
-        jq -n --slurpfile u "$usage" '{usage: $u[0], repos: null}' >"$WORK/included.json"
-      fi
-      cost_jq "$WORK/included.json" "$INCLUDED_JQ" "" ||
-        cost_unreadable GitHub "could not parse the billing usage" "${USAGE_LABELS[@]:1}"
-      ;;
-    1 | 2 | 4 | 5) cost_unreadable GitHub "$(billing_error_message "$rc" "$billing_scope" "$LAST_ERR")" "${USAGE_LABELS[@]}" ;;
-    *) cost_unreadable GitHub "$(cost_gh_unread_reason)" "${USAGE_LABELS[@]}" ;;
-  esac
+  if ((rc == 0)); then
+    cost_jq "$usage" "$USAGE_JQ" "" || cost_row UNREADABLE GitHub "usage $COST_MONTH" "could not parse the billing usage"
+    if ((scanned)); then
+      jq -n --slurpfile u "$usage" --slurpfile s "$scan" '{usage: $u[0], repos: $s[0].repos}' >"$WORK/included.json"
+    else
+      jq -n --slurpfile u "$usage" '{usage: $u[0], repos: null}' >"$WORK/included.json"
+    fi
+    cost_jq "$WORK/included.json" "$INCLUDED_JQ" "" ||
+      cost_unreadable GitHub "could not parse the billing usage" "${USAGE_LABELS[@]:1}"
+  else
+    cost_unreadable GitHub "$(billing_unread_reason "$rc")" "${USAGE_LABELS[@]}"
+  fi
   budgets_path="$(billing_api_path budgets "per_page=100" 2>/dev/null || true)"
-  billing_read "$budgets" "$BILLING_BUDGETS_JSON" "$budgets_path" "$billing_scope"
+  billing_read "$budgets" "$BILLING_BUDGETS_JSON" "$budgets_path"
   rc=$?
-  case $rc in
-    0)
-      cost_jq "$budgets" "$BUDGETS_JQ" "" || cost_row UNREADABLE GitHub "budgets" "could not parse the billing budgets"
-      jq -e '.has_next_page == true' "$budgets" >/dev/null 2>&1 &&
-        COST_PARTIAL+=("GitHub budgets: more than one page; the rest were not read")
-      ;;
-    1 | 2 | 4 | 5) cost_row UNREADABLE GitHub "budgets" "$(billing_error_message "$rc" "$billing_scope" "$LAST_ERR")" ;;
-    *) cost_row UNREADABLE GitHub "budgets" "$(cost_gh_unread_reason)" ;;
-  esac
+  if ((rc == 0)); then
+    cost_jq "$budgets" "$BUDGETS_JQ" "" || cost_row UNREADABLE GitHub "budgets" "could not parse the billing budgets"
+    jq -e '.has_next_page == true' "$budgets" >/dev/null 2>&1 &&
+      COST_PARTIAL+=("GitHub budgets: more than one page; the rest were not read")
+  else
+    cost_row UNREADABLE GitHub "budgets" "$(billing_unread_reason "$rc")"
+  fi
   if ! { ((scanned)) && cost_jq "$scan" "$SCAN_JQ" ""; }; then
     ((scanned)) && scan_err="could not parse the org scan"
     cost_unreadable GitHub "$scan_err" "${SCAN_LABELS[@]}"
@@ -3240,24 +3194,26 @@ print_cost() {
     echo "  PARTIAL: $line"
   done
   if ((unread > 0)); then
-    UNREADABLE=$((UNREADABLE + 1))
     UNREADABLE_NAMES+=("cost")
     COST_LOST=1
   fi
   echo
 }
 
-print_queues >"$WORK/s1"
-print_stuck >"$WORK/s1b"
-print_merge_ready >"$WORK/s2"
-print_decisions >"$WORK/s3"
-print_telemetry >"$WORK/s4"
-print_stranded >"$WORK/s5"
-print_landed >"$WORK/s5b"
-print_agent_decided >"$WORK/s5c"
-print_lanes >"$WORK/s6"
-print_touches >"$WORK/s6b"
-print_cost >"$WORK/s7"
+{
+  print_queues
+  print_stuck
+  print_merge_ready
+  print_decisions
+  print_telemetry
+  print_stranded
+  print_landed
+  print_agent_decided
+  print_lanes
+  print_touches
+  print_cost
+} >"$WORK/sections"
+UNREADABLE=${#UNREADABLE_NAMES[@]}
 
 printf 'Morning brief — %s — %s\n' "${REPO:-<fixtures>}" "$(utc_stamp "$NOW_EPOCH")"
 [[ "$REPO_SOURCE" == "git remote" ]] && echo "  repo resolved from the git origin remote (gh repo view unavailable)"
@@ -3266,7 +3222,7 @@ if ((UNREADABLE > 0)); then
   echo "  $UNREADABLE of $SECTIONS_TOTAL sections unreadable: ${UNREADABLE_NAMES[*]}"
 fi
 echo
-cat "$WORK/s1" "$WORK/s1b" "$WORK/s2" "$WORK/s3" "$WORK/s4" "$WORK/s5" "$WORK/s5b" "$WORK/s5c" "$WORK/s6" "$WORK/s6b" "$WORK/s7"
+cat "$WORK/sections"
 
 if ((UNREADABLE - COST_LOST >= SECTIONS_TOTAL - 1 && ! COST_HAS_DATA)); then
   exit 5

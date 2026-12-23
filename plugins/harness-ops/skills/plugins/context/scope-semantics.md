@@ -41,8 +41,8 @@ the `/reload-plugins` bare-versus-`--force` warning behavior, the install-summar
 and the mid-session path-resolution behavior, all of which need an interactive session and were
 confirmed only as still-current documentation; the `claude plugin prune` `≥ 2.1.121` gate and the
 `--force` `≥ 2.1.163` gate, neither of which the current docs state. The `userConfig` unset-key
-render carries its own stamp, 2026-09-06 on **Claude Code 2.1.263**, in "`userConfig`: an unset key
-renders the literal placeholder" below.
+render carries its own stamp, 2026-09-06 on **Claude Code 2.1.263**, in "`userConfig`: unset keys
+with a `default` substitute; keys without stay literal" below.
 
 **Recheck trigger** (a date alone is not one): re-verify this file on any Claude Code **minor**
 version bump that touches the plugin CLI, `pluginConfigs`/`userConfig` substitution, or

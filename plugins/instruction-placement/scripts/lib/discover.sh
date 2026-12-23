@@ -219,6 +219,28 @@ IP_FOREIGN_AGENT_TREES=".codex .cursor .gemini .github dot_codex dot_cursor dot_
 
 IP_FIXTURE_ERE='(^|/)((evals|tests)/fixtures|fixture)/'
 
+_ip_instruction_files() {
+  awk -v min="$1" -v fixture="$2" -v excluded="$IP_EXCLUDED_TREES" -v foreign="$IP_FOREIGN_AGENT_TREES" '
+    BEGIN {
+      split(excluded, ex, " "); for (k in ex) skip[ex[k]] = 1
+      split(foreign, others, " "); for (k in others) theirs[others[k]] = 1
+    }
+    $0 == "" { next }
+    fixture != "" && $0 ~ fixture { next }
+    {
+      n = split($0, seg, "/")
+      if (n < min) next
+      base = seg[n]
+      if (base != "CLAUDE.md" && base != "AGENTS.md") next
+      for (i = 1; i < n; i++) {
+        if (seg[i] in skip) next
+        if (base == "AGENTS.md" && seg[i] in theirs) next
+      }
+      print
+    }
+  '
+}
+
 ip_discover_nested_instructions() {
   local root="${1:-.}"
   [[ -d "$root" ]] || return 0
@@ -231,26 +253,7 @@ ip_discover_nested_instructions() {
       \( -name 'CLAUDE.md' -o -name 'AGENTS.md' \) -print 2>/dev/null | sed 's|^\./||')"
   fi
 
-  printf '%s\n' "$listing" |
-    awk -v excluded="$IP_EXCLUDED_TREES" -v foreign="$IP_FOREIGN_AGENT_TREES" -v fixture="$IP_FIXTURE_ERE" '
-    BEGIN {
-      split(excluded, ex, " "); for (k in ex) skip[ex[k]] = 1
-      split(foreign, others, " "); for (k in others) theirs[others[k]] = 1
-    }
-    $0 == "" { next }
-    $0 ~ fixture { next }
-    {
-      n = split($0, seg, "/")
-      if (n < 2) next                                   # root-level: loads at start
-      base = seg[n]
-      if (base != "CLAUDE.md" && base != "AGENTS.md") next
-      for (i = 1; i < n; i++) {
-        if (seg[i] in skip) next
-        if (base == "AGENTS.md" && seg[i] in theirs) next
-      }
-      print
-    }
-  ' | LC_ALL=C sort
+  printf '%s\n' "$listing" | _ip_instruction_files 2 "$IP_FIXTURE_ERE" | LC_ALL=C sort
 }
 
 ip_entry_points_on_path() {
@@ -319,6 +322,20 @@ _ip_reaches() {
   return 1
 }
 
+_ip_find_wiring() {
+  local root="$1" dir="$2" want="$3" entry
+  _ip_wired=""
+  _ip_blocker=""
+  while IFS= read -r entry; do
+    [[ -n "$entry" ]] || continue
+    [[ -n "$_ip_blocker" ]] || _ip_blocker="${entry#"$root"/}"
+    if _ip_reaches "$entry" "$want" 0; then
+      _ip_wired="${entry#"$root"/}"
+      return 0
+    fi
+  done < <(ip_entry_points_on_path "$root" "$dir")
+}
+
 ip_index_target_loaded() {
   local root="${1:-.}" target="${2:-}"
   [[ -n "$target" ]] || {
@@ -347,17 +364,14 @@ ip_index_target_loaded() {
   local target_dir="."
   [[ "$target" == /* ]] || target_dir="$(dirname "$target")"
 
-  local entry blocker=""
-  while IFS= read -r entry; do
-    [[ -n "$entry" ]] || continue
-    [[ -n "$blocker" ]] || blocker="${entry#"$root"/}"
-    if _ip_reaches "$entry" "$abs_target" 0; then
-      printf 'LOADED\t%s reaches %s\n' "${entry#"$root"/}" "$target"
-      return 0
-    fi
-  done < <(ip_entry_points_on_path "$root" "$target_dir")
+  local _ip_wired _ip_blocker
+  _ip_find_wiring "$root" "$target_dir" "$abs_target"
+  if [[ -n "$_ip_wired" ]]; then
+    printf 'LOADED\t%s reaches %s\n' "$_ip_wired" "$target"
+    return 0
+  fi
 
-  if [[ -z "$blocker" && ("$target" == AGENTS.md || "$target" == */AGENTS.md) ]]; then
+  if [[ -z "$_ip_blocker" && ("$target" == AGENTS.md || "$target" == */AGENTS.md) ]]; then
     printf 'NATIVE\t%s is not blocked: no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md on its path, so Claude Code reads it directly where AGENTS.md support is available\n' \
       "$target"
     return 0
@@ -365,6 +379,6 @@ ip_index_target_loaded() {
 
   printf 'UNREACHABLE\t%s is not imported by any memory file on its path%s\n' \
     "$target" \
-    "${blocker:+, and $blocker is read instead of it}"
+    "${_ip_blocker:+, and $_ip_blocker is read instead of it}"
   return 1
 }

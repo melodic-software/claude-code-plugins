@@ -275,19 +275,17 @@ def read(data_dir):
     return rec if _has_pid(rec) and isinstance(rec.get("url"), str) else None
 
 
-def _write(data_dir, rec, path=None):
-    detached.write_private(
-        path or Path(data_dir) / RECORD, json.dumps(rec, indent=2) + "\n"
-    )
+def _write(path, rec):
+    detached.write_private(path, json.dumps(rec, indent=2) + "\n")
 
 
-def _identity(rec):
+def _identity(rec, marker="cloudflared"):
     """(pid, marker, start) that detached.alive and stop check. The marker is only a program name,
     which another cloudflared, a reused pid, or on POSIX any command line naming it also carries;
     processStart is what names our process, so a record without one matches nothing."""
     return (
         rec["pid"],
-        rec.get("marker") or "cloudflared",
+        rec.get("marker") or marker,
         rec.get("processStart") or "unknown",
     )
 
@@ -316,11 +314,11 @@ def _ours(data_dir, rec, held):
         return False
     d = Path(data_dir)
     if held:
-        _write(d, {**rec, "processStart": start})
+        _write(d / RECORD, {**rec, "processStart": start})
     else:
         with detached.locked(d / LOCK):
             if read(d) == rec:
-                _write(d, {**rec, "processStart": start})
+                _write(d / RECORD, {**rec, "processStart": start})
     rec["processStart"] = start
     return True
 
@@ -362,6 +360,12 @@ class StartOptions:
     fields: dict[str, Any] | None = None
 
 
+def _start_unreadable(pid):
+    return TunnelDown(
+        f"when cloudflared pid {pid} started cannot be read, so it could not be told from a later program with its pid"
+    )
+
+
 def _fail_start(
     proc: Any, hostname: str, log: Path, url: str | None, problem: str | None
 ) -> NoReturn:
@@ -377,9 +381,7 @@ def _fail_start(
             else "no trycloudflare.com address"
         )
         raise TunnelDown(f"cloudflared printed {what} in time (log: {log})")
-    raise TunnelDown(
-        f"when cloudflared pid {proc.pid} started cannot be read, so it could not be told from a later program with its pid"
-    )
+    raise _start_unreadable(proc.pid)
 
 
 _DEFAULT_START_OPTIONS = StartOptions()
@@ -388,11 +390,6 @@ _DEFAULT_START_OPTIONS = StartOptions()
 def _start(data_dir, port, opts: StartOptions = _DEFAULT_START_OPTIONS):
     hostname = opts.hostname
     token_file = opts.token_file
-    retired_entry = opts.retired_entry
-    verify = opts.verify
-    path = opts.path
-    log_name = opts.log_name
-    fields = opts.fields
     problem = hostname and (
         hostname_problem(hostname) or token_file_problem(token_file)
     )
@@ -402,7 +399,7 @@ def _start(data_dir, port, opts: StartOptions = _DEFAULT_START_OPTIONS):
     if not exe:
         raise TunnelDown(MISSING)
     d = Path(data_dir)
-    log = d / log_name
+    log = d / opts.log_name
     try:
         proc = detached.spawn(
             _command(exe, port, hostname, token_file), log=log, env=child_env(), cwd=d
@@ -417,9 +414,9 @@ def _start(data_dir, port, opts: StartOptions = _DEFAULT_START_OPTIONS):
     )
     start = detached.started(proc.pid) if url else None
     problem = None
-    if start is not None and verify:
+    if start is not None and opts.verify:
         try:
-            problem = verify(url)
+            problem = opts.verify(url)
         except Exception as exc:
             problem = f"the tunnel check did not run: {exc}"
     if start is None or problem:
@@ -428,7 +425,7 @@ def _start(data_dir, port, opts: StartOptions = _DEFAULT_START_OPTIONS):
         (detached.describe(proc.pid) or exe) if detached.WINDOWS else exe
     ).stem.lower()
     rec = {
-        **(fields or {}),
+        **(opts.fields or {}),
         "pid": proc.pid,
         "url": url,
         "port": port,
@@ -443,9 +440,9 @@ def _start(data_dir, port, opts: StartOptions = _DEFAULT_START_OPTIONS):
             m = CONNECTOR.search(log.read_text(encoding="utf-8", errors="replace"))
             if m:
                 rec["connector"] = m.group(1)
-    if retired_entry:
-        rec["retired"] = retired_entry
-    _write(d, rec, path)
+    if opts.retired_entry:
+        rec["retired"] = opts.retired_entry
+    _write(opts.path or d / RECORD, rec)
     detached.release(proc)
     return rec
 
@@ -467,7 +464,7 @@ def ensure(data_dir, port, named=("", ""), *, verify=None, fields=None):
         if rec and rec.get("port") == port and config(rec) == (hostname, token_file):
             if fields and any(rec.get(k) != v for k, v in fields.items()):
                 rec.update(fields)
-                _write(d, rec)
+                _write(d / RECORD, rec)
             return rec
         if (
             hostname
@@ -479,48 +476,28 @@ def ensure(data_dir, port, named=("", ""), *, verify=None, fields=None):
             rec = None
         old = (rec or read(d) or {}).get("retired")
         keep = rec if rec and rec.get("port") == port else None
-        if rec and not keep:
-            _end(rec)
-        if not keep:
-            return _start(
-                d,
-                port,
-                StartOptions(
-                    hostname=hostname,
-                    token_file=token_file,
-                    retired_entry=old,
-                    fields=fields,
-                ),
-            )
-        if verify is None:
-            _end(keep)
-            new = _start(
-                d,
-                port,
-                StartOptions(
-                    hostname=hostname,
-                    token_file=token_file,
-                    fields=fields,
-                ),
-            )
-        else:
+        entry = old
+        if keep and verify is not None:
             entry = {
                 k: keep[k]
                 for k in ("pid", "url", "marker", "processStart", "adopted")
                 if k in keep
             } | {"until": time.time() + _retire_seconds()}
-            new = _start(
-                d,
-                port,
-                StartOptions(
-                    hostname=hostname,
-                    token_file=token_file,
-                    retired_entry=entry,
-                    verify=verify,
-                    fields=fields,
-                ),
-            )
-        if old and detached.alive(*_identity(old)):
+        elif rec:
+            _end(rec)
+            entry = None if keep else old
+        new = _start(
+            d,
+            port,
+            StartOptions(
+                hostname=hostname,
+                token_file=token_file,
+                retired_entry=entry,
+                verify=verify if keep else None,
+                fields=fields,
+            ),
+        )
+        if keep and old:
             _end(old)
         return new
 
@@ -535,16 +512,12 @@ def fall_back(data_dir, port):
         old = (rec or read(d) or {}).get("retired")
         if rec:
             _end(rec)
-        if (
-            _has_pid(old)
-            and URL.fullmatch(str(old.get("url")))
-            and detached.alive(*_identity(old))
-        ):
+        if tunnel_running(old) and URL.fullmatch(str(old.get("url"))):
             back = {k: v for k, v in old.items() if k != "until"} | {
                 "port": port,
                 "startedAt": time.time(),
             }
-            _write(d, back)
+            _write(d / RECORD, back)
             return back
     return ensure(d, port)
 
@@ -568,7 +541,7 @@ def sweep(data_dir):
         if not old or retired(d):
             return False
         rec.pop("retired")
-        _write(d, rec)
+        _write(d / RECORD, rec)
         return _has_pid(old) and _end(old)
 
 
@@ -621,9 +594,7 @@ def adopt(data_dir, pid, url, port):
         raise TunnelDown(why)
     start = detached.started(pid)
     if start is None:
-        raise TunnelDown(
-            f"when cloudflared pid {pid} started cannot be read, so it could not be told from a later program with its pid"
-        )
+        raise _start_unreadable(pid)
     d = Path(data_dir)
     with detached.locked(d / LOCK):
         rec = {
@@ -635,7 +606,7 @@ def adopt(data_dir, pid, url, port):
             "processStart": start,
             "adopted": True,
         }
-        _write(d, rec)
+        _write(d / RECORD, rec)
         return rec
 
 
@@ -695,18 +666,12 @@ def _live_lock(path):
 
 def write_live(path, rec):
     _live_folder(path)
-    _write(None, rec, Path(path))
+    _write(Path(path), rec)
 
 
 def _server(rec):
     srv = rec.get("server")
-    if not _has_pid(srv):
-        return None
-    return (
-        srv["pid"],
-        srv.get("marker") or "liveserve",
-        srv.get("processStart") or "unknown",
-    )
+    return _identity(srv, "liveserve") if _has_pid(srv) else None
 
 
 def tunnel_running(rec):

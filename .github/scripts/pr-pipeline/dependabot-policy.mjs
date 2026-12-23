@@ -60,7 +60,7 @@ const DEPENDABOT_ACTIONS_EXEMPT_PATTERN =
 
 const DEPENDABOT_ACTIONS_DENY_PATTERNS = Object.freeze([
   /^\.github\/actions\/(?:check-trusted-trigger|check-kill-switch|request-lane-token|setup-maintenance-write|setup-runner-isolation|run-upstream-write)\//iu,
-  /^\.github\/workflows\/(?:_measure-skill-edit-(?:pass|propose)|_upstream-apply-changelog-(?:leg|scrub)|file-demotion-issues|maintenance-(?:audit-test-selection|file-dead-links|monitor-signals)|measure-skill-edit|on-[^/]+|pr-require-checks|pr-run-plugin-evals(?:-leg)?|release-[^/]+|upstream-apply-changelog)\.ya?ml$/iu,
+  /^\.github\/workflows\/(?:_measure-skill-edit-pass|_upstream-apply-changelog-(?:leg|scrub)|file-demotion-issues|maintenance-(?:audit-test-selection|file-dead-links|monitor-signals)|on-[^/]+|pr-require-checks|pr-run-plugin-evals(?:-leg)?|release-[^/]+|upstream-apply-changelog)\.ya?ml$/iu,
 ]);
 
 const MANIFEST_PATTERNS = Object.freeze({
@@ -239,27 +239,17 @@ export function findProtectedPaths(
   denyExemptPatterns = [],
 ) {
   const prefixes = extraPrefixes.map((p) => normalizeRepoPath(p).toLowerCase()).filter(Boolean);
-  const matched = [];
-  const seen = new Set();
-  for (const file of files) {
-    const candidates = [file?.filename, file?.path, file?.previousFilename, file?.previous_filename]
-      .filter((v) => typeof v === "string" && v.trim() !== "")
-      .map(normalizeRepoPath);
-    for (const p of candidates) {
-      if (seen.has(p)) continue;
-      const lower = p.toLowerCase();
-      const matchedPrefix = prefixes.some((prefix) => lower === prefix || lower.startsWith(prefix));
-      const isExempt =
-        exemptPatterns.some((re) => re.test(p)) &&
-        !denyExemptPatterns.some((re) => re.test(p));
-      const matchedBuiltin = PROTECTED_PATH_PATTERNS.some((re) => re.test(p)) && !isExempt;
-      if (matchedPrefix || matchedBuiltin) {
-        seen.add(p);
-        matched.push(p);
-      }
-    }
+  const matched = new Set();
+  for (const p of collectFilePaths(files)) {
+    const lower = p.toLowerCase();
+    const matchedPrefix = prefixes.some((prefix) => lower === prefix || lower.startsWith(prefix));
+    const isExempt =
+      exemptPatterns.some((re) => re.test(p)) &&
+      !denyExemptPatterns.some((re) => re.test(p));
+    const matchedBuiltin = PROTECTED_PATH_PATTERNS.some((re) => re.test(p)) && !isExempt;
+    if (matchedPrefix || matchedBuiltin) matched.add(p);
   }
-  return matched;
+  return [...matched];
 }
 
 function parseTierEcosystems(rawEcosystems) {
@@ -453,12 +443,10 @@ function collectFilePaths(files) {
 
 function checkDependabotUpdates(input, parsedPolicy, filePaths, repoConfig, updates) {
   const reasons = [];
-  if (updates.length === 0) {
-    return { reasons: ["unreadable-dependabot-metadata"], updates };
-  }
+  if (updates.length === 0) return ["unreadable-dependabot-metadata"];
   const mismatch = findMetadataMismatch(input.pr ?? {}, updates);
   if (mismatch) reasons.push(`metadata-mismatch:${mismatch}`);
-  if ("error" in parsedPolicy) return { reasons, updates };
+  if ("error" in parsedPolicy) return reasons;
 
   const activeEcosystems = new Set(updates.map((u) => u.packageEcosystem));
   for (const filePath of filePaths) {
@@ -474,15 +462,14 @@ function checkDependabotUpdates(input, parsedPolicy, filePaths, repoConfig, upda
   for (const update of updates) {
     reasons.push(...evaluateUpdate(update, parsedPolicy, ctx));
   }
-  return { reasons, updates };
+  return reasons;
 }
 
 function collectPolicyReasons(input) {
-  const reasons = [];
-  if (input.policyError) reasons.push(`policy-unreadable:${input.policyError}`);
-  const parsedPolicy = input.policyError ? { error: input.policyError } : parsePolicy(input.policy);
-  if ("error" in parsedPolicy && !input.policyError) reasons.push(parsedPolicy.error);
-  return { parsedPolicy, reasons };
+  const parsedPolicy = input.policyError
+    ? { error: `policy-unreadable:${input.policyError}` }
+    : parsePolicy(input.policy);
+  return { parsedPolicy, reasons: "error" in parsedPolicy ? [parsedPolicy.error] : [] };
 }
 
 function collectFileAndConfigReasons(input, repoConfig, exemptPatterns, denyExemptPatterns = []) {
@@ -522,14 +509,14 @@ export function classifyDependabotPolicy(input) {
   const exemptPatterns = verifiedActionsBump ? [DEPENDABOT_ACTIONS_EXEMPT_PATTERN] : [];
   const denyExemptPatterns = verifiedActionsBump ? DEPENDABOT_ACTIONS_DENY_PATTERNS : [];
   const fileCheck = collectFileAndConfigReasons(input, repoConfig, exemptPatterns, denyExemptPatterns);
-  const updateCheck = checkDependabotUpdates(input, parsedPolicy, fileCheck.filePaths, repoConfig, updates);
+  const updateReasons = checkDependabotUpdates(input, parsedPolicy, fileCheck.filePaths, repoConfig, updates);
 
   const deduped = [
     ...new Set([
       ...fileCheck.reasons,
       ...policyReasons,
       ...(commitErr ? [commitErr] : []),
-      ...updateCheck.reasons,
+      ...updateReasons,
     ]),
   ];
   return {
@@ -537,7 +524,7 @@ export function classifyDependabotPolicy(input) {
     tier: deduped.length === 0 ? "auto" : "review",
     reasons: deduped,
     protectedFiles: fileCheck.protectedFiles,
-    updates: updateCheck.updates,
+    updates,
   };
 }
 
@@ -578,14 +565,14 @@ function loadCliRepoConfig(payload) {
     return { repoConfig: initialConfig, automationConfigError };
   }
   const loadedCfg = loadJsonIfPresent(cfgPath);
-  if (loadedCfg.status === "missing") return { repoConfig: initialConfig, automationConfigError: "automation-config-missing" };
-  if (loadedCfg.status === "error") return { repoConfig: initialConfig, automationConfigError: loadedCfg.error };
-  if (!isObject(loadedCfg.value)) return { repoConfig: initialConfig, automationConfigError: "automation-config-not-object" };
+  if (loadedCfg.status === "missing") return { repoConfig: undefined, automationConfigError: "automation-config-missing" };
+  if (loadedCfg.status === "error") return { repoConfig: undefined, automationConfigError: loadedCfg.error };
+  if (!isObject(loadedCfg.value)) return { repoConfig: undefined, automationConfigError: "automation-config-not-object" };
   const dep = loadedCfg.value.dependabot;
   if (dep !== undefined && !isObject(dep)) {
-    return { repoConfig: initialConfig, automationConfigError: "automation-config-dependabot-invalid" };
+    return { repoConfig: undefined, automationConfigError: "automation-config-dependabot-invalid" };
   }
-  return { repoConfig: isObject(dep) ? dep : initialConfig, automationConfigError: "" };
+  return { repoConfig: dep, automationConfigError: "" };
 }
 
 async function main() {

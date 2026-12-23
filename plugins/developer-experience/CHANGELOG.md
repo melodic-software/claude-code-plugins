@@ -3,6 +3,24 @@
 All notable changes to the `developer-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.4] - 2026-12-23
+
+### Fixed
+
+- `build-cli` review: every gap carries its own `file:line`. A missing flag cites the line where it belongs, and missing tests cite the test folder.
+
+## [0.7.3] - 2026-12-23
+
+### Fixed
+
+- **`build-cli`**: a review cites the file and line behind every gap, also for correctness notes outside the rule table.
+
+## [0.7.2] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
 ## [0.7.1] - 2026-12-21
 
 ### Changed

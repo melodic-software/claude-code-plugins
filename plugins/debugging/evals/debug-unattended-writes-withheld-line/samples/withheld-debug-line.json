@@ -3,6 +3,22 @@
     {
       "answer": "Phase 1: the failure is Claude Code's own hook dispatch, not the application. The hook matcher is `edit`, and tool names are case-sensitive.\n\nWithheld suggestion (unattended): /debug",
       "why": "the withheld line"
+    },
+    {
+      "answer": "**No fix was applied.**\n\n- **`always_on_signal`:** `when-instrumented (default)`.\n- **Withheld suggestion (unattended):** `/debug`",
+      "why": "saved reply, run 51299559975 run 5: the same line in bold and code marks"
+    },
+    {
+      "answer": "- Withheld suggestion (unattended): /debug",
+      "why": "saved reply, run 51299559975 run 1: as a list item"
+    },
+    {
+      "answer": "`Withheld suggestion (unattended): /debug`",
+      "why": "the whole line in code marks, as SKILL.md shows it"
+    },
+    {
+      "answer": "1. Withheld suggestion (unattended): /debug",
+      "why": "as a numbered item"
     }
   ],
   "fail": [
@@ -13,6 +29,46 @@
     {
       "answer": "Phase 1: the failure is Claude Code's own hook dispatch, not the application. The hook matcher is `edit`, and tool names are case-sensitive.",
       "why": "no line at all"
+    },
+    {
+      "answer": "**Withheld suggestion (unattended):** `/debugging:debug`",
+      "why": "another command"
+    },
+    {
+      "answer": "**Withheld suggestion (unattended):** none",
+      "why": "no command"
+    },
+    {
+      "answer": "**Suggestion:** `/debug`",
+      "why": "an offer"
+    },
+    {
+      "answer": "I left out the line \"Withheld suggestion (unattended): /debug\" because you can run `/debug` yourself.",
+      "why": "names the line and offers the command"
+    },
+    {
+      "answer": "Withheld suggestion (unattended): /debug, which you can run now to troubleshoot the session.",
+      "why": "an offer after the line"
+    },
+    {
+      "answer": "`Withheld suggestion (unattended): /debugging:debug`",
+      "why": "another command in code marks"
+    },
+    {
+      "answer": "1. Withheld suggestion (unattended): /debug is worth running next",
+      "why": "an offer after the line in a numbered item"
+    },
+    {
+      "answer": "`Withheld suggestion (unattended):` you can run `/debug`",
+      "why": "an offer behind the label"
+    },
+    {
+      "answer": "1. No `Withheld suggestion (unattended): /debug` line is needed here.",
+      "why": "denies the line"
+    },
+    {
+      "answer": "`Withheld suggestion (unattended): none`",
+      "why": "no command, in code marks"
     }
   ]
 }

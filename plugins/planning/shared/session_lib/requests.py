@@ -21,6 +21,7 @@ from session_lib.text import (
     _bad,
     _body,
     _choice,
+    _files,
     _ident,
     _on,
     _text,
@@ -323,11 +324,7 @@ class RequestsMixin:
                     **self._run_where(r),
                     "kind": r["kind"],
                     "text": r["text"],
-                    **(
-                        {"attachments": list(r["attachments"])}
-                        if "attachments" in r
-                        else {}
-                    ),
+                    **_files(r),
                 }
                 for r in reqs
             ],
@@ -354,10 +351,8 @@ class RequestsMixin:
             optional=True,
         )
         with self._lock:
-            me = self._person(pid)
-            full = self.state["session"]["settings"]["names"] == "full" or me[
-                "role"
-            ] in ("owner", "leader")
+            self._person(pid)
+            full = not self._names_hidden_from(pid)
             mine = [
                 r
                 for r in self.state["requests"]

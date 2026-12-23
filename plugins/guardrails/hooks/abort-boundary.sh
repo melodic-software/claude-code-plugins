@@ -184,7 +184,7 @@ guard::_abort_on_exit() {
   exit "$_GAB_RC"
 }
 
-readonly _GAB_GUARDS=" block-body-format-violation block-cd-prefix block-convention-violation block-credential-read block-cross-domain block-dangerous-git block-exported-msys-pathconv block-fix-request-post block-foreground-wait block-github-post-content block-lane-pr-disable-auto block-lefthook-content-skip block-main-checkout-edit block-no-verify block-noncanonical-commit block-pr-poller block-root-delete-target block-windows-drive-tmp hardcoded-path-check merge-guard run-guards secret-pattern-detection warn-plugin-cache-walk "
+readonly _GAB_GUARDS=" block-body-format-violation block-cd-prefix block-convention-violation block-credential-read block-cross-domain block-dangerous-git block-exported-msys-pathconv block-fix-request-post block-foreground-wait block-github-post-content block-lane-pr-disable-auto block-lefthook-content-skip block-main-checkout-edit block-no-verify block-noncanonical-commit block-pr-poller block-remote-exec block-root-delete-target block-semicolon-chain block-windows-drive-tmp hardcoded-path-check merge-guard run-guards secret-pattern-detection warn-plugin-cache-walk "
 _GAB_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_GAB_DIR" == "${BASH_SOURCE[0]}" ]] && _GAB_DIR=.
 _GAB_TEAM_REL="docs/conventions/guardrails.yaml"
@@ -260,8 +260,6 @@ guard::_abort_settle() {
     fi
     if [[ -n "$why" ]]; then
       msg="guardrails ${_GAB_NAME}: guard did not run (internal error, rc=${rc}); deny-on-crash: this tool call is denied because ${why}. To let such a call through with a notice instead, remove ${_GAB_NAME} ${how}. The failing line is on the hook's stderr.${note}"
-    fi
-    if [[ -n "$msg" ]]; then
       printf '%s\n' "$msg" >&2
       _GAB_RC=2
       return 1

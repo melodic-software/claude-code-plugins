@@ -5,15 +5,18 @@ Python 3.8+, standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path, PurePath, PureWindowsPath
 from typing import Any, cast
 
 from bash_reads import is_windows, rooted
 
+PLUGIN_MANIFEST = (".claude-plugin", "plugin.json")
+MANIFEST_NAME = "name"
 CASE_DIR = "dir"
 CASE_PROMPT = "prompt.md"
 CASE_YAML = "case.yaml"
@@ -95,6 +98,16 @@ def norm_path(raw: str, *, windows: bool | None = None) -> str:
     return str(cls(*parts)) if parts else "."
 
 
+def plugin_name(root: str | Path) -> str:
+    """The name Claude Code gives the plugin at root: its manifest's, else its directory's."""
+    path = Path(norm_path(str(root)))
+    name: object = None
+    with contextlib.suppress(ValueError):
+        manifest = json.loads(read_text(path.joinpath(*PLUGIN_MANIFEST)) or "")
+        name = as_dict(manifest).get(MANIFEST_NAME)
+    return name if isinstance(name, str) and name else path.name
+
+
 def normcase(raw: str, *, windows: bool | None = None) -> str:
     use_win = is_windows() if windows is None else windows
     return raw.replace("/", "\\").lower() if use_win else raw
@@ -150,21 +163,15 @@ def inside(
 
 
 def under(path: str | None, directory: str) -> bool:
-    if not isinstance(path, str) or not rooted(path) or "\0" in path:
-        return False
-    path_p, dir_p = resolve_safe(path), resolve_safe(directory)
-    try:
-        path_p.relative_to(dir_p)
-        return True
-    except ValueError:
-        return False
+    return relative_parts(path, directory) is not None
 
 
 def relative_parts(path: str | None, directory: str) -> tuple[str, ...] | None:
-    if not isinstance(path, str) or not under(path, directory):
+    if not isinstance(path, str) or not rooted(path) or "\0" in path:
         return None
+    path_p, dir_p = resolve_safe(path), resolve_safe(directory)
     try:
-        return resolve_safe(path).relative_to(resolve_safe(directory)).parts
+        return path_p.relative_to(dir_p).parts
     except ValueError:
         return None
 
@@ -202,14 +209,17 @@ def result_text(content: object) -> str:
     )
 
 
-def frontmatter(path: str | Path) -> dict[str, Any]:
+def _frontmatter_block(path: str | Path) -> str | None:
     text = read_text(path)
-    if text is None:
-        return {}
+    if text is None or not text.startswith("---"):
+        return None
     parts = text.split("---", 2)
-    if not text.startswith("---") or len(parts) < 3:
-        return {}
-    return top_level_fields(parts[1])
+    return parts[1] if len(parts) == 3 else None
+
+
+def frontmatter(path: str | Path) -> dict[str, Any]:
+    block = _frontmatter_block(path)
+    return {} if block is None else top_level_fields(block)
 
 
 def top_level_fields(text: str) -> dict[str, Any]:
@@ -242,13 +252,10 @@ def grader_input_match(
     case_dir, name = case.get(CASE_DIR), grader.get(GRADER_NAME)
     if not root or not isinstance(case_dir, str) or not isinstance(name, str):
         return None
-    text = read_text(Path(root) / case_dir / "graders" / (name + ".md"))
-    if text is None:
+    block = _frontmatter_block(Path(root) / case_dir / "graders" / (name + ".md"))
+    if block is None:
         return None
-    parts = text.split("---", 2)
-    if not text.startswith("---") or len(parts) < 3:
-        return None
-    pair = re.search(r"^input_match:\s*(.+?)\s*$", parts[1], re.MULTILINE)
+    pair = re.search(r"^input_match:\s*(.+?)\s*$", block, re.MULTILINE)
     if not pair:
         return None
     value = pair.group(1)
@@ -269,7 +276,7 @@ def targets_own_skills(pattern: str, root: str | None) -> bool:
         found = re.compile(pattern)
     except (OSError, re.error):
         return False
-    plugin = Path(norm_path(root)).name
+    plugin = plugin_name(root)
     return any(
         found.search(json.dumps({"skill": skill}))
         for name in names
@@ -280,7 +287,7 @@ def targets_own_skills(pattern: str, root: str | None) -> bool:
 def aims_elsewhere(pattern: str | None, root: str | None) -> bool:
     if pattern is None or not root or not (Path(root) / "skills").is_dir():
         return False
-    plugin = Path(norm_path(root)).name
+    plugin = plugin_name(root)
     skill_parts = re.findall(r'"skill".*?(?="args"|$)', pattern, re.DOTALL)
     prefixes = {
         prefix
@@ -294,16 +301,22 @@ def aims_elsewhere(pattern: str | None, root: str | None) -> bool:
     )
 
 
-def skill_graders(case: dict[str, Any], root: str | None) -> tuple[list[Any], bool]:
-    requiring: list[Any] = []
-    forbids = False
+def _skill_fire_graders(
+    case: dict[str, Any],
+) -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
     for grader in as_list(case.get(CASE_GRADER_DEFS)):
         config = as_dict(grader.get(GRADER_CONFIG))
         if (
-            grader.get(GRADER_TYPE) != FIRE_GRADER_TYPE
-            or config.get(CONFIG_TOOL) != SKILL_TOOL
+            grader.get(GRADER_TYPE) == FIRE_GRADER_TYPE
+            and config.get(CONFIG_TOOL) == SKILL_TOOL
         ):
-            continue
+            yield grader, config
+
+
+def skill_graders(case: dict[str, Any], root: str | None) -> tuple[list[Any], bool]:
+    requiring: list[Any] = []
+    forbids = False
+    for grader, config in _skill_fire_graders(case):
         pattern = grader_input_match(case, grader, root)
         if config.get(CONFIG_MAX) == 0:
             if pattern is None or targets_own_skills(pattern, root):
@@ -348,13 +361,7 @@ def is_control(case: dict[str, Any], root: str | None) -> bool:
 def graded_call_made(run: Any, root: str | None) -> bool:
     _ = root
     results = {g.get(GRADER_NAME): g for g in as_list(run.row.get(RUN_GRADERS))}
-    for grader in as_list(run.case.get(CASE_GRADER_DEFS)):
-        config = as_dict(grader.get(GRADER_CONFIG))
-        if (
-            grader.get(GRADER_TYPE) != FIRE_GRADER_TYPE
-            or config.get(CONFIG_TOOL) != SKILL_TOOL
-        ):
-            continue
+    for grader, config in _skill_fire_graders(run.case):
         passed = as_dict(results.get(grader.get(GRADER_NAME))).get(GRADER_PASSED)
         if config.get(CONFIG_MAX) == 0:
             if passed is False:

@@ -46,7 +46,12 @@ function onPath(name, env) {
 }
 
 export function probeContext(env = process.env) {
-  return { has: name => onPath(name, env), env }
+  const found = new Map()
+  const has = name => {
+    if (!found.has(name)) found.set(name, onPath(name, env))
+    return found.get(name)
+  }
+  return { has, env }
 }
 
 export function offersAllowed(opts = {}, env = process.env) {
@@ -134,7 +139,14 @@ async function main(argv) {
   if (cmd !== 'resolve') {
     throw new Error('usage: registry.mjs resolve|list [--surface v] [--argument w] [--pacing p] [--ledger l] [--data-dir d] [--unattended]')
   }
-  const request = { argument: opts.argument, userConfig: { surface: opts.surface }, pacing: opts.pacing, ledger: opts.ledger }
+  const request = {
+    argument: opts.argument,
+    userConfig: { surface: opts.surface },
+    pacing: opts.pacing,
+    ledger: opts.ledger,
+    entries: await loadEntries(),
+    context: probeContext(),
+  }
   let out = await resolveSurface(request)
   if (out.decidedBy === 'default') {
     const found = await findOffers({ installed: installedPlugins(), unattended: !offersAllowed(opts, process.env), dataDir: opts.dataDir })

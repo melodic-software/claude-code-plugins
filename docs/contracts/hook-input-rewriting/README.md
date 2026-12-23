@@ -62,14 +62,8 @@ This repository does not count on the escape hatch under auto mode: its unattend
 `--permission-mode auto` and have no person to answer the `ask`, so a hook that can fire in a lane
 denies with instructions and never returns `updatedInput` with `ask`. The
 [owner-approved exception](#owner-approved-exception-a-narrow-correction-with-no-decision) returns no
-decision at all.
-
-- **Pointer**: when checking how auto mode treats a tool call whose input a hook changed, and which
-  hooks that covers, fetch
-  [hooks: PreToolUse `updatedInput` in auto mode](https://code.claude.com/docs/en/hooks#pretooluse-updatedinput-in-auto-mode)
-  and
-  <https://code.claude.com/docs/en/plugins/mods/troubleshoot#a-hook-changed-this-calls-input-after-the-model-wrote-it>
-  live.
+decision at all, and its closing pointer names the upstream sections on how auto mode treats a
+changed call.
 
 ## Owner-approved exception: a narrow correction with no decision
 
@@ -111,11 +105,14 @@ block-foreground-wait refuses, rather than moves, a wait that either would refus
 guard, in this marketplace or outside it, so a guard that refuses a background call it lets through
 in the foreground can be passed by the move.
 
-- **Pointer**: when checking how auto mode treats a changed call, fetch
+- **Pointer**: when checking how auto mode treats a tool call whose input a hook changed, and which
+  hooks that covers, fetch
   [hooks: PreToolUse `updatedInput` in auto mode](https://code.claude.com/docs/en/hooks#pretooluse-updatedinput-in-auto-mode)
+  and
+  <https://code.claude.com/docs/en/plugins/mods/troubleshoot#a-hook-changed-this-calls-input-after-the-model-wrote-it>
   live.
 - **As of**: 2026-12-13
-- **Recheck trigger**: that section starts denying plugin command hooks' changes to Bash calls, or
+- **Recheck trigger**: the hooks section starts denying plugin command hooks' changes to Bash calls, or
   `updatedInput` with no decision starts approving a call.
 
 ## Boundary

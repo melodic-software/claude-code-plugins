@@ -2,8 +2,6 @@ BEGIN {
   SQ = sprintf("%c", 39)
   Q  = "[\"" SQ "]"
   QC = "[\"" SQ ",]"
-  OPEN  = "[[({]"
-  CLOSE = "[]})]"
   NREQ = 3; REQ[1] = "GIT_DIR"; REQ[2] = "GIT_WORK_TREE"; REQ[3] = "GIT_CONFIG"
   MAXJOIN = 40
   HDRE = "<<-?[ \t]*(\\\\?[A-Za-z_][A-Za-z0-9_]*|" SQ "[^" SQ "]*" SQ "|\"[^\"]*\")"
@@ -210,7 +208,13 @@ function pj_global(s, ln, js,   nm, rhs, cls, v, i, t) {
   PJ_BODY = 0
 }
 
-function ncount(s, re,   t) { t = s; return gsub(re, "", t) }
+function pj_join(s) {
+  if (pending == "") pstart = FNR
+  pending = (pending == "" ? s : pending " " s)
+  depth += gsub(/[[({]/, "", s) - gsub(/[]})]/, "", s)
+  joined++
+  if (depth <= 0 || joined >= MAXJOIN) py_drain()
+}
 
 function hd_scan(s,   t, d, strip, hpos, hlen, qpos, qlen) {
   if (s !~ /<</) return
@@ -288,25 +292,21 @@ function pops_var(s, v) {
          s ~ ("del[ \t]+os[ \t]*\\.[ \t]*environ[ \t]*\\[[ \t]*" v "[ \t]*\\]")
 }
 
-function py_logical(s,   i, v, hdr, cname) {
+function py_logical(s,   i, v, hdr, cname, islist) {
   if (is_fixture(s)) print "FIXTURE\t" cur
   if (match(s, /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*=/)) {
     cname = substr(s, RSTART, RLENGTH)
     sub(/^[ \t]+/, "", cname)
     sub(/[ \t]*=.*/, "", cname)
-    for (i = 1; i <= NREQ; i++) delete CONST[cname, REQ[i]]
-    if (s ~ /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*[[(]/)
-      for (i = 1; i <= NREQ; i++)
-        if (s ~ (Q REQ[i] Q)) CONST[cname, REQ[i]] = 1
+    islist = (s ~ /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*[[(]/)
+    for (i = 1; i <= NREQ; i++) CONST[cname, REQ[i]] = (islist && s ~ (Q REQ[i] Q))
   }
   if (match(s, /for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in[ \t]*[[(]/)) {
     v = substr(s, RSTART, RLENGTH)
     sub(/^for[ \t]+/, "", v)
     sub(/[ \t]+in[ \t]*[[(]$/, "", v)
     LOOPVAR[v] = 1
-    for (i = 1; i <= NREQ; i++) delete BOUND[v, REQ[i]]
-    for (i = 1; i <= NREQ; i++)
-      if (s ~ (Q REQ[i] Q)) BOUND[v, REQ[i]] = 1
+    for (i = 1; i <= NREQ; i++) BOUND[v, REQ[i]] = (s ~ (Q REQ[i] Q))
     LOOPG[v] = (s ~ (Q "GIT_CONFIG_GLOBAL" Q))
     LOOPN[v] = (s ~ (Q "GIT_CONFIG_NOSYSTEM" Q))
   } else if (match(s, /for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
@@ -317,9 +317,7 @@ function py_logical(s,   i, v, hdr, cname) {
     cname = hdr
     sub(/^for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in[ \t]+/, "", cname)
     LOOPVAR[v] = 1
-    for (i = 1; i <= NREQ; i++) delete BOUND[v, REQ[i]]
-    for (i = 1; i <= NREQ; i++)
-      if (CONST[cname, REQ[i]]) BOUND[v, REQ[i]] = 1
+    for (i = 1; i <= NREQ; i++) BOUND[v, REQ[i]] = CONST[cname, REQ[i]]
     LOOPG[v] = 0; LOOPN[v] = 0
   }
   for (i = 1; i <= NREQ; i++)
@@ -428,21 +426,13 @@ FILENAME != cur {
 isjs {
   if (line ~ /^[ \t]*\/\/[ \t]*fixture-isolation-scope:[ \t]*[^ \t]/) print "SCOPE\t" FILENAME
   if (pending == "" && code !~ /([[(,]|[=:(,][ \t]*\{)[ \t]*$/) { pstart = FNR; pending = code; py_drain(); next }
-  if (pending == "") pstart = FNR
-  pending = (pending == "" ? code : pending " " code)
-  depth += ncount(code, OPEN) - ncount(code, CLOSE)
-  joined++
-  if (depth <= 0 || joined >= MAXJOIN) py_drain()
+  pj_join(code)
   next
 }
 !hd_line && line ~ /^[ \t]*#[ \t]*fixture-isolation-scope:[ \t]*[^ \t]/ { print "SCOPE\t" FILENAME }
 
 ispy {
-  if (pending == "") pstart = FNR
-  pending = (pending == "" ? code : pending " " code)
-  depth += ncount(code, OPEN) - ncount(code, CLOSE)
-  joined++
-  if (depth <= 0 || joined >= MAXJOIN) py_drain()
+  pj_join(code)
   next
 }
 

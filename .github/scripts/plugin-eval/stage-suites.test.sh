@@ -222,4 +222,23 @@ else
   fail "pass without probes: rc=$rc out='$out'"
 fi
 
+mkdir -p "$SIB/plugins/evals/.claude-plugin" "$SIB/plugins/evals/evals"
+printf '{"name":"evals"}\n' >"$SIB/plugins/evals/.claude-plugin/plugin.json"
+cp -R "$SIB/plugins/demo/evals/solo" "$SIB/plugins/evals/evals/"
+out="$(stage_sib env LIST=plugins/evals DETERMINISTIC=false CASES=solo)"
+rc=$?
+if [[ $rc -eq 0 && -d "$COPIES/evals-plugin/evals-selected/solo" ]] &&
+  grep -qxF "$COPIES/evals-plugin"$'\t'evals-selected "$TMP_ROOT/output"; then
+  ok "a suite run of the plugin named evals is staged from a copy an eval run can read"
+else
+  fail "suite of the plugin named evals: rc=$rc out='$out' output='$(cat "$TMP_ROOT/output")'"
+fi
+out="$(stage_pass env DIR=plugins/evals PROBES=false CASES=solo)"
+rc=$?
+if [[ $rc -eq 0 && -d "$COPIES/evals-plugin/evals-deterministic/solo" ]] && grep -qxF "dir=$COPIES/evals-plugin" "$TMP_ROOT/output"; then
+  ok "a pass of the plugin named evals runs from a copy an eval run can read"
+else
+  fail "pass of the plugin named evals: rc=$rc out='$out' output='$(cat "$TMP_ROOT/output")'"
+fi
+
 test_harness::report

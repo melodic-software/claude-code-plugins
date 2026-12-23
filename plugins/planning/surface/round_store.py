@@ -178,12 +178,10 @@ def lock_seconds() -> float:
 
 
 @contextlib.contextmanager
-def sidecar_lock(
-    d: Path, seconds: float | None = None, name: str = LOCK_NAME
-) -> Generator[None, None, None]:
+def sidecar_lock(d: Path, name: str = LOCK_NAME) -> Generator[None, None, None]:
     """OS lock on questions.json.lock, a file never replaced, so os.replace on questions.json stays free.
     Held once per command: never nest it (a second lock from the same process would wait on itself)."""
-    timeout = lock_seconds() if seconds is None else seconds
+    timeout = lock_seconds()
     path = d / name
     if path.is_symlink():
         sys.exit(f"refused: lock file {path} is a symlink")

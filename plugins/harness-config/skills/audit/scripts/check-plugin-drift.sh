@@ -20,6 +20,13 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
 fi
 # shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
 source "$RESOLVE_SCOPES_LIB"
+PLUGIN_DRIFT_LIB="$PLUGIN_ROOT/lib/plugin-drift.sh"
+if [[ ! -r "$PLUGIN_DRIFT_LIB" ]]; then
+  echo "ERROR: cannot read $PLUGIN_DRIFT_LIB; the plugin's shared plugin-drift library is missing" >&2
+  exit 2
+fi
+# shellcheck source=plugins/harness-config/lib/plugin-drift.sh
+source "$PLUGIN_DRIFT_LIB"
 
 if [[ -n "${CLAUDE_SETTINGS_FILE:-}" ]]; then
   SETTINGS="$CLAUDE_SETTINGS_FILE"
@@ -66,15 +73,11 @@ mk_raw() {
   jq -j --argjson i "$1" "$JQ_DEFS mk(\$i) | $2" "$SETTINGS"
 }
 
-display_lines() {
-  tr -d '\r'
-}
-
 print_items() {
   local line
   while IFS= read -r line; do
     [[ -z "$line" ]] || printf '    - %s\n' "$line"
-  done < <(jq -r "$JQ_DEFS $2" <<<"$1" | display_lines)
+  done < <(jq -r "$JQ_DEFS $2" <<<"$1" | tr -d '\r')
 }
 
 JQ_SIMILAR='def similar($a; $b):
@@ -124,14 +127,6 @@ fetch_network() {
   curl -fsSL --globoff --max-time 15 "$url" 2>/dev/null
 }
 
-claude_config_root() {
-  if [[ -n "${CLAUDE_CONFIG_DIR:-}" ]]; then
-    printf '%s' "${CLAUDE_CONFIG_DIR%/}"
-  elif [[ -n "${HOME:-}" ]]; then
-    printf '%s' "${HOME%/}/.claude"
-  fi
-}
-
 key_is_one_segment() {
   local k="$1"
   [[ -n "$k" && "$k" != "." && "$k" != ".." && "$k" != */* && "$k" != *\\* && "$k" != *$'\n'* ]]
@@ -147,7 +142,8 @@ read_catalog_file() {
 
 read_local_catalog() {
   local market_key="$1" root known loc
-  root=$(claude_config_root)
+  scopes::user_dir_to root
+  root="${root%/}"
   [[ -n "$root" ]] || return 1
 
   if key_is_one_segment "$market_key"; then
@@ -165,17 +161,6 @@ read_local_catalog() {
   loc="${loc%/}"
   [[ -n "$loc" ]] || return 1
   read_catalog_file "$loc/.claude-plugin/marketplace.json"
-}
-
-REMEDIATION_RENAME_FILE="replace the key in this file, or open a Claude Code session in this checkout and commit the rewrite it makes"
-REMEDIATION_REMOVED_FILE="remove the key from this file, or open a Claude Code session in this checkout and commit the rewrite it makes"
-REMEDIATION_MANAGED="update managed enabledPlugins"
-
-settings_file_is_managed() {
-  local base parent
-  base=$(basename -- "$SETTINGS")
-  parent=$(basename -- "$(dirname -- "$SETTINGS")")
-  [[ "$base" == "managed-settings.json" || "$base" == "remote-settings.json" || "$parent" == "managed-settings.d" ]]
 }
 
 resolve_directory_path() {
@@ -253,7 +238,7 @@ audit_marketplace() {
     fi
   else
     if [[ -z "$repo" ]]; then
-      print_market_header "${repo:-no-repo}"
+      print_market_header "no-repo"
       record_skip "$index" "$display_key" "no-repo" "no source.repo declared" "no source.repo"
       return 0
     fi
@@ -329,11 +314,10 @@ audit_marketplace() {
   JSON_LINES+="$block"$'\n'
 
   local orphan_count new_count removed_count rename_count heuristic_count
-  orphan_count=$(jq -j '.orphans | length' <<<"$block")
-  new_count=$(jq -j '.new_upstream | length' <<<"$block")
-  removed_count=$(jq -j '.removed | length' <<<"$block")
-  rename_count=$(jq -j '[.renames[] | select(.source == "renames")] | length' <<<"$block")
-  heuristic_count=$(jq -j '[.renames[] | select(.source != "renames")] | length' <<<"$block")
+  IFS=$'\t' read -r orphan_count new_count removed_count rename_count heuristic_count < <(jq -r '
+    [(.orphans | length), (.new_upstream | length), (.removed | length),
+     ([.renames[] | select(.source == "renames")] | length),
+     ([.renames[] | select(.source != "renames")] | length)] | @tsv' <<<"$block" | tr -d '\r')
   ORPHAN_TOTAL=$((ORPHAN_TOTAL + orphan_count))
   NEW_TOTAL=$((NEW_TOTAL + new_count))
   REMOVED_TOTAL=$((REMOVED_TOTAL + removed_count))
@@ -347,17 +331,12 @@ audit_marketplace() {
       "$GREEN" "$RESET" "$local_count" "$upstream_count"
   fi
 
-  local line enabled entry rest reason marker
+  local enabled entry reason marker
   if [[ "$orphan_count" -gt 0 ]]; then
     printf '  %sORPHAN%s  %d entries in the settings file no longer in upstream:\n' \
       "$RED" "$RESET" "$orphan_count"
-    while IFS= read -r line; do
-      [[ -z "$line" ]] && continue
-      enabled="${line%%$'\t'*}"
-      rest="${line#*$'\t'}"
-      entry="${rest%%$'\t'*}"
-      reason="${rest#*$'\t'}"
-      [[ "$reason" == "$entry" ]] && reason=""
+    while IFS=$'\t' read -r enabled entry reason; do
+      [[ -n "$enabled" ]] || continue
       marker="$RED($enabled, manual review required)$RESET"
       [[ "$enabled" == "false" ]] && marker="$YELLOW(false, removal candidate)$RESET"
       if [[ -n "$reason" ]]; then
@@ -365,12 +344,12 @@ audit_marketplace() {
       else
         printf '    - %-40s %s\n' "$entry" "$marker"
       fi
-    done < <(jq -r "$JQ_DEFS"'.orphans[] | "\(.enabled | tojson | san)\t\(.name + "@" + .marketplace | san)\t\(.reason // "" | san)"' <<<"$block" | display_lines)
+    done < <(jq -r "$JQ_DEFS"'.orphans[] | "\(.enabled | tojson | san)\t\(.name + "@" + .marketplace | san)\t\(.reason // "" | san)"' <<<"$block" | tr -d '\r')
   fi
 
   if [[ "$removed_count" -gt 0 ]]; then
     local removed_fix="$REMEDIATION_REMOVED_FILE"
-    settings_file_is_managed && removed_fix="$REMEDIATION_MANAGED"
+    settings_file_is_managed "$SETTINGS" && removed_fix="$REMEDIATION_MANAGED"
     printf '  %sREMOVED%s %d entries the catalog renames map marks removed (%s):\n' \
       "$YELLOW" "$RESET" "$removed_count" "$removed_fix"
     print_items "$block" '.removed[] | .name + "@" + .marketplace | san'
@@ -384,7 +363,7 @@ audit_marketplace() {
 
   if [[ "$rename_count" -gt 0 ]]; then
     local rename_fix="$REMEDIATION_RENAME_FILE"
-    settings_file_is_managed && rename_fix="$REMEDIATION_MANAGED"
+    settings_file_is_managed "$SETTINGS" && rename_fix="$REMEDIATION_MANAGED"
     printf '  %sRENAME%s   %d catalog renames (%s):\n' \
       "$YELLOW" "$RESET" "$rename_count" "$rename_fix"
     print_items "$block" '.renames[] | select(.source == "renames") | "\(.from | san) -> \(.to | san)"'

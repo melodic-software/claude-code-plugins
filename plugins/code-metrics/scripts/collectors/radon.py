@@ -28,14 +28,17 @@ import json
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    emit_parsed,
+    function_line_values,
+    non_blank,
     normalize,
     path_probe,
     require_python,
+    source_lines,
 )
 
 NAME = "radon"
@@ -56,18 +59,6 @@ def _flatten(entries: list) -> list[dict]:
         out.extend(_flatten(entry.get("closures") or []))
         out.extend(_flatten(entry.get("methods") or []))
     return out
-
-
-def _read_lines(path: str) -> list[str]:
-    try:
-        with Path(path).open(encoding="utf-8", errors="replace") as handle:
-            return handle.read().splitlines()
-    except OSError:
-        return []
-
-
-def _non_blank(lines: list[str]) -> int:
-    return sum(1 for line in lines if line.strip())
 
 
 def _document(raw: str, subcommand: str) -> dict:
@@ -94,7 +85,7 @@ def _row(
         "language": LANGUAGE,
         "values": values,
         "collector": NAME,
-        "labels": labels if labels is not None else [],
+        "labels": labels or [],
     }
 
 
@@ -105,20 +96,14 @@ def translate_cc(raw: str, measure: str, wanted: list[str]) -> list[dict]:
         path = wanted_norm.get(normalize(location))
         if path is None or not isinstance(entries, list):
             continue
-        lines = [] if measure == "cyclomatic" else _read_lines(path)
-        total = _non_blank(lines) if measure == "function_lines" else 0
+        lines = [] if measure == "cyclomatic" else source_lines(path)
+        total = non_blank(lines)
         for entry in _flatten(entries):
             start, end = int(entry["lineno"]), int(entry["endline"])
             if measure == "cyclomatic":
                 values: dict = {"cyclomatic": int(entry["complexity"])}
             else:
-                inside = _non_blank(lines[start - 1 : end])
-                values = {
-                    "function_lines": inside,
-                    "function_lines_pct": round(100.0 * inside / total, 2)
-                    if total
-                    else None,
-                }
+                values = function_line_values(lines, total, start, end)
             rows.append(_row(path, entry.get("name"), values, span=(start, end)))
     return rows
 
@@ -157,21 +142,17 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     result = subprocess.run(  # noqa: S603 - resolved radon binary argv
         [exe, subcommand, "-j", *files], capture_output=True, text=True, check=False
     )
-    try:
-        if measure == "halstead":
-            rows = translate_hal(result.stdout, files)
-        else:
-            rows = translate_cc(result.stdout, measure, files)
-    except (ValueError, TypeError, KeyError) as exc:
-        print(
-            f"{NAME}.py: no parseable {NAME} {subcommand} output ({exc}); "
-            f"stderr: {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_parsed(
+        NAME,
+        f"{NAME} {subcommand}",
+        result,
+        lambda raw: (
+            translate_hal(raw, files)
+            if measure == "halstead"
+            else translate_cc(raw, measure, files)
+        ),
+        (ValueError, TypeError, KeyError),
+    )
 
 
 def measures() -> None:

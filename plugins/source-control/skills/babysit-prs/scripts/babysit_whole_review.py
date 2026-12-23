@@ -63,7 +63,7 @@ READY_TRIES = 3
 RECOVER_HOURS = 24
 FINDING_CODES = frozenset(code for code, _ in diff_risk.LANES.values())
 SECURITY_LANE = "claude-security-review"
-NEW_RUN_CLEARS = frozenset({"rerun-not-allowed", "base-retargeted"})
+NEW_RUN_CLEARS = frozenset({diff_risk.RERUN_NOT_ALLOWED, "base-retargeted"})
 CONVERT = (
     "mutation($id: ID!) { convertPullRequestToDraft(input: {pullRequestId: $id})"
     " { pullRequest { isDraft } } }"
@@ -172,6 +172,15 @@ class WholeReviewTarget:
     identity: str
 
 
+def _toggle_cap(count: int, target: WholeReviewTarget) -> str | None:
+    if count >= MAX_TOGGLES:
+        return f"toggle-cap:{count}"
+    toggled = lane_toggles(target.node_id, target.identity)
+    if toggled is None:
+        return "toggle-cap:unread"
+    return f"toggle-cap:{toggled}" if toggled >= MAX_TOGGLES else None
+
+
 def request(
     target: WholeReviewTarget, text: Any, at: datetime
 ) -> tuple[list[str], dict[str, Any] | None]:
@@ -180,24 +189,13 @@ def request(
     `{"toggle": True}` for a new record, a `skipped` answer at a cap or limit,
     or None when `target.head` is already recorded. The caller writes the lines
     before it toggles, so a failed write never toggles twice at a head."""
-    repo = target.repo
-    head = target.head
-    node_id = target.node_id
-    identity = target.identity
     lines = record_lines(text)
-    if recorded(text, head):
+    if recorded(text, target.head):
         return lines, None
-    if len(lines) >= MAX_TOGGLES:
-        return lines, {"toggled": False, "skipped": f"toggle-cap:{len(lines)}"}
-    toggled = lane_toggles(node_id, identity)
-    if toggled is None:
-        return lines, {"toggled": False, "skipped": "toggle-cap:unread"}
-    if toggled >= MAX_TOGGLES:
-        return lines, {"toggled": False, "skipped": f"toggle-cap:{toggled}"}
-    refusal = limits(repo)
+    refusal = _toggle_cap(len(lines), target) or limits(target.repo)
     if refusal is not None:
         return lines, {"toggled": False, "skipped": refusal}
-    return [*lines, record_line(head, at)], {"toggle": True}
+    return [*lines, record_line(target.head, at)], {"toggle": True}
 
 
 def _api(args: list[str], env: Mapping[str, str] | None = None) -> Any:
