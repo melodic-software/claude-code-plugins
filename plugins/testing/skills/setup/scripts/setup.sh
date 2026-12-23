@@ -100,23 +100,13 @@ apply() {
   for e in ${inc[@]+"${inc[@]}"} ${exc[@]+"${exc[@]}"} ${ena[@]+"${ena[@]}"} ${dis[@]+"${dis[@]}"} ${dirs[@]+"${dirs[@]}"} ${ext[@]+"${ext[@]}"} ${rules[@]+"${rules[@]}"}; do
     [[ "$e" != *[$'\n\r']* ]] || die "a flag value holds a line break"
   done
-  if [[ -f "$new" ]]; then
-    f="$new"
-  else
-    if [[ -f "$docs" ]]; then
-      blk="$(awk -v MODE=config -f "$LOADER" "$docs")" || die "$docs does not parse (see above)"
-      read -r from to <<<"$(awk -F'\t' '$1 == "block" { print $3, $4 }' <<<"$blk")"
-    fi
-    if [[ -n "$from" ]]; then
-      f="$docs"
-    else
-      f="$new"
-    fi
+  f="$new"
+  if [[ ! -f "$new" && -f "$docs" ]]; then
+    blk="$(awk -v MODE=config -f "$LOADER" "$docs")" || die "$docs does not parse (see above)"
+    read -r from to <<<"$(awk -F'\t' '$1 == "block" { print $3, $4 }' <<<"$blk")"
+    [[ -z "$from" ]] || f="$docs"
   fi
   d="${f%/*}"
-  for l in "$d" "$f"; do
-    [[ ! -L "$l" ]] || die "refusing to write through a symlink: $l"
-  done
   [[ ! -L "$ROOT/docs" ]] || die "refusing to write through a symlink: $ROOT/docs"
   [[ ! -e "$f" || -f "$f" ]] || die "$f is not a regular file"
   if [[ ${#ena[@]} -gt 0 || ${#dis[@]} -gt 0 ]]; then
@@ -176,15 +166,15 @@ apply() {
       sed -n "$((to + 1)),\$p" "$f"
     } >"$tmp"
   else
-    [[ "$f" != "$new" || ! -f "$f" ]] ||
+    if [[ -f "$f" ]]; then
       keep="$(plain_text "$f" |
         awk '/^[^ \t#]/ { k = /^pixel_tolerance[ \t]*:/ } k || /^(e2e_driver|reuse_running_instance|browser_driver|map_unit|map_entry_points|map_report_order|file_findings|file_findings_floor|tdd_refactor_step|first_test)[ \t]*:/')"
-    printf '# Test-file scope and rule levels for the testing plugin (/testing:setup).\n%s%s' "$y" "${keep:+$keep$'\n'}" >"$tmp"
-    [[ "$f" != "$new" || ! -f "$f" ]] ||
       plain_text "$f" | sed -n 's/^feature_map_dir[[:blank:]]*:[[:blank:]]*//p' |
-      while IFS= read -r v; do
-        printf 'setup: dropped the retired feature_map_dir line (%s); convert a legacy map there with /app-control:map refresh <path>\n' "$v"
-      done | LC_ALL=C tr -d '\000-\010\013-\037\177' >&2
+        while IFS= read -r v; do
+          printf 'setup: dropped the retired feature_map_dir line (%s); convert a legacy map there with /app-control:map refresh <path>\n' "$v"
+        done | LC_ALL=C tr -d '\000-\010\013-\037\177' >&2
+    fi
+    printf '# Test-file scope and rule levels for the testing plugin (/testing:setup).\n%s%s' "$y" "${keep:+$keep$'\n'}" >"$tmp"
   fi
   mv -f "$tmp" "$f" || die "cannot write $f"
   if ! got="$(env -u CLAUDE_PROJECT_DIR bash "$RESOLVER" --root "$ROOT")" ||
@@ -207,7 +197,7 @@ check() {
     printf '%s\n' "$cfg"
   fi
 
-  local k v extra=() ext_files=""
+  local k v extra=() globs=() ext_files=""
   while IFS=$'\t' read -r k v; do
     case "$k" in
       adapter_dirs) for f in "$v"/*.yaml; do [[ -f "$f" ]] && extra+=("$f"); done ;;
@@ -216,6 +206,7 @@ check() {
         k="${k#extend.}"
         ext_files+="${k%.files}"$'\tfiles\t'"$v"$'\n'
         ;;
+      hook.uncovered) globs+=("$v") ;;
       *) ;;
     esac
   done <<<"$cfg"
@@ -258,7 +249,7 @@ check() {
   }
   [[ -n "$langs" ]] || printf 'no tracked test file matches any adapter files: glob\n'
 
-  local pkg eslint cs cfgtxt
+  local pkg eslint cs cfgtxt ruff sel ign ext_sel
   pkg="$(lint_text package.json)"
   eslint="$(lint_text 'eslint.config.*' '.eslintrc*' package.json)"
   cs="$(lint_text '*.csproj' Directory.Packages.props Directory.Build.props)"
@@ -284,19 +275,17 @@ check() {
     fi
   }
   ruff_rule() {
-    local sel ign s on=0
-    sel="$(ruff_codes select)"
-    ign="$(ruff_codes ignore)"
+    local s on=0
     if [[ -z "$sel" && "$2" -eq 1 ]]; then on=1; fi
-    for s in $sel $(ruff_codes extend-select); do [[ "$s" == ALL || "$1" == "$s"* ]] && on=1; done
+    for s in $sel $ext_sel; do [[ "$s" == ALL || "$1" == "$s"* ]] && on=1; done
     for s in $ign; do [[ "$1" == "$s"* ]] && on=0; done
     if ((on)); then report python "ruff $1" PRESENT "selected in the ruff config"; else report python "ruff $1" FINDING "select $1 (or its prefix) in the ruff config"; fi
   }
   ruff_codes() {
-    lint_text pyproject.toml ruff.toml .ruff.toml | awk -v k="$1" '
+    awk -v k="$1" '
       $0 ~ "^[ \t]*" k "[ \t]*=[ \t]*\\[" { on = 1 }
       on { s = $0; while (match(s, /["'"'"'][A-Z]+[0-9]*["'"'"']/)) { print substr(s, RSTART + 1, RLENGTH - 2); s = substr(s, RSTART + RLENGTH) }
-           if ($0 ~ /\]/) on = 0 }'
+           if ($0 ~ /\]/) on = 0 }' <<<"$ruff"
   }
 
   local l
@@ -315,10 +304,13 @@ check() {
         grep -Eqi 'Include="NUnit"' <<<"$cs" && dotnet_rule NUnit2009 NUnit.Analyzers NUnit.Analyzers
         ;;
       python)
-        # shellcheck disable=SC2143 # grep -q would SIGPIPE lint_text under pipefail
-        if [[ -z "$(lint_text pyproject.toml ruff.toml .ruff.toml | grep -E '^\[(tool\.)?ruff|^(extend-)?select|^\[lint')" ]]; then
+        ruff="$(lint_text pyproject.toml ruff.toml .ruff.toml)"
+        if ! grep -Eq '^\[(tool\.)?ruff|^(extend-)?select|^\[lint' <<<"$ruff"; then
           report python ruff FINDING "no ruff config found; configure ruff with PLR0124, PT011 and F631"
         else
+          sel="$(ruff_codes select)"
+          ign="$(ruff_codes ignore)"
+          ext_sel="$(ruff_codes extend-select)"
           ruff_rule PLR0124 1
           ruff_rule PT011 0
           ruff_rule F631 1
@@ -347,8 +339,6 @@ check() {
     printf '  If testing, read docs/conventions/testing.md (the testing conventions).\n'
 
   printf '\n== hook-entry ==\n'
-  local globs=()
-  while IFS=$'\t' read -r key val; do [[ "$key" == hook.uncovered ]] && globs+=("$val"); done <<<"$cfg"
   printf 'none: test-quality findings come from /testing:audit on demand, not a per-edit hook\n'
   ((${#globs[@]} == 0)) ||
     printf '/testing:audit scans %s too; the test-weaken hook skips them, since no shipped row matches them.\n' "${globs[*]}"
