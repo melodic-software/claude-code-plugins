@@ -68,9 +68,7 @@ def _read_word(text: str, i: int, line: int) -> tuple[tuple[str, Any, int], int]
         num = json.loads(word)
     except ValueError as exc:
         raise JsoncParseError(f"unexpected token {word!r} at line {line}") from exc
-    if isinstance(num, (int, float)) and not isinstance(num, bool):
-        return ("NUMBER", num, line), j
-    raise JsoncParseError(f"unexpected token {word!r} at line {line}")
+    return ("NUMBER", num, line), j
 
 
 def tokenize_jsonc(text: str) -> list[tuple[str, Any, int]]:

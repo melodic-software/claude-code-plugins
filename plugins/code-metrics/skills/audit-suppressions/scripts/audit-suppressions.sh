@@ -106,7 +106,10 @@ source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 if ! cm_resolve_python; then
   die_usage "Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); it is a required prerequisite"
 fi
-START_MS="$("${PY[@]}" -I -c 'import time; print(int(time.time() * 1000))')"
+START_MS=""
+if [[ "$JSON" -eq 1 && "$UNATTENDED" -eq 1 ]]; then
+  START_MS="$("${PY[@]}" -I -c 'import time; print(int(time.time() * 1000))')"
+fi
 
 cm_split_config ${ARGS[@]+"${ARGS[@]}"}
 if [[ -z "$CM_CONFIG" ]]; then
@@ -150,6 +153,10 @@ if [[ "$MODE" == change && "$BASE_SET" -eq 0 && "$CFG_DEFAULT" == all ]]; then M
 
 BASE_SHA=""
 INLINE_SKIPPED_REASON=""
+skip_inline_or_die() {
+  [[ "$UNATTENDED" -eq 1 && "$JSON" -eq 1 ]] || die_usage "$1; pass --base <ref>"
+  INLINE_SKIPPED_REASON="$1"
+}
 if [[ "$MODE" == change ]]; then
   if [[ "$BASE" == auto ]]; then
     BASE="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
@@ -161,24 +168,12 @@ if [[ "$MODE" == change ]]; then
         fi
       done
     fi
-    if [[ -z "$BASE" ]]; then
-      if [[ "$UNATTENDED" -eq 1 && "$JSON" -eq 1 ]]; then
-        INLINE_SKIPPED_REASON="cannot find a default branch for the merge-base"
-      else
-        die_usage "cannot find a default branch for the merge-base; pass --base <ref>"
-      fi
-    fi
+    [[ -n "$BASE" ]] || skip_inline_or_die "cannot find a default branch for the merge-base"
   fi
   if [[ -z "$INLINE_SKIPPED_REASON" ]]; then
     [[ "$BASE" != -* ]] || die_usage "a base ref must not start with '-': $BASE"
     BASE_SHA="$(git merge-base HEAD "$BASE" 2>/dev/null || true)"
-    if [[ -z "$BASE_SHA" ]]; then
-      if [[ "$UNATTENDED" -eq 1 && "$JSON" -eq 1 ]]; then
-        INLINE_SKIPPED_REASON="no merge-base between HEAD and $BASE"
-      else
-        die_usage "no merge-base between HEAD and $BASE; pass --base <ref>"
-      fi
-    fi
+    [[ -n "$BASE_SHA" ]] || skip_inline_or_die "no merge-base between HEAD and $BASE"
   fi
 fi
 
@@ -282,6 +277,10 @@ def repo_identity(root):
         pass
     return os.path.realpath(root)
 
+def repo_path(name):
+    rel = str(name).replace("\\", "/")
+    return "." if rel.startswith("/") or rel == ".." or rel.startswith("../") else rel
+
 candidates = []
 gaps = []
 if inline_gap:
@@ -290,9 +289,7 @@ if inline_gap:
 for r in doc.get("suppressions", []):
     if r.get("justified"):
         continue
-    rel = str(r["file"]).replace("\\", "/")
-    if rel.startswith("/") or rel == ".." or rel.startswith("../"):
-        rel = "."
+    rel = repo_path(r["file"])
     rules_label = ",".join(r.get("rules") or []) or "unspecified"
     missing = "reason" if not r.get("reason") else "rule-id"
     candidates.append({
@@ -319,9 +316,7 @@ if include_configs == "1":
     for e in configs.get("exclusions", []):
         if e.get("justified"):
             continue
-        rel = str(e["file"]).replace("\\", "/")
-        if rel.startswith("/") or rel == ".." or rel.startswith("../"):
-            rel = "."
+        rel = repo_path(e["file"])
         rule_part = ",".join(e.get("rules") or []) or e.get("target") or "entry"
         candidates.append({
             "id": "config-exclusion:%s:%s:%d:%s:%s" % (e["tool"], rel, e["line"], e["kind"], rule_part),
@@ -342,8 +337,6 @@ elif candidates or include_configs == "1":
     status = "partial"
 else:
     status = "gap"
-if status == "gap":
-    candidates = []
 
 elapsed_ms = max(0, int(time.time() * 1000) - int(start_ms_str))
 print(json.dumps({
