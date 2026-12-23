@@ -688,10 +688,8 @@ modules. Harmless to ignore.
         -CadenceDeferredCount @($selection.skipped).Count
     if ($ElevatedResultPath) { $snapshot['elevated_checks'] = $elevatedChecks }
 
-    $snapshotJson = $snapshot | ConvertTo-Json -Depth 20
-
     if ($stateWritable) {
-        $snapshotJson | Out-File -LiteralPath $latestPath -Encoding utf8 -Force
+        $snapshot | ConvertTo-Json -Depth 20 | Out-File -LiteralPath $latestPath -Encoding utf8 -Force
         Write-MachineHealthLog "wrote_latest_json path=$latestPath"
     }
 
@@ -893,7 +891,7 @@ $glanceRows
         Write-Output ($stateWritable ? "  snapshot: $latestPath" : '  snapshot: not written (state folder under a cloud sync root)')
         if ($pagePath) { Write-Output "  page: $pagePath" }
     } else {
-        $snapshotJson
+        $snapshot | ConvertTo-Json -Depth 20
     }
 } finally {
     if ($runLock) { $runLock.Dispose() }

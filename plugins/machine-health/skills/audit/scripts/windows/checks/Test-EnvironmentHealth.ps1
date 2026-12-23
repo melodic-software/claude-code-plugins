@@ -199,14 +199,6 @@ function Test-ScopeLowerThanExpected {
     return $WinnerScope -in @('machine', 'unknown')
 }
 
-function Test-DirectoryExists {
-    [CmdletBinding()]
-    [OutputType([bool])]
-    param([string] $Path)
-
-    try { return Test-Path -LiteralPath $Path -PathType Container -ErrorAction Stop } catch { return $false }
-}
-
 $FailureSummary = 'Environment and PATH health check failed.'
 $PassThru = $false
 $CheckBody = {
@@ -284,7 +276,13 @@ $CheckBody = {
 
     $missingDirs = [System.Collections.Generic.List[object]]::new()
     foreach ($e in $persistedEntries) {
-        if (-not (Test-DirectoryExists $e.expanded)) {
+        $exists = $false
+        try {
+            $exists = Test-Path -LiteralPath $e.expanded -PathType Container -ErrorAction Stop
+        } catch {
+            $exists = $false
+        }
+        if (-not $exists) {
             $missingDirs.Add([pscustomobject]@{ path = $e.path; scope = $e.scope })
         }
     }
@@ -312,7 +310,9 @@ $CheckBody = {
     $pathext = Get-DefaultPathext
     $nameToHits = @{}
     foreach ($dir in $processEntries) {
-        if (-not (Test-DirectoryExists $dir)) { continue }
+        $exists = $false
+        try { $exists = Test-Path -LiteralPath $dir -PathType Container -ErrorAction SilentlyContinue } catch { $exists = $false }
+        if (-not $exists) { continue }
 
         $files = @()
         try {
