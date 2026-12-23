@@ -53,7 +53,10 @@ def topic_text(s: str, what: str, where: str | Path) -> str:
     return s
 
 
-def _parse_question_line(line: str, no: int, where: str | Path) -> list[Any] | None:
+def _parse_question_line(
+    line: str, no: int, where: str | Path
+) -> tuple[list[Any], str] | None:
+    """(the row as a list a later label line may retag, its topic), or None."""
     m = QUESTION_LINE.match(line)
     if not m or LIST_ITEM.match(line):
         return None
@@ -65,13 +68,8 @@ def _parse_question_line(line: str, no: int, where: str | Path) -> list[Any] | N
         )
     topic = topic_text(topic_match.group(1), f"{qid} topic", where)
     title = re.sub(r"\*\*|__", "", line[m.end() :])
-    return [
-        qid,
-        no,
-        cell_text(title, f"{qid} title", where, title=True),
-        f"topic:: {topic}",
-        topic,
-    ]
+    cell = cell_text(title, f"{qid} title", where, title=True)
+    return [qid, no, cell, f"topic:: {topic}", "open", ""], topic
 
 
 def _parse_decided_line(line: str, no: int, where: str | Path) -> RoundEntry | None:
@@ -89,6 +87,7 @@ def round_entries(text: str, where: str | Path) -> list[RoundEntry]:
     commitment part and decided line of a saved round file, in file order. A question with no
     `(<topic>)` is refused: every register row carries `topic::`."""
     out: list[Any] = []
+    topic = ""
     fence: FenceState = None
     cur: list[Any] | None = None
     label: str | None = None
@@ -110,7 +109,7 @@ def round_entries(text: str, where: str | Path) -> list[RoundEntry]:
             decided = False
         parsed = _parse_question_line(line, no, where)
         if parsed is not None:
-            cur = parsed
+            cur, topic = parsed
             out.append(cur)
             label = None
             continue
@@ -125,16 +124,9 @@ def round_entries(text: str, where: str | Path) -> list[RoundEntry]:
         pm = PART_LINE.match(line) if label == "Commits you to" else None
         if pm:
             part = cell_text(pm.group(2), f"{pm.group(1)} part", where, title=True)
-            out.append(
-                (pm.group(1), no, f"(part of {cur[0]}) {part}", f"topic:: {cur[4]}")
-            )
-    return [
-        cast(
-            RoundEntry,
-            (*e[:4], "open", "") if isinstance(e, list) or len(e) == 4 else e,
-        )
-        for e in out
-    ]
+            title = f"(part of {cur[0]}) {part}"
+            out.append((pm.group(1), no, title, f"topic:: {topic}", "open", ""))
+    return [cast(RoundEntry, tuple(e)) for e in out]
 
 
 def scope_line(text: str, new: int = 0) -> str:
@@ -142,17 +134,17 @@ def scope_line(text: str, new: int = 0) -> str:
     return f"Scope check: {len(exporters.parse_register(text)) + new} questions asked so far"
 
 
-def scope_lines(text: str, a: Any, new: int = 0) -> list[str]:
+def round_scope_line(text: str, a: Any, new: int = 0) -> str:
     """The round header's `Scope check:` line for round a.round."""
     if a.round < 1:
         sys.exit(f"refused: --round must be 1 or more, not {a.round}")
-    return [scope_line(text, new)]
+    return scope_line(text, new)
 
 
 def cmd_scope_check(_d: Path | None, a: Any) -> None:
     text = read_input(a.ledger, "ledger")
     exporters.check_ledger(text, a.ledger)
-    print("\n".join(scope_lines(text, a)))
+    print(round_scope_line(text, a))
 
 
 def cmd_next_id(d: Path | None, a: Any) -> None:
@@ -160,7 +152,7 @@ def cmd_next_id(d: Path | None, a: Any) -> None:
         sys.exit(f"refused: --count must be 1 or more, not {a.count}")
     text = read_input(a.ledger, "ledger")
     exporters.check_ledger(text, a.ledger)
-    scope = [] if a.round is None else scope_lines(text, a, a.count)
+    scope = [] if a.round is None else [round_scope_line(text, a, a.count)]
     top: int = cast(int, exporters.highest_id(text, d))
     print("\n".join([*(f"Q{top + k}" for k in range(1, a.count + 1)), *scope]))
 
@@ -203,9 +195,9 @@ def cmd_register(_d: Path | None, a: Any) -> None:
     if a.check:
         print("\n".join(rows))
         return
-    a.qid = ", ".join(got)
     edit_ledger(
-        a,
+        a.ledger,
+        ", ".join(got),
         lambda body, where: cast(
             str, exporters.append_register_rows(body, rows, where)
         ),
@@ -217,11 +209,9 @@ def _parse_answer_changes(
 ) -> list[tuple[str, str, str | None]]:
     changes: list[tuple[str, str, str | None]] = []
     for raw in rows:
-        if not isinstance(raw, dict):
-            sys.exit(f"refused: a row without a Q<N> `q`: {raw!r}, in {file_path}")
-        r = cast(dict[str, Any], raw)
+        r: dict[str, Any] = cast(dict[str, Any], raw) if isinstance(raw, dict) else {}
         if not exporters.QN.match(str(r.get("q", ""))):
-            sys.exit(f"refused: a row without a Q<N> `q`: {r!r}, in {file_path}")
+            sys.exit(f"refused: a row without a Q<N> `q`: {raw!r}, in {file_path}")
         status, answer = r.get("status"), r.get("answer")
         if status not in ROW_STATUSES:
             sys.exit(
@@ -260,5 +250,4 @@ def cmd_answer(_d: Path | None, a: Any) -> None:
             text = cast(str, exporters.edit_row(text, qid, where, change))
         return text
 
-    a.qid = ", ".join(q for q, _, _ in changes)
-    edit_ledger(a, edit)
+    edit_ledger(a.ledger, ", ".join(q for q, _, _ in changes), edit)

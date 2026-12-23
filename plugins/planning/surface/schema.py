@@ -50,8 +50,9 @@ def load(name, schema_dir=SCHEMA_DIR):
 
 
 def _by_id(sid):
-    registry()
-    registry(SHARED_SCHEMA_DIR)
+    if not any(sid in reg for reg in _REGISTRIES.values()):
+        registry()
+        registry(SHARED_SCHEMA_DIR)
     for reg in _REGISTRIES.values():
         if sid in reg:
             return reg[sid]

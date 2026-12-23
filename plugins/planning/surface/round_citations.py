@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 from collections.abc import Callable
@@ -132,18 +133,11 @@ def shown_rounds(rounds_dir: str | Path) -> dict[int, Path]:
 def cmd_measures(_d: Path | None, a: Any) -> None:
     text = read_input(a.ledger, "ledger")
     exporters.check_ledger(text, a.ledger)
-    counts = sorted(
+    counts = [
         len(render_round(read_round(path), a.level, path).splitlines())
         for path in shown_rounds(a.rounds_dir).values()
-    )
-    mid = len(counts) // 2
-    if not counts:
-        median = "0"
-    elif len(counts) % 2:
-        median = str(counts[mid])
-    else:
-        total = counts[mid - 1] + counts[mid]
-        median = str(total // 2) if total % 2 == 0 else f"{total / 2:.1f}"
+    ]
+    median = f"{statistics.median(counts or [0]):.1f}".removesuffix(".0")
     reopened: list[tuple[Any, Any, Any, str]] = cast(
         list[tuple[Any, Any, Any, str]], exporters.reopened_entries(text)
     )
