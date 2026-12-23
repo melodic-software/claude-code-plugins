@@ -39,7 +39,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 from unittest import mock
@@ -692,15 +692,15 @@ class FakeGitHub:
                 f"gh: boom (HTTP {self.fail_status})",
             )
         helpers = (ok, missing)
-        for result in (
-            self._rest_artifacts(path, args, helpers, kwargs),
-            self._rest_pulls_and_repo(path, args, helpers),
-            self._rest_standards_and_actors(path, args, helpers),
-            self._rest_checks_and_runs(path, helpers),
-        ):
-            if result is not None:
-                return result
-        raise AssertionError(f"unexpected gh call: {args}")
+        result = (
+            self._rest_artifacts(path, args, helpers, kwargs)
+            or self._rest_pulls_and_repo(path, args, helpers)
+            or self._rest_standards_and_actors(path, args, helpers)
+            or self._rest_checks_and_runs(path, helpers)
+        )
+        if result is None:
+            raise AssertionError(f"unexpected gh call: {args}")
+        return result
 
 
 class OrderedSet(set[str]):
@@ -723,13 +723,60 @@ def passing(*extra: dict[str, Any], runs: dict[int, Any] | None = None) -> FakeG
     )
 
 
-def read(fake: FakeGitHub, pr: dict[str, Any] | None = None) -> ve.Evidence:
+def with_fails(names: Iterable[str], at: Any = OLDER_START) -> FakeGitHub:
+    """A pass at the head (run 1), and a FAIL under each of `names`, its run
+    numbered from 2 and judged at `at`."""
+    fails = dict(enumerate(names, start=2))
+    return passing(
+        *(artifact(name, i) for i, name in fails.items()),
+        runs={i: judged(i, at) for i in fails},
+    )
+
+
+def drop_during_listing(fake: FakeGitHub, dropping: dict[str, Any]) -> None:
+    """GitHub drops `dropping` once a whole listing has returned it."""
+    listed = fake.listed
+
+    def drops_during_the_listing() -> list[dict[str, Any]]:
+        items = listed()
+        fake.artifacts = [a for a in fake.artifacts if a is not dropping]
+        return items
+
+    fake.listed = drops_during_the_listing  # type: ignore[method-assign]
+
+
+@contextlib.contextmanager
+def github(fake: FakeGitHub) -> Iterator[None]:
+    """Every read a `ve.Reader` makes is answered by `fake`."""
     with (
         mock.patch.object(postmerge, "gh_capture", side_effect=fake),
         mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
         mock.patch.object(ve, "gh_api_with_headers", side_effect=_page_with_date),
     ):
-        return ve.Reader(REPO, "main", now=NOW).evidence(PR, HEAD, pr or pull())
+        yield
+
+
+def read(
+    fake: FakeGitHub, pr: dict[str, Any] | None = None, **options: Any
+) -> ve.Evidence:
+    """The judgment of a `ve.Reader` built with `options`."""
+    with github(fake):
+        reader = ve.Reader(REPO, "main", now=NOW, **options)
+        return reader.evidence(PR, HEAD, pr or pull())
+
+
+BASE_CONFIG = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
+
+
+def pin_config(
+    case: unittest.TestCase, config: policy.PipelineConfig = BASE_CONFIG
+) -> None:
+    """Every config read in `case` returns `config`."""
+    for module, name in (
+        (policy_config_read, "read_config_at"),
+        (policy_config, "_default_branch_config"),
+    ):
+        case.enterContext(mock.patch.object(module, name, return_value=config))
 
 
 class SameChangeCarries:
@@ -1142,13 +1189,16 @@ class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
         self.assertIsNone(reader.listing_max_age)
         self.assertEqual(reader.max_fails, 5)
 
-    def test_no_caller_copies_the_config_into_a_reader_by_hand(self) -> None:
+    @staticmethod
+    def sources() -> list[pathlib.Path]:
         here = pathlib.Path(ve.__file__).parent
-        paths = (
+        return [
             *sorted(here.glob("babysit_merge*.py")),
             *sorted(here.glob("babysit_verify_evidence*.py")),
-        )
-        for path in paths:
+        ]
+
+    def test_no_caller_copies_the_config_into_a_reader_by_hand(self) -> None:
+        for path in self.sources():
             text = path.read_text(encoding="utf-8")
             with self.subTest(file=path.name):
                 self.assertNotRegex(text, r"max_fails\s*=\s*config\.max_verify_fails")
@@ -1161,13 +1211,8 @@ class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
         """The gate, the capped close, the dequeue judge, and the
         `capped-close` and `evidence` commands: a site dropped or added
         changes the count, as it did the per-site scan this test replaced."""
-        here = pathlib.Path(ve.__file__).parent
         sites = 0
-        paths = (
-            *sorted(here.glob("babysit_merge*.py")),
-            *sorted(here.glob("babysit_verify_evidence*.py")),
-        )
-        for path in paths:
+        for path in self.sources():
             text = path.read_text(encoding="utf-8")
             sites += len(re.findall(r"(?<!def )\bconfigured_reader\(", text))
             sites += len(re.findall(r"\breader\.configure\(config\)", text))
@@ -1567,23 +1612,12 @@ class ARelinkByPeopleSupersedesAFailAtItsHead(SameChangeCarries, unittest.TestCa
         FAIL at the head counts as a clean head; the same FAIL not superseded
         stays capped."""
 
-        def evidence_at_cap_one(fake: FakeGitHub) -> ve.Evidence:
-            with (
-                mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-                mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
-                mock.patch.object(
-                    ve, "gh_api_with_headers", side_effect=_page_with_date
-                ),
-            ):
-                reader = ve.Reader(REPO, "main", now=NOW, max_fails=1)
-                return reader.evidence(PR, HEAD, pull())
-
-        evidence = evidence_at_cap_one(self.relinked())
+        evidence = read(self.relinked(), max_fails=1)
         self.assertIsNone(evidence.refusal)
         self.assertIs(evidence.report()["supersededAtHead"], True)
         unanswered = self.relinked()
         unanswered.relink = relink_answer()
-        evidence = evidence_at_cap_one(unanswered)
+        evidence = read(unanswered, max_fails=1)
         self.assertEqual(evidence.refusal, "verify:repeated-fail")
         self.assertIs(evidence.report()["supersededAtHead"], False)
 
@@ -1607,11 +1641,14 @@ class ARelinkByPeopleSupersedesAFailAtItsHead(SameChangeCarries, unittest.TestCa
         unanswered.relink = relink_answer()
         self.assertEqual(read(unanswered).refusal, "verify:repeated-fail")
 
-    def merge_only(self, *, superseded: bool) -> FakeGitHub:
+    def merge_only(self, *, superseded: bool, earlier_pass: bool = True) -> FakeGitHub:
         """The relinked FAIL and pass at EARLIER, and a head that only merged
         main since (the same change), with a pass of its own (run 3) that
-        records issue 7; the FAIL superseded at EARLIER or not."""
+        records issue 7; the FAIL superseded at EARLIER or not, and the pass
+        there dropped unless `earlier_pass`."""
         fake = self.relinked(EARLIER)
+        if not earlier_pass:
+            del fake.artifacts[0]
         fake.diffs[EARLIER] = fake.diffs[HEAD]
         fake.artifacts.append(artifact(named(HEAD, "pass"), 3))
         fake.runs[3] = judged(3, AFTER_PASS)
@@ -1640,20 +1677,14 @@ class ARelinkByPeopleSupersedesAFailAtItsHead(SameChangeCarries, unittest.TestCa
         people's relink, judged it, so it supersedes the FAIL there."""
         for superseded, refusal in ((True, None), (False, "verify:earlier-fail")):
             with self.subTest(superseded=superseded):
-                fake = self.merge_only(superseded=superseded)
-                fake.artifacts = [
-                    a for a in fake.artifacts if a["name"] != named(EARLIER, "pass")
-                ]
+                fake = self.merge_only(superseded=superseded, earlier_pass=False)
                 self.assertEqual(read(fake).refusal, refusal)
 
     def test_a_connect_alone_keeps_a_fail_at_a_merge_only_head(self) -> None:
         """The head's pass judged a relink but no body edit: a merge-only
         head's pass supersedes the FAIL only after a trusted body edit, so a
         person's connect alone keeps it."""
-        fake = self.merge_only(superseded=True)
-        fake.artifacts = [
-            a for a in fake.artifacts if a["name"] != named(EARLIER, "pass")
-        ]
+        fake = self.merge_only(superseded=True, earlier_pass=False)
         fake.relink = relink_answer([], [(RELINK_AT, HUMAN)])
         self.assertEqual(read(fake).refusal, "verify:earlier-fail")
 
@@ -1677,10 +1708,7 @@ class ARelinkByPeopleSupersedesAFailAtItsHead(SameChangeCarries, unittest.TestCa
             ),
         ):
             with self.subTest(label):
-                fake = self.merge_only(superseded=True)
-                fake.artifacts = [
-                    a for a in fake.artifacts if a["name"] != named(EARLIER, "pass")
-                ]
+                fake = self.merge_only(superseded=True, earlier_pass=False)
                 fake.artifacts.append(artifact(named(EARLIER, "fail"), 4))
                 fake.runs[4] = judged(4, second_fail)
                 fake.relink = relink_answer(edits, [(connect_at, HUMAN)])
@@ -1768,23 +1796,11 @@ class ATrustedBodyEditSupersedesAFailAtItsHead(unittest.TestCase):
         """#17646: a body-fixed FAIL at the head counts as a clean head, so
         the cap does not refuse it; an App edit keeps the FAIL capped."""
 
-        def evidence_at_cap_one(fake: FakeGitHub) -> ve.Evidence:
-            with (
-                mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-                mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
-                mock.patch.object(
-                    ve, "gh_api_with_headers", side_effect=_page_with_date
-                ),
-            ):
-                reader = ve.Reader(REPO, "main", now=NOW, max_fails=1)
-                return reader.evidence(PR, HEAD, pull())
-
-        evidence = evidence_at_cap_one(self.edited())
+        evidence = read(self.edited(), max_fails=1)
         self.assertIsNone(evidence.refusal)
         self.assertIs(evidence.report()["supersededAtHead"], True)
-        evidence = evidence_at_cap_one(
-            self.edited(relink_answer([(RELINK_AT, LANES_ACTOR)]))
-        )
+        app_edit = self.edited(relink_answer([(RELINK_AT, LANES_ACTOR)]))
+        evidence = read(app_edit, max_fails=1)
         self.assertEqual(evidence.refusal, "verify:repeated-fail")
         self.assertIs(evidence.report()["supersededAtHead"], False)
 
@@ -2251,17 +2267,7 @@ def capped_record(
 
 
 def read_as_lane(fake: FakeGitHub) -> ve.Evidence:
-    with (
-        mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-        mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
-        mock.patch.object(ve, "gh_api_with_headers", side_effect=_page_with_date),
-    ):
-        return ve.Reader(
-            REPO,
-            "main",
-            now=NOW,
-            agent_identity="melodic-automation-lanes[bot]",
-        ).evidence(PR, HEAD, pull())
+    return read(fake, agent_identity="melodic-automation-lanes[bot]")
 
 
 def also_closes_issue_8(fake: FakeGitHub, *closers: int) -> FakeGitHub:
@@ -2290,14 +2296,7 @@ class FailsOnAnotherPullRequestForTheSameIssueCount(unittest.TestCase):
     def sibling_fails(*shas: str, number: int = SIBLING) -> FakeGitHub:
         """A pass at the head, and FAILs of open pull request `number`
         (branch feat/old) at `shas`."""
-        runs = {i: judged(i, OLDER_START) for i in range(2, 2 + len(shas))}
-        fake = passing(
-            *(
-                artifact(named(sha, "fail", number), i)
-                for i, sha in zip(runs, shas, strict=True)
-            ),
-            runs=runs,
-        )
+        fake = with_fails(named(sha, "fail", number) for sha in shas)
         for sha in shas:
             fake.records[named(sha, "fail", number)] = record(
                 number, sha, verdict="fail", head_ref="feat/old"
@@ -2327,9 +2326,7 @@ class FailsOnAnotherPullRequestForTheSameIssueCount(unittest.TestCase):
         self.assertFalse(evidence.needs_human)
 
     def test_one_there_and_a_fail_at_the_head_wait_for_a_fix_round(self) -> None:
-        fake = self.sibling_fails(*SIBLING_HEADS[:1])
-        fake.artifacts.append(artifact(named(HEAD, "fail"), 9))
-        fake.runs[9] = judged(9, OLDER_START)
+        fake = failing_at_head(self.sibling_fails(*SIBLING_HEADS[:1]))
         self.assertEqual(read(fake).refusal, "verify:fail")
 
     def test_two_there_leave_the_pass_to_decide(self) -> None:
@@ -2520,13 +2517,8 @@ class AFreshAttemptAfterIssue9241sAttemptsStartsItsOwnCount(unittest.TestCase):
     }
 
     def attempt(self) -> FakeGitHub:
-        runs = {i: judged(i, OLDER_START) for i in range(2, 5)}
-        fake = passing(
-            *(
-                artifact(f"{named(sha, 'fail', n)}-i7", i)
-                for i, (n, sha) in zip(runs, self.HEADS.items(), strict=True)
-            ),
-            runs=runs,
+        fake = with_fails(
+            f"{named(sha, 'fail', n)}-i7" for n, sha in self.HEADS.items()
         )
         for n, sha in self.HEADS.items():
             fake.records[f"{named(sha, 'fail', n)}-i7"] = record(
@@ -2556,9 +2548,7 @@ class AFreshAttemptAfterIssue9241sAttemptsStartsItsOwnCount(unittest.TestCase):
             )
         ]
         self.assertIsNone(read_as_lane(fake).refusal)
-        self.assertFalse(
-            [c for c in fake.calls if any(re.search(r"/pulls/[0-9]+$", a) for a in c)]
-        )
+        self.assertFalse(pull_reads(fake))
 
     def test_the_attempts_own_three_fails_still_cap(self) -> None:
         fake = self.attempt()
@@ -2581,14 +2571,7 @@ class AnAttemptAfterIssue9727sMergedPullRequestStartsItsOwnCount(unittest.TestCa
     )
 
     def attempt(self, state: str) -> FakeGitHub:
-        runs = {i: judged(i, OLDER_START) for i in range(2, 5)}
-        fake = passing(
-            *(
-                artifact(f"{named(sha, 'fail', 10134)}-i7", i)
-                for i, sha in zip(runs, self.HEADS, strict=True)
-            ),
-            runs=runs,
-        )
+        fake = with_fails(f"{named(sha, 'fail', 10134)}-i7" for sha in self.HEADS)
         for sha in self.HEADS:
             fake.records[f"{named(sha, 'fail', 10134)}-i7"] = record(
                 10134, sha, verdict="fail", head_ref="lane/10134"
@@ -2620,13 +2603,8 @@ class FailsOnARefsPullRequestForTheSameIssueCount(unittest.TestCase):
         """PR 41 links issue 7 by a `Refs:` line and has a counted pass at
         the head judged as a slice; PR 40 (branch feat/other, open) linked
         it the same way and FAILed at `shas`, each named with `suffix`."""
-        runs = {i: judged(i, OLDER_START) for i in range(2, 2 + len(shas))}
-        fake = passing(
-            *(
-                artifact(f"{named(sha, 'fail', SIBLING)}-{DIGEST_OTHER}{suffix}", i)
-                for i, sha in zip(runs, shas, strict=True)
-            ),
-            runs=runs,
+        fake = with_fails(
+            f"{named(sha, 'fail', SIBLING)}-{DIGEST_OTHER}{suffix}" for sha in shas
         )
         fake.records[named(HEAD, "pass")] = record(spec_kind="refs")
         fake.closing = []
@@ -2648,9 +2626,7 @@ class FailsOnARefsPullRequestForTheSameIssueCount(unittest.TestCase):
         )
 
     def test_two_there_and_a_fail_at_the_head_reach_the_cap(self) -> None:
-        fake = self.sibling_fails(*SIBLING_HEADS[:2])
-        fake.artifacts.append(artifact(named(HEAD, "fail"), 9))
-        fake.runs[9] = judged(9, OLDER_START)
+        fake = failing_at_head(self.sibling_fails(*SIBLING_HEADS[:2]))
         evidence = read(fake)
         self.assertEqual(evidence.refusal, "verify:repeated-fail")
         self.assertFalse(evidence.needs_human)
@@ -2715,13 +2691,8 @@ class AFailNamingTheIssueCounts(unittest.TestCase):
         """A pass at PR 41's head (closing issue 7), and FAILs of open PR 40
         (branch feat/other, not among issue 7's closing pull requests) at
         `shas`, each named with the feat/other digest and `suffix`."""
-        runs = {i: judged(i, OLDER_START) for i in range(2, 2 + len(shas))}
-        fake = passing(
-            *(
-                artifact(f"{named(sha, 'fail', SIBLING)}-{DIGEST_OTHER}{suffix}", i)
-                for i, sha in zip(runs, shas, strict=True)
-            ),
-            runs=runs,
+        fake = with_fails(
+            f"{named(sha, 'fail', SIBLING)}-{DIGEST_OTHER}{suffix}" for sha in shas
         )
         fake.closers[7] = [(PR, REPO)]
         fake.pulls[SIBLING] = {"state": "open"}
@@ -2739,9 +2710,7 @@ class AFailNamingTheIssueCounts(unittest.TestCase):
         )
 
     def test_two_named_and_a_fail_at_the_head_reach_the_cap(self) -> None:
-        fake = self.named_fails(*SIBLING_HEADS[:2])
-        fake.artifacts.append(artifact(named(HEAD, "fail"), 9))
-        fake.runs[9] = judged(9, OLDER_START)
+        fake = failing_at_head(self.named_fails(*SIBLING_HEADS[:2]))
         evidence = read(fake)
         self.assertEqual(evidence.refusal, "verify:repeated-fail")
         self.assertFalse(evidence.needs_human)
@@ -2850,9 +2819,7 @@ class AFailNamingTheIssueCounts(unittest.TestCase):
         del fake.runs[2]
         fake.closing_comments[7] = [capped_record(SIBLING + 2, LANES_APP_ACTOR)]
         self.assertIsNone(read_as_lane(fake).refusal)
-        self.assertFalse(
-            [c for c in fake.calls if any(re.search(r"/pulls/[0-9]+$", a) for a in c)]
-        )
+        self.assertFalse(pull_reads(fake))
 
     def test_an_unreadable_off_grammar_fail_before_the_record_holds_nothing(
         self,
@@ -2881,14 +2848,7 @@ class RepeatedFailsHoldForTheLanes(unittest.TestCase):
     def failed_at(*shas: str) -> FakeGitHub:
         """A pass at the head (run 1) and a FAIL tied to the pull request at
         each of `shas`, every one judged before the pass."""
-        runs = {i: judged(i, OLDER_START) for i in range(2, 2 + len(shas))}
-        return passing(
-            *(
-                artifact(named(sha, "fail"), i)
-                for i, sha in zip(runs, shas, strict=True)
-            ),
-            runs=runs,
-        )
+        return with_fails(named(sha, "fail") for sha in shas)
 
     def test_fails_at_three_earlier_heads_leave_a_later_pass_to_decide(self) -> None:
         self.assertIsNone(read(self.failed_at(EARLIER, IN_PR, UNRELATED)).refusal)
@@ -2951,11 +2911,7 @@ class RepeatedFailsHoldForTheLanes(unittest.TestCase):
             PR, IN_PR, verdict="fail", summary="text from an unverified run"
         )
         del fake.runs[3]
-        with (
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
-            mock.patch.object(ve, "gh_api_with_headers", side_effect=_page_with_date),
-        ):
+        with github(fake):
             reader = ve.Reader(REPO, "main", now=NOW)
             findings = reader.fail_findings(PR)
         self.assertEqual(
@@ -4396,11 +4352,7 @@ class OneRunSharesARunsFinalArtifacts(unittest.TestCase):
 
     def process(self, run_id: int) -> list[str]:
         """One gate process's reader asked for the run's artifacts."""
-        with (
-            mock.patch.object(postmerge, "gh_capture", side_effect=self.fake),
-            mock.patch.object(policy_gh, "gh_capture", side_effect=self.fake),
-            mock.patch.object(ve, "gh_api_with_headers", side_effect=_page_with_date),
-        ):
+        with github(self.fake):
             reader = ve.Reader(REPO, "main", now=NOW)
             found = reader._run_artifacts(
                 run_id, ve._listing_clock() + ve.listing_cap()[0]
@@ -4988,14 +4940,7 @@ class TheWholeListingTimeoutGrowsWithItsPages(unittest.TestCase):
     running into a reader's step timeout as a bare `verify:unreadable`."""
 
     def setUp(self) -> None:
-        config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
-        for mod, name in (
-            (policy_config_read, "read_config_at"),
-            (policy_config, "_default_branch_config"),
-        ):
-            patcher = mock.patch.object(mod, name, return_value=config)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        pin_config(self)
 
     def first_timeout(self, total: int) -> float | None:
         fake = FlakyListing([])
@@ -5160,14 +5105,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
     doubt."""
 
     def setUp(self) -> None:
-        _config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
-        for _mod, _name in (
-            (policy_config_read, "read_config_at"),
-            (policy_config, "_default_branch_config"),
-        ):
-            _patcher = mock.patch.object(_mod, _name, return_value=_config)
-            _patcher.start()
-            self.addCleanup(_patcher.stop)
+        pin_config(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.saved = pathlib.Path(tmp.name, "verify-listing.json")
@@ -5210,13 +5148,19 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
             artifacts, {1: run(1), 2: run(2)}, {named(HEAD, "pass"): record()}
         )
 
-    def judge(self, fake: FakeGitHub) -> tuple[ve.Reader, ve.Evidence]:
-        def page(args: list[str], **kwargs: Any) -> Any:
+    def judge(
+        self, fake: FakeGitHub, page: Any = None
+    ) -> tuple[ve.Reader, ve.Evidence]:
+        """`page` answers the single-page reads, `fake` with a date by default."""
+
+        def dated_page(args: list[str], **kwargs: Any) -> Any:
             return fake(args, **kwargs), {"date": DATE}
 
         with (
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve, "gh_api_with_headers", side_effect=page),
+            mock.patch.object(
+                ve, "gh_api_with_headers", side_effect=page or dated_page
+            ),
         ):
             reader = ve.Reader(REPO, "main", now=NOW)
             return reader, reader.evidence(PR, HEAD, pull())
@@ -5348,12 +5292,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
                 return failed, {}
             return fake(args, **kwargs), {"date": DATE}
 
-        with (
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve, "gh_api_with_headers", side_effect=page),
-        ):
-            reader = ve.Reader(REPO, "main", now=NOW)
-            evidence = reader.evidence(PR, HEAD, pull())
+        reader, evidence = self.judge(fake, page)
         self.assertEqual(reader.listing_mode, "full")
         self.assertEqual(fake.full_listings(), 1)
         waits = [c.args[0] for c in self.sleep.call_args_list]
@@ -5403,12 +5342,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
                 fake.artifacts = [a for a in fake.artifacts if a["id"] != 600]
             return answer, {"date": DATE}
 
-        with (
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve, "gh_api_with_headers", side_effect=page),
-        ):
-            reader = ve.Reader(REPO, "main", now=NOW)
-            evidence = reader.evidence(PR, HEAD, pull())
+        reader, evidence = self.judge(fake, page)
         self.assertEqual(self.page_numbers(fake)[:3], [1, 2, 3])
         self.assertEqual(evidence.refusal, "verify:earlier-fail", evidence.detail)
         self.assertEqual(reader.listing_mode, "full")
@@ -5449,13 +5383,8 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
                         return failed, {}
                     return _fake(args, **kwargs), {"date": DATE}
 
-                with (
-                    mock.patch.object(ve, "NEAR_EXPIRY_ID_READ_CAP", cap),
-                    mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-                    mock.patch.object(ve, "gh_api_with_headers", side_effect=page),
-                ):
-                    reader = ve.Reader(REPO, "main", now=NOW)
-                    evidence = reader.evidence(PR, HEAD, pull())
+                with mock.patch.object(ve, "NEAR_EXPIRY_ID_READ_CAP", cap):
+                    reader, evidence = self.judge(fake, page)
                 self.assertIsNone(evidence.refusal, evidence.detail)
                 self.assertEqual(reader.listing_mode, mode)
                 by_id = [c for c in fake.calls if c[-1].endswith("/artifacts/500")]
@@ -5786,12 +5715,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
                         return _failure, {}
                     return _fake(args, **kwargs), {"date": DATE}
 
-                with (
-                    mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-                    mock.patch.object(ve, "gh_api_with_headers", side_effect=page),
-                ):
-                    reader = ve.Reader(REPO, "main", now=NOW)
-                    evidence = reader.evidence(PR, HEAD, pull())
+                reader, evidence = self.judge(fake, page)
                 self.assertEqual(evidence.refusal, "verify:fail")
                 self.assertEqual(reader.listing_mode, "full")
                 self.assertEqual((fake.pages(), fake.full_listings()), (3, 1))
@@ -5812,12 +5736,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
                 return failure, {}
             return fake(args, **kwargs), {"date": DATE}
 
-        with (
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve, "gh_api_with_headers", side_effect=page),
-        ):
-            reader = ve.Reader(REPO, "main", now=NOW)
-            return reader, reader.evidence(PR, HEAD, pull()), fake
+        return (*self.judge(fake, page), fake)
 
     def test_a_cut_short_page_is_read_again_without_a_full_listing(self) -> None:
         failures = {
@@ -5959,14 +5878,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         ahead = dated("pr-merge-gate-cursor", 3, 1100, LISTED_AT + timedelta(hours=1))
         self.write_saved([*self.base, *dropped])
         fake = self.fake(ahead, dropping)
-        listed = fake.listed
-
-        def drops_during_the_listing() -> list[dict[str, Any]]:
-            items = listed()
-            fake.artifacts = [a for a in fake.artifacts if a is not dropping]
-            return items
-
-        fake.listed = drops_during_the_listing  # type: ignore[method-assign]
+        drop_during_listing(fake, dropping)
         return fake
 
     def test_a_count_github_drops_early_is_settled_by_the_pages_near_expiry(
@@ -6074,14 +5986,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         old, soon = self.base_at - timedelta(days=2), LISTED_AT + timedelta(minutes=30)
         dropping = dated("pr-merge-gate-cursor", 3, 650, old, expires=soon)
         fake = self.fake(dropping)
-        listed = fake.listed
-
-        def drops_during_the_listing() -> list[dict[str, Any]]:
-            items = listed()
-            fake.artifacts = [a for a in fake.artifacts if a is not dropping]
-            return items
-
-        fake.listed = drops_during_the_listing  # type: ignore[method-assign]
+        drop_during_listing(fake, dropping)
         fake.fail = {"artifacts/650"}
         reader, evidence = self.judge(fake)
         self.assertEqual(evidence.refusal, "verify:unreadable")
@@ -6108,11 +6013,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
                 ), {}
             return fake(args, **kwargs), {}
 
-        with (
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve, "gh_api_with_headers", side_effect=page),
-        ):
-            evidence = ve.Reader(REPO, "main", now=NOW).evidence(PR, HEAD, pull())
+        _, evidence = self.judge(fake, page)
         self.assertEqual(evidence.refusal, "verify:unreadable")
         self.assertIn("could not be checked against", evidence.detail)
         self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [2.0])
@@ -6239,12 +6140,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         def undated(args: list[str], **kwargs: Any) -> Any:
             return fake(args, **kwargs), {}
 
-        with (
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve, "gh_api_with_headers", side_effect=undated),
-        ):
-            reader = ve.Reader(REPO, "main", now=NOW)
-            evidence = reader.evidence(PR, HEAD, pull())
+        reader, evidence = self.judge(fake, undated)
         self.assertEqual(reader.listing_mode, "full")
         self.assertEqual(evidence.refusal, "verify:unreadable")
         self.assertEqual(fake.full_listings(), 1)
@@ -6439,14 +6335,7 @@ class AnExactCountChecksItsEntriesNearExpiry(unittest.TestCase):
         dropping = self.entry(600, timedelta(minutes=30))
         fake = self.fake(self.earlier_fail(fail), dropping)
         fake.full_skips = [{fail}]
-        listed = fake.listed
-
-        def drops_during_the_listing() -> list[dict[str, Any]]:
-            items = listed()
-            fake.artifacts = [a for a in fake.artifacts if a is not dropping]
-            return items
-
-        fake.listed = drops_during_the_listing  # type: ignore[method-assign]
+        drop_during_listing(fake, dropping)
         return fake
 
     def test_a_whole_listing_that_skips_a_fail_beside_an_early_deletion(
@@ -7910,8 +7799,6 @@ class TheHeadRefMapSparesASweepItsDownloads(unittest.TestCase):
 
     @staticmethod
     def sweep(fake: FakeGitHub) -> dict[str, int]:
-        import babysit_gh as gh
-
         def answer(cmd: list[str], options: Any) -> Any:
             args = [a for i, a in enumerate(cmd[1:]) if (i, a) != (1, "-i")]
             base, _, number = (args[1] if args[:1] == ["api"] else "").partition(
@@ -8214,14 +8101,7 @@ class EvidenceCommandTest(unittest.TestCase):
     or by callers that arm only on a null refusal)."""
 
     def setUp(self) -> None:
-        config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
-        for mod, name in (
-            (policy_config_read, "read_config_at"),
-            (policy_config, "_default_branch_config"),
-        ):
-            patcher = mock.patch.object(mod, name, return_value=config)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        pin_config(self)
 
     def run_main(
         self, argv: list[str], evidence: ve.Evidence
@@ -8290,14 +8170,7 @@ class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
     FAIL cap is the lower of the base's and the default branch head's."""
 
     def setUp(self) -> None:
-        _config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
-        for _mod, _name in (
-            (policy_config_read, "read_config_at"),
-            (policy_config, "_default_branch_config"),
-        ):
-            _patcher = mock.patch.object(_mod, _name, return_value=_config)
-            _patcher.start()
-            self.addCleanup(_patcher.stop)
+        pin_config(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = str(pathlib.Path(tmp.name, "verify-listing.json"))
@@ -8437,14 +8310,7 @@ class EvidenceCommandReadsTheLaneLink(unittest.TestCase):
     verdict."""
 
     def setUp(self) -> None:
-        config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
-        for mod, name in (
-            (policy_config_read, "read_config_at"),
-            (policy_config, "_default_branch_config"),
-        ):
-            patcher = mock.patch.object(mod, name, return_value=config)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        pin_config(self)
 
     def cli(self, fake: FakeGitHub) -> dict[str, Any]:
         out = io.StringIO()
@@ -8646,13 +8512,7 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
             "c2-mechanical",
             baseline_file=BASELINE,
         )
-        for mod, name in (
-            (policy_config_read, "read_config_at"),
-            (policy_config, "_default_branch_config"),
-        ):
-            patcher = mock.patch.object(mod, name, return_value=config)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        pin_config(self, config)
 
     def files(self, *paths: tuple[str, str | None]) -> tuple[Any, ...]:
         return tuple(
@@ -8921,14 +8781,7 @@ class AFailJudgedFromADraftRunCountsAsNone(unittest.TestCase):
     def fail_at(*shas: str) -> FakeGitHub:
         """A pass at the head, and this pull request's FAILs at `shas`, each
         uploaded by a verifier run created when #11832's was."""
-        runs = {i: judged(i, FAIL_JUDGED) for i in range(2, 2 + len(shas))}
-        return passing(
-            *(
-                artifact(named(sha, "fail"), i)
-                for i, sha in zip(runs, shas, strict=True)
-            ),
-            runs=runs,
-        )
+        return with_fails((named(sha, "fail") for sha in shas), FAIL_JUDGED)
 
     def test_at_the_head(self) -> None:
         self.assertIsNone(read(draft_race(self.fail_at(HEAD), HEAD)).refusal)
@@ -8958,18 +8811,19 @@ class AFailJudgedFromADraftRunCountsAsNone(unittest.TestCase):
             draft_race(fake, sha)
         self.assertEqual(read(fake).refusal, "verify:fail")
 
-    def test_only_a_listed_draft_step_conclusion_reads_the_state(self) -> None:
-        def draft_run(jobs: dict[str, Any]) -> bool:
-            fake = FakeGitHub([], {})
-            fake.jobs[DRAFT_CHECKS] = jobs
-            with mock.patch.object(postmerge, "gh_capture", side_effect=fake):
-                return ve.Reader(REPO, "main")._draft_run(DRAFT_CHECKS)
+    @staticmethod
+    def draft_run(jobs: dict[str, Any]) -> bool:
+        fake = FakeGitHub([], {})
+        fake.jobs[DRAFT_CHECKS] = jobs
+        with mock.patch.object(postmerge, "gh_capture", side_effect=fake):
+            return ve.Reader(REPO, "main")._draft_run(DRAFT_CHECKS)
 
+    def test_only_a_listed_draft_step_conclusion_reads_the_state(self) -> None:
         for label, jobs in UNREADABLE_DRAFT_STATE.items():
             with self.subTest(label), self.assertRaises(ve._Unreadable):
-                draft_run(jobs)
-        self.assertTrue(draft_run(DRAFT_JOBS))
-        self.assertFalse(draft_run(READY_JOBS))
+                self.draft_run(jobs)
+        self.assertTrue(self.draft_run(DRAFT_JOBS))
+        self.assertFalse(self.draft_run(READY_JOBS))
 
     def test_the_draft_state_is_ci_status_s_not_its_alias_s(self) -> None:
         def renamed(jobs: dict[str, Any]) -> dict[str, Any]:
@@ -8984,14 +8838,8 @@ class AFailJudgedFromADraftRunCountsAsNone(unittest.TestCase):
                 "jobs": [alias, {**jobs["jobs"][0], "name": "CI Status"}],
             }
 
-        def draft_run(jobs: dict[str, Any]) -> bool:
-            fake = FakeGitHub([], {})
-            fake.jobs[DRAFT_CHECKS] = jobs
-            with mock.patch.object(postmerge, "gh_capture", side_effect=fake):
-                return ve.Reader(REPO, "main")._draft_run(DRAFT_CHECKS)
-
-        self.assertTrue(draft_run(renamed(DRAFT_JOBS)))
-        self.assertFalse(draft_run(renamed(READY_JOBS)))
+        self.assertTrue(self.draft_run(renamed(DRAFT_JOBS)))
+        self.assertFalse(self.draft_run(renamed(READY_JOBS)))
 
     def test_an_unreadable_draft_state_keeps_the_fail(self) -> None:
         for label, jobs in UNREADABLE_DRAFT_STATE.items():
