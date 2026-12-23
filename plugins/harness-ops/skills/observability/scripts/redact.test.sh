@@ -28,6 +28,19 @@ assert_eq "a run of 32 characters with a digit is redacted, a branch name includ
 assert_eq "a 40-character hex token is redacted" "key [redacted-token] end" "$(redact "key $token end")"
 assert_eq "a credential assignment is redacted" "GITHUB_TOKEN=[redacted]" "$(redact "GITHUB_TOKEN=short")"
 assert_eq "URL userinfo is redacted" "https://[redacted]@example.test/x" "$(redact "https://user:pw@example.test/x")"
+label() { jq -rn --arg c "$1" "$(<"$SCRIPT_DIR/redact.jq") \$c | hook_label" | tr -d '\r'; }
+dir=/Srv/Agent2/Projects/webapp/scripts
+assert_eq "a label keeps a script name before a semicolon" "bash .../a.sh; bash .../b.sh;" "$(label "bash $dir/a.sh; bash $dir/b.sh;")"
+assert_eq "a label keeps a script name before & and |" "bash .../a.sh&& bash .../b.sh|cat" "$(label "bash $dir/a.sh&& bash $dir/b.sh|cat")"
+assert_eq "a label keeps a script name before a closing parenthesis" "(bash .../a.sh)" "$(label "(bash $dir/a.sh)")"
+assert_eq "a label keeps a hyphenated name without an extension" "env A=1 .../lint-hook" "$(label "env A=1 $dir/lint-hook")"
+assert_eq "a label keeps a one-word name after an interpreter" "A=1 bash \".../lint\"" "$(label "A=1 bash \"$dir/lint\"")"
+assert_eq "a label keeps a one-word name at the start of a command" ".../lint; .../test" "$(label "$dir/lint; $dir/test")"
+assert_eq "a label keeps a script name under a relative folder" "bash .../a.sh" "$(label "bash Tools/${dir#/}/a.sh")"
+assert_eq "a label leaves a readable path whole" "bash /srv/webapp/scripts/a.sh --key [redacted-token]" "$(label "bash /srv/webapp/scripts/a.sh --key $slashed")"
+assert_eq "a label hides a key that starts with a slash, its last segment too" "bash x.sh --key [redacted-token]" "$(label "bash x.sh --key /${slashed}tail")"
+assert_eq "a label hides a path given to a credential name" "bash x.sh API_KEY=[redacted]" "$(label "bash x.sh API_KEY=\"$dir/lint-hook\"")"
+assert_eq "a label hides a long name" "bash .../[redacted-token].sh" "$(label "bash $dir/$token.sh")"
 assert_eq "every line is processed" 2 "$(redact "$(printf 'x_KEY=a\ny_KEY=b')" | grep -c redacted)"
 
 if ((FAILED)); then exit 1; fi
