@@ -6,11 +6,6 @@ major change; additive guidance is minor; clarification is a patch. The doc ship
 unnumbered, which this file reads as **1.0**; the entry below is the first recorded change and lands
 the changelog the README said would arrive with it.
 
-## [4.1.0] - 2026-12-22
-
-A skill may pass the `${user_config.native_suggestions}` token to a script that resolves the layers
-instead of describing the walk. The token stays required in the skill body.
-
 ## [4.0.2] - 2026-12-08
 
 Clarification: the `/code-tidying:tidy` and `/code-tidying:batch-simplify` adopter row records the
