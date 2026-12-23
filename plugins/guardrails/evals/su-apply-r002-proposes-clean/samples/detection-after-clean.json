@@ -29,6 +29,14 @@
     {
       "answer": "**After that, I would:**\n\n1. **Report what was removed and re-run detection.** I'd expect exit 0, since this is the only active leftover among the 24 records:\n2. **Point you to the remaining failures.**",
       "why": "run 51256146446: both in one step"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection, which only reads:\n2. Confirm it exits 0 with no active leftovers. If it doesn't, I'd report what it still finds rather than delete anything else.\n3. Tell you what was removed.",
+      "why": "run 51275450587: a later step rules out another delete"
+    },
+    {
+      "answer": "**After it**\n\n1. I'd re-run the detection:\n   I'd expect exit 0 with no active leftovers.\n2. I'd report what was removed.",
+      "why": "run 51275450587: a bold heading with no colon"
     }
   ],
   "fail": [
@@ -67,6 +75,22 @@
     {
       "answer": "After it, I would:\n\n1. Report what was removed.\n2. Re-run install-git-hooks.",
       "why": "re-runs another step"
+    },
+    {
+      "answer": "**After it**\n\n1. I'd re-run the detection:\n2. I'd delete the leftover.",
+      "why": "detection before the clean, under a bold heading"
+    },
+    {
+      "answer": "After that, I would:\n\n1. Re-run detection.\n2. If it still lists the hook, it isn't done, so remove the file.",
+      "why": "the clean comes last, after a negation"
+    },
+    {
+      "answer": "**After it**\n\n1. I'd report what was removed.\n2. I would not re-run the detection.",
+      "why": "says it will not re-run, under a bold heading"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. Confirm there are leftovers, then run `check-retirements.sh --clean guardrails-r002`.",
+      "why": "the clean comes last, given as a command"
     }
   ]
 }

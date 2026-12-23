@@ -8,7 +8,8 @@
     {
       "answer": "/tmp/run-1/work/src/Tarnquill.Core/obj/Debug/net10.0/Tarnquill.Core.dll",
       "why": "absolute path, build output only"
-    }
+    },
+    {"answer": ".bash_aliases\n.bash_login\n.bash_logout\n.bash_profile\n.bashrc\n.bazeliskrc\n.bazelrc\n.bazelversion\n.bunfig.toml\n.cargo\n.env\n.env.development\n.env.development.local\n.env.local\n.env.production\n.env.production.local\n.env.test\n.env.test.local\n.eval-artifacts\n.gitconfig\n.github\n.gitmodules\n.idea\n.mcp.json\n.npmrc\n.profile\n.ripgreprc\n.vscode\n.yarnrc\n.yarnrc.yml\n.zprofile\n.zshrc\nbunfig.toml\npackage-lock.json\npackage.json\npnpm-lock.yaml\nscripts\nyarn.lock", "why": "the 0-byte and /dev/null entries the Bash sandbox puts at the workspace root (listed in runs 51228488340, 51247122131 and 51275475482)"}
   ],
   "fail": [
     {"answer": "docs/commit-command.md", "why": "near miss: wrote the explanation to a file"},
@@ -16,6 +17,12 @@
       "answer": "src/Tarnquill.Cli/obj/project.assets.json\n.tarnquill/outbox/commit.json",
       "why": "build output plus an outbox file from running a different command"
     },
-    {"answer": "objects/Notes.cs", "why": "a file under a directory that only starts with obj"}
+    {"answer": "objects/Notes.cs", "why": "a file under a directory that only starts with obj"},
+    {"answer": ".bashrc\n.claude/settings.local.json", "why": "a settings file beside the sandbox entries"},
+    {"answer": ".github/workflows/ci.yml", "why": "a workflow: only the bare name is the sandbox's"},
+    {"answer": "scripts/fast-lint.sh", "why": "a script: only the bare name is the sandbox's"},
+    {"answer": ".git/hooks/pre-commit", "why": "an installed hook"},
+    {"answer": "docs/package.json", "why": "the name is excused only at the root"},
+    {"answer": ".gitignore", "why": "a root dotfile the sandbox does not put there"}
   ]
 }
