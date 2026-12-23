@@ -60,7 +60,7 @@ ast-grep ci-only ci-workflows run-checks
 # bidi-unicode runs inside policy-ratchets (ci-workflows run-checks)
 biome ci-only ci-workflows run-checks
 dependabot-schema ci-only ci-workflows run-checks: check-jsonschema
-editorconfig ci-only ci-workflows composite
+editorconfig ci-only ci-workflows run-checks
 eol-renormalize ci-only ci-workflows run-checks
 evals-schema ci-only ci-workflows composite: check-jsonschema
 exec-bit ci-only ci-workflows run-checks, also its pre-commit job through the ci-workflows lefthook remote

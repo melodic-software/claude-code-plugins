@@ -13,10 +13,11 @@ tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
 retired="$(printf 'Pick the diagram %s first.' "ru""ng")"
-mkdir -p "$repo/scripts"
+mkdir -p "$repo/scripts/lib"
 git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/check-affected-gates.txt" \
   "$SELF_DIR/check-vocabulary.py" "$SELF_DIR/vocabulary-senses.json" "$repo/scripts/"
+cp "$SELF_DIR/lib/run-checks-excludes.sh" "$repo/scripts/lib/"
 printf 'Pick the diagram first.\n' >"$repo/notes.txt"
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m base
