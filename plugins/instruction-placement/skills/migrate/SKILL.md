@@ -235,11 +235,11 @@ progressive-disclosure caveat are in
 
 ## When a shim is worth keeping
 
-Claude Code reads `AGENTS.md` directly, so a `CLAUDE.md` that holds only `@AGENTS.md` earns its place
-in three cases. A migration leaves the shim in place; keep it afterwards, or add one to an
-`agents-only` directory, only where at least one is true:
+Claude Code reads `AGENTS.md` directly. A migration leaves the shim in place; keep it afterwards, or
+add one to an `agents-only` directory, only where at least one is true:
 
-- some sessions run a CLI older than 2.1.277, CI pins (the `ACTION` rows) included;
+- some sessions run a CLI older than 2.1.277 (2.1.281 on Bedrock, Vertex AI, Foundry, an LLM gateway,
+  or with telemetry off), CI pins (the `ACTION` rows) included;
 - some sessions have the built-in `cc-plugin-agents-md` plugin disabled, or are a kind that reads
   `CLAUDE.md` files only;
 - a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` stays in the directory or above it, a kept
