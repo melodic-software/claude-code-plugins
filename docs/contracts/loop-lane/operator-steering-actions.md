@@ -2,10 +2,10 @@
 
 Lanes run on separate machines under separate Claude accounts, and the peer tools (`SendMessage`,
 `ListAgents`) reach only same-account sessions, so no session can message a lane on another
-machine. The attended operator, a human or an `attend-queue` session, steers a lane only through
-GitHub state the lane already reads: labels, the Work status field, claims, and the PR hold. No agent relays another
-agent's summary; each lane's own telemetry comment is its report of record. The commands below take
-`R=<owner>/<repo>`.
+machine. The attended operator is a person. That person, or an `attend-queue` session acting for
+that person, steers a lane only through GitHub state the lane already reads: labels, the Work status
+field, claims, and the PR hold. No agent relays another agent's summary; each lane's own telemetry
+comment is its report of record. The commands below take `R=<owner>/<repo>`.
 
 **Read a lane.** `/work-items:morning-brief` reads every lane's telemetry comment. To read one
 directly, find the `Lane telemetry: <lane>` issue and print its sentinel comments, one per instance:
