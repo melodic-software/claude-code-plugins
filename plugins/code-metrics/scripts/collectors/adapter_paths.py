@@ -41,6 +41,7 @@ PATHS_FROM = "--paths-from"
 UNKNOWN_VERSION = "unknown-version"
 DUP_MIN_TOKENS = "50"
 DUP_MIN_LINES = "5"
+REPOSITORY_TOOLS = "CODE_METRICS_REPOSITORY_TOOLS"
 VERSION = re.compile(r"(\d+\.\d+(?:\.\d+)?)")
 
 
@@ -80,6 +81,27 @@ def files_from(args: list[str]) -> list[str]:
             print(f"{PATHS_FROM}: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
     return files
+
+
+def argv_path(path: str) -> str:
+    """`path` spelled so that no tool can read it as an option."""
+    return path if Path(path).is_absolute() else f"./{path}"
+
+
+def repository_tool(name: str) -> str | None:
+    """The audited repository's own `name`, when the user allows running it."""
+    return local_bin(name) if os.environ.get(REPOSITORY_TOOLS) == "1" else None
+
+
+def no_tool(name: str) -> str:
+    """Why `name` did not resolve, short enough for the dispatcher's run row."""
+    if local_bin(name) is None:
+        return f"{name} not on PATH"
+    return (
+        f"{name} not on PATH; node_modules/.bin/{name} was not run, because it is the "
+        f"repository's code: install {name} on PATH, or set {REPOSITORY_TOOLS}=1 "
+        "to trust it"
+    )
 
 
 def _norm_segments(path: str) -> str:
@@ -142,11 +164,13 @@ def match_path(location: str, wanted_norm: dict[str, str]) -> str | None:
     """Map a path a tool printed back to the path the dispatcher passed.
 
     Tools that name files by absolute path are matched by exact normalized
-    path first and then by path-segment suffix.
+    path first, then by the path under the working directory, and then by
+    path-segment suffix.
     """
     norm = normalize(location)
-    if norm in wanted_norm:
-        return wanted_norm[norm]
+    for exact in (norm, normalize(relative_to_cwd(location))):
+        if exact in wanted_norm:
+            return wanted_norm[exact]
     tails = {norm[index + 1 :] for index, char in enumerate(norm) if char == "/"}
     hits = tails & wanted_norm.keys()
     if len(hits) > 1:
@@ -175,7 +199,7 @@ def version_output(exe: str, tool: str, flag: str = "--version") -> str | None:
     OSError is reported in the caller's own wording and the probe fails.
     """
     try:
-        out = subprocess.run(  # noqa: S603 - resolved tool version probe
+        out = subprocess.run(  # noqa: S603 - exe is the user's tool, or one REPOSITORY_TOOLS allows
             [exe, flag], capture_output=True, text=True, check=False
         )
     except OSError as exc:
@@ -226,7 +250,7 @@ def local_bin(name: str) -> str | None:
 
 
 def resolve_eslint() -> str | None:
-    return shutil.which("eslint") or local_bin("eslint")
+    return shutil.which("eslint") or repository_tool("eslint")
 
 
 def eslint_results(

@@ -84,6 +84,36 @@ to point at a scratch home). `CODE_METRICS_USER_FILE` stands in for `--user-file
 run without it. These are the only environment variables the cascade reads; no key is settable
 from the environment.
 
+## The repository's own tools
+
+`eslint`, `jscpd` and `type-coverage` run from `PATH`. A copy in the audited repository's
+`node_modules/.bin` is that repository's code, so no audit runs it, not even for its version,
+unless the environment sets `CODE_METRICS_REPOSITORY_TOOLS` to `1`. To allow it, add the variable to
+`env` in `~/.claude/settings.json`:
+
+```json
+{ "env": { "CODE_METRICS_REPOSITORY_TOOLS": "1" } }
+```
+
+The repository's copy of `eslint` or `jscpd` then runs when `PATH` has none, and its copy of
+`type-coverage` runs before one on `PATH`. This is not a key of the config layers, because the
+repository supplies the team file and must not be able to allow its own tools.
+
+The setting covers those three tools only. ESLint and mypy also load the audited repository's
+configuration and plugins, which can run its code whichever copy runs. For a repository you do not
+trust, switch those collectors off in the personal override:
+
+```yaml
+languages:
+  typescript:
+    collectors:
+      cyclomatic: [lizard]
+      cognitive: []
+  python:
+    collectors:
+      type_coverage: []
+```
+
 ## The YAML subset
 
 The plugin reads YAML with a bundled parser for a documented subset, because the standard library
