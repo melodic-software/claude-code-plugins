@@ -1,5 +1,3 @@
-"""`pulumi_dirs_at`: the directories of a pull request's base tree that hold a Pulumi project."""
-
 from __future__ import annotations
 
 import pathlib

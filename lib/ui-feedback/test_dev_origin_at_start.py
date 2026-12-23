@@ -1,9 +1,4 @@
 # test-scope: lib/ui-feedback/dev-origin.mjs
-"""Tests for the --dev-origin argument of notes-bridge: which origins it takes and refuses at start.
-
-python3 -m unittest test_dev_origin_at_start     (from lib/ui-feedback/)
-"""
-
 import contextlib
 import io
 import sys
