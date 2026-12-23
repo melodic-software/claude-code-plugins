@@ -67,7 +67,6 @@ github\.com/meridian-labs/agent-cli/releases/tag/
 
 # Runner-IP throttling: 429 or timeouts on GitHub runners despite per-host pacing; each page is live (2026-10-11).
 # https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
-^https://jackrighteous\.com/en-us/blogs/guides-using-suno-ai-music-creation/suno-duration-slider-song-length-guide$
 ^https://jackrighteous\.com/en-us/blogs/guides-using-suno-ai-music-creation/suno-prompt-too-complicated-clean-workflow$
 ^https://testing\.googleblog\.com/2017/07/code-health-to-comment-or-not-to-comment\.html$
 ^https://testing\.googleblog\.com/2016/05/flaky-tests-at-google-and-how-we\.html$
