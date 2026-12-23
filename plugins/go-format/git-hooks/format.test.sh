@@ -197,6 +197,38 @@ else
 fi
 
 new_repo
+mkdir -p "$REPO/one/a/b" "$REPO/one/c" "$REPO/one/nested/d" "$REPO/ws/m1/x" "$REPO/ws/m2"
+for m in one one/nested ws/m1 ws/m2; do
+  printf 'module example.com/%s\n\ngo 1.23\n' "$m" >"$REPO/$m/go.mod"
+done
+printf 'go 1.23\n\nuse (\n\t./m1\n\t./m2\n)\n' >"$REPO/ws/go.work"
+if command -v go >/dev/null 2>&1; then
+  prefixes="$(
+    # shellcheck source=adapters.sh
+    source "$HERE/adapters.sh"
+    for d in one/a/b one/c one one/nested/d one/nested/../c one/gone ws/m1/x ws/m2 . one/a; do
+      gf__prefix "$REPO/$d"
+      printf '%s=%s ' "$d" "$GF_LOCAL"
+    done
+  )"
+  expect "the -local prefix is the nearest module's path, and empty for a workspace, a deleted folder or no module" \
+    "one/a/b=example.com/one one/c=example.com/one one=example.com/one one/nested/d=example.com/one/nested one/nested/../c=example.com/one one/gone= ws/m1/x= ws/m2= .= one/a=example.com/one " \
+    "$prefixes"
+  mkdir -p "$WORK/gocount"
+  printf '#!/bin/sh\necho x >>"%s"\nexec "%s" "$@"\n' "$WORK/go.calls" "$(command -v go)" >"$WORK/gocount/go"
+  chmod +x "$WORK/gocount/go"
+  (
+    PATH="$WORK/gocount:$PATH"
+    # shellcheck source=adapters.sh
+    source "$HERE/adapters.sh"
+    for d in one one/a one/a/b one/c; do gf__prefix "$REPO/$d"; done
+  )
+  expect "folders of one module share one go call" "1" "$(grep -c x "$WORK/go.calls")"
+else
+  echo "SKIP: no go binary on PATH -- -local prefix case skipped"
+fi
+
+new_repo
 printf '%s' "$UNFORMATTED" >"$REPO/a.go"
 expect "--worktree: an untracked file is parsed and nothing is rewritten" "0||" "$(check "$REPO" --worktree)"
 expect "--worktree: the file keeps its bytes" "$(printf '%s' "$UNFORMATTED")" "$(cat "$REPO/a.go")"

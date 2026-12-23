@@ -43,23 +43,36 @@ gf_generated() {
   return 1
 }
 
-GF_PREFIX_DIRS=$'\n'
+GF_PREFIX_KEYS=()
 GF_PREFIX_VALS=()
+gf__module_key_to() {
+  local up="$2" gomod="" gowork=""
+  if [[ ! -d "$2" || ! -x "$2" || "$2" == *\\* || "$2/" == */../* ]]; then
+    printf -v "$1" '%s' "dir:$2"
+    return 0
+  fi
+  while :; do
+    [[ -z "$gomod" && -f "$up/go.mod" ]] && gomod="$up/go.mod"
+    [[ -z "$gowork" && -f "$up/go.work" ]] && gowork="$up/go.work"
+    [[ "$up" == */* ]] || break
+    up="${up%/*}"
+  done
+  printf -v "$1" '%s' "$gomod|$gowork"
+}
+
 gf__prefix() {
-  local i=0 rest="${GF_PREFIX_DIRS#$'\n'}" mod=""
-  while [[ -n "$rest" ]]; do
-    if [[ "${rest%%$'\n'*}" == "$1" ]]; then
-      GF_LOCAL="${GF_PREFIX_VALS[i]}"
-      return 0
-    fi
-    rest="${rest#*$'\n'}"
-    i=$((i + 1))
+  local i key mod=""
+  gf__module_key_to key "$1"
+  for i in "${!GF_PREFIX_KEYS[@]}"; do
+    [[ "${GF_PREFIX_KEYS[i]}" == "$key" ]] || continue
+    GF_LOCAL="${GF_PREFIX_VALS[i]}"
+    return 0
   done
   if command -v go >/dev/null 2>&1; then
     mod="$(cd "$1" 2>/dev/null && go list -m 2>/dev/null)" || mod=""
   fi
   [[ "$mod" == command-line-arguments || ! "$mod" =~ ^[A-Za-z0-9._~/+-]+$ ]] && mod=""
-  GF_PREFIX_DIRS+="$1"$'\n'
+  GF_PREFIX_KEYS+=("$key")
   GF_PREFIX_VALS+=("$mod")
   GF_LOCAL="$mod"
 }

@@ -62,28 +62,18 @@ for ((i = 0; i < RT_GN; i++)); do
   esac
 done
 
-is_gone() {
-  local g
-  for g in ${gone[@]+"${gone[@]}"}; do
-    [[ "$g" == "$1" ]] && return 0
+refused=0
+for ((i = 0; i < RT_GN; i++)); do
+  ((runs[i])) || continue
+  rt_use "$i"
+  for f in "${RT_FILES[@]}"; do
+    if [[ -f "$f" && ! -L "$f" ]] && checks_partly_staged "$f"; then
+      printf '%s: partly staged; format it or stage it fully, then commit\n' "$f" >&2
+      refused=1
+    fi
   done
-  return 1
-}
-
-if [[ "$CHECKS_MODE" == pre-commit ]]; then
-  refused=0
-  for ((i = 0; i < RT_GN; i++)); do
-    ((runs[i])) || continue
-    rt_use "$i"
-    for f in "${RT_FILES[@]}"; do
-      if ! is_gone "$f" && checks_partly_staged "$f"; then
-        printf '%s: partly staged; format it or stage it fully, then commit\n' "$f" >&2
-        refused=1
-      fi
-    done
-  done
-  ((refused)) && exit 1
-fi
+done
+((refused)) && exit 1
 
 errs="$CHECKS_TMP/goimports"
 : >"$errs"
@@ -93,13 +83,13 @@ for ((i = 0; i < RT_GN; i++)); do
   rt_use "$i"
   present=()
   for f in "${RT_FILES[@]}"; do
-    if is_gone "$f"; then
+    if [[ -f "$f" && ! -L "$f" ]]; then
+      present+=("$f")
+    else
       git show ":$f" 2>/dev/null |
         (cd "$RT_DIR" && RT_BIN="$RT_BIN" sh -c "${RT_SCRIPT/ -w / }" sh) 2>"$CHECKS_TMP/one" >/dev/null
       escaped="$(printf '%s' "$f" | sed 's/[#&\\]/\\&/g')"
       sed "s#^<standard input>:#$escaped:#" "$CHECKS_TMP/one" >>"$errs"
-    else
-      present+=("$f")
     fi
   done
   ((${#present[@]})) || continue
