@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2034 # the DC_* replies are read by dead-code-scan.sh
+# shellcheck shell=bash
 
 dc_trim_excerpt_reply() {
   local line="$1"
@@ -11,6 +11,11 @@ dc_trim_excerpt_reply() {
   DC_EXCERPT="$line"
 }
 
+dc_trim_excerpt() {
+  dc_trim_excerpt_reply "$1"
+  printf '%s' "$DC_EXCERPT"
+}
+
 dc_shape_tier_reply() {
   case "$1" in
     py-unreachable | go-unused-unexported | unreferenced-symbol) DC_TIER='1' ;;
@@ -18,6 +23,11 @@ dc_shape_tier_reply() {
       ts-unreferenced-symbol | unreferenced-file | cs-unreferenced-private | cs-unreferenced-symbol) DC_TIER='2' ;;
     *) DC_TIER='3' ;;
   esac
+}
+
+dc_shape_tier() {
+  dc_shape_tier_reply "$1"
+  printf '%s' "$DC_TIER"
 }
 
 dc_is_excluded_path() {
@@ -77,9 +87,17 @@ dc_lang_of_path_reply() {
   esac
 }
 
+dc_lang_of_path() {
+  dc_lang_of_path_reply "$1"
+  printf '%s' "$DC_LANG"
+}
+
 dc_extract_symbol_reply() {
-  local shape="$1" excerpt="$2" rest
+  local shape="$1" excerpt="$2" file="$3" rest
   case "$shape" in
+    ts-unused-file | ts-unused-export | ts-unused-type | ts-unused-enum-member)
+      DC_SYMBOL="$excerpt"
+      ;;
     py-unused-symbol)
       if [[ "$excerpt" == *"'"*"'"* ]]; then
         rest="${excerpt#*\'}"
@@ -96,10 +114,21 @@ dc_extract_symbol_reply() {
         DC_SYMBOL="$excerpt"
       fi
       ;;
+    unreferenced-file)
+      DC_SYMBOL="${file##*/}"
+      ;;
+    detector-drift)
+      DC_SYMBOL=''
+      ;;
     *)
       DC_SYMBOL="$excerpt"
       ;;
   esac
+}
+
+dc_extract_symbol() {
+  dc_extract_symbol_reply "$@"
+  printf '%s' "$DC_SYMBOL"
 }
 
 dc_is_py_entry() {

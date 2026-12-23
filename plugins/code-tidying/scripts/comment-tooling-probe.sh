@@ -5,21 +5,7 @@ JSON=0
 [[ "${1:-}" == "--json" ]] && JSON=1
 
 have() { command -v "$1" >/dev/null 2>&1; }
-TS_MODULES="tree_sitter_python tree_sitter_c_sharp tree_sitter_typescript tree_sitter_bash tree_sitter_javascript tree_sitter_yaml tree_sitter_toml"
-# shellcheck disable=SC2086 # one argument per module name
-PY_LOADED="$(python3 -c '
-import os, sys
-from importlib import import_module
-out = os.dup(1)
-os.dup2(2, 1)
-for name in sys.argv[1:]:
-    try:
-        import_module(name)
-    except BaseException:
-        continue
-    os.write(out, name.encode() + b" ")
-' pygments tree_sitter $TS_MODULES 2>/dev/null)"
-pyhas() { [[ " $PY_LOADED" == *" $1 "* ]]; }
+pyhas() { python3 -c "import $1" >/dev/null 2>&1; }
 
 rows=""
 add_row() { rows="${rows}${1}\t${2}\t${3}\t${4}\n"; }
@@ -37,7 +23,7 @@ else
 fi
 
 TS_LANGS=""
-for m in $TS_MODULES; do
+for m in tree_sitter_python tree_sitter_c_sharp tree_sitter_typescript tree_sitter_bash tree_sitter_javascript tree_sitter_yaml tree_sitter_toml; do
   pyhas "$m" && TS_LANGS="${TS_LANGS}${TS_LANGS:+,}${m#tree_sitter_}"
 done
 if pyhas tree_sitter && [[ -n "$TS_LANGS" ]]; then

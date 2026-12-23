@@ -183,14 +183,11 @@ NOTES_TSV="$WORK/notes.tsv"
 
 NOW="$(date -u +%s 2>/dev/null || echo 0)"
 
-declare -A STATE_N=()
-
 analyzer_line() {
   printf 'Analyzer: %s | root=%s | state=%s | files=%s | detail=%s\n' \
     "$1" "$2" "$3" "$4" "$5" >>"$ANALYZERS"
   printf '%s\t%s\t%s\t%s\t%s\n' \
     "$1" "$2" "$3" "$4" "$5" >>"$ANALYZERS_TSV"
-  STATE_N["$3"]=$((${STATE_N["$3"]:-0} + 1))
 }
 
 note() {
@@ -255,7 +252,7 @@ add_candidate() {
   repo_relative_reply "$raw_file"
   dc_trim_excerpt_reply "$raw_excerpt"
   if [[ $# -lt 7 ]]; then
-    dc_extract_symbol_reply "$shape" "$DC_EXCERPT"
+    dc_extract_symbol_reply "$shape" "$DC_EXCERPT" "$DC_REL"
     symbol="$DC_SYMBOL"
   fi
   [[ -n "$symbol" ]] || symbol='-'
@@ -566,9 +563,9 @@ analyzer_gopls() {
   local root_rel root_abs bin nfiles g_line row parsed=0 drift=0 degraded=0
   local foreign=0 detail g_path prefix
   local p_file p_line p_shape p_excerpt
-  # root_nested is read through a nameref, which shellcheck cannot see.
+  # root_nested is read through a nameref (SC2034); mod_files is expanded below.
   # shellcheck disable=SC2034
-  local -a roots=() root_nested=() repo_owned=()
+  local -a roots=() mod_files=() root_nested=() repo_owned=()
   mapfile -t roots < <(project_roots go.mod)
   if [[ ${#roots[@]} -eq 0 ]]; then
     analyzer_files gopls '-' no-manifest 'no go.mod module root in this repository' \
@@ -603,7 +600,8 @@ analyzer_gopls() {
         "${repo_owned[@]}"
       continue
     fi
-    (cd "$root_abs" && "$bin" check -severity=hint -- "${repo_owned[@]#"$prefix"}") \
+    mod_files=("${repo_owned[@]#"$prefix"}")
+    (cd "$root_abs" && "$bin" check -severity=hint -- "${mod_files[@]}") \
       >"$WORK/gopls.out" 2>"$WORK/gopls.err" || true
     if [[ -s "$WORK/gopls.err" ]]; then
       degraded=1
@@ -837,22 +835,17 @@ analyzer_grep() {
 
 declare -A FILE_TS=()
 
-if [[ "$GIT_OK" == '1' ]]; then
-  while IFS="$TAB" read -r c_file ts; do
-    FILE_TS["$c_file"]="${ts//$'\r'/}"
-  done < <(
-    # shellcheck disable=SC2016 # the inner sh expands these
-    cut -f1 "$CAND" | LC_ALL=C sort -u | tr '\n' '\0' |
-      xargs -0 -n 4 -P 8 sh -c 'for f do
-        [ ! -f "$f" ] || printf "%s\t%s\n" "$f" "$(git log -1 --format=%ct -- "$f" 2>/dev/null)"
-      done' sh
-  )
-fi
-
 {
   while IFS="$TAB" read -r c_file c_line c_shape c_analyzer c_root c_symbol c_excerpt; do
     [[ -n "$c_shape" ]] || continue
-    ts="${FILE_TS[$c_file]:-$NOW}"
+    ts="${FILE_TS[$c_file]:-}"
+    if [[ -z "$ts" ]]; then
+      if [[ "$GIT_OK" == '1' && -f "$c_file" ]]; then
+        ts="$(git log -1 --format=%ct -- "$c_file" 2>/dev/null | tr -d '\r')"
+      fi
+      [[ -n "$ts" ]] || ts="$NOW"
+      FILE_TS["$c_file"]="$ts"
+    fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$ts" "$c_file" "$c_line" "$c_shape" "$c_analyzer" "$c_root" "$c_symbol" "$c_excerpt"
   done <"$CAND"
@@ -865,11 +858,21 @@ awk -F"$TAB" -v m="$MAX" 'm <= 0 || $4 == "detector-drift" || ++n <= m' "$WORK/s
 EMITTED="$(wc -l <"$WORK/emitted.tsv" | tr -d ' ')"
 DROPPED=$((TOTAL_CAND - EMITTED))
 
-analyzers_ran="${STATE_N[ran]:-0}"
-analyzers_skipped="${STATE_N[skipped]:-0}"
-analyzers_degraded="${STATE_N[degraded]:-0}"
-analyzers_zero="${STATE_N["scanned-zero-files"]:-0}"
-analyzers_nomanifest="${STATE_N["no-manifest"]:-0}"
+analyzers_ran=0
+analyzers_skipped=0
+analyzers_degraded=0
+analyzers_zero=0
+analyzers_nomanifest=0
+while IFS= read -r l_line; do
+  case "$l_line" in
+    *'state=ran '*) analyzers_ran=$((analyzers_ran + 1)) ;;
+    *'state=skipped '*) analyzers_skipped=$((analyzers_skipped + 1)) ;;
+    *'state=degraded '*) analyzers_degraded=$((analyzers_degraded + 1)) ;;
+    *'state=scanned-zero-files '*) analyzers_zero=$((analyzers_zero + 1)) ;;
+    *'state=no-manifest '*) analyzers_nomanifest=$((analyzers_nomanifest + 1)) ;;
+    *) ;;
+  esac
+done <"$ANALYZERS"
 
 total_t1=0
 total_t2=0

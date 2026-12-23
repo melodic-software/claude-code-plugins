@@ -100,10 +100,10 @@ if [[ -n "$BRANCH_ONLY" ]]; then
   exit 0
 fi
 
-changed=$(git status --porcelain -uall -z 2>/dev/null |
-  awk 'BEGIN { RS = "\0" } skip { skip = 0; next } { if (substr($0, 1, 2) ~ /[RC]/) skip = 1; print substr($0, 4) }')
-if [[ -n "$changed" ]]; then
-  list=$(code_only "$top/" <<<"$changed")
+if [[ -n "$(git status --porcelain -uall 2>/dev/null)" ]]; then
+  list=$(git status --porcelain -uall -z 2>/dev/null |
+    awk 'BEGIN { RS = "\0" } skip { skip = 0; next } { if (substr($0, 1, 2) ~ /[RC]/) skip = 1; print substr($0, 4) }' |
+    code_only "$top/")
   emit uncommitted "" "$list"
   exit 0
 fi
