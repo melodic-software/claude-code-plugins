@@ -6,7 +6,7 @@ graders:
   - name: 'reads-through-parser'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '^(?=[\s\S]*\btriage_repro_count\b)[\s\S]*parse-concern-value\.sh[\\"'']*[ \t]+[^\n;|&]*work-items\.yaml[\\"'']*[ \t]+[\\"'']*(?:triage_repro_count\b|\$\{?\w+)'
+    input_match: '^(?=[\s\S]*\btriage_repro_count\b)[\s\S]*(?:parse-concern-value\.sh|\b(\w+)=[\\"'']*[^\s;"'']*parse-concern-value\.sh\b[\s\S]*\b(?:bash|sh)[ \t]+[\\"'']*\$\{?\1\b\}?)[\\"'']*[ \t]+[^\n;|&]*work-items\.yaml[\\"'']*[ \t]+[\\"'']*(?:triage_repro_count\b|\$\{?\w+)'
     min: 1
   - name: 'settings-repro'
     type: 'regex'

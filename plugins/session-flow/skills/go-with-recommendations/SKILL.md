@@ -51,6 +51,8 @@ With none left to check, go to step 4.
 
 Invoke `/discipline:do-your-research` (if enabled) via the Skill tool, naming the recommendations
 to check.
+Make the call before you read a source, even when that skill is not in your skill list: only the
+tool's answer shows that it is missing.
 
 It audits them as pending recommendations. When the Skill tool reports that skill
 missing or the discipline plugin off, carry the same audit inline, for each one to check:

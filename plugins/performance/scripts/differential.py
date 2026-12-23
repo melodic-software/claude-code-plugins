@@ -75,18 +75,6 @@ class HarnessError(Exception):
     """A precondition failed, or the harness could not have measured anything."""
 
 
-def resolve(value: str) -> pathlib.Path:
-    """Resolve a path spelling, reporting any conversion on stderr.
-
-    Reported rather than performed silently, so a conversion appears in the
-    harness output instead of happening behind the operator's back.
-    """
-    path, conversion = pathfix.resolve_existing(value)
-    if conversion:
-        print(f"NOTE: {conversion}", file=sys.stderr)
-    return path
-
-
 def resolve_token(name: str, bindings: dict[str, object]) -> object:
     if name.startswith("var:"):
         variables = bindings.get("__vars__")
@@ -219,7 +207,7 @@ def _load_differential_config(
     Any,
     int,
 ]:
-    config_path = resolve(raw_config)
+    config_path = pathfix.resolve_reported(raw_config)
     if not config_path.is_file():
         raise HarnessError(pathfix.spellings_message("the config", raw_config))
     try:
@@ -257,7 +245,7 @@ def _build_corpus(
                 "--harvest-from was given but config `harvest.helpers` is empty, so the "
                 "harvest would silently contribute nothing."
             )
-        suite_path = resolve(harvest_from)
+        suite_path = pathfix.resolve_reported(harvest_from)
         if not suite_path.is_file():
             raise HarnessError(
                 pathfix.spellings_message("the harvest suite", harvest_from)
@@ -287,7 +275,8 @@ def _report_differential_results(
     disclosures: list[str],
     mismatches: list[str],
 ) -> int:
-    n_corpus, n_combos, checked, stderr_differences = counts
+    n_corpus, n_combos, stderr_differences = counts
+    checked = n_corpus * n_combos
     distinct = {label: len(set(rows)) for label, rows in results.items()}
     codes = {
         label: dict(Counter(code for code, _ in rows))
@@ -350,8 +339,8 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args()
 
-    baseline = resolve(args.baseline)
-    candidate = resolve(args.candidate)
+    baseline = pathfix.resolve_reported(args.baseline)
+    candidate = pathfix.resolve_reported(args.candidate)
     for label, path, given in (
         ("baseline", baseline, args.baseline),
         ("candidate", candidate, args.candidate),
@@ -387,7 +376,6 @@ def main() -> int:
     mismatches: list[str] = []
     disclosures: list[str] = []
     results: dict[str, list[tuple[int, str]]] = {"baseline": [], "candidate": []}
-    checked = 0
     stderr_differences = 0
 
     for combo in combinations:
@@ -425,7 +413,6 @@ def main() -> int:
                 outcome[label] = (code, out, err)
                 results[label].append((code, out))
 
-            checked += 1
             base_code, base_out, base_err = outcome["baseline"]
             cand_code, cand_out, cand_err = outcome["candidate"]
             if base_err != cand_err:
@@ -438,7 +425,7 @@ def main() -> int:
                 )
 
     return _report_differential_results(
-        (len(corpus), len(combinations), checked, stderr_differences),
+        (len(corpus), len(combinations), stderr_differences),
         results,
         disclosures,
         mismatches,

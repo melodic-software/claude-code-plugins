@@ -3,7 +3,14 @@
 
 # tr, not ${x,,}: case-modifying expansions need bash 4.0, and these scripts support 3.2:
 # https://tiswww.case.edu/php/chet/bash/NEWS
-config_root_lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+config_root_lower() {
+  if [[ "$1" == *[[:upper:]]* ]]; then printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; else printf '%s' "$1"; fi
+}
+
+config_root_fold() {
+  local p="${1//\\//}"
+  config_root_lower "${p%/}"
+}
 
 config_root_paths_same() {
   local a="$1" b="$2" ap bp ad bd al bl
@@ -20,11 +27,7 @@ config_root_paths_same() {
     bl=$(config_root_lower "${b##*/}")
     [[ -n "$ad" && -n "$bd" && "$(config_root_lower "$ad")" == "$(config_root_lower "$bd")" && "$al" == "$bl" ]] && return 0
   fi
-  a="${a//\\//}"
-  a=$(config_root_lower "${a%/}")
-  b="${b//\\//}"
-  b=$(config_root_lower "${b%/}")
-  [[ "$a" == "$b" ]]
+  [[ "$(config_root_fold "$a")" == "$(config_root_fold "$b")" ]]
 }
 
 config_root_resolve() {
@@ -39,10 +42,8 @@ config_root_is_home_or_ancestor() {
   config_root_paths_same "$root" "$home" && return 0
   rp=$(cd "$root" 2>/dev/null && pwd -P) || rp="$root"
   hp=$(cd "$home" 2>/dev/null && pwd -P) || hp="$home"
-  rp="${rp//\\//}"
-  rp=$(config_root_lower "${rp%/}")
-  hp="${hp//\\//}"
-  hp=$(config_root_lower "${hp%/}")
+  rp=$(config_root_fold "$rp")
+  hp=$(config_root_fold "$hp")
   [[ "$hp" == "$rp"/* ]]
 }
 

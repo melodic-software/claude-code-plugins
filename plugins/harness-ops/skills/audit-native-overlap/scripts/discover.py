@@ -387,11 +387,12 @@ def score_all(surfaces: list[Surface], components: list[Component]) -> list[Scor
     vectors = {id(item): _vector(item.bag, idf) for item in [*surfaces, *components]}
     found: list[Scored] = []
     for surface in surfaces:
-        scored = []
-        for component in components:
-            score, matched = score_pair(surface, component, idf, vectors)
-            if matched:
-                scored.append((surface, component, score, matched))
+        surface_tokens = vectors[id(surface)][0].keys()
+        scored = [
+            (surface, component, *score_pair(surface, component, idf, vectors))
+            for component in components
+            if not surface_tokens.isdisjoint(vectors[id(component)][0])
+        ]
         scored.sort(key=lambda item: (-item[2], item[1].plugin, item[1].name))
         found.extend(scored)
     return found

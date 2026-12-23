@@ -71,8 +71,6 @@ Resolve at runtime, never hardcode machine-specific paths:
 - **Pointer**: when the computed transcript or auto-memory path misses, fetch
   [Where transcripts are stored](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored)
   and [auto memory's Storage location](https://code.claude.com/docs/en/memory#storage-location) live.
-- **Score history** (plugin state): `${CLAUDE_PLUGIN_DATA}/scores/<project-slug>.md`. Survives
-  plugin updates, never lands in the consumer's repo
 - Parser: `${CLAUDE_PLUGIN_ROOT}/scripts/parse_transcript.py`, run per
   [`${CLAUDE_PLUGIN_ROOT}/reference/transcript-parser.md`](${CLAUDE_PLUGIN_ROOT}/reference/transcript-parser.md)
 - **Lane transcript sink** (`ci-runs` only): `--sink <dir>`, else the `lane_transcript_sink`
@@ -81,7 +79,7 @@ Resolve at runtime, never hardcode machine-specific paths:
   (`docs/contracts/lane-transcripts/README.md` in this plugin's marketplace repository); the
   resolver is `${CLAUDE_PLUGIN_ROOT}/scripts/lane_legs.py`
 - **Lane score history** (`ci-runs` only): `${CLAUDE_PLUGIN_DATA}/scores/lanes/<lane>.md`, one
-  file per lane
+  file per lane. Survives plugin updates, never lands in the consumer's repo
 
 ## Step 0: Detect mode
 
@@ -91,11 +89,11 @@ Resolve at runtime, never hardcode machine-specific paths:
 | "quick retro", short session, limited context | **quick** | [context/quick.md](context/quick.md), abbreviated pass |
 | `ci-runs`, or CI lane runs to look back on | **ci-runs** | [context/ci-runs.md](context/ci-runs.md), the session phases over sealed lane legs; `quick` after `ci-runs` is its depth, not quick mode |
 
-Score history across sessions names no retro mode. Before reading any mode, stop on a bare "how am
-I doing", a request for scores, or a `trends` argument, and name `/session-flow:audit-sessions trends`;
-"how did I do this session", a question about this one session, still runs a retro.
-That action reads the history this skill writes and adds delivery metrics; this skill analyzes no
-session for it.
+A look across sessions names no retro mode. Before reading any mode, stop on a bare "how am
+I doing" or a `trends` argument, and name `/session-flow:audit-sessions trends`, which reads CI lane
+score history and delivery metrics; this skill analyzes no session for it.
+"How did I do this session", a question about this one session, still runs a retro. A session gets no
+score: when asked for one, say so and report the findings.
 
 A retro of one pull request (its sessions, its review comments) names no retro mode: stop and name
 `/session-flow:audit-sessions pr --number <n> --repo '<owner/repo>'`.
@@ -225,13 +223,10 @@ live from the records in [reference/native-insights.md](reference/native-insight
 - **Does not fetch or open sealed lane transcripts.** CI only seals them; a puller with the private
   key opens them into the sink on the person's machine, and `ci-runs` reads that sink there
 - **Does not review code quality**. That's its review stage
+- **Does not score a session**. Only `ci-runs` scores, one row per lane run
 - **Does not write scores or reports into the consumer's repo**. Plugin state stays in
   `${CLAUDE_PLUGIN_DATA}`; only user-approved codifications (rule edits, memory entries) land
   outside it
-- **Does not read a consumer-supplied scoring rubric**. The five dimensions are fixed plugin
-  identity, not consumer config, and there is no seam to swap them. What adapts is what each
-  dimension scores *against* (your repo's conventions, session-type calibration), never the
-  dimensions themselves.
 
 ## Spoke paths
 
@@ -246,8 +241,8 @@ writing it into a brief: a `${…}` token in a spoke reaches the Bash tool unsub
 
 - A finding to turn into a check or an instruction line, a reviewer miss included:
   /corrections:codify "`<the mistake>`".
-- Check whether what this retro found recurs across every session on the machine, or see the score
-  history with delivery metrics: /session-flow:audit-sessions sweep, or
+- Check whether what this retro found recurs across every session on the machine, or see CI lane
+  scores with delivery metrics: /session-flow:audit-sessions sweep, or
   /session-flow:audit-sessions trends.
 - Every stored session for one work item: /session-flow:audit-sessions ticket --pattern '`<regex>`'.
   Session mode calls it when given `--pattern` ([context/session.md](context/session.md), "Ticket section").

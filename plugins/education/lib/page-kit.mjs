@@ -17,7 +17,7 @@ const REPORT_BRAND_CSS = [
   ".rv-brand-label { margin: 0; font-family: var(--sans); font-weight: 600; font-size: 0.95rem; color: var(--fg); }",
 ].join("\n");
 
-export function readBrandingOption(explicitOption) {
+function readBrandingOption(explicitOption) {
   if (typeof explicitOption === "string" && explicitOption !== "" && !/^\$\{user_config\./.test(explicitOption)) {
     return explicitOption;
   }
@@ -35,16 +35,21 @@ export function readBrandingOption(explicitOption) {
   }
 }
 
-export function readTokensCss() {
+function readTokensCss() {
   return readFileSync(TOKENS_URL, "utf8").replace(/\r\n?/g, "\n").replace(/^(?:\s*\/\*[\s\S]*?\*\/\s*)+/, "").trim();
 }
 
-export function reportBranding({ brandingOption = null } = {}) {
+export function loadBranding(brandingOption) {
   const tokens = readTokensCss();
   const branding = resolveBranding({ userConfig: readBrandingOption(brandingOption), projectRoot: findRoot() });
   for (const notice of branding.notices) {
     process.stderr.write(`notice: ${notice.text}\n`);
   }
+  return { tokens, branding };
+}
+
+export function reportBranding({ brandingOption = null } = {}) {
+  const { tokens, branding } = loadBranding(brandingOption);
   const logo = branding?.logo;
   const parts = [];
   if (logo?.kind === "image") {
@@ -175,7 +180,7 @@ ${barHtml}${body}
 `);
 }
 
-function invokedDirectly(metaUrl) {
+export function invokedDirectly(metaUrl) {
   const arg = process.argv[1];
   if (!arg) return false;
   try {
@@ -193,8 +198,9 @@ function invokedDirectly(metaUrl) {
  * @param {string} metaUrl import.meta.url of the calling builder
  * @param {string} name builder file name, for messages
  * @param {(model: Record<string, unknown>) => string} build
+ * @param {string} [command] program name shown in the usage text
  */
-export function runCli(metaUrl, name, build) {
+export function runCli(metaUrl, name, build, command = name) {
   if (!invokedDirectly(metaUrl)) return;
   const fail = (message, code) => {
     process.stderr.write(`${name}: ${message}\n`);
@@ -202,7 +208,7 @@ export function runCli(metaUrl, name, build) {
   };
   const args = process.argv.slice(2);
   if (args[0] === "--check") {
-    if (!args[1]) fail(`usage: ${name} --check <file>`, 2);
+    if (!args[1]) fail(`usage: ${command} --check <file>`, 2);
     let html;
     try {
       html = readFileSync(args[1], "utf8");
@@ -217,7 +223,7 @@ export function runCli(metaUrl, name, build) {
   if (args.length === 2 && args[0] === "--branding-option") {
     brandingOption = args[1];
   } else if (args.length > 0) {
-    fail(`usage: ${name} [--branding-option <value>] [< model.json] | --check <file>`, 2);
+    fail(`usage: ${command} [--branding-option <value>] [< model.json] | --check <file>`, 2);
   }
   let model;
   try {

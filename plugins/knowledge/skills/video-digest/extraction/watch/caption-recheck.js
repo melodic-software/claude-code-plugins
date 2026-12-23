@@ -27,7 +27,6 @@ import {
   captionWaitEndedNote,
   parseCaptionWaitDeadline,
 } from "../acquisition/caption-wait.js";
-import { UnsupportedSourceError } from "../adapters/adapter-contract.js";
 import { acquireMedia } from "../adapters/registry.js";
 import { runMain } from "../lib/run-main.js";
 
@@ -102,17 +101,9 @@ async function main(argv) {
     writeStderr("Usage: node watch/caption-recheck.js <video-url> --caption-wait-deadline <iso>");
     return 1;
   }
-  try {
-    const outcome = await recheckCaptions(url, { deadline: waitArg.deadline });
-    writeStdout(JSON.stringify(outcome, null, 2));
-    return recheckExitCode(outcome.result);
-  } catch (error) {
-    if (error instanceof UnsupportedSourceError) {
-      writeStderr(error.message);
-      return 1;
-    }
-    throw error;
-  }
+  const outcome = await recheckCaptions(url, { deadline: waitArg.deadline });
+  writeStdout(JSON.stringify(outcome, null, 2));
+  return recheckExitCode(outcome.result);
 }
 
 runMain(import.meta.url, main);

@@ -295,7 +295,8 @@ hook_enabled::resolve() {
   fi
 
   if ! ((git_hook)); then
-    hook_enabled::_map_to option "CLAUDE_PLUGIN_OPTION_$key" "$_HOOK_ENABLED_LOWER" "$_HOOK_ENABLED_UPPER"
+    hook_enabled::_map_to option "$key" "$_HOOK_ENABLED_LOWER" "$_HOOK_ENABLED_UPPER"
+    option="CLAUDE_PLUGIN_OPTION_$option"
     user="${!option:-}"
     case "$user" in
       "") ;;

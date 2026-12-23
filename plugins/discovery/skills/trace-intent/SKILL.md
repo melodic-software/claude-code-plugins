@@ -34,7 +34,8 @@ boundary** after: re-surfacing `open_questions`, dispatching the sibling verifie
 assignment, and writing that verdict back into the index. Before that verifier, run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discovery --skill trace-intent --file docs/conventions/discovery.yaml` and
 report its line: `light` and `off` skip it and write `verification: skipped (<level>)`, per the
-parent contract's "The sibling verifier, stated once". The spawn's `model` and `effort` follow the
+parent contract's "The sibling verifier, stated once". That call is not a gate: refused or denied,
+it resolves `standard` and the sibling verifier runs. The spawn's `model` and `effort` follow the
 parent contract's "The worker's model and effort are the parent's call": pass the
 routed `model` and `effort` that `/multi-agent:route` (if enabled) resolves for the intent-tracer's
 role on every spawn; the agent's frontmatter pins are the fallback when route does not resolve.

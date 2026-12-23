@@ -73,21 +73,11 @@ export async function runTranscriptCli(argv) {
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "video-extraction-"));
 
   try {
-    /** @type {import('../adapters/adapter-contract.js').AcquireOutcome} */
-    let acquisition;
-    try {
-      acquisition = await acquireMedia(url, {
-        workDir,
-        mode: "transcript",
-        captionWaitDeadline: waitArg.deadline,
-      });
-    } catch (error) {
-      if (error instanceof UnsupportedSourceError) {
-        writeStderr(error.message);
-        return 1;
-      }
-      throw error;
-    }
+    const acquisition = await acquireMedia(url, {
+      workDir,
+      mode: "transcript",
+      captionWaitDeadline: waitArg.deadline,
+    });
     if (acquisition.captionWait?.state === "wait") {
       const report = captionsPendingReport(acquisition.captionWait);
       writeStdout(JSON.stringify(report, null, 2));
@@ -144,6 +134,12 @@ export async function runTranscriptCli(argv) {
     );
 
     return 0;
+  } catch (error) {
+    if (error instanceof UnsupportedSourceError) {
+      writeStderr(error.message);
+      return 1;
+    }
+    throw error;
   } finally {
     await fs.rm(workDir, { recursive: true, force: true });
   }

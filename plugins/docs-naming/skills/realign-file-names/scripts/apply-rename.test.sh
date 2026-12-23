@@ -391,6 +391,20 @@ case_dry_run() {
   assert_eq "a dry run leaves the record alone" "accepted" "$(status_of "$plan" "$id")"
 }
 
+case_detached_head() {
+  root="$(new_staged)"
+  git -C "$root" checkout -q --detach
+  rm -f "$root/.audit/plan.md"
+  stage "$root" >/dev/null
+  plan="$root/.audit/plan.md"
+  id="$(id_for "$plan" docs/Alpha-One.md)"
+  out="$(run --artifact "$plan" --id "$id" --root "$root" --dry-run)"
+  rc=$?
+  assert_contains "a plan staged on a detached head names it" "$(cat "$plan")" \
+    "branch: detached-$(git -C "$root" rev-parse --short HEAD)"
+  assert_eq "and the realign accepts that plan" "0" "$rc"
+}
+
 case_regenerate_only() {
   root="$(new_staged)"
   plan="$root/.audit/plan.md"
@@ -490,6 +504,7 @@ CASE_GROUPS=(
   "2 interrupted_apply_resumes"
   "2 dry_run"
   "1 regenerate_only"
+  "1 detached_head"
   "2 plan_from_another_branch"
   "2 pending_record_applies"
   "2 root_outside_cwd"

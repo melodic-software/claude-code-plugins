@@ -211,7 +211,10 @@ read_hit() {
   text="${rest#*:}"
 }
 
+tier_file=""
 read_tier() {
+  [[ -z "$file" || "$file" != "$tier_file" ]] || return 0
+  tier_file="$file"
   tinfo="$(tier_of "$file")"
   tname="${tinfo%%	*}"
   tforms="${tinfo#*	}"
@@ -240,13 +243,14 @@ while IFS="$(printf '\t')" read -r old _new; do
     [[ -n "$hit" ]] || continue
     read_hit "$hit"
     read_tier
+    excerpt="$(trim "$text")"
     seen="$seen$file:$lineno
 "
     while IFS= read -r form; do
       [[ -n "$form" ]] || continue
       action="$(action_for "$tforms" "$form")"
       override_action
-      printf 'REF\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$old" "$file" "$lineno" "$form" "$tname" "$action" "$(trim "$text")"
+      printf 'REF\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$old" "$file" "$lineno" "$form" "$tname" "$action" "$excerpt"
       sites=$((sites + 1))
     done < <(classify_forms "$text" "$base")
   done < <(git -C "$ROOT" grep -n -F -- "$base" "${search_pathspec[@]+"${search_pathspec[@]}"}" 2>/dev/null)

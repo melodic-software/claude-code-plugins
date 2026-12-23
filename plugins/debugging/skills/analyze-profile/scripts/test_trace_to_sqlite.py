@@ -70,6 +70,17 @@ class TempDirCase(unittest.TestCase):
 
 
 class LoadsEachFormat(TempDirCase):
+    def test_lookup_indexes_are_in_every_output(self):
+        out = self.tmp / "cpu.db"
+        result = run("--in", CPUPROFILE, "--out", out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = query(
+            out,
+            "SELECT name, tbl_name FROM sqlite_master "
+            "WHERE type = 'index' AND sql IS NOT NULL ORDER BY name",
+        )
+        self.assertEqual(rows, [("edges_to", "edges"), ("samples_frame", "samples")])
+
     def test_cpuprofile_tables(self):
         out = self.tmp / "cpu.db"
         result = run("--in", CPUPROFILE, "--out", out)

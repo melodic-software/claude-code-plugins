@@ -46,16 +46,10 @@ import argparse
 import html
 import json
 import math
-import os
 import re
-import secrets
-import shlex
 import shutil
-import signal
 import subprocess
 import sys
-import threading
-import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -283,6 +277,11 @@ def problems(
     return []
 
 
+def check_room(log):
+    if len(log["events"]) >= MAX_NOTES:
+        raise ValueError(f"the page has sent {MAX_NOTES} notes; restart the server")
+
+
 class NotesHub(view.ViewHub):
     name = NAME
 
@@ -342,15 +341,8 @@ class NotesHub(view.ViewHub):
             raise ValueError(found[0])
         with self.cond:
             log = self.read_log()
-            if len(log["events"]) >= MAX_NOTES:
-                raise ValueError(
-                    f"the page has sent {MAX_NOTES} notes; restart the server"
-                )
-            log["seq"] += 1
-            log["events"].append({"seq": log["seq"], "at": bridge.now_iso(), **msg})
-            self.write_log(log)
-            self.cond.notify_all()
-            return log["seq"]
+            check_room(log)
+            return self.commit(log, msg)
 
     def record_naming(self, msg, field, kinds, keys):
         """An event naming sent note msg[field], one of `kinds` and not withdrawn: its `keys` are
@@ -371,17 +363,10 @@ class NotesHub(view.ViewHub):
                 )
             if seq in withdrawn(log):
                 raise ValueError(f"{field}: note {seq} was withdrawn")
-            if len(log["events"]) >= MAX_NOTES:
-                raise ValueError(
-                    f"the page has sent {MAX_NOTES} notes; restart the server"
-                )
+            check_room(log)
             for k in keys:
                 note[k] = msg[k]
-            log["seq"] += 1
-            log["events"].append({"seq": log["seq"], "at": bridge.now_iso(), **msg})
-            self.write_log(log)
-            self.cond.notify_all()
-            return log["seq"]
+            return self.commit(log, msg)
 
     def record_change(self, msg):
         """A sent region note moved or resized: its anchor, rect and elements."""
@@ -438,22 +423,13 @@ class NotesHandler(view.ViewHandler):
             return self.send(200, {"notes": notes})
         return self.send(404, {"error": "not found"})
 
-    def route_post(self, path, msg):
-        record = {
+    def recorders(self):
+        return {
             "/api/note": self.hub.record,
             "/api/note/change": self.hub.record_change,
             "/api/note/edit": self.hub.record_edit,
             "/api/note/withdraw": self.hub.record_withdraw,
-        }.get(path)
-        if record is None:
-            return self.send(404, {"error": "not found"})
-        try:
-            seq = record(msg)
-        except ValueError as e:
-            return self.send(400, {"error": str(e)})
-        return self.send(
-            200, {"ok": True, "seq": seq, "listening": self.hub.listener()["state"]}
-        )
+        }
 
 
 def cmd_status(d, _a):
@@ -527,11 +503,7 @@ def cmd_import(d, a):
             f"import: the run already holds {len(log['events'])} notes and stores at most "
             f"{MAX_NOTES}; nothing imported"
         )
-    seqs = []
-    for note in new:
-        log["seq"] += 1
-        log["events"].append({"seq": log["seq"], "at": bridge.now_iso(), **note})
-        seqs.append(log["seq"])
+    seqs = [view.append_event(log, note) for note in new]
     view.write_json(d / "actions.json", log)
     f.unlink()
     print(json.dumps({"imported": seqs, "skipped": len(notes) - len(new)}))
@@ -544,32 +516,7 @@ def cmd_serve(d, a):
         a.port,
         a.nonce,
     )
-
-    def expire():
-        while not hub.expired():
-            time.sleep(1)
-        httpd.shutdown()
-
-    threading.Thread(target=expire, daemon=True).start()
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        httpd.server_close()
-        s = bridge.read_session(d, NAME)
-        if s and s["pid"] == os.getpid():
-            bridge.clear_session(d, NAME)
-
-
-def end_server(d, s):
-    """End the running server `s` records and its watcher, then clear the session files."""
-    bridge.end_watcher(d, (bridge.watcher_lease(d, NAME) or {}).get("pid"))
-    os.kill(s["pid"], signal.SIGTERM)
-    deadline = time.monotonic() + START_SECONDS
-    while time.monotonic() < deadline and bridge.ping(s["port"], timeout=0.5):
-        time.sleep(0.05)
-    bridge.clear_session(d, NAME)
+    view.serve_until_idle(d, httpd, hub)
 
 
 def other_page(s, page, dev_origin=None):
@@ -590,72 +537,16 @@ def bridge_origin(port, dev_origin=None):
 
 
 def cmd_ensure_running(d, a):
-    if not shutil.which("curl"):
-        sys.exit("missing prerequisite: curl (the watcher needs it on PATH)")
-    view.private_dir(d)
-    s = bridge.read_session(d, NAME)
-    live = bool(s and bridge.running(d, s))
-    stale = live and (bridge.stale_build(s) or other_page(s, a.page, a.dev_origin))
-    if stale:
-        end_server(d, s)
-        print(f"restarted the {NAME} server: {stale}", file=sys.stderr)
-        live = False
-    if not live:
-        ports = [a.port, bridge.kept_port(d, NAME)]
-        port = next((p for p in ports if p and bridge.port_free(p)), 0)
-        nonce = secrets.token_hex(8)
-        cmd = [bridge.interpreter(), str(HERE / "notes_bridge.py"), "--dir", str(d)]
-        cmd += ["serve", "--port", str(port), "--nonce", nonce, "--page", a.page]
-        cmd += ["--idle-seconds", str(a.idle_seconds)]
-        if a.dev_origin:
-            cmd += ["--dev-origin", a.dev_origin]
-        with bridge.open_server_log(d, NAME) as log:
-            proc = bridge.spawn(cmd, stderr=log)
-        s = bridge.wait_started(d, NAME, nonce, proc, START_SECONDS)
-        if s is None:
-            code = proc.poll()
-            if code is None:
-                proc.kill()
-                why = f"the server did not start within {START_SECONDS} s"
-            else:
-                why = f"the server exited with status {code}"
-            tail = bridge.log_tail(bridge.server_log(d, NAME))
-            sys.exit(
-                f"{why} (data dir {d})"
-                + (f"\nserver stderr (last lines):\n{tail}" if tail else "")
-            )
-    origin = bridge_origin(s["port"], a.dev_origin)
-    print(
-        json.dumps(
-            {
-                "url": origin + "/",
-                "origin": origin,
-                "page": str(d / a.page),
-                "watch": f"bash {shlex.quote(str(HERE / 'watch.sh'))} {shlex.quote(str(d))}",
-            }
-        )
+    dev = ("--dev-origin", a.dev_origin) if a.dev_origin else ()
+    app = view.App(
+        NAME,
+        HERE / "notes_bridge.py",
+        page=a.page,
+        serve_args=("--page", a.page, *dev),
+        origin=lambda port: bridge_origin(port, a.dev_origin),
+        changed=lambda s: other_page(s, a.page, a.dev_origin),
     )
-
-
-def cmd_stop(d, _a):
-    s = bridge.read_session(d, NAME) if d.is_dir() else None
-    if not (s and bridge.running(d, s)):
-        if d.is_dir():
-            bridge.clear_session(d, NAME)
-        print("not running")
-        return
-    end_server(d, s)
-    print(f"stopped {s['pid']}")
-
-
-def cmd_lease(d, a):
-    s = bridge.read_session(d, NAME)
-    if not (s and bridge.running(d, s)):
-        sys.exit("not running")
-    if a.release and bridge.release_lease(s, NAME) != 200:
-        sys.exit("release refused")
-    lease = bridge.watcher_lease(d, NAME)
-    print(f"lease held by {lease['watcher']}" if lease else "no lease")
+    view.ensure_running(d, a, app)
 
 
 def page_name(value):
@@ -695,9 +586,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("ensure-running", "serve"):
         s = sub.add_parser(name)
-        s.add_argument(
-            "--port", type=int, default=None if name == "ensure-running" else 0
-        )
+        s.add_argument("--port", type=int, default=0)
         s.add_argument("--page", type=page_name, default="page.html")
         s.add_argument("--idle-seconds", type=float, default=view.IDLE_SECONDS)
         s.add_argument("--dev-origin", type=dev_origin, default=None)
@@ -717,8 +606,8 @@ def main(argv=None):
         "serve": cmd_serve,
         "apply": view.cmd_apply,
         "import": cmd_import,
-        "stop": cmd_stop,
-        "lease": cmd_lease,
+        "stop": lambda d, a: view.cmd_stop(d, a, NAME),
+        "lease": lambda d, a: view.cmd_lease(d, a, NAME),
         "status": cmd_status,
     }[a.cmd](d, a)
 

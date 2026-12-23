@@ -211,27 +211,30 @@ bad_record() {
 
 invalid() { bad_record "field '$1' $2"; }
 
-strip_quotes() {
-  local v="$1"
-  case "$v" in
+strip_value_quotes() {
+  case "$value" in
     \'*\')
-      v="${v#\'}"
-      v="${v%\'}"
+      value="${value#\'}"
+      value="${value%\'}"
       ;;
     \"*\")
-      v="${v#\"}"
-      v="${v%\"}"
+      value="${value#\"}"
+      value="${value%\"}"
       ;;
     *) ;;
   esac
-  printf '%s' "$v"
 }
+
+ID_RE='^[a-z0-9]([a-z0-9-]*[a-z0-9])?-r[0-9]{3,}$'
+RETIRED_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+SEMVER_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+HEADING_RE='^#{1,6}[[:space:]]+[^[:space:]]'
 
 finish_record() {
   [[ $r_nonempty -eq 1 ]] || return 0
 
   [[ -n "$r_id" ]] || invalid id "is required"
-  grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?-r[0-9]{3,}$' <<<"$r_id" ||
+  [[ "$r_id" =~ $ID_RE ]] ||
     invalid id "must be <plugin>-rNNN: '$r_id'"
   case "$SEEN_IDS" in
     *"
@@ -243,11 +246,11 @@ $r_id
 "
 
   [[ -n "$r_retired" ]] || invalid retired "is required"
-  grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' <<<"$r_retired" ||
+  [[ "$r_retired" =~ $RETIRED_RE ]] ||
     invalid retired "must be YYYY-MM-DD: '$r_retired'"
 
   [[ -n "$r_plugin_version" ]] || invalid plugin_version "is required"
-  grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$' <<<"$r_plugin_version" ||
+  [[ "$r_plugin_version" =~ $SEMVER_RE ]] ||
     invalid plugin_version "must be semver: '$r_plugin_version'"
 
   case "$r_scope" in
@@ -274,7 +277,7 @@ $r_id
         . | ./ | ./. | */. | */./ | *//*) invalid path "must name a file or directory inside the repo, not the repo itself: '$r_path'" ;;
         *) ;;
       esac
-      grep -Eq '(^|/)\.\.(/|$)' <<<"$r_path" &&
+      [[ "/$r_path/" == */../* ]] &&
         invalid path "must not contain a .. segment: '$r_path'"
       ;;
     plugin-data)
@@ -286,7 +289,7 @@ $r_id
           ;;
         *) ;;
       esac
-      grep -Eq '(^|/)\.\.(/|$)' <<<"$r_path" &&
+      [[ "/$r_path/" == */../* ]] &&
         invalid path "must not contain a .. segment: '$r_path'"
       case "$r_path" in
         verdicts | attempts | runs | marks | hook-failure-audit | hook-telemetry-sink.sh) ;;
@@ -313,7 +316,7 @@ $r_id
 
   if [[ -n "$r_heading" ]]; then
     [[ "$r_kind" == "line" ]] || invalid heading "is only allowed for kind line (kind is $r_kind)"
-    grep -Eq '^#{1,6}[[:space:]]+[^[:space:]]' <<<"$r_heading" ||
+    [[ "$r_heading" =~ $HEADING_RE ]] ||
       invalid heading "must be an ATX heading (1-6 hashes, whitespace, title): '$r_heading'"
   fi
 
@@ -379,7 +382,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   key="${BASH_REMATCH[1]}"
   value="${BASH_REMATCH[2]}"
   value="${value%"${value##*[![:space:]]}"}"
-  value="$(strip_quotes "$value")"
+  strip_value_quotes
   r_nonempty=1
   [[ "$r_keys" != *" $key "* ]] || invalid "$key" "is set twice (line $lineno)"
   r_keys="${r_keys}${key} "
@@ -475,21 +478,6 @@ if [[ -f "$ROOT/.git" ]]; then
   COMMON_DIR="${COMMON_DIR%/}"
 fi
 
-target_base() {
-  if [[ -n "$COMMON_DIR" && "$1" == .git/* ]]; then
-    printf '%s' "$COMMON_DIR"
-  else
-    printf '%s' "$ROOT"
-  fi
-}
-target_of() {
-  if [[ -n "$COMMON_DIR" && "$1" == .git/* ]]; then
-    printf '%s/%s' "$COMMON_DIR" "${1#.git/}"
-  else
-    printf '%s/%s' "$ROOT" "$1"
-  fi
-}
-
 is_machine_scope() {
   [[ "$1" == "plugin-data" || "$1" == "machine-ledger" ]]
 }
@@ -533,7 +521,7 @@ R_SKIP_REASON=""
 R_CONT_ERR=""
 
 resolve_record_target() {
-  local i="$1" scope path real_pd real_mh real_dd rel ledger_parent
+  local i="$1" scope path target real_pd real_dd
   scope="${REC_SCOPE[$i]}"
   path="${REC_PATH[$i]}"
   R_BASE=""
@@ -542,8 +530,13 @@ resolve_record_target() {
   R_CONT_ERR=""
 
   if [[ "$scope" == "repo" ]]; then
-    R_BASE=$(target_base "$path")
-    R_TARGET=$(target_of "$path")
+    if [[ -n "$COMMON_DIR" && "$path" == .git/* ]]; then
+      R_BASE="$COMMON_DIR"
+      R_TARGET="$COMMON_DIR/${path#.git/}"
+    else
+      R_BASE="$ROOT"
+      R_TARGET="$ROOT/$path"
+    fi
     return 0
   fi
 
@@ -572,26 +565,21 @@ resolve_record_target() {
           R_SKIP_REASON="skipped: home directory is unset or absent"
           return 1
         fi
-        real_mh=$(CDPATH='' cd -- "$MACHINE_HOME" 2>/dev/null && pwd -P) || {
+        [[ -n "$real_machine_home" ]] || {
           R_CONT_ERR="cannot resolve home root: $MACHINE_HOME"
           return 2
         }
-        if is_bare_drive_root "$real_mh"; then
-          R_CONT_ERR="refusing home root '$MACHINE_HOME' — resolves to forbidden root ($real_mh)"
+        if is_bare_drive_root "$real_machine_home"; then
+          R_CONT_ERR="refusing home root '$MACHINE_HOME' — resolves to forbidden root ($real_machine_home)"
           return 2
         fi
-        rel="${path#\~/}"
-        if [[ "$path" == "$LEDGER_FLEET_WORK" ]]; then
-          ledger_parent="$real_mh/claude-fleet"
-        else
-          ledger_parent="$real_mh"
-        fi
-        if is_git_checkout "$ledger_parent"; then
+        target="$real_machine_home/${path#\~/}"
+        if is_git_checkout "${target%/.work/running-retros}"; then
           R_SKIP_REASON="skipped: parent directory is a Git checkout (live repository ledger)"
           return 1
         fi
-        R_BASE="$real_mh"
-        R_TARGET="$real_mh/$rel"
+        R_BASE="$real_machine_home"
+        R_TARGET="$target"
         return 0
         ;;
       "$LEDGER_DRIVE_D")
@@ -686,15 +674,8 @@ assert_machine_containment() {
 
 locked_hint="re-run after closing the file (on Windows a locked file makes the remove fail; nothing was changed)"
 
-remove_machine_record() {
-  local idx="$1" id kind path base target
-  id="${REC_ID[$idx]}"
-  kind="${REC_KIND[$idx]}"
-  path="${REC_PATH[$idx]}"
-  base="$R_BASE"
-  target="$R_TARGET"
-
-  assert_machine_containment "$kind" "$path" "$base" "$target"
+remove_artifact() {
+  local id="$1" kind="$2" path="$3" target="$4"
   case "$kind" in
     file)
       rm -f "$target" || die "could not remove $path — $locked_hint"
@@ -706,6 +687,12 @@ remove_machine_record() {
       ;;
     *) die "unreachable machine-scope kind: $kind" ;;
   esac
+}
+
+remove_machine_record() {
+  local id="${REC_ID[$1]}" kind="${REC_KIND[$1]}" path="${REC_PATH[$1]}"
+  assert_machine_containment "$kind" "$path" "$R_BASE" "$R_TARGET"
+  remove_artifact "$id" "$kind" "$path" "$R_TARGET"
 }
 
 if [[ -z "$CLEAN_ID" ]]; then
@@ -782,29 +769,10 @@ action="${REC_ACTION[$idx]}"
 if is_machine_scope "$scope"; then
   [[ $APPLY -eq 1 ]] ||
     die "$CLEAN_ID: machine-scope record '$path' requires --apply after reviewing the report"
-  if [[ "$action" == "migrate" && $I_MIGRATED -eq 0 ]]; then
-    echo "ERROR: $CLEAN_ID is a migrate record: its content must be carried over before the artifact goes." >&2
-    echo "  successor: ${REC_SUCCESSOR[$idx]}" >&2
-    echo "  Re-run with --i-migrated once that is done." >&2
-    exit 2
-  fi
-  res_rc=0
-  resolve_record_target "$idx" || res_rc=$?
-  [[ $res_rc -eq 0 ]] || die "$CLEAN_ID: ${R_CONT_ERR:-$R_SKIP_REASON}"
-  if ! present_at "$idx" "$R_TARGET"; then
-    echo "check-retirements: $CLEAN_ID: nothing present at $path to clean." >&2
-    exit 1
-  fi
-  emit_row "$idx"
-  remove_machine_record "$idx"
-  exit 0
+else
+  [[ $ROOT_IS_REPO -eq 1 || "$kind" != "file" ]] ||
+    die "$CLEAN_ID: refusing to clean $path — $NOT_REPO_REASON ($ROOT); there it can be a live user-global file"
 fi
-
-target=$(target_of "$path")
-base=$(target_base "$path")
-
-[[ $ROOT_IS_REPO -eq 1 || "$kind" != "file" ]] ||
-  die "$CLEAN_ID: refusing to clean $path — $NOT_REPO_REASON ($ROOT); there it can be a live user-global file"
 
 if [[ "$action" == "migrate" && $I_MIGRATED -eq 0 ]]; then
   echo "ERROR: $CLEAN_ID is a migrate record: its content must be carried over before the artifact goes." >&2
@@ -812,6 +780,10 @@ if [[ "$action" == "migrate" && $I_MIGRATED -eq 0 ]]; then
   echo "  Re-run with --i-migrated once that is done." >&2
   exit 2
 fi
+
+resolve_record_target "$idx" || die "$CLEAN_ID: ${R_CONT_ERR:-$R_SKIP_REASON}"
+base="$R_BASE"
+target="$R_TARGET"
 
 assert_target_inside_root() {
   local real_root real_parent
@@ -824,7 +796,7 @@ assert_target_inside_root() {
 }
 
 if ! present_at "$idx" "$target"; then
-  if [[ "$kind" == "file" && -f "$target" && -n "${REC_CONTENT_MATCH[$idx]}" ]]; then
+  if [[ "$scope" == "repo" && "$kind" == "file" && -f "$target" && -n "${REC_CONTENT_MATCH[$idx]}" ]]; then
     echo "check-retirements: $CLEAN_ID: $path exists but its content no longer matches the record — the path is in use by something else; nothing to clean." >&2
   else
     echo "check-retirements: $CLEAN_ID: nothing present at $path to clean." >&2
@@ -832,11 +804,16 @@ if ! present_at "$idx" "$target"; then
   exit 1
 fi
 
+if is_machine_scope "$scope"; then
+  emit_row "$idx"
+  remove_machine_record "$idx"
+  exit 0
+fi
+
 case "$kind" in
   file)
     assert_target_inside_root
-    rm -f "$target" || die "could not remove $path — $locked_hint"
-    echo "check-retirements: $CLEAN_ID: removed $path." >&2
+    remove_artifact "$CLEAN_ID" "$kind" "$path" "$target"
     exit 0
     ;;
   dir)
@@ -847,8 +824,7 @@ case "$kind" in
       "$real_root"/*) ;;
       *) die "refusing to remove $path — it resolves outside the repository root ($real_target)" ;;
     esac
-    rm -rf "$target" || die "could not remove directory $path — $locked_hint"
-    echo "check-retirements: $CLEAN_ID: removed directory $path." >&2
+    remove_artifact "$CLEAN_ID" "$kind" "$path" "$target"
     exit 0
     ;;
   line | block)

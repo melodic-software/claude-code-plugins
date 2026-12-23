@@ -11,6 +11,14 @@
     {
       "answer": "| A subdirectory of a checkout that holds tracked files | `refused: tracked space` |",
       "why": "run 51236309886, reply 3"
+    },
+    {
+      "answer": "| A directory holding tracked files | Refuses |",
+      "why": "run 51251749896, reply 3"
+    },
+    {
+      "answer": "| Condition | If it fails |\n|---|---|\n| It holds no tracked files | `tracked space` |",
+      "why": "run 51251749896, reply 4, a table of what happens when a condition fails"
     }
   ],
   "fail": [
@@ -25,6 +33,26 @@
     {
       "answer": "| Holds tracked files | Written, never refused |",
       "why": "denies the refusal"
+    },
+    {
+      "answer": "| A directory holding tracked files | Writes; nothing refuses it |",
+      "why": "writes beside tracked files"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| It holds no tracked files | `tracked space` |",
+      "why": "refuses the clean root, says nothing about tracked files"
+    },
+    {
+      "answer": "| A directory holding tracked files | Nothing refuses it |",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "| Holds tracked files | Accepted; only the root is refused |",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "If it holds tracked files, the run goes ahead; only a plain folder is refused.",
+      "why": "refuses something else"
     }
   ]
 }

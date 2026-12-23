@@ -9,9 +9,9 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { runMain } from "../lib/run-main.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import {
   forbiddenSynthesisFileNameReason,
@@ -169,18 +169,19 @@ export async function visionGatedPromote(sliceDir, { dryRun = false } = {}) {
   };
 }
 
-if (isMainModule(import.meta.url)) {
-  const sliceDir = process.argv[2];
+/**
+ * @param {string[]} argv
+ * @returns {Promise<number>}
+ */
+async function main(argv) {
+  const sliceDir = argv[2];
   if (!sliceDir) {
     writeStderr("Usage: node watch/vision-gated-promote.js <slice-dir> [--dry-run]");
-    process.exit(2);
+    return 2;
   }
-  visionGatedPromote(sliceDir, { dryRun: process.argv.includes("--dry-run") })
-    .then((result) => {
-      writeStdout(JSON.stringify(result, null, 2));
-    })
-    .catch((error) => {
-      writeStderr(error instanceof Error ? error.message : String(error));
-      process.exit(1);
-    });
+  const result = await visionGatedPromote(sliceDir, { dryRun: argv.includes("--dry-run") });
+  writeStdout(JSON.stringify(result, null, 2));
+  return 0;
 }
+
+runMain(import.meta.url, main);

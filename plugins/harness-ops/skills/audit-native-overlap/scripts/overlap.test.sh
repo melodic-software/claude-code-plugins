@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR%/*/*/*}/lib/python-probe.sh"
 ENGINE="$SCRIPT_DIR/overlap.py"
 SUITE="$SCRIPT_DIR/test_overlap.py"
+PAIRS_SUITE="$SCRIPT_DIR/test_canonical_pairs.py"
 
 FLOOR=""
 python_probe::floor_to FLOOR "$ENGINE"
@@ -33,4 +34,7 @@ if [[ -z "$PYTHON" ]]; then
   exit 2
 fi
 
-"$PYTHON" "$SUITE"
+rc=0
+"$PYTHON" "$SUITE" || rc=1
+"$PYTHON" "$PAIRS_SUITE" || rc=1
+exit "$rc"

@@ -192,6 +192,21 @@ def _validate_safe_relpath(relpath: str) -> str:
     return rel
 
 
+def _allowed(rel: str, allowlist: frozenset[str], globs: tuple[str, ...]) -> bool:
+    return rel in allowlist or any(fnmatch.fnmatchcase(rel, pat) for pat in globs)
+
+
+def _read_regular_text(
+    root: Path, relpath: str, symlink_ok: frozenset[str], cap: int
+) -> str:
+    rel = _validate_safe_relpath(_normalize_relpath(relpath))
+    path = root / rel
+    if rel not in symlink_ok and (path.is_symlink() or not path.is_file()):
+        raise OSError(f"{relpath} is not a regular file")
+    with path.open(encoding="utf-8", errors="strict") as fh:
+        return fh.read(cap)
+
+
 class FsGuardedTextReader:
     """Strict UTF-8 filesystem reader enforcing NEVER_READ_GLOBS, symlink refusal, and a size cap."""
 
@@ -209,18 +224,11 @@ class FsGuardedTextReader:
         self.limit = limit
 
     def read_text(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
-        rel = _normalize_relpath(relpath)
-        if is_never_read(rel):
+        if is_never_read(relpath):
             raise SecretReadRefused(relpath)
-        rel = _validate_safe_relpath(rel)
-        path = self.root / rel
-        if rel not in self.allow_symlink_paths and (
-            path.is_symlink() or not path.is_file()
-        ):
-            raise OSError(f"{relpath} is not a regular file")
-        cap = min(limit, self.limit)
-        with path.open(encoding="utf-8", errors="strict") as fh:
-            return fh.read(cap)
+        return _read_regular_text(
+            self.root, relpath, self.allow_symlink_paths, min(limit, self.limit)
+        )
 
     def __call__(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
         return self.read_text(relpath, limit=limit)
@@ -245,22 +253,15 @@ class AllowlistGuardedReader:
         self.on_open = on_open
 
     def may_read(self, relpath: str) -> bool:
-        rel = _normalize_relpath(relpath)
-        return rel in self.allowlist or any(
-            fnmatch.fnmatchcase(rel, pat) for pat in self.globs
-        )
+        return _allowed(_normalize_relpath(relpath), self.allowlist, self.globs)
 
     def read_text(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
         rel = _normalize_relpath(relpath)
         if is_never_read(rel) or not self.may_read(rel):
             raise SecretReadRefused(relpath)
-        rel = _validate_safe_relpath(rel)
-        path = self.root / rel
-        if rel not in self.allowlist and (path.is_symlink() or not path.is_file()):
-            raise OSError(f"{relpath} is not a regular file")
-        cap = min(limit, self.limit)
-        with path.open(encoding="utf-8", errors="strict") as fh:
-            text = fh.read(cap)
+        text = _read_regular_text(
+            self.root, relpath, self.allowlist, min(limit, self.limit)
+        )
         if self.on_open is not None:
             self.on_open(rel)
         return text
@@ -290,11 +291,7 @@ class InMemoryTextReader:
         self.limit = limit
 
     def _may_read(self, rel: str) -> bool:
-        if self._allowlist is None:
-            return True
-        return rel in self._allowlist or any(
-            fnmatch.fnmatchcase(rel, pat) for pat in self._globs
-        )
+        return self._allowlist is None or _allowed(rel, self._allowlist, self._globs)
 
     def read_text(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
         rel = _normalize_relpath(relpath)
@@ -309,12 +306,6 @@ class InMemoryTextReader:
 
     def __call__(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
         return self.read_text(relpath, limit=limit)
-
-
-def _as_reader(read: Reader | GuardedTextReader) -> Reader:
-    if isinstance(read, GuardedTextReader):
-        return read.read_text
-    return read
 
 
 class Registry(NamedTuple):
@@ -377,18 +368,13 @@ def classify_cache_relpath(relpath: str) -> CachePathKind:
     nested paths beneath them, such as ``.git/objects/pack``) from depth-3
     ``plugins/cache/<marketplace>/<plugin>/<version>`` entries.
     """
-    rel = _normalize_relpath(relpath).strip("/")
-    if not rel:
-        return CachePathKind("other")
-    parts = rel.split("/")
+    parts = _normalize_relpath(relpath).strip("/").split("/")
     if parts[0] == "plugins":
         if len(parts) < 3 or parts[1] != "cache":
             return CachePathKind("other")
         sub = parts[2:]
     else:
         sub = parts
-    if not sub:
-        return CachePathKind("other")
     if sub[0].startswith(TEMP_GIT_PREFIX):
         return CachePathKind("temp-git", temp_dir=sub[0])
     if len(sub) >= 3:
@@ -428,10 +414,9 @@ def load_registry(
 
     ``label`` names the registry in ``doubt``.
     """
-    read_fn = _as_reader(read)
     cache = root / "plugins" / "cache"
     try:
-        data: Any = json.loads(read_fn(INSTALLED_PLUGINS))
+        data: Any = json.loads(read(INSTALLED_PLUGINS))
     except (OSError, ValueError) as exc:
         return Registry(
             frozenset(), False, f"{label} unreadable ({type(exc).__name__})", False
@@ -455,9 +440,8 @@ def orphan_marker(
     now: float,
 ) -> dict[str, Any] | None:
     """The age of a version's ``.orphaned_at`` marker, or None when it is missing or unparsable."""
-    read_fn = _as_reader(read)
     try:
-        epoch = int(read_fn(f"{version_rel}/.orphaned_at").strip()) / 1000
+        epoch = int(read(f"{version_rel}/.orphaned_at").strip()) / 1000
         age = (now - epoch) / _DAY
         return {
             "orphaned_at": dt.datetime.fromtimestamp(epoch, dt.timezone.utc).isoformat(
@@ -511,8 +495,7 @@ def inspect_plugin_cache(
     if not version_dirs:
         return PluginCacheInspection(empty_registry, (), tuple(temp_git_dirs))
 
-    read_fn = _as_reader(read)
-    registry = load_registry(read_fn, claude_dir, label=label)
+    registry = load_registry(read, claude_dir, label=label)
     entries: list[CacheVersionEntry] = []
     for marketplace, plugin, version, path in version_dirs:
         rel = f"plugins/cache/{marketplace}/{plugin}/{version}"
@@ -524,7 +507,7 @@ def inspect_plugin_cache(
             marker = None
         else:
             status = "unreferenced"
-            marker = orphan_marker(read_fn, rel, now)
+            marker = orphan_marker(read, rel, now)
         entries.append(
             CacheVersionEntry(
                 marketplace=marketplace,
