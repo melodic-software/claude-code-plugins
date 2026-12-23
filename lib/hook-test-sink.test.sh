@@ -15,7 +15,7 @@ ok() {
   PASS=$((PASS + 1))
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
 # shellcheck source=hook-test-sink.sh

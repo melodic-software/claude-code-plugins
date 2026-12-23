@@ -12,19 +12,19 @@ source "$SCRIPT_DIR/../scripts/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available (the hook itself fails open without it)"
 
-TEST_TMPDIR="$(native_mktemp_dir)"
-UNRELATED="$(mktemp -d)"
+TEST_TMPDIR="$(native_mktemp_dir)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR" "$UNRELATED"' EXIT
 [[ "$TEST_TMPDIR" != *[[:space:]]* ]] || skip_suite "temp root contains whitespace; fixture commands interpolate paths unquoted"
 
 mkrepo() {
   local repo
-  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
+  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
   git -C "$repo" init -q -b main >/dev/null 2>&1
   printf '%s' "$repo"
 }
 
-REPO="$(mkrepo)"
+REPO="$(mkrepo)" || exit 2
 EXT="$TEST_TMPDIR/external"
 mkdir -p "$EXT"
 
@@ -135,7 +135,7 @@ assert_not_contains "the block message does not offer the model its kill switch"
 assert_contains "with nothing configured, the remedy is the git config key" "$ERR" \
   "git config --global worktreeroot.path"
 
-KEYREPO="$(mkrepo)"
+KEYREPO="$(mkrepo)" || exit 2
 git -C "$KEYREPO" config worktreeroot.path "$TEST_TMPDIR/key-root"
 run "$KEYREPO" "git worktree add $KEYREPO/wt-keyed"
 assert_exit "a keyed repo still blocks the nested target" 2 "$RC"
@@ -152,7 +152,7 @@ assert_contains "the key outranks the plugin option in the message" "$ERR" \
 assert_not_contains "the outranked option root is not the named remedy" "$ERR" \
   "$TEST_TMPDIR/option-root"
 
-LEGACYREPO="$(mkrepo)"
+LEGACYREPO="$(mkrepo)" || exit 2
 git -C "$LEGACYREPO" config melodic.worktreeroot "$TEST_TMPDIR/legacy-root"
 run "$LEGACYREPO" "git worktree add $LEGACYREPO/wt-legacy"
 assert_exit "a retired-alias repo still blocks the nested target" 2 "$RC"
@@ -165,7 +165,7 @@ legacy_left_rc=0
 git -C "$LEGACYREPO" config --get melodic.worktreeroot >/dev/null 2>&1 || legacy_left_rc=$?
 assert_exit "the containment gate unset the retired alias" 1 "$legacy_left_rc"
 
-EMPTYLAST="$(mkrepo)"
+EMPTYLAST="$(mkrepo)" || exit 2
 git -C "$EMPTYLAST" config --add worktreeroot.path "$TEST_TMPDIR/first-root"
 git -C "$EMPTYLAST" config --add worktreeroot.path ""
 run "$EMPTYLAST" "git worktree add $EMPTYLAST/wt-empty-last" \

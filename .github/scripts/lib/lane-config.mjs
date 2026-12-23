@@ -1,29 +1,30 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
-import { setOutputs } from "./step-runtime.mjs";
+import { isMainModule, setOutputs } from "./step-runtime.mjs";
 
 export const CONFIG_PATH = ".github/automation-lanes.json";
 const MODEL_NAME = /^[a-z][a-z0-9._-]*$/;
 const RETIRED_MODEL = /(^|[-_.])haiku($|[-_.])/i;
 const EFFORT_LEVELS = new Set(["", "low", "medium", "high", "xhigh", "max"]);
 
-const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+export const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-export function readLaneConfig(basePath = ".base") {
+export function readJsonConfig(basePath, configPath) {
   const root = realpathSync(basePath);
-  const file = realpathSync(join(root, CONFIG_PATH));
+  const file = realpathSync(join(root, configPath));
   if (!file.startsWith(root + sep)) {
-    throw new Error(`${CONFIG_PATH} resolves outside base-path`);
+    throw new Error(`${configPath} resolves outside base-path`);
   }
   const doc = JSON.parse(readFileSync(file, "utf8"));
   if (!isPlainObject(doc)) {
-    throw new Error(`${CONFIG_PATH} must hold a JSON object`);
+    throw new Error(`${configPath} must hold a JSON object`);
   }
   return doc;
 }
+
+export const readLaneConfig = (basePath = ".base") => readJsonConfig(basePath, CONFIG_PATH);
 
 export function readLaneBlock(basePath, lane) {
   const doc = readLaneConfig(basePath);
@@ -94,7 +95,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isMainModule(import.meta.url)) {
   try {
     process.exitCode = main();
   } catch (error) {

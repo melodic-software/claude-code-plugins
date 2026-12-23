@@ -13,7 +13,7 @@ source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 command -v python3 >/dev/null 2>&1 || skip_suite "python3 not installed"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 S="$TEST_TMPDIR/state"
 STUB_DIR="$TEST_TMPDIR/stubs"

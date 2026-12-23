@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { createGitHub } from "../lib/github-client.mjs";
 import { readDefaultBranchTip, requireBehindTip } from "../lib/default-branch-tip.mjs";
-import { escapeCommand, ghDownload, newestTrustedRun, sharedReads } from "./rotation.mjs";
+import { escapeCommand, ghDownload, newestTrustedRun, sharedReads, writeAtomic } from "./rotation.mjs";
+
+export { writeAtomic };
 
 export const MAP_ARTIFACT = "pr-merge-head-refs";
 export const MAP_FILE = "head-refs.json";
@@ -31,11 +33,6 @@ export function parseMap(text, repo) {
 }
 
 const serialize = (repo, refs) => JSON.stringify({ version: VERSION, repo, head_refs: refs });
-
-export function writeAtomic(path, text) {
-  writeFileSync(`${path}.tmp`, text);
-  renameSync(`${path}.tmp`, path);
-}
 
 let mainTip;
 export function forgetMainTip() {
