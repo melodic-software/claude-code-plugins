@@ -543,8 +543,9 @@ const shownInTypedTurn = async ($: Kit, w: World, next = limits(96)) => {
   await heldInTypedTurn($, w, next)
   expect(w.suggested).toHaveLength(1)
 }
-const mounted = async <T>($: Kit, surface: 'terminal' | 'desktop' | 'vscode', read: (ui: Awaited<ReturnType<Kit['ui']['mount']>>) => Promise<T>) => {
-  const ui = await $.ui.mount({ ...BAND, surface })
+const mountBand = ($: Kit, surface: 'terminal' | 'desktop' | 'vscode') => $.ui.mount({ ...BAND, surface })
+const mounted = async <T>($: Kit, surface: Parameters<typeof mountBand>[1], read: (ui: Awaited<ReturnType<typeof mountBand>>) => Promise<T>) => {
+  const ui = await mountBand($, surface)
   const value = await read(ui)
   await ui.unmount()
   return value
