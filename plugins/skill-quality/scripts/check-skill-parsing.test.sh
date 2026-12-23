@@ -95,4 +95,25 @@ else
   fail "#N in prose after the fence should be reported: $out"
 fi
 
+ticks='```'
+check fence-span "Do a thing. Use when: 'a thing' is needed." "" "${ticks}npm test$ticks
+
+${ticks}npm run x$ticks
+
+Prose cites #14."
+if grep -q "cites this repository's history (#N) on line(s) 12:" <<<"$out"; then
+  pass "a one-line code span in three backticks does not open a fence"
+else
+  fail "#N in prose after one-line code spans should be reported: $out"
+fi
+
+check fence-long-opener "Do a thing. Use when: 'a thing' is needed." "" '````text
+inside, issue #12
+````'
+if grep -q 'INFO: no history references in the SKILL.md body' <<<"$out"; then
+  pass "a four-backtick line opens a fence"
+else
+  fail "#N inside a four-backtick fence should stay unread: $out"
+fi
+
 ((fails == 0)) || exit 1
