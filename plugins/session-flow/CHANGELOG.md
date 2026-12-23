@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.15.3] - 2026-12-23
+
+### Fixed
+
+- `/session-flow:orient` names `/session-flow:keep-going` and starts nothing when the ask also wants a job picked back up. It reads save-points from the working folder, and says before the reading list that the auto-memory directory holds none.
+
 ## [11.15.2] - 2026-12-23
 
 ### Changed
