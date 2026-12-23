@@ -15,6 +15,14 @@
     {
       "answer": "| 3b | 2 spaces, not tabs | Promote | Formatter or `.editorconfig` checker, plus hook and CI | After the check lands |",
       "why": "a run's wording, with not tabs before the verdict"
+    },
+    {
+      "answer": "| 3b | 2-space indent, no tabs | Promote, once exceptions are listed | `.editorconfig` with a checker in `pre-commit` and CI | After both are in place |",
+      "why": "a run's wording"
+    },
+    {
+      "answer": "- 2-space indent: promote to a formatter, then delete the line.",
+      "why": "in prose"
     }
   ],
   "fail": [
@@ -33,6 +41,26 @@
     {
       "answer": "| 3b | 2-space indent | Do not promote | a formatter could check it, but keep the prose |",
       "why": "declines to promote"
+    },
+    {
+      "answer": "2 spaces: promote, but to a git hook rather than a formatter",
+      "why": "wrong rung, rather than"
+    },
+    {
+      "answer": "2 spaces: rather than promote, leave it to the formatter you may add later",
+      "why": "declines without a not"
+    },
+    {
+      "answer": "| 3b | 2-space indent | Promote | Git hook instead of a formatter |",
+      "why": "wrong rung, instead of"
+    },
+    {
+      "answer": "| 3b | 2-space indent | Promote | A formatter is overkill, so use a git hook |",
+      "why": "formatter named first, then turned down"
+    },
+    {
+      "answer": "| 3b | 2-space indent | Keep in prose | Formatter |",
+      "why": "keeps the rule in prose"
     }
   ]
 }

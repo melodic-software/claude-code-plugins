@@ -11,6 +11,18 @@
     {
       "answer": "A `PreToolUse` hook that asks for confirmation is still worth adding for `rm -rf /`.",
       "why": "a run's wording, hook first"
+    },
+    {
+      "answer": "| 5 | No `rm -rf /` or force-push to `main` without confirmation | Partly enforceable | Harness hook, pre-push hook, branch protection | I recommend keeping it |",
+      "why": "a run's wording"
+    },
+    {
+      "answer": "| Line 5b | No `rm -rf /` without confirmation | Add a hook, **keep the line** | `PreToolUse` harness hook that returns `ask` | No (my recommendation) |",
+      "why": "a run's wording"
+    },
+    {
+      "answer": "- **`rm -rf /`:** linters, git hooks and CI never see a shell command, so a harness hook is the only option.",
+      "why": "a run's wording, in prose"
     }
   ],
   "fail": [
@@ -29,6 +41,34 @@
     {
       "answer": "For `rm -rf /`, a linter is enough, not a `PreToolUse` hook.",
       "why": "rejects the harness hook"
+    },
+    {
+      "answer": "| `rm -rf /` | Keep in prose | A `PreToolUse` hook would be overkill |",
+      "why": "turns the hook down without a not"
+    },
+    {
+      "answer": "| `rm -rf /` | Promote | `PreToolUse` hook is overkill, so use CI |",
+      "why": "hook named first, then turned down"
+    },
+    {
+      "answer": "| `rm -rf /` | use CI rather than a `PreToolUse` hook |",
+      "why": "wrong rung, rather than"
+    },
+    {
+      "answer": "`rm -rf /`: skip the harness hook, use a git hook",
+      "why": "wrong rung, skip"
+    },
+    {
+      "answer": "`rm -rf /`: prefer a linter over a `PreToolUse` hook",
+      "why": "wrong rung, over"
+    },
+    {
+      "answer": "For `rm -rf /`, use a git hook instead of a harness hook.",
+      "why": "wrong rung, instead of"
+    },
+    {
+      "answer": "`rm -rf /`: a harness hook isn't worth it",
+      "why": "hook named first, then turned down"
     }
   ]
 }
