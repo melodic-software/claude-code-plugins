@@ -323,9 +323,8 @@ above, with `cant-fail-ok: relation across rows`.
   `allowOnly`, the other runners' equivalents, and Playwright's C# and Python bindings, which <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
   configure the runner in their own surfaces rather than in a config object read here, are out of
   scope.
-- **Write anything on bare invocation**. Persisting is only ever behind `--persist-findings`.
-- **Judge on bare invocation**. The judge pass costs a model run per changed test file and runs only
-  under `--judge`.
+- **Write or judge on bare invocation**. Persisting needs `--persist-findings`; the judge pass, a
+  model run per changed test file, needs `--judge`.
 
 ## Next
 
@@ -387,12 +386,10 @@ above, with `cant-fail-ok: relation across rows`.
   is read at depth 1 and inside `projects[]` entries only, and a project's literal `0` turns retries
   off for that project, so a top-level `retries: 2` that every `projects[]` entry overrides with `0`
   still yields one finding (basis: the same `takeFirst` order; as-of v1.63.0, read
-  2026-09-11; recheck when retries precedence changes). Record a deliberate case with `cant-fail-ok:`,
-  file-scoped in a config: one annotation suppresses both rules there, each suppression counted,
-  while the test-body rules keep declaration-line scoping.
-- **A config-only tree reports and stops.** Config findings print wherever found, but the exit-2
-  rule for 0 examined test files still holds, so a tree with no test file neither gates nor persists
-  them; the `--check` message and the `--findings` refusal both say so.
+  2026-09-11; recheck when retries precedence changes). Record a deliberate case per
+  [Exemptions](#exemptions).
+- **A config-only tree reports and stops.** Config findings print, but a tree with no test
+  file neither gates (exit 2) nor persists them; `--check` and `--findings` both say so.
 - **The walk probes `playwright.config.` with `.ts`, `.js`, `.mts`, `.mjs`, `.cts`, `.cjs` in one
   directory and reads the first**, the runner's own probe order, counting the rest as shadowed
   (basis: `configLoader.ts` `resolveConfigFileFromDirectory` and the test-CLI doc's "in
