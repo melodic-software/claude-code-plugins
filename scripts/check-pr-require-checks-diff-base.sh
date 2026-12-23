@@ -112,18 +112,15 @@ for wf_path in "${wf_files[@]}"; do
 done
 
 helper_files=()
-if [[ -d "$ROOT/scripts" ]]; then
+add_helpers() {
+  local dir="$ROOT/$1" name_glob="$2" f
+  [[ -d "$dir" ]] || return 0
   while IFS= read -r f; do
-    [[ "$f" == *.test.sh ]] && continue
     helper_files+=("${f#"$ROOT/"}")
-  done < <(find "$ROOT/scripts" -maxdepth 1 -type f -name 'run-*-hygiene.sh' | LC_ALL=C sort)
-fi
-if [[ -d "$ROOT/.github/scripts/pr-require-checks" ]]; then
-  while IFS= read -r f; do
-    [[ "$f" == *.test.sh ]] && continue
-    helper_files+=("${f#"$ROOT/"}")
-  done < <(find "$ROOT/.github/scripts/pr-require-checks" -maxdepth 1 -type f -name '*.sh' | LC_ALL=C sort)
-fi
+  done < <(find "$dir" -maxdepth 1 -type f -name "$name_glob" ! -name '*.test.sh' | LC_ALL=C sort)
+}
+add_helpers scripts 'run-*-hygiene.sh'
+add_helpers .github/scripts/pr-require-checks '*.sh'
 
 for rel in "${helper_files[@]}"; do
   helper_findings="$(awk -v rel="$rel" '

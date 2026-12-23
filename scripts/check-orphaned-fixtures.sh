@@ -25,10 +25,7 @@ fi
 matched_baseline() {
   local path="$1" entry
   for entry in "${entries[@]}"; do
-    if [[ "$path" == "$entry" ]]; then
-      printf '%s' "$entry"
-      return 0
-    fi
+    [[ "$path" == "$entry" ]] && return 0
   done
   return 1
 }
@@ -68,11 +65,28 @@ eval_files_values_to() {
   printf -v "$__dest" '%s' "$__v"
 }
 
+tests_for=""
+skill_tests=()
+plugin_other_tests=()
+select_tests() {
+  local skill_dir="$1" plugin="$2" test_file
+  [[ "$tests_for" != "$skill_dir|$plugin" ]] || return 0
+  tests_for="$skill_dir|$plugin"
+  skill_tests=()
+  plugin_other_tests=()
+  for test_file in "${ALL_TEST_FILES[@]}"; do
+    case "$test_file" in
+      "$skill_dir"/*) skill_tests+=("$test_file") ;;
+      "$plugin"/*) plugin_other_tests+=("$test_file") ;;
+      *) ;;
+    esac
+  done
+}
+
 consumed() {
   local fixture="$1"
   local fixtures_dir evals_dir skill_dir evals_json rel base plugin plugin_rel files_values
-  local esc_base base_re test_file line
-  local -a skill_tests plugin_other_tests
+  local esc_base base_re line
 
   fixtures_dir="${fixture%/*}"
   while [[ "$fixtures_dir" == */* && "${fixtures_dir##*/}" != "fixtures" ]]; do
@@ -143,16 +157,7 @@ consumed() {
   fi
 
   plugin_rel="${fixture#"$plugin"/}"
-  skill_tests=()
-  plugin_other_tests=()
-  for test_file in "${ALL_TEST_FILES[@]}"; do
-    [[ -n "$test_file" ]] || continue
-    case "$test_file" in
-      "$skill_dir"/*) skill_tests+=("$test_file") ;;
-      "$plugin"/*) plugin_other_tests+=("$test_file") ;;
-      *) ;;
-    esac
-  done
+  select_tests "$skill_dir" "$plugin"
   if ((${#skill_tests[@]} > 0)) && grep -qE -- "$base_re" "${skill_tests[@]}"; then
     return 0
   fi
@@ -171,7 +176,7 @@ if [[ "$mode" == "discover" ]]; then
   for f in "${fixtures[@]}"; do
     if consumed "$f"; then
       printf '%-14s %s\n' "CONSUMED" "$f"
-    elif matched_baseline "$f" >/dev/null; then
+    elif matched_baseline "$f"; then
       printf '%-14s %s\n' "GRANDFATHERED" "$f"
     else
       printf '%-14s %s\n' "ORPHAN" "$f"
@@ -184,8 +189,8 @@ for f in "${fixtures[@]}"; do
   if consumed "$f"; then
     continue
   fi
-  if p="$(matched_baseline "$f")"; then
-    read_list::mark_used "$p"
+  if matched_baseline "$f"; then
+    read_list::mark_used "$f"
     continue
   fi
   echo "ORPHANED FIXTURE: $f is under evals/fixtures/ but no eval case references it and no test asserts on it." >&2

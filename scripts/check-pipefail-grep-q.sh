@@ -276,7 +276,7 @@ function scan(file,   x, y, y2, w, gl, text) {
 function finish(   li) {
   S = ""
   for (li = 1; li <= n; li++) S = S L[li] "\n"
-  scan(cur)
+  if (index(S, "grep")) scan(cur)
 }
 FNR == 1 {
   if (NR > 1 && n > 0) finish()

@@ -8,7 +8,6 @@ cd "$ROOT" || {
   echo "check-purged-em-dashes: cannot enter root: $ROOT" >&2
   exit 2
 }
-ROOT="$(pwd)"
 
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
@@ -66,10 +65,6 @@ glob_matches_path() {
   IFS=/ read -ra pparts <<<"$path"
   ((${#gparts[@]} == ${#pparts[@]})) || return 1
   for ((i = 0; i < ${#gparts[@]}; i++)); do
-    if [[ -z "${gparts[i]}" ]]; then
-      [[ -z "${pparts[i]}" ]] || return 1
-      continue
-    fi
     # The unquoted right side is a glob on purpose; quoting would compare literals.
     # shellcheck disable=SC2053,SC2254
     [[ "${pparts[i]}" == ${gparts[i]} ]] || return 1
@@ -108,7 +103,6 @@ done
 pattern_char='[][*?+@!(\]'
 
 stale=0
-excluded=0
 for glob in "${GLOBS[@]}"; do
   IFS=/ read -ra gparts <<<"$glob"
   n=${#gparts[@]} k=0 prefix=""
