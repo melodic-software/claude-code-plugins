@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [5.2.8] - 2026-12-23
+
+### Changed
+
+- `/docs-hygiene:extract-ssot` keeps to one existing owner when a user suggests a new shared file for text that has only two copies. It names the owner and points the other copy at it, where some runs wrote out the suggested file.
+
 ## [5.2.7] - 2026-12-23
 
 ### Changed
