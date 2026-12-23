@@ -9,7 +9,7 @@ readonly PROBE
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 readonly WORK
 trap 'rm -rf "$WORK"' EXIT
 
@@ -36,6 +36,13 @@ left_in() { find "$1" -maxdepth 1 -name 'untracked-cache-probe.*' | wc -l | tr -
 
 line() { sed -n "s/^$1=//p" <<<"$RUN_OUT"; }
 
+assert_measured() {
+  case "$RUN_RC:$(line result)" in
+    0:supported | 1:unsupported) pass "$1 ($RUN_RC)" ;;
+    *) fail "$1" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
+  esac
+}
+
 SHIM="$WORK/shim"
 mkdir -p "$SHIM"
 cat >"$SHIM/df" <<'DF'
@@ -56,10 +63,7 @@ status_before="$(git -C "$REPO" status --porcelain --untracked-files=all)"
 index_before="$(index_hash "$REPO")"
 assert_eq "the repository has an index to compare" "64" "${#index_before}"
 probe "$REPO" --scratch-root "$ROOT"
-case "$RUN_RC:$(line result)" in
-  0:supported | 1:unsupported) pass "the exit code and the result line agree ($RUN_RC)" ;;
-  *) fail "the exit code and the result line agree" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
-esac
+assert_measured "the exit code and the result line agree"
 assert_contains "git's own message is passed through" "Testing mtime in" "$(line detail)"
 assert_contains "git tested the scratch dir, not the repository" "untracked-cache-probe." "$(line detail)"
 assert_eq "the volume tested is named" "yes" "$([[ -n "$(line volume)" && "$(line volume)" != unknown ]] && echo yes || echo no)"
@@ -111,7 +115,7 @@ probe "$REPO" --scratch-root /c
 assert_eq "a mounted drive root is refused as a scratch root" "2|no-data" "$RUN_RC|$(line reason_code)"
 probe "$REPO" --scratch-root "$WORK/missing"
 assert_eq "a missing root is refused" "2|no-data" "$RUN_RC|$(line reason_code)"
-assert_eq "a missing root is not created" "absent" "$([[ -e "$WORK/missing" ]] && echo present || echo absent)"
+assert_absent "a missing root is not created" "$WORK/missing"
 
 capture from "$REPO" env TMPDIR="$ROOT" bash "$PROBE"
 assert_contains "the default root is TMPDIR" "$(basename "$ROOT")/untracked-cache-probe." "$(line detail)"
@@ -135,25 +139,21 @@ assert_contains "the reason says what failed" "could not create a scratch dir un
 assert_contains "the reason names git's own test as a separate tool" "git update-index --test-untracked-cache" "$(line reason)"
 assert_eq "git never ran when the scratch dir could not be created" "0" "$(grep -c '^detail=' <<<"$RUN_OUT")"
 
+refused_inside() {
+  local status_before index_before
+  status_before="$(git -C "$REPO" status --porcelain --untracked-files=all)"
+  index_before="$(index_hash "$REPO")"
+  probe "$REPO" --scratch-root "$1"
+  assert_eq "$2 is not checked" "2|no-data" "$RUN_RC|$(line reason_code)"
+  assert_contains "the reason says the root is inside the repository" "is inside the repository" "$(line reason)"
+  assert_eq "git never ran for $2" "0" "$(grep -c '^detail=' <<<"$RUN_OUT")"
+  assert_eq "the repository's status is unchanged by $2" "$status_before" "$(git -C "$REPO" status --porcelain --untracked-files=all)"
+  assert_eq "the repository's index is unchanged by $2" "$index_before" "$(index_hash "$REPO")"
+}
 mkdir -p "$REPO/sub"
-status_before="$(git -C "$REPO" status --porcelain --untracked-files=all)"
-index_before="$(index_hash "$REPO")"
-probe "$REPO" --scratch-root "$REPO/sub"
-assert_eq "a scratch root inside the repository is not checked" "2|no-data" "$RUN_RC|$(line reason_code)"
-assert_contains "the reason says the root is inside the repository" "is inside the repository" "$(line reason)"
+refused_inside "$REPO/sub" "a scratch root inside the repository"
 assert_eq "nothing is created inside the repository" "0" "$(left_in "$REPO/sub")"
-assert_eq "git never ran inside the repository" "0" "$(grep -c '^detail=' <<<"$RUN_OUT")"
-assert_eq "the repository's status is unchanged by an inside root" "$status_before" "$(git -C "$REPO" status --porcelain --untracked-files=all)"
-assert_eq "the repository's index is unchanged by an inside root" "$index_before" "$(index_hash "$REPO")"
-
-status_before="$(git -C "$REPO" status --porcelain --untracked-files=all)"
-index_before="$(index_hash "$REPO")"
-probe "$REPO" --scratch-root "$REPO"
-assert_eq "a scratch root that is the repository is not checked" "2|no-data" "$RUN_RC|$(line reason_code)"
-assert_contains "the reason says the root is inside the repository" "is inside the repository" "$(line reason)"
-assert_eq "git never ran for a root that is the repository" "0" "$(grep -c '^detail=' <<<"$RUN_OUT")"
-assert_eq "the repository's status is unchanged by a root that is the repository" "$status_before" "$(git -C "$REPO" status --porcelain --untracked-files=all)"
-assert_eq "the repository's index is unchanged by a root that is the repository" "$index_before" "$(index_hash "$REPO")"
+refused_inside "$REPO" "a scratch root that is the repository"
 
 XDG_SAME="$WORK/xdg-same"
 mkdir -p "$XDG_SAME"
@@ -171,51 +171,40 @@ esac
 DF
 chmod +x "$FALLBACK_SHIM/df"
 
-capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$XDG_SAME" bash "$PROBE"
-case "$RUN_RC:$(line result)" in
-  0:supported | 1:unsupported) pass "XDG cache fallback succeeds when TMPDIR is on another volume ($RUN_RC)" ;;
-  *) fail "XDG cache fallback succeeds when TMPDIR is on another volume" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
-esac
+probe_fallback() {
+  capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$1" bash "$PROBE"
+}
+
+probe_fallback "$XDG_SAME"
+assert_measured "XDG cache fallback succeeds when TMPDIR is on another volume"
 assert_contains "XDG fallback uses performance-probe dir" "xdg-same/performance-probe/untracked-cache-probe." "$(line detail)"
 assert_eq "XDG fallback leaves no leftover dirs" "0" "$(left_in "$XDG_SAME/performance-probe")"
 assert_eq "nothing created in cross-volume TMPDIR" "0" "$(left_in "$ROOT")"
 
 XDG_OTHER="$WORK/xdg-other"
 mkdir -p "$XDG_OTHER"
-capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$XDG_OTHER" bash "$PROBE"
-case "$RUN_RC:$(line result)" in
-  0:supported | 1:unsupported) pass "repo-parent fallback succeeds when TMPDIR and XDG cache are off-volume ($RUN_RC)" ;;
-  *) fail "repo-parent fallback succeeds when TMPDIR and XDG cache are off-volume" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
-esac
+probe_fallback "$XDG_OTHER"
+assert_measured "repo-parent fallback succeeds when TMPDIR and XDG cache are off-volume"
 assert_contains "repo-parent fallback runs in parent dir, outside repo" "$(basename "$WORK")/untracked-cache-probe." "$(line detail)"
 assert_not_contains "repo-parent fallback never writes inside repo" "$REPO/untracked-cache-probe." "$(line detail)"
 assert_eq "repo-parent fallback leaves no leftover dirs" "0" "$(left_in "$WORK")"
 
-capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$REPO/.cache" bash "$PROBE"
-case "$RUN_RC:$(line result)" in
-  0:supported | 1:unsupported) pass "inside-repo XDG_CACHE_HOME is skipped for repo parent ($RUN_RC)" ;;
-  *) fail "inside-repo XDG_CACHE_HOME is skipped for repo parent" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
-esac
-assert_eq "inside-repo XDG_CACHE_HOME is never created" "absent" "$([[ -e "$REPO/.cache" ]] && echo present || echo absent)"
+probe_fallback "$REPO/.cache"
+assert_measured "inside-repo XDG_CACHE_HOME is skipped for repo parent"
+assert_absent "inside-repo XDG_CACHE_HOME is never created" "$REPO/.cache"
 assert_eq "repo-parent fallback after inside-repo XDG leaves no leftover dirs" "0" "$(left_in "$WORK")"
 
-capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$WORK/missing/../repo/cache" bash "$PROBE"
-case "$RUN_RC:$(line result)" in
-  0:supported | 1:unsupported) pass "dotdot-normalized inside-repo XDG_CACHE_HOME is skipped for repo parent ($RUN_RC)" ;;
-  *) fail "dotdot-normalized inside-repo XDG_CACHE_HOME is skipped for repo parent" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
-esac
-assert_eq "missing prefix before dotdot is never created" "absent" "$([[ -e "$WORK/missing" ]] && echo present || echo absent)"
-assert_eq "dotdot target inside repo is never created" "absent" "$([[ -e "$REPO/cache" ]] && echo present || echo absent)"
+probe_fallback "$WORK/missing/../repo/cache"
+assert_measured "dotdot-normalized inside-repo XDG_CACHE_HOME is skipped for repo parent"
+assert_absent "missing prefix before dotdot is never created" "$WORK/missing"
+assert_absent "dotdot target inside repo is never created" "$REPO/cache"
 assert_not_contains "dotdot-normalized inside-repo XDG never probes inside repo" "$REPO/" "$(line detail)"
 assert_eq "repo-parent fallback after dotdot XDG leaves no leftover dirs" "0" "$(left_in "$WORK")"
 
 ln -s "$REPO" "$WORK/repo-link"
-capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$WORK/missing/../repo-link/cache" bash "$PROBE"
-case "$RUN_RC:$(line result)" in
-  0:supported | 1:unsupported) pass "dotdot-plus-symlink inside-repo XDG_CACHE_HOME is skipped ($RUN_RC)" ;;
-  *) fail "dotdot-plus-symlink inside-repo XDG_CACHE_HOME is skipped" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
-esac
-assert_eq "dotdot-plus-symlink target inside repo is never created" "absent" "$([[ -e "$REPO/cache" ]] && echo present || echo absent)"
+probe_fallback "$WORK/missing/../repo-link/cache"
+assert_measured "dotdot-plus-symlink inside-repo XDG_CACHE_HOME is skipped"
+assert_absent "dotdot-plus-symlink target inside repo is never created" "$REPO/cache"
 assert_not_contains "dotdot-plus-symlink XDG never probes inside repo" "$REPO/" "$(line detail)"
 
 capture from "$WORK/plain" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$XDG_SAME" bash "$PROBE" --repo "$REPO" --json

@@ -55,7 +55,9 @@ The rules for this block are in
 
 This repository is the only authoritative listing of what this marketplace publishes: the plugins in
 `plugins/` on the default branch, listed machine-readably in
-[`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json).
+[`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json). No plugin here ships an MCP
+server; first-party custom MCP servers (`miro`, `sql-server`) live in
+[`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers).
 
 Some third-party directory sites credit this publisher with skills that have never existed here. If
 a skill credited to this marketplace is not in `plugins/` on the default branch, it is not ours.

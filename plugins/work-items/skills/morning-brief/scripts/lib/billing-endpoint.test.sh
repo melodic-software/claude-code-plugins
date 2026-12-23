@@ -5,40 +5,15 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$SCRIPT_DIR/billing-endpoint.sh"
 
-PASS=0
-FAIL=0
+# shellcheck source=plugins/work-items/tools/work-item-tracker/tests/lib.sh
+source "${SCRIPT_DIR%/*/*/*/*}/tools/work-item-tracker/tests/lib.sh"
 
-assert_eq() {
-  local name="$1" want="$2" got="$3"
-  if [[ "$want" == "$got" ]]; then
-    echo "PASS: $name"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $name (want='$want', got='$got')" >&2
-    FAIL=$((FAIL + 1))
-  fi
-}
-
-assert_contains() {
-  local name="$1" haystack="$2" needle="$3"
-  if [[ "$haystack" == *"$needle"* ]]; then
-    echo "PASS: $name"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $name (expected '$needle' in '$haystack')" >&2
-    FAIL=$((FAIL + 1))
-  fi
-}
-
-assert_not_contains() {
-  local name="$1" haystack="$2" needle="$3"
-  if [[ "$haystack" != *"$needle"* ]]; then
-    echo "PASS: $name"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $name (did not expect '$needle' in '$haystack')" >&2
-    FAIL=$((FAIL + 1))
-  fi
+assert_rejected() {
+  local rc_label="$1" out_label="$2" rc=0 out
+  shift 2
+  out="$("$@" 2>/dev/null)" || rc=$?
+  assert_eq "$rc_label" "1" "$rc"
+  assert_eq "$out_label" "" "$out"
 }
 
 if [[ ! -f "$LIB" ]]; then
@@ -114,34 +89,19 @@ assert_eq "explicit user override" \
   "$(billing_api_path usage "" user my-user)"
 
 reset_scope
-rc=0
-out="$(billing_resolved_scope 2>/dev/null)" || rc=$?
-assert_eq "empty scope returns non-zero" "1" "$rc"
-assert_eq "empty scope prints nothing" "" "$out"
+assert_rejected "empty scope returns non-zero" "empty scope prints nothing" billing_resolved_scope
 
-rc=0
-out="$(billing_api_path usage "year=2026&month=7" 2>/dev/null)" || rc=$?
-assert_eq "no resolved target returns non-zero" "1" "$rc"
-assert_eq "no resolved target prints nothing" "" "$out"
+assert_rejected "no resolved target returns non-zero" "no resolved target prints nothing" billing_api_path usage "year=2026&month=7"
 
 for bad_slug in "../evil" "org/sub" "-leading" "trailing-" "has space" $'ctrl\nchar' ""; do
-  rc=0
-  out="$(billing_api_path usage "" enterprise "$bad_slug" 2>/dev/null)" || rc=$?
-  assert_eq "invalid slug rejected ($bad_slug)" "1" "$rc"
-  assert_eq "invalid slug prints nothing ($bad_slug)" "" "$out"
+  assert_rejected "invalid slug rejected ($bad_slug)" "invalid slug prints nothing ($bad_slug)" billing_api_path usage "" enterprise "$bad_slug"
 done
 
 for bad_resource in "" "../etc" "usage/extra" "unknown"; do
-  rc=0
-  out="$(billing_api_path "$bad_resource" "" org acme-org 2>/dev/null)" || rc=$?
-  assert_eq "invalid resource rejected ($bad_resource)" "1" "$rc"
-  assert_eq "invalid resource prints nothing ($bad_resource)" "" "$out"
+  assert_rejected "invalid resource rejected ($bad_resource)" "invalid resource prints nothing ($bad_resource)" billing_api_path "$bad_resource" "" org acme-org
 done
 
-rc=0
-out="$(billing_api_path usage "" team acme-org 2>/dev/null)" || rc=$?
-assert_eq "unknown scope rejected" "1" "$rc"
-assert_eq "unknown scope prints nothing" "" "$out"
+assert_rejected "unknown scope rejected" "unknown scope prints nothing" billing_api_path usage "" team acme-org
 
 rc=0
 billing_classify_error org "Not Found (HTTP 404)" "" || rc=$?
@@ -204,5 +164,5 @@ billing_classify_error org "GraphQL is not available from Claude Code sessions (
 assert_eq "GraphQL blocked stays generic error (1)" "1" "$rc"
 
 echo
-echo "billing-endpoint.test.sh: $PASS passed, $FAIL failed"
-((FAIL == 0))
+echo "billing-endpoint.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed"
+((FAILED == 0))

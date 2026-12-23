@@ -405,7 +405,6 @@ exit 0
       HOME: homeDir,
       MAX_COST: "5",
       DISPATCH: "true",
-      MODEL: "",
       EVAL_MODEL: "claude-sonnet-5-5",
       EVAL_JUDGE_MODEL: "claude-sonnet-5-5",
       RUNS: "1",

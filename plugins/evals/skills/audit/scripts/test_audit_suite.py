@@ -10,25 +10,25 @@ Run directly with: python3 plugins/evals/skills/audit/scripts/test_audit_suite.p
 """
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from textwrap import dedent
+from typing import Any
 
 SCRIPT = Path(__file__).resolve().parent / "audit-suite.py"
 REPO_ROOT = Path(__file__).resolve().parents[5]
 EVALS_PLUGIN = REPO_ROOT / "plugins" / "evals"
 
 
-def write_file(path, text):
+def write_file(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def run_audit(*args):
+def run_audit(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
@@ -37,15 +37,12 @@ def run_audit(*args):
     )
 
 
-def snapshot_tree(root):
-    entries = []
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames.sort()
-        for name in sorted(filenames):
-            full = Path(dirpath) / name
-            rel = full.relative_to(root).as_posix()
-            entries.append((rel, full.read_bytes()))
-    return entries
+def snapshot_tree(root: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
 
 
 def build_fixture_plugin(root):
@@ -262,15 +259,34 @@ def build_fixture_plugin(root):
     return plugin
 
 
+def make_plugin(
+    root: Path, name: str, skills: tuple[str, ...], **manifest: object
+) -> Path:
+    plugin = root / name
+    write_file(
+        plugin / ".claude-plugin" / "plugin.json",
+        json.dumps({"name": name, **manifest}) + "\n",
+    )
+    for skill in skills:
+        write_file(
+            plugin / "skills" / skill / "SKILL.md",
+            f"---\ndescription: {skill}\n---\n",
+        )
+    return plugin
+
+
 class AuditSuiteTests(unittest.TestCase):
+    def audit_json(self, target: Path) -> dict[str, Any]:
+        run = run_audit(str(target), "--json")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return json.loads(run.stdout)
+
     def test_fixture_plugin_json_and_text(self):
         with tempfile.TemporaryDirectory() as tmp:
             plugin = build_fixture_plugin(Path(tmp))
             before = snapshot_tree(plugin)
 
-            json_run = run_audit(str(plugin), "--json")
-            self.assertEqual(json_run.returncode, 0, json_run.stderr)
-            report = json.loads(json_run.stdout)
+            report = self.audit_json(plugin)
 
             self.assertEqual(report["plugin"], "demo")
             self.assertEqual(report["counts"]["no_case"], 1)
@@ -383,8 +399,8 @@ class AuditSuiteTests(unittest.TestCase):
     def test_suite_dir_target_resolves_parent_plugin(self):
         with tempfile.TemporaryDirectory() as tmp:
             plugin = build_fixture_plugin(Path(tmp))
-            by_plugin = json.loads(run_audit(str(plugin), "--json").stdout)
-            by_suite = json.loads(run_audit(str(plugin / "evals"), "--json").stdout)
+            by_plugin = self.audit_json(plugin)
+            by_suite = self.audit_json(plugin / "evals")
             self.assertEqual(by_plugin["counts"], by_suite["counts"])
             self.assertEqual(by_plugin["no_case"], by_suite["no_case"])
             self.assertEqual(by_plugin["legacy_only"], by_suite["legacy_only"])
@@ -397,9 +413,7 @@ class AuditSuiteTests(unittest.TestCase):
                 suite / "nested" / "case-a" / "graders" / "judge.md",
                 "---\ntype: llm\n---\n\nBe accurate.\n",
             )
-            run = run_audit(str(suite), "--json")
-            self.assertEqual(run.returncode, 0, run.stderr)
-            report = json.loads(run.stdout)
+            report = self.audit_json(suite)
             self.assertEqual(report["skills"], [])
             self.assertEqual(report["case_count"], 1)
             self.assertEqual(report["counts"]["judged_without_samples"], 1)
@@ -409,16 +423,7 @@ class AuditSuiteTests(unittest.TestCase):
 
     def test_other_skill_negation_and_alternation_trigger(self):
         with tempfile.TemporaryDirectory() as tmp:
-            plugin = Path(tmp) / "alpha"
-            write_file(
-                plugin / ".claude-plugin" / "plugin.json",
-                json.dumps({"name": "alpha"}) + "\n",
-            )
-            for skill in ("one", "two"):
-                write_file(
-                    plugin / "skills" / skill / "SKILL.md",
-                    f"---\ndescription: {skill}\n---\n",
-                )
+            plugin = make_plugin(Path(tmp), "alpha", ("one", "two"))
             write_file(
                 plugin / "skills" / "one" / "evals" / "evals.json",
                 json.dumps({"evals": []}) + "\n",
@@ -467,9 +472,7 @@ class AuditSuiteTests(unittest.TestCase):
                 ),
             )
 
-            run = run_audit(str(plugin), "--json")
-            self.assertEqual(run.returncode, 0, run.stderr)
-            report = json.loads(run.stdout)
+            report = self.audit_json(plugin)
             self.assertEqual(report["legacy_only"], [])
             self.assertEqual(
                 [item["skill"] for item in report["no_deterministic_trigger"]],
@@ -486,16 +489,9 @@ class AuditSuiteTests(unittest.TestCase):
 
     def test_alternation_grader_is_not_single_skill_coverage(self):
         with tempfile.TemporaryDirectory() as tmp:
-            plugin = Path(tmp) / "multi"
-            write_file(
-                plugin / ".claude-plugin" / "plugin.json",
-                json.dumps({"name": "multi"}) + "\n",
+            plugin = make_plugin(
+                Path(tmp), "multi", ("pinned", "both", "only-alt", "mixed", "other")
             )
-            for skill in ("pinned", "both", "only-alt", "mixed", "other"):
-                write_file(
-                    plugin / "skills" / skill / "SKILL.md",
-                    f"---\ndescription: {skill}\n---\n",
-                )
 
             def write_case(name, skill, patterns):
                 write_file(
@@ -519,9 +515,7 @@ class AuditSuiteTests(unittest.TestCase):
                 ['"skill":"multi:mixed"|' + alternation % "pinned"],
             )
 
-            run = run_audit(str(plugin), "--json")
-            self.assertEqual(run.returncode, 0, run.stderr)
-            report = json.loads(run.stdout)
+            report = self.audit_json(plugin)
             self.assertEqual(
                 [item["skill"] for item in report["no_case"]], ["multi:other"]
             )
@@ -548,14 +542,7 @@ class AuditSuiteTests(unittest.TestCase):
 
     def test_unconstrained_skill_grader_is_not_trigger_coverage(self):
         with tempfile.TemporaryDirectory() as tmp:
-            plugin = Path(tmp) / "loose"
-            write_file(
-                plugin / ".claude-plugin" / "plugin.json",
-                json.dumps({"name": "loose"}) + "\n",
-            )
-            write_file(
-                plugin / "skills" / "only" / "SKILL.md", "---\ndescription: only\n---\n"
-            )
+            plugin = make_plugin(Path(tmp), "loose", ("only",))
             write_file(
                 plugin / "evals" / "fire" / "prompt.md",
                 "---\ntags: [only]\n---\n\nDo only.\n",
@@ -565,21 +552,13 @@ class AuditSuiteTests(unittest.TestCase):
                 "---\ntype: tool_used\ntool: Skill\nmin: 1\n---\n",
             )
 
-            run = run_audit(str(plugin), "--json")
-            self.assertEqual(run.returncode, 0, run.stderr)
-            report = json.loads(run.stdout)
+            report = self.audit_json(plugin)
             self.assertEqual(report["counts"]["no_deterministic_trigger"], 1)
 
     def test_custom_experimental_evals_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
-            plugin = Path(tmp) / "custom"
-            write_file(
-                plugin / ".claude-plugin" / "plugin.json",
-                json.dumps({"name": "custom", "experimental": {"evals": "my-evals"}})
-                + "\n",
-            )
-            write_file(
-                plugin / "skills" / "only" / "SKILL.md", "---\ndescription: only\n---\n"
+            plugin = make_plugin(
+                Path(tmp), "custom", ("only",), experimental={"evals": "my-evals"}
             )
             write_file(
                 plugin / "my-evals" / "fire" / "prompt.md",
@@ -598,9 +577,7 @@ class AuditSuiteTests(unittest.TestCase):
                 "---\ntype: tool_used\ntool: Skill\nmin: 0\nmax: 0\n---\n",
             )
 
-            run = run_audit(str(plugin), "--json")
-            self.assertEqual(run.returncode, 0, run.stderr)
-            report = json.loads(run.stdout)
+            report = self.audit_json(plugin)
             self.assertEqual(report["counts"]["no_case"], 0)
             self.assertEqual(report["counts"]["no_deterministic_trigger"], 0)
             self.assertEqual(report["counts"]["no_should_not_fire"], 0)
@@ -623,7 +600,7 @@ class AuditSuiteTests(unittest.TestCase):
             first = build_fixture_plugin(Path(tmp) / "a")
             second = build_fixture_plugin(Path(tmp) / "b")
 
-            report = json.loads(run_audit(str(first), "--json").stdout)
+            report = self.audit_json(first)
             self.assertEqual(
                 report["cases_per_skill"],
                 {"covered-skill": 2, "judged-only-skill": 1, "no-neg-skill": 1},
@@ -686,9 +663,7 @@ class AuditSuiteTests(unittest.TestCase):
             self.assertEqual(run_audit(str(plugin), "--size-guide", "3").returncode, 2)
 
     def test_live_evals_plugin_runs_cleanly(self):
-        run = run_audit(str(EVALS_PLUGIN), "--json")
-        self.assertEqual(run.returncode, 0, run.stderr)
-        report = json.loads(run.stdout)
+        report = self.audit_json(EVALS_PLUGIN)
         self.assertEqual(report["plugin"], "evals")
         self.assertGreater(report["case_count"], 0)
 

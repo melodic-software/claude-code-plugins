@@ -46,8 +46,10 @@ discovers. Run it directly with: python3 test_run_validity.py
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 import ntpath
 import re
@@ -88,12 +90,26 @@ def runs_of(result):
 
 
 class RunValidityTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.module = load_run_validity_module()
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
 
     def run_script(self, path: object, *args: str) -> subprocess.CompletedProcess[str]:
+        argv = [str(path), *args]
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.module.main(argv)
+        return subprocess.CompletedProcess(argv, code, out.getvalue(), err.getvalue())
+
+    def spawn_script(
+        self, path: object, *args: str
+    ) -> subprocess.CompletedProcess[str]:
+        """Run the script in its own interpreter, as a user does."""
         return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), str(path), *args],
             capture_output=True,
@@ -120,6 +136,13 @@ class RunValidityTest(unittest.TestCase):
             (self.dir / "suite" / case["dir"]).mkdir(parents=True, exist_ok=True)
         return result
 
+    def run_traced(
+        self, trace: Path, case: int, arm: str, **row: object
+    ) -> subprocess.CompletedProcess[str]:
+        result = self.clean()
+        result["cases"][case]["arms"][arm][0].update(tracePath=str(trace), **row)
+        return self.run_script(self.write(result), "--runs", "1")
+
     def assert_verdict(
         self, proc: subprocess.CompletedProcess[str], verdict: str, code: int
     ) -> None:
@@ -130,7 +153,7 @@ class RunValidityTest(unittest.TestCase):
         )
 
     def test_r2_is_invalid_for_its_denials_and_its_unfired_skill(self):
-        proc = self.run_script(INVALID, "--runs", "2")
+        proc = self.spawn_script(INVALID, "--runs", "2")
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check permission denials: FAIL (3 denials in 3 runs)", proc.stdout
@@ -198,7 +221,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertNotIn("ceiling", verdict)
 
     def test_clean_runs_are_valid_with_their_warnings_named(self):
-        proc = self.run_script(self.write(self.clean()), "--runs", "1")
+        proc = self.spawn_script(self.write(self.clean()), "--runs", "1")
         self.assert_verdict(proc, "VALID", 0)
         self.assertIn("traces: 6 of 6 tracePaths resolve", proc.stdout)
         self.assertIn(
@@ -220,9 +243,7 @@ class RunValidityTest(unittest.TestCase):
         """Run the clean result with measurable-criterion's case.yaml holding
         text, under a suite root beside the result."""
         result = self.clean()
-        result["suite"]["root"] = "suite"
         case_yaml = self.dir / "suite" / result["cases"][1]["dir"] / "case.yaml"
-        case_yaml.parent.mkdir(parents=True, exist_ok=True)
         case_yaml.write_text(text, encoding="utf-8")
         return self.run_script(self.write(result), "--runs", "1", *args)
 
@@ -341,7 +362,6 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_case_yaml_that_cannot_be_opened_is_unchecked(self):
         result = self.clean()
-        result["suite"]["root"] = "suite"
         (self.dir / "suite" / result["cases"][0]["dir"] / "case.yaml").mkdir(
             parents=True
         )
@@ -407,11 +427,7 @@ class RunValidityTest(unittest.TestCase):
     def test_an_empty_trace_leaves_denials_unchecked(self):
         empty = self.dir / "empty.jsonl"
         empty.write_text("", encoding="utf-8")
-        result = self.write(self.clean())
-        data = json.loads(result.read_text(encoding="utf-8"))
-        data["cases"][0]["arms"]["with"][0]["tracePath"] = str(empty)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(empty, 0, "with")
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: UNCHECKED", proc.stdout)
 
@@ -454,11 +470,7 @@ class RunValidityTest(unittest.TestCase):
             '{"type":"result","subtype":"error_during_execution","is_error":true}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][0]["arms"]["without"][0]["tracePath"] = str(trace)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 0, "without")
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "case control-no-trigger, without-arm run 1: its trace ends in an error",
@@ -493,11 +505,7 @@ class RunValidityTest(unittest.TestCase):
             '{"type":"result","subtype":"error_during_execution","is_error":true}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][0]["arms"]["with"][0].update(tracePath=str(trace), turns=0)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 0, "with", turns=0)
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("its trace ends in an error", proc.stdout)
         self.assertIn("check session started: PASS", proc.stdout)
@@ -510,11 +518,7 @@ class RunValidityTest(unittest.TestCase):
             '{"type":"result","subtype":"success","is_error":false,"num_turns":0}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=0)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "with", turns=0)
         self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "check session started: PASS (every run ran and no trace shows a sandbox"
@@ -542,13 +546,7 @@ class RunValidityTest(unittest.TestCase):
             '{"type":"result","subtype":"success","is_error":false,"num_turns":0}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["with"][0].update(
-            tracePath=str(trace), turns=0, costUsd=0
-        )
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "with", turns=0, costUsd=0)
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout
@@ -584,11 +582,7 @@ class RunValidityTest(unittest.TestCase):
             + "\n",
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=turns)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        return trace, self.run_script(result, "--runs", "1")
+        return trace, self.run_traced(trace, 1, "with", turns=turns)
 
     def test_a_zero_turn_run_whose_result_is_the_pre_command_failure_is_invalid(self):
         trace, proc = self.last_message_run("aborted.jsonl", self.ABORT_TEXT, 0)
@@ -616,11 +610,7 @@ class RunValidityTest(unittest.TestCase):
             + "\n",
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=0)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "with", turns=0)
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout
@@ -655,11 +645,7 @@ class RunValidityTest(unittest.TestCase):
             '{"type":"result","subtype":"success","is_error":false,"num_turns":0}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=0)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "with", turns=0)
         self.assert_verdict(proc, "VALID", 0)
         self.assertIn("check session started: PASS", proc.stdout)
 
@@ -715,11 +701,7 @@ class RunValidityTest(unittest.TestCase):
             + '\n{"type":"result","subtype":"success","is_error":false,"num_turns":3}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["without"][0].update(tracePath=str(trace), turns=3)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "without", turns=3)
         self.assertIn("check session started: PASS", proc.stdout)
 
     def bash_trace(self, name, results):
@@ -754,11 +736,7 @@ class RunValidityTest(unittest.TestCase):
             + '{"type":"result","subtype":"success","is_error":false,"num_turns":4}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["without"][0].update(tracePath=str(trace), turns=4)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(result, "--runs", "1"), trace
+        return self.run_traced(trace, 1, "without", turns=4), trace
 
     def test_a_run_whose_every_bash_call_failed_with_no_output_is_invalid(self):
         proc, trace = self.bash_trace(
@@ -809,22 +787,16 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn("check session started: PASS", proc.stdout, name)
 
     def test_a_trace_showing_the_sandbox_failing_to_start_is_invalid(self):
-        trace = self.dir / "no-sandbox.jsonl"
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1",'
-            '"name":"Bash","input":{"command":"ls"}}]}}\n'
-            '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1",'
-            '"is_error":true,"content":"Sandbox is required but failed to initialize:'
-            ' Failed to create bridge sockets after 5 attempts."}]}}\n'
-            '{"type":"result","subtype":"success","is_error":false,"num_turns":4}\n',
-            encoding="utf-8",
+        proc, trace = self.bash_trace(
+            "no-sandbox.jsonl",
+            [
+                (
+                    True,
+                    "Sandbox is required but failed to initialize:"
+                    " Failed to create bridge sockets after 5 attempts.",
+                )
+            ],
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["without"][0].update(tracePath=str(trace), turns=4)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: the shell sandbox failed"
@@ -1439,50 +1411,8 @@ class RunValidityTest(unittest.TestCase):
 
     def reads_trace(self, name, command, text):
         """A trace at <dir>/<name>/out/ with one failed Bash call running command."""
-        trace = self.dir / name / "out" / "trace.jsonl"
-        trace.parent.mkdir(parents=True, exist_ok=True)
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + json.dumps(
-                {
-                    "type": "assistant",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_use",
-                                "id": "b0",
-                                "name": "Bash",
-                                "input": {"command": command},
-                            }
-                        ]
-                    },
-                }
-            )
-            + "\n"
-            + json.dumps(
-                {
-                    "type": "user",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_result",
-                                "tool_use_id": "b0",
-                                "is_error": True,
-                                "content": text,
-                            }
-                        ]
-                    },
-                }
-            )
-            + "\n"
-            + '{"type":"result","subtype":"success","is_error":false,"num_turns":4}\n',
-            encoding="utf-8",
-        )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["without"][0].update(tracePath=str(trace), turns=4)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(result, "--runs", "1")
+        proc, _ = self.bash_trace(f"{name}/out/trace.jsonl", [(True, text, command)])
+        return proc
 
     def test_a_failed_read_quoting_a_read_only_file_system_passes(self):
         saved = self.dir.joinpath(
@@ -1543,11 +1473,7 @@ class RunValidityTest(unittest.TestCase):
             '{"type":"result","subtype":"success","is_error":false,"num_turns":3}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["without"][0].update(tracePath=str(trace), turns=3)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "without", turns=3)
         self.assertIn("check session started: PASS", proc.stdout)
 
     def test_a_run_with_turns_whose_pre_computed_command_failed_is_invalid(self):
@@ -1564,11 +1490,7 @@ class RunValidityTest(unittest.TestCase):
             '{"type":"result","subtype":"success","is_error":false,"num_turns":2}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["without"][0].update(tracePath=str(trace), turns=2)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "without", turns=2)
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: a slash-invoked skill's"
@@ -1625,11 +1547,7 @@ class RunValidityTest(unittest.TestCase):
             "<tool_use_error>Shell command permission check failed for pattern"
             ' "!`command`": Permission to use Bash has been denied.</tool_use_error>',
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=3)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "with", turns=3)
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, with-arm run 1: its Skill call returned a"
@@ -1649,11 +1567,7 @@ class RunValidityTest(unittest.TestCase):
         trace = self.skill_load_trace(
             "loaded.jsonl", "Launching skill: evals:methodology"
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=3)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "with", turns=3)
         self.assertIn("check skill loaded: PASS", proc.stdout)
 
     def test_a_recorded_skill_call_that_failed_to_load_is_invalid(self):
@@ -1696,11 +1610,7 @@ class RunValidityTest(unittest.TestCase):
             '"content":[{"type":"text","text":"Path is denied by your permission settings."}]}]}}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["with"][0]["tracePath"] = str(trace)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "with")
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
         self.assertIn(
@@ -1783,10 +1693,8 @@ class RunValidityTest(unittest.TestCase):
             + "".join(json.dumps(line) + "\n" for line in lines),
             encoding="utf-8",
         )
-        path = self.write(result)
-        data = load(path)
         if sibling:
-            for c in data["cases"]:
+            for c in result["cases"]:
                 for rows in c["arms"].values():
                     rows.append(json.loads(json.dumps(rows[0])))
 
@@ -1795,13 +1703,12 @@ class RunValidityTest(unittest.TestCase):
                 if grader["name"] in ("skill-fired", "no-skill-fired"):
                     grader["passed"] = value == (grader["name"] == "skill-fired")
 
-        rows = data["cases"][case_at]["arms"]["with"]
+        rows = result["cases"][case_at]["arms"]["with"]
         rows[0]["tracePath"] = str(trace)
         set_fired(rows[0], fired)
         if sibling:
             set_fired(rows[1], sibling == "fired")
-        path.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(path, "--runs", "2" if sibling else "1")
+        return self.run_script(self.write(result), "--runs", "2" if sibling else "1")
 
     def assert_denials(self, proc, verdict):
         if verdict == "WARN":
@@ -1871,11 +1778,7 @@ class RunValidityTest(unittest.TestCase):
             '{"limit":40,"file_path":"/p/reference/ci.md"}}]}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["with"][0]["tracePath"] = str(trace)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "with")
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check permission denials: FAIL (3 denials in 1 run)", proc.stdout
@@ -1917,7 +1820,7 @@ class RunValidityTest(unittest.TestCase):
             f'{{"tool_name":"{tool}","tool_use_id":"g1","tool_input":{json.dumps(tool_input)}}}]}}\n',
             encoding="utf-8",
         )
-        data = load(self.write(self.clean()))
+        data = self.clean()
         if root:
             data["suite"]["plugins"] = [{"path": root}]
         elif root is not None:
@@ -1936,9 +1839,7 @@ class RunValidityTest(unittest.TestCase):
             data["cases"][index]["arms"][name][run]["tracePath"] = str(
                 self.dir / "absent.jsonl"
             )
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(result, "--runs", "2")
+        return self.run_script(self.write(data), "--runs", "2")
 
     def test_a_with_arm_denial_with_no_plugin_root_is_a_fail_even_when_its_score_matches(
         self,
@@ -2005,9 +1906,7 @@ class RunValidityTest(unittest.TestCase):
         )
         data = load(self.dir / "aggregate-result.json")
         data["cases"][2]["arms"]["with"][1]["score"] = 1
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "2")
+        proc = self.run_script(self.write(data), "--runs", "2")
         self.assertTrue(
             verdict(proc).endswith(
                 ") case-scoped: measurable-criterion noise-before-gain"
@@ -2023,15 +1922,13 @@ class RunValidityTest(unittest.TestCase):
         self.assertNotIn("case-scoped", proc.stdout)
         data = load(self.dir / "aggregate-result.json")
         data["cases"][0]["arms"]["with"][0]["error"] = "exit 1: boom"
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "2")
+        proc = self.run_script(self.write(data), "--runs", "2")
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL", proc.stdout)
         self.assertNotIn("case-scoped", proc.stdout)
 
     def test_a_denial_in_a_case_sharing_its_name_is_not_scoped(self):
-        data = load(self.write(self.clean()))
+        data = self.clean()
         trace = self.dir / "denied-dup.jsonl"
         trace.write_text(
             '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
@@ -2041,9 +1938,7 @@ class RunValidityTest(unittest.TestCase):
         )
         data["cases"][1]["arms"]["with"][0]["tracePath"] = str(trace)
         data["cases"][2]["name"] = data["cases"][1]["name"]
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_script(self.write(data), "--runs", "1")
         self.assert_verdict(proc, "INVALID", 1)
         self.assertNotIn("case-scoped", proc.stdout)
 
@@ -2081,7 +1976,7 @@ class RunValidityTest(unittest.TestCase):
             f'{{"tool_name":"{tool}","tool_use_id":"w1","tool_input":{json.dumps(tool_input)}}}]}}\n',
             encoding="utf-8",
         )
-        data = load(self.write(self.clean()))
+        data = self.clean()
         data["suite"]["plugins"] = [{"path": self.PLUGIN}]
         case = data["cases"][1]
         grader_config = dict(config or {"tool": "Write", "max": 0})
@@ -2098,9 +1993,7 @@ class RunValidityTest(unittest.TestCase):
         if judge is not None:
             case["graders"][0] = dict(judge)
         case["graders"].extend(extra_graders)
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(result, "--runs", "1", *flags)
+        return self.run_script(self.write(data), "--runs", "1", *flags)
 
     COUNTED = "1 denied call no grader of its case reads, counted in the score"
     UNREAD: ClassVar[dict[str, Any]] = {
@@ -2432,7 +2325,7 @@ class RunValidityTest(unittest.TestCase):
     def denied_glob(self, with_input, without_input, tool="Glob"):
         """The clean result, measurable-criterion's one run per arm each denied a
         call to tool with the given input (None: that arm's run is not denied)."""
-        data = load(self.write(self.clean()))
+        data = self.clean()
         data["suite"]["plugins"] = [{"path": self.PLUGIN}]
         for arm, tool_input in (("with", with_input), ("without", without_input)):
             if tool_input is None:
@@ -2445,9 +2338,7 @@ class RunValidityTest(unittest.TestCase):
                 encoding="utf-8",
             )
             data["cases"][1]["arms"][arm][0]["tracePath"] = str(trace)
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(result, "--runs", "1")
+        return self.run_script(self.write(data), "--runs", "1")
 
     def test_a_denial_in_every_run_of_both_arms_is_a_warning(self):
         for tool_input, target in (
@@ -2557,16 +2448,14 @@ class RunValidityTest(unittest.TestCase):
             + "\n",
             encoding="utf-8",
         )
-        data = load(self.write(self.clean()))
+        data = self.clean()
         data["suite"]["plugins"] = [{"path": self.PLUGIN}]
         for case in data["cases"]:
             for name in ("with", "without"):
                 case["arms"][name].append(copy.deepcopy(case["arms"][name][0]))
         row = data["cases"][1]["arms"][arm][1]
         row["tracePath"], row["score"] = str(trace), 0
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(result, "--runs", "2")
+        return self.run_script(self.write(data), "--runs", "2")
 
     def own_memory(self, *parts):
         return str(
@@ -3530,12 +3419,10 @@ class RunValidityTest(unittest.TestCase):
             + "".join(json.dumps(line) + "\n" for line in lines),
             encoding="utf-8",
         )
-        data = load(self.write(self.clean()))
+        data = self.clean()
         data["suite"]["plugins"] = [{"path": self.PLUGIN}]
         data["cases"][1]["arms"]["with"][0]["tracePath"] = str(trace)
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(result, "--runs", "1")
+        return self.run_script(self.write(data), "--runs", "1")
 
     def test_a_denied_compound_call_whose_plugin_part_ran_alone_after_is_a_warning(
         self,
@@ -3738,12 +3625,10 @@ class RunValidityTest(unittest.TestCase):
             "".join(json.dumps(line) + "\n" for line in lines),
             encoding="utf-8",
         )
-        data = load(self.write(self.clean()))
+        data = self.clean()
         data["suite"]["plugins"] = [{"path": self.PLUGIN}]
         data["cases"][1]["arms"][arm][0]["tracePath"] = str(trace)
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(result, "--runs", "1")
+        return self.run_script(self.write(data), "--runs", "1")
 
     def test_a_with_arm_bash_read_under_plugin_recovered_by_later_read_is_a_warning(
         self,
@@ -3893,7 +3778,7 @@ class RunValidityTest(unittest.TestCase):
             text = text.replace(old, new)
         trace = self.dir / fixture
         trace.write_text(text, encoding="utf-8")
-        data = load(self.write(self.clean()))
+        data = self.clean()
         data["suite"]["plugins"] = [{"path": plugin}]
         case = data["cases"][1]
         case["arms"]["with"][0]["tracePath"] = str(trace)
@@ -3905,10 +3790,8 @@ class RunValidityTest(unittest.TestCase):
                     "config": {"tool": grader_tool},
                 }
             )
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
         flags = ["--own-copy-search-warns"] if flag else []
-        return self.run_script(result, "--runs", "1", *flags)
+        return self.run_script(self.write(data), "--runs", "1", *flags)
 
     def assert_self_search_warns_only_with_flag(self, fixture, replace=()):
         proc = self.self_search(fixture, replace)
@@ -4070,12 +3953,10 @@ class RunValidityTest(unittest.TestCase):
         trace = trace or self.dir / "absent-search.jsonl"
         trace.parent.mkdir(parents=True, exist_ok=True)
         trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        data = load(self.write(self.clean()))
+        data = self.clean()
         data["suite"]["plugins"] = [{"path": "/tmp/eval-nop/plugins/" + plugin}]  # noqa: S108  # synthetic path in trace fixture
         data["cases"][1]["arms"][arm][0]["tracePath"] = str(trace)
-        result = self.dir / "aggregate-result.json"
-        result.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(result, "--runs", "1")
+        return self.run_script(self.write(data), "--runs", "1")
 
     def test_a_without_arm_search_naming_only_its_absent_plugin_warns(self):
         home = "/tmp/eval-nop/run/home"  # noqa: S108  # synthetic path in trace fixture
@@ -4182,9 +4063,9 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn("1 denied search " + self.OWN_ROOT, proc.stdout)
             self.assertIn("Grep or Glob whose path is its own eval root", proc.stdout)
             verdict = proc.stdout.strip().splitlines()[-1]
-            self.assertIn(
-                f"own eval root searches excused: {tool} root `{root}` pattern `{pattern}`",
+            self.assertRegex(
                 verdict,
+                rf"own eval root searches excused: {tool} root `[^`]*/{root.name}` pattern `{re.escape(pattern)}`",
             )
 
     def test_any_other_search_near_the_eval_root_still_fails(self):
@@ -4225,11 +4106,7 @@ class RunValidityTest(unittest.TestCase):
             ' File is in a directory that is denied by your permission settings"}]}}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][2]["arms"]["with"][0]["tracePath"] = str(trace)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 2, "with")
         self.assert_verdict(proc, "VALID", 0)
 
     NETWORK = TRACES / "network-denied.jsonl"
@@ -4255,17 +4132,14 @@ class RunValidityTest(unittest.TestCase):
             )
         if case_yaml:
             (case_dir / "case.yaml").write_text(case_yaml, encoding="utf-8")
-        data = load(self.write(result))
-        data["suite"]["plugins"] = [{"path": self.PLUGIN}]
-        for case in data["cases"]:
+        result["suite"]["plugins"] = [{"path": self.PLUGIN}]
+        for case in result["cases"]:
             for name in ("with", "without"):
                 case["arms"][name].append(copy.deepcopy(case["arms"][name][0]))
-        rows = data["cases"][1]["arms"]
+        rows = result["cases"][1]["arms"]
         for row in rows[arm] if every else [rows[arm][1]]:
             row["tracePath"] = str(trace)
-        path = self.dir / "aggregate-result.json"
-        path.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(path, "--runs", "2")
+        return self.run_script(self.write(result), "--runs", "2")
 
     def network_trace(self, name, *lines):
         trace = self.dir / name
@@ -4407,11 +4281,7 @@ class RunValidityTest(unittest.TestCase):
             '{"type":"system","subtype":"init","model":"claude-sonnet-5"}\n',
             encoding="utf-8",
         )
-        result = self.write(self.clean())
-        data = load(result)
-        data["cases"][1]["arms"]["without"][0]["tracePath"] = str(trace)
-        result.write_text(json.dumps(data), encoding="utf-8")
-        proc = self.run_script(result, "--runs", "1")
+        proc = self.run_traced(trace, 1, "without")
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check models: FAIL (runs used 2 different models", proc.stdout)
         self.assertIn(
@@ -4433,9 +4303,7 @@ class RunValidityTest(unittest.TestCase):
         noise = result["cases"][2]
         noise["arms"]["with"][0]["graders"][1]["passed"] = False
         noise["dir"] = "evals/noise-before-gain"
-        result["suite"]["root"] = "suite"
         prompt = self.dir / "suite" / "evals" / "noise-before-gain" / "prompt.md"
-        prompt.parent.mkdir(parents=True, exist_ok=True)
         prompt.write_text(
             f"---\ndescription: d\n{tags_line}\nruns: 1\n---\n\nQ\n", encoding="utf-8"
         )
@@ -4453,8 +4321,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_an_untagged_unfired_case_is_invalid(self):
         proc = self.fired_case_with_tags("tags: [knowledge, hard]")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_an_unfired_invocation_probe_is_its_measured_rate(self):
         proc = self.fired_case_with_tags("tags: [invocation-probe, train]")
@@ -4541,11 +4408,8 @@ class RunValidityTest(unittest.TestCase):
             + "\n",
             encoding="utf-8",
         )
-        path = self.write(result)
-        data = load(path)
-        data["cases"][2]["arms"]["with"][0]["tracePath"] = str(trace)
-        path.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(path, "--runs", "1")
+        result["cases"][2]["arms"]["with"][0]["tracePath"] = str(trace)
+        return self.run_script(self.write(result), "--runs", "1")
 
     def test_a_probe_run_that_could_search_or_dispatch_warns_with_the_run_line(self):
         proc = self.probe_with_tools(
@@ -4588,12 +4452,9 @@ class RunValidityTest(unittest.TestCase):
                 + "\n",
                 encoding="utf-8",
             )
-        path = self.write(result)
-        data = load(path)
         for arm in arms:
-            data["cases"][2]["arms"][arm][0]["tracePath"] = str(trace)
-        path.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(path, "--runs", "1"), trace
+            result["cases"][2]["arms"][arm][0]["tracePath"] = str(trace)
+        return self.run_script(self.write(result), "--runs", "1"), trace
 
     def test_a_probe_run_with_no_trace_warns_and_names_it(self):
         proc, trace = self.probe_unread(["with"], missing_trace=True)
@@ -4664,12 +4525,9 @@ class RunValidityTest(unittest.TestCase):
             + "\n",
             encoding="utf-8",
         )
-        path = self.write(result)
-        data = load(path)
-        for case in data["cases"]:
+        for case in result["cases"]:
             case["arms"]["with"][0]["tracePath"] = str(trace)
-        path.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(path, "--runs", "1"), trace
+        return self.run_script(self.write(result), "--runs", "1"), trace
 
     UNSATISFIED: ClassVar[dict[str, str]] = {
         "plugin": "playgrounds@inline",
@@ -4786,16 +4644,13 @@ class RunValidityTest(unittest.TestCase):
             (without_helper, "INVALID"),
         ):
             with self.subTest(verdict=verdict):
-                data = load(self.write(result))
-                for case in data["cases"]:
+                for case in result["cases"]:
                     case["arms"]["with"][0]["tracePath"] = (
                         helper_trace
                         if case["name"] == "measurable-criterion"
                         else without_helper
                     )
-                path = self.dir / "aggregate-result.json"
-                path.write_text(json.dumps(data), encoding="utf-8")
-                proc = self.run_script(path, "--runs", "1")
+                proc = self.run_script(self.write(result), "--runs", "1")
                 self.assert_verdict(proc, verdict, 0 if verdict == "VALID" else 1)
                 lines = [x for x in proc.stdout.splitlines() if "is not among" in x]
                 if verdict == "VALID":
@@ -4889,10 +4744,8 @@ class RunValidityTest(unittest.TestCase):
             + "\n",
             encoding="utf-8",
         )
-        path = self.write(result)
-        data = load(path)
         graded = tool == "Skill" if graded is None else graded
-        data["cases"][0]["arms"]["with"][0].update(
+        result["cases"][0]["arms"]["with"][0].update(
             tracePath=str(trace),
             error=error,
             turns=9,
@@ -4901,8 +4754,7 @@ class RunValidityTest(unittest.TestCase):
                 {"name": "no-skill-fired", "passed": not graded},
             ],
         )
-        path.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(path, "--runs", "1")
+        return self.run_script(self.write(result), "--runs", "1")
 
     def test_a_probe_capped_at_max_turns_after_its_skill_call_is_a_warning(self):
         proc = self.capped_probe()
@@ -4967,11 +4819,10 @@ class RunValidityTest(unittest.TestCase):
                 "config": {"tool": "Skill", "min": 0, "max": 0},
             },
         )
-        result["suite"]["root"] = "suite"
         suite = self.dir / "suite"
-        (suite / "skills" / "methodology").mkdir(parents=True)
+        (suite / "skills" / "methodology").mkdir(parents=True, exist_ok=True)
         graders = suite / case_result["dir"] / "graders"
-        graders.mkdir(parents=True)
+        graders.mkdir(parents=True, exist_ok=True)
         (graders / "guard.md").write_text(
             f"---\ntype: tool_used\ntool: Skill\ninput_match: {json.dumps(guard_match)}\nmin: 0\nmax: 0\n---\n",
             encoding="utf-8",
@@ -4982,8 +4833,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api".*build-eval')
         result["cases"][2]["arms"]["with"][0]["graders"][1]["passed"] = False
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
         self.assertNotIn("control-no-trigger, noise-before-gain", proc.stdout)
 
     def test_a_case_with_a_guard_on_its_own_skills_and_no_min_grader_is_exempt(self):
@@ -5025,7 +4875,7 @@ class RunValidityTest(unittest.TestCase):
         lines after that init line. With own set, the case also requires a
         Skill call to suite:methodology, whose result is own."""
         result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
-        (self.dir / "suite" / "skills" / "other").mkdir(parents=True)
+        (self.dir / "suite" / "skills" / "other").mkdir(parents=True, exist_ok=True)
         case = result["cases"][2]
         case["promptMarkdown"] = prompt
         case["graders"] = [
@@ -5075,16 +4925,14 @@ class RunValidityTest(unittest.TestCase):
     ):
         result = self.slash_dispatch(None)
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertNotIn("unfired:", proc.stdout)
-        self.assert_verdict(proc, "VALID", 0)
+        self.expect_fired(proc)
 
     def test_a_missed_same_plugin_dispatch_when_the_init_line_lacks_the_slash_skill_is_unfired(
         self,
     ):
         result = self.slash_dispatch(["suite:other"])
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_dispatch_is_exempt_only_in_the_run_that_lists_the_slash_skill(
         self,
@@ -5116,30 +4964,26 @@ class RunValidityTest(unittest.TestCase):
         del event["skills"]
         trace.write_text(json.dumps(event) + "\n" + "".join(rest), encoding="utf-8")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_dispatch_when_the_init_line_lists_only_a_longer_skill_name_is_unfired(
         self,
     ):
         result = self.slash_dispatch(["suite:methodology-extra", "suite:other"])
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_dispatch_when_the_plugin_has_no_skills_directory_is_unfired(self):
         result = self.slash_dispatch(None)
         suite = self.dir / "suite"
         (suite / "skills").rename(suite / "moved")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_dispatch_when_the_init_line_skills_is_a_string_is_unfired(self):
         result = self.slash_dispatch("suite:methodology")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_dispatch_after_a_slash_skill_of_a_plugin_sharing_the_name_prefix_is_unfired(
         self,
@@ -5148,16 +4992,14 @@ class RunValidityTest(unittest.TestCase):
             ["suite-extra:x", "suite:other"], prompt="/suite-extra:x check this"
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_dispatch_after_another_plugins_slash_skill_is_unfired(self):
         result = self.slash_dispatch(
             ["claude-api:x", "suite:other"], prompt="/claude-api:x check this"
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_dispatch_after_a_slash_skill_mid_prompt_is_unfired(self):
         result = self.slash_dispatch(
@@ -5165,8 +5007,7 @@ class RunValidityTest(unittest.TestCase):
             prompt="please run /suite:methodology",
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_dispatch_after_a_slash_token_running_past_the_skill_is_unfired(
         self,
@@ -5176,8 +5017,7 @@ class RunValidityTest(unittest.TestCase):
             prompt="/suite:methodology/x check this",
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_call_to_the_slash_skill_with_no_args_is_unfired(self):
         result = self.slash_dispatch(
@@ -5185,8 +5025,7 @@ class RunValidityTest(unittest.TestCase):
             '"skill"\\s*:\\s*"suite:methodology"}|"skill"\\s*:\\s*"suite:other"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_call_to_the_slash_skill_with_empty_args_is_unfired(self):
         result = self.slash_dispatch(
@@ -5195,8 +5034,7 @@ class RunValidityTest(unittest.TestCase):
             '|"skill"\\s*:\\s*"suite:other"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_call_to_the_slash_skill_itself_in_compact_json_is_unfired(
         self,
@@ -5206,8 +5044,7 @@ class RunValidityTest(unittest.TestCase):
             '"skill":"(?:suite:)?(?:methodology|other)"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     OUTSIDE = '"skill"\\s*:\\s*"claude-api"'
 
@@ -5262,7 +5099,6 @@ class RunValidityTest(unittest.TestCase):
             '"skill"\\s*:\\s*"[^"]*do-your-research"',
         ):
             with self.subTest(match=match):
-                self.setUp()
                 self.expect_fired(
                     self.outside_run(
                         match, passed=False, prompt="/suite:methodology check this"
@@ -5274,7 +5110,6 @@ class RunValidityTest(unittest.TestCase):
     ):
         for passed in (True, False):
             with self.subTest(passed=passed):
-                self.setUp()
                 self.expect_unfired(
                     self.outside_run(
                         passed=passed,
@@ -5287,14 +5122,12 @@ class RunValidityTest(unittest.TestCase):
     def test_a_passed_call_to_an_outside_skill_does_not_prove_the_plugin_fired(self):
         for called in (None, "claude-api", "other-plugin:methodology"):
             with self.subTest(called=called):
-                self.setUp()
                 trace = self.skill_call(called) if called else ""
                 self.expect_unfired(self.outside_run(passed=True, trace=trace))
 
     def test_a_call_to_the_plugins_skill_beside_an_outside_grader_is_fired(self):
         for called in ("suite:methodology", "methodology", "/suite:other", "/other"):
             with self.subTest(called=called):
-                self.setUp()
                 trace = self.skill_call(called)
                 self.expect_fired(self.outside_run(passed=True, trace=trace))
 
@@ -5310,7 +5143,6 @@ class RunValidityTest(unittest.TestCase):
             ("not a name", ["suite:methodology"], ""),
         ):
             with self.subTest(label):
-                self.setUp()
                 trace = self.skill_call(called, error)
                 self.expect_unfired(self.outside_run(passed=True, trace=trace))
 
@@ -5369,7 +5201,6 @@ class RunValidityTest(unittest.TestCase):
             "at 10:30",
         ):
             with self.subTest(match=match):
-                self.setUp()
                 self.expect_unfired(
                     self.outside_run(
                         match, passed=False, prompt="/suite:methodology check this"
@@ -5385,7 +5216,6 @@ class RunValidityTest(unittest.TestCase):
             '"skill":"suite:other","args":"deep"',
         ):
             with self.subTest(match=match):
-                self.setUp()
                 result = self.slash_dispatch(None, self.OUTSIDE)
                 guard = {"tool": "Skill", "max": 0, "input_match": match}
                 result["cases"][2]["graders"].append(
@@ -5413,7 +5243,6 @@ class RunValidityTest(unittest.TestCase):
             ("claude-api", "claude-api", "", True, self.expect_unfired),
         ):
             with self.subTest(match=match, error=error, passed=passed):
-                self.setUp()
                 result = self.slash_dispatch(
                     None,
                     self.OUTSIDE,
@@ -5439,7 +5268,6 @@ class RunValidityTest(unittest.TestCase):
             ("/suite:methodology", self.expect_fired),
         ):
             with self.subTest(called=called):
-                self.setUp()
                 trace = self.skill_call(called)
                 proc = self.outside_run(passed=True, skills=skills, trace=trace)
                 self.assertEqual(
@@ -5473,20 +5301,17 @@ class RunValidityTest(unittest.TestCase):
             ["suite:methodology", "suite:other"], trace_lines=line + "\n"
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_own_skill_call_beside_an_exempt_dispatch_is_unfired(self):
         result = self.slash_dispatch(["suite:methodology", "suite:other"], own=False)
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_passed_own_skill_call_beside_an_exempt_dispatch_is_not_unfired(self):
         result = self.slash_dispatch(["suite:methodology", "suite:other"], own=True)
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertNotIn("unfired:", proc.stdout)
-        self.assert_verdict(proc, "VALID", 0)
+        self.expect_fired(proc)
 
     def test_a_dispatch_forwarding_the_slash_args_after_the_slash_skill_fired_is_not_unfired(
         self,
@@ -5496,8 +5321,7 @@ class RunValidityTest(unittest.TestCase):
             'other","args":"check this"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertNotIn("unfired:", proc.stdout)
-        self.assert_verdict(proc, "VALID", 0)
+        self.expect_fired(proc)
 
     def test_a_dispatch_bound_to_other_args_after_the_slash_skill_fired_is_unfired(
         self,
@@ -5507,8 +5331,7 @@ class RunValidityTest(unittest.TestCase):
             'other","args":"something else"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_call_with_no_input_match_after_the_slash_skill_fired_is_unfired(
         self,
@@ -5516,16 +5339,14 @@ class RunValidityTest(unittest.TestCase):
         result = self.slash_dispatch(["suite:methodology", "suite:other"])
         del result["cases"][2]["graders"][0]["config"]["input_match"]
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_call_with_an_invalid_input_match_after_the_slash_skill_fired_is_unfired(
         self,
     ):
         result = self.slash_dispatch(["suite:methodology", "suite:other"], "(")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_call_naming_the_slash_skill_with_spaced_json_is_unfired(self):
         result = self.slash_dispatch(
@@ -5533,8 +5354,7 @@ class RunValidityTest(unittest.TestCase):
             '"skill": "suite:methodology"|"skill":"suite:other"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_call_naming_the_slash_skill_by_short_name_is_unfired(self):
         result = self.slash_dispatch(
@@ -5542,8 +5362,7 @@ class RunValidityTest(unittest.TestCase):
             '"skill":"(?:methodology|suite:other)"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_compact_json_dispatch_after_the_slash_skill_fired_is_not_unfired(
         self,
@@ -5552,8 +5371,7 @@ class RunValidityTest(unittest.TestCase):
             ["suite:methodology", "suite:other"], '"skill":"(?:suite:)?other"'
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertNotIn("unfired:", proc.stdout)
-        self.assert_verdict(proc, "VALID", 0)
+        self.expect_fired(proc)
 
     def test_a_dispatch_matching_one_form_of_the_other_skills_call_is_not_unfired(self):
         for form, match in (
@@ -5566,12 +5384,10 @@ class RunValidityTest(unittest.TestCase):
             ("spaced JSON", '"skill": "suite:other"'),
         ):
             with self.subTest(form):
-                self.setUp()
                 proc = self.run_script(
                     self.write(self.slash_dispatch(None, match)), "--runs", "1"
                 )
-                self.assertNotIn("unfired:", proc.stdout)
-                self.assert_verdict(proc, "VALID", 0)
+                self.expect_fired(proc)
 
     def test_a_slash_fired_run_with_no_grader_results_is_unchecked(self):
         result = self.slash_dispatch(None)
@@ -5633,9 +5449,7 @@ class RunValidityTest(unittest.TestCase):
                 {"name": "third", "passed": False},
             ]
         )
-        self.assertNotIn("unfired:", proc.stdout)
-        self.assertIn("check skill fired: PASS", proc.stdout)
-        self.assert_verdict(proc, "VALID", 0)
+        self.expect_fired(proc)
 
     def test_a_slash_fired_run_with_one_failed_and_one_null_dispatch_is_unfired(self):
         proc = self.two_dispatches(
@@ -5644,8 +5458,7 @@ class RunValidityTest(unittest.TestCase):
                 {"name": "third", "passed": None},
             ]
         )
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def ungraded(self, row: dict[str, Any]) -> subprocess.CompletedProcess[str]:
         result = self.slash_dispatch(None)
@@ -5654,13 +5467,11 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_slash_fired_run_with_a_null_dispatch_result_is_unfired(self):
         proc = self.ungraded({"name": "dispatched", "passed": None})
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_slash_fired_run_with_a_string_dispatch_result_is_unfired(self):
         proc = self.ungraded({"name": "dispatched", "passed": "error"})
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_an_ungraded_dispatch_result_beside_a_passed_own_call_is_unfired(self):
         result = self.slash_dispatch(None, own=True)
@@ -5669,16 +5480,14 @@ class RunValidityTest(unittest.TestCase):
             "passed": None,
         }
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_dispatch_forwarding_non_ascii_slash_args_is_not_unfired(self):
         result = self.slash_dispatch(
             None, 'other","args":"ma\u00f1ana"', prompt="/suite:methodology ma\u00f1ana"
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertNotIn("unfired:", proc.stdout)
-        self.assert_verdict(proc, "VALID", 0)
+        self.expect_fired(proc)
 
     def test_a_missed_call_naming_the_slash_skill_with_non_ascii_args_is_unfired(
         self,
@@ -5689,21 +5498,18 @@ class RunValidityTest(unittest.TestCase):
             prompt="/suite:methodology ma\u00f1ana",
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_slash_fired_run_with_a_dispatch_row_missing_passed_is_unfired(self):
         proc = self.ungraded({"name": "dispatched"})
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_call_naming_the_slash_skill_in_slash_form_is_unfired(self):
         result = self.slash_dispatch(
             None, '"skill":"/suite:methodology"|"skill":"suite:other"'
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_missed_alternation_naming_the_slash_skill_with_an_optional_slash_is_unfired(
         self,
@@ -5712,8 +5518,7 @@ class RunValidityTest(unittest.TestCase):
             None, '"skill":"/?(?:suite:)?methodology"|"skill":"(?:suite:)?other"'
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def measured(
         self,
@@ -5762,8 +5567,7 @@ class RunValidityTest(unittest.TestCase):
     def test_an_args_less_slash_prompt_exempts_a_same_plugin_dispatch(self):
         result = self.slash_dispatch(None, prompt="/suite:methodology")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertNotIn("unfired:", proc.stdout)
-        self.assert_verdict(proc, "VALID", 0)
+        self.expect_fired(proc)
 
     def test_an_args_less_slash_prompt_keeps_a_call_to_the_slash_skill(self):
         result = self.slash_dispatch(
@@ -5772,8 +5576,7 @@ class RunValidityTest(unittest.TestCase):
             prompt="/suite:methodology",
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_an_own_skill_grader_that_also_matches_args_stays_the_fired_check(self):
         result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
@@ -5790,8 +5593,7 @@ class RunValidityTest(unittest.TestCase):
         }
         case["arms"]["with"][0]["graders"].append({"name": "guard", "passed": False})
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_an_unprefixed_own_skill_grader_with_a_colon_in_args_stays_the_fired_check(
         self,
@@ -5810,8 +5612,7 @@ class RunValidityTest(unittest.TestCase):
         }
         case["arms"]["with"][0]["graders"].append({"name": "guard", "passed": False})
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assert_verdict(proc, "INVALID", 1)
-        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+        self.expect_unfired(proc)
 
     def test_a_with_run_missing_its_skill_fired_result_is_unchecked(self):
         result = self.clean()
@@ -5859,17 +5660,12 @@ class RunValidityTest(unittest.TestCase):
             [str(CLEAN)],
             [str(CLEAN), "--runs", "0"],
         ):
-            proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-                [sys.executable, str(SCRIPT), *args],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
+            proc = self.spawn_script(*args)
             self.assertEqual(proc.returncode, 2, args)
             self.assertNotIn("verdict:", proc.stdout)
         listed = self.dir / "list.json"
         listed.write_text("[]", encoding="utf-8")
-        self.assertEqual(self.run_script(listed, "--runs", "1").returncode, 2)
+        self.assertEqual(self.spawn_script(listed, "--runs", "1").returncode, 2)
 
 
 class NamedCallsTest(unittest.TestCase):

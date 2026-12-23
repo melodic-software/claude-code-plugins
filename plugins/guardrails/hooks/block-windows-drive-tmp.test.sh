@@ -5,7 +5,7 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-windows-drive-tmp.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export GUARDRAILS_PROC_MOUNTS="$TEST_TMPDIR/no-such-mounts"
 
@@ -186,8 +186,9 @@ reg_cmd=$(jq -r --arg h "block-windows-drive-tmp.sh" '
   def rowtext: .command + " " + ((.args // []) | map(tostring) | join(" "));
   [ .hooks.PreToolUse[].hooks[] | rowtext | select(contains($h))
     | gsub("\\$\\{CLAUDE_PLUGIN_ROOT\\}/"; "")
+    | gsub("\""; "")
     | split(" ")
-    | map(select(endswith(".sh") or endswith(".mjs")))
+    | map(select((endswith(".sh") or endswith(".mjs")) and contains("/")))
     | .[0] // empty ]
   | first // ""' \
   "$HOOKS_JSON" 2>/dev/null)

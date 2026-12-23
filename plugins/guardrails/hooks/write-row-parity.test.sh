@@ -3,13 +3,13 @@
 # shellcheck disable=SC2016  # jq programs and the ${CLAUDE_PLUGIN_ROOT} placeholder are literal text
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-file-path.sh
 # test-scope: plugins/guardrails/hooks/secret-pattern-detection.sh plugins/guardrails/hooks/hardcoded-path-check.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh
-# test-scope: plugins/guardrails/hooks/block-main-checkout-edit.sh plugins/guardrails/hooks/settings-write-ask.mjs plugins/guardrails/lib/secret-detection/secret-patterns.sh
+# test-scope: plugins/guardrails/hooks/block-main-checkout-edit.sh plugins/guardrails/hooks/settings-write-ask.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 # test-scope: plugins/guardrails/hooks/fixtures/write-row-parity.cases.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.win32.jsonl
 # test-scope: plugins/guardrails/hooks/block-lefthook-content-skip.sh plugins/guardrails/hooks/lefthook-content-skip.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
@@ -113,10 +113,14 @@ normalize() {
 }
 
 rows_for() {
-  MSYS_NO_PATHCONV=1 jq -r --arg t "$1" --arg root "$(native "$ROOT")" '
+  MSYS_NO_PATHCONV=1 jq -c --arg t "$1" --arg root "$(native "$ROOT")" '
     .hooks.PreToolUse[] | select(.matcher as $m | $t | test("^(" + $m + ")$"))
-    | .hooks[] | select(.type == "command" and .args != null)
-    | [.command, .args[]] | map(split("${CLAUDE_PLUGIN_ROOT}") | join($root)) | @tsv' "$(native "$ROOT")/hooks/hooks.json"
+    | .hooks[] | select(.type == "command")
+    | if .args != null then
+        {form: "exec", argv: ([.command, .args[]] | map(split("${CLAUDE_PLUGIN_ROOT}") | join($root)))}
+      else
+        {form: (.shell // "sh"), cmd: .command}
+      end' "$(native "$ROOT")/hooks/hooks.json"
 }
 
 declare -A ROWS=()
@@ -130,10 +134,25 @@ for tool in Write Edit NotebookEdit; do
 done
 
 judge() {
-  local tool="$1" payload="$2" dir="$3" row rc out err lines="" decision=pass
+  local tool="$1" payload="$2" dir="$3" row rc out err lines="" decision=pass form cmd row_json
   local -a launch
-  while IFS=$'\t' read -r -a launch; do
-    ((${#launch[@]} > 1)) || continue
+  while IFS= read -r row_json; do
+    [[ -n "$row_json" ]] || continue
+    form=$(jq -r '.form' <<<"$row_json")
+    if [[ "$form" == exec ]]; then
+      launch=()
+      while IFS= read -r arg; do
+        launch+=("$arg")
+      done < <(jq -r '.argv[]' <<<"$row_json")
+      ((${#launch[@]} > 1)) || continue
+    else
+      cmd=$(jq -r '.cmd' <<<"$row_json")
+      if [[ "$form" == bash ]]; then
+        launch=(bash -c "$cmd")
+      else
+        launch=(sh -c "$cmd")
+      fi
+    fi
     rc=0
     out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR -u CLAUDE_CONFIG_DIR HOME="$T/home" USERPROFILE="$(native "$T/home")" TMPDIR="$T/tmp" TMP="$T/tmp" \
       TEMP="$T/tmp" CLAUDE_PLUGIN_ROOT="$(native "$ROOT")" CLAUDE_PLUGIN_DATA="$T/data" PATH="$T/bin:$PATH" \

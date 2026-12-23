@@ -198,7 +198,7 @@ SEVERITY_PLAIN_RE='\[P[0-3]\]'
 AUTO_FINDING_RE='^[[:space:]]*[-*][[:space:]]+\[([Ee][Rr][Rr][Oo][Rr]|[Ww][Aa][Rr][Nn][Ii][Nn][Gg])\]([[:space:]]|$)'
 AUTO_MARKER_JQ='<!--[[:space:]]*automation-review-pull-request:v1([^A-Za-z0-9_]|$)'
 NB='[^A-Za-z0-9_]'
-NEG_SEV="(CRITICAL|IMPORTANT|SUGGESTION)"
+NEG_SEV="($SEVERITY_WORDS_RE)"
 NEG_LEAD="(^|$NB)([Nn][Oo]|[Zz][Ee][Rr][Oo]|0|[Ww][Ii][Tt][Hh][Oo][Uu][Tt])[[:space:]]+$NEG_SEV"
 NEG_CHAIN="(([[:space:]]*[,/][[:space:]]*|[[:space:]]+([Oo][Rr]|[Aa][Nn][Dd]|[Nn][Oo][Rr])[[:space:]]+)(([Nn][Oo]|[Zz][Ee][Rr][Oo]|0)[[:space:]]+)?$NEG_SEV)*"
 NEG_TALLY="${NEG_SEV}[[:space:]]*[:=][[:space:]]*0($NB|\$)"
@@ -241,15 +241,15 @@ other_bodies="$non_self_other_bodies
 $self_other_source"
 
 BASE_FINDING_RE="(^|$NB)($SEVERITY_WORDS_RE)($NB|\$)|$SEVERITY_BADGE_RE|$SEVERITY_PLAIN_RE"
-auto_findings=$(printf '%s\n' "$auto_bodies" |
-  sed -E -e "s#$NEG_LEAD$NEG_CHAIN#\\1#g" -e "s#$NEG_TALLY#\\2#g" |
-  grep -cE "$BASE_FINDING_RE|$AUTO_FINDING_RE" || true)
-other_findings=$(printf '%s\n' "$other_bodies" |
-  sed -E -e "s#$NEG_LEAD$NEG_CHAIN#\\1#g" -e "s#$NEG_TALLY#\\2#g" |
-  grep -cE "$BASE_FINDING_RE" || true)
-auto_findings=${auto_findings//[^0-9]/}
-other_findings=${other_findings//[^0-9]/}
-findings=$((${auto_findings:-0} + ${other_findings:-0}))
+count_findings() {
+  local n
+  n=$(sed -E -e "s#$NEG_LEAD$NEG_CHAIN#\\1#g" -e "s#$NEG_TALLY#\\2#g" | grep -cE "$1" || true)
+  n=${n//[^0-9]/}
+  printf '%s' "${n:-0}"
+}
+auto_findings=$(printf '%s\n' "$auto_bodies" | count_findings "$BASE_FINDING_RE|$AUTO_FINDING_RE")
+other_findings=$(printf '%s\n' "$other_bodies" | count_findings "$BASE_FINDING_RE")
+findings=$((auto_findings + other_findings))
 classified=$(printf '%s\n' "$self_bodies" | classify_rows count)
 classified=${classified//[^0-9]/}
 classified=${classified:-0}

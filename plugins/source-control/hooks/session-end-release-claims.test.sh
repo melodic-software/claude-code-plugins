@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/../scripts/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available (the hook itself fails open without it)"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAKE_HOME="$TEST_TMPDIR/home"
 ROOT="$TEST_TMPDIR/root"
@@ -42,8 +42,8 @@ run() {
   RC=$?
 }
 
-CWD_REPO="$(mkrepo)"
-OTHER_REPO="$(mkrepo)"
+CWD_REPO="$(mkrepo)" || exit 2
+OTHER_REPO="$(mkrepo)" || exit 2
 OUTSIDE="$TEST_TMPDIR/outside"
 mkdir -p "$OUTSIDE"
 
@@ -88,10 +88,10 @@ assert_contains "an invalid session id releases nothing" "$(stanza "$OTHER_REPO"
 OPTION_ROOT="$TEST_TMPDIR/option-root"
 DATA_DIR="$TEST_TMPDIR/plugin-data"
 mkdir -p "$OPTION_ROOT" "$DATA_DIR/worktrees"
-OPT_REPO="$(mkrepo)"
+OPT_REPO="$(mkrepo)" || exit 2
 git -C "$OPT_REPO" worktree add -q "$OPTION_ROOT/mine-option" -b feat/mine-option
 git -C "$OPT_REPO" worktree lock --reason "$(reason sess-roots)" "$OPTION_ROOT/mine-option"
-DATA_REPO="$(mkrepo)"
+DATA_REPO="$(mkrepo)" || exit 2
 git -C "$DATA_REPO" worktree add -q "$DATA_DIR/worktrees/mine-data" -b feat/mine-data
 git -C "$DATA_REPO" worktree lock --reason "$(reason sess-roots)" "$DATA_DIR/worktrees/mine-data"
 
@@ -122,7 +122,7 @@ for name in 'quote"and\Xdir' $'tab\there'; do
   assert_not_contains "a claim in a cwd whose JSON escapes the path ($(printf '%q' "$name")) is released" "$(stanza "$ESC_DIR" "esc-${#name}")" "locked"
 done
 
-WALK_REPO="$(mkrepo)"
+WALK_REPO="$(mkrepo)" || exit 2
 git -C "$WALK_REPO" worktree add -q "$OUTSIDE/walk-cwd" -b feat/walk-cwd
 git -C "$WALK_REPO" worktree add -q "$OUTSIDE/walk-claimed" -b feat/walk-claimed
 git -C "$WALK_REPO" worktree lock --reason "$(reason sess-walk)" "$OUTSIDE/walk-claimed"
@@ -138,7 +138,7 @@ git config --file "$FAKE_HOME/tilde.inc" worktreeroot.path '~/tilde-root'
 git config --file "$FAKE_HOME/legacy.inc" melodic.worktreeroot "$LEGACY_ROOT"
 git config --file "$GLOBAL_CFG" --add include.path tilde.inc
 git config --file "$GLOBAL_CFG" --add include.path "$FAKE_HOME/legacy.inc"
-INC_REPO="$(mkrepo)"
+INC_REPO="$(mkrepo)" || exit 2
 git -C "$INC_REPO" worktree add -q "$TILDE_ROOT/mine-tilde" -b feat/mine-tilde
 git -C "$INC_REPO" worktree lock --reason "$(reason sess-inc)" "$TILDE_ROOT/mine-tilde"
 git -C "$INC_REPO" worktree add -q "$LEGACY_ROOT/mine-legacy" -b feat/mine-legacy
@@ -156,7 +156,7 @@ git config --file "$GLOBAL_CFG" --add include.path b.inc
 git config --file "$GLOBAL_CFG" --add include.path a.inc
 git config --file "$FAKE_HOME/opt.inc" worktreeroot.path ":(optional)$OPT_ROOT"
 git config --file "$GLOBAL_CFG" --add include.path opt.inc
-ORDER_REPO="$(mkrepo)"
+ORDER_REPO="$(mkrepo)" || exit 2
 for wt in "$ORDER_B/mine-b" "$OPT_ROOT/mine-opt"; do
   git -C "$ORDER_REPO" worktree add -q "$wt" -b "feat/${wt##*/}"
   git -C "$ORDER_REPO" worktree lock --reason "$(reason sess-order)" "$wt"
@@ -166,7 +166,8 @@ assert_not_contains "a root an included file sets after its own include is honor
 assert_not_contains "a :(optional) root value is honored" "$(stanza "$ORDER_REPO" mine-opt)" "locked"
 
 BARE="$TEST_TMPDIR/bare.git"
-git clone -q --bare "$(mkrepo)" "$BARE"
+BARE_SEED="$(mkrepo)" || exit 2
+git clone -q --bare "$BARE_SEED" "$BARE"
 git -C "$BARE" worktree add -q "$OUTSIDE/bare-claimed" -b feat/bare-claimed
 git -C "$BARE" worktree lock --reason "$(reason sess-bare)" "$OUTSIDE/bare-claimed"
 run "$BARE" sess-bare
@@ -242,7 +243,7 @@ assert_eq "a rebuild leaves no temp file of its own" "$CACHE_DATA/*.tmp" "${TMP_
 
 NEW_ROOT="$TEST_TMPDIR/new-root"
 mkdir -p "$NEW_ROOT"
-NEW_REPO="$(mkrepo)"
+NEW_REPO="$(mkrepo)" || exit 2
 git -C "$NEW_REPO" worktree add -q "$NEW_ROOT/mine-new" -b feat/mine-new
 git -C "$NEW_REPO" worktree lock --reason "$(reason sess-cache)" "$NEW_ROOT/mine-new"
 touch -t 200001010000 "$CACHE_FILE"
@@ -264,7 +265,7 @@ git config --file "$FAKE_HOME/b-target.inc" worktreeroot.path "$LINK_B"
 ln -s a-target.inc "$FAKE_HOME/active.inc"
 git config --file "$GLOBAL_CFG" --add include.path active.inc
 run "$CWD_REPO" sess-none CLAUDE_PLUGIN_DATA="$CACHE_DATA"
-LINK_REPO="$(mkrepo)"
+LINK_REPO="$(mkrepo)" || exit 2
 git -C "$LINK_REPO" worktree add -q "$LINK_B/mine-link" -b feat/mine-link
 git -C "$LINK_REPO" worktree lock --reason "$(reason sess-link)" "$LINK_B/mine-link"
 ln -sfn b-target.inc "$FAKE_HOME/active.inc"
@@ -273,7 +274,7 @@ assert_not_contains "retargeting a symlinked include invalidates the cache, so t
 
 WARM_DATA="$TEST_TMPDIR/warm-data"
 mkdir -p "$WARM_DATA/worktrees"
-WARM_REPO="$(mkrepo)"
+WARM_REPO="$(mkrepo)" || exit 2
 git -C "$WARM_REPO" worktree add -q "$LINK_B/mine-warm" -b feat/mine-warm
 git -C "$WARM_REPO" worktree lock --reason "$(reason sess-warm)" "$LINK_B/mine-warm"
 : >"$TEST_TMPDIR/spawn.log"

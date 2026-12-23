@@ -5,7 +5,6 @@ routing-only description edits, decided-term swaps and comment-line deletions.
 """
 
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,11 +17,6 @@ from select_test_helpers import (
     _run_select,
     _write,
 )
-
-for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
-    os.environ.pop(_leaked_git_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 
 class SelectCasesNoRunTest(unittest.TestCase):

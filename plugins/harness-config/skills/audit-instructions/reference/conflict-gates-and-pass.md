@@ -215,7 +215,7 @@ the like, not a directive about a tool: `GitHub` alone accounts for 100 rows and
 38. A precision rate in that range is a good review queue and a bad gate, so no conflict class in
 this pass is currently gate-grade: gates 2 and 5
 carry the discrimination, and both need a model. Should a class ever reach gate-grade precision, its
-home is a repo-level `scripts/check-*.sh` + `.test.sh` + `ci.yml` lane following the silent-skip
+home is a repo-level `scripts/check-*.sh` + `.test.sh` + `pr-require-checks.yml` lane following the silent-skip
 gate's documented lane shape, not this skill.
 
 ## Worked examples

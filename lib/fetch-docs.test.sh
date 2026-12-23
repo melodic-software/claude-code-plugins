@@ -144,12 +144,25 @@ fixture_run() {
     bash "$SCRIPT" --index-url "$INDEX" --out "$out" "$@"
 }
 
+shimmed() {
+  local src="$1"
+  shift
+  env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" \
+    FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" bash "$SCRIPT" "$@"
+}
 shim_run() {
   local src="$1" out="$2"
   shift 2
-  env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" \
-    FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" bash "$SCRIPT" --index-url "$INDEX" --out "$out" "$@"
+  shimmed "$src" --index-url "$INDEX" --out "$out" "$@"
 }
+assert_usage_error() {
+  local label="$1" rc=0
+  shift
+  bash "$SCRIPT" "$@" >/dev/null 2>&1 || rc=$?
+  assert_eq "$label" 2 "$rc"
+}
+key_of() { printf '%s\n%s' "$1" "$2" | sha256sum | cut -d' ' -f1; }
+DC() { bash "$SCRIPT_DIR/docs-cache.sh" --cache-dir "$C" "$@"; }
 
 page() {
   jq -r --arg s "$2" ".pages[] | select(.slug == \$s) | $3" "$1"
@@ -326,15 +339,9 @@ mk_index "$fx"
 fixture_run "$fx" "$TEST_TMPDIR/out17" '../escape'
 assert_eq "case 17: invalid slug" "unread invalid-slug" "$(jq -r '.pages[0] | "\(.state) \(.reason)"' "$TEST_TMPDIR/out17/manifest.json")"
 
-rc=0
-bash "$SCRIPT" --out "$TEST_TMPDIR/out18" >/dev/null 2>&1 || rc=$?
-assert_eq "case 18: no page and no --discover" 2 "$rc"
-rc=0
-bash "$SCRIPT" skills >/dev/null 2>&1 || rc=$?
-assert_eq "case 18: no --out" 2 "$rc"
-rc=0
-bash "$SCRIPT" --out "$TEST_TMPDIR/out18" --index-url http://docs.test/docs/llms.txt skills >/dev/null 2>&1 || rc=$?
-assert_eq "case 18: a non-https index URL" 2 "$rc"
+assert_usage_error "case 18: no page and no --discover" --out "$TEST_TMPDIR/out18"
+assert_usage_error "case 18: no --out" skills
+assert_usage_error "case 18: a non-https index URL" --out "$TEST_TMPDIR/out18" --index-url http://docs.test/docs/llms.txt skills
 
 src="$TEST_TMPDIR/served19"
 mkdir -p "$src"
@@ -373,7 +380,7 @@ cache_run() {
   shift 2
   DOCS_CACHE_NOW="$now" shim_run "$src" "$TEST_TMPDIR/$out" --cache --cache-dir "$C" "$@"
 }
-want_key="$(printf '%s\n%s' 'https://docs.test/docs/en/skills.md' markdown | sha256sum | cut -d' ' -f1)"
+want_key="$(key_of https://docs.test/docs/en/skills.md markdown)"
 cache_run $T1 out21a --max-age 86400 skills
 m="$TEST_TMPDIR/out21a/manifest.json"
 assert_eq "case 21: a first --cache read is a fetch" "read fetch" "$(page "$m" skills '"\(.state) \(.source)"')"
@@ -425,9 +432,7 @@ assert_eq "case 22: DOCS_CACHE_DIR is the cache directory; a fixture read is sto
   "$(page "$TEST_TMPDIR/out22g/manifest.json" skills '"\(.source) \(.cache_key | length / 64)"')"
 DOCS_CACHE_DIR="$TEST_TMPDIR/cache22" fixture_run "$fx" "$TEST_TMPDIR/out22h" --cache skills
 assert_eq "case 22: --max-age defaults above 0, so the next read is a hit" cache "$(page "$TEST_TMPDIR/out22h/manifest.json" skills .source)"
-rc=0
-bash "$SCRIPT" --out "$TEST_TMPDIR/out22i" --cache --max-age soon skills >/dev/null 2>&1 || rc=$?
-assert_eq "case 22: a non-numeric --max-age is fatal" 2 "$rc"
+assert_usage_error "case 22: a non-numeric --max-age is fatal" --out "$TEST_TMPDIR/out22i" --cache --max-age soon skills
 printf '3\n' >"$TEST_TMPDIR/cache22/store_version"
 DOCS_CACHE_DIR="$TEST_TMPDIR/cache22" fixture_run "$fx" "$TEST_TMPDIR/out22j" --cache skills 2>/dev/null
 assert_eq "case 22: a root at another version is never read; the page is read and stored beside it" "read fixture true 3" \
@@ -513,7 +518,6 @@ assert_eq "edge: offline: --max-age 0 with a 5xx is unread" "unread http-503" \
   "$(page "$TEST_TMPDIR/out23d/manifest.json" skills '"\(.state) \(.reason)"')"
 rm -f "$src/skills.md.status"
 
-DC() { bash "$SCRIPT_DIR/docs-cache.sh" --cache-dir "$C" "$@"; }
 skills_key="$(DC key https://docs.test/docs/en/skills.md markdown)"
 printf 'Skills holds "body of skills".\n' |
   DOCS_CACHE_NOW=$T3 DC note put "$skills_key" --model m --session s --question q --sections 1 >/dev/null
@@ -543,11 +547,9 @@ src="$TEST_TMPDIR/gs23"
 mkdir -p "$src"
 printf '%s\n' '# Page' 'body' >"$src/page"
 C="$TEST_TMPDIR/gc23"
-env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
-  DOCS_CACHE_NOW=$T1 bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/out23j" --cache --cache-dir "$C" https://docs.test/guide/page
+DOCS_CACHE_NOW=$T1 shimmed "$src" --profile generic --out "$TEST_TMPDIR/out23j" --cache --cache-dir "$C" https://docs.test/guide/page
 printf '%s' 'https://docs.test/elsewhere/page' >"$src/page.effective"
-env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
-  DOCS_CACHE_NOW=$T2 bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/out23k" --cache --cache-dir "$C" --max-age 0 https://docs.test/guide/page
+DOCS_CACHE_NOW=$T2 shimmed "$src" --profile generic --out "$TEST_TMPDIR/out23k" --cache --cache-dir "$C" --max-age 0 https://docs.test/guide/page
 assert_eq "edge: page redirected: a generic page landing off its path is unread and quarantined" "redirected-off-path redirected-off-path" \
   "$(jq -r '.pages[0].reason' "$TEST_TMPDIR/out23k/manifest.json") $(DC info "$(DC key https://docs.test/guide/page markdown)" | jq -r .quarantine.reason)"
 
@@ -557,7 +559,7 @@ C="$TEST_TMPDIR/gc24"
 RACE_URL='https://docs.test/guide/race'
 printf '%s\n' '# Race' 'one' >"$TEST_TMPDIR/race1.md"
 printf '%s\n' '# Race' 'two' >"$TEST_TMPDIR/race2.md"
-race_key="$(printf '%s\n%s' "$RACE_URL" markdown | sha256sum | cut -d' ' -f1)"
+race_key="$(key_of "$RACE_URL" markdown)"
 DOCS_CACHE_NOW=$T1 DC put "$RACE_URL" markdown "$TEST_TMPDIR/race1.md" text/markdown >/dev/null
 DOCS_CACHE_NOW=$T2 DC put "$RACE_URL" markdown "$TEST_TMPDIR/race2.md" text/markdown >/dev/null
 JQBIN="$TEST_TMPDIR/jqbin"
@@ -578,8 +580,7 @@ fi
 exec "$(command -v jq)" "\$@"
 EOF
 chmod +x "$JQBIN/jq"
-env -u FETCH_DOCS_FIXTURE_DIR PATH="$JQBIN:$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
-  DOCS_CACHE_NOW=$((T2 + 100)) bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/out24" --cache --cache-dir "$C" "$RACE_URL"
+PATH="$JQBIN:$PATH" DOCS_CACHE_NOW=$((T2 + 100)) shimmed "$src" --profile generic --out "$TEST_TMPDIR/out24" --cache --cache-dir "$C" "$RACE_URL"
 assert_eq "race: a pointer switched after the lookup still serves the chosen entry with its own validated time and age" \
   "cache $(sha256sum <"$TEST_TMPDIR/race2.md" | cut -d' ' -f1) 2001-09-09T01:48:20Z 100" \
   "$(jq -r '.pages[0] | "\(.source) \(.sha256) \(.validated) \(.age_seconds)"' "$TEST_TMPDIR/out24/manifest.json")"
@@ -591,8 +592,8 @@ printf '%s\n' '# Skills' >"$fx/skills.md"
 FETCH_DOCS_FIXTURE_DIR="$fx" bash "$SCRIPT" --out "$TEST_TMPDIR/outp-default" skills >/dev/null
 FETCH_DOCS_FIXTURE_DIR="$fx" bash "$SCRIPT" --profile anthropic --out "$TEST_TMPDIR/outp-named" skills >/dev/null
 assert_eq "profile: the default profile is anthropic" \
-  "$(jq -S 'del(.pages[].retrieved, .index.retrieved, .pages[].validated, .index.validated) | del(.pages[].file, .index.file)' "$TEST_TMPDIR/outp-named/manifest.json")" \
-  "$(jq -S 'del(.pages[].retrieved, .index.retrieved, .pages[].validated, .index.validated) | del(.pages[].file, .index.file)' "$TEST_TMPDIR/outp-default/manifest.json")"
+  "$(jq -S "$strip" "$TEST_TMPDIR/outp-named/manifest.json")" \
+  "$(jq -S "$strip" "$TEST_TMPDIR/outp-default/manifest.json")"
 assert_eq "profile: anthropic index and page resolve" "read read https://code.claude.com/docs/llms.txt https://code.claude.com/docs/en/skills.md" \
   "$(jq -r '"\(.index.state) \(.pages[0].state) \(.index.url) \(.pages[0].url)"' "$TEST_TMPDIR/outp-default/manifest.json")"
 rc=0
@@ -600,9 +601,7 @@ err="$(FETCH_DOCS_FIXTURE_DIR="$fx" bash "$SCRIPT" --profile nope --out "$TEST_T
 assert_eq "profile: an unknown profile is fatal" 2 "$rc"
 assert_eq "profile: the error names the profile" "ERROR: unknown profile: nope (known: anthropic, platform, generic)" "$err"
 assert_no_file "profile: an unknown profile writes no manifest" "$TEST_TMPDIR/outp-bad/manifest.json"
-rc=0
-FETCH_DOCS_FIXTURE_DIR="$fx" bash "$SCRIPT" --profile --out "$TEST_TMPDIR/outp-bad" skills >/dev/null 2>&1 || rc=$?
-assert_eq "profile: --profile takes the next word as its value" 2 "$rc"
+FETCH_DOCS_FIXTURE_DIR="$fx" assert_usage_error "profile: --profile takes the next word as its value" --profile --out "$TEST_TMPDIR/outp-bad" skills
 
 mkdir -p "$TEST_TMPDIR/tbin"
 # shellcheck disable=SC2016 # the stub script expands its own arguments
@@ -626,8 +625,7 @@ mkdir -p "$src"
 printf '%s\n' '# Docs' '- [Overview](https://platform.claude.com/docs/en/build-with-claude/overview.md): o' >"$src/llms.txt"
 printf '%s\n' '# Overview' 'body' >"$src/overview.md"
 plat_run() {
-  env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" \
-    FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" bash "$SCRIPT" --profile platform --out "$TEST_TMPDIR/$1" build-with-claude/overview
+  shimmed "$src" --profile platform --out "$TEST_TMPDIR/$1" build-with-claude/overview
 }
 plat_run outplat2
 assert_eq "platform: a fetched index at the origin root is read, and so is its page" "read read markdown" \
@@ -673,12 +671,10 @@ mk_py "$PYNONE" python 2
 gen_run() {
   local src="$1" out="$2" py="$3" now="$4"
   shift 4
-  env -u FETCH_DOCS_FIXTURE_DIR PATH="$py:$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" \
-    FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" FETCH_DOCS_HTML2MD="${GEN_CONV:-$CONV}" DOCS_CACHE_NOW="$now" \
-    bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/$out" "$@"
+  PATH="$py:$PATH" FETCH_DOCS_HTML2MD="${GEN_CONV:-$CONV}" DOCS_CACHE_NOW="$now" \
+    shimmed "$src" --profile generic --out "$TEST_TMPDIR/$out" "$@"
 }
 gpage() { jq -r ".pages[0] | $2" "$TEST_TMPDIR/$1/manifest.json"; }
-key_of() { printf '%s\n%s' "$1" "$2" | sha256sum | cut -d' ' -f1; }
 entry_dirs() { find "$1/entries" -mindepth 1 -maxdepth 1 -type d ! -name '.tmp-*' | wc -l | tr -d ' '; }
 html_page() { printf '<html><head><title>%s</title></head><body>\n<h1>%s</h1>\n<p>%s</p>\n</body></html>\n' "$2" "$2" "$3" >"$1"; }
 
@@ -802,7 +798,7 @@ gen_run "$src" go-t2 "$PYOK" $G2 --cache --cache-dir "$C" --max-age 0 "$PAGE_URL
 assert_eq "identity: a first read is not quarantined" "Alpha false" "$(gpage go-t1 '"\(.title) \(.quarantined)"')"
 assert_eq "identity: a title change between fetches quarantines the key" "Beta true" "$(gpage go-t2 '"\(.title) \(.quarantined)"')"
 assert_eq "identity: the cache records both titles" "Alpha Beta" \
-  "$(bash "$SCRIPT_DIR/docs-cache.sh" --cache-dir "$C" info "$(key_of "$PAGE_URL" markdown)" | jq -r '.quarantine | "\(.from_title) \(.to_title)"')"
+  "$(DC info "$(key_of "$PAGE_URL" markdown)" | jq -r '.quarantine | "\(.from_title) \(.to_title)"')"
 
 src="$TEST_TMPDIR/gs-redir"
 mkdir -p "$src"
@@ -872,7 +868,7 @@ assert_eq "login-wall: a non-X page with the same login links reads as before" "
   "$(gpage go-w3 '"\(.state) \(.format)"')"
 x_shell >"$TEST_TMPDIR/x-shell.md"
 C="$TEST_TMPDIR/gc-xstored"
-DOCS_CACHE_NOW=$G1 bash "$SCRIPT_DIR/docs-cache.sh" --cache-dir "$C" put "$X_URL" html-converted "$TEST_TMPDIR/x-shell.md" text/html >/dev/null
+DOCS_CACHE_NOW=$G1 DC put "$X_URL" html-converted "$TEST_TMPDIR/x-shell.md" text/html >/dev/null
 GEN_CONV="$PASSTHRU" gen_run "$src" go-w4 "$PYOK" $G1 --cache --cache-dir "$C" --max-age 86400 "$X_URL"
 assert_eq "login-wall: a shell stored in the cache is served as unread login-wall" "unread login-wall cache null false" \
   "$(gpage go-w4 '"\(.state) \(.reason) \(.source) \(.cache_key) \(.stale)"')"
@@ -895,9 +891,8 @@ assert_eq "generic: --discover is fatal" 2 "$rc"
 
 pub_run() {
   : >"$1.log"
-  env -u FETCH_DOCS_FIXTURE_DIR PATH="${4:+$4:}$SHIM:$PATH" CURL_SHIM_LOG="$1.log" CURL_SHIM_SRC="$1" \
-    FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" FETCH_DOCS_ADDRESSES="$3" \
-    bash "$SCRIPT" --profile generic --public-only --out "$TEST_TMPDIR/$2" "$PAGE_URL"
+  PATH="${4:+$4:}$PATH" FETCH_DOCS_ADDRESSES="$3" \
+    shimmed "$1" --profile generic --public-only --out "$TEST_TMPDIR/$2" "$PAGE_URL"
 }
 src="$TEST_TMPDIR/gs-pub"
 mkdir -p "$src"
@@ -1071,6 +1066,7 @@ cache_run $((T1 + 50)) out27f --max-age 86400 skills
 assert_eq "case 27: a retitled key is still served fresh from the cache" "read cache true" \
   "$(page "$TEST_TMPDIR/out27f/manifest.json" skills '"\(.state) \(.source) \(.quarantined)"')"
 
+retry_summary() { page "$1" "$2" '"\(.state) \(.retry_after) \(.retry_wait_seconds)"'; }
 RC_ARGS=()
 RC_DATE='Sun, 06 Nov 1994 08:49:37 GMT'
 retry_case() {
@@ -1079,11 +1075,12 @@ retry_case() {
   printf '%b' "$2" >"$src/skills.md.statuses"
   [[ -z "$3" ]] || printf '%b' "$3" >"$src/skills.md.retry-after"
   if [[ -n "$RC_DATE" ]]; then printf '%s' "$RC_DATE" >"$src/skills.md.date"; else : >"$src/skills.md.nodate"; fi
+  [[ -z "${RC_AFTERS:-}" ]] || printf '%b' "$RC_AFTERS" >"$src/skills.md.retry-afters"
   [[ -z "${RC_HOP:-}" ]] || printf '%s' "$RC_HOP" >"$src/skills.md.first-hop"
   : >"$src.log.sleep"
   DOCS_CACHE_NOW="${4:-$T1}" shim_run "$src" "$TEST_TMPDIR/out-rc-$1" ${RC_ARGS[@]+"${RC_ARGS[@]}"} skills
   printf '%s| %s' "$(tr '\n' ' ' <"$src.log.sleep")" \
-    "$(page "$TEST_TMPDIR/out-rc-$1/manifest.json" skills '"\(.state) \(.retry_after) \(.retry_wait_seconds)"')"
+    "$(retry_summary "$TEST_TMPDIR/out-rc-$1/manifest.json" skills)"
 }
 assert_eq "retry: a page that was not retried records neither field" "| read null null" "$(retry_case none '' '')"
 got="$(retry_case date-30 '429\n' 'Sun, 06 Nov 1994 08:50:07 GMT')"
@@ -1108,15 +1105,8 @@ for secs in 61 120 3600 99999999999999999999; do
     "$(retry_case "long-$secs" '429\n' "$secs") $(grep -c 'skills\.md' "$TEST_TMPDIR/served-rc-long-$secs.log")"
 done
 assert_eq "retry: a 503 with a longer Retry-After is not asked again either" "| unread 61 null" "$(retry_case s503-long '503\n' 61)"
-assert_eq "retry: a longer Retry-After after a wait ends the retries" "5 | unread 61 5" "$(
-  src="$(new_served served-rc-then-long)"
-  printf '429\n429\n' >"$src/skills.md.statuses"
-  printf '5\n61\n' >"$src/skills.md.retry-afters"
-  : >"$src.log.sleep"
-  shim_run "$src" "$TEST_TMPDIR/out-rc-then-long" skills
-  printf '%s| %s' "$(tr '\n' ' ' <"$src.log.sleep")" \
-    "$(page "$TEST_TMPDIR/out-rc-then-long/manifest.json" skills '"\(.state) \(.retry_after) \(.retry_wait_seconds)"')"
-)"
+assert_eq "retry: a longer Retry-After after a wait ends the retries" "5 | unread 61 5" \
+  "$(RC_AFTERS='5\n61\n' retry_case then-long '429\n429\n' '')"
 RC_ARGS=(--max-retry-wait 10)
 assert_eq "retry limit: waits that fit the limit are made, the one that passes it is not" "6 | unread 6 6" \
   "$(retry_case limit '429\n429\n' 6)"
@@ -1125,9 +1115,7 @@ RC_ARGS=(--max-retry-wait 0)
 assert_eq "retry limit: 0 allows no wait, the backoff included" "| unread null null" "$(retry_case limit-0 '429\n' '')"
 RC_ARGS=()
 for bad in x -1 1.5 ''; do
-  rc=0
-  bash "$SCRIPT" --out "$TEST_TMPDIR/out-rc-bad" --max-retry-wait "$bad" skills >/dev/null 2>&1 || rc=$?
-  assert_eq "retry limit: [$bad] is a usage error" 2 "$rc"
+  assert_usage_error "retry limit: [$bad] is a usage error" --out "$TEST_TMPDIR/out-rc-bad" --max-retry-wait "$bad" skills
 done
 assert_eq "retry: a 503 that carries the header is retried" "5 | read 5 5" "$(retry_case s503 '503\n' 5)"
 assert_eq "retry: a 503 without the header is not" "| unread null null" "$(retry_case s503-bare '503\n' '')"
@@ -1165,9 +1153,9 @@ shim_run "$src" "$TEST_TMPDIR/out-rc-origin" skills settings-reference
 m="$TEST_TMPDIR/out-rc-origin/manifest.json"
 assert_eq "retry: once a page used every attempt, later pages on that origin are asked once and record the raw value" \
   "2 2 2 | unread 2 6 | unread 900 null 1" "$(tr '\n' ' ' <"$src.log.sleep")| $(
-    page "$m" skills '"\(.state) \(.retry_after) \(.retry_wait_seconds)"'
+    retry_summary "$m" skills
   ) | $(
-    page "$m" settings-reference '"\(.state) \(.retry_after) \(.retry_wait_seconds)"'
+    retry_summary "$m" settings-reference
   ) $(grep -c settings-reference "$src.log")"
 
 src="$(new_served served-rc-run)"
@@ -1179,9 +1167,7 @@ printf 6 >"$src/settings-reference.md.retry-after"
 shim_run "$src" "$TEST_TMPDIR/out-rc-run" --max-retry-wait 10 skills settings-reference
 m="$TEST_TMPDIR/out-rc-run/manifest.json"
 assert_eq "retry limit: the limit covers the whole run, not each page" "6 | read 6 6 | unread 6 null" \
-  "$(tr '\n' ' ' <"$src.log.sleep")| $(page "$m" skills '"\(.state) \(.retry_after) \(.retry_wait_seconds)"') | $(
-    page "$m" settings-reference '"\(.state) \(.retry_after) \(.retry_wait_seconds)"'
-  )"
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(retry_summary "$m" skills) | $(retry_summary "$m" settings-reference)"
 
 src="$(new_served served-rc-origin-long)"
 printf 429 >"$src/skills.md.status"
@@ -1192,72 +1178,69 @@ shim_run "$src" "$TEST_TMPDIR/out-rc-origin-long" skills settings-reference
 assert_eq "retry: after a longer Retry-After, later pages on that origin are asked once" "| 1 1" \
   "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c 'skills\.md' "$src.log") $(grep -c settings-reference "$src.log")"
 
-src="$TEST_TMPDIR/served-rc-generic-long"
-mkdir -p "$src"
-printf '%s\n' '# Page' 'body' >"$src/page"
-printf '%s\n' '# Page' 'body' >"$src/page.md"
-printf '%s\n' '- [Page](https://docs.test/guide/page): p' >"$src/llms.txt"
-printf 429 >"$src/page.status"
-printf 404 >"$src/page.md.status"
-printf 900 >"$src/page.retry-after"
-: >"$src.log.sleep"
-env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
-  bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/out-rc-generic-long" https://docs.test/guide/page
-assert_eq "retry: the generic profile never asks a URL again that gave a longer Retry-After, and still tries its markdown copy" \
-  "| unread http-429 429 900 null | 1 1" \
-  "$(tr '\n' ' ' <"$src.log.sleep")| $(gpage out-rc-generic-long '"\(.state) \(.reason) \(.status) \(.retry_after) \(.retry_wait_seconds)"') | $(
-    grep -c '/guide/page$' "$src.log"
-  ) $(grep -c '/guide/page\.md$' "$src.log")"
-
 generic_case() {
   src="$TEST_TMPDIR/served-$1"
   shift
   : >"$src.log"
   : >"$src.log.sleep"
-  env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
-    bash "$SCRIPT" --profile generic --out "$src.out" "$@"
+  shimmed "$src" --profile generic --out "$src.out" "$@"
 }
 generic_served() {
-  mkdir -p "$TEST_TMPDIR/served-$1"
-  printf '%s\n' '# Page' 'body' >"$TEST_TMPDIR/served-$1/page"
+  src="$TEST_TMPDIR/served-$1"
+  mkdir -p "$src"
+  printf '%s\n' '# Page' 'body' >"$src/page"
 }
+generic_served rc-generic-long
+printf '%s\n' '# Page' 'body' >"$src/page.md"
+printf '%s\n' '- [Page](https://docs.test/guide/page): p' >"$src/llms.txt"
+printf 429 >"$src/page.status"
+printf 404 >"$src/page.md.status"
+printf 900 >"$src/page.retry-after"
+generic_case rc-generic-long https://docs.test/guide/page
+assert_eq "retry: the generic profile never asks a URL again that gave a longer Retry-After, and still tries its markdown copy" \
+  "| unread http-429 429 900 null | 1 1" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(gpage served-rc-generic-long.out '"\(.state) \(.reason) \(.status) \(.retry_after) \(.retry_wait_seconds)"') | $(
+    grep -c '/guide/page$' "$src.log"
+  ) $(grep -c '/guide/page\.md$' "$src.log")"
+
 generic_served rcg-spent
-printf 429 >"$TEST_TMPDIR/served-rcg-spent/page.status"
-printf 20 >"$TEST_TMPDIR/served-rcg-spent/page.retry-after"
+printf 429 >"$src/page.status"
+printf 20 >"$src/page.retry-after"
 generic_case rcg-spent https://docs.test/guide/page
 assert_eq "retry: a generic page that used every attempt is not asked a fifth time before its Retry-After" "20 20 20 | 4" \
   "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page$' "$src.log")"
 
-mkdir -p "$TEST_TMPDIR/served-rcg-index"
-printf '%s\n' '# Docs' >"$TEST_TMPDIR/served-rcg-index/llms.txt"
-printf 429 >"$TEST_TMPDIR/served-rcg-index/llms.txt.status"
-printf 900 >"$TEST_TMPDIR/served-rcg-index/llms.txt.retry-after"
+src="$TEST_TMPDIR/served-rcg-index"
+mkdir -p "$src"
+printf '%s\n' '# Docs' >"$src/llms.txt"
+printf 429 >"$src/llms.txt.status"
+printf 900 >"$src/llms.txt.retry-after"
 generic_case rcg-index https://docs.test/llms.txt
 assert_eq "retry: a held llms.txt is not asked again as the origin's index" 1 "$(grep -c '/llms\.txt$' "$src.log")"
 
 generic_served rcg-sibling
-printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-sibling/page.md"
-printf 429 >"$TEST_TMPDIR/served-rcg-sibling/page.status"
-printf 900 >"$TEST_TMPDIR/served-rcg-sibling/page.retry-after"
-printf 429 >"$TEST_TMPDIR/served-rcg-sibling/page.md.status"
-printf 5 >"$TEST_TMPDIR/served-rcg-sibling/page.md.retry-after"
+printf '%s\n' '# Page' >"$src/page.md"
+printf 429 >"$src/page.status"
+printf 900 >"$src/page.retry-after"
+printf 429 >"$src/page.md.status"
+printf 5 >"$src/page.md.retry-after"
 generic_case rcg-sibling https://docs.test/guide/page
 assert_eq "retry: a longer Retry-After stays recorded when the markdown copy answers with a shorter one" 900 \
   "$(jq -r '.pages[0].retry_after' "$src.out/manifest.json")"
 
 generic_served rcg-html
-html_page "$TEST_TMPDIR/served-rcg-html/page" 'Page' 'body'
-printf 'text/html' >"$TEST_TMPDIR/served-rcg-html/page.ctype"
-printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-html/page.md"
-printf 429 >"$TEST_TMPDIR/served-rcg-html/page.md.status"
-printf 60 >"$TEST_TMPDIR/served-rcg-html/page.md.retry-after"
+html_page "$src/page" 'Page' 'body'
+printf 'text/html' >"$src/page.ctype"
+printf '%s\n' '# Page' >"$src/page.md"
+printf 429 >"$src/page.md.status"
+printf 60 >"$src/page.md.retry-after"
 generic_case rcg-html https://docs.test/guide/page
 assert_eq "retry: an HTML page in hand does not wait for its rate-limited markdown copy" "| 1" \
   "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page\.md$' "$src.log")"
 
 generic_served rcg-pinned
-printf '429\n429\n' >"$TEST_TMPDIR/served-rcg-pinned/page.statuses"
-printf 5 >"$TEST_TMPDIR/served-rcg-pinned/page.retry-after"
+printf '429\n429\n' >"$src/page.statuses"
+printf 5 >"$src/page.retry-after"
 FETCH_DOCS_ADDRESSES='docs.test=93.184.216.34' generic_case rcg-pinned --public-only https://docs.test/guide/page
 assert_eq "retry: with --public-only every repeated request is pinned to the checked address" "5 5 | 3 3" \
   "$(tr '\n' ' ' <"$src.log.sleep")| $(wc -l <"$src.log" | tr -d ' ') $(
@@ -1265,29 +1248,29 @@ assert_eq "retry: with --public-only every repeated request is pinned to the che
   )"
 
 generic_served rcg-index-first
-printf 404 >"$TEST_TMPDIR/served-rcg-index-first/page.status"
-printf '%s\n' '# Docs' >"$TEST_TMPDIR/served-rcg-index-first/llms.txt"
-printf 429 >"$TEST_TMPDIR/served-rcg-index-first/llms.txt.status"
-printf 61 >"$TEST_TMPDIR/served-rcg-index-first/llms.txt.retry-after"
+printf 404 >"$src/page.status"
+printf '%s\n' '# Docs' >"$src/llms.txt"
+printf 429 >"$src/llms.txt.status"
+printf 61 >"$src/llms.txt.retry-after"
 generic_case rcg-index-first https://docs.test/guide/page https://docs.test/llms.txt
 assert_eq "retry: an llms.txt that gave a longer Retry-After as the index is not asked again as a page" "| 1" \
   "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/llms\.txt$' "$src.log")"
 
 generic_served rcg-html-long
-html_page "$TEST_TMPDIR/served-rcg-html-long/page" 'Page' 'body'
-printf 'text/html' >"$TEST_TMPDIR/served-rcg-html-long/page.ctype"
-printf '%s\n' '- [Page](https://docs.test/guide/page/index.md): p' >"$TEST_TMPDIR/served-rcg-html-long/llms.txt"
-printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-html-long/index.md"
-printf 429 >"$TEST_TMPDIR/served-rcg-html-long/index.md.status"
-printf 61 >"$TEST_TMPDIR/served-rcg-html-long/index.md.retry-after"
+html_page "$src/page" 'Page' 'body'
+printf 'text/html' >"$src/page.ctype"
+printf '%s\n' '- [Page](https://docs.test/guide/page/index.md): p' >"$src/llms.txt"
+printf '%s\n' '# Page' >"$src/index.md"
+printf 429 >"$src/index.md.status"
+printf 61 >"$src/index.md.retry-after"
 generic_case rcg-html-long https://docs.test/guide/page https://docs.test/guide/page/index.md
 assert_eq "retry: a markdown copy that gave a longer Retry-After is not asked again as a page" "| 1" \
   "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page/index\.md$' "$src.log")"
 
 for raw in '' 0; do
   generic_served "rcg-giveup-${raw:-none}"
-  printf 429 >"$TEST_TMPDIR/served-rcg-giveup-${raw:-none}/page.status"
-  [[ -z "$raw" ]] || printf '%s' "$raw" >"$TEST_TMPDIR/served-rcg-giveup-${raw:-none}/page.retry-after"
+  printf 429 >"$src/page.status"
+  [[ -z "$raw" ]] || printf '%s' "$raw" >"$src/page.retry-after"
   generic_case "rcg-giveup-${raw:-none}" https://docs.test/guide/page
   assert_eq "retry: a generic page given up on with Retry-After [$raw] is not asked a fifth time" "3 4" \
     "$(wc -l <"$src.log.sleep" | tr -d ' ') $(grep -c '/guide/page$' "$src.log")"
@@ -1299,11 +1282,11 @@ for url in 'https://docs.test/llms.txt#top' 'https://Docs.test/llms.txt' 'HTTPS:
 done
 
 generic_served rcg-longer-copy
-printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-longer-copy/page.md"
-printf 429 >"$TEST_TMPDIR/served-rcg-longer-copy/page.status"
-printf 20 >"$TEST_TMPDIR/served-rcg-longer-copy/page.retry-after"
-printf 429 >"$TEST_TMPDIR/served-rcg-longer-copy/page.md.status"
-printf 900 >"$TEST_TMPDIR/served-rcg-longer-copy/page.md.retry-after"
+printf '%s\n' '# Page' >"$src/page.md"
+printf 429 >"$src/page.status"
+printf 20 >"$src/page.retry-after"
+printf 429 >"$src/page.md.status"
+printf 900 >"$src/page.md.retry-after"
 generic_case rcg-longer-copy https://docs.test/guide/page
 assert_eq "retry: a longer Retry-After on the markdown copy replaces the shorter one of the page" 900 \
   "$(jq -r '.pages[0].retry_after' "$src.out/manifest.json")"
@@ -1312,32 +1295,29 @@ generic_case rcg-index-first https://docs.test/guide/page https://docs.test/llms
 assert_eq "retry: a page that is held from an earlier request records the header it gave" "unread http-429 61" \
   "$(jq -r '.pages[1] | "\(.state) \(.reason) \(.retry_after)"' "$src.out/manifest.json")"
 
-printf 9999999999 >"$TEST_TMPDIR/served-rcg-longer-copy/page.retry-after"
+src="$TEST_TMPDIR/served-rcg-longer-copy"
+printf 9999999999 >"$src/page.retry-after"
 generic_case rcg-longer-copy https://docs.test/guide/page
 assert_eq "retry: a ten-digit Retry-After counts as longer than one of 900 s" 9999999999 \
   "$(jq -r '.pages[0].retry_after' "$src.out/manifest.json")"
 
 generic_served rcg-held-copy
-printf 429 >"$TEST_TMPDIR/served-rcg-held-copy/page.status"
-printf 5 >"$TEST_TMPDIR/served-rcg-held-copy/page.retry-after"
-printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-held-copy/index.md"
-printf 429 >"$TEST_TMPDIR/served-rcg-held-copy/index.md.status"
-printf 900 >"$TEST_TMPDIR/served-rcg-held-copy/index.md.retry-after"
-printf '%s\n' '- [Page](https://docs.test/guide/page/index.md): p' >"$TEST_TMPDIR/served-rcg-held-copy/llms.txt"
+printf 429 >"$src/page.status"
+printf 5 >"$src/page.retry-after"
+printf '%s\n' '# Page' >"$src/index.md"
+printf 429 >"$src/index.md.status"
+printf 900 >"$src/index.md.retry-after"
+printf '%s\n' '- [Page](https://docs.test/guide/page/index.md): p' >"$src/llms.txt"
 generic_case rcg-held-copy https://docs.test/guide/page/index.md https://docs.test/guide/page
 assert_eq "retry: a copy held from an earlier page keeps its longer Retry-After on this page's record" 900 \
   "$(jq -r '.pages[1].retry_after' "$src.out/manifest.json")"
 
-src="$TEST_TMPDIR/served-rc-generic"
-mkdir -p "$src"
-printf '%s\n' '# Page' 'body' >"$src/page"
+generic_served rc-generic
 printf '429\n' >"$src/page.statuses"
 printf 12 >"$src/page.retry-after"
-: >"$src.log.sleep"
-env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
-  bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/out-rc-generic" https://docs.test/guide/page
+generic_case rc-generic https://docs.test/guide/page
 assert_eq "retry: the generic profile waits and records the same fields" "12 | read 12 12" \
-  "$(tr '\n' ' ' <"$src.log.sleep")| $(gpage out-rc-generic '"\(.state) \(.retry_after) \(.retry_wait_seconds)"')"
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(gpage served-rc-generic.out '"\(.state) \(.retry_after) \(.retry_wait_seconds)"')"
 
 procedure="$SCRIPT_DIR/docs-lookup-procedure.md"
 # shellcheck disable=SC2016 # the patterns are literal procedure text
@@ -1411,11 +1391,9 @@ chmod +x "$FC_SHIM/firecrawl"
 render_run() {
   local src="$1" fcsrc="$2" out="$3" now="$4"
   shift 4
-  env -u FETCH_DOCS_FIXTURE_DIR PATH="$FC_SHIM:$PYOK:$SHIM:$PATH" \
-    CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" \
-    FC_SHIM_LOG="$fcsrc.log" FC_SHIM_SRC="$fcsrc" \
-    FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" FETCH_DOCS_HTML2MD="$CONV" DOCS_CACHE_NOW="$now" \
-    bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/$out" "$@"
+  PATH="$FC_SHIM:$PYOK:$PATH" FC_SHIM_LOG="$fcsrc.log" FC_SHIM_SRC="$fcsrc" \
+    FETCH_DOCS_HTML2MD="$CONV" DOCS_CACHE_NOW="$now" \
+    shimmed "$src" --profile generic --out "$TEST_TMPDIR/$out" "$@"
 }
 
 src="$TEST_TMPDIR/rs-403"
@@ -1601,11 +1579,9 @@ printf '%s\n' '# Public Page' 'body' >"$fcsrc/page.md"
 rpub_run() {
   : >"$src.log"
   : >"$fcsrc.log"
-  env -u FETCH_DOCS_FIXTURE_DIR PATH="$FC_SHIM:$SHIM:$PATH" \
-    CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" \
-    FC_SHIM_LOG="$fcsrc.log" FC_SHIM_SRC="$fcsrc" \
-    FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" FETCH_DOCS_ADDRESSES="$2" DOCS_CACHE_RENDERER=firecrawl \
-    bash "$SCRIPT" --profile generic --public-only --render-fallback --out "$TEST_TMPDIR/$1" "$PAGE_URL"
+  PATH="$FC_SHIM:$PATH" FC_SHIM_LOG="$fcsrc.log" FC_SHIM_SRC="$fcsrc" \
+    FETCH_DOCS_ADDRESSES="$2" DOCS_CACHE_RENDERER=firecrawl \
+    shimmed "$src" --profile generic --public-only --render-fallback --out "$TEST_TMPDIR/$1" "$PAGE_URL"
 }
 rpub_run ro-rpub-priv 'docs.test=127.0.0.1'
 assert_eq "render: --public-only refuses private host before rendering" "unread private-address 0 0" \
@@ -1657,15 +1633,9 @@ DOCS_CACHE_RENDERER=firecrawl render_run "$src" "$fcsrc" ro-st6 $T3 --cache --ca
 assert_eq "render stale: without --render-fallback, 429 stays unread without stale" "unread http-429 false" \
   "$(gpage ro-st6 '"\(.state) \(.reason) \(.stale)"')"
 
-rc=0
-bash "$SCRIPT" --out "$TEST_TMPDIR/ro-bad1" --render-fallback skills >/dev/null 2>&1 || rc=$?
-assert_eq "render: --render-fallback on indexed profile is fatal" 2 "$rc"
-rc=0
-bash "$SCRIPT" --out "$TEST_TMPDIR/ro-bad2" --expect 'Marker' skills >/dev/null 2>&1 || rc=$?
-assert_eq "expect: --expect on indexed profile is fatal" 2 "$rc"
-rc=0
-bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/ro-bad3" --expect '' "$PAGE_URL" >/dev/null 2>&1 || rc=$?
-assert_eq "expect: empty --expect is fatal" 2 "$rc"
+assert_usage_error "render: --render-fallback on indexed profile is fatal" --out "$TEST_TMPDIR/ro-bad1" --render-fallback skills
+assert_usage_error "expect: --expect on indexed profile is fatal" --out "$TEST_TMPDIR/ro-bad2" --expect 'Marker' skills
+assert_usage_error "expect: empty --expect is fatal" --profile generic --out "$TEST_TMPDIR/ro-bad3" --expect '' "$PAGE_URL"
 : >"$fcsrc.log"
 fx="$TEST_TMPDIR/fx-render"
 mkdir -p "$fx/docs-test/guide"

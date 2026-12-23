@@ -4,7 +4,7 @@
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -39,7 +39,7 @@ const names = new Set();
 const tags = new Set();
 for (const slice of readdirSync(sliceDir).filter((file) => file.endsWith(".yaml"))) {
   const hooks = Object.values(parse(withoutBlockScalars(readFileSync(join(sliceDir, slice), "utf8"))));
-  for (const { job, parents } of hooks.flatMap((hook) => withParents(hook.jobs))) {
+  for (const { job, parents } of hooks.flatMap((hook) => withParents(hook.jobs ?? []))) {
     if (!isScan(job)) continue;
     for (const { name, tags: carried = [] } of [job, ...parents]) {
       names.add(name);

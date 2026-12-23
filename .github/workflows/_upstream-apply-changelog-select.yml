@@ -41,7 +41,7 @@ defaults:
 jobs:
   select-release:
     name: Select Release
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       actions: read

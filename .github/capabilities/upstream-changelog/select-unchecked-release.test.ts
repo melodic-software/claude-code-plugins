@@ -85,12 +85,13 @@ test("a read that fails stops the run and starts no check", async () => {
 });
 
 const workflow = (name: string) => workflowText(readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8"));
+const jobOutputs = (name: string, job: string): Record<string, string> => workflow(name).outputs(job);
 
 test("each check that reached a result is recorded on its own, and one that did not pass fails the run", () => {
   const caller = workflow("on-claude-code-release.yml");
-  assert.equal(workflow("_upstream-apply-changelog-scrub.yml").outputs("verify-env-scrub").result, "${{ steps.check.outputs.result }}");
+  assert.equal(jobOutputs("_upstream-apply-changelog-scrub.yml", "verify-env-scrub").result, "${{ steps.check.outputs.result }}");
   assert.equal(
-    workflow("_upstream-apply-changelog-native.yml").outputs("check-claude-function-flags").result,
+    jobOutputs("_upstream-apply-changelog-native.yml", "check-claude-function-flags").result,
     "${{ steps.check.outcome == 'success' && 'passed' || steps.check.outcome == 'failure' && 'failed' || '' }}",
   );
   const job = caller.job("record-result");

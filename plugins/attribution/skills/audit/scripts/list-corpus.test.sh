@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIST_CORPUS="$SCRIPT_DIR/list-corpus.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -72,9 +72,9 @@ run_default() {
   (cd "$REPO" && CLAUDE_PROJECT_DIR="$noconfig" bash "$LIST_CORPUS" "$@")
 }
 
-OUT="$(bash "$LIST_CORPUS" --help 2>&1)"
+HELP_OUT="$(bash "$LIST_CORPUS" --help 2>&1)"
 assert_exit "--help exits 0" "$?" "0"
-assert_contains "--help names the script" "$OUT" "list-corpus.sh"
+assert_contains "--help names the script" "$HELP_OUT" "list-corpus.sh"
 
 bash "$LIST_CORPUS" --nope >/dev/null 2>&1
 assert_exit "unknown argument exits 2" "$?" "2"
@@ -186,11 +186,10 @@ assert_contains "an explicit empty list lifts the default, so the fixtures repor
   "$(echo "$CLEAR_OUT" | jq -r '.files[]')" "$FIXTURE"
 rm -f "$CFG_DIR/attribution.local.yaml" "$CFG_DIR/attribution.yaml"
 
-CONV="$CFG_DIR"
 OLD_JSON="$REPO/.claude/attribution.json"
 mkdir -p "$REPO/.claude"
 printf '%s\n' '{"excluded_paths":["docs/**"]}' >"$OLD_JSON"
-printf '%s\n' 'excluded_paths:' '  - legacy/**' >"$CONV/attribution.yaml"
+printf '%s\n' 'excluded_paths:' '  - legacy/**' >"$CFG_DIR/attribution.yaml"
 YAML_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
 assert_not_contains "a YAML team exclusion drops the path" \
   "$(echo "$YAML_OUT" | jq -r '.files[]')" "legacy/old.md"
@@ -198,14 +197,14 @@ assert_contains "the old JSON team file is not read" \
   "$(echo "$YAML_OUT" | jq -r '.files[]')" "docs/guide.md"
 YAML_SC="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" --show-config 2>&1)"
 assert_contains "--show-config attributes the exclusions to the YAML layer" \
-  "$YAML_SC" "excluded_paths=legacy/** (from $CONV/attribution.yaml)"
+  "$YAML_SC" "excluded_paths=legacy/** (from $CFG_DIR/attribution.yaml)"
 assert_not_contains "--show-config does not list the old JSON team file" \
   "$YAML_SC" "$OLD_JSON"
-printf '%s\n' 'excluded_paths: []' >"$CONV/attribution.local.yaml"
+printf '%s\n' 'excluded_paths: []' >"$CFG_DIR/attribution.local.yaml"
 YAML_CLEAR="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
 assert_contains "an empty YAML personal override list clears the team exclusion" \
   "$(echo "$YAML_CLEAR" | jq -r '.files[]')" "legacy/old.md"
-rm -f "$CONV/attribution.yaml" "$CONV/attribution.local.yaml" "$OLD_JSON"
+rm -f "$CFG_DIR/attribution.yaml" "$CFG_DIR/attribution.local.yaml" "$OLD_JSON"
 
 mkdir -p "$HOME/.claude"
 printf '%s\n' '{"excluded_paths":["README.md"]}' >"$HOME/.claude/attribution.json"
@@ -234,15 +233,7 @@ assert_contains "--show-config names the team layer" "$OUT_SC" "$CFG_DIR/attribu
 assert_contains "--show-config prints the effective exclusions" "$OUT_SC" "legacy/**"
 rm -f "$CFG_DIR/attribution.yaml"
 
-ALONE="$TEST_TMPDIR/alone"
-mkdir -p "$ALONE"
-cp "$LIST_CORPUS" "$ALONE/list-corpus.sh"
-OUT_NL="$(bash "$ALONE/list-corpus.sh" --show-config 2>/dev/null)"
-assert_exit "--show-config without lib.sh exits 0" "$?" "0"
-assert_eq "--show-config without lib.sh prints the unavailable marker" "$OUT_NL" "detector unavailable"
-ERR_NL="$(bash "$ALONE/list-corpus.sh" 2>&1 >/dev/null)"
-assert_exit "a real run without lib.sh exits 2" "$?" "2"
-assert_contains "a real run without lib.sh explains itself on stderr" "$ERR_NL" "cannot read"
+assert_needs_lib "$LIST_CORPUS"
 
 DIR_OUT="$(run_default docs 2>/dev/null)"
 DIR_FILES="$(echo "$DIR_OUT" | jq -r '.files[]')"
@@ -258,7 +249,7 @@ assert_eq "a file target names the file" \
 run_default no/such/path >/dev/null 2>&1
 assert_exit "a nonexistent target exits 2" "$?" "2"
 
-BASE_FILES="$(run_default 2>/dev/null | jq -r '.counts.included')"
+BASE_FILES="$(echo "$OUT" | jq -r '.counts.included')"
 assert_eq "a '.' target scans the whole repository" \
   "$(run_default . 2>/dev/null | jq -r '.counts.included')" "$BASE_FILES"
 assert_eq "a './' target scans the whole repository" \
@@ -321,7 +312,7 @@ REPO_OUT="$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash
 assert_exit "--repo from outside the repository exits 0" "$?" "0"
 assert_eq "--repo roots the corpus at that directory" "$(echo "$REPO_OUT" | jq -r '.root')" "$REPO"
 assert_eq "--repo scans the same files as a run from inside it" \
-  "$(echo "$REPO_OUT" | jq -c '.files')" "$(run_default 2>/dev/null | jq -c '.files')"
+  "$(echo "$REPO_OUT" | jq -c '.files')" "$(echo "$OUT" | jq -c '.files')"
 REPO_DIR_OUT="$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" --repo "$REPO" docs 2>/dev/null)"
 assert_contains "a target under --repo resolves against that directory" \
   "$(echo "$REPO_DIR_OUT" | jq -r '.files[]')" "docs/guide.md"
@@ -347,13 +338,10 @@ assert_exit "--repo without a value exits 2" "$?" "2"
 UNATTENDED_OUT="$(run_default --unattended 2>/dev/null)"
 assert_exit "--unattended exits 0" "$?" "0"
 assert_eq "--unattended produces the same corpus as an interactive run" \
-  "$UNATTENDED_OUT" "$(run_default 2>/dev/null)"
-assert_contains "--help documents --repo" "$(bash "$LIST_CORPUS" --help 2>&1)" "--repo"
-assert_contains "--help documents --unattended" "$(bash "$LIST_CORPUS" --help 2>&1)" "--unattended"
+  "$UNATTENDED_OUT" "$OUT"
+assert_contains "--help documents --repo" "$HELP_OUT" "--repo"
+assert_contains "--help documents --unattended" "$HELP_OUT" "--unattended"
 
-RUN_A="$(run_default 2>/dev/null)"
-RUN_B="$(run_default 2>/dev/null)"
-assert_eq "repeat runs produce identical output" "$RUN_A" "$RUN_B"
+assert_eq "repeat runs produce identical output" "$OUT" "$(run_default 2>/dev/null)"
 
-printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish

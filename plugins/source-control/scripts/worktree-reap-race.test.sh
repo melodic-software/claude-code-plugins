@@ -68,7 +68,7 @@ if command -v perl >/dev/null 2>&1 && ((EUID != 0)); then
   assert_contains "the surviving process is still returned after a peer vanishes" "$vanish_out" "$TEST_TMPDIR/vanish/88888"$'\t'"/elsewhere"
 fi
 
-IFS=$'\t' read -r repo _ <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r repo _ < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\n' >"$repo/.gitignore"
 printf '*.env\n' >"$repo/.worktreeinclude"
 git -C "$repo" add .gitignore .worktreeinclude

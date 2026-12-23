@@ -1,9 +1,8 @@
 import type { EngineInterface, PromptOrigin, Register, SessionRateLimit, Timer } from 'claude-code'
 
 import { desktopNotice, type DesktopChange } from './desktop-notice.js'
-import { readTiers } from './levels.js'
+import { contractFile, readTiers } from './levels.js'
 
-const CONTRACT_DIR = 'rate-limits'
 const SNAPSHOT_FILE = 'rate-limits.json'
 const HELPER = 'lib/write-snapshot.mjs'
 const PAUSE_EDGE = 95
@@ -16,7 +15,6 @@ const WINDOWS = [
   { kind: 'seven_day', name: '7-day', short: '7d' },
 ] as const
 const DATA_ITEMS = ['verdict', 'percent', 'window', 'reset']
-const DEFAULT_DATA = DATA_ITEMS
 const RANK = { quiet: 0, approach: 1, edge: 2 } as const
 const PERSON_ORIGINS = ['composer', 'bridge']
 const COMMAND = 'rate-limits'
@@ -25,6 +23,7 @@ const README = 'https://github.com/melodic-software/claude-code-plugins/blob/mai
 
 type Level = 'quiet' | 'approach' | 'edge'
 type Event = Level | 'reset'
+type Crossing = Exclude<Event, 'quiet'>
 type Reading = Map<string, SessionRateLimit>
 type Due = { event: Event; limit: SessionRateLimit | undefined }
 type Identity = { uuid?: string; email?: string }
@@ -50,12 +49,11 @@ type Body = {
 }
 type State = {
   reading: Reading | undefined
-  spend: SessionRateLimit | undefined
-  levels: Map<string, { level: Level; resetsMs: number; limit: SessionRateLimit }>
+  levels: Map<string, { level: Level; resetsMs: number }>
   limits: readonly SessionRateLimit[]
   pending: Map<string, Due>
-  toastQueue: [string, Event][]
-  heldToasts: [string, Event][]
+  toastQueue: [string, Crossing][]
+  heldToasts: [string, Crossing][]
   rowSeen: boolean
   handoff: Map<string, Due>
   handoffVoided: Voided | undefined
@@ -100,9 +98,9 @@ export const parseConfig = (options: Record<string, unknown>): Config => {
   const known = items.length > 0 && items.every(s => DATA_ITEMS.includes(s))
   if (raw !== undefined && String(raw).trim() !== '' && !known) {
     const shown = typeof raw === 'string' ? JSON.stringify(raw.slice(0, 40)) : `a ${typeof raw}`
-    reject('rate_limit_line_data', `${shown}, not a list of ${DATA_ITEMS.join(', ')}`, DEFAULT_DATA.join(','))
+    reject('rate_limit_line_data', `${shown}, not a list of ${DATA_ITEMS.join(', ')}`, DATA_ITEMS.join(','))
   }
-  const data = new Set(known ? items : DEFAULT_DATA)
+  const data = new Set(known ? items : DATA_ITEMS)
   const url = typeof options.account_switch_url === 'string' ? options.account_switch_url.trim() : ''
   const switchUrl = /^https?:\/\/\S+$/.test(url) ? url : undefined
   if (url !== '' && switchUrl === undefined) reject('account_switch_url', 'not one http(s) URL', 'no link')
@@ -144,9 +142,6 @@ const resetLabel = (iso: string) => {
   return Number.isNaN(at.getTime()) ? iso : `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
 }
 
-const verdictText = (event: Event, cfg: Config) =>
-  ({ edge: 'at', approach: 'nearing', quiet: 'below', reset: 'reset and below' })[event] + ` the ${edgeName(cfg)}`
-
 const modelVerdict = (event: Event, cfg: Config) =>
   ({
     edge: `at or above ${cfg.threshold}%`,
@@ -154,6 +149,8 @@ const modelVerdict = (event: Event, cfg: Config) =>
     quiet: `below ${cfg.threshold}%`,
     reset: `reset, now below ${cfg.threshold}%`,
   })[event]
+
+const spendOf = (st: State) => st.limits.find(l => l.kind === 'spend_limit')
 
 const windowOf = (kind: string) => WINDOWS.find(w => w.kind === kind)
 
@@ -167,10 +164,10 @@ const clause = (kind: string, event: Event, limit: SessionRateLimit | undefined,
   return text
 }
 
-const toastBody = (kind: string, event: Event, limit: SessionRateLimit | undefined, cfg: Config) => {
+const toastBody = (kind: string, event: Crossing, limit: SessionRateLimit | undefined, cfg: Config) => {
   const short = windowOf(kind)?.short ?? kind
   if (event === 'reset') return `${short} reset, below the ${edgeName(cfg)}`
-  const text = `${short} ${verdictText(event, cfg)}`
+  const text = `${short} ${event === 'edge' ? 'at' : 'nearing'} the ${edgeName(cfg)}`
   if (limit?.resetsAt === undefined) return text
   const label = resetLabel(limit.resetsAt)
   return `${text} · resets ${kind === 'five_hour' ? label.replace(/^\d{4}-\d{2}-\d{2} /, '') : label}`
@@ -179,7 +176,7 @@ const toastBody = (kind: string, event: Event, limit: SessionRateLimit | undefin
 const order = (kind: string) => WINDOWS.findIndex(w => w.kind === kind)
 
 export const recordCrossings = (st: State, reading: Reading, cfg: Config, nowMs: number) => {
-  const changes: [string, Event][] = []
+  const changes: [string, Crossing][] = []
   const moved: string[] = []
   for (const { kind } of WINDOWS) {
     const limit = reading.get(kind)
@@ -201,7 +198,7 @@ export const recordCrossings = (st: State, reading: Reading, cfg: Config, nowMs:
       prev = undefined
     }
     if (prev !== undefined && RANK[level] <= RANK[prev.level]) continue
-    st.levels.set(kind, { level, resetsMs: Number.isFinite(resetsMs) ? resetsMs : Infinity, limit })
+    st.levels.set(kind, { level, resetsMs: Number.isFinite(resetsMs) ? resetsMs : Infinity })
     if (level === 'quiet') continue
     st.pending.set(kind, { event: level, limit })
     if (prev !== undefined) changes.push([kind, level])
@@ -210,14 +207,12 @@ export const recordCrossings = (st: State, reading: Reading, cfg: Config, nowMs:
   return changes
 }
 
-const mergeVoided = (a: Voided | undefined, b: Voided | undefined): Voided | undefined =>
-  a === undefined || b === undefined
-    ? (a ?? b)
-    : a.cause === 'account'
-      ? a
-      : b.cause === 'account'
-        ? b
-        : { cause: 'reset', kinds: [...new Set([...a.kinds, ...b.kinds])] }
+const mergeVoided = (a: Voided | undefined, b: Voided | undefined): Voided | undefined => {
+  if (a === undefined || b === undefined) return a ?? b
+  if (a.cause === 'account') return a
+  if (b.cause === 'account') return b
+  return { cause: 'reset', kinds: [...new Set([...a.kinds, ...b.kinds])] }
+}
 
 const dropWindows = (st: State, kinds: readonly string[]) => {
   for (const kind of kinds) {
@@ -258,23 +253,25 @@ const voidedLine = (st: State, cfg: Config): { line: string; levels: Level[] } |
     current.length > 0
       ? `Current reading: ${current.map(([kind, limit, level]) => clause(kind, level, limit, cfg)).join('; ')}.`
       : `No reading yet for this ${cause === 'account' ? 'account' : 'window'}.`
-  return { line: `rate-limits: ${head} ${tail}`, levels: current.map(([, , level]) => level) }
+  return { line: `${head} ${tail}`, levels: current.map(([, , level]) => level) }
 }
 
 const optionsLine = (cfg: Config) =>
-  `rate-limits: options: continue at the same model, effort and review depth; the user can switch accounts${cfg.switchUrl ? ` (${cfg.switchUrl})` : ''}; or schedule work for after the reset. /usage shows what is using the plan (https://code.claude.com/docs/en/costs#track-your-costs). Usage never calls for lowering model, effort or review depth; whether to stop or pause is the user's call, or an opted-in loop lane's floor.`
+  `options: continue at the same model, effort and review depth; the user can switch accounts${cfg.switchUrl ? ` (${cfg.switchUrl})` : ''}; or schedule work for after the reset. /usage shows what is using the plan (https://code.claude.com/docs/en/costs#track-your-costs). Usage never calls for lowering model, effort or review depth; whether to stop or pause is the user's call, or an opted-in loop lane's floor.`
 
 const dueLines = (st: State, cfg: Config): string[] => {
   const due = dueEvents(st, cfg).sort(([a], [b]) => order(a) - order(b))
   const voided = voidedLine(st, cfg)
-  const lines = [...(voided ? [voided.line] : []), ...due.map(([kind, d]) => `rate-limits: ${clause(kind, d.event, d.limit, cfg)}.`)]
+  const lines = [...(voided ? [voided.line] : []), ...due.map(([kind, d]) => `${clause(kind, d.event, d.limit, cfg)}.`)]
   const events: Event[] = [...(voided?.levels ?? []), ...due.map(([, d]) => d.event)]
   return events.some(e => e === 'approach' || e === 'edge') ? [...lines, optionsLine(cfg)] : lines
 }
 
 const withLines = <T extends { context?: readonly string[] }>($: EngineInterface, e: T, lines: readonly string[]): T => {
-  for (const line of lines) $.ui.log(line, { to: 'debug' })
-  return lines.length === 0 ? e : { ...e, context: [...(e.context ?? []), ...lines] }
+  if (lines.length === 0) return e
+  const prefixed = lines.map(line => `rate-limits: ${line}`)
+  for (const line of prefixed) $.ui.log(line, { to: 'debug' })
+  return { ...e, context: [...(e.context ?? []), ...prefixed] }
 }
 
 const consume = (st: State) => {
@@ -288,16 +285,14 @@ const consume = (st: State) => {
 const isPersonTurn = (st: State) => st.origin !== undefined && PERSON_ORIGINS.includes(st.origin.kind)
 
 async function operatorHolds($: EngineInterface, st: State, cfg: Config) {
-  if (!cfg.operator || st.forceAutomatic || !isPersonTurn(st)) return false
+  if (!cfg.lines || !cfg.operator || st.forceAutomatic || !isPersonTurn(st)) return false
   return (await $.session.surfaces()).length > 0
 }
 
-const sameAccount = (a: Identity, b: Identity) =>
+const isOtherAccount = (a: Identity, b: Identity) =>
   a.uuid !== undefined && b.uuid !== undefined
-    ? a.uuid === b.uuid
-    : a.email !== undefined && b.email !== undefined
-      ? a.email === b.email
-      : undefined
+    ? a.uuid !== b.uuid
+    : a.email !== undefined && b.email !== undefined && a.email !== b.email
 
 function switchAccount($: EngineInterface, st: State) {
   const told =
@@ -329,8 +324,7 @@ async function refresh($: EngineInterface, st: State, cfg: Config, limits?: read
   if (seq < st.appliedSeq) return
   st.appliedSeq = seq
   if (identity !== undefined) {
-    const same = st.account === undefined ? undefined : sameAccount(st.account, identity)
-    const switched = Object.is(same, false)
+    const switched = st.account !== undefined && isOtherAccount(st.account, identity)
     if (switched) switchAccount($, st)
     st.account = switched ? identity : { ...st.account, ...identity }
   }
@@ -340,7 +334,6 @@ async function refresh($: EngineInterface, st: State, cfg: Config, limits?: read
   const changed = bandText(reading) !== bandText(st.reading)
   st.reading = reading
   st.limits = rateLimits
-  st.spend = rateLimits.find(l => l.kind === 'spend_limit')
   if (changed) $.ui.invalidate('ui.render')
   if (hasWindows && st.staleSig === undefined) st.toastQueue.push(...recordCrossings(st, reading, cfg, now))
 }
@@ -376,7 +369,7 @@ function releaseHeld(st: State, seen: boolean) {
 async function flushToasts($: EngineInterface, st: State, cfg: Config, held?: boolean) {
   try {
     if (st.toastQueue.length === 0) return
-    if (held ?? (cfg.lines && (await operatorHolds($, st, cfg)))) return
+    if (held ?? (await operatorHolds($, st, cfg))) return
     const changes = st.toastQueue.splice(0).sort(([a], [b]) => order(a) - order(b))
     const tiers = await readTiers($, await homeDir($))
     const bodies: string[] = []
@@ -394,8 +387,15 @@ async function flushToasts($: EngineInterface, st: State, cfg: Config, held?: bo
       $.ui.invalidate('ui.render')
     }
   } catch (error) {
-    logOnce($, st, 'flush-failed', `window change not shown: ${error instanceof Error ? error.message : String(error)}`)
+    logOnce($, st, 'flush-failed', `window change not shown: ${errorText(error)}`)
   }
+}
+
+async function deliver<T extends { context?: readonly string[] }>($: EngineInterface, st: State, cfg: Config, target: T): Promise<T> {
+  const held = await operatorHolds($, st, cfg)
+  const lines = await takeLines($, st, cfg)
+  await flushToasts($, st, cfg, held)
+  return withLines($, target, lines)
 }
 
 const noticeShows = (st: State, surface: string) =>
@@ -421,12 +421,13 @@ async function statusText($: EngineInterface, st: State, cfg: Config) {
   const snapshot = !cfg.writes
     ? 'off (rate_limits_enabled is false)'
     : home
-      ? `${home}/.claude/${CONTRACT_DIR}/${SNAPSHOT_FILE}`
+      ? contractFile(home, SNAPSHOT_FILE)
       : 'no home directory to write under'
+  const spend = spendOf(st)
   return [
     'From the last API response:',
     ...windows,
-    ...(st.spend ? [`Spend limit: ${st.spend.percentUsed}% used`] : []),
+    ...(spend ? [`Spend limit: ${spend.percentUsed}% used`] : []),
     `Line threshold ${cfg.threshold}%, approach mark ${cfg.approach}%.`,
     `Band row ${st.bandShown ? 'on' : 'off'}, window-change toast ${cfg.toast ? 'on' : 'off'}. Set the row with /${COMMAND} band [on|off].`,
     `Snapshot: ${snapshot}`,
@@ -498,6 +499,8 @@ const wholePoints = (body: Partial<Body> | undefined) =>
       .map(([kind, w]) => [kind, Math.floor(Number(w?.used_percentage)), w?.resets_at ?? null]),
   )
 
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 const logOnce = ($: EngineInterface, st: State, key: string, text: string, to: 'debug' | 'transcript' = 'debug') => {
   if (st.loggedOnce.has(key)) return
   st.loggedOnce.add(key)
@@ -512,10 +515,12 @@ async function writeSnapshot($: EngineInterface, st: State, cfg: Config, trigger
   if (!cfg.writes || st.origin?.kind === 'task-notification' || st.reading === undefined) return
   const home = await homeDir($)
   if (!home) return
-  const target = `${home}/.claude/${CONTRACT_DIR}/${SNAPSHOT_FILE}`
+  const target = contractFile(home, SNAPSHOT_FILE)
   const [now, sessionId] = await Promise.all([$.clock.now(), $.session.id()])
   const email = await accountEmail($, st, home)
   const body = snapshotBody(isoSeconds(now), sessionId, st.reading, email)
+  const sig = JSON.stringify({ ...body, captured_at: undefined })
+  if (st.lastAttempt !== undefined && st.lastAttempt.sig === sig && now - st.lastAttempt.at < FLOOR_MS) return
   const onDisk = await $.fs
     .read(target)
     .then(text => JSON.parse(String(text)) as Partial<Body>)
@@ -527,8 +532,6 @@ async function writeSnapshot($: EngineInterface, st: State, cfg: Config, trigger
   const moved =
     onDisk === undefined || wholePoints(onDisk) !== wholePoints(body) || (st.branched && onDisk.session_id !== sessionId)
   if (!moved && Number.isFinite(diskAt) && now - diskAt < FLOOR_MS) return
-  const sig = JSON.stringify({ ...body, captured_at: undefined })
-  if (st.lastAttempt !== undefined && st.lastAttempt.sig === sig && now - st.lastAttempt.at < FLOOR_MS) return
   const argv = ['node', `${$.plugin.root}/${HELPER}`, target, '--preserve-key', 'rate_limits', ...(moved ? [] : ['--floor', '300'])]
   try {
     const run = await $.process.run(argv, { stdin: JSON.stringify(body), timeoutMs: 10_000 })
@@ -537,7 +540,7 @@ async function writeSnapshot($: EngineInterface, st: State, cfg: Config, trigger
       st.branched = false
     } else logOnce($, st, 'write-failed', `snapshot write failed (exit ${run.exitCode}): ${run.stderr.trim()}`)
   } catch (error) {
-    logOnce($, st, 'write-threw', `snapshot write did not run: ${error instanceof Error ? error.message : String(error)}`)
+    logOnce($, st, 'write-threw', `snapshot write did not run: ${errorText(error)}`)
   }
 }
 
@@ -553,6 +556,7 @@ async function statusJson($: EngineInterface, st: State, cfg: Config) {
   const windows = Object.fromEntries(
     live.map(l => [l.kind, { used_percentage: l.percentUsed, resets_at: l.resetsAt ?? null, verdict: levelOf(l.percentUsed, cfg) }]),
   )
+  const spend = spendOf(st)
   const levels = live.map(l => levelOf(l.percentUsed, cfg))
   return JSON.stringify({
     source: 'the last API response',
@@ -561,7 +565,7 @@ async function statusJson($: EngineInterface, st: State, cfg: Config) {
     line_threshold: cfg.threshold,
     approach_pct: cfg.approach,
     lanes_pause_edge: PAUSE_EDGE,
-    ...(st.spend ? { spend_limit: { used_percentage: st.spend.percentUsed, resets_at: st.spend.resetsAt ?? null } } : {}),
+    ...(spend ? { spend_limit: { used_percentage: spend.percentUsed, resets_at: spend.resetsAt ?? null } } : {}),
   })
 }
 
@@ -585,6 +589,26 @@ async function offer($: EngineInterface, st: State, cfg: Config, first = false) 
   return true
 }
 
+async function offerNotice($: EngineInterface, st: State, cfg: Config) {
+  if (!(await operatorHolds($, st, cfg))) return
+  await refresh($, st, cfg)
+  await flushToasts($, st, cfg)
+  const lines = dueLines(st, cfg)
+  if (lines.length === 0) return
+  st.notice = { text: `FYI, rate-limits: ${lines.join(' ')}`, kind: 'operator' }
+  st.heldToasts.push(...st.toastQueue.splice(0))
+  st.rowSeen = false
+  $.ui.invalidate('ui.render')
+  if (await offer($, st, cfg, true)) return
+  st.reofferTimer ??= $.clock.every(REOFFER_MS, () => {
+    void offer($, st, cfg)
+      .then(done => {
+        if (done) st.reofferTimer = stopTimer(st.reofferTimer)
+      })
+      .catch(() => undefined)
+  })
+}
+
 function stopTimer(timer: Timer | undefined) {
   timer?.cancel()
   return undefined
@@ -594,7 +618,6 @@ export const register: Register = (on, options) => {
   const cfg = parseConfig(options)
   const st: State = {
     reading: undefined,
-    spend: undefined,
     levels: new Map(),
     limits: [],
     pending: new Map(),
@@ -641,8 +664,7 @@ export const register: Register = (on, options) => {
       }),
     ])
     if (tool.status === 'rejected') {
-      const reason = tool.reason instanceof Error ? tool.reason.message : String(tool.reason)
-      logOnce($, st, 'tool-register', `the status pull tool could not register: ${reason}`)
+      logOnce($, st, 'tool-register', `the status pull tool could not register: ${errorText(tool.reason)}`)
     }
     await refresh($, st, cfg)
     if ((await $.session.turns()) > 0) {
@@ -702,10 +724,7 @@ export const register: Register = (on, options) => {
       if (isPersonTurn(st) || handingOff) clearNotice($, st)
     }
     await refresh($, st, cfg)
-    const held = cfg.lines && (await operatorHolds($, st, cfg))
-    const lines = await takeLines($, st, cfg)
-    await flushToasts($, st, cfg, held)
-    return next(withLines($, e, lines))
+    return next(await deliver($, st, cfg, e))
   }).catch(($, e, next) => next(e))
 
   on('turn.start', async ($, e, next) => {
@@ -719,26 +738,7 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
     st.writeTimer = stopTimer(st.writeTimer)
-    if (cfg.lines && (await operatorHolds($, st, cfg))) {
-      await refresh($, st, cfg)
-      await flushToasts($, st, cfg)
-      const lines = dueLines(st, cfg)
-      if (lines.length > 0) {
-        st.notice = { text: `FYI, rate-limits: ${lines.map(l => l.replace(/^rate-limits: /, '')).join(' ')}`, kind: 'operator' }
-        st.heldToasts.push(...st.toastQueue.splice(0))
-        st.rowSeen = false
-        $.ui.invalidate('ui.render')
-        if (!(await offer($, st, cfg, true))) {
-          st.reofferTimer ??= $.clock.every(REOFFER_MS, () => {
-            void offer($, st, cfg)
-              .then(done => {
-                if (done) st.reofferTimer = stopTimer(st.reofferTimer)
-              })
-              .catch(() => undefined)
-          })
-        }
-      }
-    }
+    await offerNotice($, st, cfg)
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -754,10 +754,7 @@ export const register: Register = (on, options) => {
     await refresh($, st, cfg)
     await queueWrite($, st, cfg, 'event')
     if (result.deny !== undefined || result.isError) return result
-    const held = cfg.lines && (await operatorHolds($, st, cfg))
-    const lines = await takeLines($, st, cfg)
-    await flushToasts($, st, cfg, held)
-    return withLines($, result, lines)
+    return await deliver($, st, cfg, result)
   }).catch(($, e, next) => next(e))
 
   on('command.run', { command: 'rate-limits' }, async ($, e, next) => {

@@ -123,8 +123,8 @@ account key, token, URL userinfo, or query string cannot become a field. The clo
 the summary line, not a raw value.
 
 `subject` is the github.com origin repository name when that remote resolves, otherwise the
-directory basename. `--focal` overrides the name drawn in the center. The helper is inline in
-`collect-context.sh`, the same github.com rule `portfolio-facts.sh` uses.
+directory basename. `--focal` overrides the name drawn in the center. The helper is `github_repo_name`
+in `${CLAUDE_PLUGIN_ROOT}/lib/github-remote.sh`, the same github.com rule `portfolio-facts.sh` uses.
 
 ## Render
 

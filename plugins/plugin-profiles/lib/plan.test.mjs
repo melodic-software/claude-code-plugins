@@ -20,8 +20,8 @@ const installed = (...entries) =>
 
 const catalog = (alwaysOn, ...profiles) => ({ alwaysOn, profiles: new Map(profiles.map((p) => [p.name, p])) });
 
-const run = ({ always = profile("always-on"), build = profile("build"), inventory, layers = {}, target = "folder" }) =>
-  plan({ catalog: catalog(always, build), profile: "build", inventory, layers, target });
+const run = ({ always = profile("always-on"), build = profile("build"), inventory, layers = {}, target = "folder", add }) =>
+  plan({ catalog: catalog(always, build), profile: "build", inventory, layers, target, add });
 
 test("AC1: the desired set is always-on plus members plus installed optional members, and every other governed plugin is written off", () => {
   const result = run({
@@ -57,19 +57,18 @@ test("AC16: plugins of a marketplace the profile does not name are listed untouc
 test("a member's installed dependency from a marketplace the profile does not name is reported when it is off, and never written", () => {
   const inventory = installed({ id: "impl@m", dependsOn: ["dep@vendor"] }, "dep@vendor");
   const build = profile("build", { plugins: ["impl@m"] });
-  const off = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": false } } } });
-  assert.deepEqual(off.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: "user" }]);
+  const at = (values) =>
+    run({ build, inventory, layers: Object.fromEntries(Object.entries(values).map(([level, on]) => [level, { enabledPlugins: { "dep@vendor": on } }])) });
+  const offRow = (offAt) => [{ id: "dep@vendor", neededBy: ["impl@m"], offAt }];
+  const off = at({ user: false });
+  assert.deepEqual(off.dependenciesOff, offRow("user"));
   assert.deepEqual(off.writes, { "impl@m": true });
   assert.deepEqual(off.untouched, ["dep@vendor"]);
-  assert.deepEqual(run({ build, inventory }).dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: null }], "no entry anywhere is off");
-  const local = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": true } }, local: { enabledPlugins: { "dep@vendor": false } } } });
-  assert.deepEqual(local.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: "local" }], "the level that decides is named");
-  const repository = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": true } }, project: { enabledPlugins: { "dep@vendor": false } } } });
-  assert.deepEqual(repository.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: "project" }]);
-  const managed = run({ build, inventory, layers: { managed: { enabledPlugins: { "dep@vendor": false } }, local: { enabledPlugins: { "dep@vendor": true } } } });
-  assert.deepEqual(managed.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: "managed" }]);
-  const on = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": true } } } });
-  assert.deepEqual(on.dependenciesOff, []);
+  assert.deepEqual(at({}).dependenciesOff, offRow(null), "no entry anywhere is off");
+  assert.deepEqual(at({ user: true, local: false }).dependenciesOff, offRow("local"), "the level that decides is named");
+  assert.deepEqual(at({ user: true, project: false }).dependenciesOff, offRow("project"));
+  assert.deepEqual(at({ managed: false, local: true }).dependenciesOff, offRow("managed"));
+  assert.deepEqual(at({ user: true }).dependenciesOff, []);
 });
 
 test("an off dependency reached through a left-alone plugin that is on is reported with the plugin that needs it", () => {
@@ -279,8 +278,8 @@ test("enabled and disabled name only the plugins whose effective state changes, 
 test("#18314: an added plugin and its dependencies are switched on, even when the profile excludes it or names no plugin of its marketplace, and nothing else changes", () => {
   const inventory = installed("impl@m", "off@m", "toy@m", { id: "gadget@vendor", dependsOn: ["gizmo@vendor"] }, "gizmo@vendor", "third@vendor");
   const build = profile("build", { plugins: ["impl@m"], exclude: ["toy@m"] });
-  const without = plan({ catalog: catalog(profile("always-on"), build), profile: "build", inventory, layers: {}, target: "session" });
-  const added = plan({ catalog: catalog(profile("always-on"), build), profile: "build", inventory, layers: {}, target: "session", add: ["gadget@vendor", "toy@m"] });
+  const without = run({ build, inventory, target: "session" });
+  const added = run({ build, inventory, target: "session", add: ["gadget@vendor", "toy@m"] });
   assert.deepEqual(without.writes, { "impl@m": true, "off@m": false, "toy@m": false });
   assert.deepEqual(added.writes, { "impl@m": true, "off@m": false, "toy@m": true, "gadget@vendor": true, "gizmo@vendor": true });
   assert.deepEqual(added.untouched, ["third@vendor"]);

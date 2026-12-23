@@ -15,7 +15,7 @@ ok() {
   PASS=$((PASS + 1))
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
 # shellcheck source=hook-test-sink.sh
@@ -230,6 +230,10 @@ mutate() {
   jq -c "$2" "$ENV_GOOD" >"$WORK/$1.json"
   printf '%s' "$WORK/$1.json"
 }
+schema_with() {
+  jq "$2" "$SCHEMA" >"$WORK/$1.schema.json"
+  printf '%s' "$WORK/$1.schema.json"
+}
 
 expect_envelope pass "the real hook::emit_telemetry envelope against the real schema" "$ENV_GOOD"
 expect_envelope pass "an explicit schema-file argument" "$ENV_GOOD" "$SCHEMA"
@@ -293,19 +297,13 @@ expect_envelope fail "no envelope argument"
 expect_envelope fail "a missing schema path" "$ENV_GOOD" "$WORK/no-such.schema.json"
 : >"$WORK/empty.schema.json"
 expect_envelope fail "an empty schema file" "$ENV_GOOD" "$WORK/empty.schema.json"
-jq '.required = []' "$SCHEMA" >"$WORK/norequired.schema.json"
-expect_envelope fail "a schema with an empty required list" "$ENV_GOOD" "$WORK/norequired.schema.json"
-jq 'del(.required)' "$SCHEMA" >"$WORK/nokey.schema.json"
-expect_envelope fail "a schema with no required list" "$ENV_GOOD" "$WORK/nokey.schema.json"
+expect_envelope fail "a schema with an empty required list" "$ENV_GOOD" "$(schema_with norequired '.required = []')"
+expect_envelope fail "a schema with no required list" "$ENV_GOOD" "$(schema_with nokey 'del(.required)')"
 
-jq '.required += ["added_field"] | .properties.added_field = {type: "string"}' "$SCHEMA" >"$WORK/added.schema.json"
-expect_envelope fail "the good envelope against a schema copy that requires a new field" "$ENV_GOOD" "$WORK/added.schema.json"
-jq '.properties.hook.type = "integer"' "$SCHEMA" >"$WORK/retyped.schema.json"
-expect_envelope fail "the good envelope against a schema copy that retypes hook" "$ENV_GOOD" "$WORK/retyped.schema.json"
-jq '.properties.duration_ms.minimum = 1000000' "$SCHEMA" >"$WORK/minimum.schema.json"
-expect_envelope fail "the good envelope against a schema copy that raises the duration_ms minimum" "$ENV_GOOD" "$WORK/minimum.schema.json"
-jq 'del(.required[] | select(. == "data"))' "$SCHEMA" >"$WORK/relaxed.schema.json"
-expect_envelope pass "an envelope without data against a schema copy that no longer requires it" "$(mutate no-data-relaxed 'del(.data)')" "$WORK/relaxed.schema.json"
+expect_envelope fail "the good envelope against a schema copy that requires a new field" "$ENV_GOOD" "$(schema_with added '.required += ["added_field"] | .properties.added_field = {type: "string"}')"
+expect_envelope fail "the good envelope against a schema copy that retypes hook" "$ENV_GOOD" "$(schema_with retyped '.properties.hook.type = "integer"')"
+expect_envelope fail "the good envelope against a schema copy that raises the duration_ms minimum" "$ENV_GOOD" "$(schema_with minimum '.properties.duration_ms.minimum = 1000000')"
+expect_envelope pass "an envelope without data against a schema copy that no longer requires it" "$(mutate no-data-relaxed 'del(.data)')" "$(schema_with relaxed 'del(.required[] | select(. == "data"))')"
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"

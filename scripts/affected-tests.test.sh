@@ -2,7 +2,7 @@
 # test-scope: scripts/affected-tests* .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/test-bash/action.yml .github/capabilities/pr-checks/run-bash-partition.ts
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
