@@ -93,7 +93,6 @@ mf__detail() {
   local bin
   if [[ -n "$1" ]]; then
     mf__rel "$1" "$2"
-    [[ -z "$MF_STD" ]] || MF_REL+=" over the standards config"
   else
     MF_REL="the standards .markdownlint-cli2.jsonc"
   fi
@@ -101,6 +100,7 @@ mf__detail() {
   bin="${bin#"$3"/}"
   [[ "$bin" == markdownlint-cli2 ]] && bin="markdownlint-cli2 on PATH"
   RT_DETAIL="config $MF_REL; binary $bin"
+  [[ -z "$1" || -z "$MF_STD" ]] || RT_DETAIL="${RT_DETAIL/; binary/ over the standards config; binary}"
 }
 
 mf__hold() {

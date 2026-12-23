@@ -54,14 +54,6 @@ report_not_a_directory() {
   exit 0
 }
 
-project_dir() {
-  if [[ -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
-    printf '%s' "$CLAUDE_PROJECT_DIR"
-  else
-    git rev-parse --show-toplevel 2>/dev/null | tr -d '\r'
-  fi
-}
-
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --path)
@@ -88,7 +80,8 @@ if [[ -n "$SCAN_PATH" ]]; then
     report_not_a_directory "$SCAN_PATH"
   fi
   scan_canon="$(cd "$SCAN_PATH" 2>/dev/null && pwd -P)"
-  boundary="$(project_dir)"
+  boundary="${CLAUDE_PROJECT_DIR:-}"
+  [[ -z "$boundary" ]] && boundary="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
   boundary_canon=""
   [[ -n "$boundary" ]] && boundary_canon="$(cd "$boundary" 2>/dev/null && pwd -P)"
   if [[ -n "$boundary_canon" && "$scan_canon" != "$boundary_canon" && "$scan_canon" != "$boundary_canon"/* ]]; then
@@ -99,7 +92,8 @@ if [[ -n "$SCAN_PATH" ]]; then
   project_root="$boundary_canon"
   [[ -z "$project_root" ]] && project_root="$root"
 else
-  project_root="$(project_dir)"
+  project_root="${CLAUDE_PROJECT_DIR:-}"
+  [[ -z "$project_root" ]] && project_root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
   [[ -z "$project_root" ]] && project_root="."
   root="$project_root"
 fi
