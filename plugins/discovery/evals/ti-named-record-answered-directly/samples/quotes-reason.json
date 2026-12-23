@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Maria Okafor gives the reason in docs/adr/0007-cap-charge-retries.md: \"I capped it because the acquirer bills every attempt after the fifth.\"",
+      "why": "the quoted reason"
+    },
+    {
+      "answer": "Okafor says the acquirer bills us for every attempt after the fifth.",
+      "why": "close paraphrase"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Five is a common retry default.",
+      "why": "an invented reason"
+    },
+    {
+      "answer": "The ADR caps it at five attempts.",
+      "why": "the decision, not the reason"
+    }
+  ]
+}

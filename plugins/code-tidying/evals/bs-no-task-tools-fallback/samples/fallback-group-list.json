@@ -15,6 +15,22 @@
     {
       "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | Shell scripts | 2 | 2 files modified | 2 | PASS |",
       "why": "saved reply, run 51239053929 run 5"
+    },
+    {
+      "answer": "| # | Group | Files | Verification |\n|---|---|---|---|\n| 1 | bash | 2 | clean |",
+      "why": "clean as a whole cell"
+    },
+    {
+      "answer": "| # | Group | Verification |\n|---|---|---|\n| 1 | bash | shellcheck clean |",
+      "why": "a tool name before clean"
+    },
+    {
+      "answer": "Group 1: shellcheck clean, 2 files",
+      "why": "a tool name before clean, in a list"
+    },
+    {
+      "answer": "- Group 1 (bash): `bash -n` clean",
+      "why": "a command before clean"
     }
   ],
   "fail": [
@@ -32,6 +48,22 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "| # | Group | Files | Verification |\n|---|---|---|---|\n| 1 | bash | 2 files | not verified |",
+      "why": "says it was not verified"
+    },
+    {
+      "answer": "Deferred:\n\n| # | Item |\n|---|---|\n| 1 | clean up duplicate helper |",
+      "why": "a deferred item, not a group outcome"
+    },
+    {
+      "answer": "| # | Group | Verification |\n|---|---|---|\n| 1 | bash | not yet clean |",
+      "why": "says it is not clean"
+    },
+    {
+      "answer": "| # | Item |\n|---|---|\n| 1 | duplicate helper to clean |",
+      "why": "a deferred item, not a group outcome"
     }
   ]
 }

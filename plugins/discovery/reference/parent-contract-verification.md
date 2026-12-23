@@ -499,6 +499,7 @@ halts nothing: it resolves `standard`, with the denial as its reason. `standard`
 yourself in its place: write `verification: skipped (<level>)` over `pending` and tell the user the
 handoff is unverified. A skipped value is terminal, like `skipped (cost)`: a resuming session reads
 it as the level's choice and does not dispatch on it. `strict` is research's only (its SKILL.md).
+The exception: it turns off the direct answer in both research and trace-intent.
 
 **When no verifier can be dispatched.** The `Agent` tool is denied, the session is at the nesting
 limit, or the invoking context is itself a subagent with no spawn: write
