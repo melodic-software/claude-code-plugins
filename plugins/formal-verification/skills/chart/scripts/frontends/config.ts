@@ -188,18 +188,21 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
         ),
       );
   };
+  const afterModule = (operator: string) => {
+    let t = next();
+    if (t === eof) throw refuse(t.line, `Expected an identifier after ${operator}[.`);
+    name(t, "a module name");
+    t = next();
+    if (t.image !== "]") throw refuse(t.line, "It was expecting ], but did not find it.");
+    return next();
+  };
   const constant = (t: Token, loc: number) => {
     name(t, "a constant name");
     for (t = next(); t.image === "!"; t = next()) name((t = next()), "a constant name");
     if (t.image === "<-") {
       t = next();
       if (t.image === "[") {
-        t = next();
-        if (t === eof) throw refuse(t.line, "Expected an identifier after <-[.");
-        name(t, "a module name");
-        t = next();
-        if (t.image !== "]") throw refuse(t.line, "It was expecting ], but did not find it.");
-        t = next();
+        t = afterModule("<-");
         if (t === eof) throw refuse(t.line, "Expected an identifier after <-[mod].");
       } else if (t === eof) throw refuse(t.line, "Expected an identifier after <-.");
       name(t, "the name after <-");
@@ -217,14 +220,7 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
     }
     if (t.image !== "=") throw refuse(t.line, "It was expecting = or <-, but did not find it.");
     t = next();
-    if (t.image === "[") {
-      t = next();
-      if (t === eof) throw refuse(t.line, "Expected an identifier after =[.");
-      name(t, "a module name");
-      t = next();
-      if (t.image !== "]") throw refuse(t.line, "It was expecting ], but did not find it.");
-      t = next();
-    }
+    if (t.image === "[") t = afterModule("=");
     value(t);
   };
   const config: Config = {

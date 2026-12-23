@@ -22,13 +22,12 @@ const { OptionsError, managedSettingsFiles, readOperatorOptions, resolveInstall 
 const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PLUGIN_ROOT = resolve(HERE, "../../..");
-const TOKENS_PATH = join(PLUGIN_ROOT, "reference/html-tokens.css");
+const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
 const THEME_PATH = join(HERE, "../reference/render-theme.css");
 
 const isConfiguredOption = (value) => typeof value === "string" && value.trim() !== "" && !/^\$\{user_config\.[^}]+\}$/.test(value.trim());
 
-export function readConfiguredBranding({ pluginRoot = PLUGIN_ROOT, env = process.env, managedFiles = managedSettingsFiles() } = {}) {
+export function readConfiguredBranding({ pluginRoot = _PLUGIN_ROOT, env = process.env, managedFiles = managedSettingsFiles() } = {}) {
   if (isConfiguredOption(env.CLAUDE_PLUGIN_OPTION_BRANDING)) {
     return { value: env.CLAUDE_PLUGIN_OPTION_BRANDING, notices: [] };
   }
@@ -59,21 +58,14 @@ const PELE_ROLE_MAP = [
 
 export function peleOverrideCss(branding) {
   const sources = branding?.sources ?? {};
-  const light = [];
-  for (const [role, peleProp, tokenRef] of PELE_ROLE_MAP) {
-    if (sources[`palette.light.${role}`] && sources[`palette.light.${role}`] !== "default") {
-      light.push(`${peleProp}: ${tokenRef};`);
-    }
-  }
-  if (sources["type.sans"] && sources["type.sans"] !== "default") {
+  const overridden = (key) => sources[key] && sources[key] !== "default";
+  const roles = (scheme) =>
+    PELE_ROLE_MAP.filter(([role]) => overridden(`palette.${scheme}.${role}`)).map(([, peleProp, tokenRef]) => `${peleProp}: ${tokenRef};`);
+  const light = roles("light");
+  if (overridden("type.sans")) {
     light.push("--pele-font: var(--sans);", "font-family: var(--pele-font);");
   }
-  const dark = [];
-  for (const [role, peleProp, tokenRef] of PELE_ROLE_MAP) {
-    if (sources[`palette.dark.${role}`] && sources[`palette.dark.${role}`] !== "default") {
-      dark.push(`${peleProp}: ${tokenRef};`);
-    }
-  }
+  const dark = roles("dark");
   const blocks = [];
   if (light.length) blocks.push(`.pele { ${light.join(" ")} }`);
   if (dark.length) {
