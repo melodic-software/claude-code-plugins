@@ -9,7 +9,14 @@ TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 caller="$(mkrepo)" || exit 2
-before="$(cksum <"$caller/.git/config")"
+git -C "$caller" config user.email caller@example.com
+git -C "$caller" config user.name caller
+git -C "$caller" config commit.gpgsign true
+caller_state() {
+  cksum <"$caller/.git/config"
+  git -C "$caller" rev-parse HEAD
+}
+before="$(caller_state)"
 mkdir -p "$TEST_TMPDIR/bin" "$TEST_TMPDIR/suite"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$TEST_TMPDIR/bin/mktemp"
 chmod +x "$TEST_TMPDIR/bin/mktemp"
@@ -25,7 +32,7 @@ echo went-on" 2>&1)"
 assert_refused() {
   assert_exit "$1: the suite stops" 2 "$RC"
   assert_not_contains "$1: nothing runs after it" "$OUT" "went-on"
-  assert_eq "$1: the caller's git config is unchanged" "$before" "$(cksum <"$caller/.git/config")"
+  assert_eq "$1: the caller's git config and commit are unchanged" "$before" "$(caller_state)"
 }
 
 in_caller "PATH='$TEST_TMPDIR/bin':\$PATH; repo=\"\$(mkrepo)\" || exit 2"

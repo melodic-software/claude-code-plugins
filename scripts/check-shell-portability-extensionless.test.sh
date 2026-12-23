@@ -13,11 +13,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/fixture-tree.sh"
 
 fx=""
-fixture_tree::build fx --git --sut "$SELF_DIR/check-shell-portability.sh" || {
-  fail "the fixture tree could not be built"
-  test_harness::report
-  exit
-}
+fixture_tree::build fx --git --sut "$SELF_DIR/check-shell-portability.sh"
 git_test_config "$fx" commit -q --allow-empty -m base
 base="$(git -C "$fx" rev-parse HEAD)"
 printf 'stat[[:space:]]+-c\n' >"$TMP_ROOT/tokens"

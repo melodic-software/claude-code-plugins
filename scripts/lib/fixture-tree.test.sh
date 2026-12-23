@@ -173,7 +173,8 @@ else
   fail "--git should leave a repository at $root_git"
 fi
 
-if ! fixture_tree::build poison_root --git || [[ ! -d "$poison_root/.git" ]]; then
+fixture_tree::build poison_root --git
+if [[ ! -d "$poison_root/.git" ]]; then
   fail "poison fixture not built; refusing to write its identity: '$poison_root'"
   test_harness::report
   exit 1

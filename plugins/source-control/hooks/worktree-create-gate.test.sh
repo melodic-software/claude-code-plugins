@@ -28,9 +28,9 @@ TEST_TMPDIR_NATIVE="$(native_path "$TEST_TMPDIR")"
 mkrepo() {
   local repo
   repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
+  git -C "$repo" init -q -b main
+  set_fixture_identity "$repo"
   {
-    git -C "$repo" init -q -b main
-    set_fixture_identity "$repo"
     printf 'seed\n' >"$repo/README.md"
     git -C "$repo" add README.md
     git -C "$repo" commit -qm init

@@ -24,9 +24,9 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 mkrepo() {
   local r
   r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
+  git init -q -b main "$r"
+  set_fixture_identity "$r"
   {
-    git init -q -b main "$r"
-    set_fixture_identity "$r"
     git -C "$r" config core.autocrlf false
     for p in alpha beta; do
       mkdir -p "$r/plugins/$p/.claude-plugin"

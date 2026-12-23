@@ -8,8 +8,8 @@ BDG_TOP=$(git -C "$HOOK_DIR" rev-parse --show-toplevel)
 BDG_TOP="${BDG_TOP//$'\r'/}"
 mkdir -p "$BDG_TOP/.work"
 TEST_TMPDIR="$(mktemp -d "$BDG_TOP/.work/block-dangerous-git-test.XXXXXX")" || exit 2
+trap 'rm -rf "$TEST_TMPDIR" "${TEMP_TMPDIR:-}"' EXIT
 TEMP_TMPDIR="$(mktemp -d)" || exit 2
-trap 'rm -rf "$TEST_TMPDIR" "$TEMP_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"

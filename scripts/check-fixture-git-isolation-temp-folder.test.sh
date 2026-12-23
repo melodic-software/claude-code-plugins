@@ -179,6 +179,29 @@ body"; do run "$cmd"; done
 repo="$(mktemp -d)"
 git -C "$repo" init -q
 SH
+flagged 'after a shift, which opens no heredoc' <<'SH'
+6: repo=$(mktemp -d)
+mask=$((mask & ((1 << bits) - 1)))
+((flags = 1 << i))
+x="${x#'}'}${y//[$'\r\n']/ }${z:-it's}"
+trap 'rm -rf "$repo"' EXIT
+repo="$(mktemp -d)"
+git -C "$repo" init -q
+SH
+
+clean 'a heredoc that opens where a quote from an earlier line ends' <<'SH'
+python3 -c 'import sys
+print(sys.stdin.read())' <<EOF
+repo="$(mktemp -d)"
+git -C "$repo" init -q
+EOF
+printf '%s' "one
+two" - <<EOF
+repo="$(mktemp -d)"
+git -C "$repo" init -q
+EOF
+SH
+
 flagged 'cd into the result, also without git in the suite' <<'SH'
 2: $(mktemp -d)
 TMP="$(cd "$(mktemp -d)" && pwd -P)" || exit 2

@@ -48,9 +48,9 @@ entry 1.2.0 1 '### Added
 mkfixture() {
   local r list=${1:-demo}
   r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
+  git init -q -b main "$r"
+  set_fixture_identity "$r"
   {
-    git init -q -b main "$r"
-    set_fixture_identity "$r"
     git -C "$r" config core.autocrlf false
     mkdir -p "$r/scripts"
     cp -R "$REPO_SCRIPTS/lib" "$r/scripts/"

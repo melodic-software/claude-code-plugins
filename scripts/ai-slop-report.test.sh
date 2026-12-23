@@ -22,7 +22,7 @@ EM_DASH=$'\xe2\x80\x94'
 mkfixture() {
   local repo
   repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
-  git_init_safe "$repo" >/dev/null 2>&1
+  git_init_safe "$repo" || exit 2
   git_test_config "$repo" checkout -q -b main 2>/dev/null || true
   printf 'seed\n' >"$repo/README.md"
   git_test_config "$repo" add -A >/dev/null

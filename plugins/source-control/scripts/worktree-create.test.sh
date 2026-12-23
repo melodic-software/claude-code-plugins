@@ -54,9 +54,9 @@ mkrepo() {
   done
   local repo
   repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
+  git -C "$repo" init -q -b main
+  set_fixture_identity "$repo"
   {
-    git -C "$repo" init -q -b main
-    set_fixture_identity "$repo"
     printf 'seed\n' >"$repo/README.md"
     git -C "$repo" add README.md
     git -C "$repo" commit -qm init
@@ -122,9 +122,9 @@ esac
 discovery_root=$(mktemp -d "$TEST_TMPDIR/ghqrootXXXXXX") || exit 2
 mkdir -p "$discovery_root/github.com/acme"
 disc_repo="$discovery_root/github.com/acme/widget"
+git init -q -b main "$disc_repo"
+set_fixture_identity "$disc_repo"
 {
-  git init -q -b main "$disc_repo"
-  set_fixture_identity "$disc_repo"
   printf 'seed\n' >"$disc_repo/README.md"
   git -C "$disc_repo" add README.md
   git -C "$disc_repo" commit -qm init
@@ -524,10 +524,10 @@ stalerepo() {
     git init -q --bare -b main "$remote"
     git -C "$seed" push -q "$remote" main
     git clone -q "$remote" "$clone"
-    set_fixture_identity "$clone"
     git clone -q "$remote" "$pusher"
-    set_fixture_identity "$pusher"
   } >/dev/null 2>&1
+  set_fixture_identity "$clone"
+  set_fixture_identity "$pusher"
   commitfile "$pusher" REMOTE_ONLY.md
   git -C "$pusher" push -q origin main >/dev/null 2>&1
   printf '%s' "$clone"

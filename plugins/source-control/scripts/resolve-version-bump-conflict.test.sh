@@ -31,9 +31,9 @@ entry 1.2.0 1 'Rewritten.' && REWRITTEN=$E$OLDER
 mkfixture() {
   local r
   r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
+  git init -q -b main "$r"
+  set_fixture_identity "$r"
   {
-    git init -q -b main "$r"
-    set_fixture_identity "$r"
     git -C "$r" config core.autocrlf false
     write_plugin "$r" 1.2.0 desc "$BASE"
     git -C "$r" add -A && git -C "$r" commit -qm base

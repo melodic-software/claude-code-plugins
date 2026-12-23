@@ -15,7 +15,8 @@ BEGIN {
     if (line !~ COMMAND_OVERRIDE) TD_NAMES[line] = 1
   }
   TD_CD = "(^|[ \t;&|({])cd[ \t]+(-[^ \t]+[ \t]+)*\"?$"
-  TD_SPECIAL = "<<-?[ \t]*|\\\\.?|\"|[$]\\(|[$]?" SQ "|[()#`]"
+  TD_PATTERN_OP = "^!?([A-Za-z_0-9]+|[@*])(\\[[^]]*\\])?[#%/^,]"
+  TD_SPECIAL = "<<-?[ \t]*|\\\\.?|\"|[$][({]|[$]?" SQ "|[()#`}]"
   TD_MKTEMP = "^([^ \t]*/)?mktemp[ \t]([^)]*[ \t])?(-[A-Za-z]*d[A-Za-z]*|--directory)([ \t]|$)"
   TD_WRAPPED = "(\\|\\||&&)[ \t]*$"
   NOSYS_ON = "(GIT_CONFIG_NOSYSTEM" QB "?[ \t]*[=:][ \t]*" QB "?(1|true|yes)|GIT_CONFIG_SYSTEM" QB "?[ \t]*[=:])"
@@ -229,10 +230,9 @@ function pj_join(s) {
 }
 
 function hd_scan(s) {
-  if (!index(s, "<<")) return
   gsub(/<<</, "\003\003\003", s)
   HD_SCANNING = 1
-  td_code(s)
+  td_code(s, HD_OUTER, HD_KIND, HD_QUIET)
   HD_SCANNING = 0
 }
 
@@ -377,36 +377,56 @@ function unset_clears(s,   u, i) {
   return 1
 }
 
-function td_code(s,   c, text, out, dq, depth, outer, tick) {
-  out = ""; dq = 0; depth = 0; tick = 0
+function td_unquote(s, quote) {
+  if (match(s, quote == SQ ? SQ : "(^|[^\\\\])(\\\\\\\\)*" SQ)) return substr(s, RSTART + RLENGTH)
+  TD_QUOTE = quote
+  return ""
+}
+
+function td_code(s, outer, kind, hidden,   c, text, out, dq, depth, tick, brace, quiet) {
+  out = ""; dq = 0; depth = 0; tick = 0; TD_QUOTE = ""
+  if (HD_SCANNING) {
+    dq = HD_DQ; depth = HD_DEPTH; tick = HD_TICK
+    if (HD_QUOTE != "") s = td_unquote(s, HD_QUOTE)
+  }
   while (match(s, TD_SPECIAL)) {
     text = substr(s, 1, RSTART - 1)
     c = substr(s, RSTART, RLENGTH)
     s = substr(s, RSTART + RLENGTH)
-    if (!dq || !TD_BLANK) out = out text
+    brace = !dq && depth && kind[depth] ~ /^[{]/
+    quiet = TD_BLANK && (dq || (depth && hidden[depth]))
+    if (!quiet) out = out text
     if (c == "\"") dq = !dq
-    else if (c == "`") {
-      if (tick && tick == depth) { c = ")"; tick = 0; dq = outer[depth--] }
-      else { c = "$("; outer[++depth] = dq; dq = 0; tick = depth }
+    else if (c == "`" && tick && tick == depth) { c = ")"; tick = 0; dq = outer[depth--] }
+    else if (c == "`" || c ~ /^[$][({]$/) {
+      hidden[depth + 1] = (c == "${") && (dq || (depth && hidden[depth]))
+      outer[++depth] = dq; dq = 0
+      kind[depth] = (c != "${") ? "(" : (!outer[depth] || s ~ TD_PATTERN_OP) ? "{quotes" : "{"
+      if (c == "`") { tick = depth; c = "$(" }
+      else if (c == "${" && quiet) c = ""
     }
-    else if (dq && c != "$(") c = "_"
-    else if (c == "$(") { outer[++depth] = dq; dq = 0 }
-    else if (c == "(") outer[++depth] = 0
-    else if (c ~ /^<</) { if (HD_SCANNING) hd_open(s, c ~ /^<<-/) }
-    else if (c == ")") { if (depth) dq = outer[depth--] }
+    else if (c == "}") { if (brace) dq = outer[depth--]; if (quiet) c = "" }
+    else if (dq) c = "_"
     else if (c == SQ || c == "$" SQ) {
-      if (match(s, c == SQ ? SQ : "(^|[^\\\\])(\\\\\\\\)*" SQ)) s = substr(s, RSTART + RLENGTH)
-      else s = ""
+      if (!brace || kind[depth] == "{quotes") s = td_unquote(s, c)
       c = "_"
     }
+    else if (brace) c = "_"
+    else if (c == "(") {
+      kind[depth + 1] = (out ~ /\($/ || (depth && kind[depth] == "((")) ? "((" : "("
+      outer[++depth] = 0; hidden[depth] = 0
+    }
+    else if (c ~ /^<</) { if (HD_SCANNING && !(depth && kind[depth] == "((")) hd_open(s, c ~ /^<<-/) }
+    else if (c == ")") { if (depth) dq = outer[depth--] }
     else if (c == "#") {
       if (out == "" || out ~ /[ \t;]$/) { s = ""; c = "" }
     }
     else c = "_"
     out = out c
   }
+  if (HD_SCANNING) { HD_DQ = dq; HD_DEPTH = depth; HD_TICK = tick; HD_QUOTE = TD_QUOTE }
   TD_UNCLOSED = depth
-  return out (dq && TD_BLANK ? "" : s)
+  return out (TD_BLANK && (dq || (depth && hidden[depth])) ? "" : s)
 }
 
 function td_flat(s) {
@@ -767,7 +787,7 @@ FILENAME != cur {
   td_base = FILENAME; sub(/.*\//, "", td_base)
   TD_BY_BASE[td_base] = TD_BY_BASE[td_base] " " FILENAME
   split("", HD_DELIM); split("", HD_STRIP)
-  HD_N = 0; HD_HEAD = 1; HD_ACTIVE = 0; hd_line = 0; SH_DATA_ONLY = 0
+  HD_DQ = 0; HD_DEPTH = 0; HD_TICK = 0; HD_QUOTE = ""; HD_N = 0; HD_HEAD = 1; HD_ACTIVE = 0; hd_line = 0; SH_DATA_ONLY = 0
   G_LAST = ""; split("", ENVK); split("", ENVG); split("", ENVN); split("", LOOPG); split("", LOOPN)
   ispy = (FILENAME ~ /\.py$/)
   isjs = (FILENAME ~ /\.(mjs|cjs|js|ts)$/)

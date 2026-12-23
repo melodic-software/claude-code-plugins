@@ -19,10 +19,10 @@ mkfixture() {
   local origin work
   origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")" || exit 2
   work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")" || exit 2
+  git init -q --bare -b main "$origin"
+  git init -q -b main "$work"
+  set_fixture_identity "$work"
   {
-    git init -q --bare -b main "$origin"
-    git init -q -b main "$work"
-    set_fixture_identity "$work"
     git -C "$work" config core.autocrlf false
     printf 'seed\n' >"$work/README.md"
     git -C "$work" add README.md

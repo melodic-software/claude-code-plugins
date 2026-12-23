@@ -20,14 +20,10 @@ FENCE4=$'\x60\x60\x60\x60'
 
 repo=""
 
-MK_REPO_FAILED="$SELF_DIR/.mk-repo-failed-this-path-does-not-exist"
 mk_repo() {
   local -n _mk_repo_out="$1"
   local dir
-  if ! fixture_tree::build dir --sut "$SCRIPT" --git >/dev/null; then
-    _mk_repo_out="$MK_REPO_FAILED"
-    return 0
-  fi
+  fixture_tree::build dir --sut "$SCRIPT" --git >/dev/null
   printf 'base line %s\n' $(seq 1 5) >"$dir/feature.txt"
   git_test_config "$dir" add -A >/dev/null
   git_test_config "$dir" commit -qm "base"

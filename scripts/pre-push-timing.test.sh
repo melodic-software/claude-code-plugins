@@ -88,10 +88,7 @@ reference_files || {
   test_harness::report || exit 1
 }
 trap 'rm -rf "${REFERENCE_DIR:?}"' EXIT
-fixture_tree::build f --git --label prepush-timing || {
-  fail "the snapshot fixture of HEAD could not be built"
-  test_harness::report || exit 1
-}
+fixture_tree::build f --git --label prepush-timing
 printf '%s\n' "$OBJECTS" >"$f/.git/objects/info/alternates"
 if ! { git_test_config "$f" update-ref refs/heads/main "$REAL_HEAD" &&
   git_test_config "$f" symbolic-ref HEAD refs/heads/main &&

@@ -66,10 +66,10 @@ mkrepo_with_origin() {
   local origin work
   origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")" || exit 2
   work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")" || exit 2
+  git init -q --bare -b main "$origin"
+  git init -q -b main "$work"
+  set_fixture_identity "$work"
   {
-    git init -q --bare -b main "$origin"
-    git init -q -b main "$work"
-    set_fixture_identity "$work"
     printf 'seed\n' >"$work/README.md"
     git -C "$work" add README.md
     GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
