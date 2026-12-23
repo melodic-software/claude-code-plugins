@@ -194,7 +194,8 @@ class ScriptsTest(unittest.TestCase):
                 )
 
     def test_a_result_without_names_is_not_compared(self) -> None:
-        unnamed = {**scored(NEW, NEW), "suite": {}}
+        unnamed = scored(NEW, NEW)
+        del unnamed["suite"]
         report, (code, win) = self.compared(unnamed)
         reason = "a result does not say which model it ran on"
         self.assertIn(f"compare verdict: not comparable: {reason}", report)
