@@ -26,12 +26,12 @@ import re
 import secrets
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path, PureWindowsPath
 from typing import Any
 from urllib.parse import quote
 
+from file_replace import replace_file
 from question_shape import restates, withheld
 from session_bridge import (
     MAX_STREAMS,
@@ -43,7 +43,6 @@ from session_bridge import (
     LoopbackWatcher,
     now_iso,
     plugin_build,
-    replace_into,
     serve,
     session_files,
 )
@@ -951,13 +950,9 @@ def read_visual_file(data_dir, file):
         return None
 
 
-def save_json(path, data):
-    """Atomic write: unique temp file in the same folder, then os.replace with retry (Windows locks)."""
-    path = Path(path)
-    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
-    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    replace_into(tmp, path)
+def save_json(path: str | Path, data: Any) -> None:
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    replace_file(Path(path), text, 0o600)
 
 
 def mtime(path):

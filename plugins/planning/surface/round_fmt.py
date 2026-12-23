@@ -254,6 +254,6 @@ def cmd_fmt(_d: Path | None, a: Any) -> None:
         fixed.extend(_apply_scope_fix(lines, scope, text, ledger, a))
     if fixed:
         replace_text(
-            path, eol.join(lines) + (eol if text.endswith(("\n", "\r")) else ""), "fmt"
+            path, eol.join(lines) + (eol if text.endswith(("\n", "\r")) else "")
         )
     print("\n".join([*fixed, f"fixed={len(fixed)}"]))
