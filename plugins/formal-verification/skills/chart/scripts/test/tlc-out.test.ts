@@ -29,14 +29,13 @@ test(
     await Promise.all(
       fs.readdirSync(corpus).map((name) =>
         t.test(name, async () => {
-          const dir = path.join(corpus, name);
           const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-plain-"));
           const [tool, twin, out] = ["tool", "plain", "out"].map((f) => path.join(tmp, f));
           fs.mkdirSync(tool);
           fs.mkdirSync(twin);
           const child = spawn(
             process.execPath,
-            recordArgs(dir, out),
+            recordArgs(name, out),
             {
               env: {
                 ...process.env,

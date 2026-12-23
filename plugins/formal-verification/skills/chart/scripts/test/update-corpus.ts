@@ -21,7 +21,7 @@ for (const name of names.length ? names : fs.readdirSync(corpus)) {
     fs.mkdirSync(tlc);
     const r = spawnSync(
       process.execPath,
-      recordArgs(dir, out),
+      recordArgs(name, out),
       {
         encoding: "utf8",
         env: { ...process.env, STATECHART_JAVA: process.env.JAVA ?? "java", STATECHART_RECORD: tlc },

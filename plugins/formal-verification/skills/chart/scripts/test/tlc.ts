@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PINNED_FLAGS } from "../run.ts";
-import { here } from "./cli-helpers.ts";
+import { corpus, here } from "./cli-helpers.ts";
 
 const jar = process.env.TLA2TOOLS;
 export const skip = !jar && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
@@ -16,11 +16,12 @@ export const toolArgs = (java = process.env.JAVA ?? "java") => [
   java,
 ];
 
-export function recordArgs(dir: string, out: string) {
+export function recordArgs(name: string, out: string) {
+  const dir = path.join(corpus, name);
   const view = path.join(dir, "view.mjs");
   return [
     path.join(here, "../statechart.ts"),
-    path.join(dir, `${path.basename(dir)}.tla`),
+    path.join(dir, `${name}.tla`),
     ...(fs.existsSync(view) ? ["--view", view] : []),
     "--out",
     out,
