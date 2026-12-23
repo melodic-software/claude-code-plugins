@@ -520,8 +520,10 @@ test("pull-outcomes falls back per leg within one attempt when a second leg's OT
     runRef: { id: "5501", attempt: 1 },
     dispatchMetadata: { lane: "security-review", legId: "p01-primary", credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN" },
   };
+  const malformedSpans = { resourceSpans: [{ scopeSpans: {} }, { scopeSpans: [{ spans: [{ spanId: "2".repeat(16), attributes: {}, startTimeUnixNano: "1.5", endTimeUnixNano: "abc" }] }] }] };
   const cases = [
     { name: "missing", extraArtifacts: [], extraBytes: {} },
+    { name: "malformed spans", extraArtifacts: [otelArtifact(96002, "automation-otel-security-review-p01-primary-1")], extraBytes: { 96002: Buffer.from(JSON.stringify(malformedSpans)) } },
     { name: "expired", extraArtifacts: [otelArtifact(96002, "automation-otel-security-review-p01-primary-1", { expired: true })], extraBytes: {} },
     { name: "undecodable", extraArtifacts: [otelArtifact(96002, "automation-otel-security-review-p01-primary-1")], extraBytes: { 96002: Buffer.from("not-json-or-zip") } },
     { name: "rejected", extraArtifacts: [otelArtifact(96002, "automation-otel-security-review-p01-primary-1")], extraBytes: { 96002: Buffer.from(JSON.stringify(rejectedSecEvent)) } },
