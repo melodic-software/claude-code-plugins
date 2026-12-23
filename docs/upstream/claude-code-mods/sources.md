@@ -9,7 +9,7 @@ Asked "what about mods?", do this in order:
    triggers. ADR 0035 (retired), which it
    supersedes, holds the 2026-09-19 Defer and the five go criteria.
 2. Run [go-no-go.md](go-no-go.md). Criteria 1 to 3 and the replaced criterion 5 are the quick check
-   for a Claude Code pin bump; the full run is on demand.
+   for a Claude Code release; the full run is on demand.
 3. Consult this index for every link the verdict and the runbook rest on, and re-fetch what the
    runbook tells you to re-fetch.
 4. The frozen report is in [research-2026-09-19/](research-2026-09-19/). Treat it as dated evidence,

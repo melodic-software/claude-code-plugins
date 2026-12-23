@@ -144,7 +144,7 @@ can reopen."
 |---|---|---|---|
 | 3 | Issue [#92533](https://github.com/anthropics/claude-code/issues/92533) is closed | Closed as completed, fixed in 2.1.288 per the maintainer. E8 found no failure on Linux at 2.1.288. The file-search half was never tested, a 2026-10-02 comment reports `$.session.cwd()` returning the parent directory in a worktree subagent, and E2, the Windows reproduction, no longer reproduces at 2.1.334. | **Holds** |
 
-Only the run's criterion 3 changed. Per the [quick check](#quick-check-for-a-claude-code-pin-bump),
+Only the run's criterion 3 changed. Per the [quick check](#quick-check-for-a-claude-code-release),
 a state change calls for the full run, E2 on Windows included, and a re-derivation of ADR 0052. E2
 ran the same day and no longer reproduces; the record is
 [Criterion 3 run, 2026-12-01](#criterion-3-run-2026-12-01-holds). The rest of the full run has not
@@ -477,11 +477,10 @@ header as it stood.
 **Re-derive ADR 0052 when** a docs page gains an early-access or "without notice" warning. Record
 any change to the types header in the run, with the build that wrote it.
 
-## Quick check for a Claude Code pin bump
+## Quick check for a Claude Code release
 
-Any pull request bumping the `@anthropic-ai/claude-code` pin in `package.json` runs **criteria 1 to 3
-and the replaced criterion 5**. A few minutes. Owned by whoever bumps the pin. This is ADR 0052's
-first recheck trigger.
+Any pull request that `upstream-apply-changelog.yml` opens for a new release runs **criteria 1 to 3
+and the replaced criterion 5**. A few minutes. This is ADR 0052's first recheck trigger.
 
 1. Record the version three ways, because every baseline is pinned to a build and a minor bump can
    change behavior:
@@ -495,7 +494,7 @@ first recheck trigger.
    Pin-time: `2.1.278 (Claude Code)`; npm `latest` published 2026-09-19T01:48:59Z; release
    `v2.1.278` published 2026-09-19T03:10:40Z. On 2026-10-02: `2.1.288 (Claude Code)`, npm
    `"version":"2.1.288"`, newest tags `v2.1.288`, `v2.1.287`, `v2.1.286`. The installed `claude` and
-   the pin being bumped are not necessarily the same version, so record both.
+   the new release are not necessarily the same version, so record both.
 2. Build the test mod, or reuse `$P` from an earlier run in the same session.
 3. Criterion 1, unset arm plus the positive control. From 2.1.287 the variable is ignored, so the
    control and the unset arm should agree.

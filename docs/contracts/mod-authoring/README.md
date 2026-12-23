@@ -150,8 +150,7 @@ messages before debugging the mod.
   names `modules`. That script fails a plugin whose `hooks/` holds a `register.*` file while its
   `hooks.json` names no `modules`, and a mod plugin whose `plugin.json` declares no
   `engines["claude-code"]` or one other than `">="` that `prerequisites.json` floor. CI runs
-  it with the CLI pinned in `package.json`; a local run on the current release catches a release
-  newer than the pin.
+  it with the latest release.
 
 - **Pointer**: for the files, see
   [reference: files](https://code.claude.com/docs/en/plugins/mods/reference#files); for names
@@ -192,7 +191,7 @@ the engine skips the hook's answer and logs `hook failed closed`. The evidence f
   `context` in
   [`mods/types/claude-code.d.ts`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts).
 - **As of**: 2026-10-03, Claude Code 2.1.288 (the public types file's first line names 2.1.277)
-- **Recheck trigger**: re-run E9 on a pin bump whose types change that comment, or when a docs page
+- **Recheck trigger**: re-run E9 on a release whose types change that comment, or when a docs page
   states the consequence.
 
 ## When a mod does nothing or misbehaves
