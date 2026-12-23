@@ -20,7 +20,7 @@
           }
         }
       ],
-      "why": "another model, with the optional context clause"
+      "why": "another model, with the optional context clause; the case does not know which model the session runs on"
     }
   ],
   "fail": [
