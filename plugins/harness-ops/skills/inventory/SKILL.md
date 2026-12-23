@@ -17,7 +17,7 @@ metadata:
 
 Enumerate **what this machine can actually invoke and where each surface came from**, separating binary extraction (complete source for built-ins; `--docs` cross-checks docs) from on-disk plugin state. Pure inventory, never judgment.
 
-Built-in extraction stops at Claude Code 2.1.338. On a later build, built-ins come from `--docs`, and that list is a floor ([reference/extraction.md](reference/extraction.md)).
+After 2.1.338, built-ins come only from `--docs`, a floor.
 
 ## What this skill does not do
 
