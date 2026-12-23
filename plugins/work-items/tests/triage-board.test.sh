@@ -44,8 +44,9 @@ const check = (name, cond, detail) => {
     failed += 1;
   }
 };
-const build = (input, out = `${work}/board.html`) =>
-  spawnSync("node", [builder, "--out", out], { input: typeof input === "string" ? input : JSON.stringify(input), encoding: "utf8" });
+const build = (input, { out = `${work}/board.html`, args = [], env } = {}) =>
+  spawnSync("node", [builder, "--out", out, ...args], { input: typeof input === "string" ? input : JSON.stringify(input), encoding: "utf8", env });
+const viewData = (page) => JSON.parse(/id="rv-data">([^]*?)<\/script>/.exec(page)[1]);
 
 const hostile = [
   "<script>globalThis.pwned = 1</script>",
@@ -64,25 +65,26 @@ const items = hostile.map((text, i) => ({
   labels: [hostile[(i + 3) % hostile.length], "needs-triage"],
   blockedBy: i === 0 ? [] : i === 1 ? ["javascript:1", 5] : [3],
 }));
+const oneItem = { items: [{ number: 1, title: "t" }] };
 
 // Grouping.
 const run = build({ repo: "o/r", generated: "2026-10-03", items: items.slice(0, 3) });
 check("a board builds", run.status === 0, run.stderr);
 const page = readFileSync(`${work}/board.html`, "utf8");
-const data = JSON.parse(/<script type="application\/json" id="rv-data">([^]*?)<\/script>/.exec(page)[1]);
+const data = viewData(page);
 const rows = (groups, key) => groups.flatMap((g) => g[key]);
 check("every item appears once per state", rows(data.bystate, "srows").length === 3);
 check("an item appears under each of its blockers, or unblocked", rows(data.byblocker, "brows").length === 4 && data.byblocker.some((g) => g.name === "unblocked"));
 check("an item appears under each of its labels", rows(data.bylabel, "lrows").length === 6);
 check("a non-integer blocker number becomes ?", data.byblocker.some((g) => g.name === "#?"));
 check("groups sort by size, then name", data.bylabel[0].name === "needs-triage" && data.bylabel[0].count === 3);
-build({ items: [{ number: 1, title: "t" }] });
-const bare = JSON.parse(/id="rv-data">([^]*?)<\/script>/.exec(readFileSync(`${work}/board.html`, "utf8"))[1]);
+build(oneItem);
+const bare = viewData(readFileSync(`${work}/board.html`, "utf8"));
 check("an item with no labels and no state groups as no label, untriaged", bare.bylabel[0].name === "no label" && bare.bystate[0].name === "untriaged");
 check("an item whose blockers were not read is neither blocked nor unblocked", bare.byblocker[0].name === "blockers not read");
 const wontDo = build({ items: [{ number: 62, title: "t", state: "blocked by won't-do", blockedBy: [58] }, { number: 61, title: "u", state: "unlabeled" }] });
 const wontDoPage = readFileSync(`${work}/board.html`, "utf8");
-const wontDoData = JSON.parse(/id="rv-data">([^]*?)<\/script>/.exec(wontDoPage)[1]);
+const wontDoData = viewData(wontDoPage);
 check("the blocked-by-won't-do bucket groups as its own state", wontDo.status === 0 && wontDoData.bystate.some((g) => g.name === "blocked by won't-do" && g.srows[0].ref === "#62"), wontDo.stderr);
 check("a board with the won't-do bucket passes the interactive profile", validateView(wontDoPage).ok, validateView(wontDoPage).failures);
 check(
@@ -91,13 +93,13 @@ check(
 );
 
 // Claude-interactive build.
-const connected = spawnSync("node", [builder, "--out", `${work}/bridged.html`, "--connect", "http://127.0.0.1:8765"], { input: JSON.stringify({ items }), encoding: "utf8" });
+const connected = build({ items }, { out: `${work}/bridged.html`, args: ["--connect", "http://127.0.0.1:8765"] });
 const bridgedPage = connected.status === 0 ? readFileSync(`${work}/bridged.html`, "utf8") : "";
 check("--connect builds a page that passes the interactive profile", connected.status === 0 && validateView(bridgedPage).ok, connected.stderr);
 check("--connect names the origin in connect-src", bridgedPage.includes("connect-src http://127.0.0.1:8765\">"));
-const offOrigin = spawnSync("node", [builder, "--out", `${work}/x.html`, "--connect", "https://evil.example"], { input: "{}", encoding: "utf8" });
+const offOrigin = build({}, { out: `${work}/x.html`, args: ["--connect", "https://evil.example"] });
 check("--connect to a non-loopback origin exits 1", offOrigin.status === 1, offOrigin.status);
-check("an unknown flag exits 2", spawnSync("node", [builder, "--out", `${work}/x.html`, "--open", "x"], { input: "{}", encoding: "utf8" }).status === 2);
+check("an unknown flag exits 2", build({}, { out: `${work}/x.html`, args: ["--open", "x"] }).status === 2);
 
 // Hostile tracker text.
 const evil = build({ repo: hostile[0], generated: hostile[1], title: hostile[3], items });
@@ -108,11 +110,11 @@ const outside = evilPage.replace(block, "");
 check("the built page passes the interactive profile", validateView(evilPage).ok, validateView(evilPage).failures);
 check("no hostile string reaches the markup outside the data block", !/pwned|onerror|javascript:|alert|onload/.test(outside));
 check("the page carries exactly two scripts", (evilPage.match(/<script/g) ?? []).length === 2);
-check("the data block holds the hostile text as JSON", JSON.parse(/id="rv-data">([^]*?)<\/script>/.exec(evilPage)[1]).bystate.length > 0);
+check("the data block holds the hostile text as JSON", viewData(evilPage).bystate.length > 0);
 
 // Failure exits.
 check("input that is not JSON exits 1", build("not json").status === 1);
-check("a --connect with no value exits 2", spawnSync("node", [builder, "--out", `${work}/x.html`, "--connect"], { input: "{}", encoding: "utf8" }).status === 2);
+check("a --connect with no value exits 2", build({}, { out: `${work}/x.html`, args: ["--connect"] }).status === 2);
 check("no --out exits 2", spawnSync("node", [builder], { input: "{}", encoding: "utf8" }).status === 2);
 check("an empty board still builds", build({}).status === 0);
 
@@ -149,8 +151,9 @@ writeFileSync(`${brandRepo}/docs/conventions/rendered-views.yaml`, [
 ].join("\n") + "\n");
 const brandEnv = { ...process.env, CLAUDE_PROJECT_DIR: brandRepo, HOME: emptyHome, USERPROFILE: emptyHome };
 delete brandEnv.CLAUDE_PLUGIN_OPTION_BRANDING;
+const brandInput = { repo: "o/r", generated: "2026-10-03", items: items.slice(0, 2) };
 const brandedOut = `${work}/branded-board.html`;
-const branded = spawnSync("node", [builder, "--out", brandedOut], { input: JSON.stringify({ repo: "o/r", generated: "2026-10-03", items: items.slice(0, 2) }), encoding: "utf8", env: brandEnv });
+const branded = build(brandInput, { out: brandedOut, env: brandEnv });
 const brandedPage = branded.status === 0 ? readFileSync(brandedOut, "utf8") : "";
 check("branded board builds and passes interactive profile", branded.status === 0 && validateView(brandedPage).ok, branded.stderr || validateView(brandedPage).failures);
 check("branded board emits contrast-floor notice on stderr", branded.stderr.includes("notice:") && branded.stderr.includes("fg"));
@@ -169,27 +172,26 @@ check("branded board applies palette, type, logo slot and enforces contrast floo
 const optOut = `${work}/opt-board.html`;
 const optEnv = { ...process.env, CLAUDE_PROJECT_DIR: emptyHome, HOME: emptyHome, USERPROFILE: emptyHome };
 delete optEnv.CLAUDE_PLUGIN_OPTION_BRANDING;
-const optRun = spawnSync("node", [builder, "--out", optOut, "--branding-option", '{"logo":{"label":"CLI Triage"}}'], { input: JSON.stringify({ repo: "o/r", generated: "2026-10-03", items: items.slice(0, 2) }), encoding: "utf8", env: optEnv });
+const optRun = build(brandInput, { out: optOut, args: ["--branding-option", '{"logo":{"label":"CLI Triage"}}'], env: optEnv });
 const optPage = optRun.status === 0 ? readFileSync(optOut, "utf8") : "";
 check("--branding-option passes userConfig branding into board", optRun.status === 0 && optPage.includes('<span class="rv-brand-label">CLI Triage</span>'), optRun.stderr);
 
 const userViews = `${work}/src/views`;
 mkdirSync(`${userViews}/subdir-keep`, { recursive: true });
-const baseSec = 1_700_000_000;
-for (let i = 1; i <= 12; i += 1) {
-  const f = `${userViews}/user-${String(i).padStart(2, "0")}.html`;
-  writeFileSync(f, `<html>user ${i}</html>`);
-  const t = new Date((baseSec + i * 10) * 1000);
-  utimesSync(f, t, t);
-}
+const seedViews = (dir, prefix) => {
+  const baseSec = 1_700_000_000;
+  for (let i = 1; i <= 12; i += 1) {
+    const f = `${dir}/${prefix}-${String(i).padStart(2, "0")}.html`;
+    writeFileSync(f, `<html>${prefix} ${i}</html>`);
+    const t = new Date((baseSec + i * 10) * 1000);
+    utimesSync(f, t, t);
+  }
+};
+seedViews(userViews, "user");
 const noPluginEnv = { ...process.env };
 delete noPluginEnv.CLAUDE_PLUGIN_DATA;
 const userOut = `${userViews}/board.html`;
-const userRunUnset = spawnSync("node", [builder, "--out", userOut], {
-  input: JSON.stringify({ items: [{ number: 1, title: "t" }] }),
-  encoding: "utf8",
-  env: noPluginEnv,
-});
+const userRunUnset = build(oneItem, { out: userOut, env: noPluginEnv });
 check(
   "arbitrary --out .../src/views/board.html does not prune siblings when CLAUDE_PLUGIN_DATA is unset",
   userRunUnset.status === 0 && existsSync(`${userViews}/user-01.html`) && existsSync(`${userViews}/subdir-keep`) && readdirSync(userViews).length === 14,
@@ -198,18 +200,9 @@ check(
 
 const pdata = `${work}/plugin-data`;
 mkdirSync(`${pdata}/views`, { recursive: true });
-for (let i = 1; i <= 12; i += 1) {
-  const f = `${pdata}/views/old-${String(i).padStart(2, "0")}.html`;
-  writeFileSync(f, `<html>old ${i}</html>`);
-  const t = new Date((baseSec + i * 10) * 1000);
-  utimesSync(f, t, t);
-}
+seedViews(`${pdata}/views`, "old");
 const pluginEnv = { ...process.env, CLAUDE_PLUGIN_DATA: pdata };
-const userRunOther = spawnSync("node", [builder, "--out", userOut], {
-  input: JSON.stringify({ items: [{ number: 1, title: "t" }] }),
-  encoding: "utf8",
-  env: pluginEnv,
-});
+const userRunOther = build(oneItem, { out: userOut, env: pluginEnv });
 check(
   "arbitrary --out .../src/views/board.html does not prune siblings even when CLAUDE_PLUGIN_DATA is set elsewhere",
   userRunOther.status === 0 && existsSync(`${userViews}/user-01.html`) && existsSync(`${userViews}/subdir-keep`) && readdirSync(userViews).length === 14,
@@ -217,11 +210,7 @@ check(
 );
 
 const managedOut = `${pdata}/views/board-latest.html`;
-const managedRun = spawnSync("node", [builder, "--out", managedOut], {
-  input: JSON.stringify({ items: [{ number: 1, title: "t" }] }),
-  encoding: "utf8",
-  env: pluginEnv,
-});
+const managedRun = build(oneItem, { out: managedOut, env: pluginEnv });
 check(
   "managed CLAUDE_PLUGIN_DATA/views prunes to keep 10 including current board",
   managedRun.status === 0 && existsSync(managedOut) && readdirSync(`${pdata}/views`).length === 10 && !existsSync(`${pdata}/views/old-01.html`),
@@ -232,11 +221,7 @@ const linkTarget = `${work}/link-target.txt`;
 writeFileSync(linkTarget, "untouched");
 const fileLink = `${work}/board-link.html`;
 symlinkSync(linkTarget, fileLink);
-const fileLinkRun = spawnSync("node", [builder, "--out", fileLink], {
-  input: JSON.stringify({ items: [{ number: 1, title: "t" }] }),
-  encoding: "utf8",
-  env: noPluginEnv,
-});
+const fileLinkRun = build(oneItem, { out: fileLink, env: noPluginEnv });
 check(
   "symlinked --out file is refused without modifying target",
   fileLinkRun.status === 2 && readFileSync(linkTarget, "utf8") === "untouched",
@@ -247,11 +232,7 @@ const realDir = `${work}/real-dir`;
 mkdirSync(realDir, { recursive: true });
 const dirLink = `${work}/dir-link`;
 symlinkSync(realDir, dirLink);
-const dirLinkRun = spawnSync("node", [builder, "--out", `${dirLink}/board.html`], {
-  input: JSON.stringify({ items: [{ number: 1, title: "t" }] }),
-  encoding: "utf8",
-  env: noPluginEnv,
-});
+const dirLinkRun = build(oneItem, { out: `${dirLink}/board.html`, env: noPluginEnv });
 check(
   "symlinked parent directory is refused without writing inside target",
   dirLinkRun.status === 2 && !existsSync(`${realDir}/board.html`),

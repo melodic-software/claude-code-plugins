@@ -1,5 +1,17 @@
 # Changelog: discovery plugin
 
+## [4.5.7] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [4.5.6] - 2026-12-23
+
+### Changed
+
+- `/discovery:research` reference pages now name the file and section that hold each rule: `discipline-protocols.md` for calibration, red-flag and size-failure rules, and the acceptance-gate section for fan-out rules.
+
 ## [4.5.5] - 2026-12-23
 
 ### Changed

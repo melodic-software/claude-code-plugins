@@ -1,26 +1,17 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hook-test-helpers.sh
+source "$LIB_DIR/hook-test-helpers.sh"
 # shellcheck source=hook-file-path.sh
 source "$LIB_DIR/hook-file-path.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 WORK="$(cd -P "$WORK" && pwd)"
 
-PASS=0
-FAIL=0
-ok() {
-  PASS=$((PASS + 1))
-  printf 'ok: %s\n' "$1"
-}
-fail() {
-  FAIL=$((FAIL + 1))
-  printf 'FAIL: %s\n' "$*" >&2
-}
+fail() { bad "$@"; }
 
 rfp="" scoped=""
 hook::raw_file_path_to rfp '{"tool_input":{"file_path":"src/a.sh"}}'
@@ -64,8 +55,8 @@ try_symlink() {
   [[ -L "$2" ]]
 }
 
-PROJ12="$(mktemp -d)"
-OUTSIDE12="$(mktemp -d)"
+PROJ12="$(mktemp -d)" || exit 2
+OUTSIDE12="$(mktemp -d)" || exit 2
 SIB12="${PROJ12}-sibling"
 mkdir -p "$SIB12"
 echo 'x = 1' >"$PROJ12/inside.py"
@@ -114,8 +105,8 @@ rm -rf "$PROJ12" "$OUTSIDE12" "$SIB12"
 
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32 ]] &&
   command -v cygpath >/dev/null 2>&1; then
-  PROJ12B="$(mktemp -d)"
-  OUT12B="$(mktemp -d)"
+  PROJ12B="$(mktemp -d)" || exit 2
+  OUT12B="$(mktemp -d)" || exit 2
   echo 'x = 1' >"$PROJ12B/shortname-target.py"
   echo 'y = 2' >"$OUT12B/shortname-outside.py"
   echo 'z = 3' >"$PROJ12B/note~s.py"
@@ -149,17 +140,10 @@ if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win
   rm -rf "$PROJ12B" "$OUT12B"
 fi
 
-rfp_tmp() {
-  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -n --arg fp "$3" '{tool_input: {file_path: $fp}}' |
-    (
-      # shellcheck disable=SC2030,SC2031
-      export CLAUDE_PROJECT_DIR="$2" TMPDIR="$1" TMP="$1" TEMP="$1"
-      hook::read_file_path
-    )
-}
+rfp_tmp() { TMPDIR="$1" TMP="$1" TEMP="$1" rfp "$2" "$3"; }
 PROJ12C=""
-if [[ -n "${HOME:-}" && -d "${HOME:-}" ]]; then
-  PROJ12C=$(mktemp -d "$HOME/.hook-utils-test.XXXXXX" 2>/dev/null) || PROJ12C=""
+if [[ -n "${HOME:-}" && -d "${HOME:-}" && -w "${HOME:-}" ]]; then
+  PROJ12C=$(mktemp -d "$HOME/.hook-utils-test.XXXXXX") || exit 2
 fi
 PROJ12C_NORM=""
 if [[ -n "$PROJ12C" ]]; then
@@ -209,8 +193,8 @@ else
 fi
 
 if command -v git >/dev/null 2>&1; then
-  PROJ12E=$(mktemp -d)
-  SCRATCH12E=$(mktemp -d)
+  PROJ12E=$(mktemp -d) || exit 2
+  SCRATCH12E=$(mktemp -d) || exit 2
   (
     cd "$PROJ12E" || exit 1
     git init -q .
@@ -242,7 +226,7 @@ if command -v git >/dev/null 2>&1; then
   rm -rf "$PROJ12E" "$SCRATCH12E"
 fi
 
-NO_GIT_BIN12F="$(mktemp -d)"
+NO_GIT_BIN12F="$(mktemp -d)" || exit 2
 for _cmd12f in jq realpath readlink; do
   _src12f=$(type -P "$_cmd12f" 2>/dev/null) || continue
   printf '#!/bin/sh\nexec '\''%s'\'' "$@"\n' "${_src12f//\'/\'\\\'\'}" >"$NO_GIT_BIN12F/$_cmd12f"

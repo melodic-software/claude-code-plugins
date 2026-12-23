@@ -21,7 +21,7 @@ Line numbers from LLM reviewers drift. Treat inferred lines as approximate and k
 
 **One row's raw text is not returned to the session:** `/review:fanout` dispatches the `code-review` plugin only in its `--comment` form, which ends by posting its findings to the PR, so the dispatch itself yields no parsable output. After an opted-in dispatch, fetch that comment and feed the body to Stage 0 as this surface's raw text, identified as the comment this invocation created, never by position.
 
-Fanout's SKILL.md "Orchestrator plugins" takes the pre-dispatch comment-ID snapshot, because that is the step that runs before the dispatch. Splice the array it printed in here as a literal. A shell variable set in an earlier tool call is gone by the time this one runs:
+Fanout's SKILL.md "Orchestrator plugins" (in [`code-review-comment.md`](../skills/fanout/context/code-review-comment.md)) takes the pre-dispatch comment-ID snapshot, because that is the step that runs before the dispatch. Splice the array it printed in here as a literal. A shell variable set in an earlier tool call is gone by the time this one runs:
 
 ```shell
 gh pr view <n> --json comments |

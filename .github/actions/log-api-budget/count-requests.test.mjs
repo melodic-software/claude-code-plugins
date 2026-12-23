@@ -3,10 +3,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { createGitHub } from "../../scripts/lib/github-client.mjs";
 import { createGitHubApi } from "../../scripts/lib/github-git-api.mjs";
 import { countRequests, createRateLimitLatch } from "./rate-guard.mjs";
+import { apiBudgetLibrary } from "../../scripts/lib/api-budget-library.mjs";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 const API = "https://api.github.com";
@@ -153,13 +153,14 @@ await own("GET", "/repos/o/r/pulls/3", undefined, { "If-None-Match": "etag" }).c
 await own("POST", "/graphql", { query: "{ viewer { login } }" });
 await createGitHub({ token: "other", fetchImpl, log: () => {} })("GET", "/repos/o/r");
 `;
+const LIB = await apiBudgetLibrary();
 const runStep = (script) => {
   const dir = tempDir("count-requests-step-");
   const env = { PATH: process.env.PATH, RUNNER_TEMP: dir, GH_TOKEN: "own", API_BUDGET_TOKEN: "github-token", API_BUDGET_OVERRIDE_TOKEN: "lanes-app" };
   try {
     const step = spawnSync(process.execPath, ["--input-type=module", "-e", STEP_CALLS], { encoding: "utf8", env: script === undefined ? env : { ...env, API_BUDGET_SCRIPT: script } });
     assert.equal(step.status, 0, step.stderr);
-    const job = spawnSync("bash", ["-c", `. ${JSON.stringify(fileURLToPath(new URL("./api-budget.bash", import.meta.url)))}; api_budget_emit_calls github-token lanes-app`], { encoding: "utf8", env });
+    const job = spawnSync("bash", ["-c", `. ${JSON.stringify(LIB)}; api_budget_emit_calls github-token lanes-app`], { encoding: "utf8", env: { ...env, API_BUDGET_FORMAT: "notice" } });
     return { step: step.stdout, job: job.stdout };
   } finally {
     rmSync(dir, { recursive: true, force: true });

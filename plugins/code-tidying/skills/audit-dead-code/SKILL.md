@@ -240,7 +240,7 @@ verdicts live in the report and in a comment at the declaration, and the same ca
 Say so rather than emitting a directive. The probe behind the Go half is in
 [context/adjudication.md](context/adjudication.md#suppression-formats) "Suppression formats"; `//lint:ignore` belongs
 to staticcheck, per
-[Ignoring problems with linter directives](https://staticcheck.dev/docs/configuration/#ignoring-problems-with-linter-directives).
+[Ignoring problems with linter directives](https://staticcheck.dev/docs/configuration/#ignoring-problems).
 
 `dead` and `uncertain` verdicts are session-scoped: an un-suppressed `uncertain` returns next run.
 A committed vulture whitelist raises `F821` under a consumer's ruff config; say so when you emit

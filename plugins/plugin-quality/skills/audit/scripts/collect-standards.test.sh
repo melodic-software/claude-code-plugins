@@ -4,21 +4,13 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/collect-standards.sh"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 git init -q "$WORK" >/dev/null 2>&1
 
 # shellcheck source=plugins/plugin-quality/scripts/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 test_helpers::contract_lane
-
-lacks() {
-  if [[ "$last_out" != *"$1"* ]]; then
-    pass "$2"
-  else
-    fail "$2 — output was: $last_out"
-  fi
-}
 
 plant_home() {
   local root="$1"

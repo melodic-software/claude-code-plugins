@@ -94,12 +94,13 @@ class PureTest(unittest.TestCase):
 
 @needs(HAVE_FFMPEG, "ffmpeg and ffprobe")
 class FfmpegTest(unittest.TestCase):
-    def setUp(self):
-        self.dir = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
-        self.frames = []
+    @classmethod
+    def setUpClass(cls):
+        source = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, source, ignore_errors=True)
+        cls.source_frames = []
         for i, color in enumerate(("red", "green", "blue")):
-            p = self.dir / f"f{i}.png"
+            p = source / f"f{i}.png"
             media_encode.run(
                 [
                     "-f",
@@ -111,9 +112,17 @@ class FfmpegTest(unittest.TestCase):
                     p,
                 ]
             )
-            self.frames.append(p)
-        self.wav = self.dir / "tone.wav"
-        media_encode.run(["-f", "lavfi", "-i", "sine=f=440:d=6", "-ac", "1", self.wav])
+            cls.source_frames.append(p)
+        cls.source_wav = source / "tone.wav"
+        media_encode.run(
+            ["-f", "lavfi", "-i", "sine=f=440:d=6", "-ac", "1", cls.source_wav]
+        )
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        self.frames = [Path(shutil.copy(f, self.dir)) for f in self.source_frames]
+        self.wav = Path(shutil.copy(self.source_wav, self.dir))
 
     def test_stills_with_audio_and_captions(self):
         (self.dir / "c.srt").write_text(
@@ -256,13 +265,13 @@ def also_changed(count):
     }
 
 
-def frame(moment, part=None):
+def frame(moment, part=None, board_title="Title"):
     import media_templates
 
     return media_templates.page(
         moment,
         media_templates.PageOptions(
-            board_title="Title",
+            board_title=board_title,
             chapter_title="Chapter",
             position=(1, 1),
             size=SIZE,
@@ -414,7 +423,6 @@ class CaptureTest(unittest.TestCase):
 
     def test_a_long_pull_request_title_fits_the_title_frame(self):
         import media_capture
-        import media_templates
 
         moment = {
             "template": "title",
@@ -430,19 +438,7 @@ class CaptureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             checked = media_capture.capture_checked(
                 [
-                    (
-                        media_templates.page(
-                            moment,
-                            media_templates.PageOptions(
-                                board_title=t,
-                                chapter_title="Chapter",
-                                position=(1, 1),
-                                size=SIZE,
-                                band=BAND,
-                            ),
-                        ),
-                        Path(d) / f"{i}.png",
-                    )
+                    (frame(moment, board_title=t), Path(d) / f"{i}.png")
                     for i, t in enumerate(titles)
                 ],
                 media_capture.Viewport(*SIZE, 1, BAND),

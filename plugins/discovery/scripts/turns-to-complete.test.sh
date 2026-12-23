@@ -173,7 +173,8 @@ HOST_A="$FLEET/host-a"
 HOST_B="$FLEET/host-b"
 mkdir -p "$HOST_A/projects/proj-a/sess-a/subagents" "$HOST_B/projects/proj-b/sess-b/subagents" \
   "$HOST_A/plugins/data/session-flow-test-mp"
-python3 - "$HOST_A/projects/proj-a" "sess-a" "a1" "discovery:researcher" "2026-09-01" 12 <<'PY'
+mksession() {
+  python3 - "$@" <<'PY'
 import json, pathlib, sys
 proj, sid, name, atype, day, turns = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], int(sys.argv[6])
 (proj / f"{sid}.jsonl").write_text(
@@ -189,22 +190,9 @@ for i in range(turns):
     lines.append(json.dumps({"type": "user", "timestamp": f"{day}T01:00:02Z", "message": {"role": "user", "content": [{"type": "tool_result"}]}}))
 (sub / f"agent-{name}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
 PY
-python3 - "$HOST_B/projects/proj-b" "sess-b" "b1" "discovery:explorer" "2026-09-02" 25 <<'PY'
-import json, pathlib, sys
-proj, sid, name, atype, day, turns = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], int(sys.argv[6])
-(proj / f"{sid}.jsonl").write_text(
-    json.dumps({"type": "user", "uuid": "u0", "timestamp": f"{day}T01:00:00Z", "promptSource": "typed", "message": {"role": "user", "content": "hi"}}) + "\n" +
-    json.dumps({"type": "assistant", "uuid": "a0", "timestamp": f"{day}T01:00:05Z", "message": {"id": "main_0", "role": "assistant", "model": "claude-opus-5-5", "stop_reason": "end_turn", "content": [{"type": "text", "text": "ok"}]}}) + "\n",
-    encoding="utf-8",
-)
-sub = proj / sid / "subagents"
-(sub / f"agent-{name}.meta.json").write_text(json.dumps({"agentType": atype}) + "\n", encoding="utf-8")
-lines = [json.dumps({"type": "user", "timestamp": f"{day}T01:00:00Z", "message": {"role": "user", "content": "go"}})]
-for i in range(turns):
-    lines.append(json.dumps({"type": "assistant", "timestamp": f"{day}T01:00:01Z", "message": {"id": f"m_{i}", "role": "assistant", "stop_reason": "end_turn" if i == turns - 1 else "tool_use", "content": [{"type": "tool_use"}]}}))
-    lines.append(json.dumps({"type": "user", "timestamp": f"{day}T01:00:02Z", "message": {"role": "user", "content": [{"type": "tool_result"}]}}))
-(sub / f"agent-{name}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
-PY
+}
+mksession "$HOST_A/projects/proj-a" "sess-a" "a1" "discovery:researcher" "2026-09-01" 12
+mksession "$HOST_B/projects/proj-b" "sess-b" "b1" "discovery:explorer" "2026-09-02" 25
 
 FLEET_SOURCES="$FLEET/sources.json"
 printf '{"schema":"transcript-sources/v1","sources":[%s,%s]}\n' \

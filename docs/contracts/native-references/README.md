@@ -351,7 +351,7 @@ in your session" is not a suggest sentence.
 
 Changing a required part of the description phrase, the canonical gate token, or an enforceability
 verdict is a major change to this contract; additive guidance is minor; clarification is a patch.
-Version history lives in [`CHANGELOG.md`](CHANGELOG.md), which landed with the first recorded
+Version history lives in git history, which landed with the first recorded
 change; the doc's README-only original state reads as 1.0.
 
 ## External authority

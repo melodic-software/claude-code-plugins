@@ -506,9 +506,11 @@ def violations(path: Path, source: str) -> list[str]:
     text, found, removals = source, set(), set()
     if path.suffix == ".py":
         tree = ast.parse(source)
-        scanned = without(tree, FILE_REGISTRY_NAMERS.get(path, set()))
-        deleting = without(tree, FILE_DELETERS.get(path, set()))
-        text, found, removals = ast.unparse(scanned), uses(scanned), uses(deleting)
+        namers = FILE_REGISTRY_NAMERS.get(path, set())
+        deleters = FILE_DELETERS.get(path, set())
+        scanned = without(tree, namers)
+        text, found = ast.unparse(scanned), uses(scanned)
+        removals = found if deleters == namers else uses(without(tree, deleters))
         hits |= {
             node.value
             for node in ast.walk(scanned)
@@ -693,6 +695,16 @@ class EngineSourceTest(unittest.TestCase):
         )
         return found
 
+    @staticmethod
+    def removals(function: ast.AST) -> list[str]:
+        targets = (
+            ast.unparse(node.func)
+            for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+        )
+        verbs = DELETIONS | {"remove"}
+        return [name for name in targets if name.rpartition(".")[2] in verbs]
+
     def test_each_lane_has_exactly_one_caller_and_it_is_the_cli(self) -> None:
         for lane in ("apply_plan", "handoff_apply"):
             self.assertEqual(1, self.references(lane), lane)
@@ -740,22 +752,12 @@ class EngineSourceTest(unittest.TestCase):
             ("write_text_atomic", "temporary.unlink"),
             ("run_inventory", "partial.unlink"),
         ):
-            removals = [
-                ast.unparse(node.func)
-                for node in ast.walk(self.function(writer))
-                if isinstance(node, ast.Call)
-                and ast.unparse(node.func).rpartition(".")[2] in DELETIONS | {"remove"}
-            ]
+            removals = self.removals(self.function(writer))
             self.assertEqual([temporary], removals, writer)
 
     def test_the_run_closer_removes_only_clean_run_markers(self) -> None:
         closer = self.function("close_clean_runs")
-        removals = [
-            ast.unparse(node.func)
-            for node in ast.walk(closer)
-            if isinstance(node, ast.Call)
-            and ast.unparse(node.func).rpartition(".")[2] in DELETIONS | {"remove"}
-        ]
+        removals = self.removals(closer)
         self.assertEqual(["marker.unlink"], removals)
         source = ast.unparse(closer)
         self.assertIn("engine_grammar.RUN_MARKER_DIRNAME", source)
@@ -776,12 +778,7 @@ class EngineSourceTest(unittest.TestCase):
             ),
         ):
             node = self.function(function)
-            removals = [
-                ast.unparse(call.func)
-                for call in ast.walk(node)
-                if isinstance(call, ast.Call)
-                and ast.unparse(call.func).rpartition(".")[2] in DELETIONS | {"remove"}
-            ]
+            removals = self.removals(node)
             self.assertEqual([removal], removals, function)
             source = ast.unparse(node)
             for guard in guards:

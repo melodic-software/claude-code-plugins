@@ -28,7 +28,7 @@ assert_deny() {
   fi
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 REPO="$TMP/repo"
 mkdir -p "$REPO/src" "$REPO/scratch" "$REPO/legacy"

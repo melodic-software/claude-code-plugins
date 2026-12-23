@@ -21,3 +21,6 @@ positives and negatives name the samples to read first. A sample with no reprodu
 `untested`, counts toward no agreement, and shows in the verdict line; raise `--runs` or tighten
 the prompt before reading the grader's score. What `build` writes and skips, and which runs
 `score` leaves out: [case-authoring.md, Calibration samples](case-authoring.md#calibration-samples).
+
+After a new version of the same judge family, calibrate again only the suites whose judged score
+decides something: in a test on 184 labeled final messages, such an update changed one verdict.

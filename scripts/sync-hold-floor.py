@@ -13,8 +13,9 @@ after the file lands. Row order has no effect on what holds. Each copy below sit
 `BEGIN <label>` and `END <label>` comment lines (the labels are the keys of `BLOCKS`) and is
 never edited by hand: change its source, then run this script. test_merge_holds_sync.py runs `--check`.
 
-- merge-holds.mjs `COST_PATHS` and `HOLD_PATH_CLASSES` rows: literals, because ci-status
-  runs that file alone and it imports no repository file.
+- merge-holds.mjs `COST_PATHS` rows (literals) and its sibling `hold-path-classes.json`
+  (`HOLD_PATH_CLASSES` data file generated beside both `.github/scripts/pr-merge/merge-holds.mjs`
+  and `plugins/source-control/lib/merge-holds.mjs`).
 - the review callers' `hold-paths`: every floor glob, then the security review's own files
   (scrutiny only).
 - ci-status's exempt-author `hold_patterns`: the same less the security review's, as bash patterns
@@ -359,16 +360,26 @@ def sh_verify_approval_lift_default(indent: str) -> list[str]:
     ]
 
 
+def render_hold_path_classes_json() -> str:
+    rows = [f"  [{json.dumps(g)}, {json.dumps(c)}]" for g, c in floor_classes()]
+    return "[\n" + ",\n".join(rows) + "\n]\n"
+
+
 MERGE_HOLDS = ".github/scripts/pr-merge/merge-holds.mjs"
+HOLD_PATH_CLASSES_JSON = ".github/scripts/pr-merge/hold-path-classes.json"
+PLUGIN_HOLD_PATH_CLASSES_JSON = "plugins/source-control/lib/hold-path-classes.json"
 BABYSIT_TYPES = (
     "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_types.py"
 )
 MERGE_READINESS = "lib/merge-readiness.sh"
+WHOLE_FILES: dict[str, Callable[[], str]] = {
+    HOLD_PATH_CLASSES_JSON: render_hold_path_classes_json,
+    PLUGIN_HOLD_PATH_CLASSES_JSON: render_hold_path_classes_json,
+}
 BLOCKS = {
     PIPELINE: {GATE_WORKFLOWS: gate_workflow_rows},
     MERGE_HOLDS: {
         "hold-floor COST_PATHS": cost_rows,
-        "hold-floor HOLD_PATH_CLASSES": class_rows,
         "hold-switches HOLD_SWITCHES": js_hold_switches,
         "merge-hold-labels MERGE_HOLD_LABELS": js_hold_labels,
         "carry-refuses CARRY_REFUSES": js_carry_refuses,
@@ -427,6 +438,31 @@ def main(argv: list[str]) -> int:
                 )
             )
         else:
+            with file.open("w", encoding="utf-8", newline="") as handle:
+                handle.write(want)
+            print(f"sync-hold-floor: rewrote {path}")
+    for path, render in WHOLE_FILES.items():
+        file = ROOT / path
+        if file.is_file():
+            with file.open(encoding="utf-8", newline="") as handle:
+                text = handle.read()
+        else:
+            text = ""
+        want = render()
+        if want == text:
+            continue
+        stale += 1
+        if check:
+            sys.stdout.writelines(
+                difflib.unified_diff(
+                    text.splitlines(keepends=True),
+                    want.splitlines(keepends=True),
+                    f"a/{path}",
+                    f"b/{path}",
+                )
+            )
+        else:
+            file.parent.mkdir(parents=True, exist_ok=True)
             with file.open("w", encoding="utf-8", newline="") as handle:
                 handle.write(want)
             print(f"sync-hold-floor: rewrote {path}")

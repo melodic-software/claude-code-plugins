@@ -5,7 +5,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/render.sh"
 CATALOG="$HERE/testdata/fixture.md"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/empty-project"
 export CLAUDE_PROJECT_DIR="$TMP/empty-project"
@@ -92,8 +92,4 @@ assert_eq "real page: every hygiene.md id present" "" "$missing"
 assert_eq "real page: no external src=http/href=http" "0" \
   "$(grep -c 'src="http\|href="http' <<<"$real_page")"
 
-if ((FAILED)); then
-  printf '%d FAILED\n' "$FAILED" >&2
-  exit 1
-fi
-printf 'render.test.sh: all passed\n'
+finish render.test.sh

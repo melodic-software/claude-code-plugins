@@ -205,7 +205,7 @@ Write two four-line systems where the closure is unexpected, meaning
 the section ends where the listener was not expecting it. One
 system in duples, one in triples.
 
-Routes to: [meter](meter.md) "deceptive vs unexpected closure".
+Routes to: [meter](meter.md) "deceptive vs unexpected common-meter closure".
 
 ## *Essential Guide to Lyric Form and Structure* (1991): Rhyme exercises (Chapter 4)
 
