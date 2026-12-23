@@ -19,8 +19,6 @@ pre-commit:
   skip:
     - merge
     - rebase
-  # 10 staged files of 2,000 lines take it 2.3 s on the Linux runner and 4.9 s on Windows, on top
-  # of 2.9 s and 4.9 s for the other jobs. run-checks lints comments in CI.
   exclude_tags:
     - standards-comment-lint
 

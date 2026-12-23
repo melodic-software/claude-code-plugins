@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-git-hook-time-budget.sh scripts/git-hook-time-budget-test-fixtures.sh
 set -uo pipefail
-unset GITHUB_ACTIONS
+unset GITHUB_ACTIONS GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=git-hook-time-budget-test-fixtures.sh
 . "$(dirname "${BASH_SOURCE[0]}")/git-hook-time-budget-test-fixtures.sh" || exit 2
