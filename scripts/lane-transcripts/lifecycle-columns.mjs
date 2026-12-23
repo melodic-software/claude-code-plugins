@@ -5,7 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { readRecord } from "../../.github/scripts/lib/lane-outcome.mjs";
-import { LANE_WORKFLOWS, pagedItems, parseFlagPairs, REPO, UsageError } from "./pull.mjs";
+import { LANE_WORKFLOWS, pagedItems, REPO, UsageError } from "./pull.mjs";
 import { DATE, decodeTranscript, query, readRows } from "./store.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -29,10 +29,20 @@ class BudgetSpent extends Error {}
 class FetchFailed extends Error {}
 class RateLimited extends Error {}
 
+function parseFlagPairs(command, rest) {
+  const flags = {};
+  for (let i = 0; i < rest.length; i += 2) {
+    const name = /^--([a-z]+)$/.exec(rest[i])?.[1];
+    if (!FLAGS[command].includes(name) || rest[i + 1] === undefined || name in flags) throw new UsageError(USAGE);
+    flags[name] = rest[i + 1];
+  }
+  return flags;
+}
+
 export function parseArgs(argv, now = Date.now()) {
   const [command, ...rest] = argv;
   if (!(command in FLAGS)) throw new UsageError(USAGE);
-  const flags = parseFlagPairs(rest, FLAGS[command], USAGE);
+  const flags = parseFlagPairs(command, rest);
   const day = (ms) => new Date(ms).toISOString().slice(0, 10);
   flags.until ??= day(now);
   flags.since ??= day(Date.parse(flags.until) - (DEFAULT_DAYS - 1) * DAY);
