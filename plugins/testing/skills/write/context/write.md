@@ -53,7 +53,7 @@ When invoked from `/implementation:implement` (plan already approved) or as part
    | Parsers, serializers, pure transforms, collections and stateful classes | Property, beside examples | the project's property library; see [property.md](property.md) |
    | Behavior to keep through a replace, migrate or legacy refactor | Characterization, approval or differential (pins) | the project's approval or snapshot tooling; see [characterization.md](characterization.md) |
 
-3. **Write the failing test first** (Red), and run it to see it fail. On a bug fix, the first red runs against the existing code and fails on the wrong behavior, not on a missing symbol. A request to skip the failing test (for example, to just patch a known bug) still gets this red run first: write the test, watch it fail, then write the code, and say in one line that the red run proves the test catches the bug. The test name is the specification. Use the project's documented naming pattern; when undocumented, mirror the ecosystem's idiom.
+3. **Write the failing test first** (Red), and run it to see it fail. On a bug fix, the first red runs against the existing code and fails on the wrong behavior, not on a missing symbol. A request to skip the failing test (for example, to just patch a known bug) still gets this red run first: write the test, watch it fail, then write the code, and say in one line that the red run proves the test catches the bug. The request is about speed and the red run is one command, so run it rather than reporting it as skipped. A later run with the function stubbed out does not replace it: only a run on the unfixed code shows that the test catches this bug. The test name is the specification. Use the project's documented naming pattern; when undocumented, mirror the ecosystem's idiom.
 
 4. **Make it pass** (Green). Write the minimum code: don't design, abstract, or tidy, and don't optimize. Run the suite and see it green.
 
@@ -74,15 +74,22 @@ When invoked from `/implementation:implement` (plan already approved) or as part
 
 6. **Repeat**. Next test scenario from the list
 
-### Before reporting done
+### Per-cycle checklist
 
-Check these once, over every test you wrote:
+After each Red→Green→Refactor cycle, verify:
 
+- [ ] Test describes behavior, not implementation
+- [ ] Test uses public interface only
+- [ ] Test would survive internal refactor
+- [ ] One logical assertion per test: one behavioral concept, not one `Assert` statement
 - [ ] Every expected value names its independent source, per `testing:test-value`; a round trip or identity check (`decode(encode(x))` equals `x`) passes when both directions share a mistake, so pair it with a known encoded fixture
 - [ ] Existing coverage does not already catch this regression. Each contract has one primary test at its strongest boundary; another layer needs a risk of its own, such as a transport failure the primary test cannot reach. Extend a table-driven case before adding a near-duplicate
 - [ ] A bug fix adds one regression test at the boundary that owns the bug, not one per layer the bug crosses
 - [ ] The test needs no export, flag or injection hook that no production caller uses; if it does, test through the real boundary instead
-- [ ] Hollow-out run, for a test written after its code or whose red run failed only on a missing symbol: swap each function the test pulls from the module under test for one that gives back nothing, run the test once, and expect red. When every assertion can be satisfied by the test's own fixtures or mocks without the subject running, point them at what the subject returns or changes
+- [ ] Code is minimal for this test
+- [ ] No speculative features added
+- [ ] With `tdd_refactor_step: on`, the refactor ran after a green run, as its own step, and the cycle wrote its plain `Refactor checkpoint:` line
+- [ ] Hollow-out run: swap each function the test pulls from the module under test for one that gives back nothing, run the test once, and expect red. When every assertion can be satisfied by the test's own fixtures or mocks without the subject running, point them at what the subject returns or changes
 
 ## Four Pillars Assessment (Khorikov)
 
