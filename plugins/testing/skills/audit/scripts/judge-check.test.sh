@@ -94,6 +94,30 @@ diff_of "$R" "$TMP/mod"
 bash "$CHECK" comment-only "$R" "$TMP/d.diff"
 same "a language with no known comment syntax is never comment-only" "$?" 1
 
+comment_only() {
+  printf '%s\n' '@@ -1 +1 @@' "${@:4}" >"$TMP/d.diff"
+  bash "$CHECK" comment-only "$REPO/a/x.$2" "$TMP/d.diff"
+  same "$1" "$?" "$3"
+}
+for style in 'cs|/*|*/|//' 'ps1|<#|#>|#'; do
+  IFS='|' read -r ext o c lead <<<"$style"
+  comment_only ".$ext: a one-line block comment is a comment" "$ext" 0 "+$o why $c"
+  comment_only ".$ext: code after a one-line block comment is code" "$ext" 1 "+$o why $c run"
+  comment_only ".$ext: a block closed on its own line is a comment" "$ext" 0 "+$o why" "+ more $c"
+  comment_only ".$ext: code after a closing mark is code" "$ext" 1 "+$o why" "+ more $c run"
+  comment_only ".$ext: code after a closed block is code" "$ext" 1 "+$o why" "+$c" "+run"
+  comment_only ".$ext: a removed opening mark does not open a block" "$ext" 1 "-$o why" "+* run"
+  comment_only ".$ext: a removed closing mark does not close a block" "$ext" 0 "+$o why" "-$c" "+$c"
+  comment_only ".$ext: a context line opens a block" "$ext" 0 " $o why" "+$c"
+  comment_only ".$ext: a new hunk closes the block" "$ext" 1 "+$o why" "@@ -9 +9 @@" "+* run"
+  comment_only ".$ext: a removed line comment is a comment" "$ext" 0 "-$lead why"
+done
+comment_only ".cs: a starred line inside an open block is a comment" cs 0 "+/* why" "-* old" "+* more" "+*/"
+comment_only ".cs: an unstarred line inside an open block is code" cs 1 "+/* why" "+more" "+*/"
+comment_only ".ps1: any added line inside an open block is a comment" ps1 0 "+<# why" "+more" "+#>"
+comment_only ".ps1: a removed line inside an open block is code" ps1 1 "+<# why" "-more" "+#>"
+comment_only ".sh: a block mark is code" sh 1 "+/* why */"
+
 bash "$CHECK" 2>/dev/null
 same "no mode is a usage error" "$?" 2
 bash "$CHECK" shape sonnet medium "$F" 1 4-7 2>/dev/null

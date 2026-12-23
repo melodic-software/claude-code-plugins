@@ -24,6 +24,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
+suite_shard_init
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(CLAUDE_PLUGIN_OPTION_|CLAUDE_CODE_|RUN_GUARDS_|HOOK_)')
 
 case "${OSTYPE:-}" in
@@ -177,13 +178,16 @@ CAPTURED="$TEST_TMPDIR/captured.jsonl"
 : >"$CAPTURED"
 declare -A WANT=()
 if [[ -z "$CAPTURE" ]]; then
-  while IFS= read -r rec; do
-    WANT["$(jq -r .id <<<"$rec")"]="$rec"
-  done < <(jq -c --arg v "$SHFMT_VERSION" "$JQ_VER"'
-    select(since <= ($v | ver)) | del(.since_shfmt)' <"$EXPECTED")
+  while IFS=$'\t' read -r id rec; do
+    WANT[$id]="$rec"
+  done < <(jq -r --arg v "$SHFMT_VERSION" "$JQ_VER"'
+    select(since <= ($v | ver)) | del(.since_shfmt) | "\(.id)\t\(tojson)"' <"$EXPECTED")
 fi
 
+TOTAL=0
 while IFS= read -r case_json; do
+  TOTAL=$((TOTAL + 1))
+  in_suite_shard "$TOTAL" || continue
   IFS=$'\t' read -r id tool repo must_deny only < <(jq -r '[.id, .tool, (.repo // "plain"), (.deny // false), (.only // "any")] | @tsv' <<<"$case_json")
   [[ "$only" == any || "$only" == "$PLATFORM" ]] || continue
   dir="$TEST_TMPDIR/$repo"
@@ -227,6 +231,11 @@ if [[ -n "$CAPTURE" ]]; then
   printf '%s\n' "$merged" >"$CAPTURE"
   echo "captured $(wc -l <"$CAPTURED") cases from $ROOT"
   exit 0
+fi
+
+if ((SHARD_I > 1)); then
+  report
+  exit
 fi
 
 RECAPTURE="$TEST_TMPDIR/recapture/hooks"

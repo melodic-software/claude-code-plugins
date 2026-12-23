@@ -787,7 +787,7 @@ declare -a keys=() jobs=()
 for row in "${rows[@]}"; do
   read -r job key pats <<<"$row"
   [[ -n "$key" ]] || die "$WINDOWS_LIST: '$row' names a job and no step key"
-  read -r -a patterns <<<"${pats:-$key}"
+  read -r -a patterns <<<"${pats:-${key%@*}}"
   [[ -n "${JOB_ON[$job]+x}" ]] || {
     JOB_ON["$job"]=0
     jobs+=("$job")
@@ -823,22 +823,19 @@ json_on() {
   printf '[%s]' "$json"
 }
 echo "windows_jobs=$(json_on JOB_ON "${jobs[@]}")"
-win_only=()
-for j in "${jobs[@]}"; do
-  [[ "$j" == test-windows-* ]] && win_only+=("$j")
+for os in windows macos; do
+  os_jobs=()
+  for j in "${jobs[@]}"; do
+    [[ "$j" == test-"$os"-* ]] && os_jobs+=("$j")
+  done
+  lanes="$(json_on JOB_ON "${os_jobs[@]}")"
+  echo "${os}_lanes=$lanes"
+  if [[ "$lanes" == "[]" ]]; then
+    echo "run_$os=false"
+  else
+    echo "run_$os=true"
+  fi
 done
-win_lanes="$(json_on JOB_ON "${win_only[@]}")"
-echo "windows_lanes=$win_lanes"
-if [[ "$win_lanes" != "[]" ]]; then
-  echo "run_windows=true"
-else
-  echo "run_windows=false"
-fi
-if [[ "${JOB_ON['test-macos-planning-shared']:-0}" == 1 ]]; then
-  echo "run_macos=true"
-else
-  echo "run_macos=false"
-fi
 echo "windows_steps=$(json_on KEY_ON "${keys[@]}")"
 echo "test-windows: $(json_on JOB_ON "${jobs[@]}")" >&2
 echo "unmapped=${unmapped:-0}"

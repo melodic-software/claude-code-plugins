@@ -436,10 +436,6 @@
       "maxLines": 1621,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/guardrails/hooks/secret-pattern-detection.test.sh": {
-      "maxLines": 1082,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/guardrails/lib/powershell/ps-command.sh": {
       "maxLines": 1325,
       "reason": "Legacy oversize source file pending split"
@@ -1002,10 +998,6 @@
     },
     "plugins/source-control/scripts/worktree-create.test.sh": {
       "maxLines": 1508,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/source-control/scripts/worktree-reap.test.sh": {
-      "maxLines": 1048,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-loop/scripts/publish-promotion-evidence.test.mjs": {

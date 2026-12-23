@@ -43,7 +43,9 @@
 # 43733033486, and the shell rows that had drifted 20 s or more, plus the
 # unlisted shell suites 20 s or more over the mean they counted, 2026-11-28
 # from the TIME lines of whole-tree main runs 46188045729, 46190709434 and
-# 46194314561. A shell suite
+# 46194314561, and the parts split out of
+# check-git-hook-time-budget, landed-work, secret-pattern-detection and
+# worktree-reap 2026-12-23, shared out from their old rows and local runs. A shell suite
 # runs from the moment run-plugin-tests.sh could start it (three at a time) to
 # its result block, a Python suite from its pytest command to the next one, at
 # least 1. A suite not listed counts the mean of the listed suites of its
@@ -293,7 +295,10 @@ plugins/guardrails/hooks/hardcoded-path-check.test.sh 7
 plugins/guardrails/hooks/require-jq-notice-isolation.test.sh 1
 plugins/guardrails/hooks/require-jq-posture.test.sh 1
 plugins/guardrails/hooks/run-guards.test.sh 33
-plugins/guardrails/hooks/secret-pattern-detection.test.sh 22
+plugins/guardrails/hooks/secret-pattern-detection.test.sh 7
+plugins/guardrails/hooks/secret-pattern-detection-exempt.test.sh 7
+plugins/guardrails/hooks/secret-pattern-detection-output.test.sh 4
+plugins/guardrails/hooks/secret-pattern-detection-temp.test.sh 4
 plugins/guardrails/hooks/secret-pattern-prefilter.test.sh 1
 plugins/guardrails/hooks/settings-write-ask.test.sh 1
 plugins/guardrails/hooks/skill-reference-verify.test.sh 5
@@ -593,7 +598,24 @@ plugins/source-control/lib/config-root.test.sh 1
 plugins/source-control/scripts/babysit-readiness-gate.test.sh 8
 plugins/source-control/scripts/babysit-wrapper-help.test.sh 1
 plugins/source-control/scripts/fetch-all-pr-comments.test.sh 1
-plugins/source-control/scripts/landed-work.test.sh 3
+plugins/source-control/scripts/landed-work.test.sh 1
+plugins/source-control/scripts/landed-work-pr-proof.test.sh 1
+plugins/source-control/scripts/landed-work-window.test.sh 1
+plugins/source-control/scripts/worktree-reap.test.sh 7
+plugins/source-control/scripts/worktree-reap-cache.test.sh 6
+plugins/source-control/scripts/worktree-reap-fallbacks.test.sh 22
+plugins/source-control/scripts/worktree-reap-guards.test.sh 6
+plugins/source-control/scripts/worktree-reap-hold.test.sh 8
+plugins/source-control/scripts/worktree-reap-hold-age.test.sh 4
+plugins/source-control/scripts/worktree-reap-hold-recheck.test.sh 8
+plugins/source-control/scripts/worktree-reap-hold-recovery.test.sh 8
+plugins/source-control/scripts/worktree-reap-hold-release.test.sh 6
+plugins/source-control/scripts/worktree-reap-log.test.sh 2
+plugins/source-control/scripts/worktree-reap-native.test.sh 1
+plugins/source-control/scripts/worktree-reap-record.test.sh 8
+plugins/source-control/scripts/worktree-reap-settings.test.sh 5
+plugins/source-control/scripts/worktree-reap-timeouts.test.sh 18
+plugins/source-control/scripts/worktree-reap-windows.test.sh 8
 plugins/source-control/scripts/lib/worktree-facts.test.sh 1
 plugins/source-control/scripts/reap-project-plugin-records.test.sh 1
 plugins/source-control/scripts/resolve-version-bump-conflict.test.sh 1
@@ -791,7 +813,12 @@ scripts/check-exec-form-windows-probe.test.sh 10
 scripts/check-fixture-git-isolation.test.sh 2
 scripts/check-fleet-audit-doc-grammar.test.sh 1
 scripts/check-fleet-finding-test-coverage.test.sh 1
-scripts/check-git-hook-time-budget.test.sh 36
+scripts/check-git-hook-time-budget.test.sh 4
+scripts/check-git-hook-time-budget-entries.test.sh 6
+scripts/check-git-hook-time-budget-excluded.test.sh 6
+scripts/check-git-hook-time-budget-over-budget.test.sh 6
+scripts/check-git-hook-time-budget-sizing.test.sh 6
+scripts/check-git-hook-time-budget-tree-growth.test.sh 8
 scripts/check-guardrails-ps-differential.test.sh 28
 scripts/check-hook-exec-form.test.sh 9
 scripts/check-hook-slow-shapes.test.sh 5
