@@ -3,6 +3,12 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.2] - 2026-12-23
+
+### Changed
+
+- The collector ladder reader uses its own name for the tool list, so ShellCheck passes on the whole repository again.
+
 ## [3.4.1] - 2026-12-23
 
 ### Changed

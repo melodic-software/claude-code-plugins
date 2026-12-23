@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.11.4] - 2026-12-23
+
+### Changed
+
+- Choosing the interview surface on the default path now looks up each tool on `PATH` once, not several times.
+
 ## [8.11.3] - 2026-12-23
 
 ### Changed
