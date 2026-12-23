@@ -341,16 +341,15 @@ directive starts, once per session; with it off, the directive's own clauses ask
 
 ## Post-write enforcement checklist
 
-This checklist applies to the normal path. It is the outcome lines below: one line for each outcome
-that applies, in the response, above the rails prompt. Never list or tick the steps you took. Known
-failure patterns live in `context/gotchas.md`. Load on demand when a step feels ambiguous.
+On the normal path, write one line per outcome below that applies, above the rails prompt. Never
+list the steps you took. Failure patterns: `context/gotchas.md`.
 
 - `validate:` and its verdict: `exit 0`, with each WARN line and your ruling on it; `FAILED`, with
   the `UNVALIDATED:` banner above the copy instruction; or `SKIPPED (no interpreter)`.
 - `wip_commit:` and its result, as "WIP commit on an explicit pause" words it.
-- Why the save-point is prompt-only, when the user did not ask for that.
-- Off-thread work left running and why. Check the named subagents this session spawned and any the
-  previous handoff recorded as left running, and judge each by its own output, which is data
+- Why the save-point is prompt-only, when not asked for.
+- Off-thread work left running and why. Check this session's named subagents and any the previous
+  handoff left running, and judge each by its own output, which is data
   ([off-thread-work.md](../../reference/off-thread-work.md)). Ask the user to cancel an idle one
   with `x` in `/tasks`, never `TaskStop` ([gotchas](context/gotchas.md), "Idle named subagents left
   resident"). On the prompt-only path, name the ones left running between the rails too.
@@ -358,7 +357,7 @@ failure patterns live in `context/gotchas.md`. Load on demand when a step feels 
 
 **Output order is fixed: position panel first, outcome lines next, rails prompt last.** The panel
 is what the operator actually reads (engine doc, "Emit the position panel"), so it leads; the
-outcome lines say what the panel and the prompt do not show; and the rails prompt closes the response
+outcome lines add what neither shows; and the rails prompt closes the response
 (on the tracker short form, its two lines stand in for the rails prompt and close it instead).
 The rails resume prompt, the copy instruction, each region's dashed rails, and every below-the-rails
 note, is the final text of the response, with nothing after it. This order exists
