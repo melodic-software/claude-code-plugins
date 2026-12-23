@@ -400,13 +400,10 @@ def recover(
     drafts: Sequence[Mapping[str, Any]],
     now: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Mark ready each recently updated draft whose newest reasons comment by
-    `identity` records a whole-review request at any head, when `identity`
-    also made its newest conversion to draft (server time) within
-    `CONVERT_WINDOW` after one of those records: a draft a person made, or
-    one the lane made outside a toggle, stays one. Two reads per such draft:
-    its comments and that conversion. A draft that carries a merge-hold or
-    human-gated label (`merge_hold_label`) stays one too."""
+    """Mark ready each recently updated draft that this lane converted: `identity` wrote the
+    newest reasons comment with a whole-review request and made the newest conversion within
+    `CONVERT_WINDOW` after it. Any other draft stays one, and so does a draft with a merge-hold
+    or human-gated label (`merge_hold_label`). Costs two reads per such draft."""
     import babysit_merge_primitives as primitives
 
     now = now or datetime.now(UTC)
