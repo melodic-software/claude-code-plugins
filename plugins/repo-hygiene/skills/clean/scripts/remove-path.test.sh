@@ -27,9 +27,7 @@ run_remove_quiet() {
 
 make_repo() {
   local path="$1"
-  git_quiet init "$path"
-  git -C "$path" config user.email test@example.com
-  git -C "$path" config user.name Test
+  git_test_init "$path"
   printf 'x\n' >"$path/file.txt"
   git_quiet -C "$path" add file.txt
   git_quiet -C "$path" commit -m init

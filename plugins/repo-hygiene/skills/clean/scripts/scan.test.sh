@@ -7,52 +7,49 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 
 SCAN="$SCRIPT_DIR/scan.sh"
 TEST_TMPDIR="$(mktemp -d)"
+REPO="$TEST_TMPDIR/repo"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 
 run_scan() {
-  GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" \
-    bash -c "cd '$TEST_TMPDIR/repo' && bash '$SCAN'"
+  GIT_DIR="$REPO/.git" GIT_WORK_TREE="$REPO" \
+    bash -c "cd '$REPO' && bash '$SCAN'"
 }
 
 rc=0
 bash "$SCAN" --help >/dev/null 2>&1 || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
 
-git init "$TEST_TMPDIR/repo" >/dev/null 2>&1
-git -C "$TEST_TMPDIR/repo" config user.email "t@example.com"
-git -C "$TEST_TMPDIR/repo" config user.name "Test"
-mkdir -p "$TEST_TMPDIR/repo/.pytest_cache"
-echo x >"$TEST_TMPDIR/repo/.pytest_cache/x"
-git -C "$TEST_TMPDIR/repo" add .pytest_cache/x
-git -C "$TEST_TMPDIR/repo" commit -m "tracked cache" >/dev/null
-mkdir -p "$TEST_TMPDIR/repo/node_modules/pkg"
-echo junk >"$TEST_TMPDIR/repo/node_modules/pkg/j"
+git_test_init "$REPO"
+mkdir -p "$REPO/.pytest_cache"
+echo x >"$REPO/.pytest_cache/x"
+git -C "$REPO" add .pytest_cache/x
+git -C "$REPO" commit -m "tracked cache" >/dev/null
+mkdir -p "$REPO/node_modules/pkg"
+echo junk >"$REPO/node_modules/pkg/j"
 
 out="$(run_scan)"
 assert_not_contains "protected node_modules not inventoried" "$out" "node_modules"
 
-git -C "$TEST_TMPDIR/repo" rm -r --cached .pytest_cache >/dev/null 2>&1
-mkdir -p "$TEST_TMPDIR/repo/.ruff_cache"
-echo y >"$TEST_TMPDIR/repo/.ruff_cache/y"
+git -C "$REPO" rm -r --cached .pytest_cache >/dev/null 2>&1
+mkdir -p "$REPO/.ruff_cache"
+echo y >"$REPO/.ruff_cache/y"
 
 out="$(run_scan)"
 assert_contains "finds untracked cache" "$out" ".ruff_cache"
 assert_contains "emits category" "$out" "Category:"
 assert_contains "emits total" "$out" "Total reclaimable:"
 
-mkdir -p "$TEST_TMPDIR/repo/node_modules/pkg/bin"
-echo z >"$TEST_TMPDIR/repo/node_modules/pkg/bin/z"
-mkdir -p "$TEST_TMPDIR/repo/src/bin"
-echo z >"$TEST_TMPDIR/repo/src/bin/z"
+mkdir -p "$REPO/node_modules/pkg/bin"
+echo z >"$REPO/node_modules/pkg/bin/z"
+mkdir -p "$REPO/src/bin"
+echo z >"$REPO/src/bin/z"
 out="$(run_scan)"
 assert_contains "top-level build dir inventoried" "$out" "src/bin"
 assert_not_contains "build dir under pruned node_modules skipped" "$out" "node_modules/pkg/bin"
 
 OFF="$TEST_TMPDIR/offline"
-git init -q -b main "$OFF"
-git -C "$OFF" config user.email "t@example.com"
-git -C "$OFF" config user.name "Test"
+git_test_init "$OFF" -b main
 git -C "$OFF" config commit.gpgsign false
 echo a >"$OFF/a"
 git -C "$OFF" add a
@@ -60,23 +57,18 @@ git -C "$OFF" commit -qm init
 git -C "$OFF" remote add origin git@unknown-host.invalid:owner/repo.git
 REC="$TEST_TMPDIR/scan-record"
 mkdir -p "$REC"
-cat >"$REC/ssh" <<EOF
+write_recorder() {
+  cat >"$REC/$1" <<EOF
 #!/bin/sh
-printf '%s\n' "\$0 \$*" >> "$REC/ssh.log"
+printf '%s\n' "\$0 \$*" >> "$REC/$1.log"
+${2:-}
 exit 1
 EOF
-cat >"$REC/askpass" <<EOF
-#!/bin/sh
-printf '%s\n' "\$0 \$*" >> "$REC/askpass.log"
-exit 1
-EOF
-cat >"$REC/cred" <<EOF
-#!/bin/sh
-printf '%s\n' "\$0 \$*" >> "$REC/cred.log"
-cat >/dev/null
-exit 1
-EOF
-chmod +x "$REC/ssh" "$REC/askpass" "$REC/cred"
+  chmod +x "$REC/$1"
+}
+write_recorder ssh
+write_recorder askpass
+write_recorder cred 'cat >/dev/null'
 git config --file "$REC/gitconfig" core.sshCommand "$REC/ssh"
 git config --file "$REC/gitconfig" credential.helper ""
 git config --file "$REC/gitconfig" --add credential.helper "!$REC/cred"
