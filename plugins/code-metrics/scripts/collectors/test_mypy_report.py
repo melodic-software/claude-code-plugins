@@ -36,6 +36,7 @@ CAPTURE = TOOL_OUTPUT / "mypy-any-exprs.txt"
 ABORTED = TOOL_OUTPUT / "mypy-any-exprs-aborted.txt"
 MODULES = TOOL_OUTPUT / "mypy-any-exprs-modules.txt"
 COLLISION = TOOL_OUTPUT / "mypy-any-exprs-collision.txt"
+SAMPLE = f"{SOURCES}/cm_sample.py"
 SOURCE_FOUND_TWICE_CAPTURE = TOOL_OUTPUT / "mypy-source-found-twice.txt"
 DUPLICATE_LINE = (
     'b-dir/mod.py: error: Duplicate module named "mod" (also at "a-dir/mod.py")'
@@ -137,12 +138,32 @@ def run(
     path_prefix: Path | None = None,
     real_path: bool = False,
     cwd: Path | None = None,
+    env_extra: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess:
     return run_adapter(
         SCRIPT,
         "mypy",
         *args,
-        env_opts=RunEnv(path_prefix=path_prefix, cwd=cwd, real_path=real_path),
+        env_opts=RunEnv(
+            path_prefix=path_prefix, cwd=cwd, real_path=real_path, env_extra=env_extra
+        ),
+    )
+
+
+def collect(
+    tmp: str,
+    *files: str,
+    cwd: Path | None = None,
+    env_extra: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    return run(
+        "collect",
+        "python",
+        "type_coverage",
+        *(files or (SAMPLE,)),
+        path_prefix=Path(tmp),
+        cwd=cwd,
+        env_extra=env_extra,
     )
 
 
@@ -167,13 +188,7 @@ class MypyReportCollectTests(unittest.TestCase):
     def test_collect_prints_a_row_per_scope_file_and_the_language_row(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "python",
-                "type_coverage",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = rows_of(result)
             self.assertEqual(len(rows), 2)
@@ -185,7 +200,7 @@ class MypyReportCollectTests(unittest.TestCase):
             }
             self.assertEqual(
                 (file_row["file"], file_row["function"], file_row["labels"]),
-                (f"{SOURCES}/cm_sample.py", None, []),
+                (SAMPLE, None, []),
             )
             self.assertEqual(file_row["values"], values)
             self.assertEqual(
@@ -208,12 +223,9 @@ class MypyReportCollectTests(unittest.TestCase):
                 stdout_line=STUB_ERROR if exit_code else "",
             ),
         )
-        return run(
-            "collect",
-            "python",
-            "type_coverage",
+        return collect(
+            tmp,
             *files,
-            path_prefix=Path(tmp),
             cwd=Path(tmp),
         )
 
@@ -302,13 +314,7 @@ class MypyReportCollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
             before = set(Path(tempfile.gettempdir()).glob("*"))
-            run(
-                "collect",
-                "python",
-                "type_coverage",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            collect(tmp)
             leaked = [
                 p
                 for p in set(Path(tempfile.gettempdir()).glob("*")) - before
@@ -325,13 +331,7 @@ class MypyReportCollectTests(unittest.TestCase):
                     stdout_line="cm_sample.py:5: error: Incompatible return value type",
                 ),
             )
-            result = run(
-                "collect",
-                "python",
-                "type_coverage",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
             language_row = rows_of(result)[0]
             self.assertEqual(
@@ -352,13 +352,7 @@ class MypyReportCollectTests(unittest.TestCase):
                     stderr_line='plugins/b/lib/x.py: error: Duplicate module named "lib.x"',
                 ),
             )
-            result = run(
-                "collect",
-                "python",
-                "type_coverage",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 4, result.stderr)
             self.assertIn("Duplicate module named", result.stderr)
             self.assertIn("exit 2", result.stderr)
@@ -374,13 +368,7 @@ class MypyReportCollectTests(unittest.TestCase):
                     stderr_line="mypy: something ate the report directory",
                 ),
             )
-            result = run(
-                "collect",
-                "python",
-                "type_coverage",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3)
             self.assertIn("ate the report directory", result.stderr)
             self.assertEqual(result.stdout, "")
@@ -388,13 +376,7 @@ class MypyReportCollectTests(unittest.TestCase):
     def test_zero_expressions_is_null_coverage_never_100(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), StubOptions(exit_code=0, capture=ABORTED))
-            result = run(
-                "collect",
-                "python",
-                "type_coverage",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = rows_of(result)
             self.assertEqual(len(rows), 1)
@@ -413,13 +395,7 @@ class MypyReportCollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             argv_log = Path(tmp) / "argv"
             make_stub(Path(tmp), StubOptions(argv_log=argv_log))
-            result = run(
-                "collect",
-                "python",
-                "type_coverage",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
             argv = argv_log.read_text(encoding="utf-8").splitlines()
             self.assertIn("--explicit-package-bases", argv)
@@ -427,7 +403,7 @@ class MypyReportCollectTests(unittest.TestCase):
             self.assertIn("--no-pretty", argv)
             self.assertIn("--cache-dir", argv)
             self.assertEqual(argv[argv.index("--cache-dir") + 1], os.devnull)
-            self.assertEqual(argv[-1], f"{SOURCES}/cm_sample.py")
+            self.assertEqual(argv[-1], SAMPLE)
 
     def test_a_config_without_namespace_packages_reruns_in_mypys_own_naming(
         self,
@@ -442,14 +418,11 @@ class MypyReportCollectTests(unittest.TestCase):
                     reject_explicit_bases=True,
                 ),
             )
-            result = run(
-                "collect",
-                "python",
-                "type_coverage",
+            result = collect(
+                tmp,
                 "pkg/a.py",
                 "pkg-x/b.py",
                 "c.py",
-                path_prefix=Path(tmp),
                 cwd=Path(tmp),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -485,20 +458,13 @@ class MypyReportCollectTests(unittest.TestCase):
                     refuse=("b-dir/mod.py", DUPLICATE_LINE),
                 ),
             )
-            result = run_adapter(
-                SCRIPT,
-                "mypy",
-                "collect",
-                "python",
-                "type_coverage",
+            result = collect(
+                tmp,
                 "a-dir/mod.py",
                 "b-dir/mod.py",
                 "ok/other.py",
-                env_opts=RunEnv(
-                    path_prefix=Path(tmp),
-                    cwd=Path(tmp),
-                    env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
-                ),
+                cwd=Path(tmp),
+                env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = rows_of(result)
@@ -538,14 +504,11 @@ class MypyReportCollectTests(unittest.TestCase):
                     ),
                 ),
             )
-            result = run(
-                "collect",
-                "python",
-                "type_coverage",
+            result = collect(
+                tmp,
                 "pkg/mod.py",
                 "other/mod.py",
                 "ok/other.py",
-                path_prefix=Path(tmp),
                 cwd=Path(tmp),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -580,20 +543,16 @@ class MypyReportCollectTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text, encoding="utf-8")
             note = Path(tmp) / "partial"
-            result = run_adapter(
-                SCRIPT,
-                "mypy",
+            result = run(
                 "collect",
                 "python",
                 "type_coverage",
                 "a-dir/mod.py",
                 "b-dir/mod.py",
                 "ok/other.py",
-                env_opts=RunEnv(
-                    real_path=True,
-                    cwd=Path(tmp),
-                    env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
-                ),
+                real_path=True,
+                cwd=Path(tmp),
+                env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = rows_of(result)
@@ -614,13 +573,7 @@ class MypyReportCollectTests(unittest.TestCase):
                     stderr_line="mypy: error: unrecognized arguments: --frobnicate",
                 ),
             )
-            result = run(
-                "collect",
-                "python",
-                "type_coverage",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 4, result.stderr)
             self.assertIn("--frobnicate", result.stderr)
 
@@ -649,13 +602,7 @@ class MypyReportCollectTests(unittest.TestCase):
             garbled = Path(tmp) / "garbled.txt"
             garbled.write_text("no total row here\n", encoding="utf-8")
             make_stub(Path(tmp), StubOptions(capture=garbled))
-            result = run(
-                "collect",
-                "python",
-                "type_coverage",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3)
             self.assertIn("no Total row", result.stderr)
 
@@ -703,18 +650,6 @@ class MypyReportModuleNameTests(unittest.TestCase):
         module = load_module()
         with tempfile.TemporaryDirectory() as tmp:
             base = _normcase_resolved(tmp)
-            for rel in (
-                "plugins/perf/lib/x.py",
-                "harness-ops/lib/x.py",
-                "pkg/sub/__init__.py",
-                "pkg/sub/c.pyi",
-                "top.py",
-                "dir-with-dash/deeper/__init__.py",
-                "dir-with-dash/deeper/leaf.py",
-            ):
-                path = Path(base) / rel
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch()
             cases = {
                 "plugins/perf/lib/x.py": "plugins.perf.lib.x",
                 "harness-ops/lib/x.py": "x",
@@ -724,6 +659,10 @@ class MypyReportModuleNameTests(unittest.TestCase):
                 "dir-with-dash/deeper/__init__.py": "deeper",
                 "dir-with-dash/deeper/leaf.py": "deeper.leaf",
             }
+            for rel in cases:
+                path = Path(base) / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
             for rel, expected in cases.items():
                 with self.subTest(rel=rel):
                     self.assertEqual(
@@ -790,20 +729,13 @@ class MypyReportCollisionTests(unittest.TestCase):
                     refuse=("pkg/sub/mod.py", SOURCE_FOUND_TWICE_CAPTURE),
                 ),
             )
-            result = run_adapter(
-                SCRIPT,
-                "mypy",
-                "collect",
-                "python",
-                "type_coverage",
+            result = collect(
+                tmp,
                 "a-dir/mod.py",
                 "pkg/sub/mod.py",
                 "ok/other.py",
-                env_opts=RunEnv(
-                    path_prefix=Path(tmp),
-                    cwd=Path(tmp),
-                    env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
-                ),
+                cwd=Path(tmp),
+                env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = rows_of(result)
