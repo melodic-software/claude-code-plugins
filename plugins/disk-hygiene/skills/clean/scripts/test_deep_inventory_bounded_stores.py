@@ -276,23 +276,31 @@ class BoundedStoreTest(TempTree):
         self.assertLessEqual(len(under), 10)
 
 
-class StreamRowsTest(TempTree):
+class ReportRowsTest(TempTree):
     """The report file and stdout carry the same rows and the same failures."""
 
-    def test_file_and_stdout_rows_and_failures_match(self) -> None:
+    def report(self, *options: str) -> tuple[int, str, str]:
         rows = [{"name": "/b", "size": 1}, {"size": 2, "name": "/a"}]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(di, "inventory_rows", return_value=iter(rows)),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = di.main([str(self.root), "--shallow", "--no-claude", *options])
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_file_and_stdout_rows_and_failures_match(self) -> None:
         out = self.root / "rows.jsonl"
-        stdout = io.StringIO()
-        with contextlib.redirect_stdout(stdout):
-            printed = di._stream_rows(iter(rows), None, True)
-        self.assertEqual(printed, di._stream_rows(iter(rows), out, True))
-        self.assertEqual((0, 2), (printed[0], len(printed[1])))
+        code, printed, failures = self.report()
+        self.assertEqual((3, 2), (code, len(failures.splitlines())))
         self.assertEqual(
-            '{"name": "/b", "size": 1}\n{"name": "/a", "size": 2}\n',
-            stdout.getvalue(),
+            '{"name": "/b", "size": 1}\n{"name": "/a", "size": 2}\n', printed
         )
-        self.assertEqual(stdout.getvalue(), out.read_text(encoding="utf-8"))
-        self.assertEqual((0, []), di._stream_rows(iter(rows), out, False))
+        self.assertEqual((3, "", failures), self.report("--out", str(out)))
+        self.assertEqual(printed, out.read_text(encoding="utf-8"))
+        self.assertEqual((0, "", ""), self.report("--out", str(out), "--no-validate"))
+        self.assertEqual(printed, out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

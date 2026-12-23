@@ -93,17 +93,13 @@ def lstat_failure_verdict(relative: str, exc: OSError) -> dict[str, Any]:
 
 
 def _verdict_item(
-    relative: str,
-    drifted: set[str],
-    contested: set[str],
-    consumer_matches: list[dict[str, str]],
+    relative: str, drifted: set[str], contested: set[str]
 ) -> dict[str, Any]:
     verdict = "drifted" if drifted else "contested" if contested else "clear"
     return {
         "path": relative,
         "verdict": verdict,
         "reasons": sorted(drifted) + sorted(contested),
-        **protection_matches_field(consumer_matches),
     }
 
 
@@ -164,7 +160,10 @@ def verify_emptied_container(ctx: _VerifyContext, relative: str) -> dict[str, An
         _probe_container_live_state(
             ctx.target, path, expected_paths, drifted, contested
         )
-    return _verdict_item(relative, drifted, contested, consumer_matches)
+    return {
+        **_verdict_item(relative, drifted, contested),
+        **protection_matches_field(consumer_matches),
+    }
 
 
 def _evaluate_candidate_evidence(
@@ -377,7 +376,10 @@ def _verify_single_handoff_path(
         _probe_handoff_vcs_and_handles(
             ctx.target, path, expected_paths, evidence_verified, contested
         )
-    item = _verdict_item(relative, drifted, contested, consumer_matches)
+    item: dict[str, Any] = {
+        **_verdict_item(relative, drifted, contested),
+        **protection_matches_field(consumer_matches),
+    }
     if evidence_result is not None:
         item["vcs_evidence"] = evidence_result
     return item

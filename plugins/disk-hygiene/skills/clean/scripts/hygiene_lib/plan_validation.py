@@ -39,7 +39,7 @@ def _accept_relative_path(
     label: str,
     entries: dict[str, dict[str, Any]],
     seen: list[PurePosixPath],
-) -> None:
+) -> str:
     if not isinstance(relative, str) or not relative or relative in {".", "/"}:
         raise HygieneError(f"{label} path must be a non-root relative path")
     pure = PurePosixPath(relative)
@@ -50,6 +50,7 @@ def _accept_relative_path(
     if overlaps_accepted_path(pure, seen):
         raise HygieneError(f"{label} paths overlap: {relative}")
     seen.append(pure)
+    return relative
 
 
 def _validate_candidate_fields(
@@ -127,9 +128,9 @@ def validate_handoff_paths(
     if not isinstance(paths, list) or not paths:
         raise HygieneError("paths must be a non-empty array")
     seen: list[PurePosixPath] = []
-    for relative in paths:
-        _accept_relative_path(relative, "approved", entries, seen)
-    return paths
+    return [
+        _accept_relative_path(relative, "approved", entries, seen) for relative in paths
+    ]
 
 
 def inline_plan(
