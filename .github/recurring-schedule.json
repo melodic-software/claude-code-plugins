@@ -2,19 +2,31 @@
   "items": [
     {
       "id": "model-release-recheck",
-      "title": "Recheck what a new Claude model changes: effort levels, one-version rules, fallback models and gates",
+      "title": "Recheck what a new Claude model changes: effort levels and gates",
       "cadence": "monthly",
       "area": [],
       "category": "general",
       "triggers": ["claude-model-release"],
       "precondition": {
         "id": "frontier-release-since-last-checked",
-        "prompt": "Read the official Claude release notes as raw markdown (https://platform.claude.com/docs/en/release-notes/overview.md), taking each launch's date from the `###` date heading above it, for a Claude model release after last_checked. If there is none, do only check (2) of the notes, because the fallback list can change without a release, and recheck: cite the page and its newest model entry in the recheck, set last_checked to the date you read it, and advance next_due by the cadence. If the page cannot be read, run nothing and leave the issue open.",
+        "prompt": "Read the official Claude release notes as raw markdown (https://platform.claude.com/docs/en/release-notes/overview.md), taking each launch's date from the `###` date heading above it, for a Claude model release after last_checked. If there is none, run nothing and recheck: cite the page and its newest model entry in the recheck, set last_checked to the date you read it, and advance next_due by the cadence. If the page cannot be read, run nothing and leave the issue open.",
         "requires_operator_confirmation": false
       },
       "last_checked": "2026-11-07",
       "next_due": "2026-12-25",
-      "notes": "Settings name a model family and follow a release with no edit. This row covers what still needs a person's judgment. (1) Effort: check that each effort level set beside a family still fits the new model, such as observer_analysis_effort in session-flow, whose pilot plugins/session-flow/reference/observer-analysis.md describes. (2) Rules for one version: read the current fallback models at https://code.claude.com/docs/en/model-config#automatic-model-fallback. For each chapter in plugins/playbooks/reference/model-adaptation/ and each Model scope token in plugins/harness-config/skills/audit-instructions/reference/criteria.md whose model is neither selectable nor on that list, file an issue to remove it with every reference to it. (3) Guards, hooks and gates: run /overengineering:delta over them to see whether each still earns its keep. Record the result in the body of the pull request that advances last_checked (/work-items:track recheck). Nothing watches for a release, so run the row sooner when you notice one.",
+      "notes": "Settings name a model family and follow a release with no edit. This row covers what still needs a person's judgment. (1) Effort: check that each effort level set beside a family still fits the new model, such as observer_analysis_effort in session-flow, whose pilot plugins/session-flow/reference/observer-analysis.md describes. (2) Guards, hooks and gates: run /overengineering:delta over them to see whether each still earns its keep. Record the result in the body of the pull request that advances last_checked (/work-items:track recheck). Nothing watches for a release, so run the row sooner when you notice one.",
+      "close_previous": true
+    },
+    {
+      "id": "model-fallback-targets-watch",
+      "title": "Check the rules for one model version against the models still in use",
+      "cadence": "monthly",
+      "area": [],
+      "category": "general",
+      "triggers": [],
+      "last_checked": "2026-11-25",
+      "next_due": "2026-12-25",
+      "notes": "The fallback list can change without a model release, so this row has no precondition. Read the current fallback models at https://code.claude.com/docs/en/model-config#automatic-model-fallback. For each chapter in plugins/playbooks/reference/model-adaptation/ and each Model scope token in plugins/harness-config/skills/audit-instructions/reference/criteria.md whose model is neither selectable nor on that list, file an issue to remove it with every reference to it. When nothing has to go, change nothing. Retire the row when no rule for one version is left.",
       "close_previous": true
     },
     {

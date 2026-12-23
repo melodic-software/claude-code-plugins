@@ -20,9 +20,8 @@ phase boundaries, compaction, auto-compaction, plan mode, grilling) plus the cou
 [mattpocock/skills](https://github.com/mattpocock/skills) repository, whose record is the SSOT at
 [mattpocock-skills.md](mattpocock-skills.md): the course is prose lessons with no releases, tags,
 or changelogs, so it needs its own recheck regime. Where a lesson restates something the skills
-repo also ships, the row cites both bases. The course's **Shipping** section (11 lessons) is a
-separate absorption effort with its own record,
-[aihero-shipping-course.md](aihero-shipping-course.md) — one convention, two scoped records.
+repo also ships, the row cites both bases. The course's **Shipping** section (11 lessons) is not
+covered here.
 
 Vetting ran as six lanes on the `pocock-course-lanes` contract
 (issues [#2899](https://github.com/melodic-software/claude-code-plugins/issues/2899) through
@@ -75,8 +74,7 @@ are NOT durably committed — course pages are account-gated, and the maintainer
 committing the verbatim texts only on a working branch, never on the public default
 branch. A future re-fetch therefore compares against the live
 course (account required) or, as the durable proxy, the companion skills repo pinned per the
-SSOT — the same regime the sibling
-[aihero-shipping-course.md](aihero-shipping-course.md) records.
+SSOT.
 
 ## Lane 1: handoff (issue #2899, decided 2026-08-17)
 
@@ -442,7 +440,7 @@ the glossary carries the vocabulary, this table carries why.
 | AFK criterion | **ADOPT** (adapted) | The router-edge name lane 2 adopted (autonomous-feasibility test pointing to `session-flow:orchestrate`); admission licensed by its distinct project meaning |
 | asset rush | **ADOPT** | Failure-mode name already operative in lane 4's rows and the chain records; names the critique the interview-first pipeline answers |
 | context load / cognitive load (the two loads) | **ADOPT** | Adopted into the `docs-hygiene:write-for-agents` design by lane 7 (#2962); recorded as vocabulary riding that design |
-| navigation pointer | **ADOPT** | Lane 9 adopted the criteria under this name (#2987); the canonical term for curated CLAUDE.md navigation entries. Pointers from a hub repository to its siblings are recorded in [`aihero-home-repo-pattern.md`](aihero-home-repo-pattern.md) |
+| navigation pointer | **ADOPT** | Lane 9 adopted the criteria under this name (#2987); the canonical term for curated CLAUDE.md navigation entries. For pointers from a hub repository to its siblings, read [The Home Repo Pattern](https://www.aihero.dev/the-home-repo-pattern#navigation-pointers) |
 | design concept | **REJECT** (mapping recorded) | Maps to our existing "shared understanding" (lane 4, Q33); a second name for an owned concept violates vocabulary parsimony |
 | sycophancy | **REJECT** (as project vocabulary) | Generic LLM-behavior term with no distinct project meaning (glossary admission rule); free-prose use unaffected |
 | sediment | **REJECT** | Collides with the code-sense use in `playbooks:fable-5` execution doctrine; the pruning concept is covered by the docs-hygiene audit family |
@@ -519,8 +517,7 @@ committed lesson paste (see lane 5).
 Scope note (2026-10-04): this index covers only the 15 lessons above. The crash course's Concepts
 and Getting To Know Claude Code sections and the first half of Fundamentals are not covered here;
 the Cohort 003 lesson bodies are public (`ai-hero-dev/cohort-003-skill-building`, `exercises/`), so
-a later lane can grade them from public text. Course-wide counts:
-[`aihero-shipping-course.md`](aihero-shipping-course.md).
+a later lane can grade them from public text.
 
 Posts read in the 2026-10-04 `pocock-upstream-sync` audit with nothing adopted (aihero.dev
 slugs): `a-complete-guide-to-agents-md`, `how-to-use-claude-code-hooks-to-enforce-the-right-cli`,

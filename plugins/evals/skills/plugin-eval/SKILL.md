@@ -33,8 +33,8 @@ row under [Sources](#sources). Background for a human reader:
 [case-authoring.md](reference/case-authoring.md), [reading-results.md](reference/reading-results.md)
 (JSON fields), [ci.md](reference/ci.md) (workflow file, exit codes, parser), and
 [records.md](reference/records.md) (the observations behind each source row). Tuning one case
-after a read, or confirming a change, is not an action and is answered from
-[iterating.md](reference/iterating.md), never from this page alone.
+after a read, or confirming a change (at 3 runs per case, then its noise report), is not an action
+and is answered from [iterating.md](reference/iterating.md), never from this page alone.
 
 ## Preflight
 
@@ -177,8 +177,8 @@ A skill or agent that is not yet wrapped is not a target: report the wrap route,
 The next preflight sees `wrapped-skill` or `wrapped-agent` and proceeds.
 
 For a `rules` target, invoke `/harness-config:unhobble` (if enabled) through the Skill tool: it measures standing instructions by stripping them and
-watching what the model stumbles over. When that plugin is absent, say so and describe the
-experiment in one sentence (strip the instructions on a branch, log observed stumbles, restore only
+watching what the model stumbles over. When that plugin is absent, name the
+skill, say that it is not available here, and describe the experiment in one sentence (strip the instructions on a branch, log observed stumbles, restore only
 what repeated evidence earns) so the user can run it by hand.
 
 ## Cost
@@ -345,7 +345,8 @@ Read the noise report's lines this way:
 
 - `verdict: within noise` or `verdict: n too small to call`: the gain is not established, whatever
   the delta's sign or size. Say so before any number.
-- `verdict: the interval excludes 0`: report the delta together with its interval.
+- `verdict: the interval excludes 0`, the only one that establishes a gain: report the delta together
+  with its interval.
 - `near ceiling`: the baseline leaves no headroom, so the suite has almost no room to show a gain.
   Add a case the model fails without the plugin before reading the delta again.
 - `not comparable` and `score check`: name the case. A score check means the run's reported score
@@ -366,7 +367,7 @@ report, open a few runs from each arm (the grader explanations in `results.json`
 trace from `--keep-temp`), at least one its graders passed and one they failed where both exist,
 and check each verdict against what the output does. A pass on a wrong output, or a fail on a
 correct one, makes the grader or its rubric the finding: fix it and rerun before quoting the
-number, and say which run showed it.
+number, and say which run showed it. When the user does the spot-read, tell them this too.
 
 Check that every counted run did the task before its case's delta counts. A run that stopped early,
 answered a different request or never reached the case's subject still gets a score, so averaging it
@@ -384,7 +385,8 @@ A case at 1.00 in both arms is a passing case and a null measurement at once. Wh
 means (with-only graders, `arm: both`, the ablation mode, a plugin directory named `evals`):
 [reading-results.md, What a delta does and does not say](reference/reading-results.md#what-a-delta-does-and-does-not-say).
 
-End the reading with one line on the change under test: `promote` only when the run is VALID, the
+End the reading, even one made only from figures the user quotes, after any next steps, with one
+line on the change under test: `promote` only when the run is VALID, the
 noise report's verdict is that the interval excludes 0 with the with-arm ahead, the spot-read found
 no verdict it disagrees with, every counted run did the task, and a gap claimed beyond one model has
 its second-model run; otherwise `do not promote`, followed by the first condition that failed. Then remove the run's sandboxes, once its traces are no longer needed: [sandboxes.md](reference/sandboxes.md#removing-a-reads-sandboxes), or, for a run this session made under a run directory, Run step 5.
@@ -402,7 +404,9 @@ Trust an `llm` grader's scores only after its judge, the model the suite uses, a
 
 ## CI
 
-For a CI job, read [reference/ci.md](reference/ci.md): pin both models to full IDs and pass `--trust-plugin`.
+For a CI job, read [reference/ci.md](reference/ci.md): pin both models to full IDs, pass
+`--trust-plugin`, and read the JSON in addition to the exit code, since exit 1 and exit 2 have
+several causes.
 
 ## Boundary, the built-in `plugin eval` command
 

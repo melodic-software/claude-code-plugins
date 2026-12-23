@@ -78,11 +78,8 @@ A Dependabot pull request that the Dependabot policy classifies as auto-tier and
 pull request need no review, but their newest finished one still counts.
 
 Workflow, job and step names follow the org naming lint
-([github-actions-conventions](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md))
-and the org-wide CI/CD vocabulary (`Stage` / `Lane` / `Partition` / `Leg` / `Suite` / `Shard`,
-where `Partition` names a domain- and toolchain-coherent matrix slice, `Leg` is reserved strictly
-for credential/execution fallback attempts, and `Shard` is reserved strictly for mechanical `I/N`
-index slicing), which `lint-repo` runs. The gate job `ci-status` shows as
+([github-actions-conventions](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md)),
+which `lint-repo` runs. The gate job `ci-status` shows as
 `CI Status`, the check the ci-gate ruleset requires. `lint-repo` lints the repository as a whole (text
 hygiene, the CI configuration, the docs conventions); `lint-shell` runs
 ShellCheck and the gates that read shell source; `check-plugins` holds the
