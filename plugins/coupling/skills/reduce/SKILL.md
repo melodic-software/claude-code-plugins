@@ -133,7 +133,7 @@ touched; read each ranked file as a candidate typed against the model's collisio
 and verify it in phase C like any other finding. Carry its `gap:` lines into the report: a pull
 request whose file list stopped at the host's limit is undercounted, and a head that could not
 be fetched was not replayed. The `known bump hotspots` line names release files that conflict
-for version bumps, not design; report it once with its fix last in the list and do not ledger those files. When the script
+for version bumps, not design; report it once and do not ledger those files. When the script
 exits 2 (no `gh`, no `jq`, a `git` without `merge-tree --write-tree`, no host data), rank by
 co-change alone and record `gap: collision hotspots not measured: <the script's message>` in
 the report.
