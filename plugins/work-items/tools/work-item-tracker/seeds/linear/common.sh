@@ -337,12 +337,12 @@ wit_linear_normalize() {
     "$WIT_LINEAR_NORMALIZE_PROGRAM" <<<"$1"
 }
 
-# Prints one normalized item per line for the page's first <limit> nodes in <state> (or all).
 wit_linear_normalize_page() {
+  local page="$1" state="$2" limit="$3"
   jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg ws "$(wit_linear_workspace)" \
-    --argjson dt "$WIT_LINEAR_DONE_TYPES" --arg state "$2" --argjson limit "$3" \
+    --argjson dt "$WIT_LINEAR_DONE_TYPES" --arg state "$state" --argjson limit "$limit" \
     '(.nodes // [])[:$limit][] | '"$WIT_LINEAR_NORMALIZE_PROGRAM"'
-    | select($state == "all" or .state == $state)' <<<"$1"
+    | select($state == "all" or .state == $state)' <<<"$page"
 }
 
 wit_linear_page_vars() {
@@ -351,7 +351,6 @@ wit_linear_page_vars() {
 }
 
 WIT_LINEAR_CURSOR=""
-# Sets WIT_LINEAR_CURSOR to the page's next cursor; fails when this is the last page.
 wit_linear_next_cursor() {
   WIT_LINEAR_CURSOR="$(jq -r 'if .pageInfo.hasNextPage == true then .pageInfo.endCursor // "" else "" end' <<<"$1")"
   [[ -n "$WIT_LINEAR_CURSOR" ]]
@@ -545,16 +544,14 @@ wit_linear_set_assignee() {
     "setting the assignee on $1"
 }
 
-# Clears the assignee only while the already fetched WIT_LINEAR_ISSUE still names <holder>.
 wit_linear_unassign_if_held() {
-  local assignee
+  local issue_uuid="$1" holder="$2" assignee
   assignee="$(jq -r '.assignee.displayName // .assignee.email // ""' <<<"$WIT_LINEAR_ISSUE")"
-  if [[ -n "$2" && "$assignee" == "$2" ]]; then
-    wit_linear_set_assignee "$1" ""
+  if [[ -n "$holder" && "$assignee" == "$holder" ]]; then
+    wit_linear_set_assignee "$issue_uuid" ""
   fi
 }
 
-# Sets WIT_LINEAR_LEASE to <lease> with <field> set to now, and writes it to the lease comment.
 wit_linear_stamp_lease() {
   local comment_id="$1" lease="$2" field="$3"
   WIT_LINEAR_LEASE="$(jq -c --arg k "$field" --arg t "$(wit_linear_now_iso)" '. + {($k): $t}' <<<"$lease")"

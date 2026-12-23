@@ -281,10 +281,10 @@ readonly WIT_JIRA_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS"'
     milestone: null
   }'
 
-# Reads a response body on stdin; [filter-prefix] is a jq filter that selects the issues in it.
 wit_jira_normalize() {
+  local resolutions="$1" issue_filter="${2:-}"
   jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg site "$WIT_JIRA_SITE" \
     --argjson dk "$WIT_JIRA_DONE_KEYS" --arg blk "$WIT_JIRA_BLOCKED_BY_LINK_TYPE" \
-    --argjson res "$1" \
-    "${2:-}$WIT_JIRA_NORMALIZE_PROGRAM"
+    --argjson res "$resolutions" \
+    "$issue_filter$WIT_JIRA_NORMALIZE_PROGRAM"
 }
