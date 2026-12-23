@@ -5,6 +5,11 @@
 set -euo pipefail
 
 PROG=${0##*/}
+SELF="${BASH_SOURCE[0]}"
+[[ ! -L "$SELF" ]] || SELF="$(readlink -f -- "$SELF")"
+SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$SELF")" && pwd)"
+# shellcheck source=plugins/repo-fleet-hygiene/scripts/github-url.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/github-url.sh"
 
 fail() {
   printf 'Error: %s\n' "$*" >&2
@@ -577,29 +582,7 @@ remote_delete_cmdline() {
 }
 
 remote_identity() {
-  local url=$1 rest authority path host
-  if [[ "$url" == *://* ]]; then
-    rest="${url#*://}"
-    authority="${rest%%/*}"
-    path="${rest#*/}"
-    host="${authority##*@}"
-    host="${host%%:*}"
-  elif [[ "$url" =~ ^[^@]+@([^:]+):(.+)$ ]]; then
-    host="${BASH_REMATCH[1]}"
-    path="${BASH_REMATCH[2]}"
-  else
-    printf '%s' "$url"
-    return 0
-  fi
-  path="${path#/}"
-  path="${path%/}"
-  path="${path%.git}"
-  host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
-  if [[ "$host" == "github.com" && "$path" =~ ^[^/]+/[^/]+$ ]]; then
-    printf 'github.com/%s' "$(printf '%s' "$path" | tr '[:upper:]' '[:lower:]')"
-  else
-    printf '%s' "$url"
-  fi
+  if parse_github_url "$1"; then printf '%s' "$PARSED_KEY"; else printf '%s' "$1"; fi
 }
 
 remote_names_audited_repo() {
@@ -886,13 +869,10 @@ for ((i = 0; i < ${#D_ACTION[@]}; i++)); do
       fi
       printf 'APPLIED: removed worktree %s\n' "$wt_path"
       tip="$(branch_tip "$canonical" "$ref")"
-      if [[ -n "$tip" ]]; then
-        if oids_match "$expected" "$tip"; then
-          delete_local_branch " after worktree remove" " after worktree remove"
-        else
-          printf 'SKIP: %s (branch tip drifted after worktree remove)\n' "$ref"
-        fi
+      if oids_match "$expected" "$tip"; then
+        delete_local_branch " after worktree remove" " after worktree remove"
       else
+        [[ -z "$tip" ]] || printf 'SKIP: %s (branch tip drifted after worktree remove)\n' "$ref"
         applied=$((applied + 1))
       fi
       ;;

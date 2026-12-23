@@ -259,6 +259,22 @@ run config --repo "$R"
 assert_eq "origin's default branch holds 3, the branch 9: the floor is 3" \
   "pixel_tolerance=3 source=team (origin default branch) reason=from the default branch" "$out"
 
+git -C "$R" checkout -q main
+mkdir -p "$R/conf"
+printf "<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in \`conf\`.\n<!-- END GENERATED: convention-home -->\n" >"$R/AGENTS.md"
+layer "$R/conf/testing.yaml" 4 "bound home"
+git -C "$R" add -A
+git -C "$R" commit -q -m bind
+git -C "$R" push -q origin main 2>/dev/null
+layer "$R/conf/testing.local.yaml" 1 "bound laptop"
+run config --repo "$R"
+assert_eq "a bound convention home supplies the personal override" \
+  "pixel_tolerance=1 source=personal-override reason=bound laptop" "$out"
+rm -f "$R/conf/testing.local.yaml"
+run config --repo "$R"
+assert_eq "and the team layer on origin's default branch" \
+  "pixel_tolerance=4 source=team (origin default branch) reason=bound home" "$out"
+
 # A repository path holding $(...) never runs it, under bash 5.1 rules too.
 # shellcheck disable=SC2016 # the command substitution is the fixture
 odd="$T/r\$(touch $T/pwned)"

@@ -2330,13 +2330,13 @@ fi
 
 dh_probe="$(
   SCRIPT="$SCRIPT" BARE_LIVE="$TMP/bare-live" BARE_PURE="$TMP/bare-pure" bash -c '
-    eval "$(sed -n "/^directory_has_non_git_entries()/,/^}/p" "$SCRIPT")"
-    if directory_has_non_git_entries "$BARE_LIVE"; then
+    eval "$(sed -n "/^has_nested_git_entry()/,/^}/p" "$SCRIPT")"
+    if has_nested_git_entry "$BARE_LIVE"; then
       printf "live-yes\n"
     else
       printf "live-no\n"
     fi
-    if directory_has_non_git_entries "$BARE_PURE"; then
+    if has_nested_git_entry "$BARE_PURE"; then
       printf "pure-yes\n"
     else
       printf "pure-no\n"
@@ -2344,9 +2344,9 @@ dh_probe="$(
   '
 )"
 if [[ "$dh_probe" == $'live-yes\npure-no' ]]; then
-  printf 'PASS: directory_has_non_git_entries distinguishes bare-live debris from bare-pure hubs\n'
+  printf 'PASS: has_nested_git_entry distinguishes bare-live debris from bare-pure hubs\n'
 else
-  printf 'FAIL: directory_has_non_git_entries distinguishes bare-live debris from bare-pure hubs (%s)\n' \
+  printf 'FAIL: has_nested_git_entry distinguishes bare-live debris from bare-pure hubs (%s)\n' \
     "$(printf '%s' "$dh_probe" | tr '\n' '/')" >&2
   failures=$((failures + 1))
 fi

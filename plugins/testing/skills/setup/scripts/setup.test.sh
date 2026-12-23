@@ -295,6 +295,21 @@ map_entry_points: first
 map_report_order: gone,new,pre-existing
 file_findings: new
 file_findings_floor: medium" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
+printf "verification: advisory\nadapter_dirs:\n- old\nverification_skills:\n  cleanup: strict\nproject_kinds:\n- 'src/**=unit'\n" >"$G/docs/conventions/testing.yaml"
+run_g --exclude 'yaml/**'
+assert_eq "testing.yaml in use: apply keeps every key no flag sets" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
+paths:
+  exclude: ['yaml/**']
+verification: advisory
+verification_skills:
+  cleanup: strict
+project_kinds:
+- 'src/**=unit'" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
+mkdir -p "$G/conf"
+printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `conf`.\n<!-- END GENERATED: convention-home -->\n' >"$G/AGENTS.md"
+printf '# Testing\n' >"$G/conf/testing.md"
+out="$(bash "$SETUP" check --root "$G" 2>&1)"
+assert_contains "with a bound convention home, check names its testing.md" "$out" "If testing, read conf/testing.md (the testing conventions)."
 
 assert_eq "neither check nor apply changed CLAUDE.md or AGENTS.md" "$before" "$(sums)"
 assert_eq "apply wrote no file but docs/conventions/testing.yaml" "docs/conventions/testing.yaml" \
