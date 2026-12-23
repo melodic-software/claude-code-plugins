@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.25.6] - 2026-12-23
+
+### Changed
+
+- The audit scripts check each config file once per run instead of once per setting; findings and output are unchanged.
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
+## [0.25.5] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The shared detector-findings reference says ADR files are exempt from the trigger-less stamp rule because their changes go through `/architecture:adr`, and no longer lists an ADR as a history file for the migration-phrasing rule.
+
+### Fixed
+
+- **`audit`**: the over-compression entry no longer names the retired `compress_articles` setting of `/docs-hygiene:compress`.
+
 ## [0.25.4] - 2026-12-23
 
 ### Changed

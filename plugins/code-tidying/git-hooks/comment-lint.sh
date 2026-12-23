@@ -163,8 +163,9 @@ while IFS= read -r g; do
 done <"$CHECKS_TMP/comment_lint_exclude"
 excluded_by() {
   local i
+  glob=''
   for i in "${!exclude_res[@]}"; do
-    [[ "$1" =~ ${exclude_res[i]} ]] && printf '%s' "${excludes[i]}" && return 0
+    [[ "$1" =~ ${exclude_res[i]} ]] && glob="${excludes[i]}" && return 0
   done
   return 1
 }
@@ -189,7 +190,7 @@ while IFS= read -r -d '' f; do
   made="$dir"
   checks_file_text "$f" >"$texts/$f" || continue
   code_ext "${f##*/}" || script "$f" || continue
-  if glob="$(excluded_by "$f")"; then
+  if excluded_by "$f"; then
     printf 'code-tidying: comment lint skipped %s (comment_lint_exclude: %s)\n' "$f" "$glob" >&2
     continue
   fi

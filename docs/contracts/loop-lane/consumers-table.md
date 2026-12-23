@@ -17,8 +17,8 @@ documented at the site, per the [seam-phrasing convention](../seam-phrasing/READ
 **Two launch shapes, selected per invocation, and neither deprecates the other.** Supplying an interval
 (`/loop 15m …`) gives the fixed-interval shape, a cron schedule; omitting it gives the self-paced shape, with
 each delay inside [invariants-pacing.md](invariants-pacing.md)'s bounds. We treat `ScheduleWakeup` as the pacing mechanism of
-the self-paced shape only. The [invariants-pacing.md](invariants-pacing.md) `/loop` expiry (30 days for a loop created on 2.1.330 or later, 7
-days for an older one) binds both shapes. Both are current; this note reconciles which applies
+the self-paced shape only. The [invariants-pacing.md](invariants-pacing.md) `/loop` expiry
+binds both shapes. Both are current; this note reconciles which applies
 where and changes neither. Pointer: for both shapes, see
 [Run on a fixed interval](https://code.claude.com/docs/en/scheduled-tasks#run-on-a-fixed-interval)
 and

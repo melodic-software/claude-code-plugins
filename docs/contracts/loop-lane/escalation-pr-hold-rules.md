@@ -11,10 +11,10 @@ real-time deadline. A hold that lands after the merge is not a hold.
   [owner hold labels](escalation-owner-holds.md) says. A
   PR held from creation opens with it (`gh pr create --label do-not-merge`). ci-status reads no
   body or comment text and no `pr-unblock/*` stop status. The label is enforced
-  server-side: the org ruleset requires the `ci-status` check, whose `check-contract` step fails on the
+  server-side: the org ruleset requires the `PR Check Contract` check, which fails on the
   `do-not-merge` label and re-evaluates on `labeled`/`unlabeled`, so applying the label flips a
-  SHA-bound required check. A PR already in the merge queue is held by the
-  same check: its merge-group run's `ci-status` re-reads the label and fails, and the queue removes
+  SHA-bound required check. A PR already in the merge queue is held by
+  the required `CI Status` check: its merge-group run's `ci-status` re-reads the label and fails, and the queue removes
   the PR. A label that lands after that run's `ci-status` passed does not stop the merge, so on a
   queued PR also dequeue it (the `dequeuePullRequest` command under **Hold a PR** in
   [operator steering holds & confirm](operator-steering-confirm.md)). A PR **comment is advisory**: an escalation

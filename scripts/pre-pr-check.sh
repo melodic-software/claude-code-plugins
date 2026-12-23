@@ -412,7 +412,14 @@ register_check() {
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
 ((${#sh_files[@]})) && register_check "shellcheck" "shellcheck -x ${sh_files[*]}"
 if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]]; then
-  register_check "shell-portability" "bash scripts/check-shell-portability.sh --paths ${port_files[*]}"
+  port_paths=("${port_files[@]}")
+  port_fix=""
+  if [[ -n "$mb" ]]; then
+    mapfile -d '' -t port_paths < <(git ls-files -z --others --exclude-standard -- "${port_files[@]}")
+    port_fix="bash scripts/check-shell-portability.sh $mb"
+  fi
+  ((${#port_paths[@]})) && port_fix+="${port_fix:+ && }bash scripts/check-shell-portability.sh --paths ${port_paths[*]}"
+  register_check "shell-portability" "$port_fix"
 fi
 ((${#py_files[@]})) && register_check "ruff-format" "ruff format ${py_files[*]}"
 ((${#py_files[@]})) && register_check "ruff-lint" "ruff check --fix ${py_files[*]}"
@@ -727,7 +734,12 @@ run_one() {
       fi
       ;;
     shell-portability)
-      bash "$ROOT/scripts/check-shell-portability.sh" --paths "${port_files[@]}" >"$out" 2>&1 || rc=$?
+      if [[ -n "$mb" ]]; then
+        bash "$ROOT/scripts/check-shell-portability.sh" "$mb" >"$out" 2>&1 || rc=$?
+      fi
+      if ((${#port_paths[@]})); then
+        bash "$ROOT/scripts/check-shell-portability.sh" --paths "${port_paths[@]}" >>"$out" 2>&1 || rc=$?
+      fi
       ;;
     ruff-format)
       if ! command -v ruff >/dev/null 2>&1 && ! command -v uvx >/dev/null 2>&1; then

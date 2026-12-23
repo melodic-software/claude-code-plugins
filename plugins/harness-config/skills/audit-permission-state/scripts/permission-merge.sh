@@ -40,30 +40,12 @@ case "${1:-}" in
     ;;
 esac
 
-if [[ -t 0 ]]; then
-  STATE_SCRIPT="${BASH_SOURCE[0]%/*}/permission-state.sh"
-  if [[ ! -r "$STATE_SCRIPT" ]]; then
-    echo "ERROR: cannot read $STATE_SCRIPT — nothing to merge" >&2
-    exit 2
-  fi
-  records="$(bash "$STATE_SCRIPT")" || exit $?
-else
-  records="$(cat)"
-fi
+here="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}"
+# shellcheck source=permission-records.sh
+source "${here:-./}permission-records.sh" || exit 2
+read_records "${BASH_SOURCE[0]%/*}/permission-state.sh" "merge"
 
-merged="$(printf '%s\n' "$records" | awk -v passthrough="$passthrough" '
-function text_of(start,   i, s) {
-  s = $start
-  for (i = start + 1; i <= NF; i++) s = s " " $i
-  return s
-}
-
-# The tool token is everything before the first "(" — "Bash(rm *)" is a rule
-# about Bash. A rule that IS its bare tool token is the whole-tool form, and
-# whole-tool rules reach every call of that tool, which is decidable here with
-# no pattern matcher.
-function tool_of(t,   p) { p = index(t, "("); return p ? substr(t, 1, p - 1) : t }
-
+merged="$(printf '%s\n' "$records" | awk -v passthrough="$passthrough" "$PERMISSION_RECORDS_AWK"'
 # The site every merged-rule `inert` record is emitted from; an ignored `!`
 # carve-out is printed in END, which increments the same count. Three call sites below
 # report a beaten rule, and each one must also increment the summary count: a
@@ -159,13 +141,10 @@ $1 == "conf" {
 }
 $1 == "NOTE:" { next }
 
-function managed_scopes_only(list,   n, i, parts, out) {
-  n = split(list, parts, ",")
-  out = ""
-  for (i = 1; i <= n; i++) {
-    if (parts[i] == "managed") out = (out == "" ? parts[i] : out "," parts[i])
-  }
-  return out
+function has_managed(list) { return index("," list ",", ",managed,") > 0 }
+
+function is_policy_surface(s) {
+  return s == "file" || s == "registry" || s == "plist" || index(s, "dropin-file:") == 1
 }
 
 NF >= 3 {
@@ -185,7 +164,7 @@ NF >= 3 {
   # leaves the guard state as known as it was.
   if ($1 == "managed") {
     managed_seen = 1
-    if (status == "present" && ($2 == "file" || $2 == "registry" || $2 == "plist" || index($2, "dropin-file:") == 1))
+    if (status == "present" && is_policy_surface($2))
       guard_basis = (guard_basis == "" ? $2 : guard_basis "," $2)
     else if ($2 == "remote-cache" && status == "present")
       remote_cache = 1
@@ -225,7 +204,7 @@ END {
   print "CAVEAT: mods: a deny rule below is final against a user-installed mod only where the built-in sec-default guard loads (managed settings on the machine, or a Team or Enterprise sign-in), and not when managed settings set its allowModsToOverrideDenyRules option. Even then no deny rule covers the $.fs or $.process calls a mod makes itself: with Read(.env) denied, a mod can still read the file or start a program that does. Guard on this machine: " guard ". Basis: https://code.claude.com/docs/en/plugins/mods/admin#know-what-happens-by-default"
   for (i = 1; i <= n_unread; i++) {
     extra = " The merged set below is incomplete by that surface."
-    if (unread_status[i] == "invalid-json" && unread_scope[i] == "managed" && (unread_surface[i] == "file" || unread_surface[i] == "plist" || unread_surface[i] == "registry" || index(unread_surface[i], "dropin-file:") == 1))
+    if (unread_status[i] == "invalid-json" && unread_scope[i] == "managed" && is_policy_surface(unread_surface[i]))
       extra = " From Claude Code v2.1.259 a managed settings file, drop-in, MDM plist, or HKLM Settings value that cannot be parsed refuses startup (exit 1) and names the source (as of 2026-09-28; basis: https://code.claude.com/docs/en/changelog#2-1-259). A malformed HKCU value does not refuse startup; it is a notice in /status. This is not silent non-enforcement." extra
     else if (unread_status[i] == "invalid-json")
       extra = " An interactive session shows a Settings Error for a user, project, or local file; after continue, /status names the file. A -p run skips the broken file. An unparsable user settings.json pauses the retention sweep and warns in /status unless managed settings supply cleanupPeriodDays." extra
@@ -236,7 +215,7 @@ END {
     for (i = 1; i <= n_bare; i++) {
       split(bare_order[i], b, " ")
       bk = b[2] SUBSEP b[1]
-      if (managed_scopes_only(scopes[bk]) == "") {
+      if (!has_managed(scopes[bk])) {
         if (b[1] == "deny") delete bare_deny[b[2]]
         else delete bare_ask[b[2]]
       }
@@ -262,12 +241,11 @@ END {
       for (i = 1; i <= 3; i++) {
         ik = text SUBSEP kinds[i]
         if (!((ik) in kind_seen)) continue
-        kept = managed_scopes_only(scopes[ik])
-        if (kept == "") {
+        if (!has_managed(scopes[ik])) {
           emit_inert(kinds[i], text, "ignored_by=allowManagedPermissionRulesOnly")
           delete kind_seen[ik]
         } else {
-          scopes[ik] = kept
+          scopes[ik] = "managed"
           n_scopes[ik] = 1
           kept_any = 1
         }

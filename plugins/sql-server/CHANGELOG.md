@@ -3,6 +3,24 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.6] - 2026-12-23
+
+### Changed
+
+- Remove duplicated code in the server, and redact the text of each tool result once instead of twice.
+
+## [0.17.5] - 2026-12-23
+
+### Changed
+
+- A comment in the script checker names both lists that decide what may follow a COMMIT or ROLLBACK.
+
+- Lex each write statement and each trigger or procedure definition fewer times during checks, and share the write, audit and catalog-row code that was kept in several copies. What the tools accept, send and return is unchanged.
+
+### Fixed
+
+- `reference/reject-list-gaps.md` and the `/sql-server:setup check --connect` linked-server warning say what can reach a linked server from a read: a synonym or a view that points at one. The read checks refuse a four-part name.
+
 ## [0.17.4] - 2026-12-23
 
 ### Changed

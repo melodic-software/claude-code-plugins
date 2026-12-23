@@ -3,6 +3,18 @@
 All notable changes to the `wizard` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.31] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The wizard library checks key names and re-asks for unreadable saved values with less repeated code. Prompts and output are unchanged.
+
+### Fixed
+
+- `/wizard:generate` says that a vendor page it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [0.10.30] - 2026-12-21
 
 ### Changed

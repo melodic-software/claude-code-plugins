@@ -276,5 +276,41 @@ setup.cfg:5 mypy rule-disable attr-defined - no
 setup.cfg:9 flake8 rule-disable E501 - yes" \
   "$ini_summary"
 
+LINE_REPO="$TMP/lines"
+mkdir -p "$LINE_REPO"
+git -C "$LINE_REPO" init -q -b main
+printf '%s\n' \
+  '[*.cs]' \
+  '# generated code' \
+  'dotnet_diagnostic.CA1822.severity = none' \
+  '' \
+  'dotnet_diagnostic.IDE0001.severity = warning' \
+  >"$LINE_REPO/.editorconfig"
+printf '%s\n' '# vendored' 'vendor/' '' 'dist/ # build output' '   # note' >"$LINE_REPO/.prettierignore"
+printf '%s\n' \
+  '[tool.ruff.lint]' \
+  'ignore = [' \
+  '  "E501", # long tables' \
+  '  "S101",' \
+  ']' \
+  '[tool.ruff.lint.extend-per-file-ignores]' \
+  '"tests/**" = ["S105"]' \
+  >"$LINE_REPO/pyproject.toml"
+line_summary="$(python3 "$SCANNER" --repo "$LINE_REPO" --json | python3 -c '
+import json, sys
+doc = json.load(sys.stdin)
+for e in doc["exclusions"]:
+    rules = ",".join(e["rules"]) or "-"
+    print("%s:%d %s %s %s %s %s" % (e["file"], e["line"], e["tool"], e["kind"], rules, e["target"] or "-", e["reason"] or "-"))
+')"
+assert_eq "editorconfig severities, ignore files and multi-line TOML arrays keep tool, line and reason" \
+  ".editorconfig:3 editorconfig rule-disable CA1822 - generated code
+.prettierignore:2 prettier path-exclusion - vendor/ vendored
+.prettierignore:4 prettier path-exclusion - dist/ build output
+pyproject.toml:3 ruff rule-disable E501 - long tables
+pyproject.toml:4 ruff rule-disable S101 - -
+pyproject.toml:7 ruff per-file-ignore S105 tests/** -" \
+  "$line_summary"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

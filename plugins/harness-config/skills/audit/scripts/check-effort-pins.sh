@@ -220,11 +220,21 @@ if [[ $PRINT_BASELINE -eq 1 ]]; then
   exit 0
 fi
 
+files_matching() {
+  local re="$1"
+  shift
+  [[ $# -eq 0 ]] || grep -lE -- "$re" "$@"
+}
+
+tag_pins() {
+  local v
+  while IFS= read -r v; do printf '%s\t%s\t%s\n' "$1" "${2#"$ROOT"/}" "$v"; done
+}
+
 scan_pins() {
-  local f
+  local f lane_re='"effort"[[:space:]]*:[[:space:]]*"[^"]*"' literal_re="effort:[[:space:]]*('[^']*'|\"[^\"]*\")"
   shopt -s nullglob
-  for f in "$ROOT"/plugins/*/agents/*.md "$ROOT"/plugins/*/skills/*/SKILL.md \
-    "$ROOT"/.claude/agents/*.md "$ROOT"/.claude/skills/*/SKILL.md; do
+  while IFS= read -r f; do
     awk -v p="${f#"$ROOT"/}" '
       NR == 1 { if ($0 !~ /^---[ \t\r]*$/) exit; next }
       /^---[ \t\r]*$/ { exit }
@@ -234,18 +244,18 @@ scan_pins() {
         print "frontmatter\t" p "\t" v
       }
     ' "$f"
-  done
-  for f in "$ROOT"/plugins/*/skills/*/context/*.md; do
-    grep -oE '"effort"[[:space:]]*:[[:space:]]*"[^"]*"' "$f" |
-      sed -E 's/.*:[[:space:]]*"([^"]*)"$/\1/' | while IFS= read -r v; do printf 'lane-config\t%s\t%s\n' "${f#"$ROOT"/}" "$v"; done
-  done
+  done < <(files_matching '^effort:' "$ROOT"/plugins/*/agents/*.md "$ROOT"/plugins/*/skills/*/SKILL.md \
+    "$ROOT"/.claude/agents/*.md "$ROOT"/.claude/skills/*/SKILL.md)
+  while IFS= read -r f; do
+    grep -oE "$lane_re" "$f" | sed -E 's/.*:[[:space:]]*"([^"]*)"$/\1/' | tag_pins lane-config "$f"
+  done < <(files_matching "$lane_re" "$ROOT"/plugins/*/skills/*/context/*.md)
   f="$ROOT/prompts/loops/loop-lane-prompts.md"
   [[ -f "$f" ]] && grep -oE -- '--effort[ =][A-Za-z0-9_-]+' "$f" |
-    sed -E 's/^--effort[ =]//' | while IFS= read -r v; do printf 'lane-launch\t%s\t%s\n' "${f#"$ROOT"/}" "$v"; done
-  for f in "$ROOT"/plugins/*/skills/*/context/*.md "$ROOT"/plugins/*/workflows/*.js "$ROOT"/plugins/*/workflows/*.mjs; do
-    grep -oE "effort:[[:space:]]*('[^']*'|\"[^\"]*\")" "$f" |
-      sed -E "s/^effort:[[:space:]]*['\"]//; s/['\"]$//" | while IFS= read -r v; do printf 'workflow-literal\t%s\t%s\n' "${f#"$ROOT"/}" "$v"; done
-  done
+    sed -E 's/^--effort[ =]//' | tag_pins lane-launch "$f"
+  while IFS= read -r f; do
+    grep -oE "$literal_re" "$f" | sed -E "s/^effort:[[:space:]]*['\"]//; s/['\"]$//" | tag_pins workflow-literal "$f"
+  done < <(files_matching "$literal_re" "$ROOT"/plugins/*/skills/*/context/*.md \
+    "$ROOT"/plugins/*/workflows/*.js "$ROOT"/plugins/*/workflows/*.mjs)
   shopt -u nullglob
 }
 

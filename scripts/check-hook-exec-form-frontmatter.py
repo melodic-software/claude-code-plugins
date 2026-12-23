@@ -56,6 +56,7 @@ except ModuleNotFoundError:
 
 FRONTMATTER_OPEN = "---"
 FRONTMATTER_CLOSE = ("---", "...")
+FIRST_BODY_LINE = 2
 
 
 def emit(kind: str, path: str, line: int, detail: str) -> None:
@@ -64,13 +65,13 @@ def emit(kind: str, path: str, line: int, detail: str) -> None:
     print(f"{kind}\t{path}\t{line}\t{flat}")
 
 
-def frontmatter_of(text: str) -> tuple[str, int] | None:
+def frontmatter_of(text: str) -> str | None:
     lines = text.split("\n")
     if lines[0].rstrip("\r") != FRONTMATTER_OPEN:
         return None
     for index in range(1, len(lines)):
         if lines[index].rstrip("\r") in FRONTMATTER_CLOSE:
-            return "\n".join(lines[1:index]), 2
+            return "\n".join(lines[1:index])
     return None
 
 
@@ -153,20 +154,20 @@ def merge_sources(node, seen):
             yield from merge_sources(source, seen)
 
 
-def scan_node(node, path: str, offset: int, seen: set) -> None:
+def scan_node(node, path: str, seen: set) -> None:
     if node is None or id(node) in seen:
         return
     seen.add(id(node))
     if isinstance(node, yaml.SequenceNode):
         for item in node.value:
-            scan_node(item, path, offset, seen)
+            scan_node(item, path, seen)
     elif isinstance(node, yaml.MappingNode):
         for source in (node, *merge_sources(node, set())):
             for key, key_node in duplicate_keys(source):
                 emit(
                     "X",
                     path,
-                    key_node.start_mark.line + offset,
+                    key_node.start_mark.line + FIRST_BODY_LINE,
                     f"duplicate `{key}` key inside the hooks declaration; readers disagree on which wins",
                 )
                 return
@@ -176,7 +177,7 @@ def scan_node(node, path: str, offset: int, seen: set) -> None:
         }
         if "command" in entries:
             command_node, command_key_node = entries["command"]
-            line = command_key_node.start_mark.line + offset
+            line = command_key_node.start_mark.line + FIRST_BODY_LINE
             exec_form = "args" in entries
             if not isinstance(command_node, yaml.ScalarNode):
                 form = "an exec-form" if exec_form else "a shell-form"
@@ -188,7 +189,7 @@ def scan_node(node, path: str, offset: int, seen: set) -> None:
             else:
                 emit("S", path, line, command_node.value)
         for value_node, _ in entries.values():
-            scan_node(value_node, path, offset, seen)
+            scan_node(value_node, path, seen)
     seen.discard(id(node))
 
 
@@ -205,15 +206,14 @@ def scan_file(path: str) -> None:
         )
         return
 
-    block = frontmatter_of(text)
-    if block is None:
+    body = frontmatter_of(text)
+    if body is None:
         return
-    body, offset = block
     try:
         root = yaml.compose(body, Loader=yaml.SafeLoader)
     except yaml.YAMLError as error:
         mark = getattr(error, "problem_mark", None)
-        line = (mark.line + offset) if mark is not None else offset
+        line = mark.line + FIRST_BODY_LINE if mark is not None else FIRST_BODY_LINE
         emit(
             "X",
             path,
@@ -229,13 +229,13 @@ def scan_file(path: str) -> None:
             emit(
                 "X",
                 path,
-                key_node.start_mark.line + offset,
+                key_node.start_mark.line + FIRST_BODY_LINE,
                 "duplicate top-level `hooks` key; readers disagree on which declaration wins",
             )
             return
     for key, value_node, _ in mapping_entries(root, set()):
         if key == "hooks":
-            scan_node(value_node, path, offset, set())
+            scan_node(value_node, path, set())
 
 
 def main(argv: list[str]) -> int:

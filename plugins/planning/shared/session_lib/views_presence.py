@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import copy
 import re
+from typing import Any
 
 from session_lib.constants import (
     CHAT_PAGE_MAX,
@@ -138,7 +139,7 @@ class ViewsPresenceMixin:
             "image": f"data:{mime};base64,{base64.b64encode(data).decode()}",
         }
 
-    def _sees_upload(self, pid, me, u):
+    def _sees_upload(self, pid: str, me: dict[str, Any], u: dict[str, Any]) -> bool:
         """Return True if viewer pid is authorized to fetch upload u."""
         self._base()
         if pid in (HOST, u["pid"]):
@@ -146,12 +147,7 @@ class ViewsPresenceMixin:
         if not _approved(u):
             return False
         if u.get("avatar"):
-            names = (
-                "full"
-                if me["role"] in ("owner", "leader")
-                else self.state["session"]["settings"]["names"]
-            )
-            return names == "full" and any(
+            return not self._names_hidden_from(pid) and any(
                 p.get("avatar") == u["id"] for p in self._base()["people"]
             )
         if u["id"] in self._public_uploads:
@@ -250,19 +246,29 @@ class ViewsPresenceMixin:
             else {**entry, "state": "away", "since": max(sinces)}
         )
 
-    def _behind(self):
+    def _behind(self) -> dict[str, int]:
         """Return per-active-guest count of unanswered open questions in the current round."""
-        st = self.state
+        st: dict[str, Any] = self.state
         cur = self._current_round()
         if cur is None or cur["status"]["kind"] != "open":
             return {}
+        answered: set[str] = {
+            qid
+            for qid, cards in st["cards"].items()
+            if any(self._shown(c) for c in cards if c["kind"] == "person")
+        }
         qs = [
             q
             for q in st["questions"]
             if q["round"] == cur["n"] and q["id"] not in st["locks"]
         ]
         return {
-            p: sum(1 for q in qs if self._owes(q, p))
+            p: sum(
+                1
+                for q in qs
+                if (p in q.get("for", ()) or q["id"] not in answered)
+                and self._owes(q, p)
+            )
             for p in st["people"]
             if p != HOST and self._active(p)
         }

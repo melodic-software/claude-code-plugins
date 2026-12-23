@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 
+# shellcheck source=toml-awk.sh
+source "$(dirname "${BASH_SOURCE[0]}")/toml-awk.sh"
+
 # shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
 _py_awk_common='
-BEGIN { sq = "\047"; dq = "\"" }
-function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-function tidy(d) { gsub(/\t/, " ", d); return d }
 function norm(n) { n = tolower(n); gsub(/[-_.]+/, "-", n); return n }
-function unread(d) { printf "unread\t%s\n", tidy(d) }
 function pkg(n, d) { printf "pkg\t%s\t%s\n", norm(n), tidy(d) }
 function path(p, d, n) { printf "path\t%s\t%s\t%s\n", p, tidy(d), norm(n) }
 function pep508(s, decl,    t, name, rest, u) {
@@ -29,55 +28,10 @@ function pep508(s, decl,    t, name, rest, u) {
 '
 
 # shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
-_py_toml_awk="$_py_awk_common"'
-function cut_comment(s,    i, c, q, n) {
-  q = ""; n = length(s)
-  for (i = 1; i <= n; i++) {
-    c = substr(s, i, 1)
-    if (q != "") { if (c == "\\" && q == dq) i++; else if (c == q) q = "" }
-    else if (c == dq || c == sq) q = c
-    else if (c == "#") return substr(s, 1, i - 1)
-  }
-  return s
-}
-function depth(s,    i, c, q, n, d) {
-  q = ""; d = 0; n = length(s)
-  for (i = 1; i <= n; i++) {
-    c = substr(s, i, 1)
-    if (q != "") { if (c == "\\" && q == dq) i++; else if (c == q) q = "" }
-    else if (c == dq || c == sq) q = c
-    else if (c == "[" || c == "{") d++
-    else if (c == "]" || c == "}") d--
-  }
-  return d
-}
-function count(s, d) { return gsub(d, "", s) }
-function unquote(v) {
-  if (v ~ /^"[^"]*"$/ || v ~ ("^" sq "[^" sq "]*" sq "$")) return substr(v, 2, length(v) - 2)
-  return ""
-}
-function elems(text, mode,    i, c, q, n, start, item) {
-  text = trim(text)
-  sub(/^\[/, "", text)
-  sub(/\]$/, "", text)
-  n = length(text)
-  i = 1
-  while (i <= n) {
-    c = substr(text, i, 1)
-    if (c ~ /[[:space:],]/) { i++; continue }
-    if (c != dq && c != sq) { unread(trim(substr(text, i))); return }
-    q = c
-    start = i
-    for (i++; i <= n; i++) {
-      c = substr(text, i, 1)
-      if (c == "\\" && q == dq) i++
-      else if (c == q) break
-    }
-    item = substr(text, start, i - start + 1)
-    if (mode == "deps") pep508(substr(item, 2, length(item) - 2), item)
-    else printf "%s\t%s\t%s\n", mode, substr(item, 2, length(item) - 2), tidy((mode == "member" ? "members" : mode) " " item)
-    i++
-  }
+_py_toml_awk="$_toml_awk_common$_py_awk_common"'
+function elem(mode, value, item) {
+  if (mode == "deps") pep508(value, item)
+  else elem_row(mode, value, item)
 }
 function finish() {
   if (acc_kind == "dyn") {
@@ -111,18 +65,6 @@ function named_table(k, v, s, mode,    p) {
   else unread(s)
 }
 {
-  line = $0
-  sub(/\r$/, "", line)
-  if (inml != "") { if (count(line, inml) % 2 == 1) inml = ""; next }
-  s = trim(cut_comment(line))
-  if (count(s, dq dq dq) % 2 == 1) inml = dq dq dq
-  else if (count(s, sq sq sq) % 2 == 1) inml = sq sq sq
-  if (acc != "") {
-    acc = acc " " s
-    if (depth(acc) <= 0) { gsub(/[[:space:]]+/, " ", acc); finish() }
-    next
-  }
-  if (s == "") next
   if (s ~ /^\[\[/) { sec = "[[]]"; next }
   if (s ~ /^\[/) {
     sec = s
@@ -153,7 +95,7 @@ END { if (acc != "") unread("<unterminated array: " acc_key ">") }
 '
 
 # shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
-_py_req_awk="$_py_awk_common"'
+_py_req_awk="$_manifest_awk_common$_py_awk_common"'
 function pathlike(t) { return t ~ /^(\.\.?(\/|$)|\/)/ }
 function local_path(t, decl) {
   sub(/#.*$/, "", t)

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { othersInFolder } from "./sessions.mjs";
+import { liveFolders, othersInFolder } from "./sessions.mjs";
 import { tempDir, writeTree } from "../tests/temp.mjs";
 
 const answer = (stdout, status = 0) => () => ({ status, stdout, stderr: "" });
@@ -60,4 +60,10 @@ test("gives an empty list when claude fails, prints something else, or cannot st
   for (const run of [answer("[]", 1), answer("not json"), answer("{}"), () => ({ error: new Error("ENOENT") })]) {
     assert.deepEqual(othersInFolder("/x", "me", run), []);
   }
+});
+
+test("leaves out an agent entry that is null or names no folder", () => {
+  const agents = answer(JSON.stringify([null, { sessionId: "x" }, { cwd: 1, sessionId: "y" }, { cwd: "/x", sessionId: "z" }]));
+  assert.deepEqual(liveFolders({}, agents), ["/x"]);
+  assert.deepEqual(othersInFolder("/x", "me", agents).map((a) => a.sessionId), ["z"]);
 });

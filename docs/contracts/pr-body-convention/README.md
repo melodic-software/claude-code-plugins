@@ -120,10 +120,8 @@ only fixes the value's meaning.
 
 ## Resolution semantics
 
-Layering, per-key override, and the value grammar are entirely owned by
-[`config-resolution.md`](../../../plugins/source-control/reference/config-resolution.md), and this doc
-does not restate them. Two points worth surfacing here because they are easy to get wrong when
-reading only the mechanism doc:
+Two points are easy to get wrong when reading only
+[`config-resolution.md`](../../../plugins/source-control/reference/config-resolution.md):
 
 - **A later layer's list replaces the earlier layer's list wholesale**, never merges element-wise.
   Declaring `pr_body_required_sections` in a personal override is not additive to the team file's

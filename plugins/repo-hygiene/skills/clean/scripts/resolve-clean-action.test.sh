@@ -80,6 +80,8 @@ assert_action "action token before note still resolves" "all mind the live sessi
 assert_note "trailing text becomes note" "mind the live sessions" all mind the live sessions
 assert_note "question after action becomes note" "does this include stashes" scan does this include stashes
 assert_note "multiline note preserved" $'6-7 live sessions\nmind WIP' all $'6-7 live sessions\nmind WIP'
+assert_contains "trailing newline does not hide an action" "$(bash "$RESOLVE" $'caches\n')" "Action: caches"
+assert_contains "trailing newline does not hide a conflict" "$(bash "$RESOLVE" build $'caches\n')" "Action: menu"
 assert_no_note "bare action emits no note" all
 assert_no_note "fleet phrase emits no note" reset all my repos
 assert_no_note "fleet indicator not demoted to a note" all across the fleet

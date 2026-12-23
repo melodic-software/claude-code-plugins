@@ -177,40 +177,47 @@ if grep -q '@@' <<<"$SPEC_JSON"; then
   die_spec "spec contains the placeholder delimiter '@@' — remove it; it is reserved by the templates"
 fi
 
+SPEC_VALUES=$'\n'"$(jq -r '. as $spec | $ARGS.positional[] as $path | ($path / ".") as [$group, $key] | "\($path)\t\($spec[$group][$key])"' \
+  --args "${ADAPTER_VERBS[@]/#/verbs.}" "${FEATURE_KEYS[@]/#/features.}" "${LIMIT_KEYS[@]/#/limits.}" <<<"$SPEC_JSON" | tr -d '\r')"$'\n'
+spec_value() {
+  local rest="${SPEC_VALUES#*$'\n'"$1"$'\t'}"
+  printf '%s\n' "${rest%%$'\n'*}"
+}
+verb_declared() { spec_value "verbs.$1"; }
+feature_declared() { spec_value "features.$1"; }
+limit_of() { spec_value "limits.$1"; }
+
 check_coherence() {
   local bad="" v
-  vb() { jq -r --arg v "$1" '.verbs[$v]' <<<"$SPEC_JSON"; }
-  ft() { jq -r --arg k "$1" '.features[$k]' <<<"$SPEC_JSON"; }
-  lm() { jq -r --arg k "$1" '.limits[$k]' <<<"$SPEC_JSON"; }
 
   for v in claim renew-lease release reclaim; do
-    if [[ "$(vb "$v")" == "true" && "$(ft leases)" != "true" ]]; then
+    if [[ "$(verb_declared "$v")" == "true" && "$(feature_declared leases)" != "true" ]]; then
       bad+=$'\n'"  verbs[\"$v\"]=true but features.leases=false"
     fi
   done
-  if [[ "$(ft leases)" == "true" ]]; then
+  if [[ "$(feature_declared leases)" == "true" ]]; then
     for v in claim renew-lease reclaim; do
-      [[ "$(vb "$v")" == "true" ]] ||
+      [[ "$(verb_declared "$v")" == "true" ]] ||
         bad+=$'\n'"  features.leases=true but verbs[\"$v\"]=false (the lease protocol needs all three)"
     done
   fi
 
   for v in add-sub-item list-sub-items; do
-    if [[ "$(vb "$v")" == "true" && "$(ft sub_items)" != "true" ]]; then
+    if [[ "$(verb_declared "$v")" == "true" && "$(feature_declared sub_items)" != "true" ]]; then
       bad+=$'\n'"  verbs[\"$v\"]=true but features.sub_items=false"
     fi
   done
-  if [[ "$(ft sub_items)" != "true" && "$(lm sub_items_per_parent)" != "0" ]]; then
-    bad+=$'\n'"  features.sub_items=false but limits.sub_items_per_parent=$(lm sub_items_per_parent) (a ceiling on something declared unsupported; use 0)"
+  if [[ "$(feature_declared sub_items)" != "true" && "$(limit_of sub_items_per_parent)" != "0" ]]; then
+    bad+=$'\n'"  features.sub_items=false but limits.sub_items_per_parent=$(limit_of sub_items_per_parent) (a ceiling on something declared unsupported; use 0)"
   fi
-  if [[ "$(ft sub_items)" == "true" && "$(lm sub_items_per_parent)" == "0" ]]; then
+  if [[ "$(feature_declared sub_items)" == "true" && "$(limit_of sub_items_per_parent)" == "0" ]]; then
     bad+=$'\n'"  features.sub_items=true but limits.sub_items_per_parent=0 (no container could hold a child; use null for no ceiling)"
   fi
 
   verb_limit() {
     local limit
-    limit="$(lm "$2")"
-    if [[ "$(vb "$1")" == "true" ]]; then
+    limit="$(limit_of "$2")"
+    if [[ "$(verb_declared "$1")" == "true" ]]; then
       [[ "$limit" != "0" ]] || bad+=$'\n'"  verbs[\"$1\"]=true but limits.$2=0 ($3)"
     else
       [[ "$limit" == "0" ]] || bad+=$'\n'"  verbs[\"$1\"]=false but limits.$2=$limit (use 0)"
@@ -227,7 +234,7 @@ check_coherence() {
 }
 check_coherence
 
-if [[ "$(jq -r '.verbs["list-items"]' <<<"$SPEC_JSON")" != "true" ]]; then
+if [[ "$(verb_declared list-items)" != "true" ]]; then
   printf 'generate-adapter.sh: note: verbs["list-items"]=false, so list-frontier can never succeed for this provider (exit 6 at the capability gate). Intentional for a consume-only adapter.\n' >&2
 fi
 
@@ -562,7 +569,6 @@ render() {
   done
   for k in "${RENDER_KEYS[@]}"; do
     v="${!k-}"
-    quote_safe "$k" "$v"
     text="${text//@@$k@@/$v}"
   done
   printf '%s\n' "$text"
@@ -602,7 +608,7 @@ emit "$ADAPTER_DIR/capabilities.test.sh" "$(render "$TEMPLATE_DIR/capabilities.t
 
 for v in "${ADAPTER_VERBS[@]}"; do
   [[ "$v" == "capabilities" ]] && continue
-  [[ "$(jq -r --arg v "$v" '.verbs[$v]' <<<"$SPEC_JSON")" == "true" ]] || continue
+  [[ "$(verb_declared "$v")" == "true" ]] || continue
   emit "$ADAPTER_DIR/$v.sh" "$(render "$TEMPLATE_DIR/verb.sh.tmpl" \
     VERB "$v" \
     USAGE_ARGS "$(usage_args_for "$v")" \
@@ -614,7 +620,7 @@ emit "$BINDINGS_DIR/$PROVIDER.sh" "$(render "$TEMPLATE_DIR/conformance-binding.s
 
 VERB_TABLE="| Verb | Declared | Status |"$'\n'"|---|---|---|"
 for v in "${ADAPTER_VERBS[@]}"; do
-  declared="$(jq -r --arg v "$v" '.verbs[$v]' <<<"$SPEC_JSON")"
+  declared="$(verb_declared "$v")"
   if [[ "$v" == "capabilities" ]]; then
     status="generated, complete"
   elif [[ "$declared" == "true" ]]; then

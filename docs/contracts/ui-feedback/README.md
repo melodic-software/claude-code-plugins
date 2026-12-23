@@ -13,6 +13,7 @@ The canonical files live in `lib/ui-feedback/`:
 |---|---|
 | `lib/ui-feedback/host.html` | The host page: a checked-in page the notes bridge serves. It frames the model-written page through `srcdoc` in a sandbox across the full window, shows the command bar and the notes popover over it, validates every message from the frame, and sends notes to the session |
 | `lib/ui-feedback/host.mjs` | The host page's module script: its message handling, notes list, command bar and Controls tab behavior, served beside `host.html` |
+| `lib/ui-feedback/bar-edges.mjs` | Which ends of the scrolling command bar hide tools; `host.mjs` imports it |
 | `lib/ui-feedback/proto-pin.js` | The frame helper, inlined into the framed page. It picks elements, text, regions and move arrows, sets the controls through the controls runtime, holds the state-snapshot function, and talks to the host page only by `postMessage` |
 | `lib/ui-feedback/frame-channel.mjs` | The host page's message channel rules: which messages it takes from the frame, the `targetOrigin` it posts to the frame with, and the ready timeout that reports a blocked frame |
 | `lib/ui-feedback/controls.js` | The controls runtime: the control-type registry. The framed page inlines it, and the host page loads the same file to render its Controls tab |
@@ -22,6 +23,7 @@ The canonical files live in `lib/ui-feedback/`:
 | `lib/ui-feedback/fixtures/` | Valid and invalid notes and manifests |
 | `lib/ui-feedback/relocate-note.mjs` | The relocation script: finds a note's element again in a fresh page and shoots it (see [Re-locating a note](#re-locating-a-note)) |
 | `lib/ui-feedback/harness-fence.mjs` | The real-stack harness fence's header: a connect-style middleware for the app's dev server that sends `frame-ancestors <bridge origin>`, and a command that prints that header (see [Trust rules](#trust-rules)) |
+| `lib/ui-feedback/dev-origin.mjs` | The dev-origin check, which the harness fence imports and the notes bridge runs with node (see [Trust rules](#trust-rules)) |
 | `lib/ui-feedback/notes_bridge.py`, `notes-bridge.sh` | The notes bridge app on the session bridge's loopback adapter, shaped like the view app ([`lib/session-bridge/README.md`](../../../lib/session-bridge/README.md#the-view-app), "The view app") |
 | `lib/session-bridge/view_bridge.py` | The view app the notes bridge builds on: its hub, handler, token route, replies and idle expiry. Its copy sits beside each copy of `notes_bridge.py` |
 

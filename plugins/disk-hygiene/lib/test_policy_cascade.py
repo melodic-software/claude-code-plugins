@@ -181,6 +181,16 @@ class PolicyCascadeTests(unittest.TestCase):
         self.assertEqual(["proj-keep/**"], policy["additional_protected_path_globs"])
         self.assertEqual([], policy["policy_warnings"])
 
+    def test_a_missing_user_policy_file_supplies_no_layer_and_warns(self) -> None:
+        missing = self.base / "missing.json"
+        warnings: list[str] = []
+        layers = policy_cascade.standing_policy_paths(
+            None, str(missing), warnings, home=self.base
+        )
+        self.assertEqual([], layers)
+        self.assertEqual(1, len(warnings))
+        self.assertIn(f"names {missing}, which is not a file", warnings[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -124,14 +124,12 @@ esac
 
 repo="$(git -C "$path" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
 [[ -n "$repo" ]] || refuse "$path is not a git worktree"
-base="$(lane_repo_base "$repo")" || base=""
-lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
-held_rc=0
-held="$(bash "$scripts/worktree-held-files.sh" "$path" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} 2>&1)" || held_rc=$?
-((held_rc == 0)) && held=""
-((held_rc <= 1)) || refuse "the held-file check for $path failed (exit $held_rc)"
-inc="$(bash "$scripts/worktree-include.sh" diff "$path" --main-root "$repo" --worktree-only 2>/dev/null)"
-lane_verdict_key "$path" "$reason" "$held" "$inc" || refuse "could not compute the key for $path"
+lane_current_key "$scripts" "$repo" "$path" "$reason" "$SCRIPT_DIR/../lib/yaml-subset.awk"
+case $? in
+  0) ;;
+  2) refuse "the held-file check for $path failed (exit $held_rc)" ;;
+  *) refuse "could not compute the key for $path" ;;
+esac
 [[ "$LANE_KEY" == "$LANE_V_HASH" ]] ||
   refuse "the verdict no longer matches $path (its HEAD, index, diff, held or carried files changed); the lane judges it again"
 

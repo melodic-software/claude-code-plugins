@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
-mapfile -t test_files < <(find plugins .claude/hooks -type f -name '*.test.sh' 2>/dev/null | sort)
+mapfile -t test_files < <(grep -rlF --include='*.test.sh' -- skip_case plugins .claude/hooks 2>/dev/null | sort)
 
 if ((${#test_files[@]} > 0)); then
   out=$(awk '

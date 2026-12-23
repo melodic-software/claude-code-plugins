@@ -12,11 +12,12 @@ import type {
 } from "./blocker-issue-publisher.ts";
 import { createBlockerIssuePublisher } from "./blocker-issue-publisher.ts";
 import type { MergeQueueRemovalEvent } from "./classify-ejection.ts";
+import { findLatestRemoval } from "./classify-ejection.ts";
 import type { MergeQueuePolicy, PipelineMergeQueueConfig } from "./config.ts";
 import {
-  DEFAULT_MERGE_QUEUE_POLICY,
-  loadPipelineMergeQueueConfig,
+  actionableReasonSet,
   matchesOwnedBranchPrefix,
+  resolvePipelineMergeQueueConfig,
 } from "./config.ts";
 import type {
   EscalateStrandedPrIntent,
@@ -32,7 +33,7 @@ import type {
   MergeQueueSnapshotReader,
   PullRequestQueueRecord,
 } from "./github-queue-reader.ts";
-import { createGitHubQueueReader } from "./github-queue-reader.ts";
+import { createGitHubQueueReader, isForeignPullRequest } from "./github-queue-reader.ts";
 import type { EscalatePrResult, PrEscalationPort } from "./pr-escalation-publisher.ts";
 import { createPrEscalationPublisher } from "./pr-escalation-publisher.ts";
 import { loadTrustedActorIdSet } from "./run-classify-ejection.ts";
@@ -188,20 +189,7 @@ function findLatestRemovalForHead(
       event.beforeCommitOid === null ||
       event.beforeCommitOid.trim().toLowerCase() === normalizedHead,
   );
-  if (matching.length === 0) {
-    return null;
-  }
-  let latest = matching[0];
-  let latestMs = Date.parse(latest.createdAt);
-  for (let index = 1; index < matching.length; index += 1) {
-    const candidate = matching[index];
-    const candidateMs = Date.parse(candidate.createdAt);
-    if (Number.isNaN(latestMs) || (!Number.isNaN(candidateMs) && candidateMs >= latestMs)) {
-      latest = candidate;
-      latestMs = candidateMs;
-    }
-  }
-  return latest;
+  return findLatestRemoval(matching);
 }
 
 export function buildWatchdogHealthInput(
@@ -214,18 +202,12 @@ export function buildWatchdogHealthInput(
     readonly oldestUnconsumedFragment: UnconsumedFragmentHealth | null;
   },
 ): WatchdogHealthInput {
-  const actionableReasons = new Set(
-    policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),
-  );
+  const actionableReasons = actionableReasonSet(policy);
   let openReleasePr: OpenReleasePrHealth | null = null;
   const ejectedRegularPrs: StrandedPrCandidate[] = [];
 
   for (const pr of openPrs) {
-    const isCrossRepo =
-      pr.isCrossRepository ||
-      (options.repository.length > 0 &&
-        (pr.headRepositoryFullName !== options.repository ||
-          pr.baseRepositoryFullName !== options.repository));
+    const isCrossRepo = isForeignPullRequest(pr, options.repository);
 
     if (!isCrossRepo && pr.headRefName === options.releaseBranch && openReleasePr === null) {
       const normalizedHead = pr.headRefOid.trim().toLowerCase();
@@ -325,24 +307,6 @@ function renderStrandedPrBody(intent: EscalateStrandedPrIntent, runUrl: string):
   return lines.join("\n");
 }
 
-function resolvePipelineConfig(
-  env: WatchMergeQueueCliEnv,
-  override?: PipelineMergeQueueConfig,
-): PipelineMergeQueueConfig {
-  if (override) {
-    return override;
-  }
-  const configFile = env.PIPELINE_CONFIG_FILE?.trim();
-  if (configFile) {
-    return loadPipelineMergeQueueConfig(configFile);
-  }
-  return Object.freeze({
-    policy: DEFAULT_MERGE_QUEUE_POLICY,
-    issueFieldIds: Object.freeze({}),
-    selfMergingAppIds: Object.freeze([]),
-  });
-}
-
 function buildDisabledWatchdogReport(
   policy: MergeQueuePolicy,
   now: Date,
@@ -364,20 +328,6 @@ function buildDisabledWatchdogReport(
   });
 }
 
-function isSameRepoReleasePr(
-  pr: PullRequestQueueRecord,
-  releaseBranch: string,
-  repository: string,
-): boolean {
-  if (pr.headRefName !== releaseBranch || pr.isCrossRepository) {
-    return false;
-  }
-  return (
-    repository.length === 0 ||
-    (pr.headRepositoryFullName === repository && pr.baseRepositoryFullName === repository)
-  );
-}
-
 async function fetchOpenPullRequestsForWatchdog(
   reader: MergeQueueSnapshotReader,
   options: {
@@ -391,8 +341,9 @@ async function fetchOpenPullRequestsForWatchdog(
     baseBranch: options.defaultBranch,
     limit: openPrLimit,
   });
-  const hasReleasePr = listedPrs.some((pr) =>
-    isSameRepoReleasePr(pr, options.releaseBranch, options.repository),
+  const hasReleasePr = listedPrs.some(
+    (pr) =>
+      pr.headRefName === options.releaseBranch && !isForeignPullRequest(pr, options.repository),
   );
   if (hasReleasePr || listedPrs.length < openPrLimit) {
     return listedPrs;
@@ -630,7 +581,7 @@ export async function runWatchMergeQueueCli(
   env: WatchMergeQueueCliEnv = process.env,
   deps: WatchMergeQueueCliDeps = {},
 ): Promise<WatchMergeQueueReport> {
-  const loaded = resolvePipelineConfig(env, deps.config);
+  const loaded = deps.config ?? resolvePipelineMergeQueueConfig(env.PIPELINE_CONFIG_FILE);
   const policy = loaded.policy;
   const now = deps.now ? deps.now() : new Date();
   const options = resolveWatchdogOptions(env);

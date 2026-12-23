@@ -49,6 +49,7 @@ Take the names from the `local-ancestry-only` findings in the action-plan JSON
 (`repositories[].targets`) or a `--detail` run; the default report only counts them. With none, say
 that the audit found no branch that looks merged, and that it does not test a checked-out branch, or
 any branch when the default branch is unknown. Do not probe Git for them.
+A branch with a `local-ancestry-unavailable` finding could not be tested either: name it as untested.
 
 ## Input resolution
 

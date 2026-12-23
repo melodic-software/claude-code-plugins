@@ -50,6 +50,15 @@ LPD_SHELL=0
 # shellcheck disable=SC2329  # reached from the parse callback
 lpd::literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
 
+# shellcheck disable=SC2329  # reached from the parse callback
+lpd::values_to() {
+  local -n __lpd_out="$1"
+  __lpd_out=("$2")
+  if ! lpd::literal "$2" && hook::bash_binding "$2" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
+    __lpd_out=("${HOOK_BIND_VALUES[@]}")
+  fi
+}
+
 # lpd::cli [-R <repo> from before `merge`] <args after `merge`>
 # shellcheck disable=SC2329  # reached from the parse callback
 lpd::cli() {
@@ -80,14 +89,10 @@ lpd::cli() {
   done
   ((disable)) || return 0
   LPD_FOUND=1
-  local -a sels=("$sel") repos=("$repo")
+  local -a sels=() repos=()
   local w
-  if ! lpd::literal "$sel" && hook::bash_binding "$sel" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
-    sels=("${HOOK_BIND_VALUES[@]}")
-  fi
-  if ! lpd::literal "$repo" && hook::bash_binding "$repo" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
-    repos=("${HOOK_BIND_VALUES[@]}")
-  fi
+  lpd::values_to sels "$sel"
+  lpd::values_to repos "$repo"
   for w in "${sels[@]}" "${repos[@]}"; do
     lpd::literal "$w" || {
       LPD_UNRESOLVED="the pull request or repository is not literal"

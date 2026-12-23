@@ -178,6 +178,17 @@ assert_exit "no records for this directory exits 0" 0 "$RC"
 assert_contains "the zero case is reported, not silent" "$OUT" "nothing to reap"
 assert_not_contains "no uninstall is attempted" "$(cat "$LOG")" "uninstall"
 
+seed_state "$(jq -n --arg wt "$WT_NATIVE" '[
+  {id:"a@m",scope:"project",projectPath:($wt | gsub("/"; "\\"))},
+  {id:"b@m",scope:"project",projectPath:($wt | gsub("/"; "///") + "//")},
+  {id:"c@m",scope:"project",projectPath:($wt + "\r")},
+  {id:"d@m",scope:"project",projectPath:($wt + "x")}
+]')"
+run "$WT" --worktree-path "$WT" --dry-run
+assert_exit "a dry run over oddly spelled paths exits 0" 0 "$RC"
+assert_eq "backslashes, repeated or trailing slashes and CR compare equal; another path does not" \
+  "a@m b@m c@m" "$(printf '%s\n' "$OUT" | sed -n 's/^info: would reap \([^ ]*\) .*/\1/p' | tr '\n' ' ' | sed 's/ $//')"
+
 seed_state "$(jq -n --arg wt "$WT_NATIVE" --arg o "$OTHER_NATIVE" '[
   {id:"a@m",scope:"project",projectPath:$wt},
   {id:"b@m",scope:"project",projectPath:$wt},

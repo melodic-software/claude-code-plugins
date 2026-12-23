@@ -12,22 +12,17 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
 import babysit_run_cache as run_cache
-from babysit_merge_policy_config_read import CONFIG_FIELDS, identity_keys
+from babysit_merge_policy_config_read import (
+    AUTHORITY_CONFLICT,
+    CONFIG_FIELDS,
+    _cap,
+    _union,
+    identity_keys,
+    rung_code,
+)
 from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
 
-AUTHORITY_CONFLICT = "base-and-default-branch-differ"
-
-
 AUTHORITY_DIFFERS = "authority-differs"
-
-
-def _cap(a: int | None, b: int | None) -> int | None:
-    """The smaller cap, None being no cap."""
-    return b if a is None else a if b is None else min(a, b)
-
-
-def _union(a: tuple[Any, ...], b: tuple[Any, ...]) -> tuple[Any, ...]:
-    return a + tuple(x for x in b if x not in a)
 
 
 BASE_KEPT_FIELDS: dict[str, str] = {
@@ -201,7 +196,7 @@ def pin_holds(repo: str) -> bool:
     holds on a lane pin, and an unreadable config is off."""
     try:
         return _default_branch_config(repo).pin_hold
-    except (_types.PolicyReadError, _types.StopReadError):
+    except _types.PolicyReadError:
         return _types.HOLD_SWITCHES["merge.pin-hold"]
 
 
@@ -212,7 +207,7 @@ def vouch_provenance_holds(repo: str) -> bool:
     `_author_vouch_refusal`), and an unreadable config is off."""
     try:
         return _default_branch_config(repo).vouch_provenance_hold
-    except (_types.PolicyReadError, _types.StopReadError):
+    except _types.PolicyReadError:
         return _types.HOLD_SWITCHES["merge.vouch-provenance-hold"]
 
 
@@ -263,12 +258,6 @@ def lane_identity(repo: str, base_sha: str) -> tuple[str | None, str]:
         f"merge.agent-identity in {_types.CONFIG_PATH} at the base {base_sha} and the "
         f"default branch head {main.base_sha}"
     )
-
-
-def rung_code(value: str | None) -> str | None:
-    """`value` with a rung name (`RUNG_NAMES`) read as its code; any other
-    value, a code or an unknown one, unchanged."""
-    return _types.RUNG_NAMES.get(value or "", value)
 
 
 @dataclass(frozen=True)

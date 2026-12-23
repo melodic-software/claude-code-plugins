@@ -84,8 +84,7 @@ pure plugins/speech/scripts/speech.test.sh plugins/speech/scripts/test_assets.py
 pure plugins/playwright/skills/demo-video/scripts/demo-video.test.sh plugins/playwright/skills/demo-video/scripts/test_demo_video.py plugins/playwright/skills/demo-video/scripts/test_edit_math.py plugins/playwright/skills/demo-video/scripts/test_recorder.py
 pure plugins/playwright/skills/demo-video/scripts/demo-video-steps.test.sh plugins/playwright/skills/demo-video/scripts/test_edit_plan.py plugins/playwright/skills/demo-video/scripts/test_narration.py plugins/playwright/skills/demo-video/scripts/test_recorded_motion.py
 
-# --- Category (B): 7 hybrid wrappers (keep shell/CLI assertions, skip duplicate unittest only) ---
-hybrid plugins/evals/skills/plugin-eval/scripts/recalibrate-judge.test.sh plugins/evals/skills/plugin-eval/scripts/test_recalibrate_judge.py
+# --- Category (B): 6 hybrid wrappers (keep shell/CLI assertions, skip duplicate unittest only) ---
 hybrid plugins/harness-ops/skills/audit-performance/scripts/audit_performance.test.sh plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance.py
 hybrid plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility.py
 hybrid plugins/source-control/skills/babysit-prs/scripts/engine.test.sh plugins/source-control/skills/babysit-prs/scripts/tests/test_*.py

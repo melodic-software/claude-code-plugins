@@ -211,6 +211,27 @@ class SelectCasesWordingTest(unittest.TestCase):
             block["added-text"],
         )
 
+    def test_a_file_moved_in_from_outside_the_skills_is_all_new_text(self) -> None:
+        text = "".join(f"Rule {n} holds.\n" for n in range(20))
+        moves = {
+            "docs/rules.md": "plugins/alpha/skills/one/reference/rules.md",
+            "plugins/alpha/docs/more.md": "plugins/alpha/skills/one/reference/more.md",
+        }
+        for number, old in enumerate(moves):
+            _write(
+                self.repo, old, f"Set {number}.\n{text.replace('Rule', f'R{number}')}"
+            )
+        _commit_all(self.repo, "add docs")
+        _git(self.repo, "branch", "-f", "base", "HEAD")
+        for old, new in moves.items():
+            (self.repo / old).rename(self.repo / new)
+        _commit_all(self.repo, "move docs into the skill")
+        res = _run_select(self.repo, as_json=True)
+        self.assertEqual(
+            sorted(moves.values()),
+            json.loads(res.stdout)["plugins/alpha"]["added-text"],
+        )
+
     def test_renamed_skill_and_agent_owe_for_new_rules(self) -> None:
         plugin = self.repo / "plugins/alpha"
         rules = "".join(f"Rule {n} holds.\n" for n in range(20))

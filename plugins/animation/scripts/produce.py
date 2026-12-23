@@ -86,7 +86,10 @@ def digest(prod):
     return h.hexdigest()
 
 
-def load_json(path):
+def load_json(path, missing=None):
+    """(data, None), or (None, error); missing is the error text for a file that does not exist."""
+    if missing and not path.is_file():
+        return None, missing
     try:
         return json.loads(path.read_text(encoding="utf-8")), None
     except (OSError, json.JSONDecodeError) as err:
@@ -116,10 +119,7 @@ def split_packs(value):
 
 
 def palette_of(prod, problems):
-    path = prod / "boards/palette.json"
-    data, err = (
-        load_json(path) if path.is_file() else (None, "missing boards/palette.json")
-    )
+    data, err = load_json(prod / "boards/palette.json", "missing boards/palette.json")
     if err or not isinstance(data, dict):
         problems.append(f"boards/palette.json: {err or 'not an object'}")
         return None
@@ -150,7 +150,7 @@ def check_brief(prod, pack, problems):
     path = prod / "brief.md"
     if not path.is_file():
         problems.append("brief.md is missing")
-        return []
+        return
     text = path.read_text(encoding="utf-8")
     packs = []
     for field in BRIEF_FIELDS:
@@ -161,7 +161,6 @@ def check_brief(prod, pack, problems):
             packs = split_packs(value)
     if pack and packs and pack not in packs:
         problems.append(f"brief.md Packs does not name the palette pack {pack}")
-    return packs
 
 
 def check_style(prod, pack, problems):
@@ -215,8 +214,7 @@ def sheet_dir(prod, folder, problems, required):
 
 
 def check_storyboard(prod, problems):
-    path = prod / "boards/storyboard.json"
-    data, err = load_json(path) if path.is_file() else (None, "missing")
+    data, err = load_json(prod / "boards/storyboard.json", "missing")
     if err or not isinstance(data, dict) or not isinstance(data.get("panels"), list):
         problems.append(f"boards/storyboard.json: {err or 'needs a panels list'}")
         return
@@ -255,11 +253,8 @@ def check_storyboard(prod, problems):
 def board_problems(prod):
     problems = []
     pal = palette_of(prod, problems)
-    pack = (
-        pal.get("pack").strip()
-        if isinstance(pal, dict) and isinstance(pal.get("pack"), str)
-        else None
-    )
+    pack = (pal or {}).get("pack")
+    pack = pack.strip() if isinstance(pack, str) else None
     check_brief(prod, pack, problems)
     check_style(prod, pack, problems)
     check_vibe(prod, problems)
@@ -270,8 +265,7 @@ def board_problems(prod):
 
 
 def read_approval(prod):
-    path = prod / "boards/approval.json"
-    data, err = load_json(path) if path.is_file() else (None, "missing")
+    data, err = load_json(prod / "boards/approval.json")
     if (
         err
         or not isinstance(data, dict)
@@ -349,8 +343,7 @@ def _shot_entry_problems(
 def shot_problems(prod: Path) -> list[str]:
     """Problems with shots.json. Gate failures are separate (exit 2)."""
     problems: list[str] = []
-    path = prod / "shots.json"
-    data, err = load_json(path) if path.is_file() else (None, "missing shots.json")
+    data, err = load_json(prod / "shots.json", "missing shots.json")
     if err or not isinstance(data, dict):
         return [f"shots.json: {err or 'not an object'}"]
     if not isinstance(data.get("fps"), (int, float)) or data["fps"] <= 0:
@@ -374,11 +367,6 @@ def shot_problems(prod: Path) -> list[str]:
     for i, shot in enumerate(shots):
         problems.extend(_shot_entry_problems(prod, i, shot, state))
     return problems
-
-
-def load_shots(prod):
-    data, _ = load_json(prod / "shots.json")
-    return data
 
 
 def report(problems):
@@ -450,7 +438,7 @@ def cmd_cuts(prod):
     problems = shot_problems(prod)
     if problems:
         return report(problems)
-    data = load_shots(prod)
+    data, _ = load_json(prod / "shots.json")
     print(",".join(format(shot["t0"], "g") for shot in data["shots"]))
     return 0
 
@@ -485,14 +473,12 @@ def cmd_review(prod, frames):
     problems = shot_problems(prod)
     if problems:
         return report(problems)
-    data = load_shots(prod)
+    data, _ = load_json(prod / "shots.json")
     frames = Path(frames) if frames else prod / "frames"
     if not frames.is_absolute():
         frames = prod / frames
     meta_path = frames / "render.json"
-    meta, err = (
-        load_json(meta_path) if meta_path.is_file() else (None, f"missing {meta_path}")
-    )
+    meta, err = load_json(meta_path, f"missing {meta_path}")
     if err or not isinstance(meta, dict):
         print(f"produce: {err or 'render.json is not an object'}")
         return 1

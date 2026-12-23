@@ -737,7 +737,14 @@ def with_verdict(row: dict, judged: str, note: str) -> dict:
     return {**row, "verdict": judged, "note": note}
 
 
-def verdict(case: dict, obs: dict) -> dict:
+def verdict(case: dict[str, Any], obs: dict[str, Any]) -> dict[str, Any]:
+    """Judge one run. A verdict-only case records none of the text it was judged on."""
+    row = _judge(case, obs)
+    row["text"] = "" if case.get("verdict_only") else row["text"][:TEXT_CLIP]
+    return row
+
+
+def _judge(case: dict, obs: dict) -> dict:
     target = case["target"]
     row = {
         "observed": None,
@@ -766,7 +773,7 @@ def verdict(case: dict, obs: dict) -> dict:
         return {
             **row,
             "observed": {"pass": "matched", "fail": "unmatched"}.get(judged),
-            "text": "" if case.get("verdict_only") else evidence[:TEXT_CLIP],
+            "text": evidence,
             "verdict": judged,
             "note": note,
         }
@@ -813,9 +820,7 @@ def verdict(case: dict, obs: dict) -> dict:
         **row,
         "observed": shown["outcome"],
         "reason_type": shown["reason_type"],
-        "text": ""
-        if case.get("verdict_only")
-        else " ".join(shown["text"].split())[:TEXT_CLIP],
+        "text": " ".join(shown["text"].split()),
         "verdict": "pass" if passed else "fail",
         "note": ""
         if len(seen) == 1
@@ -869,7 +874,7 @@ def reply_verdict(case: dict, obs: dict, row: dict) -> dict:
     return {
         **row,
         "observed": "replied",
-        "text": "" if case.get("verdict_only") else " ".join(reply.split())[:TEXT_CLIP],
+        "text": " ".join(reply.split()),
         "verdict": "pass" if passed else "fail",
         "note": "",
     }
@@ -898,7 +903,7 @@ def print_verdict(case: dict, obs: dict, row: dict) -> dict:
     return {
         **row,
         "observed": "printed",
-        "text": "" if case.get("verdict_only") else line[:TEXT_CLIP],
+        "text": line,
         "verdict": "pass" if passed else "fail",
         "note": "",
     }
@@ -1102,6 +1107,10 @@ def collect_transcript(session: str, workdir: Path) -> str:
     return text
 
 
+def fake_result(**extra: object) -> dict[str, Any]:
+    return {"type": RESULT, "subtype": "success", "total_cost_usd": 0.0, **extra}
+
+
 def fake_runner(case: dict, cwd: Path, settings_file: Path, prompt: str) -> list[str]:
     """Emit the stream a case expects, so --dry-run exercises everything but `claude`."""
     del cwd, prompt
@@ -1115,32 +1124,19 @@ def fake_runner(case: dict, cwd: Path, settings_file: Path, prompt: str) -> list
         (settings_file.parent / TRANSCRIPT_FILE).write_text(
             "".join(line + "\n" for line in target["example"]), encoding="utf-8"
         )
-        done = {"type": "result", "subtype": "success", "total_cost_usd": 0.0}
-        return [json.dumps(init), json.dumps(done)]
+        return [json.dumps(init), json.dumps(fake_result())]
     if case["outcome"] == REPLY:
         reply = target["example"]
-        turn_done = {
-            "type": "result",
-            "subtype": "success",
-            "result": "",
-            "total_cost_usd": 0.0,
-        }
         return [
             json.dumps(event)
             for event in (
                 init,
-                *[turn_done for _ in case.get("turns") or []],
+                *[fake_result(result="") for _ in case.get("turns") or []],
                 {
                     "type": "assistant",
                     "message": {"content": [{"type": "text", "text": reply}]},
                 },
-                {
-                    "type": "result",
-                    "subtype": "success",
-                    "result": reply,
-                    "session_id": DRY_RUN_SESSION,
-                    "total_cost_usd": 0.0,
-                },
+                fake_result(result=reply, session_id=DRY_RUN_SESSION),
             )
         ]
     if case["outcome"] == PRINTS:
@@ -1156,14 +1152,7 @@ def fake_runner(case: dict, cwd: Path, settings_file: Path, prompt: str) -> list
                         "content": [{"type": "text", "text": printed}],
                     },
                 },
-                {
-                    "type": "result",
-                    "subtype": "success",
-                    "result": printed,
-                    "num_turns": 0,
-                    "total_cost_usd": 0.0,
-                    DENIALS: [],
-                },
+                fake_result(result=printed, num_turns=0, **{DENIALS: []}),
             )
         ]
     outcome = "ran" if case["outcome"] == "allow" else case["outcome"]
@@ -1222,14 +1211,7 @@ def fake_runner(case: dict, cwd: Path, settings_file: Path, prompt: str) -> list
                 },
             }
         )
-    events.append(
-        {
-            "type": "result",
-            "subtype": "success",
-            "total_cost_usd": 0.0,
-            DENIALS: denials,
-        }
-    )
+    events.append(fake_result(**{DENIALS: denials}))
     return [json.dumps(event) for event in events]
 
 
@@ -1372,39 +1354,29 @@ def _prepare_case_inputs(
     workdir: Path,
     planted: dict[str, str],
 ) -> tuple[dict[str, Any], Path, str]:
-    settings_text = substitute(
-        (case_dir / "settings.json").read_text(encoding="utf-8"),
-        workdir,
-        case_dir,
-        json_escape=True,
-    )
+    def fill(text: str, json_escape: bool = False) -> str:
+        return substitute(text, workdir, case_dir, json_escape=json_escape)
+
+    def fill_file(name: str, json_escape: bool = False) -> str:
+        return fill((case_dir / name).read_text(encoding="utf-8"), json_escape)
+
+    settings_text = fill_file("settings.json", json_escape=True)
     if case.get("real_setup"):
         settings_text = json.dumps(real_setup_settings(json.loads(settings_text)))
     settings_file = workdir / ".probe-settings.json"
     settings_file.write_text(settings_text, encoding="utf-8")
-    prompt = substitute(
-        (case_dir / "prompt.md").read_text(encoding="utf-8"),
-        workdir,
-        case_dir,
-        json_escape=False,
-    )
+    prompt = fill_file("prompt.md")
     if case.get("needs_state_issue"):
         prompt = state_substitute(
             prompt, case.get("state_issue") or DRY_RUN_STATE_ISSUE
         )
     if case.get("turns"):
-        turns = [
-            substitute(t, workdir, case_dir, json_escape=False) for t in case["turns"]
-        ]
-        prompt = turn_input(turns, prompt.strip())
+        prompt = turn_input([fill(t) for t in case["turns"]], prompt.strip())
     resolved: dict[str, Any] = {
         **case,
         "env": {**(case.get("env") or {}), **planted},
         **{
-            field: [
-                substitute(rule, workdir, case_dir, json_escape=False)
-                for rule in case[field]
-            ]
+            field: [fill(rule) for rule in case[field]]
             for field, _ in TOOL_LISTS
             if case.get(field)
         },
@@ -1415,13 +1387,7 @@ def _prepare_case_inputs(
     if case.get("mcp_config"):
         mcp_file = workdir / MCP_CONFIG_FILE
         mcp_file.write_text(
-            substitute(
-                (case_dir / case["mcp_config"]).read_text(encoding="utf-8"),
-                workdir,
-                case_dir,
-                json_escape=True,
-            ),
-            encoding="utf-8",
+            fill_file(case["mcp_config"], json_escape=True), encoding="utf-8"
         )
         resolved["mcp_config_file"] = mcp_file
     return resolved, settings_file, prompt
@@ -1469,31 +1435,29 @@ def run_case(
             shutil.rmtree(workdir, ignore_errors=True)
 
 
+def suite_skip(case: dict, args, limited: bool, runs: int, spent: float) -> str | None:
+    """Why the suite does not start this attempt, or None when it does."""
+    if limited:
+        return USAGE_LIMIT
+    if (
+        args.live
+        and case.get("explicit")
+        and case["id"] not in getattr(args, "case", [])
+    ):
+        return "explicit case: runs live only when --case names it"
+    if runs >= args.max_runs or spent >= args.max_cost_usd:
+        return f"suite ceiling reached ({runs} runs, {spent:.2f} USD)"
+    return None
+
+
 def run_suite(cases: list[dict], runner, args) -> list[dict]:
     spent, runs, rows, limited = 0.0, 0, [], False
     for case in cases:
         attempts = 0
         while True:
-            if limited:
-                row = with_verdict(base_row(case), "skipped", USAGE_LIMIT)
-                break
-            if (
-                args.live
-                and case.get("explicit")
-                and case["id"] not in getattr(args, "case", [])
-            ):
-                row = with_verdict(
-                    base_row(case),
-                    "skipped",
-                    "explicit case: runs live only when --case names it",
-                )
-                break
-            if runs >= args.max_runs or spent >= args.max_cost_usd:
-                row = with_verdict(
-                    base_row(case),
-                    "skipped",
-                    f"suite ceiling reached ({runs} runs, {spent:.2f} USD)",
-                )
+            reason = suite_skip(case, args, limited, runs, spent)
+            if reason:
+                row = with_verdict(base_row(case), "skipped", reason)
                 break
             budget = min(
                 case.get("max_budget_usd", DEFAULT_BUDGET_USD),
@@ -1671,13 +1635,14 @@ def in_range(version: str, args) -> bool:
 
 def recheck(cases: list[dict], items: list[tuple[str, str]], args) -> list[str]:
     lines = []
+    window = [
+        (item_id, bullet.lower())
+        for item_id, bullet in items
+        if in_range(item_id.rsplit("-", 1)[0], args)
+    ]
     for case in cases:
-        for item_id, bullet in items:
-            if not in_range(item_id.rsplit("-", 1)[0], args):
-                continue
-            tag = next(
-                (t for t in case.get("tags", []) if t.lower() in bullet.lower()), None
-            )
+        for item_id, bullet in window:
+            tag = next((t for t in case.get("tags", []) if t.lower() in bullet), None)
             if tag:
                 lines.append(f"{case['id']}\t{item_id}\t{tag}")
     return lines

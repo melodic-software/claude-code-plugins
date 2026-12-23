@@ -1,4 +1,4 @@
-# Owner hold labels and admission stops
+# Owner hold labels
 
 Three labels take work off the unattended path, and each means one thing (owner decision,
 2026-10-28):

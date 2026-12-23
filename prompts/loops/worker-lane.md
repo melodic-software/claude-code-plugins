@@ -29,8 +29,7 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > instead; unrouted or complex phases stay on `implementer`. Pass an explicit per-invocation `model`
 > only for the exceptions the agent frontmatter does not carry:
 > `opus` for conflict resolution and any security-surface work,
-> unconditionally (aligned with `automation.json` `execution.stages` frontier capability-tier
-> routing); the strong tier (`opus`) for a judgment-call dispatch that does not
+> unconditionally (the frontier tier); the strong tier (`opus`) for a judgment-call dispatch that does not
 > ride the implementer surface. Those aliases follow the loop-lane
 > convention ("Capability tiers" and "Alias binding", whose note on
 > Agent dispatches is why the frontier work above names `opus`), and the

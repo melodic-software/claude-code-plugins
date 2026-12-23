@@ -138,7 +138,7 @@ It reads this inventory's built-in lanes to find where local skills duplicate a 
 
 ## Related
 
-- Installed mod posture: /harness-ops:audit-mod-posture.
+- Installed and built-in mod posture: /harness-ops:audit-mod-posture.
 - On-disk install tree health: /harness-ops:audit-install-state.
 - Plugin fleet currency and scopes: /harness-ops:plugins-audit.
 - Configured MCP server supply-chain posture: /mcp-tools:audit-posture.

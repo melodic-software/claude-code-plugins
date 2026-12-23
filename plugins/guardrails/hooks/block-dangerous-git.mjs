@@ -158,34 +158,24 @@ function handleInternalError(err, env) {
   process.exit(0);
 }
 
-function parsePayload(raw) {
-  if (!raw.trim()) return { empty: true };
-  if (raw.includes("\0")) return { nul: true };
-  try {
-    const payload = JSON.parse(raw);
-    return { payload };
-  } catch {
-    return { unparsable: true };
-  }
-}
-
 async function readHookPayload(env) {
   const stdinResult = await readStdinBounded(stdinIdleMs(env));
   if (stdinResult.stalled) {
     process.stderr.write("BLOCKED: hook stdin stalled before closing.\n");
     process.exit(2);
   }
-  const parsed = parsePayload(stdinResult.raw);
-  if (parsed.empty) process.exit(0);
-  if (parsed.nul) {
+  const { raw } = stdinResult;
+  if (!raw.trim()) process.exit(0);
+  if (raw.includes("\0")) {
     process.stderr.write("BLOCKED: the payload carries a NUL byte. Reissue the call without it.\n");
     process.exit(2);
   }
-  if (parsed.unparsable) {
+  try {
+    return { payload: JSON.parse(raw), raw };
+  } catch {
     process.stderr.write("BLOCKED: the hook payload could not be parsed.\n");
     process.exit(2);
   }
-  return { payload: parsed.payload, raw: stdinResult.raw };
 }
 
 function respondWithVerdict(verdict, ctx) {

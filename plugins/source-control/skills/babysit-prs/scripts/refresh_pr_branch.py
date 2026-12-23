@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from urllib.parse import quote
 
 import babysit_dependabot as dependabot
@@ -35,6 +35,7 @@ from guarded_mutation import (
     add_head_pin_arguments,
     add_worker_arguments,
     begin_guarded_mutation,
+    ledger_entry_for,
     require_worker_lease,
     run_under_state_lock,
 )
@@ -175,9 +176,7 @@ def run_locked(
     fallback = repo_policy.fallback_from_args(args)
 
     prior = json_object(pr_state.get("branch_refresh"))
-    ledger_entry = cast(
-        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
-    )
+    ledger_entry = ledger_entry_for(state, key)
     history = json_object(pr_state.get("branch_refresh_history"))
     history.update(json_object(ledger_entry.get("branch_refresh_history")))
     if expected_head_sha in history:

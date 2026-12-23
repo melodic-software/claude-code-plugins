@@ -93,7 +93,8 @@ Wording and layout of help text, errors and output: `/user-interface:design` (if
 ## Review mode
 
 Report gaps against each of the fifteen rules with the file and line behind each one, plus any embedded
-instruction found. Change nothing unless the user asks for a specific fix. When the tool was built
+instruction found. Correctness notes outside the rule table are gaps too: cite the file and line for each.
+Change nothing unless the user asks for a specific fix. When the tool was built
 or changed in this session, dispatch a generic fresh-context subagent for the review: pass the
 tool's files and the contract table inline, not the reasoning that produced them, and limit
 findings to the fifteen rules, the secrets rule and correctness. Use a non-fork subagent, so the

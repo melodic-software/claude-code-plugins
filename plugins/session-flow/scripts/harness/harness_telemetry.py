@@ -10,7 +10,7 @@ import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parent
@@ -100,14 +100,7 @@ def format_cli_version(version: tuple[int, int, int] | None) -> str:
 
 def probe_claude_version(claude: str) -> str:
     """Return the cached/probed Claude Code CLI version string, or `unknown`."""
-    claude_cli.claude_version_at_least(claude, (0, 0, 0))
-    cached: object = getattr(claude_cli, "_CLAUDE_VERSION_CACHE", None)
-    if isinstance(cached, tuple):
-        parts = cast(tuple[object, ...], cached)
-        if len(parts) == 3 and all(isinstance(part, int) for part in parts):
-            nums = cast(tuple[int, int, int], parts)
-            return format_cli_version(nums)
-    return CLI_VERSION_UNKNOWN
+    return format_cli_version(claude_cli.claude_version(claude))
 
 
 def cli_version_from_events(events: Sequence[Mapping[str, Any]]) -> str | None:
@@ -144,8 +137,9 @@ def classify_hop_cap(result: Mapping[str, Any]) -> str:
         "budget",
     ):
         return "capped:max_budget_usd"
-    if terminal_reason in ("timeout", "cli_timeout", "max_duration") or (
-        "timeout" in subtype and subtype != "error_timeout"
+    if (
+        terminal_reason in ("timeout", "cli_timeout", "max_duration")
+        or "timeout" in subtype
     ):
         return "capped:cli_timeout"
     return "no"

@@ -18,7 +18,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import exporters as _exporters  # noqa: E402
-import interview_server as _server  # noqa: E402
+from interview_store import LINE_CAP  # noqa: E402
 from round_store import (  # noqa: E402
     EXIT_LEDGER_DIFFERS,
     TEXT_CAP,
@@ -36,8 +36,6 @@ from round_store import (  # noqa: E402
 )
 
 exporters: Any = _exporters
-_server_mod: Any = _server
-LINE_CAP: int = cast(int, _server_mod.LINE_CAP)
 
 
 def cmd_export(d: Path, a: Any) -> None:

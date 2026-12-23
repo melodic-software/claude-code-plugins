@@ -69,9 +69,9 @@ CI lane alone gets, so it is not used here; on the seat the transcript is the re
 
 ## Related
 
-- Codify uncovered rules from review summary: /corrections:codify.
-- Correctness and maintainability review of a PR, or a local single-lens security review: /review:quality-gate.
-- Reduce what an attacker can reach, or audit pre-auth reachability: /claude-security:attack-surface-analysis (if enabled); validate another scanner's SARIF findings: /claude-security:claude-security (if enabled).
+- Codify uncovered rules: /corrections:codify.
+- PR correctness, or a local security review: /review:quality-gate.
+- Attack surface or pre-auth reachability: /claude-security:attack-surface-analysis; another scanner's SARIF findings: /claude-security:claude-security (both if enabled).
 
 ## Gotchas
 
@@ -465,7 +465,8 @@ stays outside the block.
 
 **Uncovered rules.** When you wanted to cite a rule for a candidate and no criterion this lane
 reads states it, record the rule as one line starting with exactly `Uncovered rule:` (after a list
-bullet at most), then the rule in one sentence and the `file:line` that prompted it. A candidate
+bullet at most), then the rule in one sentence and the `file:line` that prompted it. Noting in the
+summary that code bypasses the repository's own helper or pattern counts: put it here. A candidate
 whose only basis is that rule is not a finding: it posts no inline comment, has no severity line,
 adds nothing to the findings count or `critical-findings: <n>`, and never sets `hold`. A candidate
 that meets the bar on its own stays a finding at its severity, and the line records only the

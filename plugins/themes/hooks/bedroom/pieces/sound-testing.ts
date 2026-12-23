@@ -54,7 +54,8 @@ export function runLines(m: FakeMixer, text: string, at: number): void {
 
 /** Reads the next piece of the fake mixer's output: its ready line, its answers, a beat dot, or its exit. */
 export async function readMixer(m: FakeMixer, now: () => number, beat: (wake: () => void) => void): Promise<ChildPiece> {
-  if (m.ended) return { exit: { code: m.exitCode ?? 0, signal: null } }
+  const ended = (): ChildPiece => ({ exit: { code: m.exitCode ?? 0, signal: null } })
+  if (m.ended) return ended()
   if (!m.readySent) {
     m.readySent = true
     return { stream: 'stdout', text: '..ready\n' }
@@ -64,14 +65,14 @@ export async function readMixer(m: FakeMixer, now: () => number, beat: (wake: ()
       m.wake = resolve
     })
   }
-  if (m.ended) return { exit: { code: m.exitCode ?? 0, signal: null } }
+  if (m.ended) return ended()
   if (m.outbox.length === 0 && m.exitCode === undefined) {
     await new Promise<void>(resolve => {
       m.wake = resolve
       beat(resolve)
     })
   }
-  if (m.ended) return { exit: { code: m.exitCode ?? 0, signal: null } }
+  if (m.ended) return ended()
   if (m.outbox.length > 0) return { stream: 'stdout', text: `.${m.outbox.splice(0).join('')}` }
   if (m.exitCode !== undefined) {
     m.ended = true
@@ -93,6 +94,9 @@ export function closeMixer(m: FakeMixer, at: number): void {
 export const sky: Pick<Fields, 'sun' | 'weather'> = { sun: 0, weather: 0 }
 const standIn: Piece = { name: 'stand-in', fields: () => ({ ...sky }) }
 
+type Exit = { code: number | null; signal: string | null }
+type Output = AsyncGenerator<{ stream: 'stdout' | 'stderr'; text: string }, Exit>
+type Timed = { at: number; fn: () => void; isCancelled?: boolean }
 type Play = { argv: readonly string[]; at: number; endedAt?: number }
 export type Stand = {
   $: EngineInterface
@@ -114,9 +118,9 @@ export type Stand = {
 
 export async function stand(start = EVENING): Promise<Stand> {
   let now = start
-  const timers: { at: number; fn: () => void; isCancelled?: boolean }[] = []
+  const timers: Timed[] = []
   const later = (ms: number, fn: () => void): { cancel: () => void } => {
-    const timer: { at: number; fn: () => void; isCancelled?: boolean } = { at: now + Math.max(0, ms), fn }
+    const timer: Timed = { at: now + Math.max(0, ms), fn }
     timers.push(timer)
     return { cancel: () => void (timer.isCancelled = true) }
   }
@@ -161,7 +165,7 @@ export async function stand(start = EVENING): Promise<Stand> {
   }
   const ok = { stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
   const openMixers = new Map<Child, FakeMixer>()
-  async function* child(argv: readonly string[]): AsyncGenerator<{ stream: 'stdout' | 'stderr'; text: string }, { code: number | null; signal: string | null }> {
+  async function* child(argv: readonly string[]): Output {
     const play: Play = { argv, at: now }
     s.plays.push(play)
     const exit = s.exit
@@ -178,10 +182,10 @@ export async function stand(start = EVENING): Promise<Stand> {
       play.endedAt = now
     }
   }
-  const streamOf = (stream: AsyncGenerator<{ stream: 'stdout' | 'stderr'; text: string }, { code: number | null; signal: string | null }>) => {
-    let resolve: (value: { code: number | null; signal: string | null }) => void = () => undefined
+  const streamOf = (stream: Output) => {
+    let resolve: (value: Exit) => void = () => undefined
     let reject: (error: unknown) => void = () => undefined
-    const result = new Promise<{ code: number | null; signal: string | null }>((yes, no) => {
+    const result = new Promise<Exit>((yes, no) => {
       resolve = yes
       reject = no
     })

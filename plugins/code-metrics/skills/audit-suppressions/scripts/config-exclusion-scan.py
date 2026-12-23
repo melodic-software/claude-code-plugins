@@ -13,8 +13,6 @@ Exit 0 on success; 2 for a usage error or unreadable --repo.
 
 from __future__ import annotations
 
-import importlib.machinery
-import importlib.util
 import json
 import os
 import re
@@ -25,6 +23,9 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jsonc_parser import JsoncParseError, parse_jsonc
 
 MIN_PYTHON = (3, 9)
 PRUNE_DIRS = frozenset(
@@ -45,7 +46,7 @@ _CONFIG_TABLE = (
     " golangci-lint:yaml:.golangci.yml,.golangci.yaml"
     " rubocop:yaml:.rubocop.yml checkov:yaml:.checkov.yaml,.checkov.yml"
     " trivy:yaml:.trivy.yaml,.trivy.yml,.trivyignore.yaml,.trivyignore.yml"
-    " editorconfig:ini:.editorconfig flake8:ini:.flake8"
+    " editorconfig:editorconfig:.editorconfig flake8:ini:.flake8"
     " ini-multi:ini:setup.cfg,tox.ini mypy:ini:mypy.ini,.mypy.ini pylint:ini:.pylintrc"
     " eslint:ignore:.eslintignore prettier:ignore:.prettierignore"
     " trivy:ignore:.trivyignore gitleaks:ignore:.gitleaksignore semgrep:ignore:.semgrepignore"
@@ -213,6 +214,10 @@ def _strip_hash_comment(line: str) -> str:
     return line[:idx] if idx >= 0 else line
 
 
+def _split_items(text: str) -> list[str]:
+    return [item for item in re.split(r"[\s,]+", text) if item]
+
+
 def _extract_quoted_items(text: str) -> list[str]:
     return [
         m.group(1) or m.group(2) for m in re.finditer(r'"([^"]+)"|\'([^\']+)\'', text)
@@ -226,9 +231,7 @@ def _scan_rc(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
         match = re.match(r"^disable\s*=\s*(.+)$", code)
         if not match:
             continue
-        rules = [
-            r.strip() for r in re.split(r"[\s,]+", match.group(1).strip()) if r.strip()
-        ]
+        rules = _split_items(match.group(1))
         if rules:
             site = _LineSite(rel, idx + 1, tool, _reason_at(lines, idx, "hash"))
             records.append(site.record("rule-disable", rules))
@@ -238,9 +241,6 @@ def _scan_rc(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
 def _scan_ignore_file(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
     records: list[ExclusionRecord] = []
     for idx, raw in enumerate(lines):
-        stripped = raw.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
         entry = _strip_hash_comment(raw).strip()
         if not entry:
             continue
@@ -279,20 +279,19 @@ def _ini_key_kind(key: str) -> str | None:
 
 def _ini_value_records(site: _LineSite, kind: str, val: str) -> list[ExclusionRecord]:
     if kind == "rule-disable":
-        rules = [r.strip() for r in re.split(r"[\s,]+", val) if r.strip()]
+        rules = _split_items(val)
         return [site.record(kind, rules)] if rules else []
     if kind == "path-exclusion":
-        targets = [t.strip() for t in re.split(r"[\s,]+", val) if t.strip()]
-        return [site.record(kind, target=target) for target in targets]
+        return [site.record(kind, target=target) for target in _split_items(val)]
     if kind == "per-file-ignore":
         target, sep, rest = val.partition(":")
         target = target.strip()
-        rules = [r.strip() for r in re.split(r"[\s,]+", rest.strip()) if r.strip()]
+        rules = _split_items(rest)
         return [site.record(kind, rules, target)] if sep and target and rules else []
     return []
 
 
-def _scan_editorconfig(rel: str, lines: list[str]) -> list[ExclusionRecord]:
+def _scan_editorconfig(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
     records: list[ExclusionRecord] = []
     for idx, raw in enumerate(lines):
         code = _strip_hash_comment(raw).strip()
@@ -304,19 +303,15 @@ def _scan_editorconfig(rel: str, lines: list[str]) -> list[ExclusionRecord]:
             re.IGNORECASE,
         )
         if match:
-            site = _LineSite(
-                rel, idx + 1, "editorconfig", _reason_at(lines, idx, "hash")
-            )
+            site = _LineSite(rel, idx + 1, tool, _reason_at(lines, idx, "hash"))
             records.append(site.record("rule-disable", [match.group(1)]))
     return records
 
 
 def _scan_ini(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionRecord]:
-    if default_tool == "editorconfig":
-        return _scan_editorconfig(rel, lines)
     records: list[ExclusionRecord] = []
     section = ""
-    active: tuple[str, str, str | None] | None = None
+    active: tuple[str, str | None] | None = None
     for idx, raw in enumerate(lines):
         code = _strip_hash_comment(raw).strip()
         if not code:
@@ -332,9 +327,9 @@ def _scan_ini(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionRe
             continue
         if raw[0] in (" ", "\t"):
             if active is not None:
-                kind, active_tool, hdr_reason = active
+                kind, hdr_reason = active
                 reason = _reason_at(lines, idx, "hash") or hdr_reason
-                site = _LineSite(rel, idx + 1, active_tool, reason)
+                site = _LineSite(rel, idx + 1, tool, reason)
                 records.extend(_ini_value_records(site, kind, code))
             continue
         active = None
@@ -343,7 +338,7 @@ def _scan_ini(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionRe
         if not match or kind is None:
             continue
         reason = _reason_at(lines, idx, "hash")
-        active = (kind, tool, reason)
+        active = (kind, reason)
         val = match.group(2).strip()
         if val:
             records.extend(
@@ -397,7 +392,7 @@ def _scan_toml_kv(
     idx: int,
     section: str,
     code: str,
-) -> tuple[list[ExclusionRecord], tuple[str, str, str | None] | None]:
+) -> tuple[list[ExclusionRecord], tuple[str, str | None] | None]:
     kv_match = re.match(r"^([A-Za-z0-9_.-]+)\s*=\s*(.+)$", code)
     if not kv_match:
         return [], None
@@ -413,7 +408,7 @@ def _scan_toml_kv(
         return [], None
     items = _extract_quoted_items(val)
     if val.startswith("[") and "]" not in val:
-        return _toml_item_records(site, kind, items), (kind, target.tool, reason)
+        return _toml_item_records(site, kind, items), (kind, reason)
     if kind == "rule-disable" and items:
         return [site.record(kind, items)], None
     return [site.record(kind, target=item) for item in items], None
@@ -422,7 +417,7 @@ def _scan_toml_kv(
 def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionRecord]:
     records: list[ExclusionRecord] = []
     section = ""
-    multiline: tuple[str, str, str | None] | None = None
+    multiline: tuple[str, str | None] | None = None
 
     for idx, raw in enumerate(lines):
         code = _strip_hash_comment(raw).strip()
@@ -438,12 +433,12 @@ def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionR
             continue
 
         if multiline is not None:
-            ml_kind, ml_tool, ml_reason = multiline
+            ml_kind, ml_reason = multiline
             if code.startswith("]"):
                 multiline = None
                 continue
             reason = _reason_at(lines, idx, "hash") or ml_reason
-            site = _LineSite(rel, idx + 1, ml_tool, reason)
+            site = _LineSite(rel, idx + 1, tool, reason)
             records.extend(
                 _toml_item_records(site, ml_kind, _extract_quoted_items(code))
             )
@@ -451,7 +446,7 @@ def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionR
                 multiline = None
             continue
 
-        if section.endswith(("per-file-ignores", "extend-per-file-ignores")):
+        if section.endswith("per-file-ignores"):
             pf_match = re.match(r'^["\']([^"\']+)["\']\s*=\s*(.+)$', code)
             if pf_match:
                 site = _LineSite(rel, idx + 1, tool, _reason_at(lines, idx, "hash"))
@@ -464,12 +459,10 @@ def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionR
                 )
             continue
 
-        added, next_ml = _scan_toml_kv(
+        added, multiline = _scan_toml_kv(
             _ScanTarget(rel, tool, lines), idx, section, code
         )
         records.extend(added)
-        if next_ml is not None:
-            multiline = next_ml
     return records
 
 
@@ -597,22 +590,6 @@ def _scan_yaml(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
     return records
 
 
-def _load_jsonc_parser() -> Any:
-    script_dir = Path(__file__).resolve().parent
-    loader = importlib.machinery.SourceFileLoader(
-        "jsonc_parser", str(script_dir / "jsonc_parser.py")
-    )
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    if spec is None:
-        raise RuntimeError("failed to load jsonc_parser spec")
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
-
-
-_JSONC = _load_jsonc_parser()
-
-
 def _jsonc_scalar_off_token(node: tuple[str, Any, int]) -> str | None:
     kind, val, _ = node
     if kind == "string" and val in ("off", "none"):
@@ -669,14 +646,14 @@ def _walk_jsonc_paths(
     if key == "includes" and ctx.tool != "biome":
         _walk_jsonc(ctx, val_node)
         return
-    mode = "biome-includes" if key == "includes" else "path-exclusion"
+    negated_only = key == "includes"
     for elem_kind, elem_val, elem_line in val_node[1]:
         if elem_kind != "string":
             _walk_jsonc(ctx, (elem_kind, elem_val, elem_line))
             continue
-        if mode == "biome-includes" and not elem_val.startswith("!"):
+        if negated_only and not elem_val.startswith("!"):
             continue
-        target = elem_val.lstrip("!") if mode == "biome-includes" else elem_val
+        target = elem_val.lstrip("!") if negated_only else elem_val
         site = _LineSite(
             ctx.rel,
             elem_line,
@@ -715,8 +692,8 @@ def _scan_jsonc(
     rel: str, tool: str, text: str, lines: list[str]
 ) -> tuple[list[ExclusionRecord], dict[str, str] | None]:
     try:
-        root = _JSONC.parse_jsonc(text)
-    except _JSONC.JsoncParseError as exc:
+        root = parse_jsonc(text)
+    except JsoncParseError as exc:
         return [], {"code": "unparsable-config", "surface": rel, "detail": str(exc)}
     if root is None:
         return [], None
@@ -803,6 +780,7 @@ def _resolve_safe_config(
 _LINE_SCANNERS = {
     "rc": _scan_rc,
     "ignore": _scan_ignore_file,
+    "editorconfig": _scan_editorconfig,
     "ini": _scan_ini,
     "toml": _scan_toml,
     "yaml": _scan_yaml,
@@ -815,8 +793,7 @@ def _scan_config_content(
     lines = text.splitlines()
     if fmt == "jsonc":
         return _scan_jsonc(rel, tool, text, lines)
-    scanner = _LINE_SCANNERS.get(fmt)
-    return (scanner(rel, tool, lines), None) if scanner is not None else ([], None)
+    return _LINE_SCANNERS[fmt](rel, tool, lines), None
 
 
 def scan_repo_configs(

@@ -23,21 +23,10 @@ proceed.
 from __future__ import annotations
 
 import argparse
-import contextlib
-import io
-import json
 import os
-import re
 import sys
-import tempfile
-import zipfile
-from collections.abc import Callable, Collection, Iterable, Mapping
-from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
-from functools import partial
-from pathlib import Path
+from datetime import datetime
 from typing import Any
-from urllib.parse import quote
 
 import babysit_gh
 import babysit_merge_policy as policy
@@ -61,34 +50,7 @@ import babysit_run_cache as run_cache
 import babysit_tracker_binding as tracker_binding
 import babysit_util
 
-_EXTERNAL_MODULES = (
-    Any,
-    Callable,
-    Collection,
-    Iterable,
-    Mapping,
-    Path,
-    UTC,
-    argparse,
-    contextlib,
-    dataclass,
-    datetime,
-    field,
-    io,
-    json,
-    os,
-    partial,
-    policy,
-    quote,
-    re,
-    replace,
-    run_cache,
-    sys,
-    tempfile,
-    timedelta,
-    tracker_binding,
-    zipfile,
-)
+_EXTERNAL_MODULES = (datetime, os, policy, run_cache, tracker_binding)
 
 _REEXPORT_MAP = (
     (

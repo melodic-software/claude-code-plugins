@@ -68,7 +68,7 @@ function finish(    t, d, i) {
   if (bad || nl == 0) unread(d)
   acc = ""
 }
-function complete() { return accparen ? depth(acc) <= 0 : last !~ /,$/ }
+function complete() { return accparen ? depth(acc) <= 0 : acc !~ /,$/ }
 function settings_line(s,    rest) {
   if (s ~ /(\.each|\.eachDir|\.forEach|\.collect|\.findAll)([[:space:](]|$)/ || s ~ /^(for|while)[[:space:]]*\(/) { unread(s); return }
   if (s ~ /^project[[:space:]]*\(.*\)[[:space:]]*\.(projectDir|buildFileName|name)/) { unread(s); return }
@@ -78,7 +78,6 @@ function settings_line(s,    rest) {
     sub(/^include[[:space:]]*/, "", rest)
     accparen = (rest ~ /^\(/)
     acc = s
-    last = s
     if (complete()) finish()
     return
   }
@@ -116,7 +115,6 @@ function build_line(s,    rest, p, i, c, q, d, a, item, ok) {
   if (s == "") next
   if (acc != "") {
     acc = acc " " s
-    last = s
     if (complete()) finish()
     next
   }

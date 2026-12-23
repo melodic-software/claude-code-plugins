@@ -598,14 +598,14 @@ judge_entry() {
 }
 
 judge_shipped() {
-  local name=$1 us=$2 limit=$3 a=$4 b=$5 c=$6 from="${over_from[$1]:-}"
-  ((us > limit)) || return 0
+  local name=$1 us=$2 a=$3 b=$4 c=$5 from="${over_from[$1]:-}"
+  ((us > limit_us)) || return 0
   [[ -z "$tracer" || "$tracer" == 0 ]] || return 0
   if [[ -n "$from" ]] && ((size_now >= from)); then
-    echo "    over the $(secs "$limit") budget for the repositories that run it: known ($over_list)"
+    echo "    over the $(secs "$limit_us") budget for the repositories that run it: known ($over_list)"
     return 0
   fi
-  echo "    over the $(secs "$limit") budget for the repositories that run it: timed again below"
+  echo "    over the $(secs "$limit_us") budget for the repositories that run it: timed again below"
   again+=("$a $b $c $us $name")
 }
 
@@ -690,12 +690,15 @@ time_hook() {
         shipped=1
       fi
       judge_entry "$k" "$name" "$ev" "$((ex || shipped))"
-      if ((ex)); then
-        echo "    outside the total: lefthook.yml exclude_tags skips it here"
-        [[ "$cfg" == lefthook.yml || "$cfg" == remote:* ]] || ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us" "$i" "$j" "$k"
-      elif ((shipped)); then
-        echo "    outside the total: shipped plugin hook (not loaded by root lefthook.yml)"
-        ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us" "$i" "$j" "$k"
+      if ((ex || shipped)); then
+        if ((ex)); then
+          echo "    outside the total: lefthook.yml exclude_tags skips it here"
+        else
+          echo "    outside the total: shipped plugin hook (not loaded by root lefthook.yml)"
+        fi
+        if ((counted)) && [[ "$cfg" == plugins/* ]]; then
+          judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$i" "$j" "$k"
+        fi
       elif [[ -n "${exempt[$name]:-}" && "$size_now" == "$size_max" ]]; then
         ((counted)) && echo "    outside the total: exempt from the hook budget (scripts/git-hook-budget-exempt.txt)"
       elif ((counted)); then
