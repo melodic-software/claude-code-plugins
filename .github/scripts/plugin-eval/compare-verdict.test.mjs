@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { repoPath } from "../lib/github-repo-root.mjs";
 import { MARKER, comment, gradedLine, judge, lossFloor, main, recordLines, sameModel } from "./compare-verdict.mjs";
 
 const BASE = "a".repeat(40);
@@ -340,7 +341,7 @@ test("arms on another model, judge or Claude Code version, or with one missing, 
 });
 
 test("the shared pairs of model names get their expected answer", () => {
-  const pairs = JSON.parse(readFileSync(new URL("../../../plugins/evals/skills/plugin-eval/scripts/fixtures/model-pairs.json", import.meta.url), "utf8"));
+  const pairs = JSON.parse(readFileSync(repoPath("plugins/evals/skills/plugin-eval/scripts/fixtures/model-pairs.json"), "utf8"));
   assert.ok(pairs.length > 0);
   for (const [first, second, same] of pairs) {
     assert.equal(sameModel(first, second), same, `${first} and ${second}`);
