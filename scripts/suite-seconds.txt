@@ -115,7 +115,6 @@ plugins/architecture/skills/map-context/scripts/render-context.test.sh 1
 plugins/architecture/skills/map-data/scripts/collect-data.test.sh 3
 plugins/architecture/skills/map-dependencies/scripts/dependency-graph.test.sh 11
 plugins/architecture/skills/map-deployment/scripts/collect-deployment.test.sh 18
-plugins/architecture/skills/map-events/scripts/collect-events.test.sh 1
 plugins/architecture/skills/map-flow/scripts/collect-flow.test.sh 1
 plugins/architecture/skills/map-landscape/scripts/landscape-record.test.sh 6
 plugins/architecture/skills/map-landscape/scripts/portfolio-facts.test.sh 2
