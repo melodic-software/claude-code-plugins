@@ -2044,7 +2044,7 @@ fi
 expect "depth cap: a chain nested past the cap denies" 2 \
   --command "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3=status a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
   -- GUARDRAILS_ALIAS_DEPTH_MAX=2
-assert_contains "depth cap: the deny names the alias chain" "$GUARD_ERR" "alias chain"
+assert_contains "depth cap: the deny names the depth limit" "$GUARD_ERR" "over 2 re-expansions"
 expect "depth cap: the same chain inside the cap is allowed" 0 \
   --command "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3=status a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
   -- GUARDRAILS_ALIAS_DEPTH_MAX=8

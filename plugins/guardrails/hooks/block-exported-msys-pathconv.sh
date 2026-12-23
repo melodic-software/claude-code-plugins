@@ -49,14 +49,7 @@ fi
 
 MAX_COMMAND_LEN=16384
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local subject data
-  hook::extract_bash_subject_to subject "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$subject" form "$2"
-  hook::emit_telemetry "block-exported-msys-pathconv" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-exported-msys-pathconv "$@"; }
 
 block() {
   local form="$1"

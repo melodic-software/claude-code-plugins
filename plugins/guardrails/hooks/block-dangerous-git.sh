@@ -56,14 +56,7 @@ TOOL_NAME="${HOOK_JQ_FIELDS[2]:-Bash}"
 
 MAX_COMMAND_LEN=16384
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data subject
-  hook::extract_bash_subject_to subject "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$subject" form "$2"
-  hook::emit_telemetry "block-dangerous-git" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-dangerous-git "$@"; }
 
 # Is a form token in the block_dangerous_git_allow userConfig comma list?
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
@@ -88,7 +81,6 @@ block_clean_force() {
     "Preview with git clean -n"
 }
 
-_BDG_TEAM_REL="docs/conventions/guardrails.yaml"
 _unpinned_lease_state=""
 _unpinned_lease_source=""
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
@@ -100,25 +92,11 @@ unpinned_lease_blocked() {
     _unpinned_lease_state=0
     return 0
   fi
-  local root text recs val key=$'\nunpinned_lease\t'
-  hook::repo_root_to root "${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}" || return 1
-  text=$(hook::git_untrusted -C "$root" show "refs/remotes/origin/HEAD:$_BDG_TEAM_REL" 2>/dev/null) || return 1
-  if ! recs=$(LC_ALL=C awk -v STRICT=1 -f "$_HOOK_SELF/yaml-subset.awk" <<<"$text" 2>/dev/null); then
-    printf 'guardrails: %s does not parse; unpinned_lease stays allow.\n' "$_BDG_TEAM_REL" >&2
-    return 1
-  fi
-  recs=$'\n'"$recs"
-  [[ "$recs" == *"$key"* ]] || return 1
-  val="${recs#*"$key"}"
-  val="${val%%$'\n'*}"
-  if [[ "$val" == block ]]; then
-    _unpinned_lease_source="$_BDG_TEAM_REL"
-    _unpinned_lease_state=0
-    return 0
-  fi
-  [[ "$val" == allow ]] ||
-    printf "guardrails: %s sets unpinned_lease: '%s', not allow or block; it stays allow.\n" "$_BDG_TEAM_REL" "$val" >&2
-  return 1
+  local choice
+  guard::team_choice_to choice unpinned_lease "${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}" allow
+  [[ "$choice" == block ]] || return 1
+  _unpinned_lease_source="$_GAB_TEAM_REL"
+  _unpinned_lease_state=0
 }
 
 PUSH_FORCE_FIX="--force-with-lease=<ref>:<full-sha>"
@@ -358,16 +336,6 @@ HOOK_ALIAS_WORK_MAX=128
 guard::alias_depth_max
 
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
-alias_reexpand_admit() {
-  hook::git_alias_admit "$@"
-  local rc=$?
-  ((rc == 2)) || return "$rc"
-  guard::refuse_alias_chain
-  emit_tel "blocked" "alias-traversal-cap"
-  exit 2
-}
-
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 reset_lease_state() {
   lease_tracking=0
   lease_movable=0
@@ -420,7 +388,7 @@ check_segment() {
     saved_seen=(${HOOK_ALIAS_SEEN[@]+"${HOOK_ALIAS_SEEN[@]}"})
     saved_base="${HOOK_EFFECTIVE_BASE-}"
     if ((HOOK_ALIAS_DEPTH >= HOOK_ALIAS_DEPTH_MAX)); then
-      guard::refuse_alias_chain
+      guard::refuse_alias_chain "$HOOK_ALIAS_DEPTH_MAX"
       emit_tel "blocked" "alias-depth-cap"
       exit 2
     fi
@@ -436,7 +404,7 @@ check_segment() {
         git_locating_words_to HOOK_GIT_INHERITED_LOCATING_OPTS 0 "$gi" "$sub_idx" "${w[@]}"
         hook::git_effective_dir_to composed_base ${git_locating_opts[@]+"${git_locating_opts[@]:2}"}
         HOOK_EFFECTIVE_BASE="$composed_base"
-        alias_reexpand_admit shell "$reparse" &&
+        guard::alias_reexpand_admit shell "$reparse" &&
           hook::bash_parse_segments "$reparse" check_segment
         HOOK_EFFECTIVE_BASE="$saved_base"
         HOOK_GIT_INHERITED_LOCATING_OPTS=(${saved_inherited[@]+"${saved_inherited[@]}"})
@@ -445,7 +413,7 @@ check_segment() {
         hook::env_s_split "$exp"
         expw=(${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"})
         nextw=("${w[@]:0:sub_idx}" ${expw[@]+"${expw[@]}"} "${w[@]:sub_idx+1}")
-        alias_reexpand_admit git "${nextw[@]}" && check_segment "${nextw[@]}"
+        guard::alias_reexpand_admit git "${nextw[@]}" && check_segment "${nextw[@]}"
       fi
     done
     ((--HOOK_ALIAS_DEPTH))
@@ -842,41 +810,7 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   # shellcheck source=guard-requires.sh
   declare -F guard::require_libs >/dev/null || source "$_HOOK_SELF/guard-requires.sh"
   guard::require_libs
-  ps::classify_git_command "$TOOL_NAME" "$COMMAND" "interrogation-ok"
-  _ps_rc=$?
-  _ps_sink_attempts=0
-  while ((_ps_rc == 2)); do
-    if ((PS_REDUCTION_UNTRUSTED)); then
-      PS_SINK_TRIGGER="${PS_REDUCTION_UNTRUSTED_REASON:-herestring-comment-char}"
-      ps::print_unparsable_git_block_message
-      emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER}"
-      exit 2
-    fi
-    if ((_ps_sink_attempts > 4)); then
-      ps::print_sink_budget_message
-      emit_tel "blocked" "powershell-unparsable-budget-exhausted"
-      exit 2
-    fi
-    sink_allow="ps-unparsable-${PS_SINK_TRIGGER:-unknown}"
-    if ! allowed "$sink_allow"; then
-      ps::print_unparsable_git_block_message
-      emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER:-unknown}"
-      exit 2
-    fi
-    ps::blank_sink_opaque_regions "$COMMAND" "${PS_SINK_TRIGGER:-unknown}"
-    COMMAND="$PS_SAFE_COMMAND"
-    if [[ -z "${COMMAND//[[:space:]]/}" ]]; then
-      emit_tel "ok" ""
-      exit 0
-    fi
-    _ps_sink_attempts=$((_ps_sink_attempts + 1))
-    ps::classify_git_command "$TOOL_NAME" "$COMMAND" "interrogation-ok"
-    _ps_rc=$?
-  done
-  case $_ps_rc in
-    1) exit 0 ;;
-    *) COMMAND="$PS_SAFE_COMMAND" ;;
-  esac
+  guard::ps_reduce_command interrogation-ok allowed ps::print_unparsable_git_block_message
 fi
 
 HOOK_ALIAS_SEEN=()

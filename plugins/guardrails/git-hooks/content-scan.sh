@@ -1,21 +1,17 @@
 # shellcheck shell=bash disable=SC2154 # here, CHECKS_TMP and CHECKS_MODE come from the entry and check-lib.sh
 
-secret_lib="$here/secret-patterns.sh"
-[[ -f "$secret_lib" ]] || secret_lib="$here/../lib/secret-detection/secret-patterns.sh"
-hook_json="$here/hook-json.sh"
-[[ -f "$hook_json" ]] || hook_json="$here/../hooks/hook-json.sh"
-hook_stdin="$here/hook-stdin.sh"
-[[ -f "$hook_stdin" ]] || hook_stdin="$here/../hooks/hook-stdin.sh"
-hook_git="$here/hook-git.sh"
-[[ -f "$hook_git" ]] || hook_git="$here/../hooks/hook-git.sh"
-hook_path="$here/hook-path.sh"
-[[ -f "$hook_path" ]] || hook_path="$here/../hooks/hook-path.sh"
-path_lib="$here/hardcoded-path-patterns.sh"
-[[ -f "$path_lib" ]] || path_lib="$here/../lib/path-detection/hardcoded-path-patterns.sh"
-gitleaks_cfg_base="$here/gitleaks-content.toml"
-[[ -f "$gitleaks_cfg_base" ]] || gitleaks_cfg_base="$here/../git-hooks/gitleaks-content.toml"
-gitleaks_scan="$here/gitleaks-scan.sh"
-[[ -f "$gitleaks_scan" ]] || gitleaks_scan="$here/../git-hooks/gitleaks-scan.sh"
+scan_asset_to() {
+  printf -v "$1" '%s' "$here/${2##*/}"
+  [[ -f "${!1}" ]] || printf -v "$1" '%s' "$here/../$2"
+}
+scan_asset_to secret_lib lib/secret-detection/secret-patterns.sh
+scan_asset_to hook_json hooks/hook-json.sh
+scan_asset_to hook_stdin hooks/hook-stdin.sh
+scan_asset_to hook_git hooks/hook-git.sh
+scan_asset_to hook_path hooks/hook-path.sh
+scan_asset_to path_lib lib/path-detection/hardcoded-path-patterns.sh
+scan_asset_to gitleaks_cfg_base git-hooks/gitleaks-content.toml
+scan_asset_to gitleaks_scan git-hooks/gitleaks-scan.sh
 # shellcheck source=../hooks/hook-json.sh
 . "$hook_json" || return 1
 # shellcheck source=../hooks/hook-stdin.sh
@@ -312,7 +308,7 @@ content_scan() {
 }
 
 content_scan_fallback() {
-  local result=$1 i f s sink text meta rest p
+  local result=$1 i f s sink text p
   shift
   local -a only_keys=("$@")
   paths=()
@@ -336,49 +332,27 @@ content_scan_fallback() {
     done < <(checks_files --include-exact-renames)
   else
     local -a staged=() blobs=() sizes=() retyped=() tagged=() named=() staged_commits=()
-    local tag="" k=0 commit="$scan_commit"
-    while IFS= read -r -d '' meta; do
-      case "$meta" in
-        :* | $'\n':*) meta="${meta#$'\n'}" ;;
-        '' | $'\n') continue ;;
-        *)
-          while ((k < ${#scan_ids[@]})) && [[ "${scan_ids[k]}" != "$meta" ]]; do k=$((k + 1)); done
-          ((k < ${#scan_ids[@]})) || checks_tool_failed git 1 'matching a listed commit to the pushed commits'
-          printf -v tag '%06d/' "$((k + 1))"
-          commit="$meta"
-          continue
-          ;;
-      esac
-      IFS= read -r -d '' f || break
-      case "${meta##* }" in
-        R* | C*) IFS= read -r -d '' f || break ;;
-        *) ;;
-      esac
-      rest="${meta#* }"
-      case "${rest%% *}" in
+    read_scan_records
+    for ((i = 0; i < ${#rec_files[@]}; i++)); do
+      case "${rec_modes[i]}" in
         100644 | 100755) ;;
         *) continue ;;
       esac
-      [[ "${meta##* }" == T ]] && retyped+=("$f")
-      rest="${rest#* }"
-      rest="${rest#* }"
+      f="${rec_files[i]}"
+      [[ "${rec_statuses[i]}" == T ]] && retyped+=("$f")
       staged+=("$f")
-      blobs+=("${rest%% *}")
-      tagged+=("$tag$f")
-      named+=("$f${commit:+ (commit ${commit:0:12})}")
-      staged_commits+=("$commit")
-    done < <(scan_raw)
+      blobs+=("${rec_blobs[i]}")
+      tagged+=("${rec_tags[i]}$f")
+      named+=("$f${rec_commits[i]:+ (commit ${rec_commits[i]:0:12})}")
+      staged_commits+=("${rec_commits[i]}")
+    done
     if [[ "$CHECKS_MODE" == pre-commit ]] && ((${#retyped[@]})); then
       retyped_ranges "${retyped[@]}"
     fi
     for p in ${other_parents[@]+"${other_parents[@]}"}; do
       drop_unchanged "$p"
     done
-    if ((${#blobs[@]})); then
-      while read -r s; do
-        sizes+=("$s")
-      done < <(printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' 2>/dev/null)
-    fi
+    read_blob_sizes
     local ok_key ok_hit
     for ((i = 0; i < ${#staged[@]}; i++)); do
       ok_key="${staged_commits[i]}$tab${staged[i]}"
@@ -393,7 +367,6 @@ content_scan_fallback() {
         ((ok_hit)) || continue
       fi
       s="${sizes[i]:-0}"
-      [[ "$s" =~ ^[0-9]+$ ]] || s=0
       if ((s > MAX_BYTES)); then
         ((${#only_keys[@]})) || oversize_notice "${named[i]}"
         continue
@@ -535,6 +508,52 @@ content_scan_fallback() {
   } | sort -t: -k1,1 -k2,2n | scan_tool uniq >"$result"
 }
 
+read_scan_records() {
+  local meta f old rest tag="" commit="$scan_commit" k=0
+  rec_files=() rec_olds=() rec_statuses=() rec_modes=() rec_blobs=() rec_commits=() rec_tags=()
+  while IFS= read -r -d '' meta; do
+    case "$meta" in
+      :* | $'\n':*) meta="${meta#$'\n'}" ;;
+      '' | $'\n') continue ;;
+      *)
+        while ((k < ${#scan_ids[@]})) && [[ "${scan_ids[k]}" != "$meta" ]]; do k=$((k + 1)); done
+        ((k < ${#scan_ids[@]})) || checks_tool_failed git 1 'matching a listed commit to the pushed commits'
+        printf -v tag '%06d/' "$((k + 1))"
+        commit="$meta"
+        continue
+        ;;
+    esac
+    IFS= read -r -d '' f || break
+    old=""
+    case "${meta##* }" in
+      R* | C*)
+        old="$f"
+        IFS= read -r -d '' f || break
+        ;;
+      *) ;;
+    esac
+    rec_files+=("$f")
+    rec_olds+=("$old")
+    rec_statuses+=("${meta##* }")
+    rest="${meta#* }"
+    rec_modes+=("${rest%% *}")
+    rest="${rest#* }"
+    rest="${rest#* }"
+    rec_blobs+=("${rest%% *}")
+    rec_commits+=("$commit")
+    rec_tags+=("$tag")
+  done < <(scan_raw)
+}
+
+read_blob_sizes() {
+  local s
+  ((${#blobs[@]})) || return 0
+  while read -r s; do
+    [[ "$s" =~ ^[0-9]+$ ]] || s=0
+    sizes+=("$s")
+  done < <(printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' 2>/dev/null)
+}
+
 scan_raw() {
   if ((${#scan_ids[@]})); then
     commits_log --format=%H --raw --no-abbrev -z
@@ -569,13 +588,31 @@ checks_diff() {
   esac
 }
 
+scan_hunk_awk='
+  function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+  function in_hunk(row, c) {
+    if (left <= 0 && right <= 0) return 0
+    c = substr(row, 1, 1)
+    if (c == " ") { left--; right--; line++; return 1 }
+    if (c == "-") { left--; gone[bare(row)]++; return 1 }
+    if (c == "+") { right--; if (path != "") { na++; at[na] = line; key[na] = bare(row) } line++; return 1 }
+    return c == "\\"
+  }
+  function open_hunk(before, after, o, n) {
+    split(before, o, ",")
+    left = (o[2] == "") ? 1 : o[2] + 0
+    split(after, n, ",")
+    line = substr(n[1], 2) + 0
+    right = (n[2] == "") ? 1 : n[2] + 0
+  }
+'
+
 commits_ranges() {
   : >"$CHECKS_TMP/ranges"
   : >"$CHECKS_TMP/path-ranges"
   commits_log --format=%x01%H -p -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 |
-    LC_ALL=C awk -v ids="$CHECKS_TMP/scan-ids" -v all="$CHECKS_TMP/ranges" -v kept="$CHECKS_TMP/path-ranges" '
+    LC_ALL=C awk -v ids="$CHECKS_TMP/scan-ids" -v all="$CHECKS_TMP/ranges" -v kept="$CHECKS_TMP/path-ranges" "$scan_hunk_awk"'
       BEGIN { while ((got = (getline l < ids)) > 0) tag[l] = sprintf("%06d/", ++count); if (got < 0) exit 2 }
-      function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
       function flush(i, lo, hi, klo, khi) {
         for (i = 1; i <= na; i++) {
           if (lo && at[i] == hi + 1) hi++
@@ -589,22 +626,10 @@ commits_ranges() {
         if (klo) printf "%s\t%d\t%d\n", path, klo, khi > kept
         na = 0; split("", gone)
       }
-      left > 0 || right > 0 {
-        c = substr($0, 1, 1)
-        if (c == " ") { left--; right--; line++; next }
-        if (c == "-") { left--; gone[bare($0)]++; next }
-        if (c == "+") { right--; if (path != "") { na++; at[na] = line; key[na] = bare($0) } line++; next }
-        if (c == "\\") next
-      }
+      in_hunk($0) { next }
       substr($0, 1, 1) == "\001" { flush(); path = ""; pre = tag[substr($0, 2)]; next }
       /^\+\+\+ / { flush(); path = substr($0, 5); sub(/\t$/, "", path); if (path ~ /^b\//) path = pre substr(path, 3); else path = ""; next }
-      /^@@ / {
-        split($2, o, ",")
-        left = (o[2] == "") ? 1 : o[2] + 0
-        split($3, n, ",")
-        line = substr(n[1], 2) + 0
-        right = (n[2] == "") ? 1 : n[2] + 0
-      }
+      /^@@ / { open_hunk($2, $3) }
       END { flush() }'
   local -a st=("${PIPESTATUS[@]}")
   ((st[0] == 0 || st[0] == 141)) || checks_tool_failed git "${st[0]}" 'listing the changed lines'

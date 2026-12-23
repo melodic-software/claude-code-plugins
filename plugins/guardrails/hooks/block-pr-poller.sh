@@ -242,7 +242,7 @@ fi
 ((PRP_LOOP)) || exit 0
 
 if [[ "$PRP_TOOL" == Bash ]]; then
-  hook::jq_fields "$INPUT" '.tool_input.run_in_background' || exit 0
+  hook::jq_fields "$INPUT" '.tool_input.run_in_background // false | tostring' || exit 0
   [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || exit 0
 fi
 

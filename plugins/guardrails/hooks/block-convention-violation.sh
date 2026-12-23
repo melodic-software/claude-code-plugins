@@ -246,14 +246,7 @@ conv_failure_notice() {
   fi
 }
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data subject
-  hook::extract_bash_subject_to subject "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$subject" form "$2"
-  hook::emit_telemetry "block-convention-violation" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-convention-violation "$@"; }
 
 # shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 first_heredoc_subject() {

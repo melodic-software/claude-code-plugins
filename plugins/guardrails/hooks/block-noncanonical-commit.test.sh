@@ -172,7 +172,7 @@ run "#964 shell-alias re-invocation, canonical -F - twin (allowed)" \
 
 run "depth cap: a 3-hop chain to an allowed commit nested past the cap denies" \
   "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3='commit -m ok' a1" 2 GUARDRAILS_ALIAS_DEPTH_MAX=2
-assert_contains "depth cap: the deny names the alias chain" "$GUARD_ERR" "alias chain"
+assert_contains "depth cap: the deny names the depth limit" "$GUARD_ERR" "over 2 re-expansions"
 run "depth cap: the same chain inside the cap is allowed" \
   "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3='commit -m ok' a1" 0 GUARDRAILS_ALIAS_DEPTH_MAX=8
 NC_HOPS30=""

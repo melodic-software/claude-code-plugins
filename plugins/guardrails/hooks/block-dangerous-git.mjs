@@ -9,18 +9,9 @@ import {
   TEAM_CONFIG_REL,
 } from "../core/dangerous-git-policy.mjs";
 import { extractBashSubject } from "../core/shell-parse.mjs";
+import { stdinIdleMs } from "./exec-bash.mjs";
 
 const GUARD_NAME = "block-dangerous-git";
-const HARD_STRUCTURAL_RULES = new Set([
-  "nul-byte",
-  "too-long",
-  "shfmt-unparsable",
-  "config-env-alias",
-  "alias-depth-cap",
-  "alias-traversal-cap",
-]);
-const isHardStructuralRule = (ruleId) =>
-  HARD_STRUCTURAL_RULES.has(ruleId) || String(ruleId ?? "").startsWith("powershell-unparsable-");
 const DISPLAY_UNSAFE_RE =
   /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}\p{Zs}\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u3164\uFFA0\uFE00-\uFE0F\u{E0000}-\u{E0FFF}]/u;
 function ownerRunTail(command, toolName) {
@@ -33,12 +24,6 @@ function ownerRunTail(command, toolName) {
 }
 const CORRELATION_KEYS = ["session_id", "prompt_id", "tool_use_id", "agent_id"];
 const CORR_VAL_RE = /^[A-Za-z0-9._-]+$/;
-
-function stdinIdleMs(env) {
-  const raw = env.CLAUDE_PLUGIN_OPTION_STDIN_READ_TIMEOUT;
-  const secs = raw && /^[0-9]+$/.test(raw) ? Number(raw) : 2;
-  return Math.max(1, secs) * 1000;
-}
 
 function readStdinBounded(idleMs) {
   return new Promise((resolve) => {
@@ -188,7 +173,7 @@ function respondWithVerdict(verdict, ctx) {
     emitTelemetry("blocked", verdict.form, ctx);
   }
   process.stderr.write(`${verdict.reason}\n`);
-  if (!isHardStructuralRule(verdict.ruleId)) {
+  if (!verdict.structural) {
     process.stderr.write(ownerRunTail(ctx.command, ctx.toolName));
   }
   process.exit(2);
