@@ -841,7 +841,7 @@ test("unranHead names the first head pushed after the decided head with no run o
 });
 
 const LISTING = JSON.parse(readFileSync(new URL("./fixtures/contents-listing.json", import.meta.url), "utf8"));
-const relisted = (entries, changes = {}) => entries.flatMap((entry) => (!(entry.name in changes) ? [entry] : changes[entry.name] === null ? [] : [{ ...entry, sha: changes[entry.name] }]));
+const relisted = (entries, changes = {}) => entries.flatMap((entry) => (entry.name in changes ? (changes[entry.name] === null ? [] : [{ ...entry, sha: changes[entry.name] }]) : [entry]));
 const MANY = Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}` }));
 
 test("laneChangeIn reads a compare past its 300-file list as the review-lane workflows' blobs at the merge base and head", async () => {

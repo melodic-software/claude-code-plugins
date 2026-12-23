@@ -45,9 +45,9 @@ test("the claude function flag check runs once per release the gate takes, again
 });
 
 test("the scrub probe runs on each credential a model leg may use, after the same handoffs", () => {
-  assert.match(releaseWf.job("verify-env-scrub"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
-  assert.match(releaseWf.job("verify-env-scrub-subscription"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {6}fallback-credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
-  assert.match(releaseWf.job("verify-env-scrub-fallback"), /^ {6}credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
+  assert.match(releaseWf.job("verify-env-scrub"), /^ {6}AGENT_CREDENTIAL: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
+  assert.match(releaseWf.job("verify-env-scrub-subscription"), /^ {6}AGENT_CREDENTIAL: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {6}FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
+  assert.match(releaseWf.job("verify-env-scrub-fallback"), /^ {6}AGENT_CREDENTIAL: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
   for (const [job, name] of [["verify-env-scrub", "ISSUE_LANE_CLAUDE_API_KEY"], ["verify-env-scrub-subscription", "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN"], ["verify-env-scrub-fallback", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"]]) {
     assert.match(releaseWf.job(job), new RegExp(`^ {6}key-name: ${name}$`, "m"), job);
   }
@@ -64,7 +64,7 @@ test("the key reaches the probe's run-claude-cli step alone, and that step runs 
   assert.deepEqual(callerJob.match(/secrets\.[^\n]*/g), ["secrets.ISSUE_LANE_CLAUDE_API_KEY }}"]);
   const probe = scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text;
   assert.match(probe, /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli@main\b/m);
-  assert.match(probe, /^ {10}api-key: \$\{\{ inputs\.leg == 'key' && secrets\.credential \|\| '' \}\}$/m);
+  assert.match(probe, /^ {10}api-key: \$\{\{ inputs\.leg == 'key' && secrets\.AGENT_CREDENTIAL \|\| '' \}\}$/m);
   assert.match(probe, /"cli-version":\{3\}[\s\S]*toJSON\(inputs\.release\)/);
   assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: \$\{\{ inputs\.key-name \}\}$/m);
   assert.match(probe, /"permission-mode":"dontAsk"/);

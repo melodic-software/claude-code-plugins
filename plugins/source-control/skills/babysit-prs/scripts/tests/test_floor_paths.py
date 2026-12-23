@@ -1,4 +1,4 @@
-# test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/workflows/* docs/conventions/pr-pipeline.yaml docs/conventions/lifecycle-map/README.md
+# test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json .github/workflows/* docs/conventions/pr-pipeline.yaml docs/conventions/lifecycle-map/README.md
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import importlib.util
 import io
 import json
 import pathlib
-import re
 import sys
 import tempfile
 import unittest
@@ -123,39 +122,30 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 264)
+        self.assertEqual(len(FLOOR.classes), 268)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "0cc329703cac2a94dfeb9412998d79703b19e6b4732d13dc18d67209976e43b9",
+            "fd54c196c10f72ad84a5e4b479ce26d958745b8a594242d3d6640f05a0ef2e78",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "4861acc3c56239fb677bd4f097c8609299d4843bc4ce0338b2148825a74ab41b",
+            FLOOR.high: "f1ffe9f0ebe6ceffdc86067a3f2b1f944d427c78f5260113aec17becf723f50a",
             FLOOR.review: "4fd67a77cbdd82283cc224d5094a92c0a3d8cc00a13f01423e0eb81d319d3b49",
             FLOOR.author_review: "5e51b2753131e8823bccc414fb040481c3b23d24275c9ce1412144e9102db90c",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (163, 101, 11),
+            (167, 101, 11),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
 
     def test_each_generated_copy_holds_that_set(self):
-        merge_holds = (ROOT / sync.MERGE_HOLDS).read_text(encoding="utf-8")
-        rows = re.search(
-            r"BEGIN hold-floor HOLD_PATH_CLASSES.*?\n(.*?)\n\s*// END",
-            merge_holds,
-            re.S,
+        rows = json.loads(
+            (ROOT / sync.HOLD_PATH_CLASSES_JSON).read_text(encoding="utf-8")
         )
-        self.assertEqual(
-            {
-                tuple(json.loads(line.strip().rstrip(",")))
-                for line in rows[1].splitlines()
-            },
-            set(FLOOR.classes),
-        )
+        self.assertEqual({tuple(row) for row in rows}, set(FLOOR.classes))
 
     def test_a_configured_workflow_row_reads_the_same_before_its_file_lands(self):
         declared = ".github/workflows/declared.yml"
@@ -218,10 +208,10 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
             if g not in SHARED and not g.startswith(BABYSIT)
         ]
         self.assertEqual(moved, [])
-        self.assertEqual(len(risk.FLOOR_CLASSES), 144)
+        self.assertEqual(len(risk.FLOOR_CLASSES), 146)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 264 - 144)
+        self.assertEqual(len(ROWS), 268 - 146)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):

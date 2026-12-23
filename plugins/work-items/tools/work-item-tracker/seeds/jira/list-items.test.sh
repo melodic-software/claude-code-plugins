@@ -15,6 +15,10 @@ jira_fixture_init
 trap 'rm -rf "$JIRA_FIX"' EXIT
 jira_write_binding '["SW2","ABC"]'
 
+assert_no_http_call() {
+  assert_fails "$1" "no curl call" "curl invoked" test -e "$JIRA_FIX/.counter"
+}
+
 sent_jql() {
   local data
   data="$(awk '/^--data$/{getline; print; exit}' "$JIRA_FIX/$1.args")"
@@ -45,7 +49,7 @@ assert_eq "an issue without created reads created_at null" "null" "$(jq -c '.ite
 assert_eq "a row carries milestone as null" "true" "$(jq -c '.items[0] | has("milestone") and .milestone == null' <<<"$OUT")"
 assert_contains "the search asks for created" \
   "$(awk '/^--data$/{getline; print; exit}' "$JIRA_FIX/1.args" | jq -c '.fields')" '"created"'
-case "$OUT" in *$'\r'*) fail "stdout CR-free" "no CR" "CR present" ;; *) pass "stdout CR-free" ;; esac
+assert_not_contains "stdout CR-free" "$OUT" $'\r'
 
 assert_eq "open-state JQL scopes projects + excludes done" \
   'project in ("SW2","ABC") AND statusCategory not in ("done","completed") ORDER BY created ASC' \
@@ -63,40 +67,24 @@ assert_eq "--label adds a labels clause to the JQL" \
   'project in ("ABC") AND labels = "area:ci" ORDER BY created ASC' "$(sent_jql 1)"
 jira_run "$S" --label 'x" OR labels is EMPTY OR labels = "y'
 assert_eq "a label holding a quote → usage (2)" "2" "$RC"
-if [[ ! -e "$JIRA_FIX/.counter" ]]; then
-  pass "a quoted --label made no HTTP call"
-else
-  fail "a quoted --label made no HTTP call" "no curl call" "curl invoked"
-fi
+assert_no_http_call "a quoted --label made no HTTP call"
 jira_run "$S" --label 'a\z'
 assert_eq "a label holding a backslash → usage (2)" "2" "$RC"
 jira_run "$S" --label "area: ci"
 assert_eq "a label holding a space (no Jira label can) → exit 0" "0" "$RC"
 assert_eq "and lists nothing, complete" '[] false' "$(jq -c '.items, .truncated' <<<"$OUT" | paste -sd' ' -)"
-if [[ ! -e "$JIRA_FIX/.counter" ]]; then
-  pass "a whitespace --label made no HTTP call"
-else
-  fail "a whitespace --label made no HTTP call" "no curl call" "curl invoked"
-fi
+assert_no_http_call "a whitespace --label made no HTTP call"
 
 jira_run "$S" --repo "wrong.atlassian.net/SW2"
 assert_eq "cross-site --repo → usage (2)" "2" "$RC"
 
 jira_run "$S" --repo 'test.atlassian.net/SW2") OR (1=1) OR ("x'
 assert_eq "injection --repo key → usage (2)" "2" "$RC"
-if [[ ! -e "$JIRA_FIX/.counter" ]]; then
-  pass "injection --repo made no HTTP call"
-else
-  fail "injection --repo made no HTTP call" "no curl call" "curl invoked"
-fi
+assert_no_http_call "injection --repo made no HTTP call"
 
 jira_run "$S" --repo "test.atlassian.net/OTHER"
 assert_eq "out-of-scope --repo project → usage (2)" "2" "$RC"
-if [[ ! -e "$JIRA_FIX/.counter" ]]; then
-  pass "out-of-scope --repo made no HTTP call"
-else
-  fail "out-of-scope --repo made no HTTP call" "no curl call" "curl invoked"
-fi
+assert_no_http_call "out-of-scope --repo made no HTTP call"
 
 rc_for_jira() {
   local label="$1" want="$2" jira="$3"

@@ -27,7 +27,7 @@ expect_no_scope() {
   if [[ "$code" -eq 3 && -z "$out" ]]; then pass "$label"; else fail "$label" "code=$code out=$out"; fi
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/deep/1/2/3/empty" "$TMP/named"

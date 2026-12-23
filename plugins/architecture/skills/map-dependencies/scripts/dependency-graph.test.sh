@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GRAPH="$SCRIPT_DIR/dependency-graph.sh"
 RENDER="$SCRIPT_DIR/render-dependencies.sh"
 PORTFOLIO="$SCRIPT_DIR/../../map-landscape/scripts/portfolio-facts.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/architecture/lib/test-helpers.sh

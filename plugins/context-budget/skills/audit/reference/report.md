@@ -70,14 +70,14 @@ mode; the displayed fraction in cli-parse mode).
    you to apply it. A `fix` reply follows the Fix path in SKILL.md instead.
    - **No offer to write it.** Do not ask "Should I write this?" or offer to edit on a yes. Only `fix`
      takes an approval, and only for a project edit.
-   - **The edit is for a project settings file:** "To have it applied one lever at a time, with your
-     approval, run `/context-budget:audit fix`." Leave this out for a user-global edit, which `fix`
-     only prints too.
-   - **This run took a baseline snapshot:** "After the edit, ask me to re-measure: I compare a new
-     snapshot with this run's baseline and add the before/after row to the ledger."
-   - **It took none, as with a pasted record:** "Before the edit, run `/context-budget:audit` to take
-     a baseline. After the edit, ask me to re-measure: I compare the two snapshots and add the
-     before/after row to the ledger."
+   - **Give these numbered steps:**
+     1. "Before the edit, run `/context-budget:audit` to take a baseline." Leave this step out when
+        this run took a baseline snapshot.
+     2. "Run `/context-budget:audit fix` to have the edit applied one lever at a time, with your
+        approval, or paste it yourself." For an edit outside the project's settings files, which `fix`
+        only prints too, write "Paste it yourself." instead.
+     3. "After the edit, ask me to re-measure: I compare the two snapshots and add the before/after
+        row to the ledger."
 
 ## Rules
 

@@ -16,7 +16,7 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 node --input-type=module - "$SCRIPT_DIR" "$work" <<'NODE'
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -164,8 +164,6 @@ check("--branding-option applies label and emits SVG omission notice on stderr",
 
 const cacheRoot = `${work}/claude-cfg`;
 const cachedPlugin = `${cacheRoot}/plugins/cache/test-mkt/education/1.0.0`;
-const { copyFileSync: copyCachedFile } = await import("node:fs");
-const { dirname: cachedDirname } = await import("node:path");
 for (const rel of [
   ".claude-plugin/plugin.json",
   "lib/config-cascade.mjs",
@@ -179,8 +177,8 @@ for (const rel of [
   "reference/html-tokens.css",
   "skills/quiz-me/scripts/build-report.mjs",
 ]) {
-  mkdirSync(cachedDirname(`${cachedPlugin}/${rel}`), { recursive: true });
-  copyCachedFile(resolve(pluginDir, rel), `${cachedPlugin}/${rel}`);
+  mkdirSync(dirname(`${cachedPlugin}/${rel}`), { recursive: true });
+  copyFileSync(resolve(pluginDir, rel), `${cachedPlugin}/${rel}`);
 }
 writeFileSync(`${cacheRoot}/settings.json`, JSON.stringify({
   pluginConfigs: { "education@test-mkt": { options: { branding: JSON.stringify({ logo: { label: "Cached Quiz Brand" } }) } } },

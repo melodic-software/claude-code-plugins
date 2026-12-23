@@ -222,7 +222,7 @@ export function main(argv) {
   }
   if (!args.dir || !args.seq || !args.url) fail("usage: --dir <run dir> --seq <n> --url <host url>");
   if (!/^[1-9][0-9]{0,8}$/.test(args.seq)) fail("--seq is the note's integer seq");
-  if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}\/$/.test(args.url)) fail("--url is the host url ensure-running printed");
+  if (!/^http:\/\/(127\.0\.0\.1|localhost):[0-9]{1,5}\/$/.test(args.url)) fail("--url is the host url ensure-running printed");
   const dir = resolve(args.dir), seq = Number(args.seq);
   const read = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), "utf8"));
   const schema = read("./note.schema.json");

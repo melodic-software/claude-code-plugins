@@ -28,15 +28,12 @@ import {
   thunderFor,
   thunderOf,
 } from './sound.js'
+import { mixerHost } from './sound-mixer-testing.js'
 import {
   wait,
   NIGHT,
   type Ran,
   type FakeMixer,
-  isMixerTool,
-  runLines,
-  readMixer,
-  closeMixer,
   sky,
   stand,
   ranBy,
@@ -45,50 +42,18 @@ import {
   shaderAt,
 } from './sound-testing.js'
 
-declare function setTimeout(fn: () => void, ms: number): unknown
+const thunderIn = (mixers: readonly FakeMixer[]): Ran[] => mixers.flatMap(m => m.ran).filter(r => r.words[0] === 'shot' && r.words[1]!.startsWith('thunder/'))
 
 const STORM_MIXER_OPTS = { timeoutMs: 30000, options: { ...NIGHT, weather: 'storm' } }
 
 if (BUILT.includes('sound') && BUILT.includes('weather') && !WITHOUT.includes('weather.lightning')) {
   test('in the plugin, /bedroom weather strike (the card\'s bolt) brings one thunder to the mixer, 1 to 4 s after the flash, and /bedroom sound names it', STORM_MIXER_OPTS, async ($, on) => {
-    const mixers: FakeMixer[] = []
-    const unassigned: FakeMixer[] = []
-    const byToken = new Map<unknown, FakeMixer>()
-    const mixerFor = (token: unknown): FakeMixer => {
-      let m = byToken.get(token)
-      if (m === undefined) {
-        m = unassigned.shift()!
-        byToken.set(token, m)
-      }
-      return m
-    }
-    on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000, tokens: 20_000, percent: 10 }, rateLimits: [] } }))
-    on('session.info', () => ({ value: { platform: 'wsl', isHosted: false } as never }))
-    on('env.get', (_, e) => ({ value: e.name === 'PATH' ? '/win:/usr/bin' : undefined }))
-    on('fs.exists', (_, e) => ({ value: isMixerTool(String(e.path)) }))
-    on('process.run', () => ({ value: { exitCode: 0, stdout: 'W:\\room\\sounds\\bedroom\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
-    on('audio.play', () => ({ value: undefined }))
-    let clockNow = (): number => 0
-    on('process.open', () => {
-      const m: FakeMixer = { ran: [], outbox: [], ended: false, last: 0 }
-      mixers.push(m)
-      unassigned.push(m)
-      return { value: {} }
-    })
-    on('process.send', (_, e) => {
-      runLines(mixerFor(e.token), e.text, clockNow())
-      return { value: undefined }
-    })
-    on('process.read', async (_, e) => ({ value: await readMixer(mixerFor(e.token), () => clockNow(), wake => void setTimeout(wake, 20)) }))
-    on('process.close', (_, e) => {
-      closeMixer(mixerFor(e.token), clockNow())
-      return { value: undefined }
-    })
+    const { mixers, useClock } = mixerHost(on)
     let calm = EVENING
     while (![0, 1, 2].every(k => strike((minuteOfHalfDay(calm) + k) % 720) === undefined)) calm += 60_000
     const room = await startRoom($, on, { now: calm, fakes: false })
-    clockNow = () => room.clock.now()
-    const thunder = (): Ran[] => mixers.flatMap(m => m.ran).filter(r => r.words[0] === 'shot' && r.words[1]!.startsWith('thunder/'))
+    useClock(room.clock)
+    const thunder = (): Ran[] => thunderIn(mixers)
 
     expect(await room.run('sound on')).toMatch(/^sound is on/)
     await room.clock.advance(40_000)
@@ -150,7 +115,7 @@ if (BUILT.includes('sound')) {
     await s.advance(2000 + 4490)
     expect(ranBy(s).filter(line => line.startsWith('shot thunder/'))).toEqual([])
     await s.advance(10)
-    const thunder = s.mixers[0]!.ran.filter(r => r.words[0] === 'shot' && r.words[1]!.startsWith('thunder/'))
+    const thunder = thunderIn([s.mixers[0]!])
     expect(thunder.map(r => [r.words[1], r.at])).toEqual([[thunderOf(saved, { at: struck, delayS: 4.5 }).file, struck + 4500]])
     expect(Math.abs(Number(thunder[0]!.words[2]) - Math.min(1, gainOf(70) * thunderOf(saved, { at: struck, delayS: 4.5 }).factor))).toBeLessThan(0.0001)
     const levels = s.mixers[0]!.ran.filter(r => r.words[0] === 'level')
@@ -186,7 +151,7 @@ if (BUILT.includes('sound')) {
     Object.assign(sky, { sun: 6, weather: 4 })
     await engineCommand(s.$, await s.ctx(), 'sound', ['on'])
     const thunders = BUILT.includes('weather') && !WITHOUT.includes('weather.lightning')
-    const heard = (): Ran[] => s.mixers.flatMap(m => m.ran).filter(r => r.words[0] === 'shot' && r.words[1]!.startsWith('thunder/'))
+    const heard = (): Ran[] => thunderIn(s.mixers)
     for (const minute of strikes.slice(0, 4)) {
       await s.advance(tickAt(minute) - s.now())
       const tick = s.now()
@@ -224,7 +189,7 @@ if (BUILT.includes('sound')) {
     Object.assign(sky, { sun: 6, weather: 4 })
     await engineCommand(s.$, await s.ctx(), 'sound', ['on'])
     await s.settle()
-    const heard = (): Ran[] => s.mixers.flatMap(m => m.ran).filter(r => r.words[0] === 'shot' && r.words[1]!.startsWith('thunder/'))
+    const heard = (): Ran[] => thunderIn(s.mixers)
     const shows = noteForcedStrike(s.now(), 1000)
     const due = shows + forcedDelayS(shows) * 1000
     expect(forcedDelayS(shows) >= 1 && forcedDelayS(shows) <= 4).toBe(true)

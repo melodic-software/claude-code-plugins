@@ -86,8 +86,8 @@ test("files locked Bug issue with models.issue-status.field-id from YAML when ci
   assert.ok(fieldCall);
   const fieldValues = (fieldCall.body as { issue_field_values: { field_id: number; value: string }[] })
     .issue_field_values;
-  assert.equal(fieldValues[0].field_id, 48484079);
-  assert.equal(fieldValues[0].value, "needs-triage");
+  assert.equal(fieldValues[0]?.field_id, 48484079);
+  assert.equal(fieldValues[0]?.value, "needs-triage");
   assert.equal(JSON.parse(stdout.join("")).mode, "tripped");
 });
 

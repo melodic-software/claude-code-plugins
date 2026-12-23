@@ -5,23 +5,27 @@ async page => {
   page.on("pageerror", e => errors.push(String(e)));
   const base = "http://127.0.0.1:__PORT__/";
   const text = async s => (await page.textContent(s).catch(() => "")) || "";
-  const until = (fn, timeout) => page.waitForFunction(fn, null, {timeout}).then(() => true).catch(() => false);
+  const until = (fn, timeout, arg = null) => page.waitForFunction(fn, arg, {timeout}).then(() => true, () => false);
   const focused = () => page.evaluate(() => { const a = document.activeElement; return a.name === "choice" ? "radio " + a.value : a.id || a.tagName; });
   const labels = () => page.$$eval("#choices .choice b", els => els.map(e => e.textContent));
   const pick = async id => {
     const q = '.qbtn[data-q="' + id + '"]', b = ".rail-list " + q;
-    await page.waitForFunction(s => !!document.querySelector(s), b, {timeout: 8000, polling: 50}).catch(() => {});
+    const selected = () => until(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, 4000, id);
+    await until(s => !!document.querySelector(s), 8000, b);
     for (let i = 0; i < 4; i++) {
       if (!(await page.isVisible(b))) await page.click('.sec[data-collapsed="true"]:has(' + q + ") .sec-h", {timeout: 2000}).catch(() => {});
       if (await page.click(b, {timeout: 2000}).then(() => true, () => false)) {
-        await page.waitForFunction(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, {timeout: 4000, polling: 50}).catch(() => {});
+        await selected();
         return;
       }
     }
     await page.click(b);
-    await page.waitForFunction(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, {timeout: 4000, polling: 50}).catch(() => {});
+    await selected();
   };
   const nudgeVisible = () => page.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
+  const patched = change => async route => { const res = await route.fetch(), body = await res.json(); change(body); await route.fulfill({response: res, json: body}); };
+  const setMeta = (body, fields) => { body.questions.meta = {...body.questions.meta, ...fields}; };
+  const setE1 = (body, fields) => Object.assign(body.questions.questions.find(q => q.id === "E1"), fields);
   try {
   await page.setViewportSize({width: 1400, height: 860});
   await page.goto(base);
@@ -37,12 +41,10 @@ async page => {
   ok("a data dir without meta.emojiMarkers leads the question title with the question anchor", (await text("#qhead")).startsWith("❓ "), await text("#qhead"));
 
   ok("a data dir without meta.ledgerSync shows no ledger line", await page.evaluate(() => document.getElementById("ledgerLine").hidden));
-  const withLedger = sync => route => route.fetch().then(async res => {
-    const body = await res.json();
-    body.questions.meta = Object.assign({}, body.questions.meta, {ledgerSync: sync});
-    body.questions.questions.forEach(q => { if (q.id === "E1") q.commits = ["Cache the lockfile", "Prune weekly"]; });
+  const withLedger = sync => patched(body => {
+    setMeta(body, {ledgerSync: sync});
+    setE1(body, {commits: ["Cache the lockfile", "Prune weekly"]});
     body.responses.responses = Object.assign({}, body.responses.responses, {E1: {decision: "accept", updatedAt: "2026-01-01T00:00:00Z", seq: 1}});
-    await route.fulfill({response: res, json: body});
   });
   await page.route("**/api/state", withLedger({rev: 7, rows: ["Q2"]}));
   await nudgeVisible();
@@ -61,11 +63,9 @@ async page => {
   await nudgeVisible(); await page.waitForTimeout(400);
 
   const SHA = "0123456789abcdef0123456789abcdef01234567", BLOB = p => "https://github.com/o/r/blob/" + SHA + "/" + p;
-  const withPaths = commit => route => route.fetch().then(async res => {
-    const body = await res.json();
-    body.questions.meta = Object.assign({}, body.questions.meta, {repo: "o/r"}, commit ? {commit} : {});
-    body.questions.questions.forEach(q => { if (q.id === "E1") Object.assign(q, {recommendation: "Yes, per plugins/rec.py:12.", commits: ["Keep docs/commit.md current"], alternatives: [{key: "a", text: "No, see lib/alt.js"}, {key: "b", text: "Only on main"}]}); });
-    await route.fulfill({response: res, json: body});
+  const withPaths = commit => patched(body => {
+    setMeta(body, {repo: "o/r", ...(commit ? {commit} : {})});
+    setE1(body, {recommendation: "Yes, per plugins/rec.py:12.", commits: ["Keep docs/commit.md current"], alternatives: [{key: "a", text: "No, see lib/alt.js"}, {key: "b", text: "Only on main"}]});
   });
   const pathLinks = () => page.evaluate(() => {
     const hrefs = e => e ? [...e.querySelectorAll("a")].map(a => a.getAttribute("href")) : null;
@@ -85,11 +85,9 @@ async page => {
   await page.unroute("**/api/state");
   await nudgeVisible(); await page.waitForTimeout(400);
 
-  const lightning = route => route.fetch().then(async res => {
-    const body = await res.json();
-    body.questions.meta = Object.assign({}, body.questions.meta, {style: "lightning"});
-    body.questions.questions.forEach(q => { if (q.id === "E1") Object.assign(q, {major: true, commits: ["Cache the lockfile", "Prune weekly"], basis: "Every run downloads the same 2 GB today.\nFlips if: the cache misses more than half the time."}); });
-    await route.fulfill({response: res, json: body});
+  const lightning = patched(body => {
+    setMeta(body, {style: "lightning"});
+    setE1(body, {major: true, commits: ["Cache the lockfile", "Prune weekly"], basis: "Every run downloads the same 2 GB today.\nFlips if: the cache misses more than half the time."});
   });
   const liteCard = () => page.evaluate(() => ({lite: document.querySelector("#lite .lite-rec")?.textContent ?? null, lines: [...document.querySelectorAll("#lite .lite-line")].map(p => p.textContent),
     toggle: document.getElementById("liteToggle")?.textContent ?? null, rec: !!document.querySelector(".recbox"), discl: !!document.getElementById("discl"), commits: document.querySelectorAll(".crow").length, choices: document.querySelectorAll("#choices .choice").length}));
@@ -158,7 +156,7 @@ async page => {
   const open = await page.evaluate(() => ({radios: [...document.querySelectorAll("#choices input")].every(r => !r.disabled), hint: document.getElementById("saveHint").textContent}));
   ok("back online, the radios are enabled again", back && open.radios && !/Not connected/.test(open.hint), JSON.stringify(open));
 
-  await page.route("**/api/state", async route => { const res = await route.fetch(); const body = await res.json(); body.instance = "restarted-" + body.instance; await route.fulfill({response: res, json: body}); });
+  await page.route("**/api/state", patched(body => { body.instance = "restarted-" + body.instance; }));
   await nudgeVisible();
   const restarted = await until(() => /^Server restarted/.test(document.getElementById("pill").textContent), 8000);
   await page.waitForTimeout(200);

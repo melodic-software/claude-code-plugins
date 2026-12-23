@@ -98,6 +98,8 @@ outputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Resolve the run's standards commit
     id: standards
     continue-on-error: true
@@ -125,6 +127,7 @@ runs:
     if: github.event_name == 'merge_group'
     env:
       GH_TOKEN: ${{ github.token }}
+      API_BUDGET_FORMAT: notice
       RULES: ${{ steps.queue_rules.outputs.ok == 'true' && format('{0}/queue-rules', runner.temp) || '' }}
       LANES_APP_SENDER_ID: ${{ inputs.lanes-app-sender-id }}
       AUTOMATION_LANES_ENABLED: ${{ inputs.automation-lanes-enabled }}

@@ -51,14 +51,13 @@ import collections
 import difflib
 import json
 import re
-import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from pathlib import Path
 from typing import IO
 
-_GIT = shutil.which("git") or "git"
+from repo_specs import GIT, git, label_for, read_specs, resolve_ref
 
 SKIP_PATH = re.compile(
     r"(^|/)(evals?|fixtures?|tests?|__tests__|test-data|testdata|__snapshots__|snapshots|vendor|node_modules)/",
@@ -110,7 +109,7 @@ class BatchReader:
     def _ensure(self) -> subprocess.Popen[bytes]:
         if self._proc is None:
             self._proc = subprocess.Popen(  # noqa: S603
-                [_GIT, "-C", self.path, "cat-file", "--batch"],
+                [GIT, "-C", self.path, "cat-file", "--batch"],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
@@ -178,28 +177,6 @@ class BatchReader:
                 self._proc = None
 
 
-def git(path: str, *args: str) -> tuple[int, bytes]:
-    r = subprocess.run([_GIT, "-C", path, *args], capture_output=True)  # noqa: S603
-    return r.returncode, r.stdout
-
-
-def label_for(path: str) -> str:
-    rc, out = git(path, "remote", "get-url", "origin")
-    if rc == 0:
-        m = re.search(r"[:/]([^/:]+/[^/]+?)(\.git)?/?$", out.decode().strip())
-        if m:
-            return m.group(1)
-    return Path(path).resolve().name
-
-
-def resolve_ref(path: str, ref: str | None) -> tuple[str | None, str | None]:
-    for cand in [ref] if ref else ["origin/HEAD", "HEAD"]:
-        rc, out = git(path, "rev-parse", "--verify", "-q", cand + "^{commit}")
-        if rc == 0:
-            return cand, out.decode().strip()
-    return None, None
-
-
 def blobs(path: str, commit: str):
     rc, out = git(path, "ls-tree", "-r", "-z", commit)
     if rc != 0:
@@ -256,19 +233,6 @@ def emit_records(records: list[dict[str, object]], as_json: bool) -> None:
         print("\t".join(tsv_cell(value) for value in rec.values()))
 
 
-def _spec_lines(lines: Iterable[str]) -> list[str]:
-    return [ln.strip() for ln in lines if ln.strip() and not ln.startswith("#")]
-
-
-def _read_repo_specs(a: argparse.Namespace) -> list[str]:
-    if not a.repos_from:
-        return a.repos
-    if a.repos_from == "-":
-        return a.repos + _spec_lines(sys.stdin)
-    with Path(a.repos_from).open(encoding="utf-8") as fh:
-        return a.repos + _spec_lines(fh)
-
-
 def _resolve_repos(
     specs: list[str], ref: str | None
 ) -> tuple[dict[str, tuple[str, str]], list[dict[str, object]]]:
@@ -278,9 +242,13 @@ def _resolve_repos(
         label, sep, path = spec.partition("=")
         if not sep:
             label, path = None, spec
-        if not Path(path).is_dir():
+        if not path or not Path(path).is_dir():
             records.append(
-                {"kind": "skip", "label": label or path, "reason": "not a directory"}
+                {
+                    "kind": "skip",
+                    "label": label or path or "(empty)",
+                    "reason": "not a directory",
+                }
             )
             continue
         label = label or label_for(path)
@@ -422,11 +390,12 @@ def main() -> int:
     ap.add_argument("repos", nargs="*")
     a = ap.parse_args()
 
-    repos, records = _resolve_repos(_read_repo_specs(a), a.ref)
-
+    repos: dict[str, tuple[str, str]] = {}
+    records: list[dict[str, object]] = []
     try:
+        repos, records = _resolve_repos(read_specs(a.repos, a.repos_from), a.ref)
         managed_any, managed_repo = load_managed(a.managed, set(repos))
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         emit_records(records, a.as_json)
         print(f"cross-repo-dups.py: {e}", file=sys.stderr)
         return 2

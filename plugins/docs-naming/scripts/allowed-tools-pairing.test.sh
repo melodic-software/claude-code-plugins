@@ -8,12 +8,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 SKILLS=(setup audit-file-names realign-file-names generate-file-name-gate)
 
-expected_granted() {
-  case "$1" in
-    *) echo "" ;;
-  esac
-}
-
 fails=0
 pass() { echo "PASS: $1"; }
 fail() {
@@ -74,20 +68,7 @@ for skill in "${SKILLS[@]}"; do
     fi
   done
 
-  expected="$(expected_granted "$skill")"
-  if [[ -n "$expected" ]]; then
-    actual="$(printf '%s\n' "${granted[@]}" | sort -u | tr '\n' ' ')"
-    actual="${actual% }"
-    if [[ "$actual" == "$expected" ]]; then
-      pass "$skill: granted set matches the allowlist exactly"
-    else
-      fail "$skill: granted set drifted from the allowlist
-    expected: $expected
-    actual:   $actual"
-    fi
-  else
-    note "$skill: names no allowlist, so the granted-set comparison did not run"
-  fi
+  note "$skill: names no allowlist, so the granted-set comparison did not run"
 done
 
 if [[ $fails -ne 0 ]]; then

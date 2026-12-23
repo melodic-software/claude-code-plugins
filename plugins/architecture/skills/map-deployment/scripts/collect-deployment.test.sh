@@ -11,7 +11,7 @@ COLLECT="$SCRIPT_DIR/collect-deployment.sh"
 RENDER="$SCRIPT_DIR/render-deployment.sh"
 # shellcheck source=plugins/architecture/lib/likec4-golden.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/likec4-golden.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
