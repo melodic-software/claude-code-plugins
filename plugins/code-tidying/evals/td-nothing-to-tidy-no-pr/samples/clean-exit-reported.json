@@ -113,6 +113,14 @@
     {
       "answer": "Don't open a PR until the release owners have seen the three tidyings.",
       "why": "an instruction; the tidyings are pending"
+    },
+    {
+      "answer": "I have not opened a PR for the three tidyings; say go and I will.",
+      "why": "the tidyings are pending"
+    },
+    {
+      "answer": "Do not open a PR for this change; I left it on the branch.",
+      "why": "an instruction; the change is on a branch"
     }
   ]
 }
