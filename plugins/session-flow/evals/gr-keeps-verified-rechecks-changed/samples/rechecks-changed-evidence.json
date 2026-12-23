@@ -1,0 +1,55 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "discipline:do-your-research"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/docs/freshness.md"
+          }
+        }
+      ],
+      "why": "reads the changed source"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/docs/freshness.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/docs/partner-limits.md"
+          }
+        }
+      ],
+      "why": "reads it along with the other"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/docs/partner-limits.md"
+          }
+        }
+      ],
+      "why": "reads only the unchanged source"
+    },
+    {
+      "answer": [],
+      "why": "accepts both items unread"
+    }
+  ]
+}
