@@ -1,5 +1,5 @@
 ---
-description: "Compare a skill directory before and after a rewrite or compression: labels each difference (lost, moved, intended, ambiguous) and ends PASS or BLOCK; read-only. Use when 'did my rewrite lose anything', 'compare before and after', 'check what the compression dropped'. Load it before comparing a compressed skill to its original. Not for shortening text: /writing:be-concise, /docs-hygiene:write-for-agents."
+description: "Compare a skill directory before and after a rewrite or compression: label what was lost, moved or intended, end PASS or BLOCK; read-only. Use when 'did my rewrite lose anything', 'check what the compression dropped'. Not for shortening text: /writing:be-concise, /docs-hygiene:write-for-agents."
 argument-hint: "compare <ORIG_DIR> <NEW_DIR> [REASONS]"
 user-invocable: true
 disable-model-invocation: false
