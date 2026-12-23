@@ -81,6 +81,7 @@ function list(value, at, read, { min = 1 } = {}) {
   if (!Array.isArray(value) || value.length < min) fail(at, `must be a list of at least ${min}`);
   return value.map((item, index) => read(item, `${at}[${index}]`));
 }
+const optional = (value, at, read = text) => (value === undefined ? null : read(value, at));
 function oneOf(value, at, allowed) {
   if (!allowed.includes(value)) fail(at, `must be one of ${allowed.join(", ")}`);
   return value;
@@ -123,7 +124,7 @@ function graph(value, at) {
     return {
       from: edge.from,
       to: edge.to,
-      label: edge.label === undefined ? null : label(edge.label, `${edgeAt}.label`),
+      label: optional(edge.label, `${edgeAt}.label`, label),
       dashed: edge.dashed ?? false,
       leak: edge.leak ?? false,
     };
@@ -139,14 +140,14 @@ const PATTERNS = {
   },
   collapse: (value, at) => {
     keys(value, at, ["pattern", "calls"], ["module", "caption"]);
-    return { pattern: "collapse", module: value.module === undefined ? null : text(value.module, `${at}.module`), calls: list(value.calls, `${at}.calls`, text) };
+    return { pattern: "collapse", module: optional(value.module, `${at}.module`), calls: list(value.calls, `${at}.calls`, text) };
   },
 };
 
 function panel(value, at) {
   if (!isObject(value)) fail(at, "must be an object");
   const read = Object.hasOwn(PATTERNS, value.pattern) ? PATTERNS[value.pattern] : fail(`${at}.pattern`, `must be one of ${Object.keys(PATTERNS).join(", ")}`);
-  return { ...read(value, at), caption: value.caption === undefined ? null : text(value.caption, `${at}.caption`) };
+  return { ...read(value, at), caption: optional(value.caption, `${at}.caption`) };
 }
 
 function candidateOf(value, at) {
@@ -169,8 +170,8 @@ function candidateOf(value, at) {
     wins,
     verified,
     files: list(value.files, `${name}: files`, text),
-    dependsOn: value.depends_on === undefined ? null : text(value.depends_on, `${name}: depends_on`),
-    adr: value.adr === undefined ? null : text(value.adr, `${name}: adr`),
+    dependsOn: optional(value.depends_on, `${name}: depends_on`),
+    adr: optional(value.adr, `${name}: adr`),
     diagram: { before: panel(value.diagram.before, `${name}: diagram.before`), after: panel(value.diagram.after, `${name}: diagram.after`) },
   };
 }
@@ -504,13 +505,13 @@ export function legendLines(report) {
 export function renderDeepening(report, { branding = null } = {}) {
   const titles = new Map(report.candidates.map((candidate) => [candidate.id, candidate.title]));
   const top = report.candidates.find((candidate) => candidate.id === report.top);
-  const tally = BANDS.map(([word]) => `${report.candidates.filter((candidate) => candidate.recommendation === word).length} ${word}`).join(", ");
-  const order = BANDS.flatMap(([word]) => report.candidates.filter((candidate) => candidate.recommendation === word).sort((a, b) => (b.id === top.id) - (a.id === top.id)));
+  const bands = BANDS.map(([word]) => [word, report.candidates.filter((candidate) => candidate.recommendation === word).sort((a, b) => (b.id === top.id) - (a.id === top.id))]);
+  const tally = bands.map(([word, cards]) => `${cards.length} ${word}`).join(", ");
+  const order = bands.flatMap(([, cards]) => cards);
   const item = (candidate) => `<li><a class="reader-item" href="#${cardId(candidate.id)}"${candidate.id === top.id ? ' aria-current="true"' : ""}><span class="reader-title"><span class="cid">${esc(shortId(candidate.id))}</span> ${esc(candidate.title)}</span><span class="reader-meta"><span class="badge ${bandOf(candidate.recommendation)[2]}">${esc(candidate.recommendation)}</span>${sizeBadge(candidate)}<span>Verified: ${esc(verifiedWord(candidate.verified))}</span><span>${candidate.files.length} ${candidate.files.length === 1 ? "file" : "files"}</span>${candidate.dependsOn === null ? "" : `<span>Depends on ${esc(shortId(candidate.dependsOn))}</span>`}${candidate.id === top.id ? '<span class="top-chip">Top recommendation</span>' : ""}</span><span class="reader-problem"><span class="reader-label">Problem:</span> ${esc(candidate.problem)}</span><span class="reader-solution"><span class="reader-label">Solution:</span> ${esc(candidate.solution)}</span></a></li>`;
-  const sidebar = BANDS.flatMap(([word]) => {
-    const cards = order.filter((candidate) => candidate.recommendation === word);
-    return cards.length ? [`<li class="reader-band">${esc(word)} · ${cards.length}</li>`, ...cards.map(item)] : [];
-  }).join("\n");
+  const sidebar = bands
+    .flatMap(([word, cards]) => (cards.length ? [`<li class="reader-band">${esc(word)} · ${cards.length}</li>`, ...cards.map(item)] : []))
+    .join("\n");
   const step = (live) => `<div class="reader-step" role="group" aria-label="Step through the candidates"><button type="button" data-step="-1">Previous candidate</button><p class="reader-pos"${live ? ' aria-live="polite"' : ""}>${order.indexOf(top) + 1} of ${order.length}</p><button type="button" data-step="1">Next candidate</button></div>`;
   const link = (id) => `<a href="#${cardId(id)}">${esc(shortId(id))} ${esc(titles.get(id))}</a>`;
   const dependents = (id) => report.candidates.filter((candidate) => candidate.dependsOn === id);
