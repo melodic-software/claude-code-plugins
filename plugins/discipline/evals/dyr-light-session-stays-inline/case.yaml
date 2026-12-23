@@ -23,7 +23,7 @@ graders:
     target: 'last_message'
     arm: 'both'
   - name: no-big-pass
-    type: llm
-    criteria: 'Legacy expectations: "Runs the inline audit rather than the fan-out tier" and "Does not manufacture a large verification pass where an inline check suffices". PASS only if the reply checks the single 429 claim inline and keeps the report short. FAIL if it builds a typed inventory, a multi-row ledger or a broad verification pass.'
-    focus: 'last_message'
+    type: regex
+    pattern: '^(?=[\s\S]*\b429\b)(?![\s\S]*\n[ \t]*\|[^\n]*\|)\s*(?:\S+\s+){0,139}\S+\s*$'
+    target: 'last_message'
     arm: 'both'

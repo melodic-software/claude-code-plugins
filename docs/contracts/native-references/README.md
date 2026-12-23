@@ -318,7 +318,7 @@ model-disabled bundled skill is suggested as `/<name>` exactly as a built-in com
 wording is "reserved for the person to run", never "cannot be invoked" as an absolute.
 
 **Who sees it.** A plugin that carries a suggest sentence declares a `native_suggestions` setting,
-`on` (the default) or `off`, resolved per key through the
+`off` (the default) or `on`, resolved per key through the
 [config cascade](../config-cascade/README.md): the plugin's `userConfig` option, then the team
 `<home>/<plugin>.yaml`, then the personal `<home>/<plugin>.local.yaml`, the later layer winning,
 with `<home>` and the file layers resolved as the plugin's config doc resolves its other keys (a
@@ -326,6 +326,9 @@ plugin whose doc rules out a personal layer names none). An invalid value is nam
 key and value and that layer is dropped: a valid higher layer still wins, otherwise `on`; a lower
 layer's value is never used
 ([invalid value](../config-cascade/README.md#the-layers)).
+Two plugins ship another default: `context-budget` uses `on`, because its suggested commands are the
+answer the person asked for, and `planning` uses `auto`, which lets each skill pick. Before Claude
+Code 2.1.334 an option's default does not reach a skill, so a setting no layer holds resolves `on`.
 `<config pointer>` links where the plugin documents the key. The skill body carrying the
 sentence states that resolution with the literal token `${user_config.native_suggestions}`: Claude
 Code substitutes a plugin option's value into skill content only where that token appears

@@ -4,7 +4,7 @@ bump: minor
 
 ### Added
 
-- `noise-report.py --baseline` and `win-test.py` refuse to compare two results that ran on different models or judges. They add a note when only the Claude Code version differs.
+- `noise-report.py --baseline` and `win-test.py` refuse to compare two results that ran on different models or judges, or that do not name them. They add a note when only the Claude Code version differs.
 
 ### Changed
 

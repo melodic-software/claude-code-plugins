@@ -1,6 +1,6 @@
-const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+export const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-const parseObject = (text) => {
+export const parseObject = (text) => {
   try {
     const value = JSON.parse(text);
     return isMap(value) ? value : null;
@@ -10,6 +10,8 @@ const parseObject = (text) => {
 };
 
 const lastLine = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) ?? "";
+
+export const parseEnvelope = (stdout) => parseObject(stdout.trim()) ?? parseObject(lastLine(stdout));
 
 function readEvents(output, stdout) {
   const seen = { thread: null, lastStage: null, errors: [], items: [] };
@@ -86,7 +88,7 @@ export function classify(record, { exitCode, stdout, stderr, finalMessage, mode,
       why.push(`the run ended without ${output.turn_ok_event}`);
     }
   } else {
-    const envelope = parseObject(stdout.trim()) ?? parseObject(lastLine(stdout));
+    const envelope = parseEnvelope(stdout);
     if (!envelope) {
       why.push("no JSON result on stdout");
     } else {

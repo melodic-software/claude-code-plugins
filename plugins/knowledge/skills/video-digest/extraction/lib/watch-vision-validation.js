@@ -13,6 +13,7 @@ import {
   isForbiddenPipelineSessionSlug,
   isStubQualityAuditNote,
 } from "./synthesis-filename.js";
+import { readJsonFile } from "./watch-frame-index.js";
 
 export const FORBIDDEN_TRIAGE_MODELS = new Set(["selection-signals", "heuristic", "prng"]);
 
@@ -409,7 +410,7 @@ export function validateWatchChecklistForCompleteSlice(sliceDir) {
   if (!fs.existsSync(watchPath)) {
     return { valid: false, errors: ["watch.json missing"], skipped: false };
   }
-  const watch = JSON.parse(fs.readFileSync(watchPath, "utf8"));
+  const watch = readJsonFile(watchPath);
   if (watch.status !== "complete" && !watch.phases?.synthesis) {
     return { valid: true, errors: [], skipped: true };
   }
@@ -491,10 +492,10 @@ export function validateTriageManifestForSlice(sliceDir, { requireIndexMatch = t
   if (!fs.existsSync(manifestPath)) {
     return { valid: false, errors: ["key-frames/triage/manifest.json missing"] };
   }
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const manifest = readJsonFile(manifestPath);
   const indexPath = lanePath(absSlice, LANES.keyFrames, "sheet-frame-index.json");
   const indexExists = fs.existsSync(indexPath);
-  const index = indexExists ? JSON.parse(fs.readFileSync(indexPath, "utf8")) : null;
+  const index = indexExists ? readJsonFile(indexPath) : null;
 
   /** @type {Map<string, number>} */
   const expectedCounts = new Map();
@@ -521,7 +522,7 @@ export function validatePromotionDecisionsForSlice(sliceDir) {
   if (!fs.existsSync(decisionsPath)) {
     return { valid: false, errors: ["key-frames/promotion-decisions.json missing"] };
   }
-  const doc = JSON.parse(fs.readFileSync(decisionsPath, "utf8"));
+  const doc = readJsonFile(decisionsPath);
   const errors = validatePromotionDecisions(doc);
   return { valid: errors.length === 0, errors };
 }
@@ -556,7 +557,7 @@ export function validateQualityAuditForSlice(sliceDir) {
   if (!fs.existsSync(auditPath)) {
     return { valid: false, errors: ["key-frames/key-frame-quality-audit.json missing"] };
   }
-  const doc = JSON.parse(fs.readFileSync(auditPath, "utf8"));
+  const doc = readJsonFile(auditPath);
   const errors = validateQualityAudit(doc);
   return { valid: errors.length === 0, errors, doc };
 }

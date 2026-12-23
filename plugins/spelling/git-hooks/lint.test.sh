@@ -92,6 +92,12 @@ expect "stub: typos exiting non-zero with no finding fails closed, showing its o
   "1|spelling: typos exited 78 and reported no <path>:<line> finding, so the change was not checked:
 typos: config error" "$(STUB_RC=78 stub_check "$REPO")"
 
+printf 'unstaged\n' >>"$REPO/a.md"
+stub_check "$REPO" >/dev/null
+expect "stub: a partly staged file gets the same typos flags as whole files" \
+  " -c $PLUGIN/config/default-typos.toml --force-exclude --format brief --color never -- a.md" \
+  "$(sed -n 1p "$STUB_OUT/argv")"
+
 name="l"$'\n'"f.md"
 new_repo
 if printf 'clean\n' >"$REPO/$name" 2>/dev/null; then

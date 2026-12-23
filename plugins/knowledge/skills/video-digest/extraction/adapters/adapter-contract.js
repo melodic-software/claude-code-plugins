@@ -333,6 +333,10 @@ export function primaryEntry(envelope) {
  * @property {CaptionClass} captionClass - declared caption provenance class,
  *   consumed by the shared caption-selection ladder
  *   (`acquisition/select-caption.js`); must be one of {@link CAPTION_CLASSES}
+ * @property {string} [subLangs] - `--sub-langs` selector when the shared default does not fit
+ * @property {boolean} [omitAutoSubs] - skip `--write-auto-subs`
+ * @property {(detail: string) => boolean} [isMedialessRefusal] - whether a failed probe's
+ *   detail describes a valid post with no media of its own
  * @property {SourceErrorPatterns} errorPatterns
  * @property {TranscriptStrategy} transcriptStrategy - per-source default;
  *   pipeline-overridable
@@ -385,6 +389,18 @@ const KNOWN_CAPABILITIES = Object.freeze([
 const ERROR_PATTERN_CLASSES = Object.freeze(["retryable", "fatal", "loginRequired"]);
 const HOST_KEY_PATTERN = /^[a-z0-9][a-z0-9.-]*$/;
 const ADAPTER_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
+
+/**
+ * The owned-host rule: `hostname` is `host` or a subdomain of it.
+ *
+ * @param {string} hostname
+ * @param {string} host
+ * @returns {boolean}
+ */
+export function hostnameMatches(hostname, host) {
+  const normalized = hostname.toLowerCase().replace(/\.$/, "");
+  return normalized === host || normalized.endsWith(`.${host}`);
+}
 
 /**
  * Validate an adapter spec against the contract. Returns violation messages

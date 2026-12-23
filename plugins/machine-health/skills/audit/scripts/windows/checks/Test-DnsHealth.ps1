@@ -58,7 +58,7 @@ $CheckBody = {
         $summary = "DNS resolution failed for: $($failures -join ', ').$gatewayNote"
     } elseif ($null -eq $gatewayReachable) {
         $severity = 'INFO'
-        $summary = "DNS $($targets.Count - $failures.Count)/$($targets.Count) resolved; gateway unknown."
+        $summary = "DNS $($targets.Count)/$($targets.Count) resolved; gateway unknown."
     }
 
     $result = New-HealthResult -Id $id -Category $category -Os 'windows' `

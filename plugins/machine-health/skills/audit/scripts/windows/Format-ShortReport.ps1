@@ -34,17 +34,13 @@ $libRoot = Join-Path $PSScriptRoot 'lib'
 . (Join-Path $libRoot 'Read-SharedText.ps1')
 . (Join-Path $libRoot 'Read-HistoryJsonl.ps1')
 . (Join-Path $libRoot 'Get-RunDelta.ps1')
+. (Join-Path $libRoot 'New-RunSnapshot.ps1')
+Set-Alias -Name Get-Field -Value Get-SnapshotField
 
 $marker = 'machine-health checkup'
 $worstShown = 3
 $severityOrder = @('CRIT', 'WARN', 'UNKNOWN', 'INFO', 'OK')
 $readOk = @('ok', 'absent')
-
-function Get-Field($Object, [string] $Name) {
-    if ($null -eq $Object) { return $null }
-    $p = $Object.PSObject.Properties[$Name]
-    if ($p) { $p.Value } else { $null }
-}
 
 function Get-Instant($Value) {
     try {

@@ -7,8 +7,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > Repository: `{{REPO}}`
 >
 > I am present. This is the parked-decision burn-down, not the attended
-> queue: the population is the parked-decision states the attention view
-> deliberately excludes, and nothing else. This prompt invokes no skill,
+> queue: the population is the parked-decision states defined below, and
+> nothing else. This prompt invokes no skill,
 > so every contract you need is stated here. Recommend, then wait for my
 > direction before mutating.
 >

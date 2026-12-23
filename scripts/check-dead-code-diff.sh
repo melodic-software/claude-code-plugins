@@ -10,6 +10,10 @@ usage() {
 usage: check-dead-code-diff.sh [--base <ref>] [--root <dir>] [--require-tools] [-h | --help]
 EOF
 }
+usage_error() {
+  usage
+  exit 2
+}
 
 root="$(cd "$SCRIPT_DIR/.." && pwd)" || exit 2
 base="${DIFF_BASE:-}"
@@ -19,35 +23,23 @@ require_tools=0
 while (($#)); do
   case "$1" in
     --base)
-      (($# >= 2 && ${#2} > 0)) || {
-        usage
-        exit 2
-      }
+      (($# >= 2 && ${#2} > 0)) || usage_error
       base="$2"
       shift 2
       ;;
     --base=*)
       base="${1#--base=}"
-      [[ -n "$base" ]] || {
-        usage
-        exit 2
-      }
+      [[ -n "$base" ]] || usage_error
       shift
       ;;
     --root)
-      (($# >= 2 && ${#2} > 0)) || {
-        usage
-        exit 2
-      }
+      (($# >= 2 && ${#2} > 0)) || usage_error
       root="$2"
       shift 2
       ;;
     --root=*)
       root="${1#--root=}"
-      [[ -n "$root" ]] || {
-        usage
-        exit 2
-      }
+      [[ -n "$root" ]] || usage_error
       shift
       ;;
     --require-tools)
@@ -60,8 +52,7 @@ while (($#)); do
       ;;
     *)
       echo "check-dead-code-diff: unknown argument: $1" >&2
-      usage
-      exit 2
+      usage_error
       ;;
   esac
 done
@@ -170,19 +161,15 @@ if ((${#js_files[@]} > 0)); then
     if [[ -z "$knip_out" ]]; then
       if ((knip_rc != 0)); then
         cat "$knip_err" >&2
-        rm -f "$knip_err"
         rc=1
       else
-        rm -f "$knip_err"
         echo "dead-code-diff (knip): ${#js_files[@]} JS/TS file(s) checked, 0 findings."
       fi
     elif ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$knip_out"; then
       printf '%s\n' "$knip_out" >&2
       cat "$knip_err" >&2
-      rm -f "$knip_err"
       rc=1
     else
-      rm -f "$knip_err"
       changed_json="$(printf '%s\n' "${js_files[@]}" | jq -R . | jq -s .)"
       declare -A added_js=()
       while IFS= read -r -d '' added_rel; do
@@ -198,18 +185,22 @@ if ((${#js_files[@]} > 0)); then
           ((.duplicates // [])[] | "duplicate\t\($f)\t\(. | tostring)"))
       ' <<<"$knip_out")"
       findings=""
+      base_file=""
       while IFS=$'\t' read -r kind file sym; do
         [[ -n "$kind" ]] || continue
         if [[ "$kind" == "file" ]]; then
           [[ -n "${added_js[$file]:-}" ]] && findings+="${file}: unused file"$'\n'
           continue
         fi
-        if [[ -n "${added_js[$file]:-}" ]]; then
+        if [[ -n "${added_js[$file]:-}" || "$kind" == "duplicate" ]]; then
           findings+="${file}: unused ${kind} ${sym}"$'\n'
           continue
         fi
-        base_src="$(git -C "$root" show "$base:$file" 2>/dev/null || true)"
-        if [[ "$kind" == "duplicate" ]] || ! grep -qE "(^|[^A-Za-z0-9_])export[[:space:]].*([^A-Za-z0-9_]|^)${sym}([^A-Za-z0-9_]|$)" <<<"$base_src"; then
+        if [[ "$file" != "$base_file" ]]; then
+          base_file="$file"
+          base_src="$(git -C "$root" show "$base:$file" 2>/dev/null || true)"
+        fi
+        if ! grep -qE "(^|[^A-Za-z0-9_])export[[:space:]].*([^A-Za-z0-9_]|^)${sym}([^A-Za-z0-9_]|$)" <<<"$base_src"; then
           findings+="${file}: unused ${kind} ${sym}"$'\n'
         fi
       done <<<"$raw_findings"

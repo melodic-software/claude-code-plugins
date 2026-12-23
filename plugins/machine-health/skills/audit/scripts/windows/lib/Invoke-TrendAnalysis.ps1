@@ -36,6 +36,21 @@ Neutrally named: cross-OS algorithm.
 
 . (Join-Path $PSScriptRoot 'Get-CheckLastRun.ps1')
 
+$script:TrendRule = @{
+    'disk-space'         = @{ Key = 'used_pct'; Sign = 1; Raises = $true }
+    'battery'            = @{ Key = 'full_capacity_pct'; Sign = -1; Raises = $true }
+    'defender'           = @{ Key = 'signature_age_days'; Sign = 1; Raises = $true }
+    'event-log-errors'   = @{ Key = 'total_events'; Sign = 1; Raises = $true }
+    'winget-upgrades'    = @{ Key = 'upgrades_count'; Sign = 1; Raises = $true }
+    'windows-update'     = @{ Key = 'pending_update_count'; Sign = 1; Raises = $true }
+    'services'           = @{ Key = 'stopped_auto_count'; Sign = 1; Raises = $true }
+    'drivers'            = @{ Key = 'unsigned_in_store_count'; Sign = 1; Raises = $true }
+    'reliability'        = @{ Key = 'stability_min_7d'; Sign = -1; Raises = $true }
+    'claude-temp-root'   = @{ Key = 'total_gb'; Sign = 1; Raises = $true }
+    'environment-health' = @{ Key = 'user_path_length'; Sign = 1; Raises = $false }
+    'drive-root-litter'  = @{ Key = 'residue_count'; Sign = 1; Raises = $false }
+}
+
 function Format-TrendCell {
     <#
     .SYNOPSIS
@@ -77,7 +92,8 @@ function Get-TrendWorseningSign {
     [OutputType([int])]
     param([string] $CheckId)
 
-    return @('battery', 'reliability') -contains $CheckId ? -1 : 1
+    $rule = $script:TrendRule[$CheckId]
+    return $rule ? $rule.Sign : 1
 }
 
 function Invoke-TrendAnalysis {
@@ -105,8 +121,7 @@ function Invoke-TrendAnalysis {
         if ($relevantKey) {
             $fullKey = "$($r.id).$relevantKey"
             foreach ($h in $HistoryTail) {
-                if (-not $h.PSObject.Properties['checks_ran']) { continue }
-                if (@($h.checks_ran) -notcontains $r.id) { continue }
+                if (-not (Test-HistoryRanCheck -Entry $h -CheckId $r.id)) { continue }
                 if (-not $h.PSObject.Properties['top_metrics']) { continue }
                 if ($h.top_metrics.PSObject.Properties[$fullKey]) {
                     $lastMetric = $h.top_metrics.$fullKey
@@ -173,21 +188,8 @@ function Get-TrendRelevantKey {
     [OutputType([string])]
     param([Parameter(Mandatory = $true)] [string] $CheckId)
 
-    switch ($CheckId) {
-        'disk-space' { return 'used_pct' }
-        'battery' { return 'full_capacity_pct' }
-        'defender' { return 'signature_age_days' }
-        'event-log-errors' { return 'total_events' }
-        'winget-upgrades' { return 'upgrades_count' }
-        'windows-update' { return 'pending_update_count' }
-        'services' { return 'stopped_auto_count' }
-        'drivers' { return 'unsigned_in_store_count' }
-        'reliability' { return 'stability_min_7d' }
-        'claude-temp-root' { return 'total_gb' }
-        'environment-health' { return 'user_path_length' }
-        'drive-root-litter' { return 'residue_count' }
-        default { return $null }
-    }
+    $rule = $script:TrendRule[$CheckId]
+    return $rule ? $rule.Key : $null
 }
 
 function Get-CodeIntegrityRepeat {
@@ -216,12 +218,7 @@ function Get-CodeIntegrityRepeat {
     if (-not $countProp -or -not $newestProp -or $null -eq $newestProp.Value) { return $null }
     if ([long]$countProp.Value -le 0) { return $null }
 
-    $prior = $null
-    foreach ($h in $HistoryTail) {
-        if (-not $h.PSObject.Properties['checks_ran']) { continue }
-        if (@($h.checks_ran) -notcontains $Result.id) { continue }
-        $prior = $h
-    }
+    $prior = $HistoryTail | Where-Object { Test-HistoryRanCheck -Entry $_ -CheckId $Result.id } | Select-Object -Last 1
     if (-not $prior -or -not $prior.PSObject.Properties['top_metrics']) { return $null }
 
     $metrics = $prior.top_metrics
@@ -252,18 +249,7 @@ function Test-WorseningTrend {
         return $false
     }
 
-    $upwardWorsens = @(
-        'disk-space', 'defender', 'event-log-errors',
-        'winget-upgrades', 'windows-update', 'services', 'drivers',
-        'claude-temp-root'
-    )
-    $delta = $cur - $prev
-
-    if ($upwardWorsens -contains $CheckId) {
-        return $delta -ge 5
-    }
-    if ((Get-TrendWorseningSign -CheckId $CheckId) -lt 0) {
-        return $delta -le -5
-    }
-    return $false
+    $rule = $script:TrendRule[$CheckId]
+    if (-not $rule -or -not $rule.Raises) { return $false }
+    return ($cur - $prev) * $rule.Sign -ge 5
 }

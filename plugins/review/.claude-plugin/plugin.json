@@ -134,8 +134,8 @@
     "native_suggestions": {
       "type": "string",
       "title": "Native command suggestions",
-      "description": "Whether skills suggest Claude Code commands only you can run, such as /code-review ultra. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/review.yaml beats this option.",
-      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /code-review ultra. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in docs/conventions/review.yaml beats this option.",
+      "default": "off",
       "options": [
         "on",
         "off"

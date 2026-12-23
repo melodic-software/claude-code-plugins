@@ -1,5 +1,5 @@
 import { createContactSheet } from "@melodic/video-digestion/frames/contact-sheet";
-import { deduplicateFrames } from "@melodic/video-digestion/frames/dedup";
+import { deduplicateFrames, hashImageFile } from "@melodic/video-digestion/frames/dedup";
 import { extractSceneFrames } from "@melodic/video-digestion/frames/scene-detect";
 import { probeVideoDuration } from "@melodic/video-digestion/media/ffprobe-duration";
 import { createLogger } from "@melodic/video-digestion/shared/logger";
@@ -28,16 +28,8 @@ import {
  * @property {string} framesDir - Temp dir for extracted frames
  * @property {string} contactSheetsDir - Temp dir for contact sheets
  * @property {TranscriptCue[]} cues - Parsed transcript cues for densification
- * @property {number} [contactSheetBatchSize=16]
  * @property {number} [maxFrameGapSec] - Overrides the coverage plan's maximum gap between timed frames
  */
-
-/**
- * @param {import('@melodic/video-digestion/frames/models').FrameCandidate[]} frames
- */
-function asAnchorCandidates(frames) {
-  return frames.map((frame) => ({ ...frame, timestampSource: /** @type {const} */ ("anchor") }));
-}
 
 /**
  * Run the deterministic two-pass watching pipeline.
@@ -51,6 +43,7 @@ function asAnchorCandidates(frames) {
  * @param {object} [deps]
  * @param {typeof extractSceneFrames} [deps.extractSceneFrames]
  * @param {typeof deduplicateFrames} [deps.deduplicateFrames]
+ * @param {typeof hashImageFile} [deps.hashImageFile]
  * @param {typeof createContactSheet} [deps.createContactSheet]
  * @param {typeof probeVideoDuration} [deps.probeVideoDuration]
  * @param {typeof extractAnchorFrames} [deps.extractAnchorFrames]
@@ -58,16 +51,23 @@ function asAnchorCandidates(frames) {
  * @returns {Promise<WatchingSelectionState>}
  */
 export async function orchestrateWatching(
-  { videoPath, framesDir, contactSheetsDir, cues, contactSheetBatchSize = 16, maxFrameGapSec },
+  { videoPath, framesDir, contactSheetsDir, cues, maxFrameGapSec },
   {
     extractSceneFrames: runSceneDetect = extractSceneFrames,
     deduplicateFrames: runDedup = deduplicateFrames,
+    hashImageFile: hashImage = hashImageFile,
     createContactSheet: runContactSheet = createContactSheet,
     probeVideoDuration: runProbe = probeVideoDuration,
     extractAnchorFrames: runAnchorExtract = extractAnchorFrames,
     log = createLogger(),
   } = {},
 ) {
+  /** @param {number[]} timestampsSec */
+  const extractAnchors = async (timestampsSec) => {
+    const frames = await runAnchorExtract(videoPath, framesDir, timestampsSec, { log });
+    return frames.map((frame) => ({ ...frame, timestampSource: /** @type {const} */ ("anchor") }));
+  };
+
   log.info("watching: pass-1 starting (probe → scene-detect → coverage plan)");
 
   const probe = await runProbe(videoPath);
@@ -95,12 +95,14 @@ export async function orchestrateWatching(
   }
 
   log.info(`watching: anchor extraction starting count=${anchorTimestamps.length}`);
-  const anchorFrames = await runAnchorExtract(videoPath, framesDir, anchorTimestamps, { log });
-  const mergedCandidates = mergeFrameCandidates([
-    ...sceneDedup.unique,
-    ...asAnchorCandidates(anchorFrames),
-  ]);
-  const dedupResult = await runDedup(mergedCandidates, {}, { log });
+  const anchorFrames = await extractAnchors(anchorTimestamps);
+  const mergedCandidates = mergeFrameCandidates([...sceneDedup.unique, ...anchorFrames]);
+  const sceneHashes = new Map(sceneDedup.unique.map(({ path, phash }) => [path, phash]));
+  const dedupResult = await runDedup(
+    mergedCandidates,
+    {},
+    { log, hashImage: async (path) => sceneHashes.get(path) ?? hashImage(path) },
+  );
 
   const fillTimestamps = gapFillTimestamps(
     [...sceneResult.frames, ...anchorFrames].flatMap(({ timestampSec }) =>
@@ -113,8 +115,8 @@ export async function orchestrateWatching(
   let uniqueFrames = dedupResult.unique;
   if (fillTimestamps.length > 0) {
     log.info(`watching: gap-fill extraction starting count=${fillTimestamps.length}`);
-    const fillFrames = await runAnchorExtract(videoPath, framesDir, fillTimestamps, { log });
-    uniqueFrames = mergeFrameCandidates([...dedupResult.unique, ...asAnchorCandidates(fillFrames)]);
+    const fillFrames = await extractAnchors(fillTimestamps);
+    uniqueFrames = mergeFrameCandidates([...dedupResult.unique, ...fillFrames]);
   }
 
   const selection = selectFramesForCoverage(uniqueFrames, {
@@ -129,7 +131,7 @@ export async function orchestrateWatching(
 
   log.info("watching: pass-2 starting (contact sheets + interleave)");
 
-  const batches = batchFramesForContactSheets(selection.selected, contactSheetBatchSize);
+  const batches = batchFramesForContactSheets(selection.selected);
   /** @type {import('@melodic/video-digestion/frames/models').ContactSheet[]} */
   const contactSheets = [];
 
@@ -150,13 +152,8 @@ export async function orchestrateWatching(
     `watching: pass-2 complete sheets=${contactSheets.length} timeline=${interleavedTimeline.length}`,
   );
 
-  const highVolume = isHighVolume({
-    candidateCount: selection.candidateCount,
-    targetMinFrames: coveragePlan.targetMinFrames,
-    contactSheetCount: contactSheets.length,
-    durationSec,
-    densificationWindowCount: windows.length,
-  });
+  const highVolume =
+    selection.highVolume || isHighVolume({ contactSheetCount: contactSheets.length });
 
   return {
     sceneFrames: sceneResult.frames,

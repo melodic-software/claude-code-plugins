@@ -15,6 +15,7 @@ from babysit_postmerge_constants import (
     _FULL_SHA,
     ATTEMPT_JOBS_MAX,
     ATTEMPTS_VERSION,
+    CANARY_PATH,
     FLAKE,
     FULL_RUN_EVENTS,
     FULL_RUN_WORKFLOW,
@@ -233,6 +234,15 @@ class _ContextRunsMixin:
                 raise PostMergeReadError(f"run {run.id}: an unknown jobs listing")
             self.replaced_cache[run.id] = total == 0
         return self.replaced_cache[run.id]
+
+    def canary_removed(self) -> bool:
+        """Whether the canary workflow file is absent on the default branch. The
+        run listing cannot tell: for a deleted workflow with old runs it answers
+        200. A disabled workflow is not removed. A failed read raises."""
+        if self.canary_removed_cache is None:
+            text = _pm()._default_branch_text(self.owner, self.name, CANARY_PATH)
+            self.canary_removed_cache = text is None
+        return self.canary_removed_cache
 
     def outcome(self, run: Run, *, attributable: bool) -> tuple[str, str]:
         """(state, detail). Attempt 1 decides; for a full run (`attributable`)

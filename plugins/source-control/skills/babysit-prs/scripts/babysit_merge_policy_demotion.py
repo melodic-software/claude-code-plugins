@@ -6,7 +6,6 @@ import sys
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from functools import partial
 from typing import Any
 
 import babysit_merge_policy_gh as _gh
@@ -144,17 +143,27 @@ def _demotion_records(owner: str, name: str, numbers: list[int]) -> dict[int, An
     }
 
 
+def _edit_nodes(issue: Mapping[str, Any]) -> list[dict[str, Any]] | None:
+    """The issue's edits (`userContentEdits`), or None when read short."""
+    edits = json_object(issue.get("userContentEdits"))
+    nodes = [json_object(node) for node in json_array(edits.get("nodes"))]
+    return nodes if edits.get("totalCount") == len(nodes) else None
+
+
+def _newest_close(issue: Mapping[str, Any]) -> dict[str, Any]:
+    """The issue's last listed `ClosedEvent`, empty when there is none."""
+    closes = json_array(json_object(issue.get("timelineItems")).get("nodes"))
+    return json_object(closes[-1]) if closes else {}
+
+
 def _record_hold(issue: dict[str, Any], human: Callable[[Any], bool]) -> str | None:
     """Why a demotion record still holds the rung off, or None once a human
     closed it directly and no non-human ever edited it."""
-    edits = json_object(issue.get("userContentEdits"))
-    nodes = [json_object(node) for node in json_array(edits.get("nodes"))]
-    if edits.get("totalCount") != len(nodes):
+    if _edit_nodes(issue) is None:
         return "edit-history-incomplete"
     if issue.get("state") != "CLOSED":
         return "open"
-    closes = json_array(json_object(issue.get("timelineItems")).get("nodes"))
-    close = json_object(closes[-1]) if closes else {}
+    close = _newest_close(issue)
     if not close:
         return "close-unreadable"
     if close.get("closer") is not None:
@@ -168,9 +177,8 @@ def _edits_refusal(issue: dict[str, Any], human: Callable[[Any], bool]) -> str |
     """Why an issue's edit history (`userContentEdits`, as `DEMOTION_RECORD`
     reads it) is not all a human's, or None: it was read short, an edit was
     deleted, or a non-human made an edit other than the author's original."""
-    edits = json_object(issue.get("userContentEdits"))
-    nodes = [json_object(node) for node in json_array(edits.get("nodes"))]
-    if edits.get("totalCount") != len(nodes):
+    nodes = _edit_nodes(issue)
+    if nodes is None:
         return "edit-history-incomplete"
     if any(edit.get("deletedAt") or edit.get("diff") is None for edit in nodes):
         return "edit-history-deleted"
@@ -210,16 +218,11 @@ def _fetch_demotion_issue(
 
 
 def _is_demotion_issue(issue: Mapping[str, Any]) -> bool:
-    edits = json_object(issue.get("userContentEdits"))
-    revisions = json_array(edits.get("nodes"))
-    texts = [
-        issue.get("body"),
-        *(json_object(e).get("diff") for e in revisions),
-    ]
-    truncated = edits.get("totalCount") != len(revisions)
-    return truncated or any(
-        t is None or _types.DEMOTION_MARKER in str(t) for t in texts
-    )
+    edits = _edit_nodes(issue)
+    if edits is None:
+        return True
+    texts = [issue.get("body"), *(edit.get("diff") for edit in edits)]
+    return any(t is None or _types.DEMOTION_MARKER in str(t) for t in texts)
 
 
 @dataclass(frozen=True)
@@ -295,13 +298,7 @@ def read_demotion(
         _types.DEMOTION_FILER,
         *([agent_identity.strip()] if agent_identity else []),
     ]
-    human = partial(
-        _gh.is_human,
-        repo=repo,
-        agent_identity=agent_identity,
-        self_logins=self_logins,
-        permission=permission or _gh.permission_reader(repo),
-    )
+    human = _gh.human_reader(repo, agent_identity, self_logins, permission)
     records: list[int] = []
     created: list[datetime] = []
     cleared: list[datetime] = []
@@ -328,8 +325,7 @@ def read_demotion(
             if recovered is not None:
                 cleared.append(recovered)
                 continue
-            closes = json_array(json_object(issue.get("timelineItems")).get("nodes"))
-            cleared.append(_gh._time(json_object(closes[-1]).get("createdAt")))
+            cleared.append(_gh._time(_newest_close(issue).get("createdAt")))
         complete = True
     except _types.PolicyReadError as exc:
         return held or Demotion(True, f"demotion-unreadable: {exc}", tuple(records))
@@ -362,6 +358,7 @@ __all__ = (
     "_candidate_issues",
     "_demotion_records",
     "_edits_refusal",
+    "_newest_close",
     "_record_hold",
     "liftable_record",
     "parse_record_marker",

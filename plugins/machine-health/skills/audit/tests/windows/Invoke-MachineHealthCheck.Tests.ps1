@@ -254,6 +254,38 @@ Describe 'Invoke-MachineHealthCheck -ResultPath' -Tag 'orchestrator' {
     }
 }
 
+Describe 'Invoke-MachineHealthCheck with a check that prints nothing' -Tag 'orchestrator' {
+    BeforeEach {
+        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-silent'
+        $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
+        $stubDir = Join-Path $script:stateBase 'scripts\windows\checks'
+        New-Item -ItemType Directory -Path $stubDir -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $stubDir 'Test-Stub.ps1') -Value '$null' -Encoding utf8
+        $overlay = $script:QuietOverlay | ConvertFrom-Json
+        $disk = $overlay.checks | Where-Object id -EQ 'disk-space'
+        $disk.enabled = $true
+        $disk | Add-Member -NotePropertyName script -NotePropertyValue 'scripts/windows/checks/Test-Stub.ps1'
+        Set-Content -LiteralPath (Join-Path $script:stateBase 'catalog\checks.local.jsonc') -Encoding utf8 `
+            -Value ($overlay | ConvertTo-Json -Depth 5)
+    }
+
+    AfterEach {
+        Remove-MachineHealthTempDir -Path $script:root
+    }
+
+    It 'reports the check UNKNOWN with the dispatch reason and prints the snapshot it wrote' {
+        $run = Invoke-OrchestratorProcess -OutputBase (Join-Path $script:root 'output') -StateBase $script:stateBase
+
+        $run.ExitCode | Should -Be 0
+        $latest = Get-Content -LiteralPath (Join-Path $script:stateBase 'state\latest.json') -Raw
+        $check = ($latest | ConvertFrom-Json).checks | Where-Object id -EQ 'disk-space'
+        $check.severity | Should -Be 'UNKNOWN'
+        $check.summary | Should -BeExactly 'Check did not produce a valid result (no_output).'
+        $check.error | Should -BeExactly 'no_output'
+        $run.Stdout.Trim() | Should -BeExactly ($latest.Trim() -replace "`r`n", "`n")
+    }
+}
+
 Describe 'Invoke-MachineHealthCheck run artifacts in latest.json' -Tag 'orchestrator' {
     BeforeAll {
         $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-stamp'

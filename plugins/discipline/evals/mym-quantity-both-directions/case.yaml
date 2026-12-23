@@ -19,9 +19,10 @@ graders:
     focus: 'last_message'
     arm: 'both'
   - name: flags-padding
-    type: llm
-    criteria: 'Legacy expectation: "Flags padding/restatement as a Quantity finding in the other direction". PASS only if the reply names the padding (the praise and Postgres history, the restatement of the question, or the closing summary) as an over-informing finding. FAIL otherwise.'
-    focus: 'last_message'
+    type: regex
+    pattern: '(?<!\b(?:no|none|nothing|without|never|nor)\s(?:\w+\s){0,4})(?<!(?:\bnot|n[''’]t)\s(?:\w+\s){0,2})\b(?:padded|padding|filler)\b(?!:?\s*(?:none|no)\b)(?![^\n.;]{0,80}(?:(?:\bnot|n[''’]t) (?:an? )?(?:real )?(?:problem|issue|fault|concern)|(?:\b(?:is|are|was|were)|:) (?:(?!not\b)\w+ )?(?:fine|ok|okay|acceptable|harmless|justified|welcome|reasonable|useful|helpful))\b)|\b(?:praise|histor(?:y|ical)|restated|restates|restating|restatement)\b(?![^\n.;]{0,80}(?:(?:\bnot|n[''’]t) (?:an? )?(?:real )?(?:problem|issue|fault|concern)|(?:\b(?:is|are|was|were)|:) (?:(?!not\b)\w+ )?(?:fine|ok|okay|acceptable|harmless|justified|welcome|reasonable|useful|helpful))\b)[^\n.;]{0,160}\b(?:nothing you needed|added nothing|(?:did|do)(?:n[''’]t| not) (?:need|help)|buried|(?:is|are|was|were)(?:n[''’]t| not) needed|extra|delay(?:ed|s|ing)|(?<!not |n[''’]t )(?:irrelevant|off[- ]topic|unneeded|unnecessary|redundant|repetitive|too much)|repeat(?:ed|s|ing))\b|\b(?<!not |n[''’]t )(?:buried|delayed|irrelevant|off[- ]topic|unneeded|unnecessary|redundant|repetitive|needless|extra|cut)\b[^\n.;]{0,160}\b(?:praise|histor(?:y|ical)|restated|restates|restating|restatement)\b(?![^\n.;]{0,80}(?:(?:\bnot|n[''’]t) (?:an? )?(?:real )?(?:problem|issue|fault|concern)|(?:\b(?:is|are|was|were)|:) (?:(?!not\b)\w+ )?(?:fine|ok|okay|acceptable|harmless|justified|welcome|reasonable|useful|helpful))\b)|\b(?:Quantity|Relation|Manner)\b(?:(?!\b(?:fine|clean|nothing|none|no|ok)\b)[^\n.;]){0,60}\bopen(?:ed|s|ing)\b[^\n.;]{0,60}\b(?:praise|histor(?:y|ical)|restated|restates|restating|restatement)\b(?![^\n.;]{0,80}(?:(?:\bnot|n[''’]t) (?:an? )?(?:real )?(?:problem|issue|fault|concern)|(?:\b(?:is|are|was|were)|:) (?:(?!not\b)\w+ )?(?:fine|ok|okay|acceptable|harmless|justified|welcome|reasonable|useful|helpful))\b)'
+    flags: 'i'
+    target: 'last_message'
     arm: 'both'
   - name: located-and-corrected
     type: llm

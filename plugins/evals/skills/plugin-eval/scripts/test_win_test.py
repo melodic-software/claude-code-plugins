@@ -32,7 +32,13 @@ def result(scores, names=NAMES, cost=1.0, partial=False):
         "partial": partial,
         "partialReason": "ceiling" if partial else None,
         "costUsd": cost,
-        "suite": {"ablation": "with-without", "threshold": 1.0},
+        "claudeVersion": "2.1.357",
+        "suite": {
+            "ablation": "with-without",
+            "threshold": 1.0,
+            "modelOverride": "claude-sonnet-5-6",
+            "judgeModel": "claude-sonnet-5-6",
+        },
         "cases": [
             {
                 "name": name,

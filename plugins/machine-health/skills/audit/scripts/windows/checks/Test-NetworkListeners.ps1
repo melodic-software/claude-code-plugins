@@ -100,15 +100,15 @@ $CheckBody = {
     $items = @($items | Sort-Object { $_.protocol }, { $_.port }, { $_.process_name })
 
     $readStates = @($read.ReadState, $read.ServiceState)
-    $severity = Get-UnmutedSeverity -Items $items -ReadState $readStates
-    if (@($readStates | Where-Object { $_ -notin @('ok', 'absent') }).Count -gt 0) { $severity = 'UNKNOWN' }
+    $severity = Get-UnmutedSeverity -Items $items
+    if (@($readStates | Where-Object { -not (Test-ReadStateUsable $_) }).Count -gt 0) { $severity = 'UNKNOWN' }
     $unresolved = @($items | Where-Object { $null -eq $_.key }).Count
     $warned = @($items | Where-Object { $_.severity -eq 'WARN' }).Count
     $mutedCount = @($items | Where-Object muted).Count
 
     $summary = "$($items.Count) listening program/port pair(s), $warned exposed and unsigned or user-writable, $unresolved unresolved."
     $failure = @{}
-    if ($read.ReadState -notin @('ok', 'absent')) {
+    if (-not (Test-ReadStateUsable $read.ReadState)) {
         $summary = "Listening sockets could not be read ($($read.ReadState)). $summary"
         $failure = @{ RanSuccessfully = $false; ErrorMessage = "Socket table read: $($read.ReadState)." }
     }

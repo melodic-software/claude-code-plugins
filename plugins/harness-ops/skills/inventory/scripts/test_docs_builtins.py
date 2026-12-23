@@ -316,7 +316,10 @@ class TestReadBuiltins(unittest.TestCase):
         self.assertEqual(sorted(got["bundled_skills"]), ["code-review"])
         self.assertEqual(sorted(got["bundled_workflows"]), ["deep-research"])
         self.assertIn("add-dir", got["builtin_commands"])
-        self.assertEqual(sorted(got["removed_commands"]), ["ultraplan", "vim"])
+        self.assertEqual(
+            {name: row["version"] for name, row in got["removed_commands"].items()},
+            {"ultraplan": None, "vim": "2.1.92"},
+        )
         self.assertNotIn("vim", got["builtin_commands"])
         self.assertEqual(len(got["builtin_tools"]), 4)
         self.assertEqual(len(got["builtin_agents"]), 4)

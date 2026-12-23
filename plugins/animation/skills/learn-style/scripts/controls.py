@@ -158,7 +158,7 @@ def _build_static_filter(kind: str, shape: tuple[int, int], v: float, rng: Any) 
 
 def post(spec, frames):
     """Frames through the '+'-joined filter spec, in order."""
-    steps = [
+    steps: list[tuple[str, float]] = [
         (p.rstrip("0123456789."), float(p.lstrip("abcdefghijklmnopqrstuvwxyz")))
         for p in spec.split("+")
         if p != "none"
@@ -171,26 +171,29 @@ def post(spec, frames):
         return cache[kind, shape, v]
 
     retime, late = int(dict(steps).get("retime", 0)), 0
+    steps = [(kind, v) for kind, v in steps if kind != "retime"]
     for i, (rgb, t) in enumerate(frames):
         x = rgb.astype(np.float32)
         for kind, v in steps:
-            dark = x.mean(2) < 60
             if kind == "blur":
                 x = cv2.GaussianBlur(x, (0, 0), v)
-            elif kind == "noise":
-                x += (np.random.default_rng(i).normal(0, v, dark.shape) * dark)[
-                    ..., None
-                ]
-            elif kind == "warp":
+                continue
+            if kind == "warp":
                 x = cv2.remap(
                     x,
-                    *static(kind, dark.shape, v),
+                    *static(kind, x.shape[:2], v),
                     cv2.INTER_LINEAR,
                     borderMode=cv2.BORDER_REFLECT,
                 )
+                continue
+            dark = x.mean(2) < 60
+            if kind == "noise":
+                x += (np.random.default_rng(i).normal(0, v, dark.shape) * dark)[
+                    ..., None
+                ]
             elif kind in ("patch", "rows"):
                 x += (static(kind, dark.shape, v) * dark)[..., None]
-            elif kind != "retime":
+            else:
                 x[dark & static(kind, dark.shape, v)] += v
         x = np.clip(x, 0, 255).astype(np.uint8)
         yield x, t + late / FPS
@@ -202,7 +205,7 @@ def post(spec, frames):
 def held(work, folder):
     """A work dir's drawings in folder (its src, or a run's rep) as FPS frames, each repeated for its hold from
     d/index.json."""
-    ds = json.loads(workdir.index(work).read_text(encoding="utf-8"))["drawings"]
+    ds: list[Any] = workdir.drawings(work)
     fi = 0
     for (k, *_), nxt in zip(ds, [*ds[1:], [None, ds[-1][2]]], strict=True):
         img = cv2.imread(str(workdir.drawing(folder, k)))
@@ -267,7 +270,7 @@ def check(a):
             bad.append(f"{role}/{f.stem}")
         table.append(
             f"| {role} | {f.stem} | {sum(d > 1 for _, d in ds)}/{len(ds)} | "
-            f"{'n/a' if margin is None else f'{margin:+.2f}'} | {worst} | {'yes' if ok else 'NO'} |"
+            f"{inkstats.na(margin, '+.2f')} | {worst} | {'yes' if ok else 'NO'} |"
         )
     print(
         "| half | film | rows failed | margin | worst row | as required |\n|---|---|---|---|---|---|"

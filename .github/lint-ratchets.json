@@ -586,7 +586,7 @@
         "plugins/planning/shared/tests/test_tunnel.py": 455,
         "plugins/planning/shared/tunnel.py": 408,
         "plugins/planning/surface/exporters.py": 2687,
-        "plugins/planning/surface/interview_server.py": 1127,
+        "plugins/planning/surface/interview_server.py": 517,
         "plugins/planning/surface/question_shape.py": 19,
         "plugins/planning/surface/round.py": 3468,
         "plugins/planning/surface/schema.py": 120,

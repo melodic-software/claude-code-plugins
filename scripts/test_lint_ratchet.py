@@ -10,8 +10,11 @@ import io
 import json
 import os
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -123,6 +126,43 @@ class LintRatchetTest(unittest.TestCase):
                 counts = lint_ratchet.measure_pyright(root)
             self.assertEqual(counts, {"scripts/x.py": 2, "lib/y.py": 1})
             self.assertIn("--pythonpath", run.call_args.args[0])
+
+    @unittest.skipIf(os.name == "nt", "lib/ratchet.py sends no SIGTERM on Windows")
+    def test_a_stopped_pyright_run_leaves_no_environment_behind(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir, temp_dir = Path(tmp) / "bin", Path(tmp) / "tmp"
+            bin_dir.mkdir()
+            temp_dir.mkdir()
+            started = Path(tmp) / "started"
+            pyright = bin_dir / "pyright"
+            pyright.write_text(
+                "#!/bin/sh\n"
+                f'[ "$1" != --version ] || {{ echo "pyright {lint_ratchet.PYRIGHT_VERSION}"; exit 0; }}\n'
+                f': >"{started}"\n'
+                "exec sleep 60\n",
+                encoding="utf-8",
+            )
+            pyright.chmod(0o755)
+            env = {
+                **os.environ,
+                "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+                "TMPDIR": str(temp_dir),
+            }
+            process = subprocess.Popen(  # noqa: S603  # runs the script under test
+                [sys.executable, str(MODULE_PATH), "pyright", "--root", tmp], env=env
+            )
+            try:
+                deadline = time.monotonic() + 30
+                while not started.exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(started.exists())
+                self.assertNotEqual(list(temp_dir.iterdir()), [])
+                process.send_signal(signal.SIGTERM)
+                self.assertEqual(process.wait(timeout=10), 128 + signal.SIGTERM)
+            finally:
+                process.kill()
+                process.wait()
+            self.assertEqual(list(temp_dir.iterdir()), [])
 
     @unittest.skipIf(os.name == "nt", "Windows environments copy the interpreter")
     def test_measure_pyright_links_to_a_working_interpreter(self) -> None:

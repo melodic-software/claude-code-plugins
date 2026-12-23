@@ -114,10 +114,10 @@ $CheckBody = {
     $lead = ($null -ne $c.CpuTotalPct) ? "CPU $($c.CpuTotalPct)% over $window" : "sampled $window"
     $unread = $sample.ReadState -ne 'ok' ? 'system counters unreadable' : $null
     $top = @($byCpu | Select-Object -First 3 | ForEach-Object { "$($_.Name) $($_.CpuPct)%" }) -join ', '
-    $flagged = @($signals | Where-Object severity -NE 'OK' | ForEach-Object text) -join '; '
+    $flagged = @($signals | ForEach-Object text) -join '; '
     $summaryMax = 240
     $label = "bands: $thresholdsLabel."
-    $body = @($lead, $unread, ($top ? "top: $top" : $null), ($flagged ? $flagged : $null), $diskNote) |
+    $body = @($lead, $unread, ($top ? "top: $top" : $null), $flagged, $diskNote) |
         Where-Object { $_ }
     $summary = "$($body -join '. '). $label"
     if ($summary.Length -gt $summaryMax) {

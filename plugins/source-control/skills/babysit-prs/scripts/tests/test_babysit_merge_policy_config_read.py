@@ -105,6 +105,41 @@ class ReadConfigAt(unittest.TestCase):
                 self.assertEqual(config.rung, "C2")
                 self.assertEqual(any("max-in-flight" in n for n in config.notes), noted)
 
+    def test_invalid_settings_are_noted_in_field_order(self) -> None:
+        text = (
+            "merge:\n"
+            "  rung: C9\n"
+            "  earlier-fail-supersede:\n"
+            "  verify-cap-attempts: -1\n"
+            "  max-verify-fails:\n"
+            "  queue-ejection-infra-causes:\n"
+            "    - unknown-cause\n"
+            "  diff-check:\n"
+            "    max-changed-files: few\n"
+            "    max-changed-lines: many\n"
+        )
+        config_fake(self, text)
+        config = policy.read_config_at(REPO, SHA)
+        self.assertEqual(
+            [note.split(" ")[0] for note in config.notes],
+            [
+                "merge.rung",
+                "merge.diff-check.max-changed-lines",
+                "merge.diff-check.max-changed-files",
+                "merge.queue-ejection-infra-causes",
+                "merge.max-verify-fails",
+                "merge.verify-cap-attempts",
+                "merge.earlier-fail-supersede",
+            ],
+        )
+        self.assertEqual(config.rung, "off")
+        self.assertIsNone(config.max_changed_lines)
+        self.assertIsNone(config.max_changed_files)
+        self.assertEqual(config.queue_ejection_infra_causes, ())
+        self.assertEqual(config.max_verify_fails, 1)
+        self.assertEqual(config.verify_cap_attempts, 0)
+        self.assertEqual(config.earlier_fail_supersede, "same-change-carries")
+
     def test_max_queue_ejections_defaults_to_two_and_reads_a_count(self) -> None:
         def with_cap(value: str) -> str:
             return PIPELINE.replace(

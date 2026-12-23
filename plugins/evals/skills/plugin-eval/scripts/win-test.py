@@ -13,7 +13,8 @@ it and its numbers; with no --edit, passing every baseline gate prints
 `proceed:`, and with --edit, passing every gate prints `win:`.
 
     partial     a result did not finish
-    models      two results ran on different models or judges
+    models      two results ran on different models or judges, or a result
+                does not name them
     validity    a --validity file's last line is not `verdict: VALID`
     cost        A's list-price estimate is above --max-cost-usd (default 5),
                 so a later pass of the same suite would not fit under it
@@ -125,7 +126,7 @@ def _check_preflight(
                 f"pass {label} did not finish ({doc.get('partialReason')})",
             )
     for label, doc in results.items():
-        reason = NR.MODEL_ID.other_models(results["a"], doc)
+        reason = label != "a" and NR.MODEL_ID.other_models(results["a"], doc)
         if reason:
             return "models", f"passes a and {label}: {reason}"
     invalid = [path for path in validity if not is_valid(path)]

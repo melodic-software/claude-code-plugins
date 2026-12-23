@@ -9,9 +9,9 @@ Classes, per changed leaf (a JSON pointer, RFC 6901):
   added / removed  the key or list item exists on one side only
 
 Run metadata is ignored: `/host`, and a docs page's cache fields (`age_seconds`,
-`stale`, `reason`, `file`) anywhere under `/sources`, and the `advisories` under
-`/integrity`, which name a page served stale. A lane's `status` and `problems` are
-compared.
+`stale`, `reason`, `file`) and row count (`rows`) anywhere under `/sources`, and the
+`advisories` under `/integrity`, which name a page served stale. A name gained or lost
+shows in its lane. A lane's `status` and `problems` are compared.
 
 Allow file: a JSON list of {"pointer": "/a/b", "reason": "..."}. An entry
 allows a value->value change at that pointer or under it.
@@ -31,7 +31,7 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
-METADATA_KEYS = frozenset({"age_seconds", "stale", "reason", "file"})
+METADATA_KEYS = frozenset({"age_seconds", "stale", "reason", "file", "rows"})
 CLASSES = ("value->value", "added", "removed")
 
 _MISSING = object()

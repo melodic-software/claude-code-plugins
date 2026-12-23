@@ -4,8 +4,7 @@ A Claude Code plugin that bundles a local Miro MCP server, giving Claude tools t
 create and manage boards, sticky notes, shapes, frames, connectors, and tags for
 EventStorming, brainstorming, and diagramming workflows.
 
-This is the marketplace's first plugin to ship its own MCP server. Claude Code starts it as
-`node server/src/launch.ts` over local `stdio`. On the first launch the server installs its
+Claude Code starts the server as `node server/src/launch.ts` over local `stdio`. On the first launch the server installs its
 pinned npm dependencies from the committed lockfile into the plugin's data directory (about a
 second on a typical connection); later launches reuse that install. It needs Node.js 24 or later
 with `npm` on `PATH`, and no `npx` (a direct `node <file>` sidesteps the Windows bare-`npx`
@@ -60,10 +59,8 @@ That reopens the same configuration screen shown at first enable, letting you ov
 the stored token. Prefer it regardless. It masks input, where a token passed on the command line
 lands in shell history and the process table.
 
-The older claim here, that `--config` is ignored once the plugin is installed, was never
-version-stamped. Headless `--config` against an already-installed plugin writes a
-non-sensitive option; whether that holds for a `sensitive` option such as
-`miro_api_token` has not been verified, so do not rely on it for a credential. Do not
+Whether headless `--config` updates a `sensitive` option such as `miro_api_token` on an
+installed plugin has not been verified, so do not rely on it for a credential. Do not
 uninstall to rotate: that drops this plugin's entire stored `pluginConfigs` entry,
 resetting every option in the Options reference table below to its manifest default.
 The verified-version record lives in the

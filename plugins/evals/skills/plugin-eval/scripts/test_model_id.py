@@ -71,6 +71,22 @@ class ModelIdTest(unittest.TestCase):
         exact = result(NEW, NEW, "2.1.353")
         self.assertIsNone(MODEL_ID.other_models(result(NEW, NEW), exact))
 
+    def test_a_result_that_does_not_tell_its_models_does_not_compare(self) -> None:
+        version = {"claudeVersion": "2.1.357"}
+        no_model = {**version, "suite": {"judgeModel": NEW}}
+        no_judge = {**version, "suite": {"modelOverride": NEW, "judgeModel": None}}
+        no_version = {"suite": {"modelOverride": "sonnet", "judgeModel": "sonnet"}}
+        for untold, role in (
+            (version, "model"),
+            (no_model, "model"),
+            (no_judge, "judge"),
+            (no_version, "model"),
+        ):
+            with self.subTest(untold=untold):
+                reason = f"a result does not say which {role} it ran on"
+                for pair in ((untold, untold), (untold, result(NEW, NEW))):
+                    self.assertIn(reason, MODEL_ID.other_models(*pair) or "")
+
     def test_only_another_version_gets_a_note(self) -> None:
         self.assertEqual(MODEL_ID.version_note(result(NEW, NEW), result(NEW, NEW)), [])
         older = result(NEW, NEW, "2.1.353")
@@ -176,6 +192,14 @@ class ScriptsTest(unittest.TestCase):
                 self.assertEqual(
                     (code, win), (1, f"gate: models: passes a and a2: {reason}\n")
                 )
+
+    def test_a_result_without_names_is_not_compared(self) -> None:
+        unnamed = {**scored(NEW, NEW), "suite": {}}
+        report, (code, win) = self.compared(unnamed)
+        reason = "a result does not say which model it ran on"
+        self.assertIn(f"compare verdict: not comparable: {reason}", report)
+        self.assertEqual(code, 1)
+        self.assertIn(f"gate: models: passes a and a2: {reason}", win)
 
     def test_only_another_version_compares_with_a_note(self) -> None:
         note = "note: the Claude Code version differs (2.1.353; 2.1.357)"

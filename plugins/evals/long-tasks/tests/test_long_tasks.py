@@ -459,8 +459,8 @@ def row(task: str, rep: int, **values: Any) -> Json:
 
 class CompareTest(unittest.TestCase):
     def test_one_model_name_on_two_models_does_not_compare(self) -> None:
-        def arm(name: str, model: str) -> Path:
-            ids = {"model_requested": name, "model": model}
+        def arm(name: str | None, model: str) -> Path:
+            ids = {"model": model, **({"model_requested": name} if name else {})}
             return self.write([{**row("t", rep), **ids} for rep in range(1, 4)])
 
         new, old = "claude-opus-5-6", "claude-opus-5-5"
@@ -469,6 +469,8 @@ class CompareTest(unittest.TestCase):
             (("opus", new), ("opus", old), 1),
             ((old, old), ("opus", new), 0),
             (("opus", new), ("opus", f"{new} then {old}"), 1),
+            (("opus", f"{new} then {old}"), ("opus", f"{new} then {old}"), 1),
+            ((None, old), (None, new), 0),
         ):
             with self.subTest(first=first, second=second):
                 argv = [str(arm(*first)), str(arm(*second))]

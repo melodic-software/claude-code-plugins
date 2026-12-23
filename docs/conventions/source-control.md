@@ -57,8 +57,6 @@ Keep whole-corpus CI triggers (`.github/workflows/pr-require-checks.yml`,
 `.github/actions/pr-require-checks/*/action.yml`, `.github/capabilities/pr-checks/*`, and
 Python/Node dependency pins in `scripts/plan-test-lanes.sh`) in minimal standalone PRs rather than
 bundling them with multi-file refactors, so review rounds do not repeatedly pay full-corpus CI.
-Check before opening a PR with `bash scripts/plan-test-lanes.sh --base origin/main` or
-`prep-warnings.sh --base origin/main`.
 
 ## Low-token PR watching
 
@@ -75,9 +73,8 @@ Before pushing or opening a PR:
    unit test suites).
 2. Run `bash scripts/plan-test-lanes.sh --base origin/main` (or `prep-warnings.sh --base origin/main`)
    before bundling whole-corpus triggers with unrelated changes.
-3. Verify the PR body contract (`scripts/check-pr-contract-local.sh` when present, or
-   `plugins/source-control/skills/pull-request/scripts/check-body-sections.sh --contract`): linkage
-   line, required sections (`Summary`, `Fix`, `Verification`, `Related`) and `Basis:`.
+3. Verify the PR title and body contract with `scripts/check-pr-contract-local.sh`: linkage line,
+   required sections (`Summary`, `Fix`, `Verification`, `Related`) and `Basis:`.
 4. Add `.changes/<plugin>/<name>.md` fragments for every touched fragment-mode plugin and verify
    `bash scripts/check-changelog-fragments.sh --check-required origin/main`.
 5. Never place linter configs (`biome.json`, `biome.jsonc`, etc.) inside `.work/`.

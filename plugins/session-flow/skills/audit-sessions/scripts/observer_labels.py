@@ -44,12 +44,14 @@ import math
 import random
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import NormalDist
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 Row = dict[str, Any]
+T = TypeVar("T")
 Pairs = dict[tuple[str, str], float]
 
 SCHEMA = "audit-sessions.observer-labels/v1"
@@ -151,21 +153,35 @@ def read_jsonl(path: Path) -> list[Row]:
     return rows
 
 
+def read_sample(path: Path, pick: Callable[[list[Row]], T]) -> T:
+    """What `pick` takes from the events of the envelope `sample` printed."""
+    try:
+        envelope: Any = json.loads(path.read_text(encoding="utf-8"))
+        return pick(envelope["data"]["sample"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise InputError(f"{path}: not a sample envelope ({exc!r})") from exc
+
+
+def epoch(at: object) -> float | None:
+    """Epoch seconds of an ISO-8601 time; one with no offset is read as UTC."""
+    if not isinstance(at, str):
+        return None
+    text = at[:-1] + "+00:00" if at.endswith(("Z", "z")) else at
+    try:
+        when = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when.timestamp()
+
+
 def _at_key(row: Row, path: str) -> float:
-    """Epoch seconds; an ISO-8601 time with no offset is read as UTC."""
     at = row.get("at")
     if isinstance(at, (int, float)) and not isinstance(at, bool):
         return float(at)
-    if isinstance(at, str):
-        text = at[:-1] + "+00:00" if at.endswith(("Z", "z")) else at
-        try:
-            when = datetime.fromisoformat(text)
-        except ValueError:
-            pass
-        else:
-            if when.tzinfo is None:
-                when = when.replace(tzinfo=timezone.utc)
-            return when.timestamp()
+    if (when := epoch(at)) is not None:
+        return when
     raise InputError(
         f"{path}: gate event {row['id']} has `at` {at!r}, not an ISO-8601 time or epoch seconds"
     )
@@ -519,12 +535,9 @@ def wilson(k: float, n: float) -> list[float] | None:
 
 
 def _read_weights(sample_path: Path) -> dict[str, float]:
-    try:
-        env: Any = json.loads(sample_path.read_text(encoding="utf-8"))
-        entries: list[Any] = env["data"]["sample"]
-        return {str(e["id"]): float(e["weight"]) for e in entries}
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise InputError(f"{sample_path}: not a sample envelope ({exc!r})") from exc
+    return read_sample(
+        sample_path, lambda entries: {str(e["id"]): float(e["weight"]) for e in entries}
+    )
 
 
 def run_share(args: argparse.Namespace) -> tuple[str, Row]:

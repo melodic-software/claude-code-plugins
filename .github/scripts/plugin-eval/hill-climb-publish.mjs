@@ -8,8 +8,9 @@ import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "../lib/github-git-api.mjs";
+import { changesHoldPath, commitNetTree, netRawDiff, readNetChanges } from "../lib/net-tree.mjs";
 import { appendSummary, setOutputs } from "../lib/step-runtime.mjs";
-import { api, changesHoldPath, commitNetTree, netRawDiff, readNetChanges } from "../upstream-apply-changelog/upstream-apply-changelog.mjs";
+import { api } from "../upstream-apply-changelog/upstream-apply-changelog.mjs";
 import { pathRefusal } from "./hill-climb-edit.mjs";
 
 export const SPEC_ISSUE = 12035;

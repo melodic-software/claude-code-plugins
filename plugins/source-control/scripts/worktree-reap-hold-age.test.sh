@@ -42,6 +42,6 @@ AGE_NOW=$(($(date +%s) + 31 * 86400))
 RUN_AGE_DRY="$(reap_age --dry-run)"
 assert_eq "age: held files all older than 14 days make the worktree a removal" \
   "remove aged would-remove" "$(row "$RUN_AGE_DRY" /wt-aged)"
-assert_eq "age: a dry run writes no recovery ref" "" "$(git -C "$REPO_HOLD" for-each-ref --format=x 'refs/reaped/2026*' 'refs/reaped/2027*')"
+assert_eq "age: a dry run writes no recovery ref" "" "$(git -C "$REPO_HOLD" for-each-ref --format=x refs/reaped/)"
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -126,11 +126,8 @@ trust_context() {
   fi
 }
 
-rows="$(for id in "${ids[@]+"${ids[@]}"}"; do
-  wit_require_github_id "$id"
-  jq -nc --arg id "$id" --arg repo "$WIT_ID_OWNER/$WIT_ID_REPO" --argjson n "$WIT_ID_NUMBER" \
-    '{id: $id, repo: $repo, number: $n}'
-done | jq -sc 'group_by(.repo)')"
+rows="$(jq -cn '[$ARGS.positional[] | capture("^github:(?<repo>[^#]+)#(?<n>[0-9]+)$") as $m
+  | {id: ., repo: $m.repo, number: ($m.n | fromjson)}] | group_by(.repo)' --args "${ids[@]+"${ids[@]}"}")"
 
 # shellcheck disable=SC2016  # GraphQL fragments, not bash expansions
 readonly TRUST_FRAGMENTS='fragment who on Actor { __typename login ... on User { databaseId } ... on Bot { databaseId } }

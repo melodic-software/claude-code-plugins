@@ -26,6 +26,18 @@ walks newest-first and returns the first match.
 Neutrally named: cross-OS algorithm, no Windows-specific logic.
 #>
 
+function Test-HistoryRanCheck {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)] [AllowNull()] $Entry,
+        [Parameter(Mandatory = $true)] [string] $CheckId
+    )
+
+    if ($null -eq $Entry -or -not $Entry.PSObject.Properties['checks_ran']) { return $false }
+    return @($Entry.checks_ran) -contains $CheckId
+}
+
 function Get-CheckLastRun {
     [CmdletBinding()]
     [OutputType([string])]
@@ -38,8 +50,7 @@ function Get-CheckLastRun {
 
     for ($i = $HistoryTail.Count - 1; $i -ge 0; $i--) {
         $entry = $HistoryTail[$i]
-        if ($null -eq $entry -or -not $entry.PSObject.Properties['checks_ran']) { continue }
-        if (@($entry.checks_ran) -contains $CheckId -and
+        if ((Test-HistoryRanCheck -Entry $entry -CheckId $CheckId) -and
             $entry.PSObject.Properties['run_id'] -and $entry.run_id) {
             $runId = $entry.run_id
             # ConvertFrom-Json turns an ISO timestamp string into [datetime]; normalize back to ISO 8601:

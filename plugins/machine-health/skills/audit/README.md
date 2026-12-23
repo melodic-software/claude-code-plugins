@@ -8,8 +8,6 @@ Implements the `machine-health` Claude Code skill. `SKILL.md` is the runtime ent
 audit/
 ├── SKILL.md                       # runtime entry; root resolution + OS routing + procedure
 ├── README.md                      # this file
-├── AGENTS.md                      # contributor conventions (CLAUDE.md imports it)
-├── CLAUDE.md                      # one-line @AGENTS.md import
 ├── TODO.md                        # approval policy documentation (holds no state)
 ├── catalog/
 │   ├── checks.jsonc               # OS-tagged, versioned check registry (read-only at runtime)
@@ -23,6 +21,7 @@ audit/
 │   ├── windows/                   # orchestrator, checks, remediations, lib helpers
 │   ├── macos/not-implemented.md   # porting stub
 │   └── linux/not-implemented.md   # porting stub
+├── templates/                     # checkup page template
 └── tests/                         # Pester 5.7+ suite (Windows-only) + runner
 ```
 
@@ -69,7 +68,7 @@ environment variable is set). A single check can run in isolation:
 
 ## Extending the skill
 
-1. New Windows check (shipped): write `scripts/windows/checks/Test-<Thing>.ps1` emitting the shared schema, add an entry to `catalog/checks.jsonc` with `os: ["windows"]`, document thresholds in `reference/windows/check-catalog.md`, and add the repo's release record for the plugin (a version bump plus CHANGELOG entry, or a changelog fragment where the repo uses them; see the repo's AGENTS.md).
+1. New Windows check (shipped): write `scripts/windows/checks/Test-<Thing>.ps1` emitting the shared schema, add an entry to `catalog/checks.jsonc` with `os: ["windows"]`, document thresholds in `reference/windows/check-catalog.md`, and add the repo's release record for the plugin (a changelog fragment from `scripts/new-changelog-fragment.sh machine-health <level>`; see `docs/migration-playbook.md`).
 2. Machine-local custom check (consumer-side): see `reference/shared/catalog-overlay.md`. Script under the state base, entry in `checks.local.jsonc`, no plugin change.
 3. New remediation: write `scripts/windows/remediations/<Verb>-<Noun>.ps1`, add it to the authorization list in `reference/windows/remediation-policy.md`, and wire dispatch in the orchestrator. Remediations always default to not approved.
 4. New OS: replace the matching `not-implemented.md` with a populated folder. Consult `reference/shared/discovery-guide.md` for the porting checklist.
