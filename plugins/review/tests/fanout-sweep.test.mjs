@@ -209,6 +209,16 @@ test('loosenedCheck given: slices apply the bundled criterion and the run report
   for (const c of slices(calls)) assert.ok(c.prompt.includes(`Also read "${LOOSENED_PATH}"`), `${c.opts.label} reads the criterion`)
 })
 
+test('every reviewing leaf is told to run none of the reviewed code', async () => {
+  const roles = { worker: { fanout: { model: 'opus', effort: 'high' } }, verifier: { fanout: { model: 'sonnet', effort: 'high' } } }
+  for (const diversity of ['lens', 'model']) {
+    const { calls } = await run({ ...BUNDLED, diffBase: 'origin/main', slices: ['a.md'], diversity, roles })
+    const leaves = calls.filter(c => c.opts.phase === 'Review')
+    assert.ok(leaves.length >= 2)
+    for (const c of leaves) assert.match(c.prompt, /Run none of the reviewed code: no test, script/, c.opts.label)
+  }
+})
+
 test('loosenedCheck missing: refused before any dispatch', async () => {
   const { result, calls, logs } = await run({ diffBase: 'abc', slices: ['a.md', 'b.md'] })
   assert.equal(result.error, 'missing-loosened')

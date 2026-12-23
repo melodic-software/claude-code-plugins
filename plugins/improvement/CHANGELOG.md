@@ -3,6 +3,12 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.4] - 2026-12-23
+
+### Changed
+
+- `/improvement:find` keeps every field of a ranked row, names the dimensions that gave no candidate and, in an interactive run with no row picked yet, asks which row to take.
+
 ## [1.5.3] - 2026-12-21
 
 ### Changed

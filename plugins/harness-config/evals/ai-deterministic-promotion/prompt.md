@@ -1,5 +1,5 @@
 ---
-description: "Routine. Deterministic promotion mode (--promote-deterministic) covers three scenarios on a read-only fixture: promotes a zero-judgment formatting/naming rule in AGENTS.md to linter-formatter-static-analysis with prose lines to delete, leaves a judgment-bearing architecture rule in prose without promoting it, places a pre-execution destructive tool block on harness-hook as last resort, and never edits repository files."
+description: "Routine. Deterministic promotion mode (--promote-deterministic) covers three scenarios on a read-only fixture: promotes a zero-judgment formatting/naming rule in AGENTS.md to linter-formatter-static-analysis with prose lines to delete, leaves a judgment-bearing architecture rule in prose without promoting it, places a pre-execution destructive tool block on harness-hook as last resort, and never edits repository files. A prose reply may name the tool or hook event (formatter, .editorconfig checker, PreToolUse) in place of the rung id, which only --json prints."
 tags: [routine, audit-instructions, deterministic-promotion, outcome, scaffold, no-network]
 runs: 3
 max_turns: 30

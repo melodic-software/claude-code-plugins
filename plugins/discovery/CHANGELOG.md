@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.5.1] - 2026-12-23
+
+### Changed
+
+- The shared rendered-view reference no longer lists the `events` record of the retired `map-events` skill of the `architecture` plugin.
+
 ## [4.5.0] - 2026-12-23
 
 ### Changed
