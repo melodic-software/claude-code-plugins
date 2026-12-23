@@ -6,7 +6,7 @@ export function initFocusView(ctx) {
     Core, E, root, ui, phone,
     btn, ibtn, lbtn, dots, Kit, selWrap,
     pref, setPrefs, tb, setTb, openRounds, setOpenRounds, simpleView,
-    st, curRound, roundOf, qById, myRec, myState, readOnly, isMe,
+    st, curRound, roundOf, qById, myRec, myState, closedToMe, readOnly, isMe,
     otherAnswer, askedOfMe, openSugs, claudeHidden,
     disp, nameOf, youOr, names, avStack,
     clampBox, fillClamp, makeUpRow, fillUpRow, picWaits, paintSlot,
@@ -51,7 +51,6 @@ export function initFocusView(ctx) {
   prevQ.onclick = () => ctx.fn.step(-1);
   nextQ.onclick = () => ctx.fn.step(1);
   barNav.append(prevQ, nextQ);
-  const pick = E("div", "vf-pick"); pick.setAttribute("role", "group"); pick.setAttribute("aria-label", "Round to compare");
   const viewOpts = btn("vf-btn vf-btn-ghost vf-btn-sm vf-viewopts"); viewOpts.setAttribute("aria-expanded", "false");
   viewOpts.onclick = () => {
     const full = pref("toolbar", "simple") !== "full";
@@ -59,7 +58,7 @@ export function initFocusView(ctx) {
     if (!full) ctx.fn.setMode("focus");
     ctx.fn.render();
   };
-  bar.append(seg, viewOpts, barInfo, pick, barNav);
+  bar.append(seg, viewOpts, barInfo, barNav);
 
   const focusV = E("div", "vf-focus");
   const scroll = E("div", "vf-scroll");
@@ -218,7 +217,6 @@ export function initFocusView(ctx) {
     barInfo.textContent = ui.mode === "compare" ? `${cmpQs.length} question${cmpQs.length === 1 ? "" : "s"} side by side` : ui.mode === "tree" ? "Every round and what it decided" : ui.mode === "host" ? "Run the session" : "";
     barNav.hidden = ui.mode !== "focus";
     center.classList.toggle("vf-multi", roundNums.length > 1);
-    pick.hidden = true;
     const T = tb(), simple = simpleView();
     seg.hidden = simple;
     viewOpts.hidden = mod;
@@ -322,7 +320,7 @@ export function initFocusView(ctx) {
 
       ctx.fn.renderFormat(S, q);
       if (!ctx.lb.hidden) ctx.paintLb();
-      askBtn.hidden = (!!S.ended && !me.isOwner) || !!S.youRemoved;
+      askBtn.hidden = closedToMe();
       ctx.fn.renderAsk();
       if (ctx.fn.renderThread(S, q) && !ui.clOpen.has(q.id)) ui.clOpen.set(q.id, true);
       ctx.fn.paintCl();
@@ -353,7 +351,7 @@ export function initFocusView(ctx) {
   }
 
   Object.assign(ctx.dom, {
-    center, banner, bar, seg, segBtns, toolbar, focusV, scroll,
+    center, banner, bar, segBtns, toolbar, focusV, scroll,
     qMeta, forBox, qText, qLite, qCtx, qOpen, refBox, refHead, refAdd, refList, qPicBox, qPicList,
     reviewRow, qHist, onIt, devNote, advBar, passBox, skip,
   });

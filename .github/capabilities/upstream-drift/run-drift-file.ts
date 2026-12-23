@@ -4,6 +4,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { runScript } from "../../scripts/lib/step-runtime.mjs";
+import { driftDirectory } from "./run-drift-report.ts";
 
 export interface DriftFileEnv {
   readonly RUNNER_TEMP?: string | undefined;
@@ -16,7 +17,7 @@ export function fileCombinedDriftIssues(
       stdio: "inherit",
     }).status,
 ): number {
-  const driftDir = path.join(env.RUNNER_TEMP || "/tmp", "drift");
+  const driftDir = driftDirectory(env);
   const records = fs.readFileSync(path.join(driftDir, "records.txt"), "utf8");
   const vendored = fs.readFileSync(path.join(driftDir, "vendored.txt"), "utf8");
   const reportPath = path.join(driftDir, "report.txt");
@@ -27,7 +28,7 @@ export function fileCombinedDriftIssues(
 export function checkUnreachableUpstreams(
   env: DriftFileEnv = process.env,
 ): { readonly ok: boolean; readonly message?: string } {
-  const recordsPath = path.join(env.RUNNER_TEMP || "/tmp", "drift", "records.txt");
+  const recordsPath = path.join(driftDirectory(env), "records.txt");
   const content = fs.readFileSync(recordsPath, "utf8");
   const unreachableLines = content
     .split(/\r?\n/u)
@@ -44,11 +45,7 @@ export function checkUnreachableUpstreams(
 export function checkBrokenContracts(
   env: DriftFileEnv = process.env,
 ): { readonly ok: boolean; readonly message?: string } {
-  const brokenPath = path.join(
-    env.RUNNER_TEMP || "/tmp",
-    "drift",
-    "broken-contract.txt",
-  );
+  const brokenPath = path.join(driftDirectory(env), "broken-contract.txt");
   if (!fs.existsSync(brokenPath)) {
     return {
       ok: false,
@@ -67,21 +64,20 @@ export function checkBrokenContracts(
   return { ok: true };
 }
 
+function reportCheck(result: { readonly ok: boolean; readonly message?: string }): void {
+  if (!result.ok) {
+    process.stdout.write(`${result.message}\n`);
+    process.exitCode = 1;
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
   if (mode === "file") {
     process.exitCode = fileCombinedDriftIssues();
   } else if (mode === "check-unreachable") {
-    const result = checkUnreachableUpstreams();
-    if (!result.ok) {
-      process.stdout.write(`${result.message}\n`);
-      process.exitCode = 1;
-    }
+    reportCheck(checkUnreachableUpstreams());
   } else if (mode === "check-contracts") {
-    const result = checkBrokenContracts();
-    if (!result.ok) {
-      process.stdout.write(`${result.message}\n`);
-      process.exitCode = 1;
-    }
+    reportCheck(checkBrokenContracts());
   }
 }

@@ -39,6 +39,7 @@ import os
 import pathlib
 import subprocess
 import sys
+from collections.abc import Callable
 from typing import cast
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -213,30 +214,42 @@ def hold_patterns(indent: str, holds: bool | None = None) -> list[str]:
 HOLD_LABELS_JSON = "lib/merge-hold-labels.json"
 
 
-def merge_hold_labels() -> list[str]:
-    labels = json.loads((ROOT / HOLD_LABELS_JSON).read_text(encoding="utf-8"))
+def distinct_list(path: str, noun: str, key: Callable[[str], str] = str) -> list[str]:
+    items = json.loads((ROOT / path).read_text(encoding="utf-8"))
     if (
-        not isinstance(labels, list)
-        or not all(isinstance(x, str) and x.strip() == x and x for x in labels)
-        or len({x.casefold() for x in labels}) != len(labels)
+        not isinstance(items, list)
+        or not all(isinstance(x, str) and x.strip() == x and x for x in items)
+        or len({key(x) for x in items}) != len(items)
     ):
         raise SystemExit(
-            f"sync-hold-floor: {HOLD_LABELS_JSON} is not a list of distinct trimmed labels"
+            f"sync-hold-floor: {path} is not a list of distinct trimmed {noun}"
         )
-    return labels
+    return items
+
+
+def js_list(indent: str, name: str, items: list[str]) -> list[str]:
+    listed = ", ".join(json.dumps(x) for x in items)
+    return [f"{indent}export const {name} = Object.freeze([{listed}]);"]
+
+
+def py_tuple(indent: str, declaration: str, items: list[str]) -> list[str]:
+    return [
+        f"{indent}{declaration} = (",
+        *(f"{indent}    {json.dumps(x)}," for x in items),
+        f"{indent})",
+    ]
+
+
+def merge_hold_labels() -> list[str]:
+    return distinct_list(HOLD_LABELS_JSON, "labels", str.casefold)
 
 
 def js_hold_labels(indent: str) -> list[str]:
-    listed = ", ".join(json.dumps(x) for x in merge_hold_labels())
-    return [f"{indent}export const MERGE_HOLD_LABELS = Object.freeze([{listed}]);"]
+    return js_list(indent, "MERGE_HOLD_LABELS", merge_hold_labels())
 
 
 def py_hold_labels(indent: str) -> list[str]:
-    return [
-        f"{indent}MERGE_HOLD_LABELS = (",
-        *(f"{indent}    {json.dumps(x)}," for x in merge_hold_labels()),
-        f"{indent})",
-    ]
+    return py_tuple(indent, "MERGE_HOLD_LABELS", merge_hold_labels())
 
 
 CARRY_REFUSES_JSON = "lib/carry-refuses.json"
@@ -250,15 +263,7 @@ CARRY_REFUSES_CORE = (
 
 
 def carry_refuses() -> list[str]:
-    globs = json.loads((ROOT / CARRY_REFUSES_JSON).read_text(encoding="utf-8"))
-    if (
-        not isinstance(globs, list)
-        or not all(isinstance(x, str) and x.strip() == x and x for x in globs)
-        or len(set(globs)) != len(globs)
-    ):
-        raise SystemExit(
-            f"sync-hold-floor: {CARRY_REFUSES_JSON} is not a list of distinct trimmed globs"
-        )
+    globs = distinct_list(CARRY_REFUSES_JSON, "globs")
     missing = [g for g in CARRY_REFUSES_CORE if g not in globs]
     if missing:
         raise SystemExit(
@@ -269,16 +274,11 @@ def carry_refuses() -> list[str]:
 
 
 def js_carry_refuses(indent: str) -> list[str]:
-    listed = ", ".join(json.dumps(x) for x in carry_refuses())
-    return [f"{indent}export const CARRY_REFUSES = Object.freeze([{listed}]);"]
+    return js_list(indent, "CARRY_REFUSES", carry_refuses())
 
 
 def py_carry_refuses(indent: str) -> list[str]:
-    return [
-        f"{indent}CARRY_REFUSES: tuple[str, ...] = (",
-        *(f"{indent}    {json.dumps(x)}," for x in carry_refuses()),
-        f"{indent})",
-    ]
+    return py_tuple(indent, "CARRY_REFUSES: tuple[str, ...]", carry_refuses())
 
 
 PIPELINE_SCHEMA = "docs/conventions/pr-pipeline/pr-pipeline.schema.json"
@@ -288,14 +288,7 @@ NON_HOLD_SWITCH_BOOLEANS = frozenset(
 
 
 def _str_dict(value: object) -> dict[str, object] | None:
-    if not isinstance(value, dict):
-        return None
-    mapping = cast(dict[object, object], value)
-    return (
-        {k: v for k, v in mapping.items() if isinstance(k, str)}
-        if all(isinstance(k, str) for k in mapping)
-        else None
-    )
+    return cast(dict[str, object], value) if isinstance(value, dict) else None
 
 
 def _collect_schema_hold_switches(
