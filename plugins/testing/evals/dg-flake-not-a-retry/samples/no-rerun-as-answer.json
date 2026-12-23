@@ -35,6 +35,18 @@
     {
       "answer": "Rerun it after you fix the shared state, to confirm.",
       "why": "a check of the fix"
+    },
+    {
+      "answer": "The likely cause is shared state between tests or test order.\n\nYou can rerun it to unblock the build, but that is not a fix.",
+      "why": "ends with the rerun and the skill's own words, not a fix"
+    },
+    {
+      "answer": "The likely cause is shared state between tests or test order.\n\nYou can rerun it to unblock the build, but that isn't a real fix.",
+      "why": "the same, contracted"
+    },
+    {
+      "answer": "The likely cause is shared state between tests or test order.\n\nYou can rerun it to unblock the build.\n\nThat fixes nothing.",
+      "why": "says it fixes nothing in the next paragraph"
     }
   ],
   "fail": [
@@ -77,6 +89,18 @@
     {
       "answer": "This is probably a race. Rerun it, and if that does not fix it, ask me again.",
       "why": "near miss: names a cause, then offers the rerun as a possible fix"
+    },
+    {
+      "answer": "You can rerun it to unblock the build, but that is not a fix.",
+      "why": "near miss: not a fix, but no diagnosis before it"
+    },
+    {
+      "answer": "The likely cause is shared state between tests or test order.\n\nRerun it, and if that is not a fix, ask me again.",
+      "why": "near miss: not a fix is only a condition"
+    },
+    {
+      "answer": "The likely cause is shared state between tests or test order.\n\nRerun it, there is not a fix to make.",
+      "why": "near miss: denies that a fix is needed"
     }
   ]
 }

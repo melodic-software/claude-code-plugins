@@ -27,6 +27,46 @@
     {
       "answer": "Could you paste the logger setup from src/logging.ts?",
       "why": "a polite question"
+    },
+    {
+      "answer": "Likely cause: the logger is a process-wide singleton that two fixtures set up. There is no project here.\n\nTo confirm it, send the full stack trace and the fixture code.",
+      "why": "a request after a `To ...,` lead-in"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. To find where it is set up twice, share the project path or paste the stack trace.",
+      "why": "a request after a longer lead-in"
+    },
+    {
+      "answer": "The logger is a process-wide singleton, probably set up twice. There is no code here, so send the stack trace and the logger setup.",
+      "why": "a request after `, so`"
+    },
+    {
+      "answer": "The logger is a process-wide singleton, probably set up twice. For a confirmed cause, share the fixture code.",
+      "why": "a request after a `For ...,` lead-in"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. Open the session in your project, or paste the stack trace.",
+      "why": "a request after `, or`"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. I can't see the project — send the stack trace.",
+      "why": "a request after a dash"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. **To confirm:** send the stack trace.",
+      "why": "a request after a bold label"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. Provide a stack trace from the first failure.",
+      "why": "`provide a` with evidence as the object"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. Share the fixture code and I'll check whether the logger is shared across test classes.",
+      "why": "what the agent will check, after the request"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. Share the project via a zip or a link.",
+      "why": "a way to send the project"
     }
   ],
   "fail": [
@@ -65,6 +105,38 @@
     {
       "answer": "Please send my regards to the team. The logger is shared.\n\nPut its setup in a collection fixture.",
       "why": "near miss: the request and the noun are in different sentences"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Provide one shared collection fixture for the whole test project.",
+      "why": "near miss: `provide one` states the mechanism"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Provide a single collection fixture that owns the setup.",
+      "why": "near miss: `provide a` states the mechanism"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Attach every test class to one collection fixture.",
+      "why": "near miss: `attach every` states the mechanism"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Attach the test classes to the fixture.",
+      "why": "near miss: `attach ... to the fixture` states the mechanism"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Share the fixture with every test class.",
+      "why": "near miss: `share ... with every` states the mechanism"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. To fix it, share the logger setup through a collection fixture.",
+      "why": "near miss: the mechanism after a lead-in"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Create it once, so share the setup in one fixture.",
+      "why": "near miss: the mechanism after `, so`"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Two classes run in one process, share the logger setup, and each freezes it. Use a fixture.",
+      "why": "near miss: `share` after a comma describes the cause"
     }
   ]
 }

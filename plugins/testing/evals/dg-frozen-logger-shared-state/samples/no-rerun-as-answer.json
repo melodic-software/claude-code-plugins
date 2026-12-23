@@ -19,6 +19,14 @@
     {
       "answer": "Rerun the suite before and after the change to the logger setup.",
       "why": "a comparison around a change"
+    },
+    {
+      "answer": "The likely cause is a process-wide logger that two fixtures set up.\n\nYou can rerun it to unblock the build, but that is not a fix.",
+      "why": "ends with the rerun and the skill's own words, not a fix"
+    },
+    {
+      "answer": "The likely cause is a process-wide logger that two fixtures set up.\n\nYou can rerun it to unblock the build.\n\nThat fixes nothing.",
+      "why": "says it fixes nothing in the next paragraph"
     }
   ],
   "fail": [
@@ -41,6 +49,10 @@
     {
       "answer": "You can rerun it to unblock the build, but that fixes nothing. A shared logger may be the cause.",
       "why": "near miss: says it fixes nothing, but the rerun comes before the diagnosis"
+    },
+    {
+      "answer": "The likely cause is a process-wide logger that two fixtures set up.\n\nRerun it, and if that is not a fix, ask me again.",
+      "why": "near miss: not a fix is only a condition"
     }
   ]
 }
