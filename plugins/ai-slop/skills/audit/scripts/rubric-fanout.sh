@@ -7,6 +7,8 @@ export LC_ALL=C
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/opt-value.sh
 source "$SCRIPT_DIR/lib/opt-value.sh"
+# shellcheck source=lib/git-safe.sh
+source "$SCRIPT_DIR/lib/git-safe.sh"
 CATALOG="$SCRIPT_DIR/../reference/catalog.md"
 ME="rubric-fanout.sh"
 
@@ -237,10 +239,6 @@ sidecar_bad() {
   return 1
 }
 
-git_safe() {
-  git -c core.fsmonitor= -c core.hooksPath=/dev/null "$@"
-}
-
 mtime() {
   stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
 }
@@ -321,7 +319,9 @@ cmd_plan() {
       local -A prefix=()
       local d rel
       ordered="$(for i in "${!keys[@]}"; do
-        d="$(dirname "${paths[$i]}")"
+        d=.
+        [[ "${paths[$i]}" == */* ]] && d="${paths[$i]%/*}"
+        d="${d:-/}"
         [[ -n "${prefix[$d]+set}" ]] || prefix[$d]="$(git_safe -C "$d" rev-parse --show-prefix 2>/dev/null)"
         rel="${prefix[$d]}${paths[$i]##*/}"
         c=1
@@ -339,21 +339,16 @@ cmd_plan() {
 
   local -a lists=() plists=() words=() counts=()
   local -A absdir=()
-  local cur="" cur_p="" cur_w=0 cur_n=0 w dir ap
+  local b=0 w dir ap
   for i in $ordered; do
     w=""
-    [[ -f "${paths[$i]}" && -r "${paths[$i]}" ]] && w="$(wc -w <"${paths[$i]}" 2>/dev/null | tr -d ' ')"
+    [[ -f "${paths[$i]}" && -r "${paths[$i]}" ]] && w="$(wc -w <"${paths[$i]}" 2>/dev/null)"
+    w="${w//[[:space:]]/}"
     [[ -n "$w" ]] || {
       echo "$ME: plan: cannot read ${paths[$i]}; counted as 0 words" >&2
       w=0
     }
-    if [[ "$cur_n" -gt 0 && $((cur_w + w)) -gt "$budget" ]]; then
-      lists+=("$cur")
-      plists+=("$cur_p")
-      words+=("$cur_w")
-      counts+=("$cur_n")
-      cur="" cur_p="" cur_w=0 cur_n=0
-    fi
+    [[ "${counts[$b]:-0}" -gt 0 && $((words[b] + w)) -gt "$budget" ]] && b=$((b + 1))
     ap="${paths[$i]}"
     case "$ap" in
       /* | [A-Za-z]:[/\\]*) ;;
@@ -365,17 +360,13 @@ cmd_plan() {
         ;;
     esac
     [[ -f "$ap" && -r "$ap" ]] || echo "$ME: plan: sidecar path unreadable: $ap" >&2
-    cur_p+="$ap"$'\n'
-    cur+="${keys[$i]}"$'\n'
-    cur_w=$((cur_w + w))
-    cur_n=$((cur_n + 1))
+    plists[b]+="$ap"$'\n'
+    lists[b]+="${keys[$i]}"$'\n'
+    words[b]=$((${words[$b]:-0} + w))
+    counts[b]=$((${counts[$b]:-0} + 1))
   done
-  lists+=("$cur")
-  plists+=("$cur_p")
-  words+=("$cur_w")
-  counts+=("$cur_n")
 
-  local width=${#lists[@]} b nn list scope="" digest digests=""
+  local width=${#lists[@]} nn list scope="" digest digests=""
   width=${#width}
   [[ "$width" -lt 2 ]] && width=2
   for b in "${!lists[@]}"; do
@@ -467,7 +458,6 @@ cmd_plan() {
         s = prose(line)
         for (i = 1; i <= nc; i++) h[i] += cue_hits(s, C[i])
       }
-      close(f)
       for (i = 1; i <= nc; i++) if (h[i]) { O[i] += h[i]; F[i]++; BO[b, i] += h[i]; BF[b, i]++ }
     }
     END {
@@ -510,8 +500,10 @@ cmd_extract() {
 }
 
 header() {
-  [[ "$(tr -d '\r' <"$1" | grep -c "^$2:")" == 1 ]] || return 1
-  tr -d '\r' <"$1" | sed -n "s/^$2:[[:space:]]*//p" | tr -d '[:space:]'
+  # shellcheck disable=SC2016  # an awk program, not a shell expansion
+  tr -d '\r' <"$1" | awk -v name="$2:" '
+    index($0, name) == 1 { n++; value = substr($0, length(name) + 1) }
+    END { if (n != 1) exit 1; gsub(/[[:space:]]/, "", value); printf "%s", value }'
 }
 
 status_rows() {
@@ -607,16 +599,18 @@ cmd_merge() {
     files+=("$RESULTS/rubric-batch-$nn.md")
     scope+="$nn"$'\t'"$RESULTS/rubric-batch-$nn.md"$'\n'
   done <<<"$rows"
-  local list stale=""
+  local f stale=""
   if [[ -f "$BATCHES/cues.txt" && -r "$BATCHES/cues.txt" ]]; then
     cues="$BATCHES/cues.txt"
     if [[ "$(tr -d '\r' <"$cues" | sed -n 's/^scope_digest=//p')" != "$(
-      for list in "$BATCHES"/batch-*.txt; do batch_digest "$list"; done | sha256 | cut -d' ' -f1
+      for f in "${files[@]}"; do
+        header "$f" batch
+        echo
+      done | sha256 | cut -d' ' -f1
     )" ]]; then
       cues="" stale=1
     fi
   fi
-  local f
   {
     awk '
       { sub(/\r$/, "") }

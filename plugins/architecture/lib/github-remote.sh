@@ -6,7 +6,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 fi
 
 github_remote_path() {
-  local url="${1-}" host rest scheme=0 result=1 had_nocase=0
+  local url="${1-}" host rest scheme=0
   url="${url%/}"
   url="${url%.git}"
   if [[ "$url" == *://* ]]; then
@@ -27,11 +27,8 @@ github_remote_path() {
   while [[ "$rest" == /* ]]; do
     rest="${rest#/}"
   done
-  shopt -q nocasematch && had_nocase=1
-  shopt -s nocasematch
-  [[ "$host" == github.com || "$host" == www.github.com ]] && result=0
-  [[ $had_nocase -eq 1 ]] || shopt -u nocasematch
-  [[ $result -eq 0 && -n "$rest" ]] || return 1
+  host="${host,,}"
+  [[ ("$host" == github.com || "$host" == www.github.com) && -n "$rest" ]] || return 1
   printf '%s' "$rest"
 }
 

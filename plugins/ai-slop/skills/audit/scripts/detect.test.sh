@@ -20,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=399
+EXPECTED_CASES=403
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -876,6 +876,19 @@ assert_contains "yaml: an explicit empty list in the personal override clears th
 printf '%s\n' 'phrase_remove:' '  - "(the|my) honest take"' >"$YREPO/docs/conventions/ai-slop.local.yaml"
 out="$(CLAUDE_PROJECT_DIR="$YREPO" bash "$DETECT" --show-config 2>&1)"
 assert_contains "yaml: phrase_remove alone names its layer" "$out" "model_phrases=(the part most people skip|that.s the unlock) [layer: add default, remove $YREPO/docs/conventions/ai-slop.local.yaml]"
+
+LAYREPO="$TEST_TMPDIR/yaml-layer-names-repo"
+mkdir -p "$LAYREPO/docs/conventions"
+make_repo "$LAYREPO"
+LAYTEAM="$LAYREPO/docs/conventions/ai-slop.yaml"
+LAYLOCAL="$LAYREPO/docs/conventions/ai-slop.local.yaml"
+printf '%s\n' 'vocab_add: ["zyx"]' 'em_dash_allowed_paths: ["a/**"]' >"$LAYTEAM"
+printf '%s\n' 'vocab_remove: ["delve"]' 'rule_allowed_paths:' '  rule-em-dash: ["b/**"]' >"$LAYLOCAL"
+out="$(CLAUDE_PROJECT_DIR="$LAYREPO" bash "$DETECT" --show-config 2>&1)"
+assert_contains "yaml: vocab_add and vocab_remove each name their layer" "$out" " zyx [layer: add $LAYTEAM, remove $LAYLOCAL]"
+assert_contains "yaml: em_dash_allowed_paths names its layer" "$out" "em_dash_allowed_paths=a/** [layer: $LAYTEAM]"
+assert_contains "yaml: an em dash allowlist from both keys names both layers" "$out" "rule_allowed_paths[rule-em-dash]=b/** a/** [layer: $LAYLOCAL, $LAYTEAM]"
+assert_contains "yaml: a list no layer sets names the default layer" "$out" "disabled_rules= [layer: default]"
 
 BADY="$TEST_TMPDIR/yaml-bad-repo"
 mkdir -p "$BADY/docs/conventions"
