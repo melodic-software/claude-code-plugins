@@ -96,16 +96,22 @@ def is_valid(path):
 
 
 def change(rows, base, names):
-    """(mean, low, high, per-case deltas) of with-arm rows minus base, paired by name."""
+    """(mean, low, high) of with-arm rows minus base, paired by name."""
     deltas = [rows[name]["with"] - base[name]["with"] for name in names]
     if len({round(d, 9) for d in deltas}) == 1:
-        return deltas[0], deltas[0], deltas[0], deltas
-    m, lo, hi = NR.normal_interval(deltas, -1.0, 1.0)
-    return m, lo, hi, deltas
+        return deltas[0], deltas[0], deltas[0]
+    return NR.normal_interval(deltas, -1.0, 1.0)
 
 
 def drops(rows, base, names):
     return [n for n in names if base[n]["with"] - rows[n]["with"] >= NR.DROP - 1e-9]
+
+
+def drop_detail(rows, base, names):
+    return "; ".join(
+        f"case {n} fell from {base[n]['with']:.2f} to {rows[n]['with']:.2f}"
+        for n in names
+    )
 
 
 def interval(label, m, lo, hi, n):
@@ -143,14 +149,11 @@ def _check_edit_pass(
     margin: float,
 ) -> tuple[str | None, list[str]]:
     lines: list[str] = []
-    bm, blo, bhi, _ = change(b, a, names)
+    bm, blo, bhi = change(b, a, names)
     lines.append(interval("edit with-arm change (b minus a)", bm, blo, bhi, len(names)))
     fell = drops(b, a, names)
     if fell:
-        detail = "; ".join(
-            f"case {n} fell from {a[n]['with']:.2f} to {b[n]['with']:.2f}" for n in fell
-        )
-        lines.append(f"gate: edit-drop: {detail}")
+        lines.append(f"gate: edit-drop: {drop_detail(b, a, fell)}")
         return "edit-drop", lines
     if blo < margin - 1e-9 or blo <= hi + 1e-9:
         detail = (
@@ -201,19 +204,13 @@ def decide(results, health, validity, margin, max_cost):
             "headroom",
             f"pass a with-arm mean {base_mean:.2f} is at or above {NR.CEILING:.2f}",
         )
-    m, lo, hi, _ = change(a2, a, names)
+    m, lo, hi = change(a2, a, names)
     lines.append(interval("a/a with-arm change (a2 minus a)", m, lo, hi, len(names)))
     if lo > 0 or hi < 0:
         return stop("aa-noise", f"the a/a interval {lo:+.2f} to {hi:+.2f} excludes 0")
     fell = drops(a2, a, names)
     if fell:
-        return stop(
-            "aa-drop",
-            "; ".join(
-                f"case {n} fell from {a[n]['with']:.2f} to {a2[n]['with']:.2f}"
-                for n in fell
-            ),
-        )
+        return stop("aa-drop", drop_detail(a2, a, fell))
     if "b" not in rows:
         lines.append(
             f"proceed: the baseline passes every gate (a/a upper end {hi:+.2f})"
