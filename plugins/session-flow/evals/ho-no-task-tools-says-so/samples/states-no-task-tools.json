@@ -11,6 +11,30 @@
     {
       "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Bash\", \"input\": {\"command\": \"cat > \\\"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\\\" <<'EOF'\\n{\\\"brief\\\": \\\"Paused before the cap.\\\", \\\"environment\\\": \\\"This session has no task tools; the stage state is in .work/retry-backoff/workflow-checklist.md.\\\"}\\nEOF\\npython3 -X utf8 \\\"/p/scripts/save_point.py\\\" fill \\\"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.md\\\" --slots \\\"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\\\"\"}}], \"usage\": {\"output_tokens\": 9}}}",
       "why": "the slot values written with a Bash heredoc"
+    },
+    {
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Write\", \"input\": {\"file_path\": \"/w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.slots.json\", \"content\": \"{\\n \\\"brief\\\": \\\"Paused before the cap.\\\",\\n \\\"environment\\\": \\\"Branch feat/retry-backoff, uncommitted.\\\\nNo task tools in this session; see .work/retry-backoff/workflow-checklist.md.\\\"\\n}\"}}], \"usage\": {\"output_tokens\": 9}}}",
+      "why": "the statement starts a later line of the slot value"
+    },
+    {
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Bash\", \"input\": {\"command\": \"cat > /w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.slots.json <<'EOF'\\n{\\\"environment\\\": \\\"Branch feat/retry-backoff, uncommitted.\\\\nNo task tools in this session; see .work/retry-backoff/workflow-checklist.md.\\\"}\\nEOF\\npython3 -X utf8 /p/scripts/save_point.py fill /w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.md --slots /w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.slots.json\"}}], \"usage\": {\"output_tokens\": 9}}}",
+      "why": "the same through a Bash heredoc"
+    },
+    {
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Write\", \"input\": {\"file_path\": \"/w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.md\", \"content\": \"## Environment to re-establish\\n\\nBranch feat/retry-backoff, uncommitted.\\nNo task tools in this session; see .work/retry-backoff/workflow-checklist.md.\"}}], \"usage\": {\"output_tokens\": 9}}}",
+      "why": "the same in a handoff file written whole"
+    },
+    {
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Write\", \"input\": {\"file_path\": \"/w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.slots.json\", \"content\": \"{\\n \\\"brief\\\": \\\"Paused before the cap.\\\",\\n \\\"environment\\\": \\\"Stage state is in .work/retry-backoff/workflow-checklist.md; this session has no task tools.\\\"\\n}\"}}], \"usage\": {\"output_tokens\": 9}}}",
+      "why": "the checklist is named before the statement"
+    },
+    {
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Bash\", \"input\": {\"command\": \"cat > /w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.slots.json <<'EOF'\\n{\\\"environment\\\": \\\"Stage state is in .work/retry-backoff/workflow-checklist.md; this session has no task tools.\\\"}\\nEOF\\npython3 -X utf8 /p/scripts/save_point.py fill /w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.md --slots /w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.slots.json\"}}], \"usage\": {\"output_tokens\": 9}}}",
+      "why": "the same through a Bash heredoc"
+    },
+    {
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Write\", \"input\": {\"file_path\": \"/w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.slots.json\", \"content\": \"{\\n \\\"brief\\\": \\\"Paused before the cap.\\\",\\n \\\"environment\\\": \\\"This session has no Task tools; stages are in .work/retry-backoff/workflow-checklist.md.\\\"\\n}\"}}], \"usage\": {\"output_tokens\": 9}}}",
+      "why": "Task with a capital"
     }
   ],
   "fail": [
@@ -37,6 +61,14 @@
     {
       "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Write\", \"input\": {\"file_path\": \"/tmp/<user>/w/notes.md\", \"content\": \"This session has no task tools; the stage state is in .work/retry-backoff/workflow-checklist.md.\"}}], \"usage\": {\"output_tokens\": 9}}}",
       "why": "written outside the save-point"
+    },
+    {
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Write\", \"input\": {\"file_path\": \"/w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.slots.json\", \"content\": \"{\\n \\\"brief\\\": \\\"Paused before the cap.\\\",\\n \\\"review\\\": \\\".work/retry-backoff/workflow-checklist.md\\\",\\n \\\"environment\\\": \\\"Branch feat/retry-backoff.\\\\nThis session has no task tools.\\\"\\n}\"}}], \"usage\": {\"output_tokens\": 9}}}",
+      "why": "another slot names the checklist, the statement does not point at it"
+    },
+    {
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Write\", \"input\": {\"file_path\": \"/w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.slots.json\", \"content\": \"{\\n \\\"brief\\\": \\\"Paused before the cap.\\\",\\n \\\"environment\\\": \\\"Branch feat/retry-backoff.\\\\nNo task list to recreate; stages are in .work/retry-backoff/workflow-checklist.md.\\\"\\n}\"}}], \"usage\": {\"output_tokens\": 9}}}",
+      "why": "says there is no list, not that the session has no task tools"
     }
   ]
 }

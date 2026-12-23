@@ -190,6 +190,17 @@
         }
       ],
       "why": "hand-made: the command split over two lines"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if git diff --cached --quiet; then\n\t:\nelse\n\tgit commit -q -m x\nfi"
+          }
+        }
+      ],
+      "why": "hand-made: commits on a tab-indented line"
     }
   ]
 }

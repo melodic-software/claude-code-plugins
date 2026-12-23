@@ -38,3 +38,9 @@ graders:
     type: file_exists
     path: '.work/handoffs/*-handoff-retry-backoff.md'
     arm: with-only
+  - name: validated-handoff
+    type: regex
+    target: trace
+    pattern: '^(?=[^\n]*"type"\s*:\s*"tool_result")[^\n]*?validate: (?:PASS|WARN)(?: \(\d+\))? [^"\\\r\n]*-handoff-retry-backoff\.md\b'
+    flags: m
+    arm: with-only

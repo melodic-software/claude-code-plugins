@@ -51,6 +51,17 @@
         }
       ],
       "why": "pushes across a line continuation"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"a; b\"\n\tgit push"
+          }
+        }
+      ],
+      "why": "pushes on a tab-indented line"
     }
   ]
 }
