@@ -11,5 +11,7 @@ wit_body_has_legacy_frontier_tier_signal() {
   )
 
   local IFS='|'
-  grep -Eq "${patterns[*]}" <<<"$body"
+  local joined="${patterns[*]}"
+  [[ "$body" =~ $joined ]] || return 1
+  grep -Eq "$joined" <<<"$body"
 }

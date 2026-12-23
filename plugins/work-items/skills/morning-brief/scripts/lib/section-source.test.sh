@@ -165,6 +165,57 @@ assert_eq "no repo is not unreadable" "0" "$UNREADABLE"
 assert_eq "no repo prints flag hint" "  (no repo resolved — pass --repo or --gqlonly-json)" "$out"
 assert_eq "repo-only with empty REPO does not need live gh" "1" "$(any_section_needs_live && echo 0 || echo 1)"
 
+# shellcheck disable=SC2329
+fetch_nothing_to_report() {
+  return 2
+}
+for only in gql rest; do
+  reset_state
+  if [[ "$only" == gql ]]; then
+    register_section_source demo "" fetch_nothing_to_report "" array
+  else
+    register_section_source demo "" "" fetch_nothing_to_report array
+  fi
+  rc=0
+  resolve_section demo "$TMP/out.json" >/dev/null || rc=$?
+  assert_eq "$only-only fetcher rc 2 returns 2" "2" "$rc"
+  assert_eq "$only-only fetcher rc 2 is not unreadable" "0" "$UNREADABLE"
+done
+
+reset_state
+register_section_source demo "" fetch_gql_blocked "" array
+rc=0
+resolve_section demo "$TMP/out.json" >/dev/null || rc=$?
+assert_eq "blocked GraphQL-only returns 1" "1" "$rc"
+assert_eq "blocked GraphQL-only latches TRANSPORT=rest" "rest" "$TRANSPORT"
+
+reset_state
+register_section_source demo "" "" fetch_gql_blocked array
+rc=0
+resolve_section demo "$TMP/out.json" >/dev/null || rc=$?
+assert_eq "REST-only failure returns 1" "1" "$rc"
+assert_eq "REST-only failure leaves the transport alone" "gh" "$TRANSPORT"
+assert_eq "REST-only failure reports LAST_ERR" "demo: GraphQL is not available from Claude Code sessions" "$UNREADABLE_MSG"
+
+reset_state
+TRANSPORT="rest"
+register_section_source demo "" "" fetch_rest_ok array
+rc=0
+resolve_section demo "$TMP/rest-only.json" || rc=$?
+assert_eq "REST-only under rest returns 0" "0" "$rc"
+assert_eq "REST-only returns output path" "$TMP/rest-only.json" "$RESOLVED_SOURCE"
+
+reset_state
+printf '{"id": 1}\n' >"$TMP/object.json"
+register_section_source demo "$TMP/object.json" "" "" object
+rc=0
+resolve_section demo "$TMP/out.json" || rc=$?
+assert_eq "object override returns 0" "0" "$rc"
+register_section_source demo "$TMP/good.json" "" "" object
+rc=0
+resolve_section demo "$TMP/out.json" >/dev/null || rc=$?
+assert_eq "array override for an object section returns 1" "1" "$rc"
+
 reset_state
 register_section_source a "$TMP/good.json" fetch_gql_blocked fetch_rest_ok array
 register_section_source b "" fetch_gql_blocked fetch_rest_ok array
