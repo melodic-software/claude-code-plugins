@@ -1,5 +1,6 @@
 import { execFile as nodeExecFile } from 'node:child_process';
 import path from 'node:path';
+import { system32Path } from './windows-paths.mjs';
 
 const SYSTEM_SID = 'S-1-5-18';
 const SID = /^S-1-\d+(?:-\d+)+$/;
@@ -52,7 +53,7 @@ export function checkSddl(sddl, userSid) {
   if (typeof userSid !== 'string' || !SID.test(userSid)) return false;
   const parsed = parseSddl(sddl);
   if (parsed === undefined || parsed.owner !== userSid) return false;
-  if (!(parsed.flags.match(/AI|AR|P/g) ?? []).includes('P')) return false;
+  if (!parsed.flags.includes('P')) return false;
   return parsed.aces.every((fields) => {
     if (fields.length !== 6) return false;
     const [type, aceFlags, , , , trustee] = fields;
@@ -87,12 +88,8 @@ export function parseVerifyOutput(text) {
  */
 export function createWindowsAcl({ execFile = nodeExecFile, env = process.env, timeoutMs } = /** @type {any} */ ({})) {
   if (typeof timeoutMs !== 'number' || timeoutMs <= 0) throw new TypeError('createWindowsAcl needs timeoutMs, a positive number');
-  const rootName = Object.keys(env).find((name) => name.toUpperCase() === 'SYSTEMROOT');
-  const root = rootName === undefined ? undefined : env[rootName];
-  if (typeof root !== 'string' || !path.win32.isAbsolute(root) || /^[\\/](?![\\/])/.test(root)) {
-    throw new TypeError('createWindowsAcl needs SystemRoot, an absolute path, in env');
-  }
-  const system32 = path.win32.join(root, 'System32');
+  const system32 = system32Path(env);
+  if (system32 === undefined) throw new TypeError('createWindowsAcl needs SystemRoot, an absolute path, in env');
   const icacls = path.win32.join(system32, 'icacls.exe');
   const whoami = path.win32.join(system32, 'whoami.exe');
   const powershell = path.win32.join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -153,6 +150,18 @@ export function createWindowsAcl({ execFile = nodeExecFile, env = process.env, t
     if (!checkSddl(sddl, sid)) throw new Error(`the cache ${what} could not be made owner-only`);
   }
 
+  /**
+   * @param {string} target
+   * @param {string} inherit the inheritance flags of both grants
+   * @param {string} what
+   */
+  async function protect(target, inherit, what) {
+    const sid = await currentUserSid();
+    await exec(icacls, [target, '/reset']);
+    await exec(icacls, [target, '/inheritance:r', '/grant:r', `*${sid}:${inherit}F`, `*${SYSTEM_SID}:${inherit}F`]);
+    await ownAndCheck(target, sid, what);
+  }
+
   return {
     currentUserSid,
 
@@ -163,12 +172,7 @@ export function createWindowsAcl({ execFile = nodeExecFile, env = process.env, t
      *
      * @param {string} dir
      */
-    async protectDirectory(dir) {
-      const sid = await currentUserSid();
-      await exec(icacls, [dir, '/reset']);
-      await exec(icacls, [dir, '/inheritance:r', '/grant:r', `*${sid}:(OI)(CI)F`, `*${SYSTEM_SID}:(OI)(CI)F`]);
-      await ownAndCheck(dir, sid, 'directory');
-    },
+    protectDirectory: (dir) => protect(dir, '(OI)(CI)', 'directory'),
 
     /**
      * Resets the DACL (dropping every explicit ACE, one stamped on the file at creation included),
@@ -177,12 +181,7 @@ export function createWindowsAcl({ execFile = nodeExecFile, env = process.env, t
      *
      * @param {string} file
      */
-    async protectFile(file) {
-      const sid = await currentUserSid();
-      await exec(icacls, [file, '/reset']);
-      await exec(icacls, [file, '/inheritance:r', '/grant:r', `*${sid}:F`, `*${SYSTEM_SID}:F`]);
-      await ownAndCheck(file, sid, 'file');
-    },
+    protectFile: (file) => protect(file, '', 'file'),
 
     /**
      * @param {string} target

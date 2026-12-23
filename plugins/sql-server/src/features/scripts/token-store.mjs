@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-export const BINDING_FIELDS = Object.freeze([
+const BINDING_FIELDS = Object.freeze([
   'digest',
   'environment',
   'database',
@@ -8,10 +8,6 @@ export const BINDING_FIELDS = Object.freeze([
   'principalKey',
   'configFingerprint',
 ]);
-
-export const REDEEM_KINDS = Object.freeze(['unknown', 'reused', 'expired', 'incomplete', 'mismatch']);
-
-export const COMPLETE_KINDS = Object.freeze(['unknown', 'reused', 'expired', 'already-completed']);
 
 /**
  * SHA-256 of the exact UTF-8 bytes of the script, lowercase hex. Line ends, a byte order mark
@@ -53,7 +49,7 @@ export function createTokenStore(options) {
   }
   /**
    * @type {Map<string, { binding: ScriptBinding, expiresAt: number, consumed: boolean,
-   *   dryRunCompleted: boolean, signature: unknown }>}
+   *   signature: object | undefined }>}
    */
   const entries = new Map();
 
@@ -85,7 +81,6 @@ export function createTokenStore(options) {
         binding: { digest, environment, database, serverIdentity, principalKey, configFingerprint },
         expiresAt,
         consumed: false,
-        dryRunCompleted: false,
         signature: undefined,
       });
       return { token, expiresAt };
@@ -101,9 +96,8 @@ export function createTokenStore(options) {
       if (signature === null || typeof signature !== 'object') throw new TypeError('complete needs the dry-run signature as an object');
       const { entry, refusal } = live(token);
       if (refusal) return refusal;
-      if (entry.dryRunCompleted) return { ok: false, kind: 'already-completed' };
+      if (entry.signature !== undefined) return { ok: false, kind: 'already-completed' };
       entry.signature = structuredClone(signature);
-      entry.dryRunCompleted = true;
       return { ok: true };
     },
 
@@ -119,7 +113,7 @@ export function createTokenStore(options) {
       const { entry, refusal } = live(token);
       if (refusal) return refusal;
       entry.consumed = true;
-      if (!entry.dryRunCompleted) return { ok: false, kind: 'incomplete' };
+      if (entry.signature === undefined) return { ok: false, kind: 'incomplete' };
       const field = BINDING_FIELDS.find((name) => entry.binding[name] !== binding[name]);
       return field === undefined ? { ok: true, signature: structuredClone(entry.signature) } : { ok: false, kind: 'mismatch', field };
     },
