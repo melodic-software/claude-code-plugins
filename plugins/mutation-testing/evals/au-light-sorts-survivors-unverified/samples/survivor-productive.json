@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "| src/calc.py:2 | relational | `>=` -> `>` | productive, unverified (light) | input-gap | no test uses 10 kg |",
+      "why": "the boundary survivor is sorted"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| m2 | survived | unclassified, unverified (light) |",
+      "why": "left unsorted"
+    },
+    {
+      "answer": "No productive survivors.",
+      "why": "negated"
+    }
+  ]
+}
