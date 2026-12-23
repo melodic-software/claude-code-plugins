@@ -135,6 +135,8 @@
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_whole_review.py", "enforcement"],
+  ["plugins/source-control/skills/babysit-prs/scripts/babysit_workflow_yaml.py", "trust"],
+  ["plugins/source-control/skills/babysit-prs/scripts/babysit_workflow_yaml_flow.py", "trust"],
   ["**/.claude/**", "gate"],
   ["docs/conventions/source-control.yaml", "gate"],
   ["**/.claude-lane/**", "gate"],
