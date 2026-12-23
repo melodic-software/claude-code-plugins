@@ -80,13 +80,49 @@ qualification is the content, not a leak. Bounds:
   marketplace-qualified install record, a README provenance section, and eval
   expectations that assert the qualified command. Routing gates still name the
   plugin, never the marketplace.
-- Such a routing gate carries the marketplace parity token ("installed from its
-  marketplace") when its overlap verdict row records `baked.description_phrase`, so fleet
-  parity traces it to the store exactly as native gates trace to theirs
-  (`plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.py`). The token records
-  provenance and sits beside the availability condition, not in place of it.
 - Fleet seam audits treat a marketplace-qualified ID outside install-uplift content and the
   route-row carve-out as a violation, unchanged.
+
+## References to Claude Code's own surfaces
+
+A component of ours can overlap a built-in command, tool or agent, or a bundled or
+session-provided skill. The reference then follows these rules:
+
+- **Never say that the surface is present or absent.** Settings, plan, platform and host can each
+  remove it. Say what to do when it `resolves in this session`: the model checks its own listing.
+- **Say which job goes where.** For a surface the model can start, the description may carry one
+  clause: `When the <class> <name> <noun> resolves in this session, prefer it for <its job>; this
+  skill for <ours>.` The class is bundled, built-in, plugin-backed built-in or session-provided.
+  For an agent of ours, the routing goes on the skill that dispatches it.
+- **Keep the decision in the component**, in a `## Boundary` section: each surface as a code span,
+  the routing, and what each one writes. Our probes stay in a file of the same skill, because an
+  installed plugin cannot read this repository.
+- **Suggest a surface that only a person can start, and never run it.** `If /<name> is available in
+  your session (<basis>) and native suggestions are on (<config pointer>), run it for <job>.` The
+  plugin declares a `native_suggestions` option, and the skill body holds
+  `${user_config.native_suggestions}`, or the model never sees the value.
+- **Suggestions are `off` by default** (owner decision, 2026-12-22), and `off` shows nothing, not
+  even a note. `context-budget` keeps `on`, because its suggested commands are the answer the
+  person asked for; `planning` uses `auto`, so each skill picks. With the value `on`, an unattended
+  run writes `Withheld suggestion (unattended): /<name>` and never asks.
+- **A native surface run as a step of ours** gets a `## Native step: <name> (<class>)` section:
+  check that the name is the native one, pass an explicit scope, compare what changed, report a
+  skip with its reason, and never run one that writes under `--unattended`.
+
+### Keep or retire an overlapping component
+
+When Claude Code ships something that overlaps a component of ours, the owner decides to keep or
+retire ours; a run only recommends. Ask in order, about the native surface and from the settings of
+the repository that uses the component: does it keep the pull request contract, does it keep merge
+authority where the rules put it, does it bill nothing that was not opted in to, and is it
+available on the plan in use?
+
+- A different job: keep both, and say which job goes where.
+- The same job, and it fails the first or second test: keep ours, with that test as the reason.
+- The same job, but gated, billed or missing on some plans: prefer the native surface, and ours
+  stays as the fallback. Do not wait until everyone can use it.
+- The same job, and it passes all four: prefer the native surface, and retire ours when it does
+  nothing more.
 
 ## Hand-off phrasing measured
 

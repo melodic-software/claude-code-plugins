@@ -123,7 +123,6 @@ plugins/harness-memory/skills/audit/SKILL.md 321
 plugins/harness-memory/skills/stateless/SKILL.md 347
 plugins/harness-ops/skills/audit-install-state/SKILL.md 325
 plugins/harness-ops/skills/audit-mod-posture/SKILL.md 325
-plugins/harness-ops/skills/audit-native-overlap/SKILL.md 349
 plugins/harness-ops/skills/audit-performance/SKILL.md 349
 plugins/harness-ops/skills/audit-skill-visibility/SKILL.md 348
 plugins/harness-ops/skills/behavior-probes/SKILL.md 330

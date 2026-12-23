@@ -14,8 +14,7 @@ worth checking again.
 
 On 2026-09-11 the commands page gave the command no Skill label, so nothing on it contradicted the
 binary's plugin-backed registration, and the binary's description is what a 2.1.263 session
-listed for the command. The registry row keeps `plugin-backed-builtin`, the class the binary
-reports.
+listed for the command.
 
 ## Why the verdict is complementary
 
@@ -35,7 +34,7 @@ Nothing in this lane depends on the native command: the CI wrapper never invokes
 
 ## Extraction record
 
-The registry row's observation is a 2026-08-23 extraction of the 2.1.232 binary, whose
+The first observation is a 2026-08-23 extraction of the 2.1.232 binary, whose
 `plugin_backed` map reports `{"security-review": "security-review"}` with the name in neither the
 built-in commands nor the bundled skills. This record re-verifies the plugin-backed registration
 on the installed 2.1.263 binary by string search and reads the two pages named above, all on

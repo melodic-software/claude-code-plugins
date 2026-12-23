@@ -359,7 +359,8 @@ Adoption gate, applied per mechanism: adopt a native mechanism when it
 3. meets repository standards.
 
 Never custom-build what a fitting native mechanism already covers; retire the custom channel when a
-native one matures into fitness.
+native one matures into fitness. For a component that overlaps one, apply the
+[keep or retire tests](contracts/seam-phrasing/README.md#keep-or-retire-an-overlapping-component).
 
 A mod is the native in-process surface. When a behavior needs session events, a context line Claude
 reads beside a tool result, or something drawn in the interface, choose a mod over a status-line tee
@@ -973,8 +974,7 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Skill argument shape: action, earned `--flag` modifiers, and subject | [`docs/contracts/skill-argument-shape/`](contracts/skill-argument-shape/README.md) |
 | Skill `argument-hint` string style | [`docs/contracts/argument-hint/`](contracts/argument-hint/README.md) |
 | Plugin names and `userConfig` option text (titles, descriptions, types) | [`docs/contracts/plugin-option-naming/`](contracts/plugin-option-naming/README.md) |
-| Seam phrasing (presence-gated fallbacks) | [`docs/contracts/seam-phrasing/`](contracts/seam-phrasing/README.md) |
-| Native-surface reference phrasing (presence-gated native routing) | [`docs/contracts/native-references/`](contracts/native-references/README.md) |
+| Seam phrasing (presence-gated fallbacks), and references to Claude Code's own surfaces | [`docs/contracts/seam-phrasing/`](contracts/seam-phrasing/README.md) |
 | Routing as data: route rows, detection by name, team routing layer, degradation | [`docs/contracts/routing-as-data/`](contracts/routing-as-data/README.md) |
 | Loop-lane topology, escalation, capability tiers, loop invariants | [`docs/contracts/loop-lane/`](contracts/loop-lane/README.md) |
 | PR pipeline: stages, CI lane boundaries, activity contract, merge rungs, config schema | [`docs/conventions/pr-pipeline/`](conventions/pr-pipeline/README.md) |

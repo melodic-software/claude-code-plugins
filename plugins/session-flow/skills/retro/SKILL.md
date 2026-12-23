@@ -190,7 +190,7 @@ If /export is available in your session (gate basis: **Verification record: `/ex
 ## Verification record: `/export`
 
 - **Decision.** Suggest `/export` to the person and never run it: it is a built-in interactive command the Skill tool does not list and headless runs refuse. A command that is not available to the person is left out of the menu.
-- **Probe record.** The `export` → `session-flow:retro` entry of `docs/native-surfaces.md` in this plugin's marketplace repository holds the headless refusal, the invocation mode, and the trigger that reopens this decision.
+- **Probe.** Our headless run of `/export <path>` was refused and wrote no file (2026-08-24), and the command is not a prompt, so the Skill tool never lists it. Reopen the decision when a release gives `/export` a headless form or a format or redaction option, or Claude Code gains a surface for sharing a conversation.
 - **Pointer.** When deciding whether `/export` can run headless or take a format or redaction flag, fetch the `/export` row of [Commands § All commands](https://code.claude.com/docs/en/commands#all-commands) live.
 
 ## Boundary, the built-in `/insights` command

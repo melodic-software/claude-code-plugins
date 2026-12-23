@@ -12,13 +12,13 @@ is built with.
 
 | Repository | Owner | Target framework | Runtime | Dependencies | Tooling | Last touched |
 |---|---|---|---|---|---|---|
-| claude-code-plugins | melodic-software | >=3.12 | python | (none) | node | 2026-12-23T08:18:22-05:00 |
+| claude-code-plugins | melodic-software | >=3.12 | python | (none) | node | 2026-12-23T16:32:09-05:00 |
 
 ## Development-scope dependencies
 
 Truncated to ten per repository; the record carries the full list.
 
-- claude-code-plugins: `@biomejs/biome`, `@playwright/cli`, `@playwright/mcp`, `attrs`, `certifi`, `charset-normalizer`, `check-jsonschema`, `click`, `execnet`, `graphql` (+15)
+- claude-code-plugins: `@biomejs/biome`, `@playwright/cli`, `@playwright/mcp`, `@types/node`, `attrs`, `certifi`, `charset-normalizer`, `check-jsonschema`, `click`, `execnet` (+15)
 
 ## Evidence
 

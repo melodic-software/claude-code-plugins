@@ -37,7 +37,6 @@ pure plugins/evals/skills/validate/scripts/validate-cases.test.sh plugins/evals/
 # harness-ops (5)
 pure plugins/harness-ops/lib/spawn_noise.test.sh plugins/harness-ops/lib/test_spawn_noise.py
 pure plugins/harness-ops/skills/audit-install-state/scripts/install_state.test.sh plugins/harness-ops/skills/audit-install-state/scripts/test_install_state.py
-pure plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.test.sh plugins/harness-ops/skills/audit-native-overlap/scripts/test_overlap.py
 pure plugins/harness-ops/skills/audit-plugin-landscape/scripts/landscape_ages.test.sh plugins/harness-ops/skills/audit-plugin-landscape/scripts/test_landscape_ages.py
 pure plugins/harness-ops/skills/behavior-probes/scripts/probe.test.sh plugins/harness-ops/skills/behavior-probes/scripts/test_probe.py
 
