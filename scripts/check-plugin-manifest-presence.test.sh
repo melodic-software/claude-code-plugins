@@ -288,6 +288,36 @@ else
   fail "path-escaping git-subdir source should fail (rc=$rc): $out"
 fi
 
+cat >"$MARKETPLACE" <<'EOF'
+{
+  "name": "fixture-marketplace",
+  "owner": {"name": "fixture"},
+  "plugins": [
+    {
+      "name": "alpha",
+      "source": {
+        "source": "github",
+        "repo": "other/repo",
+        "path": "plugins/alpha"
+      },
+      "category": "development"
+    },
+    {
+      "name": "beta",
+      "source": "./plugins/beta",
+      "category": "development"
+    }
+  ]
+}
+EOF
+out="$(run)"
+rc=$?
+if [[ $rc -eq 1 ]] && grep -q 'UNSUPPORTED CATALOG SOURCE' <<<"$out" && grep -q 'alpha' <<<"$out"; then
+  ok "non-git-subdir object source with decoy path fails as unsupported"
+else
+  fail "non-git-subdir object source should fail as unsupported (rc=$rc): $out"
+fi
+
 rm -f "$MARKETPLACE"
 out="$(run)"
 rc=$?

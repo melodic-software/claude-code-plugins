@@ -25,8 +25,10 @@ export interface GitTreeEntry {
 }
 
 export interface GitPort {
+  isGitRepo(): boolean;
   refExists(ref: string): boolean;
   revParse(ref: string): string | null;
+  listTrackedFiles(relDir: string): readonly string[];
   listTreeAtRef(ref: string, subPath: string): readonly GitTreeEntry[];
   readBlobAtRef(ref: string, relPath: string): Uint8Array | null;
 }

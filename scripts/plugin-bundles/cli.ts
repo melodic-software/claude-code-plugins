@@ -3,7 +3,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { createNodeFsPort } from "./adapters.ts";
+import { createNodeFsPort, createNodeGitPort } from "./adapters.ts";
 import { assemblePlugins, checkBundles, DEFAULT_OUT_DIR, loadBundleManifest } from "./assembler.ts";
 import { renderPrintManifest } from "./bundle-manifest.ts";
 
@@ -124,7 +124,8 @@ function executeAction(
   parsed: ParsedArgs,
   io: CliIo,
 ): number {
-  const fsPort = createNodeFsPort(parsed.rootDir ?? process.cwd());
+  const rootDir = parsed.rootDir ?? process.cwd();
+  const fsPort = createNodeFsPort(rootDir);
   switch (mode) {
     case "print-manifest": {
       const { manifest } = loadBundleManifest(fsPort, parsed.manifestPath);
@@ -149,10 +150,12 @@ function executeAction(
     }
     case "all":
     case "plugin": {
+      const gitPort = createNodeGitPort(rootDir);
       const result = assemblePlugins(fsPort, {
         ...(mode === "plugin" ? { plugins: parsed.plugins } : {}),
         ...(parsed.manifestPath !== undefined ? { manifestPath: parsed.manifestPath } : {}),
         ...(parsed.outDir !== undefined ? { outDir: parsed.outDir } : {}),
+        git: gitPort,
       });
       io.stdout(
         `Assembled ${result.plugins.length} plugin(s) into ${result.outDir}/plugins/ from ${result.manifestPath}.\n`,

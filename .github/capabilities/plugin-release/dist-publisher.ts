@@ -1,13 +1,9 @@
 const SHA_40_HEX_RE = /^[0-9a-f]{40}$/u;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
 const SEMVER_RE = /^\d+\.\d+\.\d+$/u;
-
-const FORBIDDEN_PUSH_FLAGS = new Set([
-  "--force",
-  "-f",
-  "--force-with-lease",
-  "--force-if-includes",
-]);
+const PLUGIN_NAME_RE = /^[a-z0-9][a-z0-9-]*$/u;
+const SAFE_REMOTE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+const DIST_REFSPEC_RE = /^[0-9a-f]{40}:refs\/heads\/dist$/u;
 
 export interface CommitDistTreeOptions {
   readonly sourceDir: string;
@@ -23,6 +19,7 @@ export interface PushFastForwardOptions {
   readonly branch: string;
   readonly commitSha: string;
   readonly expectedRemoteSha: string | null;
+  readonly pushArgs: readonly [string, string, string];
 }
 
 export interface GitPublishPort {
@@ -57,20 +54,51 @@ export interface PublishDistResult {
   readonly distSha: string;
   readonly priorDistSha: string | null;
   readonly stampedPlugins: readonly string[];
+  readonly pushArgs: readonly [string, string, string];
 }
 
+interface PendingStampWrite {
+  readonly plugin: string;
+  readonly manifestPath: string;
+  readonly updatedManifest: string;
+  readonly changelogPath: string;
+  readonly updatedChangelog: string;
+}
+
+export const buildAppendOnlyPushArgs = (
+  remote: string,
+  commitSha: string,
+): readonly [string, string, string] => {
+  if (!SAFE_REMOTE_RE.test(remote)) {
+    throw new Error(`Invalid git remote name for append-only dist push: "${remote}"`);
+  }
+  if (!SHA_40_HEX_RE.test(commitSha)) {
+    throw new Error(`Invalid 40-hex commit SHA for append-only dist push: "${commitSha}"`);
+  }
+  const args: readonly [string, string, string] = Object.freeze([
+    "push",
+    remote,
+    `${commitSha}:refs/heads/dist`,
+  ]);
+  validateNonForcePushArgs(args);
+  return args;
+};
+
 export const validateNonForcePushArgs = (args: readonly string[]): void => {
-  for (const arg of args) {
-    if (
-      FORBIDDEN_PUSH_FLAGS.has(arg) ||
-      arg.startsWith("--force=") ||
-      arg.startsWith("--force-with-lease=")
-    ) {
-      throw new Error(`Refusing non-append-only git push flag: ${arg}`);
-    }
-    if (arg.startsWith("+") && arg.includes(":")) {
-      throw new Error(`Refusing force refspec on append-only dist branch: ${arg}`);
-    }
+  if (args.length !== 3 || args[0] !== "push") {
+    throw new Error(
+      `Refusing non-allowlisted git push arguments: expected ["push", <remote>, "<40-hex>:refs/heads/dist"]`,
+    );
+  }
+  const remote = args[1] ?? "";
+  const refspec = args[2] ?? "";
+  if (!SAFE_REMOTE_RE.test(remote)) {
+    throw new Error(`Refusing unsafe git push remote argument: "${remote}"`);
+  }
+  if (!DIST_REFSPEC_RE.test(refspec)) {
+    throw new Error(
+      `Refusing non-append-only git push refspec "${refspec}": must match "<40-hex>:refs/heads/dist"`,
+    );
   }
 };
 
@@ -85,7 +113,7 @@ export const stampPluginVersion = (
   const escapedOld = oldVersion.replace(/\./gu, "\\.");
   const lineRe = new RegExp(`^([ \\t]*"version"[ \\t]*:[ \\t]*")${escapedOld}(".*)$`, "gmu");
   const matches = manifestText.match(lineRe);
-  if (!matches || matches.length !== 1) {
+  if (matches?.length !== 1) {
     throw new Error(
       `Expected exactly one "version": "${oldVersion}" line in plugin.json, found ${matches?.length ?? 0}`,
     );
@@ -125,7 +153,7 @@ export const prependChangelogEntry = (
 
   const normalized = changelogText.replace(/\r\n/gu, "\n");
   const headingMatch = /^##[ \t]+\[?\d+\.\d+/mu.exec(normalized);
-  if (headingMatch && headingMatch.index !== undefined) {
+  if (headingMatch) {
     const before = normalized.slice(0, headingMatch.index);
     const after = normalized.slice(headingMatch.index);
     return `${before}${entry}\n${after}`;
@@ -134,12 +162,15 @@ export const prependChangelogEntry = (
   return `${normalized}${separator}${entry}`;
 };
 
-const stampAssembledPlugin = (
+const prepareStampedPlugin = (
   port: GitPublishPort,
   distDir: string,
   spec: DistStampSpec,
   date: string,
-): void => {
+): PendingStampWrite => {
+  if (!PLUGIN_NAME_RE.test(spec.plugin)) {
+    throw new Error(`Invalid plugin name "${spec.plugin}" in dist release spec`);
+  }
   const manifestPath = `${distDir}/plugins/${spec.plugin}/.claude-plugin/plugin.json`;
   const changelogPath = `${distDir}/plugins/${spec.plugin}/CHANGELOG.md`;
 
@@ -150,20 +181,22 @@ const stampAssembledPlugin = (
     throw new Error(`Missing assembled changelog: ${changelogPath}`);
   }
 
-  const updatedManifest = stampPluginVersion(
-    port.readTextFile(manifestPath),
-    spec.oldVersion,
-    spec.newVersion,
-  );
-  const updatedChangelog = prependChangelogEntry(
-    port.readTextFile(changelogPath),
-    spec.newVersion,
-    date,
-    spec.changelogBody,
-  );
-
-  port.writeTextFile(manifestPath, updatedManifest);
-  port.writeTextFile(changelogPath, updatedChangelog);
+  return {
+    plugin: spec.plugin,
+    manifestPath,
+    updatedManifest: stampPluginVersion(
+      port.readTextFile(manifestPath),
+      spec.oldVersion,
+      spec.newVersion,
+    ),
+    changelogPath,
+    updatedChangelog: prependChangelogEntry(
+      port.readTextFile(changelogPath),
+      spec.newVersion,
+      date,
+      spec.changelogBody,
+    ),
+  };
 };
 
 const resolvePriorDistSha = (
@@ -187,10 +220,9 @@ const resolvePriorDistSha = (
   return priorDistSha;
 };
 
-export const publishDistRelease = (
-  port: GitPublishPort,
+const validatePublishOptions = (
   options: PublishDistOptions,
-): PublishDistResult => {
+): { readonly distDir: string; readonly remote: string; readonly branch: string } => {
   const distDir = options.distDir.replace(/\/+$/u, "");
   if (distDir.length === 0) {
     throw new Error("distDir must not be empty");
@@ -201,19 +233,33 @@ export const publishDistRelease = (
   if (!DATE_RE.test(options.date)) {
     throw new Error(`Invalid release date "${options.date}": expected YYYY-MM-DD`);
   }
-
   const remote = options.remote ?? "origin";
+  if (!SAFE_REMOTE_RE.test(remote)) {
+    throw new Error(`Invalid git remote name "${remote}"`);
+  }
   const branch = options.branch ?? "dist";
   if (branch !== "dist") {
     throw new Error(`Refusing to publish assembled plugins to non-dist branch "${branch}"`);
   }
+  return { distDir, remote, branch };
+};
 
-  const stampedPlugins = options.releases.map((spec) => {
-    stampAssembledPlugin(port, distDir, spec, options.date);
-    return spec.plugin;
-  });
-
+export const publishDistRelease = (
+  port: GitPublishPort,
+  options: PublishDistOptions,
+): PublishDistResult => {
+  const { distDir, remote, branch } = validatePublishOptions(options);
   const priorDistSha = resolvePriorDistSha(port, remote, branch, options.allowBootstrap ?? false);
+  const pendingWrites = options.releases.map((spec) =>
+    prepareStampedPlugin(port, distDir, spec, options.date),
+  );
+
+  for (const write of pendingWrites) {
+    port.writeTextFile(write.manifestPath, write.updatedManifest);
+    port.writeTextFile(write.changelogPath, write.updatedChangelog);
+  }
+
+  const stampedPlugins = pendingWrites.map((w) => w.plugin);
   const message =
     options.commitMessage ??
     `chore(dist): assemble ${stampedPlugins.length} plugin(s) (${options.date})`;
@@ -227,9 +273,7 @@ export const publishDistRelease = (
     authorEmail: options.authorEmail ?? "melodic-plugin-release[bot]@users.noreply.github.com",
   });
 
-  if (!SHA_40_HEX_RE.test(distSha)) {
-    throw new Error(`commitDistTree returned invalid 40-hex commit SHA: "${distSha}"`);
-  }
+  const pushArgs = buildAppendOnlyPushArgs(remote, distSha);
   if (priorDistSha !== null && distSha === priorDistSha) {
     throw new Error(`Refusing no-op dist publish: commit SHA remained ${distSha}`);
   }
@@ -239,11 +283,13 @@ export const publishDistRelease = (
     branch,
     commitSha: distSha,
     expectedRemoteSha: priorDistSha,
+    pushArgs,
   });
 
   return Object.freeze({
     distSha,
     priorDistSha,
     stampedPlugins: Object.freeze(stampedPlugins),
+    pushArgs,
   });
 };

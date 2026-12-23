@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/assemble-plugins.sh scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
+# test-scope: scripts/assemble-plugins.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,7 +10,8 @@ SUT="$REPO_ROOT/scripts/assemble-plugins.sh"
 . "$SCRIPT_DIR/lib/test-harness.sh"
 
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+EXTERNAL_TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP" "$EXTERNAL_TMP"' EXIT
 
 mkdir -p "$TMP/lib" "$TMP/scripts" "$TMP/plugins/alpha/.claude-plugin" "$TMP/plugins/alpha/hooks" "$TMP/plugins/beta/.claude-plugin"
 
@@ -63,6 +64,26 @@ else
   fail "--all assembly failed (rc=$rc): $out"
 fi
 
+out="$(bash "$SUT" --root "$TMP" --all --out-dir . 2>&1)"
+rc=$?
+if [[ $rc -eq 2 && -f "$TMP/plugins/alpha/.claude-plugin/plugin.json" && -f "$TMP/plugins/beta/.claude-plugin/plugin.json" ]]; then
+  ok "--out-dir . exits 2 and leaves source plugins intact"
+else
+  fail "--out-dir . should exit 2 without touching sources (rc=$rc): $out"
+fi
+
+rm -rf "$TMP/.dist"
+printf 'keep-me\n' >"$EXTERNAL_TMP/sentinel.txt"
+ln -s "$EXTERNAL_TMP" "$TMP/.dist"
+out="$(bash "$SUT" --root "$TMP" --all 2>&1)"
+rc=$?
+if [[ $rc -eq 2 && -f "$EXTERNAL_TMP/sentinel.txt" && ! -d "$EXTERNAL_TMP/plugins" ]]; then
+  ok "symlinked .dist pointing outside checkout is refused without modifying target"
+else
+  fail "symlinked .dist should exit 2 without touching external target (rc=$rc): $out"
+fi
+rm -f "$TMP/.dist"
+
 mkdir -p "$TMP/plugins/alpha/lib"
 printf 'committed copy\n' >"$TMP/plugins/alpha/lib/util.mjs"
 out="$(bash "$SUT" --root "$TMP" --check --strict-no-committed-copies 2>&1)"
@@ -83,6 +104,25 @@ else
   fail "symlink refusal failed (rc=$rc): $out"
 fi
 rm -f "$TMP/plugins/beta/bad-link.sh"
+
+# Git-tracked enumeration excludes untracked/gitignored files inside plugins/
+(
+  cd "$TMP" || exit 1
+  git init -q
+  git config user.name "Test"
+  git config user.email "test@example.com"
+  printf '.env\n.dist\n' >.gitignore
+  git add .gitignore lib scripts plugins
+  git commit -q -m "seed"
+)
+printf 'SECRET=do-not-bundle\n' >"$TMP/plugins/alpha/.env"
+out="$(bash "$SUT" --root "$TMP" --plugin alpha 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && ! -e "$TMP/.dist/plugins/alpha/.env" && -f "$TMP/.dist/plugins/alpha/hooks/run.sh" ]]; then
+  ok "git-backed assembly excludes gitignored/untracked files from .dist"
+else
+  fail "gitignored file leaked into .dist (rc=$rc): $out"
+fi
 
 out="$(bash "$SUT" --root "$TMP" --unknown-flag 2>&1)"
 rc=$?

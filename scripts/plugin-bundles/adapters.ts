@@ -1,16 +1,26 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 import type { FileStat, FsPort, GitPort, GitTreeEntry } from "./ports.ts";
 
-const SKIPPED_DIRS = new Set([".git", "node_modules"]);
+const SKIPPED_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv", "venv", ".pytest_cache"]);
 
 function toPosix(relPath: string): string {
   return relPath.split(path.sep).join("/");
 }
 
-function resolveInsideRoot(rootDir: string, relPath: string): string {
+function compareCodePoints(a: string, b: string): number {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+}
+
+function resolveLexicalInsideRoot(rootDir: string, relPath: string): string {
   const normalizedRoot = path.resolve(rootDir);
   if (relPath === "" || relPath === ".") {
     return normalizedRoot;
@@ -26,14 +36,44 @@ function resolveInsideRoot(rootDir: string, relPath: string): string {
   return resolved;
 }
 
-function compareCodePoints(a: string, b: string): number {
-  if (a < b) {
-    return -1;
+function isRealPathInside(realRoot: string, realCandidate: string): boolean {
+  const rel = path.relative(realRoot, realCandidate);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+function assertNoSymlinkAncestors(rootDir: string, absPath: string, relLabel: string): void {
+  const normalizedRoot = path.resolve(rootDir);
+  const realRoot = fs.existsSync(normalizedRoot) ? fs.realpathSync(normalizedRoot) : normalizedRoot;
+  const relFromRoot = path.relative(normalizedRoot, absPath);
+  if (relFromRoot === "") {
+    return;
   }
-  if (a > b) {
-    return 1;
+  const segments = relFromRoot.split(path.sep).filter(Boolean);
+  let current = normalizedRoot;
+  for (const segment of segments) {
+    current = path.join(current, segment);
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(current);
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+        return;
+      }
+      throw error;
+    }
+    if (stat.isSymbolicLink()) {
+      throw new Error(`Refusing path with symbolic link segment: ${relLabel}`);
+    }
+    if (!isRealPathInside(realRoot, fs.realpathSync(current))) {
+      throw new Error(`Path resolves outside repository root: ${relLabel}`);
+    }
   }
-  return 0;
+}
+
+function resolveConfinedPath(rootDir: string, relPath: string): string {
+  const absPath = resolveLexicalInsideRoot(rootDir, relPath);
+  assertNoSymlinkAncestors(rootDir, absPath, relPath);
+  return absPath;
 }
 
 function walkDirEntries(currentAbs: string, currentRel: string, collected: string[]): void {
@@ -57,7 +97,7 @@ export function createNodeFsPort(rootDir: string): FsPort {
   const normalizedRoot = path.resolve(rootDir);
 
   const lstat = (relPath: string): FileStat | null => {
-    const absPath = resolveInsideRoot(normalizedRoot, relPath);
+    const absPath = resolveLexicalInsideRoot(normalizedRoot, relPath);
     try {
       const stat = fs.lstatSync(absPath);
       return {
@@ -75,7 +115,7 @@ export function createNodeFsPort(rootDir: string): FsPort {
   };
 
   const listFiles = (relDir: string): readonly string[] => {
-    const startAbs = resolveInsideRoot(normalizedRoot, relDir);
+    const startAbs = resolveConfinedPath(normalizedRoot, relDir);
     if (!fs.existsSync(startAbs)) {
       return [];
     }
@@ -87,7 +127,7 @@ export function createNodeFsPort(rootDir: string): FsPort {
   };
 
   const listDirs = (relDir: string): readonly string[] => {
-    const absDir = resolveInsideRoot(normalizedRoot, relDir);
+    const absDir = resolveConfinedPath(normalizedRoot, relDir);
     if (!fs.existsSync(absDir)) {
       return [];
     }
@@ -103,20 +143,20 @@ export function createNodeFsPort(rootDir: string): FsPort {
 
   return {
     exists(relPath: string): boolean {
-      const absPath = resolveInsideRoot(normalizedRoot, relPath);
+      const absPath = resolveLexicalInsideRoot(normalizedRoot, relPath);
       return fs.existsSync(absPath);
     },
     lstat,
     readFile(relPath: string): Uint8Array {
-      const absPath = resolveInsideRoot(normalizedRoot, relPath);
+      const absPath = resolveConfinedPath(normalizedRoot, relPath);
       return new Uint8Array(fs.readFileSync(absPath));
     },
     readTextFile(relPath: string): string {
-      const absPath = resolveInsideRoot(normalizedRoot, relPath);
+      const absPath = resolveConfinedPath(normalizedRoot, relPath);
       return fs.readFileSync(absPath, "utf8");
     },
     writeFile(relPath: string, content: Uint8Array, mode?: number): void {
-      const absPath = resolveInsideRoot(normalizedRoot, relPath);
+      const absPath = resolveConfinedPath(normalizedRoot, relPath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
       fs.writeFileSync(absPath, content);
       if (mode !== undefined) {
@@ -124,19 +164,19 @@ export function createNodeFsPort(rootDir: string): FsPort {
       }
     },
     copyFile(srcRelPath: string, destRelPath: string, mode?: number): void {
-      const srcAbs = resolveInsideRoot(normalizedRoot, srcRelPath);
-      const destAbs = resolveInsideRoot(normalizedRoot, destRelPath);
+      const srcAbs = resolveConfinedPath(normalizedRoot, srcRelPath);
+      const destAbs = resolveConfinedPath(normalizedRoot, destRelPath);
       fs.mkdirSync(path.dirname(destAbs), { recursive: true });
       fs.copyFileSync(srcAbs, destAbs);
       const targetMode = mode ?? fs.lstatSync(srcAbs).mode;
       fs.chmodSync(destAbs, targetMode & 0o777);
     },
     mkdir(relPath: string): void {
-      const absPath = resolveInsideRoot(normalizedRoot, relPath);
+      const absPath = resolveConfinedPath(normalizedRoot, relPath);
       fs.mkdirSync(absPath, { recursive: true });
     },
     removeDir(relPath: string): void {
-      const absPath = resolveInsideRoot(normalizedRoot, relPath);
+      const absPath = resolveConfinedPath(normalizedRoot, relPath);
       fs.rmSync(absPath, { recursive: true, force: true });
     },
     listFiles,
@@ -144,63 +184,105 @@ export function createNodeFsPort(rootDir: string): FsPort {
   };
 }
 
+interface GitExecResult {
+  readonly status: number;
+  readonly stdout: Buffer;
+  readonly stderr: string;
+}
+
+function execGit(rootDir: string, args: readonly string[]): GitExecResult {
+  const result = spawnSync("git", [...args], {
+    cwd: rootDir,
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.error) {
+    throw new Error(`git ${args[0] ?? ""} failed to spawn: ${result.error.message}`);
+  }
+  return {
+    status: result.status ?? 1,
+    stdout: result.stdout ?? Buffer.alloc(0),
+    stderr: (result.stderr ?? Buffer.alloc(0)).toString("utf8").trim(),
+  };
+}
+
+function parseLsTreeOutput(raw: Buffer): readonly GitTreeEntry[] {
+  const entries: GitTreeEntry[] = [];
+  for (const record of raw.toString("utf8").split("\0")) {
+    if (record.length === 0) {
+      continue;
+    }
+    const tabIndex = record.indexOf("\t");
+    if (tabIndex === -1) {
+      continue;
+    }
+    const meta = record.slice(0, tabIndex).split(" ");
+    entries.push({
+      relPath: record.slice(tabIndex + 1),
+      mode: meta[0] ?? "",
+      oid: meta[2] ?? "",
+    });
+  }
+  return entries;
+}
+
 export function createNodeGitPort(rootDir: string): GitPort {
   const normalizedRoot = path.resolve(rootDir);
 
-  const runGit = (args: readonly string[]): Buffer | null => {
-    try {
-      return execFileSync("git", [...args], {
-        cwd: normalizedRoot,
-        maxBuffer: 64 * 1024 * 1024,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-    } catch {
-      return null;
-    }
-  };
-
   return {
+    isGitRepo(): boolean {
+      const res = execGit(normalizedRoot, ["rev-parse", "--is-inside-work-tree"]);
+      return res.status === 0 && res.stdout.toString("utf8").trim() === "true";
+    },
     refExists(ref: string): boolean {
-      const out = runGit(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
-      return out !== null;
+      const res = execGit(normalizedRoot, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+      return res.status === 0;
     },
     revParse(ref: string): string | null {
-      const out = runGit(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
-      if (out === null) {
+      const res = execGit(normalizedRoot, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+      if (res.status !== 0) {
         return null;
       }
-      const trimmed = out.toString("utf8").trim();
+      const trimmed = res.stdout.toString("utf8").trim();
       return trimmed.length > 0 ? trimmed : null;
+    },
+    listTrackedFiles(relDir: string): readonly string[] {
+      const args = ["ls-files", "-z"];
+      if (relDir.length > 0 && relDir !== ".") {
+        args.push("--", relDir);
+      }
+      const res = execGit(normalizedRoot, args);
+      if (res.status !== 0) {
+        throw new Error(`git ls-files failed for "${relDir}": ${res.stderr}`);
+      }
+      const files = res.stdout
+        .toString("utf8")
+        .split("\0")
+        .filter((entry) => entry.length > 0);
+      files.sort(compareCodePoints);
+      return files;
     },
     listTreeAtRef(ref: string, subPath: string): readonly GitTreeEntry[] {
       const args = ["ls-tree", "-r", "-z", ref];
       if (subPath.length > 0) {
         args.push("--", subPath);
       }
-      const out = runGit(args);
-      if (out === null) {
-        return [];
+      const res = execGit(normalizedRoot, args);
+      if (res.status !== 0) {
+        throw new Error(`git ls-tree failed for ref "${ref}": ${res.stderr}`);
       }
-      const entries: GitTreeEntry[] = [];
-      for (const record of out.toString("utf8").split("\0")) {
-        if (record.length === 0) {
-          continue;
-        }
-        const tabIndex = record.indexOf("\t");
-        if (tabIndex === -1) {
-          continue;
-        }
-        const meta = record.slice(0, tabIndex).split(" ");
-        const relPath = record.slice(tabIndex + 1);
-        const mode = meta[0] ?? "";
-        const oid = meta[2] ?? "";
-        entries.push({ relPath, mode, oid });
-      }
-      return entries;
+      return parseLsTreeOutput(res.stdout);
     },
     readBlobAtRef(ref: string, relPath: string): Uint8Array | null {
-      const out = runGit(["cat-file", "-p", `${ref}:${relPath}`]);
-      return out === null ? null : new Uint8Array(out);
+      const check = execGit(normalizedRoot, ["cat-file", "-e", `${ref}:${relPath}`]);
+      if (check.status !== 0) {
+        return null;
+      }
+      const res = execGit(normalizedRoot, ["cat-file", "-p", `${ref}:${relPath}`]);
+      if (res.status !== 0) {
+        throw new Error(`git cat-file failed for "${ref}:${relPath}": ${res.stderr}`);
+      }
+      return new Uint8Array(res.stdout);
     },
   };
 }

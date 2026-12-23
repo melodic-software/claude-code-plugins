@@ -29,11 +29,11 @@ const baseManifest = (
 });
 
 describe("projectMarketplaceEntry", () => {
-  it("projects pre-install metadata and canonical git-subdir pin while preserving relevance", () => {
+  it("projects pre-install metadata and canonical git-subdir pin while preserving defaultEnabled and relevance", () => {
     const relevance = { topic: "safety", signals: { cli: ["git"] } };
     const projected = projectMarketplaceEntry(baseManifest(), {
       sha: VALID_SHA,
-      existingEntry: { name: "guardrails", relevance },
+      existingEntry: { name: "guardrails", defaultEnabled: false, relevance },
     });
 
     assert.deepEqual(projected, {
@@ -55,6 +55,7 @@ describe("projectMarketplaceEntry", () => {
       version: "10.2.1",
       category: "security",
       tags: ["guard", "security"],
+      defaultEnabled: false,
       relevance,
     });
   });

@@ -8,6 +8,7 @@ import type {
   PushFastForwardOptions,
 } from "./dist-publisher.ts";
 import {
+  buildAppendOnlyPushArgs,
   prependChangelogEntry,
   publishDistRelease,
   stampPluginVersion,
@@ -104,31 +105,34 @@ describe("stampPluginVersion and prependChangelogEntry", () => {
   });
 });
 
-describe("validateNonForcePushArgs", () => {
-  it("allows fast-forward push arguments and refuses all force push flags and refspecs", () => {
-    validateNonForcePushArgs(["push", "origin", `${NEW_SHA}:refs/heads/dist`]);
+describe("buildAppendOnlyPushArgs and validateNonForcePushArgs", () => {
+  it("allows only exact append-only dist push tuple and refuses every destructive flag or refspec", () => {
+    const built = buildAppendOnlyPushArgs("origin", NEW_SHA);
+    assert.deepEqual(built, ["push", "origin", `${NEW_SHA}:refs/heads/dist`]);
+    validateNonForcePushArgs(built);
 
-    assert.throws(
-      () => validateNonForcePushArgs(["push", "--force", "origin", "dist"]),
-      /Refusing non-append-only git push flag/u,
-    );
-    assert.throws(
-      () => validateNonForcePushArgs(["push", "-f", "origin", "dist"]),
-      /Refusing non-append-only git push flag/u,
-    );
-    assert.throws(
-      () => validateNonForcePushArgs(["push", "--force-with-lease=dist:abc", "origin", "dist"]),
-      /Refusing non-append-only git push flag/u,
-    );
-    assert.throws(
-      () => validateNonForcePushArgs(["push", "origin", "+HEAD:refs/heads/dist"]),
-      /Refusing force refspec/u,
-    );
+    const rejected: readonly (readonly string[])[] = [
+      ["push", "--force", "origin", `${NEW_SHA}:refs/heads/dist`],
+      ["push", "-f", "origin", "dist"],
+      ["push", "-fu", "origin", "dist"],
+      ["push", "--force-with-lease=dist:abc", "origin", "dist"],
+      ["push", "--mirror", "origin"],
+      ["push", "--delete", "origin", "dist"],
+      ["push", "origin", "+dist"],
+      ["push", "origin", "+refs/heads/dist"],
+      ["push", "origin", `+${NEW_SHA}:refs/heads/dist`],
+      ["push", "origin", ":refs/heads/dist"],
+      ["push", "origin", `${NEW_SHA}:refs/heads/main`],
+      ["push", "-origin", `${NEW_SHA}:refs/heads/dist`],
+    ];
+    for (const bad of rejected) {
+      assert.throws(() => validateNonForcePushArgs(bad), /Refusing/u);
+    }
   });
 });
 
 describe("publishDistRelease", () => {
-  it("stamps version and changelog into .dist, commits append-only on dist, and pushes fast-forward", () => {
+  it("stamps version and changelog into .dist, commits append-only on dist, and passes allowlisted pushArgs", () => {
     const port = new FakeGitPublishPort();
     port.files.set(
       ".dist/plugins/alpha/.claude-plugin/plugin.json",
@@ -155,6 +159,7 @@ describe("publishDistRelease", () => {
     assert.equal(result.distSha, NEW_SHA);
     assert.equal(result.priorDistSha, PRIOR_SHA);
     assert.deepEqual(result.stampedPlugins, ["alpha"]);
+    assert.deepEqual(result.pushArgs, ["push", "origin", `${NEW_SHA}:refs/heads/dist`]);
 
     assert.match(
       port.files.get(".dist/plugins/alpha/.claude-plugin/plugin.json") ?? "",
@@ -175,10 +180,11 @@ describe("publishDistRelease", () => {
       branch: "dist",
       commitSha: NEW_SHA,
       expectedRemoteSha: PRIOR_SHA,
+      pushArgs: ["push", "origin", `${NEW_SHA}:refs/heads/dist`],
     });
   });
 
-  it("refuses orphan dist creation unless allowBootstrap is explicitly set, and refuses non-dist branches", () => {
+  it("leaves .dist untouched on bootstrap refusal or later plugin failure so retries reuse the original spec", () => {
     const port = new FakeGitPublishPort();
     port.remoteSha = null;
     port.files.set(
@@ -187,35 +193,29 @@ describe("publishDistRelease", () => {
     );
     port.files.set(".dist/plugins/alpha/CHANGELOG.md", "# Changelog\n");
 
+    const originalSpec = {
+      plugin: "alpha",
+      oldVersion: "1.0.0",
+      newVersion: "1.0.1",
+      changelogBody: "### Changed\n\n- Initial dist.",
+    };
+
     assert.throws(
       () =>
         publishDistRelease(port, {
           distDir: ".dist",
           date: "2026-12-23",
-          releases: [
-            {
-              plugin: "alpha",
-              oldVersion: "1.0.0",
-              newVersion: "1.0.1",
-              changelogBody: "### Changed\n\n- Initial dist.",
-            },
-          ],
+          releases: [originalSpec],
         }),
       /allowBootstrap/u,
     );
 
+    // Retry with the exact same originalSpec must succeed because nothing was mutated on disk.
     const bootstrapped = publishDistRelease(port, {
       distDir: ".dist",
       date: "2026-12-23",
       allowBootstrap: true,
-      releases: [
-        {
-          plugin: "alpha",
-          oldVersion: "1.0.1",
-          newVersion: "1.0.2",
-          changelogBody: "### Changed\n\n- Initial dist bootstrap.",
-        },
-      ],
+      releases: [originalSpec],
     });
     assert.equal(bootstrapped.priorDistSha, null);
     assert.equal(bootstrapped.distSha, NEW_SHA);
@@ -229,13 +229,31 @@ describe("publishDistRelease", () => {
           releases: [
             {
               plugin: "alpha",
-              oldVersion: "1.0.2",
-              newVersion: "1.0.3",
+              oldVersion: "1.0.1",
+              newVersion: "1.0.2",
               changelogBody: "x",
             },
           ],
         }),
       /non-dist branch/u,
+    );
+
+    assert.throws(
+      () =>
+        publishDistRelease(port, {
+          distDir: ".dist",
+          date: "2026-12-23",
+          allowBootstrap: true,
+          releases: [
+            {
+              plugin: "../escape",
+              oldVersion: "1.0.0",
+              newVersion: "1.0.1",
+              changelogBody: "x",
+            },
+          ],
+        }),
+      /Invalid plugin name/u,
     );
   });
 });

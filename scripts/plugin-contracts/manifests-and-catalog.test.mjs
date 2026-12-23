@@ -74,4 +74,21 @@ describe("checkCatalogGitSubdirPins", () => {
     assert.ok(failures.some((m) => m.includes("non-empty description")));
     assert.ok(failures.some((m) => m.includes("valid semver version")));
   });
+
+  it("rejects unsupported object source types such as github with a decoy path", () => {
+    const failures = [];
+    const ctx = makeContext([
+      {
+        name: "decoy",
+        source: {
+          source: "github",
+          repo: "other/repo",
+          path: "plugins/decoy",
+        },
+      },
+    ]);
+    checkCatalogGitSubdirPins(ctx, (filePath, message) => failures.push(`${filePath}: ${message}`));
+    assert.equal(failures.length, 1);
+    assert.ok(failures[0].includes('unsupported object source "github"'));
+  });
 });

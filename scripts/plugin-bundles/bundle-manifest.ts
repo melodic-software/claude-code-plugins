@@ -1,7 +1,7 @@
 export const PRIMARY_MANIFEST_PATH = "scripts/plugin-bundles.txt";
 export const FALLBACK_MANIFEST_PATH = "scripts/shared-copies.txt";
+export const PLUGIN_NAME_RE = /^[a-z0-9][a-z0-9-]*$/u;
 
-const PLUGIN_NAME_RE = /^[a-z0-9][a-z0-9-]*$/u;
 const WINDOWS_DRIVE_RE = /^[A-Za-z]:/u;
 
 export interface BundleEntry {

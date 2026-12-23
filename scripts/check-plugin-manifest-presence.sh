@@ -18,7 +18,7 @@ fi
 
 errors=0
 
-entries="$(jq -r '.plugins[] | [.name, (.source | if type == "object" then .path else . end)] | @tsv' "$MARKETPLACE" | tr -d '\r')"
+entries="$(jq -r '.plugins[] | [.name, (if (.source | type) == "string" then .source elif (.source | type) == "object" and .source.source == "git-subdir" and (.source.path | type) == "string" then .source.path else "__UNSUPPORTED_SOURCE__:" + (.source.source // (.source | type) | tostring) end)] | @tsv' "$MARKETPLACE" | tr -d '\r')"
 
 normalize_rel_path() {
   local raw="$1" out="" seg prefix=""
@@ -36,6 +36,12 @@ declare -A catalog_sources=()
 
 while IFS=$'\t' read -r name source; do
   [[ -n "$name" ]] || continue
+  if [[ "$source" == __UNSUPPORTED_SOURCE__:* ]]; then
+    printf 'UNSUPPORTED CATALOG SOURCE: %s entry %s uses unsupported source type "%s" (expected relative string or git-subdir object).\n' \
+      "$MARKETPLACE" "$name" "${source#__UNSUPPORTED_SOURCE__:}" >&2
+    errors=$((errors + 1))
+    continue
+  fi
   normalize_rel_path "$source"
   rel="$REPLY"
 

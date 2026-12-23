@@ -59,6 +59,7 @@ function checkManifestDefaultPaths(filePath, manifest, fail) {
 }
 
 const CANONICAL_GIT_SUBDIR_URL = "https://github.com/melodic-software/claude-code-plugins.git";
+const ALLOWED_OBJECT_SOURCES = new Set(["git-subdir", "archive"]);
 const LOWERCASE_40_HEX_RE = /^[0-9a-f]{40}$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+$/;
 
@@ -105,12 +106,27 @@ function validateGitSubdirPin(entry, marketplacePath, fail) {
   }
 }
 
+function validateCatalogObjectSource(entry, marketplacePath, fail) {
+  const source = entry.source;
+  const sourceKind = typeof source.source === "string" ? source.source : "";
+  if (!ALLOWED_OBJECT_SOURCES.has(sourceKind)) {
+    const label = typeof entry.name === "string" && entry.name.length > 0 ? entry.name : "(unnamed)";
+    fail(
+      marketplacePath,
+      `catalog entry "${label}" uses unsupported object source "${sourceKind || "(missing)"}" (allowed: git-subdir, archive)`,
+    );
+    return;
+  }
+  if (sourceKind === "git-subdir") {
+    validateGitSubdirPin(entry, marketplacePath, fail);
+  }
+}
+
 export function checkCatalogGitSubdirPins(ctx, fail) {
   for (const entry of ctx.catalogEntries ?? []) {
     if (!entry || typeof entry !== "object") continue;
-    const source = entry.source;
-    if (typeof source !== "object" || source === null || source.source !== "git-subdir") continue;
-    validateGitSubdirPin(entry, ctx.marketplacePath, fail);
+    if (typeof entry.source !== "object" || entry.source === null) continue;
+    validateCatalogObjectSource(entry, ctx.marketplacePath, fail);
   }
 }
 

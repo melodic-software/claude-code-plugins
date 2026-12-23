@@ -32,6 +32,7 @@ export interface PluginManifestForProjection {
 export interface ExistingCatalogEntry {
   readonly name: string;
   readonly source?: unknown;
+  readonly defaultEnabled?: boolean;
   readonly relevance?: unknown;
   readonly [key: string]: unknown;
 }
@@ -49,7 +50,9 @@ export interface ProjectedMarketplaceEntry {
   readonly version: string;
   readonly category: string;
   readonly tags: readonly string[];
+  readonly defaultEnabled?: boolean;
   readonly relevance?: unknown;
+  readonly [key: string]: unknown;
 }
 
 export interface ProjectEntryOptions {
@@ -106,9 +109,38 @@ const buildGitSubdirSource = (name: string, options: ProjectEntryOptions): GitSu
   });
 };
 
-const optionalProjectedFields = (
-  manifest: PluginManifestForProjection,
+const MANIFEST_PROJECTED_KEYS = new Set([
+  "name",
+  "source",
+  "description",
+  "displayName",
+  "author",
+  "homepage",
+  "repository",
+  "license",
+  "keywords",
+  "version",
+  "category",
+  "tags",
+]);
+
+const preservedCatalogOnlyFields = (
   existingEntry?: ExistingCatalogEntry,
+): Record<string, unknown> => {
+  if (!existingEntry) {
+    return {};
+  }
+  const preserved: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(existingEntry)) {
+    if (!MANIFEST_PROJECTED_KEYS.has(key) && value !== undefined) {
+      preserved[key] = value;
+    }
+  }
+  return preserved;
+};
+
+const optionalManifestFields = (
+  manifest: PluginManifestForProjection,
 ): Partial<ProjectedMarketplaceEntry> => {
   const extras: Record<string, unknown> = {};
   if (typeof manifest.displayName === "string" && manifest.displayName.length > 0) {
@@ -125,9 +157,6 @@ const optionalProjectedFields = (
   }
   if (typeof manifest.license === "string" && manifest.license.length > 0) {
     extras.license = manifest.license;
-  }
-  if (existingEntry?.relevance !== undefined) {
-    extras.relevance = existingEntry.relevance;
   }
   return extras as Partial<ProjectedMarketplaceEntry>;
 };
@@ -159,14 +188,15 @@ export const projectMarketplaceEntry = (
   const source = buildGitSubdirSource(name, options);
 
   return Object.freeze({
+    ...preservedCatalogOnlyFields(options.existingEntry),
     name,
     source,
     description,
+    ...optionalManifestFields(manifest),
     keywords,
     version,
     category,
     tags: keywords,
-    ...optionalProjectedFields(manifest, options.existingEntry),
   });
 };
 

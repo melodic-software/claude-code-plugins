@@ -132,7 +132,7 @@ class MemoryFsPort implements FsPort {
         out.push(key);
       }
     }
-    return out.sort();
+    return out.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   }
 
   listDirs(relDir: string): readonly string[] {
@@ -145,7 +145,7 @@ class MemoryFsPort implements FsPort {
         if (child) out.add(child);
       }
     }
-    return [...out].sort();
+    return [...out].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   }
 }
 
@@ -237,5 +237,54 @@ describe("assemblePlugins", () => {
       () => assemblePlugins(fs, { plugins: ["alpha"] }),
       /refusing to assemble symbolic link/u,
     );
+  });
+
+  it("rejects outDir values overlapping source plugins/ and leaves sources untouched", () => {
+    const fs = seedFixture();
+    for (const badOut of [".", "./", "build/..", "plugins", "plugins/alpha"]) {
+      assert.throws(
+        () => assemblePlugins(fs, { outDir: badOut }),
+        /dedicated subdirectory|overlaps source tree/u,
+      );
+    }
+    assert.equal(fs.exists("plugins/alpha/.claude-plugin/plugin.json"), true);
+    assert.equal(fs.exists("plugins/beta/.claude-plugin/plugin.json"), true);
+  });
+
+  it("rejects invalid plugin names such as trailing slash and symlinked outDir ancestors", () => {
+    const fs = seedFixture();
+    assert.throws(
+      () => assemblePlugins(fs, { plugins: ["alpha/"] }),
+      /invalid plugin name/u,
+    );
+    fs.addSymlink(".dist");
+    assert.throws(
+      () => assemblePlugins(fs),
+      /symbolic link segment/u,
+    );
+  });
+
+  it("prunes removed plugins from .dist/plugins/ during --all while keeping --plugin selective", () => {
+    const fs = seedFixture();
+    assemblePlugins(fs);
+    assert.equal(fs.exists(".dist/plugins/beta/.claude-plugin/plugin.json"), true);
+
+    fs.removeDir("plugins/beta");
+    fs.addFile(
+      "scripts/plugin-bundles.txt",
+      [
+        "lib/helper.sh plugins/alpha/scripts/helper.sh",
+        "lib/util.mjs plugins/alpha/lib/util.mjs",
+      ].join("\n"),
+    );
+
+    // Selective assembly of alpha does not touch beta's old output
+    assemblePlugins(fs, { plugins: ["alpha"] });
+    assert.equal(fs.exists(".dist/plugins/beta/.claude-plugin/plugin.json"), true);
+
+    // Full assembly prunes removed plugin beta
+    assemblePlugins(fs);
+    assert.equal(fs.exists(".dist/plugins/beta/.claude-plugin/plugin.json"), false);
+    assert.equal(fs.exists(".dist/plugins/alpha/.claude-plugin/plugin.json"), true);
   });
 });
