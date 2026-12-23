@@ -2,4 +2,6 @@
 bump: patch
 ---
 
-The `clean` scripts start far fewer git processes when they check build directories with many files, and the destructive-command guard parses each command once; output and rules are unchanged.
+### Changed
+
+- The `clean` skill's destructive-command guard parses each command once, and its scripts share their manifest, pull-request map and selection-flag code; output and rules are unchanged.

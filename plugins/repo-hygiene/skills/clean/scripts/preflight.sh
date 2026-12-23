@@ -104,8 +104,8 @@ elif command -v tasklist >/dev/null 2>&1; then
   [[ -z "$RUNTIME_PROCS" ]] || RUNTIME_PROCS+=" (unscoped)"
 fi
 
-RECENT_BUILD="$(find "${ROOTS[@]}" -path "${CLEAN_FIND_EXCLUDE_GIT%/*}" -prune -o \
-  -name project.assets.json -mmin "-${RECENT_BUILD_MINUTES}" -print 2>/dev/null | head -3 | tr '\n' '; ')"
+RECENT_BUILD="$(find "${ROOTS[@]}" -name project.assets.json -mmin "-${RECENT_BUILD_MINUTES}" \
+  ! -path "$CLEAN_FIND_EXCLUDE_GIT" 2>/dev/null | head -3 | tr '\n' '; ')"
 
 IDE_OPEN=""
 if command -v tasklist >/dev/null 2>&1; then

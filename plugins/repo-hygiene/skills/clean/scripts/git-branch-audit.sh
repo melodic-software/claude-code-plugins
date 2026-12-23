@@ -633,7 +633,6 @@ branch_loss_count() {
   fi
 }
 
-# Reads the record fields that the REF_RECORDS loop below sets.
 classify_branch() {
   local tier reason pr_line="none" local_tip bulk=0
   local upstream no_upstream=0 ahead_default="" unpushed_line ahead_up="" behind_up=""

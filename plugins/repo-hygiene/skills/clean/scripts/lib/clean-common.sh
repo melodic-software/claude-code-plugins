@@ -221,8 +221,9 @@ clean_path_is_tracked() {
   git -C "$repo_root" ls-files --error-unmatch "$rel" >/dev/null 2>&1
 }
 
-clean_path_matches_protected_pattern() {
-  local norm="${1//\\//}" pat
+clean_path_is_protected() {
+  local repo_root="$1" norm="${2//\\//}" pat
+  clean_path_is_tracked "$repo_root" "${norm#"$repo_root"/}" && return 0
   for pat in "${CLEAN_TREE_PRESERVE_SECRETS[@]}" "${CLEAN_TREE_PRESERVE_SKILLDATA[@]}" "${CLEAN_TREE_PRESERVE_DEPS[@]}"; do
     [[ "$pat" == */* ]] && pat+='*'
     # shellcheck disable=SC2053
@@ -231,16 +232,10 @@ clean_path_matches_protected_pattern() {
   return 1
 }
 
-clean_path_is_protected() {
-  local repo_root="$1" norm="${2//\\//}"
-  clean_path_is_tracked "$repo_root" "${norm#"$repo_root"/}" || clean_path_matches_protected_pattern "$norm"
-}
-
-# Matches patterns only: a tracked descendant already makes git report "$1" itself as tracked.
 clean_dir_has_protected_descendant() {
-  local dir="$1" entry
+  local repo_root="$1" dir="$2" entry
   while IFS= read -r entry; do
-    [[ -n "$entry" ]] && clean_path_matches_protected_pattern "$entry" && return 0
+    [[ -n "$entry" ]] && clean_path_is_protected "$repo_root" "$entry" && return 0
   done < <(find "$dir" -mindepth 1 2>/dev/null)
   return 1
 }
@@ -408,7 +403,7 @@ clean_target_eligible() {
     printf 'Skip (submodule): %s\n' "$rel"
     return 1
   fi
-  if [[ -d "$abs" ]] && clean_dir_has_protected_descendant "$abs"; then
+  if [[ -d "$abs" ]] && clean_dir_has_protected_descendant "$root" "$abs"; then
     printf 'Skip (protected descendant): %s\n' "$rel"
     return 1
   fi
@@ -645,7 +640,6 @@ clean_apply_and_report() {
   [[ "$CLEAN_FAILED_COUNT" -eq 0 ]]
 }
 
-# Runs the dry-run or apply flow over the given candidate classes, each collected by clean_<class>_candidates.
 clean_run_manifest_tier() {
   local root="$1" dry_run="$2" manifest="$3" class
   local -a cands

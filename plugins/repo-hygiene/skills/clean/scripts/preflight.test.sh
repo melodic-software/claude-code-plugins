@@ -26,6 +26,10 @@ touch "$build_root/app/obj/project.assets.json" "$build_root/.git/obj/project.as
 out="$(bash "$PREFLIGHT" "$build_root" 2>/dev/null)"
 assert_contains "a recent build is listed and .git directories are not" "$out" \
   "RECENT_BUILD: $build_root/app/obj/project.assets.json;"$'\n'
+for root in "$build_root/.git/" "$build_root/.git/obj"; do
+  out="$(bash "$PREFLIGHT" "$root" 2>/dev/null)"
+  assert_contains "a root at or inside .git lists no build: ${root#"$build_root"/}" "$out" "RECENT_BUILD: empty"
+done
 rm -rf "$build_root"
 
 if [[ -d /proc/$$ ]] && command -v pgrep >/dev/null 2>&1; then

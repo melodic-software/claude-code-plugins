@@ -31,7 +31,9 @@ fi
 joined="$(printf '%s ' "$@" | tr '[:upper:]' '[:lower:]')"
 
 resolve_token() {
-  case "${1,,}" in
+  local t
+  t="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  case "$t" in
     scan | inventory | space | audit | report | show)
       printf 'scan'
       ;;

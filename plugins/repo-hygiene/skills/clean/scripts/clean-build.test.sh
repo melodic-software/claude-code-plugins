@@ -122,6 +122,15 @@ assert_contains "a tracked file deep in a build dir protects the dir" "$out" "Sk
 assert_contains "an untracked secret deep in a build dir protects the dir" "$out" "Skip (protected descendant): target"
 assert_contains "protected dirs are not planned" "$out" "Summary: planned=0 bytes=0"
 
+git init "$TEST_TMPDIR/b5" >/dev/null 2>&1
+mkdir -p "$TEST_TMPDIR/b5/app/i/out" "$TEST_TMPDIR/b5/app/[id]/out"
+echo tracked >"$TEST_TMPDIR/b5/app/i/out/data.json"
+echo art >"$TEST_TMPDIR/b5/app/[id]/out/data.json"
+git -C "$TEST_TMPDIR/b5" add app/i/out/data.json
+out="$(bash -c "cd '$TEST_TMPDIR/b5' && bash '$BUILD' --apply")"
+assert_contains "a glob-character dir whose files match a tracked file is skipped" "$out" "Skip (protected descendant): app/[id]/out"
+assert_file_exists "the glob-character dir is kept" "$TEST_TMPDIR/b5/app/[id]/out/data.json"
+
 # shellcheck source=lib/clean-common.sh
 source "$SCRIPT_DIR/lib/clean-common.sh"
 B4="$TEST_TMPDIR/b4"

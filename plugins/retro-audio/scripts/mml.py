@@ -151,7 +151,7 @@ def _parse_channel(text: str, chip: dict[str, Any]) -> list[dict[str, Any]]:
     return notes
 
 
-def render_mml(score, chip_name, rate=22050):
+def render_mml(score: str, chip_name: str, rate: int = 22050) -> list[float]:
     if chip_name not in presets.CHIPS:
         known = ", ".join(sorted(presets.CHIPS))
         raise ValueError(f"unknown chip {chip_name!r}; choose {known}")
@@ -183,11 +183,11 @@ def render_mml(score, chip_name, rate=22050):
     return mixed
 
 
-def _render_note(note, rate, noise):
+def _render_note(note: dict[str, Any], rate: int, noise: tone.Noise) -> list[float]:
     count = round(note["seconds"] * rate)
     if note["hz"] is None:
         return [0.0] * count
-    samples = []
+    samples: list[float] = []
     phase = 0.0
     held = 0.0
     hold_for = 0
@@ -206,10 +206,10 @@ def _render_note(note, rate, noise):
     return samples
 
 
-def _render_notes(notes, rate):
-    samples = []
+def _render_notes(notes: list[dict[str, Any]], rate: int) -> list[float]:
+    samples: list[float] = []
     noise = tone.Noise(seed=len(notes) + 3)
-    tones = {}
+    tones: dict[tuple[Any, ...], list[float]] = {}
     for note in notes:
         if note["wave"] == "noise":
             samples.extend(_render_note(note, rate, noise))
