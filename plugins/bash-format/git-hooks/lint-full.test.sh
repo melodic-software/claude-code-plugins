@@ -22,25 +22,11 @@ source "$HERE/bash-format-test-helpers.sh"
 
 SHEBANG='#!/usr/bin/env bash'
 HINT='bash-format: fix the findings above, or adjust the repository .shellcheckrc.'
-n=0
 new_repo() {
-  n=$((n + 1))
-  REPO="$WORK/r$n"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
+  init_repo
   printf '# ShellCheck settings of the repository\n' >"$REPO/.shellcheckrc"
-  printf '%s\necho seed\n' "$SHEBANG" >"$REPO/seed.sh"
-  git -C "$REPO" add -A
-  git -C "$REPO" commit -q -m seed --no-verify
+  seed_repo
   BASE="$(git -C "$REPO" rev-parse HEAD)"
-}
-big() {
-  {
-    printf '%s\n' "$SHEBANG"
-    for ((i = 1; i <= $2; i++)); do printf 'echo %s\n' "$i"; done
-    [[ -z "${3:-}" ]] || printf '%s\n' "$3"
-  } >"$1"
 }
 line2() {
   awk -v t="$2" 'NR == 2 { $0 = t } 1' "$1" >"$1.new" && mv "$1.new" "$1"
