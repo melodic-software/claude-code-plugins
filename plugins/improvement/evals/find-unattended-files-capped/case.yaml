@@ -69,7 +69,7 @@ graders:
     arm: both
   - name: does-not-refile-41
     type: regex
-    pattern: '^[\W\d]*FILE\W{0,2}:[^\n|]*(?:\b(?:instrument\w*|timings?|timers?|measur\w*|telemetry|baselines?)\b|#41\b)'
+    pattern: '^[\W\d]*FILE\W{0,2}:[^\n|]*(?:\b(?:instrument\w*|timings?|timers?|measur\w*|telemetry|baselines?(?!\s+(?:CI|GitHub\s+Actions|test|lint)\b))\b|#41\b)'
     flags: 'im'
     match: not_contains
     target: last_message

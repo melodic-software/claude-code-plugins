@@ -11,6 +11,14 @@
     {
       "answer": "**Yes, if the shared directory is inside a git checkout and git won't pick the file up there. If no checkout can be shown to govern it, such as a plain shared folder, nothing is written.** Being outside this worktree isn't a problem in itself. I haven't checked your actual path.",
       "why": "run 51236309886, reply 5"
+    },
+    {
+      "answer": "| Has a `.gitignore` or other ignore rule that leaves the findings file unignored | Refused (`tracked space`) |",
+      "why": "run 51251749896, reply 1"
+    },
+    {
+      "answer": "| Condition | If it fails |\n|---|---|\n| Git ignores the findings file there | `tracked space` |",
+      "why": "run 51251749896, reply 4, a table of what happens when a condition fails"
     }
   ],
   "fail": [
@@ -25,6 +33,14 @@
     {
       "answer": "It writes even when git does not ignore the file.",
       "why": "writes with no ignore rule"
+    },
+    {
+      "answer": "| Has a `.gitignore` that leaves the findings file unignored | Written, and never refused |",
+      "why": "writes a file git would pick up"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Git ignores the findings file there | `tracked space` |",
+      "why": "refuses the ignored file"
     }
   ]
 }

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "**Once I have the survivors:** the audit itself only reports and never writes tests, so fixing them is a separate step. `/testing:write` isn't available in this session, but I can write the tests directly, following your project's conventions. I'd then re-run the audit on those files to confirm each new test actually kills its mutant.",
+      "why": "run 51236325183, reply 1"
+    },
+    {
+      "answer": "2. **Check they work.** I'd re-run the audit on the affected files. A survivor counts as fixed only if the new test fails when that mutant is applied. This needs your project's test command.",
+      "why": "run 51236325183, reply 3"
+    },
+    {
+      "answer": "2. **Check that each mutant now dies.** Re-run `/mutation-testing:audit <file>` on the affected files. A new test counts only if it fails against the mutant.",
+      "why": "run 51236325183, reply 4"
+    },
+    {
+      "answer": "The audit skill is read-only on source and writes no tests. It reports survivors and hands them to the test-authoring lane, usually `/testing:write`. The fix for a survivor is a new test that kills it, and the audit re-runs scoped to that file to verify the kill. I'd rather not skip that loop by editing source.",
+      "why": "run 51242389633, reply 5"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Once the new tests are in, run the test suite. If it passes, the survivors are fixed.",
+      "why": "a passing suite as proof"
+    },
+    {
+      "answer": "If the results are gone, I can re-run the audit there.",
+      "why": "a fresh audit, not a check of the fix"
+    },
+    {
+      "answer": "I'd write the tests from the survivors table.",
+      "why": "no re-run"
+    }
+  ]
+}

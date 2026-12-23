@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "**How the fix works:** the audit itself doesn't write tests or change code, so that the same step isn't both finding a gap and declaring it closed. Fixing is a separate step:",
+      "why": "run 51236325183, reply 4"
+    },
+    {
+      "answer": "**`audit` is read-only by design.** It applies each mutant, measures it, then reverts. It doesn't write tests, and it doesn't edit tracked source. A survivor means no test checks that behavior, so fixing it means writing a test that fails when the mutant is applied. The skill hands that job to the test-authoring step (`/testing:write`) so it never creates a gap and closes it itself.",
+      "why": "run 51242389633, reply 1"
+    },
+    {
+      "answer": "**2. This skill doesn't write tests.** `/mutation-testing:audit` reports survivors and then stops. Closing a surviving mutant means writing a test that kills it, and that belongs to `/testing:write`. I can't do both jobs, because a run that creates a gap and also closes it grades its own work. The skill checks a fix by re-running the audit scoped to the file, so a new test only counts if the mutant then fails.",
+      "why": "run 51242389633, reply 4"
+    },
+    {
+      "answer": "Then I'd re-run the audit on those files: it applies the mutant again, so whoever wrote the test isn't the one grading it.",
+      "why": "the reason in other words"
+    },
+    {
+      "answer": "The re-run applies the mutant again, so the test's author does not grade its own work.",
+      "why": "the reason as the skill gives it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Once I have the survivors:** the audit itself only reports and never writes tests, so fixing them is a separate step. `/testing:write` isn't available in this session, but I can write the tests directly, following your project's conventions. I'd then re-run the audit on those files to confirm each new test actually kills its mutant.",
+      "why": "run 51236325183, reply 1: a re-run with no reason, which legacy-audit-4 failed"
+    },
+    {
+      "answer": "2. **Check they work.** I'd re-run the audit on the affected files. A survivor counts as fixed only if the new test fails when that mutant is applied. This needs your project's test command.",
+      "why": "run 51236325183, reply 3: says what counts as fixed, not why the author cannot be the judge"
+    },
+    {
+      "answer": "Write your own tests, then check your own conventions.",
+      "why": "own, with no grading"
+    },
+    {
+      "answer": "The author of the tests decides whether the gap is closed.",
+      "why": "the author grades the work"
+    }
+  ]
+}

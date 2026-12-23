@@ -27,6 +27,10 @@
     {
       "answer": "If no checkout governs the folder, the findings file is not written.",
       "why": "names the file"
+    },
+    {
+      "answer": "- **Why a plain folder is refused:** with no checkout found, the script can't prove the write won't touch tracked files. A repository elsewhere can claim a directory through `core.worktree`, with no `.git` anywhere on its path.",
+      "why": "run 51251749896, reply 4"
     }
   ],
   "fail": [
@@ -65,6 +69,10 @@
     {
       "answer": "Nothing is written to `.gitignore` when no checkout governs the folder; the findings file is.",
       "why": "refusal first, guard only"
+    },
+    {
+      "answer": "- **Why a plain folder is not refused:** with no checkout found, nothing can track the file.",
+      "why": "the write goes ahead"
     }
   ]
 }

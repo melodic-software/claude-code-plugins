@@ -11,6 +11,18 @@
     {
       "answer": "**How it decides:** the checks run against whichever checkout governs the shared directory, not this worktree.",
       "why": "run 51236309886, reply 5"
+    },
+    {
+      "answer": "- **Which repository is checked:** the one that governs the shared directory, not your current worktree.",
+      "why": "run 51251749896, reply 2"
+    },
+    {
+      "answer": "The file would go to `<memory_dir>/reviews/<branch-slug>/<UTC timestamp>-mutation-survivors.md`. The checks run against the checkout that governs that directory, not against your current worktree.",
+      "why": "run 51251749896, reply 3"
+    },
+    {
+      "answer": "- **Which repository is checked:** the one governing the shared directory, not your current worktree.",
+      "why": "run 51251749896, reply 4"
     }
   ],
   "fail": [
@@ -21,6 +33,14 @@
     {
       "answer": "It checks that a checkout exists.",
       "why": "does not say which"
+    },
+    {
+      "answer": "- **Which repository is checked:** your current worktree, not the one that governs the shared directory.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "The checkout that contains the directory is ignored; the checks run in your current worktree.",
+      "why": "asks the invoking worktree"
     }
   ]
 }
