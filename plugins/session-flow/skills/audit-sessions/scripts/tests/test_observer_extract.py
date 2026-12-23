@@ -441,6 +441,14 @@ class EventsTest(Case):
         _, events = self.extract("--stratum", "gate_observed")
         self.assertEqual([e["stratum"] for e in events], ["gate_observed"])
 
+    def test_shown_rows_in_the_window_without_a_transcript_are_unplaced(self) -> None:
+        (self.projects / "-repo" / f"{SID}.jsonl").unlink()
+        data, events = self.extract()
+        self.assertGreater(data["unplaced"], 0)
+        self.assertEqual({e["stratum"] for e in events}, {"gate_observed"})
+        data, events = self.extract("--since", "2026-12-21")
+        self.assertEqual((data["unplaced"], events), (0, []))
+
     def test_the_events_are_what_sample_reads(self) -> None:
         self.extract()
         code, env = run(LABELS, "sample", "--events", str(self.tmp / "events.jsonl"))
@@ -675,6 +683,24 @@ class RulesTest(Case):
                 {"rule_family": None, "n": 1, "values": {"unclear": 1}},
             ],
         )
+
+
+class SampleEnvelopeTest(Case):
+    def test_a_file_that_is_not_a_sample_envelope_is_an_error(self) -> None:
+        sample = self.tmp / "sample.json"
+        sample.write_text("{}", encoding="utf-8")
+        labels = write_jsonl(self.tmp / "labels.jsonl", [{"id": "e1"}])
+        by_field = ("--labels", str(labels), "--field", "outcome")
+        for script, command, *extra in (
+            (SCRIPT, "packets", "--out-dir", str(self.tmp / "out")),
+            (SCRIPT, "rules", *by_field),
+            (LABELS, "share", *by_field),
+        ):
+            code, env = run(script, command, "--sample", str(sample), *extra)
+            self.assertEqual(
+                (code, env["summary"]),
+                (2, f"{sample}: not a sample envelope (KeyError('data'))"),
+            )
 
 
 class PacketsTest(Case):

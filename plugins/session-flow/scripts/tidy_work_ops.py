@@ -8,11 +8,11 @@ import os
 import shutil
 import subprocess
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import plugin_paths
+from transcript_values import _iso
 
 SELF_IGNORE = plugin_paths.SELF_IGNORE
 FINISHED = ("closed", "merged")
@@ -43,9 +43,7 @@ def _to_dict(item: Any, now: float) -> dict[str, object]:
         "root": item.root,
         "kind": item.kind,
         "age_days": _age_days(item.mtime, now),
-        "mtime": datetime.fromtimestamp(item.mtime, timezone.utc).strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "mtime": _iso(item.mtime),
         "size_bytes": item.size,
         "in_flight": item.in_flight,
         "reasons": item.reasons,
@@ -139,6 +137,12 @@ class LinkStates:
         self._offline = offline
         self._open: dict[tuple[str, Path | None], set[str] | None] = {}
         self._one: dict[tuple[str, Path | None, str], str] = {}
+        self._tops: dict[Path, Path | None] = {}
+
+    def _top(self, root: Path) -> Path | None:
+        if root not in self._tops:
+            self._tops[root] = plugin_paths.git_toplevel(root)
+        return self._tops[root]
 
     def state(self, ref: str, root: Path) -> str:
         if self._offline:
@@ -146,7 +150,7 @@ class LinkStates:
         if self._table is not None:
             return str(self._table.get(ref, "unknown")).lower()
         repo, _, number = ref.rpartition("#")
-        top = None if repo else plugin_paths.git_toplevel(root)
+        top = None if repo else self._top(root)
         if not repo and top is None:
             return "unknown"
         base = f"repos/{repo or '{owner}/{repo}'}/issues"
@@ -167,12 +171,16 @@ class LinkStates:
         return self._one[repo, top, number]
 
 
+def _plain_dir(path: Path) -> bool:
+    return path.is_dir() and not path.is_symlink()
+
+
 def _escapes(path: Path, root: Path) -> bool:
     """True when path, or a symlink inside it, resolves outside root."""
     try:
         if not path.resolve().is_relative_to(root):
             return True
-        if path.is_dir() and not path.is_symlink():
+        if _plain_dir(path):
             for base, dirs, files in os.walk(path, followlinks=False):
                 for name in (*dirs, *files):
                     entry = Path(base, name)
@@ -246,7 +254,7 @@ def _blocked(item: Any, root: Path, guard: Guard) -> str | None:
 
 
 def _remove(path: Path) -> None:
-    if path.is_dir() and not path.is_symlink():
+    if _plain_dir(path):
         shutil.rmtree(path)
     else:
         path.unlink()
