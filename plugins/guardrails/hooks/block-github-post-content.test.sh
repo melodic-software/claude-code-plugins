@@ -6,7 +6,7 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-github-post-content.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -300,6 +300,119 @@ deny "piped producer into --body-file - blocks triage heading" \
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   quiet "piped clean producer into -R target repo --body-file - allowed" \
   "echo 'All checks pass.' | gh pr comment 12 -R org/my-private-repo --body-file -"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo,internal-infra" \
+  quiet "env var allows blocked term when posting to matching -R private repo" \
+  "gh pr create -R org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo and internal-infra'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var allows blocked term when -R private repo follows --body" \
+  "gh pr comment 12 --body 'See my-private-repo for details' -R org/my-private-repo"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo,internal-infra" \
+  quiet "env var allows blocked term in body-file when targeting private repo" \
+  "gh pr comment 12 -R org/my-private-repo --body-file priv.md"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "secrets still block when posting to a matching private repo" \
+  "gh pr comment 12 -R org/my-private-repo --body 'token $TOK'" secret
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "triage heading still blocks when posting to a matching private repo" \
+  "gh pr comment 12 -R org/my-private-repo --body '## suspectedBugs'" triage
+PRIV_REPO="$TEST_TMPDIR/priv-repo"
+git init -q "$PRIV_REPO"
+git -C "$PRIV_REPO" remote add origin https://github.com/org/my-private-repo.git
+MULTI_REMOTE_REPO="$TEST_TMPDIR/multi-remote-repo"
+git init -q "$MULTI_REMOTE_REPO"
+git -C "$MULTI_REMOTE_REPO" remote add origin https://github.com/org/my-private-repo.git
+git -C "$MULTI_REMOTE_REPO" remote add upstream https://github.com/org/public-repo.git
+OLD_WD="$WD"
+WD="$PRIV_REPO"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var allows blocked term when local git origin matches private repo" \
+  "gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "explicit -R public repo overrides local private git origin" \
+  "gh pr create -R org/public-repo --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" GH_REPO="org/public-repo" \
+  deny "inherited GH_REPO public repo overrides local private git origin" \
+  "gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" GH_REPO="org/my-private-repo" \
+  quiet "inherited GH_REPO matching private repo allows blocked term" \
+  "gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "command-local GH_REPO public override blocks private term" \
+  "GH_REPO=org/public-repo gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "cd to another repo disables cwd private-origin exemption" \
+  "cd ../public && gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "PowerShell Set-Location disables cwd private-origin exemption" \
+  "Set-Location ../public; gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term PowerShell
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "PowerShell sl alias disables cwd private-origin exemption" \
+  "sl ../public; gh issue create --title 'feat: x' --body 'Updates my-private-repo docs'" term PowerShell
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "env -C disables cwd private-origin exemption" \
+  "env -C ../public gh issue create --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "gh pr review -a -R public does not swallow -R target" \
+  "gh pr review 12 -a -R org/public-repo -b 'See my-private-repo'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "gh pr review -r --repo public does not swallow --repo target" \
+  "gh pr review 12 -r --repo org/public-repo -b 'See my-private-repo'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "clustered short flag -dR public records target and blocks private term" \
+  "gh pr create -dR org/public-repo --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "clustered short flag -dR private records target and allows private term" \
+  "gh pr create -dR org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "attached -Rorg/public-repo overrides private-origin cwd" \
+  "gh pr comment 12 -Rorg/public-repo --body 'See my-private-repo'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "attached -b value containing uppercase R is still scanned" \
+  "gh pr comment 12 -R org/public-repo -b'See Release notes in my-private-repo'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "attached -b value ending in uppercase R is still scanned" \
+  "gh pr comment 12 -R org/public-repo -b'See my-private-repo R'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "attached -t title containing uppercase R is still scanned" \
+  "gh pr create -R org/public-repo -t'Release my-private-repo' --body 'ok'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "curl URL with dot-segment traversal fails closed" \
+  "curl -X POST https://api.github.com/repos/org/my-private-repo/../public-repo/issues/1/comments -d '{\"body\":\"my-private-repo\"}'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "HOST/OWNER/REPO -R targeting public repo blocks private term" \
+  "gh pr create -R github.com/org/public-repo --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "HOST/OWNER/REPO -R targeting private repo allows private term" \
+  "gh pr create -R github.com/org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "-R=owner/repo targeting private repo allows private term" \
+  "gh pr create -R=org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "variable -R target fails closed against private-origin exemption" \
+  'gh pr create -R "$REPO" --title "feat: x" --body "Updates my-private-repo docs"' term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "positional variable URL target fails closed against private-origin exemption" \
+  'gh issue comment "$ISSUE_URL" --body "See my-private-repo"' term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "gh api graphql mutation fails closed even from private-origin cwd" \
+  "gh api graphql -f query='mutation { addComment(input:{body:\"my-private-repo\"}) { clientMutationId } }'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "conflicting public URL and private -R in same segment fails closed" \
+  "gh pr comment https://github.com/org/public-repo/pull/1 -R org/my-private-repo --body 'See my-private-repo'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "curl referer to private repo cannot exempt public API target" \
+  "curl -e https://github.com/org/my-private-repo -X POST https://api.github.com/repos/org/public-repo/issues/1/comments -d '{\"body\":\"my-private-repo\"}'" term
+WD="$MULTI_REMOTE_REPO"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "multi-remote repo with a public upstream remote fails closed" \
+  "gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term
+WD="$OLD_WD"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "attached -R=owner/repo parsed outside private cwd allows private term" \
+  "gh pr create -R=org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "attached -Rowner/repo parsed outside private cwd allows private term" \
+  "gh pr create -Rorg/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
 quiet "unconfigured blocked terms allows arbitrary repo name" "gh pr comment 12 --body 'See my-private-repo for details'"
 
 rc=0

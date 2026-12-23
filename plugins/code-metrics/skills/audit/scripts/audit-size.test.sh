@@ -25,7 +25,7 @@ CASE_NUM=0
 source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
 unset CODE_METRICS_DISABLE_BUNDLED
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 REPORTS="$WORK/reports"
 EMPTY_PATH="$WORK/empty"

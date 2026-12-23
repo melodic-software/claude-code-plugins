@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,7 +16,7 @@ SCRIPTS_DIR="$(cd "$SELF_DIR/.." && pwd)"
 
 mk_repo() {
   local dir
-  dir="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  dir="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   git_init_test_repo "$dir" >/dev/null || return 1
   mkdir -p "$dir/plugins/p1/skills/alpha" "$dir/docs"
   printf 'seed\n' >"$dir/plugins/p1/skills/alpha/SKILL.md"
@@ -38,7 +38,7 @@ run_into() {
   return "$rc"
 }
 
-repo="$(mk_repo)"
+repo="$(mk_repo)" || exit 2
 if (cd "$repo" && changed_files::verify_base HEAD); then
   ok "verify_base accepts a resolvable ref"
 else
@@ -56,7 +56,7 @@ else
 fi
 rm -rf "$repo"
 
-repo="$(mk_repo)"
+repo="$(mk_repo)" || exit 2
 if (
   cd "$repo" || exit 1
   b=""
@@ -75,7 +75,7 @@ if (
 else
   fail "resolve_base returned an unresolvable ref"
 fi
-bare="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+bare="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 git_init_test_repo "$bare" >/dev/null
 printf 'seed\n' >"$bare/f.txt"
 git_test_config "$bare" add -A >/dev/null
@@ -93,7 +93,7 @@ fi
 rm -rf "$bare"
 rm -rf "$repo"
 
-repo="$(mk_repo)"
+repo="$(mk_repo)" || exit 2
 base="$(git -C "$repo" rev-parse HEAD)"
 printf 'changed\n' >"$repo/plugins/p1/skills/alpha/SKILL.md"
 printf 'changed\n' >"$repo/docs/README.md"
@@ -116,7 +116,7 @@ else
 fi
 rm -rf "$repo"
 
-repo="$(mk_repo)"
+repo="$(mk_repo)" || exit 2
 base="$(git -C "$repo" rev-parse HEAD)"
 git_test_config "$repo" rm -q keep.sh >/dev/null
 git_test_config "$repo" commit -qm delete >/dev/null
@@ -138,7 +138,7 @@ else
 fi
 rm -rf "$repo"
 
-repo="$(mk_repo)"
+repo="$(mk_repo)" || exit 2
 base="$(git -C "$repo" rev-parse HEAD)"
 git_test_config "$repo" mv keep.sh moved.sh >/dev/null
 git_test_config "$repo" commit -qm move >/dev/null
@@ -177,7 +177,7 @@ else
 fi
 rm -rf "$repo"
 
-repo="$(mk_repo)"
+repo="$(mk_repo)" || exit 2
 base="$(git -C "$repo" rev-parse HEAD)"
 quoted_name='café.sh'
 printf 'seed\n' >"$repo/$quoted_name"
@@ -199,7 +199,7 @@ else
 fi
 rm -rf "$repo"
 
-repo="$(mk_repo)"
+repo="$(mk_repo)" || exit 2
 base="$(git -C "$repo" rev-parse HEAD)"
 nl_name="$(printf 'two\nlines.sh')"
 printf 'seed\n' >"$repo/$nl_name"
@@ -214,7 +214,7 @@ else
 fi
 rm -rf "$repo"
 
-repo="$(mk_repo)"
+repo="$(mk_repo)" || exit 2
 base_sha="$(git -C "$repo" rev-parse HEAD)"
 printf 'changed\n' >"$repo/docs/README.md"
 git_test_config "$repo" add -A >/dev/null
@@ -237,7 +237,7 @@ for victim in base filter tmp path; do
 done
 rm -rf "$repo"
 
-repo="$(mk_repo)"
+repo="$(mk_repo)" || exit 2
 paths=(sentinel)
 if run_into "$repo" paths no-such-base -- 2>/dev/null; then
   fail "into succeeded against an unresolvable base"

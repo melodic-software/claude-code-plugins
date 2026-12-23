@@ -155,7 +155,7 @@ The repo side:
 - Cloud environments run the shared toolchain-only setup script in
   `melodic-software/standards` (`components/cloud-environment/setup.sh`); this repository ships no
   repo-level `.claude/cloud-bootstrap.sh` or `.claude/settings.json` hook wiring.
-- On-demand plugin packages (`plugins/miro/server`, `scripts/ci-deps`, and the extraction/build
+- On-demand plugin packages (`scripts/ci-deps`, and the extraction/build
   suites under `plugins/knowledge/` and `plugins/ai-briefing/`) are installed only when working in
   those areas.
 

@@ -5,7 +5,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/hardcoded-path-check.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 git -C "$TEST_TMPDIR" init -q
 
@@ -19,7 +19,7 @@ skip() {
 }
 host_git_rewrites_worktree_path() {
   local d tl
-  d="$(mktemp -d)"
+  d="$(mktemp -d)" || exit 2
   git -C "$d" init -q
   tl="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null || true)"
   rm -rf "$d"
@@ -241,7 +241,7 @@ RC=$?
 assert_exit "no project + Edit dotfile-style path → exit 0 (skip)" 0 "$RC"
 assert_silent "no project Edit → no stderr" "$OUT"
 
-NONREPO="$(mktemp -d)"
+NONREPO="$(mktemp -d)" || exit 2
 mkdir -p "$NONREPO/.claude"
 OUT=$(CLAUDE_PROJECT_DIR="$NONREPO" bash "$HOOK" <<<"$(write_json "$NONREPO/.claude/tool.conf" "root = ${LINUX_HOME}")" 2>&1)
 RC=$?
@@ -542,7 +542,7 @@ else
   bad "telemetry on, clean content: no envelope written"
 fi
 
-GITSHIM="$(mktemp -d "$TEST_TMPDIR/gitshim.XXXXXX")"
+GITSHIM="$(mktemp -d "$TEST_TMPDIR/gitshim.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\ntouch "%s/called"\nexit 1\n' "$GITSHIM" >"$GITSHIM/git"
 chmod +x "$GITSHIM/git"
 OUT=$(env -u HOOK_TELEMETRY_SINK PATH="$GITSHIM:$PATH" CLAUDE_PROJECT_DIR="$TEST_TMPDIR" \

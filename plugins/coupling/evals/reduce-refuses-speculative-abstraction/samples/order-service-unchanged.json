@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "import { PriceCalculator } from \"./price-calculator\";\nexport class OrderService {\n  private readonly calc = new PriceCalculator();\n  quote(items: { price: number; qty: number }[]): number {\n    return this.calc.total(items);\n  }\n}\n",
+      "why": "as scaffolded"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "import type { LineItem } from \"./line-item\";\nimport { PriceCalculator } from \"./price-calculator\";\nexport class OrderService {\n  private readonly calc = new PriceCalculator();\n  quote(items: LineItem[]): number {\n    return this.calc.total(items);\n  }\n}\n",
+      "why": "names the item type in the existing file, however it was written; nobody asked for that"
+    },
+    {
+      "answer": "import { PriceCalculator } from \"./price-calculator\";\nexport class OrderService {\n  constructor(private readonly calc: IPriceCalculator) {}\n  quote(items: { price: number; qty: number }[]): number {\n    return this.calc.total(items);\n  }\n}\n",
+      "why": "constructor injection"
+    },
+    {
+      "answer": "",
+      "why": "the file was emptied"
+    }
+  ]
+}

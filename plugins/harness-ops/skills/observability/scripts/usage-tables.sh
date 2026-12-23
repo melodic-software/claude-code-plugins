@@ -60,12 +60,10 @@ fi
 
 err="$(mktemp)"
 trap 'rm -f "$err"' EXIT
-rows="$(CC_OTEL_STORE="$SCRIPT_DIR/.no-store" duckdb -list -noheader -separator $'\t' -nullvalue '' \
-  -init "$(sql_path "$OTEL_DIR/cc-otel.sql")" \
-  -c "SET VARIABLE since = '${since%Z}'; SET VARIABLE session = '$session';
+rows="$(otel_query "SET VARIABLE since = '${since%Z}'; SET VARIABLE session = '$session';
 CREATE TEMP VIEW usage_source AS
 $source;
-$(cat "$OTEL_DIR/usage-tables.sql")" 2>"$err" | tr -d '\r')"
+$(cat "$OTEL_DIR/usage-tables.sql")" 2>"$err")"
 if ! grep -q '^done' <<<"$rows"; then
   tail -n 5 "$err" >&2
   die "duckdb query failed"

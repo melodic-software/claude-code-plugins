@@ -137,25 +137,24 @@ test('AC10: the install command carries user scope', async () => {
 test('one lookup per plugin per 24 hours: a second run within the day makes no request', async () => {
   const dir = dataDir()
   const gh = github()
-  await findOffers({ entries: [HTML_PLAN], installed: new Set(), dataDir: dir, now: NOW, fetchJson: gh.fetchJson })
+  await run(gh, { dataDir: dir })
   const first = gh.calls.length
   assert.ok(first > 0)
   const later = new Date(NOW.getTime() + 23 * 3600e3)
-  const again = await findOffers({ entries: [HTML_PLAN], installed: new Set(), dataDir: dir, now: later, fetchJson: gh.fetchJson })
+  const again = await run(gh, { dataDir: dir, now: later })
   assert.equal(gh.calls.length, first)
   assert.equal(again.offers[0]?.freshness, 'plain')
   const nextDay = new Date(NOW.getTime() + 25 * 3600e3)
-  await findOffers({ entries: [HTML_PLAN], installed: new Set(), dataDir: dir, now: nextDay, fetchJson: gh.fetchJson })
+  await run(gh, { dataDir: dir, now: nextDay })
   assert.equal(gh.calls.length, first * 2)
 })
 
 test('a failed lookup is cached too, so a failing network is not asked again within the day', async () => {
   const dir = dataDir()
   const gh = github({ fail: new Error('GitHub 403 rate limit') })
-  const args = { entries: [HTML_PLAN], installed: new Set(), dataDir: dir, fetchJson: gh.fetchJson }
-  await findOffers({ ...args, now: NOW })
+  await run(gh, { dataDir: dir })
   const first = gh.calls.length
-  const r = await findOffers({ ...args, now: new Date(NOW.getTime() + 3600e3) })
+  const r = await run(gh, { dataDir: dir, now: new Date(NOW.getTime() + 3600e3) })
   assert.deepEqual([r.offers, gh.calls.length], [[], first])
 })
 

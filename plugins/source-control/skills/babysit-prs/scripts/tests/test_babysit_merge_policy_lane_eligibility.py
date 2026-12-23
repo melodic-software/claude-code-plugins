@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/lib/parse-concern-value.sh
+# test-scope: plugins/source-control/lib/parse-concern-value.sh plugins/source-control/lib/merge-holds.mjs
 """pr-merge lane eligibility, issue hold labels, and Refs issue tests."""
 
 from __future__ import annotations

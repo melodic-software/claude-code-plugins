@@ -101,7 +101,7 @@ lr_static() {
   # shellcheck disable=SC2053 # the aggregate's extends line is a glob, matched as one
   expect "the root lefthook-remote.yml extends this config" yes \
     "$(sed -n 's/^  - //p' "$TOP/lefthook-remote.yml" | while read -r glob; do [[ "plugins/$NAME/git-hooks/lefthook-remote.yml" == $glob ]] && echo yes; done | head -n 1)"
-  guard="$(mktemp -d)"
+  guard="$(mktemp -d)" || exit 2
   while read -r event name script; do
     wrapper="$TOP/.lefthook/$event/$script"
     expect "$name: its script is $NAME-<entry>.sh under .lefthook/$event/" yes \
@@ -168,7 +168,7 @@ lr_e2e_start() {
     return 1
   fi
   lr_job_indent
-  WORK="$(mktemp -d)"
+  WORK="$(mktemp -d)" || exit 2
   trap 'rm -rf "$WORK"' EXIT
   export GIT_CONFIG_GLOBAL="$WORK/gitconfig" GIT_CONFIG_NOSYSTEM=1
   SRC="$WORK/src"

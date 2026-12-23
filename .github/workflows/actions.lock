@@ -172,13 +172,12 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-907fcd922ce31b336d1ab3fb0c5c3fe3e7727f11'
+        commit: 'sha1-fa328f42882f1082b91a65700b70e5451a1f67d2'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
             - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
             - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
             - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
-            - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
             - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
             - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'

@@ -87,16 +87,12 @@ mkdir -p "$REPO/docs/conventions"
 hook_enablement() {
   local user_val="$1"
   local payload="{\"session_id\":\"self-1111\",\"cwd\":\"$REPO\",\"source\":\"startup\",\"hook_event_name\":\"SessionStart\"}"
-  if [[ -n "$user_val" ]]; then
-    printf '%s' "$payload" | env -i PATH="$RUN_PATH" HOME="$TMP/home" CLAUDE_PLUGIN_ROOT="$ROOT" \
-      CLAUDE_PROJECT_DIR="$REPO" CLAUDE_CODE_SESSION_ATTENDED=1 \
-      CLAUDE_PLUGIN_OPTION_PEER_LIST_ENABLED="$user_val" \
-      sh -c "$REGISTERED_HOOK_CMD"
-  else
-    printf '%s' "$payload" | env -i PATH="$RUN_PATH" HOME="$TMP/home" CLAUDE_PLUGIN_ROOT="$ROOT" \
-      CLAUDE_PROJECT_DIR="$REPO" CLAUDE_CODE_SESSION_ATTENDED=1 \
-      sh -c "$REGISTERED_HOOK_CMD"
-  fi
+  local option=()
+  [[ -z "$user_val" ]] || option=("CLAUDE_PLUGIN_OPTION_PEER_LIST_ENABLED=$user_val")
+  printf '%s' "$payload" | env -i PATH="$RUN_PATH" HOME="$TMP/home" CLAUDE_PLUGIN_ROOT="$ROOT" \
+    CLAUDE_PROJECT_DIR="$REPO" CLAUDE_CODE_SESSION_ATTENDED=1 \
+    ${option[@]+"${option[@]}"} \
+    sh -c "$REGISTERED_HOOK_CMD"
 }
 
 [[ -z "$(hook_enablement "")" ]] || fail "default off prints nothing when neither user nor repo enables peer_list_enabled"

@@ -9,7 +9,7 @@ CHECK="$HERE/glob-check.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 INSTALL="$PLUGIN/lib/git-hooks/install.mjs"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 

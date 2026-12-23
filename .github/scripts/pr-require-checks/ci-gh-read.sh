@@ -130,8 +130,7 @@ ci_gh_read_install_runner() {
     echo 'exec 9>&2'
     printf '. %q\n' "$helper_file"
     if [[ -n "$budget_file" ]]; then
-      printf '. %q\n' "$budget_file"
-      echo '! declare -F api_budget_wrap_gh >/dev/null || api_budget_wrap_gh github-token'
+      printf '! . %q || api_budget_wrap_gh github-token\n' "$budget_file"
     fi
   } >"$dir/gh-read.sh"
 }

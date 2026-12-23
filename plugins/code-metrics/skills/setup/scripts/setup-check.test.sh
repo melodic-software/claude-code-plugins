@@ -30,7 +30,7 @@ assert_no_row() {
 }
 check() { bash "$SCRIPT" --repo-root "$1" --home "$2" "${@:3}"; }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 home="$WORK/home"
 repo="$WORK/repo"
