@@ -36,18 +36,18 @@ fi
 
 PATH="$TMP/bin:$PATH" bash -c 'unset STANDARDS_DIR; bash "$1"' _ "$SCRIPT" >/dev/null 2>&1
 rc=$?
-if [[ "$rc" -ne 0 ]]; then
-  ok "fails when STANDARDS_DIR is unset"
-else
+if [[ "$rc" -eq 0 ]]; then
   bad "fails when STANDARDS_DIR is unset" "rc=$rc"
+else
+  ok "fails when STANDARDS_DIR is unset"
 fi
 
 PATH="$TMP/bin:$PATH" STANDARDS_DIR="/std" FAIL_ON="concurrency-policy" bash "$SCRIPT" >/dev/null 2>&1
 rc=$?
-if [[ "$rc" -ne 0 ]]; then
-  ok "propagates component npm ci failure"
-else
+if [[ "$rc" -eq 0 ]]; then
   bad "propagates component npm ci failure" "rc=$rc"
+else
+  ok "propagates component npm ci failure"
 fi
 
 test_harness::report

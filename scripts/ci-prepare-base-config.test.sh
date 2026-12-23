@@ -65,10 +65,10 @@ else
   fail "fallback failed: rc=$rc out='$out'"
 fi
 
-if ! grep -q 'stub-token' "$BASE/.git/config"; then
-  ok "does not persist GH_TOKEN in .base/.git/config"
-else
+if grep -q 'stub-token' "$BASE/.git/config"; then
   fail "GH_TOKEN leaked into .base/.git/config"
+else
+  ok "does not persist GH_TOKEN in .base/.git/config"
 fi
 
 out="$(BASE_DIR="$BASE" BASE_SHA="main" TARGET_DIR="$TARGET" bash "$SUT" 2>&1)" && rc=0 || rc=$?

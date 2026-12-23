@@ -31,7 +31,7 @@ assert_file_present() {
   if [[ -f "$2" ]]; then pass "$1"; else bad "$1" "missing file: $2"; fi
 }
 assert_file_absent() {
-  if [[ ! -e "$2" ]]; then pass "$1"; else bad "$1" "unexpected file: $2"; fi
+  if [[ -e "$2" ]]; then bad "$1" "unexpected file: $2"; else pass "$1"; fi
 }
 assert_files_eq() {
   if cmp -s "$2" "$3"; then pass "$1"; else bad "$1" "files differ: $2 vs $3"; fi

@@ -133,10 +133,10 @@ mkdir -p "$TMP/rt4"
     SHELLCHECK_CACHE_DIR="$TMP/cache" bash "$SCRIPT" >/dev/null 2>&1
 )
 rc=$?
-if [[ "$rc" -ne 0 ]]; then
-  ok "fails closed when go install fails"
-else
+if [[ "$rc" -eq 0 ]]; then
   bad "fails closed when go install fails" "rc=$rc"
+else
+  ok "fails closed when go install fails"
 fi
 
 test_harness::report

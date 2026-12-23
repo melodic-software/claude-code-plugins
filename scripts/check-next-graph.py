@@ -63,7 +63,7 @@ def section_span(lines: list[str], heading: str) -> tuple[int, int] | None:
                 return start, number
             if line.rstrip() == f"## {heading}":
                 start = number + 1
-    return (start, len(lines)) if start is not None else None
+    return None if start is None else (start, len(lines))
 
 
 def next_section(text: str) -> str | None:

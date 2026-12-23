@@ -75,11 +75,11 @@ git_hooks() {
   elif ! PATH=$search command -v lefthook >/dev/null; then
     cause="lefthook is not on PATH"
     fix="npm install --global lefthook"
-  elif ! PATH=$search lefthook install; then
+  elif PATH=$search lefthook install; then
+    return 0
+  else
     cause="lefthook install failed"
     fix="clear the cause that lefthook printed above"
-  else
-    return 0
   fi
   echo "setup-env: $cause, so the checks of these git hooks do not run: ${missing[*]} ($hooks). Fix: $fix, then run bash scripts/setup-env.sh --node again. Not a fix: committing without the hooks." >&2
 }
@@ -217,9 +217,7 @@ for candidate in "$bin/shellcheck" shellcheck; do
 done
 if [[ -n "$have" ]]; then
   echo "setup-env: shellcheck $shellcheck_version is current: $have"
-elif [[ "$(uname -sm)" != "Linux x86_64" ]]; then
-  echo "setup-env: no shellcheck $shellcheck_version on PATH; install it to lint as CI does" >&2
-else
+elif [[ "$(uname -sm)" == "Linux x86_64" ]]; then
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   release=shellcheck-v$shellcheck_version
@@ -233,6 +231,8 @@ else
   cp "$tmp/$release/shellcheck" "$bin/shellcheck"
   chmod +x "$bin/shellcheck"
   echo "setup-env: installed shellcheck $shellcheck_version into $bin"
+else
+  echo "setup-env: no shellcheck $shellcheck_version on PATH; install it to lint as CI does" >&2
 fi
 
 node_packages

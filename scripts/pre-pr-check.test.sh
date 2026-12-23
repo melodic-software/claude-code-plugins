@@ -502,10 +502,10 @@ git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
 
 printf 'unrelated\n' >"$repo/notes.txt"
 list_out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$list_out" != *"shared-copies-bump"* ]]; then
-  ok "--list skips shared-copies-bump for unrelated changes"
-else
+if [[ "$list_out" == *"shared-copies-bump"* ]]; then
   fail "--list should not select shared-copies-bump for unrelated changes: $list_out"
+else
+  ok "--list skips shared-copies-bump for unrelated changes"
 fi
 rm -f "$repo/notes.txt"
 

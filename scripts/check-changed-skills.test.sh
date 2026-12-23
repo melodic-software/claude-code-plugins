@@ -388,10 +388,10 @@ b="$(base_sha "$r")"
 add_skill "$r" p1 skipme SKILL.md
 out="$(run "$r" "$b" 2>&1)"
 rc=$?
-if [[ $rc -ne 0 ]]; then
-  ok "stale evals exemption (skill ships evals) fails"
-else
+if [[ $rc -eq 0 ]]; then
   fail "stale evals exemption (skill ships evals) should fail"
+else
+  ok "stale evals exemption (skill ships evals) fails"
 fi
 if [[ "$out" == *"STALE BASELINE: "*"'plugins/p1/skills/skipme' names a skill that now ships evals"* ]]; then
   ok "the stale exemption carries the shared STALE BASELINE prefix"
@@ -406,10 +406,10 @@ b="$(base_sha "$r")"
 add_skill "$r" p1 skipme SKILL.md
 printf '%s' 'plugins/p1/skills/skipme' >"$r/scripts/evals-warrant-exemptions.txt"
 run "$r" "$b" >/dev/null 2>&1
-if ! grep -q "args=--require-evals skipme" "$r/checklog" 2>/dev/null; then
-  ok "a final exemption row with no trailing newline is loaded"
-else
+if grep -q "args=--require-evals skipme" "$r/checklog" 2>/dev/null; then
   fail "unterminated final exemption row was dropped: $(cat "$r/checklog" 2>/dev/null)"
+else
+  ok "a final exemption row with no trailing newline is loaded"
 fi
 
 mk_repo r
@@ -480,10 +480,10 @@ if grep -qxF "self=$want_self args=--require-evals alpha skip=1 md=1 st=$d/plugi
 else
   fail "unexpected checker invocations: $log"
 fi
-if [[ ! -e "$d/decoy-ran" ]]; then
-  ok "--merge-base never runs the data tree's checker, even when CHECK_SKILL_BIN names it"
-else
+if [[ -e "$d/decoy-ran" ]]; then
   fail "the data tree's checker ran"
+else
+  ok "--merge-base never runs the data tree's checker, even when CHECK_SKILL_BIN names it"
 fi
 
 mk_lane_pair t d

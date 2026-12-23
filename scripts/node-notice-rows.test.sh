@@ -136,10 +136,10 @@ node_absent_cases() {
   else
     bad "bash: want one notice per session" "rc=$rc1/$rc2 first=$out1 second=$out2"
   fi
-  if [[ ! -e "$WORK/powershell-ran" ]]; then
-    ok "bash: the row leaves before the PowerShell half"
-  else
+  if [[ -e "$WORK/powershell-ran" ]]; then
     bad "bash: the PowerShell half ran"
+  else
+    ok "bash: the row leaves before the PowerShell half"
   fi
 
   if DASH="$(command -v dash)"; then

@@ -63,10 +63,10 @@ else
   fail "missing or stale scripts/skills/formal-demo/SKILL.md in $TARGET"
 fi
 
-if [[ ! -e "$TARGET/other/file.txt" ]]; then
-  ok "sparse-checkout excludes paths outside /scripts/skills/"
-else
+if [[ -e "$TARGET/other/file.txt" ]]; then
   fail "unexpected non-skill file checked out in $TARGET"
+else
+  ok "sparse-checkout excludes paths outside /scripts/skills/"
 fi
 
 if GIT_NO_LAZY_FETCH=1 git_test_config "$TARGET" merge-base --is-ancestor "$C1" "refs/remotes/origin/main" &&

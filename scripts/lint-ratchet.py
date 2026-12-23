@@ -557,7 +557,7 @@ def given_ref(text: str) -> str:
 
 
 def _format_diagnostic(diag: Diagnostic) -> str:
-    loc = f"{diag.path}:{diag.line}" if diag.line is not None else diag.path
+    loc = diag.path if diag.line is None else f"{diag.path}:{diag.line}"
     if diag.message:
         return f"  {loc} {diag.code}: {diag.message.splitlines()[0]}"
     return f"  {loc} {diag.code}"

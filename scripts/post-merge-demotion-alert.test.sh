@@ -1531,10 +1531,10 @@ fi
 for code in 0 1; do
   JUDGE=$code JUDGE_ERROR="not a failure" RUNS="$(baseline_run 4141 success)" \
     run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-  if [[ "$OUT" != *"the suite judge exited"* ]]; then
-    ok "a judge exit $code names no judge failure"
-  else
+  if [[ "$OUT" == *"the suite judge exited"* ]]; then
     fail "judge exit $code warned: out='$OUT'"
+  else
+    ok "a judge exit $code names no judge failure"
   fi
 done
 
@@ -1635,10 +1635,10 @@ if grep -qE 'babysit-merge-demotion|post-merge-failure|work-class' <<<"$(fix_tex
 else
   ok "a fix issue's text holds neither record marker, so no reader takes it for a record"
 fi
-if [[ "$(post_fields)" != *"$OVERFLOW"* ]]; then
-  ok "a record whose every failing check was filed has no overflow line"
-else
+if [[ "$(post_fields)" == *"$OVERFLOW"* ]]; then
   fail "overflow line with nothing over: '$(post_fields)'"
+else
+  ok "a record whose every failing check was filed has no overflow line"
 fi
 
 SEVEN=''
