@@ -132,10 +132,10 @@ number with no title and no steps. The fallback shows progress, never the plan.
 
 The posture holds until the session ends, or until the user ends it. Treat
 "stop phasing", "normal output", "just do it all", or any equivalent plain
-cancellation as the end of it: finish or hand back the phase in progress rather
-than abandoning it mid-step, and return to ordinary responses for the rest of the
-session. Never keep phasing after a cancellation because the remaining work still
-looks long.
+cancellation as the end of it: say in one line that phasing has stopped, finish
+or hand back the phase in progress rather than abandoning it mid-step, and
+return to ordinary responses for the rest of the session. Never keep phasing
+after a cancellation because the remaining work still looks long.
 
 ## What this skill does not do
 

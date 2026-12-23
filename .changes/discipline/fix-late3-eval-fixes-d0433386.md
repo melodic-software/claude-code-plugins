@@ -1,7 +1,5 @@
 ---
-bump: patch
+bump: none
 ---
 
-### Changed
-
-- `hold-my-hand`: when you stop phasing, the reply goes straight back to normal output. It no longer has to announce first that phasing has stopped.
+One case's seeded research now backs every claim it makes, and one check accepts steps numbered as "Step 1". Nothing a session loads changes.
