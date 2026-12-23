@@ -56,7 +56,6 @@ $1 == "rule" {
 }
 $1 == "conf" {
   conf[$2 SUBSEP $4] = text_of(5)
-  managed_rules_only = managed_lock(managed_rules_only)
   next
 }
 $1 == "NOTE:" { next }
