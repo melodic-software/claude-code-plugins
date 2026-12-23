@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+if (process.env.CLAUDE_PLUGIN_OPTION_SUBAGENT_START_ENABLED === "false") {
+  process.exit(0);
+}
 const CD_PREFIX_ENABLED = process.env.CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED === "true";
 
 const CLAUSES = [

@@ -49,7 +49,7 @@
       "reason": "Legacy oversize test suite pending split"
     },
     ".github/scripts/pr-merge/merge-holds.mjs": {
-      "maxLines": 1991,
+      "maxLines": 1681,
       "reason": "Legacy oversize source file pending split"
     },
     ".github/scripts/pr-merge/merge-holds.test.mjs": {
@@ -456,10 +456,6 @@
       "maxLines": 1995,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/harness-config/skills/audit/scripts/check-plugin-drift.test.sh": {
-      "maxLines": 1059,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/harness-config/skills/audit/scripts/fix-plugin-drift.test.sh": {
       "maxLines": 1320,
       "reason": "Legacy oversize test suite pending split"
@@ -592,10 +588,6 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/multi-agent/skills/route/scripts/vendor-decide.test.mjs": {
-      "maxLines": 1012,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/performance/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -622,10 +614,6 @@
     },
     "plugins/planning/scripts/check-open-questions.test.sh": {
       "maxLines": 1357,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/planning/scripts/check-round-codes.test.sh": {
-      "maxLines": 1059,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/planning/shared/README.md": {
@@ -953,7 +941,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/source-control/lib/merge-holds.mjs": {
-      "maxLines": 1993,
+      "maxLines": 1683,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/source-control/lib/prerequisites.mjs": {
@@ -1001,7 +989,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py": {
-      "maxLines": 2807,
+      "maxLines": 2429,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/babysit_merge_policy_fixtures.py": {
@@ -1077,7 +1065,7 @@
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_diff_risk_cost.py": {
-      "maxLines": 1814,
+      "maxLines": 1764,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_diff_risk.py": {
@@ -1167,10 +1155,6 @@
     "plugins/work-items/skills/morning-brief/scripts/morning-brief.sh": {
       "maxLines": 3276,
       "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/work-items/tools/work-item-tracker/adapters/github/lease-coordination.test.sh": {
-      "maxLines": 1145,
-      "reason": "Legacy oversize test suite pending split"
     },
     "plugins/work-items/tools/work-item-tracker/CONTRACT.md": {
       "maxLines": 1465,

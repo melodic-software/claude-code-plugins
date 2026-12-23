@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { isMainModule } from "./stage1-lib.mjs";
 
 export const MIN_DECISIONS = 10;
 
@@ -81,15 +81,7 @@ export function parseDismissedJsonl(text) {
   return { entries, warnings };
 }
 
-const isMain = () => {
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-};
-
-if (isMain()) {
+if (isMainModule(import.meta.url)) {
   try {
     const request = JSON.parse(readFileSync(0, "utf8"));
     if (request.dismissedJsonl !== undefined && typeof request.dismissedJsonl !== "string") throw new Error("dismissedJsonl must be the text of dismissed.jsonl when given");

@@ -48,7 +48,7 @@ fi
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
   echo "SKIP: the probe cases run git alone on PATH, which Git for Windows cannot"
 elif command -v git >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-  PROBE_DIR="$(mktemp -d)"
+  PROBE_DIR="$(mktemp -d)" || exit 2
   ln -s "$(command -v git)" "$PROBE_DIR/git"
   PROBE_NODE="$(node -p process.execPath)"
   probe_says() {
@@ -104,8 +104,8 @@ else
   exit
 fi
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 
 mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
@@ -290,7 +290,7 @@ mkdir -p "$REPO_NB"
 git -C "$REPO_NB" init -q
 printf '{}\n' >"$REPO_NB/biome.json"
 printf 'export const a=1\n' >"$REPO_NB/app.ts"
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash jq git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink node; do
   real_t="$(command -v "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"

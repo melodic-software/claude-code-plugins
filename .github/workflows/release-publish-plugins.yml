@@ -2,23 +2,20 @@ name: Release Publish Plugins
 
 on:
   schedule:
-    - cron: '41 6 * * *'
+    - cron: '41 6,18 * * *'
   push:
     branches: [main]
     paths: ['.changes/**']
-  workflow_run:
-    workflows: [PR Require Checks]
-    types: [completed]
-    branches: [release/plugins]
   workflow_dispatch:
     inputs:
       action:
         description: >-
           build: open the release pull request, or rebuild it when main changed
           a file it changes, when it has a merge conflict, or when its ci-status
-          failed on a base behind main with no hold label. merge: check it
-          against main's live tip, then queue the head that passed; a failed
-          check rebuilds it instead.
+          failed on a base behind main with no hold label. merge: 1-click Ship
+          Now — check the release pull request against main's live tip, then
+          queue the head that passed; if a rebuild is needed instead, dispatch
+          action=merge again (or merge the PR) once its checks pass.
         type: choice
         options: [build, merge]
         default: build
@@ -26,24 +23,19 @@ on:
 permissions: {}
 
 concurrency:
-  group: >-
-    ${{ github.event_name == 'workflow_run'
-    && !(github.event.workflow_run.head_repository.full_name == github.repository
-    && github.event.workflow_run.head_branch == 'release/plugins')
-    && format('release-plugins-skip-{0}', github.run_id) || 'release-plugins' }}
-  cancel-in-progress: ${{ github.event_name != 'push' && github.event_name != 'workflow_run' }}
+  group: release-plugins
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   merge:
     name: Merge
     if: >-
-      github.ref == 'refs/heads/main' && inputs.action != 'build'
-      && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
-      && github.event.workflow_run.head_branch == 'release/plugins')
+      github.ref == 'refs/heads/main' && github.event_name != 'push'
+      && inputs.action != 'build'
     environment:
       name: plugin-release
       deployment: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -132,11 +124,15 @@ jobs:
   build:
     name: Build
     needs: [merge]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((inputs.action || 'merge') != 'merge' || needs.merge.outputs.rebuild == 'true') }}
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && (github.event_name == 'push'
+      || inputs.action == 'build'
+      || needs.merge.outputs.rebuild == 'true') }}
     environment:
       name: plugin-release
       deployment: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     cache-mode: none
     permissions:
@@ -144,8 +140,10 @@ jobs:
       contents: read
       issues: read
     outputs:
+      found: ${{ steps.decide.outputs.found }}
       tripped: ${{ steps.decide.outputs.tripped }}
       trip-json: ${{ steps.decide.outputs['trip-json'] }}
+      needs-blocker-reconcile: ${{ steps.decide.outputs.tripped == 'true' || steps.decide.outputs.found == 'false' }}
       main-sha: ${{ steps.tip.outputs.sha }}
     steps:
       - name: Load the API budget library
@@ -235,8 +233,8 @@ jobs:
       contains(',success,skipped,', format(',{0},', needs.merge.result)) &&
       contains(',success,skipped,', format(',{0},', needs.build.result)) &&
       (needs.merge.outputs.needs-blocker-reconcile == 'true' ||
-      needs.build.outputs.tripped == 'true')
-    runs-on: ubuntu-slim
+      needs.build.outputs.needs-blocker-reconcile == 'true')
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -271,7 +269,7 @@ jobs:
           PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
           TRIPPED: ${{ needs.merge.outputs.tripped == 'true' || needs.build.outputs.tripped == 'true' }}
           TRIP_JSON: ${{ needs.merge.outputs['trip-json'] || needs.build.outputs['trip-json'] }}
-          RELEASE_PR_FOUND: ${{ needs.merge.outputs.found }}
+          RELEASE_PR_FOUND: ${{ needs.merge.outputs.found || needs.build.outputs.found }}
           RELEASE_MERGED: ${{ needs.merge.outputs.merged }}
           MAIN_SHA: ${{ needs.merge.outputs['main-sha'] || needs.build.outputs['main-sha'] }}
           WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

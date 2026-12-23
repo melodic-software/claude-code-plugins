@@ -7,6 +7,7 @@ stay on the native renderer so those files keep the plugin's shape.
 
 import json
 
+import palette as palette_mod
 import render
 
 
@@ -52,7 +53,10 @@ def export_plan(spec):
             continue
         tags.append({"name": name, "from": lo, "to": hi})
     return {
-        "palette": spec["palette"],
+        "palette": {
+            key: palette_mod.normalize_hex(color)
+            for key, color in spec["palette"].items()
+        },
         "width": width,
         "height": height,
         "columns": columns,
@@ -78,8 +82,9 @@ for i, frame in ipairs(plan.frames) do
   image:clear()
   if frame.rows ~= nil then
     for y, row in ipairs(frame.rows) do
-      for x = 1, #row do
-        local ch = row:sub(x, x)
+      local x = 0
+      for ch in row:gmatch("[^\\128-\\191][\\128-\\191]*") do
+        x = x + 1
         local hex = plan.palette[ch]
         if hex ~= nil then
           local h = hex:gsub("#", "")

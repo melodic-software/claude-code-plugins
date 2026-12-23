@@ -186,8 +186,9 @@ reg_cmd=$(jq -r --arg h "block-windows-drive-tmp.sh" '
   def rowtext: .command + " " + ((.args // []) | map(tostring) | join(" "));
   [ .hooks.PreToolUse[].hooks[] | rowtext | select(contains($h))
     | gsub("\\$\\{CLAUDE_PLUGIN_ROOT\\}/"; "")
+    | gsub("\""; "")
     | split(" ")
-    | map(select(endswith(".sh") or endswith(".mjs")))
+    | map(select((endswith(".sh") or endswith(".mjs")) and contains("/")))
     | .[0] // empty ]
   | first // ""' \
   "$HOOKS_JSON" 2>/dev/null)

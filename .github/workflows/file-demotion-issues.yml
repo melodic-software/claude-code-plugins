@@ -35,7 +35,7 @@ jobs:
         && (contains(',failure,timed_out,startup_failure,cancelled,', format(',{0},', github.event.workflow_run.conclusion))
           || github.event.workflow_run.run_attempt != 1
           || github.event.workflow_run.name == 'Post Merge Detect Silent Revert'))
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions: { contents: read }
     outputs:
@@ -74,14 +74,13 @@ jobs:
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-slim
       options-json: ${{ format('{{"bot-sender-ids":{0},"trusted-workflow-run-path":{1},"trusted-workflow-run-conclusions":{2},"trusted-workflow-run-events":{3}}}', toJSON(needs.resolve-trigger.outputs.bot-sender-ids), toJSON(needs.resolve-trigger.outputs.trusted-path), toJSON(needs.resolve-trigger.outputs.trusted-conclusions), toJSON(needs.resolve-trigger.outputs.trusted-events)) }}
 
   report-refused-trigger:
     name: Report Refused Trigger
     needs: [verify-trigger]
     if: needs.verify-trigger.outputs.trigger-trusted == 'false' && github.run_attempt == '1'
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions: { issues: write }
     concurrency: { group: report-refused-trigger-file-demotion-issues, cancel-in-progress: false, queue: max }
@@ -97,7 +96,7 @@ jobs:
       ${{ !cancelled()
       && needs.resolve-trigger.outputs.run-demotion == 'true'
       && (needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled') }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 70 || 30 }}
     permissions:
       issues: write
@@ -204,7 +203,7 @@ jobs:
     name: Label The Merge Paths
     needs: [file-demotion-issue]
     if: ${{ !cancelled() && (needs.file-demotion-issue.outputs.merged-prs != '' || needs.file-demotion-issue.outputs.reverted-prs != '') }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -235,7 +234,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.file-demotion-issue.outputs.revert-title != ''
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -276,7 +275,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.file-demotion-issue.outputs.should-report-red-main == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 75
     permissions:
       actions: read
@@ -335,7 +334,7 @@ jobs:
     name: Push Red-Main Revert Branch
     needs: [file-demotion-issue, report-red-main]
     if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -378,7 +377,7 @@ jobs:
     name: Open Red-Main Revert Pull Request
     needs: [file-demotion-issue, report-red-main, push-red-main-revert]
     if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.push-red-main-revert.result == 'success' && needs.push-red-main-revert.outputs.skip-reason == '' && needs.push-red-main-revert.outputs.head-sha != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -421,7 +420,7 @@ jobs:
     name: Report Failed Red-Main Revert
     needs: [file-demotion-issue, report-red-main, push-red-main-revert, open-red-main-revert-pr]
     if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.report-red-main.outputs.log-number != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -453,7 +452,7 @@ jobs:
       && github.ref == 'refs/heads/main'
       && (github.event_name == 'schedule'
       || (needs.resolve-trigger.outputs.run-close-cleared == 'true' && needs.verify-trigger.outputs.trigger-trusted == 'true')) }}
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     concurrency:
       group: post-merge-close-cleared

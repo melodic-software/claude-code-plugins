@@ -159,6 +159,7 @@ class BackendTest(unittest.TestCase):
             "sprite:newTag",
             "sprite:saveAs",
             "app.params",
+            r'row:gmatch("[^\128-\191][\128-\191]*")',
         ):
             self.assertIn(needle, lua)
         argv = aseprite_backend.export_argv(

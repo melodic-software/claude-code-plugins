@@ -53,8 +53,9 @@ EOF
 }
 
 run() {
-  local label="$1" want="$2" file="$3" pattern="${4-}" out got
-  out="$(bash "$SUT" "$file" 2>&1)"
+  local label="$1" want="$2" file="$3" pattern="$4" out got
+  shift 4
+  out="$(bash "$SUT" "$@" "$file" 2>&1)"
   got=$?
   if [[ "$got" -ne "$want" ]]; then
     fail "$label (want exit $want, got $got)"
@@ -94,7 +95,7 @@ run "a note inside a valid tag's brackets passes" 0 "$TMP/notedtag.md" 'criterio
 good_plan | sed 's/^### Phase 3: Docs \[DONE\]$/### Phase 3: Docs [DONEE]/' >"$TMP/typotag.md"
 run "a tag that only starts with a valid state fails" 1 "$TMP/typotag.md" 'untagged=Phase-3'
 
-good_plan | sed '/^## Decisions made/,/^$/{/^## Decisions made/d}' | sed '/^## Decisions made/d' >"$TMP/tableonly.md"
+good_plan | sed '/^## Decisions made/d' >"$TMP/tableonly.md"
 run "the Decision table counts without a Decisions made heading" 0 "$TMP/tableonly.md" 'criterion=decisions status=pass tagged=1 rows=1'
 
 good_plan | grep -v 'grep -c source' >"$TMP/nosanity.md"
@@ -253,20 +254,7 @@ run "a tilde line does not close a backtick fence" 0 "$TMP/mixedfence.md" '^phas
 run "a fence with an info string does not close an open fence" 0 "$TMP/infostring.md" '^phases=3 status=ok$'
 
 with_approval() { good_plan | sed "s|^Sequential\.\$|Approval: $1\nSequential.|"; }
-approval_run() {
-  local label="$1" want="$2" file="$3" pattern="${4-}" out got
-  out="$(bash "$SUT" --approval-only "$file" 2>&1)"
-  got=$?
-  if [[ "$got" -ne "$want" ]]; then
-    fail "$label (want exit $want, got $got)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-  elif [[ -n "$pattern" ]] && ! grep -qE -- "$pattern" <<<"$out"; then
-    fail "$label (no /$pattern/ in output)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-  else
-    pass "$label"
-  fi
-}
+approval_run() { run "$@" --approval-only; }
 
 with_approval 'attended: approved by Kyle on 2026-09-29' >"$TMP/ap-attended.md"
 approval_run "an attended Approval line passes" 0 "$TMP/ap-attended.md" '^criterion=approval status=pass$'

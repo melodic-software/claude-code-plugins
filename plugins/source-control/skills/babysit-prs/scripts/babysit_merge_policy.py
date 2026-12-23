@@ -647,6 +647,7 @@ CARRY_REFUSES: tuple[str, ...] = (
     "lib/**",
     "plugins/source-control/skills/babysit-prs/scripts/**",
     "plugins/source-control/lib/merge-holds.mjs",
+    "plugins/source-control/lib/hold-path-classes.json",
     "plugins/performance/scripts/**",
     "plugins/harness-ops/skills/inventory/scripts/**",
     "plugins/ai-briefing/skills/generate/scripts/**",

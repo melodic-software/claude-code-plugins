@@ -39,21 +39,13 @@ assert_eq "holder is unchanged" "kyle" "$(jq -r '.holder' <<<"$(lin_out)")"
 assert_eq "the handle is unchanged" "$HANDLE" "$(jq -r '.lease_comment_id' <<<"$(lin_out)")"
 assert_eq "acquired_at is preserved" "$NOW" "$(jq -r '.acquired_at' <<<"$(lin_out)")"
 assert_contains "the existing comment is updated" "$(lin_requests)" "commentUpdate"
-if [[ "$(lin_requests)" == *"commentCreate"* ]]; then
-  fail "renew posts no new comment" "no commentCreate" "commentCreate issued"
-else
-  pass "renew posts no new comment"
-fi
+assert_not_contains "renew posts no new comment" "$(lin_requests)" "commentCreate"
 
 seed_lease "$(lin_lease_node "$HANDLE" kyle "$LONG_AGO" 24)"
 rc="$(lin_run "$S" "linear:acme/ENG#12" --lease-comment-id "$HANDLE")"
 assert_eq "expired lease → exit 7" "7" "$rc"
 assert_contains "and says why reviving it is wrong" "$(lin_err)" "TTL handoff"
-if [[ "$(lin_requests)" == *"commentUpdate"* ]]; then
-  fail "an expired lease is not written to" "no commentUpdate" "commentUpdate issued"
-else
-  pass "an expired lease is not written to"
-fi
+assert_not_contains "an expired lease is not written to" "$(lin_requests)" "commentUpdate"
 
 seed_lease "$(lin_lease_node "$HANDLE" kyle "$NOW" 24 "$NOW")"
 rc="$(lin_run "$S" "linear:acme/ENG#12" --lease-comment-id "$HANDLE")"
@@ -66,11 +58,7 @@ seed_lease "$(jq -cn --argjson a "$EARLIER" --argjson b "$(lin_lease_node "$HAND
 rc="$(lin_run "$S" "linear:acme/ENG#12" --lease-comment-id "$HANDLE")"
 assert_eq "an outranked live lease → exit 7" "7" "$rc"
 assert_contains "and names the earlier lease" "$(lin_err)" "outranked"
-if [[ "$(lin_requests)" == *"commentUpdate"* ]]; then
-  fail "an outranked lease is not written to" "no commentUpdate" "commentUpdate issued"
-else
-  pass "an outranked lease is not written to"
-fi
+assert_not_contains "an outranked lease is not written to" "$(lin_requests)" "commentUpdate"
 rc="$(lin_run "$S" "linear:acme/ENG#12" --lease-comment-id "$((HANDLE - 1000))")"
 assert_eq "the earlier lease renews (0) under a newer live lease" "0" "$rc"
 

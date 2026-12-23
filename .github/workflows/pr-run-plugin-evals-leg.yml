@@ -35,7 +35,7 @@ env:
 jobs:
   run-eval:
     name: Run Eval
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 60
     cache-mode: read
     permissions:

@@ -7,14 +7,14 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-lefthook-content-skip PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=lefthook-content-skip.sh
 source "$_HOOK_SELF/lefthook-content-skip.sh" || exit 70
 
@@ -26,11 +26,11 @@ hook::buffer_stdin_to INPUT || {
 hook::require jq "PreToolUse" guardrails "$INPUT"
 
 jq_rc=0
-hook::jq_fields "$INPUT" '.tool_name' '.tool_input.file_path' \
-  '.tool_input.content' '.tool_input.new_string' '.tool_input.old_string' || jq_rc=$?
+hook::jq_fields "$INPUT" '.tool_name' '.tool_input.file_path' || jq_rc=$?
 guard::payload_verdict "$jq_rc" || exit $(($? == 3 ? 0 : 2))
 
-case "${HOOK_JQ_FIELDS[0]}" in
+LCS_TOOL="${HOOK_JQ_FIELDS[0]}"
+case "$LCS_TOOL" in
   Write | Edit) ;;
   *) exit 0 ;;
 esac
@@ -39,17 +39,23 @@ lefthook::is_local_config "$LCS_PATH" || exit 0
 
 lcs_judge() {
   lefthook::config_skips_content "$2" || return 0
-  printf '%s\n' "BLOCKED: this ${HOOK_JQ_FIELDS[0]} $1 $LEFTHOOK_CONTENT_FOUND in $LCS_PATH. $LEFTHOOK_CONTENT_SKIP_MSG" >&2
+  printf '%s\n' "BLOCKED: this $LCS_TOOL $1 $LEFTHOOK_CONTENT_FOUND in $LCS_PATH. $LEFTHOOK_CONTENT_SKIP_MSG" >&2
   exit 2
 }
 
-if [[ "${HOOK_JQ_FIELDS[0]}" == Write ]]; then
-  lcs_judge puts "${HOOK_JQ_FIELDS[2]}"
+if [[ "$LCS_TOOL" == Write ]]; then
+  jq_rc=0
+  hook::jq_fields "$INPUT" '.tool_input.content' || jq_rc=$?
+  guard::payload_verdict "$jq_rc" || exit $(($? == 3 ? 0 : 2))
+  lcs_judge puts "${HOOK_JQ_FIELDS[0]}"
   exit 0
 fi
 
-LCS_NEW="${HOOK_JQ_FIELDS[3]}"
-LCS_OLD="${HOOK_JQ_FIELDS[4]}"
+jq_rc=0
+hook::jq_fields "$INPUT" '.tool_input.new_string' '.tool_input.old_string' || jq_rc=$?
+guard::payload_verdict "$jq_rc" || exit $(($? == 3 ? 0 : 2))
+LCS_NEW="${HOOK_JQ_FIELDS[0]}"
+LCS_OLD="${HOOK_JQ_FIELDS[1]}"
 LCS_TEXT=""
 [[ -f "$LCS_PATH" && -r "$LCS_PATH" ]] && IFS= read -r -d '' LCS_TEXT <"$LCS_PATH"
 LCS_TEXT="${LCS_TEXT//$'\r'/}"

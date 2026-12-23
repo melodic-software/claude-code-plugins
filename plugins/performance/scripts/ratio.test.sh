@@ -39,6 +39,7 @@ assert_contains "p95 is refused below its floor" "ratio_of_p95=REFUSED(n=4<20)" 
 # discriminating-skip-required: without this assertion a lowered floor is
 assert_contains "a lowered floor records itself on the reported line" \
   "OVERRIDE: min_pairs=4 (default 20)" "$RUN_OUT"
+assert_not_contains "agreeing ratios are not flagged" "DISAGREEMENT:" "$RUN_OUT"
 
 # discriminating-skip-required: the minimum-pairs refusal is the only thing this
 run_ratio BENCH_OLD="$WORK/old" BENCH_NEW="$WORK/new" BENCH_CONC=1
@@ -84,9 +85,6 @@ run_ratio BENCH_OLD="$WORK/dis_old" BENCH_NEW="$WORK/dis_new" BENCH_CONC=1 BENCH
 assert_eq "a disagreeing run exits 0" "0" "$RUN_RC"
 assert_contains "the disagreement is flagged" "DISAGREEMENT:" "$RUN_OUT"
 assert_contains "the flag says which number to trust" "Trust the paired median" "$RUN_OUT"
-
-run_ratio BENCH_OLD="$WORK/old" BENCH_NEW="$WORK/new" BENCH_CONC=1 BENCH_MIN_PAIRS=4
-assert_not_contains "agreeing ratios are not flagged" "DISAGREEMENT:" "$RUN_OUT"
 
 # discriminating-skip-required: this case is the whole proof that the
 run_ratio BENCH_OLD="$WORK/old" BENCH_NEW="$WORK/new" BENCH_CONC=4

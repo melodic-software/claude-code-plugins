@@ -7,7 +7,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=batch-common.sh
 source "$SCRIPT_DIR/batch-common.sh"
 
-PATH_TMPDIR="$(mktemp -d)"
+PATH_TMPDIR="$(mktemp -d)" || exit 2
 TEST_TMPDIR="$(test_native_path "$PATH_TMPDIR")"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0

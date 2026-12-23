@@ -148,13 +148,9 @@ assert_silent "the guard allows the written exception from its from domain" "$GU
 guard_invoke --cwd "$GAMMA/repo" --command "ls $BETA/shared/x" -- "CLAUDE_PLUGIN_DATA=$SHARED_DATA"
 assert_contains "the guard denies it from a domain it does not list" "$GUARD_OUT" '"permissionDecision":"deny"'
 OWNER_SHARED="alpha:beta=$TEST_TMPDIR/home/src/github.com/beta-org/shared"
-RC=0
-OUT=$(cd "$TEST_TMPDIR/run" && HOME="$TEST_TMPDIR/home" bash "$SCRIPT" --profile "$TWO" --owner beta=beta-org \
-  --shared-exception "$OWNER_SHARED" 2>"$TEST_TMPDIR/err") || RC=$?
+HOME="$TEST_TMPDIR/home" run "$TWO" --owner beta=beta-org --shared-exception "$OWNER_SHARED"
 assert_exit "an exception below an owner directory of its to domain: exit 0" 0 "$RC"
-RC=0
-OUT=$(cd "$TEST_TMPDIR/run" && HOME="$TEST_TMPDIR/home" bash "$SCRIPT" --profile "$TWO" \
-  --shared-exception "$OWNER_SHARED" 2>"$TEST_TMPDIR/err") || RC=$?
+HOME="$TEST_TMPDIR/home" run "$TWO" --shared-exception "$OWNER_SHARED"
 assert_exit "the same path with no owner for its to domain: refused" 1 "$RC"
 OWNER_ROOT="$TEST_TMPDIR/trees/github.com"
 run "$TWO" --owner beta=beta-org --owner-root "$OWNER_ROOT/" --shared-exception "alpha:beta=$OWNER_ROOT/beta-org/shared"

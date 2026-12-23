@@ -14,9 +14,7 @@ commit_as() {
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_eq "--help exits 0" 0 "$rc"
-rc=0
-bash "$SCRIPT" >/dev/null 2>&1 || rc=$?
-assert_eq "no path exits 2" 2 "$rc"
+assert_cmd_exit "no path exits 2" 2 bash "$SCRIPT"
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"

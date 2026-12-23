@@ -16,13 +16,13 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
 count="$(printf '%s\n' "$gates" | grep -c '[^[:space:]]')"
-if [[ "$count" -eq 11 ]]; then
-  ok "--list-gates prints all 11 consolidated check-skills hygiene gates"
+if [[ "$count" -eq 12 ]]; then
+  ok "--list-gates prints all 12 consolidated check-skills hygiene gates"
 else
-  bad "--list-gates prints all 11 consolidated check-skills hygiene gates" "got count=$count"
+  bad "--list-gates prints all 12 consolidated check-skills hygiene gates" "got count=$count"
 fi
 
-if grep -qx 'detector-findings-crosswalk' <<<"$gates" && grep -qx 'spoke-heading-cites' <<<"$gates" && grep -qx 'skill-size-ratchets' <<<"$gates" && grep -qx 'eval-cases' <<<"$gates"; then
+if grep -qx 'detector-findings-crosswalk' <<<"$gates" && grep -qx 'spoke-heading-cites' <<<"$gates" && grep -qx 'skill-size-ratchets' <<<"$gates" && grep -qx 'eval-cases' <<<"$gates" && grep -qx 'eval-grader-separation' <<<"$gates"; then
   ok "--list-gates includes expected skill hygiene gates"
 else
   bad "--list-gates includes expected skill hygiene gates" "$gates"
@@ -36,6 +36,15 @@ if [[ "$rc" -eq 0 && -f "$out_dir/changed-skills.log" ]]; then
   ok "running a single passing gate succeeds and captures its log"
 else
   bad "running a single passing gate succeeds and captures its log" "rc=$rc out=$out"
+fi
+
+out="$(HYGIENE_OUTPUT_DIR="$out_dir" GITHUB_STEP_SUMMARY="$TMP_ROOT/summary.md" \
+  GITHUB_EVENT_NAME=workflow_dispatch \
+  CHECK_SKILLS_HYGIENE_ONLY="eval-grader-separation" bash "$SCRIPT" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 && -f "$out_dir/eval-grader-separation.log" ]] && grep -q 'no base ref' "$out_dir/eval-grader-separation.log"; then
+  ok "eval-grader-separation declines cleanly when DIFF_BASE is absent"
+else
+  bad "eval-grader-separation declines cleanly when DIFF_BASE is absent" "rc=$rc out=$out"
 fi
 
 : >"$TMP_ROOT/summary.md"

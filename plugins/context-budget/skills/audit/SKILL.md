@@ -383,8 +383,8 @@ Each of these produces a confidently wrong number unless the engine's guard is h
 
 Bare invocation is the audit. It changes no configuration. When a measured result suggests a
 trim, print the exact config for the operator to apply, with the ledger loop verifying the result.
-**Read report.md first, then end with its item 8: `/context-budget:audit fix` (project edit),
-re-measure and ledger.**
+**Read report.md first, print the edit under its item 5, and end with its item 8, `Next steps`:
+`/context-budget:audit fix` (project edit), re-measure and ledger.**
 For persistent denies, print a `permissions.deny` entry, never a
 `disallowedTools` settings key (the engine.md "Mechanism claims and citations" table carries the
 pointer).
@@ -422,6 +422,5 @@ Write posture splits by scope, and the split is not negotiable:
 The loop per applied lever: approve → apply (project scope) or print (everywhere else) →
 re-measure → `compare --lever "<lever>" --emitted-config "<exact text>"` → `ledger --append` →
 report the measured delta, zero included. Never apply a second lever before the first one's
-delta is measured. Un-attributed multi-lever jumps are how false folklore starts. An operator who
-asks for several levers at once does not override this: show only the first lever's diff, and say
-why: one combined jump cannot be traced back to which lever saved what.
+delta is measured. An operator who asks for several levers at once does not override this: show
+only the first lever's diff, and say why: one combined jump cannot be traced back to which lever saved what.
