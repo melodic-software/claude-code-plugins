@@ -187,8 +187,8 @@ in name only.
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1>.
   The `fable-5-1` widenings below rest on it; the bundled `claude-api` skill's record lives in
   [bundled-claude-api.md](bundled-claude-api.md).
-- What's new in Claude Fable 5.1 (its refusal categories, for I10):
-  <https://platform.claude.com/docs/en/models/fable-5-1/whats-new-fable-5-1>
+- Refusal categories, "Reasoning extraction" (Claude Fable 5.1's, for I10):
+  <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#reasoning-extraction>
 - Prompting Claude Fable 5.2 (the `fable-5-2` widenings and declines below):
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2>
 - What's new in Claude Fable 5.2 (its behavior differences and refusals):
@@ -254,9 +254,9 @@ in name only.
 - Steering thinking (the turn-validation relaxation, and the models that still enforce a leading
   thinking block):
   <https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost>
-- Troubleshooting thinking (the per-request 400s, the models the effort restriction covers, and the
+- Turn off thinking troubleshooting (the per-request 400s, the models the effort restriction covers, and the
   internal-tag leakage a don't-think directive worsens):
-  <https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting>
+  <https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off/troubleshooting>
 - Model migration guides. The migration-guide URL is an index of per-model guides
   (<https://platform.claude.com/docs/en/about-claude/models/migration-guide>); I25 cites the Fable
   5.1 guide's section on migrating from Claude Opus 5:
@@ -644,7 +644,7 @@ disagrees with it.
 - **Not widened to every model since Opus 5.** The unhobbling post (correlate only, see Sources)
   removes verification rituals on that wider set; the docs do not. The carry-forward above stops
   where a model's guide speaks to verification instructions, as the Sonnet 5.5 and Haiku 5.5
-  guides do in the two bullets above. On our reading the model-agnostic prompting page still
+  guides do (recorded under I8-a in [criteria-history.md](criteria-history.md)). On our reading the model-agnostic prompting page still
   recommends a self-check and names Opus 5 as its one exception, and the Fable 5.2, Sonnet 5.5
   and Haiku 5.5 guides, each read whole on 2026-12-19 through the docs lookup (no artifact
   stored), state no over-verification claim. Pointer: [prompting best practices, leverage thinking and interleaved thinking
@@ -715,11 +715,11 @@ choice, on the same reasoning I10 applies to a declined widening.
   general "internal or system XML tags" phrasing.
 - **Bounded by:** the **Stopping condition** below, which is enabled by default.
 - **Source:** Opus 5 guide, "Running with thinking disabled" (the removal, and the general form over
-  naming thinking tags). Corroborated at troubleshooting thinking, "Tool calls or XML tags appear in
-  the text output", which reaches the same claim from the symptom side and is the source of the
+  naming thinking tags). Corroborated at [turn off thinking troubleshooting, "Tool calls or XML tags show in
+  the text"](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off/troubleshooting#tool-calls-or-xml-tags-show-in-the-text), which reaches the same claim from the symptom side and is the source of the
   condition and consequence above. **Recheck trigger:** a second model name appearing beside
   Claude Opus 5 in either section that states the claim: the Opus 5 guide's "Running with thinking disabled", or this page's "Tool
-  calls or XML tags appear in the text output". A new name re-opens the scoping question, not the
+  calls or XML tags show in the text". A new name re-opens the scoping question, not the
   gate itself: the added model joins as a named Detect condition, and unscoping still requires
   what the gate has always required, an unqualified model-agnostic statement or convergent model
   guides, since a claim qualified to two models licenses nothing about the rest. Neither page
@@ -1139,7 +1139,7 @@ Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `info` · Surfaces: 
   the surface's concern is context cost rather than a capability the MCP server uniquely provides.
 - **Remediate:** prefer the CLI for the equivalent operation; keep the MCP path where it adds
   capability.
-- **Source:** best-practices, "Use CLI tools" (context efficiency).
+- **Source:** best-practices, ["Connect the tools Claude needs"](https://code.claude.com/docs/en/best-practices#connect-the-tools-claude-needs) (context efficiency).
 
 ### I12: Stale or misattributed harness-capability claim
 
@@ -1530,7 +1530,7 @@ since each prescribes a request the model refuses.
   thinking-disable surface named with no effort level in reach of it, on the Opus 5 arm only**, where the pairing is what fails. On the second arm that is the
   finding itself, so this fence is scoped to the arm that earns it rather than to the row.
 - **Source:** effort, its Opus 5 section (the `xhigh`/`max` disable rejection). Corroborated at
-  thinking-troubleshooting, which supplies the model range and the per-request enforcement. The
+  [turn off thinking troubleshooting](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off/troubleshooting#effort-too-high), which supplies the model range and the per-request enforcement. The
   per-surface value sets are read from the surfaces' own pages: settings for `effortLevel`,
   environment variables for `CLAUDE_CODE_EFFORT_LEVEL`, skills and subagents for `effort`
   frontmatter, and model configuration for `/effort`, the session and global thinking toggles, and
@@ -1786,9 +1786,9 @@ between requests.
   a model-adaptation chapter, or a verification record quoting it, on the same audience test
   I8-b applies: the predicate quoted inside an operative directive is still operative and is a
   finding; a document *about* the pattern is not.
-- **Source:** Thinking, "Preserving thinking blocks" (echoing blocks back complete and unmodified,
-  and within-turn sequence integrity); same page, "Thinking encryption" (the `signature` field)
-  and "Redacted thinking blocks" (what a type-equality filter drops).
+- **Source:** Thinking blocks, ["Send thinking blocks back"](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/blocks#send-thinking-blocks-back) (echoing blocks back complete and unmodified,
+  and within-turn sequence integrity); same page, ["Signatures"](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/blocks#signatures) (the `signature` field)
+  and ["Redacted thinking blocks"](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/blocks#redacted-thinking-blocks) (what a type-equality filter drops).
 - **As of 2026-08-02** (the Thinking page read as raw markdown). **Recheck trigger:** a
   content-block type joining or leaving the set the protocol requires echoed back.
 
