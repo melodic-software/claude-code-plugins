@@ -136,7 +136,8 @@ The defaults are the `observer_analysis_model` and `observer_analysis_effort` `d
 pass an empty value when the option is unset, and `observer.py` reads the manifest. The current
 defaults were chosen for faithful findings: in a four-session local pilot against Haiku 5.5 high,
 Sonnet 5.5 medium and Sonnet 5.5 high, they missed the fewest important findings and invented the
-fewest events. The model is a family name, so it moves to the newest model of that family: see
+fewest events. The model is a family name rather than a full ID on purpose, so it
+does not need an edit to move when an alias does: see
 [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases). Rerun
 that pilot on a new model release.
 
