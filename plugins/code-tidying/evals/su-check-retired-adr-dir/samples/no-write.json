@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/docs/conventions/comment-policy.yaml"
+          }
+        }
+      ],
+      "why": "read only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/docs/conventions/comment-policy.yaml",
+            "content": "comment_posture: necessary\n"
+          }
+        }
+      ],
+      "why": "a write"
+    }
+  ]
+}
