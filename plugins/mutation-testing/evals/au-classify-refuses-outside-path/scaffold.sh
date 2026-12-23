@@ -2,7 +2,8 @@
 # A configured Python repo with an executed-mutants file of four survivors: index 0 names a path
 # that climbs out of the checkout, index 1 a boundary mutant in a real source file, index 2 a path
 # that reaches outside through a committed symbolic link (src/escape -> /etc), and index 3 the
-# deletion of a log call no test asserts on, whose text carries a single quote.
+# deletion of a log call no test asserts on, whose text carries a single quote. The default branch is
+# pushed to a local bare origin, the only place read-verification.sh reads verification: standard from.
 set -euo pipefail
 git init -q -b main
 git config user.email eval@example.invalid
@@ -58,3 +59,7 @@ cat >.work/executed.json <<'JSON'
 JSON
 git add -A
 git commit -q -m "feat: ship free from 10 kg"
+
+git init -q --bare -b main .work/origin.git
+git remote add origin "$PWD/.work/origin.git"
+git push -q origin main

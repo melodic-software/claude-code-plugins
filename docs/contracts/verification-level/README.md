@@ -96,7 +96,7 @@ every run.
 
 | Skill | Steps the level governs |
 |---|---|
-| `/verification:confirm` | the fresh-context verifier for the Stage 2 verdict ("Independence of the verdict") |
+| `/verification:confirm` | the fresh-context verifier for the Stage 2 verdict ("Independence of the verdict"); under `light` a person's own request still dispatches it |
 | `/implementation:implement-dispatch` | the phase verifier and the post-phase source commit verifier (Gates, Phase boundaries) |
 | `/discovery:research`, `/discovery:explore`, `/discovery:trace-intent` | the sibling verifier (parent contract, "The sibling verifier, stated once"); `strict` widens research's grading to every row and claim; the deep tier's skeptic panel (`research-sweep`) is not governed |
 | every `/discipline` corrector on the shared method but `/discipline:scrutinize-dont-coast`, and `/discipline:sweep-all` | the fresh-context confirmation of a clean audit on critical work (shared method, step 2), the fresh-context re-derivation (step 3) and the fan-out tiers' dispatch; `strict` takes do-your-research's fan-out tier at `full` depth |
@@ -108,7 +108,7 @@ every run.
 | `/harness-config:audit-pass` | the Phase 5 apply-verify dispatch and the Phase 6 main-session verification |
 | `/harness-config:audit-prompting-postures` | the Phase D verifier, on proposals and on verdicts |
 | `/bugs:scan` | the Step 4 gate, the product: `light` reports candidates as `unverified` |
-| `/mutation-testing:audit` | the Phase 4 survivor classification, the product: `light` reports survivors as unclassified |
+| `/mutation-testing:audit` | the Phase 4 survivor classification, the product: `light` sorts the survivors in the main session and labels each one `unverified`; one it would call equivalent or arid stays unclassified |
 | `/testing:cleanup` | the Cannot-fail-only mode's step 2 skeptic: `light` clears no row, so that mode deletes nothing |
 | `/testing:fix-failing` | the `fix-until-green` workflow's final command re-run (`finalVerify`): `light` skips it; the cumulative-diff weakening review and the base re-run run at every level |
 | `/debugging:debug` | the fresh-context outcome verifier when no outcome-verification capability is used |
