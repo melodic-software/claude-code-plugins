@@ -272,7 +272,7 @@ for repo in "${REPOS[@]}"; do
     *) ;;
   esac
   seen="$seen $canonical"
-  git -C "$canonical" status --porcelain >/dev/null 2>&1 ||
+  dirty="$(git -C "$canonical" status --porcelain 2>/dev/null)" ||
     {
       add_plan "$canonical" skip "" "dubious-or-unreadable" "$?"
       continue
@@ -282,7 +282,6 @@ for repo in "${REPOS[@]}"; do
     continue
   }
   current="$(git -C "$canonical" branch --show-current 2>/dev/null || true)"
-  dirty="$(git -C "$canonical" status --porcelain 2>/dev/null || true)"
   if [[ -n "$dirty" && -z "$current" ]]; then
     add_plan "$canonical" skip "" "detached-dirty"
   elif [[ -n "$dirty" && -z "$WT_CREATE" ]]; then
