@@ -42,9 +42,7 @@ class RoundsMixin:
                 status=status,
             )
         who, _ = ROUND_TRANSITIONS[(status, action)]
-        if (who == "claude" and actor is not CLAUDE) or (
-            who != "claude" and actor is CLAUDE
-        ):
+        if (who == "claude") != (actor is CLAUDE):
             raise DomainError(403, "owner-only", f"{action} is not available here.")
         if who == "owner":
             self._owner(actor)
@@ -94,8 +92,17 @@ class RoundsMixin:
     def _next_round_n(self):
         return len(self.state["rounds"]) + 1
 
-    def _round_size(self, n):
+    def _round_size(self, n: int) -> int:
         return sum(1 for q in self.state["questions"] if q["round"] == n)
+
+    def _check_question_slot(self, n: int) -> None:
+        """Refuse one more question in round n when it is at round_max."""
+        if self._round_size(n) >= self.round_max:
+            raise DomainError(
+                409,
+                "round-full",
+                f"Round {n} already holds {self.round_max} questions.",
+            )
 
     @property
     def round_max(self):
