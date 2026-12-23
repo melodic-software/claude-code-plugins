@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.3] - 2026-12-23
+
+### Fixed
+
+- **`migrate`**: when you ask for everything in one file, the plan also shows the split it would propose, says why, and lets you choose.
+
 ## [4.0.2] - 2026-12-23
 
 ### Changed
