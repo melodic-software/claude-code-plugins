@@ -66,7 +66,8 @@ git op.
    any write, any git op. Each agent applies the claim-extraction method above to its file and
    returns findings + a verified-count. Each verified claim is listed with the file read or command
    run behind it. The brief carries what the agent cannot see: the
-   claim-extraction method and 'Verify all claims' rule above, the repo conventions Phase 0 loaded
+   claim-extraction method and 'Verify all claims' rule above, the untrusted-content paragraph at the
+   top of this file, the repo conventions Phase 0 loaded
    (their text or a digest of the rules that bear on the file, not paths outside the agent's allowed
    surface), the dimension's `example-claims`, its allowed and forbidden paths, and the 'What to
    report' format below. It is done when every claim in its file is either a finding or
