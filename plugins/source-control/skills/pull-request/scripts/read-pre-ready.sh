@@ -83,6 +83,10 @@ esac
 base_file_items pre_ready step || fail_closed "$BASE_FILE_REASON"
 ((BASE_FILE_MAX >= 0)) || emit default " "
 
+q="[\"']?"
+grep -qE "(^|[[:space:]{,-])${q}enabled${q}[[:space:]]*:[[:space:]]*[\"']" <<<"$BASE_FILE_DOC" &&
+  fail_closed "an enabled value in pre_ready is quoted, not a boolean"
+
 off=" " steps_seen=" "
 for ((i = 0; i <= BASE_FILE_MAX; i++)); do
   step="${BASE_FILE_ITEM["$i.step"]:-}" enabled="${BASE_FILE_ITEM["$i.enabled"]:-}"

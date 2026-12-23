@@ -57,6 +57,10 @@ base_file_load -
 base_file_items prep_audits class skill || fail_closed "$BASE_FILE_REASON"
 ((BASE_FILE_MAX >= 0)) || emit default
 
+q="[\"']?"
+grep -qE "(^|[[:space:]{,-])${q}enabled${q}[[:space:]]*:[[:space:]]*[\"']" <<<"$BASE_FILE_BLOCK" &&
+  fail_closed "an enabled value in prep_audits is quoted, not a boolean"
+
 classes_seen=" "
 for ((i = 0; i <= BASE_FILE_MAX; i++)); do
   class="${BASE_FILE_ITEM["$i.class"]:-}" enabled="${BASE_FILE_ITEM["$i.enabled"]:-}"

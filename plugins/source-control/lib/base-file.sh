@@ -117,11 +117,7 @@ base_file_items() {
     BASE_FILE_ITEM["$idx.$sub"]="$v"
     ((idx <= BASE_FILE_MAX)) || BASE_FILE_MAX=$idx
   done <<<"$BASE_FILE_RECORDS"
-  base_file_list_check "$key" || return 1
-  if grep -qE "(^|[[:space:]{,-])${q}enabled${q}[[:space:]]*:[[:space:]]*[\"']" <<<"$BASE_FILE_BLOCK"; then
-    BASE_FILE_REASON="an enabled value in $key is quoted, not a boolean"
-    return 1
-  fi
+  base_file_list_check "$key"
 }
 
 base_file_read_key() {

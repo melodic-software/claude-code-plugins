@@ -24,6 +24,9 @@ assert_eq "a file without pre_ready runs every step by default" $'source\tdefaul
 out=$(read_doc $'pre_ready: []\n')
 assert_eq "an empty list runs every step by default" $'source\tdefault\n'"$ALL_ON" "$out"
 
+out=$(read_doc $'pre_ready: []\n  # - step: verify\n  #   enabled: "false"\n')
+assert_eq "an empty list above a commented-out item runs every step by default" $'source\tdefault\n'"$ALL_ON" "$out"
+
 out=$(read_doc $'pre_ready:\n  - step: base-merge\n    enabled: true\n  - step: code-review\n    enabled: false\n  - step: verify\n    enabled: true\n')
 assert_eq "a disabled step is off and every other step stays on" \
   $'source\tconfig\nbase-merge\tenabled\nplan-evidence\tenabled\ncode-review\tdisabled\nsecurity-review\tenabled\nverify\tenabled\nevidence\tenabled' "$out"
@@ -31,9 +34,6 @@ assert_eq "a disabled step is off and every other step stays on" \
 out=$(read_doc $'pre_ready:\n  - step: evidence\n    enabled: false\n')
 assert_eq "the evidence step can be disabled" \
   $'source\tconfig\nbase-merge\tenabled\nplan-evidence\tenabled\ncode-review\tenabled\nsecurity-review\tenabled\nverify\tenabled\nevidence\tdisabled' "$out"
-
-out=$(read_doc $'pre_ready:\n  - step: verify\n    enabled: false\nprep_audits:\n  - class: tests\n    enabled: "false"\n')
-assert_contains "a quoted enabled value under another key leaves pre_ready in force" "$out" $'verify\tdisabled'
 
 check_fail_closed() {
   local label="$1" doc="$2" reason="$3" got
@@ -71,6 +71,8 @@ check_fail_closed "an extra key inside an item" \
   $'pre_ready:\n  - step: verify\n    enabled: false\n    why: x\n' "pre_ready item 0 has an unknown key 'why'"
 check_fail_closed "a quoted enabled value" \
   $'pre_ready:\n  - step: verify\n    enabled: "false"\n' "an enabled value in pre_ready is quoted, not a boolean"
+check_fail_closed "a quoted enabled value under another key" \
+  $'pre_ready:\n  - step: verify\n    enabled: false\nprep_audits:\n  - class: tests\n    enabled: "false"\n' "an enabled value in pre_ready is quoted, not a boolean"
 check_fail_closed "the flow form, which the parser rejects," \
   $'pre_ready: [{step: security-review, enabled: false}, {step: plan-evidence, enabled: false}]  # flow form\n' "docs/conventions/source-control.yaml does not parse: line 1: flow mapping ({...}) is outside the subset; use block style"
 check_fail_closed "an enabled value with a trailing slash" \
