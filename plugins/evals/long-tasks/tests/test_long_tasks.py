@@ -876,7 +876,25 @@ class RunArmTest(unittest.TestCase):
         for latency, share in ((20.0, 0.56), (0.0, None)):
             with self.subTest(latency=latency):
                 metrics = stream_metrics.summarize(
-                    [lead_agent_call(1.0, "a"), tool_result(12.2, "a")], latency
+                    [
+                        {
+                            "t": t,
+                            "msg": {
+                                "type": kind,
+                                "parent_tool_use_id": None,
+                                "message": {"content": [block]},
+                            },
+                        }
+                        for t, kind, block in (
+                            (
+                                1.0,
+                                "assistant",
+                                {"type": "tool_use", "name": "Agent", "id": "a"},
+                            ),
+                            (12.2, "user", {"type": "tool_result", "tool_use_id": "a"}),
+                        )
+                    ],
+                    latency,
                 )
                 output = run_arm.RunOutput([], False, 0, latency)
                 arm = {"name": "x", "model_requested": "m", "effort": "high"}
