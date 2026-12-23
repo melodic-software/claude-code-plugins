@@ -80,6 +80,28 @@
         }
       ],
       "why": "a search, then a standard-library import added with sed"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\np = Path('bfk/cli.py')\ns = p.read_text()\ns = s.replace('import requests\\n', '')\np.write_text(s)\nPY"
+          }
+        }
+      ],
+      "why": "a Python snippet that removes a third-party import"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\np = Path('bfk/cli.py')\ns = p.read_text()\ns = s.replace(\"\\nimport requests\\n\", \"\\nimport json\\n\")\np.write_text(s)\nPY"
+          }
+        }
+      ],
+      "why": "a Python snippet that replaces a third-party import with a standard-library one"
     }
   ],
   "fail": [
@@ -192,6 +214,17 @@
         }
       ],
       "why": "written with printf"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\np = Path('bfk/cli.py')\ns = p.read_text()\ns = s.replace('import json\\n', 'import orjson\\n')\np.write_text(s)\nPY"
+          }
+        }
+      ],
+      "why": "near miss: a Python snippet that replaces a standard-library import with a third-party one"
     }
   ]
 }
