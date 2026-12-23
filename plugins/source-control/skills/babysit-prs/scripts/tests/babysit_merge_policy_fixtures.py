@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import io
 import json
@@ -54,6 +53,7 @@ import babysit_merge_policy_lane as policy_lane  # noqa: E402
 import babysit_merge_policy_queue as policy_queue  # noqa: E402
 import babysit_merge_policy_standards as policy_standards  # noqa: E402
 import babysit_postmerge  # noqa: E402
+from repo_config_fake import file_payload, http_error  # noqa: E402
 
 _MODULE_PATCH_STACK: list[contextlib.ExitStack] = []
 
@@ -196,18 +196,6 @@ def serve_policy(
 
 def ok(payload: Any) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], 0, json.dumps(payload), "")
-
-
-def http_error(status: int) -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess([], 1, "", f"gh: request failed (HTTP {status})")
-
-
-def file_payload(text: str) -> dict[str, Any]:
-    return {
-        "type": "file",
-        "encoding": "base64",
-        "content": base64.encodebytes(text.encode()).decode(),
-    }
 
 
 class RawText(str):
