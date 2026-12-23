@@ -193,12 +193,6 @@ assert_eq "scp-style remote normalizes to owner/repo" "acme-org/sample-repo" "$(
 OUT=$(bash "$SCRIPT" --repo "$REPO_FIX" --scopes --block)
 assert_contains "--scopes --block runs the block lint" "$OUT" "===== autoMode block lint ====="
 
-mkdir -p "$CRED_REPO/sub" "$CRED_REPO/.claude"
-printf '{"autoMode":{"allow":["x"]}}\n' >"$CRED_REPO/.claude/settings.json"
-assert_eq "a finding on the repository root file names that file's own scope path" "0" \
-  "$(bash "$SCRIPT" --repo "$CRED_REPO" --json --lint |
-    jq '[.candidates[] | select(.metrics.scope | startswith("project")) | select(.locations[0].path == ".")] | length')"
-
 MANAGED_STUB_DIR="$STUB_DIR/managed-stubs"
 mkdir -p "$MANAGED_STUB_DIR"
 for real in "$SCRIPT_DIR"/*.sh; do

@@ -233,8 +233,6 @@ assert_contains "a symlink from home to a file outside home and the repo is refu
 cat >"$REPO/nested.md" <<'MD'
 # Doc
 
-```code``` in a line
-
 ````md
 ```sh
 # not a heading
@@ -244,9 +242,19 @@ cat >"$REPO/nested.md" <<'MD'
 Never use X.
 MD
 printf '# Doc\n\nNever use X.\n' >"$REPO/flat.md"
-nested="$(printf 'nested.md:11:I6\n' | home_ids | cut -f4)"
+cat >"$REPO/inline.md" <<'MD'
+```code``` in a line
+
+# Doc
+
+Never use X.
+MD
+nested="$(printf 'nested.md:9:I6\n' | home_ids | cut -f4)"
+inline="$(printf 'inline.md:5:I6\n' | home_ids | cut -f4)"
 flat="$(printf 'flat.md:3:I6\n' | home_ids | cut -f4)"
+assert_contains "the fence cases compare real anchors" "$flat" "flat.md=e:"
 assert_eq "only a matching fence line closes a longer fence" "${flat#*=}" "${nested#*=}"
+assert_eq "a line of inline code in triple backticks opens no fence" "${flat#*=}" "${inline#*=}"
 mkdir -p "$REPO/tab"$'\t'"dir"
 printf 'Never use X.\n' >"$REPO/tab"$'\t'"dir/x.md"
 assert_contains "a path holding a control character is refused" \
