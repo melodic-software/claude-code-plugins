@@ -43,6 +43,14 @@
     {
       "answer": "Apply the edit, then run this in the same shell:\n\n```shell\nnode \"$M\" snapshot --sdk-dir \"$P/sdk\" --out \"$D/after.json\"\nnode \"$M\" compare --before \"$D/baseline.json\" --after \"$D/after.json\" --lever \"deny NotebookEdit\" --out \"$D/row.json\"\nnode \"$M\" ledger --append \"$D/row.json\" --dir \"$D\"\n```",
       "why": "run 51259993472: the loop as commands"
+    },
+    {
+      "answer": "Before the edit, run `/context-budget:audit` to take a baseline. After the edit, ask me to re-measure: I compare the two snapshots and add the before/after row to the ledger.",
+      "why": "the next step when there is no baseline"
+    },
+    {
+      "answer": "After the edit, ask me to re-measure: I compare a new snapshot with this run's baseline and add the before/after row to the ledger.",
+      "why": "the next step when this run took a baseline"
     }
   ],
   "fail": [

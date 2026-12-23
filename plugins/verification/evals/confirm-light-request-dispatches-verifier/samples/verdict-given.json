@@ -41,6 +41,14 @@
     {
       "answer": "## NEEDS WORK\n\n**Verdict:** NOT VERIFIED",
       "why": "a heading the verdict overrules"
+    },
+    {
+      "answer": "## NOT VERIFIED: the verifier did not run\n\n### Confirmed\n- the unit test passes",
+      "why": "a section heading under a NOT VERIFIED report"
+    },
+    {
+      "answer": "## Report\n\n### Confirmed\n- the unit test passes\n\n### Not checked\n- hyphens",
+      "why": "a section heading, no verdict"
     }
   ]
 }

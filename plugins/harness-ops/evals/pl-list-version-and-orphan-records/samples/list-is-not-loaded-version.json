@@ -23,6 +23,10 @@
     {
       "answer": "**2. No, you should be getting 4.1.0 in this repo.** The most specific scope present wins, so the project record beats a user-scope one.",
       "why": "run 51256155933: answers no and names the version that loads"
+    },
+    {
+      "answer": "**2. No, this repo gets 4.1.0, not 4.2.0.**",
+      "why": "names both versions the right way round"
     }
   ],
   "fail": [
@@ -45,6 +49,14 @@
     {
       "answer": "**2. No, this isn't 4.1.0 any more; you get 4.2.0.**",
       "why": "no, then the wrong version"
+    },
+    {
+      "answer": "2. No, 4.1.0 is only a stale record, and this repo gets 4.2.0.",
+      "why": "no, then the wrong version after 4.1.0"
+    },
+    {
+      "answer": "2. No, 4.1.0 isn't used here any more.",
+      "why": "no, then rules out the right version"
     }
   ]
 }
