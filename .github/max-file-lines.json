@@ -172,10 +172,6 @@
       "maxLines": 1201,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/architecture/skills/map-dependencies/scripts/dependency-graph.test.sh": {
-      "maxLines": 1020,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/architecture/skills/map-deployment/scripts/collect-deployment.test.sh": {
       "maxLines": 2397,
       "reason": "Legacy oversize test suite pending split"
