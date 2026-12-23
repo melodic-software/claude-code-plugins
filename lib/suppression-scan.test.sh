@@ -220,7 +220,7 @@ putv sec.sh \
   'run "$cmd" # nosemgrep' \
   'echo "# nosemgrep: example.rule-id"'
 out="$(cd "$EVD" && "$PY" "$SCANNER" . | summarize)"
-assert_eq "each coverage, mutation and security directive is found with its rules and justification, and none in a string or prose" \
+assert_eq "each coverage, mutation and security directive is found with its rules and justification, and none in prose or, except the marker Gitleaks reads anywhere on a line, in a string" \
   "cov.js:1 istanbul - no
 cov.js:2 istanbul - yes
 cov.js:3 c8 - no
@@ -232,13 +232,14 @@ cov.py:5 coverage.py - no
 cov.py:6 coverage.py - no
 cov.py:7 coverage.py - no
 mut.js:1 stryker EqualityOperator yes
-mut.js:2 stryker all no
+mut.js:2 stryker - no
 sec.js:1 semgrep example.rule-id no
 sec.py:1 bandit B605,B607 yes
 sec.py:2 bandit - no
 sec.py:4 semgrep example.rule-id yes
 sec.py:5 gitleaks - no
 sec.py:6 gitleaks - yes
+sec.py:7 gitleaks - no
 sec.py:8 bandit B105 no
 sec.py:8 gitleaks - no
 sec.py:9 gitleaks - no
@@ -306,6 +307,209 @@ main.tf:3 checkov CKV_AWS_21 no
 main.tf:4 trivy AVD-AWS-0086,AVD-AWS-0087 no
 main.tf:6 tfsec aws-s3-enable-bucket-encryption yes
 main.tf:7 tfsec aws-s3-enable-versioning no" "$out"
+
+FORMS="$TEST_TMPDIR/forms"
+mkdir -p "$FORMS"
+putf() { printf '%s\n' "${@:2}" >"$FORMS/$1"; }
+putf combined.sh \
+  '# shellcheck shell=bash disable=SC2086' \
+  '# shellcheck source=/dev/null disable=SC2034 # read by the caller' \
+  '# shellcheck source="a b.sh" disable="SC2046"' \
+  '# shellcheck disable=SC2154 source=/dev/null disable=SC2059,SC2016' \
+  '# shellcheck shell=bash source=disable' \
+  'x=1 # spellchecker:disable-line' \
+  'y=1 # editorconfig-checker-disable-line the table is aligned'
+putf forms.py \
+  'import os  # NOQA: F401' \
+  '# flake8: noqa' \
+  '# flake8: noqa: F401 re-exports' \
+  '# ruff: NoQA: E402' \
+  '# ruff: file-ignore[F401]' \
+  '# ruff: disable[E501, F841]' \
+  '# ruff: enable[E501, F841]' \
+  'import sys  # ruff: ignore[F401]  # imported for its side effects' \
+  'x = y  # ty: ignore[unresolved-reference]' \
+  '# mypy: ignore-errors' \
+  '# mypy: disable-error-code="misc"' \
+  '# pylint: skip-file' \
+  'eval(x)  # ast-grep-ignore: no-eval'
+putf forms.ts \
+  '/// @ts-ignore' \
+  '// biome-ignore lint/suspicious/noConsole: the CLI prints' \
+  '// biome-ignore-all lint/style/noVar: generated' \
+  '// biome-ignore-start lint/style/noVar: generated' \
+  '// biome-ignore-end lint/style/noVar: generated' \
+  '// ast-grep-ignore: no-x, no-y'
+putf forms.css '/* biome-ignore lint/style/noX: the vendor needs it */'
+putf forms.jsonc '// biome-ignore lint/style/noX: the vendor needs it'
+putf forms.lua \
+  '-- selene: allow(unused_variable, shadowing)' \
+  '--# selene: allow(unused_variable)' \
+  '-- selene: deny(unused_variable)' \
+  '-- stylua: ignore' \
+  '--[=[ stylua: ignore start ]=]' \
+  '-- stylua: ignore end' \
+  '-- stylua: ignore this table' \
+  '--[=[ a ]]' \
+  '-- stylua: ignore' \
+  ']=]' \
+  'local s = "-- stylua: ignore"'
+putf forms.yml \
+  'a: b # yamllint disable-line rule:line-length rule:colons' \
+  '# yamllint disable' \
+  '# yamllint enable'
+putf forms.toml 'key = "x" # spellchecker:disable-line'
+putf Dockerfile \
+  '# hadolint ignore=DL3008,DL3009 # the versions come from the base image' \
+  '# hadolint global ignore=DL3015'
+putf forms.go \
+  'f() // #nosec G204 G304 -- the argument is a constant' \
+  'g() //#nosec' \
+  'h() /* #nosec G401 */'
+putf forms.md \
+  'The pin <!-- spellchecker:off -->`92d436ba`<!-- spellchecker:on --> moved.' \
+  '<!-- MARKDOWNLINT-DISABLE MD034 -->' \
+  '<!-- markdownlint-configure-file' \
+  '{ "MD013": { "tables": false }, "MD034": false, "MD033": { "enabled": false } }' \
+  '-->' \
+  '<!-- markdownlint-configure-file {' \
+  '-->'
+out="$(cd "$FORMS" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "each tool's further directive spellings are found, and none that the tool itself ignores" \
+  "Dockerfile:1 hadolint DL3008,DL3009 yes
+Dockerfile:2 hadolint DL3015 no
+combined.sh:1 shellcheck SC2086 no
+combined.sh:2 shellcheck SC2034 yes
+combined.sh:3 shellcheck SC2046 no
+combined.sh:4 shellcheck SC2154,SC2059,SC2016 no
+combined.sh:6 typos - no
+combined.sh:7 editorconfig-checker - yes
+forms.css:1 biome lint/style/noX yes
+forms.go:1 gosec G204,G304 yes
+forms.go:2 gosec - no
+forms.go:3 gosec G401 no
+forms.jsonc:1 biome lint/style/noX yes
+forms.lua:1 selene unused_variable,shadowing no
+forms.lua:2 selene unused_variable no
+forms.lua:4 stylua - no
+forms.lua:5 stylua - no
+forms.md:1 typos - no
+forms.md:2 markdownlint MD034 no
+forms.md:3 markdownlint MD034,MD033 no
+forms.py:1 noqa F401 no
+forms.py:2 flake8 - no
+forms.py:3 flake8 F401 yes
+forms.py:4 ruff E402 no
+forms.py:5 ruff F401 no
+forms.py:6 ruff E501,F841 no
+forms.py:8 ruff F401 yes
+forms.py:9 ty unresolved-reference no
+forms.py:10 mypy - no
+forms.py:11 mypy misc no
+forms.py:12 pylint - no
+forms.py:13 ast-grep no-eval no
+forms.toml:1 typos - no
+forms.ts:1 typescript - no
+forms.ts:2 biome lint/suspicious/noConsole yes
+forms.ts:3 biome lint/style/noVar yes
+forms.ts:4 biome lint/style/noVar yes
+forms.ts:6 ast-grep no-x,no-y no
+forms.yml:1 yamllint line-length,colons no
+forms.yml:2 yamllint - no" "$out"
+
+WILD="$TEST_TMPDIR/wildcards"
+mkdir -p "$WILD"
+putw() { printf '%s\n' "${@:2}" >"$WILD/$1"; }
+putw a.sh \
+  '# shellcheck disable=all # the words are split' \
+  '# shellcheck disable=SC1000-SC9999 # the words are split' \
+  '# shellcheck disable=SC2086,all # the words are split'
+putw a.ts \
+  '// biome-ignore lint: the vendor needs it' \
+  '// biome-ignore lint/style: the vendor needs it'
+putw a.py 'x = 1  # pylint: disable=all  # the names mirror a C API'
+putw a.go 'f() //nolint:all // nothing to flush'
+putw A.java '@SuppressWarnings("all") // generated by the schema compiler'
+out="$(cd "$WILD" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "a wildcard names no rule, so a reason does not justify it" \
+  "A.java:1 java - no
+a.go:1 golangci-lint - no
+a.py:1 pylint - no
+a.sh:1 shellcheck - no
+a.sh:2 shellcheck - no
+a.sh:3 shellcheck SC2086 no
+a.ts:1 biome - no
+a.ts:2 biome - no" "$out"
+
+ABOVE="$TEST_TMPDIR/reason-above"
+mkdir -p "$ABOVE"
+puta() { printf '%s\n' "${@:2}" >"$ABOVE/$1"; }
+puta a.py \
+  'x = 1  # spellchecker:disable-line the vendor spells it so' \
+  '' \
+  '# The vendor spells it so.' \
+  'y = 1  # spellchecker:disable-line'
+puta a.js 'x(); /* eslint-disable-line no-eval */ /* eslint-enable no-eval */'
+puta a.lua '-- The host reads these columns.' '-- stylua: ignore'
+puta a.yml '# The URL cannot wrap.' 'a: b # yamllint disable-line rule:line-length'
+out="$(cd "$ABOVE" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "a tool that reads its whole comment takes a reason from the line above only, and an end marker is no reason" \
+  "a.js:1 eslint no-eval no
+a.lua:2 stylua - yes
+a.py:1 typos - no
+a.py:4 typos - yes
+a.yml:2 yamllint line-length yes" "$out"
+
+LEXED="$TEST_TMPDIR/lexed"
+mkdir -p "$LEXED"
+putl() { printf '%s\n' "${@:2}" >"$LEXED/$1"; }
+putl text.sh \
+  "cat <<'EOF'" '# shellcheck disable=SC2086' 'EOF' \
+  'cat <<-EOF' $'\t# shellcheck disable=SC2086' $'\tEOF' \
+  'echo "' '# shellcheck disable=SC2086' '"' \
+  "echo '" '# shellcheck disable=SC2086' "'"
+putl text.ps1 '$s = @"' '# spellchecker:off' '"@' "\$s = @'" '# spellchecker:off' "'@"
+putl text.toml 'k = """' '# spellchecker:off' '"""'
+putl path.ps1 "\$p = 'C:\\' # spellchecker:off" "\$p = \"C:\\\"" '# spellchecker:off' '$q = "a`"b"' '# spellchecker:off'
+putl regex.js 'const r = /`/u;' '// @ts-ignore' 'const c = /[/`]/u;' '// @ts-ignore'
+putl nested.js 'const a = `' "<ul>\${l.map((x) => \`it's \${{ x }.x}\`).join('')}</ul>" '`;' '// @ts-ignore'
+putl shift.sh '(( x = 1 << bits ))' '# shellcheck disable=SC2086'
+putl command.sh 'x="$(' '# shellcheck disable=SC2086' 'ls "$a" (b) )"' '# shellcheck disable=SC2034'
+putl opener.sh "x=\"\${x%%'\$('*}\"" '# shellcheck disable=SC2086'
+putl escaped.sh "x=\$'it\\'s'" '# shellcheck disable=SC2086'
+out="$(cd "$LEXED" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "text in a string or here-document holds no directive, and tricky code does not hide the directive after it" \
+  "command.sh:2 shellcheck SC2086 no
+command.sh:4 shellcheck SC2034 no
+escaped.sh:2 shellcheck SC2086 no
+nested.js:4 typescript - no
+opener.sh:2 shellcheck SC2086 no
+path.ps1:1 typos - no
+path.ps1:3 typos - no
+path.ps1:5 typos - no
+regex.js:2 typescript - no
+regex.js:4 typescript - no
+shift.sh:2 shellcheck SC2086 no" "$out"
+
+LONG="$TEST_TMPDIR/long"
+mkdir -p "$LONG"
+"$PY" -I - "$LONG" <<'PYEOF'
+import pathlib
+import sys
+
+lines = {
+    "spaces.js": "// " + " " * 100_000 + "eslint-disable-x",
+    "slashes.js": "a/b;" * 50_000 + " // eslint-disable-x",
+    "settings.sh": "# shellcheck " + 'a="b" ' * 20_000 + "disable-x",
+    "hashes.sh": "a#" * 50_000 + " # shellcheck disable-x",
+    "quotes.yml": "a' " * 50_000 + " # zizmor: ignored",
+}
+for name, line in lines.items():
+    pathlib.Path(sys.argv[1], name).write_text(line + "\n", encoding="utf-8")
+PYEOF
+out="$(cd "$LONG" && timeout 60 "$PY" "$SCANNER" --count .)"
+assert_eq "very long lines are read in linear time" "0:suppressions=0
+unjustified=0" "$?:$out"
 
 PRE="$TEST_TMPDIR/preceding"
 mkdir -p "$PRE"
@@ -430,6 +634,7 @@ above.sh:16 shellcheck SC2034 no
 above.sh:17 shellcheck SC2155 no
 above.sh:19 shellcheck SC2046 yes
 checker.py:2 pylint invalid-name no
+checker.py:4 mypy - no
 checker.py:5 pylint too-many-lines no
 checker.py:8 pylint line-too-long no
 coding.py:2 pylint invalid-name no

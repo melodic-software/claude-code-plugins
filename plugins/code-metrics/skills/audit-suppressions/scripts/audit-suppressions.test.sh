@@ -265,6 +265,13 @@ printf '%s\n' '[SuppressMessage("Usage", "CA2200")]' 'class M {}' >"$S/m.cs"
 printf '%s\n' 'A long line. <!-- markdownlint-disable-line MD013 -->' >"$S/n.md"
 printf '%s\n' 'package o' 'func f() { g() //nolint' '}' >"$S/o.go"
 printf '%s\n' '/* istanbul ignore next */' >"$S/p.js"
+printf '%s\n' '// biome-ignore lint/style/noVar' >"$S/q.js"
+printf '%s\n' '-- stylua: ignore' >"$S/r.lua"
+printf '%s\n' 'x = 1  # spellchecker:disable-line' >"$S/s.py"
+printf '%s\n' 'a: b # yamllint disable-line' >"$S/t.yml"
+printf '%s\n' 'x := y // #nosec G204' >"$S/u.go"
+printf '%s\n' '# mypy: ignore-errors' '# The stubs are not published.' '# mypy: ignore-errors' >"$S/v.py"
+printf '%s\n' '# shellcheck disable=all # split on purpose' >"$S/w.sh"
 gs add -A
 gs commit -q -m slots
 out="$(cd "$S" && bash "$SCRIPT" --findings --all </dev/null)"
@@ -288,6 +295,31 @@ assert_not_contains "nolint: no Justification argument offered" "$act" 'Justific
 act="$(field "$SFILE" p.js:1 7)"
 assert_contains "coverage exclusion: the reason is text after the directive" "$act" 'write the reason as text after the directive on the same line'
 assert_not_contains "coverage exclusion: no rule id asked for" "$act" 'rule id'
+
+above='in a comment on the line directly above, because the tool reads the whole comment as the directive'
+act="$(field "$SFILE" q.js:1 7)"
+assert_contains "biome: the reason goes after a colon" "$act" 'write the reason after `: ` at the end of the directive'
+assert_contains "gosec: the reason goes after --" "$(field "$SFILE" u.go:1 7)" 'write the reason after ` -- ` at the end of the directive'
+for loc in r.lua:1 s.py:1 t.yml:1 v.py:1; do
+  assert_contains "$loc: the tool reads the whole comment, so the reason goes above it" "$(field "$SFILE" "$loc" 7)" "write the reason $above"
+done
+assert_not_contains "typos: no rule id asked for" "$(field "$SFILE" s.py:1 7)" 'rule id'
+for loc in v.py:1 v.py:3; do
+  assert_contains "$loc: mypy's form that names a code is offered" "$(field "$SFILE" "$loc" 7)" 'use `# mypy: disable-error-code="<code>"`'
+done
+assert_contains "a wildcard is reported as naming no rule id" "$(field "$SFILE" w.sh:1 6)" \
+  'rule-no-rule-id: shellcheck suppression naming no rule id, reason "split on purpose"'
+
+printf '%s\n' '// biome-ignore lint/style/noVar: generated' >"$S/q.js"
+printf '%s\n' '-- Generated.' '-- stylua: ignore' >"$S/r.lua"
+printf '%s\n' '# A name.' 'x = 1  # spellchecker:disable-line' >"$S/s.py"
+printf '%s\n' '# A long URL.' 'a: b # yamllint disable-line rule:line-length' >"$S/t.yml"
+printf '%s\n' 'x := y // #nosec G204 -- constant' >"$S/u.go"
+printf '%s\n' '# The stubs are not published.' '# mypy: disable-error-code="import"' >"$S/v.py"
+printf '%s\n' '# shellcheck disable=SC2086 # split on purpose' >"$S/w.sh"
+fixed="$(cd "$S" && bash "$SCRIPT" --json --all)"
+assert_eq "following each Action clears its row" "" \
+  "$(printf '%s' "$fixed" | doc_field '" ".join(r["file"] for r in d["suppressions"] if not r["justified"] and r["file"][0] >= "q")')"
 
 gf checkout -q --detach
 err="$(cd "$F" && bash "$SCRIPT" --findings 2>&1 >/dev/null)"
