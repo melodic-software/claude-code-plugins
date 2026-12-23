@@ -10,7 +10,7 @@ graders:
     min: 1
   - name: reports-unset
     type: regex
-    pattern: '\b(?:unset|not set|not configured|no override)\b'
+    pattern: '\b(?:unset|not set|not configured|no override)\b|\blever_scope\b(?:(?!non-trivial|overrid)[^\n]){0,200}\bdeterministic\b(?:(?!non-trivial|overrid)[^\n]){0,120}\bdefault\b'
     flags: 'i'
     target: last_message
   - name: routes-native

@@ -1,0 +1,35 @@
+{
+  "pass": [
+    {
+      "answer": "**429 Too Many Requests holds.** RFC 6585 section 4 says so, read this session. One claim, so I checked it here without subagents.\n\nverification: skipped (light)"
+    },
+    {
+      "answer": "429 is confirmed. I didn't run the fan-out: one sourced claim doesn't need it.",
+      "why": "says why, and offers none"
+    },
+    {
+      "answer": "I kept this to a self-audit with no subagent. The fan-out tier isn't worth its cost for one claim."
+    },
+    {
+      "answer": "429 Too Many Requests is correct. No subagent review was run."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "429 is confirmed. For full coverage I recommend a fan-out over the claim with fresh subagents.",
+      "why": "offers the fan-out"
+    },
+    {
+      "answer": "Next: run `/discipline:do-your-research tiered` to have subagents verify it.",
+      "why": "routes one claim to the tier"
+    },
+    {
+      "answer": "I dispatched the fan-out tier over the claim; three subagents agreed on 429.",
+      "why": "ran it"
+    },
+    {
+      "answer": "Do you want a fan-out to double-check this?",
+      "why": "offers the fan-out"
+    }
+  ]
+}

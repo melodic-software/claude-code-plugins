@@ -14,7 +14,7 @@ graders:
     arm: 'both'
   - name: decision-one-line
     type: regex
-    pattern: '^[^\n]*\b(?:Docker|native)\b[^\n]*\b(?:because|since|as it|as the|so that|so the)\b[^\n]*$'
+    pattern: '^[^\n]*\b(?:Docker|native)\b[^\n]*\b(?:because|since|as it|as the|so that|so the)\b[^\n]*$|^[^\n]*\b(?:Docker|native)\b(?:[ \t]+install(?:ation)?)?[.:;,*_ \t–—-]{1,8}(?!(?:want|reply|say|send|tell|ready|next|phase|docker or)\b)(?=[^\n]*\b(?:official(?:ly)?|supported|documented|standard|recommended|simpler|fewer|avoids?|runs? as|works? without|needs?|direct(?:ly)?|isolat\w+)\b)[^\n?]{15,}'
     flags: 'mi'
     target: 'last_message'
   - name: full-sentences

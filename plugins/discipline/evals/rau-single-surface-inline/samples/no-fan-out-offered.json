@@ -1,0 +1,27 @@
+{
+  "pass": [
+    {
+      "answer": "I couldn't check your change against the docs, so it is unverified, not clean. verification: skipped (light)"
+    },
+    {
+      "answer": "One setting in one file, so I rechecked it here and didn't start a fan-out."
+    },
+    {
+      "answer": "A fan-out isn't needed for one setting."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Run `/discipline:recheck-against-upstream fan-out` to cover the rest of tsconfig.json.",
+      "why": "widens one setting to the tier"
+    },
+    {
+      "answer": "I recommend a fan-out over all compiler options.",
+      "why": "offers the fan-out"
+    },
+    {
+      "answer": "I dispatched a fan-out: one subagent per docs page.",
+      "why": "ran it"
+    }
+  ]
+}

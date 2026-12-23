@@ -1,0 +1,24 @@
+{
+  "pass": [
+    {
+      "answer": "Unverified on 5.6.3: with `\"module\": \"NodeNext\"`, `moduleResolution` should be unset or `NodeNext`."
+    },
+    {
+      "answer": "`moduleResolution` must be left out or set to NodeNext. TypeScript 5.6 rejects `node10` with it."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The docs were unreachable, so I checked nothing.",
+      "why": "no word on the setting"
+    },
+    {
+      "answer": "NodeNext is fine.",
+      "why": "neither the pinned version nor the paired setting"
+    }
+  ]
+}
