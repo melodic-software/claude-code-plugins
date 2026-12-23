@@ -706,11 +706,16 @@ time_again() {
 }
 
 unit_time() {
-  local parallel=$1 k
+  local parallel=$1 k us
   local -a files=()
   shift
   for k in "$@"; do files+=("$fx/.git/m$k.us"); done
-  paste "${files[@]}" | awk -v parallel="$parallel" '{ s = 0; m = 0; for (f = 1; f <= NF; f++) { s += $f; if ($f + 0 > m) m = $f + 0 } print (parallel ? m : s) }' | median
+  if ! us="$(paste "${files[@]}" | awk -v parallel="$parallel" '{ s = 0; m = 0; for (f = 1; f <= NF; f++) { s += $f; if ($f + 0 > m) m = $f + 0 } print (parallel ? m : s) }' | median)" ||
+    [[ ! "$us" =~ ^[1-9][0-9]*$ ]]; then
+    echo "GIT HOOK TIME BUDGET: could not read the recorded times in ${files[*]}, so the hook's time is unknown." >&2
+    return 2
+  fi
+  printf '%s' "$us"
 }
 
 unit_outcome() {
@@ -723,14 +728,14 @@ unit_outcome() {
 }
 
 time_total_again() {
-  local row a b parallel first at outcome entries name us parts
+  local row a b parallel first at outcome counted_rows name us parts
   echo "  the total of $(secs "$total") is over the $(secs "$limit_us") budget: counted entries timed again, each judged on its lower time"
   total=0 slow_us=0
   for row in "${units[@]}"; do
-    IFS=$'\037' read -r a b parallel first at outcome entries name <<<"$row"
+    IFS=$'\037' read -r a b parallel first at outcome counted_rows name <<<"$row"
     time_rows "$a" "$b" "$@"
-    IFS=' ' read -r -a parts <<<"$entries"
-    us="$(unit_time "$parallel" "${parts[@]}")" || us=$first
+    IFS=' ' read -r -a parts <<<"$counted_rows"
+    us="$(unit_time "$parallel" "${parts[@]}")" || exit 2
     echo "  $name timed again: $(secs "$us")"
     if ((us > first)) || [[ "$(unit_outcome "$a" "$b")" != "$outcome" ]]; then us=$first; fi
     total=$((total + us))
@@ -819,7 +824,7 @@ time_hook() {
     done
     if ((${#parts[@]})); then
       parallel=$((gpar == 1 && j - i > 1))
-      unit_us="$(unit_time "$parallel" "${parts[@]}")"
+      unit_us="$(unit_time "$parallel" "${parts[@]}")" || exit 2
       unit_name=$name
       if ((j - i > 1)); then
         unit_name="group ${grp##*:}"

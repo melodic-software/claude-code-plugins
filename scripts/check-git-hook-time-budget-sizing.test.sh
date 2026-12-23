@@ -140,11 +140,10 @@ make_root "$r" ':' ':'
 printf '%s\n' 'pre-commit:' '  jobs:' '    - name: runnerless-entry' '      run: sleep 1' >"$r/plugins/dummy/git-hooks/extra.yml"
 g "$r" add -A
 g "$r" commit -q -m runnerless
-mkdir "$TMP/with spaces"
-out="$(TMPDIR="$TMP/with spaces" gate --root "$r" --force --runs 1 --budget-ms 500 2>&1)"
+out="$(gate --root "$r" --force --runs 1 --budget-ms 500 2>&1)"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"FAIL: pre-commit took"*"slowest entry: runnerless-entry"* ]]; then
-  ok "a runner-less run: entry is timed, so a 1 s sleep fails a 0.5 s budget, also when TMPDIR contains a space"
+  ok "a runner-less run: entry is timed, so a 1 s sleep fails a 0.5 s budget"
 else
   fail "expected the runner-less sleep 1 to fail the 0.5 s budget (rc $rc): $out"
 fi
@@ -156,6 +155,16 @@ if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
   ok "a total over budget from one slow reading passes when the counted entries are timed again"
 else
   fail "a total slow only the first time should pass on the second timing: $out"
+fi
+
+r="$TMP/slow"
+mkdir -p "$TMP/with spaces"
+out="$(TMPDIR="$TMP/with spaces" gate --root "$r" --force --runs 1 --budget-ms 200 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"commit-entry timed again: "*"FAIL: pre-commit took"* && "$out" != *"paste:"* ]]; then
+  ok "an over-budget hook still fails when timed again under a TMPDIR with spaces"
+else
+  fail "a slow hook should fail its retry when TMPDIR has spaces (exit $rc): $out"
 fi
 
 r="$TMP/nostart"
