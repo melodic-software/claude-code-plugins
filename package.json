@@ -19,7 +19,7 @@
     "@playwright/mcp": "0.0.88",
     "graphql": "17.1.0",
     "htmlhint": "1.9.2",
-    "markdownlint-cli2": "0.24.2"
+    "markdownlint-cli2": "0.25.0"
   },
   "overrides": {
     "katex": ">=0.18.2",
