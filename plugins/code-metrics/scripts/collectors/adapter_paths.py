@@ -34,7 +34,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 MIN_PYTHON = (3, 9)
 PATHS_FROM = "--paths-from"
@@ -231,19 +231,20 @@ def resolve_eslint() -> str | None:
 
 def eslint_results(
     raw: str, wanted: list[str], rule: str
-) -> Iterator[tuple[str, dict, Iterator[dict]]]:
+) -> Iterator[tuple[str, dict[str, Any], Iterator[dict[str, Any]]]]:
     """(path, result, messages of `rule`) for each wanted file in ESLint's JSON."""
     wanted_norm = {normalize(p): p for p in wanted}
     document = json.loads(raw)
     if not isinstance(document, list):
         raise ValueError("eslint --format json did not print an array")
-    for result in document:
-        if not isinstance(result, dict):
+    for entry in cast("list[Any]", document):
+        if not isinstance(entry, dict):
             continue
+        result = cast("dict[str, Any]", entry)
         path = match_path(result.get("filePath", ""), wanted_norm)
         if path is None:
             continue
-        messages = result.get("messages") or []
+        messages = cast("list[dict[str, Any]]", result.get("messages") or [])
         yield path, result, (m for m in messages if m.get("ruleId") == rule)
 
 
@@ -296,7 +297,7 @@ def report_partial(name: str, reason: str) -> None:
     print(f"{name}.py: {reason}", file=sys.stderr)
 
 
-def emit_rows(rows: Iterable[dict]) -> int:
+def emit_rows(rows: Iterable[dict[str, Any]]) -> int:
     for row in rows:
         print(json.dumps(row))
     return 0
@@ -306,7 +307,7 @@ def emit_parsed(
     name: str,
     tool: str,
     result: subprocess.CompletedProcess[str],
-    parse: Callable[[str], list[dict]],
+    parse: Callable[[str], list[dict[str, Any]]],
     errors: tuple[type[Exception], ...],
 ) -> int:
     """Print the rows `parse` reads from the tool's stdout, or exit code 3 with
