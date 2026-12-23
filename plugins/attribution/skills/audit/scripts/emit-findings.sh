@@ -66,20 +66,26 @@ command -v jq >/dev/null 2>&1 || {
   exit 4
 }
 
-if ! jq -e 'type == "object"' "$REPORT" >/dev/null 2>&1; then
-  echo "emit-findings.sh: $REPORT is not a JSON object; not audit output" >&2
-  exit 3
-fi
-
-if ! jq -e 'has("findings")' "$REPORT" >/dev/null 2>&1; then
-  echo "emit-findings.sh: $REPORT has no findings key; not audit output" >&2
-  exit 3
-fi
-
-if ! jq -e '(.findings | type) == "array"' "$REPORT" >/dev/null 2>&1; then
-  echo "emit-findings.sh: $REPORT has a findings key that is not a list; not audit output" >&2
-  exit 3
-fi
+report_shape="$(jq -rs 'last
+  | if type != "object" then "not-object"
+  elif has("findings") | not then "no-findings"
+  elif (.findings | type) != "array" then "not-list"
+  else "ok" end' "$REPORT" 2>/dev/null)" || report_shape=not-object
+case "${report_shape%$'\r'}" in
+  ok) ;;
+  no-findings)
+    echo "emit-findings.sh: $REPORT has no findings key; not audit output" >&2
+    exit 3
+    ;;
+  not-list)
+    echo "emit-findings.sh: $REPORT has a findings key that is not a list; not audit output" >&2
+    exit 3
+    ;;
+  *)
+    echo "emit-findings.sh: $REPORT is not a JSON object; not audit output" >&2
+    exit 3
+    ;;
+esac
 
 # shellcheck disable=SC2016  # `$name` is a jq parameter, not a shell expansion.
 TIER_DEFS='
@@ -194,7 +200,7 @@ def stray_verdict:
 '
 
 if ! jq -e "$TIER_DEFS"'
-  [ (.findings // [])[]
+  [ .findings[]
     | select(declares_not_found)
     | select((searched_slots | max) == 0)
   ] | length == 0
@@ -268,7 +274,7 @@ def outcome_declared:
   and (opt("rubric") | opt("verdict") | says("stands"))
   and (opt("review") | opt("verdict") | says("survives"));
 
-[ (.findings // [])[]
+[ .findings[]
   | if type != "object" then
       (if stray_verdict then "W" else "U" end) as $kind
       | { kind: $kind, rorder: 3, rule: "", slug: "", file: "", lnum: 0,

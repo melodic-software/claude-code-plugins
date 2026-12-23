@@ -100,6 +100,11 @@ cfg_layers_init "$ROOT"
 cfg_scalar v budgets.corpus_fetch_ceiling '^[0-9]+$'
 assert_eq "a value failing the pattern leaves the earlier one" "$v|$CFG_SOURCE" "40|$YAML_TEAM"
 
+cfg_scalar v budgets.corpus_fetch_ceiling '^[0-9]+$' 200
+assert_eq "a value a layer sets beats the default argument" "$v|$CFG_SOURCE" "40|$YAML_TEAM"
+cfg_scalar v judge_samples '^[0-9]+$' 3
+assert_eq "a default argument is used when no layer sets the value, and names no layer" "$v|$CFG_SOURCE" "3|"
+
 printf '%s\n' 'budgets: {corpus_fetch_ceiling: 5}' >"$YAML_LOCAL"
 err="$(cfg_layers_init "$ROOT" 2>&1 >/dev/null)"
 assert_eq "an unparsable YAML layer is named on stderr" \

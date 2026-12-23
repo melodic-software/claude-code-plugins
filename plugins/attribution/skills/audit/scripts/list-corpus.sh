@@ -144,26 +144,33 @@ CANDIDATES=()
 DEFAULT_BASE=""
 DEFAULT_OFF=0
 
+declare -A GIT_PLACED=()
+
+# Sets REPLY to the path relative to ROOT, or to the path as written when git
+# does not place it under ROOT.
 rel_to_root() {
-  local p="$1" dir base placed pfx top
+  local p="$1" dir base="" placed
   if [[ -d "$p" ]]; then
     dir="$p"
-    base=""
-  else
+  elif [[ "$p" == *[\\:]* ]]; then
+    # Windows spellings: dirname there also splits on a backslash and a drive.
     dir="$(dirname -- "$p")"
     base="$(basename -- "$p")"
+  else
+    dir_of "$p"
+    dir="$REPLY"
+    base="${p%"${p##*[!/]}"}"
+    base="${base##*/}"
   fi
-  if ! placed="$(git -C "$dir" rev-parse --show-prefix --show-toplevel 2>/dev/null)"; then
-    printf '%s' "$p"
-    return 0
+  if [[ -z "${GIT_PLACED[$dir]+x}" ]]; then
+    GIT_PLACED["$dir"]="$(git -C "$dir" rev-parse --show-prefix --show-toplevel 2>/dev/null)" ||
+      GIT_PLACED["$dir"]=""
   fi
-  pfx="${placed%%$'\n'*}"
-  top="${placed#*$'\n'}"
-  if [[ "$top" != "$ROOT" ]]; then
-    printf '%s' "$p"
-    return 0
+  placed="${GIT_PLACED[$dir]}"
+  REPLY="$p"
+  if [[ -n "$placed" && "${placed#*$'\n'}" == "$ROOT" ]]; then
+    REPLY="${placed%%$'\n'*}$base"
   fi
-  printf '%s' "$pfx$base"
 }
 
 tracked_markdown() {
@@ -178,18 +185,23 @@ if [[ -n "$PATHS_FILE" ]]; then
   DEFAULT_OFF=1
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
-    CANDIDATES+=("$(rel_to_root "$line")")
+    rel_to_root "$line"
+    CANDIDATES+=("$REPLY")
   done <"$PATHS_FILE"
 elif [[ -z "$TARGET" || -d "$TARGET" ]]; then
   prefix=""
-  [[ -z "$TARGET" ]] || prefix="$(rel_to_root "$TARGET")"
+  if [[ -n "$TARGET" ]]; then
+    rel_to_root "$TARGET"
+    prefix="$REPLY"
+  fi
   prefix="${prefix%/}"
   DEFAULT_BASE="$prefix"
   mapfile -t CANDIDATES < <(tracked_markdown | PREFIX="$prefix" LC_ALL=C awk '
     $0 != "" && (ENVIRON["PREFIX"] == "" || index($0, ENVIRON["PREFIX"] "/") == 1)')
 elif [[ -f "$TARGET" ]]; then
   DEFAULT_OFF=1
-  CANDIDATES+=("$(rel_to_root "$TARGET")")
+  rel_to_root "$TARGET"
+  CANDIDATES+=("$REPLY")
 else
   echo "list-corpus.sh: target does not exist: $TARGET" >&2
   exit 2

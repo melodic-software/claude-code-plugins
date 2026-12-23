@@ -68,15 +68,12 @@ cfg_layers_init "$CONFIG_ROOT"
 
 NUM='^[0-9]+(\.[0-9]+)?$'
 FIX_PRECISION_BAR="" REPORT_RECALL_FLOOR="" MIN_N_PER_CLASS=""
-cfg_scalar FIX_PRECISION_BAR gates.fix_precision_bar "$NUM"
+cfg_scalar FIX_PRECISION_BAR gates.fix_precision_bar "$NUM" 0.95
 FIX_PRECISION_BAR_FROM="$CFG_SOURCE"
-cfg_scalar REPORT_RECALL_FLOOR gates.report_recall_floor "$NUM"
+cfg_scalar REPORT_RECALL_FLOOR gates.report_recall_floor "$NUM" 0.8
 REPORT_RECALL_FLOOR_FROM="$CFG_SOURCE"
-cfg_scalar MIN_N_PER_CLASS gates.min_n_per_class "$NUM"
+cfg_scalar MIN_N_PER_CLASS gates.min_n_per_class "$NUM" 10
 MIN_N_PER_CLASS_FROM="$CFG_SOURCE"
-FIX_PRECISION_BAR="${FIX_PRECISION_BAR:-0.95}"
-REPORT_RECALL_FLOOR="${REPORT_RECALL_FLOOR:-0.8}"
-MIN_N_PER_CLASS="${MIN_N_PER_CLASS:-10}"
 
 if [[ "$SHOW_CONFIG" -eq 1 ]]; then
   cfg_layers_print
@@ -108,15 +105,15 @@ EXPECTED_PARTS=()
 MALFORMED=()
 while IFS= read -r dir; do
   [[ -n "$dir" ]] || continue
-  id="$(basename "$dir")"
+  id="${dir##*/}"
   exp="$dir/expected.json"
   [[ -f "$exp" ]] || continue
-  if ! jq -e . "$exp" >/dev/null 2>&1; then
+  if ! part="$(jq -ce --arg id "$id" 'if . then {($id): .} else . end' "$exp" 2>/dev/null)"; then
     MALFORMED+=("$id")
     echo "score-golden.sh: $exp is not valid JSON; case excluded" >&2
     continue
   fi
-  EXPECTED_PARTS+=("$(jq -c --arg id "$id" '{($id): .}' "$exp")")
+  EXPECTED_PARTS+=("$part")
 done < <(find "$GOLDEN" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | LC_ALL=C sort)
 
 if [[ "${#EXPECTED_PARTS[@]}" -eq 0 ]]; then
@@ -153,6 +150,13 @@ def tally($k): [.[] | .[$k]] | add // 0;
 
 def ratio($n; $d): if $d == 0 then null else ($n / $d) end;
 
+def confusion:
+  {tp: tally("tp"), fp: tally("fp"), fn: tally("fn"), tn: tally("tn")}
+  | . + {precision: ratio(.tp; .tp + .fp), recall: ratio(.tp; .tp + .fn)};
+
+def declined_group($reason; $cases):
+  if ($cases | length) > 0 then {reason: $reason, count: ($cases | length), cases: $cases} else empty end;
+
 ($actual[0] // {}) as $act
 | ($act.findings // []) as $af
 | ($act.cases_run // null) as $run
@@ -188,10 +192,6 @@ def ratio($n; $d): if $d == 0 then null else ($n / $d) end;
   ] as $cases
 
 | ([$cases[] | select(.state == "scored")]) as $scored
-| ($scored | tally("tp")) as $tp
-| ($scored | tally("fn")) as $fn
-| ($scored | tally("fp")) as $fp
-| ($scored | tally("tn")) as $tn
 
 | ([$cases[] | select(.state == "declined") | .case]) as $notrun
 | ([$af[] | .case // "(unnamed)"] | unique
@@ -202,28 +202,14 @@ def ratio($n; $d): if $d == 0 then null else ($n / $d) end;
     cases: ($cases | length),
     coverage_declared: $covdecl,
     gates: $gates,
-    overall: {
-      scored: ($scored | length),
-      tp: $tp, fp: $fp, fn: $fn, tn: $tn,
-      precision: ratio($tp; $tp + $fp),
-      recall: ratio($tp; $tp + $fn)
-    },
+    overall: ({scored: ($scored | length)} + ($scored | confusion)),
     by_class: (
       $scored | group_by(.class) | map(
         length as $n
-        | tally("tp") as $ctp
-        | tally("fp") as $cfp
-        | tally("fn") as $cfn
-        | tally("tn") as $ctn
-        | ratio($ctp; $ctp + $cfp) as $cp
-        | ratio($ctp; $ctp + $cfn) as $cr
-        | {
-            class: .[0].class,
-            n: $n, tp: $ctp, fp: $cfp, fn: $cfn, tn: $ctn,
-            precision: $cp,
-            recall: $cr,
-            meets_precision_bar: (if $cp == null then null else ($cp >= $gates.fix_precision_bar) end),
-            meets_recall_floor: (if $cr == null then null else ($cr >= $gates.report_recall_floor) end),
+        | confusion as $m
+        | {class: .[0].class, n: $n} + $m + {
+            meets_precision_bar: (if $m.precision == null then null else ($m.precision >= $gates.fix_precision_bar) end),
+            meets_recall_floor: (if $m.recall == null then null else ($m.recall >= $gates.report_recall_floor) end),
             gate: (if $n >= $gates.min_n_per_class
                    then "binding"
                    else "report-only (n=\($n) below min_n_per_class=\($gates.min_n_per_class))"
@@ -231,16 +217,10 @@ def ratio($n; $d): if $d == 0 then null else ($n / $d) end;
           })
     ),
     by_case: $cases,
-    declined: (
-      [ (if ($notrun | length) > 0 then
-          {reason: "case not scored by this run (absent from cases_run)",
-           count: ($notrun | length), cases: $notrun} else empty end),
-        (if ($stray | length) > 0 then
-          {reason: "finding for a case not in the golden set",
-           count: ($stray | length), cases: $stray} else empty end),
-        (if ($malformed | length) > 0 then
-          {reason: "expected.json is not valid JSON",
-           count: ($malformed | length), cases: $malformed} else empty end) ]
-    )
+    declined: [
+      declined_group("case not scored by this run (absent from cases_run)"; $notrun),
+      declined_group("finding for a case not in the golden set"; $stray),
+      declined_group("expected.json is not valid JSON"; $malformed)
+    ]
   }
 '

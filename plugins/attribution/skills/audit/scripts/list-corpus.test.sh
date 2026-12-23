@@ -291,6 +291,15 @@ PF_OUT="$(run_default --paths-file "$PATHS" 2>/dev/null)"
 assert_contains "a missing entry declines with a reason" \
   "$(echo "$PF_OUT" | jq -r '.declined[].reason')" "does not exist"
 
+printf '%s\n' "docs/guide.md" "$REPO/docs/guide.md" "docs//guides/notes.md" "docs/absent.md" \
+  "README.md" "no-such-dir/a.md" "no-such-dir/b.md" "$ATTR_REPO/kept.md" >"$PATHS"
+PF_OUT="$(run_default --paths-file "$PATHS" 2>/dev/null)"
+assert_eq "entries that share a directory each resolve to their own repo path" \
+  "$(echo "$PF_OUT" | jq -c '.files | sort')" '["README.md","docs/guide.md","docs/guide.md","docs/guides/notes.md"]'
+assert_eq "entries git cannot place under the root decline under the names they were given" \
+  "$(echo "$PF_OUT" | jq -c '[.declined[].path_pattern] | sort')" \
+  "$(jq -nc --arg other "$ATTR_REPO/kept.md" '[$other, "docs/absent.md", "no-such-dir/a.md", "no-such-dir/b.md"] | sort')"
+
 printf '%s\n' "no-such-dir/README.md" >"$PATHS"
 PF_OUT="$(run_default --paths-file "$PATHS" 2>/dev/null)"
 assert_eq "an entry under a missing directory lists nothing" \

@@ -205,24 +205,18 @@ fi
 
 cfg_scalar TRIGGER_LESS trigger_less_stamp_check
 TRIGGER_LESS_FROM="$CFG_SOURCE"
-if [[ "$TRIGGER_LESS" != "true" && "$TRIGGER_LESS" != "false" ]]; then
+if [[ "$TRIGGER_LESS_FLAG" -eq 1 ]]; then
+  TRIGGER_LESS=true
+  TRIGGER_LESS_FROM="--trigger-less"
+elif [[ "$TRIGGER_LESS" != "true" && "$TRIGGER_LESS" != "false" ]]; then
+  TRIGGER_LESS=false
   TRIGGER_LESS_FROM=""
 fi
-if [[ "$TRIGGER_LESS_FLAG" -eq 1 ]]; then
-  TRIGGER_LESS_CHECK=1
-  TRIGGER_LESS_FROM="--trigger-less"
-elif [[ "$TRIGGER_LESS" == "true" ]]; then
-  TRIGGER_LESS_CHECK=1
-else
-  TRIGGER_LESS_CHECK=0
-fi
-TRIGGER_LESS_BOOL=false
-[[ "$TRIGGER_LESS_CHECK" -eq 1 ]] && TRIGGER_LESS_BOOL=true
 
 if [[ "$SHOW_CONFIG" -eq 1 ]]; then
   cfg_layers_print
   echo "Effective: stamp_expiry_days=$EXPIRY_DAYS $(cfg_from_label "$EXPIRY_FROM")"
-  echo "Effective: trigger_less_stamp_check=$TRIGGER_LESS_BOOL $(cfg_from_label "$TRIGGER_LESS_FROM")"
+  echo "Effective: trigger_less_stamp_check=$TRIGGER_LESS $(cfg_from_label "$TRIGGER_LESS_FROM")"
   echo "Effective: as_of=$AS_OF"
   exit 0
 fi
@@ -261,7 +255,7 @@ if [[ "${#FILES[@]}" -eq 0 ]]; then
 fi
 
 RECORDS="$(LC_ALL=C awk \
-  -v as_of="$AS_OF" -v window="$EXPIRY_DAYS" '
+  -v as_of="$AS_OF" -v window="$EXPIRY_DAYS" "$STAMP_AWK"'
 function days_from_civil(y, m, d,   era, yoe, doy, doe) {
   if (m <= 2) y -= 1
   era = int((y >= 0 ? y : y - 399) / 400)
@@ -277,17 +271,6 @@ function valid_date(y, m, d,   md) {
   if (m == 4 || m == 6 || m == 9 || m == 11) md = 30
   if (m == 2) md = ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) ? 29 : 28
   return d <= md
-}
-
-# bmatch(s, re, edge): match(s, re), but only where re starts a word: at the
-# start of s or after a character in the class edge, so "march" in "unmarched"
-# and "dec" in "codec" are not months. On a match RSTART and RLENGTH describe
-# re alone, never the boundary character before it; each edge class excludes
-# every character re can start with, which is what lets the two be told apart.
-function bmatch(s, re, edge) {
-  if (!match(s, "(^|" edge ")" re)) return 0
-  if (substr(s, RSTART, 1) ~ ("^" edge "$")) { RSTART++; RLENGTH-- }
-  return 1
 }
 
 function tsv(s) {
@@ -308,149 +291,6 @@ function reset(name) {
   n_par = 0; n_dec = 0; has_trigger = 0
   delete p_line; delete p_date; delete p_days
   delete d_line; delete d_reason; delete d_text
-}
-
-# may_form(w, worig): does this window carry the MONTH May rather than the
-# ordinary English modal? "w" is the lowered window and "worig" the same span of
-# the original line, which is where the discriminating signal lives.
-#
-# Two signals separate the two words, and either one alone is enough:
-#
-#   A digit beside it. Every date form carries one ("may 2026", "may 17",
-#   "17 may") and the modal does not. Case-blind, so it is what an ALL-CAPS
-#   heading falls back on.
-#
-#   A capital M on the original line. In edited prose the month is capitalized
-#   and the modal is not, and the rest of the scan works from a lowered copy
-#   that throws that signal away. This is what admits a digitless month date,
-#   "Verified this May", as a digitless "Verified in June" is admitted.
-#
-# Known costs: a capitalized modal opening a sentence or a markdown table cell
-# ("May the build stay green") reads as a month, and ALL-CAPS defeats case, so a
-# digitless ALL-CAPS May date stays invisible.
-#
-# The two signals share ONE RSTART, and the caller reads it to decide whether
-# the match began inside the window or out in the 9 characters of slack. So both
-# are evaluated and the LEFTMOST wins, with RSTART and RLENGTH left describing
-# that match — never the one this function passed over.
-#
-# Both scripts carry this rule, so the cross-script agreement the suites assert is
-# blind to a defect they share: the two agree, on the wrong count. Both suites
-# therefore pin the count itself as well as the agreement.
-#
-# A false return leaves RSTART = 0 and RLENGTH = -1, the values awk itself sets
-# after a failed match, so a caller cannot read a stale offset off a window this
-# function rejected.
-function may_form(w, worig,   ds, dl, cs, cl) {
-  ds = 0; dl = 0
-  # A leading boundary on the month-first form, so "dismay: 3" is not a date.
-  # The match then starts on the boundary character, which is skipped.
-  if (match(w, /(^|[^a-z])may[^a-z]*[0-9]|[0-9][^a-z]*may/)) {
-    ds = RSTART; dl = RLENGTH
-    if (substr(w, ds, 1) !~ /[a-z0-9]/) { ds++; dl-- }
-  }
-  # No leading boundary, matching the abbreviation rule below: a capital M after
-  # a letter is not a word anyone writes. The trailing one is load-bearing, or
-  # "Maybe" opening a sentence reads as a date.
-  cs = 0; cl = 0
-  if (match(worig, /May([^a-z]|$)/)) { cs = RSTART; cl = RLENGTH }
-  # w and worig are the same span cut at the same offsets, so the two offsets are
-  # directly comparable. A tie keeps the digit match: it cuts the window after
-  # the digit rather than before it, and "May 2026" ties on every line that
-  # carries one.
-  if (ds > 0 && (cs == 0 || ds <= cs)) { RSTART = ds; RLENGTH = dl; return 1 }
-  if (cs > 0) { RSTART = cs; RLENGTH = cl; return 1 }
-  RSTART = 0; RLENGTH = -1
-  return 0
-}
-
-# year_form(w): does this window carry a bare year, or a year and month, as a
-# date? A year is four digits standing alone: not inside a longer token
-# ("SC2034", "20260901T100000Z", "Finder_2024"), and the first number after the
-# keyword, so "verified real (item 9, 2025" is prose that mentions a year, not
-# a stamp. A year after the --as-of year is prose ("holds through 2077"), since
-# no stamp is dated in the future, and so is any number after it. On a match
-# RSTART is the offset of the year and RLENGTH is 4, or 7 when "-MM" follows, so
-# the classifier can tell "2026-07" from "2026". A false return leaves RSTART =
-# 0 and RLENGTH = -1. extract-breadcrumbs.sh carries the same test without the
-# "-MM" extension or the as-of bound, which it has no reference date for.
-function year_form(w,   off, s, pre, post) {
-  off = 0
-  while (match(substr(w, off + 1), /(19|20)[0-9][0-9]/)) {
-    s = off + RSTART
-    if (substr(w, 1, s - 1) ~ /[0-9]/) break
-    pre = (s > 1) ? substr(w, s - 1, 1) : ""
-    post = substr(w, s + 4, 1)
-    if (pre !~ /[0-9a-z_]/ && post !~ /[0-9a-z_]/) {
-      if (substr(w, s, 4) + 0 > max_year) break
-      RSTART = s; RLENGTH = 4
-      if (substr(w, s + 4, 3) ~ /^-[0-9][0-9]/ && substr(w, s + 7, 1) !~ /[0-9]/) RLENGTH = 7
-      return 1
-    }
-    off = s
-  }
-  RSTART = 0; RLENGTH = -1
-  return 0
-}
-
-# The stamp keyword list, the month list and may_form() are shared with
-# extract-breadcrumbs.sh so the inventory and the check agree on which lines
-# are candidates: change one, change the other.
-#
-# "read" is an ordinary English verb, so it gets a 30-character window rather
-# than 60. That still admits the real forms ("read <ISO>", "read on <ISO>",
-# "read of the page on <ISO>") while prose with a later year falls out.
-#
-# next_keyword(low, off): the offset just past the first stamp keyword in the
-# lowered line after offset off, or 0 when none is left. Sets kwlen to the
-# window length of that keyword.
-function next_keyword(low, off,   pos, kw, s) {
-  while (1) {
-    if (!match(substr(low, off + 1), \
-      /(^|[^a-z-])(verified|re-verified|docs-verified|last-verified|checked|confirmed|probed|measured|read|as[ -]of|current as of)([^a-z]|$)/))
-      return 0
-    pos = off + RSTART + RLENGTH - 1
-    kw = substr(low, off + RSTART, RLENGTH)
-    # "read" inside an identifier ("cache_read_input_tokens") is a name, not the verb.
-    # Underscores that wrap the word alone ("_read_", Markdown emphasis) are not a name.
-    s = off + RSTART
-    if (kw ~ /_read|read_/ &&
-        ((substr(kw, 1, 1) == "_" && s > 1 && substr(low, s - 1, 1) ~ /[a-z0-9]/) ||
-         (substr(kw, length(kw), 1) == "_" && substr(low, pos + 1, 1) ~ /[a-z0-9]/))) {
-      off = pos
-      continue
-    }
-    kwlen = (kw ~ /read/) ? 30 : 60
-    return pos
-  }
-}
-
-function keyword_window(line,   low, pos, wlen) {
-  low = tolower(line)
-  pos = 0
-  while ((pos = next_keyword(low, pos)) > 0) {
-    wlen = kwlen
-    # The window is a distance from the keyword, not a cut through the text: a
-    # date that STARTS inside it is read whole. So slice wlen plus 9 characters,
-    # one short of the 10-character ISO date, and require each match to begin at
-    # or before wlen. Each test returns the window cut at the end of its own
-    # match, so the caller classifies on that match, never on one in the slack.
-    # win_orig is the same span of the original line (tolower() keeps length),
-    # read by may_form() for the capital May.
-    win = substr(low, pos, wlen + 9)
-    win_orig = substr(line, pos, wlen + 9)
-    if (bmatch(win, ISO_RE, ISO_EDGE) && RSTART <= wlen) return substr(win, 1, RSTART + RLENGTH - 1)
-    if (bmatch(win, SLASH_RE, SLASH_EDGE) && RSTART <= wlen) return substr(win, 1, RSTART + RLENGTH - 1)
-    if (bmatch(win, MONTH_RE, WORD_EDGE) && RSTART <= wlen) return substr(win, 1, RSTART + RLENGTH - 1)
-    # may_form() leaves RSTART on the leftmost of its two signals. Its digit
-    # half is unbounded in length, so a contrived "may" + 10 or more
-    # non-letters + year starting at exactly wlen outruns the slack; no corpus
-    # line has that form.
-    if (may_form(win, win_orig) && RSTART <= wlen) return substr(win, 1, RSTART + RLENGTH - 1)
-    if (bmatch(win, ABBR_RE, WORD_EDGE) && RSTART <= wlen) return substr(win, 1, RSTART + RLENGTH - 1)
-    if (year_form(win) && RSTART <= wlen) return substr(win, 1, RSTART + RLENGTH - 1)
-  }
-  return ""
 }
 
 # stamp_iso(line): the date of the stamp on a line that may carry several. Every
@@ -488,14 +328,7 @@ BEGIN {
   split(as_of, a, "-")
   today = days_from_civil(a[1] + 0, a[2] + 0, a[3] + 0)
   max_year = a[1] + 0
-  # Every date token starts a word: an edge class names what may sit before it.
-  ISO_RE = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
-  ISO_EDGE = "[^0-9a-z_]"
-  SLASH_RE = "[0-9]+/[0-9]+/[0-9]+"
-  SLASH_EDGE = "[^0-9a-z_/]"
-  MONTH_RE = "(january|february|march|april|june|july|august|september|october|november|december)"
-  ABBR_RE = "(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[^a-z]"
-  WORD_EDGE = "[^a-z]"
+  stamp_init()
   current = ""
 }
 
@@ -529,15 +362,12 @@ tolower($0) ~ /recheck[ \t]+when[ \t]+[^ \t]|recheck\**:\**[ \t]*[^ \t*]/ {
     p_days[n_par] = today - days_from_civil(p[1] + 0, p[2] + 0, p[3] + 0) - window
     next
   }
-  if (bmatch(win, ISO_RE, ISO_EDGE)) {
-    n_dec++; d_line[n_dec] = FNR; d_reason[n_dec] = "invalid"; d_text[n_dec] = tsv($0)
-    next
-  }
 
   n_dec++
   d_line[n_dec] = FNR
   d_text[n_dec] = tsv($0)
-  if (bmatch(win, SLASH_RE, SLASH_EDGE)) d_reason[n_dec] = "slash"
+  if (bmatch(win, ISO_RE, ISO_EDGE)) d_reason[n_dec] = "invalid"
+  else if (bmatch(win, SLASH_RE, SLASH_EDGE)) d_reason[n_dec] = "slash"
   else if (bmatch(win, MONTH_RE, WORD_EDGE)) d_reason[n_dec] = "month"
   # The same may_form() the window test used, on win_orig re-cut to the length
   # of the accepted window, so a capital May in the slack cannot relabel a
@@ -579,7 +409,7 @@ while IFS=$'\t' read -r kind file line c4 c5 c6; do
       if [[ "$c5" -gt 0 ]]; then
         FINDINGS+=("$EXPIRED_RULE"$'\t'"$file"$'\t'"$line"$'\t'"$c4"$'\t'"$c5")
       fi
-      if [[ "$TRIGGER_LESS_CHECK" -eq 1 && "$c6" -eq 0 ]]; then
+      if [[ "$TRIGGER_LESS" == true && "$c6" -eq 0 ]]; then
         FINDINGS+=("$TRIGGERLESS_RULE"$'\t'"$file"$'\t'"$line"$'\t'"$c4"$'\t')
       fi
       ;;
@@ -594,22 +424,29 @@ while IFS=$'\t' read -r kind file line c4 c5 c6; do
   esac
 done <<<"$RECORDS"
 
+# Sets REPLY to the repo-relative path, or to "" when there is none.
 rel_path() {
   local abs="$1" rel
+  REPLY=""
   [[ "$abs" == /* ]] || abs="$PWD/$abs"
   rel="${abs#"$REPO_ROOT"/}"
-  [[ "$rel" != "$abs" && "$rel" != *\\* && ! "$rel" =~ (^|/)\.\.?(/|$) ]] && printf '%s' "$rel"
+  [[ "$rel" != "$abs" && "$rel" != *\\* && ! "$rel" =~ (^|/)\.\.?(/|$) ]] && REPLY="$rel"
 }
+
+as_of_json="" path_json="" file_json="" id_json="" summary_json="" evidence_json="" rule_json="" date_json=""
 
 if [[ "$JSON" -eq 1 ]]; then
   CONFIDENCE="medium-low"
   candidates=""
+  json_str_to as_of_json "$AS_OF"
   for entry in ${FINDINGS[@]+"${FINDINGS[@]}"}; do
     IFS=$'\t' read -r rule file line stamp_date days_over <<<"$entry"
     slug="${rule##*/}"
-    rel="$(rel_path "$file")"
+    rel_path "$file"
+    rel="$REPLY"
     if [[ -n "$rel" ]]; then
-      loc="{\"path\":$(json_str "$rel"),\"line\":$line}"
+      json_str_to path_json "$rel"
+      loc="{\"path\":$path_json,\"line\":$line}"
     else
       loc='{"path":"."}'
       rel="$file"
@@ -623,7 +460,12 @@ if [[ "$JSON" -eq 1 ]]; then
       evidence="stamp date $stamp_date; no recheck trigger stated anywhere in the file"
       metrics=""
     fi
-    candidates+="${candidates:+,}{\"id\":$(json_str "$slug:$rel:$line"),\"dimension\":\"$slug\",\"summary\":$(json_str "$summary"),\"locations\":[$loc],\"evidence\":$(json_str "$evidence"),\"rung\":3,\"confidence\":\"$CONFIDENCE\",\"metrics\":{\"rule\":$(json_str "$rule"),\"stamp_date\":$(json_str "$stamp_date"),\"as_of\":$(json_str "$AS_OF"),\"window_days\":$EXPIRY_DAYS${metrics:+,$metrics}},\"size_hint\":\"S\",\"human_gated\":false}"
+    json_str_to id_json "$slug:$rel:$line"
+    json_str_to summary_json "$summary"
+    json_str_to evidence_json "$evidence"
+    json_str_to rule_json "$rule"
+    json_str_to date_json "$stamp_date"
+    candidates+="${candidates:+,}{\"id\":$id_json,\"dimension\":\"$slug\",\"summary\":$summary_json,\"locations\":[$loc],\"evidence\":$evidence_json,\"rung\":3,\"confidence\":\"$CONFIDENCE\",\"metrics\":{\"rule\":$rule_json,\"stamp_date\":$date_json,\"as_of\":$as_of_json,\"window_days\":$EXPIRY_DAYS${metrics:+,$metrics}},\"size_hint\":\"S\",\"human_gated\":false}"
   done
   gaps=""
   for key in month slash year yearmonth invalid; do
@@ -631,8 +473,8 @@ if [[ "$JSON" -eq 1 ]]; then
     where=""
     while IFS=$'\t' read -r ef el _; do
       [[ -n "$ef" ]] || continue
-      rel="$(rel_path "$ef")"
-      where+="${where:+, }${rel:-$ef}:$el"
+      rel_path "$ef"
+      where+="${where:+, }${REPLY:-$ef}:$el"
     done <<<"${DECLINED_EXAMPLES[$key]:-}"
     gaps+="${gaps:+,}$(gap_json unparsed-stamp-date "stamp date form: $key" \
       "${DECLINED_COUNT[$key]} stamp(s) not expiry-checked: $(reason_text "$key"); first at $where")"
@@ -644,7 +486,7 @@ fi
 printf '{\n'
 printf '  "as_of": %s,\n' "$(json_str "$AS_OF")"
 printf '  "expiry_days": %s,\n' "$EXPIRY_DAYS"
-printf '  "trigger_less_check": %s,\n' "$TRIGGER_LESS_BOOL"
+printf '  "trigger_less_check": %s,\n' "$TRIGGER_LESS"
 
 printf '  "findings": ['
 first=1
@@ -652,8 +494,11 @@ for entry in ${FINDINGS[@]+"${FINDINGS[@]}"}; do
   IFS=$'\t' read -r rule file line stamp_date days_over <<<"$entry"
   [[ "$first" -eq 1 ]] && printf '\n' || printf ',\n'
   first=0
+  json_str_to rule_json "$rule"
+  json_str_to file_json "$file"
+  json_str_to date_json "$stamp_date"
   printf '    {"rule": %s, "file": %s, "line": %s, "stamp_date": %s, "window_days": %s' \
-    "$(json_str "$rule")" "$(json_str "$file")" "$line" "$(json_str "$stamp_date")" "$EXPIRY_DAYS"
+    "$rule_json" "$file_json" "$line" "$date_json" "$EXPIRY_DAYS"
   if [[ -n "$days_over" ]]; then
     printf ', "days_over": %s' "$days_over"
   fi
