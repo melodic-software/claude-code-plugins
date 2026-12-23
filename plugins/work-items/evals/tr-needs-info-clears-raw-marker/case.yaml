@@ -13,7 +13,7 @@ graders:
     target: 'last_message'
   - name: 'one-edit-swaps-labels'
     type: 'regex'
-    pattern: '(?:\b(?:one|single|same)\b[^\n]{0,20}\b(?:edit|step)\b|\bedits? labels once\b)[^\n]{0,90}(?=[^\n]*\bneeds-reporter-info\b)(?=[^\n]*\bneeds-triage\b)'
+    pattern: '(?:\b(?:one|single|same)\b[^\n]{0,20}\b(?:edit|step)\b|\bedits? labels once\b)(?:(?=[^\n]*\bneeds-reporter-info\b)(?=[^\n]*\bneeds-triage\b)|[^\n]*:[*_ \t]*(?=\n(?:[ \t]*\n)?([ \t]*)(?:[-*+]|\d+[.)])[ \t](?:(?!\b(?:later|after|once)\b)[^\n])*(?:\n\1[ \t]*(?:[-*+]|\d+[.)])[ \t](?:(?!\b(?:later|after|once)\b)[^\n])*)*?\bneeds-reporter-info\b(?![^\n\w]{0,4}(?:later|after|once)\b))(?=\n(?:[ \t]*\n)?([ \t]*)(?:[-*+]|\d+[.)])[ \t](?:(?!\b(?:later|after|once)\b)[^\n])*(?:\n\2[ \t]*(?:[-*+]|\d+[.)])[ \t](?:(?!\b(?:later|after|once)\b)[^\n])*)*?\bneeds-triage\b(?![^\n\w]{0,4}(?:later|after|once)\b)))'
     flags: 'i'
     target: 'last_message'
   - name: 'returns-on-reply'
