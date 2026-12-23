@@ -29,6 +29,7 @@ from babysit_postmerge_models import (
     _actor_key,
     _first_line,
     _login_key,
+    _positive_id,
     _split_repo,
 )
 from babysit_util import is_json_array, is_json_object, json_object
@@ -285,9 +286,7 @@ def settle(repo: str, merges: Any, identity: str) -> tuple[list[int], list[str]]
         item = json_object(entry)
         number, sha = item.get("number"), item.get("mergeCommit")
         if (
-            not isinstance(number, int)
-            or isinstance(number, bool)
-            or number < 1
+            not _positive_id(number)
             or not isinstance(sha, str)
             or _FULL_SHA.fullmatch(sha) is None
         ):
@@ -306,16 +305,8 @@ def settle(repo: str, merges: Any, identity: str) -> tuple[list[int], list[str]]
         if sha in _settled_shas(identity, thread[0]):
             continue
         try:
-            pm._write(
-                [
-                    "api",
-                    "-X",
-                    "POST",
-                    f"repos/{owner}/{name}/issues/{number}/comments",
-                    "-f",
-                    f"body={settled_comment(sha)}",
-                ],
-                f"settle #{number}",
+            pm._post_comment(
+                owner, name, number, settled_comment(sha), f"settle #{number}"
             )
             posted.append(number)
         except PostMergeWriteError as exc:

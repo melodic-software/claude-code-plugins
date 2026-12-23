@@ -4,7 +4,7 @@ Detailed concurrency and dedupe behavior for multi-step rows in [`posting-lanes.
 
 ## `pr-require-checks`
 
-Uncovered. Label and body-edit events take per-run concurrency groups (`ci-contract-<pr>-<run_id>`), so runs do not serialize. Each status write sets a fresh status rather than read-modify-write. The comment upsert searches for the newest bot comment with `<!-- check-contract:linkage -->`; two racing runs finding none can each post once, and later runs edit only the newest. The duplicate is advisory (the gate is the status). Label adds/removals are idempotent and re-derived on the next contract event; duplicate sibling re-runs repeat the same contract check.
+Uncovered. The only write cancels merge-group runs whose head has left the queue, so an overlapping run can only cancel a run that is already superseded.
 
 ## Post-merge and release
 

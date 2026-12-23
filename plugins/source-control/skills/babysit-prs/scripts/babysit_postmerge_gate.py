@@ -20,7 +20,13 @@ from babysit_postmerge_constants import (
     VERIFYING_WORKFLOWS,
     IsHuman,
 )
-from babysit_postmerge_models import PostMergeReadError, _split_repo, _stamp, _time
+from babysit_postmerge_models import (
+    PostMergeReadError,
+    PostMergeVerdict,
+    _split_repo,
+    _stamp,
+    _time,
+)
 from babysit_util import is_json_object, json_array, json_object
 
 
@@ -92,6 +98,24 @@ def gate_from_report(report: dict[str, Any]) -> policy.PostMergeGate:
     )
 
 
+def live_check(
+    repo: str, identity: str, self_logins: Collection[str], **options: Any
+) -> PostMergeVerdict:
+    """`check` with the live human test, pin and settled readers and
+    `merge.pin-hold` read for `identity`; `options` are its other arguments."""
+    pm = _pm()
+    reader = pm.pin_reader(repo, identity)
+    return pm.check(
+        repo,
+        agent_identity=identity,
+        is_human=pm._default_is_human(repo, identity, self_logins),
+        pinned_sha=reader,
+        settled=reader.settled,
+        pin_hold=partial(pm.policy.pin_holds, repo),
+        **options,
+    )
+
+
 def gate_reader(
     repo: str, self_logins: Collection[str], *, lane_merges_only: bool
 ) -> Callable[[datetime, str], policy.PostMergeGate]:
@@ -101,15 +125,12 @@ def gate_reader(
 
     def post_merge(floor: datetime, identity: str) -> policy.PostMergeGate:
         pm = _pm()
-        verdict = pm.check(
+        verdict = live_check(
             repo,
-            agent_identity=identity,
-            is_human=pm._default_is_human(repo, identity, self_logins),
+            identity,
+            self_logins,
             merged_since=floor,
-            pinned_sha=(reader := pm.pin_reader(repo, identity)),
             lane_merges_only=lane_merges_only,
-            settled=reader.settled,
-            pin_hold=partial(pm.policy.pin_holds, repo),
         )
         return pm.gate_from_report({**verdict.report(), "since": floor.isoformat()})
 
@@ -316,5 +337,6 @@ __all__ = [
     "default_floor",
     "gate_from_report",
     "gate_reader",
+    "live_check",
     "pending_runs_unchanged",
 ]

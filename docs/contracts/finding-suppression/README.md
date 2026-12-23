@@ -51,7 +51,7 @@ Markdown with a fenced YAML block: human-readable in review, greppable from a sh
 
 ```yaml
 suppressions:
-  283d05878bdf5936:
+  cd38c7365c9c9434:
     check: harness-config/audit-instructions/nested-override
     claim: nested-tightens-root
     sites:
@@ -59,7 +59,7 @@ suppressions:
         anchor/v1: "e:9c02d4b78e55:c30cc60d"
     reason: "Nested rule deliberately tightens the root rule for generated code."
     date: 2026-07-24
-  c5e64c89b4cf4377:
+  7f323d3acd74c9f1:
     check: harness-config/audit-instructions/cross-layer-conflict
     claim: contradicts
     sites:
@@ -255,7 +255,6 @@ A skill reading this surface:
   the fix attempt. `needs-reconfirmation` is what makes carrying-forward safe. Tiered matching over a
   fingerprint that is *stable enough* rather than exact is the prior art here. SARIF devotes
   Appendix B (Normative) to it, and GitHub's documented mismatch behavior is close-and-reopen.
-- **Convention-home and `userConfig` locations.** The team layer lives in `<home>/harness-config.yaml`, the personal layer in `<home>/audit-pass.local.md`, and the user layer in the file `audit_pass_suppressions_file` names.
 
 ## Implementers
 

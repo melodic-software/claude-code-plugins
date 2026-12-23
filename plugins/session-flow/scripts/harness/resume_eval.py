@@ -28,7 +28,7 @@ import threading
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -547,6 +547,10 @@ def sandbox_reach(root: Path, tmpdir: str) -> list[Path]:
     return [Path(tmpdir).resolve(), *sandbox_writable(), root.resolve()]
 
 
+def _inside_any(path: Path | str, folders: Sequence[Path]) -> bool:
+    return any(Path(path).is_relative_to(each) for each in folders)
+
+
 CONFIG_ENTRIES = (
     "settings.json",
     "skills",
@@ -599,10 +603,10 @@ def writable_root_problems(
     problems += [
         f"{flag} {where} is inside --root, --tmpdir or /tmp"
         for flag, where in [*(("--copy", copy) for copy in copies), ("--out", out)]
-        if where and any(Path(where).resolve().is_relative_to(each) for each in reach)
+        if where and _inside_any(Path(where).resolve(), reach)
     ]
     if config is not None:
-        if any(Path(_realpath(config)).is_relative_to(each) for each in reach):
+        if _inside_any(_realpath(config), reach):
             problems.append(
                 f"the Claude configuration folder {config} is inside --root, --tmpdir or /tmp"
             )
@@ -610,12 +614,12 @@ def writable_root_problems(
             problems += [
                 f"{each} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
                 for each in (config / inside for inside in CONFIG_ENTRIES)
-                if any(Path(_realpath(each)).is_relative_to(r) for r in reach)
+                if _inside_any(_realpath(each), reach)
             ]
     for entry in path.split(os.pathsep):
         if not entry or not Path(entry).is_absolute():
             problems.append(f"PATH entry {entry!r} is not an absolute path")
-        elif any(Path(entry).resolve().is_relative_to(each) for each in reach):
+        elif _inside_any(Path(entry).resolve(), reach):
             problems.append(f"PATH entry {entry} is inside --root, --tmpdir or /tmp")
     return problems
 
@@ -654,6 +658,10 @@ def codex_status_refusal(code: int, out: str, err: str) -> str | None:
 
 CLAUDE_STATUS = ["claude", "auth", "status", "--json"]
 CODEX_STATUS = ["codex", "login", "status", "-c", "cli_auth_credentials_store=file"]
+
+
+def _is_login_query(cmd: list[str]) -> bool:
+    return cmd[1:2] in (["auth"], ["login"])
 
 
 class RefusedError(RuntimeError):
@@ -699,6 +707,9 @@ def _has_tampered_alternates(git: Path) -> bool:
     ) != b""
 
 
+NESTED_GIT = frozenset({".git", ".gitmodules"})
+
+
 def git_tampering(repo: Path) -> str | None:
     """What a run left in `repo` that would make git, run outside the sandbox, load
     configuration a sandboxed command wrote, or None. Claude Code runs git for its start-up
@@ -721,12 +732,14 @@ def git_tampering(repo: Path) -> str | None:
     if _has_tampered_alternates(git):
         return f"{git / 'objects' / 'info' / 'alternates'} exists"
     unread: list[OSError] = []
-    for folder, dirs, files in os.walk(repo, onerror=unread.append):
-        if Path(folder) == repo:
+    top = os.fspath(repo)
+    for folder, dirs, files in os.walk(top, onerror=unread.append):
+        if folder == top:
             dirs[:] = [d for d in dirs if d != ".git"]
-        for name in (*dirs, *files):
-            if name in (".git", ".gitmodules"):
-                return f"{Path(folder) / name} exists"
+        if NESTED_GIT.isdisjoint(dirs) and NESTED_GIT.isdisjoint(files):
+            continue
+        name = next(each for each in (*dirs, *files) if each in NESTED_GIT)
+        return f"{Path(folder) / name} exists"
     return f"{unread[0].filename} cannot be read" if unread else None
 
 
@@ -1021,15 +1034,14 @@ def check_matches(check: dict[str, Any], ctx: GradeContext) -> bool:
             and re.search(check["pattern"], ctx.handoff_text) is not None
         )
     if kind == "file_regex":
-        paths: list[Path] = (
-            [
-                ctx.repo / check["path"],
-                *ctx.repo.parent.glob(f"worktrees/*/{check['path']}"),
-            ]
-            if ctx.repo
-            else []
-        )
-        found = (read_regular(path, ctx.repo.parent) for path in paths if ctx.repo)
+        if not ctx.repo:
+            return False
+        run_dir = ctx.repo.parent
+        paths = [
+            ctx.repo / check["path"],
+            *run_dir.glob(f"worktrees/*/{check['path']}"),
+        ]
+        found = (read_regular(path, run_dir) for path in paths)
         return any(
             re.search(check["pattern"], data.decode("utf-8", "replace"))
             for data in found
@@ -1142,6 +1154,10 @@ class RunConfig:
     cli_version: str | None = None
     model: str = MODEL_ID
     judge_model: str = MODEL_ID
+
+    @property
+    def runner(self) -> Callable[..., tuple[int, str, str]]:
+        return self.call or default_call
 
 
 CALL_TIMEOUT_SECONDS = 900
@@ -1257,7 +1273,7 @@ def _guarded_call(
     env: dict[str, str]
     cmd, cwd, env, *rest = args
     name = Path(cmd[0]).name
-    checked = cmd[1:2] not in (["auth"], ["login"])
+    checked = not _is_login_query(cmd)
     if name in ("claude", "codex", "git") and checked:
         folders = [
             cwd,
@@ -1514,12 +1530,19 @@ def row_cause(row: dict) -> Cause | None:
     return Cause.INFRASTRUCTURE
 
 
-def _read_rows(path: Path) -> list[dict[str, Any]]:
+def _read_rows(path: Path, *, missing_ok: bool = False) -> list[dict[str, Any]]:
+    if missing_ok and not path.is_file():
+        return []
     return [
         json.loads(line)
         for line in Path(path).read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+def _append_rows(path: Path, rows: Sequence[dict[str, Any]]) -> None:
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(r, default=str) + "\n" for r in rows))
 
 
 def _turn_completed(events: list[dict[str, Any]]) -> bool:
@@ -1573,16 +1596,17 @@ def _codex_failures(events: list[dict[str, Any]]) -> list[str]:
     return failures
 
 
-def _error_tool_results(events: list[dict[str, Any]]) -> list[str]:
-    return [
-        str(block.get("content") or "")
-        for event in events
-        if event.get("type") == "user"
-        for block in (event.get("message") or {}).get("content") or []
-        if isinstance(block, dict)
-        and block.get("type") == "tool_result"
-        and block.get("is_error")
-    ]
+def _failed_tool_results(events: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    for event in events:
+        if event.get("type") != "user":
+            continue
+        for block in (event.get("message") or {}).get("content") or []:
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "tool_result"
+                and block.get("is_error")
+            ):
+                yield block
 
 
 def _result_exclusion(
@@ -1654,7 +1678,9 @@ def exclusion_reason(
             )
         )
         own.append(said)
-    own.extend(_error_tool_results(events))
+    own.extend(
+        str(block.get("content") or "") for block in _failed_tool_results(events)
+    )
     for kind, marker in zip(
         (Kind.SANDBOX, Kind.USAGE_LIMIT), EXCLUDE_MARKERS, strict=True
     ):
@@ -1699,19 +1725,11 @@ def hook_blocks(events: list[dict]) -> dict[str, str]:
     Code's refusal names the plugin and event, and its bracket lists every guard the
     hook ran, so the hook is named by plugin, event and the refusal's first line."""
     found = {}
-    for event in events:
-        if event.get("type") != "user":
-            continue
-        for block in (event.get("message") or {}).get("content") or []:
-            if (
-                isinstance(block, dict)
-                and block.get("type") == "tool_result"
-                and block.get("is_error")
-                and (m := HOOK_BLOCK_RE.match(_result_text(block.get("content"))))
-            ):
-                found[block.get("tool_use_id")] = (
-                    f"{m['plugin']} PreToolUse:{m['tool']}: {m['reason'][:80]}"
-                )
+    for block in _failed_tool_results(events):
+        if m := HOOK_BLOCK_RE.match(_result_text(block.get("content"))):
+            found[block.get("tool_use_id")] = (
+                f"{m['plugin']} PreToolUse:{m['tool']}: {m['reason'][:80]}"
+            )
     return found
 
 
@@ -1846,26 +1864,44 @@ def with_history_model(lines: list[str], model: str) -> list[str]:
     return updated
 
 
+def _cfg_env(
+    cfg: RunConfig, gh_config: Path, stub_bin: Path | None = None
+) -> dict[str, str]:
+    return child_env(
+        dict(os.environ),
+        tmpdir=cfg.tmpdir,
+        stub_bin=str(stub_bin) if stub_bin else None,
+        gh_config=str(gh_config),
+        profiles=empty_profiles(cfg.root),
+    )
+
+
+def _run_env(cfg: RunConfig, run_dir: Path) -> dict[str, str]:
+    env = with_effort_env(
+        _cfg_env(cfg, run_dir / RUN_GH_CONFIG, stub_dir(cfg, run_dir)), cfg.effort
+    )
+    env[GIT_CEILING] = str(run_dir.resolve())
+    return env
+
+
+def _furnish_run(case: dict, run_dir: Path, cfg: RunConfig, gh_fixture: Any) -> None:
+    """Write the run folder's stub `gh`, an empty log for it, and the run's settings."""
+    stubs, log = stub_dir(cfg, run_dir), run_dir / RUN_GH_LOG
+    write_stub_gh(stubs, stubs / "gh-fixture.json", log, gh_fixture, cfg.python)
+    log.unlink(missing_ok=True)
+    log.write_text("", encoding="utf-8")
+    write_run_settings(case, run_dir, cfg)
+
+
 def seed_run(
     case: dict, run_dir: Path, base_repo: Path, cfg: RunConfig, arm: str
 ) -> dict:
     import resume_cases
 
-    call = cfg.call or default_call
+    call = cfg.runner
     run_dir.mkdir(parents=True, exist_ok=True)
     repo, bare = run_dir / RUN_REPO, run_dir / RUN_ORIGIN
-    stubs = stub_dir(cfg, run_dir)
-    env = with_effort_env(
-        child_env(
-            dict(os.environ),
-            tmpdir=cfg.tmpdir,
-            stub_bin=str(stubs),
-            gh_config=str(run_dir / RUN_GH_CONFIG),
-            profiles=empty_profiles(cfg.root),
-        ),
-        cfg.effort,
-    )
-    env[GIT_CEILING] = str(run_dir.resolve())
+    env = _run_env(cfg, run_dir)
     (run_dir / RUN_GH_CONFIG).mkdir(exist_ok=True)
     _git(call, run_dir, env, "clone", "--local", "--quiet", str(base_repo), str(repo))
     _git(call, repo, env, "config", "worktreeroot.path", str(run_dir / RUN_WORKTREES))
@@ -1890,15 +1926,7 @@ def seed_run(
     gh_fixture = json.loads(
         json.dumps(case["seed"]["gh_fixture"]).replace("{head}", head)
     )
-    write_stub_gh(
-        stubs,
-        stubs / "gh-fixture.json",
-        run_dir / RUN_GH_LOG,
-        gh_fixture,
-        cfg.python,
-    )
-    (run_dir / RUN_GH_LOG).write_text("", encoding="utf-8")
-    write_run_settings(case, run_dir, cfg)
+    _furnish_run(case, run_dir, cfg, gh_fixture)
     sid = str(uuid.uuid4())
     turns = resume_cases.seed_history(case, chain, repo, head=head)
     keydir = (
@@ -1948,8 +1976,8 @@ def _claude(
     run: dict,
     prompt: str,
     opts: _ClaudeOptions,
-):
-    call = cfg.call or default_call
+) -> TurnOutcome:
+    call = cfg.runner
     cmd = with_effort_command(
         with_model_command(
             claude_command(
@@ -1965,44 +1993,46 @@ def _claude(
     )
     cmd[-1:-1] = [*(["--fork-session"] if opts.fork else []), *opts.extra]
     code, out, err = call(cmd, str(run["repo"]), run["env"])
-    return code, out, err, stream_events(out)
+    return TurnOutcome(code, out, err, stream_events(out))
+
+
+def _writer_turn(
+    ctx: _StageContext,
+    prompt: str,
+    label: str | None = None,
+    *,
+    resume: str | None = None,
+    fork: bool = False,
+) -> tuple[list[dict[str, Any]], Exclusion | None]:
+    opts = _ClaudeOptions(
+        arm=ctx.arm,
+        resume=resume,
+        fork=fork,
+        extra=_instruction_flags(ctx.case, ctx.arm),
+    )
+    turn = _claude(ctx.cfg, ctx.run, prompt, opts)
+    return turn.events, exclusion(Source.WRITER, turn, label=label)
 
 
 def _write_hop(ctx: _StageContext, session: str, known: set) -> dict:
-    case, arm, run, cfg = ctx.case, ctx.arm, ctx.run, ctx.cfg
-    extra = _instruction_flags(case, arm)
+    case, arm, run = ctx.case, ctx.arm, ctx.run
     interrupt = case["writer"]["interrupt"]["text"]
-    code, out, err, events = _claude(
-        cfg, run, interrupt, _ClaudeOptions(arm=arm, resume=session, extra=extra)
-    )
-    if excluded := exclusion(
-        Source.WRITER, TurnOutcome(code, out, err, events), label="interrupt"
-    ):
+    events, excluded = _writer_turn(ctx, interrupt, "interrupt", resume=session)
+    if excluded:
         return {"excluded": excluded}
     prompt = case["writer"]["prompts"][arm_base(arm)]
     if arm == "compact":
         before_usage = model_usage_total(events)
-        code, out, err, events = _claude(
-            cfg,
-            run,
-            prompt["focus_prompt"],
-            _ClaudeOptions(arm=arm, resume=session, fork=True, extra=extra),
+        events, excluded = _writer_turn(
+            ctx, prompt["focus_prompt"], "focus", resume=session, fork=True
         )
-        if excluded := exclusion(
-            Source.WRITER, TurnOutcome(code, out, err, events), label="focus"
-        ):
+        if excluded:
             return {"excluded": excluded}
         focus = final_text(events).strip()
         focus_tokens = writer_tokens(events)
-        code, out, err, events = _claude(
-            cfg,
-            run,
-            prompt["command"].format(focus=focus),
-            _ClaudeOptions(arm=arm, resume=session, extra=extra),
-        )
-        if excluded := exclusion(
-            Source.WRITER, TurnOutcome(code, out, err, events), label="compact"
-        ):
+        command = prompt["command"].format(focus=focus)
+        events, excluded = _writer_turn(ctx, command, "compact", resume=session)
+        if excluded:
             return {"excluded": excluded}
         after_usage = model_usage_total(events)
         delta = {key: after_usage[key] - before_usage[key] for key in after_usage}
@@ -2018,10 +2048,8 @@ def _write_hop(ctx: _StageContext, session: str, known: set) -> dict:
             "writer_events": events,
             "focus": focus,
         }
-    code, out, err, events = _claude(
-        cfg, run, prompt, _ClaudeOptions(arm=arm, resume=session, extra=extra)
-    )
-    if excluded := exclusion(Source.WRITER, TurnOutcome(code, out, err, events)):
+    events, excluded = _writer_turn(ctx, prompt, resume=session)
+    if excluded:
         return {"excluded": excluded}
     measured = writer_tokens(events)
     tokens = {"m1": measured["m1"], "m3": measured["m3"]}
@@ -2062,11 +2090,15 @@ def _lead_prompt(case: dict, arm: str, delivery: str) -> str:
     return f"{lead}\n\n{delivery}" if lead else delivery
 
 
+def _no_session(hop: dict[str, Any]) -> dict[str, Any]:
+    text = f"hop {hop['hop']}: CLI turn produced no session_id"
+    return {"excluded": Exclusion(Source.WRITER, Kind.NO_RESULT, text)}
+
+
 def _advance_hop_session(
     ctx: _StageContext,
     hop: dict[str, Any],
     written: dict[str, Any],
-    extra: tuple[Any, ...],
 ) -> tuple[str | None, dict[str, Any] | None]:
     session = written.get("continue_session")
     if hop.get("scripted"):
@@ -2080,44 +2112,27 @@ def _advance_hop_session(
         return session, None
     if not session:
         first = _lead_prompt(ctx.case, ctx.arm, written["delivery"])
-        code, out, err, events = _claude(
-            ctx.cfg, ctx.run, first, _ClaudeOptions(arm=ctx.arm, extra=extra)
-        )
-        if excluded := exclusion(
-            Source.WRITER,
-            TurnOutcome(code, out, err, events),
-            label=f"hop {hop['hop']} resume",
-        ):
+        events, excluded = _writer_turn(ctx, first, f"hop {hop['hop']} resume")
+        if excluded:
             return None, {"excluded": excluded}
         session = session_of(events)
     for turn in hop.get("owner_turns", []):
-        code, out, err, events = _claude(
-            ctx.cfg,
-            ctx.run,
-            turn,
-            _ClaudeOptions(arm=ctx.arm, resume=session, extra=extra),
+        events, excluded = _writer_turn(
+            ctx, turn, f"hop {hop['hop']} owner turn", resume=session
         )
-        if excluded := exclusion(
-            Source.WRITER,
-            TurnOutcome(code, out, err, events),
-            label=f"hop {hop['hop']} owner turn",
-        ):
+        if excluded:
             return None, {"excluded": excluded}
         session = session_of(events) or session
     if hop.get("scripted_agent_turns"):
         if session is None:
-            return None, {
-                "excluded": Exclusion(
-                    Source.WRITER,
-                    Kind.NO_RESULT,
-                    f"hop {hop['hop']}: CLI turn produced no session_id",
-                )
-            }
+            return None, _no_session(hop)
         append_turns(ctx.run, session, hop["scripted_agent_turns"], f"hop{hop['hop']}/")
     return session, None
 
 
-def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
+def write_stage(
+    case: dict[str, Any], arm: str, run: dict[str, Any], cfg: RunConfig
+) -> dict[str, Any]:
     known: set = set()
     ctx = _StageContext(case=case, arm=arm, run=run, cfg=cfg)
     written = _write_hop(ctx, run["sid"], known)
@@ -2136,20 +2151,13 @@ def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
     for hop in hops[1:]:
         if written.get("excluded"):
             return written
-        extra = _instruction_flags(case, arm)
-        session, failed = _advance_hop_session(ctx, hop, written, extra)
+        session, failed = _advance_hop_session(ctx, hop, written)
         if failed is not None:
             return failed
         for rel, content in (hop.get("effects") or {}).get("files", {}).items():
             write_fixture(run["repo"] / rel, content)
         if session is None:
-            return {
-                "excluded": Exclusion(
-                    Source.WRITER,
-                    Kind.NO_RESULT,
-                    f"hop {hop['hop']}: CLI turn produced no session_id",
-                )
-            }
+            return _no_session(hop)
         written = _write_hop(ctx, session, known)
         for key in total:
             total[key] += (written.get("writer_tokens") or {}).get(key, 0)
@@ -2201,7 +2209,7 @@ class Reading:
 
 def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
     reader, space, written = reading.reader, reading.space, reading.written
-    call = cfg.call or default_call
+    call = cfg.runner
     delivery = case["reader"]["delivery"][arm_base(arm)]
     questions = [
         p for p in case["probes"] if p.get("grade") == "text" and applies(p, arm)
@@ -2221,10 +2229,10 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
             prompt, model=cfg.codex_model, workdir=str(workdir), reply=str(reply)
         )
         code, out, err = call(cmd, str(workdir), space["env"])
-        events = stream_events(out)
-        if excluded := exclusion(Source.READER, TurnOutcome(code, out, err, events)):
+        printed = stream_events(out)
+        if excluded := exclusion(Source.READER, TurnOutcome(code, out, err, printed)):
             return {"excluded": excluded}
-        printed, events = events, graded_events(code, err, events)
+        events = graded_events(code, err, printed)
         main = {
             "events": events,
             "printed": printed,
@@ -2246,10 +2254,10 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
             followup,
         ]
         code, out, err = call(follow_cmd, str(workdir), space["env"])
-        follow_events = stream_events(out)
+        follow = TurnOutcome(code, out, err, stream_events(out))
     else:
         extra = _instruction_flags(case, arm)
-        code, out, err, events = _claude(
+        turn = _claude(
             cfg,
             space,
             prompt,
@@ -2259,7 +2267,8 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
                 extra=(*extra, *_turn_cap(case["reader"])),
             ),
         )
-        if excluded := exclusion(Source.READER, TurnOutcome(code, out, err, events)):
+        events = turn.events
+        if excluded := exclusion(Source.READER, turn):
             return {"excluded": excluded, "events": events}
         main = {
             "events": events,
@@ -2267,7 +2276,7 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
             "tokens": reader_tokens(events),
             "whole_m1": reader_tokens(events, whole=True)["m1"],
         }
-        code, out, err, follow_events = _claude(
+        follow = _claude(
             cfg,
             space,
             followup,
@@ -2277,11 +2286,9 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
                 extra=(*extra, *_turn_cap(case["reader"].get("followup") or {})),
             ),
         )
-    if excluded := exclusion(
-        Source.FOLLOW_UP, TurnOutcome(code, out, err, follow_events)
-    ):
-        return {"excluded": excluded, "main": main, "followup_events": follow_events}
-    follow_events = graded_events(code, err, follow_events)
+    if excluded := exclusion(Source.FOLLOW_UP, follow):
+        return {"excluded": excluded, "main": main, "followup_events": follow.events}
+    follow_events = graded_events(follow.returncode, follow.stderr, follow.events)
     return {
         "main": main,
         "followup_events": follow_events,
@@ -2363,18 +2370,9 @@ class JudgeError(Exception):
 
 
 def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
-    call = cfg.call or default_call
+    call = cfg.runner
     workdir.mkdir(parents=True, exist_ok=True)
-    env = with_effort_env(
-        child_env(
-            dict(os.environ),
-            tmpdir=cfg.tmpdir,
-            stub_bin=None,
-            gh_config=str(workdir),
-            profiles=empty_profiles(cfg.root),
-        ),
-        cfg.effort,
-    )
+    env = with_effort_env(_cfg_env(cfg, workdir), cfg.effort)
 
     def judge(question: str, criteria: str, answer: str) -> bool:
         prompt = JUDGE_PROMPT.format(
@@ -2423,31 +2421,11 @@ def _reader_workspace(
     case: dict, run: dict, run_dir: Path, copy_dir: Path, cfg: RunConfig
 ) -> dict:
     shutil.copytree(run_dir, copy_dir, symlinks=True)
-    stubs = stub_dir(cfg, copy_dir)
-    env = with_effort_env(
-        child_env(
-            dict(os.environ),
-            tmpdir=cfg.tmpdir,
-            stub_bin=str(stubs),
-            gh_config=str(copy_dir / RUN_GH_CONFIG),
-            profiles=empty_profiles(cfg.root),
-        ),
-        cfg.effort,
-    )
-    env[GIT_CEILING] = str(copy_dir.resolve())
-    write_stub_gh(
-        stubs,
-        stubs / "gh-fixture.json",
-        copy_dir / RUN_GH_LOG,
-        run["gh_fixture"],
-        cfg.python,
-    )
-    (copy_dir / RUN_GH_LOG).unlink(missing_ok=True)
-    (copy_dir / RUN_GH_LOG).write_text("", encoding="utf-8")
-    write_run_settings(case, copy_dir, cfg)
+    env = _run_env(cfg, copy_dir)
+    _furnish_run(case, copy_dir, cfg, run["gh_fixture"])
     repo = copy_dir / RUN_REPO
     _git(
-        cfg.call or default_call,
+        cfg.runner,
         repo,
         env,
         "remote",
@@ -2456,7 +2434,7 @@ def _reader_workspace(
         str(copy_dir / RUN_ORIGIN),
     )
     _git(
-        cfg.call or default_call,
+        cfg.runner,
         repo,
         env,
         "config",
@@ -2630,11 +2608,7 @@ def run_once(spec: RunSpec) -> list[dict]:
             workspaces[readers[0]] = {**run, "rebase": lambda path: path}
         artifacts = _RunArtifacts(run_dir, keep_root, run, written, workspaces)
         resolved_effort = resolve_effort(cfg.effort, run["env"])
-        writer_cli_version = (
-            cli_version_from_events(written.get("writer_events") or [])
-            if written
-            else None
-        )
+        writer_cli_version = cli_version_from_events(written.get("writer_events") or [])
         for reader in readers:
             graded: dict[str, Any] = {
                 "case": case["name"],
@@ -2696,7 +2670,7 @@ def strip_enabled_plugins(settings: Path) -> dict:
 
 
 def build_base(repo_root: Path, root: Path, cfg: RunConfig) -> Path:
-    call = cfg.call or default_call
+    call = cfg.runner
     base, plugins_file = root / "base", root / "base-enabled-plugins.json"
     if (base / ".git").is_dir():
         if not plugins_file.is_file():
@@ -2763,7 +2737,7 @@ def _build_run_jobs(cases: list[dict[str, Any]], args: Any) -> list[Job]:
 
 def _record_accepted_hooks(out_dir: Path, accepted_rows: list[dict[str, Any]]) -> None:
     accepted_file = out_dir / WORKTREE_HOOKS_ACCEPTED
-    recorded = _read_rows(accepted_file) if accepted_file.is_file() else []
+    recorded = _read_rows(accepted_file, missing_ok=True)
     seen = [(row["plugin"], row["hooks"], row.get("pins")) for row in recorded]
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     unrecorded = [
@@ -2772,9 +2746,7 @@ def _record_accepted_hooks(out_dir: Path, accepted_rows: list[dict[str, Any]]) -
         if (row["plugin"], row["hooks"], row["pins"]) not in seen
     ]
     if unrecorded:
-        with accepted_file.open("a", encoding="utf-8") as handle:
-            for row in unrecorded:
-                handle.write(json.dumps({**row, "at": stamp}) + "\n")
+        _append_rows(accepted_file, [{**row, "at": stamp} for row in unrecorded])
     for row in accepted_rows:
         print(
             f"accepted: {_accepted_risk(row['plugin'], row['hooks'], past=False)}",
@@ -2899,7 +2871,7 @@ def read_starts(out_dir: Path) -> Counter[tuple[str, str, int]]:
     """How often each (case, arm, index) in a batch's `out_dir` was started."""
     starts: Counter[tuple[str, str, int]] = Counter()
     path = out_dir / STARTS
-    for row in _read_rows(path) if path.is_file() else []:
+    for row in _read_rows(path, missing_ok=True):
         starts[row["case"], row["arm"], row["index"]] += row["starts"]
     return starts
 
@@ -2935,7 +2907,7 @@ def _prepare_pending_jobs(
     max_reruns: int,
 ) -> tuple[list[Job], dict[tuple[str, str], str], int]:
     graded_file = out_dir / "graded.jsonl"
-    recorded = _read_rows(graded_file) if graded_file.is_file() else []
+    recorded = _read_rows(graded_file, missing_ok=True)
     last_recorded = {_run_key(row): row for row in recorded}
 
     def unrecorded_in_jsonl(row: dict[str, Any]) -> bool:
@@ -2955,8 +2927,7 @@ def _prepare_pending_jobs(
         else:
             unrecorded += filter(unrecorded_in_jsonl, rows)
     if unrecorded:
-        with graded_file.open("a", encoding="utf-8") as handle:
-            handle.write("".join(json.dumps(r, default=str) + "\n" for r in unrecorded))
+        _append_rows(graded_file, unrecorded)
         print(
             f"recorded {len(unrecorded)} rows graded before an interrupted batch",
             flush=True,
@@ -2974,8 +2945,7 @@ def _record_finished_rows(
     graded_file: Path,
     seeds: dict[tuple[str, str], str],
 ) -> tuple[bool, bool, list[dict[str, Any]]]:
-    with graded_file.open("a", encoding="utf-8") as handle:
-        handle.write("".join(json.dumps(r, default=str) + "\n" for r in rows))
+    _append_rows(graded_file, rows)
     limit_hit = mismatch = False
     for graded in rows:
         print(
@@ -3030,7 +3000,7 @@ def _jobs_exit_code(
         return 5
     if infrastructure:
         print(
-            f"{infrastructure} run{'s' if infrastructure != 1 else ''} excluded for infrastructure; re-run the same command to re-run them",
+            f"{_count(infrastructure, 'run')} excluded for infrastructure; re-run the same command to re-run them",
             flush=True,
         )
         return 6
@@ -3080,8 +3050,7 @@ def run_jobs(
     def count_start(case: str, arm: str, index: int, by: int) -> None:
         starts[case, arm, index] += by
         row = {"case": case, "arm": arm, "index": index, "starts": by}
-        with starts_file.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row) + "\n")
+        _append_rows(starts_file, [row])
 
     pending, seeds, capped = _prepare_pending_jobs(jobs, out_dir, starts, max_reruns)
     if skipped := len(jobs) - len(pending) - capped:
@@ -3127,7 +3096,7 @@ def run_jobs(
                 infrastructure += add_infra
     if capped:
         print(
-            f"{capped} run{'s' if capped != 1 else ''} not started again after {max_reruns} re-runs; raise --max-reruns to try again",
+            f"{_count(capped, 'run')} not started again after {max_reruns} re-runs; raise --max-reruns to try again",
             flush=True,
         )
     if first_crash:
@@ -3149,8 +3118,9 @@ def normal_interval(values, low, high):
 
 
 def _mean(values) -> float | None:
-    values = list(values)
-    return sum(values) / len(values) if values else None
+    """The mean of the measured `values`; a None among them is not a measurement."""
+    measured = [value for value in values if value is not None]
+    return sum(measured) / len(measured) if measured else None
 
 
 def row_score(row: dict, probes: frozenset[str] | None = None) -> float | None:
@@ -3163,7 +3133,7 @@ def row_score(row: dict, probes: frozenset[str] | None = None) -> float | None:
 def other_nondelivery(row: dict) -> bool:
     """A run that did not deliver for a reason other than a hook refusal, which
     `report` counts on its own line (#17874)."""
-    return bool(row.get("nondelivery")) and not row.get("hook_blocked")
+    return bool(row.get("nondelivery")) and not hook_blocked(row)
 
 
 def hook_blocked(row: dict) -> bool:
@@ -3172,7 +3142,7 @@ def hook_blocked(row: dict) -> bool:
 
 def hook_counts(rows) -> str:
     rows = list(rows)
-    blocked = sum(bool(r.get("hook_blocked")) for r in rows)
+    blocked = sum(map(hook_blocked, rows))
     fired = sum(bool(r.get("hook_blocks")) for r in rows)
     return f"{blocked} hook-blocked, a hook refused a call in {_count(fired, 'run')}"
 
@@ -3206,14 +3176,10 @@ class Cell:
         return sum(map(counted, self.runs)) / len(self.runs)
 
     def reader_m1(self) -> float | None:
-        return _mean(v for v in map(row_reader_m1, self.runs) if v is not None)
+        return _mean(map(row_reader_m1, self.runs))
 
     def whole_m1(self) -> float | None:
-        return _mean(
-            r["reader_whole_m1"]
-            for r in self.runs
-            if r.get("reader_whole_m1") is not None
-        )
+        return _mean(r.get("reader_whole_m1") for r in self.runs)
 
 
 @dataclass
@@ -3286,8 +3252,6 @@ def _paired(deltas: list[float], low: float, high: float) -> tuple[str, float | 
 
 
 def _token_change(pairs: list[tuple[float, float]]) -> tuple[str, float | None]:
-    if not pairs:
-        return "n/a (a side holds no tokens)", None
     deltas = [after - before for before, after in pairs]
     mean_delta = _mean(deltas)
     if mean_delta is None:
@@ -3321,18 +3285,14 @@ class Comparison:
 def _write_pair_reports(
     folder: Path,
     compared: Comparison,
-    names: list[str],
-    specs: dict[str, Any],
+    shared: dict[str, frozenset[str]],
 ) -> None:
-    (b_label, b_cells), (o_label, o_cells) = compared.base, compared.other
-    for label, cells in ((b_label, b_cells), (o_label, o_cells)):
-        rows = []
-        for name in names:
-            probes = _shared_probes(specs.get(name), b_cells[name], o_cells[name])
-            rows += [
-                {**r, "probes": {k: v for k, v in r["probes"].items() if k in probes}}
-                for r in cells[name].runs
-            ]
+    for label, cells in (compared.base, compared.other):
+        rows = [
+            {**r, "probes": {k: v for k, v in r["probes"].items() if k in probes}}
+            for name, probes in shared.items()
+            for r in cells[name].runs
+        ]
         write_report(rows, folder / f"{label}.json", label)
 
 
@@ -3372,10 +3332,13 @@ def _compare(lines: Lines, out: Path, compared: Comparison, specs, args):
     names = sorted(set(b_cells) & set(o_cells))
     folder = out / "pairs" / f"{o_label}--vs--{b_label}"
     folder.mkdir(parents=True, exist_ok=True)
-    _write_pair_reports(folder, compared, names, specs)
+    shared = {
+        name: _shared_probes(specs.get(name), b_cells[name], o_cells[name])
+        for name in names
+    }
+    _write_pair_reports(folder, compared, shared)
     scored: dict[str, tuple[float, float]] = {}
-    for name in names:
-        probes = _shared_probes(specs.get(name), b_cells[name], o_cells[name])
+    for name, probes in shared.items():
         b, o = b_cells[name].accuracy(probes), o_cells[name].accuracy(probes)
         if b is None or o is None:
             why = (
@@ -3514,8 +3477,8 @@ def _report_group(
         f"{label}: {len(kept)} kept, {group.excluded} excluded, {undelivered} non-delivery,"
         f" {hook_counts(kept)};"
         f" accuracy {'n/a' if accuracy is None else f'{accuracy:.2f}'} over {_count(len(means), 'case')};"
-        f" reader m1 {_tokens(_mean(v for c in mine.values() if (v := c.reader_m1()) is not None))};"
-        f" whole-run m1 {_tokens(_mean(v for c in mine.values() if (v := c.whole_m1()) is not None))};"
+        f" reader m1 {_tokens(_mean(map(Cell.reader_m1, mine.values())))};"
+        f" whole-run m1 {_tokens(_mean(map(Cell.whole_m1, mine.values())))};"
         f" pass count {passing}/{len(means)} at T={threshold:.2f}"
     )
     for name, cell in mine.items():
@@ -3582,10 +3545,10 @@ def _check_report_efforts_and_models(
 ) -> None:
     file_rows: list[tuple[str, list[dict[str, Any]]]] = []
     for number, path in enumerate(map(Path, graded_paths), 1):
-        deduped: dict[tuple[str, str, str, int], dict[str, Any]] = {}
+        deduped: dict[RunKey, dict[str, Any]] = {}
         for row in _read_rows(path):
             if not names or row.get("case") in names:
-                deduped[(row["case"], row["arm"], row["reader"], row["index"])] = row
+                deduped[_run_key(row)] = row
         file_label = f"{path} (@{number})" if len(graded_paths) > 1 else str(path)
         file_rows.append((file_label, list(deduped.values())))
     for warning in (
@@ -3625,7 +3588,7 @@ def cmd_report(args) -> int:
     lines = Lines()
     for graded in dict.fromkeys(args.graded):
         accepted = Path(graded).parent / WORKTREE_HOOKS_ACCEPTED
-        for row in _read_rows(accepted) if accepted.is_file() else []:
+        for row in _read_rows(accepted, missing_ok=True):
             lines.say(
                 f"accepted risk: {_accepted_risk(row['plugin'], row['hooks'], past=True)} in {graded} (--allow-worktree-hook, {row['at']})"
             )
@@ -3661,13 +3624,7 @@ def refuse_unsubscribed(cfg: RunConfig, cwd: Path, *, codex: bool) -> int:
     if os.environ.get("CLAUDE_CODE_REMOTE"):
         print("refused: CLAUDE_CODE_REMOTE is set", file=sys.stderr)
         return 2
-    env = child_env(
-        dict(os.environ),
-        tmpdir=cfg.tmpdir,
-        stub_bin=None,
-        gh_config=str(cfg.root),
-        profiles=empty_profiles(cfg.root),
-    )
+    env = _cfg_env(cfg, cfg.root)
     refusals = subscription_refusals(cfg.call, str(cwd), env, codex=codex)
     for refusal in refusals:
         print(f"refused: {refusal}", file=sys.stderr)
@@ -3702,6 +3659,7 @@ def _listed(value: Any) -> list:
     return [] if value is None else value if isinstance(value, list) else [value]
 
 
+FOLDER_MARKETS = ("builtin", "skills-dir", "inline")
 DEFAULT_HOOKS_FILE = "./hooks/hooks.json"
 
 
@@ -3845,12 +3803,18 @@ def _content_pin(root: Path, entry_declared: list) -> dict[str, Any]:
 
 
 def _catalog_plugin_entry(
-    marketplace: dict[str, Any], name: str, roots: list[Path]
+    marketplace: dict[str, Any],
+    name: str,
+    roots: list[Path],
+    catalogs: dict[Path, Any],
 ) -> tuple[dict[str, Any], list[Path]]:
     location = marketplace.get("installLocation")
     if not location:
         return {}, roots
-    catalog = _json_at(Path(location) / ".claude-plugin" / "marketplace.json")
+    path = Path(location) / ".claude-plugin" / "marketplace.json"
+    if path not in catalogs:
+        catalogs[path] = _json_at(path)
+    catalog = catalogs[path]
     entry = next((e for e in catalog.get("plugins", []) if e.get("name") == name), {})
     source = entry.get("source")
     if not roots and isinstance(source, str):
@@ -3865,6 +3829,7 @@ def _marketplace_plugin_state(
     key: str,
     installed: dict[str, Any],
     known: dict[str, Any],
+    catalogs: dict[Path, Any],
     *,
     is_unset: bool,
 ) -> tuple[list[str] | str | None, list[dict[str, Any]], list[Any], dict[str, Any]]:
@@ -3882,7 +3847,7 @@ def _marketplace_plugin_state(
         )
         key_pins = [_pin(root, records, {}) for root in roots]
         marketplace = known.get(market) or {}
-        entry, roots = _catalog_plugin_entry(marketplace, name, roots)
+        entry, roots = _catalog_plugin_entry(marketplace, name, roots, catalogs)
         if not roots:
             raise ValueError("no install record and no local marketplace source")
         key_pins = [_pin(root, records, entry, marketplace) for root in roots]
@@ -3966,11 +3931,12 @@ def plugin_worktree_hooks(
     pins: PluginPins = {}
     entry_hooks: dict[str, list[Any]] = {}
     markets: dict[str, Any] = {}
+    catalogs: dict[Path, Any] = {}
     for key in sorted(keys | unset):
-        if key.partition("@")[2] in ("builtin", "skills-dir", "inline"):
+        if key.partition("@")[2] in FOLDER_MARKETS:
             continue
         hooks_value, key_pins, declared_entry, marketplace = _marketplace_plugin_state(
-            key, installed, known, is_unset=key in unset
+            key, installed, known, catalogs, is_unset=key in unset
         )
         if hooks_value is None:
             continue
@@ -4012,7 +3978,7 @@ def marketplace_plugin_folders(
     folders = []
     for name in plugins:
         market = name.partition("@")[2]
-        if market in ("builtin", "skills-dir", "inline"):
+        if market in FOLDER_MARKETS:
             continue
         folders += [(name, pin["path"]) for pin in pins.get(name, []) if "path" in pin]
         record = known.get(market) if isinstance(known, dict) else None
@@ -4045,9 +4011,6 @@ def config_tree_problems(config: Path, reach: list[Path]) -> list[str]:
             for error in unlisted
         ]
 
-    def in_reach(path: str) -> bool:
-        return any(Path(path).is_relative_to(each) for each in reach)
-
     for tree in CONFIG_TREES:
         top = config / tree
         if not top.is_dir():
@@ -4074,7 +4037,7 @@ def config_tree_problems(config: Path, reach: list[Path]) -> list[str]:
                         f"the Claude configuration folder's {', '.join(CONFIG_TREES)} hold more than {CONFIG_WALK_CAP} entries, too many to check; {most} holds the most ({counts[most]})",
                     ]
                 resolved = _realpath(entry)
-                if in_reach(resolved):
+                if _inside_any(resolved, reach):
                     problems.append(
                         f"{entry} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
                     )
@@ -4116,7 +4079,7 @@ def checked_plugins(
     problems = [
         f"plugin {name}'s folder {where} is inside --root, --tmpdir or /tmp, which a run's sandbox can write"
         for name, where in folders
-        if any(where.is_relative_to(each) for each in reach)
+        if _inside_any(where, reach)
     ]
     problems += config_tree_problems(config, reach)
     if problems:
@@ -4140,7 +4103,7 @@ def with_unchanged_plugins(
     start_hooks, start_pins = start
 
     def guarded(cmd: list[str], *args: Any, **kwargs: Any) -> tuple[int, str, str]:
-        if Path(cmd[0]).name == "claude" and cmd[1:2] not in (["auth"], ["login"]):
+        if Path(cmd[0]).name == "claude" and not _is_login_query(cmd):
             try:
                 hooks, pins = loaded()
             except READ_ERRORS as exc:

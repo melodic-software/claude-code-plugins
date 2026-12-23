@@ -91,16 +91,6 @@ config already in your repository, which the plugin reads automatically. To
 change the rules (allowlist a false positive, ignore a pattern), edit that
 file.
 
-One `userConfig` option, `spelling_enabled` (default `true`), is the kill switch for the
-SessionStart probe. The installed git pre-commit entry has no option and keeps running.
-
-Set it interactively with `/plugin configure spelling@<marketplace>`, or headless on the
-install command:
-
-```shell
-claude plugin install spelling@<marketplace> --config spelling_enabled=false
-```
-
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
 ### Options reference

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from typing import Any
+from datetime import datetime
+from typing import Any, TypeGuard
 
 import babysit_merge_policy as policy
 from babysit_gh import is_owner_repo_pair
@@ -27,9 +27,6 @@ class PostMergeReadError(RuntimeError):
 
 class _RunSearchCappedError(PostMergeReadError):
     """A run listing reached RUN_SEARCH_CAP, so it may be missing runs."""
-
-
-_RunSearchCapped = _RunSearchCappedError
 
 
 class PostMergeWriteError(RuntimeError):
@@ -90,6 +87,7 @@ def _login_key(login: Any) -> str:
 
 
 _actor_key = policy.actor_key
+_stamp = policy._stamp
 
 
 def _time(value: Any) -> datetime:
@@ -102,10 +100,6 @@ def _time(value: Any) -> datetime:
     return parsed
 
 
-def _stamp(at: datetime) -> str:
-    return at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _first_line(text: Any) -> str:
     return str(text or "").lstrip().split("\n", 1)[0].strip()
 
@@ -115,11 +109,7 @@ def _quarantined_suite(body: Any) -> str | None:
     return match[1] if match and _SUITE_RE.fullmatch(match[1]) else None
 
 
-def _positive_id(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
-
-
-def _is_job_id(value: Any) -> bool:
+def _positive_id(value: Any) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
@@ -180,7 +170,6 @@ class PostMergeVerdict:
     branch: str | None = None
     quarantines: tuple[Quarantine, ...] = ()
     hold: str | None = None
-    recover_dispatch: bool = False
     excuses_expire_at: datetime | None = None
     pins: Mapping[int, str | None] = field(default_factory=dict)
     outstanding_since: datetime | None = None
@@ -194,9 +183,8 @@ class PostMergeVerdict:
     def needs_dispatch(self) -> bool:
         """An unverified auto-merge has no identity dispatch run covering it.
         One run on the branch tip covers every earlier merge."""
-        return self.recover_dispatch or (
-            self.readable
-            and any(not s.verified and not s.dispatch_covered for s in self.merges)
+        return self.readable and any(
+            not s.verified and not s.dispatch_covered for s in self.merges
         )
 
     def is_verified(self, merge: Any) -> bool:
@@ -357,12 +345,10 @@ __all__ = [
     "Run",
     "UncoveredMergeStop",
     "UncoveredMergeStopError",
-    "_RunSearchCapped",
     "_RunSearchCappedError",
     "_Tally",
     "_actor_key",
     "_first_line",
-    "_is_job_id",
     "_login_key",
     "_positive_id",
     "_quarantined_suite",

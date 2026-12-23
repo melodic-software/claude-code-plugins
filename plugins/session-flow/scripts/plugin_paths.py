@@ -180,7 +180,7 @@ def file_lock(path: Path, wait: float) -> Iterator[bool]:
 
 def run_git(
     directory: str | os.PathLike, *args: str, timeout: float | None = None
-) -> subprocess.CompletedProcess | None:
+) -> subprocess.CompletedProcess[str] | None:
     git_bin = shutil.which("git") or "git"
     try:
         return subprocess.run(  # noqa: S603 -- runs resolved git with explicit args

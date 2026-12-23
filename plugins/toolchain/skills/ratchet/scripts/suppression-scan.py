@@ -69,6 +69,7 @@ nothing printed on stdout.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -79,7 +80,6 @@ from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
@@ -150,9 +150,12 @@ class CommentMarker:
     tool: str
     kinds: tuple[str, ...]
     pattern: re.Pattern[str]
-    names_rules: bool
     rules: re.Pattern[str] | None
-    token: re.Pattern[str] | None = None
+    anywhere: bool
+
+    @property
+    def names_rules(self) -> bool:
+        return self.rules is not None
 
 
 def _m(
@@ -160,20 +163,15 @@ def _m(
     kinds: tuple[str, ...],
     pattern: str,
     rules: str | None = None,
-    **options: Any,
+    lead: str | None = r"\s*\*?\s*",
 ) -> CommentMarker:
-    unknown = set(options) - {"names_rules", "lead", "anywhere"}
-    if unknown:
-        raise TypeError(
-            f"_m() got unexpected keyword arguments: {', '.join(sorted(unknown))}"
-        )
+    """A marker matched after `lead` at the start of a comment, or anywhere in it when `lead` is None."""
     return CommentMarker(
         tool,
         kinds,
-        re.compile(options.get("lead", r"\s*\*?\s*") + pattern),
-        options.get("names_rules", True),
+        re.compile((lead or "") + pattern),
         re.compile(rules) if rules else None,
-        re.compile(pattern) if options.get("anywhere", False) else None,
+        anywhere=lead is None,
     )
 
 
@@ -205,7 +203,6 @@ COMMENT_MARKERS = (
         "typescript",
         ("clike-js",),
         r"@ts-(?:ignore|expect-error|nocheck)\b",
-        names_rules=False,
     ),
     _m(
         "ruff",
@@ -250,14 +247,12 @@ COMMENT_MARKERS = (
         "istanbul",
         ("clike-js",),
         r"istanbul\s+ignore\s+(?:if|else|next|file)\b",
-        names_rules=False,
     ),
-    _m("c8", ("clike-js",), r"c8\s+ignore\s+(?:next|start)\b", names_rules=False),
+    _m("c8", ("clike-js",), r"c8\s+ignore\s+(?:next|start)\b"),
     _m(
         "coverage.py",
         ("python",),
         r"(?:pragma|PRAGMA)[:\s]?\s*(?:no|NO)\s*(?:cover|COVER|branch|BRANCH)",
-        names_rules=False,
     ),
     _m(
         "stryker",
@@ -281,8 +276,7 @@ COMMENT_MARKERS = (
         "gitleaks",
         ALL_COMMENT_KINDS,
         r"gitleaks:allow",
-        names_rules=False,
-        anywhere=True,
+        lead=None,
     ),
     _m("zizmor", ("yaml",), r"zizmor\s*:\s*ignore\b", r"\s*\[(?P<r>[^\]]*)\]"),
     _m("checkov", IAC_KINDS, r"checkov\s*:\s*skip\b", rf"\s*=\s*(?P<r>{IAC_RULES})"),
@@ -323,32 +317,28 @@ ANY_MARKER = re.compile(
     re.IGNORECASE,
 )
 MARKER_LITERALS: dict[str, tuple[str, ...]] = {
-    k: tuple(v.split("|"))
-    for pair in [
-        "eslint=eslint-disable",
-        "typescript=@ts-",
-        "ruff=noqa",
-        "noqa=noqa",
-        "mypy=ignore",
-        "pyright=ignore",
-        "pylint=pylint",
-        "shellcheck=shellcheck",
-        "golangci-lint=nolint",
-        "markdownlint=markdownlint-disable",
-        "rubocop=rubocop",
-        "istanbul=ignore",
-        "c8=ignore",
-        "coverage.py=pragma|PRAGMA",
-        "stryker=Stryker",
-        "bandit=nosec",
-        "semgrep=nosemgrep",
-        "gitleaks=gitleaks:allow",
-        "zizmor=zizmor",
-        "checkov=checkov",
-        "trivy=trivy",
-        "tfsec=tfsec",
-    ]
-    for k, v in (pair.split("="),)
+    "eslint": ("eslint-disable",),
+    "typescript": ("@ts-",),
+    "ruff": ("noqa",),
+    "noqa": ("noqa",),
+    "mypy": ("ignore",),
+    "pyright": ("ignore",),
+    "pylint": ("pylint",),
+    "shellcheck": ("shellcheck",),
+    "golangci-lint": ("nolint",),
+    "markdownlint": ("markdownlint-disable",),
+    "rubocop": ("rubocop",),
+    "istanbul": ("ignore",),
+    "c8": ("ignore",),
+    "coverage.py": ("pragma", "PRAGMA"),
+    "stryker": ("Stryker",),
+    "bandit": ("nosec",),
+    "semgrep": ("nosemgrep",),
+    "gitleaks": ("gitleaks:allow",),
+    "zizmor": ("zizmor",),
+    "checkov": ("checkov",),
+    "trivy": ("trivy",),
+    "tfsec": ("tfsec",),
 }
 CODE_LITERALS: dict[str, tuple[str, ...]] = {
     "csharp": ("pragma", "SuppressMessage"),
@@ -372,6 +362,15 @@ def _kind_literals(kind: str) -> tuple[str, ...] | None:
 KIND_LITERALS: dict[str, tuple[str, ...] | None] = {
     kind: _kind_literals(kind) for kind in set(EXTENSIONS.values())
 }
+
+
+def _kind_markers(kind: str) -> tuple[list[CommentMarker], list[CommentMarker]]:
+    """The kind's markers, as those that match anywhere in a comment and those that head it."""
+    markers = [m for m in COMMENT_MARKERS if kind in m.kinds]
+    return [m for m in markers if m.anywhere], [m for m in markers if not m.anywhere]
+
+
+KIND_MARKERS = {kind: _kind_markers(kind) for kind in KIND_LITERALS}
 
 
 TOOL_COMMENT = re.compile(
@@ -433,16 +432,17 @@ def _headed_record(
 
 
 def _comment_records(lineno: int, kind: str, segments: list[Segment]) -> list[Record]:
+    if not segments:
+        return []
     records: list[Record] = []
     trailing: list[str] = []
-    anywhere = [(m, m.token) for m in COMMENT_MARKERS if kind in m.kinds and m.token]
-    headed = [m for m in COMMENT_MARKERS if kind in m.kinds and not m.token]
+    anywhere, headed = KIND_MARKERS[kind]
     for segment in segments:
         text = segment.text
-        found_anywhere = [(m, tok) for m, tok in anywhere if tok.search(text)]
+        found_anywhere = [m for m in anywhere if m.pattern.search(text)]
         scrubbed = text
-        for _, tok in found_anywhere:
-            scrubbed = tok.sub(" ", scrubbed)
+        for m in found_anywhere:
+            scrubbed = m.pattern.sub(" ", scrubbed)
         hit_m = next(
             ((m, mt) for m in headed if (mt := m.pattern.match(scrubbed))), None
         )
@@ -456,9 +456,9 @@ def _comment_records(lineno: int, kind: str, segments: list[Segment]) -> list[Re
             record = _headed_record(lineno, hit_m[0], hit_m[1], scrubbed)
             shared = record.reason
             records.append(record)
-        for m, tok in found_anywhere:
+        for m in found_anywhere:
             reason = shared
-            if hit_m is None and (hit := tok.search(text)):
+            if hit_m is None and (hit := m.pattern.search(text)):
                 reason = _reason(text[hit.end() :]) or _reason(text[: hit.start()])
             records.append(Record(lineno, m.tool, [], m.names_rules, reason))
     if trailing:
@@ -588,17 +588,11 @@ def git(args: list[str], cwd: str | None = None) -> bytes:
 
 
 def repo_top() -> str | None:
-    git_bin = shutil.which("git")
-    if git_bin is None:
-        return None
     try:
-        done = subprocess.run(  # noqa: S603  # resolved git binary with fixed rev-parse argv
-            [git_bin, "rev-parse", "--show-toplevel"], capture_output=True, check=False
-        )
-    except OSError:
+        top = git(["rev-parse", "--show-toplevel"])
+    except UsageError:
         return None
-    top = done.stdout.decode("utf-8", "replace").strip()
-    return top if done.returncode == 0 and top else None
+    return top.decode("utf-8", "replace").strip() or None
 
 
 def decode(data: bytes) -> str | None:
@@ -626,11 +620,16 @@ def _norm_path(raw: str) -> Path:
     return Path(*parts) if parts else Path()
 
 
+@functools.lru_cache(maxsize=1)
+def _norm_top(top: str) -> Path:
+    return _norm_path(str(Path(top).absolute()))
+
+
 def display(path: str, top: str | None) -> str:
     """Root-relative inside a repository, else the normalized path as given."""
     if top:
         abs_path = _norm_path(str(Path(path).absolute()))
-        abs_top = _norm_path(str(Path(top).absolute()))
+        abs_top = _norm_top(top)
         if abs_path.anchor == abs_top.anchor:
             common = 0
             for a, b in zip(abs_path.parts, abs_top.parts, strict=False):

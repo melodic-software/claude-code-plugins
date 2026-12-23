@@ -3,6 +3,14 @@
 All notable changes to the `plugin-diagnostics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.6] - 2026-12-23
+
+### Changed
+
+- Finding the enabled plugins resolves the project folder once instead of once per install record.
+
+- The hook failure audit starts one `jq` process fewer when it reports a failure; its messages are unchanged.
+
 ## [1.1.5] - 2026-12-23
 
 ### Changed

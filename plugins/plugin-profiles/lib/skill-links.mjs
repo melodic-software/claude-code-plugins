@@ -2,10 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { inventory } from "./inventory.mjs";
 import { profileMembers } from "./plan.mjs";
-import { alphabetical, everyProfile, sourcesOf } from "./profile-files.mjs";
+import { alphabetical, everyProfile, marketplaceOf, mergeOf, nameOf } from "./profile-files.mjs";
 
-const nameOf = (id) => id.slice(0, id.lastIndexOf("@"));
-const marketplaceOf = (id) => id.slice(id.lastIndexOf("@") + 1);
 const skillToken = (path) => /[\\/]plugins[\\/]([^\\/]+)[\\/]skills[\\/]([^\\/]+)[\\/]SKILL\.md$/.exec(path)?.slice(1).join(":");
 
 function readTargets(path) {
@@ -58,13 +56,11 @@ export function readTreePlugins(dir, marketplace) {
 
 export function skillLinkReports({ plugins, entries, tree, changed }, files, profiles, catalog) {
   const profileRows = everyProfile(profiles).map((profile) => {
-    const sources = sourcesOf(profiles, profile);
-    const all = (key) => sources.flatMap((p) => [...p[key]]);
-    const leftOut = sources.includes(profiles.alwaysOn) ? [] : [...profiles.alwaysOn.plugins, ...profiles.alwaysOn.optional];
+    const { sources, all, governed } = mergeOf(profiles, profile);
     return {
       name: profile.name,
       members: profileMembers([...all("plugins"), ...all("optional")], plugins, all("exclude")),
-      governed: new Set([...all("plugins"), ...all("optional"), ...all("exclude"), ...leftOut].map(marketplaceOf)),
+      governed,
       hidden: new Set(all("hideSkills")),
       changed: files.some((file) => sources.some((p) => p.name === file.name) && changed.has(file.path)),
     };
@@ -88,13 +84,13 @@ export function skillLinkReports({ plugins, entries, tree, changed }, files, pro
         const touched = changed.has(path) || changedTargets.has(token);
         if (!ids) {
           add("unresolved", `links.unresolved: ${shown} (links.${kind}) -> ${token} has no skill`, touched || active.some((p) => p.changed));
-        } else {
-          const own = ids.includes(id);
-          for (const p of active) {
-            if (!own && !ids.some((target) => p.governed.has(marketplaceOf(target)))) continue;
-            if ((own || ids.some((target) => p.members.has(target))) && !p.hidden.has(skill) && !p.hidden.has(token.slice(1))) continue;
-            add(kind, `links.${kind}: ${shown} -> ${token} is off in profile ${p.name}`, touched || p.changed);
-          }
+          continue;
+        }
+        const own = ids.includes(id);
+        for (const p of active) {
+          if (!own && !ids.some((target) => p.governed.has(marketplaceOf(target)))) continue;
+          if ((own || ids.some((target) => p.members.has(target))) && !p.hidden.has(skill) && !p.hidden.has(token.slice(1))) continue;
+          add(kind, `links.${kind}: ${shown} -> ${token} is off in profile ${p.name}`, touched || p.changed);
         }
       }
     }

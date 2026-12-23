@@ -11,11 +11,11 @@ from handoff_fit import REOPEN_PREFIX
 from save_point_chain import legacy_chain
 from save_point_doc import (
     Doc,
-    _ends_opening_ask,
     _parse_prior_rows,
     _posix,
     _trim_blank,
     parse_entries,
+    without_ask,
 )
 from save_point_schema import (
     ARCHIVE_TYPE,
@@ -107,22 +107,15 @@ def _settle_validate(pred: Doc) -> str:
     return f"(settle: save_point.py validate {pred.basename})"
 
 
-def _shift_index(body: list[str], index: int) -> int:
-    leading = 0
-    while leading < len(body) and not body[leading].strip():
-        leading += 1
-    return index - leading
-
-
 def _tag_carried(
     body: list[str], default_hop: int, unverified: bool, settle: str
 ) -> list[str]:
     lines = _trim_blank(body)
     marked = False
-    for entry in parse_entries(body):
+    for entry in parse_entries(lines):
         if entry.exempt:
             continue
-        idx = _shift_index(body, entry.first_index)
+        idx = entry.first_index
         line = lines[idx]
         if line.strip().startswith("Superseded:"):
             continue
@@ -313,18 +306,7 @@ def _build_shape2_goal(pred: Doc | None, chain: list[str]) -> list[str]:
                 f"Opening ask: see {chain[0]} § Original goal (shape-1 root, no verbatim ask recorded)",
             ]
     else:
-        kept: list[str] = []
-        skip = False
-        for line in pred_goal:
-            if skip:
-                if _ends_opening_ask(line):
-                    skip = False
-                else:
-                    continue
-            if line.startswith(("Opening ask:", "**Next action serves it by:**")):
-                skip = True
-                continue
-            kept.append(line.rstrip())
+        kept = [line.rstrip() for line in without_ask(pred_goal)]
         pointer = f"Opening ask: see {chain[0]} § Original goal"
         if pred is not None and pred.shape in (None, 1):
             pointer += " (shape-1 root, no verbatim ask recorded)"

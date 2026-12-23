@@ -374,6 +374,17 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
     assert.match(stderr, /characters a shell would read/);
   });
 
+  it("records several scripts cited from one package.json", () => {
+    const root = repoFixture(BASE_FILES);
+    const { status, stdout, out } = write(root, [
+      "assumed: typescript.test-cmd=npm test (package.json:4)",
+      "assumed: typescript.build-cmd=npm run build (package.json:5)",
+    ]);
+    assert.equal(status, 0);
+    assert.equal(stdout, `wrote ${out}: test-cmd, build-cmd\n`);
+    assert.equal(readFileSync(out, "utf8"), 'globs:\n  - "**/*.ts"\nbuild-cmd: "npm run build"\ntest-cmd: "npm test"\n');
+  });
+
   it("refuses to overwrite an existing output file", () => {
     const root = repoFixture({ ...BASE_FILES, "draft/typescript.yaml": "keep\n" });
     const { status, out } = write(root, THREE);

@@ -21,26 +21,13 @@ Contract enforced here:
 from __future__ import annotations
 
 import argparse
-import functools
 import json
-import os
-import re
 import sys
-import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
-from typing import Any, cast
-from urllib.parse import quote
+from datetime import UTC, datetime
 
 import babysit_check_inputs as check_inputs
-import babysit_checks
-import babysit_classify
 import babysit_dependabot as dependabot
-import babysit_feedback
 import babysit_gh
-import babysit_lane_binding as lane_binding
 import babysit_merge_async as _async
 import babysit_merge_autopilot as _autopilot
 import babysit_merge_cli as _cli
@@ -59,7 +46,6 @@ import babysit_merge_primitives as _primitives
 import babysit_merge_queue as _queue
 import babysit_merge_reruns as _reruns
 import babysit_merge_rules as _rules
-import babysit_merge_settings as merge_settings
 import babysit_merge_settle as _settle
 import babysit_merge_stacks as _stacks
 import babysit_merge_unattended as _unattended
@@ -67,7 +53,6 @@ import babysit_merge_writes as _writes
 import babysit_postmerge as postmerge
 import babysit_repo_config as repo_policy
 import babysit_review_evidence as review_evidence
-import babysit_review_trigger
 import babysit_run_cache as run_cache
 import babysit_state
 import babysit_util
@@ -79,73 +64,33 @@ SHARE_BASE_READS = False
 SHARED_RULES: dict[str, dict[str, object]] = {}
 
 _EXTERNAL_MODULES = (
-    Any,
-    Callable,
-    Iterable,
-    Mapping,
-    Path,
-    Sequence,
     UTC,
-    argparse,
-    cast,
     check_inputs,
-    dataclass,
     datetime,
     dependabot,
     diff_risk,
-    functools,
     json,
-    lane_binding,
     merge_policy,
-    merge_settings,
-    os,
     postmerge,
-    quote,
-    re,
-    replace,
     repo_policy,
     review_evidence,
     run_cache,
-    sys,
-    time,
-    timedelta,
     verify_evidence,
     whole_review,
 )
 
 _REEXPORT_MAP = (
-    (babysit_checks, "check_identity_key classify_checks"),
-    (
-        babysit_classify,
-        "DEFAULT_FEEDBACK_CONFIG NON_APPROVAL_RE SEVERITY_BADGE_RE SEVERITY_PLAIN_RE "
-        "FeedbackConfig actor_kind has_blocking_severity has_blocking_text is_bot "
-        "is_dependency_author is_self_login normalize_login_set normalize_self_logins",
-    ),
-    (babysit_feedback, "latest_reviews_by_author"),
     (
         babysit_gh,
-        "GraphQLUnavailableError candidate_reads collect_lane_runs "
-        "collect_main_review_counts collect_main_review_pending collect_main_reviews "
-        "compare_shows_behind fetch_base_compare fetch_issue_comments "
+        "GraphQLUnavailableError collect_lane_runs collect_main_review_counts "
+        "collect_main_review_pending collect_main_reviews fetch_issue_comments "
         "fetch_paginated_api fetch_pull_request_commits "
         "fetch_pull_request_review_comments fetch_pull_request_reviews "
         "fetch_review_threads gh_capture gh_http_status gh_json gh_json_graphql "
-        "lane_binding_checker main_review_critical main_review_stop "
-        "normalized_rest_author parse_repo_number pull_request_commits_once "
-        "resolve_author resolve_authors view_pr_fields",
+        "lane_binding_checker resolve_author resolve_authors",
     ),
-    (
-        babysit_review_trigger,
-        "ReviewTriggerConfig fetch_review_evidence has_current_head_review",
-    ),
-    (babysit_state, "resolve_state_dir state_lock write_state"),
-    (
-        babysit_util,
-        "MIN_HEAD_SHA_PREFIX_LENGTH DeadlineReached configure_stdio deadline_after "
-        "dig is_json_array is_json_object json_array json_object parse_allowed_owners "
-        "parse_csv_set read_deadline run_command split_owner",
-    ),
-    (diff_risk, "LaneEvidence"),
+    (babysit_state, "write_state"),
+    (babysit_util, "run_command"),
 )
 
 _SLICES = (
