@@ -1,14 +1,16 @@
 # Miro board backend
 
 The live-board backend. It maps each operation in [board-operations.md](../board-operations.md)
-to the first-party `miro` plugin's tools, and holds every Miro detail: tool names, colors, shapes
-and coordinates. Skill bodies name operations only.
+to the first-party Miro MCP server's tools
+([`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers),
+`servers/miro`), and holds every Miro detail: tool names, colors, shapes and coordinates. Skill
+bodies name operations only.
 
 ---
 
 ## Contents
 
-- [Miro board access via the `miro` plugin](#miro-board-access-via-the-miro-plugin)
+- [Miro board access via the Miro MCP server](#miro-board-access-via-the-miro-mcp-server)
 - [Operations on this backend](#operations-on-this-backend)
 - [EventStorming Color Mapping](#eventstorming-color-mapping)
 - [Board Setup for EventStorming](#board-setup-for-eventstorming)
@@ -17,27 +19,26 @@ and coordinates. Skill bodies name operations only.
 - [Gotchas](#gotchas)
 - [Sources](#sources)
 
-## Miro board access via the `miro` plugin
+## Miro board access via the Miro MCP server
 
-The live-board path uses the first-party **`miro` plugin**, a bundled local-stdio MCP server that
-exposes the full board lifecycle (create → populate → delete-teardown) plus connectors, frames,
-tags, and overlap detection. It is a **separate plugin from `event-storming`**: markdown is the
-default output, and the board capability is opt-in, so enabling `event-storming` does not start a
-Miro MCP server.
+The live-board path uses the first-party **Miro MCP server** in
+[`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers) (`servers/miro`),
+a standalone local-stdio MCP server that exposes the full board lifecycle (create → populate →
+delete-teardown) plus connectors, frames, tags, and overlap detection. It is **separate from
+`event-storming`**: markdown is the default output, and the board capability is opt-in, so enabling
+`event-storming` does not start a Miro MCP server.
 
-> **Why the bundled server and not Miro's hosted one.** The live-board path targets the first-party
-> bundled server so that board teardown is possible and board and workshop content never leaves for
-> a third-party remote MCP. The decision record is the miro record in the marketplace repo's
-> `docs/plugin-acceptance-security-reviews.md`. For the tools Miro's hosted server exposes, fetch
+> **Why the first-party server and not Miro's hosted one.** The live-board path targets the
+> first-party local-stdio server in `melodic-software/mcp-servers` so that board teardown is
+> possible and board and workshop content never leaves for a third-party remote MCP. For the tools
+> Miro's hosted server exposes, fetch
 > [MCP Tools and Capabilities](https://developers.miro.com/docs/mcp-intro#-mcp-tools-and-capabilities)
 > live.
 
 ### Tool namespace
 
-The same server's tools carry a runtime prefix Claude Code assigns, which differs between the
-plugin-provided server (the default) and the same server configured directly at user or project
-scope (as in the miro README's opt-in secret-wrapper override with the plugin's own server
-disabled).
+The server's tools carry a runtime prefix assigned by the MCP harness (for example `mcp__miro__`
+when registered as `miro` at user or project scope).
 
 Every `miro_*` tool named here denotes that tool under whichever prefix is live.
 `check_available` matches the Miro-specific tool names, never a server that merely happens to be
@@ -46,32 +47,29 @@ called `miro`: the backend is available when callable tools ending in `__miro_li
 failing call is unavailable too.
 
 - **Pointer**: when the prefix format needs re-deriving, fetch
-  [Plugin-provided MCP servers](https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers) and
-  [Server names, tool names, and reloads](https://code.claude.com/docs/en/plugins/components#server-names-tool-names-and-reloads)
+  [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp#installing-mcp-servers)
   live.
 
 ### Setup
 
-A fresh consumer has only `event-storming` installed, so the `miro` plugin must be **installed from an
-available marketplace first, then enabled** (enabling alone does not install it).
+A fresh consumer has only `event-storming` installed, so the Miro MCP server must be **configured
+in your MCP harness** before using `--backend miro`.
 
-1. **Find the plugin:** open `/plugin` and select the `miro` plugin from an available marketplace.
-   Marketplace names are deployment details; this reusable plugin does not prescribe one.
-2. **Install the plugin.** It installs **disabled** (`defaultEnabled: false` by design).
-3. **Enable it and supply a token** through `/plugin` when Claude Code asks for the Miro API token.
-   Never write the token into `settings.json` by hand. Get a token from
-   https://miro.com/app/settings/user-profile/apps. Grant only the scopes that cover the board,
-   item, connector and tag endpoints the bundled server's tools call, and nothing broader: any
-   extra scope only widens what a leaked token exposes. Take the scope names from
-   [Permission scopes](https://developers.miro.com/reference/scopes).
-   - **Pointer**: when a user asks how the token is collected or stored, fetch
-     [User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)
-     (the `sensitive` option) live.
-4. **Verify:** in a session with the plugin enabled, the `miro_*` tools are callable.
+1. **Get the server:** follow the `servers/miro` install and registration instructions in
+   [`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers).
+2. **Create a Miro API token:** get a token from
+   https://miro.com/app/settings/user-profile/apps and supply it as `MIRO_API_TOKEN` through your
+   harness's secret mechanism (never hardcode secrets in committed repo files). Grant only the
+   scopes that cover the board, item, connector and tag endpoints the server's tools call, and
+   nothing broader: any extra scope only widens what a leaked token exposes. Take the scope names
+   from [Permission scopes](https://developers.miro.com/reference/scopes).
+3. **Register the stdio server** at user or project scope (for Claude Code, `claude mcp add`; for
+   other harnesses, the equivalent MCP server registration pointing at `servers/miro`).
+4. **Verify:** in a session with the server connected, the `miro_*` tools are callable.
    Test with "List my Miro boards".
 5. **Choose the backend:** set the event-storming `board_backend` option to `miro` through
-   `/plugin`, pass `--backend miro` for one run, or give the run a Miro board URL. Enabling the
-   `miro` plugin alone leaves the default, markdown.
+   `/plugin`, pass `--backend miro` for one run, or give the run a Miro board URL. Configuring the
+   Miro MCP server alone leaves the default, markdown.
 
 ## Operations on this backend
 
@@ -99,8 +97,8 @@ use ` — ` as a separator).
 ### Reading the whole board
 
 `miro_list_board_items` returns at most `limit` items and does not page on a second call, so every
-read passes `limit=1000`. For its current limit and default, read the tool's own description in
-the miro plugin. Past 100 items, the facilitator also gives persona agents a summary ordered by
+read passes `limit=1000`. For its current limit and default, read the tool's own description from
+the Miro MCP server. Past 100 items, the facilitator also gives persona agents a summary ordered by
 zone.
 
 ---
@@ -109,8 +107,8 @@ zone.
 
 ### Valid sticky note colors
 
-The colors the sticky tools accept are the `miro` plugin's `STICKY_NOTE_COLORS` list in
-`plugins/miro/server/src/tools/sticky-notes.ts` in the marketplace repository; the mapping below
+The colors the sticky tools accept are the `STICKY_NOTE_COLORS` list in
+`servers/miro/src/tools/sticky-notes.ts` in `melodic-software/mcp-servers`; the mapping below
 gives each of them one EventStorming role. Correlate that list with Miro's own
 [`StickyNoteStyle.fill_color`](https://miroapp.github.io/api-clients/python/miro_api/models/sticky_note_style.html#StickyNoteStyle.fill_color).
 
@@ -135,7 +133,7 @@ gives each of them one EventStorming role. Correlate that list with Miro's own
 | **Phase Name (Not-an-Event)** (`phase`) | Orange rotated 45° | `cyan` | `square` | Workaround | `[PHASE] Name` |
 | **Reserved / Custom** (`custom`) | Pick an unused color | `black` | `square` | N/A | Domain-specific extension |
 
-*\*Partial = color matches but size cannot be controlled via MCP, because the bundled server's sticky tools take no size. Shape (`rectangle` vs `square`) is the workaround for size differentiation.*
+*\*Partial = color matches but size cannot be controlled via MCP, because the Miro MCP server's sticky tools take no size. Shape (`rectangle` vs `square`) is the workaround for size differentiation.*
 
 **Shape strategy:** Use `rectangle` for "large" building blocks (Read Model, External System) and markers (Pivotal Event, Temporal Milestone). Use `square` for everything else. That shows a size difference between actors (small square) and read models (large rectangle), though neither can be resized via MCP.
 
@@ -319,7 +317,7 @@ read the board and return their stickies as data; the facilitator alone writes t
 
 ### Bulk Creation Pattern
 
-The `miro` plugin's server supports bulk creation (up to 20 items per batch) via `miro_bulk_create_sticky_notes`. For a simulated Chaotic Exploration phase:
+The Miro MCP server supports bulk creation (up to 20 items per batch) via `miro_bulk_create_sticky_notes`. For a simulated Chaotic Exploration phase:
 
 1. Each persona agent returns its events as data
 2. The facilitator batch-creates them, 20 per call

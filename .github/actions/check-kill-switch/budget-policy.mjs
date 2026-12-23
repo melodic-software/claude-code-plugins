@@ -95,7 +95,7 @@ function resolveDeferHorizon(entry, minutes, job) {
     throw new Error("defer-job is not a key suffix of lowercase letters, digits and hyphens");
   }
   const jobKey = `defer-run-minutes-${job}`;
-  const key = minutes !== "" ? "defer-minutes" : job !== "" && entry?.[jobKey] !== undefined ? jobKey : "defer-run-minutes";
+  const key = minutes === "" ? (job !== "" && entry?.[jobKey] !== undefined ? jobKey : "defer-run-minutes") : "defer-minutes";
   const horizon = key === "defer-minutes" ? (/^\d+$/.test(minutes) ? Number(minutes) : Number.NaN) : entry?.[key];
   if (!MINUTES(horizon)) throw new Error(`${key} is not a whole number of minutes`);
   return { key, horizon };

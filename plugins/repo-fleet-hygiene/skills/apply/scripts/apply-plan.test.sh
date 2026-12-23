@@ -9,7 +9,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/apply-plan.sh"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/apply-plan-test.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/apply-plan-test.XXXXXX")" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
@@ -544,7 +544,7 @@ add_remote_branch() {
 
 move_remote_branch() {
   local bare=$1 branch=$2 clone
-  clone="$(mktemp -d "$TMP/mover.XXXXXX")"
+  clone="$(mktemp -d "$TMP/mover.XXXXXX")" || exit 2
   git clone -q "$bare" "$clone"
   git -C "$clone" checkout -q "$branch"
   printf 'moved\n' >>"$clone/remote.txt"
@@ -738,7 +738,7 @@ if [[ "$HAVE_PTY" -eq 1 ]]; then
 
   make_remote_repo rc2
   RC2_TIP="$(add_remote_branch "$REMOTE_REPO" feat/other)"
-  RC2_TIP="$(move_remote_branch "$REMOTE_BARE" feat/other)"
+  RC2_TIP="$(move_remote_branch "$REMOTE_BARE" feat/other)" || exit 2
   if git -C "$REMOTE_REPO" cat-file -e "${RC2_TIP}^{commit}" 2>/dev/null; then
     fail "fixture: tip object must be absent from the canonical repo"
   fi
@@ -756,7 +756,7 @@ fi
 
 make_remote_repo rd
 RD_OLD="$(add_remote_branch "$REMOTE_REPO" feat/moved)"
-RD_NEW="$(move_remote_branch "$REMOTE_BARE" feat/moved)"
+RD_NEW="$(move_remote_branch "$REMOTE_BARE" feat/moved)" || exit 2
 RD_PLAN="$TMP/rd-plan.json"
 write_remote_plan "$RD_PLAN" "$REMOTE_REPO" "$NP" "feat/moved|never-pr|$RD_OLD"
 rd_out="$TMP/rd.txt"
@@ -843,7 +843,7 @@ RI_OLD="$(add_remote_branch "$REMOTE_REPO" feat/lease)"
 RI_PLAN="$TMP/ri-plan.json"
 write_remote_plan "$RI_PLAN" "$REMOTE_REPO" "$NP" "feat/lease|never-pr|$RI_OLD"
 ri_cmd="$(bash "$SCRIPT" --plan-file "$RI_PLAN" --remote-branches | sed -n 's/^   command: //p')"
-RI_NEW="$(move_remote_branch "$REMOTE_BARE" feat/lease)"
+RI_NEW="$(move_remote_branch "$REMOTE_BARE" feat/lease)" || exit 2
 ri_rc=0
 bash -c "$ri_cmd" >/dev/null 2>&1 || ri_rc=$?
 [[ "$ri_rc" -ne 0 ]] && pass "stale lease rejects the delete" || fail "stale lease rejects the delete"

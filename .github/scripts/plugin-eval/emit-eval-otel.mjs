@@ -255,7 +255,7 @@ function summarizeResultFile(filePath, usage, modelSet) {
   });
   return {
     costUsd: docCost ?? runCostSum,
-    durationMs: docDuration !== null ? docDuration * 1000 : runDurationMsSum,
+    durationMs: docDuration === null ? runDurationMsSum : docDuration * 1000,
     turns: runTurns,
     caseMaxTurns,
     stopReason,
@@ -361,12 +361,12 @@ function optionalTelemetryFields(env, { totalTurns, collectedMaxTurns, detectedS
   const stopReason = sanitizeClosedToken(env.STOP_REASON) || detectedStopReason;
   return {
     ...(failureClass ? { failureClass } : {}),
-    ...(handoff !== null ? { handoff } : {}),
+    ...(handoff === null ? {} : { handoff }),
     ...(handoffReason ? { handoffReason } : {}),
     ...(fallbackReason ? { fallbackReason } : {}),
     ...(stopReason ? { stopReason } : {}),
-    ...(totalTurns !== null ? { turns: totalTurns } : {}),
-    ...(maxTurns !== null ? { maxTurns } : {}),
+    ...(totalTurns === null ? {} : { turns: totalTurns }),
+    ...(maxTurns === null ? {} : { maxTurns }),
   };
 }
 

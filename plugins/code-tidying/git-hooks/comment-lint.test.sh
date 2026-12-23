@@ -10,7 +10,7 @@ PLUGIN="$(cd "$HERE/.." && pwd)"
 source "$PLUGIN/lib/real-tool.sh"
 FIXTURES="$HERE/fixtures"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 

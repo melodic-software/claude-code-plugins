@@ -54,14 +54,12 @@ from __future__ import annotations
 import argparse
 import bisect
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+
+from repo_specs import git, label_for, read_specs, resolve_ref
 
 DEFAULT_BOTS = (
     r"\[bot\]|(^|[^a-z0-9])bot([^a-z0-9]|$)|dependabot|renovate|github-actions"
@@ -75,42 +73,6 @@ BUMP_SUBJECT = re.compile(r"\b(bump|pin|upgrade|release)\b", re.I)
 LOCK_FILE = re.compile(r"(^|[-_.])lock([-_.]|$)", re.I)
 NOREPLY = re.compile(r"^\d+\+(.+)@users\.noreply\.")
 DIMENSION = "cross-repo-cochange"
-GIT_ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
-
-
-def git(path: str, *args: str) -> tuple[int, str]:
-    git_bin = shutil.which("git") or "git"
-    r = subprocess.run(  # noqa: S603  # fixed git CLI invocation over repo path
-        [git_bin, "-C", path, *args], capture_output=True, env=GIT_ENV
-    )
-    return r.returncode, r.stdout.decode("utf-8", "replace")
-
-
-def strip_userinfo(url: str) -> str:
-    if "://" in url:
-        parts = urlsplit(url)
-        host = re.sub(r":\d+$", "", parts.netloc.rsplit("@", 1)[-1])
-        return urlunsplit((parts.scheme, host, parts.path, "", ""))
-    return re.sub(r"^[^/]+@(?=[^/:]+:)", "", url)
-
-
-def label_for(path: str) -> str:
-    rc, out = git(path, "remote", "get-url", "origin")
-    if rc == 0:
-        m = re.search(r"[:/]([^/:]+/[^/]+?)(\.git)?/?$", strip_userinfo(out.strip()))
-        if m:
-            return m.group(1)
-    return Path(path).resolve().name
-
-
-def resolve_ref(path: str, ref: str | None) -> str | None:
-    for cand in [ref] if ref else ["origin/HEAD", "HEAD"]:
-        rc, _ = git(
-            path, "rev-parse", "--verify", "-q", "--end-of-options", cand + "^{commit}"
-        )
-        if rc == 0:
-            return cand
-    return None
 
 
 class Commit:
@@ -154,7 +116,7 @@ def read_commits(
     if rc != 0:
         return None
     commits = []
-    for rec in out.split("\x1e")[1:]:
+    for rec in out.decode("utf-8", "replace").split("\x1e")[1:]:
         when, name, email, rest = rec.split("\x1f", 3)
         if excluded is not None and excluded.search(f"{name} <{email}>"):
             continue
@@ -221,22 +183,6 @@ def positive_int(val: str) -> int:
     if num < 1:
         raise argparse.ArgumentTypeError("must be at least 1")
     return num
-
-
-def read_specs(a: argparse.Namespace) -> list[str]:
-    specs = list(a.repos)
-    if a.repos_from:
-        text = (
-            sys.stdin.read()
-            if a.repos_from == "-"
-            else Path(a.repos_from).read_text(encoding="utf-8")
-        )
-        specs += [
-            ln.strip()
-            for ln in text.splitlines()
-            if ln.strip() and not ln.startswith("#")
-        ]
-    return specs
 
 
 def candidate(row: dict[str, object], a: argparse.Namespace) -> dict[str, object]:
@@ -308,13 +254,13 @@ def load_history(
         if label in history:
             gap("duplicate-label", label, f"{path} repeats label {label}")
             continue
-        used = resolve_ref(path, a.ref)
+        used, _ = resolve_ref(path, a.ref)
         commits = read_commits(path, label, used, a.since, excluded) if used else None
         if commits is None:
             want = a.ref or "origin/HEAD or HEAD"
             gap("not-a-repository", label, f"{path} has no readable {want} history")
             continue
-        if git(path, "rev-parse", "--is-shallow-repository")[1].strip() == "true":
+        if git(path, "rev-parse", "--is-shallow-repository")[1].strip() == b"true":
             gap(
                 "history-shallow",
                 label,
@@ -369,8 +315,8 @@ def main() -> int:
             if patterns
             else None
         )
-        specs = read_specs(a)
-    except (re.error, OSError) as e:
+        specs = read_specs(a.repos, a.repos_from)
+    except (re.error, OSError, UnicodeDecodeError) as e:
         print(f"cross-repo-cochange.py: {e}", file=sys.stderr)
         return 2
     if len(specs) < 2:

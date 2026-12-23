@@ -161,6 +161,28 @@ NO_CONNECTOR_PAGE = (
 )
 
 
+class QuietHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args: object) -> None:
+        pass
+
+    def answer(self, code: int, body: bytes, kind: str = "application/json") -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def serve_loopback(
+    handler: type[BaseHTTPRequestHandler], case: unittest.TestCase | None = None
+) -> tuple[ThreadingHTTPServer, str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    if case is not None:
+        case.addCleanup(lambda: (server.shutdown(), server.server_close()))
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
 class FakeCloudflare:
     """Cloudflare on 127.0.0.1, as share.py meets it: the tunnel's hostname, which answers the lease probe with `edge`
     (status, body), and the API's tunnel routes under /accounts/: GET connections answers `connections` (a list, or
@@ -188,17 +210,7 @@ class FakeCloudflare:
         self.raced = None
         fake = self
 
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def answer(self, code, body, kind="application/json"):
-                self.send_response(code)
-                self.send_header("Content-Type", kind)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
+        class Handler(QuietHandler):
             def api(self, result):
                 ok = fake.api_status == 200
                 doc = {
@@ -236,13 +248,7 @@ class FakeCloudflare:
                     fake.config = body["config"]
                 self.api({"config": fake.config})
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        if case is not None:
-            case.addCleanup(
-                lambda: (self.server.shutdown(), self.server.server_close())
-            )
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.server, self.url = serve_loopback(Handler, case)
 
 
 def connector(cid, ip="192.0.2.20"):

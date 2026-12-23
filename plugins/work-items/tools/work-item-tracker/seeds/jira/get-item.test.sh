@@ -16,6 +16,10 @@ jira_fixture_init
 trap 'rm -rf "$JIRA_FIX"' EXIT
 jira_write_binding '["SW2"]'
 
+assert_no_http_call() {
+  assert_fails "$1" "no curl call" "curl invoked" test -e "$JIRA_FIX/.counter"
+}
+
 cat >"$JIRA_FIX/1.body" <<'JSON'
 {"key":"SW2-12345","fields":{"summary":"Do the thing","status":{"statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"acc-1"},"labels":["backend","urgent"],"issuetype":{"name":"Task"},"parent":{"key":"SW2-100"},"issuelinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"SW2-9","fields":{"status":{"statusCategory":{"key":"new"}}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"SW2-8","fields":{"status":{"statusCategory":{"key":"done"}}}}}]}}
 JSON
@@ -32,7 +36,7 @@ assert_eq "labels verbatim" "backend,urgent" "$(jq -r '.labels | join(",")' <<<"
 assert_eq "type name" "Task" "$(jq -r '.type' <<<"$OUT")"
 assert_eq "parent_id qualified" "jira:test.atlassian.net/SW2#100" "$(jq -r '.parent_id' <<<"$OUT")"
 assert_eq "url is browse link" "https://test.atlassian.net/browse/SW2-12345" "$(jq -r '.url' <<<"$OUT")"
-case "$OUT" in *$'\r'*) fail "stdout CR-free" "no CR" "CR present" ;; *) pass "stdout CR-free" ;; esac
+assert_not_contains "stdout CR-free" "$OUT" $'\r'
 assert_eq "no resolutions key → no resolution lookup" "1" "$(cat "$JIRA_FIX/.counter")"
 assert_eq "no resolutions key → the done blocker is resolved" "1" "$(jq -r '.blocked_by_count' <<<"$OUT")"
 assert_eq "no resolutions key → won't-do count 0" "0" "$(jq -r '.blocked_by_wont_do_count' <<<"$OUT")"
@@ -118,19 +122,11 @@ assert_eq "cross-site id → usage (2)" "2" "$RC"
 
 jira_run "$S" "jira:test.atlassian.net/SW.2#1"
 assert_eq "malformed project key in id → usage (2)" "2" "$RC"
-if [[ ! -e "$JIRA_FIX/.counter" ]]; then
-  pass "malformed key made no HTTP call"
-else
-  fail "malformed key made no HTTP call" "no curl call" "curl invoked"
-fi
+assert_no_http_call "malformed key made no HTTP call"
 
 jira_run "$S" "jira:test.atlassian.net/OTHER#1"
 assert_eq "out-of-scope project id → usage (2)" "2" "$RC"
-if [[ ! -e "$JIRA_FIX/.counter" ]]; then
-  pass "out-of-scope id made no HTTP call"
-else
-  fail "out-of-scope id made no HTTP call" "no curl call" "curl invoked"
-fi
+assert_no_http_call "out-of-scope id made no HTTP call"
 
 printf '404' >"$JIRA_FIX/1.status"
 printf '{"errorMessages":["Issue does not exist"]}' >"$JIRA_FIX/1.body"

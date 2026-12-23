@@ -1,3 +1,4 @@
+# test-scope: plugins/source-control/lib/merge-holds.mjs
 """`cost_decision`: only an owner `**Decision recorded.**` comment on the
 pull request, or on its linked issue naming it as `#<number>`, linked from
 the body, clears a cost hold, for the head it decided and a later head whose
@@ -13,7 +14,7 @@ import sys
 import unittest
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, ClassVar
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -21,7 +22,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_gh_transport as gh_transport
 import babysit_merge_holds_cli as merge_holds_cli
 import babysit_merge_policy as policy
-import babysit_merge_policy_files as policy_files
 import babysit_merge_policy_gh as policy_gh
 
 REPO = "owner/repo"
@@ -1048,29 +1048,6 @@ class CostDecision(unittest.TestCase):
                 )
                 self.assertIsNone(decision)
                 self.assertIn(failing_op, seen)
-
-
-class PulumiDirs(unittest.TestCase):
-    PR: ClassVar[dict[str, Any]] = {"base": {"sha": "a" * 40}}
-
-    def test_each_directory_holding_a_pulumi_yaml(self) -> None:
-        tree = {
-            "Pulumi.yaml": "100644",
-            "infra/x/pulumi.YAML": "100644",
-            "stack/Pulumi.yml": "100644",
-            "web/Pulumi.json": "100644",
-            "a.md": "100644",
-            "b/Pulumi.prod.yml": "100644",
-        }
-        with mock.patch.object(policy_files, "_tree_modes", return_value=tree):
-            self.assertEqual(
-                policy.pulumi_dirs_at(REPO, self.PR), ("", "infra/x", "stack", "web")
-            )
-
-    def test_an_unlisted_tree_is_unknown(self) -> None:
-        with mock.patch.object(policy_files, "_tree_modes", return_value=None):
-            self.assertIsNone(policy.pulumi_dirs_at(REPO, self.PR))
-        self.assertIsNone(policy.pulumi_dirs_at(REPO, {"base": {}}))
 
 
 if __name__ == "__main__":

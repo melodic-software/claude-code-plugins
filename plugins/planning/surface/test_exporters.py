@@ -1,7 +1,7 @@
 # test-scope: plugins/planning/surface/tests/fixtures/ledger-legacy/*
 # test-scope: plugins/planning/scripts/testdata/interview-ledger-glossary.md
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/.claude-plugin/plugin.json
-# test-scope: lib/org-standards.sh lib/org-standards-checkout.sh docs/conventions/source-control.yaml plugins/planning/shared/schema/*.schema.json
+# test-scope: lib/org-standards.sh lib/org-standards-checkout.sh docs/conventions/source-control.yaml plugins/planning/shared/schema/*.schema.json plugins/planning/scripts/check-open-questions.sh plugins/planning/scripts/lib/check-sweep.sh
 
 from __future__ import annotations
 

@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/cache-content-check.sh"
 TMP_BASE="${TMPDIR:-${TEMP:-/var/tmp}}"
 TMP_BASE="${TMP_BASE//\\//}"
-TEST_TMPDIR="$(mktemp -d "$TMP_BASE/cache-content-check.XXXXXX")"
+TEST_TMPDIR="$(mktemp -d "$TMP_BASE/cache-content-check.XXXXXX")" || exit 2
 TEST_TMPDIR="${TEST_TMPDIR//\\//}"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export FLEET_STATE_USER_SETTINGS="$TEST_TMPDIR/no-user-settings.json" CLAUDE_PROJECT_DIR="$TEST_TMPDIR"

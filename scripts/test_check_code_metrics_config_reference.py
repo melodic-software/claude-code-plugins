@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# test-scope: plugins/code-metrics/reference/config.md
 
 from __future__ import annotations
 

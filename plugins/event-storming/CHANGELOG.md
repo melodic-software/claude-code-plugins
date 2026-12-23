@@ -3,6 +3,18 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.29] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.11.28] - 2026-12-23
+
+### Changed
+
+- Updated Miro backend setup instructions across `README.md`, `plugin.json`, `skills/simulation/SKILL.md`, and `reference/board-backends/miro.md` to point to the standalone first-party Miro MCP server in `melodic-software/mcp-servers` (`servers/miro`) instead of the retired `miro` plugin.
+
 ## [0.11.27] - 2026-12-23
 
 ### Changed
