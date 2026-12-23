@@ -211,13 +211,11 @@ mark_checks() {
   esac
 }
 
-need_any=0
 diff_file="$(mktemp "${TMPDIR:-/tmp}/pre-push-diff.XXXXXX")" || diff_file=""
 if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HEAD >"$diff_file" 2>/dev/null; then
   while IFS= read -r -d '' p; do
     mark_checks "$p"
   done <"$diff_file"
-  rm -f "$diff_file"
   if ((${#changed_regular[@]} > 0)); then
     while IFS= read -r p; do
       [[ -n "$p" ]] || continue
@@ -225,19 +223,13 @@ if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HE
       need[IDX_LINE_CROSSING]=1
     done < <(awk 'FNR >= 1000 { print FILENAME; nextfile }' "${changed_regular[@]}" 2>/dev/null)
   fi
-  for v in "${need[@]}"; do
-    ((v)) || continue
-    need_any=1
-    break
-  done
 else
-  [[ -z "$diff_file" ]] || rm -f "$diff_file"
   need=(1 1 1 1 1 0 0 1 0)
   pipefail_full=1
-  need_any=1
 fi
+[[ -z "$diff_file" ]] || rm -f "$diff_file"
 
-((need_any)) || exit "$blocked"
+[[ "${need[*]}" == *1* ]] || exit "$blocked"
 
 if [[ -n "$(git status --porcelain -z --untracked-files=normal 2>/dev/null | tr -d '\0')" ]]; then
   echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
