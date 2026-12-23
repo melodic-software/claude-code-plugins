@@ -23,16 +23,15 @@ def fingerprint(text: str | None) -> str | None:
 
 
 def dismissal_drift(
-    dismissal: dict[str, Any], native_text: str | None, component_text: str | None
+    dismissal: dict[str, Any], current: dict[str, str | None]
 ) -> list[str]:
     found = dismissal.get("fingerprint")
     recorded = cast("dict[str, Any]", found) if isinstance(found, dict) else {}
-    drift: list[str] = []
-    for side, text in (("native", native_text), ("component", component_text)):
-        current = fingerprint(text)
-        if current is not None and current != recorded.get(side):
-            drift.append(side)
-    return drift
+    return [
+        side
+        for side, value in current.items()
+        if value is not None and value != recorded.get(side)
+    ]
 
 
 def rebaseline_problems(dismissal: dict[str, Any], label: str) -> list[str]:

@@ -229,7 +229,7 @@ rows as a mermaid block in the reply. Unattended, record the offer in the output
   freshness/drift verification. When freshness is in doubt, it points here.
 - **`/session-flow:keep-going`**. Recovers and continues off-thread work.
   Orientation reports off-thread work at a glance; it recovers nothing.
-- **`/session-flow:retro`**. "What did we learn" (end-of-session scoring +
+- **`/session-flow:retro`**. "What did we learn" (end-of-session review, CI lane scoring +
   codify). Orientation extracts no learnings and scores nothing.
 - **`/session-flow:handoff`**. Writes a save-point and ends the session.
   Orientation writes nothing and ends nothing.

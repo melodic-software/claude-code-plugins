@@ -13,9 +13,9 @@
       "default": false
     },
     "native_suggestions": {
-      "description": "Whether /adhd:shape suggests Claude Code commands only the person can run, such as /output-style (on, the default), or hides them (off). Beats the native_suggestions userConfig option; the personal adhd.local.yaml beats it. Unattended runs never suggest them.",
+      "description": "Whether /adhd:shape suggests Claude Code commands only the person can run, such as /output-style (on), or hides them (off, the default). Beats the native_suggestions userConfig option; the personal adhd.local.yaml beats it. Unattended runs never suggest them.",
       "enum": ["on", "off"],
-      "default": "on"
+      "default": "off"
     }
   }
 }

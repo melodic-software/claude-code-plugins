@@ -29,8 +29,8 @@
     },
     "native_suggestions": {
       "enum": ["on", "off"],
-      "default": "on",
-      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Wins over the native_suggestions userConfig option; the personal override wins over it. Unattended runs never suggest them."
+      "default": "off",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on) or hide them (off, the default). Wins over the native_suggestions userConfig option; the personal override wins over it. Unattended runs never suggest them."
     },
     "pr_body_format_gate": {
       "type": "boolean",

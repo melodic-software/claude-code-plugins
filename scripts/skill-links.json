@@ -1858,7 +1858,7 @@
       "related": [
         "Metric hill-climb on runtime speed or counters: /performance:goal",
         "Hill-climb against an eval suite: /evals:methodology",
-        "Multi-window backlog already decomposed: /work-items:work"
+        "Multi-window backlog, decomposed: /work-items:work"
       ]
     },
     "planning:interview": {
@@ -2328,7 +2328,7 @@
     "session-flow:retro": {
       "next": [
         "A finding to turn into a check or an instruction line, a reviewer miss included: /corrections:codify \"<the mistake>\".",
-        "Check whether what this retro found recurs across every session on the machine, or see the score history with delivery metrics: /session-flow:audit-sessions sweep, or /session-flow:audit-sessions trends.",
+        "Check whether what this retro found recurs across every session on the machine, or see CI lane scores with delivery metrics: /session-flow:audit-sessions sweep, or /session-flow:audit-sessions trends.",
         "Every stored session for one work item: /session-flow:audit-sessions ticket --pattern '<regex>'. Session mode calls it when given `--pattern` ([context/session.md](context/session.md), \"Ticket section\").",
         "The retro found a skill the session missed: /session-flow:recommend-skills."
       ],

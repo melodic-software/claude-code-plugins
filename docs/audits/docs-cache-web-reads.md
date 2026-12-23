@@ -2,8 +2,7 @@
 
 This inventory lists every web read the plugins under `plugins/` make outside the shared docs
 cache, with a verdict for each. The cache is `lib/fetch-docs.sh --cache` over `lib/docs-cache.sh`,
-vendored into a plugin as `scripts/fetch-docs.sh` and registered in `scripts/shared-copies.txt`
-([ADR 0057](../adr/0057-share-a-user-scope-docs-cache-across-plugins.md)).
+vendored into a plugin as `scripts/fetch-docs.sh` and registered in `scripts/shared-copies.txt`.
 
 - **migrated**: previously read outside the cache; now reads through the plugin's
   `fetch-docs.sh --cache` copy.

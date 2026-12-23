@@ -91,9 +91,8 @@
       "default": true
     },
     "native_suggestions": {
-      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them.",
-      "enum": ["on", "off"],
-      "default": "on"
+      "description": "Whether skills suggest Claude Code commands only the person can run (on) or hide them (off). Leave it out to let each skill choose: /planning:draft-goal-condition suggests /goal, the command its condition is for, and /planning:plan does not suggest /plan. Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them.",
+      "enum": ["on", "off"]
     },
     "plan_stress_test": {
       "description": "Per mode of the draft, which stress-tests /planning:plan runs. auto: plan-reviewer when the blast radius is MEDIUM or higher, a stress-test trigger matches, or the user asks for a review, and /planning:devils-advocate in addition only when the blast radius is HIGH or CRITICAL or the user asks for a stress-test; a LOW plan with no trigger runs neither. reviewer: plan-reviewer only. devils-advocate: /planning:devils-advocate only. both: both, whatever the blast radius. Only /planning:plan reads this key: a direct /planning:devils-advocate request ignores it and runs the mode its own arguments select.",

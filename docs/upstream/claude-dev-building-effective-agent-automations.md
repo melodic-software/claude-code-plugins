@@ -18,7 +18,7 @@ row is our decision in our own words; no row restates the post or a docs page.
 
 This branch ships three docs changes: this record, the loop-lane convention's
 [§8 Scheduled reader](../contracts/loop-lane/README.md#8-scheduled-reader) (convention 12.1.0),
-and an amendment to [ADR 0062](../adr/0062-allow-api-keys-from-the-operator-s-own-linked-console-orgs.md)
+and a [CI funding](../conventions/pr-pipeline/README.md#funding) change
 that assigns each lane's role to one plan. Every other adopted item is its own open issue, named
 in its row. The capacity work sits under #6958.
 
@@ -57,7 +57,7 @@ correlate. `none` marks an in-repo decision with no upstream section. Shared for
 | A4 Per-source bookmark | Adapted. With no `--since`, ai-briefing reads each source from its own bookmark, moved only after a full read, reusing morning-brief's bookmark mechanics; an explicit `--since` keeps the fixed window: #7678 | #7678; no docs page covers per-source bookmarks for a scheduled reader as of 2026-10-16; post, Sources (correlate) |
 | A5 Untrusted text in the briefing skills | Adapted. morning-brief and ai-briefing frame ingested text per the [untrusted-content](../contracts/untrusted-content/README.md) convention, record their private-data, untrusted-text and outbound legs, and treat notes a lane re-reads as a poisoning route: #7678, #7679 | #7678, #7679; post, Guardrails (correlate) |
 | A6 Dead-man's switch | Research more. An owner decision: which external absence-of-signal monitor, if any, and whether a push alert beats morning-brief's `STALE` pull view: #7673 | #7673; no docs page covers an external heartbeat for scheduled lanes as of 2026-10-16; post, Guardrails (correlate) |
-| A7 Kill switch in the review and intake lanes | Deferred to #7234. [ADR 0049](../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md) decision 4 already counts an unreadable switch as off; the gap is lanes that do not read it | #7234 |
+| A7 Kill switch in the review and intake lanes | Deferred to #7234. [Isolation ladder](../../plugins/autonomy/reference/guardrails/isolation-ladder.md#ci-lanes-on-provider-hosted-runners) condition 4 already counts an unreadable switch as off; the gap is lanes that do not read it | #7234 |
 | A8 Untrusted framing in the intake workflows | Deferred to #7592 and #7394 | #7592, #7394 |
 | A9 Where cloud-routine state lives | Research more. One probe routine writes state to a tracker comment and reads it back on its next run; until it reports, the tracker comment is the carrier, as loop-lane telemetry already is: #7674 | When choosing a routine's state carrier, fetch [Routines](https://code.claude.com/docs/en/routines) live; #7674; no docs page covers where a routine keeps state between runs as of 2026-10-16 |
 | A10 Reader time zone | Adapted. A scheduled prompt this repository authors names the zone its date arithmetic uses where a date matters; morning-brief labels the zone on its stamps: #7679. The zone is UTC (owner decision on #7679). A cloud routine's "today" is settled by A9's probe | When writing a scheduled prompt, fetch [Add a schedule trigger](https://code.claude.com/docs/en/routines#add-a-schedule-trigger), [How scheduled tasks run](https://code.claude.com/docs/en/scheduled-tasks#how-scheduled-tasks-run) and [Run on a schedule](https://code.claude.com/docs/en/github-actions#run-on-a-schedule) live |
@@ -79,7 +79,7 @@ correlate. `none` marks an in-repo decision with no upstream section. Shared for
   sub-issue of #7555, and the A5 and A10 items as #7679, now a sub-issue of #7578, the work-items
   thread that owns morning-brief.
 - **Automation Lanes** (CI lanes, caps, rotation): #7672, #7675, #7676 (a private, aggregatable
-  transcript store), #7677, and the ADR 0062 amendment. It updates the issues it owns from that
+  transcript store), #7677, and the CI funding amendment. It updates the issues it owns from that
   handoff: #6958, #6962, #6967, #6970, #6972, #6973 and #6974.
 - **claude-code-account-rotation**: the usage panel, operator alerts and rebalance button,
   melodic-software/claude-code-account-rotation#255.

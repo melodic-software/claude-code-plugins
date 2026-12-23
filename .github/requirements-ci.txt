@@ -256,7 +256,7 @@ ruff==0.17.8 \
     --hash=sha256:e38042321446dd24bd5204cab6aac498f01565ee4710d84c0ffaa1bc092a8a24 \
     --hash=sha256:fa99ad7d33d49ef792889959f9916ca37cf4ad87f5b796a36ab0dbd3c31c1e40
 # check-jsonschema validates each docs/conventions/<concern>.yaml against its
-# schema (scripts/check-convention-yaml.sh, ADR 0064 Decision 7), at the version
+# schema (scripts/check-convention-yaml.sh), at the version
 # the ci-workflows check-jsonschema action runs by default. Its closure is the
 # output of `uv pip compile --universal --python-version 3.11 --generate-hashes
 # --only-binary :all:` over that one pin, so the compiled wheels (rpds-py,

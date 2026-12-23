@@ -14,7 +14,7 @@ metadata:
 
 ## Purpose
 
-Audits sessions across this machine (or a PR) for wasted time/tokens against shipped baselines, routing findings to skills without applying fixes. `correction` judges flagged short turns unranked; `trends` reads `/session-flow:retro` score history + delivery metrics; `resumed` compares resumed-session context across releases; `observer` labels and scores observer findings. **Not** single-session `/session-flow:retro`, a code/config review, or Claude Code's built-in usage report (see Boundary).
+Audits sessions across this machine (or a PR) for wasted time/tokens against shipped baselines, routing findings to skills without applying fixes. `correction` judges flagged short turns unranked; `trends` reads the CI lane score history + delivery metrics; `resumed` compares resumed-session context across releases; `observer` labels and scores observer findings. **Not** single-session `/session-flow:retro`, a code/config review, or Claude Code's built-in usage report (see Boundary).
 
 ## Arguments
 
@@ -48,7 +48,7 @@ Both read the existing store and write nothing: **skip Step 1** (no collect, no 
 ## Paths & options
 
 - `D` = `${CLAUDE_PLUGIN_DATA}` passed as a literal argument every time (never read from Bash env; [where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)). Store/reports live under `D/audit-sessions/` ([reference/store-layout.md](reference/store-layout.md)).
-- **Score history (`trends`)**: `D/scores/<project-slug>.md` (from `pwd -W 2>/dev/null || pwd` in its own Bash call, non-`[A-Za-z0-9]` -> `-`; fallback to current session's `~/.claude/projects/` dir name if other `D/scores/*.md` exist; inspect only via Glob/Read on literal `D/scores/` paths, never `ls`/`cd`) and `D/scores/lanes/<lane>.md`.
+- **Lane score history (`trends`)**: `D/scores/lanes/<lane>.md` (inspect only via Glob/Read on literal `D/scores/` paths, never `ls`/`cd`).
 - **First-collect disclosure:** before first collect on a machine, state that uninstall can delete the store (which cannot be rebuilt once [`cleanupPeriodDays`](https://code.claude.com/docs/en/settings-reference#cleanupperioddays) prunes old transcripts; [what uninstall deletes](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps), [data retention](https://code.claude.com/docs/en/data-usage#data-retention)).
 - **Direct transcript parsing:** `hooks.stop_ms` and `time.active_s` read undocumented records (labeled heuristic, guarded by `${CLAUDE_PLUGIN_ROOT}/reference/canaries.json`, `reference/sweep-rules.json`, `reference/threshold-derivation.md`; pointer: [where transcripts are stored](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored); Recheck when supported interface ships or a canary fails).
 - **Scripts & Python:** `S="${CLAUDE_PLUGIN_ROOT}/skills/audit-sessions/scripts"`, `P="${CLAUDE_PLUGIN_ROOT}/scripts"`, Python 3.10+ (stop if absent).

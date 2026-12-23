@@ -319,7 +319,7 @@ removed must be re-set.
 
 1. The personal `<home>/planning.local.yaml` value.
 2. The team `<home>/planning.yaml` value.
-3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+3. `${user_config.native_suggestions}` (a literal unexpanded token or `auto` means unset).
 4. None set: `on`.
 
 `<home>` is resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys". If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the `If /goal is available in your session` sentence below, do not call `SetGoal`, and write nothing in their place, not even a note that pasting or `/goal` was skipped, withheld, not offered or why; the Step 4 condition is still emitted.
@@ -349,7 +349,7 @@ in [reference/native-goal.md](reference/native-goal.md).
 
 ## Next
 
-- An approved plan runs in this session (when native suggestions are on and not `--unattended`, after the person arms the condition; otherwise once ready to start): /implementation:implement.
+- An approved plan runs in this session (when native suggestions are on and not `--unattended`, after the person arms the condition; otherwise when ready): /implementation:implement.
 - The person wants the run to go on while they are away: /session-flow:continue-in-background (when native suggestions are on and not `--unattended`, it launches with the condition as the new session's `/goal`; when off or `--unattended`, omit `/goal` wording from the reply).
 - The lever routed to multi-window work with no tickets yet: /work-items:decompose.
 - The intent was too vague to name a structure or a content list: /planning:interview.
@@ -358,7 +358,7 @@ in [reference/native-goal.md](reference/native-goal.md).
 
 - Metric hill-climb on runtime speed or counters: /performance:goal.
 - Hill-climb against an eval suite: /evals:methodology.
-- Multi-window backlog already decomposed: /work-items:work.
+- Multi-window backlog, decomposed: /work-items:work.
 
 ## Gotchas
 

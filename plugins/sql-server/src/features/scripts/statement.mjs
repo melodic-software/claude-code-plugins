@@ -313,8 +313,8 @@ const RAISERROR_OPTIONS = ['LOG', 'NOWAIT', 'SETERROR'];
 const tokenName = (t) => (t.kind === 'word' && NAMED_WORDS.includes(t.value) ? t.value : t.kind === 'word' || t.kind === 'ident' ? 'name' : t.kind);
 
 /**
- * The first token, from `start` on, that AFTER_END does not let follow a COMMIT or
- * ROLLBACK, or undefined when every statement is allowed.
+ * The first token, from `start` on, that neither AFTER_END nor AFTER_END_WIDENINGS lets follow a
+ * COMMIT or ROLLBACK, or undefined when every statement is allowed.
  * @param {Token[]} tokens
  * @param {number} start
  * @returns {Token | undefined}
