@@ -131,4 +131,77 @@ else
   done <<<"$delegated"
 fi
 
+WORK="$part_tmp/lane"
+
+run_planned() {
+  local lane="$1" key="$2"
+  printf '%s %s\n' "$lane" "$key" >"$WORK/plan.txt"
+  planned_rc=0
+  planned_out="$(cd "$WORK" && PATH="$WORK/bin:$PATH" LANE="$lane" STEPS_JSON="[\"$key\"]" RUN_PLATFORM_LANE_DRY_RUN=0 \
+    RUN_PLATFORM_LANE_PLAN_FILE="$WORK/plan.txt" bash "$RUNNER" 2>&1)" || planned_rc=$?
+}
+
+expect_planned() {
+  local name="$1" rc="$2" out="$3"
+  if [[ "$planned_rc" -eq "$rc" && "$planned_out" == "$out" ]]; then
+    ok "$name"
+  else
+    fail "$name: exit $planned_rc, output: $planned_out"
+  fi
+}
+
+DETECT_DIR=plugins/code-tidying/skills/remove-comments/scripts
+RATCHET_KEY=plugins/performance/scripts/test_ratchet_stop.py
+mkdir -p "$WORK/bin" "$WORK/lib" "$WORK/$DETECT_DIR"
+printf 'echo a; exit 3\n' | tee "$WORK/lib/hook-bash-parse.test.sh" >"$WORK/$DETECT_DIR/detect.test.sh"
+printf 'echo b\n' | tee "$WORK/lib/hook-b.test.sh" >"$WORK/$DETECT_DIR/detect-lexer.test.sh"
+printf '#!/usr/bin/env bash\nexit 124\n' >"$WORK/bin/timeout"
+chmod +x "$WORK/bin/timeout"
+
+for key in lib/hook-bash-parse.test.sh "$DETECT_DIR/detect.test.sh"; do
+  run_planned test-windows-lib "$key"
+  expect_planned "$key runs every suite after a failure and exits 1" 1 \
+    "::group::test-windows-lib: ${key}"$'\na\nb'
+done
+run_planned test-macos-planning-shared "$RATCHET_KEY"
+expect_planned "a timed-out step names its limit and exits 124" 124 \
+  "::group::test-macos-planning-shared: ${RATCHET_KEY}"$'\n'"::error::run-platform-lane: test-macos-planning-shared:${RATCHET_KEY} timed out after 120s"
+
+if command -v pwsh >/dev/null 2>&1; then
+  dlss_key=plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1
+  health_key=plugins/machine-health/skills/audit/scripts/run-tests.ps1
+  kindle_key=plugins/kindle-dedrm/skills/manage/tests
+  dry="DRY_RUN: pwsh -NoProfile -NonInteractive -File"
+  pwsh_step() {
+    pwsh_rc=0
+    printf '%s %s\n' "$1" "$2" >"$WORK/plan.txt"
+    pwsh_out="$(cd "$WORK" && LANE="$1" STEPS_JSON="[\"$2\"]" RUN_PLATFORM_LANE_DRY_RUN="$3" RUN_PLATFORM_LANE_PLAN_FILE="$WORK/plan.txt" pwsh -NoProfile -NonInteractive -File "$PWSH_RUNNER" 2>&1 | tr -d '\r')" || pwsh_rc=$?
+  }
+  expect_pwsh() {
+    if [[ "$pwsh_rc" -eq "$2" && "$pwsh_out" == "$3" ]]; then
+      ok "$1"
+    else
+      fail "$1: exit $pwsh_rc, output: $pwsh_out"
+    fi
+  }
+  pwsh_step test-windows-health-1 "$health_key@1/3" 1
+  expect_pwsh "run-pwsh.ps1 plans one part of the machine-health suite" 0 \
+    "::group::test-windows-health-1: ${health_key}@1/3"$'\nDRY_RUN: ensure_pester\n'"${dry} ${health_key} -Part 1/3"$'\n::endgroup::'
+  pwsh_step test-windows-lib "$dlss_key" 1
+  expect_pwsh "run-pwsh.ps1 plans the dlss5 self-test" 0 \
+    "::group::test-windows-lib: ${dlss_key}"$'\n'"${dry} ${dlss_key} -Verb selftest"$'\n::endgroup::'
+  pwsh_step test-windows-lib "$kindle_key" 1
+  expect_pwsh "run-pwsh.ps1 plans the kindle suite" 0 \
+    "::group::test-windows-lib: ${kindle_key}"$'\nDRY_RUN: ensure_pester\n'"${dry} ${PWSH_RUNNER%/*}/run-kindle-pester.ps1"$'\n::endgroup::'
+  mkdir -p "$WORK/${dlss_key%/*}"
+  cat >"$WORK/$dlss_key" <<'PS1'
+param($Verb)
+Write-Output "verb $Verb"
+exit 3
+PS1
+  pwsh_step test-windows-lib "$dlss_key" 0
+  expect_pwsh "run-pwsh.ps1 stops with a failing step's exit code" 3 \
+    "::group::test-windows-lib: ${dlss_key}"$'\nverb selftest'
+fi
+
 test_harness::report
