@@ -92,15 +92,30 @@ default_running() {
 }
 
 stop_collector() {
-  if [[ -n "${CC_OTEL_STOP_CMD:-}" ]]; then "$CC_OTEL_STOP_CMD"; else default_stop; fi
+  if [[ -n "${CC_OTEL_STOP_CMD:-}" ]]; then
+    local rc=0
+    "$CC_OTEL_STOP_CMD" || rc=$?
+    return "$rc"
+  fi
+  default_stop
 }
 
 start_collector() {
-  if [[ -n "${CC_OTEL_START_CMD:-}" ]]; then "$CC_OTEL_START_CMD"; else default_start; fi
+  if [[ -n "${CC_OTEL_START_CMD:-}" ]]; then
+    local rc=0
+    "$CC_OTEL_START_CMD" || rc=$?
+    return "$rc"
+  fi
+  default_start
 }
 
 collector_running() {
-  if [[ -n "${CC_OTEL_RUNNING_CMD:-}" ]]; then "$CC_OTEL_RUNNING_CMD"; else default_running; fi
+  if [[ -n "${CC_OTEL_RUNNING_CMD:-}" ]]; then
+    local rc=0
+    "$CC_OTEL_RUNNING_CMD" || rc=$?
+    return "$rc"
+  fi
+  default_running
 }
 
 wait_collector_gone() {

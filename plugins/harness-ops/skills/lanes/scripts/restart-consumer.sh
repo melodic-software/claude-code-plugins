@@ -476,7 +476,7 @@ take_lock_dir() {
 
 acquire_lock() {
   local now="$1" stamp pid parent boot_now
-  repo_marker_key >/dev/null # caches the key here, for the subshells that call ledger_path
+  repo_marker_key >/dev/null
   LOCK_DIR="$(dirname "$(ledger_path)")/.restart-consumer-lock"
   parent="$(dirname "$LOCK_DIR")"
   if ! mkdir -p "$parent" 2>/dev/null && [[ ! -d "$parent" ]]; then
@@ -614,14 +614,13 @@ resolve_issue_by_marker() {
 lane_comment_bodies() {
   local lane="$1" repo="$2" issue="$3" raw
   if [[ -n "$TELEMETRY_JSON_FILE" ]]; then
-    jq -c --arg l "$lane" --arg s "$SENTINEL_PREFIX" \
-      '[ (.[$l] // [])[] | .body // "" | select(contains($s)) ]' "$TELEMETRY_JSON_FILE" 2>/dev/null || return 1
+    jq -c --arg l "$lane" '[ (.[$l] // [])[] | .body // "" ]' "$TELEMETRY_JSON_FILE" 2>/dev/null || return 1
     return 0
   fi
   raw="$(gh api --paginate "repos/$repo/issues/$issue/comments?per_page=100" \
     -q '.[] | {body, login: .user.login}' 2>/dev/null)" || return 1
-  printf '%s' "$raw" | jq -s -c --arg me "$WRITE_IDENTITY" --arg s "$SENTINEL_PREFIX" \
-    '[ .[] | select(.login == $me) | .body // "" | select(contains($s)) ]' 2>/dev/null || return 1
+  printf '%s' "$raw" | jq -s -c --arg me "$WRITE_IDENTITY" \
+    '[ .[] | select(.login == $me) | .body // "" ]' 2>/dev/null || return 1
 }
 
 extract_state_block() {
@@ -773,6 +772,7 @@ process_lane() {
   sibling_instance=""
   for ((i = 0; i < n; i++)); do
     body="$(jq -r ".[$i]" <<<"$bodies")"
+    [[ "$body" == *"$SENTINEL_PREFIX"* ]] || continue
     lane_comment_marker_matches "$body" "$marker" "$instance" || continue
     state="$(extract_state_block "$body")" || continue
     found=1

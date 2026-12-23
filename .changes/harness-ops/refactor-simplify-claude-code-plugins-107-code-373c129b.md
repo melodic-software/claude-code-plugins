@@ -2,4 +2,6 @@
 bump: patch
 ---
 
-Remove duplicated code and repeated process starts from the observability, lanes and plugin-cache scripts. Output is unchanged.
+### Changed
+
+- The observability, lanes and plugin-cache scripts share code that was duplicated, and start fewer processes. Their output is unchanged.

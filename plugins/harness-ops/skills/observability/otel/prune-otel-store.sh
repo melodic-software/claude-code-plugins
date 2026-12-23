@@ -347,7 +347,6 @@ main() {
     present_paths+=("$src")
   done
   local hot_max_bytes=$((hot_max_mb * BYTES_PER_MB)) hot_total_max_bytes=$((hot_total_max_mb * BYTES_PER_MB))
-  # A total cap at or under the per-file cap never cuts later than it, so skip the per-file line scan.
   if ((hot_total_max_bytes > 0 && hot_total_max_bytes <= hot_max_bytes)); then hot_max_bytes=0; fi
   local total_cut
   total_cut="$(total_cutoff "$hot_total_max_bytes" "${present_paths[@]}")"

@@ -87,7 +87,7 @@ citations() {
 }
 
 cited=()
-declare -A tracked=() owner_tracked=()
+declare -A tracked=()
 while IFS=$'\t' read -r rule path qualifier; do
   cited+=("$rule"$'\t'"$path"$'\t'"$qualifier")
   [[ "$qualifier" == plugin ]] || tracked["$path"]=0
@@ -107,8 +107,7 @@ for citation in ${cited+"${cited[@]}"}; do
   if [[ "$qualifier" == repo:* ]]; then
     owner="${qualifier#repo:}"
     owner="${owner%%/*}"
-    [[ -n "${owner_tracked[$owner]+set}" ]] || owner_tracked["$owner"]="$(git -C "$ROOT" ls-files -- "$owner" | head -n 1)"
-    [[ -z "${owner_tracked[$owner]}" ]] && continue
+    [[ -z "$(git -C "$ROOT" ls-files -- "$owner")" ]] && continue
   fi
   if [[ "${tracked[$path]}" == 0 ]] && ! git -C "$ROOT" ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then
     printf 'DRIFT: %s cites %s: not tracked\n' "$rule" "$path"

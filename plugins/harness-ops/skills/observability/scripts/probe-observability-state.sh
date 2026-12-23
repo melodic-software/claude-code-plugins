@@ -149,13 +149,14 @@ for name in cc-logs.json cc-metrics.json cc-traces.json; do
 done
 
 cold_bytes=0
+cold_files=0
 shopt -s nullglob
-cold_paths=("$STORE"/cold/*.parquet)
+for f in "$STORE"/cold/*.parquet; do
+  sz="$(wc -c <"$f" 2>/dev/null | tr -d ' ' || echo 0)"
+  cold_bytes=$((cold_bytes + ${sz:-0}))
+  cold_files=$((cold_files + 1))
+done
 shopt -u nullglob
-cold_files=${#cold_paths[@]}
-if ((cold_files)); then
-  cold_bytes="$(wc -c "${cold_paths[@]}" 2>/dev/null | awk '!/^ *[0-9]+ total$/ { sum += $1 } END { printf "%.0f", sum }')"
-fi
 
 stamp=""
 [[ -f "$STORE/.last-prune" ]] && read -r stamp <"$STORE/.last-prune" 2>/dev/null
