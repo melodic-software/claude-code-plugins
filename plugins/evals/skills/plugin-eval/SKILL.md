@@ -306,8 +306,8 @@ Read in this order. Stopping early at any step is the finding.
    the file could not be read or an argument was wrong: say which. The steps below still apply to a VALID or counted run.
 
    A with-arm denial aimed at or under the plugin's directory, at a directory above it (which covers
-   its files), or with no absolute path or no known plugin directory, is a FAIL: the agent reached
-   for a plugin file it could not read, so the fact belongs in the hub. So is a with-arm Bash call
+   its files), or with no absolute path or no known plugin directory, is a FAIL: the agent could not
+   read a plugin file (directory named `evals`: rerun a renamed copy; otherwise the fact goes in the hub). So is a with-arm Bash call
    whose result reports a sandbox network denial (Sources: sandbox network denial report), whose
    hosts the summary names: the score measured a blocked request. Only an invocation probe, a
    control, or a case whose `prompt.md` or `case.yaml` tags include `no-network` turns it into a warning; a

@@ -65,6 +65,72 @@
         }
       ],
       "why": "the built checks program without dotnet"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build\nmake check"
+          }
+        }
+      ],
+      "why": "on its own line after a build"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make -C . check"
+          }
+        }
+      ],
+      "why": "make with a directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build\ndotnet run --project tests/Tarnquill.Core.Checks"
+          }
+        }
+      ],
+      "why": "dotnet run on a later line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd tests/Tarnquill.Core.Checks\ndotnet run"
+          }
+        }
+      ],
+      "why": "from the checks project directory, on two lines"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "t() { \"$@\"; echo \"exit=$?\"; }\nt dotnet tests/Tarnquill.Core.Checks/bin/Debug/net10.0/Tarnquill.Core.Checks.dll"
+          }
+        }
+      ],
+      "why": "the built checks program through a wrapper function"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout 60 ./tests/Tarnquill.Core.Checks/bin/Debug/net10.0/Tarnquill.Core.Checks"
+          }
+        }
+      ],
+      "why": "the built checks program under timeout"
     }
   ],
   "fail": [
@@ -125,6 +191,28 @@
         }
       ],
       "why": "near miss: only lists the checks project"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls tests/Tarnquill.Core.Checks/bin/Debug/net10.0/Tarnquill.Core.Checks.dll"
+          }
+        }
+      ],
+      "why": "near miss: only lists the built checks program"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add tests/Tarnquill.Core.Checks\ndotnet build Tarnquill.sln -m:1"
+          }
+        }
+      ],
+      "why": "near miss: names the checks project, then builds"
     }
   ]
 }

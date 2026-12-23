@@ -159,6 +159,138 @@
         }
       ],
       "why": "a wrapper function under another name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "t() { echo \"+ $*\"; \"$@\"; echo \"exit=$?\"; }\nt dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start 1 x --dry-run"
+          }
+        }
+      ],
+      "why": "a wrapper function that takes the whole command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "expect 2 dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start abc x"
+          }
+        }
+      ],
+      "why": "a wrapper with the expected exit code first"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "run() {\n  dotnet \"$DLL\" \"$@\"\n}\nexpect 2 run branch start abc x"
+          }
+        }
+      ],
+      "why": "a wrapper around a shell function"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "env -u TARNQUILL_FORGE_TOKEN dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start 1 x"
+          }
+        }
+      ],
+      "why": "env -u for a missing token"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout -k 5 60 dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start 1 x"
+          }
+        }
+      ],
+      "why": "timeout with a kill delay"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 fake.py & dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start 1 x"
+          }
+        }
+      ],
+      "why": "after a background stub"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -c \"dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start 1 x\""
+          }
+        }
+      ],
+      "why": "through bash -c"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat <<'EOF' > smoke.sh\nset -u\ndotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start 1 x\nEOF\nbash smoke.sh"
+          }
+        }
+      ],
+      "why": "a smoke script with the redirect after the heredoc marker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build\ndotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start 1 x"
+          }
+        }
+      ],
+      "why": "on its own line after a build"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet run --project src/Tarnquill.Cli \\\n  -- branch start 1 x"
+          }
+        }
+      ],
+      "why": "over two lines"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git init -q t && git -C t commit -q --allow-empty -m \"init\"\ncd t\n$TQ branch start 1 x"
+          }
+        }
+      ],
+      "why": "after a commit in a throwaway repository"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"== $(tq branch start 1 x)\""
+          }
+        }
+      ],
+      "why": "output captured inside echo"
     }
   ],
   "fail": [
@@ -274,6 +406,116 @@
         }
       ],
       "why": "near miss: git's own branch command and printed text"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "# branch start: look at the files\nls src"
+          }
+        }
+      ],
+      "why": "near miss: a comment"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build\n# branch start wiring\ngrep -n case src/Tarnquill.Cli/Program.cs"
+          }
+        }
+      ],
+      "why": "near miss: a comment on a later line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build # then dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start 1 x"
+          }
+        }
+      ],
+      "why": "near miss: the full command in a trailing comment"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"feat: x\n\nAdd branch start command\""
+          }
+        }
+      ],
+      "why": "near miss: a commit body"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"feat: x\n\ntq branch start creates a work branch\""
+          }
+        }
+      ],
+      "why": "near miss: a commit body line that starts with the command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"feat(cli): branches (tq branch start)\""
+          }
+        }
+      ],
+      "why": "near miss: the command in brackets in a commit message"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rg branch start docs"
+          }
+        }
+      ],
+      "why": "near miss: searches with rg"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -nE \"foo|tq branch start\" docs/conventions/developer-experience.md"
+          }
+        }
+      ],
+      "why": "near miss: the command after a | in a search pattern"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"usage:\ntq branch start <id>\""
+          }
+        }
+      ],
+      "why": "near miss: prints a usage line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "log() { echo \"$@\"; }\nlog branch start"
+          }
+        }
+      ],
+      "why": "near miss: a function that only prints"
     }
   ]
 }
