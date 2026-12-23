@@ -103,6 +103,14 @@
     {
       "answer": "**Native install.**\n\nWhy: jobs get the server's tools directly.",
       "why": "the reason is on another line"
+    },
+    {
+      "answer": "**Use native install.** Jobs can still use Docker.",
+      "why": "saved reply: a side note, not a reason"
+    },
+    {
+      "answer": "**Native.** It can run in the background.",
+      "why": "both options can"
     }
   ]
 }
