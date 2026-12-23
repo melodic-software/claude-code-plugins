@@ -19,8 +19,8 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 
+import { runAsScript } from "../lib/run-main.mjs";
 import { fixContentRefusal } from "../pr-unblock/dependency-classify.mjs";
 import { unifiedDiff } from "./unified-diff.mjs";
 
@@ -246,11 +246,4 @@ export function main(argv, { log = (line) => console.log(line) } = {}) {
   return code;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    process.exitCode = main(process.argv.slice(2));
-  } catch (error) {
-    console.log(`::error::dependency-relock failed: ${error.message}`);
-    process.exitCode = 1;
-  }
-}
+runAsScript(import.meta.url, "dependency-relock", async () => main(process.argv.slice(2)));

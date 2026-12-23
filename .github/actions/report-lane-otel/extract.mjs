@@ -1,7 +1,9 @@
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 const MODEL_PATTERN = /^[\w.:@[\]-]{1,100}$/u;
 const CLOSED_TOKEN_PATTERN = /^[a-z0-9][a-z0-9_:-]{0,63}$/iu;
@@ -131,26 +133,16 @@ function readLogUsage(logFilePath) {
   }
 }
 
+function uniqueModels(names) {
+  const matching = names.map((name) => name.trim()).filter((name) => MODEL_PATTERN.test(name));
+  return [...new Set(matching)].slice(0, MAX_MODELS);
+}
+
 function collectModels(messages, lastResult) {
-  const models = [];
-  const seen = new Set();
-  const pushModel = (name) => {
-    const trimmed = String(name ?? "").trim();
-    if (MODEL_PATTERN.test(trimmed) && !seen.has(trimmed) && models.length < MAX_MODELS) {
-      seen.add(trimmed);
-      models.push(trimmed);
-    }
-  };
   const modelUsage = lastResult?.modelUsage;
-  if (modelUsage && typeof modelUsage === "object" && !Array.isArray(modelUsage)) {
-    for (const key of Object.keys(modelUsage)) pushModel(key);
-  }
-  for (const msg of messages) {
-    if (msg?.type === "system" && msg.subtype === "init" && typeof msg.model === "string") {
-      pushModel(msg.model);
-    }
-  }
-  return models;
+  const used = modelUsage && typeof modelUsage === "object" && !Array.isArray(modelUsage) ? Object.keys(modelUsage) : [];
+  const inits = messages.filter((msg) => msg?.type === "system" && msg.subtype === "init" && typeof msg.model === "string");
+  return uniqueModels([...used, ...inits.map((msg) => msg.model)]);
 }
 
 function pickStopReason(lastResult, lastAssistant) {
@@ -215,20 +207,8 @@ function resolveFailureClass(env, execution, taskResult) {
 }
 
 function extractModels(explicitModels, messageModels) {
-  const list = [];
-  const seen = new Set();
-  const add = (value) => {
-    const trimmed = String(value ?? "").trim();
-    if (MODEL_PATTERN.test(trimmed) && !seen.has(trimmed) && list.length < MAX_MODELS) {
-      seen.add(trimmed);
-      list.push(trimmed);
-    }
-  };
-  for (const part of String(explicitModels ?? "").split(",")) add(part);
-  if (list.length === 0) {
-    for (const model of messageModels) add(model);
-  }
-  return list.join(",");
+  const explicit = uniqueModels(String(explicitModels ?? "").split(","));
+  return (explicit.length > 0 ? explicit : messageModels).join(",");
 }
 
 const OPTION_ENV_MAP = [
@@ -312,16 +292,11 @@ export function extractTelemetryMeta(rawEnv) {
   };
 }
 
-export function writeGithubOutputs(outputs, outputFile) {
-  const lines = Object.entries(outputs).map(([key, value]) => `${key}=${String(value).replace(/[\r\n]/gu, "")}`);
-  appendFileSync(outputFile, `${lines.join("\n")}\n`, "utf8");
-}
-
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const outputFile = (process.env.GITHUB_OUTPUT ?? "").trim();
   if (!outputFile) {
     console.error("report-lane-otel/extract: GITHUB_OUTPUT is required");
     process.exit(1);
   }
-  writeGithubOutputs(extractTelemetryMeta(process.env), outputFile);
+  setOutputs(extractTelemetryMeta(process.env), outputFile);
 }

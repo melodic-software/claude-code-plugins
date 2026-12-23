@@ -88,10 +88,10 @@ So, in preference order:
    ground either: it has no effect at all, because the MSYS runtime reads the *environment*.
 4. A prefix is only scoped when its command word is **not a shell**. `MSYS_NO_PATHCONV=1 bash -c
    '…'` (and `env MSYS_NO_PATHCONV=1 sh -c '…'`) leaks into every command inside that child, because
-   a prefix scopes to one *process* and an interpreter's process is the whole script. Measured:
+   a prefix scopes to one *process* and an interpreter's process is the whole script. Measured, against the
+   last row above:
 
    ```text
-   bash -c 'MSYS_NO_PATHCONV=1 git ... /d/a; git ... /d/b'  ->  '/d/a' then 'D:/b'   scoped
    MSYS_NO_PATHCONV=1 bash -c 'git ... /d/a; git ... /d/b'  ->  '/d/a' then '/d/b'   leaks
    ```
 
@@ -160,14 +160,11 @@ carries the defect's on-disk fingerprint, in either of two classes:
   one-character folder at a drive root is unremarkable on its own (`<drive>:\a` is the workspace root
   on a GitHub-hosted Windows runner), and only becomes this defect's signature when the letter is one
   an author could have spelled into an MSYS path.
-- **A known temp-sink name at a drive root** (`C:\tmp`), a POSIX `/tmp` literal resolved the same
-  way. The name vocabulary is deliberately the one
-  [`plugins/guardrails/hooks/block-windows-drive-tmp.sh`](../../../plugins/guardrails/hooks/block-windows-drive-tmp.sh)
-  already blocks: `tmp` is the only drive-root sink in that guard (`/var/tmp` and `%TEMP%` are
-  legitimate and never sit at a volume root), so it is the only name here; the two lists grow
-  together. Sink names match case-insensitively (Windows filesystems fold case, so `C:\TMP` is
-  `C:\tmp`). An operator who keeps a deliberate `C:\tmp` exempts the name, in any casing, with
-  `DRIVE_ROOT_LITTER_IGNORE_SINKS=tmp`, an env var rather than a marker file inside the directory,
+- **A known sink name at a drive root** (`C:\tmp`), such as a POSIX `/tmp` literal resolved the same
+  way. The names are `tmp`, `.work`, `ev`, `builds` and `.pnpm-store`, matched case-insensitively
+  (Windows filesystems fold case, so `C:\TMP` is `C:\tmp`). An operator who keeps one deliberately
+  exempts the name, in any casing, with `DRIVE_ROOT_LITTER_IGNORE_SINKS=tmp` (a comma- or
+  space-separated list), an env var rather than a marker file inside the directory,
   because the detector cannot trust litter's own contents to prove intent.
 
 Both classes ignore a candidate that contains the current working directory, so a checkout that

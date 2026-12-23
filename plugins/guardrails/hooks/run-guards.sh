@@ -449,7 +449,7 @@ RUN_GUARDS_BPS_HD=()
 
 # https://github.com/melodic-software/claude-code-plugins/issues/21217 grammar parity with hook-bash-parse.sh; security review required before widening
 run_guards::bps_plain_words() {
-  local LC_ALL=C __rg_s="$1" __rg_nonprint=$'[^\t -~]'
+  local LC_ALL=C __rg_s="$1" __rg_nonprint=$'[^\t -~]' __rg_re __rg_q
   local __rg_re_ws=$'^[ \t]+'
   local __rg_re_sq=$'^\'([^\']*)\'([ \t]+|$)'
   local __rg_re_dq=$'^"([^"\\\\$`!]*)"([ \t]+|$)'
@@ -459,23 +459,15 @@ run_guards::bps_plain_words() {
   [[ -n "$__rg_s" && "$__rg_s" != *$__rg_nonprint* ]] || return 1
   [[ "$__rg_s" =~ $__rg_re_ws ]] && __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
   while [[ -n "$__rg_s" ]]; do
-    if [[ "$__rg_s" == "'"* ]]; then
-      [[ "$__rg_s" =~ $__rg_re_sq ]] || return 1
-      __rg_pw+=("${BASH_REMATCH[1]}")
-      __rg_pw_q+=(2)
-      __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
-    elif [[ "$__rg_s" == '"'* ]]; then
-      [[ "$__rg_s" =~ $__rg_re_dq ]] || return 1
-      __rg_pw+=("${BASH_REMATCH[1]}")
-      __rg_pw_q+=(2)
-      __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
-    elif [[ "$__rg_s" =~ $__rg_re_plain ]]; then
-      __rg_pw+=("${BASH_REMATCH[1]}")
-      __rg_pw_q+=(0)
-      __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
-    else
-      return 1
-    fi
+    case "$__rg_s" in
+      "'"*) __rg_re=$__rg_re_sq __rg_q=2 ;;
+      '"'*) __rg_re=$__rg_re_dq __rg_q=2 ;;
+      *) __rg_re=$__rg_re_plain __rg_q=0 ;;
+    esac
+    [[ "$__rg_s" =~ $__rg_re ]] || return 1
+    __rg_pw+=("${BASH_REMATCH[1]}")
+    __rg_pw_q+=("$__rg_q")
+    __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
   done
   ((${#__rg_pw[@]} > 0)) || return 1
   case "${__rg_pw[0]}" in
@@ -489,6 +481,15 @@ run_guards::bps_plain_words() {
   return 0
 }
 
+run_guards::bps_clear_seg() {
+  HOOK_SEG_WORD_QUOTED=()
+  HOOK_SEG_REDIR_OP=()
+  HOOK_SEG_REDIR_FD=()
+  HOOK_SEG_REDIR_TARGET=()
+  HOOK_SEG_REDIR_QUOTED=()
+  HOOK_SEG_REDIR_OPAQUE=()
+}
+
 # shellcheck disable=SC2329  # invoked by every guard sourced below
 hook::bash_parse_segments() {
   if ((RUN_GUARDS_BPS_HAVE)) && [[ "$1" == "$RUN_GUARDS_BPS_KEY" ]]; then
@@ -498,14 +499,11 @@ hook::bash_parse_segments() {
   local -a __rg_pw=() __rg_pw_q=()
   if run_guards::bps_plain_words "$1"; then
     HOOK_BPS_FAIL=""
+    run_guards::bps_clear_seg
     HOOK_SEG_WORD_QUOTED=("${__rg_pw_q[@]}")
-    HOOK_SEG_REDIR_OP=()
-    HOOK_SEG_REDIR_FD=()
-    HOOK_SEG_REDIR_TARGET=()
-    HOOK_SEG_REDIR_QUOTED=()
-    HOOK_SEG_REDIR_OPAQUE=()
     HOOK_HEREDOC_BODIES=()
-    if ((! RUN_GUARDS_BPS_DEPTH)); then
+    local __rg_depth=$RUN_GUARDS_BPS_DEPTH
+    if ((! __rg_depth)); then
       RUN_GUARDS_BPS_KEY=$1
       RUN_GUARDS_BPS_ARGC=("${#__rg_pw[@]}")
       RUN_GUARDS_BPS_REDC=(0)
@@ -518,18 +516,11 @@ hook::bash_parse_segments() {
       RUN_GUARDS_BPS_ROPQ=()
       RUN_GUARDS_BPS_HD=()
       RUN_GUARDS_BPS_HAVE=1
-      RUN_GUARDS_BPS_DEPTH=1
-      "$2" "${__rg_pw[@]}"
-      RUN_GUARDS_BPS_DEPTH=0
-    else
-      "$2" "${__rg_pw[@]}"
     fi
-    HOOK_SEG_WORD_QUOTED=()
-    HOOK_SEG_REDIR_OP=()
-    HOOK_SEG_REDIR_FD=()
-    HOOK_SEG_REDIR_TARGET=()
-    HOOK_SEG_REDIR_QUOTED=()
-    HOOK_SEG_REDIR_OPAQUE=()
+    RUN_GUARDS_BPS_DEPTH=1
+    "$2" "${__rg_pw[@]}"
+    RUN_GUARDS_BPS_DEPTH=$__rg_depth
+    run_guards::bps_clear_seg
     return 0
   fi
   if ((RUN_GUARDS_BPS_DEPTH)); then
@@ -571,41 +562,25 @@ run_guards::bps_record() {
 }
 
 run_guards::bps_replay() {
-  local __rg_cb="$1" __rg_k __rg_j __rg_a __rg_c __rg_w=0 __rg_r=0
+  local __rg_cb="$1" __rg_k __rg_a __rg_c __rg_w=0 __rg_r=0
   local __rg_depth=$RUN_GUARDS_BPS_DEPTH
   local -a __rg_argv=()
   RUN_GUARDS_BPS_DEPTH=1
   for ((__rg_k = 0; __rg_k < ${#RUN_GUARDS_BPS_ARGC[@]}; __rg_k++)); do
     __rg_a=${RUN_GUARDS_BPS_ARGC[__rg_k]}
     __rg_c=${RUN_GUARDS_BPS_REDC[__rg_k]}
-    __rg_argv=()
-    HOOK_SEG_WORD_QUOTED=()
-    for ((__rg_j = 0; __rg_j < __rg_a; __rg_j++)); do
-      __rg_argv+=("${RUN_GUARDS_BPS_WORDS[__rg_w + __rg_j]}")
-      HOOK_SEG_WORD_QUOTED+=("${RUN_GUARDS_BPS_WQ[__rg_w + __rg_j]}")
-    done
-    HOOK_SEG_REDIR_OP=()
-    HOOK_SEG_REDIR_FD=()
-    HOOK_SEG_REDIR_TARGET=()
-    HOOK_SEG_REDIR_QUOTED=()
-    HOOK_SEG_REDIR_OPAQUE=()
-    for ((__rg_j = 0; __rg_j < __rg_c; __rg_j++)); do
-      HOOK_SEG_REDIR_OP+=("${RUN_GUARDS_BPS_ROP[__rg_r + __rg_j]}")
-      HOOK_SEG_REDIR_FD+=("${RUN_GUARDS_BPS_RFD[__rg_r + __rg_j]}")
-      HOOK_SEG_REDIR_TARGET+=("${RUN_GUARDS_BPS_RTGT[__rg_r + __rg_j]}")
-      HOOK_SEG_REDIR_QUOTED+=("${RUN_GUARDS_BPS_RQ[__rg_r + __rg_j]}")
-      HOOK_SEG_REDIR_OPAQUE+=("${RUN_GUARDS_BPS_ROPQ[__rg_r + __rg_j]}")
-    done
+    __rg_argv=(${RUN_GUARDS_BPS_WORDS[@]+"${RUN_GUARDS_BPS_WORDS[@]:__rg_w:__rg_a}"})
+    HOOK_SEG_WORD_QUOTED=(${RUN_GUARDS_BPS_WQ[@]+"${RUN_GUARDS_BPS_WQ[@]:__rg_w:__rg_a}"})
+    HOOK_SEG_REDIR_OP=(${RUN_GUARDS_BPS_ROP[@]+"${RUN_GUARDS_BPS_ROP[@]:__rg_r:__rg_c}"})
+    HOOK_SEG_REDIR_FD=(${RUN_GUARDS_BPS_RFD[@]+"${RUN_GUARDS_BPS_RFD[@]:__rg_r:__rg_c}"})
+    HOOK_SEG_REDIR_TARGET=(${RUN_GUARDS_BPS_RTGT[@]+"${RUN_GUARDS_BPS_RTGT[@]:__rg_r:__rg_c}"})
+    HOOK_SEG_REDIR_QUOTED=(${RUN_GUARDS_BPS_RQ[@]+"${RUN_GUARDS_BPS_RQ[@]:__rg_r:__rg_c}"})
+    HOOK_SEG_REDIR_OPAQUE=(${RUN_GUARDS_BPS_ROPQ[@]+"${RUN_GUARDS_BPS_ROPQ[@]:__rg_r:__rg_c}"})
     __rg_w=$((__rg_w + __rg_a))
     __rg_r=$((__rg_r + __rg_c))
     "$__rg_cb" "${__rg_argv[@]}"
   done
-  HOOK_SEG_WORD_QUOTED=()
-  HOOK_SEG_REDIR_OP=()
-  HOOK_SEG_REDIR_FD=()
-  HOOK_SEG_REDIR_TARGET=()
-  HOOK_SEG_REDIR_QUOTED=()
-  HOOK_SEG_REDIR_OPAQUE=()
+  run_guards::bps_clear_seg
   HOOK_HEREDOC_BODIES=(${RUN_GUARDS_BPS_HD[@]+"${RUN_GUARDS_BPS_HD[@]}"})
   RUN_GUARDS_BPS_DEPTH=$__rg_depth
 }

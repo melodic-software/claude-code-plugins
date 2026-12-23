@@ -56,12 +56,14 @@ entry stays one line per verb and a reviewer sees any change to what runs in the
 
 ## The four verbs
 
-| Verb | When it runs | Who runs it | What it does |
-|---|---|---|---|
-| `setup` | once the worktree exists, before any work in it | `/source-control:worktree create`, and a worker that provisions its own worktree | installs dependencies, copies or generates local config, prepares databases |
-| `up` | before the app is driven | `/testing:run-e2e` | starts the services this worktree needs |
-| `info` | after `up`, before the app is driven | `/testing:run-e2e` | prints `KEY=value` lines describing how to reach the running app, such as `APP_URL=http://127.0.0.1:49153` |
-| `down` | before the worktree is removed | `/source-control:worktree cleanup` | stops this worktree's services and removes their containers and volumes |
+| Verb | When it runs | What it does |
+|---|---|---|
+| `setup` | once the worktree exists, before any work in it | installs dependencies, copies or generates local config, prepares databases |
+| `up` | before the app is driven | starts the services this worktree needs |
+| `info` | after `up`, before the app is driven | prints `KEY=value` lines describing how to reach the running app, such as `APP_URL=http://127.0.0.1:49153` |
+| `down` | before the worktree is removed | stops this worktree's services and removes their containers and volumes |
+
+[Readers](#readers) lists the skills that run each verb.
 
 Every verb must be **idempotent**: running it twice leaves the same state as running it once. A
 creation that is retried, an e2e run that repeats, and a cloud session that resumes all run a verb
@@ -182,8 +184,7 @@ why the [untrusted-input rule](#untrusted-input-worktrees) applies to cloud host
 ## What protects the entry
 
 - Skills read the entry from the fetched default branch, so only a merged change moves the entry.
-  The script the entry names runs from the checked-out branch, as any test run does, so a branch
-  can change what that script does (see [Residual risks](#residual-risks)).
+  The script it names is not covered (see [Residual risks](#residual-risks)).
 - A change reaches the default branch through a pull request; treat a diff to
   `docs/conventions/workspace-environment.md`, or to a script it names, as a change to what agents
   run unattended, and ask a person before merging it.
@@ -207,9 +208,6 @@ why the [untrusted-input rule](#untrusted-input-worktrees) applies to cloud host
 - A merged change to the entry, or to a script it names, runs on every later worktree, locally under
   the session's permission mode. In an unattended local lane that means no isolation beyond this
   machine's user account.
-- Until the PR pipeline forces `docs/conventions/workspace-environment.md` into its denied paths
-  (#6202), an unattended merge in a repository whose pipeline config does not list it can carry a
-  change to the entry.
 - The default-branch read fixes only the entry. The script it names runs from the checked-out
   branch, so a branch that edits that script changes what `setup`, `up`, `info` or `down` does
   before any merge, and a script that runs the branch's own build or tests executes that branch's
