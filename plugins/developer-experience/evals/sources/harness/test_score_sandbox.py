@@ -1,5 +1,3 @@
-"""The scorer runs a run's code only inside bubblewrap."""
-
 from __future__ import annotations
 
 import contextlib

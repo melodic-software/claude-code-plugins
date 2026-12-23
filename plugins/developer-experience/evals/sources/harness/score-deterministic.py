@@ -123,9 +123,6 @@ def _bwrap() -> str:
 
 
 def _sandboxed(cmd, cwd, env):
-    """cmd under bubblewrap: no network, and of the host only system files, this Python,
-    dotnet, the NuGet cache and the run's directory, where cwd and a build's -o directory
-    are writable."""
     if shutil.which(cmd[0]) is None:
         raise FileNotFoundError(f"{cmd[0]} is not on PATH")
     cwd = Path(cwd)
