@@ -21,7 +21,7 @@ check "leaves an empty string alone" '' ''
 check "leaves plain text alone" 'plain /tmp/x (feature/y); 100%' 'plain /tmp/x (feature/y); 100%'
 check "leaves UTF-8 alone" 'répô' 'répô'
 check "escapes a quote" 'a\"b' 'a"b'
-check "escapes a backslash" 'D:\\worktrees\\b' 'D:\worktrees\b'
+check "escapes a backslash" 'D:\\worktrees\\b' 'D:\worktrees\b' # portability-ok: a literal Windows path, not a pattern
 check "escapes tab, newline and carriage return" 'a\tb\nc\rd' $'a\tb\nc\rd'
 check "escapes other control bytes" 'a\u0001b' $'a\001b'
 check "keeps DEL" $'a\177b' $'a\177b'

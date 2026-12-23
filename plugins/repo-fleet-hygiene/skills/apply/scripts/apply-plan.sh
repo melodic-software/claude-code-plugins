@@ -6,7 +6,7 @@ set -euo pipefail
 
 PROG=${0##*/}
 SELF="${BASH_SOURCE[0]}"
-[[ ! -L "$SELF" ]] || SELF="$(readlink -f -- "$SELF")"
+[[ ! -L "$SELF" ]] || SELF="$(realpath -- "$SELF" 2>/dev/null || readlink -f -- "$SELF")"
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$SELF")" && pwd)"
 # shellcheck source=plugins/repo-fleet-hygiene/scripts/github-url.sh
 source "${SCRIPT_DIR%/*/*/*}/scripts/github-url.sh"
