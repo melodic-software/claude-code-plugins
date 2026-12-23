@@ -175,7 +175,7 @@ slice is graded on the source, research, and recommendations lanes alone.
 | `verification/<ISO-basic>Z-watch-outcomes.md` | verification | yes | METADATA | script (`check-watch-outcomes.js --write-report`) |
 | `run-state/watch.json` | run-state | yes | METADATA | script (`watch-state.js`; phase-map + `tempSession`) |
 | `run-state/watch-checklist.md` | run-state | yes | METADATA | script (`init-watch-checklist.js` from template) |
-| `run-state/continuation-prompt.md` | run-state | yes | METADATA | script (`watch-state.js`; session handoff) |
+| `run-state/continuation-prompt.md` | run-state | yes | METADATA | script (`watch-state.js`; session handoff; removed when the slice closes) |
 | `media/frames/frame-times.json` | (OS temp) | **never in repo** | METADATA | script (`scene-detect.js`; per-frame time fields, reloaded by `recover-watch-bootstrap.js`) |
 | `media/frames/`, `media/contact-sheets/` | (OS temp) | **never in repo** | n/a | OS temp only |
 | `*.vtt`, `video.*` | (OS temp) | no | SOURCE | OS temp, regenerable |
