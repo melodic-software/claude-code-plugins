@@ -23,7 +23,6 @@ UNCONDITIONAL_GATES=(
   adr-numbers
   rules-index
   rule-globs
-  as-of-recheck
   reference-verify
   cost-figures
   no-bypass-mode
@@ -269,10 +268,6 @@ run_one_gate() {
       ;;
     rules-index) gate_rules_index ;;
     rule-globs) gate_rule_globs ;;
-    as-of-recheck)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-as-of-recheck|as-of-recheck-baseline\.txt|shared-copies\.txt)|\.(md|ya?ml|json)$' \
-        scripts/check-as-of-recheck.sh --check
-      ;;
     reference-verify) gate_reference_verify ;;
     cost-figures)
       mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-cost-figures|cost-figures-(baseline|exempt)\.txt|shared-copies\.txt)|^docs/|^prompts/|^plugins/[^/]+/(README\.md|skills/|agents/|reference/)' \

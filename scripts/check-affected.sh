@@ -682,9 +682,6 @@ run_check size-check "bash plugins/code-metrics/skills/audit/scripts/audit-size.
 run_check spoke-plugin-root "scripts/check-spoke-plugin-root.sh --check" \
   "$tools/scripts/check-spoke-plugin-root.sh" --check
 
-run_check as-of-recheck "scripts/check-as-of-recheck.sh --check" \
-  "$tools/scripts/check-as-of-recheck.sh" --check
-
 run_check cost-figures "scripts/check-cost-figures.sh --check" \
   "$tools/scripts/check-cost-figures.sh" --check
 

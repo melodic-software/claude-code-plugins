@@ -360,7 +360,7 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    docs/skill-cheat-sheet.md | docs/upstream/* | plugins/*/skills/* | scripts/generate-cheatsheet.mjs | scripts/cheatsheet-config.mjs | scripts/lib/marker-block.mjs)
+    docs/skill-cheat-sheet.md | plugins/*/skills/* | scripts/generate-cheatsheet.mjs | scripts/cheatsheet-config.mjs | scripts/lib/marker-block.mjs)
       need_cheatsheet=1
       ;;
     *) ;;

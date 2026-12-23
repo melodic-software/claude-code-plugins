@@ -20,7 +20,7 @@ cp "$SELF_DIR/lib/standards-cache.sh" "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/li
 cp "$SELF_DIR/../plugins/guardrails/lib/path-detection/machine-path-patterns.sh" "$repo/plugins/guardrails/lib/path-detection/"
 
 for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
-  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift \
+  check-spoke-plugin-root check-cost-figures check-cross-plugin-source-drift \
   check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity \
   check-changed-skills check-comment-hygiene setup-env check-cant-fail-scan check-pipefail-grep-q \
   check-dead-code-diff; do
