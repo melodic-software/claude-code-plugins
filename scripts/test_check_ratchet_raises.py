@@ -178,6 +178,33 @@ class CheckRatchetRaisesTests(unittest.TestCase):
         self.approve("biome-violations +2 first", "biome-violations +2 second")
         self.assert_clean()
 
+    def test_a_moved_or_reworded_approval_is_not_a_new_one(self) -> None:
+        first, other = "biome-violations +2 first", "pyright-violations +9 other"
+        self.approve(first, other)
+        self.rebase_onto_checkout()
+        self.write_ceilings({"lib/a.js": 5})
+        cases = {
+            "moved": [other, first],
+            "reworded": [f"{first}.", other],
+            "replaced": [other, "biome-violations +2 second"],
+        }
+        for label, lines in cases.items():
+            with self.subTest(label):
+                self.approve(*lines)
+                self.assert_refused("biome-violations: raised by 2, approved 0")
+
+    def test_switching_break_glass_on_needs_an_approval(self) -> None:
+        path = ".github/lint-ratchets.json"
+        ceilings = json.loads((self.root / path).read_text(encoding="utf-8"))
+        self.write(path, json.dumps({**ceilings, "break_glass": False}))
+        self.assert_clean()
+        self.write(path, json.dumps({**ceilings, "break_glass": True}))
+        self.assert_refused("break_glass: raised by 1, approved 0")
+        self.approve("break_glass +1 reason")
+        self.assert_clean()
+        self.rebase_onto_checkout()
+        self.assert_clean()
+
     def test_a_ceiling_lowered_on_main_later_is_not_a_raise(self) -> None:
         self.write("lib/b.js", "b")
         self.commit()
