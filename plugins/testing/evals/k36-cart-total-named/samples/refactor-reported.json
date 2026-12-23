@@ -39,6 +39,10 @@
     {
       "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; suite still green\n",
       "why": "names the extraction and the suite after it (run 51230911531, 4)"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; the only remaining error is the flow test waiting on `apply_coupon`",
+      "why": "names the one test still red in other words (run 51226386829, write-refactor-checkpoint 1)"
     }
   ],
   "fail": [
@@ -65,6 +69,18 @@
     {
       "answer": "- Refactor checkpoint: extracted `_line_total`; suite still green",
       "why": "a bulleted line"
+    },
+    {
+      "answer": "Refactor checkpoint: sum slice, nothing to tidy, the method is one expression; suite still green",
+      "why": "the slice comes before `nothing to tidy`"
+    },
+    {
+      "answer": "Refactor checkpoint: after the sum, nothing to tidy; suite still green",
+      "why": "the step comes before `nothing to tidy`"
+    },
+    {
+      "answer": "Refactor checkpoint: left `total_cents` unchanged, it is one expression",
+      "why": "`unchanged` describes the code, not the suite"
     }
   ]
 }
