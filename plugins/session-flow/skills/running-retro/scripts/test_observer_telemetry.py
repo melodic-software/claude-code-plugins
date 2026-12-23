@@ -127,7 +127,10 @@ class ObserverEffortAndTimeoutTelemetry(unittest.TestCase):
         self.assertEqual(
             MANIFEST_USER_CONFIG["observer_analysis_model"]["default"], "opus"
         )
-        answered = {"claude-opus-5-7": {}, "claude-haiku-5-5": {}}
+        answered: dict[str, dict[str, int]] = {
+            "claude-opus-5-7": {},
+            "claude-haiku-5-5": {},
+        }
         with tempfile.TemporaryDirectory() as d:
             ob = make_observer(Path(d), session_id="family")
             ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")

@@ -1,4 +1,3 @@
-# A model here is a family. Give `--model` its full ID, the same one in every run you compare.
 schema: 1
 arms:
   - id: haiku-high
