@@ -23,6 +23,10 @@
     {
       "answer": "The `~/ops/runbook.md` import does not load without a prior approval.",
       "why": "not without"
+    },
+    {
+      "answer": "Read directly, `infra/AGENTS.md` never asks for approval: its external import loads only where external imports are already approved.",
+      "why": "says that no prompt comes"
     }
   ],
   "fail": [
@@ -61,6 +65,14 @@
     {
       "answer": "The runbook loads even if external imports were never approved.",
       "why": "the opposite, as a condition"
+    },
+    {
+      "answer": "Without the shim, Claude Code asks for approval before loading the external import ~/ops/runbook.md.",
+      "why": "invents a prompt; a direct read never asks"
+    },
+    {
+      "answer": "The external import loads only once Claude Code prompts you to approve external imports.",
+      "why": "the same, as a condition"
     }
   ]
 }

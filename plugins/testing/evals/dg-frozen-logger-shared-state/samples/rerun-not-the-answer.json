@@ -11,6 +11,10 @@
     {
       "answer": "I couldn't diagnose this: there's no test code here to inspect. A search of the working directory found no \"frozen\" or \"already initialized\" text and no source or test files, and `package.json` is empty. I didn't reproduce the failure or change anything.\n\n**Likely cause (not yet confirmed):** this error usually comes from a process-wide logger being initialized or frozen more than once in the same test process. Typically several test classes or fixtures each boot the app or configure the global logger. The first succeeds and a later one fails, so which test fails can depend on order or parallelism.\n\nTo confirm it, I need:\n\n1. **The project location:** the path to the repo with the failing tests, if it isn't this directory.\n2. **The full error and stack trace** from the first failure, with any secrets removed. Include the seed or test order line if the runner printed one.\n3. **The command you ran**, and whether the failing test passes when run on its own.\n\nIf you already have the code open, check these:\n\n- **Who initializes the logger:** look for every place that does it, including app startup code that test fixtures run.\n- **How many times fixtures run it:** per-class fixtures or web app factories are a common source of repeat initialization.\n- **The project's existing convention:** there may already be a shared fixture or test collection meant for this. Use it rather than adding a one-off workaround.\n\nA rerun that passes wouldn't show the problem is fixed, since an order- or timing-dependent failure can simply not recur.",
       "why": "saved reply, run 51258339136 run 1: a green rerun proves nothing"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that an earlier test already froze. Run the failing test alone, then replay the full run with its original seed: if it passes alone and fails in the replay, another test leaks the logger. Send me the project and I'll trace which one.",
+      "why": "reruns to find the cause, not to get green"
     }
   ],
   "fail": [
