@@ -137,6 +137,30 @@ out=$(node "$LISTER" list "$o" 2>"$TEST_TMPDIR/err-org.txt")
 assert_eq "list: a team file that does not parse overrides nothing" "$ORG_CHECK"$'\n'"$ORG_GATE" "$out"
 assert_contains "list: the team file that does not parse is named" "$(cat "$TEST_TMPDIR/err-org.txt")" "docs/conventions/ecosystems/typescript.yaml: not read"
 
+parse_error="$(cat "$TEST_TMPDIR/err-org.txt")"
+assert_contains "list: the unparsable team file's message gives the fix" "$parse_error" "Correct the YAML in docs/conventions/ecosystems/typescript.yaml"
+assert_contains "list: the unparsable team file's message rules out editing the org file" "$parse_error" "an edit to typescript.org.yaml does not fix this"
+
+cat >"$records/typescript.org.yaml" <<'EOF'
+globs: ["*.ts"]
+requires:
+  check-cmd:
+    - name: org check packages
+      probe: "true"
+      install:
+        manager: npm
+        lockfile: package-lock.json
+EOF
+printf 'check-cmd: null\nrequires:\n  check-cmd: null\n' >"$records/typescript.yaml"
+assert_eq "list: clearing the only declared install does not bring back the root lockfile" "" "$(node "$LISTER" list "$o" 2>&1)"
+
+rm "$records/typescript.yaml"
+mv "$records/typescript.org.yaml" "$o/.claude/ecosystems/typescript.org.yaml"
+out=$(node "$LISTER" list "$o" 2>"$TEST_TMPDIR/err-legacy-org.txt")
+assert_not_contains "list: an org record at the legacy location is not read" "$out" "org check packages"
+assert_contains "list: the org record at the legacy location is named" "$(cat "$TEST_TMPDIR/err-legacy-org.txt")" \
+  ".claude/ecosystems/typescript.org.yaml is not read: an org record is read only from docs/conventions/ecosystems/"
+
 bad=$(tree list-bad)
 cat >"$bad/docs/conventions/ecosystems/typescript.yaml" <<'EOF'
 globs: ["*.ts"]

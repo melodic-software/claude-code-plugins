@@ -27,8 +27,8 @@ Languages are detected from file extensions (TypeScript/JavaScript, Python, Bash
 complexity language is deferred and reported as such). Every other text file, markdown, JSON, YAML,
 PowerShell, a `Makefile`, lands in the catch-all `other` language, which carries a line count and
 nothing else: `audit size` measures it, and every other measure reports it as not applicable.
-When the consuming repository tracks `docs/conventions/ecosystems/<language>.yaml` files, their `globs`
-override the bundled map for that language. Two scopes are first-class: the default is the change,
+When the consuming repository tracks `docs/conventions/ecosystems/<language>.yaml` files, or its
+organization's `<language>.org.yaml` files beneath them, their `globs` override the bundled map for that language. Two scopes are first-class: the default is the change,
 files that differ from the merge-base with the default branch plus uncommitted and untracked
 files, and `--all` is the whole tree (every tracked or untracked-but-not-ignored file); explicit
 paths narrow either. Nothing depends on a framework, a build system, or the publisher.
@@ -85,8 +85,8 @@ Every key has a bundled default
 opinionated default is `scope.exclude`, which drops `node_modules`, `vendor`, `dist`, and `build`
 directories at any depth and reports what it dropped, and a team file that sets the key replaces
 the list whole. The consumer's
-`docs/conventions/ecosystems/<language>.yaml` files, when tracked, override language detection with their `globs`
-and `enabled`. References ship with their provenance: cyclomatic 20 cites ISO/IEC 5055:2021
+`docs/conventions/ecosystems/<language>.yaml` files, over its organization's `<language>.org.yaml`
+files, override language detection with their `globs` and `enabled` when tracked. References ship with their provenance: cyclomatic 20 cites ISO/IEC 5055:2021
 §8.2.117; the 1000-line file default is the plugin's own number and says so. Files are written in
 a documented YAML subset (block style, flow sequences of scalars, no flow mappings). Every key:
 `reference/config.md`; `/code-metrics:setup` writes the team layer and probes the collectors.

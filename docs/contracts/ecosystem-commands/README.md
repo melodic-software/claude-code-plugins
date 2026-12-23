@@ -177,7 +177,9 @@ Consuming repos should validate their files against the schema in their own gate
 `check-jsonschema` hook or CI lane); plugins should fail soft: a malformed file is read as
 absent with a warning, so the plugin goes on to infer the command, never a hard stop. Tolerant reading has a known edge: a misspelled
 key (`check_cmd` for `check-cmd`) passes the default schema check as an inert unknown key, so repos
-that want typo protection run `check-jsonschema --no-additional-properties` in their gate.
+that want typo protection validate in their gate against a schema of their own that holds only
+`"$schema": "https://json-schema.org/draft/2020-12/schema"`, a `$ref` to the schema the file must
+meet, and `"unevaluatedProperties": false`.
 
 ### What a record leaves out
 

@@ -43,13 +43,12 @@ repository, written by a sync. It is a rung-1 layer between user-global and team
 file or the personal override sets wins over it, a list is replaced whole, and every key they leave
 out comes from the org file.
 
-- An org file is a record of the repository's own. With only `<ecosystem>.org.yaml` the ecosystem is
-  recorded, and the repository is not one "with no ecosystem record of its own".
 - A layer that does not parse is reported and read as absent; the layers that parse still resolve.
 - Nothing writes the org file here. A difference goes in `<ecosystem>.yaml`, which then holds only
   the keys that differ.
-- For `/toolchain:check --propose-records`, an org file alone does not stop a draft. Pass `write` no
-  `--glob` then: the draft holds only the keys the org record leaves out.
+- For `/toolchain:check --propose-records`, an org file alone does not stop a draft. The draft holds
+  only the keys the org record leaves out, and the script refuses any other: pass `write` no
+  `--glob` when the org record sets `globs`.
   An ecosystem whose `assumed:` lines all cite the org file needs no draft.
 
 ## Covered ecosystems
@@ -57,13 +56,13 @@ out comes from the org file.
 No closed list decides which ecosystem ids a run accepts. An id is **covered** when any of these
 holds:
 
-- **Recorded.** A `<id>.yaml` or `<id>.local.yaml` exists at any rung-1 layer (user-global, team
-  or personal override), whatever the id.
+- **Recorded.** A `<id>.yaml`, `<id>.org.yaml` or `<id>.local.yaml` exists at any rung-1 layer
+  (user-global, org, team or personal override), whatever the id.
 - **Stated.** The repository's own instructions (the files "Unattended runs" lists under
   Stated) name a command for the id. Its globs are the file types that command checks.
 - **Inferred this run.** Rung 2 inferred a command surface for the id from the repo's build files
-  in this run. In a repository with no ecosystem record of its own (none at the team or personal
-  layer; a user-global record does not count), a changed file's own language or format, read from
+  in this run. In a repository with no ecosystem record of its own (none at the org, team or
+  personal layer; a user-global record does not count), a changed file's own language or format, read from
   its extension, also infers its id, with that type's extensions as its globs. The report names each inferred id with the globs inferred for it, on one line per
   id: `Inferred <id>: globs <glob>, <glob>`.
 
@@ -71,14 +70,14 @@ Name a stated or inferred id by the id the skills' aliases resolve to where one 
 `python`, `typescript` for a JavaScript or TypeScript package, `bash` for shell, `powershell`,
 `markdown`, `go`), else by the language or format's lowercase kebab-case name. The plugin ships no
 ecosystem file, so no id is covered unless it is recorded, stated or inferred. Once a repository
-records any ecosystem of its own (at the team or personal layer), a file type no layer records,
+records any ecosystem of its own (at the org, team or personal layer), a file type no layer records,
 nothing states and no build file implies is outside every ecosystem.
 
 Before detection, `all` or an ecosystem filter, look for build files of ecosystems that are not
 recorded (a `Cargo.toml`, a `pyproject.toml`, a `package.json`) and run rung 2 for each id they
 point to. Add each stated id, and in a repository with no ecosystem record of its own (none at
-the team or personal layer), each id a changed file's type infers. So a stated or inferred id joins the set before any glob is matched or any filter is
-checked.
+the org, team or personal layer), each id a changed file's type infers. So a stated or inferred id
+joins the set before any glob is matched or any filter is checked.
 Detection, `all`, an ecosystem filter and the files-outside-every-ecosystem rule all read this set.
 An unattended run takes only the id and its globs from this pass, offers nothing, and resolves the
 id's commands by "Unattended runs" below.

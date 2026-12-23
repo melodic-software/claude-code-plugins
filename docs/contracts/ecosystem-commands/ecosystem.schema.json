@@ -8,7 +8,6 @@
   "$defs": {
     "layer": {
       "type": "object",
-      "additionalProperties": true,
       "properties": {
         "enabled": {
           "type": "boolean",

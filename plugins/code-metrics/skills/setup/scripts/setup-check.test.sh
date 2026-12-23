@@ -214,6 +214,9 @@ mv "$eco_repo/docs/conventions/ecosystems/rust.yaml" "$eco_repo/docs/conventions
 rm "$eco_repo/.claude/ecosystems/rust.yaml"
 out="$(bash "$SCRIPT" --repo-root "$eco_repo" --home "$fake")"
 assert_row "an org record alone is honored for its language" "$out" "PASS  ecosystem rust.org.yaml +parses; its globs and enabled key are honored for language detection"
+mv "$eco_repo/docs/conventions/ecosystems/rust.org.yaml" "$eco_repo/.claude/ecosystems/rust.org.yaml"
+out="$(bash "$SCRIPT" --repo-root "$eco_repo" --home "$fake")"
+assert_row "an org record at the legacy location is reported as not read" "$out" "WARN  ecosystem .claude/ecosystems/rust.org.yaml +is not read: an org record is read only from docs/conventions/ecosystems/"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

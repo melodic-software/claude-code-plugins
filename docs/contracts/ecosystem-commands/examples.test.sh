@@ -72,5 +72,24 @@ else
   ok "a file with no globs is rejected as a complete record"
 fi
 
+cat >"$tmp/strict.schema.json" <<EOF
+{
+  "\$schema": "https://json-schema.org/draft/2020-12/schema",
+  "\$ref": "file://$OVERRIDE_SCHEMA",
+  "unevaluatedProperties": false
+}
+EOF
+printf 'test_cmd: "bats tests"\n' >"$tmp/misspelled-key.yaml"
+if out="$("$validator" --schemafile "$tmp/strict.schema.json" "$tmp/override-ok.yaml" 2>&1)"; then
+  ok "a schema that closes the unknown keys accepts the known ones"
+else
+  bad "a schema that closes the unknown keys refuses the known ones: $out"
+fi
+if "$validator" --schemafile "$tmp/strict.schema.json" "$tmp/misspelled-key.yaml" >/dev/null 2>&1; then
+  bad "a schema that closes the unknown keys accepts a misspelled one"
+else
+  ok "a schema that closes the unknown keys refuses a misspelled one"
+fi
+
 printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
 ((fail == 0))

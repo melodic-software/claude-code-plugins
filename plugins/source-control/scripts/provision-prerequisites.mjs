@@ -36,13 +36,17 @@ function entriesOf(record) {
   return out.filter(isObject);
 }
 
+const installCount = (record) => entriesOf(record).filter((entry) => "install" in entry).length;
+
 function recordFiles(root, warn) {
   const dirOf = new Map();
   for (const rel of RECORD_DIRS) {
     const dir = path.join(root, rel);
     if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".yaml")).sort()) {
-      if (!dirOf.has(file)) dirOf.set(file, rel);
+      if (rel !== RECORD_DIRS[0] && file.endsWith(ORG_SUFFIX)) {
+        warn(`${rel}/${file} is not read: an org record is read only from ${RECORD_DIRS[0]}/, where the organization's sync writes it; delete this file`);
+      } else if (!dirOf.has(file)) dirOf.set(file, rel);
       else warn(`${rel}/${file} is not read: ${dirOf.get(file)}/${file} takes its place`);
     }
   }
@@ -71,7 +75,7 @@ function recordsOver(orgFile, files, root, warn) {
         const record = parse(text);
         return isObject(record) ? [record] : [];
       } catch (err) {
-        if (!declaresInstall(text)) warn(`${rel}/${file}: not read (${err.message}); it overrides nothing in ${orgFile}`);
+        if (!declaresInstall(text)) warn(`${rel}/${file}: not read (${err.message}); it overrides nothing in ${orgFile}. Correct the YAML in ${rel}/${file}; an edit to ${orgFile} does not fix this, because the sync overwrites it`);
         return [];
       }
     });
@@ -93,7 +97,11 @@ export function listInstalls(root, warn = () => {}) {
       warn(`${where}: not read (${err.message}); its install entries are skipped`);
       continue;
     }
-    if (file.endsWith(ORG_SUFFIX)) record = withoutOverriddenKeys(record, recordsOver(file, files, root, warn));
+    if (file.endsWith(ORG_SUFFIX)) {
+      const kept = withoutOverriddenKeys(record, recordsOver(file, files, root, warn));
+      declared += installCount(record) - installCount(kept);
+      record = kept;
+    }
     for (const entry of entriesOf(record)) {
       if (!("install" in entry)) continue;
       declared++;

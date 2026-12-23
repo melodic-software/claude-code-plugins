@@ -44,7 +44,8 @@ record, written by a sync (the ladder's "Org layer"). It changes both actions:
 - **`check`** reports an ecosystem with only an org file as configured, and names the file each
   resolved key comes from. The org file is validated as a complete record. The team file beside it
   is validated against the contract's `ecosystem-override.schema.json`, which requires no key. INFO
-  each team key that repeats the org value, with "delete the key" as the remediation.
+  each team key that repeats the org value, with "delete the key, and delete the file when no key is
+  left" as the remediation.
 - **`apply`** writes to `<ecosystem>.yaml` only the keys whose accepted value differs from the org
   record, `globs` included. When none differs, write no file and say that the org record covers the
   ecosystem. When a changed command has a `requires` entry in the org record, write that entry too,
@@ -148,8 +149,9 @@ guessing. Offer any ecosystem the repo has that inference missed.
 ### 4. Write the files
 
 Materialize one `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` per accepted ecosystem,
-conforming to the contract's `ecosystem.schema.json`. Each file carries a one-line header comment citing the
-contract, `globs` (required), the four command keys (`null` where a phase does not apply), and the
+conforming to the contract's `ecosystem.schema.json`; beside an org file, write only what "Org
+baseline" allows, conforming to `ecosystem-override.schema.json`. Each file carries a one-line header
+comment citing the contract. A complete record also carries `globs` (required), the four command keys (`null` where a phase does not apply), and the
 optional keys that apply (`anchor`, `project-discovery`, `opt-in`, `install-hint`, `requires`, `gates`, `notes`,
 `lint-cmd`, `test-changed-cmd`, `code-fix-cmd`).
 Write `requires` for a command that needs more than its tool on `PATH`, such as a runtime package
@@ -162,15 +164,16 @@ values and sends the person here with them. Write `lint-cmd` only as a report-on
 record's command.
 
 Recommend the consumer validate these in their own gate, a `check-jsonschema` hook or CI lane against
-the contract schema catches typos the tolerant reader would otherwise ignore.
+the schema each file must meet (`ecosystem.schema.json` for a complete record,
+`ecosystem-override.schema.json` for a file beside an org file and for a `.local.yaml`) catches a
+wrong value before a reader ignores the file.
 
 ### 5. Offer the personal override convention
 
 Personal per-key overrides go in `docs/conventions/ecosystems/<ecosystem>.local.yaml`; a
 user-global base at `~/.claude/ecosystems/<ecosystem>.yaml` is also honored. Layers resolve
-user-global → team → personal override, additively per key. Recommend the consumer add the recursive
+user-global → org → team → personal override, additively per key. Recommend the consumer add the recursive
 `docs/conventions/**/*.local.*` line to `.gitignore` if not already covered.
-An org file resolves between the user-global and the team file.
 
 ## Output
 
