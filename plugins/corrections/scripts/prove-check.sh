@@ -25,12 +25,7 @@ check=""
 old=""
 plant=""
 fixture=""
-new="HEAD"
-have_check=0
-have_old=0
-have_plant=0
-have_fixture=0
-have_new=0
+new=""
 while (($# > 0)); do
   case "$1" in
     --check | --old | --plant | --fixture | --new)
@@ -38,11 +33,11 @@ while (($# > 0)); do
         usage_error "$1 needs a value"
       fi
       case "$1" in
-        --check) check="$2" have_check=1 ;;
-        --old) old="$2" have_old=1 ;;
-        --plant) plant="$2" have_plant=1 ;;
-        --fixture) fixture="$2" have_fixture=1 ;;
-        --new) new="$2" have_new=1 ;;
+        --check) check="$2" ;;
+        --old) old="$2" ;;
+        --plant) plant="$2" ;;
+        --fixture) fixture="$2" ;;
+        --new) new="$2" ;;
         *) ;;
       esac
       shift 2
@@ -56,7 +51,7 @@ while (($# > 0)); do
       ;;
   esac
 done
-if ((have_check == 0 || have_old + have_plant + have_fixture != 1)); then
+if [[ -z "$check" || "${old:+x}${plant:+x}${fixture:+x}" != x ]]; then
   usage_error "--check and exactly one of --old, --plant or --fixture are required"
 fi
 
@@ -104,11 +99,12 @@ prove_fixture() {
   fi
   exit "$rc"
 }
-if ((have_fixture == 1)); then
-  ((have_new == 0)) || usage_error "--new does not apply to --fixture"
+if [[ -n "$fixture" ]]; then
+  [[ -z "$new" ]] || usage_error "--new does not apply to --fixture"
   prove_fixture
 fi
-if ((have_plant == 1)); then
+new="${new:-HEAD}"
+if [[ -n "$plant" ]]; then
   [[ -f "$plant" && -r "$plant" ]] || die "--plant is not a readable file: $plant"
   plant="$(cd "$(dirname "$plant")" && pwd)/$(basename "$plant")"
 fi
@@ -117,7 +113,7 @@ command -v git >/dev/null 2>&1 || die "git is required"
 repo="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git repository"
 
 new_sha="$(git -C "$repo" rev-parse --verify --quiet "$new^{commit}")" || die "--new is not a commit: $new"
-if ((have_old == 1)); then
+if [[ -n "$old" ]]; then
   old_sha="$(git -C "$repo" rev-parse --verify --quiet "$old^{commit}")" || die "--old is not a commit: $old"
 fi
 
@@ -133,9 +129,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if ((have_plant == 1)); then
-  git -C "$repo" worktree add --detach "$work/old" "$new_sha" >/dev/null 2>&1 ||
-    die "could not create a worktree at $new_sha"
+add_worktree() {
+  git -C "$repo" worktree add --detach "$1" "$2" >/dev/null 2>&1 ||
+    die "could not create a worktree at $2"
+}
+
+if [[ -n "$plant" ]]; then
+  add_worktree "$work/old" "$new_sha"
   git -C "$work/old" apply --index --recount "$plant" >&2 ||
     die "the plant does not apply to $new: $plant"
   git -C "$work/old" -c core.hooksPath=/dev/null -c commit.gpgsign=false \
@@ -145,11 +145,9 @@ if ((have_plant == 1)); then
   old_sha="$(git -C "$work/old" rev-parse HEAD)" || die "could not read the plant commit"
   old="planted $old_sha"
 else
-  git -C "$repo" worktree add --detach "$work/old" "$old_sha" >/dev/null 2>&1 ||
-    die "could not create a worktree at $old_sha"
+  add_worktree "$work/old" "$old_sha"
 fi
-git -C "$repo" worktree add --detach "$work/new" "$new_sha" >/dev/null 2>&1 ||
-  die "could not create a worktree at $new_sha"
+add_worktree "$work/new" "$new_sha"
 
 run_check() {
   (

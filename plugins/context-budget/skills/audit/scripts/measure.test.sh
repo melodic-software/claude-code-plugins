@@ -622,6 +622,27 @@ else
   fail "verify-catalogue --find-unstored exited nonzero"
 fi
 
+overlapcat="$WORK/overlap-levers.json"
+node -e '
+const fs = require("fs");
+fs.writeFileSync(process.argv[1], JSON.stringify({
+  schema: "context-budget.levers/1",
+  levers: [
+    { id: "tokens", binaryTokens: ["aaBb", "aaBbCc", "aBbC", "xx", "a.b", "key\u00e9"] },
+    { id: "keys", title: "9abC _dE1f ABcD plain FOO x2Y", detection: "aaBb" },
+  ],
+}));
+' "$overlapcat"
+printf 'aaBbCc aaBb xxxxx a.b acb key\303\251 dE1f' >"$WORK/overlap-bin"
+overlapout="$WORK/verify-overlap.json"
+if node "$ENGINE" verify-catalogue --binary "$WORK/overlap-bin" --catalogue "$overlapcat" --out "$overlapout" >/dev/null; then
+  assert_eq "$(jsonget "$overlapout" 'j.rows.map((r)=>r.tokens.map((t)=>t.name+"="+t.hits).join(" ")).join("; ")')" \
+    "aaBb=2 aaBbCc=1 aBbC=1 xx=2 a.b=1 keyé=1; abC=0 dE1f=1 cD=0 x2Y=0 aaBb=2" \
+    "names inside other names are counted separately, each without overlap" "overlapping names miscounted"
+else
+  fail "verify-catalogue exited nonzero on overlapping names"
+fi
+
 redoscat="$WORK/redos-levers.json"
 node -e '
 const fs = require("fs");

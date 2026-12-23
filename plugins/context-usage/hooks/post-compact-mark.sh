@@ -14,7 +14,8 @@ source "$CG_DIR/payload.sh"
 
 START_EPOCH=${EPOCHREALTIME:-0}
 
-INPUT=$(cg::read_payload) || INPUT=""
+INPUT=""
+cg::read_payload_to INPUT || INPUT=""
 
 # Claude Code sets agent_id when a subagent compacts, and that leaves the main
 # session's context whole: https://code.claude.com/docs/en/changelog#2-1-323
@@ -42,7 +43,9 @@ if ! TZ=UTC printf -v ts '%(%Y-%m-%dT%H:%M:%SZ)T' -1 2>/dev/null || [[ -z "$ts" 
   ts=$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null) || ts=""
 fi
 
-marker='{"compacted_at":"'"$(hook::json_escape "$ts")"'","trigger":"'"$TRIGGER"'","hook_event_name":"PostCompact"}'
+ts_json=""
+hook::json_escape_to ts_json "$ts"
+marker='{"compacted_at":"'"$ts_json"'","trigger":"'"$TRIGGER"'","hook_event_name":"PostCompact"}'
 target="$CTX_DIR/$SESSION.compacted"
 tmp="$CTX_DIR/$SESSION.compacted.tmp.$$"
 telemetry_status="error"
