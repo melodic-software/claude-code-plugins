@@ -18,8 +18,12 @@ files, so this proves the disk's state and not who wrote it.
 
 A slice that is outside <work-root>/.work, or is itself a symlink, gets a status line on stdout and
 no write. Every other page gets the status on its checklist and handoff, replacing whatever is
-there; the checklist's Phase 4 tick is set only for `verified`. A page whose result is not `claimed`
-gets the status its result already carries.
+there; the checklist's Phase 4 tick is set only for `verified` and for a skip. A page whose result is
+not `claimed` gets the status its result already carries.
+
+A `claimed` page whose result carries `verifierSkipped` (`light` or `off`) has no verdict file to
+judge: the pin and the standing gates still decide it, and it ends
+`unverified: verification: skipped (<level>)`, never `verified`.
 
 Slice files are read as data; the only commands run are this directory's standing gates and
 pin-manifest.py, over them.
@@ -48,6 +52,7 @@ AWAITING = "unverified: awaiting-check"
 GATE_TIMEOUT_SECONDS = 300
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}-[0-9a-f]{8}$")
 CARRIED_STATUS = re.compile(r"^(unverified|failed): [a-z0-9-]+$")
+SKIP_LEVELS = ("light", "off")
 PIN_TIME = "%Y-%m-%dT%H:%M:%SZ"
 
 VERDICT_LINE = re.compile(
@@ -90,6 +95,13 @@ def decide_page(ev: dict) -> str:
     if not ev["status_awaiting"]:
         return "unverified: status-not-awaiting"
     return VERIFIED
+
+
+def skipped_status(level: str) -> str:
+    return f"unverified: verification: skipped ({level})"
+
+
+TICKS_PHASE_4 = (VERIFIED, *map(skipped_status, SKIP_LEVELS))
 
 
 def parse_time(text: str) -> float:
@@ -301,14 +313,16 @@ def write_status(slice_dir: Path, status: str) -> None:
     if checklist.is_symlink() or checklist.is_file():
         text = "" if checklist.is_symlink() else read_text(checklist)
         text = rewrite_status(text, status, first_line=False)
-        tick = "x" if status == VERIFIED else " "
+        tick = "x" if status in TICKS_PHASE_4 else " "
         replace_file(checklist, PHASE_4_TICK.sub(rf"\g<1>{tick}\g<2>", text))
     if handoff.is_symlink() or handoff.is_file():
         text = "" if handoff.is_symlink() else read_text(handoff)
         replace_file(handoff, rewrite_status(text, status, first_line=True))
 
 
-def page_status(page: dict, slice_dir: Path, work: str, started_at: float) -> str:
+def page_status(
+    page: dict[str, object], slice_dir: Path, work: str, started_at: float
+) -> str:
     if page.get("status") != "claimed":
         carried = page.get("verification")
         return (
@@ -316,6 +330,10 @@ def page_status(page: dict, slice_dir: Path, work: str, started_at: float) -> st
             if isinstance(carried, str) and CARRIED_STATUS.match(carried)
             else "unverified: result-malformed"
         )
+    level = str(page["verifierSkipped"]) if page.get("verifierSkipped") else ""
+    skipped = level in SKIP_LEVELS
+    if level and not skipped:
+        return "unverified: result-malformed"
     checklist = slice_dir / "docpage-digest-checklist.md"
     handoff = slice_dir / "interview-handoff.md"
     ev = {
@@ -334,6 +352,8 @@ def page_status(page: dict, slice_dir: Path, work: str, started_at: float) -> st
             for p in (slice_dir / "verification").glob("verifier-b-*.md")
         )
         required_arms = ("a", "b") if has_arm_b else ("a",)
+        if skipped:
+            required_arms = ()
         ev["arms"] = {
             arm: arm_state(slice_dir, arm, pinned_at, hashes) for arm in required_arms
         }
@@ -344,7 +364,8 @@ def page_status(page: dict, slice_dir: Path, work: str, started_at: float) -> st
             and is_awaiting(checklist)
             and is_awaiting(handoff)
         )
-    return decide_page(ev)
+    status = decide_page(ev)
+    return skipped_status(level) if skipped and status == VERIFIED else status
 
 
 def usage_error(message: str) -> int:

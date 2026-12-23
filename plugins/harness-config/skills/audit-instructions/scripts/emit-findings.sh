@@ -218,7 +218,7 @@ LC_ALL=C awk \
     if (id == "I30")
       return "Add the recheck trigger as an observable event (a release note naming the flag, a fetch no longer carrying the quoted span, a version floor moving), or point the stamp at the dated owner record that carries one. Keep the claim, its basis, and its date; the stamp stays."
     if (id == "I31")
-      return "Restate the sentence as the current rule and its reason in the present tense; the rule itself survives, and only its framing against a prior version changes. Remediation target for any history worth keeping: " changelog_of(loc) " or an ADR, never this spoke."
+      return "Restate the sentence as the current rule and its reason in the present tense; the rule itself survives, and only its framing against a prior version changes. Remediation target for any history worth keeping: " changelog_of(loc) ", never this spoke."
     if (id == "I32")
       return "Name the skill that exists, or describe the capability by class per the seam-phrasing convention. Keep the routing sentence; the route is repointed, never left to nowhere."
     if (id == "I33") {

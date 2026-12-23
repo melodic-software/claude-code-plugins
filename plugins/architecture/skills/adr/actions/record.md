@@ -33,8 +33,8 @@ default `adr_retirement`, a record in the folder is in force and git keeps the r
 
 | State | Do |
 |---|---|
-| The decision stands; its text is stale, layered with amendments, or long | Rewrite it in place, same number and file name: the decision as it holds now, sized as [Length](#length) says, with no amendment log |
-| The decision changed, in whole or in part | Write one new record for the whole decision as it now holds. Its `Considered options` (or the convention's equivalent) names the old record by identifier and title and says what was dropped and why. Then [retire](#step-3-retire-a-record) the old one, never leaving it superseded in part |
+| The decision stands, or a later record already holds the part that changed; its text is stale, layered with amendments, or long | Rewrite it in place, same number and file name: the decision as it holds now, without a part another record holds, sized as [Length](#length) says, with no amendment log |
+| The decision changed, in whole or in part, and no record holds the change yet | Write one new record for the whole decision as it now holds. Its `Considered options` (or the convention's equivalent) names the old record by identifier and title and says what was dropped and why. Then [retire](#step-3-retire-a-record) the old one, never leaving it superseded in part |
 | Several records are one decision | Rewrite the one that already states it and retire the rest; when none does, write one new record and retire them all. Never join separate decisions |
 | It is replaced, gone, contradicted, or fails the admission test | [Retire](#step-3-retire-a-record) it |
 

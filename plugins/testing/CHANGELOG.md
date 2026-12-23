@@ -3,6 +3,13 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.6] - 2026-12-23
+
+### Changed
+
+- The fix-until-green workflow's fallback verifier runs at `medium` effort, as `/multi-agent:route` routes it.
+- `--persist-findings` steps now name the sections of the bundled producer contract to read, so a run reads about 7 KB of it instead of the whole 157 KB file.
+
 ## [10.5.5] - 2026-12-22
 
 ### Removed

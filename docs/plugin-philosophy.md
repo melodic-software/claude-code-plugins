@@ -323,8 +323,8 @@ carrying the distinguishing object, since that column is what a reader actually 
 
 ## Skills are processes
 
-A skill is a process: what to do, in what order, and when to stop. It is named for its verb
-([naming](#naming)). The artifacts it writes and the external tools it drives sit behind
+A skill states the goal, what Claude cannot infer, and what finished work looks like, with steps in
+order only where order matters. It is named for its verb ([naming](#naming)). The artifacts it writes and the external tools it drives sit behind
 ports and adapters: the skill body names the step (render the frames, encode the film), and an
 adapter does the work. Every port has a native default adapter, one the plugin ships, so the skill
 works with nothing else installed; any other adapter is optional collaboration, presence-gated per
@@ -1163,8 +1163,8 @@ guidance, applied where an invoker cannot be relied on to remember it.
 
 The rule: **a skill step whose output judges work produced in the same context delegates that judgment
 to a fresh-context (non-fork) subagent**, generic or named; what the rule requires is the fresh
-context window, not a fork. Mandatory in the skill's design, not left to the invoker to remember.
-Three bias classes name the trigger:
+context window, not a fork. The design is mandatory; whether it runs is the consumer's
+[verification level](contracts/verification-level/README.md), and the default, `light`, skips it. Three bias classes name the trigger:
 
 - **author-verifier**: verifying a change the same context authored (a verification skill confirming
   its own session's implementation, a pre-PR self-review);

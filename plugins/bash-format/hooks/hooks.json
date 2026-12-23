@@ -1,5 +1,5 @@
 {
-  "description": "Formats shell scripts with the shfmt adapter after each Write or Edit of a .sh or .bash file; harness-ops reports a missing adapter tool or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "description": "Formats shell scripts with the shfmt adapter after each Write or Edit of a .sh or .bash file; plugin-diagnostics, when enabled, reports a missing adapter tool or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
   "hooks": {
     "PostToolUse": [
       {

@@ -174,6 +174,9 @@ operator judgments carried forward by stable finding id so a decision is never w
 and the baseline is recaptured each cycle. Judgments that must outlive the branch are persisted as
 tracked suppression entries instead.
 
+`scripts/findings-artifact.mjs` (Node) derives finding ids, checks suppression entries, and orders and
+compares the findings; it only prints. Without Node the skills do those steps by hand.
+
 ## Sources
 
 The method's reasoning is grounded in primary sources, cited in full with their qualifiers in

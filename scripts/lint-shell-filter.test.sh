@@ -72,7 +72,7 @@ fi
 for want in \
   'STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}' \
   'uses: melodic-software/ci-workflows/.github/actions/download-standards@main' \
-  '"standards-ref":{1}}}'\'', toJSON(steps.changed_shell.outputs.files), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || '\''main'\'')' \
+  '"standards-ref":{1}}}'\'', toJSON(steps.changed_shell.outputs.files-from), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || '\''main'\'')' \
   'STANDARDS_DIR: ${{ steps.standards.outputs.path }}'; do
   if [[ "$lint_shell_caller" == *"$want"* || "$lint_shell_job" == *"$want"* ]]; then
     ok "lint-shell carries: $want"

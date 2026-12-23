@@ -125,7 +125,7 @@ test('session model unknown (no roles passed): every fan-out stage gets opus', a
   assert.ok(f.length > 0)
   for (const c of f) assert.equal(c.opts.model, 'opus', c.opts.label)
   for (const c of [...by(calls, 'search:'), ...by(calls, 'read:')]) assert.equal(c.opts.effort, 'medium')
-  for (const c of by(calls, 'skeptic:')) assert.equal(c.opts.effort, 'high')
+  for (const c of by(calls, 'skeptic:')) assert.equal(c.opts.effort, 'medium')
   assert.ok(!('model' in one(calls, 'synthesize').opts))
   assert.ok(logs.some(l => l.includes('built-in fallbacks')))
 })

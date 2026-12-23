@@ -5,7 +5,6 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > **=== COPY FROM HERE ===**
 >
 > Repository: `{{REPO}}`
-> Runtime surfaces in this repo: `{{RUNTIME_SURFACES}}`
 >
 > I am present. This is the parked-decision burn-down, not the attended
 > queue: the population is the parked-decision states the attention view
@@ -130,9 +129,7 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > **Bounded queries only.** Every `gh issue list` call carries an explicit
 > `--limit` and computes `truncated: (length >= limit)`; a truncated count
 > is a floor, not a total. Raise the limit and re-run until it reports
-> false before treating any population as fully enumerated (the profile
-> classification step's counting discipline in
-> `prompts/loops/per-repository-profile-classification.md` applies here verbatim).
+> false before treating any population as fully enumerated.
 >
 > **Exclusions, never mutate from this session:** attention-view rows
 > (`[escalated]`, `[intake]`, since the attended queue owns them; a
@@ -241,24 +238,9 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 >   item, not a comment on a closed one. The closed-item sweep only looks
 >   back 90 days.
 >
-> **Work classes: you propose, I apply. Labels and body trailers alike.**
-> Never write a `work-class:` label or a `Work-class: C<n>` body trailer
-> yourself, not even to transcribe a class I already ratified. Both are
-> agent-writable: the label is the class record and the trailer is the
-> record I label from, so writing either is an agent authoring its own
-> admission input. No merge rung reads either; the `provenance: untrusted`
-> label is the merge lane's one class hold. Resolve the live
-> label strings first (`gh label list --limit 200 | grep -i work-class`,
-> mapping C1–C4 onto the members in ascending risk order and C5 onto
-> `provenance: untrusted`), then hand me the
-> exact command to paste. If no `work-class:` label exists, say so once and
-> keep working: no merge rung reads a work class, so that repository merges
-> exactly as one with them, and classes still record via operator-pasted
-> body trailers. Never route a `work-class:` label through
-> `/work-items:track`. Fail toward the
-> higher class; `mechanical` is narrow (deterministic, trivially reversible
-> maintenance), and nothing on the `Runtime surfaces` line is mechanical no
-> matter how doc-shaped it looks.
+> **Never add, change or remove a `work-class:` label, a `Work-class:` body
+> trailer, or the `provenance: untrusted` label.** The last one holds a pull
+> request from merging, so changing it is deciding your own merge hold.
 >
 > **Rate-limit floor** (inlined verbatim per the loop-lane convention;
 > provenance: the `rate-limits` reader contract):

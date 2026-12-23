@@ -3,6 +3,13 @@
 All notable changes to the `plugin-diagnostics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.4] - 2026-12-23
+
+### Fixed
+
+- The session-start prerequisites notice runs synchronously again. An async hook's `systemMessage` goes to Claude and is not shown to the user, so nobody saw which tools were missing.
+- `hook-failure-audit` stays async and now asks Claude to tell the user which hook failed. The README no longer calls its message user-facing.
+
 ## [1.1.3] - 2026-12-21
 
 ### Changed

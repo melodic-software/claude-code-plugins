@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.7] - 2026-12-23
+
+### Fixed
+
+- After `--resume`, the notice that the clean skill's belt is gone now arrives before the first turn. Its hook ran in the background, so it could arrive late.
+
 ## [3.1.6] - 2026-12-21
 
 ### Changed

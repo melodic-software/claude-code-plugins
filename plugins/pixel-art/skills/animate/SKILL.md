@@ -66,6 +66,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/gallery.py" <dir>
 
 Output location resolves as in `/pixel-art:sprite`. `backends.py` follows the same backend rule as
 `/pixel-art:sprite` (native unless `${user_config.backend}` or `--backend` says otherwise). It writes one GIF per animation.
+The output location order, first match wins: an explicit path in the request; an assets location the project declares
+in its `CLAUDE.md` or rules; `${user_config.output_dir}` (empty or unexpanded means unset); otherwise
+ask before rendering.
 
 ## 5. Review loop
 
@@ -96,6 +99,10 @@ and the gallery `index.html`, with the viewing path as in `/pixel-art:sprite`. F
 target, deliver the sheet under the filename the engine needs: for an RPG Maker MZ single
 character, copy `sheet.png` to `$<name>.png` (without the `$` prefix MZ reads the image as an
 eight-character sheet).
+
+Open the gallery with `node "${CLAUDE_PLUGIN_ROOT}/lib/open-file.mjs" "<gallery index.html>"` and report
+the path it prints; an unattended run (loop, lane, CI, background, `dontAsk`) skips the helper and
+reports the path only.
 
 ## Next
 

@@ -77,7 +77,7 @@ export function rebuildVisualFrames(sliceDir) {
   const lines = [
     "# Visual frame log — full vision pass",
     "",
-    "Tiers: [`key-frames-manifest.md`](key-frames-manifest.md). Audit: [`key-frame-quality-audit.md`](key-frame-quality-audit.md).",
+    "Tiers: [`key-frames-manifest.md`](key-frames-manifest.md).",
     "",
     `**Synthesis count:** ${files.length}`,
     "",

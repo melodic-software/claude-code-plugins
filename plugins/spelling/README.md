@@ -68,8 +68,9 @@ git config --add spelling.generatedHeader '^// generated \|'
 ## Requirements
 
 - **typos** on `PATH`, installed at the machine level by the machine's owner
-  ([install typos](https://github.com/crate-ci/typos#install)). It is never downloaded on the fly. The
-  SessionStart probe reports a missing `typos` once per session from `prerequisites.json`.
+  ([install typos](https://github.com/crate-ci/typos#install)). It is never downloaded on the fly. With
+  plugin-diagnostics enabled, a SessionStart probe reports a missing `typos` once per session from
+  `prerequisites.json`.
 - **Bash** runs the check (3.2 or newer, so macOS's own bash works). On native Windows, install
   [Git for Windows](https://code.claude.com/docs/en/setup#set-up-on-windows).
 - **Node.js** on `PATH` for the SessionStart probe and the installer the setup skill runs. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports what resolves; it is read-only and installs nothing.

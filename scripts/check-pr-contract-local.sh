@@ -11,7 +11,6 @@ usage() {
 Validate a pull request title and body locally against deterministic CI PR-contract checks.
 
   scripts/check-pr-contract-local.sh --title <title> (--body-file <path> | --body <text>)
-                                     [--base <ref>] [--check-files]
                                      [--allow-unmarked-follow-ups]
                                      [--standards-dir <dir>] [--help]
 
@@ -20,7 +19,6 @@ Checks run:
   2. plugins/source-control/skills/pull-request/scripts/check-body-sections.sh --contract
   3. scripts/ci-squash-header-lines.sh
   4. scripts/ci-follow-ups-marker.sh
-  5. --check-files: every path changed in <base>...HEAD appears in the PR body
 
 Exit 0 when clean (stdout), 1 on findings (stderr), 2 on usage or environment error (stderr).
 EOF
@@ -36,8 +34,6 @@ title_set=0
 body=""
 body_set=0
 body_file=""
-base="origin/main"
-check_files=0
 fail_follow_ups="true"
 std_override=""
 
@@ -73,20 +69,6 @@ while (($#)); do
     --body-file=*)
       body_file="${1#--body-file=}"
       [[ -n "$body_file" ]] || die_env "--body-file requires a path"
-      shift
-      ;;
-    --base)
-      [[ $# -ge 2 && -n "$2" ]] || die_env "--base requires a ref"
-      base="$2"
-      shift 2
-      ;;
-    --base=*)
-      base="${1#--base=}"
-      [[ -n "$base" ]] || die_env "--base requires a ref"
-      shift
-      ;;
-    --check-files)
-      check_files=1
       shift
       ;;
     --allow-unmarked-follow-ups)
@@ -184,29 +166,6 @@ if [[ -f "$followups_script" ]]; then
   out="$(PR_BODY="$body" FAIL_ON_UNMARKED_FOLLOW_UPS="$fail_follow_ups" bash "$followups_script" 2>&1)" || rc=$?
   if ((rc != 0)); then
     printf '[ci-follow-ups-marker]\n%s\n' "$out" >&2
-    failed=1
-  fi
-fi
-
-if ((check_files)); then
-  checks_run=$((checks_run + 1))
-  mb="$(git -C "$ROOT" merge-base "$base" HEAD 2>/dev/null)" ||
-    die_env "cannot compute merge-base of '$base' and HEAD for --check-files"
-  mapfile -t diff_files < <(git -C "$ROOT" diff --name-only "$mb"...HEAD 2>/dev/null)
-  missing=()
-  for f in ${diff_files[@]+"${diff_files[@]}"}; do
-    [[ -n "$f" ]] || continue
-    if ! grep -qF -- "$f" <<<"$body"; then
-      missing+=("$f")
-    fi
-  done
-  if ((${#missing[@]} > 0)); then
-    {
-      printf '[check-files] %d changed file(s) missing from PR body:\n' "${#missing[@]}"
-      for f in "${missing[@]}"; do
-        printf '  MISSING CHANGED FILE IN PR BODY: %s\n' "$f"
-      done
-    } >&2
     failed=1
   fi
 fi

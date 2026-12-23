@@ -53,6 +53,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/gallery.py" <dir>
 
 `backends.py` writes one GIF per animation. Output location resolves as in `/pixel-art:sprite`.
 Keep the spec and the generator beside the output.
+The output location order, first match wins: an explicit path in the request; an assets location the project declares
+in its `CLAUDE.md` or rules; `${user_config.output_dir}` (empty or unexpanded means unset); otherwise
+ask before rendering.
 
 ## 5. Review loop
 
