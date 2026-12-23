@@ -142,10 +142,10 @@ def _verify_repo_heads(
     relative: str,
     config: dict[str, Any],
     accepted: bool,
-) -> tuple[bool, bool, list[dict[str, Any]], set[str]]:
+) -> tuple[bool, list[dict[str, Any]], set[str]]:
     heads, head_error = local_head_shas(repo)
     if head_error:
-        return False, False, [], {"vcs-evidence-local-heads-unverified"}
+        return False, [], {"vcs-evidence-local-heads-unverified"}
     if heads and accepted:
         details = [
             {
@@ -156,10 +156,9 @@ def _verify_repo_heads(
             }
             for head in heads
         ]
-        return True, True, details, set()
+        return True, details, set()
     if heads and config["remote"] is None:
-        return False, False, [], {"vcs-evidence-remote-not-declared"}
-    passed = True
+        return False, [], {"vcs-evidence-remote-not-declared"}
     details = []
     blockers: set[str] = set()
     for head in heads:
@@ -170,9 +169,8 @@ def _verify_repo_heads(
         detail["local_head"] = head["name"]
         details.append(detail)
         if not confirmed:
-            passed = False
             blockers.add("vcs-evidence-remote-head-unconfirmed")
-    return passed, False, details, blockers
+    return False, details, blockers
 
 
 def _verify_repo_stashes(
@@ -181,12 +179,11 @@ def _verify_repo_stashes(
     config: dict[str, Any],
     candidate: Path,
     approved_and_common: tuple[list[Path], Path],
-) -> tuple[bool, list[dict[str, Any]], set[str]]:
+) -> tuple[list[dict[str, Any]], set[str]]:
     approved_paths, common_path = approved_and_common
     stashes, stash_error = stash_shas(repo)
     if stash_error:
-        return False, [], {"vcs-evidence-stashes-unverified"}
-    passed = True
+        return [], {"vcs-evidence-stashes-unverified"}
     blockers: set[str] = set()
     copy_stashes: dict[str, set[str]] = {}
     for copy_value in config["stash_copies"]:
@@ -197,7 +194,6 @@ def _verify_repo_stashes(
         except (*IO_AND_SUBPROCESS_ERRORS, HygieneError):
             copy, copy_values, copy_error = None, set(), "stash-copy-unverified"
         if copy_error or copy is None:
-            passed = False
             blockers.add("vcs-evidence-stash-copy-unverified")
             continue
         copy_stashes[str(copy)] = copy_values
@@ -214,9 +210,8 @@ def _verify_repo_stashes(
             }
         )
         if not duplicated_at:
-            passed = False
             blockers.add("vcs-evidence-stash-not-duplicated")
-    return passed, details, blockers
+    return details, blockers
 
 
 def _verify_repo_boundary(repo: Path, candidate: Path) -> Path | None:
@@ -309,18 +304,18 @@ def verify_vcs_checkout_evidence(
             blockers.add("vcs-evidence-status-not-clean")
         status_details.append(repository_detail)
 
-        repo_heads_ok, repo_heads_acc, repo_head_rows, repo_head_blockers = (
-            _verify_repo_heads(repo, relative, config, accepted)
+        repo_heads_acc, repo_head_rows, repo_head_blockers = _verify_repo_heads(
+            repo, relative, config, accepted
         )
-        heads_passed = heads_passed and repo_heads_ok
+        heads_passed = heads_passed and not repo_head_blockers
         heads_accepted = heads_accepted or repo_heads_acc
         head_details.extend(repo_head_rows)
         blockers.update(repo_head_blockers)
 
-        repo_stashes_ok, repo_stash_rows, repo_stash_blockers = _verify_repo_stashes(
+        repo_stash_rows, repo_stash_blockers = _verify_repo_stashes(
             repo, relative, config, candidate, (approved_paths, common_path)
         )
-        stashes_passed = stashes_passed and repo_stashes_ok
+        stashes_passed = stashes_passed and not repo_stash_blockers
         stash_details.extend(repo_stash_rows)
         blockers.update(repo_stash_blockers)
 
@@ -372,16 +367,13 @@ def evidence_adjusted_protections(
         return sorted(adjusted)
     adjusted.discard("vcs-metadata")
     current = path
-    non_git_protected_name = False
     while is_within(current, target):
         if current.name.casefold() != GIT_METADATA_NAME and has_placed_protected_name(
             current, exact_names, target
         ):
-            non_git_protected_name = True
-            break
+            return sorted(adjusted)
         if current == target:
             break
         current = current.parent
-    if not non_git_protected_name:
-        adjusted.discard("baseline-protected-name")
+    adjusted.discard("baseline-protected-name")
     return sorted(adjusted)

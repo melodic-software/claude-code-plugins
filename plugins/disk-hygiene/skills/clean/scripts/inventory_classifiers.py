@@ -99,12 +99,19 @@ class EntryClassifierPort(Protocol):
 
 
 def _within(path: Path, root: Path) -> bool:
-    return path == root or root in path.parents
+    return path.is_relative_to(root)
 
 
 def _overlaps(scope: Path, target: Path) -> bool:
     """Bidirectional containment: true when scope is inside target OR target is inside scope."""
     return _within(scope, target) or _within(target, scope)
+
+
+def _process_dirs(proc_root: Path) -> list[Path] | None:
+    try:
+        return [p for p in proc_root.iterdir() if p.name.isdigit()]
+    except OSError:
+        return None
 
 
 def running_paths(proc_root: Path = Path("/proc")) -> set[str] | None:
@@ -118,9 +125,8 @@ def running_paths(proc_root: Path = Path("/proc")) -> set[str] | None:
     the same as an empty set: nothing was checked.
     """
     found: set[str] = set()
-    try:
-        pids = [p for p in proc_root.iterdir() if p.name.isdigit()]
-    except OSError:
+    pids = _process_dirs(proc_root)
+    if pids is None:
         return None
     for pid in pids:
         links = [pid / "exe", pid / "cwd"]
@@ -201,21 +207,8 @@ class UnavailableLivenessAdapter:
         return VersionUse("unknown")
 
 
-class InMemoryLivenessAdapter:
-    """Hermetic read-only liveness adapter for unit tests."""
-
-    def __init__(
-        self,
-        running: Iterable[str] | None = (),
-        locked_paths: Mapping[str, str] | Iterable[str] = (),
-        in_use_pids: Mapping[str, str] | None = None,
-    ) -> None:
-        self._running = None if running is None else set(running)
-        if isinstance(locked_paths, Mapping):
-            self._locks = {str(k): str(v) for k, v in locked_paths.items()}
-        else:
-            self._locks = {str(p): str(p) for p in locked_paths}
-        self._in_use_pids = {str(k): str(v) for k, v in (in_use_pids or {}).items()}
+class _RunningSetLiveness:
+    _running: set[str] | None
 
     @property
     def available(self) -> bool:
@@ -226,6 +219,21 @@ class InMemoryLivenessAdapter:
             return None
         return _in_use(entry, self._running)
 
+
+class InMemoryLivenessAdapter(_RunningSetLiveness):
+    """Hermetic read-only liveness adapter for unit tests."""
+
+    def __init__(
+        self,
+        running: Iterable[str] | None = (),
+        locked_paths: Mapping[str, str] | Iterable[str] = (),
+    ) -> None:
+        self._running = None if running is None else set(running)
+        if isinstance(locked_paths, Mapping):
+            self._locks = {str(k): str(v) for k, v in locked_paths.items()}
+        else:
+            self._locks = {str(p): str(p) for p in locked_paths}
+
     def version_use(self, version_path: Path) -> VersionUse:
         key = str(version_path)
         if self._running is not None:
@@ -234,14 +242,12 @@ class InMemoryLivenessAdapter:
                 return VersionUse("in-use", "running", used)
         if key in self._locks:
             return VersionUse("in-use", "lock", self._locks[key])
-        if key in self._in_use_pids:
-            return VersionUse("in-use", "in_use_pid", self._in_use_pids[key])
         if self._running is None:
             return VersionUse("unknown")
         return VersionUse("not-in-use")
 
 
-class ProcLivenessAdapter:
+class ProcLivenessAdapter(_RunningSetLiveness):
     """Strictly read-only Linux ``/proc`` + ``/proc/locks`` liveness and version-lock adapter.
 
     Never acquires ``flock(LOCK_EX)`` or writes any file. Inspects open
@@ -266,34 +272,13 @@ class ProcLivenessAdapter:
         self._proc_locks: set[tuple[int, int, int]] | None = (
             _read_proc_locks(self._proc_root) if self._running is not None else None
         )
-        self._live_pids: set[str] | None = None
-        if self._running is not None:
-            try:
-                self._live_pids = {
-                    p.name for p in self._proc_root.iterdir() if p.name.isdigit()
-                }
-            except OSError:
-                self._live_pids = None
-
-    @property
-    def available(self) -> bool:
-        return self._running is not None
-
-    def running_match(self, entry: Path) -> str | None:
-        if self._running is None:
-            return None
-        return _in_use(entry, self._running)
+        live = _process_dirs(self._proc_root) if self._running is not None else None
+        self._live_pids = {p.name for p in live or ()}
 
     def _lock_is_held(self, lock_file: Path) -> bool:
-        if self._running is not None:
-            if str(lock_file) in self._running:
-                return True
-            try:
-                resolved = str(lock_file.resolve())
-                if resolved in self._running:
-                    return True
-            except (OSError, RuntimeError):
-                pass
+        running = self._running or ()
+        if str(lock_file) in running or str(_resolve_safe(lock_file)) in running:
+            return True
         if self._proc_locks:
             dev_ino = _stat_dev_ino(lock_file)
             if dev_ino is not None and dev_ino in self._proc_locks:
@@ -309,7 +294,7 @@ class ProcLivenessAdapter:
                 for entry in entries:
                     if not entry.name.isdigit():
                         continue
-                    if self._live_pids is not None and entry.name in self._live_pids:
+                    if entry.name in self._live_pids:
                         return entry.path
         except OSError:
             return None
@@ -396,7 +381,35 @@ def _orphan_reason(registry: str, marker: dict[str, Any] | None, sweeping: bool)
     )
 
 
-class ClaudeHarnessClassifier:
+class _EntryClassifierBase:
+    """Default hooks for classifiers that answer through only some of the port."""
+
+    def prepare(self, ctx: WalkContext) -> None:
+        del ctx
+
+    def classify_directory(
+        self, directory: Path, entries: Sequence[os.DirEntry[str]]
+    ) -> dict[str, Classification]:
+        del directory, entries
+        return {}
+
+    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
+        del path, st
+        return None
+
+
+class _PathIndexedClassifier(_EntryClassifierBase):
+    _by_path: dict[str, Classification]
+
+    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
+        del st
+        return self._by_path.get(str(path))
+
+
+_PROJECT_DISPOSITIONS = {"exists": "KEEP", "pinned": "KEEP", "orphan": "CANDIDATE"}
+
+
+class ClaudeHarnessClassifier(_PathIndexedClassifier):
     """Classifies ``plugins/cache/`` versions, ``temp_git_*`` dirs, and ``projects/`` slugs."""
 
     def __init__(
@@ -418,11 +431,11 @@ class ClaudeHarnessClassifier:
 
         cache_dir = claude_dir / "plugins" / "cache"
         if _overlaps(cache_dir, target):
-            self.classify_plugin_cache(claude_dir, ctx)
+            self._by_path.update(self.classify_plugin_cache(claude_dir, ctx))
 
         projects_dir = claude_dir / "projects"
         if _overlaps(projects_dir, target):
-            self.classify_projects(projects_dir, ctx)
+            self._by_path.update(self.classify_projects(projects_dir, ctx))
 
     def classify_plugin_cache(
         self, claude_dir: Path, ctx: WalkContext
@@ -462,7 +475,6 @@ class ClaudeHarnessClassifier:
                 evidence=evidence,
             )
             out[str(entry.path)] = cls
-            self._by_path[str(entry.path)] = cls
 
         for tg in inspection.temp_git_dirs:
             try:
@@ -505,7 +517,6 @@ class ClaudeHarnessClassifier:
                 evidence=evidence,
             )
             out[str(tg.path)] = cls
-            self._by_path[str(tg.path)] = cls
         return out
 
     def classify_projects(
@@ -520,41 +531,18 @@ class ClaudeHarnessClassifier:
         for res in resolver.resolve_all(projects_dir):
             evidence: dict[str, Any] | None = None
             if res.status == "exists":
-                disposition = "KEEP"
-                reason = res.reason
                 evidence = {"tool": "claude-code", "references": res.source_path}
-            elif res.status == "pinned":
-                disposition = "KEEP"
-                reason = res.reason
-            elif res.status == "orphan":
-                disposition = "CANDIDATE"
-                reason = res.reason
-            else:
-                disposition = "UNKNOWN"
-                reason = res.reason
-            cls = Classification(
+            out[str(res.path)] = Classification(
                 producer="claude-code",
                 category="transcript-dir",
-                disposition=disposition,
-                reason=reason,
+                disposition=_PROJECT_DISPOSITIONS.get(res.status, "UNKNOWN"),
+                reason=res.reason,
                 evidence=evidence,
             )
-            out[str(res.path)] = cls
-            self._by_path[str(res.path)] = cls
         return out
 
-    def classify_directory(
-        self, directory: Path, entries: Sequence[os.DirEntry[str]]
-    ) -> dict[str, Classification]:
-        del directory, entries
-        return {}
 
-    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
-        del st
-        return self._by_path.get(str(path))
-
-
-class TmpProducerClassifier:
+class TmpProducerClassifier(_PathIndexedClassifier):
     """Classifies top-level ``/tmp`` (or OS temp root) entries by producer prefix."""
 
     def __init__(
@@ -585,14 +573,13 @@ class TmpProducerClassifier:
                 age = (ctx.now - os.lstat(path).st_mtime) / DAY
             except OSError:
                 continue
-            used = ctx.liveness.running_match(path)
             _, producer, keep_reason = match or (None, "unknown", None)
             if match is None:
                 disposition = "UNKNOWN"
                 reason = "no producer prefix rule matches this name"
             elif keep_reason:
                 disposition, reason = "KEEP", keep_reason
-            elif used:
+            elif used := ctx.liveness.running_match(path):
                 disposition, reason = "KEEP", f"a running process uses {used}"
             elif age < self.min_age_days:
                 disposition = "KEEP"
@@ -615,16 +602,6 @@ class TmpProducerClassifier:
                 disposition=disposition,
                 reason=reason,
             )
-
-    def classify_directory(
-        self, directory: Path, entries: Sequence[os.DirEntry[str]]
-    ) -> dict[str, Classification]:
-        del directory, entries
-        return {}
-
-    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
-        del st
-        return self._by_path.get(str(path))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -653,7 +630,7 @@ def _collect_versions(
     return versions
 
 
-class SupersededVersionClassifier:
+class SupersededVersionClassifier(_EntryClassifierBase):
     """Classifies sibling version entries; indexes ``launcher_dirs`` once in ``prepare``."""
 
     def __init__(self, launcher_dirs: Iterable[Path] | None = None) -> None:
@@ -678,13 +655,18 @@ class SupersededVersionClassifier:
         path: Path,
         group: _VersionGroupContext,
     ) -> Classification:
+        if name == group.newest:
+            return Classification(
+                producer=group.holder,
+                category="superseded-version",
+                disposition="KEEP",
+                reason=f"newest of {group.count} versions beside it in {group.parent}",
+            )
         use = self._liveness.version_use(path)
         target = _in_use(_resolve_safe(path), group.links)
         disposition = "KEEP"
         evidence: dict[str, Any] | None = None
-        if name == group.newest:
-            reason = f"newest of {group.count} versions beside it in {group.parent}"
-        elif use.status == "in-use":
+        if use.status == "in-use":
             if use.kind == "lock":
                 reason = f"held by an active lock file at {use.detail}"
                 evidence = {"lock": use.detail}
@@ -760,12 +742,8 @@ class SupersededVersionClassifier:
     ) -> dict[str, Classification]:
         return self.classify_parent(directory, entries, require_dotted=True)
 
-    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
-        del path, st
-        return None
 
-
-class DanglingSymlinkClassifier:
+class DanglingSymlinkClassifier(_EntryClassifierBase):
     """Classifies symlinks whose target does not exist."""
 
     def __init__(
@@ -774,15 +752,6 @@ class DanglingSymlinkClassifier:
         link_producers: tuple[tuple[str, str], ...] = (),
     ) -> None:
         self.link_producers = link_producers
-
-    def prepare(self, ctx: WalkContext) -> None:
-        del ctx
-
-    def classify_directory(
-        self, directory: Path, entries: Sequence[os.DirEntry[str]]
-    ) -> dict[str, Classification]:
-        del directory, entries
-        return {}
 
     def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
         if not stat.S_ISLNK(st.st_mode) or path.exists():
@@ -798,7 +767,7 @@ class DanglingSymlinkClassifier:
         )
 
 
-class DictClassifierAdapter:
+class DictClassifierAdapter(_PathIndexedClassifier):
     """Adapter wrapping a static ``{path: Classification | row_dict}`` map."""
 
     def __init__(
@@ -816,19 +785,6 @@ class DictClassifierAdapter:
                     reason=str(value["reason"]),
                     evidence=value.get("evidence"),
                 )
-
-    def prepare(self, ctx: WalkContext) -> None:
-        del ctx
-
-    def classify_directory(
-        self, directory: Path, entries: Sequence[os.DirEntry[str]]
-    ) -> dict[str, Classification]:
-        del directory, entries
-        return {}
-
-    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
-        del st
-        return self._by_path.get(str(path))
 
 
 def default_classifiers(
