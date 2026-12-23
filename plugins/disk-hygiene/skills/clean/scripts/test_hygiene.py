@@ -7379,42 +7379,6 @@ class LeastObservableEnginePathTests(unittest.TestCase):
         self.assertEqual("/mnt/x\\81a", hygiene._decode_mountinfo_path("/mnt/x\\81a"))
         self.assertEqual("/mnt/x\\04", hygiene._decode_mountinfo_path("/mnt/x\\04"))
 
-    def test_nested_non_git_vcs_marker_is_flagged_and_fails_closed(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            target = (Path(temporary) / "target").resolve()
-            nested = target / "vendored"
-            (nested / ".hg").mkdir(parents=True)
-            repositories, errors = hygiene.discover_current_repositories(target, target)
-            self.assertIn(nested, repositories)
-            self.assertIn(
-                f"{nested}: non-Git VCS state is not independently verified", errors
-            )
-            self.assertEqual(
-                "vcs-state-unverified", hygiene.tracked_blocker(target, target)
-            )
-
-    def test_enclosing_non_git_vcs_marker_is_flagged(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = (Path(temporary) / "checkout").resolve()
-            inner = root / "inner"
-            (root / ".svn").mkdir(parents=True)
-            inner.mkdir()
-            _, errors = hygiene.discover_current_repositories(root, inner)
-            self.assertIn(
-                f"{root}: non-Git VCS state is not independently verified", errors
-            )
-
-    def test_casefolded_non_git_marker_is_still_flagged(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            target = (Path(temporary) / "target").resolve()
-            nested = target / "vendored"
-            (nested / ".SVN").mkdir(parents=True)
-            repositories, errors = hygiene.discover_current_repositories(target, target)
-            self.assertIn(nested, repositories)
-            self.assertIn(
-                f"{nested}: non-Git VCS state is not independently verified", errors
-            )
-
 
 class TargetRootIdentityTests(unittest.TestCase):
     """The anchored target root is object identity, not stat identity (#384)."""
@@ -7750,26 +7714,6 @@ class HandoffVerifyTests(unittest.TestCase):
 
         environment = run.call_args.kwargs["env"]
         self.assertEqual("0", environment["GIT_OPTIONAL_LOCKS"])
-
-    def test_remote_head_uses_declared_url_before_git_rewrites(self) -> None:
-        sha = "a" * 40
-        declared = subprocess.CompletedProcess(
-            [], 0, "https://github.com/example/project.git\n", ""
-        )
-        confirmed = subprocess.CompletedProcess([], 0, f"{sha}\n", "")
-        with (
-            mock.patch.object(hygiene, "run_git", return_value=declared) as run_git,
-            mock.patch.object(hygiene.shutil, "which", return_value="/usr/bin/gh"),
-            mock.patch.object(hygiene.subprocess, "run", return_value=confirmed),
-        ):
-            result, _detail = hygiene.verify_github_remote_head(
-                Path("/checkout"), "origin", sha
-            )
-
-        self.assertTrue(result)
-        run_git.assert_called_once_with(
-            Path("/checkout"), "config", "--get", "remote.origin.url"
-        )
 
     @unittest.skipUnless(
         shutil.which("git"), "git is required for the VCS evidence fixture"

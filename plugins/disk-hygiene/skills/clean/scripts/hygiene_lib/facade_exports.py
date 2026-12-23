@@ -354,11 +354,8 @@ _EXPORT_GROUPS: tuple[tuple[Any, tuple[str, ...]], ...] = (
         (
             "annotate_tracked",
             "checkout_repository_paths",
-            "discover_current_repositories",
             "discover_enclosing_git",
-            "github_remote_repository",
             "local_head_shas",
-            "marker_exists",
             "run_git",
             "stash_shas",
             "tracked_blocker",
