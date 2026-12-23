@@ -12,6 +12,7 @@ Stdlib only. Python 3.9+.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator
 from re import Match, Pattern
 from typing import AnyStr
 
@@ -117,3 +118,28 @@ def closes_fence(
         and len(run) >= len(opener)
         and not match.group(2).strip(blank)
     )
+
+
+def outside_fences(
+    lines: Iterable[AnyStr],
+    fence_pattern: Pattern[AnyStr],
+    *,
+    blank: str | bytes | None = None,
+    unclosed: str | None = None,
+) -> Iterator[tuple[int, AnyStr]]:
+    """Yield (zero-based index, line) for each line outside a fenced block, the
+    fence lines excluded. ``blank`` is ``closes_fence``'s. A fence still open at
+    the end raises ``ValueError(unclosed)`` when that text is given.
+    """
+    opener = None
+    for index, line in enumerate(lines):
+        match = fence_pattern.match(line)
+        if opener is not None:
+            if closes_fence(match, opener, blank=blank):
+                opener = None
+        elif match:
+            opener = match.group(1)
+        else:
+            yield index, line
+    if opener is not None and unclosed is not None:
+        raise ValueError(unclosed)

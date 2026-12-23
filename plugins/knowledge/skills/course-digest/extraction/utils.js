@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -6,6 +6,8 @@ import { createLogger } from "@melodic/video-digestion/shared/logger";
 import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 
 const DURATION_PATTERN = /(\d+)m\s*(\d+)?s?/;
+
+export const DEFAULT_SKIP_LESSON_TITLES = ["Rate this course"];
 
 export function lessonDirName(position, title) {
   const padded = String(position).padStart(2, "0");
@@ -17,6 +19,14 @@ export function lessonDirName(position, title) {
     .replace(/^-|-$/g, "")
     .substring(0, 60);
   return `${padded}-${slug}`;
+}
+
+export function lessonDirOf(modulesDir, mod, lesson) {
+  return join(modulesDir, mod.slug, lessonDirName(lesson.position, lesson.title));
+}
+
+export function writeJson(path, data) {
+  writeFileSync(path, JSON.stringify(data, null, 2), "utf-8");
 }
 
 export function formatLessonLabel(mod, lesson) {
@@ -121,7 +131,7 @@ export function parseCliArgs(scriptOptions = {}) {
 export function findFirstVideoLesson(modules) {
   for (const mod of modules) {
     for (const lesson of mod.lessons) {
-      if (lesson.duration && lesson.title !== "Rate this course") {
+      if (lesson.duration && !DEFAULT_SKIP_LESSON_TITLES.includes(lesson.title)) {
         return lesson;
       }
     }

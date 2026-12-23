@@ -242,6 +242,11 @@ describe("directoryVisibility", () => {
     assert.deepEqual([r.visibility, r.repo], ["public", "acme/open"]);
   });
 
+  it("names the first public remote when a private one follows it", () => {
+    const r = directoryVisibility(pinned, { runGit, runGh: fakeGh(split).runGh });
+    assert.deepEqual([r.visibility, r.repo, r.reason], ["public", "acme/open", "remote origin: reported by GitHub"]);
+  });
+
   it("is unknown when one remote cannot be proven and none reads public", () => {
     const gh = { "acme/secret": "private" };
     assert.equal(directoryVisibility(secondPublicRemote, { runGit, runGh: fakeGh(gh).runGh }).visibility, "unknown");

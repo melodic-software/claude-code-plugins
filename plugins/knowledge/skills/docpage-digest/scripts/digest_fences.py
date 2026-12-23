@@ -79,9 +79,9 @@ def fail(prog: str, code: int, message: str) -> NoReturn:
 
 
 def parse_gate_args(
-    prog: str, description: str, argv: list[str] | None
+    prog: str, description: str, argv: list[str] | None, *, with_source: bool = True
 ) -> argparse.Namespace:
-    """Both gates take one ``--source`` and repeatable ``--digest`` paths."""
+    """Repeatable ``--digest`` paths, plus one ``--source`` unless turned off."""
     parser = argparse.ArgumentParser(
         prog=prog,
         description=description,
@@ -90,9 +90,10 @@ def parse_gate_args(
             "failures; 2 unusable input; 3 internal gate bug"
         ),
     )
-    parser.add_argument(
-        "--source", required=True, help="Immutable source.md / source.txt"
-    )
+    if with_source:
+        parser.add_argument(
+            "--source", required=True, help="Immutable source.md / source.txt"
+        )
     parser.add_argument(
         "--digest",
         action="append",
@@ -142,6 +143,13 @@ def split_lines(text: str) -> list[str]:
     return (text[:-1] if text.endswith("\n") else text).split("\n")
 
 
+def outside_fences(
+    lines: list[str], *, unclosed: str | None = None
+) -> Iterator[tuple[int, str]]:
+    """``headings.outside_fences`` under the digest fence rules."""
+    return headings.outside_fences(lines, FENCE, blank=" \t", unclosed=unclosed)
+
+
 def iter_h2_sections(text: str) -> Iterator[tuple[str, str, int]]:
     """Yield (heading-rest, section-body, heading-line-number) for each ``## ``.
 
@@ -150,18 +158,7 @@ def iter_h2_sections(text: str) -> Iterator[tuple[str, str, int]]:
     """
     lines = split_lines(text)
     starts: list[tuple[int, str]] = []
-    in_fence = False
-    open_ticks = 0
-    for idx, line in enumerate(lines):
-        if in_fence:
-            if _is_fence_closer(line, open_ticks):
-                in_fence = False
-            continue
-        is_open, _indented, ticks = _is_fence_opener(line)
-        if is_open:
-            in_fence = True
-            open_ticks = ticks
-            continue
+    for idx, line in outside_fences(lines):
         match = ATX_H2.match(line)
         if match:
             starts.append((idx, match.group(2)))
@@ -281,7 +278,9 @@ def payload_in_source(payload: str, source: str) -> bool:
         idx = source.find(payload, start)
         if idx < 0:
             return False
-        rest_of_line = source[idx + len(payload) :].split("\n", 1)[0]
+        after = idx + len(payload)
+        eol = source.find("\n", after)
+        rest_of_line = source[after:] if eol < 0 else source[after:eol]
         lost_trailing = (
             bool(rest_of_line)
             and rest_of_line.strip(" \t") == ""
