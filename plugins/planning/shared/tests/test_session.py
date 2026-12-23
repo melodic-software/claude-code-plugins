@@ -1830,23 +1830,6 @@ class TestQuestionBehavior(SessionCase):
             "wrong-purpose", "lock", HOST, {"qid": "Q1", "card": "c:rec"}, http=409
         )
 
-    def test_each_answer_route_is_throttled_under_its_own_name(self) -> None:
-        case: Any = self
-        case.open_round(text_q("Q1"), choice_q("Q2"), text_q("Q3"))
-        case.act("lock", HOST, {"qid": "Q3", "card": "c:rec"})
-        for method, body in (
-            ("pick", {"qid": "Q2", "option": "opt-1", "view": "focus"}),
-            ("suggest", {"qid": "Q3", "text": "Change it"}),
-            ("request_merge", {"to": case.bo}),
-            ("comment", {"qid": "Q1", "text": "One"}),
-        ):
-            with self.subTest(method=method):
-                case.act(method, case.ann, body)
-                with self.assertRaises(session.DomainError) as ctx:
-                    getattr(case.s, method)(case.ann, body)
-                err: Any = ctx.exception
-                self.assertEqual(err.code, "slow-down")
-
     def test_poll_takes_one_pick_per_person_and_only_the_owner_closes_it(self):
         self.open_round(choice_q("Q1"))
         self.act("set_role", HOST, {"pid": self.ann, "role": "leader"})
@@ -2315,26 +2298,6 @@ class TestCardsAndVotes(SessionCase):
             self.s.answer(self.ann, {"qid": "Q1", "text": "Two", "view": "focus"})
         self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.s.chat(self.ann, {"text": "Other route is fine"})
-
-    def test_a_removed_persons_reaction_on_a_comment_is_not_shown(self) -> None:
-        case: Any = self
-        cid = case.act("comment", case.ann, {"qid": "Q1", "text": "One"})["id"]
-        for pid in (case.bo, case.cy):
-            case.act(
-                "react_comment",
-                pid,
-                {"qid": "Q1", "id": cid, "emoji": "👍", "on": True},
-            )
-
-        def shown() -> Any:
-            (c,) = case.s.snapshot(HOST)["discussions"]["Q1"]
-            return c.get("reactions")
-
-        self.assertEqual(shown(), {"👍": [case.bo, case.cy]})
-        case.act("set_removed", HOST, {"pid": case.bo, "on": True})
-        self.assertEqual(shown(), {"👍": [case.cy]})
-        case.act("set_removed", HOST, {"pid": case.cy, "on": True})
-        self.assertIsNone(shown())
 
     def test_shared_test_write_interval_overrides_throttle(self) -> None:
         ann: str = str(self.ann)

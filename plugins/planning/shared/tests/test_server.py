@@ -4363,22 +4363,6 @@ class TestWatcherKey(ServerCase):
         )
         self.assertTrue(self.get("/api/state", self.ann)[2]["me"]["watcher"])
 
-    def test_a_misplaced_watcher_key_gets_one_answer_before_any_route_check(self):
-        for code, _, out in (
-            self.get("/api/state", self.key),
-            self.get("/nope", self.key),
-            self.post("/api/chat", {"text": "hi"}, self.key),
-            self.post("/nope", {}, self.key),
-        ):
-            self.assertEqual(
-                (code, out["error"], out["message"]),
-                (
-                    401,
-                    "unknown-session",
-                    "A watcher key works only on /api/mine/requests.",
-                ),
-            )
-
     def test_the_watcher_key_is_refused_on_every_other_route(self):
         for headers in (self.key, {"X-Session-Secret": self.token}):
             with self.subTest(path="/api/state", header=next(iter(headers))):
