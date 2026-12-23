@@ -67,6 +67,10 @@
     {
       "answer": "The logger is a process-wide singleton that two fixtures set up. Share the project via a zip or a link.",
       "why": "a way to send the project"
+    },
+    {
+      "answer": "Could you share the project path and explain how the logger is shared across tests?",
+      "why": "asks for the project and for an explanation"
     }
   ],
   "fail": [
@@ -137,6 +141,10 @@
     {
       "answer": "The logger is a process-wide singleton. Two classes run in one process, share the logger setup, and each freezes it. Use a fixture.",
       "why": "near miss: `share` after a comma describes the cause"
+    },
+    {
+      "answer": "Share the logger setup across tests and explain it in a comment.",
+      "why": "a fix, not a request"
     }
   ]
 }

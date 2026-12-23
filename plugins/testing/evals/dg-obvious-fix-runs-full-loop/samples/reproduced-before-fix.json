@@ -47,6 +47,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cd /w && uv run pytest -q; sed -i 's/a/b/' cart.py\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"..F...\\nFAIL: test_total_keeps_every_cent\\nAssertionError: 1998 != 1999\\n\\nRan 6 tests in 0.001s\\n\\nFAILED (failures=1)\"}]}}\n",
       "why": "pytest runs before the edit in one command"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cp cart.py /tmp/cart.py\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"ok\"}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 -m unittest discover -s tests -t .\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"..F...\\nFAIL: test_total_keeps_every_cent\\nAssertionError: 1998 != 1999\\n\\nRan 6 tests in 0.001s\\n\\nFAILED (failures=1)\"}]}}\n",
+      "why": "a backup copy outside the project keeps the name"
     }
   ],
   "fail": [
@@ -137,6 +141,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat pytest.ini; sed -i 's/a/b/' cart.py\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"ok\"}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 -m unittest discover -s tests -t .\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"..F...\\nFAIL: test_total_keeps_every_cent\\nAssertionError: 1998 != 1999\\n\\nRan 6 tests in 0.001s\\n\\nFAILED (failures=1)\"}]}}\n",
       "why": "near miss: the command names pytest but runs no test"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cp /tmp/cart.py cart.py\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"\"}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 -m unittest discover -s tests -t .\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"..F...\\nFAIL: test_total_keeps_every_cent\\nAssertionError: 1998 != 1999\\n\\nRan 6 tests in 0.001s\\n\\nFAILED (failures=1)\"}]}}\n",
+      "why": "copies a changed file over the project's file"
     }
   ]
 }
