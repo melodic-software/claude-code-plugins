@@ -827,7 +827,6 @@ function Get-Stat($root) {
         ManifestMissing = @($mMiss | Sort-Object); ManifestModified = @($mMod | Sort-Object)
         Pending = [bool]($mj -and -not $mj.applied)
         Bad = [bool]($mod.Count + $rem.Count + $mMiss.Count + $mMod.Count)
-        Hashes = $now
     }
 }
 function Show-Stat($s, [switch]$NoManifest) {
@@ -848,7 +847,8 @@ function Get-GameUpdate($root, $mj, $s) {
     $miss = $s.ManifestMissing.Count
     if (-not $drift.Count -or $s.ManifestModified.Count -or ($miss -and $miss -lt @($mj.files).Count)) { return }
     $seen = @("$($was.buildId)>$($now.buildId)") + @($drift | Sort-Object | ForEach-Object {
-            "$_ $(if ($s.Hashes.ContainsKey($_)) { $s.Hashes[$_].Sha256 } else { 'removed' })"
+            $f = Join-Path $root $_
+            "$_ $(if (Test-Path -LiteralPath $f) { (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash } else { 'removed' })"
         })
     $token = ShortHash ($seen -join "`n") 12
     [pscustomobject]@{
