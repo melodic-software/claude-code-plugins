@@ -121,6 +121,10 @@ out="$(bash -c "cd '$TEST_TMPDIR/b4' && bash '$BUILD' --dry-run")"
 assert_contains "a tracked file deep in a build dir protects the dir" "$out" "Skip (protected): bin"
 assert_contains "an untracked secret deep in a build dir protects the dir" "$out" "Skip (protected descendant): target"
 assert_contains "protected dirs are not planned" "$out" "Summary: planned=0 bytes=0"
+for var in GIT_GLOB_PATHSPECS GIT_ICASE_PATHSPECS; do
+  out="$(cd "$TEST_TMPDIR/b4" && env "$var=1" bash "$BUILD" --dry-run)"
+  assert_contains "$var keeps a dir with a tracked file protected" "$out" "Skip (protected): bin"
+done
 
 git init "$TEST_TMPDIR/b5" >/dev/null 2>&1
 mkdir -p "$TEST_TMPDIR/b5/app/i/out" "$TEST_TMPDIR/b5/app/[id]/out" "$TEST_TMPDIR/b5/app/[slug]/out"

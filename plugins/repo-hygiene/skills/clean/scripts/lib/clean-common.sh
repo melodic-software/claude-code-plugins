@@ -189,11 +189,14 @@ clean_pr_map() {
 
 # shellcheck disable=SC2034 # the maps are read by the sourcing scripts
 clean_load_pr_map() {
-  local head state num refoid
+  local head state num refoid known
   declare -gA PR_STATE=() PR_NUM=() PR_REFOID=()
   [[ -f "$1" ]] || return 0
   while IFS=$'\t' read -r head state num refoid; do
-    [[ -z "$head" || "$num" -lt "${PR_NUM[$head]:-0}" ]] && continue
+    [[ -n "$head" ]] || continue
+    known="${PR_STATE[$head]:-}"
+    if [[ "$known" == OPEN && "$state" != OPEN ]]; then continue; fi
+    if [[ "$known" == OPEN || "$state" != OPEN ]] && [[ "$num" -lt "${PR_NUM[$head]:-0}" ]]; then continue; fi
     PR_STATE["$head"]="$state"
     PR_NUM["$head"]="$num"
     PR_REFOID["$head"]="$refoid"
@@ -225,10 +228,10 @@ clean_skip_matches() {
   [[ "$repo_key" == "$skip_key" || "$repo_key" == *"/$skip_key" ]]
 }
 
-clean_path_is_tracked() {
-  local repo_root="$1" rel="$2"
-  git -C "$repo_root" --literal-pathspecs ls-files --error-unmatch -- "$rel" >/dev/null 2>&1
-}
+clean_path_is_tracked() (
+  unset GIT_GLOB_PATHSPECS GIT_ICASE_PATHSPECS
+  git -C "$1" --literal-pathspecs ls-files --error-unmatch -- "$2" >/dev/null 2>&1
+)
 
 clean_path_matches_preserved() {
   local norm="${1//\\//}" pat

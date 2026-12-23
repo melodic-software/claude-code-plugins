@@ -326,10 +326,14 @@ rc=0
 batch_take_selection_arg --skip-from "$TEST_TMPDIR/no-such-file" || rc=$?
 assert_exit "--skip-from with a missing file fails" 1 "$rc"
 
-printf '%s\n' $'one\tOPEN\t9\tnew' $'one\tMERGED\t4\told' $'two\tCLOSED\t5\told' $'two\tMERGED\t7\tnew' >"$TEST_TMPDIR/pr-map"
+printf '%s\n' $'one\tOPEN\t9\tnew' $'one\tMERGED\t4\told' $'two\tCLOSED\t5\told' $'two\tMERGED\t7\tnew' \
+  $'three\tMERGED\t9\tnew' $'three\tOPEN\t4\told' $'four\tOPEN\t4\told' $'four\tMERGED\t9\tnew' \
+  $'five\tOPEN\t8\tnew' $'five\tOPEN\t3\told' >"$TEST_TMPDIR/pr-map"
 clean_load_pr_map "$TEST_TMPDIR/pr-map"
 assert_exit "the newest pull request of a branch wins in either row order" "OPEN 9 new, MERGED 7 new" \
   "${PR_STATE[one]} ${PR_NUM[one]} ${PR_REFOID[one]}, ${PR_STATE[two]} ${PR_NUM[two]} ${PR_REFOID[two]}"
+assert_exit "an open pull request wins over a newer merged one in either row order" "OPEN 4 old, OPEN 4 old, OPEN 8 new" \
+  "${PR_STATE[three]} ${PR_NUM[three]} ${PR_REFOID[three]}, ${PR_STATE[four]} ${PR_NUM[four]} ${PR_REFOID[four]}, ${PR_STATE[five]} ${PR_NUM[five]} ${PR_REFOID[five]}"
 
 : >"$TEST_TMPDIR/repoA/.git/MERGE_HEAD"
 old_git="$(

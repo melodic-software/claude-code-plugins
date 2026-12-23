@@ -36,7 +36,8 @@ emit_tier() {
     printf 'Size: %s\n' "${size:-?}"
     printf 'Tier: %s\n' "$tier"
     kb="$(du -sk "$abs" 2>/dev/null | awk '{print $1}')"
-    SIZES+=("$abs/"$'\t'"${kb:-0}")
+    [[ "$kb" =~ ^[0-9]+$ ]] || kb=0
+    SIZES+=("$kb"$'\t'"$abs/")
   done
 }
 
@@ -59,10 +60,10 @@ echo "Git stale refs dry-run: remote prune not measured"
 echo "Tier: git"
 
 total_kb=0 last=""
-while IFS=$'\t' read -r path kb; do
+while IFS=$'\t' read -r kb path; do
   [[ -n "$last" && "$path" == "$last"* ]] && continue
   total_kb=$((total_kb + kb))
   last="$path"
-done < <(((${#SIZES[@]})) && printf '%s\n' "${SIZES[@]}" | LC_ALL=C sort)
+done < <(((${#SIZES[@]})) && printf '%s\n' "${SIZES[@]}" | LC_ALL=C sort -t $'\t' -k2)
 printf 'Total reclaimable: %s\n' "$((total_kb * 1024))"
 exit 0

@@ -58,6 +58,17 @@ for top in .pytest_cache .ruff_cache src/bin; do
 done
 assert_contains "a cache or build dir inside a listed dir is counted once" "$out" "Total reclaimable: $want"
 
+TAB_REPO="$TEST_TMPDIR/tab"
+git init -q -b main "$TAB_REPO"
+tab_dir="$TAB_REPO/a"$'\t'"BASH_VERSINFO[\$(touch EVALUATED)]/bin"
+mkdir -p "$tab_dir/obj"
+head -c 9000 /dev/zero >"$tab_dir/obj/o"
+rc=0
+out="$(cd "$TAB_REPO" && bash "$SCAN" 2>&1)" || rc=$?
+assert_exit "a tab in a folder name keeps exit 0" 0 "$rc"
+assert_contains "a tab in a folder name keeps the total" "$out" "Total reclaimable: $(($(du -sk "$tab_dir" | awk '{print $1}') * 1024))"
+assert_file_absent "a folder name is never evaluated" "$TAB_REPO/EVALUATED"
+
 OFF="$TEST_TMPDIR/offline"
 git init -q -b main "$OFF"
 git -C "$OFF" config user.email "t@example.com"
