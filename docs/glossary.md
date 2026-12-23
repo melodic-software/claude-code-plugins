@@ -744,6 +744,7 @@ Each maps to the term or doctrine that owns the concept.
 | lane *(the slice of a repository a hunt rotates through)* | focus area, the word `code-tidying:tidy` and `bugs:scan` (`--area`) use; bare **lane** means a stage worker |
 | lane *(one interface concern an audit pass judges)* | concern, the word `user-interface:audit` uses |
 | lane *(one audit a drift sweep runs)* | check, the word the `drift-delta-sweep` routine uses |
+| fast *(for the tier that mechanical lane work runs at)* | balanced, a **capability tier** above; `fast` is the level below it, which no lane uses |
 | approval *(for admission)* | **admission** above; implies a judge, and admission runs no model |
 | commitment point | **admission** above; Kanban's name for the point, which collides with a git commit |
 | map / territory | the source author's metaphor, cited where it appears in [`finding-your-unknowns.md`](finding-your-unknowns.md) "The unknowns taxonomy"; never house vocabulary (metaphor-jargon risk) |
