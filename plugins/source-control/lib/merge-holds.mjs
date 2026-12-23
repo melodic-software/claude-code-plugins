@@ -1487,7 +1487,7 @@ function evaluateVerifierHolds({ number, head, body, repo, env, verdictsFile, li
   const records = lines(verdictsFile).map((line) => JSON.parse(line));
   const evidence = readEvidenceFile(evidenceFile);
   const unverified = resolveUnverifiedReason(records, evidence, head, env.GITHUB_REPOSITORY);
-  const lift = verifyLifters.length ? `, or ${APPROVAL_LIFTS}` : "";
+  const lift = switchOn(env.VERIFY_APPROVAL_LIFT) ? `, or ${APPROVAL_LIFTS}` : "";
   const relinked = unverified || verifyLifters.length ? null : linkFile ? linkOf(linkFile, body, repo) : "its issue link could not be checked against its verifier pass";
   recordVerifierPassOutcome({ number, unverified, relinked, verifyLifters, lift, unlifted, verifier });
   recordVerifierFailOutcome({ number, evidence, head, verifyLifters, lift, unlifted, verifier });

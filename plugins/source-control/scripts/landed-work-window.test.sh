@@ -6,7 +6,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 # shellcheck source=landed-work-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/landed-work-test-fixtures.sh"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_WA="$TEST_TMPDIR/wt-window-a"
 WT_WB="$TEST_TMPDIR/wt-window-b"
 WT_WC="$TEST_TMPDIR/wt-window-c"
@@ -70,7 +70,7 @@ for ORDER in newest-first oldest-first; do
   done
 done
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_UNTRACKED="$TEST_TMPDIR/wt-untracked-only"
 git -C "$W" worktree add -q -b feat-untracked "$WT_UNTRACKED" main >/dev/null 2>&1
 commit_in "$WT_UNTRACKED" tracked.txt "pushed" "pushed commit"
@@ -117,7 +117,7 @@ R="$(row "$OUT" "wt-landed-dirty")"
 assert_eq "unreadable status: counts emit ?" "?" "$(col "$R" 9)"
 assert_eq "unreadable status: risk is UNKNOWN, outranking landed and dirty" "UNKNOWN" "$(col "$R" $C_RISK)"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_NOTRACK_FF="$TEST_TMPDIR/wt-notrack-ff"
 git -C "$W" worktree add -q --no-track -b feat-notrack-ff "$WT_NOTRACK_FF" origin/main >/dev/null 2>&1
 commit_in "$WT_NOTRACK_FF" ff.txt "fast-forward" "ff commit"
@@ -148,7 +148,7 @@ bash "$ENGINE" --repo-dir "$W" --no-peers --stats-file "$STATS_OFFLINE" >/dev/nu
 assert_contains "stats-file offline: gh_calls=0" "$(cat "$STATS_OFFLINE")" "gh_calls=0"
 assert_contains "stats-file offline: rate_limited=no" "$(cat "$STATS_OFFLINE")" "rate_limited=no"
 
-W_RL="$(mkfixture)"
+W_RL="$(mkfixture)" || exit 2
 WT_RL="$TEST_TMPDIR/wt-rl"
 git -C "$W_RL" worktree add -q -b feat-rl "$WT_RL" main >/dev/null 2>&1
 commit_in "$WT_RL" rl.txt "rl" "rl commit"
@@ -169,7 +169,7 @@ assert_contains "stats-file rate-limited: rate_limited=yes" "$(cat "$STATS_RL")"
 bash "$ENGINE" --repo-dir "$W" --stats-file >/dev/null 2>&1
 assert_eq "stats-file without value is usage (exit 2)" "2" "$?"
 
-W_PAR="$(mkfixture)"
+W_PAR="$(mkfixture)" || exit 2
 WT_PAR_LANDED="$TEST_TMPDIR/wt-par-landed"
 WT_PAR_STRANDED="$TEST_TMPDIR/wt-par-stranded"
 WT_PAR_PEER="$TEST_TMPDIR/wt-par-peer"
