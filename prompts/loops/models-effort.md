@@ -1,7 +1,7 @@
 # Models and effort pins: effort
 
 - **Claim:** decline `/advisor` in unattended lane prompts, including the
-  headless text form.
+  headless text form: any advisor pairing is a settings value fixed at launch.
 - **Basis:** <https://code.claude.com/docs/en/advisor#use-the-/advisor-command>.
   The text form sets or clears the advisor where there is no picker, and Fable
   as advisor can require one-time usage-credit consent the lane cannot give.

@@ -71,6 +71,7 @@ class _ContextCore:
     excuses_expire_at: datetime | None = None
     dispatch_at_cache: dict[str, dict[int, Run]] = field(default_factory=dict)
     replaced_cache: dict[int, bool] = field(default_factory=dict)
+    canary_removed_cache: bool | None = None
     attempts_path: str | None = field(
         default_factory=lambda: _pm().os.environ.get(ATTEMPTS_ENV) or None
     )

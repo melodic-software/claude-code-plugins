@@ -80,10 +80,7 @@ moved_count() {
 }
 
 is_sorted() {
-  local cur sorted
-  cur=$(jq -c '(.enabledPlugins // {}) | keys_unsorted' "$1") || return 2
-  sorted=$(jq -c '(.enabledPlugins // {}) | keys' "$1") || return 2
-  [[ "$cur" == "$sorted" ]]
+  jq -n 'all(inputs; (.enabledPlugins // {}) | keys_unsorted == keys)' "$1"
 }
 
 require_json() {
@@ -100,11 +97,8 @@ if [[ -n "$REPORT_PROJECT" ]]; then
   fi
   require_json "$REPORT_PROJECT"
   n=$(key_count "$REPORT_PROJECT")
-  set +e
-  is_sorted "$REPORT_PROJECT"
-  sorted_rc=$?
-  set -e
-  if [[ "$sorted_rc" -eq 0 ]]; then
+  sorted=$(is_sorted "$REPORT_PROJECT")
+  if [[ "$sorted" == true* ]]; then
     echo "project-sorted keys=$n"
   else
     echo "project-unsorted keys=$n"
@@ -121,11 +115,8 @@ fi
 
 require_json "$FILE"
 n=$(key_count "$FILE")
-set +e
-is_sorted "$FILE"
-sorted_rc=$?
-set -e
-if [[ "$sorted_rc" -eq 0 ]]; then
+sorted=$(is_sorted "$FILE")
+if [[ "$sorted" == true* ]]; then
   echo "already-sorted keys=$n"
   exit 0
 fi

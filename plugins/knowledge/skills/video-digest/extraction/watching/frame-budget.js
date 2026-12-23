@@ -53,19 +53,13 @@ export function isHighVolume({
  * @param {SelectedFrame[]} candidates
  * @param {object} [options]
  * @param {number} [options.targetMinFrames=0]
- * @param {number} [options.contactSheetCount=0]
  * @param {number} [options.durationSec=0]
  * @param {number} [options.densificationWindowCount=0]
  * @returns {FrameSelectionSummary}
  */
 export function summarizeFrameSelection(
   candidates,
-  {
-    targetMinFrames = 0,
-    contactSheetCount = 0,
-    durationSec = 0,
-    densificationWindowCount = 0,
-  } = {},
+  { targetMinFrames = 0, durationSec = 0, densificationWindowCount = 0 } = {},
 ) {
   const selected = [...candidates].sort(compareTimesUntimedLast);
 
@@ -73,7 +67,6 @@ export function summarizeFrameSelection(
   const highVolume = isHighVolume({
     candidateCount,
     targetMinFrames,
-    contactSheetCount,
     durationSec,
     densificationWindowCount,
   });

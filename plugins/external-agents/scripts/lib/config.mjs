@@ -7,8 +7,10 @@ import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall
 
 export const pluginRoot = join(dirname(realpathSync.native(fileURLToPath(import.meta.url))), "..", "..");
 
+const readJson = (file) => JSON.parse(readFileSync(join(pluginRoot, file), "utf8"));
+
 /** The userConfig options plugin.json declares, each named after its schema leaf. */
-export const USER_OPTIONS = ["antigravity_uses_task_mode", "antigravity_uses_investigate_mode", "codex_uses_task_mode", "codex_uses_investigate_mode"];
+export const USER_OPTIONS = Object.keys(readJson(".claude-plugin/plugin.json").userConfig);
 
 /**
  * The plugin's userConfig options from the operator's own user and managed settings (pluginConfigs),
@@ -24,7 +26,6 @@ export function operatorUserConfig({ install = resolveInstall(pluginRoot), manag
     return { userConfig: {}, problem: `${error.message}; the userConfig layer is not read` };
   }
 }
-const readJson = (file) => JSON.parse(readFileSync(join(pluginRoot, file), "utf8"));
 
 const HELPER_FAIL = 3;
 const HELPER_NO_HOME = [1, 4, 5];

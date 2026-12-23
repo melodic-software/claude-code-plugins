@@ -68,9 +68,16 @@ if [[ -n "$REPO_ROOT" && -d "$REPO_ROOT" ]]; then
 fi
 
 GIT_UNSET=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_PREFIX)
-INVOKING_TOPLEVEL="$("${GIT_UNSET[@]}" git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
-[[ -n "$INVOKING_TOPLEVEL" ]] && INVOKING_TOPLEVEL="$(cd -- "$INVOKING_TOPLEVEL" && pwd -P)"
-INVOKING_TOPLEVEL="${CHECK_SKILL_INVOKING_TOPLEVEL-$INVOKING_TOPLEVEL}"
+physical_toplevel() {
+  local top
+  top="$("${GIT_UNSET[@]}" git -C "$1" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+  [[ -n "$top" ]] && (cd -- "$top" && pwd -P)
+}
+if [[ -n "${CHECK_SKILL_INVOKING_TOPLEVEL+x}" ]]; then
+  INVOKING_TOPLEVEL="$CHECK_SKILL_INVOKING_TOPLEVEL"
+else
+  INVOKING_TOPLEVEL="$(physical_toplevel .)"
+fi
 
 # shellcheck source=./skill-frontmatter.sh
 source "$SCRIPT_DIR/skill-frontmatter.sh"
@@ -82,28 +89,16 @@ if [[ "$HAVE_GIT" == 1 && "$BASE_REF" != "HEAD" ]] &&
   printf -v BASE_REF_ERR 'Error: CHECK_SKILL_BASE_REF=%s is not a valid commit' "$BASE_REF"
 fi
 
-SKILLS_ROOT=""
 SKILLS_ROOT_ERR=""
-if [[ -n "${CHECK_SKILL_SKILLS_ROOT:-}" ]]; then
-  SKILLS_ROOT="$CHECK_SKILL_SKILLS_ROOT"
-elif [[ -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
-  SKILLS_ROOT="$CLAUDE_PROJECT_DIR/.claude/skills"
-elif [[ "$HAVE_GIT" == 1 ]]; then
-  SKILLS_ROOT="$REPO_ROOT/.claude/skills"
-else
-  SKILLS_ROOT_ERR='Error: not in a git repo and no skills root set: set CHECK_SKILL_SKILLS_ROOT (or CLAUDE_PROJECT_DIR), or run from inside a git repository'
-fi
-
-if [[ -n "$SKILLS_ROOT" && "$SKILLS_ROOT" != /* && ! "$SKILLS_ROOT" =~ ^[A-Za-z]:[\\/] ]]; then
-  if [[ -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
-    SKILLS_ROOT="$CLAUDE_PROJECT_DIR/$SKILLS_ROOT"
-  elif [[ "$HAVE_GIT" == 1 ]]; then
-    SKILLS_ROOT="$REPO_ROOT/$SKILLS_ROOT"
-  else
+skill_settings::skills_root "$HAVE_GIT" "$REPO_ROOT"
+case $? in
+  1) SKILLS_ROOT_ERR='Error: not in a git repo and no skills root set: set CHECK_SKILL_SKILLS_ROOT (or CLAUDE_PROJECT_DIR), or run from inside a git repository' ;;
+  2)
     printf -v SKILLS_ROOT_ERR 'Error: relative skills root %s needs CLAUDE_PROJECT_DIR or a git repository to anchor against' "$SKILLS_ROOT"
     SKILLS_ROOT=""
-  fi
-fi
+    ;;
+  *) ;;
+esac
 
 DISPATCH_NAMES=()
 DISPATCH_ROOTS=()
@@ -259,6 +254,10 @@ note() {
   printf 'INFO: %s\n' "$*"
 }
 
+first_match_line() {
+  grep -n "$@" 2>/dev/null | head -1 | cut -d: -f1
+}
+
 path_list_contains() {
   local file="$1" needle="$2" row
   while IFS= read -r row || [[ -n "$row" ]]; do
@@ -301,8 +300,8 @@ listing_triggers() {
 fm_listing_triggers() {
   local fm="$1"
   listing_triggers \
-    "$(skill_frontmatter::strip_quotes "$(skill_frontmatter::field description <<<"$fm")")" \
-    "$(skill_frontmatter::strip_quotes "$(skill_frontmatter::field when_to_use <<<"$fm")")"
+    "$(skill_frontmatter::text_field description <<<"$fm")" \
+    "$(skill_frontmatter::text_field when_to_use <<<"$fm")"
 }
 
 base_ref_fm() {
@@ -472,8 +471,8 @@ check_25() {
 }
 
 FRONTMATTER="$(skill_frontmatter::extract <"$SKILL_MD")"
-CUR_DESC="$(skill_frontmatter::strip_quotes "$(skill_frontmatter::field description <<<"$FRONTMATTER")")"
-CUR_WTU="$(skill_frontmatter::strip_quotes "$(skill_frontmatter::field when_to_use <<<"$FRONTMATTER")")"
+CUR_DESC="$(skill_frontmatter::text_field description <<<"$FRONTMATTER")"
+CUR_WTU="$(skill_frontmatter::text_field when_to_use <<<"$FRONTMATTER")"
 
 if [[ "${CHECK_SKILL_ONLY:-}" == 25 ]]; then
   check_25
@@ -552,12 +551,7 @@ fi
 DMI_RAW="$(skill_frontmatter::field disable-model-invocation <<<"$FRONTMATTER")"
 DMI_TRIMMED="${DMI_RAW#"${DMI_RAW%%[![:space:]]*}"}"
 DMI_TRIMMED="${DMI_TRIMMED%"${DMI_TRIMMED##*[![:space:]]}"}"
-DMI_VAL="${DMI_TRIMMED,,}"
-case "$DMI_VAL" in
-  true | yes | on | 1) DMI_BOOL=true ;;
-  false | no | off | 0) DMI_BOOL=false ;;
-  *) DMI_BOOL= ;;
-esac
+DMI_BOOL="$(skill_frontmatter::bool "$DMI_TRIMMED")"
 
 JOINER_LEN=0
 CUR_TRIG="$(listing_triggers "$CUR_DESC" "$CUR_WTU")"
@@ -687,7 +681,7 @@ while IFS= read -r ref; do
     continue
   fi
   if [[ ! -e "$resolve_base/$check_ref" ]]; then
-    ref_line="$(grep -nF "$ref" "$SKILL_MD" 2>/dev/null | head -1 | cut -d: -f1)"
+    ref_line="$(first_match_line -F "$ref" "$SKILL_MD")"
     REF_HOST=""
     for other_md in "$SKILLS_ROOT"/*/SKILL.md; do
       [[ -f "$other_md" && "$other_md" != "$SKILL_MD" ]] || continue
@@ -698,11 +692,13 @@ while IFS= read -r ref; do
       fi
     done
     if [[ -z "$REF_HOST" ]]; then
+      ref_kind="skill-internal"
+      ref_where="the skill dir"
       if [[ "$resolve_base" == "$PLUGIN_DIR" ]]; then
-        err "broken plugin-root ref: $ref (no such file under the plugin root; cited at SKILL.md:${ref_line:-?} — hand-verify the line before fixing, may be an illustrative example)"
-      else
-        err "broken skill-internal ref: $ref (no such file under the skill dir; cited at SKILL.md:${ref_line:-?} — hand-verify the line before fixing, may be an illustrative example)"
+        ref_kind="plugin-root"
+        ref_where="the plugin root"
       fi
+      err "broken $ref_kind ref: $ref (no such file under $ref_where; cited at SKILL.md:${ref_line:-?} — hand-verify the line before fixing, may be an illustrative example)"
     else
       if [[ "$IS_PLUGIN_SKILL" == 1 ]]; then
         ref_fix="\${CLAUDE_PLUGIN_ROOT}/skills/$REF_HOST/$check_ref"
@@ -727,7 +723,7 @@ while IFS= read -r bs_file; do
   bs_rel="${bs_file#"$SKILL_DIR"/}"
   while IFS= read -r ref; do
     [[ -z "$ref" ]] && continue
-    ref_line="$(grep -nF "$ref" "$bs_file" 2>/dev/null | head -1 | cut -d: -f1)"
+    ref_line="$(first_match_line -F "$ref" "$bs_file")"
     err "backslash path separator in skill-internal ref: $ref (cited at ${bs_rel}:${ref_line:-?}); a plugin component path with a backslash is rejected at load on macOS and Linux, so write it with forward slashes: ${ref//\\//}"
   done < <(
     {
@@ -780,8 +776,7 @@ fi
 if [[ "${CHECK_SKILL_SKIP_SCRIPT_TESTS:-}" == "1" ]]; then
   note "script tests skipped (CHECK_SKILL_SKIP_SCRIPT_TESTS=1)"
 elif [[ -d "$SKILL_DIR/scripts" ]]; then
-  SKILL_TOPLEVEL="$("${GIT_UNSET[@]}" git -C "$SKILL_DIR" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
-  [[ -n "$SKILL_TOPLEVEL" ]] && SKILL_TOPLEVEL="$(cd -- "$SKILL_TOPLEVEL" && pwd -P)"
+  SKILL_TOPLEVEL="$(physical_toplevel "$SKILL_DIR")"
   while IFS= read -r test_sh; do
     [[ -z "$test_sh" ]] && continue
     if [[ -z "$INVOKING_TOPLEVEL" || "$SKILL_TOPLEVEL" != "$INVOKING_TOPLEVEL" ]]; then
@@ -859,10 +854,12 @@ if [[ "$HAVE_GIT" != 1 ]]; then
   [[ -d "$SKILL_DIR/vendor" ]] && note "not in a git repo — vendor byte-identity (check 8) skipped"
 elif [[ -d "$SKILL_DIR/vendor" && "$HAVE_BASE_FM" == 1 ]]; then
   VENDOR_CONTENT_NO_DOTFILES=("$SKILL_REL/vendor/" ":(exclude,glob)$SKILL_REL/vendor/**/.*" ":(exclude,glob)$SKILL_REL/vendor/**/.*/**")
-  VENDOR_STATUS="$(git -C "$REPO_ROOT" diff --name-status -M100% "$BASE_REF" -- "${VENDOR_CONTENT_NO_DOTFILES[@]}" 2>/dev/null)"
   if git -C "$REPO_ROOT" diff --quiet "$BASE_REF" -- "${VENDOR_CONTENT_NO_DOTFILES[@]}" 2>/dev/null; then
     note "vendor/ unchanged vs $BASE_REF"
-  elif [[ -n "$VENDOR_STATUS" ]] && ! grep -qv '^R100' <<<"$VENDOR_STATUS"; then
+  elif
+    VENDOR_STATUS="$(git -C "$REPO_ROOT" diff --name-status -M100% "$BASE_REF" -- "${VENDOR_CONTENT_NO_DOTFILES[@]}" 2>/dev/null)"
+    [[ -n "$VENDOR_STATUS" ]] && ! grep -qv '^R100' <<<"$VENDOR_STATUS"
+  then
     note "vendor/ only renamed vs $BASE_REF (contents byte-identical)"
   else
     BASE_UPSTREAM_VERSION="$(metadata_value upstream-version "$BASE_FM")"
@@ -1010,13 +1007,11 @@ precompute_readonly_line() {
   line="${line#"${line%%[![:space:]]*}"}"
   line="${line#\$ }"
 
+  # shellcheck disable=SC2016  # single quotes are deliberate: '$(' is a literal glob, not a shell expansion
   case "$line" in
-    *'>'* | *'<'* | *';'* | *'&'*) return 1 ;;
+    *'>'* | *'<'* | *';'* | *'&'* | *'$('* | *'`'*) return 1 ;;
     *) ;;
   esac
-  # shellcheck disable=SC2016  # single quotes are deliberate: '$(' is a literal glob, not a shell expansion
-  case "$line" in *'$('*) return 1 ;; *) ;; esac
-  case "$line" in *'`'*) return 1 ;; *) ;; esac
   # shellcheck disable=SC2016  # single quotes deliberate: \|\| and $ are literal regex, not a shell expansion
   local sanitized
   sanitized="$(sed -E 's/\|\|[[:space:]]*echo([[:space:]]|$)/ /g' <<<"$line")"
@@ -1048,48 +1043,58 @@ precompute_readonly_line() {
   esac
 }
 
+# shellcheck disable=SC2016  # single quotes are deliberate: backticks and $ are literal regex, not shell expansion
+FENCE_RE='^(```+)([^`]*)$'
+fence_step() {
+  local ticks
+  FENCE_EVENT=""
+  [[ "$1" =~ $FENCE_RE ]] || return 0
+  ticks=${#BASH_REMATCH[1]}
+  FENCE_INFO="${BASH_REMATCH[2]}"
+  FENCE_INFO="${FENCE_INFO#"${FENCE_INFO%%[![:space:]]*}"}"
+  FENCE_EVENT="inner"
+  if ((FENCE_LEN == 0)); then
+    FENCE_LEN=$ticks
+    FENCE_EVENT="open"
+  elif ((ticks >= FENCE_LEN)) && [[ -z "$FENCE_INFO" ]]; then
+    FENCE_LEN=0
+    FENCE_EVENT="close"
+  fi
+}
+
 PRECOMPUTE_CANDIDATE=0
 # shellcheck disable=SC2016  # single quotes are deliberate: the backticks are literal regex
 if ! grep -qE '(^|[[:space:]])!`|^[[:space:]]*```+!' "$SKILL_MD"; then
-  # shellcheck disable=SC2016  # single quotes are deliberate: backticks and $ are literal regex, not shell expansion
-  fence_open_re='^(```+)([^`]*)$'
-  in_block=0
-  fence_len=0
+  FENCE_LEN=0
   is_shell=0
   block_ok=1
   block_has_cmd=0
   while IFS= read -r bl || [[ -n "$bl" ]]; do
     trimmed="${bl#"${bl%%[![:space:]]*}"}"
-    if [[ "$trimmed" =~ $fence_open_re ]]; then
-      ticks="${BASH_REMATCH[1]}"
-      info="${BASH_REMATCH[2]}"
-      n=${#ticks}
-      info="${info#"${info%%[![:space:]]*}"}"
-      info_first="${info%%[[:space:]]*}"
-      if ((in_block == 0)); then
-        in_block=1
-        fence_len=$n
+    fence_step "$trimmed"
+    case "$FENCE_EVENT" in
+      open)
         block_ok=1
         block_has_cmd=0
-        case "$info_first" in
+        case "${FENCE_INFO%%[[:space:]]*}" in
           bash | sh | shell | zsh | console | shell-session | shellsession | sh-session) is_shell=1 ;;
           *) is_shell=0 ;;
         esac
-      elif ((n >= fence_len)) && [[ -z "$info" ]]; then
+        ;;
+      close)
         if ((is_shell == 1 && block_ok == 1 && block_has_cmd == 1)); then
           PRECOMPUTE_CANDIDATE=1
         fi
-        in_block=0
         is_shell=0
-      fi
-      continue
-    fi
-    if ((in_block == 1 && is_shell == 1)); then
-      if [[ -n "$trimmed" && "$trimmed" != \#* ]]; then
-        block_has_cmd=1
-        precompute_readonly_line "$bl" || block_ok=0
-      fi
-    fi
+        ;;
+      inner) ;;
+      *)
+        if ((is_shell == 1)) && [[ -n "$trimmed" && "$trimmed" != \#* ]]; then
+          block_has_cmd=1
+          precompute_readonly_line "$bl" || block_ok=0
+        fi
+        ;;
+    esac
   done <"$SKILL_MD"
 fi
 
@@ -1099,34 +1104,24 @@ if ((PRECOMPUTE_CANDIDATE == 1)); then
 fi
 
 INJECTIONS=()
-inj_in_fence=0
-inj_fence_len=0
+FENCE_LEN=0
 inj_is_injection=0
-# shellcheck disable=SC2016  # single quotes deliberate: backticks and $ are literal regex, not shell expansion
-inj_fence_re='^(```+)([^`]*)$'
 while IFS= read -r il || [[ -n "$il" ]]; do
   itrim="${il#"${il%%[![:space:]]*}"}"
-  if [[ "$itrim" =~ $inj_fence_re ]]; then
-    iticks="${BASH_REMATCH[1]}"
-    iinfo="${BASH_REMATCH[2]}"
-    ilen=${#iticks}
-    iinfo="${iinfo#"${iinfo%%[![:space:]]*}"}"
-    if ((inj_in_fence == 0)); then
-      inj_in_fence=1
-      inj_fence_len=$ilen
-      [[ "$iinfo" == '!'* ]] && inj_is_injection=1 || inj_is_injection=0
-    elif ((ilen >= inj_fence_len)) && [[ -z "$iinfo" ]]; then
-      inj_in_fence=0
-      inj_is_injection=0
+  fence_step "$itrim"
+  if [[ -n "$FENCE_EVENT" ]]; then
+    if [[ "$FENCE_EVENT" == open ]]; then
+      [[ "$FENCE_INFO" == '!'* ]] && inj_is_injection=1 || inj_is_injection=0
     fi
     continue
   fi
-  if ((inj_in_fence == 1)); then
+  if ((FENCE_LEN > 0)); then
     if ((inj_is_injection == 1)) && [[ -n "$itrim" && "$itrim" != \#* ]]; then
       INJECTIONS+=("$il")
     fi
     continue
   fi
+  [[ "$il" == *'!`'* ]] || continue
   # shellcheck disable=SC2016  # single quotes deliberate: the backticks are literal delimiters, not shell expansion
   while IFS= read -r inj_match; do
     inj_match="${inj_match#*'!`'}"
@@ -1483,7 +1478,7 @@ else
 fi
 
 INVOCATION_RUBRIC='docs/contracts/invocation-mode/README.md'
-if [[ -z "$DMI_VAL" ]]; then
+if [[ -z "$DMI_TRIMMED" ]]; then
   if [[ "$SKILL_REL" == plugins/*/skills/* ]]; then
     err "frontmatter has no explicit disable-model-invocation key — every skill in this marketplace states its invocation mode (the absent-key default is false; write it out so the choice is auditable). Rubric: $INVOCATION_RUBRIC"
   else
@@ -1554,10 +1549,14 @@ bullet_shapes() {
     END { flush(); print notoken + 0, multi + 0, nolead + 0, filler + 0 }'
 }
 
+next_hit() {
+  NEXT_HIT="${NEXT_HIT:+$NEXT_HIT; }$1"
+}
+
 NEXT_STAGE_BEARING='^(explore|research|plan|implement|test|review|verify|pr|retro)$'
 NEXT_ROUTING_HEADING='^##[[:space:]]+(handoff|routing|integration|skill chaining)'
 
-NEXT_LINE="$(grep -nE '^## Next[[:space:]]*$' "$SKILL_MD" | head -1 | cut -d: -f1)"
+NEXT_LINE="$(first_match_line -E '^## Next[[:space:]]*$' "$SKILL_MD")"
 if [[ -z "$NEXT_LINE" ]]; then
   NEXT_STAGE="$(metadata_value workflow-stage "$FRONTMATTER")"
   if [[ "$NEXT_STAGE" =~ $NEXT_STAGE_BEARING ]] && ! grep -qiE "$NEXT_ROUTING_HEADING" "$SKILL_MD"; then
@@ -1566,44 +1565,44 @@ if [[ -z "$NEXT_LINE" ]]; then
     note "no '## Next' section: fine for a terminal skill; a skill with a natural successor names it there (skill-bodies rule)"
   fi
 else
-  NEXT_GOTCHAS_LINE="$(grep -nEi '^##[[:space:]]+(gotchas|quirks)' "$SKILL_MD" | head -1 | cut -d: -f1)"
+  NEXT_GOTCHAS_LINE="$(first_match_line -Ei '^##[[:space:]]+(gotchas|quirks)' "$SKILL_MD")"
   NEXT_LAST_H2="$(grep -nE '^## ' "$SKILL_MD" | tail -1 | cut -d: -f1)"
   NEXT_HIT=""
   if [[ -n "$NEXT_GOTCHAS_LINE" ]] && ((NEXT_LINE > NEXT_GOTCHAS_LINE)); then
-    NEXT_HIT="placed after '## Gotchas'; the rule puts it before"
+    next_hit "placed after '## Gotchas'; the rule puts it before"
   elif [[ -z "$NEXT_GOTCHAS_LINE" ]] && ((NEXT_LINE == NEXT_LAST_H2)); then
-    NEXT_HIT="is the last section; the rule places it before the last H2"
+    next_hit "is the last section; the rule places it before the last H2"
   fi
   NEXT_BLOCK="$(section_block "$NEXT_LINE")"
   NEXT_BULLETS="$(grep -cE '^- ' <<<"$NEXT_BLOCK" || true)"
   if ((NEXT_BULLETS == 0)); then
     NEXT_FIRST="$(grep -vE '^[[:space:]]*$' <<<"$NEXT_BLOCK" | head -1 || true)"
     if [[ -z "$NEXT_FIRST" ]]; then
-      NEXT_HIT="${NEXT_HIT:+$NEXT_HIT; }body is empty"
+      next_hit "body is empty"
     elif ! grep -qE "^\`?${SKILL_TOKEN}(\`|[[:space:]]|[.,;:]|$)" <<<"$NEXT_FIRST"; then
-      NEXT_HIT="${NEXT_HIT:+$NEXT_HIT; }first line does not open with a /plugin:skill invocation"
+      next_hit "first line does not open with a /plugin:skill invocation"
     fi
   else
     if ((NEXT_BULLETS == 1)); then
-      NEXT_HIT="${NEXT_HIT:+$NEXT_HIT; }a single bullet; write it as the one-line form"
+      next_hit "a single bullet; write it as the one-line form"
     fi
     read -r NEXT_NOTOKEN NEXT_MULTI NEXT_NOLEAD NEXT_FILLER <<<"$(bullet_shapes <<<"$NEXT_BLOCK")"
     if ((NEXT_NOTOKEN > 0)); then
-      NEXT_HIT="${NEXT_HIT:+$NEXT_HIT; }$NEXT_NOTOKEN bullet(s) name no /plugin:skill successor"
+      next_hit "$NEXT_NOTOKEN bullet(s) name no /plugin:skill successor"
     fi
     if ((NEXT_MULTI > 0)); then
-      NEXT_HIT="${NEXT_HIT:+$NEXT_HIT; }$NEXT_MULTI bullet(s) name more than one skill; one target per bullet"
+      next_hit "$NEXT_MULTI bullet(s) name more than one skill; one target per bullet"
     fi
     if ((NEXT_NOLEAD > 0)); then
-      NEXT_HIT="${NEXT_HIT:+$NEXT_HIT; }$NEXT_NOLEAD bullet(s) do not open with a '<result>: ' lead"
+      next_hit "$NEXT_NOLEAD bullet(s) do not open with a '<result>: ' lead"
     fi
     if ((NEXT_FILLER > 0)); then
-      NEXT_HIT="${NEXT_HIT:+$NEXT_HIT; }carries the 'unsure where this leaves the work' bullet; /session-flow:workflow is the fallback without it"
+      next_hit "carries the 'unsure where this leaves the work' bullet; /session-flow:workflow is the fallback without it"
     fi
   fi
   NEXT_OPERATIVE="$(grep -oiE 'skill tool|installed|(^|[^[:alnum:]_])(is|are|if|when)( not)? enabled([^[:alnum:]_]|$)|fall ?back|otherwise' <<<"$NEXT_BLOCK" | head -1 | sed -E -e 's/^[^[:alpha:]]+//' -e 's/[^[:alpha:]]+$//' || true)"
   if [[ -n "$NEXT_OPERATIVE" ]]; then
-    NEXT_HIT="${NEXT_HIT:+$NEXT_HIT; }carries operative-chain phrasing ('$NEXT_OPERATIVE'); a successor is a mention, with no Skill-tool phrasing, availability gate, or fallback clause"
+    next_hit "carries operative-chain phrasing ('$NEXT_OPERATIVE'); a successor is a mention, with no Skill-tool phrasing, availability gate, or fallback clause"
   fi
   if [[ -n "$NEXT_HIT" ]]; then
     warn "'## Next' section $NEXT_HIT. The skill-bodies rule wants one /plugin:skill line, or two or more '<result>: <target>.' bullets with one target each, placed before '## Gotchas'"
@@ -1612,7 +1611,7 @@ else
   fi
 fi
 
-RELATED_LINE="$(grep -nE '^## Related[[:space:]]*$' "$SKILL_MD" | head -1 | cut -d: -f1)"
+RELATED_LINE="$(first_match_line -E '^## Related[[:space:]]*$' "$SKILL_MD")"
 if [[ -n "$RELATED_LINE" ]]; then
   read -r RELATED_NOTOKEN _ RELATED_NOLEAD _ <<<"$(section_block "$RELATED_LINE" | bullet_shapes)"
   if ((RELATED_NOTOKEN + RELATED_NOLEAD > 0)); then
@@ -1620,7 +1619,7 @@ if [[ -n "$RELATED_LINE" ]]; then
   fi
 fi
 
-SEE_ALSO_LINE="$(grep -nE '^## See also[[:space:]]*$' "$SKILL_MD" | head -1 | cut -d: -f1)"
+SEE_ALSO_LINE="$(first_match_line -E '^## See also[[:space:]]*$' "$SKILL_MD")"
 if [[ -n "$SEE_ALSO_LINE" ]]; then
   SEE_ALSO_SKILL="$(section_block "$SEE_ALSO_LINE" | grep -oE "$SKILL_TOKEN" | head -1 || true)"
   if [[ -n "$SEE_ALSO_SKILL" ]]; then
@@ -1717,45 +1716,13 @@ body_lines() {
     { n++ }
     END { print n + 0 }'
 }
-SETTINGS_LIB="$SCRIPT_DIR/../lib"
-SETTINGS_LAYERS=()
 if [[ "$HAVE_GIT" == 1 ]]; then
-  SETTINGS_HOME="$(bash "$SETTINGS_LIB/resolve-convention-home.sh" --root "$REPO_ROOT" 2>/dev/null)"
-  case $? in
-    0) SETTINGS_LAYERS=("$SETTINGS_HOME/skill-quality.yaml" "$SETTINGS_HOME/skill-quality.local.yaml") ;;
-    1) SETTINGS_LAYERS=("docs/conventions/skill-quality.yaml" "docs/conventions/skill-quality.local.yaml") ;;
-    3) warn "the convention-home pointer region does not resolve (see lib/resolve-convention-home.sh --explain): the description settings use their defaults" ;;
-    *) ;;
-  esac
+  skill_settings::load_layers "$REPO_ROOT" warn "the description settings use their defaults"
 fi
-skill_quality_setting() {
-  local key="$1" rel value status
-  SETTING_VALUE="$2"
-  SETTING_LAYER="default"
-  for rel in ${SETTINGS_LAYERS[@]+"${SETTINGS_LAYERS[@]}"}; do
-    [[ -f "$REPO_ROOT/$rel" ]] || continue
-    value="$(bash "$SETTINGS_LIB/parse-concern-value.sh" --strict "$REPO_ROOT/$rel" "$key" 2>/dev/null)"
-    status=$?
-    value="${value//$'\r'/}"
-    if ((status != 0)); then
-      warn "$rel does not parse; that layer is dropped and $key resolves to $2 unless a later layer sets it"
-    elif [[ -z "$value" ]]; then
-      continue
-    elif [[ "$value" =~ ^[1-9][0-9]{0,3}$ ]] && ((value <= DESC_FIELD_CAP)); then
-      SETTING_VALUE="$value"
-      SETTING_LAYER="$rel"
-      continue
-    else
-      warn "$rel: $key is '$value', not a whole number from 1 to $DESC_FIELD_CAP; that layer is dropped and $key resolves to $2 unless a later layer sets it"
-    fi
-    SETTING_VALUE="$2"
-    SETTING_LAYER="default"
-  done
-}
-skill_quality_setting description_target "$DESC_TARGET_DEFAULT"
+skill_settings::resolve description_target "$DESC_TARGET_DEFAULT" "$DESC_FIELD_CAP" warn
 DESC_TARGET="$SETTING_VALUE"
 DESC_TARGET_LAYER="$SETTING_LAYER"
-skill_quality_setting description_warn "$DESC_WARN_DEFAULT"
+skill_settings::resolve description_warn "$DESC_WARN_DEFAULT" "$DESC_FIELD_CAP" warn
 DESC_WARN="$SETTING_VALUE"
 DESC_WARN_LAYER="$SETTING_LAYER"
 
@@ -1801,7 +1768,7 @@ elif ! git -C "$REPO_ROOT" cat-file -e "$SIZE_BASE:$SKILL_REL/SKILL.md" 2>/dev/n
   note "no $SIZE_BASE_LABEL version (new skill): size growth skipped"
 else
   SIZE_BASE_MD="$(git -C "$REPO_ROOT" show "$SIZE_BASE:$SKILL_REL/SKILL.md" 2>/dev/null)"
-  SIZE_BASE_DESC="$(skill_frontmatter::strip_quotes "$(skill_frontmatter::extract <<<"$SIZE_BASE_MD" | skill_frontmatter::field description)")"
+  SIZE_BASE_DESC="$(skill_frontmatter::extract <<<"$SIZE_BASE_MD" | skill_frontmatter::text_field description)"
   SIZE_BASE_DESC_LEN="$(skill_frontmatter::codepoint_len "$SIZE_BASE_DESC")"
   SIZE_BASE_BODY="$(body_lines <<<"$SIZE_BASE_MD")"
   ((DESC_CP_LEN > SIZE_BASE_DESC_LEN)) &&
