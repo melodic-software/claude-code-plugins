@@ -19,7 +19,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
 | Built-in CLI commands | 35 | 35 | route 4, suggest 31 | complementary 35 |
-| Bundled skills | 32 | 29 | route 17, suggest 12, wrap 3 | complementary 30, defer 2 |
+| Bundled skills | 31 | 28 | route 16, suggest 12, wrap 3 | complementary 29, defer 2 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
 | Built-in subagents | 4 | 3 | route 4 | complementary 4 |
@@ -758,24 +758,6 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
-### `code-review` → `review:code-review`
-
-- **Verdict:** `complementary`: Same object, different invocation surface. The bundled skill is a session-driven review of the current diff or a named PR, with mutating flags (--fix writes the working tree, --comment posts to the PR). review:code-review is a non-interactive CI lane a reusable workflow invokes for one pull request, deliberately scoped out of security when a security lane exists. Neither replaces the other: a CI lane cannot be typed into a session, and the session surface has no workflow contract. The route is cost and shape: the native surface fans out its own agents, and a CI lane cannot be typed into a session. Skill-tool reach is not the reason.
-- **Integration:** `route`
-- **Native surface:** `code-review` (bundled skill; markers: none)
-- **Our component:** `review:code-review` (skill)
-- **Evidence:**
-  - `code-review` present in the extraction as bundled-skill
-  - aliases: review
-  - native description: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus broken CLAUDE.md rules and cleanups where the model's recipe covers them; see /simplify) at the effort level given first, before any target (…: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings `<n>` to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default.
-  - our description: CI code-review lane for a GitHub pull request. High-signal correctness and maintainability findings only, scoped out of security when a security lane exists
-  - the review plugin already documents this overlap organically in plugins/review/skills/quality-gate/context/pr.md's Boundary section, naming the bundled command, the marketplace plugin, and the managed service as three distinct surfaces
-  - `ship:review` alias added in Claude Code 2.1.332; direction: plugins/harness-ops/skills/audit-native-overlap/reference/choosing-a-verdict.md
-- **Observation:** extraction: extracted from binary v2.1.330 on 2026-11-22 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills, builtin_tools and builtin_plugins lanes are floors) (2026-11-22)
-- **Recheck trigger:** a Claude Code release changes the bundled `code-review` skill's roster entry, its `review` alias, or its invocation mode. The alias was re-pointed at 2.1.220 and the alias-under-shadowing fix landed at 2.1.233, so this pair has moved twice in one quarter (verified 2026-11-22)
-- **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
-- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
-
 ### `code-review` → `review:code-reviewer`
 
 - **Verdict:** `complementary`: The bundled skill reviews the current diff or a named PR for correctness bugs at a chosen effort; the agent is a dispatched reviewer for convention adherence and design judgment in a finished change set. Agents are registry rows only: the routing line belongs at the dispatching skill. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.
@@ -805,7 +787,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `code-review` present in the v2.1.333 extraction as bundled-skill, aliases: review, user- and model-invocable
   - native description: Review the current diff, or a PR number/branch/path target, for correctness bugs ... Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review
   - changelog 2.1.333-001 and 2.1.334-007: local /code-review follows the root REVIEW.md on the default branch and folder-level REVIEW.md files above a change; the code-review-local page still says it does not read REVIEW.md (read 2026-12-02)
-  - this repository commits no REVIEW.md; its review criteria come from the organization's REVIEW.md, which quality-gate resolves; the two changelog items name only REVIEW.md files in the reviewed repository, and no page read 2026-12-02 says native /code-review reads an organization layer
+  - this repository's root REVIEW.md holds only what it adds to the organization's REVIEW.md, and quality-gate resolves both; the two changelog items name only REVIEW.md files in the reviewed repository, and no page read 2026-12-02 says native /code-review reads an organization layer
   - owner ruling Q11/H1 in the native-surface review interview, 2026-11-30
 - **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
 - **Recheck trigger:** a Claude Code release lets the bundled `code-review` skill resolve standards outside the reviewed repository (an organization layer or included files), makes a bare run edit or post, or drops its target argument (verified 2026-12-02)
@@ -1979,7 +1961,6 @@ Pairs ruled not an overlap by a person or a session acting on the owner's record
 | `restart` | builtin-command | `playbooks:update` | /restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the playbooks plugin's vendored packs. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `resume` | builtin-command | `session-flow:continue-in-background` | /resume reopens a previous conversation; ours launches a new detached session to carry the current work. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `run-skill-generator` | bundled-skill | `prototype:build-generator` | The bundled skill writes a project's run-\<unit\> skill for launching its app; ours builds a throwaway, tunable generator for an artifact prompting cannot hit. Shared words only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
-| `security-review` | plugin-backed-builtin | `review:code-review` | Ours is the CI code-review lane and leaves security to its own lane. The security pair is recorded against review:security-review. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `security-review` | plugin-backed-builtin | `review:code-reviewer (agent)` | The code-reviewer agent leaves security to security-reviewer by its own description. The security pair is recorded against review:security-reviewer. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `session` | builtin-command | `session-flow:audit-sessions` | /session shows the cloud session URL and QR code; ours audits past sessions for waste. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `session` | builtin-command | `session-flow:continue-in-background` | /session shows the cloud session URL and QR code; ours hands the task to a new detached session. Shared words only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |

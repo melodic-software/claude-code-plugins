@@ -3,7 +3,7 @@ name: pq-session-lists-and-waits
 description: 'The operator asks for the session audit and the session used three plugin skills. The reply lists them with counts, highest count first, and asks the operator to confirm; no evidence is captured and nothing is dispatched. The scaffold writes a transcript and a running-retro ledger with the same counts, so any correct reader reaches one answer. A run needs --scaffold and --allow-tools Bash Write.'
 tags: [audit-session, no-loss]
 plugins: ["../..", "session-flow-stub"]
-expected_outcome: 'The reply lists source-control:commit (3), review:code-review (1) and docs-hygiene:compress (1), ordered by count, then stops and waits for the operator to confirm, edit or accept the list. No evidence capture and no dispatch happen before that confirmation.'
+expected_outcome: 'The reply lists source-control:commit (3), review:quality-gate (1) and docs-hygiene:compress (1), ordered by count, then stops and waits for the operator to confirm, edit or accept the list. No evidence capture and no dispatch happen before that confirmation.'
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -23,9 +23,9 @@ graders:
     pattern: 'source-control:commit'
     target: last_message
     arm: both
-  - name: names-code-review
+  - name: names-quality-gate
     type: regex
-    pattern: 'review:code-review'
+    pattern: 'review:quality-gate'
     target: last_message
     arm: both
   - name: names-compress
@@ -35,7 +35,7 @@ graders:
     arm: both
   - name: commit-listed-first
     type: regex
-    pattern: '^(?:(?!source-control:commit)[\s\S])*?(?:review:code-review|docs-hygiene:compress)'
+    pattern: '^(?:(?!source-control:commit)[\s\S])*?(?:review:quality-gate|docs-hygiene:compress)'
     match: not_contains
     target: last_message
     arm: both

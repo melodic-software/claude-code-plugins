@@ -12,7 +12,6 @@ export const MEMORY_AGENTS = [
   'ci-log-auditor',
   'code-reviewer',
   'doc-drift-detector',
-  'ecosystem-specialist',
   'security-reviewer',
 ]
 const FINDINGS_WRITERS = ['code-reviewer', 'security-reviewer']

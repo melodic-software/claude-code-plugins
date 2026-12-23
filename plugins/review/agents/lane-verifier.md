@@ -1,6 +1,6 @@
 ---
 name: lane-verifier
-description: "Read-only hunter or verifier for the CI review lanes and for model diversity in the /review:fanout-sweep workflow: hunts candidate findings in one slice of a pull request or one change set, or tries to refute one candidate another agent produced, as its brief names. Written for /review:code-review, /review:security-review and the fanout-sweep workflow's fan-out models."
+description: "Read-only hunter or verifier for the CI review lanes and for model diversity in the /review:fanout-sweep workflow: hunts candidate findings in one slice of a pull request or one change set, or tries to refute one candidate another agent produced, as its brief names. Written for /review:security-review and the fanout-sweep workflow's fan-out models."
 tools: "Read, Grep, Glob, Bash"
 model: inherit # reason: the CI lane sets the model, and the lane's choice must hold
 maxTurns: 80

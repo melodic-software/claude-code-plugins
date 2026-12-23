@@ -41,7 +41,7 @@ it. Ours, step for step:
 | Write a spec | [`/planning:prd`](../../plugins/planning/skills/prd/SKILL.md) or [`/planning:plan`](../../plugins/planning/skills/plan/SKILL.md) | Covered for the Shipping section in [aihero-shipping-course.md](aihero-shipping-course.md) |
 | Write tickets | [`/work-items:decompose`](../../plugins/work-items/skills/decompose/SKILL.md) | Same |
 | Implement | [`/implementation:implement`](../../plugins/implementation/skills/implement/SKILL.md) | Unattended work lists coined terms as glossary candidates in its PR body (Q221): the step lives in [`/source-control:pull-request create`](../../plugins/source-control/skills/pull-request/reference/create.md) (Glossary candidates) and [`/work-items:work`](../../plugins/work-items/skills/work/SKILL.md) (the worker's naming rule), not in `implement`, which has no glossary step |
-| Code review | [`/review:code-review`](../../plugins/review/skills/code-review/SKILL.md) | Same |
+| Code review | [`/review:quality-gate`](../../plugins/review/skills/quality-gate/SKILL.md) | Same |
 | Prune the glossary (maintenance) | [`/domain-driven-design:ubiquitous-language prune`](../../plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md) | On request, or after the repo-sweep catalog's read-only `audit` finds candidates; not on every task (Q206) |
 | Prune ADRs (maintenance) | [`/architecture:adr prune`](../../plugins/architecture/skills/adr/SKILL.md) | On request, or after the repo-sweep catalog's read-only `audit` finds candidates; not on every task (Q213) |
 

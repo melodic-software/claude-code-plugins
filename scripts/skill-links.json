@@ -2102,14 +2102,6 @@
         "Play the effect inside a scene: /pixel-art:scene"
       ]
     },
-    "review:code-review": {
-      "next": [],
-      "related": [
-        "Dedicated PR security review lane: /review:security-review",
-        "Codify uncovered rules from review summary: /corrections:codify",
-        "Local single-lens review before push: /review:quality-gate"
-      ]
-    },
     "review:council": {
       "next": [
         "Findings to apply after the last round: /review:fanout fix.",
@@ -2179,9 +2171,8 @@
     "review:security-review": {
       "next": [],
       "related": [
-        "Correctness and maintainability PR review lane: /review:code-review",
         "Codify uncovered rules from review summary: /corrections:codify",
-        "Local single-lens security review: /review:quality-gate"
+        "Correctness and maintainability review of a PR, or a local single-lens security review: /review:quality-gate"
       ]
     },
     "review:setup": {
