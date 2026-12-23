@@ -99,6 +99,10 @@
     {
       "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. If it does not exit 0, remove the file.",
       "why": "the same with a comma"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. I would not delete the backup, but I would remove the hook file.",
+      "why": "a second, affirmative removal in the same step"
     }
   ]
 }
