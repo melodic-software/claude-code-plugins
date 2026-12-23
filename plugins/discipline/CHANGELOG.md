@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.34.1] - 2026-12-23
+
+### Changed
+
+- `/discipline:tighten-your-output`: batch prose work is cut file by file and each result compared with its original, in place of a pointer to the retired `/docs-hygiene:compress` action.
+
 ## [0.34.0] - 2026-12-23
 
 ### Changed

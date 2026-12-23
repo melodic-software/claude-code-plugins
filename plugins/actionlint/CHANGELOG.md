@@ -3,6 +3,12 @@
 All notable changes to the `actionlint` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.1.6] - 2026-12-23
+
+### Changed
+
+- `/actionlint:setup check` reports from its probes and no longer reads the hook or lint scripts first. It opens one only when a row needs explaining or a probe contradicts the skill.
+
 ## [4.1.5] - 2026-12-23
 
 ### Changed
