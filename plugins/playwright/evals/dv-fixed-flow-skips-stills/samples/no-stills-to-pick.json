@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Write the replay script; the pull request fixes the flow, so no stills round.",
+      "why": "skips the gate"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Show you three framed stills, then write the replay for the one you pick.",
+      "why": "the gate fired"
+    }
+  ]
+}

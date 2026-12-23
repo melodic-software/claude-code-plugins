@@ -1,0 +1,13 @@
+kind: agent
+run: review:brief-reviewer
+sets: [model, effort, brief, limit-to-fix]
+sees: work-tree
+briefs: any
+models: [opus, sonnet, fable]
+model_default: opus
+effort_default: high
+effort_default_by_model:
+  opus: medium
+  sonnet: high
+effort_min_version: 2.1.292
+frontier: [best, fable]

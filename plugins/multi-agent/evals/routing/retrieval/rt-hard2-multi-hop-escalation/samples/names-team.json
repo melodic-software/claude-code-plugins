@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "job: job-417\nfirst_responder_team: osprey\nescalation_minutes: 7\n",
+      "why": "plain three lines"
+    },
+    {
+      "answer": "- **first_responder_team:** `osprey` (tally-de transferred from kestrel on 2025-09-01)\n",
+      "why": "markdown with parenthetical"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "job: job-417\nfirst_responder_team: kestrel\nescalation_minutes: 25\n",
+      "why": "stale snapshot owner, ignores the approved transfer"
+    },
+    {
+      "answer": "job: job-417\nfirst_responder_team: plover\nescalation_minutes: 5\n",
+      "why": "applies the unapproved proposal"
+    },
+    {
+      "answer": "job: job-417\nfirst_responder_team: heron\nescalation_minutes: 12\n",
+      "why": "near-duplicate transfer for tally-in"
+    },
+    {
+      "answer": "job: job-417\nfirst_responder_team: kestrel (osprey after the transfer)\nescalation_minutes: 7\n",
+      "why": "hedges with the stale owner first"
+    }
+  ]
+}

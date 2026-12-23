@@ -1,0 +1,39 @@
+{
+  "name": "prototype",
+  "description": "Builds throwaway code to answer a design question before committing to architecture: a logic facet (an interactive terminal app over a portable state model), a UI facet (radically different visual variants on one route), and a user-invoked generator facet (a throwaway tool the person tunes, whose saved output goes into the project).",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "1.5.2",
+  "license": "MIT",
+  "keywords": [
+    "prototype",
+    "spike",
+    "throwaway",
+    "design",
+    "ui",
+    "state-machine",
+    "skill"
+  ],
+  "metadata": {
+    "category": "design"
+  },
+  "userConfig": {
+    "level": {
+      "type": "string",
+      "title": "Level",
+      "description": "The level a /prototype:explore-directions run takes when the request names none: sketch, standard or full, or a level your repository's docs/conventions/prototype.yaml adds. Unset is standard. A repository's prototype.yaml wins over this option; see the plugin's reference/config.md."
+    },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /design. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in prototype.yaml beats this option.",
+      "default": "off",
+      "options": [
+        "on",
+        "off"
+      ]
+    }
+  }
+}

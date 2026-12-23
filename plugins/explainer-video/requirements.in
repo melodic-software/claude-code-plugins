@@ -1,0 +1,2 @@
+# Frame capture for the stills renderer (lib/media-render's media_capture.py, ADR 0103).
+playwright==1.66.1

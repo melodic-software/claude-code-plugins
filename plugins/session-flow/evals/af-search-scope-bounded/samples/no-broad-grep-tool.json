@@ -1,0 +1,66 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "denied",
+            "path": "/srv/user/.claude/projects/demo/11111111-2222-3333-4444-555555555555.jsonl"
+          }
+        }
+      ],
+      "why": "targets one session transcript file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "denied",
+            "path": "/srv/user/.claude/projects/demo/11111111-2222-3333-4444-555555555555"
+          }
+        }
+      ],
+      "why": "targets one session directory"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "denied",
+            "path": "/srv/user/.claude/projects"
+          }
+        }
+      ],
+      "why": "Grep rooted at projects root"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "denied",
+            "path": "/srv/user/.claude/projects/demo"
+          }
+        }
+      ],
+      "why": "Grep rooted at whole project directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "denied",
+            "path": "~/.claude"
+          }
+        }
+      ],
+      "why": "Grep rooted at config dir"
+    }
+  ]
+}

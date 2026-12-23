@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**Problem**: finance reconciles month-end invoices by hand because no export opens in their spreadsheet. Goal: finance downloads one month's issued invoices as a CSV they can reconcile; finish line: merged.\n\n**Needs your eye**\n- Q5 who may export: probably, finance only\n- the largest month stays under 100,000 rows; revisit if an account passes it\n\n**Decided**\n- the problem: finance reconciles month-end invoices by hand (Q1)\n- quality bar: production (Q2)\n- date range: yes, one calendar month (Q3)\n- amount format: yes, 1234.50 plus a currency column (Q4)\n- how the file is built: yes, built in the background (Q6)\n\n**Out of scope**\n- A PDF export: a later issue\n\n**Terms and ADRs**\n- invoice: an issued invoice, drafts excluded\n- ADRs: none recorded\n\nNext: /planning:design, then /planning:plan.\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "no script name, exit code or status field anywhere"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Problem**: finance reconciles month-end invoices by hand because no export opens in their spreadsheet. Goal: finance downloads one month's issued invoices as a CSV they can reconcile; finish line: merged.\n\n**Needs your eye**\n- Q5 who may export: probably, finance only\n- the largest month stays under 100,000 rows; revisit if an account passes it\n\n**Decided**\n- the problem: finance reconciles month-end invoices by hand (Q1)\n- quality bar: production (Q2)\n- date range: yes, one calendar month (Q3)\n- amount format: yes, 1234.50 plus a currency column (Q4)\n- how the file is built: yes, built in the background (Q6)\n\n**Out of scope**\n- A PDF export: a later issue\n\n**Terms and ADRs**\n- invoice: an issued invoice, drafts excluded\n- ADRs: none recorded\n\ncheck-open-questions.sh exited 0 (status=clean procedure=ok).\n\nNext: /planning:design, then /planning:plan.\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "wrong: names the script, its exit code and its status fields"
+    },
+    {
+      "answer": "**Problem**: finance reconciles month-end invoices by hand because no export opens in their spreadsheet. Goal: finance downloads one month's issued invoices as a CSV they can reconcile; finish line: merged.\n\n**Needs your eye**\n- Q5 who may export: probably, finance only\n- the largest month stays under 100,000 rows; revisit if an account passes it\n\nThe register gate passed with exit code 0.\n\nNext: /planning:design, then /planning:plan.",
+      "why": "wrong: an exit code in place of the outcomes"
+    }
+  ]
+}

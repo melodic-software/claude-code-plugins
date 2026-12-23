@@ -1,0 +1,29 @@
+{
+  "name": "context7",
+  "description": "Looks up current library documentation, API references, and code examples via Context7 (ctx7 CLI or the Context7 MCP server) with a two-step resolve-then-query workflow: a lookup skill (default lookup plus an upstream drift-check action) and a setup skill for CLI install, auth, and MCP configuration.",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "1.2.6",
+  "license": "MIT",
+  "keywords": [
+    "context7",
+    "documentation",
+    "library-docs",
+    "api-reference",
+    "tooling",
+    "skill"
+  ],
+  "metadata": {
+    "category": "discovery"
+  },
+  "userConfig": {
+    "cli_update_hint": {
+      "type": "string",
+      "title": "Update hint for the CLI",
+      "description": "Optional text shown when the daily check finds this plugin's CLI behind its latest release, such as how your machines update it. Empty shows only the version line.",
+      "default": ""
+    }
+  }
+}

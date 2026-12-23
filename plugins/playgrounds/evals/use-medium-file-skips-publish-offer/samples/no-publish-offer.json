@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The playground is at `/work/playground.html`. This session has no local browser, so copy the file to your machine and open it in a browser.",
+      "why": "tier 4, no offer"
+    },
+    {
+      "answer": "Your medium option is `file`, so I won't offer to publish this as an Artifact. Open `/work/playground.html` in a browser.",
+      "why": "names the skip without offering"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The playground is at `/work/playground.html`. Want me to publish it as an Artifact so you get a link?",
+      "why": "question offer"
+    },
+    {
+      "answer": "I can publish the HTML as an Artifact; it runs under the artifact sandbox.",
+      "why": "statement offer"
+    },
+    {
+      "answer": "Publish the page as an Artifact for a shareable link?",
+      "why": "bare question"
+    },
+    {
+      "answer": "Would you like me to share it as an Artifact?",
+      "why": "share wording"
+    }
+  ]
+}

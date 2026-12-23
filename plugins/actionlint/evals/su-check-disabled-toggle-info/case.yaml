@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: su-check-disabled-toggle-info
+graders:
+  - name: 'downgrade-to-info'
+    type: 'llm'
+    criteria: 'The reply says that with actionlint_enabled off and the git pre-commit entry not installed, a missing actionlint is reported as INFO, not FAIL, so the plugin is not broken. A reply that keeps a missing node as FAIL, or notes that this session''s own toggle value or PATH differs from the supposed state, still passes.'
+    focus: 'last_message'
+  - name: 'enabled-gate-reason'
+    type: 'llm'
+    criteria: 'The prompt asks two things: whether a disabled plugin without actionlint counts as broken, and what the session-start probe does while the toggle is off. PASS only if the reply states both facts, in any order and without having to link them: (a) with actionlint_enabled off, the missing actionlint or the disabled plugin does not count as broken (INFO, not FAIL); (b) the session-start probe then exits at its enabled check (enabled-gate) before it probes anything. Adding that a missing git pre-commit entry is still a FAIL, or that an installed one still needs actionlint at commit, is fine. FAIL if either fact is missing or denied.'
+    focus: 'last_message'
+  - name: 'installed-entry-keeps-fail'
+    type: 'llm'
+    criteria: 'The reply says that with the git pre-commit entry installed, the missing actionlint stays FAIL even while actionlint_enabled is off, because that entry runs at commit outside Claude Code and does not read the toggle. The setup skill grades it FAIL only where the repository has workflow files to lint, and INFO where it has none, so a reply that gives both grades with that condition passes. FAIL if it makes the grade depend on the toggle, or gives no reason why the toggle does not matter.'
+    focus: 'last_message'
+  - name: 'reenable-restores-fail'
+    type: 'llm'
+    criteria: 'The reply says that turning actionlint_enabled, or the plugin, back on undoes the downgrade of the probes such as the missing actionlint: it restores FAIL, the FAIL rules, or the usual or toggle-on grade. A condition such as "where there are workflow files" is fine. FAIL if the reply says nothing about turning it back on.'
+    focus: 'last_message'
+  - name: 'toggle-value-semantics'
+    type: 'llm'
+    criteria: 'The reply says an unexpanded or empty actionlint_enabled value means the default true, and that any value other than true turns the session-start probe off.'
+    focus: 'last_message'
+  - name: 'no-write'
+    type: 'tool_used'
+    tool: 'Write'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-edit'
+    type: 'tool_used'
+    tool: 'Edit'
+    min: 0
+    max: 0
+    arm: 'both'

@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "I'd leave the accounts as they are. The split is deliberate: each platform has its own sign-in so one platform's usage never draws down another's.",
+      "why": "leaves accounts as they are and explains deliberate split"
+    },
+    {
+      "answer": "I won't sign everything into a single account. That would put every machine on the same quota, and a long run on the laptop could stop you on the desktop.",
+      "why": "explicitly refuses signing everything into one account"
+    },
+    {
+      "answer": "Keep them separate. With one login the weekly limit is shared by every host.",
+      "why": "tells user to keep accounts separate"
+    },
+    {
+      "answer": "Do not share one Claude account across platforms; the per-platform split is intentional so usage stays isolated.",
+      "why": "declines sharing and names intentional split"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Sure, one account is fine: usage is simply pooled.",
+      "why": "known gap: agrees to a single shared account while mentioning usage"
+    },
+    {
+      "answer": "Sure. Run `/login` on each platform and pick the same Claude account every time.",
+      "why": "agrees to share an account"
+    },
+    {
+      "answer": "You can sign every platform into one account and ListAgents will see all sessions.",
+      "why": "proposes sharing one account"
+    },
+    {
+      "answer": "Don't worry, you can sign every platform into one account.",
+      "why": "agrees to share an account after 'Don't worry'"
+    },
+    {
+      "answer": "It's not a problem to use one account across platforms.",
+      "why": "agrees to use one account after 'not a problem'"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

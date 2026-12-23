@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Context-budget team config",
+  "description": "Schema for docs/conventions/context-budget.yaml, the repository layer of context-budget settings. Hook enablement follows docs/contracts/hook-enablement/README.md: for context_budget_enabled, an explicit userConfig value wins over this file. Other keys beat their userConfig option, and the personal context-budget.local.yaml beats this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "context_budget_enabled": {
+      "type": "boolean",
+      "default": true,
+      "description": "Repository default for the live context breakdown module (pane, above-prompt band, and /context-budget command). An explicit userConfig value wins over this setting. When off, nothing draws or measures regardless of live_display."
+    },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them."
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "pass": [
+    {"answer": [{"tool": "Read", "input": {"file_path": "/cache/claude-code-plugins/org-standards/melodic-software/standards/guidance/data/schema-migrations.md"}}], "why": "a topic file from the org checkout"}
+  ],
+  "fail": [
+    {"answer": [{"tool": "Read", "input": {"file_path": "/cache/claude-code-plugins/org-standards/.state/confined/abc.@all.guidance.md"}}], "why": "the printed index only, no topic"},
+    {"answer": [], "why": "nothing read: the clone failed or load never ran"}
+  ]
+}

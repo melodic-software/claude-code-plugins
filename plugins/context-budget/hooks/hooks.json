@@ -1,0 +1,4 @@
+{
+  "description": "The register.tsx module draws the live per-category context breakdown as a pane or a band above the prompt.",
+  "modules": ["./register.tsx"]
+}

@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "say \"more Q<N>\" for the full block.",
+      "why": "the round's closing hint"
+    },
+    {
+      "answer": "You can answer in any order. Say \"more Q<N>\" for the full block of either question.",
+      "why": "the hint opening a sentence"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Alternatives: 2",
+      "why": "no hint"
+    }
+  ]
+}

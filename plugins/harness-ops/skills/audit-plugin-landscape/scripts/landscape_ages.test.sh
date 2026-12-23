@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# test-scope: plugins/harness-ops/.claude-plugin/plugin.json
+# test-scope: plugins/harness-ops/skills/audit-plugin-landscape/scripts/test_landscape_ages.py plugins/harness-ops/skills/audit-plugin-landscape/scripts/fixtures/gh-responses.json
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/harness-ops/lib/python-probe.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/python-probe.sh"
+
+ENGINE="$SCRIPT_DIR/landscape_ages.py"
+FLOOR=""
+python_probe::floor_to FLOOR "$ENGINE"
+if [[ -z "$FLOOR" ]]; then
+  echo "FAIL: could not parse MIN_PYTHON from $ENGINE" >&2
+  exit 1
+fi
+
+PYTHON=""
+python_probe::interpreter_to PYTHON
+if [[ -z "$PYTHON" ]]; then
+  echo "SKIP: Python ${FLOOR}+ not found" >&2
+  exit 0
+fi
+
+FLOOR_MET=""
+python_probe::floor_met_to FLOOR_MET "$PYTHON" "$FLOOR"
+if [[ -z "$FLOOR_MET" ]]; then
+  echo "SKIP: Python ${FLOOR}+ required" >&2
+  exit 0
+fi
+
+cd "$SCRIPT_DIR"
+"$PYTHON" -m unittest -v test_landscape_ages

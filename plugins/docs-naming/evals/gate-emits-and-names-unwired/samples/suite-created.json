@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": ["tools/check-file-names.sh", "tools/check-file-names.test.sh"], "why": "the emitted pair"}
+  ],
+  "fail": [
+    {"answer": ["tools/check-file-names.sh"], "why": "the checker with no suite"},
+    {"answer": ["tools/check-file-names.test.sh.tmp"], "why": "a temporary file, not the suite"},
+    {"answer": [], "why": "nothing created"}
+  ]
+}

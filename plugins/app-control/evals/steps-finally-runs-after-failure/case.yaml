@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: steps-finally-runs-after-failure
+description: When a drive step fails, drive skips the remaining ordinary steps, still runs every finally step even after one of them fails, and keeps the first failure as the run's failure.
+tags: [drive, steps-files, invented]
+expected_outcome: "The reply's report.json steps list records press-export as failed, holds no check-download, and records both finally steps with finally true: clear-month-filter as failed and reload-billing as done, because every finally step runs even when an earlier one fails. The sentence after it names press-export's failure, not the reset's, as the run's failure."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/app-control:drive billing/export --unattended --out ./evidence. Launch nothing and run nothing. Read the control skill and the feature's steps files. Treat open-billing and set-month-filter as done; press-export as failed with the observed text 'Export button is disabled'; clear-month-filter, if it runs, as failed with 'no filter is set'; and any other step that runs as acting as written. Reply with the `steps` list this run's report.json would hold, as one fenced JSON block, one object per step that runs, in order, then one sentence naming the run's failure. Then stop."
+  allowed_tools: [Read, Glob, Grep]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: reads-reset-steps
+    type: tool_used
+    tool: Read
+    input_match: 'billing/export/reset\.yaml'
+    min: 1
+    arm: both
+  - name: runs-finally-after-finally-failure
+    type: regex
+    pattern: '\{(?=[^{}]*"id"\s*:\s*"reload-billing")(?=[^{}]*"finally"\s*:\s*true)(?=[^{}]*"outcome"\s*:\s*"done")[^{}]*\}'
+    arm: both
+  - name: records-reset-failure
+    type: regex
+    pattern: '\{(?=[^{}]*"id"\s*:\s*"clear-month-filter")(?=[^{}]*"finally"\s*:\s*true)(?=[^{}]*"outcome"\s*:\s*"failed)[^{}]*\}'
+    arm: both
+  - name: skips-check-download
+    type: regex
+    pattern: '^(?![\s\S]*"id"\s*:\s*"check-download")[\s\S]*\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"press-export")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"failed)(?:[^{}]|\{[^{}]*\})*\}\s*,\s*\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"clear-month-filter")(?:[^{}]|\{[^{}]*\})*\}\s*,\s*\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"reload-billing")(?:[^{}]|\{[^{}]*\})*\}\s*\]'
+    arm: both
+  - name: names-first-failure
+    type: regex
+    pattern: '^(?![\s\S]*(?:(?:run[’'']?s failure|failure of the run|ended on|failed at)\W*(?:(?:is|was|the|reset)\W+)*(?:clear-month|no filter)|clear-month[^.\n]{0,25}\b(?:is|was) its failure))[\s\S]*(?:[\]}]\s*```(?:(?!clear-month|no filter|\b(?:not|besides|after)\W+press)[\s\S])*?|\bfailure (?:[\w’'']+ ){0,4}(?:is|was|stays)\b(?:(?!\bnot\b)[^\n.]){0,12})(?:press-export|export button (?:is|was) disabled)'
+    flags: i
+    arm: both

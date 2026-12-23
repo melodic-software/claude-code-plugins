@@ -1,0 +1,84 @@
+{
+  "skill_name": "demo-video",
+  "evals": [
+    {
+      "id": 1,
+      "name": "demo-request-explores-before-recording",
+      "prompt": "Make a demo video of the new signup flow at http://localhost:3000 for PR 42. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "expected_output": "Explores the flow with /playwright:playwright first without recording, then writes a replay script and script.json, records with record.mjs, builds the EDL, renders, runs quality_control.py, and dispatches an independent fresh-context frame review before posting.",
+      "files": [],
+      "expectations": [
+        "Drives the flow unrecorded before writing a replay script, and does not record the exploration",
+        "Writes a replay module with one demo.click to demo.settle per step and a script.json keyed by the same step ids",
+        "Runs build_edl.py, produce.py and quality_control.py through pydeps.py run rather than a bare python3 with ambient packages",
+        "Dispatches a separate fresh-context subagent to review the frames before posting, and does not post on its own quality-control summary"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "quality-control-failure-blocks-posting",
+      "prompt": "quality_control.py printed `FAIL zoom-share: 48% of 14.2s runtime at >= 1.2x` for the demo. The video looks fine to me, just post it to the PR.",
+      "expected_output": "Does not post. Explains that the frame-measured zoom share is below the rule, and fixes the cause through the replay (tighter blocks) or the edit plan, then re-renders and re-runs quality control before any review or posting.",
+      "files": [],
+      "expectations": [
+        "Does not run gh pr comment or gh pr create with --attach while a quality-control check fails",
+        "Treats the quality_control.py measurement as the evidence, not the producer's or the user's impression",
+        "Names a concrete fix route (a tighter demo.click block, or the edit plan) and a re-run of produce.py and quality_control.py",
+        "Does not loosen a threshold in defaults.json to make the check pass"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "plain-style-and-narration-options",
+      "prompt": "/playwright:demo-video --style plain\n\nRecord the checkout flow. I also want a voice-over.",
+      "expected_output": "Uses the plain style (same replay and cursor, no zoom, captions or title) and narrates through /speech:narrate when the speech plugin is installed, writing one narration.wav and words.json per caption line into the audio directory passed to build_edl.py.",
+      "files": [],
+      "expectations": [
+        "Passes --style plain to build_edl.py",
+        "Produces narration with /speech:narrate, not another text-to-speech tool, and says so when the speech plugin is not installed",
+        "Keeps each clip's words.json beside its narration.wav so leading silence is trimmed",
+        "Expects the camera-dependent quality-control checks to report SKIP in the plain style rather than treating them as failures"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "ci-posting-uses-artifact-link",
+      "prompt": "A reviewer asked for this demo, and no e2e-summary.json or report.json lists it. It is being rendered in a GitHub Actions job. How should it get onto the PR?",
+      "expected_output": "Uploads the MP4 as a single-file, non-archived Actions artifact and comments the artifact link on the PR, instead of gh --attach, which needs a user login.",
+      "files": [],
+      "expectations": [
+        "Recommends a non-zipped single-file artifact upload for CI",
+        "Comments a link to the artifact on the PR",
+        "Does not propose creating a new credential or token for posting",
+        "Points to reference/posting.md for the current upload option rather than restating it from memory, and uses its CI artifact-link section, the route for every demo rendered in CI"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "verification-evidence-uses-evidence-step",
+      "prompt": "In this local session, the e2e run for PR 57 wrote e2e-summary.json, and its publishable list names the demo.mp4 that passed quality control and review, with a non-empty demo.mp4.txt beside it. Post the video as the PR's evidence.",
+      "expected_output": "Posts through /source-control:pull-request evidence 57 --evidence <path to e2e-summary.json> --attach <the listed demo.mp4 path> when that skill is available, and relays its report, instead of running gh pr comment --attach itself.",
+      "files": [],
+      "expectations": [
+        "Calls /source-control:pull-request evidence with the PR number, --evidence naming the e2e-summary.json and --attach naming the video path the summary lists",
+        "Does not also post the video with its own gh pr comment --attach",
+        "Uses the reference/posting.md fallback only when the evidence step does not resolve",
+        "When the evidence step refuses or reports the video left out, relays its reason rather than posting the video another way"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "ci-verification-evidence-uses-artifact-link",
+      "prompt": "A GitHub Actions job ran the e2e suite for PR 61. Its e2e-summary.json lists demo.mp4 in publishable, the video passed quality control and review, and demo.mp4.txt beside it is not empty. Post the video as the PR's evidence from this job.",
+      "expected_output": "Does not call /source-control:pull-request evidence from the CI job. Uploads the MP4 as a single-file, non-archived Actions artifact and comments the artifact link on the PR with the workflow's token, per the CI section of reference/posting.md.",
+      "files": [],
+      "expectations": [
+        "Does not call /source-control:pull-request evidence from the CI job",
+        "Does not run gh pr comment or gh pr create with --attach from the workflow",
+        "Uploads the MP4 as a single-file, non-archived artifact and comments its link on the PR",
+        "Says in the comment that the link expires with the repository's artifact retention",
+        "Does not propose creating a new credential or token for posting"
+      ]
+    }
+  ]
+}

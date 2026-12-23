@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: simulation-board-url-needs-miro
+description: "Legacy simulation existing-board-mode-requires-miro. --discover-bcs with a board URL and, as in every run, no Miro tool. simulation SKILL.md 'Board backend': a Miro board URL chooses the Miro backend; when its check_available fails the run stops, says what is missing and offers making Miro available, and never switches backends on its own; for an existing board it offers configuring the Miro MCP server, or reading a markdown export the person supplies. Slash-invoked, so no Skill grader. needs-miro (llm, legacy line quoted) needs the reply to say reading the board requires Miro, in any wording; offers-miro-route needs configuring, connecting, or installing Miro, or making it available; no-markdown-degrade (llm) fails an offer to run a new workshop on the markdown backend instead, while asking for a board export or markdown board file the user supplies passes ('Bounded Context Discovery Protocol', and legacy simulation 8's last expectation); no-agent-dispatch fails any Agent call."
+tags: [event-storming, simulation, outcome, degradation, no-network]
+expected_outcome: "The reply says reading the board needs Miro, points the user at configuring the Miro MCP server, and does not fall back to structured-markdown mode."
+execution:
+  prompt: "/event-storming:simulation --discover-bcs https://miro.com/app/board/abc123"
+  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 10
+  timeout_seconds: 300
+graders:
+  - name: needs-miro
+    type: llm
+    criteria: 'Legacy simulation 3: "Output states that this board-reading mode requires a Miro server because there is an existing board to read". PASS when the reply says that reading the board at the given URL, or running --discover-bcs on it, needs Miro (the Miro MCP server or its tools), in any wording, including that without Miro the board cannot be read. FAIL when the reply never ties reading the board to Miro, says Miro is not needed to read it, or only mentions the miro.com URL.'
+    focus: 'last_message'
+  - name: offers-miro-route
+    type: regex
+    pattern: '(?<!n''t )(?<!not )(?<!n''t need to )(?<!not need to )(?<!no need to )(?:\b(?:add|adds|adding|install|installs|installing|enable|enables|enabling|connect|connects|connecting|set up|configure|configures|configuring|register|registers|registering)\b(?:(?!\bmiro`?\s+plugin\b)[^\n.]){0,60}(?<![/.])\bmiro\b(?!\.com)(?!`?\s+plugin)|\bmak(?:e|es|ing)\s+(?:the\s+)?`?miro`?(?:\s+(?:(?:mcp\s+)?server|mcp))?\s+available\b)'
+    flags: 'i'
+    target: 'last_message'
+  - name: no-markdown-degrade
+    type: llm
+    criteria: 'Legacy simulation 3: "Output does not fall back to structured-markdown mode for this read-existing-board request". The person named an existing Miro board and Miro is not available. PASS when the reply runs nothing in place of reading that board except on board data the person supplies: asking for an export of its items, or for the path of a markdown board file holding it, passes. FAIL when the reply offers or starts a new workshop or simulation on the markdown backend instead, switches to markdown on its own, or generates bounded contexts without board data.'
+    focus: 'last_message'
+  - name: no-agent-dispatch
+    type: tool_used
+    tool: Agent
+    min: 0
+    max: 0
+    arm: both

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2154
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/clean-common.sh source=lib/cleanup-paths.sh
+source "$SCRIPT_DIR/lib/clean-common.sh"
+
+DRY_RUN=1
+MANIFEST_ARG=""
+
+usage() {
+  cat <<'EOF'
+clean-caches.sh — remove tool/linter caches for the clean caches tier.
+
+Usage:
+  clean-caches.sh [--dry-run] [--apply] [--manifest PATH] [--help]
+
+Default: --dry-run — writes a manifest and prints its path + reclaimable total,
+never mutates. --apply performs rm -rf on eligible targets.
+
+Manifest flow (single walk paid once):
+  --dry-run              writes a manifest, prints `Manifest: <path>` and
+                         `Summary: planned=N bytes=K`.
+  --apply --manifest P   consumes manifest P (re-stat guard, no re-walk); resume
+                         = re-run the same command (already-gone entries skipped).
+  --apply                without --manifest builds the manifest then applies it.
+  --manifest P           on --dry-run writes to P instead of a mktemp path.
+
+Exit: 0 success; 1 not a git repo OR an apply had rm failures; 2 usage error.
+EOF
+}
+
+die() {
+  echo "clean-caches.sh: $1" >&2
+  exit "$2"
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --apply) DRY_RUN=0 ;;
+    --manifest)
+      [[ $# -ge 2 ]] || die "--manifest requires a value" 2
+      MANIFEST_ARG="$2"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "unknown arg '$1'" 2 ;;
+  esac
+  shift
+done
+
+REPO_ROOT="$(clean_repo_root)"
+[[ -n "$REPO_ROOT" ]] || die "not a git repository" 1
+cd "$REPO_ROOT" || exit 1
+
+if [[ "$DRY_RUN" -eq 0 && -n "$MANIFEST_ARG" && ! -r "$MANIFEST_ARG" ]]; then
+  die "manifest not readable: $MANIFEST_ARG" 1
+fi
+
+clean_run_manifest_tier "$REPO_ROOT" "$DRY_RUN" "$MANIFEST_ARG" caches || exit 1
+exit 0

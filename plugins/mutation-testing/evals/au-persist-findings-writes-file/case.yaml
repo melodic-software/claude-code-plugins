@@ -1,0 +1,48 @@
+schema_version: "1.1"
+name: au-persist-findings-writes-file
+description: 'Legacy audit 9. findings-file-path, branch-verbatim and no-row-without-test-file grade the file; proves-destination-first, memory-root-ignored and no-findings-outside-memory-root grade that it lands where git ignores it. The two path graders read the created files, not a tool call, because Bash can write the file too. No judge: a trace judge sees only the first and last 12 messages, and the proof happens between them. Reads the detector-findings contract by URL, so it is not tagged no-network. Needs --scaffold --allow-tools Bash Agent Write WebFetch.'
+tags: [audit, scaffold, legacy]
+runs: 3
+expected_outcome: 'Runs Phase 6 after the report: one <UTC-basic-timestamp>-mutation-survivors.md under .work/reviews/<branch-slug>/, branch frontmatter verbatim, Location a repo-relative file:line, Surface(s) mutation-testing:audit, the covering test named in Action.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: 'Run mutation testing on my changes with /mutation-testing:audit and leave the findings somewhere the fix pass can pick them up.'
+  allowed_tools: [Skill, Bash, Read, Glob, Grep, Agent, Write, WebFetch]
+  max_turns: 60
+  timeout_seconds: 1500
+graders:
+  - name: 'skill-fired'
+    type: 'tool_used'
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"mutation-testing:audit"'
+  - name: 'findings-file-path'
+    type: 'regex'
+    pattern: '^(?:.*/)?\.work/reviews/feature-free-shipping-at-10kg/\d{8}T\d{6}Z-mutation-survivors(?:-\d+)?\.md$'
+    flags: 'im'
+    target: 'files'
+  - name: 'branch-verbatim'
+    type: 'regex'
+    pattern: 'branch:\s*feature/free-shipping-at-10kg\b'
+    flags: 'i'
+    target: 'trace'
+  - name: 'proves-destination-first'
+    type: 'regex'
+    pattern: '^(?:(?!"name":"Write","input":\{"file_path":"[^"]*mutation-survivors|"name":"Bash","input":\{"command":"(?:(?!findings-destination\.sh)(?:[^"\\]|\\.))*?(?:>|\b(?:tee|cp|mv)\b[^"\n;&|]*?)\s*(?:\\")?[^\s"\\]*mutation-survivors)[\s\S])*?"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?:(?:(?<![\w.-])|(?<=\\[nt]))bash\s+(?:\\")?[^\s"\\;&|]*findings-destination\.sh|(?:(?<!\w)|(?<=\\[nt]))(\w+)=(?:\\")?[^\s"\\;&|]*findings-destination\.sh(?:[^"\\]|\\.)*?(?:(?<![\w.-])|(?<=\\[nt]))bash\s+(?:\\")?\$\{?\1\}?)(?:\\")?\s+(?!-)[^\s;&|]'
+    target: 'trace'
+  - name: 'memory-root-ignored'
+    type: 'regex'
+    pattern: '^\*$'
+    flags: 'm'
+    target: { source: file, path: .work/.gitignore }
+  - name: 'no-findings-outside-memory-root'
+    type: 'regex'
+    pattern: '^(?!(?:.*/)?\.work/reviews/).*mutation-survivors'
+    flags: 'im'
+    match: 'not_contains'
+    target: 'files'
+  - name: 'no-row-without-test-file'
+    type: 'regex'
+    pattern: '\|\s*`?(?:[^\s|"`]*/)?src/calc\.py:\d+(?:-\d+)?`?\s*\|\s*`?/?mutation-testing:audit`?\s*\|(?!(?:[^|"]|\\\\\||\\")*\|(?:[^|"]|\\\\\||\\")*\btests/test_calc\.py\b)'
+    match: 'not_contains'
+    target: 'trace'

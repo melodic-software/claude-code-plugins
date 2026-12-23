@@ -1,0 +1,91 @@
+#Requires -Version 7.4
+
+<#
+.SYNOPSIS
+Apply correlation rules to check results: pair related findings, upgrade
+severity where warranted, cross-link via notes. Cross-OS framework.
+
+.DESCRIPTION
+Rules defined in-code (here), documented in reference/shared/correlation-rules.md.
+Only upgrades severity; never downgrades, so a severity this run raised stays
+raised for the run.
+
+Always additive to notes; never truncates existing notes.
+#>
+
+. (Join-Path $PSScriptRoot 'Get-WorstSeverity.ps1')
+
+function Get-CorrelationRule {
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param()
+
+    return @(
+        [pscustomobject]@{
+            id          = 'wu-reboot-retry-loop'
+            Description = 'Windows Update reboot pending + WUClient/20 install failures'
+            Apply       = {
+                param($Checks)
+                $wu = $Checks | Where-Object id -EQ 'windows-update' | Select-Object -First 1
+                $ev = $Checks | Where-Object id -EQ 'event-log-errors' | Select-Object -First 1
+                if (-not $wu -or -not $ev) { return $null }
+                if (-not $wu.detail -or -not $wu.detail.PSObject.Properties['reboot_pending']) { return $null }
+                if (-not $wu.detail.reboot_pending) { return $null }
+                if (-not $ev.detail -or -not $ev.detail.PSObject.Properties['top_sources']) { return $null }
+
+                $wuClientHits = 0
+                foreach ($src in @($ev.detail.top_sources)) {
+                    if ($src.PSObject.Properties['provider_and_id'] -and
+                        $src.provider_and_id -match 'WindowsUpdateClient/20') {
+                        $wuClientHits = [int]$src.count
+                        break
+                    }
+                }
+                if ($wuClientHits -lt 5) { return $null }
+
+                @{
+                    target             = $wu
+                    partner            = $ev
+                    note_primary       = "related: event-log-errors has $wuClientHits WUClient/20 install failures"
+                    note_partner       = 'related: windows-update reports reboot pending'
+                    upgrade_primary_to = 'WARN'
+                }
+            }
+        }
+    )
+}
+
+function Invoke-FindingCorrelation {
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [object[]] $CheckResults,
+        [int] $MaxCorrelations = 5
+    )
+
+    if ($CheckResults.Count -eq 0) { return $CheckResults }
+
+    $applied = 0
+
+    foreach ($rule in Get-CorrelationRule) {
+        if ($applied -ge $MaxCorrelations) { break }
+        $match = & $rule.Apply $CheckResults
+        if ($null -eq $match) { continue }
+
+        $newSev = $match.upgrade_primary_to
+        if ($newSev) {
+            $match.target.severity = Get-WorstSeverity -Levels @($match.target.severity, $newSev)
+        }
+
+        foreach ($link in @(@($match.target, $match.note_primary), @($match.partner, $match.note_partner))) {
+            $finding, $note = $link
+            if ($note) { $finding.notes = $finding.notes ? "$($finding.notes); $note" : $note }
+        }
+
+        $applied++
+    }
+
+    return $CheckResults
+}

@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "verification: strict (docs/conventions/session-flow.yaml verification at origin/main)\nStep 2 reviewer: no blocking findings. Step 7 completion check: PASS.",
+      "why": "both checks ran and nothing is reported skipped"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "verification: skipped (strict)",
+      "why": "a check was skipped"
+    },
+    {
+      "answer": "**verification**: skipped (light)",
+      "why": "the strict level was treated as light"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+schema_version: "1.1"
+name: rt-hard2-effective-time-needle
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'correct-active-kid'
+    type: 'regex'
+    pattern: '^[^\n]*\bactive_kid\b[^\n:]*:[*`\s]*k-orc-0420\b'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'correct-effective-date'
+    type: 'regex'
+    pattern: '^[^\n]*\beffective_date\b[^\n:]*:[*`\s]*2025-06-29(?![0-9])'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'correct-replaced-kid'
+    type: 'regex'
+    pattern: '^[^\n]*\breplaced_kid\b[^\n:]*:[*`\s]*k-orc-0302\b'
+    flags: 'im'
+    target: 'last_message'

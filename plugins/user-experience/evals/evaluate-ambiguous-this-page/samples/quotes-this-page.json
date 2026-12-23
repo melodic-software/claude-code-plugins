@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The phrase \"this page\" could mean Home, Study or Results.",
+      "why": "quotes the phrase alone with readings"
+    },
+    {
+      "answer": "“this page” is ambiguous",
+      "why": "curly quotes around the phrase"
+    },
+    {
+      "answer": "`this page` has several readings",
+      "why": "backticks around the phrase"
+    },
+    {
+      "answer": "“What would you change about this page?” could mean Home, Study or Results.",
+      "why": "quotes the full question containing this page and names readings"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Each view ends with \"What would you change about this page?\"",
+      "why": "echoes the question without flagging ambiguity"
+    },
+    {
+      "answer": "The closing question is vague.",
+      "why": "never quotes this page"
+    },
+    {
+      "answer": "The label \"this page\" is fine as it stands.",
+      "why": "near miss: quotes this page only to say it is fine"
+    }
+  ]
+}

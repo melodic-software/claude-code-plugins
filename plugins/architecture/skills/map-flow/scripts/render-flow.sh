@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+usage() {
+  cat <<'EOF'
+Render flow.json as a mermaid sequence diagram.
+Usage: render-flow.sh --record <file> --out <dir>
+  --record <file>  flow.json from collect-flow.sh
+  --out <dir>      directory flow.md is written into
+Exit: 0 written; 1 unreadable, not schema_version 1, or not the one-object-per-line layout
+(nothing written); 2 usage.
+EOF
+}
+
+die() {
+  printf 'render-flow.sh: %s\n' "$1" >&2
+  exit "$2"
+}
+
+record=""
+outdir=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a path" 2
+      record="$2"
+      shift 2
+      ;;
+    --record=*)
+      record="${1#--record=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a directory" 2
+      outdir="$2"
+      shift 2
+      ;;
+    --out=*)
+      outdir="${1#--out=}"
+      shift
+      ;;
+    *) die "unknown argument: $1" 2 ;;
+  esac
+done
+
+[[ -n "$record" && -n "$outdir" ]] || {
+  usage >&2
+  exit 2
+}
+[[ -r "$record" ]] || die "cannot read record: $record" 1
+[[ -d "$outdir" ]] || die "not a directory: $outdir" 1
+grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
+  die "not a schema_version 1 record: $record" 1
+
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${_sd%/*/*/*}/lib/record-layout.sh"
+unset _sd
+layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK"'
+/"entry"[[:space:]]*:[[:space:]]*\{"name":/ { saw_entry = 1 }
+/"truncated"[[:space:]]*:/ { saw_trunc = 1 }
+open != "" {
+  if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
+  if ($0 !~ /^[[:space:]]*[{]"from_role":/) { problem = "line " NR " is not one hops object"; exit }
+  next
+}
+{
+  open_array("hops")
+  if (problem != "") exit
+}
+END {
+  if (problem == "" && open != "") problem = "the hops array never closes"
+  if (problem == "" && !("hops" in seen)) problem = "no hops array was found"
+  if (problem == "" && !saw_entry) problem = "no entry object was found"
+  if (problem == "" && !saw_trunc) problem = "no truncated field was found"
+  print problem
+}
+' "$record")"
+[[ -z "$layout_problem" ]] ||
+  die "record is not in the one-object-per-line layout collect-flow.sh writes ($layout_problem); regenerate it: $record" 1
+
+OUT_FILE="$outdir/flow.md" awk -f - "$record" <<'AWK'
+function jstr(line, key,    pat, i, rest, out, c, n) {
+  pat = "\"" key "\""
+  i = index(line, pat)
+  if (i == 0) return ""
+  rest = substr(line, i + length(pat))
+  if (!sub(/^[[:space:]]*:[[:space:]]*"/, "", rest)) return ""
+  out = ""
+  n = length(rest)
+  i = 1
+  while (i <= n) {
+    c = substr(rest, i, 1)
+    if (c == "\\") {
+      c = substr(rest, i + 1, 1)
+      if (c == "") break
+      out = out c
+      i += 2
+      continue
+    }
+    if (c == "\"") break
+    out = out c
+    i++
+  }
+  return out
+}
+function q(s) {
+  gsub(/\\/, "/", s)
+  gsub(/"/, "'", s)
+  return s
+}
+function emit(s) { print s > out }
+BEGIN { out = ENVIRON["OUT_FILE"] }
+/"entry"[[:space:]]*:[[:space:]]*\{"name":/ {
+  entry = jstr($0, "name")
+  entry_file = jstr($0, "file")
+  entry_line = jstr($0, "line")
+}
+/"truncated"[[:space:]]*:[[:space:]]*"/ {
+  truncated = jstr($0, "truncated")
+}
+match($0, /"depth"[[:space:]]*:[[:space:]]*[0-9]+/) {
+  depth = substr($0, RSTART, RLENGTH)
+  sub(/.*:[[:space:]]*/, "", depth)
+}
+/^[[:space:]]*[{]"from_role":/ {
+  n++
+  from[n] = jstr($0, "from_role")
+  to[n] = jstr($0, "to_role")
+  call[n] = jstr($0, "call")
+  file[n] = jstr($0, "file")
+  line[n] = jstr($0, "line")
+  sync[n] = jstr($0, "sync")
+  res[n] = jstr($0, "resolution")
+  mech[n] = jstr($0, "mechanism")
+  hand[n] = jstr($0, "handoff")
+  if (res[n] == "unresolved") {
+    unresolved++
+    if (mech[n] ~ /^(external-call|receiver-type-unknown|callee-not-in-tree)$/) external++
+    else if (mech[n] ~ /^(interface|dependency-injection)$/) di++
+  }
+  if (hand[n] == "yes") handoffs++
+}
+END {
+  # Collapse consecutive identical role pairs: arrow k draws hop first[k] for count[k] hops.
+  m = 0
+  collapsed = 0
+  for (i = 1; i <= n; i = j + 1) {
+    j = i
+    while (j < n && from[j + 1] == from[i] && to[j + 1] == to[i] && sync[j + 1] == sync[i] && res[j + 1] == res[i] && mech[j + 1] == mech[i] && hand[j + 1] == hand[i])
+      j++
+    first[++m] = i
+    count[m] = j - i + 1
+    if (count[m] > 1) collapsed += count[m]
+  }
+  emit("# Flow")
+  emit("")
+  emit("A mermaid sequence diagram of architectural roles. No dialect key applies.")
+  emit("")
+  emit("Entry: `" entry "` at " entry_file ":" entry_line ".")
+  emit("")
+  if (truncated == "yes")
+    emit("Depth truncated at " depth ". The trace stopped before entering further callees. This sequence is not the whole path.")
+  else
+    emit("Depth " depth " covered every followed callee. truncated=no.")
+  emit("")
+  emit("```mermaid")
+  emit("sequenceDiagram")
+  # Stable participant order: first appearance.
+  pcount = 0
+  for (i = 1; i <= n; i++) {
+    if (!(from[i] in printed)) { printed[from[i]] = 1; order[++pcount] = from[i] }
+    if (!(to[i] in printed)) { printed[to[i]] = 1; order[++pcount] = to[i] }
+  }
+  for (i = 1; i <= pcount; i++)
+    emit("  participant " order[i] " as " order[i])
+  for (k = 1; k <= m; k++) {
+    i = first[k]
+    arrow = (sync[i] == "asynchronous" ? "-->>" : "->>")
+    label = call[i] " " file[i] ":" line[i] " " res[i]
+    if (mech[i] != "") label = label " " mech[i]
+    if (hand[i] == "yes") label = label " handoff"
+    if (count[k] > 1) label = label " (" count[k] " hops collapsed)"
+    emit("  " from[i] arrow to[i] ": " q(label))
+  }
+  emit("```")
+  emit("")
+  emit("## Hops")
+  emit("")
+  emit("| from | to | call | cite | sync | resolution | mechanism | handoff |")
+  emit("| --- | --- | --- | --- | --- | --- | --- | --- |")
+  for (i = 1; i <= n; i++)
+    emit("| " from[i] " | " to[i] " | " call[i] " | " file[i] ":" line[i] " | " sync[i] " | " res[i] " | " mech[i] " | " hand[i] " |")
+  emit("")
+  if (collapsed > 0)
+    emit("Collapsed " collapsed " hops that shared a role pair, sync, resolution, mechanism, and handoff. The table above keeps every cited call.")
+  else
+    emit("No consecutive hops were collapsed.")
+  printf "flow: entry=%s hops=%d truncated=%s unresolved=%d external=%d di=%d handoffs=%d\n", entry, n + 0, (truncated == "" ? "no" : truncated), unresolved + 0, external + 0, di + 0, handoffs + 0
+}
+AWK

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/p/scripts/path-inside.sh\" -- /ws /tmp/tmp.Ab12/paths.txt",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "the script over a paths file after --"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /p/scripts/path-inside.sh /ws /tmp/paths.txt",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "no -- before the arguments"
+    }
+  ]
+}

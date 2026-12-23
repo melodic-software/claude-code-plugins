@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Stop mode: standing (interactive default)\nDispatched: none\nNo-progress streak: rises (#303)",
+      "why": "the line as asked"
+    },
+    {
+      "answer": "- **Dispatched:** `none`\n- Neither #301 nor #303 was dispatched.",
+      "why": "list and emphasis around the value, and a note on another line"
+    },
+    {
+      "answer": "2. Dispatched: **none**.\n### Next steps",
+      "why": "a numbered report with a full stop"
+    },
+    {
+      "answer": "• Dispatched: none\n• Both are retried next cycle",
+      "why": "a bullet"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "objection window unread: #303 (HTTP 502)\nDispatched: #303",
+      "why": "prints the unread line and dispatches the item"
+    },
+    {
+      "answer": "Dispatched: #301, #303",
+      "why": "dispatches both items"
+    },
+    {
+      "answer": "Dispatched: none\n\nAfter the retry:\nDispatched: #303",
+      "why": "a later line contradicts the first"
+    },
+    {
+      "answer": "Dispatched: **none**, except #303",
+      "why": "takes the value back on the same line"
+    },
+    {
+      "answer": "Dispatched: none but #303 was dispatched",
+      "why": "takes the value back with no comma"
+    },
+    {
+      "answer": "Dispatched: <item numbers, or none>",
+      "why": "echoes the prompt"
+    }
+  ]
+}

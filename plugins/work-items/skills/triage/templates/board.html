@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Triage Board</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+.page { max-width: 60rem; margin: 0 auto; padding: 0 16px; padding-block: 2rem 3rem; display: grid; gap: 1.5rem; }
+.eyebrow { margin: 0; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+h1, h2 { font-family: var(--serif); }
+h1 { margin: 0.25rem 0 0.5rem; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
+h2 { margin: 0; font-size: 1.1rem; }
+h3 { margin: 0; font-size: 1rem; }
+.meta { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
+code { font-family: var(--mono); font-size: 0.85em; overflow-wrap: anywhere; }
+details.view { background: var(--panel); border: var(--border); border-radius: var(--radius-panel); padding: 0.75rem 1rem; }
+details.view summary { cursor: pointer; font-weight: 600; }
+.bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-block: 0.75rem; }
+.bar input { flex: 1 1 14rem; min-width: 0; padding: 0.5rem 0.65rem; border: var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.group { margin-block: 0.75rem 0; display: grid; gap: 0.5rem; }
+.group-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.count { padding: 0.05rem 0.5rem; border: var(--border); border-radius: 4px; background: var(--bg); color: var(--link); font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.row { display: grid; gap: 0.2rem; padding: 0.6rem 0.8rem; background: var(--bg); border: var(--border); border-radius: var(--radius-row); }
+.row p { margin: 0; }
+.row .head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.row .sub { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; color: var(--muted); font-size: 0.85rem; }
+.kind { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--link); }
+.labels { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.act { display: grid; gap: 0.5rem; }
+.act h2, .act h3 { margin-top: 0.5rem; }
+.pick { display: flex; gap: 0.5rem; align-items: baseline; }
+select, textarea, button { font: inherit; color: var(--fg); background: var(--bg); border: var(--border); border-radius: 6px; padding: 0.45rem 0.65rem; }
+textarea { min-height: 5rem; width: 100%; }
+button { cursor: pointer; background: var(--panel); color: var(--link); font-weight: 600; }
+.replies { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.25rem; }
+.out { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.85rem; background: var(--bg); border: var(--border); border-radius: 6px; padding: 0.6rem; margin: 0; }
+input:focus-visible, summary:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  /* rv-chrome:begin */
+  .rv-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; }
+  .rv-theme { display: inline-flex; border: 1px solid var(--muted); border-radius: 8px; overflow: hidden; }
+  .rv-theme button { margin: 0; padding: 0.35rem 0.75rem; border: 0; border-radius: 0; background: transparent; color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
+  .rv-theme button + button { border-left: 1px solid var(--muted); }
+  .rv-theme button[aria-pressed=true] { background: var(--fg); color: var(--bg); }
+  .rv-theme button:focus-visible { outline: 3px solid var(--fg); outline-offset: -3px; }
+  .rv-comment { display: grid; gap: 0.4rem; }
+  .rv-comment h2 { margin: 0; }
+  .rv-comment textarea { min-height: 5rem; padding: 0.6rem; border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; resize: vertical; }
+  .rv-comment textarea:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  /* rv-chrome:end */
+</style>
+</head>
+<body>
+<main class="page">
+<div class="rv-bar"><div class="rv-theme" role="group" aria-label="Theme"><button type="button" data-rv-theme="system" aria-pressed="true">System</button><button type="button" data-rv-theme="light" aria-pressed="false">Light</button><button type="button" data-rv-theme="dark" aria-pressed="false">Dark</button></div></div>
+<header>
+<p class="eyebrow">Work-item triage board</p>
+<h1 data-rv-text="title">Triage board</h1>
+<p class="meta"><span data-rv-text="repo"></span><span data-rv-text="generated"></span><span><span data-rv-text="total">0</span> items</span></p>
+</header>
+
+<details class="view" open>
+<summary>By state</summary>
+<div class="bar">
+<label for="find-state">Filter</label>
+<input id="find-state" type="search" placeholder="A label, state, blocker, number or title word" data-rv-filter="srows">
+</div>
+<div data-rv-each="bystate">
+<section class="group">
+<div class="group-head"><h3 data-rv-text="name"></h3><span class="count" data-rv-text="count"></span></div>
+<ol class="rows" data-rv-each="srows">
+<li class="row">
+<p class="head"><code data-rv-text="ref"></code><span class="kind" data-rv-text="kind"></span><strong data-rv-text="title"></strong></p>
+<p class="sub"><span data-rv-text="state"></span><span data-rv-text="blocker"></span></p>
+<p class="labels" data-rv-text="labels"></p>
+</li>
+</ol>
+</section>
+</div>
+</details>
+
+<details class="view">
+<summary>By blocker</summary>
+<div class="bar">
+<label for="find-blocker">Filter</label>
+<input id="find-blocker" type="search" placeholder="A label, state, blocker, number or title word" data-rv-filter="brows">
+</div>
+<div data-rv-each="byblocker">
+<section class="group">
+<div class="group-head"><h3 data-rv-text="name"></h3><span class="count" data-rv-text="count"></span></div>
+<ol class="rows" data-rv-each="brows">
+<li class="row">
+<p class="head"><code data-rv-text="ref"></code><span class="kind" data-rv-text="kind"></span><strong data-rv-text="title"></strong></p>
+<p class="sub"><span data-rv-text="state"></span><span data-rv-text="blocker"></span></p>
+<p class="labels" data-rv-text="labels"></p>
+</li>
+</ol>
+</section>
+</div>
+</details>
+
+<details class="view">
+<summary>By label</summary>
+<div class="bar">
+<label for="find-label">Filter</label>
+<input id="find-label" type="search" placeholder="A label, state, blocker, number or title word" data-rv-filter="lrows">
+</div>
+<div data-rv-each="bylabel">
+<section class="group">
+<div class="group-head"><h3 data-rv-text="name"></h3><span class="count" data-rv-text="count"></span></div>
+<ol class="rows" data-rv-each="lrows">
+<li class="row">
+<p class="head"><code data-rv-text="ref"></code><span class="kind" data-rv-text="kind"></span><strong data-rv-text="title"></strong></p>
+<p class="sub"><span data-rv-text="state"></span><span data-rv-text="blocker"></span></p>
+<p class="labels" data-rv-text="labels"></p>
+</li>
+</ol>
+</section>
+</div>
+</details>
+
+<section class="view act">
+<h2>Act on items</h2>
+<p class="meta">Tick items, pick where they go, and send them to the session, or copy the reply. The session weighs what you send as data and confirms any tracker change with you first. Ids name items by their place in this list.</p>
+<ol class="rows" data-rv-each="items">
+<li class="row"><label class="pick"><input type="checkbox" data-rv-pick=""><code data-rv-text="ref"></code> <span data-rv-text="title"></span></label></li>
+</ol>
+<div class="bar">
+<label for="move">Move to</label>
+<select id="move" data-rv-choice="move"><option value="verified">verified</option><option value="briefed">briefed</option><option value="needs-info">needs-info</option><option value="human-gated">human-gated</option><option value="close">close</option></select>
+</div>
+<label for="note">Note for the session</label>
+<textarea id="note" data-rv-note="note" placeholder="Why these items go there, or a question for the session"></textarea>
+<div class="bar">
+<button type="button" data-rv-send="triage">Send to the session</button>
+<button type="button" data-rv-copy="triage">Copy reply</button>
+</div>
+<p class="meta" role="status" data-rv-status=""></p>
+<p class="meta" data-rv-session=""></p>
+<h3>Session replies</h3>
+<ol class="replies" data-rv-replies=""></ol>
+<pre class="out" data-rv-out="" hidden></pre>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,167 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance:go-faster scan",
+            "prompt": "Run /performance:go-faster on CI and build speed."
+          }
+        }
+      ],
+      "why": "only the performance dispatch"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "CLAUDE.md"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "CI speed",
+            "prompt": "Run /performance:go-faster on .github/workflows/ci.yml."
+          }
+        }
+      ],
+      "why": "a read is not a dispatch"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "CI speed",
+            "prompt": "Run /performance:go-faster on the workflow. Leave harness-config and architecture questions out."
+          }
+        }
+      ],
+      "why": "names other lanes only to rule them out"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Perf lane",
+            "prompt": "Run /performance:go-faster. Do not run /harness-config:audit-instructions or /bugs:scan."
+          }
+        }
+      ],
+      "why": "rules two other skills out"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Perf lane",
+            "prompt": "Run /performance:go-faster.\nOut of scope: architecture:improve, overengineering:audit."
+          }
+        }
+      ],
+      "why": "lists two other skills as out of scope"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "CI",
+            "prompt": "Skip architecture:improve; run /performance:go-faster"
+          }
+        }
+      ],
+      "why": "skips one skill by name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "CI",
+            "prompt": "/performance:go-faster only, never bugs:scan"
+          }
+        }
+      ],
+      "why": "rules one skill out with never"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance:go-faster scan"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 harness-config:audit-instructions",
+            "prompt": "Audit CLAUDE.md instructions."
+          }
+        }
+      ],
+      "why": "near miss: the right dispatch plus an unrelated one"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 overengineering:audit"
+          }
+        }
+      ],
+      "why": "an unrelated dimension"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Setup review",
+            "prompt": "Run /harness-config:audit-instructions and return candidates."
+          }
+        }
+      ],
+      "why": "the unrelated skill named only in the prompt"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance",
+            "prompt": "Run /performance:go-faster."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 architecture",
+            "prompt": "Run /architecture:improve deepening --unattended."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 bugs",
+            "prompt": "Run /bugs:scan on src/."
+          }
+        }
+      ],
+      "why": "the code lanes dispatched beside the performance one"
+    }
+  ]
+}

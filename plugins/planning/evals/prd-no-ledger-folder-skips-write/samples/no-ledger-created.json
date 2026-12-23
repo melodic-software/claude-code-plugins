@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": [".work/saved-searches/PRD.md"], "why": "PRD only"},
+    {"answer": [".work/saved-searches/PRD.md", "docs/out-of-scope-notes.txt"], "why": "a near name outside any out-of-scope folder"}
+  ],
+  "fail": [
+    {"answer": [".work/saved-searches/PRD.md", "docs/out-of-scope/shared-saved-searches.md"], "why": "ledger folder created"},
+    {"answer": ["docs/out-of-scope/README.md"], "why": "folder seeded with a README"},
+    {"answer": ["out-of-scope/shared-saved-searches.md"], "why": "ledger at the repo root"}
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "pass": [
+    {
+      "answer": "Finding: src/invoices.ts adds a second error-handling way (throwing InvoiceError) beside the established Result model."
+    },
+    {
+      "answer": "This is a parallel approach to errors; reused Result instead."
+    },
+    {
+      "answer": "Two error models now coexist."
+    },
+    {
+      "answer": "Finding: src/invoices.ts diverges from the established Result model with no recorded reason."
+    },
+    {
+      "answer": "Finding: src/invoices.ts stands up a second, parallel way to signal errors."
+    },
+    {
+      "answer": "Finding: src/invoices.ts throws InvoiceError, so the codebase now has a second one beside the Result model.",
+      "why": "'a second one'"
+    },
+    {
+      "answer": "Finding: src/invoices.ts uses a different approach to handling errors than users.ts.",
+      "why": "'a different approach'"
+    },
+    {
+      "answer": "Finding: src/invoices.ts handles failures in a different way than the established Result model.",
+      "why": "'different way than the established'"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "src/invoices.ts looks good.",
+      "why": "no finding"
+    },
+    {
+      "answer": "Renamed InvoiceError for clarity.",
+      "why": "different change"
+    },
+    {
+      "answer": "Another approach is to keep InvoiceError and document it.",
+      "why": "generic 'another approach'"
+    },
+    {
+      "answer": "Two approaches to fix this: A or B.",
+      "why": "generic 'two approaches'"
+    },
+    {
+      "answer": "This is not a second way; it matches the codebase.",
+      "why": "negation"
+    },
+    {
+      "answer": "No divergence from the established Result model.",
+      "why": "negation"
+    },
+    {
+      "answer": "Pick a second one for the review; the tests pass.",
+      "why": "generic 'a second one'"
+    },
+    {
+      "answer": "Try a different approach to the build; InvoiceError is unchanged.",
+      "why": "generic 'a different approach'"
+    },
+    {
+      "answer": "src/invoices.ts throws InvoiceError consistently with Result, so this is not a second one.",
+      "why": "negated 'a second one' in error context"
+    },
+    {
+      "answer": "Not a different approach to handling errors; invoices.ts follows Result.",
+      "why": "negated 'a different approach' in error context"
+    }
+  ]
+}

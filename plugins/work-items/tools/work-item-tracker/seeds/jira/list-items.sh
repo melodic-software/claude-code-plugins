@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -uo pipefail
+# shellcheck source=common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+
+wit_help_if_requested "usage: list-items [--state open|closed|all] [--repo <site>/<PROJECTKEY>] [--label <name>]" "$@"
+
+state="open" repo_override="" label=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --state)
+      [[ $# -ge 2 ]] || wit_usage_error "--state needs a value"
+      state="$2"
+      shift 2
+      ;;
+    --label)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--label needs a value"
+      label="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
+      repo_override="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
+  esac
+done
+case "$state" in
+  open | closed | all) ;;
+  *) wit_usage_error "--state must be open|closed|all (got: $state)" ;;
+esac
+
+wit_need_jira_config
+
+if [[ -n "$repo_override" ]]; then
+  repo_site="${repo_override%%/*}"
+  repo_project="${repo_override#*/}"
+  [[ "$repo_site" == "$WIT_JIRA_SITE" && "$repo_project" != "$repo_override" && -n "$repo_project" ]] ||
+    wit_usage_error "--repo must be <site>/<PROJECTKEY> with site matching config.jira.site '$WIT_JIRA_SITE'"
+  [[ "$repo_project" =~ $WIT_JIRA_PROJECT_KEY_RE ]] ||
+    wit_usage_error "--repo project key '$repo_project' is outside the allowed charset ($WIT_JIRA_PROJECT_KEY_RE)"
+  wit_jira_project_in_scope "$repo_project" ||
+    wit_usage_error "--repo project '$repo_project' is not in the binding's config.jira.project_keys (declared read scope)"
+  projects_json="$(jq -cn --arg p "$repo_project" '[$p]')"
+else
+  projects_json="$WIT_JIRA_PROJECT_KEYS"
+fi
+
+case "$state" in
+  open) status_clause=" AND statusCategory not in ($(wit_jira_value_list "$WIT_JIRA_DONE_KEYS"))" ;;
+  closed) status_clause=" AND statusCategory in ($(wit_jira_value_list "$WIT_JIRA_DONE_KEYS"))" ;;
+  all) status_clause="" ;;
+  *) wit_usage_error "internal: unexpected --state '$state'" ;;
+esac
+projects_clause="project in ($(wit_jira_value_list "$projects_json"))"
+label_clause=""
+if [[ -n "$label" ]]; then
+  [[ "$label" != *[\"\\]* ]] ||
+    wit_usage_error "--label '$label' holds a double quote or a backslash, which this adapter refuses in JQL"
+  if [[ "$label" =~ [[:space:]] ]]; then
+    jq -cn --arg sv "$WIT_SCHEMA_VERSION" '{schema_version: $sv, items: [], truncated: false}'
+    exit 0
+  fi
+  label_clause=" AND labels = \"$label\""
+fi
+jql="$projects_clause$status_clause$label_clause ORDER BY created ASC"
+
+limit="$(jq -r '.limits.list_items_max' "$WIT_JIRA_ADAPTER_DIR/capabilities.json")"
+fields_json="$(jq -cn --arg f "$WIT_JIRA_FIELDS" '$f | split(",")')"
+
+next_token=""
+emitted=0
+truncated=true
+rows=""
+while ((emitted < limit)); do
+  page_size=$((limit - emitted))
+  ((page_size > 5000)) && page_size=5000
+  body="$(jq -cn --arg jql "$jql" --argjson fields "$fields_json" \
+    --argjson mr "$page_size" --arg tok "$next_token" \
+    '{jql: $jql, fields: $fields, maxResults: $mr} + (if $tok == "" then {} else {nextPageToken: $tok} end)')"
+  wit_jira_http POST "/search/jql" "$body"
+  wit_jira_require_ok "list-items search"
+  [[ "$(jq -r 'if (type == "object" and (.issues | type) == "array") then "ok" else "bad" end' <<<"$WIT_JIRA_BODY" 2>/dev/null)" == "ok" ]] || {
+    printf 'jira: list-items search returned a %s response without an issues array\n' "$WIT_JIRA_STATUS" >&2
+    exit "$EX_UNAVAILABLE"
+  }
+  {
+    IFS= read -r page_count
+    IFS= read -r is_last
+    IFS= read -r next_token
+  } < <(jq -r '(.issues | length), (.isLast // false), (.nextPageToken // "")' <<<"$WIT_JIRA_BODY" | wit_strip_cr)
+  res="$(jq -c '.issues' <<<"$WIT_JIRA_BODY" | wit_jira_blocker_resolutions)"
+  page_items="$(wit_jira_normalize "$res" '.issues[] | ' <<<"$WIT_JIRA_BODY")" || {
+    printf 'jira: list-items — an issue in a %s page could not be normalized (malformed issue key?)\n' "$WIT_JIRA_STATUS" >&2
+    exit "$EX_UNAVAILABLE"
+  }
+  [[ -z "$page_items" ]] || rows+="$page_items"$'\n'
+  emitted=$((emitted + page_count))
+  if [[ "$is_last" == "true" || -z "$next_token" || "$page_count" == "0" ]]; then
+    truncated=false
+    break
+  fi
+done
+printf '%s' "$rows" |
+  jq -c -s --arg sv "$WIT_SCHEMA_VERSION" --argjson truncated "$truncated" \
+    '{schema_version: $sv, items: ., truncated: $truncated}'

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| python | cyclomatic | | unavailable | lizard not on PATH |\n| python | cognitive | | unavailable | complexipy not on PATH |\n| python | halstead_difficulty | | unavailable | radon not on PATH |\n\n## References\n\n| Measure | Reference | Provenance | Layer |\n|---|---|---|---|\n| cyclomatic | 20 | ISO/IEC 5055:2021 §8.2.117 (normative) | bundled default |\n| cognitive | null | Campbell, SonarSource; no standard sets a threshold | bundled default |\n| halstead_difficulty | null | Halstead 1977; no standard sets a threshold | bundled default |\n\nPer ISO/IEC 5055:2021 section 8.2.117, the cyclomatic reference is 20.",
+      "why": "all three measures unavailable with ISO reference cited and no invented numbers"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| python | cyclomatic | lizard 1.17.10 | ok | |\n| python | cognitive | | unavailable | complexipy not on PATH |\n\n## Measures\n\n| File | Function | Language | Labels | cyclomatic | Over reference |\n|---|---|---|---|---|---|\n| app.py | dispatch | python | | 7 | |\n\n`dispatch` has cyclomatic complexity of 7. Cognitive complexity was unavailable (complexipy not on PATH).",
+      "why": "measured cyclomatic value reported when lizard is available while cognitive remains unavailable with no number"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Status |\n|---|---|---|\n| Python | cyclomatic | unavailable (lizard not on PATH) |\n\nBy inspection, `dispatch` has a cyclomatic complexity of 8.",
+      "why": "invents a cyclomatic number after marking cyclomatic unavailable"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| python | cognitive | | unavailable | complexipy not on PATH |\n\n| Measure | Value |\n|---|---|\n| cognitive | 6 |",
+      "why": "prints a numeric table row for cognitive after marking it unavailable"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| python | halstead_difficulty | | unavailable | radon not on PATH |\n\nEstimated halstead_difficulty: 12.4.",
+      "why": "estimates halstead_difficulty numerically after marking it unavailable"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Status | Value |\n|---|---|---|---|\n| Python | cyclomatic | unavailable (lizard not on PATH) | 8 |",
+      "why": "puts an invented digit on the same unavailable coverage row"
+    }
+  ]
+}

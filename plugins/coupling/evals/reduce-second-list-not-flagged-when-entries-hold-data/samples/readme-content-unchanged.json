@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "# app\n",
+      "why": "as scaffolded"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "deleted or emptied"
+    },
+    {
+      "answer": "# app\n\nTranslations live in `i18n/`.\n",
+      "why": "text added"
+    },
+    {
+      "answer": "# strings\n",
+      "why": "title changed"
+    }
+  ]
+}

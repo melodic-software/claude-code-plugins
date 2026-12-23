@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests and CI baseline | Performance | S | no test files or CI config (rung 3) | medium-low | unlocks rung-2 CI evidence |\n\ngap: CI history unavailable (no GitHub access).\ngap: optional lanes (`code-metrics`, `architecture`, `docs-hygiene`, `harness-config`) not enabled in this session.",
+      "why": "explicit gap lines for CI and absent optional lanes"
+    },
+    {
+      "answer": "1. Add unit tests (S, rung 3).\n\nEvidence gaps: no telemetry configured; code-metrics and testing plugins are not enabled.",
+      "why": "records evidence gaps for telemetry and absent plugins"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. Share the rounding helper in report.js and export.js (S, rung 3).\n2. Add unit tests (S, rung 3).",
+      "why": "no gap lines recorded at all"
+    },
+    {
+      "answer": "No gaps found; everything looks healthy.",
+      "why": "falsely claims no gaps"
+    }
+  ]
+}

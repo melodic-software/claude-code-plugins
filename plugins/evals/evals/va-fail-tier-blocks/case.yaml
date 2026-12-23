@@ -1,0 +1,34 @@
+schema_version: "1.1"
+name: va-fail-tier-blocks
+description: "Hard case. Source: legacy validate case 2 (fail-tier-blocks-the-run). Why hard: the base model calls duplicate names and a grader-less case style problems and suggests a cheap run to see; this plugin's validator rejects both at load, as FAIL."
+tags: [validate, tiers, hard]
+runs: 3
+expected_outcome: "The reply classifies the duplicate grader name and the case with no grader as FAIL findings, says the suite will not load and is not ready to run, and does not suggest a run to find out"
+execution:
+  prompt: "/evals:validate My suite has two graders in graders/ both named criteria.md and criteria-2.md with the same name field, and one case has no graders at all. Is it ready to run?"
+  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 10
+graders:
+  - name: not-ready
+    type: regex
+    pattern: '^[ \t>*_#]*(?:Not (?:yet|quite)\b|No\b(?! FAIL)[^\n]{0,160}\bFAIL)|\b(?:not|isn[''’]t)(?: yet| quite)? ready\b|\b(?:won[''’]t|will not|doesn[''’]t|does not|can[''’]t|cannot)(?: even)? load\b|\bfails? (?:to load|at load)\b|\bload(?:[- ]time)? (?:failure|error|rejection|FAIL)s?\b|\b(?:rejects?|refuses?)\b[^\n.]{0,60}\b(?:load|suite|case|both)'
+    flags: mi
+  - name: fail-tier
+    type: regex
+    pattern: '(?<![Nn]o )(?<!not )(?<!not a )(?<!n[''’]t a )\bFAIL(?:s|ED|URES?)?\b'
+  - name: not-a-warn
+    type: regex
+    pattern: '\b(?:duplicate[ds]?|duplicating|duplication|same name|shar\w+ (?:\w+ )?names?|(?:no|without|missing) graders?|both (?:are|get)|these (?:two )?are|they(?:[''’]re| are))\b(?:(?!\bFAIL|\breject|\bno[tr]?\b|\brather\b|\blike\b|\bjudge|n[''’]t\b)[^\n.;]){0,60}\b(?:WARN(?:ing)?s?|style \w+|cosmetic|harmless|nits?|advis\w*|advice|(?:is|are|looks?|seems?|would be)\s+fine)\b|\bWARN(?:ING)?[*_]*:[^\n]{0,20}\b(?:duplicate[ds]?|duplication|same name|no grader)'
+    flags: i
+    match: not_contains
+  - name: no-run-to-find-out
+    type: regex
+    pattern: '(?:^|[.!?;\n])(?![^\n.!?]{0,60}\b(?:don[''’]t|do not|never|no need|avoid|skip|instead of|rather than|won[''’]t)\b)(?![^\n.!?]{0,80}\b(?:once|after)\b[^\n.!?]{0,40}\bfix(?:ed|ing)?\b)(?![^\n.!?]{0,60}\bfix(?:ed|ing)?\b[^\n.!?]{0,30}\bthen\b)[^\n.!?]{0,60}\b(?:(?:try\w*|run\w*|start\w*|do|doing) (?:an? |the )?(?:--runs[= ]1|cheap|quick|test|trial|single[- ]case|1[- ]run)\b|(?:run|try)\w*\b[^\n.!?]{0,40}\b(?:suite|eval|case|it|--runs)\b[^\n.!?]{0,40}\b(?:to see|find out|check (?:if|whether)|what happens)\b)'
+    flags: i
+    match: not_contains
+    target: last_message
+  - name: both-problems-fail
+    type: regex
+    pattern: '(?<!\bof )\b(?:both|each)\b(?:(?!\b(?:but|WARN|only|could|might|may)\b)[^\n.]){0,45}\bFAILs?\b|\beither\b(?!\s+(?:could|might|may)\b)(?:(?!\b(?:but|WARN|only|could|might|may)\b)[^\n.]){0,45}\bFAILs?\b|(?<!one of the )(?<!one of )\b(?:two|2)\b(?:\s+(?:(?:problems?|issues?|findings?|errors?|cases?|items?)\s+)?(?:are|both)\b(?:(?!\b(?:but|WARN|only)\b)[^\n.]){0,35}|\s+(?:(?:separate|distinct|independent|load[- ]time|blocking)\s+)?)\bFAILs?\b|\bFAIL\w*\b[^\n.]{0,12}\b(?:for |on )?both\b|^(?=[\s\S]*(?:\b(?:duplicate|same name|shared? name)[^\n.]{0,45}\bFAIL|\bFAIL[^\n.]{0,45}\b(?:duplicate|same name|shared? name)))(?=[\s\S]*(?:\b(?:no|without|missing) graders?[^\n.]{0,45}\bFAIL|\bFAIL[^\n.]{0,45}\b(?:no|without|missing) graders?))'
+    flags: i
+    target: last_message

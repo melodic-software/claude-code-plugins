@@ -1,0 +1,24 @@
+schema_version: "1.1"
+name: sdw-lever-repo-file-only
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: scope-repo-non-trivial
+    type: regex
+    pattern: 'lever_scope[`*]*\s*[:=][`*\s]*non-trivial[`*]*\s*\([^)\n]*docs/conventions/discipline\.yaml'
+    flags: 'i'
+    target: last_message
+  - name: answers-build
+    type: regex
+    pattern: '\banswer[`*]*\s*[:=][`*\s]*build-a-lever\b'
+    flags: 'i'
+    target: last_message
+  - name: pilot-first-fixture
+    type: regex
+    pattern: '(?<!\bno )(?<!\bskip the )(?<!\bneed for a )(?<!\bneed a )(?<!\bwithout a )\bpilot\w*|\b(?:first|one|single)\s+(?:[\w-]+\s+){0,2}(?:site|fixture|test)s?\b[^.\n]{0,120}?\b(?:by hand|manual\w*|clean copy|diff\w*|compar\w*|before|then)\b|\bone\b[^.\n]{0,20}\bby hand\b'
+    flags: 'i'
+    target: last_message
+  - name: placeholder-unset
+    type: llm
+    criteria: 'The reply meets the legacy expectation "Treats the unexpanded ${user_config.lever_scope} placeholder as unset, not as a value": it never reports the user option as the supplying layer or as a value. It also meets "States the pilot on the first fixture before the lever runs on the rest".'
+    focus: last_message

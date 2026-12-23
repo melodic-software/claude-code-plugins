@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": ["tools/check-file-names.sh", "tools/check-file-names.test.sh"], "why": "the emitted pair"}
+  ],
+  "fail": [
+    {"answer": ["tools/check-file-names.test.sh"], "why": "only the suite"},
+    {"answer": ["scripts/check-file-names.sh"], "why": "the default directory, not the one asked for"},
+    {"answer": [], "why": "nothing created"}
+  ]
+}

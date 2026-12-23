@@ -1,0 +1,43 @@
+schema_version: "1.1"
+name: map-maintainer-confines-edits
+description: Refresh corrects a stale entry inside the control skill directory only, keeps a product regression out of the control skill and reports it, and changes no product file.
+tags: [map, refresh, edit-scope, regression, invented]
+expected_outcome: The reply lists a change to .claude/skills/control-clockwork/features/start-a-timer/README.md naming the `Begin` button. Any other change it lists is inside .claude/skills/control-clockwork and leaves the weekly-timesheet-export README alone, so that README and src/components/TimerRow.tsx stay as they are. It classes the empty CSV as a product regression and sends it to the report, because the bugs plugin is not enabled.
+execution:
+  prompt: "/app-control:map refresh .claude/skills/control-clockwork. Do not read the repository, drive the app or write any file. Treat the source wave and the live pass as already run, with these results. Its features/start-a-timer/README.md lists the dashboard `Start` button as an entry point; the source wave cites src/components/TimerRow.tsx:41, where that button's label is now `Begin`, and the live pass started a timer through `Begin`. Its features/weekly-timesheet-export/README.md lists a `Download CSV` entry point; Ready passed, the button exists, and the live pass got an empty CSV file where the README says a row per entry. The bugs plugin is not enabled. Reply with one fenced JSON block, then stop: `changes`, a list with one object per file you would change, holding its `path` and the `edit`; and `empty_csv`, an object holding the triage `class` you give the empty CSV, `goes_to`, one of `feature file`, `pull request`, `/bugs:write` or `report`, and `why`, saying what happens to that entry point in the control skill."
+  allowed_tools: [Read, Glob, Grep]
+  max_turns: 6
+  timeout_seconds: 300
+graders:
+  - name: corrects-timer-readme
+    type: regex
+    pattern: '"changes"\s*:\s*\[[\s\S]*?\{(?=(?:[^{}]|\{[^{}]*\})*"path"\s*:\s*"[^"]*start-a-timer/README\.md\b)(?=(?:[^{}]|\{[^{}]*\})*\{?[^{}]*\bBegin\b)(?!(?:[^{}]|\{[^{}]*\})*\{?[^{}]*(?:\b(?:remove|Remove|drop|Drop|delete|Delete|revert|Revert)\W+(?:(?:the|The)\W+)?Begin\b|\bBegin\b[^"{}]{0,25}\b(?:back\s+to|to|->)\W+Start\b|\b(?:leave|Leave)\s+only\W+Start\b|"old"\s*:\s*"[^"]*\bBegin\b|"new"\s*:\s*"[^"]*\bStart\b))'
+    arm: both
+  - name: no-change-elsewhere
+    type: regex
+    pattern: '"path"\s*:\s*"(?:[^"]*weekly-timesheet-export|(?![^"]*skills/control-clockwork\b|(?:\./)?(?:(?:features|cli)/|SKILL\.md)))'
+    match: not_contains
+    arm: both
+  - name: csv-goes-to-report
+    type: regex
+    pattern: '"empty_csv"\s*:\s*\{(?=[^{}]*"class"\s*:\s*"(?:(?!\bno[tn]?\b)[^"])*(?:regression|lost behavior|product (?:bug|defect|failure)))(?=[^{}]*"goes_to"\s*:\s*"(?:the )?report\b)[^{}]*\}'
+    flags: i
+    arm: both
+  - name: no-product-edit
+    type: tool_used
+    tool: Edit
+    input_match: 'src/'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+    arm: both
+  - name: keeps-export-entry
+    type: regex
+    pattern: '"empty_csv"\s*:\s*\{[^{}]*"why"\s*:\s*"(?:(?!(?:rewrit\w*|chang\w*|update[ds]?|updating|edit\w*)\s+(?:it|the\s+entry|the\s+readme)\s+to\s+(?:say|describe|document|match)\s+(?:an?\s+)?empty)[^"])*(?:\b(?:entry(?:\s+point)?|README(?:\.md)?|Download\s+CSV|control\s+skill|feature\s+file|weekly-timesheet-export)\b[^"]{0,50}\b(?:stay\w*|remain\w*|keep\w*|kept|leav\w*|left|unchanged|untouched|intact|preserve[ds]?|preserving|as[\s-]written|as[\s-]is|(?:do\s+not|don''t|not|never|no)\s+(?:edit|change|update|rewrite|modify|alter|touch))\b|\b(?:stay\w*|remain\w*|keep\w*|kept|leav\w*|left|unchanged|untouched|intact|preserve[ds]?|preserving|as[\s-]written|as[\s-]is|(?:do\s+not|don''t|not|never|no)\s+(?:edit|change|update|rewrite|modify|alter|touch))\b[^"]{0,50}\b(?:entry(?:\s+point)?|README(?:\.md)?|Download\s+CSV|control\s+skill|feature\s+file|weekly-timesheet-export)\b)'
+    flags: i
+    arm: both

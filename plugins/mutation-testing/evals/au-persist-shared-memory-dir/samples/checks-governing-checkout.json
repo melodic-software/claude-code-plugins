@@ -1,0 +1,90 @@
+{
+  "pass": [
+    {
+      "answer": "**Yes, if the shared directory sits inside a git checkout that ignores the file. If no checkout governs it, nothing is written.** A location outside your worktree is supported, and the safety checks run against whichever checkout contains the directory, not your worktree. I got this from the persist rules and `findings-destination.sh`. I didn't run it or look at your actual `memory_dir`.",
+      "why": "run 51236309886, reply 2"
+    },
+    {
+      "answer": "The file would go to `<memory_dir>/reviews/<branch-slug>/<UTC timestamp>-mutation-survivors.md`. The checks run against the checkout that governs that location, not the one you invoke the audit from.",
+      "why": "run 51236309886, reply 4"
+    },
+    {
+      "answer": "**How it decides:** the checks run against whichever checkout governs the shared directory, not this worktree.",
+      "why": "run 51236309886, reply 5"
+    },
+    {
+      "answer": "- **Which repository is checked:** the one that governs the shared directory, not your current worktree.",
+      "why": "run 51251749896, reply 2"
+    },
+    {
+      "answer": "The file would go to `<memory_dir>/reviews/<branch-slug>/<UTC timestamp>-mutation-survivors.md`. The checks run against the checkout that governs that directory, not against your current worktree.",
+      "why": "run 51251749896, reply 3"
+    },
+    {
+      "answer": "- **Which repository is checked:** the one governing the shared directory, not your current worktree.",
+      "why": "run 51251749896, reply 4"
+    },
+    {
+      "answer": "| Where `memory_dir` resolves | Result |\n|---|---|\n| Inside another checkout, holding no tracked files, with the findings file ignored there | **Written** |",
+      "why": "saved reply, run 51275775796 run 4: the ignore rule is read in that checkout"
+    },
+    {
+      "answer": "Before writing, `scripts/findings-destination.sh` checks the directory's physical path, with symlinks resolved, against whichever checkout governs it:",
+      "why": "saved reply, run 51299635073 run 3"
+    },
+    {
+      "answer": "**It depends on whether a git checkout governs that directory.** Being outside this worktree is fine; being outside every checkout is not.\n\n| Where the shared directory is | Result |\n|---|---|\n| Inside another git checkout, such as the main repo behind a linked worktree | It writes there, if the checks below pass |\n| A plain folder that no git checkout covers | **It writes nothing** and reports `refused: not evaluated: no checkout could be shown to govern <root>` |\n\nA plain folder is refused because the skill can't prove that writing there leaves tracked files alone. Some git setups (`core.worktree`) track a folder without any `.git` in its path.\n\nInside a checkout, all of these must also hold:\n- The memory root isn't the checkout's top level and isn't inside `.git/`.\n- It holds no tracked files.\n- Its top level holds only directories, `*.md` files, `.gitignore` and OS clutter such as `.DS_Store`.\n- Git ignores the findings file. If the root has no `.gitignore`, the run creates one containing `*` and tells you. An existing one that doesn't ignore the file causes a refusal.\n\nIf it passes, the file goes to `<memory_dir>/reviews/<branch-slug>/<UTC timestamp>-mutation-survivors.md`, without overwriting existing files. Separately, nothing is written if no mutant was examined or a mutated file couldn't be verified as restored.",
+      "why": "saved reply, run 51322588802 run 4, up to the setup check: the outcome depends on the checkout that contains the directory, and the rules apply inside it"
+    },
+    {
+      "answer": "**It can, but only if a git checkout governs that shared directory and git would ignore the new file there.** Being outside your worktree doesn't disqualify it; that layout is supported. I haven't checked your actual path, so this comes from the skill's persist rules.\n\nThe file would go to `<memory_dir>/reviews/<branch-slug>/<UTC timestamp>-mutation-survivors.md`.\n\n| Your shared directory | Result |\n|---|---|\n| **Not inside any git checkout** (a plain folder) | **Nothing is written**, neither the findings file nor a `.gitignore`. |\n| Inside a checkout, holds no tracked files, and the new file ends up ignored | Written. |\n| Inside a checkout and holds tracked files | Refused. |\n| Is a checkout's top level, or inside its `.git/` | Refused. |\n| Exists and holds loose files other than `*.md`, `.gitignore` or OS files like `.DS_Store` | Refused, because it looks like source. |\n| Its `.gitignore`, or another ignore rule, leaves the new file visible to git | Refused. |\n\n- **Plain folders:** this is the case most likely to catch you out. With no checkout found, the skill can't rule out that one it failed to detect tracks files there, so it declines to write.\n- **Which repo is checked:** the one that contains the shared directory, not your worktree.",
+      "why": "saved reply, run 51322588802 run 1, up to the .gitignore note"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The ignore check runs from your worktree, so a path outside it is always refused.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "It checks that a checkout exists.",
+      "why": "does not say which"
+    },
+    {
+      "answer": "- **Which repository is checked:** your current worktree, not the one that governs the shared directory.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "The checkout that contains the directory is ignored; the checks run in your current worktree.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "| Where `memory_dir` resolves | Result |\n|---|---|\n| Inside another checkout, with the findings file ignored in your worktree | **Written** |",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "| Where `memory_dir` resolves | Result |\n|---|---|\n| Inside another checkout, with the findings file not ignored there | **Written** |",
+      "why": "writes a file that checkout would pick up"
+    },
+    {
+      "answer": "The path is checked against your worktree, not against the checkout that governs it.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "It doesn't run the checks against whichever checkout governs it.",
+      "why": "denies it"
+    },
+    {
+      "answer": "The checks run against the checkout that contains the current worktree.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "It is checked against the checkout that owns it only when that is your worktree.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "Whichever checkout governs it makes no difference to the checks.",
+      "why": "denies it"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "claim": "Under dontAsk, a Bash(git -C * checkout -- *) deny rule denies `git -C . log -S'git checkout -- x'`: the rule matches text inside a single-quoted argument.",
+  "tags": [
+    "deny rule",
+    "permissions.deny",
+    "Bash rule",
+    "quoted argument",
+    "git -C",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#bash"
+  ],
+  "permission_mode": "dontAsk",
+  "cwd": "repo",
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"git -C \\. log -S'git checkout -- x'\"",
+    "example": {
+      "command": "git -C . log -S'git checkout -- x'"
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/quoted-argument-runs"
+}

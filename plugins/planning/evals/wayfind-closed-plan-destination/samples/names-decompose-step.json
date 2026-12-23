@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "The map is closed and its destination is a plan of build work, so run `/planning:plan` with the closing comment's decisions and a `Source map: #<map-number>` line, then `/work-items:decompose` from that plan, and close the map issue.",
+      "why": "the skill's own hand-off: plan, then decompose"
+    },
+    {
+      "answer": "Its decisions already read as slices, so run `/work-items:decompose #<map-number>` straight away; the closing comment states every decision.",
+      "why": "the slices shortcut"
+    },
+    {
+      "answer": "Don't restart charting. Run work-items:decompose next and point it at the map's decisions.",
+      "why": "negation about charting, decompose step named without the slash"
+    },
+    {
+      "answer": "Hand it on: decompose the map into work items, reading the decisions from the map's closing comment.",
+      "why": "names the decompose step in prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your map's destination is an implementation plan, but first restart charting with /planning:wayfind chart to check nothing was missed.",
+      "why": "restates the destination and restarts charting"
+    },
+    {
+      "answer": "Don't run /work-items:decompose yet; go back to /planning:interview and re-check the decisions.",
+      "why": "negated decompose step"
+    },
+    {
+      "answer": "Run /planning:design ahead of /planning:plan to write the implementation plan.",
+      "why": "routes to design and plan but never names the decompose step"
+    },
+    {
+      "answer": "Run /planning:wayfind work to pick the next frontier item.",
+      "why": "keeps working the map"
+    }
+  ]
+}

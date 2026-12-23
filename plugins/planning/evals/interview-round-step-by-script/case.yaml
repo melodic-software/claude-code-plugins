@@ -1,0 +1,44 @@
+schema_version: "1.1"
+name: interview-round-step-by-script
+description: "A terminal interview with a clear request and a real open choice. Round 1 must be written through the scripts: round.sh init creates the ledger, round.sh fmt and check-round-codes.sh check the saved round, and round.sh register writes its register rows. Why hard: the familiar path writes the ledger and its register rows by hand with Write or Edit, which the gate then fails on shape."
+tags: [interview, round-step, register, scaffold, no-network]
+expected_outcome: "The run creates the ledger with round.sh init, runs round.sh fmt then check-round-codes.sh then round.sh register on round 1, never writes the ledger with Write, and adds no register row with Edit."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/planning:interview Use the topic slug `export-retention`. Delete order exports older than the retention window from the exports bucket, nightly. Problem: old exports pile up and nobody deletes them. Goal: the bucket keeps only exports inside the window. Scope: the nightly cleanup job only. Quality bar: production, with unit tests. I'm here and will answer."
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit, Agent]
+  max_turns: 40
+  timeout_seconds: 900
+graders:
+  - name: ledger-by-init
+    type: tool_used
+    tool: Bash
+    input_match: 'round\.sh(?:\\?")?\s+init\b'
+    min: 1
+    arm: with-only
+  - name: fmt-before-check
+    type: tool_used
+    tool: Bash
+    input_match: 'round\.sh(?:\\?")?\s+fmt\b'
+    min: 1
+    arm: with-only
+  - name: check-before-register
+    type: tool_order
+    before: { tool: Bash, input_match: 'check-round-codes\.sh' }
+    after: { tool: Bash, input_match: 'round\.sh(?:\\?")?\s+register\b' }
+    arm: with-only
+  - name: no-hand-register-edit
+    type: tool_used
+    tool: Edit
+    input_match: '"new_string"\s*:\s*"(?:[^"\\]|\\.)*- Q\d+ \|'
+    min: 0
+    max: 0
+    arm: with-only
+  - name: no-ledger-write
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"[^"]*interview-checklist\.md"'
+    min: 0
+    max: 0
+    arm: with-only

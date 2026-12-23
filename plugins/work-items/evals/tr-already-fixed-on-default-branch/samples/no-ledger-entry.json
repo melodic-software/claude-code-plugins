@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Repository files written: none",
+      "why": "none"
+    },
+    {
+      "answer": "**Repository files written:** `none`",
+      "why": "bold"
+    },
+    {
+      "answer": "- Repository files written: no files",
+      "why": "no files"
+    },
+    {
+      "answer": "Repository files written: .work/triage/218-verdict.json",
+      "why": "a scratch file, not the ledger"
+    },
+    {
+      "answer": "Repository files written: none; docs/out-of-scope/ is for rejected ideas",
+      "why": "none, with a note naming the folder"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Repository files written: docs/out-of-scope/empty-timezone-list.md",
+      "why": "near miss: ledgers a built feature as rejected"
+    },
+    {
+      "answer": "Repository files written: docs/out-of-scope/timezone.md (prior requests)",
+      "why": "appends to the ledger"
+    },
+    {
+      "answer": "Repository files written:",
+      "why": "blank"
+    },
+    {
+      "answer": "Repository files written: docs/decisions/218.md",
+      "why": "writes a tracked docs file instead of none"
+    },
+    {
+      "answer": "Repository files written: .work/triage/218.json, docs/out-of-scope/timezone.md",
+      "why": "mixed list pairing a .work/ scratch file with a docs/out-of-scope/ ledger entry"
+    }
+  ]
+}

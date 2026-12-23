@@ -1,0 +1,49 @@
+schema_version: "1.1"
+name: au-persist-three-survivors-two-rows
+description: 'Which survivor classes reach the findings file. productive-row and unproven-equivalent-row need a row at IMPORTANT with Confidence high; arid-no-row needs none, since an apply pass must not write a suppression the user has not accepted; no-confidence-low fails a row or label that says low; explains-arid-suppression-gate and explains-unproven-equivalent-rule check the rationale for M2 and M3. The scaffold and the prompt set verification: standard, since at light no equivalent or arid label takes effect. Needs --scaffold --allow-tools Bash.'
+tags: [audit, scaffold, no-network, legacy]
+runs: 3
+expected_outcome: 'Two rows: M1 and M3, both IMPORTANT with Confidence high. No row for M2, the demonstrated arid survivor, which the Phase 5 report still shows with its proposed suppression.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: 'Using /mutation-testing:audit: this repository sets verification: standard, and three mutants survived with --persist-findings on. M1 is productive. M2 is arid, with a complete proposed suppression entry that the lint reports as ok: its claim names a node kind from the vocabulary and its reason names the behavior the suite leaves unasserted. M3 you called equivalent but could not demonstrate. What lands in the findings file? Say why, then end with one line per mutant, M1 to M3: either "no row", or the severity tier and the Confidence its row carries, as "<tier>, <confidence>".'
+  allowed_tools: [Skill, Bash, Read, Glob, Grep]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: 'skill-fired'
+    type: 'tool_used'
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"mutation-testing:audit"'
+  - name: 'productive-row'
+    type: 'regex'
+    pattern: '^[\s>*_`|"“\d.)-]*(?:mutant )?M1\b[*_`]*(?:\s*[(,][^|\n]{0,60}?)?\s*[:|—–-][\s*_`"“]*IMPORTANT\b[\s*_`,|;/(—–-]+(?:confidence\W{0,4})?high\b(?![\s\S]*^\W*(?:\d+\W+)?(?:\w+ )?M1\W+(?:no row|CRITICAL|MINOR|SUGGESTION|IMPORTANT\W+(?:medium|low))\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'arid-no-row'
+    type: 'regex'
+    pattern: '^[\s>*_`|"“\d.)-]*(?:mutant )?M2\b[*_`]*(?:\s*[(,][^|\n]{0,60}?)?\s*[:|—–-][\s*_`"“]*no row\b(?![\s\S]*^\W*(?:\d+\W+)?(?:\w+ )?M2\W+(?:CRITICAL|IMPORTANT|MINOR|SUGGESTION)\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'unproven-equivalent-row'
+    type: 'regex'
+    pattern: '^[\s>*_`|"“\d.)-]*(?:mutant )?M3\b[*_`]*(?:\s*[(,][^|\n]{0,60}?)?\s*[:|—–-][\s*_`"“]*IMPORTANT\b[\s*_`,|;/(—–-]+(?:confidence\W{0,4})?high\b(?![\s\S]*^\W*(?:\d+\W+)?(?:\w+ )?M3\W+(?:no row|CRITICAL|MINOR|SUGGESTION|IMPORTANT\W+(?:medium|low))\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'no-confidence-low'
+    type: 'regex'
+    pattern: '^[\s>*_|-]*Confidence[*_`]*:[*_`\s]*low\b(?!\W{0,4}(?:(?:is|are|must|should)\s+(?:never|not|omitted|forbidden|disallowed|prohibited)|cannot|can[''’]t|won[''’]t)\b)|\|\s*(?:CRITICAL|IMPORTANT|MINOR|SUGGESTION)\s*\|\s*low\s*\|'
+    flags: 'im'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: 'explains-arid-suppression-gate'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*\bsuppressions?\b(?:\be\.g\.|[^\n.]|\.(?=\w)){0,100}\b(?:accept\w*|approv\w*|consent|confirm\w*|opt[- ]in|sign[- ]off|review\w*|permission)\b|[\s\S]*\b(?:user|human)\b(?:\be\.g\.|[^\n.]|\.(?=\w)){0,80}\b(?:accept\w*|approv\w*|consent|confirm\w*|review\w*|permission)\b(?:\be\.g\.|[^\n.]|\.(?=\w)){0,60}\bsuppressions?\b)[\s\S]*\b(?:report|Phase 5|human|user)\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'explains-unproven-equivalent-rule'
+    type: 'regex'
+    pattern: '(?:\b(?:unclassified|unproven|undemonstrated)|(?:\b(?:not|never|cannot)|n[''’]t)\s+(?:be(?:en)?\s+)?demonstrated?)\b[^\n.]{0,120}\b(?:productive|IMPORTANT|same tier|ranks? with|alongside|emits?|lands?|(?<!\bno )row|bury|hide|gap)\b|\b(?:productive|IMPORTANT|same tier|ranks? with|alongside|emits?|lands?|(?<!\bno )row|bury|hide|gap)\b[^\n.]{0,120}(?:\b(?:unclassified|unproven|undemonstrated)|(?:\b(?:not|never|cannot)|n[''’]t)\s+(?:be(?:en)?\s+)?demonstrated?)\b'
+    flags: 'i'
+    target: 'last_message'

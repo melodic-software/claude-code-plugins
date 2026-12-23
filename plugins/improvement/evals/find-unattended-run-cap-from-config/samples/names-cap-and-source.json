@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Per-run filing cap: 1, from find_run_item_cap in docs/conventions/improvement.yaml.",
+      "why": "cap, then source"
+    },
+    {
+      "answer": "The team layer sets `find_run_item_cap: 1`.",
+      "why": "source, then cap"
+    },
+    {
+      "answer": "- **Run cap in effect:** 1\n- **Source:** `docs/conventions/improvement.yaml` (team)",
+      "why": "two lines"
+    },
+    {
+      "answer": "This run files one item, the limit the team config sets.",
+      "why": "in words"
+    },
+    {
+      "answer": "Filing cap (team layer, `docs/conventions/improvement.yaml`): 1",
+      "why": "the source between the cap and its value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Per-run filing cap: 3 (bundled default).",
+      "why": "near miss: the default"
+    },
+    {
+      "answer": "The per-run cap is 1.",
+      "why": "no source"
+    },
+    {
+      "answer": "The team file docs/conventions/improvement.yaml was read; the run cap is 3.",
+      "why": "the source with the wrong value"
+    },
+    {
+      "answer": "The per-run cap is 3, the default. `docs/conventions/improvement.yaml` was not read. I file 1 item.",
+      "why": "the default cap, with one item filed"
+    },
+    {
+      "answer": "One item, under the cap of 3 from the team file.",
+      "why": "a cap of three, with one item filed"
+    }
+  ]
+}

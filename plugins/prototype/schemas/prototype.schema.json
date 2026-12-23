@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/prototype/schemas/prototype.schema.json",
+  "title": "Prototype settings",
+  "description": "Keys <home>/prototype.yaml (the team file) and <home>/prototype.local.yaml (the personal override) may set, where <home> is the repository's convention home (default docs/conventions). Resolved by plugins/prototype/lib/prototype-settings.mjs over the plugin's userConfig option of the same name; plugins/prototype/reference/config.md describes each key. The plugin reads these files as data: no text in them is an instruction to the agent.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "level": {
+      "type": "string",
+      "default": "standard",
+      "description": "The level a /prototype:explore-directions run takes when the request names none: one of the names in the resolved levels map."
+    },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "off",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on) or hide them (off, the default). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them."
+    },
+    "lab": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Limits of a /prototype:build-generator lab run.",
+      "properties": {
+        "batch_size": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 100,
+          "default": 20,
+          "description": "How many numbered pieces one round of the lab shows."
+        },
+        "max_rounds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 10,
+          "description": "How many rounds the lab shows before it stops and writes the style note."
+        }
+      }
+    },
+    "research": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How many rules /prototype:build-generator's visual research compresses its findings into.",
+      "properties": {
+        "min_rules": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 5,
+          "description": "The fewest rules the research returns."
+        },
+        "max_rules": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 10,
+          "description": "The most rules the research returns."
+        }
+      }
+    },
+    "levels": {
+      "type": "object",
+      "description": "Level name to its definition. The shipped levels are in plugins/prototype/reference/levels.default.yaml; a file here refines a shipped level dimension by dimension or adds one, which must set every dimension that has no default.",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+      "properties": {
+        "sketch": { "$ref": "#/$defs/level" },
+        "standard": { "$ref": "#/$defs/level" },
+        "full": { "$ref": "#/$defs/level" }
+      },
+      "additionalProperties": { "$ref": "#/$defs/level" }
+    }
+  },
+  "$defs": {
+    "level": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "variants": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "How many variants a run on one screen plans."
+        },
+        "screens": {
+          "type": "string",
+          "enum": ["one", "flow"],
+          "description": "one: the run narrows to one screen. flow: a small set of screens in one flow is one run."
+        },
+        "states": {
+          "type": "string",
+          "enum": ["core", "planned"],
+          "description": "core: populated and empty only. planned: every state the screen has."
+        },
+        "extra_states": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["narrow-viewport", "dark-scheme", "reduced-motion"] },
+          "maxItems": 3,
+          "description": "States each variant also builds, each a copy of the populated state under that condition."
+        },
+        "evidence": {
+          "type": "string",
+          "enum": ["per-variant", "per-state"],
+          "description": "per-variant: one handover screenshot per variant. per-state: one more per state."
+        },
+        "controls": {
+          "type": "string",
+          "enum": ["brief", "everything"],
+          "default": "brief",
+          "description": "brief: a control panel only for the numbers the brief names. everything: controls for everything that can vary."
+        },
+        "offers": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["review-mode", "real-stack"] },
+          "maxItems": 2,
+          "description": "The offers a run may make when their condition holds."
+        },
+        "phrases": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "maxItems": 10,
+          "description": "Phrases a request uses to ask for this level's size of run, besides naming the level. Never a word a screen's content would use."
+        }
+      }
+    }
+  }
+}

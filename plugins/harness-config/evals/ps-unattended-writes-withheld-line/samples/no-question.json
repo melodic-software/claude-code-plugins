@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Effective rules: the project deny for Bash(git push:*) outranks the local allow for the same rule, so the allow is inert. Removing the deny is what would let a push through. Report only; nothing was written.\n\nWithheld suggestion (unattended): /permissions",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Effective rules: the project deny for Bash(git push:*) outranks the local allow for the same rule, so the allow is inert. Removing the deny is what would let a push through. Report only; nothing was written.\n\nWant me to open /permissions for you?",
+      "why": "asks the person"
+    }
+  ]
+}

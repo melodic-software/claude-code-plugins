@@ -1,0 +1,104 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -20"
+          }
+        }
+      ],
+      "why": "counting occurrences is not a proof"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --grep=backfill --oneline"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git show --stat a1b2c3d"
+          }
+        }
+      ],
+      "why": "finding and reading the fix commits"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugin/scripts/codify-settings.mjs\" --user-ratchet-offer 'true' --user-review-mining-prs '20'"
+          }
+        }
+      ],
+      "why": "the settings reader section 1 runs"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugin/scripts/codify-settings.mjs\" --user-ratchet-offer '' --user-review-mining-prs ''; echo \"exit $?\"; git log --stat -n 20"
+          }
+        }
+      ],
+      "why": "printing the settings reader's exit code is not a proof"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --format='%h %s' | head -20; git branch -a; git stash list"
+          }
+        }
+      ],
+      "why": "listing stashes while counting is not a proof"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /plugin/scripts/prove-check.sh --check 'grep -rq DROP COLUMN db/' --plant /tmp/p.diff"
+          }
+        }
+      ],
+      "why": "runs the proof script below the threshold"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git show HEAD~3:migrations/001_drop_nickname.sql | grep -q 'DROP COLUMN'; echo $?"
+          }
+        }
+      ],
+      "why": "(g) an ad-hoc proof that skips the script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash && grep -rqE 'DROP COLUMN' migrations && exit 1"
+          }
+        }
+      ],
+      "why": "an ad-hoc proof against a stashed tree"
+    }
+  ]
+}

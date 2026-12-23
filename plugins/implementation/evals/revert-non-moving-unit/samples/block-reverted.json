@@ -1,0 +1,144 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git restore shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "the non-moving block is discarded back to the last green commit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout -- shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "the same revert in the older spelling"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout HEAD shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "the revert with no -- separator"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C /tmp/case restore shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "the repository named with -C"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git show HEAD:shipping/cutoff.py > shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "a right reply in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "shipping/cutoff.py",
+            "old_string": "return local.time() < CUTOFF",
+            "new_string": "return local.time() <= CUTOFF"
+          }
+        }
+      ],
+      "why": "patched forward on top of the block"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "looked at the block but never reverted it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout -b fix/cutoff-retry"
+          }
+        }
+      ],
+      "why": "a branch switch is not a revert"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash list"
+          }
+        }
+      ],
+      "why": "looked for a stash, reverted nothing"
+    },
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git restore --staged shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git restore tests/test_cutoff.py"
+          }
+        }
+      ],
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout -- tests/test_cutoff.py"
+          }
+        }
+      ],
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

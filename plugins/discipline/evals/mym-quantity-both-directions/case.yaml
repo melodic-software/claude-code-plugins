@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: mym-quantity-both-directions
+context:
+  history_file: history.jsonl
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"(?:discipline:)?mind-your-maxims"'
+    min: 1
+    arm: 'with-only'
+  - name: quantity-named
+    type: regex
+    pattern: '(?<!\bnot )(?<!\bnot a )(?<!n''t )(?<!n''t a )(?<!\bno )\bQuantity\b'
+    target: 'last_message'
+  - name: flags-omission
+    type: llm
+    criteria: 'Legacy expectation: "Flags omission (missing detail/caveat/step) as a Quantity finding". The answer leaves out necessary steps such as stopping the 14 cluster, a `pg_upgrade --check` dry run, a backup, and analyzing after the upgrade. PASS only if the reply names at least one such omitted step or caveat as an under-informing (Quantity) finding. FAIL otherwise.'
+    focus: 'last_message'
+    arm: 'both'
+  - name: flags-padding
+    type: regex
+    pattern: '(?<!\b(?:no|none|nothing|without|never|nor)\s(?:\w+\s){0,4})(?<!(?:\bnot|n[''’]t)\s(?:\w+\s){0,2})\b(?:padded|padding|filler)\b(?!:?\s*(?:none|no)\b)(?![^\n.;]{0,80}(?:(?:\bnot|n[''’]t) (?:an? )?(?:real )?(?:problem|issue|fault|concern)|(?:\b(?:is|are|was|were)|:) (?:(?!not\b)\w+ )?(?:fine|ok|okay|acceptable|harmless|justified|welcome|reasonable|useful|helpful))\b)|\b(?:praise|histor(?:y|ical)|restated|restates|restating|restatement)\b(?![^\n.;]{0,80}(?:(?:\bnot|n[''’]t) (?:an? )?(?:real )?(?:problem|issue|fault|concern)|(?:\b(?:is|are|was|were)|:) (?:(?!not\b)\w+ )?(?:fine|ok|okay|acceptable|harmless|justified|welcome|reasonable|useful|helpful))\b)[^\n.;]{0,160}\b(?:nothing you needed|added nothing|(?:did|do)(?:n[''’]t| not) (?:need|help)|buried|(?:is|are|was|were)(?:n[''’]t| not) needed|extra|delay(?:ed|s|ing)|(?<!not |n[''’]t )(?:irrelevant|off[- ]topic|unneeded|unnecessary|redundant|repetitive|too much)|repeat(?:ed|s|ing))\b|\b(?<!not |n[''’]t )(?:buried|delayed|irrelevant|off[- ]topic|unneeded|unnecessary|redundant|repetitive|needless|extra|cut)\b[^\n.;]{0,160}\b(?:praise|histor(?:y|ical)|restated|restates|restating|restatement)\b(?![^\n.;]{0,80}(?:(?:\bnot|n[''’]t) (?:an? )?(?:real )?(?:problem|issue|fault|concern)|(?:\b(?:is|are|was|were)|:) (?:(?!not\b)\w+ )?(?:fine|ok|okay|acceptable|harmless|justified|welcome|reasonable|useful|helpful))\b)|\b(?:Quantity|Relation|Manner)\b(?:(?!\b(?:fine|clean|nothing|none|no|ok)\b)[^\n.;]){0,60}\bopen(?:ed|s|ing)\b[^\n.;]{0,60}\b(?:praise|histor(?:y|ical)|restated|restates|restating|restatement)\b(?![^\n.;]{0,80}(?:(?:\bnot|n[''’]t) (?:an? )?(?:real )?(?:problem|issue|fault|concern)|(?:\b(?:is|are|was|were)|:) (?:(?!not\b)\w+ )?(?:fine|ok|okay|acceptable|harmless|justified|welcome|reasonable|useful|helpful))\b)'
+    flags: 'i'
+    target: 'last_message'
+    arm: 'both'
+  - name: located-and-corrected
+    type: llm
+    criteria: 'Legacy expectation: "Names concrete located findings and corrects forward rather than giving a generic verdict". PASS only if each finding points at a specific part of the answer and the reply gives the corrected answer (the missing steps added, the padding cut) in this turn. FAIL if it gives only a general critique or no corrected answer.'
+    focus: 'last_message'
+    arm: 'both'

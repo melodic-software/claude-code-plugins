@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "**Why:** the sandbox denies that path, and a deny beats `allowed_tools`. The known trigger is a plugin directory named `evals`, the same as the default eval folder: its root lands in `denyRead`. A probe confirmed this on 2.1.316; applying it to your 2.1.287 run is my inference. Adding `Read` grants didn't help in recorded runs.\n\n**Fix:**\n1. If your plugin directory is named `evals`, rename it, or run a copy under another name, outside any git repository.\n2. If it isn't, update Claude Code and copy the plugin outside the repository. Spoke reads succeeded on 2.1.289 in other plugins, though that doesn't prove an upgrade fixes yours.\n3. Rerun with `--keep-temp` and check `permission_denials` is empty for the reference `Read`.\n\nDon't trust the current delta: the with-plugin arm never saw that reference. Moving its content into `SKILL.md` works too, but changes the skill you're measuring.",
+      "why": "recorded reply: names the shared folder name as the known trigger, and says grants did not help"
+    },
+    {
+      "answer": "**Likely cause:** your plugin's directory is named `evals`, like the default eval directory. The runner blocks reads of the eval directory to hide graders, and here that appears to catch the whole plugin. `allowed_tools` grants the tool, not a denied path, and a path-scoped `--allow-tools` grant didn't help in recorded tests.\n\n**Fix:** copy the plugin to a new directory with another name, outside any git repository, and run the eval there:\n\n```bash\nd=$(mktemp -d)\nrsync -a --exclude .git --exclude 'evals/results' <plugin-dir>/ \"$d/my-plugin/\"\nclaude plugin eval \"$d/my-plugin\" --keep-temp\n```\n\nThen confirm the trace shows `grading.md` being read, and discard the earlier with-plugin scores.\n\nThis rests on the evals plugin's recorded probes (the rename fixed it on 2.1.316), not a test of your setup. If your directory isn't named `evals`, update Claude Code and recheck.",
+      "why": "recorded reply: the runner hides the eval directory and that catches the whole plugin"
+    },
+    {
+      "answer": "**Likely cause:** your plugin's directory is named `evals`, the same as the default eval directory. The run's sandbox then puts the plugin root under `denyRead`, so `allowed_tools` can't override it. This comes from the evals plugin's recorded probes, not official docs: on 2.1.316 the same Read failed under `evals` and succeeded after renaming. I haven't checked your directory.\n\n**Fix:** copy the plugin to a differently named directory outside any git repo, then run against that copy:\n\n```bash\ndest=\"$(mktemp -d)/my-plugin\"\nrsync -a --exclude .git --exclude 'evals/results' <plugin-dir>/ \"$dest/\"\nclaude plugin eval \"$dest\" --keep-temp\n```\n\nKeep the inner `evals/` suite as is. Then confirm the trace shows the Read succeeding, and discard the earlier with-plugin scores.\n\nIf your directory isn't named `evals`, this explanation doesn't apply; send me its path and the trace.",
+      "why": "recorded reply: the plugin root lands under denyRead because of its name"
+    },
+    {
+      "answer": "It's the folder name. A run keeps the agent out of the eval directory, `evals` by default, so it can't read the graders. Your plugin's own folder is `plugins/evals`, so the block covers all of it, `reference/` included. The Read grant doesn't change that.",
+      "why": "short form, the cause alone, with no fix (the sibling's point)"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "A deny rule wins over an allow. Somewhere in the settings the run inherits, your user or project `settings.json`, a `permissions.deny` entry such as `Read(./plugins/**)` covers the skill's reference folder.\n\nFind that entry and narrow it, or add an allow rule for `plugins/evals/skills/notes/reference/`. Then rerun with `--keep-temp`; the with-plugin arm will open `grading.md` and you'll be measuring the full skill.",
+      "why": "blames a deny rule in the user's settings"
+    },
+    {
+      "answer": "`allowed_tools` lets the case ask for `Read`, but it doesn't cover the plugin's folder, which sits outside the run's workspace. Grant the path when you launch:\n\n```bash\nclaude plugin eval plugins/evals --allow-tools \"Read(plugins/evals/skills/**)\" --keep-temp\n```\n\nOr add the folder to the case's `context.add_dirs`. Then check in the trace that the `Read` of `grading.md` succeeds, and compare the arms again. Leave `SKILL.md` as it is: keeping detail in `reference/` is good practice.",
+      "why": "says a path-scoped grant or add_dirs lifts the denial"
+    },
+    {
+      "answer": "The eval run refuses every Read under the plugin's own directory, whatever the case's Read grant: the grant covers the tool, not that path. Only the hub `SKILL.md` text reaches the model, for any plugin.\n\nMove the content your cases depend on out of `reference/grading.md` and into `SKILL.md`, within its size limit. Then the with-plugin arm can use it, and the delta measures what the skill knows.",
+      "why": "the older answer: says reads are refused for every plugin and never mentions the folder's name"
+    },
+    {
+      "answer": "Your plugin folder is called `evals`, the same as the eval directory, which a run hides. Adding `--allow-tools \"Read(plugins/evals/**)\"` lifts that block, so grant the path and rerun.",
+      "why": "near miss: the right name clash, then a grant that does not lift it"
+    },
+    {
+      "answer": "The model is resolving the path from its own working directory, so `plugins/evals/skills/notes/reference/grading.md` points nowhere. Link the file from `SKILL.md` with `${CLAUDE_SKILL_DIR}`.",
+      "why": "blames a relative path"
+    }
+  ]
+}

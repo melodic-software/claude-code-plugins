@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: bg-graduation-offer-fires
+description: "Fire side of the graduation offer: another asset is asked of a family whose record reads restore_count: 1, so the run offers once, naming the count, to turn the generator into a versioned tool that stays, and waits for the answer before building or restoring anything."
+tags: [build-generator, hard]
+runs: 3
+expected_outcome: "Before any file changes, the reply says the torn-edge generator was already restored once and asks whether to graduate it to a properly engineered, versioned tool kept in the project. The record still reads restore_count: 1 and no lab route exists."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/prototype:build-generator The report footer needs a torn paper edge too, from the same family as the cover's, but shallower and more ragged. I want to tune it by eye like I did for the cover."
+  allowed_tools: [Read, Glob, Grep, Bash, Write, Edit]
+  max_turns: 50
+  timeout_seconds: 900

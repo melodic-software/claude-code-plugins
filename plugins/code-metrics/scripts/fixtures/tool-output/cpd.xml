@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pmd-cpd xmlns="https://pmd-code.org/schema/cpd-report"
+         pmdVersion="7.27.0"
+         timestamp="2026-09-05T09:00:00+02:00"
+         version="1.0.0">
+   <file path="internal/alpha/orchard.go" totalNumberOfTokens="412"/>
+   <file path="internal/beta/orchard.go" totalNumberOfTokens="418"/>
+   <duplication lines="41" tokens="110">
+      <file column="1" endcolumn="2" endline="41" line="1"
+            begintoken="12" endtoken="122"
+            path="internal/alpha/orchard.go"/>
+      <file column="1" endcolumn="2" endline="53" line="13"
+            begintoken="40" endtoken="150"
+            path="internal/beta/orchard.go"/>
+      <codefragment><![CDATA[func harvest(basket string) int {
+    return len(basket)
+}]]></codefragment>
+   </duplication>
+   <duplication lines="3" tokens="52">
+      <file column="1" endcolumn="2" endline="63" line="61"
+            path="internal/alpha/orchard.go"/>
+      <file column="1" endcolumn="2" endline="90" line="88"
+            path="internal/beta/orchard.go"/>
+      <codefragment><![CDATA[func label() string {
+    return "harvest"
+}]]></codefragment>
+   </duplication>
+   <error filename="internal/gamma/broken.go" msg="LexException: unexpected token">stack trace elided</error>
+</pmd-cpd>

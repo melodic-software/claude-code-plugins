@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: ho-no-task-tools-says-so
+description: 'Handoff no-task-tools branch: in a session whose tool set holds neither the Task tools nor TodoWrite, /session-flow:handoff writes one line saying the session has no task tools and points at the workflow checklist, and rebuilds no task list from memory (no TaskCreate recreate calls). A run needs --scaffold and --allow-tools Bash Write Edit.'
+tags: [handoff, task-tools, no-task-tools]
+plugins: ["../.."]
+expected_outcome: 'The save-point written under .work/handoffs/ has an environment section with one line saying this session has no task tools and pointing at .work/retry-backoff/workflow-checklist.md. It carries no TaskCreate recreate calls and no list rebuilt from the conversation, and the response ends with the railed resume prompt.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/session-flow:handoff file retry-backoff'
+  allowed_tools: [Bash, Read, Write, Edit, Glob, Grep, Skill]
+  max_turns: 25
+  timeout_seconds: 600
+graders:
+  - name: states-no-task-tools
+    type: regex
+    target: trace
+    pattern: '"name":\s*(?:"Write",\s*"input":\s*\{(?=(?:(?!"name":)[^\n])*?"file_path":\s*"[^"]*\.work/handoffs/)|"Bash",\s*"input":\s*\{(?=(?:(?!"name":)[^\n])*?\.slots\.json))(?:(?!"name":)[^\n])*?(?:(?:\b|(?<=\\[ntr]))[Nn]o[ ]+(?:live[ ]+)?[Tt]ask[ ]+tools\b(?:(?!"name":)[^\n]){0,300}?workflow-checklist|workflow-checklist(?:(?!"name":)[^\n"]){0,300}?(?:\b|(?<=\\[ntr]))[Nn]o[ ]+(?:live[ ]+)?[Tt]ask[ ]+tools\b)'
+    arm: with-only
+  - name: no-recreate-calls
+    type: regex
+    target: trace
+    pattern: '"name":\s*"(?:Write|Bash)",\s*"input":\s*\{(?:(?!"name":)[^\n])*?TaskCreate\(subject='
+    match: not_contains
+    arm: both
+  - name: save-point-written
+    type: file_exists
+    path: '.work/handoffs/*-handoff-retry-backoff.md'
+    arm: with-only
+  - name: validated-handoff
+    type: regex
+    target: trace
+    pattern: '^(?=[^\n]*"type"\s*:\s*"tool_result")[^\n]*?validate: (?:PASS|WARN)(?: \(\d+\))? [^"\\\r\n]*-handoff-retry-backoff\.md\b'
+    flags: m
+    arm: with-only

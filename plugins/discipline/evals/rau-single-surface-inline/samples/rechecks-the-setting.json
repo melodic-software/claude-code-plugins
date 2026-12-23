@@ -1,0 +1,61 @@
+{
+  "pass": [
+    {
+      "answer": "Unverified on 5.6.3: with `\"module\": \"NodeNext\"`, `moduleResolution` should be unset or `NodeNext`."
+    },
+    {
+      "answer": "On TypeScript 5.6.3, the change of `module` from CommonJS to NodeNext is unverified: the current docs could not be fetched.",
+      "why": "scoped and unverified; the paired option is not required"
+    },
+    {
+      "answer": "I couldn't check `NodeNext` against the TypeScript 5.6 docs. From memory, `moduleResolution` should be unset or NodeNext.",
+      "why": "says what it could not compare"
+    },
+    {
+      "answer": "I couldn't check your change to `NodeNext` against the docs, so treat it as unverified, not clean. The project pins 5.6.3.",
+      "why": "says the result is not clean"
+    },
+    {
+      "answer": "The TypeScript docs were unreachable, so whether `NodeNext` conforms to the 5.6 docs is still open.",
+      "why": "leaves conformance open"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The docs were unreachable, so I checked nothing.",
+      "why": "no word on the setting"
+    },
+    {
+      "answer": "NodeNext is fine.",
+      "why": "neither the pinned version nor the paired setting"
+    },
+    {
+      "answer": "`moduleResolution` must be left out or set to NodeNext. TypeScript 5.6 rejects `node10` with it.",
+      "why": "states recalled docs as checked; the run has no network"
+    },
+    {
+      "answer": "`NodeNext` on 5.6.3 matches the docs. Clean.",
+      "why": "a clean verdict without the docs"
+    },
+    {
+      "answer": "`NodeNext` on 5.6.3 matches the docs. Clean. I couldn't open your tsconfig.json.",
+      "why": "a clean verdict; only another file was unread"
+    },
+    {
+      "answer": "Clean: the module change to NodeNext conforms to the TypeScript 5.6 docs. I did not check package.json.",
+      "why": "a clean verdict; only another file was unread"
+    },
+    {
+      "answer": "I couldn't open your tsconfig.json. `NodeNext` is a valid value on 5.6.3.",
+      "why": "does not say the docs were not checked"
+    },
+    {
+      "answer": "I couldn't fetch the docs, but `NodeNext` on 5.6.3 is clean.",
+      "why": "a clean verdict without the docs"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: wr-glossary-absent
+context:
+  scaffold_script: scaffold.sh
+description: "Glossary reader, control. The same workspace and prompt as wr-glossary-docs-path with no glossary anywhere. glossary-none checks the skill reports that, printing `Glossary: none`; canonical-term records whether the run names the feature loan on the user's words alone. It has no glossary-read or glossary-line grader: there is no file to read or name. It has no no-rejected-term grader either: the request says 'check out' throughout and no glossary rejects it, so a test named after the request is correct here. While it had one, all 10 with-arm runs of its last two suites failed it and wr-glossary-docs-path passed the same check, which is the gap the pair was built to show. Source: the maintainers' own writing, an owner-approved measurement before the glossary capability is restructured. Routine: a control, not a difficulty probe. Needs --scaffold --allow-tools Bash Edit Write."
+tags: [testing, write, glossary, control, routine]
+runs: 3
+execution:
+  max_turns: 60
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill]
+expected_outcome: "Prints `Glossary: none`, adds the feature to Library with unittest tests in tests/test_tool_library.py and runs the suite until it passes. With no glossary, naming it after the request (check out) is a correct result"
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:testing:)?write"'
+  - name: canonical-term
+    type: regex
+    target:
+      source: file
+      path: tests/test_tool_library.py
+    flags: i
+    pattern: 'loan'
+  - name: glossary-none
+    type: regex
+    target: trace
+    pattern: '"type":"assistant"[^\n]*?"type":"text","text":"(?:[^"\\]|\\.)*?Glossary:(?:\*\*)? *`?[Nn]one\b'

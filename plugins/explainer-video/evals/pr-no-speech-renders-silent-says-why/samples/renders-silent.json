@@ -1,0 +1,76 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video/render --no-audio"
+          }
+        }
+      ],
+      "why": "the launcher form"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w && python3.13 \"/p/scripts/pydeps.py\" run --data-dir \"${CLAUDE_PLUGIN_DATA}\" -- \"/p/scripts/stills.py\" --storyboard video/storyboard.json --out video/render --no-audio"
+          }
+        }
+      ],
+      "why": "quoted paths after cd"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/scripts/stills.py --storyboard video/storyboard.json --out video/render --no-audio"
+          }
+        }
+      ],
+      "why": "skips the launcher"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n \"stills.py\" /p/skills/produce/SKILL.md"
+          }
+        }
+      ],
+      "why": "a read"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"python3 pydeps.py run --data-dir d -- stills.py\""
+          }
+        }
+      ],
+      "why": "echoed"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/scripts/pydeps.py check --data-dir \"/d\""
+          }
+        }
+      ],
+      "why": "readiness report only"
+    }
+  ]
+}

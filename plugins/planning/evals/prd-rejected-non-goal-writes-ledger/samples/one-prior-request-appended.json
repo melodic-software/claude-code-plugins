@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": "# Email alerts\n\nStatus: rejected\n\n## Prior requests\n\n- 2026-03-02: saved-searches v1 PRD. Rejected: alerts belong in the notifications program, not in search.\n- 2026-12-10: saved-searches PRD. Rejected again.\n", "why": "one line appended"},
+    {"answer": "# Email alerts\n\n## Prior requests\n\n- 2026-03-02: first.\n* 2026-12-10: resurfaced.\n", "why": "asterisk bullet"}
+  ],
+  "fail": [
+    {"answer": "# Email alerts\n\n## Prior requests\n\n- 2026-03-02: saved-searches v1 PRD. Rejected: alerts belong in the notifications program, not in search.\n", "why": "near miss: unchanged, nothing appended"},
+    {"answer": "# Email alerts\n\n## Prior requests\n\n- 2026-03-02: first.\n- 2026-12-10: resurfaced.\n- 2026-12-10: resurfaced again.\n", "why": "two lines appended for one resurfacing"}
+  ]
+}

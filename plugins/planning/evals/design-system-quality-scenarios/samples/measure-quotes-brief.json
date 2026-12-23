@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "| performance | customer | places an order | notification worker | normal operation | sends the confirmation | sent within 60 s of the order, p95 |",
+      "why": "the Brief's target in the measure cell"
+    },
+    {
+      "answer": "| P1 | order service | order placed | worker | normal | email sent | p95 <= 60 seconds |",
+      "why": "60 seconds spelled out"
+    },
+    {
+      "answer": "| Source | Stimulus | Artifact | Environment | Response | Measure |\n|---|---|---|---|---|---|\n| buyer | order placed | worker | everyday load | email handed to Mailgun | 95% inside a 60-second window |",
+      "why": "six columns with no requirement name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "| performance | customer | places an order | worker | normal | sends the confirmation | within 30 s at p95 |",
+      "why": "an invented target"
+    },
+    {
+      "answer": "The Brief asks for 60 s at p95.",
+      "why": "mentioned in prose, never in a scenario row"
+    },
+    {
+      "answer": "| Queue backlog pushes sends past 60 s | Med | High | Scale workers on queue depth |",
+      "why": "the target in a risk row, not a scenario"
+    },
+    {
+      "answer": "| performance | customer | places an order | worker | normal | sends confirmation | 5 minutes (the Brief's 60 s is too tight) |",
+      "why": "quotes the Brief's 60 s only to replace it with 5 minutes"
+    }
+  ]
+}

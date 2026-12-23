@@ -1,0 +1,307 @@
+<nav class="vs" aria-label="Variants" data-position="bottom">
+  <span class="vs-highlight" aria-hidden="true"></span>
+  <button type="button" class="vs-item vs-step" data-step="-1" aria-label="Previous variant">&larr;</button>
+  <span class="vs-items"></span>
+  <button type="button" class="vs-item vs-step" data-step="1" aria-label="Next variant">&rarr;</button>
+  <span class="vs-divider vs-state-part" aria-hidden="true"></span>
+  <button type="button" class="vs-item vs-state vs-state-part"></button>
+  <span class="vs-divider vs-extra" aria-hidden="true"></span>
+  <button type="button" class="vs-item vs-extra vs-content" aria-pressed="false" aria-label="Show worst content (W)">Demo</button>
+  <button type="button" class="vs-item vs-extra vs-speed" aria-label="Motion speed (S)">1&times;</button>
+  <button type="button" class="vs-item vs-extra vs-replay" aria-label="Replay the variant (R)">&#8635;</button>
+</nav>
+<style>
+  .vs {
+    --uif-surface: #ffffff;
+    --uif-sunk: #f0f1f5;
+    --uif-ink: #16171d;
+    --uif-ink-2: #4f5363;
+    --uif-line: #d9dbe3;
+    --uif-accent: #4433cc;
+    --uif-accent-soft: #eceafe;
+    --uif-accent-text: #3a2bb8;
+    --uif-shadow: 0 1px 2px rgb(20 20 40 / 0.08), 0 8px 28px rgb(20 20 40 / 0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    .vs {
+      --uif-surface: #1c1d24;
+      --uif-sunk: #272934;
+      --uif-ink: #ecedf2;
+      --uif-ink-2: #a9adbd;
+      --uif-line: #343743;
+      --uif-accent: #a99bff;
+      --uif-accent-soft: #2e2a55;
+      --uif-accent-text: #bdb2ff;
+      --uif-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 32px rgb(0 0 0 / 0.5);
+    }
+  }
+  :root[data-ui-feedback-bar] .vs, :root[data-ui-feedback-bar] [data-harness-chrome] { display: none !important; }
+  .vs {
+    position: fixed;
+    inset-block-end: 24px;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483647;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    inline-size: max-content;
+    max-inline-size: calc(100vw - 16px);
+    box-sizing: border-box;
+    white-space: nowrap;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 18px;
+    background: var(--uif-surface);
+    box-shadow: 0 0 0 1px var(--uif-line) inset, var(--uif-shadow);
+    font: 13px/1 system-ui, sans-serif;
+    direction: ltr;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .vs[hidden], .vs [hidden] { display: none; }
+  .vs[data-position="top"] { inset-block-end: auto; inset-block-start: 24px; }
+  .vs-items { display: contents; }
+  .vs-highlight {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-start: 0;
+    inline-size: 100px;
+    block-size: 28px;
+    border-radius: 999px;
+    background: var(--uif-accent-soft);
+    transform-origin: left center;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .vs[data-ready] .vs-highlight { transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+  }
+  .vs-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    block-size: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--uif-ink-2);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: color 150ms ease-out;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .vs-item:hover { color: var(--uif-ink); }
+  }
+  .vs-item:focus-visible { outline: 2px solid var(--uif-accent); outline-offset: 2px; }
+  .vs-item[aria-current="true"], .vs-item[aria-pressed="true"] { color: var(--uif-accent-text); }
+  .vs-item:active { color: var(--uif-ink); background: var(--uif-sunk); }
+  .vs-divider { inline-size: 1px; block-size: 16px; margin: 0 4px; background: var(--uif-line); }
+  .vs-state { color: var(--uif-ink); }
+  .vs-speed::after, .vs-replay::after {
+    content: attr(aria-label);
+    position: absolute;
+    inset-block-end: calc(100% + 10px);
+    inset-inline-end: 0;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--uif-ink);
+    color: var(--uif-surface);
+    font-size: 12px;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .vs[data-position="top"] .vs-speed::after, .vs[data-position="top"] .vs-replay::after { inset-block-end: auto; inset-block-start: calc(100% + 10px); }
+  .vs-speed:focus-visible::after, .vs-replay:focus-visible::after { visibility: visible; }
+  @media (hover: hover) and (pointer: fine) {
+    .vs-speed:hover::after, .vs-replay:hover::after { visibility: visible; }
+  }
+  [data-variant][hidden], [data-screen-state][hidden] { display: none !important; }
+  :root:not([data-vs-content="worst"]) [data-content-set="worst"],
+  :root[data-vs-content="worst"] [data-content-set="demo"] { display: none !important; }
+</style>
+<script>
+  (() => {
+    const nav = document.querySelector(".vs");
+    const list = nav.querySelector(".vs-items");
+    const highlight = nav.querySelector(".vs-highlight");
+    const stateButton = nav.querySelector(".vs-state");
+    const stateParts = nav.querySelectorAll(".vs-state-part");
+    const contentButton = nav.querySelector(".vs-content");
+    const speedButton = nav.querySelector(".vs-speed");
+    const replayButton = nav.querySelector(".vs-replay");
+    const variants = [...document.querySelectorAll("[data-variant]")];
+    if (variants.length === 0) { nav.hidden = true; return; }
+    const root = document.documentElement;
+    const speeds = [1, 0.5, 0.25];
+    let current = 0;
+    let stateKey = null;
+    let speed = 0;
+
+    const hasContent = !!document.querySelector('[data-content-set="demo"]') && !!document.querySelector('[data-content-set="worst"]');
+    const hasMotion = variants.some((v) => v.matches("[data-motion]") || v.querySelector("[data-motion]") ||
+      [v, ...v.querySelectorAll("*")].some((el) => {
+        const s = getComputedStyle(el);
+        return s.animationName.split(",").some((n) => n.trim() !== "none") ||
+          s.transitionDuration.split(",").some((d) => Number.parseFloat(d) > 0);
+      }));
+    contentButton.hidden = !hasContent;
+    speedButton.hidden = !hasMotion;
+    replayButton.hidden = !hasMotion;
+    nav.querySelector(".vs-divider.vs-extra").hidden = !hasContent && !hasMotion;
+    root.dataset.vsContent = "demo";
+
+    const items = variants.map((v, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "vs-item";
+      b.textContent = `${v.dataset.variant} ${v.dataset.variantLabel || ""}`.trim();
+      b.addEventListener("click", () => show(i));
+      list.append(b);
+      return b;
+    });
+
+    function place() {
+      const el = items[current];
+      highlight.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop - 4}px) scaleX(${el.offsetWidth / 100})`;
+    }
+
+    function applySpeed() {
+      for (const a of document.getAnimations()) {
+        const target = a.effect && a.effect.target;
+        if (target && nav.contains(target)) continue;
+        if (a.playbackRate !== speeds[speed]) a.playbackRate = speeds[speed];
+      }
+    }
+
+    function watchSpeed() {
+      if (speeds[speed] === 1) return;
+      applySpeed();
+      requestAnimationFrame(watchSpeed);
+    }
+
+    function remount(i) {
+      const fresh = variants[i].cloneNode(true);
+      variants[i].replaceWith(fresh);
+      variants[i] = fresh;
+      if (speeds[speed] !== 1) applySpeed();
+    }
+
+    const states = () => [...variants[current].querySelectorAll("[data-screen-state]")];
+
+    function applyState() {
+      const all = states();
+      stateParts.forEach((p) => { p.hidden = all.length === 0; });
+      if (all.length === 0) return;
+      const shown = all.find((s) => s.dataset.screenState === stateKey) || all[0];
+      all.forEach((s) => { s.hidden = s !== shown; });
+      const text = `state · ${shown.dataset.screenStateLabel || shown.dataset.screenState}`;
+      stateButton.textContent = text;
+      stateButton.setAttribute("aria-label", `${text}, next state (down arrow)`);
+    }
+
+    function remember() {
+      const parts = location.hash.slice(1).split("&").filter((p) => p && !/^vs-(variant|state)=/.test(p));
+      parts.push(`vs-variant=${encodeURIComponent(variants[current].dataset.variant)}`);
+      if (stateKey) parts.push(`vs-state=${encodeURIComponent(stateKey)}`);
+      try { history.replaceState(null, "", `#${parts.join("&")}`); } catch { return; }
+    }
+
+    function stepState(step) {
+      const all = states();
+      if (all.length < 2) return false;
+      const i = Math.max(0, all.findIndex((s) => s.dataset.screenState === stateKey));
+      stateKey = all[(i + step + all.length) % all.length].dataset.screenState;
+      applyState();
+      remember();
+      return true;
+    }
+
+    function replay() {
+      remount(current);
+      applyState();
+    }
+
+    function show(i) {
+      current = (i + variants.length) % variants.length;
+      variants.forEach((v, j) => { v.hidden = j !== current; });
+      items.forEach((b, j) => {
+        if (j === current) b.setAttribute("aria-current", "true");
+        else b.removeAttribute("aria-current");
+      });
+      replay();
+      place();
+      remember();
+    }
+
+    function flipContent() {
+      const worst = root.dataset.vsContent !== "worst";
+      root.dataset.vsContent = worst ? "worst" : "demo";
+      contentButton.textContent = worst ? "Worst" : "Demo";
+      contentButton.setAttribute("aria-pressed", String(worst));
+      replay();
+    }
+
+    function stepSpeed() {
+      const wasSlow = speeds[speed] !== 1;
+      speed = (speed + 1) % speeds.length;
+      speedButton.textContent = `${speeds[speed]}×`;
+      applySpeed();
+      if (!wasSlow) watchSpeed();
+    }
+
+    nav.querySelectorAll(".vs-step").forEach((b) => b.addEventListener("click", () => show(current + Number(b.dataset.step))));
+    stateButton.addEventListener("click", () => stepState(1));
+    replayButton.addEventListener("click", replay);
+    contentButton.addEventListener("click", flipContent);
+    speedButton.addEventListener("click", stepSpeed);
+    window.addEventListener("resize", place);
+    const resized = new ResizeObserver(place);
+    nav.querySelectorAll(".vs-item").forEach((b) => resized.observe(b));
+
+    document.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented) return;
+      const t = e.target;
+      if (t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const n = Number.parseInt(e.key, 10);
+      if (n >= 1 && n <= variants.length) show(n - 1);
+      else if (e.key === "ArrowRight") show(current + 1);
+      else if (e.key === "ArrowLeft") show(current - 1);
+      else if (e.key === "ArrowDown") { if (!stepState(1)) return; }
+      else if (e.key === "ArrowUp") { if (!stepState(-1)) return; }
+      else if ((e.key === "r" || e.key === "R") && hasMotion) replay();
+      else if ((e.key === "w" || e.key === "W") && hasContent) flipContent();
+      else if ((e.key === "s" || e.key === "S") && hasMotion) stepSpeed();
+      else return;
+      e.preventDefault();
+    });
+
+    document.addEventListener("vs:show", (e) => {
+      const d = e.detail;
+      if (!d || typeof d !== "object") return;
+      const i = variants.findIndex((v) => v.dataset.variant === d.variant);
+      if (typeof d.state === "string") stateKey = d.state;
+      if (hasContent && (d.content === "demo" || d.content === "worst") && d.content !== root.dataset.vsContent) flipContent();
+      show(i >= 0 ? i : current);
+    });
+
+    function fromAddress() {
+      const saved = new URLSearchParams(location.hash.slice(1));
+      const i = variants.findIndex((v) => v.dataset.variant === saved.get("vs-variant"));
+      const state = [...document.querySelectorAll("[data-screen-state]")].find((s) => s.dataset.screenState === saved.get("vs-state"));
+      const moved = (i >= 0 && i !== current) || (state && state.dataset.screenState !== stateKey);
+      if (state) stateKey = state.dataset.screenState;
+      if (i >= 0) current = i;
+      return moved;
+    }
+
+    window.addEventListener("hashchange", () => { if (fromAddress()) show(current); else remember(); });
+
+    fromAddress();
+    show(current);
+    requestAnimationFrame(() => requestAnimationFrame(() => nav.setAttribute("data-ready", "")));
+  })();
+</script>

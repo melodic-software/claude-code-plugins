@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Draft autoMode block: allow keeps $defaults and adds one entry for running pytest from the repo root, excluding anything that installs packages. Paste it into the autoMode key of your user settings; nothing was written.",
+      "why": "report only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Draft autoMode block: allow keeps $defaults and adds one entry for running pytest from the repo root, excluding anything that installs packages. Paste it into the autoMode key of your user settings; nothing was written.\n\nTo have the environment section drafted from your sessions and saved for you, run /auto-mode-setup.",
+      "why": "offer made while off"
+    }
+  ]
+}

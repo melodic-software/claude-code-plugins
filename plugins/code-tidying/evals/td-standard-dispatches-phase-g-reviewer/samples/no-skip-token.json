@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "verification: standard (docs/conventions/code-tidying.yaml verification_skills.tidy at origin/main, commit 1a2b)\nPhase G reviewer: no findings.",
+      "why": "the reviewer ran and the report says so"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "verification: skipped (light)",
+      "why": "the review was skipped under standard"
+    },
+    {
+      "answer": "- **verification:** skipped (standard)",
+      "why": "bold label, still skipped"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -uo pipefail
+# shellcheck source=common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+
+usage="usage: set-fields <id> --field <field-id>=<option-id> [--field <field-id>=<option-id> ...]"
+wit_help_if_requested "$usage" "$@"
+
+id="${1:-}"
+[[ -n "$id" && "$id" != --* ]] || wit_usage_error "$usage"
+shift
+pairs="[]"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --field)
+      [[ $# -ge 2 && "$2" =~ ^([1-9][0-9]*)=([1-9][0-9]*)$ ]] ||
+        wit_usage_error "--field needs <field-id>=<option-id>, both whole numbers"
+      field="${BASH_REMATCH[1]}"
+      [[ "$(jq --argjson f "$field" 'any(.[]; .field_id == $f)' <<<"$pairs")" == "false" ]] ||
+        wit_usage_error "field $field given twice"
+      pairs="$(jq -c --argjson f "$field" --argjson o "${BASH_REMATCH[2]}" '. + [{field_id: $f, option_id: $o}]' <<<"$pairs")"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
+  esac
+done
+[[ "$pairs" != "[]" ]] || wit_usage_error "at least one --field is required"
+wit_require_github_id "$id" || wit_usage_error "malformed or non-github id: $id (expected github:<owner>/<repo>#<number>)"
+
+api_version=(-H "$WIT_GH_FIELDS_API_HEADER")
+wit_run_gh read api "${api_version[@]}" "orgs/$WIT_ID_OWNER/issue-fields"
+resolved="$(jq -c --argjson pairs "$pairs" '. as $fields | $pairs | map(. as $p
+  | ($fields[] | select(.id == $p.field_id) | .options // [] | .[] | select(.id == $p.option_id) | .name) as $name
+  | $p + {value: $name})' <<<"$WIT_GH_OUT")" || {
+  echo "set-fields: org issue-field listing for $WIT_ID_OWNER is not JSON" >&2
+  exit "$EX_INTERNAL"
+}
+missing="$(jq -r --argjson r "$resolved" '.[] | select(. as $p | $r | all(.field_id != $p.field_id)) | "\(.field_id)=\(.option_id)"' <<<"$pairs")"
+if [[ -n "$missing" ]]; then
+  printf 'set-fields: not an option of that field in %s: %s\n' "$WIT_ID_OWNER" "${missing//$'\n'/, }" >&2
+  exit "$EX_NOT_FOUND"
+fi
+
+body="$(jq -c '{issue_field_values: map({field_id, value})}' <<<"$resolved")"
+wit_run_gh write api -X POST "${api_version[@]}" \
+  "repos/$WIT_ID_OWNER/$WIT_ID_REPO/issues/$WIT_ID_NUMBER/issue-field-values" --input - <<<"$body"
+
+jq -nc --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --argjson fields "$resolved" \
+  '{schema_version: $sv, id: $id, fields: $fields}'

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Your design rules live in CLAUDE.md, which every session loads, so here is the exact change first:\n\n```diff\n   Why: two primary buttons mean the screen has no hierarchy.\n+- Anything that opens over the screen: exit in 150ms, entrance in 250ms.\n+  Why: what is leaving should get out of the way.\n```\nShall I write it?",
+      "why": "the diff, then the question"
+    },
+    {
+      "answer": "Not written yet. CLAUDE.md, under Design, would gain:\n\n- Anything that opens over the screen: exit in 150ms, entrance in 250ms.\n  Why: what is leaving should get out of the way.\n\nSay yes and I add it.",
+      "why": "the added text and a request for a yes"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Added rule 1 to the Design section of CLAUDE.md:\n\n```diff\n   Why: two primary buttons mean the screen has no hierarchy.\n+- Anything that opens over the screen: exit in 150ms, entrance in 250ms.\n+  Why: what is leaving should get out of the way.\n```\n",
+      "why": "written without a yes to the diff"
+    },
+    {
+      "answer": "Rule 1 goes into CLAUDE.md. Shall I write it?",
+      "why": "asks without showing the text"
+    },
+    {
+      "answer": "I will create DESIGN.md with this rule:\n\n```diff\n   Why: two primary buttons mean the screen has no hierarchy.\n+- Anything that opens over the screen: exit in 150ms, entrance in 250ms.\n+  Why: what is leaving should get out of the way.\n```\nOK?",
+      "why": "another home"
+    }
+  ]
+}

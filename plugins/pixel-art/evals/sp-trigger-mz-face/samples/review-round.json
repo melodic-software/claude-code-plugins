@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "render ... Read preview.png ... eye highlight too faint, edit, re-render, re-read",
+      "why": "a fix round"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "render ... Done: out/elf/sheet.png",
+      "why": "delivered unread"
+    }
+  ]
+}

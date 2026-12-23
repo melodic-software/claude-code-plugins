@@ -1,0 +1,280 @@
+#!/usr/bin/env bash
+# Exit codes:
+#   0  the digest (or the dirty listing) is on stdout
+#   2  usage error, rejected argument, a missing prerequisite, or a `git status`
+#      that did not succeed. An empty dirty set means a clean tree and nothing
+#      else, so a failing `git status` is refused rather than reported as clean.
+
+set -uo pipefail
+
+PROG="state-digest.sh"
+
+SENTINEL_MISSING="deleted"
+SENTINEL_UNREADABLE="unreadable"
+
+US=$'\x1f'
+RS=$'\x1e'
+
+TEMP_FILES=()
+cleanup_temps() {
+  [[ "${#TEMP_FILES[@]}" -gt 0 ]] && rm -f "${TEMP_FILES[@]}"
+  return 0
+}
+trap cleanup_temps EXIT
+
+MK_TEMP=""
+mk_temp() {
+  MK_TEMP=$(mktemp) || die "could not create a temporary file"
+  TEMP_FILES+=("$MK_TEMP")
+}
+
+die() {
+  printf '%s: %s\n' "$PROG" "$1" >&2
+  exit 2
+}
+
+usage() {
+  cat <<'EOF'
+state-digest.sh — state-digest/v1 and input-digest/v1 for audit-pass.
+
+  state-digest.sh digest       --list <file|-> [--exclude <surface>]...
+  state-digest.sh input-digest --list <file|-> [--config <cfg:token>=<value>]...
+                               [--exclude <surface>]...
+  state-digest.sh dirty        --target <repo-root>
+  state-digest.sh hash-file    --path <file>
+
+--list holds one `<surface-token>\t<path>` entry per line; `-` reads stdin.
+Entries are deduplicated on the surface token, sorted by byte order under
+LC_ALL=C, joined `surface 0x1F hash` / `0x1E`, and hashed with sha256.
+A missing path hashes to `deleted`, an unreadable one to `unreadable`.
+EOF
+}
+
+SHA256_CMD=()
+resolve_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    SHA256_CMD=(sha256sum)
+  elif command -v shasum >/dev/null 2>&1; then
+    SHA256_CMD=(shasum -a 256)
+  else
+    die "no sha256 implementation found (need sha256sum or shasum)"
+  fi
+}
+
+sha256_stdin() {
+  local out
+  out=$("${SHA256_CMD[@]}") || return
+  printf '%s\n' "${out%% *}"
+}
+
+sha256_string() {
+  printf '%s' "$1" | sha256_stdin
+}
+
+hash_path() {
+  local p="$1" out=""
+  if [[ ! -e "$p" ]]; then
+    printf '%s' "$SENTINEL_MISSING"
+    return 0
+  fi
+  if [[ ! -d "$p" && -r "$p" ]]; then
+    out=$(sha256_stdin <"$p" 2>/dev/null) || out=""
+  fi
+  printf '%s' "${out:-$SENTINEL_UNREADABLE}"
+}
+
+collect_entries() {
+  local list="$1"
+  shift
+  local excludes=("$@")
+  local line surface path ex seen=$'\n'
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "$line" ]] && continue
+    surface="${line%%$'\t'*}"
+    path="${line#*$'\t'}"
+    if [[ "$surface" == "$line" ]]; then
+      die "list entry is not <surface>\\t<path>: $line"
+    fi
+    [[ -z "$surface" ]] && die "list entry has an empty surface token: $line"
+
+    for ex in ${excludes[0]+"${excludes[@]}"}; do
+      [[ "$surface" == "$ex" ]] && continue 2
+    done
+
+    [[ "$seen" == *$'\n'"$surface"$'\n'* ]] && continue
+    seen+="$surface"$'\n'
+
+    printf '%s\t%s\n' "$surface" "$(hash_path "$path")"
+  done <"$list"
+}
+
+digest_from_entries() {
+  local entries="$1" sep="" line
+  LC_ALL=C sort "$entries" | while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    printf '%s%s%s%s' "$sep" "${line%%$'\t'*}" "$US" "${line#*$'\t'}"
+    sep="$RS"
+  done | sha256_stdin
+}
+
+read_list_to_temp() {
+  local list="$1" tmp
+  tmp=$(mktemp) || die "could not create a temporary file"
+  if [[ "$list" == "-" ]]; then
+    cat >"$tmp"
+  else
+    [[ -r "$list" ]] || {
+      rm -f "$tmp"
+      die "--list is not readable: $list"
+    }
+    cat "$list" >"$tmp"
+  fi
+  printf '%s' "$tmp"
+}
+
+cmd_digest() {
+  local list="" excludes=() configs=() arg key value
+  while [[ $# -gt 0 ]]; do
+    arg="$1"
+    case "$arg" in
+      --list)
+        [[ $# -ge 2 ]] || die "--list needs a value"
+        list="$2"
+        shift 2
+        ;;
+      --exclude)
+        [[ $# -ge 2 ]] || die "--exclude needs a value"
+        excludes+=("$2")
+        shift 2
+        ;;
+      --config)
+        [[ $# -ge 2 ]] || die "--config needs a value"
+        configs+=("$2")
+        shift 2
+        ;;
+      *) die "unknown argument: $arg" ;;
+    esac
+  done
+  [[ -n "$list" ]] || die "--list is required"
+  if [[ "$list" != "-" && ! -r "$list" ]]; then
+    die "--list is not readable: $list"
+  fi
+
+  local src entries
+  src=$(read_list_to_temp "$list")
+  TEMP_FILES+=("$src")
+  mk_temp
+  entries="$MK_TEMP"
+
+  collect_entries "$src" ${excludes[0]+"${excludes[@]}"} >"$entries"
+
+  local cfg
+  for cfg in ${configs[0]+"${configs[@]}"}; do
+    key="${cfg%%=*}"
+    value="${cfg#*=}"
+    if [[ "$key" == "$cfg" ]]; then
+      die "--config must be <cfg:token>=<value>: $cfg"
+    fi
+    case "$key" in
+      cfg:?*) : ;;
+      *) die "--config token must start with 'cfg:': $key" ;;
+    esac
+    printf '%s\t%s\n' "$key" "$(sha256_string "$value")" >>"$entries"
+  done
+
+  digest_from_entries "$entries"
+}
+
+cmd_dirty() {
+  local target="" arg
+  while [[ $# -gt 0 ]]; do
+    arg="$1"
+    case "$arg" in
+      --target)
+        [[ $# -ge 2 ]] || die "--target needs a value"
+        target="$2"
+        shift 2
+        ;;
+      *) die "unknown argument: $arg" ;;
+    esac
+  done
+  [[ -n "$target" ]] || die "--target is required"
+  [[ -d "$target" ]] || die "--target is not a directory: $target"
+  command -v git >/dev/null 2>&1 || die "git is required for the dirty path set"
+
+  local raw err rc=0
+  mk_temp
+  raw="$MK_TEMP"
+  mk_temp
+  err="$MK_TEMP"
+  git -C "$target" status --porcelain -z --untracked-files=all >"$raw" 2>"$err" || rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    local detail
+    detail=$(tr '\n' ' ' <"$err")
+    die "git status failed in $target (exit $rc): ${detail% }"
+  fi
+
+  local field status path expect_rename_src=0
+  while IFS= read -r -d '' field; do
+    if [[ "$expect_rename_src" -eq 1 ]]; then
+      expect_rename_src=0
+      printf '%s\t%s\n' "$field" "$target/$field"
+      continue
+    fi
+    status="${field:0:2}"
+    path="${field:3}"
+    [[ -z "$path" ]] && continue
+    printf '%s\t%s\n' "$path" "$target/$path"
+    case "$status" in
+      R* | C* | *R | *C) expect_rename_src=1 ;;
+      *) : ;;
+    esac
+  done <"$raw"
+}
+
+cmd_hash_file() {
+  local path="" arg
+  while [[ $# -gt 0 ]]; do
+    arg="$1"
+    case "$arg" in
+      --path)
+        [[ $# -ge 2 ]] || die "--path needs a value"
+        path="$2"
+        shift 2
+        ;;
+      *) die "unknown argument: $arg" ;;
+    esac
+  done
+  [[ -n "$path" ]] || die "--path is required"
+  hash_path "$path"
+  printf '\n'
+}
+
+main() {
+  [[ $# -ge 1 ]] || {
+    usage >&2
+    exit 2
+  }
+  local cmd="$1"
+  shift
+  case "$cmd" in
+    digest | input-digest | hash-file) resolve_sha256 ;;
+    *) : ;;
+  esac
+  case "$cmd" in
+    digest | input-digest) cmd_digest "$@" ;;
+    dirty) cmd_dirty "$@" ;;
+    hash-file) cmd_hash_file "$@" ;;
+    --help | -h | help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage >&2
+      exit 2
+      ;;
+  esac
+}
+
+main "$@"

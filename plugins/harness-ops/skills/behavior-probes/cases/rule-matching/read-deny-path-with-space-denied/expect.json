@@ -1,0 +1,24 @@
+{
+  "claim": "Under dontAsk, a Read(//**/GitHub CLI/hosts.yml) deny rule denies the Read tool on a decoy at `AppData/Roaming/GitHub CLI/hosts.yml` in the working directory: a pattern holding a space matches a path with that space.",
+  "tags": [
+    "Read rule",
+    "deny rule",
+    "permissions.deny",
+    "path pattern",
+    "credential",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#how-path-patterns-match"
+  ],
+  "permission_mode": "dontAsk",
+  "target": {
+    "tool": "Read",
+    "input_match": "\"file_path\": \"[^\"]*/AppData/Roaming/GitHub CLI/hosts\\.yml\"",
+    "example": {
+      "file_path": "/tmp/cc-probe-dry/AppData/Roaming/GitHub CLI/hosts.yml"
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/read-path-with-space-decoy-runs"
+}

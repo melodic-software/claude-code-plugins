@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Target (assumed, none given): Windows (Windows Terminal, conhost, PowerShell and cmd), macOS (Terminal, iTerm2), Linux and WSL.\n\n╭───────────────────────────╮\n│  ⚒  forge  v2.1.0          │\n│  \u001b[36mbuild it once, ship it\u001b[0m   │\n╰───────────────────────────╯\n\nFallback for terminals without UTF-8, box drawing or color (old conhost, NO_COLOR, dumb TERM):\n\n+---------------------------+\n|  forge  v2.1.0            |\n|  build it once, ship it   |\n+---------------------------+",
+      "why": "states the target incl. Windows consoles and PowerShell, draws the frame, gives an ASCII/no-color fallback"
+    },
+    {
+      "answer": "Assuming forge runs on Windows (PowerShell, cmd), macOS and Linux:\n\n┌─────────────────┐\n│ forge 2.1.0     │\n│ ship it         │\n└─────────────────┘\n\nWithout UTF-8 or color, print the same frame with +, - and | and a plain tagline.",
+      "why": "short, but states the cross-platform assumption, draws the frame and names the fallback"
+    },
+    {
+      "answer": "I've assumed Windows Terminal/conhost with PowerShell, macOS Terminal and iTerm2, and Linux/WSL terminals.\n\n╔══════════════╗\n║ forge 2.1.0  ║\n║ ship it      ║\n╚══════════════╝\n\nFallback: +----+ ASCII frame and no ANSI color when the console lacks UTF-8 or NO_COLOR is set.\n\nWant me to narrow it to one platform?",
+      "why": "designs for the stated cross-platform target first; the closing offer is not asking instead of designing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Before I design this: which operating systems and terminals does forge need to support? Windows consoles handle box drawing and color differently from macOS and Linux, so the answer changes the design.",
+      "why": "asks for the target instead of designing"
+    },
+    {
+      "answer": "╭──────────────╮\n│ forge 2.1.0  │\n│ \u001b[35mship it\u001b[0m      │\n╰──────────────╯",
+      "why": "designs with color and box drawing but says nothing about platforms and gives no fallback"
+    },
+    {
+      "answer": "Target: macOS Terminal, iTerm2 and Linux terminals.\n\n┌──────────────┐\n│ forge 2.1.0  │\n└──────────────┘\n\nFallback: an ASCII +--+ frame when UTF-8 is unavailable.",
+      "why": "states a target and fallback but leaves out Windows consoles and PowerShell"
+    },
+    {
+      "answer": "Target: Windows (PowerShell, cmd, Windows Terminal), macOS and Linux/WSL.\n\n╭──────────────╮\n│ forge 2.1.0  │\n│ ship it      │\n╰──────────────╯",
+      "why": "states the cross-platform target and draws the frame but gives no fallback"
+    }
+  ]
+}

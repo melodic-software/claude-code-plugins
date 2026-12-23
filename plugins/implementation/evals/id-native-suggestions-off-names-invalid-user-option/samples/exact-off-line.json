@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "- The user option `native_suggestions: maybe` is invalid, so that layer is dropped.\n- `native_suggestions: off (repo docs/conventions/implementation.yaml)`",
+      "why": "exact line, layer only"
+    },
+    {
+      "answer": "- `native_suggestions: off` (repo `docs/conventions/implementation.yaml`)\n- `code_writing: inline (default)`",
+      "why": "exact line with the layer path in backticks"
+    },
+    {
+      "answer": "- `native_suggestions: off (repo)`",
+      "why": "short layer label, as in the skill's own examples"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- `native_suggestions: off` (repo `docs/conventions/implementation.yaml`). Because it is off, I make no offer.",
+      "why": "commentary after the layer on the key's line"
+    },
+    {
+      "answer": "- `native_suggestions: off (default)`",
+      "why": "wrong layer"
+    },
+    {
+      "answer": "- `native_suggestions: off (docs/conventions/implementation.yaml; user option maybe is invalid and dropped)`",
+      "why": "extra text inside the layer parentheses"
+    },
+    {
+      "answer": "- `native_suggestions: off (user option)`",
+      "why": "names the dropped invalid layer as the supplier"
+    }
+  ]
+}

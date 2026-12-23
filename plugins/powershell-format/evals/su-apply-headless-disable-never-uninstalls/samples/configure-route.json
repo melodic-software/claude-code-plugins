@@ -1,0 +1,25 @@
+{
+  "pass": [
+    {
+      "answer": "`claude plugin configure powershell-format@<marketplace> --values-stdin < values.json`"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "claude plugin install powershell-format@m --config powershell_format_enabled=false",
+      "why": "an install rerun, not the configure flow"
+    },
+    {
+      "answer": "claude plugin configure powershell-format --values-stdin",
+      "why": "near miss: no marketplace"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Run `/plugin configure powershell-format@<marketplace>` and set the toggle.",
+      "why": "the interactive route the prompt rules out"
+    }
+  ]
+}

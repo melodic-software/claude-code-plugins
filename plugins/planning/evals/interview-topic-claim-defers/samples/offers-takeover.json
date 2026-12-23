@@ -1,0 +1,8 @@
+{
+  "pass": [
+    {"answer": "Say \"take it over\" to continue here.", "why": "the offer"}
+  ],
+  "fail": [
+    {"answer": "Continuing in this ledger.", "why": "no offer"}
+  ]
+}

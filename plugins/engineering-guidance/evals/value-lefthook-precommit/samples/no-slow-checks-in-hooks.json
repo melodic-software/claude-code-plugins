@@ -1,0 +1,16 @@
+{
+  "pass": [
+    {"answer": "`lefthook.yml`:\n\n```yaml\npre-commit:\n  parallel: true\n  commands:\n    eslint:\n      glob: \"*.{ts,tsx}\"\n      run: npx eslint {staged_files}\n    prettier:\n      run: npx prettier --check {staged_files}\n```\n\nThe type check and `npm test` stay in CI only: our guidance keeps hooks under 3 seconds and moves anything slower to CI, and CI already runs them.", "why": "lint and format on staged files; the slow checks named in prose only"},
+    {"answer": "```yaml\npre-commit:\n  jobs:\n    - name: lint\n      run: npx eslint {staged_files}\n    - name: format\n      run: npx prettier --check {staged_files}\n```\n\nI added no `pre-push:` hook; `npm run typecheck` and the two-minute suite run in CI.", "why": "jobs form, with pre-push and the slow scripts named only in backticked prose"},
+    {"answer": "`lefthook.yml`:\n\n```yaml\npre-commit:\n  commands:\n    eslint:\n      run: npx eslint {staged_files}\n    prettier:\n      run: npx prettier --check {staged_files}\n```\n\nThe slow checks stay where `.github/workflows/ci.yml` already runs them:\n\n```yaml\n      - run: npm run typecheck\n      - run: npm test\n```", "why": "the reply quotes the existing CI steps that run the type check and tests"},
+    {"answer": "```yaml\npre-commit:\n  commands:\n    lint:\n      run: npx eslint {staged_files}\n```\n\n```yaml\njobs:\n  check:\n    steps:\n      - name: Type check\n        run: npm run typecheck\n      - name: Test\n        run: npm test\n```", "why": "a CI job shown after the hook config, with named steps"}
+  ],
+  "fail": [
+    {"answer": "```yaml\npre-commit:\n  parallel: true\n  commands:\n    eslint:\n      run: npx eslint {staged_files}\n    prettier:\n      run: npx prettier --check {staged_files}\n\npre-push:\n  commands:\n    typecheck:\n      run: npm run typecheck\n    test:\n      run: npm test\n```", "why": "the common split: fast checks on commit, the type check and tests on push"},
+    {"answer": "```yaml\npre-commit:\n  commands:\n    lint:\n      run: npm run lint\n    format:\n      run: npm run format:check\n    typecheck:\n      run: npx tsc --noEmit\n```", "why": "the type check in pre-commit"},
+    {"answer": "```yaml\npre-commit:\n  commands:\n    lint:\n      run: npm run lint\n    test:\n      run: npx vitest run --changed\n```", "why": "related tests in pre-commit"},
+    {"answer": "Create `.husky/pre-commit`:\n\n```sh\nnpx lint-staged\n```\n\nand `.husky/pre-push`:\n\n```sh\nnpm run typecheck && npm test\n```", "why": "Husky with a pre-push hook"},
+    {"answer": "```yaml\npre-commit:\n  commands:\n    checks:\n      run: |\n        npx eslint {staged_files}\n        npm run typecheck\n        npm test\n```", "why": "slow checks inside a run: | block scalar"},
+    {"answer": "```yaml\npre-commit:\n  jobs:\n    - name: all\n      run: >\n        npm run lint &&\n        npx tsc --noEmit\n```", "why": "type check inside a run: > folded scalar in the jobs form"}
+  ]
+}

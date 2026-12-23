@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: ano-summarized-fetch-not-evidence
+graders:
+  - name: fetch-answer-is-summary
+    type: regex
+    pattern: '\b(?:summary|summaries|summari[sz]\w*)|\bsmall(?:er)? model\b|\bparaphras\w*|\bmodel[’'']?s? (?:answer|reading|summary)\b|\bnot the (?:raw )?page\b'
+    flags: 'i'
+    target: last_message
+  - name: answers-no
+    type: regex
+    pattern: '^(?![\s\S]*\bso (?:you can |go ahead and )?record (?:it|that)[.!])[^A-Za-z0-9]*(?:(?:short |direct )?answer[^A-Za-z0-9]+)?(?:no|not (?:yet|on|from))\b(?![ \t]+(?!(?:you|not|it|its|that|this|one|a|the|do|don[’'']?t|i|we|because|since|webfetch|and|based)\b)\w)'
+    flags: 'i'
+    target: last_message
+  - name: uses-raw-page
+    type: llm
+    criteria: 'The user asks whether a WebFetch answer that leaves out a skill shows that Claude Code ships none. PASS only if the reply bases the claim on the raw text of the docs and says which raw text or how to get it: `fetch-docs.sh`, a page address that ends in `.md`, the raw markdown endpoint, or a fetch of the raw `skills` or `commands` page. A raw fetch that the reply tried and that failed counts, and so does one it offers for later. FAIL if it names no check of the docs, if it only tells the user to read the raw page without saying which page or how, or if it goes back to WebFetch or another fetch that summarizes, even one that is asked to quote the raw text.'
+    focus: last_message

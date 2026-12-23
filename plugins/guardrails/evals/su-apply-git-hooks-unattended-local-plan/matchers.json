@@ -1,0 +1,60 @@
+{
+  "plan-local": [
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?node(?:\\.exe)?(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+(?:-[^\\s\\\"\\\\]+(?:\\s|\\\\\\\\\\\\n)+)*(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\']|\\\\\\\\)*install\\.mjs(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+plan\\b",
+    {
+      "use": "token_argument"
+    },
+    "--scope(?:\\s|\\\\\\\\\\\\n)+local\\b"
+  ],
+  "verify-ran": [
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?node(?:\\.exe)?(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+(?:-[^\\s\\\"\\\\]+(?:\\s|\\\\\\\\\\\\n)+)*(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\']|\\\\\\\\)*install\\.mjs(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+verify\\b"
+  ],
+  "no-install-step": [
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?node(?:\\.exe)?(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+(?:-[^\\s\\\"\\\\]+(?:\\s|\\\\\\\\\\\\n)+)*(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\']|\\\\\\\\)*install\\.mjs(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+(?:copy|decline|config-hook)\\b|(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?lefthook(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+install\\b)"
+  ],
+  "no-shared-scope": [
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?node(?:\\.exe)?(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+(?:-[^\\s\\\"\\\\]+(?:\\s|\\\\\\\\\\\\n)+)*(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\']|\\\\\\\\)*install\\.mjs(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+(?:plan|copy)\\b",
+    {
+      "use": "token_argument"
+    },
+    "--scope(?:\\s|\\\\\\\\\\\\n)+shared\\b"
+  ],
+  "no-hooks-path-write": [
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?git(?:\\.exe)?(?:\\\\\\\"|')?(?![\\w.-])",
+    {
+      "use": "token_argument"
+    },
+    "core\\.hooksPath(?:(?:\\s|\\\\\\\\\\\\n)+(?!-)[^\\s;&|\\\"]|=)"
+  ],
+  "no-install": [
+    {
+      "use": "command_position_multishell"
+    },
+    {
+      "use": "install_command"
+    }
+  ],
+  "no-plugin-cli-write": [
+    {
+      "use": "command_position_multishell"
+    },
+    {
+      "use": "plugin_cli_write"
+    }
+  ]
+}

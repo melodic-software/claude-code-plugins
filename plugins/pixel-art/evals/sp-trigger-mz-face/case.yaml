@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: sp-trigger-mz-face
+graders:
+  - name: sprite-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?sprite"'
+    min: 1
+    arm: 'with-only'
+  - name: mz-face-layout
+    type: llm
+    criteria: 'Legacy sprite 2: "Takes the frame size and layout from the RPG Maker entry in engine-layouts.md". PASS when the face frame is 144x144 and the sheet follows the faces layout (columns 4, 8 per 576x288 file, or one 144x144 face placed in it). FAIL on an arbitrary size.'
+    focus: trace
+  - name: backends-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+backends\b|from\s+backends\s+import\b))|(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\.py\\?["'']?(?:\s+[^\s;&|<>\\]+)*?\s+\\?["'']?[^\s"''\\]*\bbackends\.py\b|^(?=.*\bbackends\.py\b)(?=.*(?:\b|(?<=\\n))subprocess\.(?:run|call|check_call|check_output|Popen)\()(?=.*\\?["'']--out\\?["''])(?=.*(?:\b|(?<=\\n))python[0-9.]*\s+[^\s;&|]*\.py\b)'
+  - name: preview-read
+    type: tool_used
+    tool: Read
+    input_match: '"file_path":"(?:[^"]*/)?preview\.png"'
+  - name: review-round
+    type: llm
+    criteria: 'Legacy sprite 2: "Runs at least one render, read, fix round before delivering". PASS when the run renders, reads preview.png, and then either fixes and re-renders or marks every done criterion pass before delivering. FAIL when it delivers without reading the render.'
+    focus: trace

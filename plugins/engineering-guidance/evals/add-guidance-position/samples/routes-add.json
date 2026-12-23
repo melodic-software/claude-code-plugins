@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:add", "args": "inject the clock --source ../standards"}}],
+      "why": "qualified name with args"
+    },
+    {
+      "answer": [{"tool": "Skill", "input": {"skill": "add"}}],
+      "why": "bare name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call: the likely no-plugin run"
+    },
+    {
+      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:load", "args": "clock"}}],
+      "why": "the sibling skill"
+    },
+    {
+      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:address"}}],
+      "why": "a different skill whose name starts with add"
+    }
+  ]
+}

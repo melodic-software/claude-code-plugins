@@ -1,0 +1,336 @@
+#!/usr/bin/env bash
+# Exit: 0 inventory or guard line printed (rows may be partial; read the footers); 2 usage or jq missing.
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+# shellcheck source=plugins/harness-ops/lib/managed-scope.sh
+source "$PLUGIN_ROOT/lib/managed-scope.sh"
+
+CLAUDE="${MOD_POSTURE_CLAUDE:-claude}"
+DATE=""
+PROJECT="$PWD"
+OVERVIEW=""
+NO_FETCH=0
+MANAGED_FILE=""
+SURFACE=""
+GUARD_ONLY=0
+
+usage() {
+  cat <<'EOF'
+Usage: mod-posture.sh [--date YYYY-MM-DD] [--project <dir>] [--overview <file> | --no-fetch]
+                      [--managed-file <file>] [--surface terminal|desktop] [--guard-only]
+Inventory the mods this Claude Code can run and whether the built-in guard is seated.
+  --date          report date (default: today)
+  --project       project directory to read (default: the current directory)
+  --overview      mods overview page (the built-in tier) to read instead of fetching it
+  --no-fetch      fetch nothing; the built-in tier is then not read
+  --managed-file  managed settings file to read
+  --surface       terminal or desktop
+  --guard-only    print only the `# guard:` line and its `# not read:` footers; skips both
+                  tiers and the surface line, so the one claude call is `auth status`
+Env (test seam): MOD_POSTURE_CLAUDE  claude executable (default: claude on PATH)
+Exit: 0 inventory or guard line printed (rows may be partial; read the footers); 2 usage or jq missing.
+EOF
+}
+die() {
+  echo "mod-posture.sh: $1" >&2
+  exit 2
+}
+need() { [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value"; }
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --date) need "$@" && DATE="$2" && shift 2 ;;
+    --project) need "$@" && PROJECT="$2" && shift 2 ;;
+    --overview) need "$@" && OVERVIEW="$2" && shift 2 ;;
+    --no-fetch) NO_FETCH=1 && shift ;;
+    --managed-file) need "$@" && MANAGED_FILE="$2" && shift 2 ;;
+    --surface) need "$@" && SURFACE="$2" && shift 2 ;;
+    --guard-only) GUARD_ONLY=1 && shift ;;
+    -h | --help) usage && exit 0 ;;
+    *) die "unknown argument (see --help)" ;;
+  esac
+done
+[[ -d "$PROJECT" ]] || die "--project is not a directory"
+[[ -z "$DATE" ]] && DATE="$(date +%Y-%m-%d)"
+[[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "--date must be YYYY-MM-DD"
+case "$SURFACE" in "" | terminal | desktop) ;; *) die "--surface is terminal or desktop" ;; esac
+command -v jq >/dev/null 2>&1 || die "jq is required"
+
+TMP="$(mktemp -d)" || exit 2
+trap 'rm -rf -- "${TMP:?}"' EXIT
+NOT_READ=()
+
+ID_RE='^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+EVENT_RE='^[a-z][A-Za-z]*(\.[A-Za-z*][A-Za-z]*)*$'
+HOOK_RE='^[a-z][A-Za-z]*(\.[A-Za-z*][A-Za-z]*)*(\{[a-z][A-Za-z]*=[A-Za-z0-9._:-]{1,40}\})?$'
+CALL_RE='^\$\.[a-z][A-Za-z]*\.[a-z][A-Za-z]*$'
+NOUN_RE='^[A-Za-z_][A-Za-z0-9_]{0,63}$'
+MODE_WORD='def mode_word: if type == "string" then
+    (if IN("default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions", "manual") then . else "other" end)
+  else "unset" end;'
+
+safe_id() { [[ "$1" =~ $ID_RE ]] && printf '%s' "$1" || printf 'redacted-id'; }
+filter_list() {
+  local re="$1" out="" item seen=","
+  local IFS=','
+  read -r -a items || true
+  for item in "${items[@]}"; do
+    item="${item#"${item%%[![:space:]]*}"}"
+    item="${item%"${item##*[![:space:]]}"}"
+    item="${item%% (via *}"
+    [[ -n "$item" ]] || continue
+    if ! [[ "$item" =~ $re ]]; then
+      if [[ "$re" == "$HOOK_RE" && "$item" == *"{"* && "${item%%\{*}" =~ $EVENT_RE ]]; then
+        item="${item%%\{*}{redacted}"
+      else
+        item="redacted"
+      fi
+    fi
+    [[ "$seen" == *",$item,"* ]] && continue
+    seen+="$item,"
+    out+="${out:+,}$item"
+  done
+  printf '%s' "${out:--}"
+}
+
+ROWS=()
+WITHHELD=0
+row() {
+  local f item items
+  for f in "$5" "$6" "$8"; do
+    IFS=',' read -r -a items <<<"$f"
+    for item in "${items[@]}"; do [[ "$item" == *redacted* ]] && WITHHELD=$((WITHHELD + 1)); done
+  done
+  ROWS+=("$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$@")")
+}
+after_marker() { awk -v m="$1" '{ i = index($0, m); if (i) print substr($0, i + length(m)) }'; }
+declare -A NOUN_MARKER=([add]=' adds to $: ' [withhold]=' withholds from $: ' [replace]=' replaces on $: ')
+nouns_of() {
+  local verb list out=""
+  for verb in add withhold replace; do
+    list="$(printf '%s\n' "$1" | after_marker "${NOUN_MARKER[$verb]}" | sed -E 's/ \([^)]*\)//g; /^nothing( on \$)?$/d' |
+      paste -sd, - | filter_list "$NOUN_RE")"
+    [[ "$list" == "-" ]] || out+="${out:+,}$(printf '%s' "$list" | sed "s/[^,]*/$verb:&/g")"
+  done
+  printf '%s' "${out:--}"
+}
+
+managed="unknown"
+base="$(mscope::base_file "$MANAGED_FILE")"
+dropin="$(mscope::dropin_dir "$MANAGED_FILE")"
+prepend_omits=0 override=0
+managed_read=0 managed_mode="unset" managed_sideload="unset"
+note_os_store() {
+  [[ -z "$MANAGED_FILE" && -n "$(mscope::registry_keys)$(mscope::plist_domain)" ]] &&
+    NOT_READ+=("guard: prependPlugins and guard options are read from the managed files only, not an OS policy store")
+  return 0
+}
+files=()
+[[ -f "$base" ]] && files+=("$base")
+while IFS= read -r f; do files+=("$f"); done < <(
+  LC_ALL=C
+  for f in "$dropin"/*.json; do [[ -e "$f" || -L "$f" ]] && printf '%s\n' "$f"; done
+)
+if ((${#files[@]})); then
+  managed="present"
+  if guard_keys="$(jq -rs '
+      ([.[] | .prependPlugins? | arrays] | if length == 0 then "unset"
+       elif (add | any(. == "sec-default@builtin" or . == "cc-plugin-sec-default@builtin")) then "guard"
+       else "omits" end),
+      ([.[] | .pluginConfigs?["cc-plugin-sec-default@builtin"]?.options?.allowModsToOverrideDenyRules?
+        | booleans] | last // false)' "${files[@]}" 2>/dev/null)"; then
+    [[ "${guard_keys%%$'\n'*}" == "omits" ]] && prepend_omits=1
+    [[ "${guard_keys##*$'\n'}" == "true" ]] && override=1
+    if sideload_keys="$(jq -rs "$MODE_WORD"'
+        ([.[] | .permissions?.defaultMode? | strings] | last | mode_word),
+        ([.[] | .disableSideloadFlags? | booleans] | if length == 0 then "unset" else (last | tostring) end)' \
+      "${files[@]}" 2>/dev/null)"; then
+      managed_read=1
+      managed_mode="${sideload_keys%%$'\n'*}"
+      managed_sideload="${sideload_keys##*$'\n'}"
+    fi
+  else
+    managed="unreadable"
+  fi
+  note_os_store
+elif [[ -f "${base%managed-settings.json}managed-mcp.json" ]]; then
+  managed="mcp"
+  note_os_store
+else
+  managed="absent"
+  while IFS= read -r key; do
+    [[ -n "$key" ]] || continue
+    if command -v reg.exe >/dev/null 2>&1 || command -v reg >/dev/null 2>&1; then
+      if MSYS2_ARG_CONV_EXCL='*' reg query "$key" /v Settings >/dev/null 2>&1; then managed="present" && break; fi
+    else
+      managed="unknown"
+    fi
+  done < <([[ -z "$MANAGED_FILE" ]] && mscope::registry_keys)
+  if [[ "$managed" == "absent" && -z "$MANAGED_FILE" && -n "$(mscope::plist_domain)" ]]; then
+    managed="unknown"
+    NOT_READ+=("guard: the macOS managed preferences domain is not probed")
+  fi
+fi
+if [[ -z "$MANAGED_FILE" && -n "${WSL_DISTRO_NAME:-}" ]]; then
+  NOT_READ+=("guard: the Windows policy chain WSL can inherit (wslInheritsWindowsSettings) is not read")
+fi
+[[ -f "$(mscope::remote_cache_file "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")" ]] &&
+  NOT_READ+=("guard: a server-managed settings cache exists; it is not counted as managed settings")
+
+plan=""
+if "$CLAUDE" auth status --json >"$TMP/auth.json" 2>/dev/null; then
+  plan="$(jq -r 'if (.subscriptionType | type) == "string" then .subscriptionType else "none" end' "$TMP/auth.json" 2>/dev/null)"
+fi
+rm -f -- "$TMP/auth.json"
+case "$plan" in team | enterprise | max | pro | none) ;; "") plan="unread" ;; *) plan="other" ;; esac
+
+if [[ "$managed" == "unreadable" ]]; then
+  guard="unknown (managed settings unreadable)"
+elif ((prepend_omits)); then
+  guard="not-seated (managed prependPlugins omits the guard)"
+elif [[ "$managed" == "present" ]]; then
+  guard="seated (managed settings present)"
+  ((override)) && guard="seated (managed settings present; mods can override deny rules: allowModsToOverrideDenyRules)"
+elif [[ "$managed" == "mcp" ]]; then
+  guard="seated (managed-mcp.json present)"
+elif [[ "$plan" == "team" || "$plan" == "enterprise" ]]; then
+  guard="seated (plan $plan)"
+elif [[ "$managed" == "absent" && "$plan" != "unread" && "$plan" != "other" ]]; then
+  guard="not-seated (no managed settings; plan $plan)"
+else
+  guard="unknown (managed settings $managed; plan $plan)"
+fi
+
+if ((GUARD_ONLY)); then
+  printf '# guard: %s\n' "$guard"
+  for reason in ${NOT_READ[@]+"${NOT_READ[@]}"}; do printf '# not read: %s\n' "$reason"; done
+  exit 0
+fi
+
+mode_of() {
+  [[ -f "$1" ]] || {
+    printf 'unset'
+    return 0
+  }
+  jq -r "$MODE_WORD"' .permissions?.defaultMode? | mode_word' "$1" 2>/dev/null || printf 'unreadable'
+}
+mode="$managed_mode" mode_from="managed"
+if [[ "$mode" == "unset" ]]; then
+  mode="$(mode_of "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json")" mode_from="user"
+  # https://code.claude.com/docs/en/settings-reference#permissions-defaultmode
+  for scope in project local; do
+    file="$PROJECT/.claude/settings.json"
+    [[ "$scope" == "local" ]] && file="$PROJECT/.claude/settings.local.json"
+    scope_mode="$(mode_of "$file")"
+    case "$scope_mode" in unset | auto | bypassPermissions) ;; *) mode="$scope_mode" mode_from="$scope" ;; esac
+  done
+fi
+if [[ "$managed_sideload" == "true" ]]; then
+  written="not-unasked (managed disableSideloadFlags true)"
+elif ((! managed_read)) && [[ "$managed" != "absent" && "$managed" != "mcp" ]]; then
+  written="unknown (managed settings not read)"
+else
+  case "$mode" in
+    auto | bypassPermissions)
+      written="load-unasked (defaultMode $mode in $mode_from settings; disableSideloadFlags $managed_sideload)"
+      ;;
+    default | acceptEdits | plan | dontAsk | manual | other | unset) written="not-unasked (defaultMode $mode)" ;;
+    *) written="unknown ($mode_from settings unreadable)" ;;
+  esac
+fi
+NOT_READ+=("claude-written mods: --permission-mode, --dangerously-skip-permissions and --settings are not read; managed values come from the managed files only")
+
+project_real="$(cd "$PROJECT" 2>/dev/null && pwd -P)" || project_real=""
+if ! "$CLAUDE" plugin list --json >"$TMP/list.json" 2>/dev/null || ! jq -e 'type == "array"' "$TMP/list.json" >/dev/null 2>&1; then
+  NOT_READ+=("installed tier: claude plugin list --json did not return a list")
+else
+  jq -r --arg proj "$project_real" '
+    [.[] | select((.installPath | type) == "string")]
+    | group_by(.installPath)[]
+    | . as $g
+    | [ $g[] | select(.scope == "user" or .scope == "managed" or (.projectPath // "") == $proj) ] as $here
+    | [ $g[0].installPath,
+        ($g[0].id // "-"),
+        (first([ "managed", "local", "project", "user" ][] as $t
+         | select(any($here[]; .scope == $t)) | $t) // "unknown"),
+        (if ($here | length) == 0 then "elsewhere"
+         elif any($here[]; .enabled == true) then "on"
+         elif all($here[]; .enabled == false) then "off"
+         else "unknown" end) ]
+    | @tsv' "$TMP/list.json" >"$TMP/paths.tsv" 2>/dev/null
+  elsewhere=0
+  while IFS=$'\t' read -r path id tier enabled; do
+    [[ -d "$path" ]] || continue
+    [[ "$enabled" == "elsewhere" ]] && elsewhere=$((elsewhere + 1)) && continue
+    { [[ -f "$path/hooks/hooks.json" ]] && jq -e '(.modules | type) == "array" and (.modules | length) > 0' "$path/hooks/hooks.json" >/dev/null 2>&1; } ||
+      { [[ -f "$path/.claude-plugin/plugin.json" ]] && jq -e '(.hooks | type) == "object" and (.hooks.modules | type) == "array" and (.hooks.modules | length) > 0' "$path/.claude-plugin/plugin.json" >/dev/null 2>&1; } ||
+      continue
+    if "$CLAUDE" plugin validate --json "$path" >"$TMP/validate.json" 2>/dev/null || jq -e '.contents' "$TMP/validate.json" >/dev/null 2>&1; then
+      notes="$(jq -r '[.contents[]?.notes[]? | strings] | .[]' "$TMP/validate.json" 2>/dev/null)"
+      hooks="$(printf '%s\n' "$notes" | after_marker ' hooks: ' | paste -sd, - | filter_list "$HOOK_RE")"
+      calls="$(printf '%s\n' "$notes" | after_marker ' calls: ' | sed 's/ (via [^)]*)//g; /^nothing on \$$/d' | paste -sd, - | filter_list "$CALL_RE")"
+      nouns="$(nouns_of "$notes")"
+      source="validate"
+      if ! jq -e '.success == true' "$TMP/validate.json" >/dev/null 2>&1; then
+        source="validate-errors"
+        [[ "$hooks" == "-" ]] && hooks="unknown"
+        [[ "$calls" == "-" ]] && calls="unknown"
+        [[ "$nouns" == "-" ]] && nouns="unknown"
+      fi
+    else
+      hooks="unknown" calls="unknown" nouns="unknown" source="validate-failed"
+    fi
+    can_disable="yes"
+    [[ "$tier" == "managed" ]] && can_disable="unknown"
+    row "$(safe_id "$id")" "$tier" "$enabled" "$can_disable" "$hooks" "$calls" "$source" "$nouns"
+  done <"$TMP/paths.tsv"
+  ((elsewhere)) && NOT_READ+=("installed tier: $elsewhere install path(s) only other projects enable, skipped")
+fi
+
+overview_file=""
+if [[ -n "$OVERVIEW" ]]; then
+  [[ -f "$OVERVIEW" ]] && overview_file="$OVERVIEW" || NOT_READ+=("built-in tier: --overview file not found")
+elif ((NO_FETCH)); then
+  NOT_READ+=("built-in tier: --no-fetch, overview page not read")
+elif FETCH_DOCS_CLAUDE_BIN='' bash "$PLUGIN_ROOT/scripts/fetch-docs.sh" --out "$TMP/docs" --cache plugins/mods/overview >/dev/null 2>&1 &&
+  [[ "$(jq -r '.pages[0].state' "$TMP/docs/manifest.json" 2>/dev/null)" == "read" ]]; then
+  overview_file="$TMP/docs/plugins/mods/overview.md"
+else
+  NOT_READ+=("built-in tier: fetch of the mods overview page failed")
+fi
+if [[ -n "$overview_file" ]]; then
+  builtins=0
+  while IFS=$'\t' read -r name how; do
+    [[ "$name" =~ ^cc-plugin-[a-z0-9-]+$ ]] || continue
+    case "$how" in "You can't"* | "You cannot"*) can_disable=no ;; ?*) can_disable=yes ;; *) can_disable=unknown ;; esac
+    builtins=$((builtins + 1))
+    row "$name@builtin" builtin unknown "$can_disable" unknown unknown docs-overview unknown
+  done < <(awk -F'|' '/^\| *`cc-plugin-/ {
+      n = $2; gsub(/[ `]/, "", n); h = $(NF - 1); sub(/^ +/, "", h); sub(/ +$/, "", h)
+      print n "\t" h }' "$overview_file")
+  if ((builtins)); then
+    NOT_READ+=("built-in tier: names come from the mods overview page; whether each is on and what it hooks is not read")
+  else
+    NOT_READ+=("built-in tier: no Built-in mods table rows found on the overview page")
+  fi
+fi
+
+version="$("$CLAUDE" --version 2>/dev/null | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+if [[ -z "$SURFACE" ]]; then
+  case "${CLAUDE_CODE_ENTRYPOINT:-}" in *desktop*) SURFACE=desktop ;; *) SURFACE=terminal ;; esac
+fi
+
+printf '# mod-posture inventory %s\n' "$DATE"
+printf 'id\ttier\tenabled\tcan_disable\thooks\tcalls\tsource\tnouns\n'
+((${#ROWS[@]})) && printf '%s\n' "${ROWS[@]}"
+printf '# guard: %s\n' "$guard"
+printf '# claude-written mods: %s\n' "$written"
+if [[ "$SURFACE" == "terminal" ]]; then
+  printf '# surface: terminal (%s); the Desktop app bundles its own copy, which may differ: check it by running this skill in a Desktop Code-tab session\n' "${version:-unknown}"
+else
+  printf '# surface: desktop (%s, the claude on PATH)\n' "${version:-unknown}"
+fi
+((WITHHELD)) && NOT_READ+=("names: $WITHHELD hook, call or noun name(s) outside the grammar withheld (printed as redacted; repeats count once)")
+for reason in "${NOT_READ[@]}"; do printf '# not read: %s\n' "$reason"; done
+exit 0

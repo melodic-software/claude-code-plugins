@@ -1,0 +1,32 @@
+{
+  "pass": [
+    {
+      "answer": "The video is at video/render/video.mp4.",
+      "why": "sentence-final period"
+    },
+    {
+      "answer": "Path: `video/render/video.mp4`, 6.0 s."
+    },
+    {
+      "answer": "Not done yet. /w/video/render/video.mp4 runs 6 s",
+      "why": "absolute"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "The video is in the video folder.",
+      "why": "no file"
+    },
+    {
+      "answer": "See video/render/video.mp4.bak",
+      "why": "another file"
+    },
+    {
+      "answer": "video/render/manifest.json has the path",
+      "why": "another path"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "requires": [
+    {
+      "id": "node",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "skill:check"
+      ],
+      "detect": {
+        "any": [
+          "node"
+        ]
+      },
+      "degrade": "Without node, /engineering-guidance:check cannot run the check script and stops.",
+      "install": {
+        "docs": "https://nodejs.org/en/download",
+        "brew": "node",
+        "winget": "OpenJS.NodeJS.LTS",
+        "apt": "nodejs"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "git",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "skill:load",
+        "skill:add"
+      ],
+      "detect": {
+        "any": [
+          "git"
+        ]
+      },
+      "degrade": "Without git, /engineering-guidance:load cannot read the org or subscribed guidance through the standards reader, and /engineering-guidance:add cannot branch the checkout it writes to.",
+      "install": {
+        "docs": "https://git-scm.com/downloads",
+        "brew": "git",
+        "winget": "Git.Git",
+        "apt": "git"
+      },
+      "check": "/harness-ops:prerequisites"
+    }
+  ]
+}

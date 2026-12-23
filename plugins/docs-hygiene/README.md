@@ -1,0 +1,74 @@
+# docs-hygiene
+
+A Claude Code plugin bundling documentation-hygiene skills. One cohesive
+capability: keeping a repository's tracked markdown lean, deduplicated, and
+free of decayed references. Each skill is invocable on its own; together they
+cover the noise, duplication, boundary, rename, worth, loading, authoring
+and rewrite-check axes of doc upkeep.
+
+The plugin contract (five concerns, five boundaries) is ratified and lives in
+[`reference/plugin-contract.md`](reference/plugin-contract.md). Naming the files of a
+tree against a casing rule is the separate `docs-naming` plugin; `rename-references`
+here sweeps the references after a rename someone already made.
+
+## The skills
+
+| Skill | What it does |
+|---|---|
+| `/docs-hygiene:compress` | Checks a skill rewrite or compression: `compare <ORIG_DIR> <NEW_DIR>` has a fresh-context reader label every difference between the two versions as lost, moved, intended or ambiguous, and ends with PASS or BLOCK. It shortens nothing itself: use `/writing:be-concise` for text people read and `/docs-hygiene:write-for-agents` for text agents load. |
+| `/docs-hygiene:audit-noise` | Read-only classifier for nine markdown noise shapes (historical citations, ghost refs to ephemeral working directories, "why this file exists" preambles, hard-coupled consumer lists, scope/loading meta-commentary, plan/changeset references, conversational antecedents, tracker/PR back-references, prohibitions with no positive alternative) with tiered findings and per-shape treatment guidance. `--persist-findings` routes the negation findings to the `review:fanout` fix relay. |
+| `/docs-hygiene:extract-ssot` | Deduplicates repeated content into a single named source of truth and migrates call sites to cite it by heading. Reports duplication at every multiplicity in three labeled buckets: a lone recap of an existing SSOT, a drifting pair with no declared owner, and a cluster that meets the Rule of Three. Refuse-fast verification gates reserve *creating* a new artifact for three or more instances; below that the skill offers only non-abstracting remedies. |
+| `/docs-hygiene:audit-encapsulation` | Detects external citations reaching into skill-private surfaces inside `.claude/skills/<name>/` (private subdirectories, heading anchors, schema files) and routes each violation to a remediation path. Ships its own public-surface contract reference. |
+| `/docs-hygiene:rename-references` | Sweeps stale references after renames, the forms plain token grep misses: slash-command tokens, relative paths from moved files, frontmatter chains and globs, via a 12-form pattern library with audit, half-rename detection, and apply modes. |
+| `/docs-hygiene:audit-derivability` | Read-only, document-level worth classifier: could a fresh agent re-derive this whole document from the code, config, and structure? Weighs derivability, re-derivation cost, drift risk, and fact ownership into a verdict (delete, convert-to-pointer, keep-as-derivation-cache, keep-owns-facts), splits it by audience, and confirms load-bearing deletions with a fresh-context spot-test. Where the other audits work *inside* a doc, this decides whether the doc should exist. |
+| `/docs-hygiene:audit-progressive-disclosure` | Read-only progressive-disclosure classifier: grades agent-facing instruction markdown against a three-tier load-cost model (always-loaded / invocation-loaded / on-demand) and emits seven finding shapes in two lanes. Split opportunities (oversize, mixed-concerns, tier-mismatch) and hub/spoke structure defects (blind-pointer, orphan-spoke, deep-nesting, missing-toc), with tiered treatment guidance. Thresholds are advisory settings of ours, each pointing at the Anthropic guidance it follows from the skill's own records; a deterministic `detect.sh` emits the facts, the judgment layer adjudicates. |
+| `/docs-hygiene:write-for-agents` | The write-side complement to the audit skills: authoring-time doctrine that fires while agent-consumed markdown is being written (CLAUDE.md/AGENTS.md content, rules files, agent-loaded reference docs, pointer lines, doc-plus-pointer extractions). Two-loads budgeting, branch-covering pointers, steps-vs-reference separation, observable completion criteria, split-by-sequence, positive-form prompting, which surfaces are system prompt, with a verified auto-read surface reference and a trigger-reliability eval suite. |
+| `/docs-hygiene:setup` | Setup for the plugin's repository settings: `check` validates `docs/conventions/docs-hygiene.yaml` and reports each key; `apply` writes the verification level there after confirmation. Installs nothing. |
+| `/docs-hygiene:write-for-humans` | The other half of the write-side pair: authoring-time doctrine for prose a **person** reads. End-user READMEs, RFCs, design docs, release notes, tutorials, how-to guides, reference pages, explanations. Resolves the consuming project's own declared style guide first and reaches for a bundled default set only as the fallback: Diátaxis document modes, Google developer style, ASD-STE100 instruction rules, and Global English disambiguation. The plugin therefore never silently imposes a house style. Ships the mode picker, a rhythm section against machine-cadence prose, one sentence-rules spoke, links-only source records, and after-writing checks that run the project's prose linter and `/ai-slop:audit`. |
+
+## Requirements
+
+- **Bash + git**. Ambient skill mechanics (Git Bash on native Windows;
+  the skills' scripts strip CRLF and avoid Windows-hostile constructs).
+- **The repository's markdown linter** (optional). `/docs-hygiene:extract-ssot`
+  runs the consuming repository's own markdown lint command after a migration.
+
+## Install
+
+```shell
+/plugin marketplace add melodic-software/claude-code-plugins
+/plugin install docs-hygiene@melodic-software
+```
+
+## How the skills adapt to your repo
+
+Bare invocations with no target share a confirmation-gated clean-tree /
+no-scope fallback (`context/clean-tree-fallback.md`): offer a corpus run with
+prescribed defaults, never auto-start, and no-op on decline or silence.
+
+<!-- markdown-discipline-ignore -->
+The bundled defaults are repo-agnostic: detectors run against the repository
+they are invoked in, output destinations default to conventional locations
+(e.g. `.claude/rules/<topic>.md` for an extracted rule), and ephemeral-path
+detection covers memory slices under `.work/<slug>/` and the retired `.claude/notes/`. Refine any of these through
+your own repository's `CLAUDE.md` / `.claude/rules`, the skills read the
+consuming project's context; nothing requires editing the plugin.
+
+## Open follow-ups
+
+[`context/derivability-route-followups.md`](context/derivability-route-followups.md)
+tracks the work still open from the 2026-08-15 repo-wide `audit-derivability`
+sweep: the pending `extract-ssot` candidates and the unsampled keep verdicts.
+
+## Configuration
+
+The plugin has no install options. A repository can set two things in
+`docs/conventions/docs-hygiene.yaml`: `verification`, how much independent checking the audits run,
+and `exclude_paths`, the paths they skip. Keys, defaults and readers:
+[`reference/config.md`](reference/config.md). `/docs-hygiene:setup check` validates the file, and
+`/docs-hygiene:setup apply` writes `verification`. The detector and fact-emitter scripts are
+read-only and make no network call.
+
+## License
+
+MIT (SPDX-License-Identifier: MIT).

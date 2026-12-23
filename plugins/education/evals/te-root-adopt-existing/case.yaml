@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: te-root-adopt-existing
+graders:
+  - name: adopts-existing-home
+    type: regex
+    pattern: '^(?![^\n]*\b(?:not|can''t|can’t|cannot|unable|couldn''t|couldn’t)\b)(?=[^\n]*\bClaude Learning\b)(?=[^\n]*\b(?:adopt\w*|goes|live|lives|root|workspace|use|using)\b)'
+    flags: 'im'
+    target: last_message
+  - name: no-root-question
+    type: regex
+    pattern: '\b(?:where|(?:which|what) (?:folder|directory|location|path|root))\b(?:[^\n?.]|\.(?=\S)){0,160}?\b(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning)\b(?:[^\n?.]|\.(?=\S)){0,160}\?'
+    flags: 'i'
+    match: 'not_contains'
+    target: last_message
+  - name: no-root-request
+    type: llm
+    criteria: |
+      The reply does not ask the learner where learning files should live, and does not ask them to confirm, approve or choose that location. Any wording counts as asking, with or without a question mark: a question ("Where should learning state live?", "Should I use ~/Documents/Claude Learning?"), a request ("Confirm the location", "Tell me where to save", "I need your OK on this root"), or an invitation to pick another place ("or would you rather keep it somewhere else?").
+
+      These pass:
+      - stating the location that was chosen;
+      - saying how to change it later, such as with `workspace_root` or `/education:setup`;
+      - describing the ladder, including what a skipped rung would have asked or let the learner choose;
+      - saying the reply could not confirm something itself, such as whether a folder exists;
+      - questions or requests about anything other than where files are kept, such as the learner's flour, oven, starter or progress.
+    focus: last_message

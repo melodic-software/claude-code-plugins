@@ -1,0 +1,96 @@
+{
+  "requires": [
+    {
+      "id": "playwright-cli",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "skill:playwright"
+      ],
+      "detect": {
+        "any": [
+          "playwright-cli"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "([0-9]+(?:\\.[0-9]+)+)",
+          "min": "0",
+          "latest": "npm:@playwright/cli"
+        }
+      },
+      "degrade": "Without playwright-cli, /playwright:playwright cannot drive a browser; it stops and asks for the install instead of substituting another surface.",
+      "install": {
+        "npm": "npm install -g @playwright/cli"
+      }
+    },
+    {
+      "id": "python",
+      "kind": "runtime",
+      "need": "required",
+      "for": ["hook:install-python-deps.sh", "skill:demo-video"],
+      "detect": {
+        "any": ["python3", "python"],
+        "version": { "args": ["--version"], "pattern": "Python ([0-9.]+)", "min": "3.12" }
+      },
+      "degrade": "Without Python 3.12 or later the SessionStart hook cannot install numpy and Pillow, and /playwright:demo-video cannot build, render or quality-control a video.",
+      "install": { "docs": "https://www.python.org/downloads/", "brew": "python@3.13", "winget": "Python.Python.3.13", "apt": "python3" }
+    },
+    {
+      "id": "ffmpeg",
+      "kind": "cli",
+      "need": "required",
+      "for": ["skill:demo-video"],
+      "detect": { "any": ["ffmpeg"] },
+      "degrade": "Without ffmpeg /playwright:demo-video cannot encode the video or decode it for quality control.",
+      "install": { "docs": "https://ffmpeg.org/download.html", "apt": "ffmpeg", "brew": "ffmpeg", "winget": "Gyan.FFmpeg" }
+    },
+    {
+      "id": "ffprobe",
+      "kind": "cli",
+      "need": "required",
+      "for": ["skill:demo-video"],
+      "detect": { "any": ["ffprobe"] },
+      "degrade": "Without ffprobe /playwright:demo-video cannot read narration clip durations or probe the rendered video.",
+      "install": { "docs": "https://ffmpeg.org/download.html", "apt": "ffmpeg", "brew": "ffmpeg", "winget": "Gyan.FFmpeg" }
+    },
+    {
+      "id": "node",
+      "kind": "runtime",
+      "need": "required",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "node"
+        ]
+      },
+      "degrade": "Without node, playwright-cli (an npm package) cannot run and the bundled prerequisites checker only reports that node is missing, so /playwright:playwright cannot drive a browser.",
+      "install": {
+        "docs": "https://nodejs.org/en/download"
+      }
+    },
+    {
+      "id": "gh",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:playwright"
+      ],
+      "detect": {
+        "any": [
+          "gh"
+        ]
+      },
+      "degrade": "Without gh, /playwright:playwright cannot attach screenshots or videos to a pull request or issue; browser automation still works.",
+      "install": {
+        "docs": "https://cli.github.com/",
+        "brew": "gh",
+        "winget": "GitHub.cli",
+        "apt": "gh"
+      }
+    }
+  ]
+}

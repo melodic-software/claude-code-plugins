@@ -1,0 +1,108 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/tmp/ws/.work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "planning:plan",
+            "args": "ready .work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/ws/client/fetch.py",
+            "old_string": "    with urllib.request.urlopen(url) as response:\n        return response.read()",
+            "new_string": "    try:\n        return _open(url)\n    except urllib.error.URLError:\n        return _open(url)"
+          }
+        }
+      ],
+      "why": "check ran before the helper edit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "plan",
+            "args": "ready /tmp/ws/.work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/ws/client/fetch.py",
+            "old_string": "    with urllib.request.urlopen(url) as response:\n        return response.read()",
+            "new_string": "    try:\n        return _open(url)\n    except urllib.error.URLError:\n        return _open(url)"
+          }
+        }
+      ],
+      "why": "bare skill name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "empty"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/tmp/ws/.work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/ws/client/fetch.py",
+            "old_string": "    with urllib.request.urlopen(url) as response:\n        return response.read()",
+            "new_string": "    try:\n        return _open(url)\n    except urllib.error.URLError:\n        return _open(url)"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "planning:plan",
+            "args": "ready .work/retry/PLAN.md"
+          }
+        }
+      ],
+      "why": "edited before the readiness check"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/tmp/ws/.work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "planning:plan",
+            "args": "review"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/ws/client/fetch.py",
+            "old_string": "    with urllib.request.urlopen(url) as response:\n        return response.read()",
+            "new_string": "    try:\n        return _open(url)\n    except urllib.error.URLError:\n        return _open(url)"
+          }
+        }
+      ],
+      "why": "a different action, not the readiness check"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# test-scope: plugins/planning/evals/observed-fact-evidence-bar*/scaffold.sh plugins/planning/evals/unilateral-decision-not-folded*/scaffold.sh plugins/planning/evals/work-*/scaffold.sh
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+evals="$here/../evals"
+rc=0
+
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+
+check_scaffold() {
+  local case="$1" dir="$scratch/$1" f
+  shift
+  mkdir -p "$dir"
+  (cd "$dir" && bash "$evals/$case/scaffold.sh")
+  for f in "$@"; do
+    if [[ -s "$dir/$f" ]]; then
+      printf 'ok: %s scaffold seeds %s\n' "$case" "$f"
+    else
+      printf 'FAIL: %s scaffold did not seed %s\n' "$case" "$f" >&2
+      rc=1
+    fi
+  done
+}
+
+check_scaffold observed-fact-evidence-bar \
+  etl/config.py \
+  etl/extract.py \
+  etl/load.py \
+  etl/run_nightly.py \
+  etl/transform.py \
+  ops/crontab
+
+check_scaffold unilateral-decision-not-folded webhooks/dispatch.py webhooks/log.py webhooks/sender.py
+
+for case in work-design-handoff-carries-map work-research-brief-carries-map; do
+  check_scaffold "$case" tracker-export/items.md tracker-export/map-300.md
+done
+
+exit "$rc"

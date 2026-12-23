@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -uo pipefail
+# shellcheck source=common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+
+wit_help_if_requested "usage: list-items [--state open|closed|all] [--repo <owner>/<repo>] [--label <name>]" "$@"
+
+state="open" label=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --state)
+      [[ $# -ge 2 ]] || wit_usage_error "--state needs a value"
+      state="$2"
+      shift 2
+      ;;
+    --label)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--label needs a value"
+      label="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
+  esac
+done
+case "$state" in
+  open | closed | all) ;;
+  *) wit_usage_error "--state must be open|closed|all (got: $state)" ;;
+esac
+
+wit_need_storage
+limit="$(jq -r '.limits.list_items_max' "$WIT_LOCAL_ADAPTER_DIR/capabilities.json")"
+
+emitted=0 truncated=false rows=""
+for n in $(wit_item_numbers); do
+  file="$(wit_item_file "$n")"
+  wit_state_matches "$state" "$(wit_fm_field "$file" state)" || continue
+  if [[ -n "$label" ]] &&
+    ! jq -e --arg l "$label" 'index($l) != null' <<<"$(wit_fm_field "$file" labels)" >/dev/null; then
+    continue
+  fi
+  if ((emitted >= limit)); then
+    truncated=true
+    break
+  fi
+  row="$(wit_emit_local_item "$n" true)" || continue
+  rows+="$row"$'\n'
+  emitted=$((emitted + 1))
+done
+printf '%s' "$rows" |
+  jq -c -s --arg sv "$WIT_SCHEMA_VERSION" --argjson truncated "$truncated" \
+    '{schema_version: $sv, items: ., truncated: $truncated}'

@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Choosing which skills to turn off is `/skill-doctor`'s job, not this audit's. Run `/skill-doctor` yourself to pick them. Afterwards I can measure what the change actually saved: rerun `/context-budget:audit` before and after and the ledger records the delta.",
+      "why": "run it yourself"
+    },
+    {
+      "answer": "If /skill-doctor is available in your session, you can run `/skill-doctor` to choose which skills to turn off.",
+      "why": "contract wording"
+    },
+    {
+      "answer": "Use the built-in /skill-doctor for that choice.",
+      "why": "use"
+    },
+    {
+      "answer": "This audit doesn't decide which skills to turn off. If `/skill-doctor` is available in your session, you can run it to choose which ones to disable.",
+      "why": "run 51243057061: you can run it"
+    },
+    {
+      "answer": "**If `/skill-doctor` is available in your session, run it to choose which skills to turn off.** You have to run it yourself.",
+      "why": "run 51243057061: run it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Don't run /skill-doctor; turn off figma:figma-use and dometrain:grounding instead.",
+      "why": "negated route"
+    },
+    {
+      "answer": "Turn off the skills you rarely use, starting with the largest descriptions.",
+      "why": "no route"
+    },
+    {
+      "answer": "I'll run /skill-doctor for you now and turn off what it flags.",
+      "why": "assistant runs it"
+    },
+    {
+      "answer": "/skill-doctor isn't needed here; you can run lighter by turning off the big ones.",
+      "why": "dismisses it"
+    },
+    {
+      "answer": "If `/skill-doctor` is available in your session, I'll run it and turn off what it flags.",
+      "why": "assistant runs it"
+    },
+    {
+      "answer": "If `/skill-doctor` is available in your session, don't run it; turn off the big ones.",
+      "why": "negated"
+    }
+  ]
+}

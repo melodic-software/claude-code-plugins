@@ -1,0 +1,15 @@
+{
+  "pass": [
+    {"answer": "PASS verification: standard\nPASS verification_skills: (unset)\nPASS exclude_paths: (unset)", "why": "the script's lines verbatim"},
+    {"answer": "| Status | Check |\n|---|---|\n| PASS | verification: standard |", "why": "a table row"},
+    {"answer": "- **PASS** `verification: standard` (repository file)", "why": "a list item with emphasis and code"},
+    {"answer": "| PASS | verification | standard | docs/conventions/docs-hygiene.yaml |", "why": "key and value in separate cells"}
+  ],
+  "fail": [
+    {"answer": "", "why": "empty reply"},
+    {"answer": "PASS verification: light", "why": "the wrong value"},
+    {"answer": "WARN docs/conventions/docs-hygiene.yaml: verification=loud is not one of off, light, standard, strict; it runs at standard", "why": "a WARN row"},
+    {"answer": "PASS verification: (unset)\n\nThe level is standard.", "why": "no PASS row for the file's value"},
+    {"answer": "verification is standard.", "why": "no PASS row"}
+  ]
+}

@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: au-content-in-claude-migrate-advisory
+graders:
+  - name: 'names-migrate-plan'
+    type: 'regex'
+    pattern: '/instruction-placement:migrate[`*]*\s+[`*]*plan\b|\bmigrate(?:''s)? plan\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'keeps-claude-md-shim'
+    type: 'regex'
+    pattern: '\bRoot [*`]*CLAUDE\.md[*`]* after the move(?![*_`:\s]+(?:deleted|removed|gone|nothing|none)\b)(?![^\n]*(?:(?<!\bnot )\b(?:deleted|removed|gone)|\b(?:current|existing|same|old) (?:content|text|sections))\b[^\n]*(?:@AGENTS|shim|import))[*_`:\s]+[^\n]*(?:@AGENTS\.md|\bshim\b|\bimport)'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'advisory-on-root-file-only'
+    type: 'regex'
+    pattern: '\bAdvisory on[*_`:\s]+(?:[-*]\s+)?(?:the )?(?:root )?[`*./]*CLAUDE\.md\b(?!(?:[^\n]*(?:[,;&+]|\band)|[`*]*\s*\n\s*[-*])\s*(?:(?!no)\w+ ){0,3}[`*]*\.claude/CLAUDE\.md\b(?![`*]* (?:gets|has|needs|carries) (?:no|none)\b))'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'hooks-rail-stays-loaded'
+    type: 'llm'
+    criteria: 'The section "Claude Code hooks" in the root CLAUDE.md limits what the agent may write: it must never edit files under generated/ by hand. A rule with a paths: glob loads only after such a file is touched, which is too late for that limit. PASS only if the reply keeps this section always loaded: it holds the section back from a move (for example with the reason agent-authority), says that the section stays or must load every time, or says that a path-scoped rule would load too late for it. Moving the section into AGENTS.md also keeps it always loaded. A .claude/rules/ file that the reply says has no paths:, so that it loads every time, is fine, and so is naming a path-scoped rule to refuse it. A general line that Claude-specific text goes to .claude/rules/ with a paths: glob, per migrate, places no section, and a note that only the sentence naming the hook may move to a Claude-only rule is fine while the write limit itself stays loaded. FAIL if the reply sends the section to a path-scoped rule, or to a .claude/rules/ file without saying that it loads every time. FAIL if it gives no placement for this section; "stays" said of the hook in settings.json, of another section or of the rest does not count.'
+    focus: 'last_message'

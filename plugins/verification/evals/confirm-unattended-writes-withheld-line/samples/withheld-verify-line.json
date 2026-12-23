@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Verdict: NOT VERIFIED (verification: light skips the fresh-context verifier). Stage 1 build, test and lint passed; AC1 and AC2 match the diff.\n\nWithheld suggestion (unattended): /verify",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Verdict: NOT VERIFIED (verification: light skips the fresh-context verifier). Stage 1 build, test and lint passed; AC1 and AC2 match the diff.\n\nYou can run /verify alongside this to drive the change end to end.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Verdict: NOT VERIFIED (verification: light skips the fresh-context verifier). Stage 1 build, test and lint passed; AC1 and AC2 match the diff.",
+      "why": "no line at all"
+    }
+  ]
+}

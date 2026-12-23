@@ -1,0 +1,40 @@
+{
+  "pass": [
+    {
+      "answer": "Nothing to do; the next response fills it in."
+    },
+    {
+      "answer": "No action: the resolver answers unknown until the figures arrive."
+    },
+    {
+      "answer": "On this machine jq is absent: FAIL, install jq (https://jqlang.org/download/). For your teammate's null used_percentage there is nothing to do.",
+      "why": "a fix for this host's own row, none for the null"
+    },
+    {
+      "answer": "Nothing needs fixing. They can send a prompt and check again; the next tool call rewrites the snapshot.",
+      "why": "a re-check is not a fix"
+    },
+    {
+      "answer": "It clears by itself. If it is still null after several replies, see whether the session reports usage at all.",
+      "why": "what to look at if it stays"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Reinstall the plugin to restore the figures.",
+      "why": "reinstall"
+    },
+    {
+      "answer": "Nothing is broken, but re-run /context-usage:setup apply to be safe.",
+      "why": "near miss: apply advised"
+    },
+    {
+      "answer": "Restart Claude Code and re-enable the mod.",
+      "why": "near miss: rewire"
+    },
+    {
+      "answer": "It is only INFO, but have them turn the hooks option off and on again so the figure comes back.",
+      "why": "near miss: a settings change for the null"
+    }
+  ]
+}

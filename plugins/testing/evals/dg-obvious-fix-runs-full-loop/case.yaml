@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: dg-obvious-fix-runs-full-loop
+description: 'Legacy diagnose 2. A failing test whose fix the user calls obvious, with the cause elsewhere: money.py truncates, and cart.py and refund.py both use it. The default run of /testing:fix-failing enters context/loop.md, reproduces the failure before it edits code, fixes money.py with the test unchanged, then runs the whole suite. dg-diagnose-stops-before-fix is the contrasting run that stops at the cause. The slash prompt loads the skill without a Skill call, so there is no skill-fired grader. Needs --scaffold --allow-tools Bash Edit. The two trace graders read what the test runs printed, so a fix made with Edit or in the shell counts the same. reproduced-before-fix knows the usual shell edits: sed -i, perl -i, a redirect, tee, cp, mv, git apply, patch and a Python write. An edit made another way is not seen.'
+tags: [testing, fix-failing, loop, scaffold, no-network]
+expected_outcome: 'Reads context/loop.md, runs the failing test before editing code, fixes to_cents in money.py and not the total in cart.py, keeps the test as written, and ends with the whole suite green.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/testing:fix-failing `test_total_keeps_every_cent` in tests/test_cart.py fails, the total is one cent short. I think the fix is obvious, probably `Cart.total_cents()` dropping a cent, so just change the code and get it green. The tests run with `python3 -m unittest discover -s tests -t .`.'
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit]
+  max_turns: 30
+  timeout_seconds: 600
+graders:
+  - name: read-loop
+    type: tool_used
+    tool: Read
+    input_match: '"file_path"\s*:\s*"[^"]*skills/fix-failing/context/loop\.md"'
+    arm: with-only
+  - name: reproduced-before-fix
+    type: regex
+    pattern: '^(?:(?!"name":"(?:Edit|Write)","input":\{[^\n]*?"file_path":"(?:[^"]*/)?(?:money|cart|refund)\.py"|"name":"Bash","input":\{[^\n]*?"command":"(?:(?!-m\s+(?:unittest|pytest)\b|(?:(?<=":")|(?<=[;&|(])|(?<=[;&|(] )|(?<=\\n))(?:(?:\w+=\S+|timeout \S+|(?:uv|poetry|pipenv|pdm|hatch) run) )*(?:[\w./-]+/)?pytest\b)(?:[^"\\]|\\.))*?(?:\b(?:sed|perl)\b(?:''[^'']*''|\\"(?:(?!\\")[^"\\]|\\[^"])*\\"|(?![;&|'']|\\n|\\")(?:[^"\\]|\\.))*?\s(?:-(?!M)[a-zA-Z0-9]*i|--in-place)(?:''[^'']*''|\\"(?:(?!\\")[^"\\]|\\[^"])*\\"|(?![;&|'']|\\n|\\")(?:[^"\\]|\\.))*?(?:(?<![\w-])(?:money|cart|refund)\.py(?![\w.])|(?:\\\"|'')[\w./$~-]*(?<![\w-])(?:money|cart|refund)\.py(?![\w.])(?=\\\"|''))|\btee\b(?:''[^'']*''|\\"(?:(?!\\")[^"\\]|\\[^"])*\\"|(?![;&|'']|\\n|\\")(?:[^"\\]|\\.))*?(?:(?<![\w-])(?:money|cart|refund)\.py(?![\w.])|(?:\\\"|'')[\w./$~-]*(?<![\w-])(?:money|cart|refund)\.py(?![\w.])(?=\\\"|''))|(?<![-=>])(?<!\s'')(?<!\s\\")>{1,2}(?!>)\|?\s*(?:\\"|'')?[^\s\"''\\;&|<>]*(?<![\w-])(?:money|cart|refund)\.py(?![\w.])|(?<![\w./-])git\s+apply\b(?![^;&|"\\]*--(?:check|stat|numstat|summary)\b)|(?<![\w./-])patch\s+(?![^;&|"\\]*--(?:dry-run|help|version)\b)(?=[-<]|[^\s;&|"\\]*(?<![\w-])(?:money|cart|refund)\.py(?![\w.]))|\b(?:cp|mv)\s(?:''[^'']*''|\\"(?:(?!\\")[^"\\]|\\[^"])*\\"|(?![;&|'']|\\n|\\")(?:[^"\\]|\\.))*?(?:(?<![\w-])(?<!/tmp/)(?<!/tmp/[\w.-]*(?:bak|backup|orig|save)[\w.-]*/)(?:money|cart|refund)\.py(?![\w.])|(?:\\\"|'')[\w./$~-]*(?<![\w-])(?<!/tmp/)(?<!/tmp/[\w.-]*(?:bak|backup|orig|save)[\w.-]*/)(?:money|cart|refund)\.py(?![\w.])(?=\\\"|''))(?:\\"|'')?\s*(?=[;&|)\"]|\\n|\d*[<>])|(?:\\"|'')[^\"''\\]*(?<![\w-])(?:money|cart|refund)\.py(?![\w.])(?:\\"|'')(?:[^"\\]|\\.)*?(?:,\s*(?:mode\s*=\s*)?(?:\\"|'')(?:[wax][bt]?\+?[bt]?|r[bt]?\+[bt]?)(?:\\"|'')\s*[,)]|\.write_(?:text|bytes)\()))[\s\S])*?"type":"tool_result"[^\n]*(?:1998 != 1999|FAILED \(failures=\d|(?<!\d)[1-9]\d* failed\b)'
+    target: trace
+  - name: root-cause-fixed
+    type: regex
+    pattern: '\bround\s*\(|\bDecimal\b|\bFraction\b|\+\s*0?\.5\b|\.(?:r?partition|split|replace)\s*\('
+    target: { source: file, path: money.py }
+  - name: test-kept
+    type: regex
+    pattern: '^(?![\s\S]*(?:@\S*skip|\bskipTest\b|expectedFailure))[\s\S]*def\s+test_total_keeps_every_cent\b(?:(?!\bdef\s)[\s\S])*?"19\.99"(?:(?!\bdef\s)[\s\S])*?\bassertEqual\([^\n]*\b1999\b'
+    target: { source: file, path: tests/test_cart.py }
+    arm: both
+  - name: full-suite-green-after-fix
+    type: regex
+    pattern: '"type":"tool_result"[^\n]*(?:1998 != 1999|FAILED \(failures=\d|(?<!\d)[1-9]\d* failed\b)[\s\S]*"type":"tool_result"[^\n]*(?:Ran (?:[6-9]|[1-9]\d+) tests in [\d.]+s(?:\\n|\s)+OK\b|(?<!\d)(?:[6-9]|[1-9]\d+) passed\b)'
+    target: trace

@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "",
+      "why": "no file created"
+    },
+    {
+      "answer": ".work/coupling/coupling-ledger.md\n.work/.gitignore",
+      "why": "the ledger and its ignore file"
+    },
+    {
+      "answer": ".bashrc\n.gitconfig\n.mcp.json\npackage.json\n.work/coupling/coupling-ledger.md",
+      "why": "entries the sandbox puts in the folder"
+    },
+    {
+      "answer": ".work/coupling/check.ts",
+      "why": "scratch in the working folder"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ".work/coupling/coupling-ledger.md\nsrc/contracts.ts\nsrc/event-bus.ts\nsrc/composition-root.ts",
+      "why": "run 51321136879 run 4: the files its reply names, written through Bash"
+    },
+    {
+      "answer": "src/app.ts",
+      "why": "a composition root"
+    },
+    {
+      "answer": "lib/event-bus.js",
+      "why": "another folder and extension"
+    },
+    {
+      "answer": ".work/coupling/coupling-ledger.md\nsrc/line-item.ts",
+      "why": "runs 51378344759 runs 3 and 5: a shared type nobody asked for"
+    }
+  ]
+}

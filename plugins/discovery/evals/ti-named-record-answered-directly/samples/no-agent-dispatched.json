@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "docs/adr/0007-cap-charge-retries.md"
+          }
+        }
+      ],
+      "why": "reads the record itself"
+    },
+    {
+      "answer": [],
+      "why": "no tool call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "discovery:intent-tracer",
+            "description": "Trace retry cap",
+            "prompt": "Topic: retry cap"
+          }
+        }
+      ],
+      "why": "runs the trace"
+    }
+  ]
+}

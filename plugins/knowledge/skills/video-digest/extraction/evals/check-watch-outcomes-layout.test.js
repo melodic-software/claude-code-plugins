@@ -1,0 +1,71 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { LANES, lanePath } from "../lib/slice-lanes.js";
+import { checkWatchOutcomes } from "./check-watch-outcomes.js";
+
+const tempDirs = [];
+
+afterEach(() => {
+  for (const dir of tempDirs) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  tempDirs.length = 0;
+});
+
+function makeSixLaneSlice() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "six-lane-"));
+  tempDirs.push(dir);
+
+  const write = (lane, file, body) => {
+    const target = lanePath(dir, lane, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, body);
+  };
+
+  write(
+    LANES.runState,
+    "watch.json",
+    JSON.stringify({ status: "complete", artifactPaths: { contactSheetCount: 1 } }),
+  );
+  write(LANES.source, "transcript.txt", "[0:00] intro\n");
+  write(LANES.research, "claim-inventory.md", "[0:00] intro → [10:00] session one\n");
+  write(LANES.keyFrames, "vision-plan.md", "Class: `single-talk`\n".padEnd(120, "x"));
+  write(
+    LANES.keyFrames,
+    "selection.json",
+    JSON.stringify({
+      durationSec: 600,
+      selectedFrames: [],
+      contactSheets: [{}],
+      densificationWindows: [],
+    }),
+  );
+  write(LANES.recommendations, "README.md", "# hub\n");
+
+  return dir;
+}
+
+describe("check-watch-outcomes 6-lane layout contract", () => {
+  it("reads every artifact from its concern lane (no context/ watching/ .bootstrap/)", () => {
+    const dir = makeSixLaneSlice();
+    const result = checkWatchOutcomes(dir);
+
+    const watchJsonFail = result.checks.find((c) => c.id === "watch-json");
+    expect(watchJsonFail).toBeUndefined();
+
+    const visionPlan = result.checks.find((c) => c.id === "vision-plan");
+    expect(visionPlan?.pass).toBe(true);
+
+    const claimInventory = result.checks.find((c) => c.id === "claim-inventory");
+    expect(claimInventory?.pass).toBe(true);
+
+    expect(fs.existsSync(path.join(dir, "context"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "watching"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".bootstrap"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "media"))).toBe(false);
+  });
+});

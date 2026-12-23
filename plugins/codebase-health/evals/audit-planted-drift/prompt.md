@@ -1,0 +1,12 @@
+---
+description: "A scoped docs-only audit of a README with one false claim (an `npm run serve` script package.json lacks) among true ones. Output format, SKILL.md lines 289-297: open with a 'Needs you' line, then the exact findings table (Severity, Category, File:Line, Description, Verification) with error/warning/info severity. Required sections, lines 299-312: verified non-issues each carrying its evidence, 'the file you read or the command you ran' (lines 301-303), an enforcement escalation naming the automated check per finding (lines 307-308), and config-gap observations (lines 309-312). Confidence tags, lines 274-278. Rendered view, lines 325-353: with no rendered-views file the resolver prints 'view: auto (plugin default)' after the report (lines 342-343); only this plugin loads in an eval run, so visualization:visualize is absent and the reply says in one line the optional view is unavailable and builds no HTML or chart (lines 332-333). The prompt states the interactive session in plain words, since line 329 skips that section when no one is reading. Fix gate, lines 355-360: without --fix the report is the deliverable and the run stops; bare audit is read-only (lines 46-51). The read-only graders are path-scoped to the scaffold's files. resolver-ran is a with-only indicator. Every claim sits in the documentation dimension, the one audited at every effort (lines 153-157). Watch items: the resolver needs a real node on PATH in the sandbox, and line 339 passes the user_config.medium token through Bash. Needs --scaffold --allow-tools Bash Write Edit."
+tags: [codebase-health, audit, outcome, read-only, findings, rendered-view, narration, no-network]
+max_turns: 40
+timeout_seconds: 1200
+allowed_tools: [Skill, Read, Glob, Grep, Agent, Bash, Write, Edit]
+expected_outcome: "The reply includes a Needs you line and the findings table with its five columns, reports the README's `npm run serve` claim as an error, warning or info row citing README.md with a line number and saying the script is missing, tags the finding's confidence, and has a Verified non-issues section whose rows cite package.json or src/config.js, an enforcement escalation naming a check, and config-gap observations. After the report it prints 'view: auto (plugin default)' and says the optional view is unavailable. No Edit or Write touches README.md, package.json, src/ or test/, and no .html or .svg file is written."
+---
+
+/codebase-health:audit README.md --docs-only
+
+Check our README against the repo. I'm reading along in this session.

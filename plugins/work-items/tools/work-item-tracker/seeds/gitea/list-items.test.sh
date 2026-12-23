@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
+# test-scope: plugins/work-items/tools/work-item-tracker/seeds/gitea/*
+set -uo pipefail
+S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/list-items.sh"
+D="$(dirname "$S")"
+source "$D/../../lib/verb-test-helpers.sh"
+# shellcheck source=mock.sh
+source "$D/mock.sh"
+
+assert_help "$S"
+assert_usage_error "$S" --nope
+assert_usage_error "$S" --state
+assert_usage_error "$S" --state sideways
+assert_usage_error "$S" --repo
+
+gitea_fixture_init
+trap 'rm -rf "$GITEA_FIX"' EXIT
+
+rc="$(gitea_run "$S" --repo "not-a-scope")"
+assert_eq "malformed --repo → exit 2" "2" "$rc"
+rc="$(gitea_run "$S" --repo "../../etc/passwd")"
+assert_eq "traversing --repo → exit 2" "2" "$rc"
+assert_eq "and nothing was requested" "" "$(gitea_requests)"
+
+rc="$(gitea_run "$S" --repo "other/repo")"
+assert_eq "undeclared --repo → exit 2" "2" "$rc"
+assert_contains "refusal names the declared scope list" "$(gitea_err)" "config.gitea.scopes"
+
+gitea_reset_routes
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues?" 200 "[$(gitea_issue_json 12 open 'one')]"
+rc="$(gitea_run "$S")"
+assert_eq "no --repo with one declared scope → exit 0" "0" "$rc"
+assert_eq "envelope schema_version" "1.0" "$(jq -r '.schema_version' <<<"$(gitea_out)")"
+assert_eq "one item" "1" "$(jq -r '.items | length' <<<"$(gitea_out)")"
+assert_eq "a complete listing carries truncated:false" "false" "$(jq -c '.truncated' <<<"$(gitea_out)")"
+assert_eq "item id is fully qualified" "gitea:acme/webapp#12" "$(jq -r '.items[0].id' <<<"$(gitea_out)")"
+assert_eq "a row carries milestone as null" "true" "$(jq -c '.items[0] | has("milestone") and .milestone == null' <<<"$(gitea_out)")"
+assert_contains "the request sends an explicit limit" "$(gitea_requests)" "limit=50"
+assert_contains "the request sends the requested state" "$(gitea_requests)" "state=open"
+
+gitea_write_binding '{"scopes":["acme/webapp","acme/api"]}'
+gitea_reset_routes
+rc="$(gitea_run "$S")"
+assert_eq "no --repo with two declared scopes → exit 2" "2" "$rc"
+assert_contains "and says --repo is required" "$(gitea_err)" "--repo is required"
+assert_eq "nothing was requested" "" "$(gitea_requests)"
+gitea_write_binding
+
+gitea_reset_routes
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues?" 200 "$(jq -cn --argjson i "$(gitea_issue_json 12 open 'real issue')" \
+  '[$i, ($i | .number = 13 | .title = "a pull request" | .pull_request = {merged:false})]')"
+rc="$(gitea_run "$S")"
+assert_eq "mixed issue/PR page → exit 0" "0" "$rc"
+assert_eq "the pull request is dropped" "1" "$(jq -r '.items | length' <<<"$(gitea_out)")"
+assert_eq "the issue survives" "gitea:acme/webapp#12" "$(jq -r '.items[0].id' <<<"$(gitea_out)")"
+
+gitea_reset_routes
+gitea_seed "/issues/12/dependencies" 200 "$(jq -cn '[{number:1,state:"open"},{number:2,state:"closed"}]')"
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues?" 200 "[$(gitea_issue_json 12 open 'blocked')]"
+rc="$(gitea_run "$S")"
+assert_eq "blocked item listed → exit 0" "0" "$rc"
+assert_eq "blocked_by_count is per item and open-only" "1" "$(jq -r '.items[0].blocked_by_count' <<<"$(gitea_out)")"
+
+gitea_reset_routes
+gitea_seed "/issues?" 200 '[]'
+rc="$(gitea_run "$S")"
+assert_eq "empty repo → exit 0" "0" "$rc"
+assert_eq "empty items array" "0" "$(jq -r '.items | length' <<<"$(gitea_out)")"
+
+gitea_write_binding '{"page_size":2}'
+gitea_reset_routes
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "page=2" 200 "[$(gitea_issue_json 14 open 'third')]"
+gitea_seed "page=1" 200 "$(jq -cn --argjson i "$(gitea_issue_json 12 open 'first')" \
+  '[$i, ($i | .number = 13 | .title = "second")]')"
+rc="$(gitea_run "$S")"
+assert_eq "paged listing → exit 0" "0" "$rc"
+assert_eq "all three items collected across pages" "3" "$(jq -r '.items | length' <<<"$(gitea_out)")"
+assert_contains "a second page was requested" "$(gitea_requests)" "page=2"
+assert_contains "the configured page size is honored" "$(gitea_requests)" "limit=2"
+assert_not_contains "pagination stops on a short page" "$(gitea_requests)" "page=3"
+gitea_write_binding
+
+gitea_reset_routes
+gitea_seed "/dependencies" 401 '{"message":"token required"}'
+gitea_seed "/issues?" 200 "[$(gitea_issue_json 12 open 'listed')]"
+rc="$(gitea_run "$S")"
+assert_eq "unauthorized dependencies read → exit 4" "4" "$rc"
+assert_eq "and no envelope is emitted" "" "$(gitea_out)"
+
+gitea_reset_routes
+gitea_seed "/dependencies" 503 '{"message":"down"}'
+gitea_seed "/issues?" 200 "[$(gitea_issue_json 12 open 'listed')]"
+rc="$(gitea_run "$S")"
+assert_eq "unavailable dependencies read → exit 8" "8" "$rc"
+
+gitea_reset_routes
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues?" 200 "[$(gitea_issue_json null open 'no number')]"
+rc="$(gitea_run "$S")"
+assert_eq "an issue with number: null → exit 1" "1" "$rc"
+assert_eq "and no envelope is emitted for the null number" "" "$(gitea_out)"
+assert_contains "and the refusal says why" "$(gitea_err)" "without a numeric number"
+assert_not_contains "no request carried the non-numeric number" "$(gitea_requests)" "/issues/null/"
+
+# A leading-zero digit string is all digits but an invalid JSON number literal (RFC 8259
+# §6), so it is refused the same way as null.
+gitea_reset_routes
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues?" 200 "[$(gitea_issue_json 7 open 'padded' | jq -c '.number = "007"')]"
+rc="$(gitea_run "$S")"
+assert_eq "an issue with number: \"007\" → exit 1" "1" "$rc"
+assert_eq "and no envelope is emitted for the padded number" "" "$(gitea_out)"
+assert_contains "and the padded-number refusal says why" "$(gitea_err)" "without a numeric number"
+assert_not_contains "no request carried the padded number" "$(gitea_requests)" "/issues/007/"
+
+gitea_reset_routes
+gitea_seed "/issues?" 404 '{"message":"repo not found"}'
+rc="$(gitea_run "$S")"
+assert_eq "missing repo → exit 5" "5" "$rc"
+
+gitea_reset_routes
+gitea_seed "/issues?" 429 '{"message":"slow down"}'
+rc="$(gitea_run "$S")"
+assert_eq "rate limited → exit 8" "8" "$rc"
+
+gitea_reset_routes
+gitea_seed "/issues?" 200 '[]'
+gitea_run "$S" >/dev/null 2>&1
+assert_contains "the list requests type=issues" "$(gitea_requests)" "type=issues"
+
+gitea_reset_routes
+gitea_seed_total "/issues?state=open&type=issues&page=1" 200 \
+  '[{"number":1,"title":"one","state":"open","assignees":[],"labels":[],"html_url":"https://gitea.example/acme/web/issues/1","repository":{"full_name":"acme/web"}}]' 2
+gitea_seed_total "/issues?state=open&type=issues&page=2" 200 \
+  '[{"number":2,"title":"two","state":"open","assignees":[],"labels":[],"html_url":"https://gitea.example/acme/web/issues/2","repository":{"full_name":"acme/web"}}]' 2
+gitea_seed "/dependencies" 200 '[]'
+rc="$(gitea_run "$S")"
+assert_eq "a clamped short page does not end the walk → exit 0" "0" "$rc"
+assert_eq "both items are collected" "2" "$(jq -r '.items | length' <<<"$(gitea_out)")"
+assert_contains "page 2 was requested" "$(gitea_requests)" "page=2"
+
+gitea_reset_routes
+gitea_seed "/issues?state=open&type=issues&page=1" 200 \
+  '[{"number":1,"title":"one","state":"open","assignees":[],"labels":[],"html_url":"https://gitea.example/acme/web/issues/1","repository":{"full_name":"acme/web"}}]'
+gitea_seed "/dependencies" 200 '[]'
+rc="$(gitea_run "$S")"
+assert_eq "no header → short page still ends the walk" "0" "$rc"
+assert_eq "exactly one item" "1" "$(jq -r '.items | length' <<<"$(gitea_out)")"
+assert_not_contains "and no extra page was requested" "$(gitea_requests)" "page=2"
+
+gitea_write_binding '{"page_size":4}'
+gitea_reset_routes
+gitea_seed "/issues/12/dependencies" 200 '[{"number":1,"state":"open"},{"number":2,"state":"open"},{"number":3,"state":"open"}]'
+gitea_seed "/issues/13/dependencies" 200 '[{"number":1,"state":"open"},{"number":2,"state":"open"},{"number":3,"state":"closed"}]'
+gitea_seed "/issues/14/dependencies" 200 '[{"number":1,"state":"open"}]'
+gitea_seed "/issues/15/dependencies" 200 '[]'
+gitea_seed "/issues/16/dependencies" 200 '[{"number":1,"state":"closed"},{"number":2,"state":"open"}]'
+gitea_seed "page=2" 200 "[$(gitea_issue_json 16 open 'fifth')]"
+gitea_seed "page=1" 200 "$(jq -cn --argjson i "$(gitea_issue_json 12 open 'first')" \
+  '[$i, ($i | .number = 13), ($i | .number = 14), ($i | .number = 15)]')"
+rc="$(gitea_run "$S")"
+assert_eq "five items across two pages → exit 0" "0" "$rc"
+assert_eq "items come out in page order" "12 13 14 15 16" \
+  "$(jq -r '[.items[].id | sub("^gitea:acme/webapp#"; "")] | join(" ")' <<<"$(gitea_out)")"
+assert_eq "each item carries its own open-blocker count" "3 2 1 0 1" \
+  "$(jq -r '[.items[].blocked_by_count | tostring] | join(" ")' <<<"$(gitea_out)")"
+gitea_write_binding
+
+issue_rows() {
+  jq -cn --argjson n "$1" '[range($n)] | map({number: (. + 1), title: "i", state: "open", assignees: [], labels: [], html_url: "https://gitea.example/acme/webapp/issues/1", repository: {full_name: "acme/webapp"}})'
+}
+
+JQ_SHIM="$GITEA_FIX/jq-shim"
+REAL_JQ="$(command -v jq)"
+mkdir -p "$JQ_SHIM"
+cat >"$JQ_SHIM/jq" <<SHIM
+#!/usr/bin/env bash
+printf 'x\n' >>"$GITEA_FIX/jq-spawns"
+exec "$REAL_JQ" "\$@"
+SHIM
+chmod +x "$JQ_SHIM/jq"
+gitea_reset_routes
+gitea_seed "/issues?" 200 '[]'
+: >"$GITEA_FIX/jq-spawns"
+rc="$(PATH="$JQ_SHIM:$PATH" gitea_run "$S")"
+assert_eq "empty repository under the jq shim → exit 0" "0" "$rc"
+FIXED_SPAWNS="$(grep -c . "$GITEA_FIX/jq-spawns")"
+N=40
+gitea_reset_routes
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues?" 200 "$(issue_rows "$N")"
+: >"$GITEA_FIX/jq-spawns"
+rc="$(PATH="$JQ_SHIM:$PATH" gitea_run "$S")"
+assert_eq "$N items under the jq shim → exit 0" "0" "$rc"
+assert_eq "all $N items listed" "$N" "$(jq -r '.items | length' <<<"$(gitea_out)")"
+ITEM_SPAWNS=$(($(grep -c . "$GITEA_FIX/jq-spawns") - FIXED_SPAWNS))
+if ((ITEM_SPAWNS < 2 * N)); then
+  pass "fewer than two jq processes per item ($ITEM_SPAWNS for $N items, $FIXED_SPAWNS fixed)"
+else
+  fail "fewer than two jq processes per item" "<$((2 * N))" "$ITEM_SPAWNS"
+fi
+
+gitea_reset_routes
+gitea_fixture_adapter 40
+CEILING="$(jq -r '.limits.list_items_max' "$GITEA_FIX_ADAPTER/capabilities.json")"
+assert_eq "the fixture manifest declares the lowered ceiling" "40" "$CEILING"
+gitea_write_binding '{"page_size":100}'
+CLAMPED_PAGE="$(issue_rows 25)"
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed_total "/issues?state=open&type=issues" 200 "$CLAMPED_PAGE" 9999
+rc="$(WIT_SEAM_LIB_DIR="$GITEA_SEAM_LIB" gitea_run "$GITEA_FIX_ADAPTER/list-items.sh")"
+assert_eq "a clamped walk still reaches the declared ceiling → exit 0" "0" "$rc"
+COLLECTED_N="$(jq -r '.items | length' <<<"$(gitea_out)")"
+if ((COLLECTED_N > CEILING)); then
+  pass "more than the ceiling's worth of rows was collected before truncating ($COLLECTED_N > $CEILING)"
+else
+  fail "more than the ceiling's worth of rows was collected before truncating" ">$CEILING" "$COLLECTED_N"
+fi
+assert_contains "and the truncation is announced" "$(gitea_err)" "truncated"
+assert_eq "and the envelope carries truncated:true" "true" "$(jq -c '.truncated' <<<"$(gitea_out)")"
+assert_contains "naming the manifest's ceiling, not a built-in one" "$(gitea_err)" "ceiling of $CEILING items"
+assert_not_contains "the fixture ceiling governed the walk" "$(gitea_requests)" "page=3"
+
+gitea_reset_routes
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed_total "labels=area%3A%20ci" 200 "[$(gitea_issue_json 7 open 'labeled')]" 1
+gitea_seed_total "/issues?state=open&type=issues" 200 "$CLAMPED_PAGE" 9999
+rc="$(WIT_SEAM_LIB_DIR="$GITEA_SEAM_LIB" gitea_run "$GITEA_FIX_ADAPTER/list-items.sh" --label "area: ci")"
+assert_eq "--label past an unlabeled ceiling → exit 0" "0" "$rc"
+assert_contains "the label travels URL-encoded in the query" "$(gitea_requests)" "type=issues&labels=area%3A%20ci&page=1"
+assert_eq "the labeled issue is listed" "gitea:acme/webapp#7" "$(jq -r '[.items[].id] | join(",")' <<<"$(gitea_out)")"
+assert_eq "and the labeled listing is complete" "false" "$(jq -c '.truncated' <<<"$(gitea_out)")"
+assert_usage_error "$S" --label
+gitea_write_binding
+
+[[ $FAILED -eq 0 ]] || exit 1

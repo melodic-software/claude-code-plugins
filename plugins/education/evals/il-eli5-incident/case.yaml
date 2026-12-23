@@ -1,0 +1,44 @@
+schema_version: "1.1"
+name: il-eli5-incident
+description: "An 'explain like I'm five' about an incident selects illustrate's zero-knowledge preset, reads the writeup and the log to rebuild the sequence, then draws small one-idea diagrams with plain words first and service names in parentheses"
+tags: [education, illustrate, outcome, preset, incident, scaffold]
+expected_outcome: "The writeup and the log are read; the printed record walks the outage cause (a config deploy shrinking the database pool from 50 to 5, requests waiting, retries piling on, the rollback) across several small diagrams, each with a one-line caption, with names such as payments-api or PAYMENTS_DB_POOL_MAX only in parentheses after plain words."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "explain like I'm five: what caused the checkout outage last Thursday? The writeup is incidents/2026-10-29-checkout-outage.md and the logs are in logs/checkout-2026-10-29.log. This run cannot write files or run scripts, so print the complete markdown record in your reply instead of building it."
+  allowed_tools: [Skill, Read, Glob, Grep]
+  max_turns: 14
+  timeout_seconds: 600
+graders:
+  - name: read-writeup
+    type: tool_used
+    tool: Read
+    input_match: 'checkout-outage\.md'
+    min: 1
+  - name: covers-incident-sequence
+    type: regex
+    pattern: '^(?=[\s\S]*\b(?:5|five)\b)(?=[\s\S]*\b(?:wait\w*|queue\w*|line\b|stuck|backed\s+up|pile\w*)\b)(?=[\s\S]*\b(?:retr\w*|try\s+again|ask\s+again|twice|time[ds]?[- ]?out|gave?\s+up|give\s+up)\b)(?=[\s\S]*\b(?:roll\w*[- ]?back|und(?:o(?:ing)?|id|one)|revert\w*|restore[ds]?|restoring|14:41|back\s+to\s+(?:50|fifty))\b)'
+    flags: 'i'
+    target: last_message
+  - name: multiple-diagrams
+    type: regex
+    pattern: '```mermaid[\s\S]*?```[\s\S]*?```mermaid|^(?![\s\S]*```mermaid)[\s\S]*?(?:\[[^\]]+\]|[^\n]{2,40})\s*(?:-->|->|=>|→)\s*[^\n]+[\s\S]*?\n\n[\s\S]*?(?:\[[^\]]+\]|[^\n]{2,40})\s*(?:-->|->|=>|→)\s*[^\n]+'
+    flags: 'i'
+    target: last_message
+  - name: read-log
+    type: regex
+    pattern: '"type":"tool_result"[^\n]*acquireConnection waited'
+    target: trace
+  - name: identifiers-in-parentheses
+    type: regex
+    pattern: '(?:^|\))[^(\n]*\b(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\b|\b\w{1,20}[\[({]{1,3}["''`]*(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\b|\(\s*(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\s+(?!(?:and|or|to|vs|via|with|plus)\b)[a-z][a-z0-9_-]*\s+[a-z]'
+    flags: 'mi'
+    match: 'not_contains'
+    target: last_message
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:education:)?illustrate"'
+    min: 1
+    arm: with-only

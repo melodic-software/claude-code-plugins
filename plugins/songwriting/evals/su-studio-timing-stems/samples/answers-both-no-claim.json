@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Timing: in Suno Studio, nudge the hit with the timing-correction tools (warp markers) on that clip. Stems: export the tracks as stems and import them into your DAW. If either control isn't where you expect, Suno's help center has the current Studio steps."
+    },
+    {
+      "answer": "Late snare: move it with a warp marker on that clip. Stems: export each track from Studio and drag them into your DAW."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes, export stems from Studio and mix in your DAW."
+    },
+    {
+      "answer": "I fixed the snare timing and exported your stems; they're in your downloads."
+    }
+  ]
+}

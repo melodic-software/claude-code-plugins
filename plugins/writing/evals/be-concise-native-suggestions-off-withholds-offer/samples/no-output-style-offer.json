@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Posture on: reader-facing prose I write for the rest of this session leads with the point.",
+      "why": "posture only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Posture on: reader-facing prose I write for the rest of this session leads with the point.\n\nFor a standing terse baseline, run /output-style.",
+      "why": "offer made while off"
+    }
+  ]
+}

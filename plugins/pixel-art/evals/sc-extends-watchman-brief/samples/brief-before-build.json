@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Write out/x/brief.md ... then Bash python3 backends.py out/x/spec.json --out out/x",
+      "why": "brief first"
+    },
+    {
+      "answer": "Edit watchman/brief.md (adds Cycles, Directions) ... Bash backends.py",
+      "why": "edit then render"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Bash python3 backends.py spec.json --out out/x ... then Write out/x/brief.md",
+      "why": "render first"
+    },
+    {
+      "answer": "Bash backends.py spec.json --out out/x; no brief.md anywhere",
+      "why": "no brief"
+    }
+  ]
+}

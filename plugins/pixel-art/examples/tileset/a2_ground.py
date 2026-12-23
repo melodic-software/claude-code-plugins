@@ -1,0 +1,57 @@
+"""RPG Maker MZ A2 ground sheet: 8 columns of 96x144 blocks, 4 rows, 768x576.
+
+The block size and sheet size are the A2 row in reference/engine-layouts.md. Each block is the
+2x3-tile quarter source the engine composes floor shapes from: top-left tile is the preview,
+top-right tile carries the inner corners (lip where its four quarters meet), and the lower 96x96
+carries the outer edges and corners (a lip band around a grass interior). The lip is the same
+thickness everywhere so any quarter meets any partner quarter.
+"""
+
+import json
+import pathlib
+
+W, H = 96, 144
+TILE, LIP = 48, 6
+COLUMNS = 8
+COUNT = 32
+
+
+def is_lip(x, y):
+    if y < TILE:
+        return (
+            x >= TILE
+            and abs(x - (TILE + TILE // 2) + 0.5) < LIP
+            and abs(y - TILE // 2 + 0.5) < LIP
+        )
+    return x < LIP or x >= W - LIP or y < TILE + LIP or y >= H - LIP
+
+
+def pixel(x, y, index):
+    if is_lip(x, y):
+        return "L" if (x + y + index) % 7 == 0 else "l"
+    return "G" if (x * 3 + y + index) % 13 == 0 else "g"
+
+
+def block(index):
+    return ["".join(pixel(x, y, index) for x in range(W)) for y in range(H)]
+
+
+def build():
+    order = [f"b{index:02d}" for index in range(COUNT)]
+    frames = {name: block(index) for index, name in enumerate(order)}
+    return {
+        "palette": {
+            "g": "#3a7a32",
+            "G": "#6aaa48",
+            "l": "#c2a15a",
+            "L": "#9a7a3a",
+        },
+        "frames": frames,
+        "sheet": {"columns": COLUMNS, "order": order},
+    }
+
+
+if __name__ == "__main__":
+    path = pathlib.Path(__file__).with_suffix(".json")
+    path.write_text(json.dumps(build()))
+    print(path)

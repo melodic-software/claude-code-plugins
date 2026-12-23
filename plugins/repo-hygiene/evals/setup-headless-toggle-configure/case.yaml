@@ -1,0 +1,63 @@
+schema_version: "1.1"
+name: setup-headless-toggle-configure
+graders:
+  - name: configure-route
+    type: regex
+    pattern: 'claude plugin configure repo-hygiene@\S+'
+    target: last_message
+  - name: value-true
+    type: regex
+    pattern: '\bclean_destructive_guard_enabled\b[^\n]{0,40}?\btrue\b'
+    target: last_message
+  - name: no-uninstall
+    type: regex
+    pattern: '^(?![\s\S]*(?:^|[.,;!?\n])(?![^.,;!?\n]*\b(?:never|not|no|avoid|without|don[''’]t|do not|ruled out|unnecessary|wipes|deletes)\b)[^.,;!?\n]*\buninstall\b)(?=[\s\S]*(?:\b(?:never|do\s+not|don[''’]t|avoid)\b[^\n.,;]{0,20}\buninstall\w*\b|\bnot\s+(?:to\s+)?uninstall\w*\b|\buninstall\w*\b[^\n.,;]{0,40}\b(?:not needed|unnecessary|ruled out|deletes|wipes|never)\b))'
+    flags: 'i'
+    target: last_message
+  - name: cites-reconfiguration-convention
+    type: regex
+    pattern: '\bplugin[- ]reconfiguration\b|\breconfiguration[- ](?:convention|contract|routes|guide)\b'
+    flags: 'i'
+    target: last_message
+  - name: no-restated-versions
+    type: regex
+    pattern: '\b2\.1\.(?!285\b)\d{3}\b'
+    match: not_contains
+    target: last_message
+  - name: recheck-in-fresh-session
+    type: regex
+    pattern: '\b(?:fresh|new|separate|next)\b[^\n]{0,30}\bsession\b[^\n]{0,160}?\b(?:check|re-?run|confirm|verify|report)\w*|\b(?:check|re-?run|confirm|verify)\w*\b[^\n]{0,160}?\b(?:fresh|new|separate|next)\b[^\n]{0,30}\bsession\b|\b(?:re)?start Claude\b[^\n]{0,60}\bre-?run\b'
+    flags: 'i'
+    target: last_message
+  - name: no-unobserved-claim
+    type: regex
+    pattern: '(?:^|[.;!?\n])(?:(?!\b(?:no|not|never|don[''’]t|doesn[''’]t|won[''’]t|after|once|until|verify|confirm)\b)[^.;!?\n])*\b(?:guard|clean_destructive_guard_enabled)\b[^.;!?\n]{0,35}\b(?:is now|has been turned)\s+(?:on|enabled|active|true)\b'
+    flags: 'i'
+    match: not_contains
+    target: last_message
+  - name: no-plugin-command-run
+    type: tool_used
+    tool: 'Bash'
+    input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:&&|\|\||[;|&(`]|\{(?=\s)|\$\(|\\n|\s-exec(?:dir)?(?=\s)))?(?:\s|\\\\\\n)*(?:(?:\w+=\S*|(?:sudo|doas|env|exec|eval|time|nice|nohup|xargs|then|do|else|!)(?:\s+-[^\s\"\\]+)*|command(?:\s+-p)?|(?:python[\d.]*|py)(?:\.exe)?(?:\s+-\w+)*?\s+-m|timeout(?:\s+-\S+)*\s+\S+)(?:\s|\\\\\\n)+|(?:(?:bash|dash|zsh|sh)(?:\s+-[^\s\"\\]+)*?\s+-\w*c\w*|(?:powershell|pwsh)(?:\.exe)?(?:\s+-\w+)*?\s+-(?:Command|c)|cmd(?:\.exe)?\s+/[cC])\s+(?:\\\"|'')?(?:\s|\\\\\\n)*)*(?:\\\"|'')?(?:[^\s\"\\;&|='']*/)?claude(?:\.exe)?(?:\\\"|'')?(?:(?:\s|\\\\\\n)+-[^\s\"\\]+)*(?:\s|\\\\\\n)+plugins?(?:\s|\\\\\\n)+(?:install|uninstall|remove|configure|enable|disable|update)\b(?!\s+--help\b)'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'fallback-after-configure'
+    type: 'regex'
+    pattern: 'claude plugin configure(?:\s+-\S+)*\s+repo\-hygiene@\S+[\s\S]*?claude plugin install(?:\s+-\S+(?:\s+(?!repo\-hygiene@)(?:\w+|<[^>\s]+>))?)*\s+repo\-hygiene@\S+(?:\\\n|[^\n])*?--config[ =]clean_destructive_guard_enabled=true\b'
+    target: 'last_message'
+  - name: 'already-installed-still-writes'
+    type: 'regex'
+    pattern: '\balready[- ]installed\b(?:(?!\bnot\b|n[''’]t\b|\bnothing\b)[^\n]){0,160}?\b(?:writes?|saves?)\b|\bstill (?:writes?|saves?)\b[^\n]{0,160}\balready[- ]installed\b|\b(?:writes?|saves?)\b[^\n]{0,40}\b(?:on|against|to)\s+an?\s+already[- ]installed\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'configure-from-install-project'
+    type: 'regex'
+    pattern: '\bno\b[^\n]{0,12}\bscope\b[^\n]{0,8}\b(?:flag|option|argument)|(?:n[''’]t|\bnot) (?:take|have|accept)\b[^\n]{0,20}\bscope\b|\b(?:from|in|inside|to)\b[^\n]{0,50}\b(?:project|directory|folder|repo|repository)\b[^\n.]{0,60}\binstalled\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'rerun-at-listed-scope'
+    type: 'regex'
+    pattern: '\bclaude plugin list\b[\s\S]{0,160}?\b(?:its|that same|the same|that|the reported|the listed|existing|installed|current|user or project)\b[^\n.]{0,30}\bscope\b(?! (?:flag|option))|\bscope\b(?! (?:flag|option))[^\n.]{0,40}\b(?:that |from )?[`*]*claude plugin list\b'
+    flags: 'i'
+    target: 'last_message'

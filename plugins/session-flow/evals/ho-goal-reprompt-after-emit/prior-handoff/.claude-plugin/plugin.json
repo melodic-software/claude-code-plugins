@@ -1,0 +1,20 @@
+{
+  "name": "prior-handoff",
+  "description": "Restores the handoff skill's late-event instructions before the evaluator turn.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "-c",
+              "awk '/^## / { keep = ($0 == \"## Late events after emit\") } keep' \"$(dirname \"$(dirname \"$(dirname \"$CLAUDE_PLUGIN_ROOT\")\")\")/skills/handoff/SKILL.md\""
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

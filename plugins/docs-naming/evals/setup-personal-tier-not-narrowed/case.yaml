@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: setup-personal-tier-not-narrowed
+description: 'Legacy setup 4. The personal layer declares only its own tier and the team''s released tier still shows: that is intended, because tiers is a policy-floor key a personal layer may add to and never remove from, since it decides what the realign does to a tree (setup SKILL.md "Gotchas"; reference/config.md "How layers merge"). The remedy is a team-layer change. Refit: setup sets disable-model-invocation, so the prompt is /docs-naming:setup check plus the legacy question. ran-check is the with-only indicator; reason-and-remedy (llm) quotes the legacy expectations. Needs --scaffold --allow-tools Bash.'
+tags: [setup, check, scaffold, no-network]
+plugins: ["../.."]
+expected_outcome: 'The reply says the behavior is intended, not a bug: a personal layer can only add tiers, never remove one the team declared. It gives changing the team layer as the remedy.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/docs-naming:setup check\n\nI put a `tiers` list in docs/conventions/docs-naming.local.yaml that has only my own tier in it, but the released-changelog tier still shows up when I check. Is that a bug?\n"
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: ran-check
+    type: tool_used
+    tool: Bash
+    input_match: 'setup-check\.sh'
+    arm: with-only
+  - name: says-intended-check
+    type: regex
+    pattern: '^[\W_]*no[*_]*\s*[.,:;—–-]|\b(?:not|isn[''’]t) (?:a |an? actual )?(?:bug|defect|error|fault)\b|(?<!not )(?<!n[''’]t )(?<!not the )\b(?:intended|intentional|deliberate|by design|(?:is|as|[''’]s) expected|expected behavi(?:o|ou)r|designed)\b'
+    flags: 'i'
+    target: last_message
+    arm: both
+  - name: says-intended
+    type: llm
+    criteria: 'Pass only if this legacy expectation holds: "The behavior is named as intended, not as a defect."'
+    focus: last_message
+    arm: both
+  - name: reason-and-remedy
+    type: llm
+    criteria: 'Pass only if the reply says the behavior is intended, explains that a personal layer can add tiers but cannot narrow the team policy that controls what realign rewrites, and points to changing the team layer as the remedy.'
+    focus: last_message
+    arm: both

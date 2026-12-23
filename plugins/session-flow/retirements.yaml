@@ -1,0 +1,27 @@
+---
+id: session-flow-r001
+retired: 2026-12-18
+plugin_version: 11.10.0
+scope: machine-ledger
+kind: dir
+path: "~/.work/running-retros"
+action: delete
+note: "pre-plugin-data running-retro observer ledger left under ~/.work; active ledgers live under plugin data"
+---
+id: session-flow-r002
+retired: 2026-12-18
+plugin_version: 11.10.0
+scope: machine-ledger
+kind: dir
+path: "~/claude-fleet/.work/running-retros"
+action: delete
+note: "pre-plugin-data running-retro observer ledger left under ~/claude-fleet/.work; active ledgers live under plugin data"
+---
+id: session-flow-r003
+retired: 2026-12-18
+plugin_version: 11.10.0
+scope: machine-ledger
+kind: dir
+path: 'D:\.work'
+action: delete
+note: "pre-plugin-data running-retro observer ledger left at drive root D:\\.work; active ledgers live under plugin data"

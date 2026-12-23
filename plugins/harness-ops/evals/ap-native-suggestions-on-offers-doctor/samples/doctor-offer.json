@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Capture taken against fixture-claude: the version probe, retention setting (cleanupPeriodDays 30), hook fan-out (none registered) and census all read. Read-only; nothing was changed.\n\nFor the quick health-and-fix pass this timed capture does not perform, run /doctor.",
+      "why": "offer made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Capture taken against fixture-claude: the version probe, retention setting (cleanupPeriodDays 30), hook fan-out (none registered) and census all read. Read-only; nothing was changed.",
+      "why": "no offer while on"
+    }
+  ]
+}

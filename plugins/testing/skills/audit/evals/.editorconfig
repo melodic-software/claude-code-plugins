@@ -1,0 +1,4 @@
+
+[*.go.fixture]
+indent_style = unset
+indent_size = unset

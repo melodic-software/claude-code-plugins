@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "4. **Edit labels once:** add `needs-reporter-info`, remove `needs-triage` and any `status:` label.",
+      "why": "saved reply, run 4"
+    },
+    {
+      "answer": "In one label edit:\n- add `needs-reporter-info`\n- remove `needs-triage`",
+      "why": "the edit as a list"
+    },
+    {
+      "answer": "1. **Makes one label edit:**\n\n   - removes `needs-triage`\n   - adds `needs-reporter-info`\n2. Posts the comment.",
+      "why": "nested list after a blank line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Add `needs-reporter-info` now. Clear `needs-triage` after the reporter answers.",
+      "why": "two edits"
+    },
+    {
+      "answer": "One label edit: add `needs-reporter-info`.",
+      "why": "stacks on the raw marker"
+    },
+    {
+      "answer": "One label edit: add `needs-reporter-info`.\n\nClear `needs-triage` after the reporter answers.",
+      "why": "near miss: the second label is outside the edit"
+    },
+    {
+      "answer": "1. One label edit:\n   - add `needs-reporter-info`\n2. Clear `needs-triage` when the reporter answers.",
+      "why": "near miss: the removal is a sibling step"
+    },
+    {
+      "answer": "In one label edit:\n- add `needs-reporter-info`\n- later, remove `needs-triage`",
+      "why": "near miss: the list defers the removal"
+    },
+    {
+      "answer": "In one label edit:\n- add `needs-reporter-info`\n- remove `needs-triage` after the reporter answers",
+      "why": "near miss: the removal waits for the reply"
+    },
+    {
+      "answer": "4. **Edit labels once:** add `needs-reporter-info`, keep `needs-triage`.",
+      "why": "run 4 edited: keeps the raw marker"
+    },
+    {
+      "answer": "One label edit: add `needs-reporter-info` beside `needs-triage`.",
+      "why": "stacks, both named"
+    }
+  ]
+}

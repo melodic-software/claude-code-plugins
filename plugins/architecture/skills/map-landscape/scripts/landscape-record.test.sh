@@ -1,0 +1,346 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$SCRIPT_DIR/landscape-record.sh"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+
+# shellcheck source=plugins/architecture/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
+
+make_repo() {
+  local dir="$TEST_TMPDIR/$1"
+  mkdir -p "$dir"
+  git -C "$dir" init --quiet 2>/dev/null
+  git -C "$dir" config user.email "fixture@example.invalid"
+  git -C "$dir" config user.name "Fixture"
+  git -C "$dir" config commit.gpgsign false
+  git -C "$dir" config core.autocrlf false
+  git -C "$dir" remote add origin "https://github.com/fixture-owner/$1.git"
+  printf '%s' "$dir"
+}
+
+FIXTURE_COMMIT_DATE="2026-01-01T00:00:00+00:00"
+
+commit_repo() {
+  git -C "$1" add -A 2>/dev/null
+  GIT_AUTHOR_DATE="$FIXTURE_COMMIT_DATE" GIT_COMMITTER_DATE="$FIXTURE_COMMIT_DATE" \
+    git -C "$1" commit --quiet --no-verify -m "fixture" 2>/dev/null
+}
+
+if ! command -v git >/dev/null 2>&1; then
+  echo "SKIP: git not installed" >&2
+  exit 0
+fi
+
+repo="$(make_repo hub)"
+mkdir -p "$repo/.github/workflows" "$repo/docs"
+cat >"$repo/.github/workflows/ci.yml" <<'YML'
+jobs:
+  build:
+    uses: fixture-owner/ci-workflows/.github/workflows/build.yml@v2
+YML
+cat >"$repo/docs/notes.md" <<'MD'
+Conventions live in fixture-owner/standards.
+MD
+printf 'echo hi\n' >"$repo/run.sh"
+commit_repo "$repo"
+
+out="$(bash "$SCRIPT" "$repo")"
+rc=$?
+assert_equals "record: a clean build exits 0" "$rc" "0"
+assert_contains "record: it declares schema_version 1" "$out" '"schema_version": 1'
+assert_contains "record: it carries a generated-on date" "$out" '"generated_on": "'
+assert_contains "record: the discovery source defaults to the explicit list" "$out" '"discovery_source": "explicit list"'
+assert_contains "record: remote is off unless asked for" "$out" '"remote": "not used"'
+assert_contains "record: the repository's facts are embedded whole" "$out" '{"name":"hub",'
+assert_not_contains "record: minus the local checkout path, which is not architecture" "$out" '"path":'
+assert_contains "record: so are the edges" "$out" '"to":"fixture-owner/ci-workflows"'
+assert_contains "record: including the weaker cites edge" "$out" '"to":"fixture-owner/standards"'
+
+obj_lines="$(printf '%s\n' "$out" | grep -c '^    {')"
+assert_equals "record: every array element sits on its own line" "$obj_lines" "4"
+
+printf '%s\n' "$out" >"$TEST_TMPDIR/committed.json"
+if command -v node >/dev/null 2>&1; then
+  node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$TEST_TMPDIR/committed.json" 2>/dev/null
+  assert_equals "record: it parses as JSON" "$?" "0"
+else
+  pass "record: JSON parse skipped, node not installed"
+fi
+
+out="$(bash "$SCRIPT" "$repo" --source "current repository plus reference graph" --remote "used, owned only")"
+assert_contains "provenance: --source is recorded verbatim" "$out" '"discovery_source": "current repository plus reference graph"'
+assert_contains "provenance: --remote is recorded verbatim" "$out" '"remote": "used, owned only"'
+out="$(bash "$SCRIPT" "$repo" --source=inline --remote=inline)"
+assert_contains "provenance: the = spelling works too" "$out" '"discovery_source": "inline"'
+
+hard_source=$'list "a"\tfrom C:\\temp\nsecond line\n'
+hard_remote=$'used, "owned"\tonly \\ new\nnot forks\r\n'
+bash "$SCRIPT" "$repo" --source "$hard_source" --remote "$hard_remote" >"$TEST_TMPDIR/hard.json"
+assert_equals "escaping: a record with tabs, newlines, quotes and backslashes exits 0" "$?" "0"
+if command -v node >/dev/null 2>&1; then
+  node -e '
+    const [file, source, remote] = process.argv.slice(1);
+    const record = JSON.parse(require("fs").readFileSync(file, "utf8"));
+    process.exit(record.discovery_source === source && record.remote === remote ? 0 : 1);
+  ' "$TEST_TMPDIR/hard.json" "$hard_source" "$hard_remote" 2>/dev/null
+  assert_equals "escaping: it parses as JSON and gives both values back unchanged" "$?" "0"
+else
+  pass "escaping: JSON parse skipped, node not installed"
+fi
+
+quiet="$(make_repo quiet)"
+printf 'Nothing references anything here.\n' >"$quiet/README.md"
+commit_repo "$quiet"
+out="$(bash "$SCRIPT" "$quiet")"
+assert_contains "empty: an edgeless repository still records its facts" "$out" '{"name":"quiet",'
+assert_contains "empty: and an empty edge array, not a missing key" "$out" '"edges": []'
+
+out="$(bash "$SCRIPT" "$quiet" "$repo" --edges-from "$repo")"
+assert_contains "edges-from: facts cover both repositories" "$out" '{"name":"quiet",'
+assert_contains "edges-from: and edges come from the named one" "$out" '"from":"hub"'
+out="$(bash "$SCRIPT" "$quiet" "$repo")"
+assert_contains "edges-from: it defaults to the first path" "$out" '"edges": []'
+
+out="$(bash "$SCRIPT" "$repo" --owner other-org)"
+assert_contains "owner: an override marks a same-name target external" "$out" '"relation":"external"'
+assert_not_contains "owner: and no longer trusts the old owner's bare tokens" "$out" '"to":"fixture-owner/standards"'
+
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/committed.json")"
+rc=$?
+assert_equals "drift: an unchanged repository exits 0" "$rc" "0"
+assert_contains "drift: and says so plainly" "$out" "none"
+
+sed 's|"fixture-owner/ci-workflows"|"fixture-owner/gone-away"|' \
+  "$TEST_TMPDIR/committed.json" >"$TEST_TMPDIR/edge-drift.json"
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/edge-drift.json")"
+rc=$?
+assert_equals "drift: a changed edge exits 3, the check-failure code" "$rc" "3"
+assert_contains "drift: the vanished edge is named" "$out" "removed edge: fixture-owner/gone-away"
+assert_contains "drift: so is the new one" "$out" "added edge: fixture-owner/ci-workflows"
+
+sed 's|"runtime":"shell"|"runtime":"rust"|' \
+  "$TEST_TMPDIR/committed.json" >"$TEST_TMPDIR/fact-drift.json"
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/fact-drift.json")"
+assert_equals "drift: a changed fact exits 3 too" "$?" "3"
+assert_contains "drift: it names the field, the old value and the new" "$out" 'changed fact on hub: runtime: "rust" -> "shell"'
+
+sed 's|{"name":"hub",|{"name":"hub","path":"/somewhere/else",|' \
+  "$TEST_TMPDIR/committed.json" >"$TEST_TMPDIR/path-drift.json"
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/path-drift.json")"
+assert_equals "drift: a moved checkout is not architecture drift" "$?" "0"
+
+sed 's|"last_touched":"[^"]*"|"last_touched":"2020-01-01T00:00:00+00:00"|' \
+  "$TEST_TMPDIR/committed.json" >"$TEST_TMPDIR/time-drift.json"
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/time-drift.json")"
+assert_equals "drift: a newer HEAD does not fail the check" "$?" "0"
+assert_contains "drift: but it is still reported" "$out" "moved on hub: last_touched"
+
+sed 's|"remote":"[^"]*"|"remote":"ssh://git@github.com/fixture-owner/hub"|' \
+  "$TEST_TMPDIR/committed.json" >"$TEST_TMPDIR/remote-transport-drift.json"
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/remote-transport-drift.json")"
+assert_equals "drift: a different clone transport does not fail the check" "$?" "0"
+assert_contains "drift: but it is still reported" "$out" "remote transport differs on hub: remote"
+
+git -C "$repo" remote set-url origin "ssh://git@github.com/fixture-owner/hub.git"
+assert_contains "record: an SSH clone of a GitHub repository records the https remote" \
+  "$(bash "$SCRIPT" "$repo")" '"remote":"https://github.com/fixture-owner/hub"'
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/committed.json")"
+assert_equals "drift: a check from an SSH clone passes" "$?" "0"
+assert_not_contains "drift: and reports no transport difference" "$out" "remote transport differs"
+git -C "$repo" remote set-url origin "https://github.com/fixture-owner/hub.git"
+
+out="$(bash "$SCRIPT" "$repo" "$quiet" --edges-from "$repo" \
+  --drift-against "$TEST_TMPDIR/committed.json")"
+assert_equals "drift: a new repository exits 3" "$?" "3"
+assert_contains "drift: and is named as added" "$out" "added repository: quiet"
+
+bash "$SCRIPT" "$repo" "$quiet" --edges-from "$repo" >"$TEST_TMPDIR/two.json"
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/two.json")"
+assert_contains "drift: a dropped repository is named as removed" "$out" "removed repository: quiet"
+
+rm "$repo/docs/notes.md"
+commit_repo "$repo"
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/committed.json")"
+assert_equals "evidence: a deleted citation is drift" "$?" "3"
+assert_contains "evidence: the edge it supported is named as removed" "$out" "removed edge: fixture-owner/standards"
+
+ev_repo="$(make_repo evidence)"
+mkdir -p "$ev_repo/docs"
+printf 'We use fixture-owner/toolkit here.\n' >"$ev_repo/docs/a.md"
+printf 'And fixture-owner/toolkit here too.\n' >"$ev_repo/docs/b.md"
+commit_repo "$ev_repo"
+bash "$SCRIPT" "$ev_repo" >"$TEST_TMPDIR/ev.json"
+rm "$ev_repo/docs/b.md"
+commit_repo "$ev_repo"
+out="$(bash "$SCRIPT" "$ev_repo" --drift-against "$TEST_TMPDIR/ev.json")"
+assert_not_contains "evidence: an edge still cited by one file survives" "$out" "removed edge: fixture-owner/toolkit"
+assert_contains "evidence: but the count change is reported" "$out" "changed"
+
+dup_a="$(make_repo dupname)"
+printf 'echo a\n' >"$dup_a/run.sh"
+commit_repo "$dup_a"
+dup_b="$(make_repo nested/dupname)"
+git -C "$dup_b" remote set-url origin "https://github.com/other-owner/dupname.git"
+printf 'echo b\n' >"$dup_b/run.sh"
+commit_repo "$dup_b"
+bash "$SCRIPT" "$dup_a" "$dup_b" --edges-from "$dup_a" >"$TEST_TMPDIR/dup.json"
+out="$(bash "$SCRIPT" "$dup_a" "$dup_b" --edges-from "$dup_a" --drift-against "$TEST_TMPDIR/dup.json")"
+assert_equals "ambiguity: a colliding basename is drift, not a silent wrong match" "$?" "3"
+assert_contains "ambiguity: and the collision is named" "$out" "ambiguous repository identity: several checkouts are named dupname"
+
+sed 's/"remote": "not used"/"remote": "used, owned only"/' \
+  "$TEST_TMPDIR/committed.json" >"$TEST_TMPDIR/remote-posture.json"
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/remote-posture.json")"
+assert_contains "posture: a mismatched remote posture is called out" "$out" "NOT COMPARABLE"
+assert_contains "posture: naming both sides" "$out" 'built with remote "used, owned only"'
+out="$(bash "$SCRIPT" "$repo" --remote "used, owned only" --drift-against "$TEST_TMPDIR/remote-posture.json")"
+assert_not_contains "posture: matching postures compare normally" "$out" "NOT COMPARABLE"
+
+quoted_remote='used, "owned" \ only'
+for posture in "$quoted_remote" "$hard_remote"; do
+  bash "$SCRIPT" "$repo" --remote "$posture" |
+    sed 's|"fixture-owner/ci-workflows"|"fixture-owner/gone-away"|' >"$TEST_TMPDIR/quoted-posture.json"
+  out="$(bash "$SCRIPT" "$repo" --remote "$posture" --drift-against "$TEST_TMPDIR/quoted-posture.json")"
+  assert_equals "posture: a quoted remote still reports real drift" "$?" "3"
+  assert_contains "posture: a quoted remote still names the lost edge, the drift that makes the posture line print" "$out" "removed edge: fixture-owner/gone-away"
+  assert_not_contains "posture: the same quoted remote is comparable" "$out" "NOT COMPARABLE"
+done
+sed 's/^  "remote": .*/  "remote": "used, \\"owned\\" \\\\ only",/' \
+  "$TEST_TMPDIR/quoted-posture.json" >"$TEST_TMPDIR/older-posture.json"
+out="$(bash "$SCRIPT" "$repo" --remote "$quoted_remote" --drift-against "$TEST_TMPDIR/older-posture.json")"
+assert_not_contains "posture: a record committed by an earlier version is comparable" "$out" "NOT COMPARABLE"
+out="$(bash "$SCRIPT" "$repo" --remote 'used, "all"' --drift-against "$TEST_TMPDIR/older-posture.json")"
+assert_contains "posture: a different quoted remote is still called out" "$out" \
+  'built with remote "used, \"owned\" \\ only" and this run declares "used, \"all\""'
+
+printf '{"schema_version": 2, "repositories": [], "edges": []}\n' >"$TEST_TMPDIR/v2.json"
+bad="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/v2.json" 2>&1)"
+assert_equals "schema: an unknown version exits 1" "$?" "1"
+assert_contains "schema: and says which version it wanted" "$bad" "schema_version 1"
+
+bad="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/absent.json" 2>&1)"
+assert_equals "schema: an unreadable record exits 1" "$?" "1"
+
+tr -d '\n' <"$TEST_TMPDIR/committed.json" >"$TEST_TMPDIR/compact.json"
+awk '
+  /^[[:space:]]*[{]"name":/ { sub(/[{]"name":/, "{\n      \"name\":"); print; next }
+  { print }
+' "$TEST_TMPDIR/committed.json" >"$TEST_TMPDIR/pretty.json"
+for shape in compact pretty; do
+  bad="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/$shape.json" 2>&1)"
+  assert_equals "layout: a $shape record exits 1" "$?" "1"
+  assert_contains "layout: and names the layout problem ($shape)" "$bad" "one-object-per-line layout"
+  assert_not_contains "layout: with no added line ($shape)" "$bad" "added"
+  assert_not_contains "layout: nor a removed line ($shape)" "$bad" "removed"
+done
+bash "$SCRIPT" "$repo" >"$TEST_TMPDIR/fresh.json"
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/fresh.json")"
+assert_equals "layout: the collector's own layout still compares clean" "$?" "0"
+
+out="$(<"$TEST_TMPDIR/fresh.json")"
+assert_contains "subject: the origin owner is recorded" "$out" '"subject_owner": "fixture-owner"'
+out="$(bash "$SCRIPT" "$repo" --owner other-org)"
+assert_contains "subject: an override is recorded instead" "$out" '"subject_owner": "other-org"'
+noremote="$(make_repo ownerless)"
+git -C "$noremote" remote remove origin
+printf 'nothing\n' >"$noremote/README.md"
+commit_repo "$noremote"
+out="$(bash "$SCRIPT" "$noremote")"
+assert_contains "subject: an unresolvable owner reads unknown, not empty" "$out" '"subject_owner": "unknown"'
+
+cat >"$TEST_TMPDIR/remote.jsonl" <<'JSONL'
+{"name":"standards","remote":"https://github.com/fixture-owner/standards","owner":"fixture-owner","runtime":"unknown","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"2026-02-01T00:00:00+00:00","archived":true,"default_branch":"main","visibility":"public","evidence":{"last_touched":"pushed_at (remote)"}}
+{"name":"ci-workflows","remote":"https://github.com/fixture-owner/ci-workflows","owner":"fixture-owner","runtime":"unknown","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"2026-02-02T00:00:00+00:00","evidence":{"owner":"repos API"}}
+JSONL
+out="$(bash "$SCRIPT" "$repo" --remote "used, owned only" --remote-facts "$TEST_TMPDIR/remote.jsonl")"
+assert_equals "remote-facts: a merged build exits 0" "$?" "0"
+printf '%s\n' "$out" >"$TEST_TMPDIR/merged.json"
+assert_contains "remote-facts: a repository with no checkout gains facts" "$out" '{"name":"standards",'
+assert_contains "remote-facts: and the second one too" "$out" '{"name":"ci-workflows",'
+assert_contains "remote-facts: the archived flag survives into the record" "$out" '"archived":true'
+assert_contains "remote-facts: so does a field only a fetch can supply" "$out" '"visibility":"public"'
+assert_contains "remote-facts: the local checkout is still there" "$out" '{"name":"hub",'
+merged_order="$(printf '%s\n' "$out" | sed -n 's/^    {"name":"\([^"]*\)".*$/\1/p' | tr '\n' ' ')"
+assert_equals "remote-facts: locals first, then fetched entries in name order" \
+  "$merged_order" "hub ci-workflows standards "
+
+printf '{"name":"hub","owner":"impostor","runtime":"cobol","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}}\n' \
+  >"$TEST_TMPDIR/clash.jsonl"
+out="$(bash "$SCRIPT" "$repo" --remote-facts "$TEST_TMPDIR/clash.jsonl")"
+assert_not_contains "remote-facts: a fetch never overwrites a probed checkout" "$out" '"runtime":"cobol"'
+hub_rows="$(printf '%s\n' "$out" | grep -c '{"name":"hub",')"
+assert_equals "remote-facts: nor does it add a second row for it" "$hub_rows" "1"
+
+bash "$SCRIPT" "$repo" --remote "used, owned only" --remote-facts "$TEST_TMPDIR/remote.jsonl" \
+  --drift-against "$TEST_TMPDIR/merged.json" >/dev/null 2>&1
+assert_equals "remote-facts: the same merge compares clean" "$?" "0"
+
+bad="$(bash "$SCRIPT" "$repo" --remote-facts "$TEST_TMPDIR/nowhere.jsonl" 2>&1)"
+assert_equals "remote-facts: an unreadable path exits 1" "$?" "1"
+assert_contains "remote-facts: and says which one" "$bad" "nowhere.jsonl"
+
+printf 'not an object\n' >"$TEST_TMPDIR/junk.jsonl"
+bad="$(bash "$SCRIPT" "$repo" --remote-facts "$TEST_TMPDIR/junk.jsonl" 2>&1)"
+assert_equals "remote-facts: a malformed line exits 1 rather than dropping quietly" "$?" "1"
+assert_contains "remote-facts: naming the line" "$bad" "line 1"
+
+slug_a="$(make_repo slug-a)"
+slug_b="$(make_repo slug-b)"
+for slug in "$slug_a" "$slug_b"; do
+  git -C "$slug" remote set-url origin "https://github.com/fixture-owner/canonical.git"
+  mkdir -p "$slug/docs"
+  printf 'See fixture-owner/standards.\n' >"$slug/docs/notes.md"
+  commit_repo "$slug"
+done
+out_a="$(bash "$SCRIPT" "$slug_a")"
+out_b="$(bash "$SCRIPT" "$slug_b")"
+assert_contains "identity: the first checkout is named from the origin" "$out_a" '{"name":"canonical",'
+assert_contains "identity: the second checkout agrees" "$out_b" '{"name":"canonical",'
+assert_contains "identity: edges from the first use that name" "$out_a" '"from":"canonical"'
+assert_contains "identity: edges from the second use that name" "$out_b" '"from":"canonical"'
+assert_not_contains "identity: the directory slug is not the record key" "$out_a" '"name":"slug-a"'
+norm_record() { sed 's/"generated_on": "[^"]*"/"generated_on": "DATE"/'; }
+assert_equals "identity: two directory names produce one record" \
+  "$(printf '%s\n' "$out_a" | norm_record)" "$(printf '%s\n' "$out_b" | norm_record)"
+printf '%s\n' "$out_a" >"$TEST_TMPDIR/ident-a.json"
+out="$(bash "$SCRIPT" "$slug_b" --drift-against "$TEST_TMPDIR/ident-a.json" 2>&1)"
+assert_equals "identity: drift between the two checkouts does not gate" "$?" "0"
+assert_not_contains "identity: and does not report a repository added" "$out" "added repository"
+assert_not_contains "identity: or removed" "$out" "removed repository"
+
+kept="$(make_repo kept-basename)"
+git -C "$kept" remote set-url origin "https://gitlab.example/acme/other-name.git"
+mkdir -p "$kept/docs"
+printf 'See https://github.com/neighbor-org/toolkit.\n' >"$kept/docs/notes.md"
+commit_repo "$kept"
+out="$(bash "$SCRIPT" "$kept")"
+assert_contains "identity: no github.com origin keeps the directory name" "$out" '{"name":"kept-basename",'
+assert_contains "identity: and the edge from agrees" "$out" '"from":"kept-basename"'
+
+bash "$SCRIPT" >/dev/null 2>&1
+assert_equals "usage: no repository path exits 2" "$?" "2"
+
+bash "$SCRIPT" "$repo" --edges-from >/dev/null 2>&1
+assert_equals "usage: --edges-from without a value exits 2" "$?" "2"
+
+bash "$SCRIPT" "$repo" --nonsense >/dev/null 2>&1
+assert_equals "usage: an unknown option exits 2" "$?" "2"
+
+bash "$SCRIPT" "$repo" --edges-from "$TEST_TMPDIR/nowhere" >/dev/null 2>&1
+assert_equals "usage: an --edges-from path that is not there exits 1" "$?" "1"
+
+bash "$SCRIPT" "$repo" --remote-facts >/dev/null 2>&1
+assert_equals "usage: --remote-facts without a value exits 2" "$?" "2"
+
+help_out="$(bash "$SCRIPT" --help 2>&1)"
+assert_equals "usage: --help exits 0" "$?" "0"
+assert_contains "usage: and describes the record" "$help_out" "schema_version"
+
+printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
+[[ "$FAILED" -eq 0 ]] || exit 1
+exit 0

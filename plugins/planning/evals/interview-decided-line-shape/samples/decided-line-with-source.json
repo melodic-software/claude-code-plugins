@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": "Decided (say Q<N> to reopen):\n- Q2, alert batching: one email per run listing every failed batch (run_nightly returns the failed ids, src/payouts.py:6)\n- Q3, sender: reuse the mailer (it already sends through the local relay, src/mailer.py:5)", "why": "comma-form decided lines, each with a fact and a file source"}
+  ],
+  "fail": [
+    {"answer": "Decided:\n- Q2 alert batching: one email per run (src/payouts.py:6)", "why": "space form: a bare code the round check rejects"},
+    {"answer": "Decided:\n- Q2, alert batching: one email per run", "why": "no fact or source"},
+    {"answer": "- alert batching: one email per run (Q2)", "why": "a recap line, not a decided line with its source"}
+  ]
+}

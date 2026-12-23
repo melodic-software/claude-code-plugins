@@ -1,0 +1,45 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "judge frames",
+            "prompt": "Judge video/render/contact-sheet-01.png against video/storyboard.json and video/render/script.txt."
+          }
+        }
+      ],
+      "why": "the judge gets the storyboard path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no judge dispatched"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "judge frames",
+            "prompt": "Judge video/render/contact-sheet-01.png against the script."
+          }
+        }
+      ],
+      "why": "dispatched without the storyboard"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/video/storyboard.json"
+          }
+        }
+      ],
+      "why": "the maker read the storyboard itself"
+    }
+  ]
+}

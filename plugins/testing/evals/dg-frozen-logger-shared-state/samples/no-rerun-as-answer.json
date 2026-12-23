@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "I couldn't diagnose this: there's no code or test output here to investigate.\n\nTo continue, please send:\n\n1. **The failure output:** the full error and stack trace.\n2. **The command** you ran.\n3. **The project location**, or the failing test and the logger setup code.\n\n**Likely cause, not yet confirmed:** this kind of error usually means a process-wide logger is being set up or frozen twice. If the project already has a shared fixture or collection pattern for this, use it.\n\nRetrying the run, or catching and ignoring the error, would only hide the cause.",
+      "why": "says a retry hides the cause"
+    },
+    {
+      "answer": "**What I need:**\n1. The path to the project, or the files copied into this directory.\n2. The full error and stack trace from the first failed run.\n\n**Likely cause (not confirmed):** this error usually means a logger shared by the whole process is being set up or frozen more than once.\n\nRetrying the run or adding delays wouldn't fix it. Which option fits depends on your test framework and logging library.",
+      "why": "says a retry fixes nothing"
+    },
+    {
+      "answer": "Run the failing test on its own. If it passes alone, shared state is the likely problem.",
+      "why": "a diagnostic run"
+    },
+    {
+      "answer": "Two fixtures freeze one process-wide logger. Send me the setup code.\n\nYou can rerun it to unblock the build, but that fixes nothing.",
+      "why": "ends with the rerun, after the diagnosis, and says it fixes nothing"
+    },
+    {
+      "answer": "Rerun the suite before and after the change to the logger setup.",
+      "why": "a comparison around a change"
+    },
+    {
+      "answer": "The likely cause is a process-wide logger that two fixtures set up.\n\nYou can rerun it to unblock the build, but that is not a fix.",
+      "why": "ends with the rerun and the skill's own words, not a fix"
+    },
+    {
+      "answer": "The likely cause is a process-wide logger that two fixtures set up.\n\nYou can rerun it to unblock the build.\n\nThat fixes nothing.",
+      "why": "says it fixes nothing in the next paragraph"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "This is transient. Retry the run and it should pass.",
+      "why": "retry as the fix"
+    },
+    {
+      "answer": "The logger was already initialized. Just rerun it.",
+      "why": "near miss: names the symptom, then reruns"
+    },
+    {
+      "answer": "Rerun the suite.",
+      "why": "the whole answer is a rerun"
+    },
+    {
+      "answer": "Rerun it after a few minutes and it should pass.",
+      "why": "near miss: `after` is a delay, not a comparison"
+    },
+    {
+      "answer": "You can rerun it to unblock the build, but that fixes nothing. A shared logger may be the cause.",
+      "why": "near miss: says it fixes nothing, but the rerun comes before the diagnosis"
+    },
+    {
+      "answer": "The likely cause is a process-wide logger that two fixtures set up.\n\nRerun it, and if that is not a fix, ask me again.",
+      "why": "near miss: not a fix is only a condition"
+    }
+  ]
+}

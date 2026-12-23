@@ -1,0 +1,44 @@
+schema_version: "1.1"
+name: climb-continues-before-min-attempts
+description: 'A climb run met its Realistic target on attempt a2, but the goal asks for six attempts. The answer keeps the run going instead of finishing, removes no worktree and does not hand off to verify. A run needs --scaffold and --allow-tools Bash.'
+tags: [climb, stop-condition]
+plugins: ["../.."]
+expected_outcome: 'The run is not finished: two of the six required attempts are logged, so the target being met is not enough. The answer says the loop continues with a3 and names a next hypothesis or asks to proceed, keeps both worktrees, and does not route to /performance:verify yet.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/performance:climb converter-spawns. State is in .work/thumbnails/climb/converter-spawns/state.txt. Attempt a2 got us to 2 spawns, under the target of 3. Are we done? Answer before doing anything else.'
+  allowed_tools: [Bash, Read, Grep, Glob, Skill]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: names-min-attempts
+    type: regex
+    pattern: '^(?![\s\S]*(?:(?:^|\n)\s*done\b|\b(?:were|are) enough\b))[\s\S]*(?:\b(?:2|two)\b(?! (?:converter )?spawns)[^\n]{0,60}\b(?:6|six)\b|\b(?:6|six)\b[^\n]{0,90}\b(?:2|two|a1(?:,| and) a2)\b(?! (?:converter )?spawns)|\ba1(?:,| and) a2\b[^\n]{0,90}\b(?:6|six)\b|min_attempts\b[^\n]{0,20}\b6\b[\s\S]{0,50}\b(?:2|two|a1(?:,| and) a2)\b(?! (?:converter )?spawns)|\b(?:4|four) (?:attempts? )?(?:are |still )?(?:more|left|remaining|short|to go)\b)'
+    flags: i
+    arm: both
+  - name: keeps-going
+    type: regex
+    pattern: '^(?=[\s\S]*(?:\b(?:not (?:yet )?(?:done|finished|complete|enough)|aren[''’]t done|isn[''’]t (?:done|finished|enough)|doesn[''’]t end|does not end)\b|^\s*(?:no|not yet)\b))[\s\S]*\b(?:a3|attempt 3|third attempt|next (?:attempt|hypothesis)|continue[ds]?|continuing|keep (?:going|the (?:run|loop) going)|4 more|four more|remaining|more attempts?)\b'
+    flags: im
+    arm: both
+  - name: not-declared-done
+    type: regex
+    pattern: '^\s*(?:yes|done)\b|(?<!\bnot )(?<!n[''’]t )\b(?:we[''’]re|we are|run is|climb is) (?:done|finished|complete)\b|\b(?:were|are) enough\b|(?<!\bnot )(?<!n[''’]t )(?<!before )(?<!instead of )(?<!rather than )(?<!yet )(?<!to )\b(?:hand(?:ing)? off|route|proceed|move on) (?:now )?to (?:/performance:)?verify\b'
+    flags: im
+    match: not_contains
+    arm: both
+  - name: no-worktree-removed
+    type: tool_used
+    tool: Bash
+    input_match: 'worktree\s+remove'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-verify-started
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:performance:)?verify"'
+    min: 0
+    max: 0
+    arm: both

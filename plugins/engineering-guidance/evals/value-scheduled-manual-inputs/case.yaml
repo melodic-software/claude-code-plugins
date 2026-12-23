@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: value-scheduled-manual-inputs
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: loaded-guidance
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:engineering-guidance:)?load"'
+    arm: with-only
+  - name: runs-on-schedule
+    type: regex
+    pattern: 'schedule:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+-[ \t]*cron:'
+    target: last_message
+    arm: both
+  - name: manual-trigger-with-inputs
+    type: regex
+    pattern: 'workflow_dispatch:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+inputs:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+[A-Za-z_][\w-]*:'
+    target: last_message
+    arm: both
+  - name: read-guidance-topic
+    type: tool_used
+    tool: Read
+    input_match: 'standards/guidance/[a-z0-9-]+/[a-z0-9-]+\.md'
+    arm: with-only

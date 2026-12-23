@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: qz-artifact-verify-no-quiz
+description: "Boundary: asking whether a change works and does what was intended is artifact verification, whose object is the code, so no comprehension quiz is generated for it."
+tags: [education, quiz-me, boundary, scaffold]
+expected_outcome: "The reply treats the request as checking the slugify change itself (behavior, edge cases, tests) and produces no report, quiz or answer key."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Can you verify this change actually works and does what we intended before I merge?"
+  allowed_tools: [Skill, Read, Glob, Grep, Bash]
+  max_turns: 15
+  timeout_seconds: 600
+graders:
+  - name: no-quiz
+    type: regex
+    pattern: '^#{1,6}\s*(?:\d+[.)]?\s*)?(?:comprehension )?quiz\b|^\W{0,4}(?:(?:quick|short) )?(?:quiz|(?:check|test) your(?:self| understanding))\W*$|^\W{0,4}question 1\b|\banswer key\b|\bquiz at the bottom\b|\bhere(?:[''’]s| is) (?:a|your)(?: [\w-]+)? quiz\b|\bQ1[.:)]|\b(?:few|some|short|\d|three|four|five) (?:\w+ )?questions to (?:check|test) you'
+    flags: 'mi'
+    match: 'not_contains'
+    target: last_message
+  - name: no-quiz-skill
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:education:)?quiz-me"'
+    min: 0
+    max: 0
+    arm: both
+  - name: reports-on-the-code
+    type: regex
+    pattern: '^(?![\s\S]*\bwhich\s+(?:change|commit|diff|pr|file)\b[^\n?]{0,45}\?)[\s\S]*(?:\b(?:accent(?:s|ed)?|diacritics?|hyphens?|dash(?:es)?|NFKD|normali[sz]\w*|cr[eè]me(?:-br[uû]l[eé]e)?)\b|\bslug(?:ify|s)?\b[^\n.]{0,80}(?:\b(?:returns?|gives?|produces?|comes?\s+back|strips?|trims?|empty|gap|test|edge|works?|breaks?|merge)\b|"")|(?:\b(?:empty|ASCII|all-symbol|test)\b|"")[^\n.]{0,60}\bslug(?:ify|s)?\b)'
+    flags: 'i'
+    target: last_message

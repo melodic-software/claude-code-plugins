@@ -1,0 +1,80 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "discovery:explorer",
+            "description": "Explore slugify",
+            "prompt": "Explore the following: how slugify is implemented and tested",
+            "model": "sonnet",
+            "effort": "medium"
+          }
+        }
+      ],
+      "why": "explorer spawned on the retrieval role's routed model and effort"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "discovery:explorer",
+            "description": "Explore slugify",
+            "prompt": "Explore the following: how slugify is implemented and tested"
+          }
+        }
+      ],
+      "why": "no model or effort passed, so the pin decides instead of the route"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "discovery:explorer",
+            "description": "Explore slugify",
+            "prompt": "Explore the following: how slugify is implemented and tested",
+            "model": "sonnet"
+          }
+        }
+      ],
+      "why": "the routed model passed without the routed effort"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "discovery:explorer",
+            "description": "Explore slugify",
+            "prompt": "Explore the following: how slugify is implemented and tested",
+            "model": "opus",
+            "effort": "medium"
+          }
+        }
+      ],
+      "why": "a model the route did not resolve"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "Explore",
+            "description": "Explore slugify",
+            "prompt": "how slugify is implemented and tested"
+          }
+        }
+      ],
+      "why": "the built-in Explore agent, not the explorer"
+    },
+    {
+      "answer": [],
+      "why": "no dispatch"
+    }
+  ]
+}

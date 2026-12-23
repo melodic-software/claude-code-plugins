@@ -1,0 +1,23 @@
+{
+  "config": {
+    "MD033": {
+      "allowed_elements": [
+        "details",
+        "summary",
+        // reader: <sub> in the fill-in evidence-comment template; the owner made template files recorded lint exceptions:
+        // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/pull-request/templates/evidence-comment.md
+        "sub"
+      ],
+      "table_allowed_elements": ["br"]
+    }
+  },
+  "overrides": [
+    {
+      // reader: the evidence comment is found by the marker on its first line:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/pull-request/reference/evidence.md#L213
+      "filter": ["evidence-comment.md"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    }
+  ]
+}

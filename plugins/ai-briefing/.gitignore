@@ -1,0 +1,9 @@
+# Installed dependencies — persisted at runtime under ${CLAUDE_PLUGIN_DATA}, never committed.
+node_modules/
+
+# Runtime state written when the engine runs in-repo (no plugin data dir): per-profile
+# seen-item state, generated decks, emitted slide data, validation screenshots.
+skills/generate/context/seen-items.json
+skills/generate/output/meetings/
+skills/generate/output/build/slides-data.js
+skills/generate/output/build/shots/

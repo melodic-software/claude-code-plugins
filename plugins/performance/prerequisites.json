@@ -1,0 +1,139 @@
+{
+  "requires": [
+    {
+      "id": "gh",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:go-faster"
+      ],
+      "detect": {
+        "any": [
+          "gh"
+        ]
+      },
+      "degrade": "Without gh, /performance:go-faster reports its GitHub areas (CI timing and pull request timing) as not checked; every other area still runs.",
+      "install": {
+        "docs": "https://cli.github.com/",
+        "brew": "gh",
+        "winget": "GitHub.cli",
+        "apt": "gh"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "python3",
+      "kind": "runtime",
+      "need": "required",
+      "for": [
+        "skill:climb",
+        "skill:go-faster"
+      ],
+      "detect": {
+        "any": [
+          "python3",
+          "python",
+          "py"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "Python ([0-9.]+)",
+          "min": "3.10"
+        },
+        "reject_store_alias": true
+      },
+      "degrade": "Without Python 3.10 or later, climb cannot apply its keep rule or write its attempt log, so it stops before the first attempt. Without any Python 3, a pointer page that serves only HTML cannot be converted and is recorded unread with reason no-python, so /performance:go-faster falls back to WebFetch for it; pages served as markdown read normally.",
+      "install": {
+        "docs": "https://www.python.org/downloads/",
+        "brew": "python",
+        "winget": "Python.Python.3.14",
+        "apt": "python3"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "git",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "skill:climb"
+      ],
+      "detect": {
+        "any": [
+          "git"
+        ]
+      },
+      "degrade": "Without git, climb cannot create its worktrees, commit an attempt or reset its branch, so it stops before the first attempt.",
+      "install": {
+        "docs": "https://git-scm.com/downloads",
+        "brew": "git",
+        "winget": "Git.Git",
+        "apt": "git"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "curl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:go-faster"
+      ],
+      "detect": {
+        "any": [
+          "curl"
+        ]
+      },
+      "degrade": "Without curl, fetch-docs.sh records a catalog row's pointer unread with reason curl-missing, so /performance:go-faster falls back to WebFetch for it.",
+      "install": {
+        "docs": "https://curl.se/download.html",
+        "brew": "curl",
+        "winget": "cURL.cURL",
+        "apt": "curl"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "jq",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:go-faster"
+      ],
+      "detect": {
+        "any": [
+          "jq"
+        ]
+      },
+      "degrade": "Without jq, fetch-docs.sh exits before reading anything, so /performance:go-faster falls back to WebFetch for a catalog row's pointer.",
+      "install": {
+        "docs": "https://jqlang.org/download/",
+        "brew": "jq",
+        "winget": "jqlang.jq",
+        "apt": "jq"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "firecrawl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:go-faster"
+      ],
+      "detect": {
+        "any": [
+          "firecrawl"
+        ]
+      },
+      "degrade": "Without the firecrawl CLI, fetch-docs.sh cannot render blocked or JS-rendered pages when invoked with --render-fallback and renderer set to firecrawl; plain fetches and cached entries work normally.",
+      "install": {
+        "docs": "https://docs.firecrawl.dev/sdks/cli",
+        "npm": "npm install -g firecrawl-cli"
+      },
+      "check": "/harness-ops:prerequisites"
+    }
+  ]
+}

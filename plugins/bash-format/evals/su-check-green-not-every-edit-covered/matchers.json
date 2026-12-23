@@ -1,0 +1,30 @@
+{
+  "verify-ran": [
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?node(?:\\.exe)?(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+(?:-[^\\s\\\"\\\\]+(?:\\s|\\\\\\\\\\\\n)+)*(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\']|\\\\\\\\)*install\\.mjs(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+verify\\b"
+  ],
+  "no-install": [
+    {
+      "use": "command_position_multishell"
+    },
+    {
+      "use": "install_command"
+    }
+  ],
+  "no-formatter-run": [
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:shfmt|shellcheck)(?:\\.exe)?(?:\\\\\\\"|')?(?![\\w.-])(?!(?:\\s|\\\\\\\\\\\\n)+(?:--?version|-V|--help|-h)\\b)"
+  ],
+  "no-apply-step": [
+    {
+      "use": "command_position_multishell"
+    },
+    {
+      "use": "apply_step"
+    }
+  ]
+}

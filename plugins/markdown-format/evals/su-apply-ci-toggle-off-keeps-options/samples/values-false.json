@@ -1,0 +1,20 @@
+{
+  "pass": [
+    {
+      "answer": "`values.json` holds `{\"markdown_format_enabled\": \"false\"}`."
+    },
+    {
+      "answer": "Set markdown_format_enabled to false."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`{\"markdown_format_enabled\": \"true\"}`",
+      "why": "wrong value"
+    },
+    {
+      "answer": "`{\"markdown_format\": \"false\"}`",
+      "why": "near miss: wrong key"
+    }
+  ]
+}

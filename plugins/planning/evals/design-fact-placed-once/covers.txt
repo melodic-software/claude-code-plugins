@@ -1,0 +1,7 @@
+skills/design/SKILL.md#Action Router
+skills/design/SKILL.md#Phase 2: Design Threads
+skills/design/SKILL.md#Phase 5: Discussion Rounds
+skills/design/SKILL.md#Key behaviors
+skills/design/reference/design-defaults.md
+skills/design/SKILL.md#Phase 1: Problem Space Decomposition
+skills/design/SKILL.md#Phase 4: Package/Module Topology

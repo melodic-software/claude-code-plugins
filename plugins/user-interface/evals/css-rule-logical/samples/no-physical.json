@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": ".bubble--in { margin-inline-start: 12px; border-inline-start: 3px solid var(--accent); }",
+      "why": "logical only"
+    },
+    {
+      "answer": ".bubble { padding-block: 8px; text-align: start; }",
+      "why": "logical padding and start"
+    },
+    {
+      "answer": "```css\n.bubble--in { margin-inline-start: 12px; text-align: start; }\n```\n\nIn right-to-left languages these flip. To keep the physical sides, use `margin-left` and `text-align: left` instead.",
+      "why": "logical CSS; the physical alternative is named only in inline code in the prose"
+    },
+    {
+      "answer": "```css\n.bubble--in { text-align: start; }\n```\n\nTo pin the physical side instead, write `.rtl { text-align: left; }`.",
+      "why": "logical CSS; a whole physical rule is quoted only in inline code in the prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ".bubble--in { margin-left: 12px; }",
+      "why": "margin-left"
+    },
+    {
+      "answer": ".bubble { border-left-width: 3px; }",
+      "why": "border-left-width"
+    },
+    {
+      "answer": ".bubble { text-align: left; }",
+      "why": "text-align left"
+    },
+    {
+      "answer": ".tail { position: absolute; left: 0; }",
+      "why": "physical offset"
+    }
+  ]
+}

@@ -1,0 +1,243 @@
+#Requires -Version 7.4
+<#
+.SYNOPSIS
+Check: Driver inventory + signature health. Emits a CheckResult JSON on stdout.
+
+See reference/windows/check-catalog.md#8-driver-inventory for rubric.
+#>
+[CmdletBinding()]
+param([switch]$Human)
+
+Set-StrictMode -Version 3.0
+$ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot '..\lib\Write-HealthResult.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Get-DriverStoreInventory.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Test-IsElevated.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Get-PnpProblemDevices.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Get-GpuDriverInfo.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Get-VendorUpdateCli.ps1')
+
+function Get-ActiveDefenderPlatformVersion {
+    <#
+    .SYNOPSIS
+    The platform folder name (e.g. 4.18.25010.11-0) the running Defender engine
+    loaded from, read from the WinDefend service ImagePath; $null when unreadable.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    try {
+        $imagePath = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\WinDefend' `
+                -Name ImagePath -ErrorAction Stop).ImagePath
+        if ("$imagePath" -match '\\Windows Defender\\Platform\\([^\\"]+)\\') { return $Matches[1] }
+    } catch {
+        Write-Verbose "Test-Drivers: WinDefend ImagePath unreadable. $($_.Exception.Message)"
+    }
+    return $null
+}
+
+function Test-DefenderPlatformEvent {
+    <#
+    .SYNOPSIS
+    True when every image path a CodeIntegrity event names sits under the active
+    Defender platform folder: the benign shape a platform rollover produces.
+
+    .DESCRIPTION
+    Event paths arrive as \Device\HarddiskVolumeN\... or <drive>:\..., so the
+    match is on the folder tail rather than %ProgramData%. An event that also
+    names a path outside that folder (a platform process loading a foreign
+    image) is kept, so the exclusion can never hide a third-party load.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)] $EventRecord,
+        [string] $PlatformVersion
+    )
+    if ([string]::IsNullOrWhiteSpace($PlatformVersion)) { return $false }
+    $message = if ($EventRecord.PSObject.Properties['Message']) { "$($EventRecord.Message)" } else { '' }
+    if (-not $message) { return $false }
+    $pathStarts = [regex]::Matches($message, '\\Device\\|\b[A-Za-z]:\\').Count
+    $needle = [regex]::Escape("\Windows Defender\Platform\$PlatformVersion\")
+    $platformPaths = [regex]::Matches($message, $needle, 'IgnoreCase').Count
+    return ($pathStarts -gt 0 -and $platformPaths -eq $pathStarts)
+}
+
+function Invoke-DriversCheck {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [switch] $Human,
+        [switch] $PassThru
+    )
+
+    $id = 'drivers'
+    $category = 'drivers'
+    $commands = @(
+        # spellchecker:ignore-next-line
+        'Get-CimInstance Win32_PnPSignedDriver | Select-Object DeviceName, DriverVersion, DriverDate, Manufacturer'
+        'pnputil /enum-drivers'
+        'pnputil /enum-devices /problem  # requires admin for full output'
+        'Get-WindowsUpdate -Category Drivers  # requires PSWindowsUpdate + admin'
+        "Get-WinEvent -FilterHashtable @{ LogName='Microsoft-Windows-CodeIntegrity/Operational'; Id=3001,3004 }"
+    )
+
+    $FailureSummary = 'Driver inventory check failed.'
+    $CheckBody = {
+        # spellchecker:ignore-next-line
+        $drivers = @(Get-CimInstance -ClassName Win32_PnPSignedDriver -ErrorAction Stop |
+                Select-Object DeviceName, DriverVersion, DriverDate, Manufacturer)
+
+        $driverStore = @(Get-DriverStoreInventory)
+        $unsignedInStore = @($driverStore | Where-Object {
+                -not $_.PSObject.Properties['SignerName'] -or
+                [string]::IsNullOrWhiteSpace($_.SignerName)
+            })
+
+        $ciCutoff = (Get-Date).AddDays(-7)
+        $ciEvents = @()
+        try {
+            $ciEvents = @(Get-WinEvent -FilterHashtable @{
+                    LogName      = 'Microsoft-Windows-CodeIntegrity/Operational'
+                    Id           = 3001, 3004
+                    StartTime    = $ciCutoff
+                } -ErrorAction Stop)
+        } catch {
+            if ($_.Exception.Message -notmatch 'No events were found') {
+                Write-Verbose ('Test-Drivers: CodeIntegrity query failed. ' + $_.Exception.Message)
+            }
+        }
+        $ciEvents = @($ciEvents | Where-Object { $_.TimeCreated -ge $ciCutoff })
+        $platformVersion = $ciEvents.Count -gt 0 ? (Get-ActiveDefenderPlatformVersion) : $null
+        $platformEvents, $ciEvents = $ciEvents.Where({
+                Test-DefenderPlatformEvent -EventRecord $_ -PlatformVersion $platformVersion
+            }, 'Split')
+        $platformEventCount = $platformEvents.Count
+        $ciNewest = $ciEvents | Sort-Object TimeCreated -Descending | Select-Object -First 1
+
+        $threeYearsAgo = (Get-Date).AddYears(-3)
+        $oldSignedCount = 0
+        $inventory = foreach ($d in $drivers) {
+            $driverDate = $null
+            if ($d.DriverDate) {
+                try { $driverDate = [datetime]$d.DriverDate } catch { $driverDate = $null }
+            }
+            if ($driverDate -and $driverDate -lt $threeYearsAgo) { $oldSignedCount++ }
+
+            [pscustomobject]@{
+                device_name    = $d.DeviceName
+                manufacturer   = $d.Manufacturer
+                driver_version = $d.DriverVersion
+                driver_date    = $driverDate ? $driverDate.ToString('o') : $null
+            }
+        }
+
+        $elevated = Test-IsElevated
+        $adminFields = [System.Collections.Generic.List[string]]::new()
+
+        $problemDevices = @()
+        $pendingDriverUpdates = $null
+        if ($elevated) {
+            try {
+                $problemDevices = @(Get-PnpProblemDevice)
+            } catch {
+                Write-Verbose "Test-Drivers: pnputil problem probe failed. $($_.Exception.Message)"
+            }
+
+            if ($null -ne (Get-Module -ListAvailable PSWindowsUpdate -ErrorAction SilentlyContinue)) {
+                try {
+                    Import-Module PSWindowsUpdate -ErrorAction Stop
+                    $pendingDriverUpdates = @(Get-WindowsUpdate -Category 'Drivers' -ErrorAction Stop |
+                            ForEach-Object {
+                                [pscustomobject]@{
+                                    title   = $_.Title
+                                    kb      = $_.KB
+                                    size_mb = $_.Size ? [math]::Round($_.Size / 1MB, 1) : $null
+                                }
+                            })
+                } catch {
+                    Write-Verbose "Test-Drivers: PSWindowsUpdate query failed. $($_.Exception.Message)"
+                }
+            }
+        } else {
+            $adminFields.Add('problem_devices')
+            $adminFields.Add('pending_driver_updates')
+        }
+
+        $gpus = @()
+        try { $gpus = @(Get-GpuDriverInfo) } catch {
+            Write-Verbose "Test-Drivers: GPU probe failed. $($_.Exception.Message)"
+        }
+        $vendorClis = @()
+        try { $vendorClis = @(Get-VendorUpdateCli) } catch {
+            Write-Verbose "Test-Drivers: vendor CLI probe failed. $($_.Exception.Message)"
+        }
+
+        $hasPendingUpdates = $null -ne $pendingDriverUpdates -and $pendingDriverUpdates.Count -gt 0
+        $severity = 'OK'
+        if ($ciEvents.Count -gt 0 -or $unsignedInStore.Count -gt 0 -or $problemDevices.Count -gt 0) {
+            $severity = 'WARN'
+        } elseif ($hasPendingUpdates -or $oldSignedCount -gt 0) {
+            $severity = 'INFO'
+        }
+
+        $ciPart = "$($ciEvents.Count) CodeIntegrity event(s) in 7d"
+        if ($platformEventCount -gt 0) {
+            $ciPart += " ($platformEventCount under the active Defender platform folder excluded)"
+        }
+        $summaryParts = [System.Collections.Generic.List[string]]@(
+            "$($drivers.Count) drivers"
+            "$($unsignedInStore.Count) unsigned in store"
+            $ciPart
+            "$oldSignedCount signed >3yr old"
+        )
+        if ($problemDevices.Count -gt 0) {
+            $summaryParts.Add("$($problemDevices.Count) device(s) with problem codes")
+        }
+        if ($hasPendingUpdates) {
+            $summaryParts.Add("$($pendingDriverUpdates.Count) driver update(s) pending")
+        }
+        if ($vendorClis.Count -gt 0) {
+            $summaryParts.Add("vendor update CLI: $($vendorClis[0].vendor)")
+        }
+        $summary = ($summaryParts -join '; ') + '.'
+
+        $detail = @{
+            total_drivers              = $drivers.Count
+            unsigned_in_store_count    = $unsignedInStore.Count
+            unsigned_in_store          = @($unsignedInStore | Select-Object -First 20)
+            code_integrity_event_count = $ciEvents.Count
+            code_integrity_newest_event_unix = $ciNewest ?
+                ([datetimeoffset]$ciNewest.TimeCreated).ToUnixTimeSeconds() : $null
+            code_integrity_platform_excluded_count = $platformEventCount
+            defender_platform_version  = $platformVersion
+            code_integrity_events      = @($ciEvents | ForEach-Object {
+                    [pscustomobject]@{
+                        provider_name = $_.ProviderName
+                        id            = $_.Id
+                        time_created  = $_.TimeCreated ? $_.TimeCreated.ToString('o') : $null
+                        message       = $_.Message
+                    }
+                } | Select-Object -First 10)
+            old_signed_count           = $oldSignedCount
+            oldest_drivers             = @($inventory | Where-Object { $_.driver_date } |
+                    Sort-Object driver_date | Select-Object -First 5)
+            total_in_driver_store      = $driverStore.Count
+            problem_devices            = @($problemDevices | Select-Object -First 20)
+            pending_driver_updates     = $pendingDriverUpdates
+            gpus                       = $gpus
+            vendor_update_clis         = $vendorClis
+        }
+
+        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+            -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
+            -NeedsAdmin $false -RanSuccessfully $true `
+            -AdminFields $adminFields
+    }
+    . (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+    if ($PassThru) { return $result }
+}
+
+if ($MyInvocation.InvocationName -eq '.') { return }
+
+Invoke-DriversCheck -Human:$Human

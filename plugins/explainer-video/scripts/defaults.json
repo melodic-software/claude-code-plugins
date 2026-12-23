@@ -1,0 +1,32 @@
+{
+  "loudness": {
+    "integrated_lufs": -16.0,
+    "tolerance_lu": 1.0,
+    "true_peak_max_dbtp": -1.0,
+    "limiter_true_peak_dbtp": -2.0,
+    "loudness_range_lu": 11.0
+  },
+  "captions": {
+    "max_words": 8,
+    "min_seconds": 0.834,
+    "seconds_per_word": 0.3
+  },
+  "silent_hold": {
+    "report_over_seconds": 3.0
+  },
+  "captions_only_hold": {
+    "min_seconds": 3.0,
+    "seconds_per_word": 0.3,
+    "extra_seconds": 1.0
+  },
+  "frames": {
+    "width": 1920,
+    "height": 1080,
+    "scale": 2,
+    "min_height": 1080,
+    "min_luma_ssim": 0.999,
+    "caption_band": 0.24
+  },
+  "upload_limit_mb": 10,
+  "contact_sheet_max_bytes": 10000000
+}

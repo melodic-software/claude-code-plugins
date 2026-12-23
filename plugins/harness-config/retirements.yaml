@@ -1,0 +1,11 @@
+---
+id: harness-config-r001
+retired: 2026-11-22
+plugin_version: 5.8.0
+kind: file
+path: .claude/audit-pass.local.md
+content_match: '^[[:space:]]*suppressions:'
+action: migrate
+status: report-only
+successor: "the audit-pass personal override moved to <home>/audit-pass.local.md: copy any entries you still want by hand and delete .claude/audit-pass.local.md"
+note: "retired audit-pass personal override; harness-config no longer reads it"

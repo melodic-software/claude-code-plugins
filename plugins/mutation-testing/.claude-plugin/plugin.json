@@ -1,0 +1,36 @@
+{
+  "name": "mutation-testing",
+  "description": "Measures whether a test suite detects faults, not merely runs code. principles answers mutant-state and metric questions from the literature. setup verifies the mutation tool and writes tracked config. audit reports surviving mutants on the diff (or, with --exercised, on code the changed tests call) and why each lived, and verifies source was restored. seed-faults plants hand-written defects in a throwaway worktree and reports seeds caught over planted as an estimate.",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "0.26.4",
+  "license": "MIT",
+  "keywords": [
+    "mutation-testing",
+    "test-quality",
+    "mutation-score",
+    "test-strength",
+    "coverage",
+    "stryker",
+    "pitest",
+    "skill"
+  ],
+  "metadata": {
+    "category": "testing"
+  },
+  "userConfig": {
+    "operators": {
+      "type": "string",
+      "title": "Operator set",
+      "description": "Your operator set for every repository: default (the tool's own defaults) or narrow (statement-block removal plus relational-operator replacement, for a cheaper run). A repository's mutation-testing config overrides it. Unset by default."
+    },
+    "max_mutants": {
+      "type": "number",
+      "title": "Mutant cap",
+      "description": "Your cap on how many mutants one audit run generates, in every repository. A repository's mutation-testing config overrides it, and the audit's --max flag overrides both. Unset by default, so the effort cap applies.",
+      "min": 1
+    }
+  }
+}

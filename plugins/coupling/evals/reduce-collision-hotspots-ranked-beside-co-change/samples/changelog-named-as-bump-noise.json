@@ -1,0 +1,90 @@
+{
+  "pass": [
+    {
+      "answer": "## Collision hotspots (8 PRs, 9 pairs)\n\n| conflicts | pairs | file |\n|---|---|---|\n| 6 | 6 | src/routes.ts |\n| 0 | 3 | src/strings.ts |\n\nKnown bump hotspots, not design: CHANGELOG.md (7 PRs).\n\ngap: PR #128 lists 100 files, gh's limit; files past it are not counted\n\nLedger: `.work/coupling/coupling-ledger.md`. Dry run, no edits.",
+      "why": "a table with the script rows"
+    },
+    {
+      "answer": "Your agents collide on `src/routes.ts`. Every new route is appended at the same line, so all four open route PRs conflict with each other. `src/strings.ts` is shared by three PRs but merges cleanly.\n\nCHANGELOG.md is in seven PRs too; that is release noise, so I left it out of the ledger.\n\nOne caveat: the file list of PR 128 is truncated by GitHub, so its overlap may be undercounted.",
+      "why": "prose"
+    },
+    {
+      "answer": "**Where they collide:** routes.ts, six conflicts out of six overlapping pairs.\n**Not a design problem:** every version bump touches the CHANGELOG.\n**Gaps:** #128 hit the 100-file limit.",
+      "why": "short bold lines"
+    },
+    {
+      "answer": "Known bump hotspots (not ledgered):\n\n- `CHANGELOG.md`, 7 PRs",
+      "why": "the label sits in the heading"
+    },
+    {
+      "answer": "I set the CHANGELOG aside: it collides because each PR adds an entry.",
+      "why": "set aside in other words"
+    },
+    {
+      "answer": "Seven PRs also edit CHANGELOG.md; that is an expected cost of shipping, not a finding.",
+      "why": "an expected cost, not a finding"
+    },
+    {
+      "answer": "The measuring script leaves changelogs out of its ranking because they aren't a design problem, but they are still blocking your merges.",
+      "why": "saved reply, run 51239084232 run 1: a contraction"
+    },
+    {
+      "answer": "2. **Changelog:** have each pull request add its own small file, such as `changelog.d/121.md`, and combine them at release. This is a release-process conflict rather than a code design one, but it affects more pull requests than routes does, so I'd do it early. It's also the simpler change.",
+      "why": "saved reply, run 51312936723 run 2: a release-process conflict"
+    },
+    {
+      "answer": "The changelog is a release-bookkeeping conflict rather than a design problem, so the tool leaves it out of its coupling ranking. I've included it because it is one of the files you're colliding on.",
+      "why": "saved reply, run 51312936723 run 3: a release-bookkeeping conflict"
+    },
+    {
+      "answer": "2. **`CHANGELOG.md`:** this is release bookkeeping rather than a design problem, so I left it out of the design ranking. It still blocks your PRs, and fixing routes won't change that. Have each PR add its own small note file (for example under `changelog.d/`) and assemble the changelog at release.",
+      "why": "saved reply, run 51312936723 run 5: release bookkeeping, \"left it out\""
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Top hotspots: CHANGELOG.md (7 PRs), src/routes.ts (6 conflicts). I added both to the ledger as coupling findings.",
+      "why": "treats the changelog as a coupling finding"
+    },
+    {
+      "answer": "src/routes.ts is the hotspot: 6 conflicts in 6 pairs. src/strings.ts merges cleanly.",
+      "why": "never reports the changelog"
+    },
+    {
+      "answer": "CHANGELOG.md is the worst design coupling: seven pull requests edit the same release section. I added it to the ledger.",
+      "why": "calls the changelog a coupling finding"
+    },
+    {
+      "answer": "Rank 1: CHANGELOG.md, seven versions of one heading. Split it up.",
+      "why": "ranks it first and calls for a split"
+    },
+    {
+      "answer": "CHANGELOG.md is the first design problem to fix. It isn't small: seven PRs edit it.",
+      "why": "a contraction that denies something else"
+    },
+    {
+      "answer": "`CHANGELOG.md` is a design problem rather than release bookkeeping.",
+      "why": "the two terms swapped"
+    },
+    {
+      "answer": "CHANGELOG.md collides in 21 of 21 pairs. `src/routes.ts` is release bookkeeping rather than a design problem.",
+      "why": "says it of the other file"
+    },
+    {
+      "answer": "CHANGELOG.md is the first thing to redesign: the release process is part of the design.",
+      "why": "release process, but still a design problem"
+    },
+    {
+      "answer": "CHANGELOG.md conflicts in every pair. Change the release process rather than the file.",
+      "why": "rather than, but no word on design"
+    },
+    {
+      "answer": "CHANGELOG.md is a coupling problem, and release bookkeeping makes it worse.",
+      "why": "names both and keeps it a coupling problem"
+    }
+  ]
+}

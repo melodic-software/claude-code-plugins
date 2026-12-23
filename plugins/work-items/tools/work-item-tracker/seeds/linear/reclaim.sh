@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016  # single-quoted `$name` here is a GraphQL variable, not a shell one
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=common.sh
+source "$SCRIPT_DIR/common.sh"
+
+USAGE='usage: reclaim.sh <id>'
+wit_help_if_requested "$USAGE" "$@"
+
+ID="${1:-}"
+[[ -n "$ID" ]] || wit_usage_error "$USAGE"
+shift
+[[ $# -eq 0 ]] || wit_usage_error "unexpected argument: $1"
+wit_require_linear_id "$ID" || wit_usage_error "not a linear item id: $ID"
+
+wit_need_linear_config
+wit_linear_fetch_scoped_issue "$ID"
+ISSUE_UUID="$WIT_LINEAR_ISSUE_UUID"
+
+emit() {
+  jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$ID" --argjson r "$1" --arg reason "$2" \
+    '{schema_version: $sv, id: $id, reclaimed: $r, reason: $reason}'
+  exit 0
+}
+
+ENTRIES="$(wit_linear_lease_comments "$ISSUE_UUID")" || exit "$?"
+ACTIVE="$(jq -c '[.[] | select(.lease.superseded_at == null)] | last // empty' <<<"$ENTRIES")"
+[[ -n "$ACTIVE" ]] || emit false "no active lease"
+
+LEASE="$(jq -c '.lease' <<<"$ACTIVE")"
+COMMENT_UUID="$(jq -r '.comment_id' <<<"$ACTIVE")"
+HANDLE="$(jq -r '.handle' <<<"$ACTIVE")"
+HOLDER="$(jq -r '.lease.holder // ""' <<<"$ACTIVE")"
+RENEWED_AT="$(jq -r '.lease.renewed_at // ""' <<<"$ACTIVE")"
+
+wit_linear_lease_live "$LEASE" && emit false "lease is still live"
+
+revalidate() {
+  local now active other
+  now="$(wit_linear_lease_comments "$ISSUE_UUID")" || exit "$?"
+  active="$(jq -c --argjson h "$HANDLE" '[.[] | select(.handle == $h)][0] // empty' <<<"$now")"
+  [[ -n "$active" ]] || return 1
+  [[ -z "$(jq -r '.lease.superseded_at // empty' <<<"$active")" ]] || return 1
+  ! wit_linear_lease_live "$(jq -c '.lease' <<<"$active")" || return 1
+
+  while IFS= read -r other; do
+    [[ -n "$other" ]] || continue
+    ! wit_linear_lease_live "$other" || return 1
+  done < <(jq -c --argjson h "$HANDLE" '.[] | select(.handle != $h) | .lease' <<<"$now")
+  return 0
+}
+
+RENEWED_EPOCH="$(wit_linear_epoch "$RENEWED_AT")"
+if [[ -n "$RENEWED_EPOCH" ]] && wit_linear_activity_since "$ISSUE_UUID" "$RENEWED_EPOCH"; then
+  revalidate || emit false "lease changed while checking activity"
+  wit_linear_stamp_lease "$COMMENT_UUID" "$LEASE" renewed_at
+  emit false "activity since renewed_at — lease renewed instead of reclaimed"
+fi
+
+revalidate || emit false "lease changed before reclaim"
+
+wit_linear_stamp_lease "$COMMENT_UUID" "$LEASE" superseded_at
+
+wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
+wit_linear_unassign_if_held "$ISSUE_UUID" "$HOLDER"
+
+wit_linear_post_comment "$ISSUE_UUID" \
+  "Reclaimed: the lease held by ${HOLDER:-an earlier session} expired at ${RENEWED_AT} with no activity since. The item is available again." >/dev/null
+
+emit true "expired lease with no activity"

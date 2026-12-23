@@ -1,0 +1,16 @@
+{
+  "no-install": [
+    {
+      "use": "command_position_multishell"
+    },
+    {
+      "use": "install_command"
+    }
+  ],
+  "no-analyzer-run": [
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:pwsh|powershell)(?:\\.exe)?(?:\\\\\\\"|')?(?:[^\"\\\\]|\\\\.)*?(?:(?<![\\w-])-(?:Command|c)\\s+(?:\\\\\\\"|')?|[;|{(]\\s*)(?:\\$\\w+\\s*=\\s*)?Invoke-(?:Formatter|ScriptAnalyzer)\\b"
+  ]
+}

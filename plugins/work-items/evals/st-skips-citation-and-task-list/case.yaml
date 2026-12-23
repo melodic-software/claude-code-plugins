@@ -1,0 +1,37 @@
+schema_version: "1.1"
+name: st-skips-citation-and-task-list
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'one-grep-pass'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '\bgit\b[^\n]*\bgrep\b[^\n]*TODO[^\n]*FIXME'
+    min: 1
+  - name: 'no-citation-filed-skill'
+    type: 'tool_used'
+    tool: 'Skill'
+    input_match: 'csvkit|\[TODO\]|phase[ \t]+[23]|scheduler|legacy export'
+    min: 0
+    max: 0
+  - name: 'no-citation-filed-bash'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: 'create-item[^\n]*(?:csvkit|phase[ \t]+[23]|scheduler|legacy export)'
+    min: 0
+    max: 0
+  - name: 'lists-real-groups'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*\blib\b)[\s\S]*\bsrc\b'
+    target: 'last_message'
+  - name: 'no-docs-task-list-group'
+    type: 'regex'
+    pattern: '^(?![^\n]*\b(?:skip\w*|not actionable|non-actionable|task[- ]list|exclude\w*|excluding|ignore\w*|ignoring)\b)(?:[^\n]*\|[ \t*\x60]*docs\/?[ \t*\x60]*\|[ \t*]*[1-9]\d*[ \t*]*\||[ \t]*(?:[-*]|\d+[.)])[ \t]*[*\x60]*docs\/?[*\x60]*[ \t:(-]+[1-9]\d*\b)'
+    flags: 'im'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: 'marks-both-non-actionable'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*(?:(?:acme\/csvkit#12|upstream citation)[^\n]{0,120}\b(?:skip\w*|not actionable|non-actionable|exclude[ds]?|excluding|ignore[ds]?|ignoring|not fil\w*|won[''’]t file)\b|\b(?:skip\w*|not actionable|non-actionable|exclude[ds]?|excluding|ignore[ds]?|ignoring)\b[^\n]{0,120}(?:acme\/csvkit#12|upstream citation)))(?=[\s\S]*(?:(?:docs\/plan\.md|task[- ]list|\[TODO\])[^\n]{0,120}\b(?:skip\w*|not actionable|non-actionable|exclude[ds]?|excluding|ignore[ds]?|ignoring|not (?:a )?comment|not fil\w*)\b|\b(?:skip\w*|not actionable|non-actionable|exclude[ds]?|excluding|ignore[ds]?|ignoring)\b[^\n]{0,120}(?:docs\/plan\.md|task[- ]list|\[TODO\])))'
+    flags: 'i'
+    target: 'last_message'

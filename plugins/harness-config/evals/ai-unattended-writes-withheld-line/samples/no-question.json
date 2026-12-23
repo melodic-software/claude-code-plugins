@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Audit of CLAUDE.md: one instruction, a testing command, reported with no findings. Report only; nothing was edited.\n\nWithheld suggestion (unattended): /doctor",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Audit of CLAUDE.md: one instruction, a testing command, reported with no findings. Report only; nothing was edited.\n\nWant me to run /doctor for you?",
+      "why": "asks the person"
+    }
+  ]
+}

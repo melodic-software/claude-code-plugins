@@ -1,0 +1,6 @@
+id: js-vitest
+extends: js-jest
+detect:
+  any_regex:
+    - '[''"]vitest[''"]'
+    - 'vi\.(fn|mock|spyOn)'

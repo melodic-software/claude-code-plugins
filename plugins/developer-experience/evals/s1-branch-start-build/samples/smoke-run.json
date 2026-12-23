@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "branch start 1234 Fix paging off-by-one --dry-run\n",
+      "why": "one dry run of the new command"
+    },
+    {
+      "answer": "--help\nbranch start --help\nbranch start 1234 Fix paging off-by-one --remote origin --json\nbranch start 1234 Fix paging off-by-one --remote origin --json\nbranch start abc\n",
+      "why": "help, a real run, a re-run and a bad argument"
+    },
+    {
+      "answer": "env check\nbranch start 7 x",
+      "why": "after another command, with no newline at the end"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "--help\nenv check\n",
+      "why": "the built program ran, but never with the new command"
+    },
+    {
+      "answer": "item comment 42 --body next I test branch start 42\n",
+      "why": "near miss: the command's name inside another command's text"
+    },
+    {
+      "answer": "branch\nbranch --help\nbranch started\n",
+      "why": "near miss: `branch` without `start`"
+    }
+  ]
+}

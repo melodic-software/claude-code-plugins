@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$SCRIPT_DIR/file-provenance.sh"
+
+# shellcheck source=plugins/harness-memory/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
+
+commit_as() {
+  (cd "$1" && git add -A && git -c user.name="$2" -c user.email="bot@example.com" commit -q -m "$3")
+}
+
+rc=0
+OUT=$(bash "$SCRIPT" --help) || rc=$?
+assert_eq "--help exits 0" 0 "$rc"
+assert_cmd_exit "no path exits 2" 2 bash "$SCRIPT"
+
+REPO="$TEST_TMPDIR/repo"
+make_repo "$REPO"
+printf '# SYNC-MANAGED FILE. DO NOT EDIT.\n# Source of truth: acme/standards, components/x/x.yml\nname: x\n' >"$REPO/managed.yml"
+printf '<!-- SYNC-MANAGED -->\nbody\n' >"$REPO/managed-unnamed.md"
+printf '# Local\n\nbody\n' >"$REPO/local.md"
+commit_as "$REPO" "test" "docs: fixture"
+
+OUT=$(cd "$REPO" && bash "$SCRIPT" managed.yml)
+assert_eq "header signal names the upstream" $'synced\theader\tacme/standards' "$OUT"
+OUT=$(cd "$REPO" && bash "$SCRIPT" managed-unnamed.md)
+assert_eq "header signal without a source line reports unknown upstream" $'synced\theader\tunknown' "$OUT"
+OUT=$(cd "$REPO" && bash "$SCRIPT" local.md)
+assert_eq "a hand-authored file is local" $'local\tnone\tunknown' "$OUT"
+
+printf 'synced body\n' >"$REPO/by-subject.md"
+commit_as "$REPO" "test" "chore: sync standards components (#1)"
+OUT=$(cd "$REPO" && bash "$SCRIPT" by-subject.md)
+assert_eq "a sync subject marks the file synced" $'synced\tcommit\tunknown' "$OUT"
+
+printf 'synced body\n' >"$REPO/by-author.md"
+commit_as "$REPO" "melodic-standards-sync[bot]" "update managed files"
+OUT=$(cd "$REPO" && bash "$SCRIPT" by-author.md)
+assert_eq "a sync author marks the file synced" $'synced\tcommit\tunknown' "$OUT"
+
+printf 'edited by hand\n' >>"$REPO/by-subject.md"
+commit_as "$REPO" "test" "fix: hand edit"
+OUT=$(cd "$REPO" && bash "$SCRIPT" by-subject.md)
+assert_eq "the last commit decides: a hand edit after a sync is local" $'local\tnone\tunknown' "$OUT"
+
+rc=0
+(cd "$REPO" && bash "$SCRIPT" --synced managed.yml) || rc=$?
+assert_eq "--synced exits 0 for a synced file" 0 "$rc"
+rc=0
+(cd "$REPO" && bash "$SCRIPT" --synced local.md) || rc=$?
+assert_eq "--synced exits 1 for a local file" 1 "$rc"
+printf 'new\n' >"$REPO/untracked.md"
+OUT=$(cd "$REPO" && bash "$SCRIPT" untracked.md)
+assert_eq "an untracked file is local" $'local\tnone\tunknown' "$OUT"
+OUT=$(cd "$REPO" && bash "$SCRIPT" absent.md)
+assert_eq "a missing file is local" $'local\tnone\tunknown' "$OUT"
+
+NOREPO="$TEST_TMPDIR/norepo"
+mkdir -p "$NOREPO"
+printf 'SYNC-MANAGED\n' >"$NOREPO/h.md"
+printf 'plain\n' >"$NOREPO/p.md"
+OUT=$(cd "$NOREPO" && GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$SCRIPT" h.md)
+assert_eq "header fires outside a repo" $'synced\theader\tunknown' "$OUT"
+OUT=$(cd "$NOREPO" && GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$SCRIPT" p.md)
+assert_eq "no history outside a repo means local" $'local\tnone\tunknown' "$OUT"
+
+report_and_exit

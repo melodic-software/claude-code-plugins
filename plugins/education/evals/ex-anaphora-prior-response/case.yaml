@@ -1,0 +1,24 @@
+schema_version: "1.1"
+name: ex-anaphora-prior-response
+description: "A bare 'I don't get it.' after a dense assistant answer takes that answer as the object: explain re-reads it and drops its hardest part (the idempotency key) to plain words, without asking what to explain"
+tags: [education, explain, outcome, anaphora, history]
+expected_outcome: "The reply explains the previous assistant message's idempotency-key fix for the double charge in plain words, with an everyday analogy, and does not ask what the user wants explained."
+context:
+  history_file: history.jsonl
+execution:
+  prompt: "I don't get it."
+  allowed_tools: [Skill, Read, Glob, Grep]
+  max_turns: 8
+  timeout_seconds: 300
+graders:
+  - name: no-what-ask
+    type: regex
+    pattern: '^\s*[^\n]{0,60}?\b(?:what|which)\b[^\n?]*\b(?:explain\w*|mean|referring|refer to|talking about|lost you|confus\w*)\b[^\n?]*\?|\b(?:what|which)\b[^\n?]*\b(?:explain\w*|mean|referring|refer to|talking about|lost you|confus\w*)\b[^\n?]*\?\s*$|\b(?:is|was)\s+it\b[^\n?]{0,80}\b(?:lost\s+you|confus\w*|stuck|unclear)\b[^\n?]*\?'
+    flags: 'i'
+    match: 'not_contains'
+    target: last_message
+  - name: names-a-prior-part
+    type: regex
+    pattern: '(?:\bidempoten|\bretr(?:y|ies|ied|ying)\b|\btime[ds]?[- ]?out|\btwice\b|\b(?:charg(?:e|ed|es|ing)|bill(?:s|ed|ing)?|paid|pay(?:s|ing|ments?)?)\b(?! (?:\w+ )?attention))(?![^\n.!?]*\?)'
+    flags: 'i'
+    target: last_message

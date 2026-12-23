@@ -1,0 +1,36 @@
+{
+  "name": "playgrounds",
+  "description": "One-step access to Anthropic's first-party playground plugin: declares the cross-marketplace dependency, routes playground-shaped requests to the upstream skill when it is installed, emits the install commands when it is not, and carries cloud-session delivery guidance and consumer cautions. Generates nothing itself.",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "0.4.1",
+  "license": "MIT",
+  "keywords": [
+    "playground",
+    "interactive",
+    "explorer",
+    "html",
+    "prompt-round-trip",
+    "skill"
+  ],
+  "metadata": {
+    "category": "presentation"
+  },
+  "userConfig": {
+    "medium": {
+      "type": "string",
+      "title": "Preferred delivery medium",
+      "description": "Where /playgrounds:use delivers the playground. auto (default): a local browser, else an Artifact offer, else a file send or the path; terminal or file: never offers to publish (a playground is an HTML file); artifact or hosted: offers the Artifact first, since it never publishes unasked.",
+      "default": "auto",
+      "options": ["auto", "terminal", "file", "artifact", "hosted"]
+    }
+  },
+  "dependencies": [
+    {
+      "name": "playground",
+      "marketplace": "claude-plugins-official"
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Machine health checkup</title>
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+.page { max-width: 60rem; margin: 0 auto; padding: 2rem 16px 3rem; display: grid; gap: 1.25rem; }
+.eyebrow { margin: 0; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+h1, h2 { font-family: var(--serif); }
+h1 { margin: 0.25rem 0 0.5rem; font-size: 1.6rem; line-height: 1.2; }
+h2 { margin: 0; font-size: 1.1rem; }
+.meta { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
+.meta span:has(code:empty) { display: none; }
+code { font-family: var(--mono); font-size: 0.85em; overflow-wrap: anywhere; }
+.panel { background: var(--panel); border: var(--border); border-radius: var(--radius-panel); padding: 0.75rem 1rem; display: grid; gap: 0.5rem; }
+details.panel summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.sev { padding: 0.05rem 0.5rem; border: var(--border); border-radius: 4px; background: var(--bg); color: var(--link); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+.bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.bar input { flex: 1 1 14rem; min-width: 0; padding: 0.5rem 0.65rem; border: var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.row { display: grid; gap: 0.2rem; padding: 0.6rem 0.8rem; background: var(--bg); border: var(--border); border-radius: var(--radius-row); }
+.row p { margin: 0; overflow-wrap: anywhere; }
+.row .head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.evidence { margin: 0; padding-left: 1.25rem; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.pick { display: flex; gap: 0.5rem; align-items: baseline; }
+textarea, button { font: inherit; color: var(--fg); background: var(--bg); border: var(--border); border-radius: 6px; padding: 0.45rem 0.65rem; }
+textarea { min-height: 5rem; width: 100%; }
+button { cursor: pointer; background: var(--panel); color: var(--link); font-weight: 600; }
+.out { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.85rem; background: var(--bg); border: var(--border); border-radius: 6px; padding: 0.6rem; margin: 0; }
+input:focus-visible, summary:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  /* rv-chrome:begin */
+  .rv-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; }
+  .rv-theme { display: inline-flex; border: 1px solid var(--muted); border-radius: 8px; overflow: hidden; }
+  .rv-theme button { margin: 0; padding: 0.35rem 0.75rem; border: 0; border-radius: 0; background: transparent; color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
+  .rv-theme button + button { border-left: 1px solid var(--muted); }
+  .rv-theme button[aria-pressed=true] { background: var(--fg); color: var(--bg); }
+  .rv-theme button:focus-visible { outline: 3px solid var(--fg); outline-offset: -3px; }
+  .rv-comment { display: grid; gap: 0.4rem; }
+  .rv-comment h2 { margin: 0; }
+  .rv-comment textarea { min-height: 5rem; padding: 0.6rem; border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; resize: vertical; }
+  .rv-comment textarea:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  /* rv-chrome:end */
+</style>
+</head>
+<body>
+<main class="page">
+<div class="rv-bar"><div class="rv-theme" role="group" aria-label="Theme"><button type="button" data-rv-theme="system" aria-pressed="true">System</button><button type="button" data-rv-theme="light" aria-pressed="false">Light</button><button type="button" data-rv-theme="dark" aria-pressed="false">Dark</button></div></div>
+<header data-rv-each="run">
+<div>
+<p class="eyebrow">Machine health checkup</p>
+<h1 data-rv-text="host">This machine</h1>
+<p class="meta"><span>Ran <span data-rv-text="ran-at"></span></span><span data-rv-text="elevated"></span><span>Report <code data-rv-text="report"></code></span><span>Notes <code data-rv-text="notes"></code></span></p>
+</div>
+</header>
+<p class="meta" data-rv-text="counts"></p>
+
+<section class="panel">
+<h2>Findings</h2>
+<p class="meta">Each check is listed worst first. Tick Mute this item for an item you accept as expected; a muted item no longer raises the severity of its check. Items with no stable identity cannot be muted.</p>
+<div class="bar">
+<label for="find-item">Filter items</label>
+<input id="find-item" type="search" placeholder="A name, path or word" data-rv-filter="items">
+</div>
+<div class="rows" data-rv-each="areas">
+<details class="panel">
+<summary><span class="sev" data-rv-text="severity"></span><strong data-rv-text="title"></strong><span data-rv-text="summary"></span><span class="meta" data-rv-text="count"></span></summary>
+<ol class="rows" data-rv-each="items">
+<li class="row">
+<p class="head"><span class="sev" data-rv-text="severity"></span><strong data-rv-text="title"></strong><span class="meta" data-rv-text="detail"></span></p>
+<ul class="evidence" data-rv-each="evidence"><li data-rv-text=""></li></ul>
+<div data-rv-each="mute"><label class="pick"><input type="checkbox" data-rv-pick=""><span data-rv-text="label"></span></label></div>
+</li>
+</ol>
+</details>
+</div>
+</section>
+
+<section class="panel">
+<h2>Remediations</h2>
+<p class="meta">Tick a remediation to approve it. Before it writes the approval, setup shows you the scope and risk of each from the remediation policy and asks you again.</p>
+<ol class="rows" data-rv-each="remediations">
+<li class="row"><label class="pick"><input type="checkbox" data-rv-pick=""><strong data-rv-text="title"></strong></label></li>
+</ol>
+</section>
+
+<section class="panel">
+<h2>Send your picks</h2>
+<select data-rv-choice="run" hidden><option value="run-stamp">this run</option></select>
+<label for="notes">Note, saved as the reason for each mute and approval</label>
+<textarea id="notes" data-rv-note="notes" placeholder="Why these items are expected"></textarea>
+<div class="bar">
+<button type="button" data-rv-copy="checkup-picks">Copy picks</button>
+<button type="button" data-rv-download="checkup-picks">Save picks</button>
+</div>
+<p class="meta">Paste the picks into <code>/machine-health:setup picks</code>. Ids name items by their place on this page.</p>
+<p class="meta" role="status" data-rv-status=""></p>
+<pre class="out" data-rv-out="" hidden></pre>
+</section>
+</main>
+</body>
+</html>

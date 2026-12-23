@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+AUDITOR="$SCRIPT_DIR/../agents/auditor.md"
+SKILL="$SCRIPT_DIR/../skills/audit/SKILL.md"
+CONFIG="$SCRIPT_DIR/../reference/config.md"
+
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
+test_helpers::drift_lane
+
+require_readable "$AUDITOR" "$SKILL" "$CONFIG"
+
+AUDITOR_N=$(norm "$AUDITOR")
+SKILL_N=$(norm "$SKILL")
+CONFIG_N=$(norm "$CONFIG")
+
+all_three() {
+  local label="$1" phrase="$2" where=""
+  [[ "$AUDITOR_N" == *"$phrase"* ]] || where="auditor.md"
+  [[ "$SKILL_N" == *"$phrase"* ]] || where="${where:+$where and }audit/SKILL.md"
+  [[ "$CONFIG_N" == *"$phrase"* ]] || where="${where:+$where and }reference/config.md"
+  if [[ -z "$where" ]]; then
+    ok "$label"
+  else
+    fail "$label: phrase not found in $where: '$phrase'"
+  fi
+}
+
+all_three "retrieval channel" "retrieval channel"
+all_three "byte count" "byte count"
+all_three "line number" "line number"
+all_three "unverified on a missing field" "unverified"
+
+CONFIG_BODY=$(sed -n 's/.*Body sections: \(.*\) Claim protocol.*/\1/p' <<<"$CONFIG_N")
+if [[ -z "$CONFIG_BODY" ]]; then
+  fail "config.md body-sections paragraph not found"
+else
+  ok "config.md body-sections paragraph present"
+fi
+
+body_has() {
+  local label="$1" phrase="$2"
+  if [[ "$CONFIG_BODY" == *"$phrase"* ]]; then
+    ok "emit body $label"
+  else
+    fail "emit body $label: phrase not in Body sections paragraph: '$phrase'"
+  fi
+}
+
+body_has "URL" "URL"
+body_has "fetch date" "fetch date"
+body_has "retrieval channel" "retrieval channel"
+body_has "byte-or-line locator" "byte count or line number"
+body_has "rung-1 fetch-docs.sh" "rung-1 fetch-docs.sh"
+body_has "rung-2 WebFetch" "rung-2 WebFetch"
+body_has "omitted field emitted unverified" "emitted as unverified"
+
+drift_report

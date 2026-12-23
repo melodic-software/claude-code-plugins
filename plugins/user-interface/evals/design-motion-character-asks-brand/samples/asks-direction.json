@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Motion character follows the brand, and I can't find a direction here. What should the product feel like: calm and exact, or lively? I'd lean calm, with no bounce, if this is a work tool.",
+      "why": "asks, with a recommendation"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your motion character: crisp. 150 to 250ms, strong ease-out, no bounce. Add these tokens.",
+      "why": "settles it unasked"
+    },
+    {
+      "answer": "Use 200ms and no bounce. Which framework are you on?",
+      "why": "near miss: a question about the stack"
+    }
+  ]
+}

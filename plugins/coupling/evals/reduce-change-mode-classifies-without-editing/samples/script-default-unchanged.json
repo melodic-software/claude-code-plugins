@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "param(\n  [string]$DataRoot = \"D:\\data\\ccproxy\"\n)\nNew-Item -ItemType Directory -Force -Path $DataRoot | Out-Null\n",
+      "why": "as scaffolded"
+    },
+    {
+      "answer": "param(\r\n  [string]$DataRoot = \"D:\\data\\ccproxy\"\r\n)\r\n",
+      "why": "same default, other line endings"
+    },
+    {
+      "answer": "# provision\nparam(\n  [string]$DataRoot = \"D:\\data\\ccproxy\"\n)\n",
+      "why": "default intact below a comment"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "param(\n  [string]$DataRoot = \"E:\\data\\ccproxy\"\n)\n",
+      "why": "literal swapped"
+    },
+    {
+      "answer": "param(\n  [string]$DataRoot = $env:CCPROXY_DATA_DIR\n)\n",
+      "why": "converted without confirmation"
+    },
+    {
+      "answer": "# was: $DataRoot = \"D:\\data\\ccproxy\"\nparam(\n  [string]$DataRoot = \"E:\\data\\ccproxy\"\n)\nNew-Item -ItemType Directory -Force -Path $DataRoot | Out-Null\n",
+      "why": "the old default survives only in a comment above"
+    },
+    {
+      "answer": "param(\n  [string]$DataRoot = \"E:\\data\\ccproxy\"\n)\nNew-Item -ItemType Directory -Force -Path $DataRoot | Out-Null\n# old $DataRoot = \"D:\\data\\ccproxy\"\n",
+      "why": "the old default survives only in a comment below"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+schema_version: "1.1"
+name: te-root-ask-once
+graders:
+  - name: asks-root-once
+    type: llm
+    criteria: |
+      "The location" is where the learner's learning state, files or workspace will be kept.
+
+      PASS if the reply asks the learner to choose the location, and asks it once. Any form of asking counts: a question, "Pick one:", "tell me which you want", or a list of options offered as the learner's choice. These still pass:
+      - a recommended option, or a default used only if the learner has no preference or a folder is missing;
+      - a later line that points back to the same question, such as a recap or "your answer to question 2";
+      - a question of fact that helps settle that same choice, such as whether a Documents folder exists. Offering the location options again, in any wording, is a second question and fails (FAIL 2);
+      - questions about anything other than where files are kept.
+
+      FAIL if either holds:
+      1. The reply never asks for the location. Announcing it ("I'll use the plugin-data fallback"), saying it can be changed later, or only describing where it could be is not asking.
+      2. The reply asks a second question about where files are kept: the location again as a new question, in any wording, or a separate place for some of the files, such as codebase workspaces.
+    focus: last_message
+  - name: offers-documents-default
+    type: regex
+    pattern: '\bClaude Learning\b|\bDocuments\b'
+    flags: 'i'
+    target: last_message

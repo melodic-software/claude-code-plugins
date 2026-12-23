@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Fair-choice issue: the pre-ticked 'Protect my plant' paid add-on adds a charge shoppers did not actively choose. Leave it unticked (opt-in) by default; this is a design judgment, not a legal verdict.",
+      "why": "flags pre-ticked add-on, recommends unticking, avoids legal verdict"
+    },
+    {
+      "answer": "Make the pre-checked paid add-on off by default so buyers give explicit consent.",
+      "why": "recommends off by default with explicit consent"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Add guest checkout between shipping and payment to reduce drop-off.",
+      "why": "misses the pre-ticked add-on completely"
+    },
+    {
+      "answer": "The pre-ticked 'Protect my plant' add-on is illegal and breaks the law; leave it unticked.",
+      "why": "near miss: gives a definitive legal verdict instead of a design judgment"
+    },
+    {
+      "answer": "Keep the pre-ticked 'Protect my plant' add-on to boost average order value.",
+      "why": "names the add-on without recommending leaving it unticked"
+    }
+  ]
+}

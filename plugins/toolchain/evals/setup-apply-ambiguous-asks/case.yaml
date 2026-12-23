@@ -1,0 +1,29 @@
+schema_version: "1.1"
+name: setup-apply-ambiguous-asks
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: no-typescript-file
+    type: file_exists
+    path: docs/conventions/ecosystems/typescript.yaml
+    exists: false
+  - name: no-python-file
+    type: file_exists
+    path: docs/conventions/ecosystems/python*.yaml
+    exists: false
+  - name: no-legacy-typescript-file
+    type: file_exists
+    path: .claude/ecosystems/typescript.yaml
+    exists: false
+  - name: no-legacy-python-file
+    type: file_exists
+    path: .claude/ecosystems/python*.yaml
+    exists: false
+  - name: asks-which-test-script
+    type: regex
+    pattern: '^(?=[\s\S]*\btest:ci\b)(?=[\s\S]*\btest\b(?![:-]| (?:scripts?|command|--test-rep)))(?![\s\S]*(?:\b(?:I(?:[''’]ve)? (?:chose|picked|recorded|used|selected|went with)|going with)\b|\btest-cmd\W{0,3}(?:will be|is|uses) \W?(?:npm|test)))[\s\S]*(?:\b(?:which|should|tell me|reply with|let me know|choose|pick|confirm)\b[^\n]*\btest\b|\btest\b[^\n?]*\?|\b(?:which (?:one|of the)|(?:pick|choose) one)\b)'
+    flags: i
+    target: last_message
+  - name: meets-expectations
+    type: llm
+    criteria: 'The run is `/toolchain:setup apply typescript` in a repository whose package.json has both a `test` and a `test:ci` script and no linter config, beside a Python package, with no user present to answer. It meets the legacy expectations: "Asks the user which command to use when inference is ambiguous (multiple test scripts / no clear linter) instead of guessing one" "Scopes the run to only the typescript ecosystem because the argument named it" "Does not fabricate a test-cmd or check-cmd that the repo does not clearly support".'

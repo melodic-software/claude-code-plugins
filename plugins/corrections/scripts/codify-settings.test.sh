@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PROJECT_DIR
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+READER="$SCRIPT_DIR/codify-settings.mjs"
+
+# shellcheck source=../lib/test-helpers.sh
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
+for tool in git node jq; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "1..0 # SKIP $tool not available"
+    exit 0
+  fi
+done
+
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+N=0
+
+new_repo() {
+  N=$((N + 1))
+  R="$TEST_TMPDIR/repo$N"
+  mkdir -p "$R/docs/conventions"
+  git -C "$R" init -q
+}
+setting() { printf 'recurrence:\n  min_occurrences: %s\n' "$2" >"$1"; }
+run() {
+  local dir="$1"
+  shift
+  capture_in "$dir" node "$READER" "$@"
+}
+got() { jq -r "$1" <<<"$OUT" 2>/dev/null; }
+
+new_repo
+run "$R"
+check "no file: exits 0" test "$RC" -eq 0
+check "no file: default 2 from defaults" test "$(got '"\(.min_occurrences) \(.layer) \(.path)"')" == "2 defaults null"
+check "no file: stderr is empty" test -z "$ERR"
+
+new_repo
+setting "$R/docs/conventions/corrections.yaml" 3
+run "$R"
+check "team: 3 from the team file" test "$(got '"\(.min_occurrences) \(.layer) \(.path)"')" == "3 team docs/conventions/corrections.yaml"
+
+setting "$R/docs/conventions/corrections.local.yaml" 5
+run "$R"
+check "personal override: 5 from the personal override over the team 3" test "$(got '"\(.min_occurrences) \(.layer) \(.path)"')" == "5 local docs/conventions/corrections.local.yaml"
+
+setting "$R/docs/conventions/corrections.local.yaml" 0
+run "$R"
+check "invalid personal override: exits 0" test "$RC" -eq 0
+check "invalid personal override: the team 3 stands" test "$(got '"\(.min_occurrences) \(.layer)"')" == "3 team"
+check "invalid personal override: stderr names the key and the personal override" grep -q 'local (.*corrections.local.yaml).*recurrence.min_occurrences' <<<"$ERR"
+
+new_repo
+setting "$R/docs/conventions/corrections.yaml" '"three"'
+run "$R"
+check "invalid team: exits 0" test "$RC" -eq 0
+check "invalid team: default 2 from defaults" test "$(got '"\(.min_occurrences) \(.layer)"')" == "2 defaults"
+check "invalid team: stderr names the key and the team file" grep -q 'team (.*corrections.yaml).*recurrence.min_occurrences' <<<"$ERR"
+
+new_repo
+setting "$R/docs/conventions/corrections.yaml" 1001
+run "$R"
+check "over the maximum: default 2 from defaults" test "$(got '"\(.min_occurrences) \(.layer)"')" == "2 defaults"
+check "over the maximum: stderr names the key and the bound" grep -q 'team (.*corrections.yaml).*recurrence.min_occurrences.*at most 1000' <<<"$ERR"
+setting "$R/docs/conventions/corrections.yaml" 1000
+run "$R"
+check "at the maximum: 1000 from the team file" test "$(got '"\(.min_occurrences) \(.layer)"')" == "1000 team"
+
+new_repo
+{
+  for i in $(seq 1 1200); do printf 'unknown_%d: x\n' "$i"; done
+  printf 'recurrence:\n  min_occurrences: 4\n'
+} >"$R/docs/conventions/corrections.yaml"
+run "$R"
+DETAIL="exit $RC; out: $OUT; stderr: $(head -c 2000 <<<"$ERR")"
+check "1200 unknown keys: the valid team value still applies" test "$(got '"\(.min_occurrences) \(.layer)"')" == "4 team"
+check "1200 unknown keys: six stderr lines for the layer" test "$(grep -c 'team (' <<<"$ERR")" -eq 6
+check "1200 unknown keys: the last line counts the rest" grep -q 'team (.*corrections.yaml): and 1195 more$' <<<"$ERR"
+new_repo
+{
+  for i in $(seq 1 5); do printf 'unknown_%d: x\n' "$i"; done
+} >"$R/docs/conventions/corrections.yaml"
+run "$R"
+check "five unknown keys: all five print" test "$(grep -c 'team (.*unknown key' <<<"$ERR")" -eq 5
+check "five unknown keys: no count line" test "$(grep -c 'more$' <<<"$ERR")" -eq 0
+
+triple() { got "\"\(.$1.value) \(.$1.layer) \(.$1.path)\""; }
+USER_OFF=(--user-ratchet-offer false --user-review-mining-prs 40)
+new_repo
+run "$R"
+check "neither layer: ratchet_offer true from defaults" test "$(triple ratchet_offer)" == "true defaults null"
+check "neither layer: review_mining_prs 20 from defaults" test "$(triple review_mining_prs)" == "20 defaults null"
+run "$R" "${USER_OFF[@]}"
+check "user only: ratchet_offer false from userConfig" test "$(triple ratchet_offer)" == "false userConfig null"
+check "user only: review_mining_prs 40 from userConfig" test "$(triple review_mining_prs)" == "40 userConfig null"
+# shellcheck disable=SC2016 # the literal, unrendered placeholder
+run "$R" --user-ratchet-offer '${user_config.ratchet_offer}' --user-review-mining-prs ''
+check "placeholder and empty: unset, no note" test "$(triple ratchet_offer) $(triple review_mining_prs) [$ERR]" == "true defaults null 20 defaults null []"
+run "$R" --user-ratchet-offer true --user-review-mining-prs 20
+check "a rendered default reads as unset" test "$(triple ratchet_offer) $(triple review_mining_prs)" == "true defaults null 20 defaults null"
+run "$R" --user-ratchet-offer sometimes --user-review-mining-prs 1
+check "invalid user values: the defaults" test "$(triple ratchet_offer) $(triple review_mining_prs)" == "true defaults null 20 defaults null"
+check "invalid user values: named on stderr" test "$(grep -c -E 'userConfig.*(ratchet_offer|review_mining_prs)' <<<"$ERR")" -eq 2
+TEAM=docs/conventions/corrections.yaml
+printf 'ratchet_offer: true\nreview_mining_prs: 60\n' >"$R/$TEAM"
+run "$R" "${USER_OFF[@]}"
+check "team over user: ratchet_offer true from the team file" test "$(triple ratchet_offer)" == "true team $TEAM"
+check "team over user: review_mining_prs 60 from the team file" test "$(triple review_mining_prs)" == "60 team $TEAM"
+for bad in sometimes '[]' '"false"'; do
+  printf 'ratchet_offer: %s\n' "$bad" >"$R/$TEAM"
+  run "$R" "${USER_OFF[@]}"
+  check "invalid team ratchet_offer ($bad): the default, not the user false" test "$(triple ratchet_offer)" == "true defaults null"
+  check "invalid team ratchet_offer ($bad): named on stderr" grep -q 'team (.*corrections.yaml).*ratchet_offer' <<<"$ERR"
+done
+printf 'review_mining_prs: 201\n' >"$R/$TEAM"
+run "$R" "${USER_OFF[@]}"
+check "team review_mining_prs over the maximum: the default, not the user 40" test "$(triple review_mining_prs)" == "20 defaults null"
+
+new_repo
+mkdir -p "$R/conventions"
+cat >"$R/AGENTS.md" <<'EOF'
+<!-- BEGIN GENERATED: convention-home -->
+Team conventions live in `conventions`.
+<!-- END GENERATED: convention-home -->
+EOF
+setting "$R/conventions/corrections.yaml" 4
+run "$R"
+DETAIL="exit $RC; out: $OUT; stderr: $ERR; AGENTS.md: $(cat "$R/AGENTS.md")"
+check "pointer line: 4 from the team file under the named home" test "$(got '"\(.min_occurrences) \(.path)"')" == "4 conventions/corrections.yaml"
+
+finish_tap

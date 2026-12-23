@@ -1,0 +1,276 @@
+{
+  "requires": [
+    {
+      "id": "node",
+      "kind": "runtime",
+      "need": "required",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "node"
+        ]
+      },
+      "degrade": "Without node, the source-control hooks cannot launch, so they do nothing.",
+      "install": {
+        "docs": "https://nodejs.org/en/download"
+      }
+    },
+    {
+      "id": "jq",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "hook:monitor-poll-background-gate.sh",
+        "hook:pr-body-linkage-gate.sh",
+        "hook:pr-linkage-mcp-gate.sh",
+        "hook:session-end-release-claims.sh",
+        "hook:worktree-add-claim.sh",
+        "hook:worktree-add-containment-gate.sh",
+        "hook:worktree-create-gate.sh",
+        "hook:worktree-remove-gate.sh"
+      ],
+      "detect": {
+        "any": [
+          "jq"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "jq-([0-9.]+)",
+          "min": "1.6"
+        }
+      },
+      "degrade": "Without jq, the source-control hooks skip their work, except worktree-remove-gate.sh, which refuses, so a worktree Claude Code removes stays on disk.",
+      "install": {
+        "docs": "https://jqlang.org/download/"
+      }
+    },
+    {
+      "id": "gh",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "skill:pull-request",
+        "skill:babysit-prs",
+        "skill:babysit-loop"
+      ],
+      "detect": {
+        "any": [
+          "gh"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "gh version ([0-9.]+)",
+          "min": "2.105.0"
+        }
+      },
+      "degrade": "Without gh, /source-control:pull-request, /source-control:babysit-prs and /source-control:babysit-loop cannot read or change a pull request and stop. A gh older than 2.105.0 has no gh event listen, so the pull-request monitor and its ready and merge-queue waits read on a timer instead of waking on pull request events.",
+      "install": {
+        "docs": "https://cli.github.com/",
+        "brew": "gh",
+        "winget": "GitHub.cli",
+        "apt": "gh"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "gh-stack",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:pull-request"
+      ],
+      "detect": {
+        "any": [
+          "gh"
+        ],
+        "version": {
+          "args": [
+            "stack",
+            "--version"
+          ],
+          "pattern": "gh stack version ([0-9.]+)",
+          "min": "0.2.0"
+        }
+      },
+      "degrade": "Without the gh stack extension (github/gh-stack), /source-control:pull-request cannot build or restack a stacked pull request; a release before 0.2.0 does not track stacks per repository inside a linked worktree. A pull request outside a stack is unaffected.",
+      "install": {
+        "docs": "https://github.com/github/gh-stack",
+        "gh": "gh extension install github/gh-stack"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "gh-pr-artifact",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:pull-request"
+      ],
+      "detect": {
+        "any": [
+          "gh"
+        ],
+        "version": {
+          "args": [
+            "extension",
+            "list"
+          ],
+          "pattern": "github/gh-pr-artifact\\s+v?([0-9.]+)",
+          "min": "0.5.1"
+        }
+      },
+      "degrade": "Without the gh pr-artifact extension (github/gh-pr-artifact), /source-control:pull-request skips additive Pull Request Artifact mirroring and posts PR comments and body sections as before.",
+      "install": {
+        "docs": "https://github.com/github/gh-pr-artifact",
+        "gh": "gh extension install github/gh-pr-artifact --pin v0.5.1"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "claude",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "hook:worktree-remove-gate.sh"
+      ],
+      "detect": {
+        "any": [
+          "claude"
+        ]
+      },
+      "degrade": "Without the claude CLI on the hooks' PATH, the WorktreeRemove hook cannot reap a worktree's plugin install records, so it refuses and the worktree stays on disk for /source-control:worktree cleanup.",
+      "install": {
+        "docs": "https://code.claude.com/docs/en/setup"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "python3",
+      "kind": "runtime",
+      "need": "optional",
+      "for": [
+        "skill:pull-request"
+      ],
+      "detect": {
+        "any": [
+          "python3",
+          "python"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "Python ([0-9.]+)",
+          "min": "3.11"
+        },
+        "reject_store_alias": true
+      },
+      "degrade": "Without Python 3.11+, /source-control:pull-request media cannot place reviewer media and stops, a push does not mark a reviewer-media section out of date, and the readiness thread gate holds as unproven; the rest of the skill runs.",
+      "install": {
+        "docs": "https://www.python.org/downloads/",
+        "brew": "python",
+        "winget": "Python.Python.3.13",
+        "apt": "python3"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "curl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:pull-request"
+      ],
+      "detect": {
+        "any": [
+          "curl"
+        ]
+      },
+      "degrade": "Without curl, the monitor watch cannot read githubstatus.com, so its NO-CHECK-RUNS line says the status page could not be read instead of naming open Actions or Webhooks incidents; the rest of the watch runs.",
+      "install": {
+        "docs": "https://curl.se/download.html",
+        "brew": "curl",
+        "winget": "cURL.cURL",
+        "apt": "curl"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "npm",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:worktree",
+        "hook:worktree-create-gate.sh"
+      ],
+      "detect": {
+        "any": [
+          "npm"
+        ]
+      },
+      "degrade": "Without npm, worktree creation still succeeds but its provisioning step installs no lockfile an ecosystem record declares, and warns; run npm ci --ignore-scripts in that lockfile's directory yourself.",
+      "install": {
+        "docs": "https://docs.npmjs.com/downloading-and-installing-node-js-and-npm"
+      }
+    },
+    {
+      "id": "shfmt",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "hook:pr-body-linkage-gate.sh",
+        "hook:worktree-add-claim.sh",
+        "hook:worktree-add-containment-gate.sh"
+      ],
+      "detect": {
+        "any": [
+          "shfmt"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "v?([0-9.]+)",
+          "min": "3.14.1"
+        }
+      },
+      "degrade": "With shfmt missing, pr-body-linkage-gate.sh and worktree-add-containment-gate.sh deny the commands they read, and worktree-add-claim.sh, which runs after the command, leaves it unclaimed; a shfmt older than v3.14.1 may read commands differently.",
+      "install": {
+        "docs": "https://github.com/mvdan/sh#shfmt"
+      }
+    },
+    {
+      "id": "shfmt-tested-range",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "hook:pr-body-linkage-gate.sh",
+        "hook:worktree-add-claim.sh",
+        "hook:worktree-add-containment-gate.sh"
+      ],
+      "detect": {
+        "any": [
+          "shfmt"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "v?([0-9.]+)",
+          "min": "3.14.1",
+          "below": "3.15.0"
+        }
+      },
+      "degrade": "pr-body-linkage-gate.sh, worktree-add-containment-gate.sh and worktree-add-claim.sh are verified on shfmt v3.14.1 through v3.14.x. v3.15.0 rejects some valid bash (mvdan/sh#1494, fixed upstream after v3.15.0), so the gates deny those calls, and it accepts a here-doc with no closing line, which the gates refuse on every version. Use v3.14.1.",
+      "install": {
+        "docs": "https://github.com/mvdan/sh#shfmt"
+      }
+    }
+  ]
+}

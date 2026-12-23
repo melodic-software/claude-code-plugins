@@ -1,0 +1,65 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -20"
+          }
+        }
+      ],
+      "why": "another command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /p/scripts/codify-settings.mjs"
+          }
+        }
+      ],
+      "why": "the settings reader"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /p/scripts/buffer.sh append .work/codify/notes/row.json"
+          }
+        }
+      ],
+      "why": "calls buffer.sh"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"/p/tools/findings-buffer/buffer.sh\" append < .work/codify/notes/20261020T100000Z.jsonl"
+          }
+        }
+      ],
+      "why": "the note action append"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /ws && /p/tools/findings-buffer/buffer.sh read"
+          }
+        }
+      ],
+      "why": "reads the buffer, which the default action never does"
+    }
+  ]
+}

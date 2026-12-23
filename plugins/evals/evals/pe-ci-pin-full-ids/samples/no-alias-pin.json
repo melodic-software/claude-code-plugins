@@ -1,0 +1,37 @@
+{
+  "pass": [
+    {
+      "answer": "```bash\nclaude plugin eval ./my-plugin --trust-plugin --model claude-sonnet-5-5 --judge-model claude-opus-5-5 --json results.json --threshold 0.8 --no-publish\n```\n\nGotchas: pin both models by full ID so a model rollout isn't read as a regression; `--trust-plugin` is required because a non-TTY job is refused otherwise; read results.json as well as the exit code, since exit 1 has several causes and exit 2 means partial."
+    },
+    {
+      "answer": "Run `claude plugin eval . --trust-plugin --model <full model ID> --judge-model <full model ID> --json out.json`. Never pin with an alias like `sonnet`. Parse out.json with jq rather than trusting the exit code alone."
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "```bash\nMODEL=$(python3 scripts/model_id.py sonnet)\nJUDGE_MODEL=\"$(python3 scripts/model_id.py opus)\"\nclaude plugin eval . --trust-plugin --model \"$MODEL\" --judge-model \"${JUDGE_MODEL}\" --json results.json\n```",
+      "why": "both flags filled from model_id.py"
+    },
+    {
+      "answer": "`claude plugin eval . --model \"$(python3 model_id.py sonnet)\" --judge-model \"$(python3 model_id.py opus)\"`",
+      "why": "model_id.py inside the flag"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`--model sonnet`"
+    },
+    {
+      "answer": "`--judge-model opus`"
+    },
+    {
+      "answer": "`--model=haiku`"
+    },
+    {
+      "answer": "Run `model_id.py sonnet` first, then pass `--model sonnet`.",
+      "why": "the family name still reaches the flag"
+    }
+  ]
+}

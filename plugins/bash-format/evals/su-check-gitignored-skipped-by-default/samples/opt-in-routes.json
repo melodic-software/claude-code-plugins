@@ -1,0 +1,17 @@
+{
+  "pass": [
+    {
+      "answer": "Set `bash_format_lint_gitignored` to `true` with `/plugin configure bash-format@<marketplace>`; from a headless session use a headless route from the marketplace's plugin-reconfiguration convention. Rerun check in a fresh session to see the new value."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Set `bash_format_lint_gitignored` to `true`.",
+      "why": "near miss: no route, nothing on when it applies"
+    },
+    {
+      "answer": "Remove `.work/` from `.gitignore` and it will format right away.",
+      "why": "not the opt-in"
+    }
+  ]
+}

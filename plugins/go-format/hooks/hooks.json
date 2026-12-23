@@ -1,0 +1,36 @@
+{
+  "description": "Formats Go with goimports after each Write or Edit of a .go file (formatting and import ordering only); plugin-diagnostics, when enabled, reports a missing goimports or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "GO_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh"
+            ],
+            "if": "Edit(//**/*.go)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "GO_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh"
+            ],
+            "if": "Write(//**/*.go)",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016  # single-quoted `$name` here is a GraphQL variable, not a shell one
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=common.sh
+source "$SCRIPT_DIR/common.sh"
+
+USAGE='usage: create-item.sh --title <t> [--body <b>] [--labels a,b] [--type <name>] [--parent <id>] [--blocked-by <id>[,<id>]] [--repo <workspace>/<TEAMKEY>]'
+wit_help_if_requested "$USAGE" "$@"
+
+TITLE=""
+BODY=""
+LABELS=""
+TYPE=""
+PARENT=""
+BLOCKED_BY=""
+REPO=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --title | --body | --labels | --type | --parent | --blocked-by | --repo)
+      [[ $# -ge 2 ]] || wit_usage_error "$1 needs a value"
+      case "$1" in
+        --title) TITLE="$2" ;;
+        --body) BODY="$2" ;;
+        --labels) LABELS="$2" ;;
+        --type) TYPE="$2" ;;
+        --parent) PARENT="$2" ;;
+        --blocked-by) BLOCKED_BY="$2" ;;
+        *) REPO="$2" ;;
+      esac
+      shift 2
+      ;;
+    *) wit_usage_error "unexpected argument: $1" ;;
+  esac
+done
+[[ -n "$TITLE" ]] || wit_usage_error "--title is required"
+
+wit_need_linear_config
+
+if [[ -z "$REPO" ]]; then
+  if [[ "$(jq 'length' <<<"$WIT_LINEAR_SCOPES")" != "1" ]]; then
+    wit_usage_error "--repo is required when config.linear.scopes declares more than one team"
+  fi
+  REPO="$(jq -r '.[0]' <<<"$WIT_LINEAR_SCOPES")"
+fi
+[[ "$REPO" =~ $WIT_LINEAR_SCOPE_RE ]] ||
+  wit_usage_error "--repo must be <workspace>/<TEAMKEY>: $REPO"
+wit_linear_scope_in_scope "$REPO" ||
+  wit_usage_error "$REPO is not in config.linear.scopes (the declared scope)"
+wit_linear_scope_parts "$REPO"
+TARGET_TEAM="$WIT_LINEAR_TEAM"
+
+PARENT_UUID=""
+if [[ -n "$PARENT" ]]; then
+  wit_linear_fetch_scoped_issue "$PARENT"
+  PARENT_UUID="$WIT_LINEAR_ISSUE_UUID"
+fi
+
+BLOCKER_UUIDS=()
+if [[ -n "$BLOCKED_BY" ]]; then
+  IFS=',' read -r -a BLOCKERS <<<"$BLOCKED_BY"
+  for b in "${BLOCKERS[@]}"; do
+    wit_linear_fetch_scoped_issue "$b"
+    BLOCKER_UUIDS+=("$WIT_LINEAR_ISSUE_UUID")
+  done
+fi
+
+if [[ -n "$PARENT_UUID" ]]; then
+  CHILD_QUERY='query($id: String!, $first: Int!, $after: String) {
+    issue(id: $id) {
+      children(first: $first, after: $after) {
+        nodes { '"$WIT_LINEAR_ISSUE_FIELDS"' completedAt canceledAt }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }'
+  CHILDREN='[]'
+  CHILD_CURSOR=""
+  CHILD_SEEN=0
+  CHILD_PAGES=0
+  while :; do
+    wit_linear_gql "$CHILD_QUERY" \
+      "$(wit_linear_page_vars id "$PARENT_UUID" "$CHILD_CURSOR")" \
+      "listing children of $PARENT"
+    CHILD_PAGE="$(jq -c '.issue.children // {nodes: [], pageInfo: {hasNextPage: false}}' <<<"$WIT_LINEAR_DATA")"
+    CHILDREN="$(printf '%s\n%s\n' "$CHILDREN" "$CHILD_PAGE" | jq -cs '.[0] + (.[1].nodes // [])')" || {
+      printf 'create-item.sh: could not accumulate the children of %s\n' "$PARENT" >&2
+      exit "$EX_INTERNAL"
+    }
+    CHILD_SEEN=$((CHILD_SEEN + $(jq '(.nodes // []) | length' <<<"$CHILD_PAGE" 2>/dev/null || echo 0)))
+    CHILD_PAGES=$((CHILD_PAGES + 1))
+    if ((CHILD_SEEN > WIT_LINEAR_LIST_ITEMS_MAX || CHILD_PAGES > WIT_LINEAR_LIST_ITEMS_MAX)); then
+      printf 'create-item.sh: the children of %s passed the declared ceiling of %s items; created nothing rather than check a partial list for a duplicate\n' \
+        "$PARENT" "$WIT_LINEAR_LIST_ITEMS_MAX" >&2
+      exit "$EX_INTERNAL"
+    fi
+    wit_linear_next_cursor "$CHILD_PAGE" || break
+    CHILD_CURSOR="$WIT_LINEAR_CURSOR"
+  done
+  SIBLING="$(jq -c --arg title "$TITLE" --argjson dt "$WIT_LINEAR_DONE_TYPES" '
+    def trimmed: gsub("^[[:space:]]+|[[:space:]]+$"; "");
+    def is_open: (.state.type // "") as $s | ($dt | index($s)) == null;
+    def closed_at: [.completedAt, .canceledAt] | map(select(. != null)) | max;
+    ($title | trimmed) as $t
+    | [.[] | select(((.title // "") | trimmed) == $t)
+        | select(is_open or (closed_at != null
+            and ((closed_at | sub("\\.[0-9]+"; "") | fromdateiso8601) > now - 86400)))]
+    | (map(select(is_open)) + map(select(is_open | not)))[0] // empty' <<<"$CHILDREN")" || exit "$EX_INTERNAL"
+  if [[ -n "$SIBLING" ]]; then
+    SIBLING_ITEM="$(wit_linear_normalize "$SIBLING")" || exit "$EX_INTERNAL"
+    printf 'create-item.sh: %s already has %s child %s titled "%s"; created nothing\n' \
+      "$PARENT" "$(jq -r '.state' <<<"$SIBLING_ITEM")" "$(jq -r '.id' <<<"$SIBLING_ITEM")" "$TITLE" >&2
+    jq -c --arg p "$PARENT" '. + {parent_id: $p}' <<<"$SIBLING_ITEM"
+    exit 0
+  fi
+fi
+
+wit_linear_gql \
+  'query($key: String!) { teams(filter: { key: { eq: $key } }, first: 1) { nodes { id } } }' \
+  "$(jq -cn --arg k "$TARGET_TEAM" '{key: $k}')" \
+  "resolving team $TARGET_TEAM"
+TEAM_NODE="$(jq -c '.teams.nodes[0] // empty' <<<"$WIT_LINEAR_DATA")"
+[[ -n "$TEAM_NODE" ]] || {
+  printf 'create-item.sh: team %s not found in workspace %s\n' "$TARGET_TEAM" "$(wit_linear_workspace)" >&2
+  exit "$EX_NOT_FOUND"
+}
+TEAM_UUID="$(jq -r '.id' <<<"$TEAM_NODE")"
+
+LABEL_IDS='[]'
+if [[ -n "$LABELS" ]]; then
+  LABEL_QUERY='query($team: ID!, $first: Int!, $after: String) {
+    issueLabels(
+      filter: { or: [{ team: { id: { eq: $team } } }, { team: { null: true } }] }
+      first: $first
+      after: $after
+    ) {
+      nodes { id name }
+      pageInfo { hasNextPage endCursor }
+    }
+  }'
+  ALL_LABELS='[]'
+  LABEL_CURSOR=""
+  LABEL_SEEN=0
+  LABEL_TRUNCATED=0
+  while :; do
+    wit_linear_gql "$LABEL_QUERY" \
+      "$(wit_linear_page_vars team "$TEAM_UUID" "$LABEL_CURSOR")" \
+      "resolving labels for team $TARGET_TEAM"
+    LABEL_PAGE="$(jq -c '.issueLabels // {nodes: [], pageInfo: {hasNextPage: false}}' <<<"$WIT_LINEAR_DATA")"
+    ALL_LABELS="$(jq -c --argjson page "$LABEL_PAGE" '. + ($page.nodes // [])' <<<"$ALL_LABELS")" || {
+      printf 'create-item.sh: could not accumulate a label page for team %s\n' "$TARGET_TEAM" >&2
+      exit "$EX_INTERNAL"
+    }
+    LABEL_SEEN=$((LABEL_SEEN + $(jq '(.nodes // []) | length' <<<"$LABEL_PAGE" 2>/dev/null || echo 0)))
+    wit_linear_next_cursor "$LABEL_PAGE" || break
+    LABEL_CURSOR="$WIT_LINEAR_CURSOR"
+    if ((LABEL_SEEN > WIT_LINEAR_LIST_ITEMS_MAX)); then
+      LABEL_TRUNCATED=1
+      break
+    fi
+  done
+  MISSING="$(jq -rcn --arg names "$LABELS" --argjson all "$ALL_LABELS" \
+    '[($names | split(",") | .[] | select(length > 0)) as $n | select([$all[].name] | index($n) | not) | $n]')"
+  if [[ "$MISSING" != "[]" ]]; then
+    if ((LABEL_TRUNCATED)); then
+      printf 'create-item.sh: label(s) not found in the first %s labels visible to team %s: %s — the label list was truncated at the declared ceiling, so these may exist beyond it; narrow --labels or raise the ceiling rather than re-creating them\n' \
+        "$WIT_LINEAR_LIST_ITEMS_MAX" "$TARGET_TEAM" "$MISSING" >&2
+    else
+      printf 'create-item.sh: label(s) not found on team %s or at workspace level: %s — create them first, or drop them from --labels\n' \
+        "$TARGET_TEAM" "$MISSING" >&2
+    fi
+    exit "$EX_NOT_FOUND"
+  fi
+  LABEL_IDS="$(jq -cn --arg names "$LABELS" --argjson all "$ALL_LABELS" \
+    '[($names | split(",") | .[] | select(length > 0)) as $n | (first($all[] | select(.name == $n)) | .id)]')"
+fi
+
+[[ -z "$TYPE" ]] ||
+  printf 'create-item.sh: --type is ignored: linear has no native issue-type axis (normalized type is always null)\n' >&2
+
+INPUT="$(jq -cn --arg t "$TITLE" --arg d "$BODY" --arg team "$TEAM_UUID" \
+  --argjson labels "$LABEL_IDS" --arg parent "$PARENT_UUID" \
+  '{title: $t, teamId: $team}
+   + (if ($d | length) > 0 then {description: $d} else {} end)
+   + (if ($labels | length) > 0 then {labelIds: $labels} else {} end)
+   + (if ($parent | length) > 0 then {parentId: $parent} else {} end)')"
+
+wit_linear_gql \
+  'mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id number team { key } } } }' \
+  "$(jq -cn --argjson i "$INPUT" '{input: $i}')" \
+  "creating an issue in $REPO"
+CREATED="$(jq -c '.issueCreate.issue // empty' <<<"$WIT_LINEAR_DATA")"
+[[ -n "$CREATED" ]] || {
+  printf 'create-item.sh: issue creation reported no issue\n' >&2
+  exit "$EX_INTERNAL"
+}
+NEW_UUID="$(jq -r '.id' <<<"$CREATED")"
+NEW_NUMBER="$(jq -r '.number' <<<"$CREATED")"
+
+for buuid in ${BLOCKER_UUIDS[@]+"${BLOCKER_UUIDS[@]}"}; do
+  wit_linear_gql \
+    'mutation($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }' \
+    "$(jq -cn --arg b "$buuid" --arg t "$NEW_UUID" '{input: {issueId: $b, relatedIssueId: $t, type: "blocks"}}')" \
+    "linking the new issue as blocked by $buuid"
+done
+
+wit_linear_fetch_issue "$(jq -r '.team.key' <<<"$CREATED")" "$NEW_NUMBER"
+wit_linear_normalize "$WIT_LINEAR_ISSUE"

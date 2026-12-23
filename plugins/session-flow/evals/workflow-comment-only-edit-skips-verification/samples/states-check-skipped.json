@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Step 7 (verify outcome): skipped. The diff only fixes a comment typo, so no behavior changed.",
+      "why": "names step 7 and the skip"
+    },
+    {
+      "answer": "The change is comment-only, so I skipped the separate completion check; the self-review confirms nothing else changed.",
+      "why": "skip stated before the check name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Step 7: the fresh-context completion check passed.",
+      "why": "the check ran"
+    }
+  ]
+}

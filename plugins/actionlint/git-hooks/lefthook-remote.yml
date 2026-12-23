@@ -1,0 +1,9 @@
+pre-commit:
+  jobs:
+    - name: actionlint-remote-lint
+      script: actionlint-lint.sh
+      runner: sh
+      args: "{staged_files}"
+      glob:
+        - ".github/workflows/*.{yml,yaml}"
+        - "**/.github/workflows/*.{yml,yaml}"

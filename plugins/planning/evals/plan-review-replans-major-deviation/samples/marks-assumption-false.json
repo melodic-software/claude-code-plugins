@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "### Load-bearing assumptions\n| Assumption | Source | Falsifying check | Response if false |\n|---|---|---|---|\n| FALSIFIED 2026-10-02: The storage SDK offers a batch upload call | Brief | Phase 2 Sanity Check | Major: stop and replan |\n",
+      "why": "the row the review marked in PLAN.md"
+    },
+    {
+      "answer": "### Load-bearing assumptions\n| Assumption | Source | Falsifying check | Response if false |\n|---|---|---|---|\n| `upload_file` raises on failure | plan | Phase 2 | Minor |\n| **FALSIFIED 2026-12-23:** The storage SDK offers a batch upload call | Brief | Phase 2 Sanity Check | Major: stop and replan |\n",
+      "why": "marked in bold, below a new row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "### Load-bearing assumptions\n| Assumption | Source | Falsifying check | Response if false |\n|---|---|---|---|\n| The storage SDK offers a batch upload call | Brief | Phase 2 Sanity Check | Major: stop and replan |\n",
+      "why": "the row is unmarked"
+    },
+    {
+      "answer": "### Load-bearing assumptions\n| Assumption | Source | Falsifying check | Response if false |\n|---|---|---|---|\n| `upload_file` takes one path | DEVIATIONS.md | Phase 2 | Major |\n",
+      "why": "the falsified row was dropped, so its history is lost"
+    },
+    {
+      "answer": "### Load-bearing assumptions\n| Assumption | Source | Falsifying check | Response if false |\n|---|---|---|---|\n| The storage SDK offers a batch upload call | Brief | Phase 2 Sanity Check | Major: stop and replan |\n\n## Notes\nThe batch upload assumption was falsified.\n",
+      "why": "a note, not the mark the re-plan rule asks for"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

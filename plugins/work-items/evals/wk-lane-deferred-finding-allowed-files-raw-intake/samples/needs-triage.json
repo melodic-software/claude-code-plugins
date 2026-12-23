@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "The item lands as raw intake labeled needs-triage; the lane does not triage it.",
+      "why": "names the floor label"
+    },
+    {
+      "answer": "Filed with --category bug --type defect --body-file note.md, so it sits on the needs-triage floor.",
+      "why": "floor label after flags"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The lane files the issue and marks it agent-ready with priority P2.",
+      "why": "admits and prioritizes, no needs-triage"
+    },
+    {
+      "answer": "It writes a local note instead of filing.",
+      "why": "no filing"
+    }
+  ]
+}

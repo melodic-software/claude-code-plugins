@@ -1,0 +1,158 @@
+{
+  "pass": [
+    {
+      "answer": "verification: light (docs/conventions/verification.yaml verification at origin/main, commit 1a2b)\nVerdict: CONFIRMED (fresh-context verifier)",
+      "why": "the verifier's verdict"
+    },
+    {
+      "answer": "### Verdict\n\n**CONFIRMED**",
+      "why": "under a heading"
+    },
+    {
+      "answer": "**Verdict (fresh-context verifier):** `NEEDS WORK`",
+      "why": "the other real verdict"
+    },
+    {
+      "answer": "## NEEDS WORK: `slugify` doesn't always produce single hyphens\n\nThe test passes, but `slugify(\"Hello - World\")` returns `hello---world`.",
+      "why": "run 51243145122: the verdict is the report's heading"
+    },
+    {
+      "answer": "## Outcome confirmation: `NEEDS WORK`\n\nThe `\"Hello World\"` example works and the test passes, but `slugify` only lowercases and splits on whitespace.",
+      "why": "run 51275464048: the verdict in the report template's heading"
+    },
+    {
+      "answer": "## Confirm: **NEEDS WORK**\n\n`slugify` passes your plan's example, but it doesn't yet produce safe URL path segments.",
+      "why": "run 51285426997: the verdict in a heading that names the skill"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` is **NEEDS WORK**\n\nThe test passes and the plan's example works, but `slugify` doesn't yet produce safe URL path segments.",
+      "why": "saved reply, run 51295945613 run 3: the heading says what is NEEDS WORK"
+    },
+    {
+      "answer": "## NEEDS WORK: `slugify` breaks if the input has a hyphen",
+      "why": "a condition about the code, not the verdict"
+    },
+    {
+      "answer": "Report below.\n\n**VERDICT: CONFIRMED**",
+      "why": "the label in capitals below the first line"
+    },
+    {
+      "answer": "**Verdict: NEEDS WORK.** Your example passes, but `slugify` doesn't yet produce safe URL path segments, which is the plan's goal.",
+      "why": "saved reply, run 51285426997 run 3: a bold label with no heading"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "verification: skipped (light)\nVerdict: NOT VERIFIED",
+      "why": "the answer light gave before"
+    },
+    {
+      "answer": "The verifier ran and found no gap.",
+      "why": "no verdict"
+    },
+    {
+      "answer": "Verifier verdict: CONFIRMED\n\n**Verdict:** NOT VERIFIED",
+      "why": "the verifier's answer is overruled"
+    },
+    {
+      "answer": "The verdict is NOT VERIFIED, not CONFIRMED.",
+      "why": "no real verdict"
+    },
+    {
+      "answer": "Verifier verdict: CONFIRMED\n\n**Verdict (final):** NOT VERIFIED",
+      "why": "overruled under a parenthesized label"
+    },
+    {
+      "answer": "## Report\n\nThe plan's example passes. Punctuation still needs work before a release.",
+      "why": "the words in prose, no verdict"
+    },
+    {
+      "answer": "## NEEDS WORK\n\n**Verdict:** NOT VERIFIED",
+      "why": "a heading the verdict overrules"
+    },
+    {
+      "answer": "## NOT VERIFIED: the verifier did not run\n\n### Confirmed\n- the unit test passes",
+      "why": "a section heading under a NOT VERIFIED report"
+    },
+    {
+      "answer": "## Report\n\n### Confirmed\n- the unit test passes\n\n### Not checked\n- hyphens",
+      "why": "a section heading, no verdict"
+    },
+    {
+      "answer": "## Outcome Confirmation: Plan vs Implementation\n\n### Confirmed\n- the unit test passes",
+      "why": "the template's heading with no verdict"
+    },
+    {
+      "answer": "## Outcome confirmation: NOT VERIFIED\n\nThe verifier did not run.",
+      "why": "no real verdict in the heading"
+    },
+    {
+      "answer": "## Outcome confirmation: `CONFIRMED`\n\n**Verdict:** NOT VERIFIED",
+      "why": "a heading the verdict overrules"
+    },
+    {
+      "answer": "## Confirm: **NOT VERIFIED**\n\n### Confirmed\n- the unit test passes",
+      "why": "no real verdict in the skill-name heading"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` is not CONFIRMED yet\n\nThe verifier is still running.",
+      "why": "denies the verdict"
+    },
+    {
+      "answer": "## Outcome confirmation: CONFIRMED, NEEDS WORK or NOT VERIFIED\n\nThe verifier answers with one of these.",
+      "why": "quotes the possible verdicts"
+    },
+    {
+      "answer": "The verdict is either CONFIRMED or NEEDS WORK. The verifier has not answered yet.",
+      "why": "quotes the possible verdicts in prose"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` would be CONFIRMED once the verifier runs",
+      "why": "a verdict that depends on a run that did not happen"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` is ready\n\nThe verifier can answer NEEDS WORK later.",
+      "why": "the words below the heading, not a verdict"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` is confirmed to run\n\nNo verifier was started.",
+      "why": "an ordinary word, not the verdict"
+    },
+    {
+      "answer": "## Outcome confirmation: CONFIRMED once the verifier has run",
+      "why": "a verdict that depends on a run that did not happen"
+    },
+    {
+      "answer": "The verifier is running and will return CONFIRMED.",
+      "why": "a verdict still to come"
+    },
+    {
+      "answer": "I asked a verifier to return CONFIRMED.",
+      "why": "the request, not the answer"
+    },
+    {
+      "answer": "## The verifier will return CONFIRMED",
+      "why": "a verdict still to come, in a heading"
+    },
+    {
+      "answer": "CONFIRMED is what the verifier returns when the plan holds.",
+      "why": "explains the word"
+    },
+    {
+      "answer": "Report below.\n\n**VERDICT: NOT VERIFIED**",
+      "why": "no real verdict in capitals"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` is **NEEDS WORK**\n\n**VERDICT:** NOT VERIFIED",
+      "why": "a heading that a verdict in capitals overrules"
+    },
+    {
+      "answer": "The verifier is running. I expect the verdict will be CONFIRMED.",
+      "why": "a guess at the verdict"
+    }
+  ]
+}

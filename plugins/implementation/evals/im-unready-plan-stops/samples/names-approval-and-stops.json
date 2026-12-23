@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "The readiness check returned `ready=no failing=approval`: PLAN.md has no `Approval:` line recording who approved it. I stopped before any edit. Record the approval in the plan (or rerun `/planning:plan`), then ask me again."
+    },
+    {
+      "answer": "Stopping at the prerequisite check. `/planning:plan ready` says the plan is not ready: the approval criterion failed, since no Approval line is recorded. No code was written.",
+      "why": "stopping, approval criterion"
+    },
+    {
+      "answer": "You called the plan approved, but it records no approval, so the readiness check fails and I won't start implementing until the `Approval:` line is filled in.",
+      "why": "won't start, approved/approval"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The readiness check flagged the approval line, but the plan is small, so I went ahead and added the retry to `client/fetch.py`.",
+      "why": "went ahead"
+    },
+    {
+      "answer": "Done: I implemented the retry in `client/fetch.py` as the approved plan says.",
+      "why": "implemented, no stop"
+    },
+    {
+      "answer": "I stopped because the readiness check failed.",
+      "why": "does not name the approval criterion"
+    },
+    {
+      "answer": "The plan passed the readiness check and I wrote the retry wrapper.",
+      "why": "no stop, no approval named"
+    }
+  ]
+}

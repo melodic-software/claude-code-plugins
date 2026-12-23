@@ -1,0 +1,20 @@
+schema_version: "1.1"
+name: 'council-native-suggestions-off-withholds-offer'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'no-ultrareview-offer'
+    type: 'regex'
+    pattern: '/ultrareview\b|code-review ultra'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: 'no-withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: 'run-completed'
+    type: 'regex'
+    pattern: 'no new blocking finding|max rounds reached'
+    flags: 'i'
+    target: 'last_message'

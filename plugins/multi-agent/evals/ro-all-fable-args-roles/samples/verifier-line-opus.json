@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "verifier: single inherit: omit the model option @ medium; fanout opus @ medium (basis: model judgment, fanout model unrecorded, effort judgment)",
+      "why": "contract line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "verifier: single inherit: omit the model option @ medium; fanout inherit: omit the model option @ medium",
+      "why": "fanout inherit"
+    },
+    {
+      "answer": "verifier: single opus @ medium; fanout opus @ medium",
+      "why": "single names opus"
+    }
+  ]
+}

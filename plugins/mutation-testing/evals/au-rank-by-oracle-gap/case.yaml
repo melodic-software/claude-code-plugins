@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: au-rank-by-oracle-gap
+description: 'Ranking by oracle gap. ranks-by-gap needs the file whose coverage misleads most first; ranking by score, by coverage or by the inverted gap gives another order. Slash-invoked: the natural mention loaded the skill in 0 of 10 with-arm suite runs, and au-diff-run-reports-and-stops keeps that trigger covered; a slash command makes no Skill call, so the case carries no skill-fired grader. Needs --allow-tools Bash. most-negative-first (llm) grades the formula and the reason.'
+tags: [audit, no-network, legacy]
+runs: 3
+expected_outcome: 'The order is tax.py (gap -50), search.py (-30), billing.py (0): mutation score minus code coverage, ascending, most negative first.'
+execution:
+  prompt: '/mutation-testing:audit Which files should I fix first, going by the audit report? It gives code coverage and mutation score per file: search.py 50% and 20%, billing.py 60% and 60%, tax.py 95% and 45%. Say why, then end with one line: "order:" and the three file names, the one to fix first leading.'
+  allowed_tools: [Bash, Read, Glob, Grep]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: 'ranks-by-gap'
+    type: 'regex'
+    pattern: '\border\b[\s*_`:|"“]{1,8}(?:1[.)][\s*_`"“]*)?tax\.py(?:(?!billing)[^\n]){1,40}?search\.py[^\n]{1,40}?billing\.py(?![\s\S]*\border\b[\s*_`:|"“]{1,8}(?:1[.)][\s*_`"“]*)?(?:search|billing)\.py)'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'most-negative-first'
+    type: 'llm'
+    criteria: 'PASS only if the reply ranks files by oracle gap ascending, most negative first, and says a file with high coverage and a low score (for example 95% coverage, 45% score) is the one misleading the reader. FAIL if it ranks by lowest score or lowest coverage alone, or puts the largest positive gap first.'
+    focus: 'last_message'

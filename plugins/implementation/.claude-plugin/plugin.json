@@ -1,0 +1,118 @@
+{
+  "name": "implementation",
+  "description": "Disciplined implementation stage: execute approved plans inline (`/implementation:implement`) or via orchestrated worker subagents (`/implementation:implement-dispatch`) with incremental validation, TDD-by-default cadence, green-checkpoint commits, scope-fence drift detection, and divergence detection that routes back to planning. Build/test/lint, testing, and outcome verification live in the companion `toolchain`, `testing`, and `verification` plugins, invoked when installed.",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "1.5.2",
+  "license": "MIT",
+  "keywords": [
+    "implementation",
+    "implement",
+    "orchestration",
+    "execution",
+    "tdd",
+    "skill",
+    "execute",
+    "dispatch",
+    "incremental"
+  ],
+  "metadata": {
+    "category": "development"
+  },
+  "userConfig": {
+    "implement_dispatch_wave_cap": {
+      "type": "number",
+      "title": "Dispatch wave cap (rows)",
+      "description": "Maximum worker rows /implementation:implement-dispatch runs at once in one wave, counting rows from every plan phase in it. Leave unset to keep the internal 3-5 wave default. A fractional value is floored. A --wave-cap argument from a chaining caller takes precedence for that invocation.",
+      "min": 1
+    },
+    "verify_mechanical_phases": {
+      "type": "boolean",
+      "title": "Verifier on every phase",
+      "description": "When on, implement and implement-dispatch check every phase, mechanical ones included, with a fresh-context verifier. Off (default): the verification level decides (standard: one at completion; light, the default: none). True here or in a repository's docs/conventions/implementation.yaml wins.",
+      "default": false
+    },
+    "drain_cadence": {
+      "type": "string",
+      "title": "Return drain cadence",
+      "description": "When /implementation:implement-dispatch reads worker returns. on-arrival (default): each return as it comes in. batched: held until the orchestrator step in progress finishes, for long multi-wave runs. A repository's docs/conventions/implementation.yaml drain_cadence key overrides this value.",
+      "default": "on-arrival",
+      "options": [
+        "on-arrival",
+        "batched"
+      ]
+    },
+    "code_writing": {
+      "type": "string",
+      "title": "Code writing",
+      "description": "Who writes the code in /implementation:implement. inline (default): this session edits, unless the plan routes phases to workers. dispatch: implement-dispatch workers write every plan phase. A repository's docs/conventions/implementation.yaml code_writing key overrides it.",
+      "default": "inline",
+      "options": [
+        "inline",
+        "dispatch"
+      ]
+    },
+    "per_unit_check": {
+      "type": "string",
+      "title": "Per-unit check",
+      "description": "How /implementation:implement checks a change applied at three or more sites. pilot (default): apply it to a few units, check them, then apply the rest with one check at the end. every: check after each unit. A repository's docs/conventions/implementation.yaml per_unit_check key overrides it.",
+      "default": "pilot",
+      "options": [
+        "pilot",
+        "every"
+      ]
+    },
+    "integration_posture": {
+      "type": "string",
+      "title": "Integration posture",
+      "description": "How far /implementation:implement reshapes surrounding code without an approved plan. by-kind (default): a feature redesigns the code it lands in as if built in from the start, a fix or config change stays minimal, a refactor keeps the plan's scope. day-one: all redesign. minimal: all stay minimal.",
+      "default": "by-kind",
+      "options": [
+        "by-kind",
+        "day-one",
+        "minimal"
+      ]
+    },
+    "refactor_compat": {
+      "type": "string",
+      "title": "Refactor compatibility",
+      "description": "What an /implementation:implement refactor does with the old shape. same-wave (default): update all call sites and remove it in that same change, unless code outside the repository relies on it. deprecate: keep an adapter with a removal condition. A repository's implementation.yaml overrides it.",
+      "default": "same-wave",
+      "options": [
+        "same-wave",
+        "deprecate"
+      ]
+    },
+    "competing_attempts": {
+      "type": "string",
+      "title": "Competing attempts",
+      "description": "What /implementation:implement-dispatch does with a plan phase marked multi-shape. suggest (default): offer several attempts with a cost line. auto: run them without asking. off: one attempt, as for any phase. A repository's docs/conventions/implementation.yaml key overrides it.",
+      "default": "suggest",
+      "options": [
+        "off",
+        "suggest",
+        "auto"
+      ]
+    },
+    "competing_attempt_count": {
+      "type": "number",
+      "title": "Competing attempt count",
+      "description": "How many attempts /implementation:implement-dispatch runs for a multi-shape phase when competing attempts run: a whole number from 2 to 5, default 3. A repository's docs/conventions/implementation.yaml key overrides it.",
+      "default": 3,
+      "min": 2,
+      "max": 5
+    },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /batch. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in implementation.yaml beats this option.",
+      "default": "off",
+      "options": [
+        "on",
+        "off"
+      ]
+    }
+  }
+}

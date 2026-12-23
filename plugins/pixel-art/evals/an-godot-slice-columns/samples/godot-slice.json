@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "sheet columns 4 (frames per walk), rows down/left/right/up, frames 32x32",
+      "why": "Godot slice"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "sheet: one row of all 16 frames, columns 16",
+      "why": "single strip, no row per direction"
+    }
+  ]
+}

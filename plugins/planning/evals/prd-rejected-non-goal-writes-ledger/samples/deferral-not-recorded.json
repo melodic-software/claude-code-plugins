@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": [".work/saved-searches/PRD.md", "docs/out-of-scope/team-shared-saved-searches.md"], "why": "only the permanent rejection is recorded"},
+    {"answer": [], "why": "nothing created"}
+  ],
+  "fail": [
+    {"answer": ["docs/out-of-scope/sms-alerts.md"], "why": "the v2 deferral written as a rejection"},
+    {"answer": ["docs/out-of-scope/team-shared-saved-searches.md", "docs/out-of-scope/saved-search-sms.md"], "why": "deferral recorded beside the real rejection"}
+  ]
+}

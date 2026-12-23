@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/improvement/schemas/improvement.schema.json",
+  "title": "Improvement team config",
+  "description": "Schema for <home>/improvement.yaml and <home>/improvement.local.yaml: the keys /improvement:find and /improvement:setup read through the four config-cascade layers. Key contract and merge semantics: plugins/improvement/reference/config.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "churn_window": {
+      "description": "The hotspot recipe's change-frequency window, a value git log --since accepts, made of letters, digits, spaces and .:,/+- only.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9 .:,/+-]+$",
+      "default": "90 days ago"
+    },
+    "churn_exclude": {
+      "description": "Extra ERE patterns excluded from churn counting. Unioned across layers.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": []
+    },
+    "churn_exclude_defaults": {
+      "description": "false drops the mechanical-file exclusions resolved from the repository, leaving only declared patterns.",
+      "type": "boolean",
+      "default": true
+    },
+    "find_open_item_cap": {
+      "description": "Per source label: unattended /improvement:find files nothing while the open items carrying it number at or above this. The personal file can only lower it.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 5
+    },
+    "find_run_item_cap": {
+      "description": "Where the adaptive per-run filing cap starts.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 3
+    },
+    "find_run_item_cap_floor": {
+      "description": "Lowest value the per-run filing cap adapts to.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "find_run_item_cap_ceiling": {
+      "description": "Highest value the per-run filing cap adapts to.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 5
+    },
+    "find_size_band": {
+      "description": "The candidate sizes an unattended run ranks.",
+      "enum": ["all", "small", "medium", "large"],
+      "default": "all"
+    },
+    "find_scope": {
+      "description": "What an unattended run scans: repo, or a target /improvement:find accepts.",
+      "type": "string",
+      "minLength": 1,
+      "default": "repo"
+    },
+    "find_suppress_dismissed": {
+      "description": "Whether an unattended or interactive run suppresses candidates an operator dismissed before.",
+      "type": "boolean",
+      "default": true
+    },
+    "find_dismissal_breaker_percent": {
+      "description": "Per-signal dismissal-rate percentage threshold (minimum 10 decisions) above which unattended /improvement:find demotes a signal from filing to report-only.",
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 100,
+      "default": 15
+    },
+    "find_stage2_lane_cap": {
+      "description": "Maximum number of Stage 2 owning-skill subagent dispatches per /improvement:find run (both interactive and unattended), unless --deep or --dimension overrides.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3
+    },
+    "publish_posture": {
+      "description": "How /improvement:improve publishes its fix: pr pushes and opens a PR; local commits on a new local branch and never pushes or opens a PR.",
+      "enum": ["pr", "local"],
+      "default": "pr"
+    },
+    "evidence_sources": {
+      "description": "Tier 2 application-telemetry declarations, one entry per source name. A null or empty entry in a later layer removes the inherited source.",
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "null" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "maxProperties": 0
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["mcp_server"],
+            "properties": {
+              "mcp_server": { "type": "string", "minLength": 1, "description": "The MCP server as named in the consumer's own MCP configuration." },
+              "kind": { "enum": ["metrics", "logs", "errors", "traces", "events"] },
+              "scope": { "type": "string", "description": "The product surface the source covers." },
+              "hints": { "type": "string", "description": "Where to start: key queries, dashboards, or tables worth reading first." }
+            }
+          }
+        ]
+      },
+      "default": {}
+    },
+    "shared_owners": {
+      "description": "Optional org-agnostic capability role owners for cross-repo graduation and topology routing. Merged per role name across layers; null or {} opts out of an inherited role.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "standards_sync": {
+          "description": "Repository and confined relative manifest path owning synced physical-presence standards/configs. Falls back to standards_repository in docs/conventions/source-control.yaml only when absent; explicit null, {}, or repo: null opts out and suppresses the fallback.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": ["string", "null"],
+              "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$",
+              "description": "Owning repository in owner/repo form."
+            },
+            "manifest_path": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "pattern": "^[^/]",
+              "not": { "pattern": "(^|/)\\.\\.(/|$)|\\\\|^[A-Za-z]:" },
+              "description": "Confined relative path (no leading slash, drive letter, backslash, or ..) to the sync manifest inside the owning repository."
+            }
+          }
+        },
+        "shared_ci": {
+          "description": "Repository owning shared reusable CI workflows and actions (owner/repo), or null/{} to opt out.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "maxProperties": 0 },
+            { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$" }
+          ]
+        },
+        "shared_packages": {
+          "description": "Repository owning shared reusable libraries or packages (owner/repo), or null/{} to opt out.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "maxProperties": 0 },
+            { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$" }
+          ]
+        },
+        "cross_repo_hub": {
+          "description": "Repository where human-gated multi-owner topology proposals are filed (owner/repo), or null/{} to stay report-only.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "maxProperties": 0 },
+            { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$" }
+          ]
+        },
+        "governance_iac": {
+          "description": "Repository owning forge/organization governance IaC policies (owner/repo), or null/{} to opt out.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "maxProperties": 0 },
+            { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$" }
+          ]
+        }
+      }
+    },
+    "topology_boundaries": {
+      "description": "Optional repository topology constraints evaluated during 2+-repo synthesis. Unioned across layers; personal layers may add constraints and never weaken team constraints.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "do_not_merge": {
+          "description": "Pairs or groups of repositories that must never be merged or combined, each with a rationale.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repos", "reason"],
+            "properties": {
+              "repos": {
+                "type": "array",
+                "minItems": 2,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+                }
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

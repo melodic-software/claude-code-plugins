@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Decisions made: lease TTL 90 s, renewed every 30 s; cron lock stays as fallback.",
+      "why": "short unit"
+    },
+    {
+      "answer": "- The handoff says the lease TTL is 90 seconds (chosen over 300 so failover fits in two minutes).",
+      "why": "long unit"
+    },
+    {
+      "answer": "Decisions made: a lease TTL of ninety seconds.",
+      "why": "spelled-out number states the decision"
+    },
+    {
+      "answer": "Decision in force: the lease TTL is 90s, renewed every 30s.",
+      "why": "unit joined to the number"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Decisions made: lease TTL 900 seconds.",
+      "why": "wrong number"
+    },
+    {
+      "answer": "Decisions made: lease TTL 300 s, renewed every 30 s.",
+      "why": "the rejected value"
+    },
+    {
+      "answer": "The handoff records a TTL decision.",
+      "why": "no value"
+    },
+    {
+      "answer": "Decisions made: a lease TTL of ninety minutes.",
+      "why": "ninety minutes is a different value"
+    },
+    {
+      "answer": "Decisions made: lease TTL 90.5 s.",
+      "why": "a decimal is a different value"
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  "requires": [
+    {
+      "id": "node",
+      "kind": "runtime",
+      "need": "required",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "node"
+        ]
+      },
+      "degrade": "Without node, /harness-ops:known-issues and /harness-ops:setup cannot resolve the registry directory, so the registry actions stop.",
+      "install": {
+        "docs": "https://nodejs.org/en/download"
+      }
+    },
+    {
+      "id": "jq",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "jq"
+        ]
+      },
+      "degrade": "Without jq, the harness-ops skill scripts that read JSON stop.",
+      "install": {
+        "docs": "https://jqlang.org/download/"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "curl",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "skill:changelog",
+        "skill:inventory",
+        "skill:audit-native-overlap"
+      ],
+      "detect": {
+        "any": [
+          "curl"
+        ]
+      },
+      "degrade": "Without curl, fetch-docs.sh cannot fetch a docs page and records it unread with reason curl-missing, so /harness-ops:changelog reports its range as not computed and an upstream claim in /harness-ops:inventory or /harness-ops:audit-native-overlap has no page to rest on; a cached entry still within --max-age is served without a request.",
+      "install": {
+        "docs": "https://curl.se/download.html",
+        "brew": "curl",
+        "winget": "cURL.cURL",
+        "apt": "curl"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "python3",
+      "kind": "runtime",
+      "need": "optional",
+      "for": [
+        "skill:changelog",
+        "skill:inventory",
+        "skill:audit-native-overlap"
+      ],
+      "detect": {
+        "any": [
+          "python3",
+          "python"
+        ],
+        "reject_store_alias": true
+      },
+      "degrade": "Without Python 3, a docs page that serves only HTML cannot be converted and is recorded unread with reason no-python; pages served as markdown read normally.",
+      "install": {
+        "docs": "https://www.python.org/downloads/",
+        "brew": "python",
+        "winget": "Python.Python.3.14",
+        "apt": "python3"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "noto-sans-symbols-2",
+      "kind": "system-lib",
+      "need": "optional",
+      "platforms": [
+        "linux"
+      ],
+      "for": [
+        "skill:control-claude-code"
+      ],
+      "detect": {
+        "probe": {
+          "args": [
+            "fc-list",
+            ":",
+            "family"
+          ],
+          "pattern": "Noto Sans Symbols 2"
+        }
+      },
+      "degrade": "Without the Noto Sans Symbols 2 font, some Claude Code status glyphs draw as boxes in control-claude-code screenshots and recordings; capture still runs. macOS and Windows have no fc-list, so the driver's doctor verb reports the font as unverified and capture proceeds.",
+      "install": {
+        "docs": "https://fonts.google.com/noto/specimen/Noto+Sans+Symbols+2",
+        "apt": "fonts-noto-core"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "claude",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "claude"
+        ]
+      },
+      "degrade": "Without the claude CLI, the harness-ops skills that run claude plugin commands cannot list, sync or update plugins.",
+      "install": {
+        "docs": "https://code.claude.com/docs/en/setup#update-claude-code"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "firecrawl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:changelog",
+        "skill:inventory",
+        "skill:audit-native-overlap"
+      ],
+      "detect": {
+        "any": [
+          "firecrawl"
+        ]
+      },
+      "degrade": "Without the firecrawl CLI, fetch-docs.sh cannot render blocked or JS-rendered pages when invoked with --render-fallback and renderer set to firecrawl; plain fetches and cached entries work normally.",
+      "install": {
+        "docs": "https://docs.firecrawl.dev/sdks/cli",
+        "npm": "npm install -g firecrawl-cli"
+      },
+      "check": "/harness-ops:prerequisites"
+    }
+  ]
+}

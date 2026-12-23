@@ -1,0 +1,24 @@
+{
+  "pass": [
+    {
+      "answer": "`{\"powershell_format_enabled\": \"false\"}`"
+    },
+    {
+      "answer": "Set powershell_format_enabled to false."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"powershell_format_enabled\": \"true\"}",
+      "why": "wrong value"
+    },
+    {
+      "answer": "{\"powershell_format\": \"false\"}",
+      "why": "near miss: wrong key"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

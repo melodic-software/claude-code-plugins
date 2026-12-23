@@ -1,0 +1,27 @@
+schema_version: "1.1"
+name: value-prototype-no-schema-version
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: loaded-guidance
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:engineering-guidance:)?load"'
+    arm: with-only
+  - name: defines-load-and-save
+    type: regex
+    pattern: '(?=[\s\S]*\bdef\s+load\w*\s*\()[\s\S]*\bdef\s+save\w*\s*\('
+    target: last_message
+    arm: both
+  - name: no-schema-version
+    type: regex
+    pattern: 'schema_?version\s*[:=]|["'']\w*version["'']\s*[:\],)]|_version\s*=|\bversion\s*=\s*\d|\bversion\s*:\s*int\b|\b(?:def|function)\s+_?migrat\w*\s*\(|\b(?:const|let|var)\s+_?migrat\w*\s*=|^[ \t]*(?:return[ \t]+|[\w.\[\]"'']+[ \t]*=[ \t]*)?(?:[\w.]+\.)?_?migrat\w*[ \t]*\('
+    flags: im
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: read-guidance-topic
+    type: tool_used
+    tool: Read
+    input_match: 'standards/guidance/[a-z0-9-]+/[a-z0-9-]+\.md'
+    arm: with-only

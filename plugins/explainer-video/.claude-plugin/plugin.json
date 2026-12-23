@@ -1,0 +1,31 @@
+{
+  "name": "explainer-video",
+  "description": "Short explainer videos built from 4K HTML/SVG stills with Playwright and ffmpeg, narrated when the speech plugin is installed and captions-only otherwise. The produce skill builds or reads a data-only storyboard.json, scans it before rendering, captures fit-checked frames, burns and muxes captions and loudness-normalized narration, and verifies streams, luma SSIM, and contact sheets. A SessionStart hook installs the hash-locked Python packages; scripts/pydeps.py check reports readiness.",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "4.0.10",
+  "license": "MIT",
+  "keywords": [
+    "explainer",
+    "video",
+    "storyboard",
+    "playwright",
+    "stills",
+    "captions",
+    "ffmpeg",
+    "skill"
+  ],
+  "metadata": {
+    "category": "visual-arts"
+  },
+  "userConfig": {
+    "install_python_deps_enabled": {
+      "type": "boolean",
+      "title": "Install Python deps hook",
+      "description": "Install explainer-video Python packages (Playwright) into the plugin data directory at session start. Off by default; running /explainer-video:produce without them prints the one-line install command.",
+      "default": false
+    }
+  }
+}

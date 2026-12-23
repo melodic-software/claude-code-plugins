@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plan View</title>
+<style>
+:root {
+  --ivory: #FAF9F5;
+  --slate: #141413;
+  --clay: #D97757;
+  --oat: #E3DACC;
+  --olive: #788C5D;
+  --white: #FFFFFF;
+  --gray-100: #F0EEE6;
+  --gray-300: #D1CFC5;
+  --gray-500: #87867F;
+  --gray-700: #3D3D3A;
+  --serif: ui-serif, Georgia, serif;
+  --sans: system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --clay-deep: #A0512E;
+  --clay-soft: #E89B7E;
+  --radius-panel: 12px;
+  --radius-row: 8px;
+  --border: 1.5px solid var(--gray-300);
+  --bg: var(--ivory);
+  --fg: var(--slate);
+  --panel: var(--white);
+  --muted: var(--gray-500);
+  --accent: var(--clay);
+  --link: var(--clay-deep);
+  --focus: var(--clay-deep);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --bg: var(--slate);
+    --fg: var(--ivory);
+    --panel: var(--gray-700);
+    --muted: var(--gray-300);
+    --accent: var(--clay);
+    --border: 1.5px solid var(--gray-500);
+    --link: var(--clay-soft);
+    --focus: var(--clay-soft);
+    color-scheme: dark;
+  }
+}
+:root[data-theme=dark] {
+  --bg: var(--slate);
+  --fg: var(--ivory);
+  --panel: var(--gray-700);
+  --muted: var(--gray-300);
+  --accent: var(--clay);
+  --border: 1.5px solid var(--gray-500);
+  --link: var(--clay-soft);
+  --focus: var(--clay-soft);
+  color-scheme: dark;
+}
+:root { --muted: var(--gray-700); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+.page { max-width: 46rem; margin: 0 auto; padding: 0 16px; padding-block: 2rem 3rem; display: grid; gap: 1.5rem; }
+.eyebrow { margin: 0; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+h1, h2 { font-family: var(--serif); }
+h1 { margin: 0.25rem 0 0.5rem; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
+h2 { margin: 0; font-size: 1.1rem; }
+.lede { margin: 0; max-width: 65ch; }
+.meta { margin: 0.5rem 0 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.bar input { flex: 1 1 14rem; min-width: 0; padding: 0.5rem 0.65rem; border: var(--border); border-radius: var(--radius-row); background: var(--panel); color: var(--fg); font: inherit; }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.row { display: grid; grid-template-columns: auto 1fr; gap: 0.75rem; padding: 0.9rem 1rem; background: var(--panel); border: var(--border); border-radius: var(--radius-row); }
+.row[hidden] { display: none; }
+.row .body { min-width: 0; display: grid; gap: 0.35rem; }
+.row p { margin: 0; }
+.pick { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; font-size: 0.75rem; color: var(--muted); }
+.pick input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.chip { padding: 0.05rem 0.5rem; border-radius: 4px; background: var(--bg); border: 1.5px solid var(--accent); color: var(--fg); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.criteria { margin: 0; padding-left: 1.1rem; }
+.toc { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; padding-bottom: 0.75rem; border-bottom: var(--border); }
+.toc a { color: var(--link); font-weight: 600; }
+.part { display: grid; gap: 0.5rem; scroll-margin-top: 1rem; }
+.lines { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; }
+.cites { color: var(--muted); font-size: 0.85rem; }
+.what { white-space: pre-line; }
+.shapes { display: grid; gap: 0.5rem; }
+.shape { margin: 0; display: grid; gap: 0.25rem; }
+.shape-body { margin: 0; padding: 0.6rem 0.75rem; overflow-x: auto; background: var(--bg); border: var(--border); border-radius: var(--radius-row); font-family: var(--mono); font-size: 0.85rem; }
+.reply { display: grid; gap: 0.6rem; padding-top: 1rem; border-top: var(--border); }
+.reply select { justify-self: start; padding: 0.45rem 0.6rem; border: var(--border); border-radius: var(--radius-row); background: var(--panel); color: var(--fg); font: inherit; }
+.replies { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.25rem; }
+.reply textarea { min-height: 5rem; padding: 0.6rem; border: var(--border); border-radius: var(--radius-row); background: var(--panel); color: var(--fg); font: inherit; resize: vertical; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+button { padding: 0.5rem 0.9rem; border: 1.5px solid var(--link); border-radius: var(--radius-row); background: var(--link); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer; }
+button + button { background: transparent; color: var(--link); }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.status { margin: 0; min-height: 1.5em; color: var(--muted); }
+.out { margin: 0; padding: 0.75rem; overflow-x: auto; background: var(--panel); border: var(--border); border-radius: var(--radius-row); font-family: var(--mono); font-size: 0.85rem; }
+.example { margin: 0; padding: 0.6rem 0.75rem; border-left: 3px solid var(--accent); background: var(--panel); }
+.example[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none; animation: none; } }
+  /* rv-chrome:begin */
+  .rv-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; }
+  .rv-theme { display: inline-flex; border: 1px solid var(--muted); border-radius: 8px; overflow: hidden; }
+  .rv-theme button { margin: 0; padding: 0.35rem 0.75rem; border: 0; border-radius: 0; background: transparent; color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
+  .rv-theme button + button { border-left: 1px solid var(--muted); }
+  .rv-theme button[aria-pressed=true] { background: var(--fg); color: var(--bg); }
+  .rv-theme button:focus-visible { outline: 3px solid var(--fg); outline-offset: -3px; }
+  .rv-comment { display: grid; gap: 0.4rem; }
+  .rv-comment h2 { margin: 0; }
+  .rv-comment textarea { min-height: 5rem; padding: 0.6rem; border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; resize: vertical; }
+  .rv-comment textarea:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  /* rv-chrome:end */
+</style>
+</head>
+<body>
+<main class="page">
+<div class="rv-bar"><div class="rv-theme" role="group" aria-label="Theme"><button type="button" data-rv-theme="system" aria-pressed="true">System</button><button type="button" data-rv-theme="light" aria-pressed="false">Light</button><button type="button" data-rv-theme="dark" aria-pressed="false">Dark</button></div></div>
+<header>
+<p class="eyebrow">Plan view. PLAN.md is the record.</p>
+<h1 data-rv-text="title">Plan</h1>
+<p class="lede" data-rv-text="goal"></p>
+<p class="meta"><span data-rv-count="phases">0</span> phases. Blast radius: <span data-rv-text="blast"></span></p>
+</header>
+<nav class="toc" aria-label="Plan sections"><a href="#brief">Brief</a><a href="#behaviors">Behaviors</a><a href="#criteria">Criteria</a><a href="#decisions">Decisions</a><a href="#phases">Phases</a></nav>
+<section class="part" id="brief" aria-labelledby="brief-h">
+<h2 id="brief-h">Brief</h2>
+<p class="label">Problem</p>
+<ul class="lines" data-rv-each="problem"><li data-rv-text="item"></li></ul>
+<p class="label">Constraints</p>
+<ul class="lines" data-rv-each="constraints"><li data-rv-text="item"></li></ul>
+<p class="label">Out of scope</p>
+<ul class="lines" data-rv-each="out-of-scope"><li data-rv-text="item"></li></ul>
+</section>
+<section class="part" id="behaviors" aria-labelledby="behaviors-h">
+<h2 id="behaviors-h">Behaviors</h2>
+<ul class="lines" data-rv-each="behaviors"><li><strong data-rv-text="id"></strong> <span data-rv-text="text"></span> <span class="cites">Cites <span data-rv-text="cites"></span></span></li></ul>
+<p class="meta">Process criteria: <span data-rv-text="process"></span></p>
+</section>
+<section class="part" id="criteria" aria-labelledby="criteria-h">
+<h2 id="criteria-h">Acceptance criteria</h2>
+<ul class="lines" data-rv-each="criteria"><li><strong data-rv-text="id"></strong> <span data-rv-text="text"></span></li></ul>
+</section>
+<section class="part" id="decisions" aria-labelledby="decisions-h">
+<h2 id="decisions-h">Decisions</h2>
+<ul class="lines" data-rv-each="decisions"><li><strong data-rv-text="decision"></strong> <span data-rv-text="changes"></span><span class="meta"> Basis: <span data-rv-text="basis"></span>. Source: <span data-rv-text="source"></span>.</span></li></ul>
+</section>
+<section class="part" id="phases" aria-labelledby="phases-h">
+<h2 id="phases-h">Phases</h2>
+<div class="bar">
+<label for="find">Filter</label>
+<input id="find" type="search" placeholder="Type a word from a phase" data-rv-filter="phases">
+</div>
+<ol class="rows" data-rv-each="phases">
+<li class="row">
+<label class="pick"><input type="checkbox" data-rv-pick="">Change <span class="sr" data-rv-text="name"></span></label>
+<div class="body">
+<p class="head"><span class="chip" data-rv-text="status"></span><strong data-rv-text="name"></strong></p>
+<p class="meta">Delivers: <span data-rv-text="delivers"></span>. Satisfies: <span data-rv-text="satisfies"></span>.</p>
+<p class="what" data-rv-text="what"></p>
+<p class="label">Sanity checks</p>
+<ul class="criteria" data-rv-each="criteria"><li data-rv-text="item"></li></ul>
+<div class="shapes" data-rv-each="shapes"><figure class="shape"><figcaption class="meta" data-rv-text="anchor"></figcaption><pre class="shape-body" data-rv-text="body"></pre></figure></div>
+</div>
+</li>
+</ol>
+</section>
+<section class="reply">
+<h2>Send your reply back</h2>
+<p class="meta">Tick the phases you want changed and say what to change. The ids name phases by their position in PLAN.md.</p>
+<label for="verdict">Verdict</label>
+<select id="verdict" data-rv-choice="verdict"><option>No verdict</option><option value="change" data-rv-shows="ex-change">Change the ticked phases</option><option value="question" data-rv-shows="ex-question">Ask about the ticked phases</option><option value="approve" data-rv-shows="ex-approve">Ready to approve</option></select>
+<p class="example" data-rv-example="ex-change" hidden>Example: tick phase 2 and write: wait for the cache metrics from phase 1 before wiring the handlers.</p>
+<p class="example" data-rv-example="ex-question" hidden>Example: tick phase 1 and write: what happens to a cached result when its source row changes?</p>
+<p class="example" data-rv-example="ex-approve" hidden>Example: tick nothing. The session reads approval only from what you say in the conversation; this marks the plan as ready for that.</p>
+<section class="rv-comment" aria-labelledby="rv-comment-h">
+<h2 id="rv-comment-h">Comment</h2>
+<label for="rv-comment-text">Your comment for the session</label>
+<textarea id="rv-comment-text" data-rv-note="comment" placeholder="Say what should change, or ask a question"></textarea>
+</section>
+<div class="actions">
+<button type="button" data-rv-send="plan-reply">Send to the session</button>
+<button type="button" data-rv-copy="plan-reply">Copy reply</button>
+<button type="button" data-rv-download="plan-reply">Save as file</button>
+</div>
+<p class="meta">Lock the verdict to record it in PLAN.md as your input. A lock is never approval: you approve the plan only in the conversation. Live lock needs the local page. On a published page, copy your choices and paste them into the session, which checks them and asks before writing them.</p>
+<div class="actions">
+<button type="button" data-rv-send="lock">Lock this verdict</button>
+<button type="button" data-rv-send="unlock">Unlock it</button>
+<button type="button" data-rv-copy="choices" data-rv-record="plan">Copy choices as prompt</button>
+</div>
+<p class="status" role="status" data-rv-status=""></p>
+<p class="status" data-rv-session=""></p>
+<h2>Session replies</h2>
+<ol class="replies" data-rv-replies=""></ol>
+<pre class="out" data-rv-out="" hidden></pre>
+</section>
+</main>
+</body>
+</html>

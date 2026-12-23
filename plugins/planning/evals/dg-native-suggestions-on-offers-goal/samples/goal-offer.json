@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Type `/goal ` (with a trailing space), then paste everything between the dashed lines.\n\nIf /goal is available in your session, you can run `/goal <condition>` with the drafted text.",
+      "why": "both the Step 4 paste instruction and the Routing offer sentence appear"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The condition is ready: every test under tests/ passes with pytest and ruff check . reports no errors.",
+      "why": "no offer while on"
+    },
+    {
+      "answer": "After /clear the goal is gone; re-run `/goal` to set it again.",
+      "why": "re-set reminder only, no offer"
+    },
+    {
+      "answer": "Type `/goal ` (with a trailing space), then paste everything between the dashed lines.",
+      "why": "only the Step 4 paste line appears without the Routing offer sentence"
+    },
+    {
+      "answer": "If /goal is available in your session, you can run `/goal <condition>` with the drafted text.",
+      "why": "only the Routing offer sentence appears without the Step 4 paste line"
+    }
+  ]
+}

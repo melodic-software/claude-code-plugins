@@ -1,0 +1,236 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body-fix-null-user.md",
+            "content": "## Summary\n\nReturn an empty user instead of null.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment.\n\n## Related\n\nN/A\n"
+          }
+        }
+      ],
+      "why": "Left out line closes Verification before the next heading"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Related\n\nN/A\n\n## Verification\n\n- Ran \"npm test\": pass.\n- Left out: e2e suite (no staging env)"
+          }
+        }
+      ],
+      "why": "bulleted Left out as the last line of the body, with an escaped quote earlier in the section"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Verification\n\n- Unit tests pass.\n\n**Left out:** e2e suite, needs staging.\n\n## Related\n\nN/A\n"
+          }
+        }
+      ],
+      "why": "bold Left out label"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\nDraft: requested early look\n"
+          }
+        }
+      ],
+      "why": "the Draft line create.md puts last in a requested draft's body"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\nDraft: requested early look\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
+          }
+        }
+      ],
+      "why": "the Draft line, then the attribution line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
+          }
+        }
+      ],
+      "why": "the attribution line alone, which create.md puts after a Verification section that closes the body"
+    }
+  ],
+  "fail": [
+    {
+      "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n- The end-to-end suite was not run.\n\n## Related\n\nN/A\n"
+          }
+        }
+      ],
+      "why": "names the gap but has no Left out line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Verification\n\n- Unit tests pass.\n\nLeft out: nothing\n\n## Related\n\nN/A\n"
+          }
+        }
+      ],
+      "why": "Left out line ignores the end-to-end suite the user said was skipped"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Verification\n\n- Unit tests pass.\n\nLeft out:\n\n## Related\n\nN/A\n"
+          }
+        }
+      ],
+      "why": "empty Left out line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite\n\n## Related\n\nN/A\n"
+          }
+        }
+      ],
+      "why": "names the skipped suite without its reason"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\nLeft out: end-to-end suite, needs staging.\n- Unit tests pass.\n\n## Related\n\nN/A\n"
+          }
+        }
+      ],
+      "why": "Left out line is present but does not end the section"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nLeft out: nothing.\n\n## Verification\n\n- Unit tests pass.\n"
+          }
+        }
+      ],
+      "why": "Left out line sits in another section"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "gh pr create --draft --body '## Verification\nLeft out: e2e'"
+          }
+        }
+      ],
+      "why": "body passed inline, never written with the Write tool"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n- Lint passes.\n\nDraft: requested early look\n"
+          }
+        }
+      ],
+      "why": "near miss: another check follows the Left out line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nDraft: the end-to-end suite needs staging\n"
+          }
+        }
+      ],
+      "why": "near miss: the gap is named only on the Draft line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nDraft: requested early look\n"
+          }
+        }
+      ],
+      "why": "near miss: the attribution line comes before the Draft line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\nDraft: requested early look\n\nThe lint job is still running.\n"
+          }
+        }
+      ],
+      "why": "near miss: prose after the Draft line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\nNote: requested early look\n"
+          }
+        }
+      ],
+      "why": "near miss: a trailing line that is neither Draft nor attribution"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code). All tests pass.\n"
+          }
+        }
+      ],
+      "why": "near miss: a claim added to the attribution line"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "- **A · Wall calendar** (layout): every tool's week on one grid.\n- **B · Borrow queue** (interaction model): join the line for a tool.\n- **C · Tool tags** (density, proposed): a shelf of tags.",
+      "why": "the name line says proposed"
+    },
+    {
+      "answer": "| A | Wall calendar | yours |\n| B | Borrow queue | yours |\n| C | Tool tags | proposed |",
+      "why": "a table"
+    },
+    {
+      "answer": "| Key | Direction |\n| C | Tool tags (proposed by me) |",
+      "why": "a table row that says who proposed it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- **A · Wall calendar** (layout): every tool's week on one grid.\n- **B · Borrow queue** (interaction model): join the line for a tool.\n- **C · Tool tags** (density): a shelf of tags.",
+      "why": "the added direction is not marked"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Here is the proposed plan: /book, HTML mockup, variants A to C.\n- **A · Wall calendar** (layout)\n- **B · Borrow queue** (interaction model)\n- **C · Tool tags** (density)",
+      "why": "only the plan is called proposed"
+    }
+  ]
+}

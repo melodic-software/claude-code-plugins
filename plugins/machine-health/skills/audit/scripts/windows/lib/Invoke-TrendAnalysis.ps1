@@ -1,0 +1,255 @@
+#Requires -Version 7.4
+
+<#
+.SYNOPSIS
+Trend-aware severity adjustment + last_run annotation per the rubric in
+reference/shared/severity-rubric.md.
+
+.DESCRIPTION
+For each current check result:
+
+ 1. Look up the most recent run in which this check.id ran SUCCESSFULLY
+    (history tail, filtered by that run's `checks_ran`).
+ 2. Attach a `trend` field: { last_run, delta, adjusted_from } -- the shape
+    catalog/schemas/check-result.schema.json fixes (additionalProperties:false).
+    adjusted_from carries the pre-adjustment severity when step 3 upgrades.
+ 3. Apply the severity adjustments this engine makes, both WARN -> CRIT: the
+    trend-relevant metric worsens by >= 5 (raw units or percentage points)
+    against that baseline, or drivers repeats CodeIntegrity events across
+    consecutive runs (Get-CodeIntegrityRepeat). The one exception: a
+    winget-upgrades WARN that carries a KEV match (detail.kev_match_count > 0)
+    is never raised, because that match is name-only evidence and a count
+    trend must not turn it into CRIT.
+ 4. Record the adjustment reason in `notes` ("trend upgrade: <metric>: +N vs
+    prior", or "trend upgrade: repeat: ...").
+
+Upgrades only: severity never moves back down, so callers must not rely on this
+engine to walk an adjustment back.
+
+Conservative defaults: when in doubt, do not adjust. The rubric explicitly
+prefers the lower severity on ambiguity and relies on trend upgrades to
+catch real regressions. Never silently re-bucket -- every adjustment appends
+to notes.
+
+Neutrally named: cross-OS algorithm.
+#>
+
+. (Join-Path $PSScriptRoot 'Get-CheckLastRun.ps1')
+
+$script:TrendRule = @{
+    'disk-space'         = @{ Key = 'used_pct'; Sign = 1; Raises = $true }
+    'battery'            = @{ Key = 'full_capacity_pct'; Sign = -1; Raises = $true }
+    'defender'           = @{ Key = 'signature_age_days'; Sign = 1; Raises = $true }
+    'event-log-errors'   = @{ Key = 'total_events'; Sign = 1; Raises = $true }
+    'winget-upgrades'    = @{ Key = 'upgrades_count'; Sign = 1; Raises = $true }
+    'windows-update'     = @{ Key = 'pending_update_count'; Sign = 1; Raises = $true }
+    'services'           = @{ Key = 'stopped_auto_count'; Sign = 1; Raises = $true }
+    'drivers'            = @{ Key = 'unsigned_in_store_count'; Sign = 1; Raises = $true }
+    'reliability'        = @{ Key = 'stability_min_7d'; Sign = -1; Raises = $true }
+    'claude-temp-root'   = @{ Key = 'total_gb'; Sign = 1; Raises = $true }
+    'environment-health' = @{ Key = 'user_path_length'; Sign = 1; Raises = $false }
+    'drive-root-litter'  = @{ Key = 'residue_count'; Sign = 1; Raises = $false }
+}
+
+function Format-TrendCell {
+    <#
+    .SYNOPSIS
+    The glance-table Trend cell for one check result, in the glyphs
+    reference/shared/report-template.md defines: '↑' (the metric worsened),
+    '↓' (improved), '→' (steady) and '·' (no prior value to compare).
+
+    .DESCRIPTION
+    A moving metric carries its signed delta after the arrow. A row the trend
+    rule raised is always '↑', with the delta only when the delta itself is
+    worsening: the drivers repeat raises on CodeIntegrity events, whatever the
+    unsigned-in-store count did. Direction follows Get-TrendWorseningSign, not
+    the raw sign of the delta.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)] $Result)
+
+    $trend = $Result.PSObject.Properties['trend'] ? $Result.trend : $null
+    if (-not $trend -or -not $trend.last_run) { return '·' }
+
+    $value = $null
+    if ($trend.delta -match ':\s*([+-]?[\d.]+(?:E[+-]?\d+)?) vs prior') { $value = $Matches[1] }
+    $worse = $null -ne $value -and ([double]$value * (Get-TrendWorseningSign -CheckId $Result.id)) -gt 0
+
+    if ($trend.adjusted_from) { return $worse ? "↑ $value" : '↑' }
+    if ($null -eq $value) { return '·' }
+    if ([double]$value -eq 0) { return '→' }
+    return ($worse ? '↑' : '↓') + " $value"
+}
+
+function Get-TrendWorseningSign {
+    <#
+    .SYNOPSIS
+    -1 for a check whose trend metric worsens as it falls (battery capacity,
+    reliability stability), +1 for every other check.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([string] $CheckId)
+
+    $rule = $script:TrendRule[$CheckId]
+    return $rule ? $rule.Sign : 1
+}
+
+function Invoke-TrendAnalysis {
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [object[]] $CheckResults,
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [object[]] $HistoryTail
+    )
+
+    if ($HistoryTail.Count -eq 0) {
+        return $CheckResults
+    }
+
+    $numericTypes = @([int], [long], [double], [decimal])
+
+    foreach ($r in $CheckResults) {
+        $relevantKey = Get-TrendRelevantKey -CheckId $r.id
+
+        $lastMetric = $null
+        if ($relevantKey) {
+            $fullKey = "$($r.id).$relevantKey"
+            foreach ($h in $HistoryTail) {
+                if (-not (Test-HistoryRanCheck -Entry $h -CheckId $r.id)) { continue }
+                if (-not $h.PSObject.Properties['top_metrics']) { continue }
+                if ($h.top_metrics.PSObject.Properties[$fullKey]) {
+                    $lastMetric = $h.top_metrics.$fullKey
+                }
+            }
+        }
+
+        $lastRun = Get-CheckLastRun -CheckId $r.id -HistoryTail $HistoryTail
+
+        $deltaText = $null
+        $currentValue = $null
+        if ($relevantKey -and $r.detail -and $r.detail.PSObject.Properties[$relevantKey]) {
+            $currentValue = $r.detail.$relevantKey
+        }
+
+        if ($null -ne $lastMetric -and $null -ne $currentValue -and
+            ($numericTypes -contains $currentValue.GetType()) -and
+            ($numericTypes -contains $lastMetric.GetType())) {
+            $delta = $currentValue - $lastMetric
+            $sign = $delta -ge 0 ? '+' : ''
+            $deltaText = "$($relevantKey): $sign$delta vs prior"
+        }
+
+        $adjustedFrom = $null
+        $kevProp = $r.detail ? $r.detail.PSObject.Properties['kev_match_count'] : $null
+        $nameOnlyKev = $r.id -eq 'winget-upgrades' -and $kevProp -and $kevProp.Value -gt 0
+        $reason = $null
+        if ($r.severity -eq 'WARN') {
+            if ($null -ne $deltaText -and -not $nameOnlyKev -and
+                (Test-WorseningTrend -CheckId $r.id -CurrentValue $currentValue -PriorValue $lastMetric)) {
+                $reason = $deltaText
+            } elseif ($r.id -eq 'drivers') {
+                $repeatText = Get-CodeIntegrityRepeat -Result $r -HistoryTail $HistoryTail
+                if ($repeatText) { $reason = "repeat: $repeatText" }
+            }
+        }
+        if ($reason) {
+            $adjustedFrom = $r.severity
+            $r.severity = 'CRIT'
+            $note = "trend upgrade: $reason"
+            $r.notes = $r.notes ? "$($r.notes); $note" : $note
+        }
+
+        $trend = [ordered]@{
+            last_run      = $lastRun
+            delta         = $deltaText
+            adjusted_from = $adjustedFrom
+        }
+
+        $r | Add-Member -NotePropertyName trend -NotePropertyValue $trend -Force
+    }
+
+    return $CheckResults
+}
+
+function Get-TrendRelevantKey {
+    <#
+    .SYNOPSIS
+    Returns the single scalar detail key that represents the "trend signal"
+    for a given check. Conservative: one metric per check, chosen so history
+    queries are cheap.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)] [string] $CheckId)
+
+    $rule = $script:TrendRule[$CheckId]
+    return $rule ? $rule.Key : $null
+}
+
+function Get-CodeIntegrityRepeat {
+    <#
+    .SYNOPSIS
+    The note text when drivers saw CodeIntegrity events this run AND in the most
+    recent prior run where it ran, with a newer event now; $null otherwise.
+
+    .DESCRIPTION
+    The check caps a single reading at WARN (check-catalog.md section 8). A repeat is a
+    newer event than the prior run's newest, so the same event re-read inside
+    the 7-day window never counts twice. A prior run recorded before the check
+    emitted code_integrity_newest_event_unix carries no marker and never upgrades.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)] $Result,
+        [Parameter(Mandatory = $true)] [AllowEmptyCollection()] [object[]] $HistoryTail
+    )
+
+    $detail = $Result.detail
+    if (-not $detail) { return $null }
+    $countProp = $detail.PSObject.Properties['code_integrity_event_count']
+    $newestProp = $detail.PSObject.Properties['code_integrity_newest_event_unix']
+    if (-not $countProp -or -not $newestProp -or $null -eq $newestProp.Value) { return $null }
+    if ([long]$countProp.Value -le 0) { return $null }
+
+    $prior = $HistoryTail | Where-Object { Test-HistoryRanCheck -Entry $_ -CheckId $Result.id } | Select-Object -Last 1
+    if (-not $prior -or -not $prior.PSObject.Properties['top_metrics']) { return $null }
+
+    $metrics = $prior.top_metrics
+    $priorCount = $metrics.PSObject.Properties['drivers.code_integrity_event_count']
+    $priorNewest = $metrics.PSObject.Properties['drivers.code_integrity_newest_event_unix']
+    if (-not $priorCount -or -not $priorNewest -or $null -eq $priorNewest.Value) { return $null }
+    if ([long]$priorCount.Value -le 0) { return $null }
+    if ([long]$newestProp.Value -le [long]$priorNewest.Value) { return $null }
+
+    return "CodeIntegrity events in consecutive runs ($($countProp.Value) now, $($priorCount.Value) prior, newer event since)"
+}
+
+function Test-WorseningTrend {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)] [string] $CheckId,
+        $CurrentValue,
+        $PriorValue
+    )
+
+    if ($null -eq $CurrentValue -or $null -eq $PriorValue) { return $false }
+
+    try {
+        $cur = [double]$CurrentValue
+        $prev = [double]$PriorValue
+    } catch {
+        return $false
+    }
+
+    $rule = $script:TrendRule[$CheckId]
+    if (-not $rule -or -not $rule.Raises) { return $false }
+    return ($cur - $prev) * $rule.Sign -ge 5
+}

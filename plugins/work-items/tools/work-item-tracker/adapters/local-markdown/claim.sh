@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -uo pipefail
+# shellcheck source=common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+
+usage='usage: claim <id> [--ttl-hours <n>] [--ttl-minutes <n>] [--session-id <s>] [--phase <kind>]
+  --ttl-minutes (0-59) adds to --ttl-hours; for a sub-hour lease pass --ttl-hours 0
+  --phase (triage, discovery or implementation) records the work the lease is for; absent means implementation'
+wit_help_if_requested "$usage" "$@"
+
+id="${1:-}"
+[[ -n "$id" ]] || wit_usage_error "$usage"
+shift
+ttl="${WIT_LEASE_TTL_HOURS:-}" ttl_minutes="${WIT_LEASE_TTL_MINUTES:-0}" session_id="" phase=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --ttl-hours)
+      [[ $# -ge 2 ]] || wit_usage_error "--ttl-hours needs a value"
+      ttl="$2"
+      shift 2
+      ;;
+    --ttl-minutes)
+      [[ $# -ge 2 ]] || wit_usage_error "--ttl-minutes needs a value"
+      ttl_minutes="$2"
+      shift 2
+      ;;
+    --session-id)
+      [[ $# -ge 2 ]] || wit_usage_error "--session-id needs a value"
+      session_id="$2"
+      shift 2
+      ;;
+    --phase)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--phase needs a value"
+      phase="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
+  esac
+done
+wit_require_local_id "$id" || wit_usage_error "malformed or non-local-markdown id: $id"
+arg_error="$(wit_lease_args_error "$ttl" "$ttl_minutes" "$phase")"
+[[ -z "$arg_error" ]] || wit_usage_error "$arg_error"
+
+wit_need_storage
+file="$(wit_existing_item_file claim "$id" "$WIT_ID_NUMBER")" || exit "$?"
+
+active="$(wit_active_lease_json "$file")"
+if [[ -n "$active" ]] && wit_lease_is_live "$active" "$(date -u +%s)"; then
+  printf 'claim: item already claimed by %s\n' "$(jq -r '.holder // "unknown"' <<<"$active")" >&2
+  exit "$EX_CONFLICT"
+fi
+
+holder="$(git config user.name 2>/dev/null || true)"
+[[ -n "$holder" ]] || holder="${USER:-local}"
+now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+lease_id="$(wit_next_lease_id)"
+
+lease="$(jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg holder "$holder" --arg now "$now" \
+  --arg ttl "$ttl" --arg ttl_minutes "$ttl_minutes" --arg sid "$session_id" --arg cid "$lease_id" \
+  --arg phase "$phase" \
+  '{schema_version: $sv, holder: $holder, acquired_at: $now, renewed_at: $now,
+    ttl_hours: ($ttl | tonumber), lease_comment_id: ($cid | tonumber)}
+   + (if ($ttl_minutes | tonumber) > 0 then {ttl_minutes: ($ttl_minutes | tonumber)} else {} end)
+   + (if $sid != "" then {session_id: $sid} else {} end)
+   + (if $phase != "" then {phase: $phase} else {} end)')"
+marker_line="${WIT_LEASE_MARKER}${lease} -->"
+if ! wit_claim_write "$file" "$marker_line" "$(jq -cn --arg h "$holder" '[$h]')"; then
+  printf 'claim: recording the assignee for %s failed\n' "$id" >&2
+  exit 1
+fi
+
+jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" \
+  '{schema_version: $sv, id: $id, holder: .holder, acquired_at: .acquired_at,
+    renewed_at: .renewed_at, ttl_hours: .ttl_hours, lease_comment_id: .lease_comment_id,
+    session_id: (.session_id // null)}
+   + (if has("ttl_minutes") then {ttl_minutes: .ttl_minutes} else {} end)' <<<"$lease"

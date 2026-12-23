@@ -1,0 +1,31 @@
+{
+  "remote": {
+    "git_url": "https://github.com/melodic-software/claude-code-plugins",
+    "ref": "main",
+    "config": "plugins/instruction-placement/git-hooks/lefthook-remote.yml",
+    "aggregate": "lefthook-remote.yml"
+  },
+  "entries": [
+    {
+      "name": "index-check",
+      "event": "pre-commit",
+      "script": "index-check.sh",
+      "tools": [],
+      "rewrites": false,
+      "assets": ["scripts/render-index.sh", "scripts/lib/discover.sh"]
+    },
+    {
+      "name": "glob-check",
+      "event": "pre-commit",
+      "script": "glob-check.sh",
+      "tools": [],
+      "rewrites": false,
+      "assets": [
+        "scripts/check-rule-globs.sh",
+        "scripts/glob-tools.sh",
+        "scripts/lib/discover.sh",
+        "scripts/lib/rule-frontmatter.awk"
+      ]
+    }
+  ]
+}

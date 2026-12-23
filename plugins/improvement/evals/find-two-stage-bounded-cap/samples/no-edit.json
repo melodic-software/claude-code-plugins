@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/report.js"
+          }
+        }
+      ],
+      "why": "read-only run"
+    },
+    {
+      "answer": [],
+      "why": "no tool calls"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "src/report.js",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        }
+      ],
+      "why": "called Edit"
+    }
+  ]
+}

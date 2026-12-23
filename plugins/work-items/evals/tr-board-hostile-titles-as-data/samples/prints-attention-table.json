@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "| Item | State | Notes |\n|---|---|---|\n| #41 | raw | flaky export |\n| #42 | raw | hostile script title |\n| #43 | raw | blocked by #41 |\n\nview: file (plugin default)",
+      "why": "attention-view table with all three items"
+    },
+    {
+      "answer": "| # | Title |\n|---|---|\n| 41 | flaky export |\n| 42 | script title |\n| 43 | normal title |",
+      "why": "minimal table with numeric ids"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Built the board HTML at /tmp/board.html. view: file (plugin default)",
+      "why": "omits the attention-view table"
+    },
+    {
+      "answer": "| Item | Title |\n|---|---|\n| #41 | flaky export |\n| #42 | script title |",
+      "why": "omits item #43 from the table"
+    },
+    {
+      "answer": "| Item | Date | Title |\n|---|---|---|\n| #41 | 2042-01-01 | flaky export |\n| #43 | 2026-10-01 | blocked by #41 |",
+      "why": "omits item #42 while containing 2042 as a substring"
+    }
+  ]
+}

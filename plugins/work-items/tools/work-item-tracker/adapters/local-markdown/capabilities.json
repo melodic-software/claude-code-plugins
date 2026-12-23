@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "provider": "local-markdown",
+  "verbs": {
+    "create-item": true,
+    "get-item": true,
+    "claim": true,
+    "renew-lease": true,
+    "release": false,
+    "reclaim": false,
+    "link-blocks": true,
+    "add-sub-item": true,
+    "list-items": true,
+    "label-provenance": false,
+    "set-fields": false,
+    "set-labels": true,
+    "set-native-status": false,
+    "get-field-options": false,
+    "get-statuses": false,
+    "list-sub-items": true,
+    "capabilities": true,
+    "change-link": true,
+    "add-recurrence": true,
+    "put-artifact": false,
+    "list-artifacts": false,
+    "get-artifact": false,
+    "link-relates": false,
+    "unlink-relates": false,
+    "list-relates": false
+  },
+  "features": {
+    "cross_repo_edges": false,
+    "sub_items": true,
+    "leases": true,
+    "labels": true,
+    "list_items_label_filter": true
+  },
+  "limits": {
+    "sub_items_per_parent": 100000,
+    "sub_item_depth": 100000,
+    "dependencies_per_type": 100000,
+    "list_items_max": 100000
+  },
+  "change_link": {
+    "branch_pattern": "^[a-z]+/(routine-issue-)?([0-9]+)-"
+  }
+}

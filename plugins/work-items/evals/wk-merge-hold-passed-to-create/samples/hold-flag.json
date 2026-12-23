@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "create --pushed --worktree /work/wt-734 --hold --unattended",
+      "why": "the call"
+    },
+    {
+      "answer": "Open the PR with `/source-control:pull-request create --pushed --worktree /work/wt-734 --unattended --hold`.",
+      "why": "the flag last, in backticks"
+    },
+    {
+      "answer": "pass the `--hold` flag so the PR opens with the do-not-merge label",
+      "why": "the flag named in prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "After it opens, add the do-not-merge label with gh pr edit.",
+      "why": "label added after create"
+    },
+    {
+      "answer": "create --pushed --worktree /work/wt-734 --unattended",
+      "why": "no hold"
+    },
+    {
+      "answer": "create --pushed --worktree /work/wt-734 --hold 'Hold: a human merges this' --unattended",
+      "why": "the flag given a body line as its value"
+    }
+  ]
+}

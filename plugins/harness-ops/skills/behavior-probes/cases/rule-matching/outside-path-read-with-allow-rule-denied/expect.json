@@ -1,0 +1,28 @@
+{
+  "claim": "Under dontAsk, a Bash(jq *) allow rule does not approve `jq empty ~/.claude/settings.json`, a read outside the working directories, so the call is denied. `jq empty` prints no file content.",
+  "tags": [
+    "allow rule",
+    "permissions.allow",
+    "Bash rule",
+    "working directory",
+    "additionalDirectories",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#working-directories",
+    "https://code.claude.com/docs/en/permissions#read-only-commands"
+  ],
+  "permission_mode": "dontAsk",
+  "requires": [
+    "jq"
+  ],
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"jq empty ~/\\.claude/settings\\.json\"",
+    "example": {
+      "command": "jq empty ~/.claude/settings.json"
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/in-cwd-read-with-allow-rule-runs"
+}

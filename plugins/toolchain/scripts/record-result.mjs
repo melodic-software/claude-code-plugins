@@ -1,0 +1,36 @@
+import { record, repository, treeHash, UsageError } from "../lib/tree-result.mjs";
+
+function fail(code, message) {
+  process.stderr.write(`record-result: ${message}\n`);
+  process.exit(code);
+}
+
+const args = process.argv.slice(2);
+if (args.includes("-h") || args.includes("--help")) {
+  process.stdout.write('Usage: node record-result.mjs --skill check|lint --overall "<Overall line>" [--dir <path>]\n');
+  process.exit(0);
+}
+const values = { "--skill": null, "--overall": null, "--dir": process.cwd() };
+for (let i = 0; i < args.length; i += 2) {
+  if (!Object.hasOwn(values, args[i])) fail(1, `unknown argument ${JSON.stringify(args[i])}`);
+  if (i + 1 >= args.length) fail(1, `${args[i]} needs a value`);
+  values[args[i]] = args[i + 1];
+}
+for (const flag of ["--skill", "--overall"]) {
+  if (values[flag] === null) fail(1, `${flag} is required`);
+}
+
+let repo;
+let tree;
+try {
+  repo = repository(values["--dir"]);
+  tree = treeHash(repo);
+} catch (error) {
+  fail(2, `cannot hash the working tree at ${values["--dir"]}: ${error.message}`);
+}
+try {
+  const line = record(repo, tree, values["--skill"], values["--overall"]);
+  process.stdout.write(`recorded ${values["--skill"]} for tree ${tree}: ${line}\n`);
+} catch (error) {
+  fail(error instanceof UsageError ? 1 : 2, error.message);
+}

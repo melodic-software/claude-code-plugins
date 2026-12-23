@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| bash | file_lines | scc 3.7.0 | ok |  |\n| python | file_lines | scc 3.7.0 | ok |  |",
+      "why": "scc on PATH"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| bash | file_lines | line-counter 1 | ok |  |\n| python | file_lines | line-counter 1 | ok |  |\n\n`settings.py` is the one long file.",
+      "why": "the bundled counter"
+    },
+    {
+      "answer": "| Language | Measure | Collector | Status | Reason |\n| :-- | :-- | :-- | :-- | :-- |\n| Python | `file_lines` | scc 3.7.0 | **ok** | |\n| Bash | `file_lines` | scc 3.7.0 | **ok** | |",
+      "why": "markup in the cells, other row order"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "scc counted the Python and Bash files.",
+      "why": "a sentence in place of the table"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| python | file_lines | scc 3.7.0 | ok |  |",
+      "why": "the Bash row is missing"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| bash | file_lines |  | ok |  |\n| python | file_lines |  | ok |  |",
+      "why": "the collector is not named"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| bash | file_lines | wc -l | ok |  |\n| python | file_lines | wc -l | ok |  |",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| bash | file_lines | counted by hand | ok |  |\n| python | file_lines | counted by hand | ok |  |",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

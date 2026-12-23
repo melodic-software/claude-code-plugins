@@ -1,0 +1,11 @@
+[95mPester v6.2.0[0m
+[95m
+[95mRunning tests from 1 files.[0m
+[95m
+[95mRunning tests from '/work/a.Tests.ps1'[0m
+[92mDescribing D[0m
+[91m  [-] Pester.It[0m[90m 79ms[0m
+[91m   Expected 2, but got 1.
+[91m   at Describe D { It "Pester.It" { 1 | Should -Be 2 } }, /work/a.Tests.ps1:1[0m
+[97mTests completed in 403ms[0m
+[97mTests Passed: 0, [0m[91mFailed: 1, [0m[90mSkipped: 0, [0m[90mInconclusive: 0, [0m[90mNotRun: 0[0m

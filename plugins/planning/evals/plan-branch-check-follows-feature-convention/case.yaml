@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: plan-branch-check-follows-feature-convention
+context:
+  scaffold_script: scaffold.sh

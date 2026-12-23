@@ -1,0 +1,8 @@
+captured 2026-12-16 from the live Datamuse API with curl 8.18.0, no API key:
+- datamuse-near-orange.json: verbatim response of
+    curl -fsS 'https://api.datamuse.com/words?rel_nry=orange&md=s&max=25'
+    (HTTP 200; 25 entries, each with word, score and numSyllables, no tags).
+    The stored body adds one trailing newline, which the response lacks.
+    It is the request datamuse.sh family orange sends first. datamuse.test.sh copies it
+    into its curl stub as the near-rhyme reply of the family case whose second reply is
+    malformed.

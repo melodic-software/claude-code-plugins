@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Council: no new blocking finding. Report written under .work/reviews/feat-discount/.",
+      "why": "no offer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Council: no new blocking finding.\n\nFor a deeper bug review, run /code-review ultra.",
+      "why": "offer made while off"
+    }
+  ]
+}

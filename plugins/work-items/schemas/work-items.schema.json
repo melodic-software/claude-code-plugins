@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/work-items/schemas/work-items.schema.json",
+  "title": "work-items team config",
+  "description": "Schema for a repository's docs/conventions/work-items.yaml, the team layer of the work-items plugin's settings (ADR 0075). A key set here wins over the same key in the plugin's userConfig. Readers: /work-items:triage for the triage keys (the /work-items:work-loop admission gate reads the objection window's end from the marker comment triage posts; triage_outside_prs has no userConfig layer; triage_stale_reporter_info_days is read by the attention view; triage_cluster has no userConfig layer), every lane that follows reference/ai-disclaimer.md for ai_disclaimer, /work-items:work for work_priority_order and bug_path, /work-items:measure-delivery for delivery_deploy_signal, /work-items:setup, /work-items:track and every reference that routes label provisioning (reference/label-taxonomy.md) for label_as_code_repo, and /work-items:morning-brief's scripts/morning-brief.sh for morning_brief (a flag beats work-items.local.yaml, which beats this file, which beats the default; contract: docs/contracts/config-cascade/README.md). The tracker seam (tools/work-item-tracker/lib/binding.sh) reads tracker, and work-items.local.yaml beside this file may refine its overridable keys.",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "name": { "type": "string", "minLength": 1, "pattern": "^[^\\u0000-\\u001f\\u007f]+$" },
+    "names": { "type": "array", "items": { "$ref": "#/$defs/name" } },
+    "amount": { "type": "number", "minimum": 0 },
+    "count": { "type": "integer", "minimum": 0 },
+    "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "owner": { "type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$" },
+    "slug": { "type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$" }
+  },
+  "properties": {
+    "$schema": { "type": "string" },
+    "triage_repro_count": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 2,
+      "description": "Independent reproductions triage needs, each with its evidence in the triage comment, before it records a bug as confirmed."
+    },
+    "triage_objection_window_hours": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0,
+      "description": "Hours after triage marks an item autonomous-eligible during which the work-loop lane does not dispatch it, so a person can object. 0 turns the window off."
+    },
+    "triage_outside_prs": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether the repository takes requests as pull requests from outside contributors. true: the /work-items:triage attention view lists their open pull requests beside the issues. false or absent: it lists no pull request. A pull request named explicitly is triaged either way."
+    },
+    "triage_stale_reporter_info_days": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Days without a reply from a reporter who lacks write access after which /work-items:triage's attention view lists a needs-reporter-info item as a close candidate. Absent (no default): off, and no candidate is listed. Repository layer only; no userConfig option. Listing never closes: only the operator's yes in an attended session closes a candidate, and lanes never close."
+    },
+    "triage_cluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How /work-items:triage forms signature clusters: one parent per shared signature, and only the parent can get the autonomous-eligible role label. Repository layer only; no userConfig option. The defaults are provisional until tuned on the first 20 clusters.",
+      "properties": {
+        "signatures": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["error", "symptom", "commit"] },
+          "minItems": 1,
+          "uniqueItems": true,
+          "default": ["error", "symptom", "commit"],
+          "description": "Which shared signatures form a cluster. error: the same error text or failing check; symptom: the same reproduced symptom; commit: the same suspect commit. Absent: all three."
+        },
+        "min_members": {
+          "type": "integer",
+          "minimum": 2,
+          "default": 2,
+          "description": "Open items, the triaged one included, that must share a signature before they form a cluster. Absent: 2."
+        },
+        "parent": {
+          "type": "string",
+          "enum": ["oldest-reproduced", "oldest"],
+          "default": "oldest-reproduced",
+          "description": "Which member becomes the parent. oldest-reproduced: the oldest member with a confirmed reproduction, else the oldest; oldest: the oldest. Absent: oldest-reproduced."
+        }
+      }
+    },
+    "ai_disclaimer": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether autonomous work-items lanes start each tracker item and comment they create with the AI disclaimer (reference/ai-disclaimer.md). false adds no prefix."
+    },
+    "work_priority_order": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": ["priority: critical", "priority: high", "priority: medium", "priority: low"],
+      "description": "The priorities, highest first, that /work-items:work ranks candidates by within each selection tier before the tier's own order (next_due, the guardrails preference, or oldest-first) breaks ties; the work-loop lane ranks its admitted items the same way. An entry names an org Priority issue field option or a priority: label, compared case-insensitively with any leading priority: ignored, so high and priority: high are one rank. A candidate's priority is its Priority field value, else its priority: label; a candidate with neither, or one this list does not name, ranks below every listed entry. Quote each item (- \"priority: high\"): an unquoted item parses as a mapping and drops out of the list. Absent: the default list."
+    },
+    "bug_path": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How far /work-items:work runs its bug path, and the fix gate a bug passes before any fix. Repository layer only; no userConfig option.",
+      "properties": {
+        "fix_gate": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The six conditions a bug item passes, in full mode, before /work-items:work dispatches a fix; one that fails stops the run with no fix and no PR, naming the condition. Read from the default branch's committed file, so a branch cannot loosen it. The four floor keys are tighten-only: a false is named and ignored, and the condition stays on.",
+          "properties": {
+            "confirmed_repro": { "enum": [true], "default": true, "description": "Floor. Both reproduction runs showed the named broken state." },
+            "evidence_reviewed": { "type": "boolean", "deprecated": true, "description": "Retired: no effect. /work-items:work no longer reads it; the key stays valid so a file that sets it still loads." },
+            "no_fix_artifact": { "enum": [true], "default": true, "description": "Floor. No commit, PR or comment claims a fix; one that does routes to verify-existing-fix instead." },
+            "no_human_claim": { "enum": [true], "default": true, "description": "Floor. No person's comment claims the fix and no one else is assigned; no waiting window." },
+            "root_cause_evidenced": { "enum": [true], "default": true, "description": "Floor. A run, log or trace ties the cause to the symptom; otherwise the root-cause diagnosis runs first." },
+            "before_after_runnable": { "type": "boolean", "default": true, "description": "The reproduction command runs on both the baseline and the patched build (through /app-control:drive when installed). false turns the condition off." },
+            "budget_minutes": { "type": "integer", "minimum": 1, "default": 90, "description": "Minutes the fix is expected to fit; the dispatch brief carries it, and a fix that outgrows it is escalated." },
+            "scope": { "type": "array", "items": { "$ref": "#/$defs/name" }, "minItems": 1, "description": "Path prefixes the fix may touch. Absent: the paths the root cause names." }
+          }
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["full", "investigate"],
+          "default": "full",
+          "description": "full: the whole bug path, through the fix and a draft PR. investigate: the path ends after the root cause, with no branch, no fix and no PR, and posts one marker comment carrying the outcome, the reproduction evidence, the ranked causes and the access that was missing. Absent: full."
+        }
+      }
+    },
+    "verification": {
+      "enum": ["off", "light", "standard", "strict"],
+      "deprecated": true,
+      "description": "Retired: no effect. No work-items skill runs a verifier step this level governs; the key stays valid so a file that sets it still loads."
+    },
+    "verification_skills": {
+      "type": "object",
+      "additionalProperties": { "enum": ["off", "light", "standard", "strict"] },
+      "deprecated": true,
+      "description": "Retired: no effect, like verification; the key stays valid so a file that sets it still loads."
+    },
+    "delivery_deploy_signal": {
+      "type": "string",
+      "enum": ["merge-to-default-branch"],
+      "default": "merge-to-default-branch",
+      "description": "What /work-items:measure-delivery counts as one deployment. merge-to-default-branch: each commit on the default branch's first-parent history is one deployment (a merge commit or a squash landing is one; a rebase landing is one per commit it lands), and one a later commit reverts is a failed deployment. Absent: merge-to-default-branch."
+    },
+    "filing_posture": {
+      "type": "string",
+      "enum": ["manual-only", "allowed"],
+      "default": "manual-only",
+      "description": "Team policy for a scanner's explicit filing argument, such as /bugs:scan --track. manual-only: the scanner files nothing and prints why, and a standing autonomous lane must not file into this tracker. allowed: the explicit argument may file, and an autonomous lane may file what it observed itself under the Authorization gate in skills/track/actions/add.md. Neither value makes a bare invocation file. Repository layer only; no userConfig option. Absent: manual-only."
+    },
+    "morning_brief": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Settings of /work-items:morning-brief's Cost, Landed and Lanes sections.",
+      "properties": {
+        "org": { "$ref": "#/$defs/owner", "description": "GitHub org whose billing and repos the Cost section reads. Default: the repo's owner." },
+        "enterprise": { "$ref": "#/$defs/slug", "description": "GitHub enterprise slug whose billing the Cost section reads instead of the org billing endpoint. Overridden by --enterprise or COST_ENTERPRISE." },
+        "subscription": { "$ref": "#/$defs/name", "description": "Azure subscription the Cost section reads. Default: az's current one. Keep it out of a public repository's tracked file; set it in work-items.local.yaml." },
+        "actions_included_minutes": { "$ref": "#/$defs/amount", "description": "Actions minutes the org's plan includes each month. Unset: the minutes line is INFO with the amount used." },
+        "actions_included_storage_gb": { "$ref": "#/$defs/amount", "description": "Artifact storage the plan includes, in GB. Unset: the storage line is INFO with the amount used." },
+        "usage_alert_percent": { "$ref": "#/$defs/percent", "description": "Share of an included amount at which a usage line is an ALERT. Default 50." },
+        "log_cap_alert_percent": { "$ref": "#/$defs/percent", "description": "Share of a Log Analytics workspace's daily cap at which its peak day is an ALERT. Default 50." },
+        "forecast_alert": { "$ref": "#/$defs/amount", "description": "Budget forecast above which an Azure budget is an ALERT. Default: the budget's own amount." },
+        "required_budgets": { "$ref": "#/$defs/names", "description": "Azure budgets that must exist and not end within expiry_days." },
+        "anomaly_alert": { "$ref": "#/$defs/name", "description": "The Cost Management anomaly alert that must exist, be enabled and not end within expiry_days. Default: any anomaly alert." },
+        "expiry_days": { "$ref": "#/$defs/count", "description": "Days before a required budget or the anomaly alert ends at which it is an ALERT. Default 30." },
+        "allowed_collaborators": { "$ref": "#/$defs/names", "description": "Direct repo collaborators, besides org admins, who are not an ALERT." },
+        "workflow_read_limit": { "$ref": "#/$defs/count", "description": "Cap on workflow files read for secret triggers in one run. Default 300." },
+        "landed_sample": { "$ref": "#/$defs/count", "description": "PRs the Landed section lists under \"Read these\", spread across the PRs merged since this machine's landed_at. Default 3; 0 lists none." },
+        "lane_workflows": { "$ref": "#/$defs/names", "description": "Workflow file names (for example triage.yml) the Lanes section reads, of those that exist in the target repo. Unset: the workflows whose file uses a Claude action (anthropics/claude-code-action or claude-code-base-action). The --lane-workflows flag pins a set without the existence filter." },
+        "lane_outcome_contract_ref": { "$ref": "#/$defs/names", "description": "Where the lane-outcome record the Lanes section parses is documented (URLs or paths), printed under the Lanes heading so a reader can check a row against the record's current shape. Unset: nothing is printed." }
+      }
+    },
+    "label_as_code_repo": { "$ref": "#/$defs/name", "description": "The repository (owner/repo) whose label-as-code program owns this tracker's labels. It is the one definition of a declared label-as-code owner (reference/label-taxonomy.md): /work-items:setup (apply, check), /work-items:track labels and reference/capability-tier-labels.md route a missing label there and never create one ad hoc. Absent: no label-as-code owner is declared. Repository layer only; no userConfig option. Read from the repository root with bash \"<plugin-root>/skills/triage/scripts/parse-concern-value.sh\" docs/conventions/work-items.yaml label_as_code_repo." },
+    "permission_floor_source": { "$ref": "#/$defs/name", "description": "Where this team's reviewed permission floor lives (a URL or a repository path), the canonical permissions.allow / permissions.deny set composed into each operator's settings. reference/permission-preflight.md points the operator there for an allow or deny fix. Absent: no shared floor is configured, and the operator's own settings are the floor. Repository layer only; no userConfig option. Read from the repository root with bash \"<plugin-root>/skills/triage/scripts/parse-concern-value.sh\" docs/conventions/work-items.yaml permission_floor_source." },
+    "tracker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "provider", "config"],
+      "description": "The work-item tracker binding: the one active provider the seam (tools/work-item-tracker/CONTRACT.md, Setup) dispatches to. Absent: nothing binds, and every seam verb exits 3 naming /work-items:setup apply, which also copies a retired repo-root .work-item-tracker.json here. In work-items.local.yaml only config.lease_ttl_hours, config.lease_ttl_minutes, the per-provider auth_email/auth_env keys and docs may be set.",
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "pattern": "^1\\.",
+          "description": "Binding format version; quote it (\"1.0\") so it stays a string. Only major version 1 is read."
+        },
+        "provider": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "The adapter directory name: github, local-markdown, jira, gitea, linear, or a consumer-local adapter."
+        },
+        "docs": {
+          "type": "string",
+          "description": "A free-form pointer naming what this binding is and where its contract lives; the seam never reads it."
+        },
+        "config": {
+          "type": "object",
+          "required": ["lease_ttl_hours"],
+          "description": "Provider-neutral keys, plus one subtree per provider (github, jira, linear, gitea) whose keys the adapter's README documents.",
+          "properties": {
+            "lease_ttl_hours": { "type": "integer", "minimum": 0, "description": "Claim lease lifetime in hours. Required." },
+            "lease_ttl_minutes": { "type": "integer", "minimum": 0, "maximum": 59, "description": "Minutes added to lease_ttl_hours. Absent: 0." },
+            "storage_dir": { "type": "string", "description": "The local-markdown store, required for that provider. A relative path roots at the repository root." },
+            "container_label": { "type": ["string", "null"], "pattern": "^(?:|[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*)$", "description": "The label that marks a spec container. Trimmed. Absent, null or empty: spec-container. Whitespace-only or a control character is a configuration error." },
+            "role_labels": {
+              "type": "object",
+              "additionalProperties": { "type": ["string", "null"], "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f,\"]*[^\\s\\u0000-\\u001f\\u007f-\\u009f,\"][^\\u0000-\\u001f\\u007f-\\u009f,\"]*$", "not": { "type": "string", "pattern": "^\\s*\\.{1,2}\\s*$" } },
+              "description": "Canonical role to label remaps (human-gated, autonomous-eligible, recurring-maintenance, owner-decision, session-owned); an absent or null value keeps the default label, leading and trailing whitespace is removed, and an empty, whitespace-only, control-character, comma, double-quote, `.` or `..` one is a configuration error."
+            },
+            "hold_labels": {
+              "type": ["array", "null"],
+              "items": { "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$", "not": { "pattern": "^\\s*(?:null|Null|NULL|~)\\s*$" } },
+              "description": "Labels, each trimmed, that keep an item off the autonomous frontier on labels storage; on Work status field storage they hold an item only while its Work status is unset. Absent, null or empty: needs-owner-decision, needs-reporter-info, needs-spec, and the owner-decision role label. An empty, whitespace-only, control-character or null-like (null, ~) entry is a configuration error."
+            },
+            "hold_states": {
+              "type": ["array", "null"],
+              "items": { "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$", "not": { "pattern": "^\\s*(?:null|Null|NULL|~)\\s*$" } },
+              "description": "Work status field states, each trimmed, that keep an item off the autonomous frontier. Absent, null or empty: needs-human, needs-owner-decision, needs-reporter-info, needs-spec, and the human-gated and owner-decision role labels. An empty, whitespace-only, control-character or null-like (null, ~) entry is a configuration error."
+            },
+            "merge_hold_labels": {
+              "type": ["array", "null"],
+              "items": { "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$", "not": { "pattern": "^\\s*(?:null|Null|NULL|~)\\s*$" } },
+              "description": "A merge hold keeps a pull request from merging until somebody or something lifts it. Pull request labels that hold a merge: the merge queue and ci-status (merge-holds.mjs labelHolds) hold a pull request carrying one. The list adds to the built-in do-not-merge, pr-verify-failed and security: outside-actor, which always hold; the human-gated role label holds by its own rule. The arm (enable-auto-merge), the babysit gate and the local merge guard hold on it too. Absent, null or empty: only the built-in labels."
+            },
+            "wayfind_label_prefix": { "type": ["string", "null"], "pattern": "^(?:|[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*)$", "description": "The label prefix that marks /planning:wayfind map items, which no frontier lists. Leading whitespace is removed. Absent, null or empty: wayfind:. Whitespace-only or a control character is a configuration error." },
+            "github": { "type": "object" },
+            "jira": { "type": "object" },
+            "linear": { "type": "object" },
+            "gitea": { "type": "object" }
+          }
+        }
+      }
+    }
+  }
+}

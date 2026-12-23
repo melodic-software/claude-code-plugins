@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:claude-code-plugin:machine-health:approvals",
+  "title": "Approvals",
+  "description": "Per-user approval state for machine-health remediations and check overrides. Lives at $OutputBase/state/approvals.json. Not checked into source control. Written by /machine-health:setup (Set-ApprovalState); do not edit it by hand.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["remediations", "schema_version"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": ["1.0"],
+      "description": "Schema version for future migrations."
+    },
+    "remediations": {
+      "type": "object",
+      "description": "Keyed by remediation id as declared in reference/<os>/remediation-policy.md.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["approved"],
+        "properties": {
+          "approved": {
+            "type": "boolean",
+            "description": "True enables the remediation on non-dry-run runs."
+          },
+          "approved_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "approved_by": {
+            "type": ["string", "null"],
+            "description": "Free-form identifier for audit (hostname, username, or note)."
+          },
+          "notes": {
+            "type": ["string", "null"]
+          }
+        }
+      }
+    },
+    "reviewed_checks": {
+      "type": "object",
+      "description": "The owner's review of a custom (overlay-registered) check, keyed by check id. A check recorded here with reviewed true is not held by the custom-check clamp (reference/shared/catalog-overlay.md, \"Custom checks\"). Written by /machine-health:setup apply review-check= and unreview-check=; an audit run never writes it. Optional.",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reviewed"],
+        "properties": {
+          "reviewed": {
+            "type": "boolean",
+            "description": "True lifts the clamp for this check; false keeps it."
+          },
+          "reviewed_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "reviewed_by": {
+            "type": ["string", "null"],
+            "description": "Free-form identifier for audit (hostname, username, or note)."
+          },
+          "notes": {
+            "type": ["string", "null"]
+          }
+        }
+      }
+    },
+    "check_overrides": {
+      "type": "object",
+      "description": "Per-check user-curated state, keyed by check id. Optional.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "noise_allowlist": {
+            "type": "array",
+            "description": "Ignored: no check reads it. Still accepted so an existing approvals.json that holds it validates.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "provider_name", "reason"],
+              "properties": {
+                "provider_name": { "type": "string" },
+                "id": { "type": "integer", "minimum": 0 },
+                "reason": { "type": "string" },
+                "added_at": { "type": ["string", "null"], "format": "date-time" }
+              }
+            }
+          },
+          "service_exclusions": {
+            "type": "array",
+            "description": "Service names Restart-StoppedService never starts (exact name, case-insensitive; per-host). Written by /machine-health:setup apply exclude-service= and include-service=.",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "description": "Left by an older build's one-time migration from TODO.md checkboxes; accepted so such a file validates, and never read.",
+      "additionalProperties": false,
+      "properties": {
+        "migrated_from_todo_md": { "type": "boolean" },
+        "migrated_at": { "type": "string", "format": "date-time" },
+        "source_checksum": { "type": "string" }
+      }
+    }
+  }
+}

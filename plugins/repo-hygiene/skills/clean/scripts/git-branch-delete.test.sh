@@ -1,0 +1,627 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/test-helpers.sh
+source "$SCRIPT_DIR/lib/test-helpers.sh"
+
+AUDIT="$SCRIPT_DIR/git-branch-audit.sh"
+DELETE="$SCRIPT_DIR/git-branch-delete.sh"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+TEST_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+FAILED=0
+
+STUB_BIN="$TEST_TMPDIR/stub-bin"
+mkdir -p "$STUB_BIN"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$STUB_BIN/gh"
+chmod +x "$STUB_BIN/gh"
+export PATH="$STUB_BIN:$PATH"
+
+rc=0
+bash "$DELETE" --help >/dev/null 2>&1 || rc=$?
+assert_exit "--help exits 0" 0 "$rc"
+
+REPO="$TEST_TMPDIR/repo"
+git init -q --bare "$TEST_TMPDIR/origin.git"
+git init -q -b main "$REPO"
+git -C "$REPO" config user.email "t@example.com"
+git -C "$REPO" config user.name "Test"
+echo base >"$REPO/base"
+git -C "$REPO" add base
+git -C "$REPO" commit -qm base
+git -C "$REPO" remote add origin "$TEST_TMPDIR/origin.git"
+
+merged_branch() {
+  git -C "$REPO" checkout -q -b "$1"
+  echo "$2" >"$REPO/$2"
+  git -C "$REPO" add "$2"
+  git -C "$REPO" commit -qm "$2"
+  git -C "$REPO" checkout -q main
+  git -C "$REPO" merge -q --no-ff -m "merge $1" "$1"
+}
+merged_branch feat/safe1 s1
+merged_branch feat/safe2 s2
+merged_branch feat/still st
+merged_branch feat/moved mv
+merged_branch feat/ok1 o1
+merged_branch feat/blocked bl
+merged_branch feat/ok2 o2
+merged_branch '#42-hash' hh
+merged_branch feat/sym sy
+merged_branch feat/win-b wb
+merged_branch feat/win-a1 wa1
+merged_branch feat/win-a2 wa2
+git -C "$REPO" push -q -u origin main
+git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+
+git -C "$REPO" checkout -q -b feat/likely
+echo l >"$REPO/l"
+git -C "$REPO" add l
+git -C "$REPO" commit -qm l
+git -C "$REPO" checkout -q main
+git -C "$REPO" merge -q --no-ff -m "merge likely" feat/likely
+git -C "$REPO" push -q origin main
+git -C "$REPO" push -q -u origin feat/likely
+git -C "$REPO" push -q origin --delete feat/likely
+git -C "$REPO" fetch -q --prune origin
+
+git -C "$REPO" checkout -q -b feat/review
+echo r >"$REPO/r"
+git -C "$REPO" add r
+git -C "$REPO" commit -qm r
+git -C "$REPO" push -q -u origin feat/review
+git -C "$REPO" checkout -q main
+
+git -C "$REPO" checkout -q -b feat/lossy
+echo unlanded >"$REPO/unlanded"
+git -C "$REPO" add unlanded
+git -C "$REPO" commit -qm "unlanded work"
+git -C "$REPO" checkout -q main
+
+git -C "$REPO" branch feat/parked
+git -C "$REPO" worktree add -q "$TEST_TMPDIR/wt-parked" feat/parked
+git -C "$REPO" branch release/1
+
+CUR="$REPO"
+branch_exists() { git -C "$CUR" rev-parse --verify --quiet "refs/heads/$1" >/dev/null 2>&1; }
+run_delete() { (cd "$CUR" && bash "$DELETE" "$@"); }
+pin_of() { git -C "$CUR" rev-parse --verify --quiet "refs/repo-hygiene/deleted/$1" || echo none; }
+audit_capture() { (cd "$CUR" && bash "$AUDIT" "$@") | sed -n 's/^TipCapture: //p'; }
+
+assert_branch() {
+  local label="$1" want="$2" branch="$3" got="absent"
+  if branch_exists "$branch"; then got="present"; fi
+  if [[ "$got" == "$want" ]]; then pass "$label"; else fail "$label" "$want" "$got"; fi
+}
+
+assert_eq() {
+  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
+}
+
+out="$(run_delete feat/safe1 2>&1)"
+rc=$?
+assert_exit "no --capture exits 3" 3 "$rc"
+assert_contains "no --capture names what is missing" "$out" "Refused: no --capture given"
+assert_contains "no --capture says how to produce it" "$out" "run git-branch-audit.sh and pass its TipCapture: path"
+assert_not_contains "no --capture deletes nothing" "$out" "Deleted:"
+assert_branch "no --capture: feat/safe1 still exists" present feat/safe1
+
+out="$(run_delete --capture "$TEST_TMPDIR/does-not-exist.tsv" feat/safe1 2>&1)"
+rc=$?
+assert_exit "unreadable capture exits 3" 3 "$rc"
+assert_contains "unreadable capture refused" "$out" "Refused: capture not readable"
+
+printf 'not a capture\n' >"$TEST_TMPDIR/bogus.tsv"
+out="$(run_delete --capture "$TEST_TMPDIR/bogus.tsv" feat/safe1 2>&1)"
+rc=$?
+assert_exit "bad header exits 3" 3 "$rc"
+assert_contains "bad header refused" "$out" "bad header"
+
+audit_out="$(cd "$REPO" && bash "$AUDIT")"
+CAP="$(printf '%s\n' "$audit_out" | sed -n 's/^TipCapture: //p')"
+assert_file_exists "audit wrote a capture" "$CAP"
+assert_contains "capture lives under the common git dir" "$CAP" "$REPO/.git/repo-hygiene/branch-tips/"
+safe1_tip="$(git -C "$REPO" rev-parse refs/heads/feat/safe1)"
+safe2_tip="$(git -C "$REPO" rev-parse refs/heads/feat/safe2)"
+likely_tip="$(git -C "$REPO" rev-parse refs/heads/feat/likely)"
+assert_contains "audit classifies feat/safe1 SAFE" "$audit_out" "Branch: feat/safe1
+Tip: $safe1_tip
+Tier: SAFE"
+assert_contains "audit reports feat/likely tip with its verdict" "$audit_out" "Branch: feat/likely
+Tip: $likely_tip
+Tier: SAFE"
+hash_tip="$(git -C "$REPO" rev-parse 'refs/heads/#42-hash')"
+assert_not_contains "a #-leading branch does not break the seal" "$audit_out" "TipCaptureError:"
+assert_contains "audit classifies #42-hash SAFE" "$audit_out" "Branch: #42-hash
+Tip: $hash_tip
+Tier: SAFE"
+assert_contains "capture row for #42-hash" "$(cat "$CAP")" "#42-hash	$hash_tip	SAFE	"
+
+out="$(run_delete --capture "$CAP" feat/safe1 feat/safe2 feat/likely '#42-hash' 2>&1)"
+rc=$?
+assert_exit "dry-run exits 0" 0 "$rc"
+assert_contains "dry-run plans safe1 with its tip" "$out" "Planned: feat/safe1 $safe1_tip (SAFE, safe delete)"
+assert_contains "dry-run plans likely (gone upstream, merged) as a safe delete" "$out" "Planned: feat/likely $likely_tip (SAFE, safe delete)"
+assert_contains "dry-run plans the #-leading branch from its captured row" "$out" "Planned: #42-hash $hash_tip (SAFE, safe delete)"
+assert_contains "dry-run summary" "$out" "Summary: planned=4 refused=0 deleted=0"
+assert_contains "dry-run tells how to restore" "$out" "Restore: git branch <branch> <tip>"
+assert_not_contains "dry-run deletes nothing" "$out" "Deleted:"
+assert_branch "dry-run: feat/safe1 intact" present feat/safe1
+assert_branch "dry-run: feat/likely intact" present feat/likely
+assert_file_absent "dry-run writes no ledger" "${CAP%.tsv}.deleted.tsv"
+
+out="$(run_delete --capture "$CAP" feat/review 2>&1)"
+rc=$?
+assert_exit "REVIEW without --force-review exits 3" 3 "$rc"
+assert_contains "REVIEW refused names the flag" "$out" "Refused: feat/review (tier REVIEW; pass --force-review"
+out="$(run_delete --capture "$CAP" --force-review feat/review 2>&1)"
+rc=$?
+assert_exit "REVIEW with --force-review plans" 0 "$rc"
+assert_contains "forced REVIEW is a force delete" "$out" "(REVIEW, force delete)"
+
+lossy_tip="$(git -C "$REPO" rev-parse refs/heads/feat/lossy)"
+assert_contains "audit classifies feat/lossy LOSSY" "$audit_out" "Branch: feat/lossy
+Tip: $lossy_tip
+Tier: LOSSY"
+assert_contains "audit lists feat/lossy in the loss block" "$audit_out" "LossBranch: feat/lossy 1 commits only on this branch (no upstream, 1 commits not on origin/main) tip $lossy_tip"
+assert_contains "audit names the commit that would be lost" "$audit_out" "LossCommit: feat/lossy $(git -C "$REPO" rev-parse --short "$lossy_tip") unlanded work"
+assert_contains "capture row carries LOSSY" "$(cat "$CAP")" "feat/lossy	$lossy_tip	LOSSY	"
+assert_contains "audit keeps the pushed unmerged branch REVIEW with nothing lost" "$audit_out" "Branch: feat/review
+Tip: $(git -C "$REPO" rev-parse refs/heads/feat/review)
+Tier: REVIEW"
+
+out="$(run_delete --capture "$CAP" feat/lossy 2>&1)"
+rc=$?
+assert_exit "LOSSY without --accept-loss exits 3" 3 "$rc"
+assert_contains "LOSSY refused names the flag and the separate decision" "$out" "Refused: feat/lossy (tier LOSSY: deleting it loses commits that exist on no remote ref and no tag; pass --accept-loss only after the user confirmed the audit's LossBlock for this branch as its own decision"
+assert_branch "LOSSY without --accept-loss: feat/lossy intact" present feat/lossy
+
+out="$(run_delete --capture "$CAP" --force-review feat/lossy 2>&1)"
+rc=$?
+assert_exit "--force-review does not admit LOSSY" 3 "$rc"
+assert_contains "--force-review on LOSSY still names --accept-loss" "$out" "Refused: feat/lossy (tier LOSSY"
+
+out="$(run_delete --capture "$CAP" --accept-loss feat/review 2>&1)"
+rc=$?
+assert_exit "--accept-loss does not admit REVIEW" 3 "$rc"
+assert_contains "--accept-loss on REVIEW still names --force-review" "$out" "Refused: feat/review (tier REVIEW; pass --force-review"
+
+out="$(run_delete --capture "$CAP" --accept-loss feat/lossy 2>&1)"
+rc=$?
+assert_exit "LOSSY with --accept-loss plans" 0 "$rc"
+assert_contains "LOSSY plan states the loss in numbers" "$out" "Planned: feat/lossy $lossy_tip (LOSSY, force delete, loses 1 commits only on this branch)"
+assert_branch "LOSSY dry-run deletes nothing" present feat/lossy
+
+out="$(run_delete --capture "$CAP" --apply feat/safe1 feat/lossy 2>&1)"
+rc=$?
+assert_exit "near-miss: SAFE + LOSSY on the SAFE confirmation exits 3" 3 "$rc"
+assert_contains "near-miss: the lossy branch is what refused the batch" "$out" "Refused: feat/lossy (tier LOSSY"
+assert_not_contains "near-miss: nothing deleted" "$out" "Deleted:"
+assert_branch "near-miss: feat/lossy still present" present feat/lossy
+assert_branch "near-miss: feat/safe1 still present" present feat/safe1
+assert_eq "near-miss: no pin written for feat/lossy" "none" "$(pin_of feat/lossy)"
+
+assert_forged_refused() {
+  local label="$1" capture="$2"
+  out="$(run_delete --capture "$capture" --apply feat/review 2>&1)"
+  rc=$?
+  assert_exit "$label exits 3" 3 "$rc"
+  assert_contains "$label refused as unmerged" "$out" "Refused: feat/review (captured as SAFE by ancestry, but $(git -C "$REPO" rev-parse refs/heads/feat/review) is not merged into origin/main"
+  assert_not_contains "$label: nothing deleted" "$out" "Deleted:"
+  assert_branch "$label: feat/review untouched" present feat/review
+  assert_file_absent "$label: no ledger written" "${capture%.tsv}.deleted.tsv"
+  assert_eq "$label: no pin written" "none" "$(pin_of feat/review)"
+}
+awk -F'\t' -v OFS='\t' '$1 == "feat/review" { $3 = "SAFE" } 1' "$CAP" >"$TEST_TMPDIR/forged.tsv"
+assert_forged_refused "forged SAFE row" "$TEST_TMPDIR/forged.tsv"
+
+awk -F'\t' -v OFS='\t' '$1 == "feat/review" { $3 = "SAFE"; $4 = "UNMERGED" } 1' "$CAP" >"$TEST_TMPDIR/forged-pr.tsv"
+assert_forged_refused "forged pr containing MERGED" "$TEST_TMPDIR/forged-pr.tsv"
+
+out="$(run_delete --capture "$CAP" --force-review release/1 main feat/parked 2>&1)"
+rc=$?
+assert_exit "protected/current/worktree exit 3 even forced" 3 "$rc"
+assert_contains "protected pattern refused" "$out" "Refused: release/1 (protected pattern)"
+assert_contains "current branch refused" "$out" "Refused: main (current branch)"
+assert_contains "worktree branch refused" "$out" "Refused: feat/parked (checked out in a linked worktree"
+
+out="$(run_delete --capture "$CAP" --apply feat/safe1 feat/review 2>&1)"
+rc=$?
+assert_exit "mixed batch exits 3" 3 "$rc"
+assert_not_contains "mixed batch deletes nothing" "$out" "Deleted:"
+assert_branch "mixed batch: deletable feat/safe1 untouched" present feat/safe1
+
+git -C "$REPO" checkout -q feat/moved
+echo more >>"$REPO/mv"
+git -C "$REPO" add mv
+git -C "$REPO" commit -qm "moved after audit"
+git -C "$REPO" checkout -q main
+moved_tip_now="$(git -C "$REPO" rev-parse refs/heads/feat/moved)"
+out="$(run_delete --capture "$CAP" --apply feat/still feat/moved 2>&1)"
+rc=$?
+assert_exit "moved tip exits 3" 3 "$rc"
+assert_contains "moved tip refused names both shas" "$out" "Refused: feat/moved (tip moved since capture: captured"
+assert_contains "moved tip refused names current sha" "$out" "now $moved_tip_now"
+assert_not_contains "moved tip: nothing deleted" "$out" "Deleted:"
+assert_branch "moved tip: unmoved sibling feat/still untouched" present feat/still
+assert_branch "moved tip: feat/moved untouched" present feat/moved
+
+grep -v $'^feat/still\t' "$CAP" >"$TEST_TMPDIR/short.tsv"
+out="$(run_delete --capture "$TEST_TMPDIR/short.tsv" --apply feat/still 2>&1)"
+rc=$?
+assert_exit "missing row exits 3" 3 "$rc"
+assert_contains "missing row refused" "$out" "Refused: feat/still (no captured tip in"
+assert_branch "missing row: feat/still untouched" present feat/still
+
+OTHER="$TEST_TMPDIR/other"
+git init -q -b main "$OTHER"
+git -C "$OTHER" config user.email "t@example.com"
+git -C "$OTHER" config user.name "Test"
+echo o >"$OTHER/o"
+git -C "$OTHER" add o
+git -C "$OTHER" commit -qm o
+git -C "$OTHER" branch feat/still
+other_cap="$(cd "$OTHER" && bash "$AUDIT" | sed -n 's/^TipCapture: //p')"
+out="$(run_delete --capture "$other_cap" --apply feat/still 2>&1)"
+rc=$?
+assert_exit "foreign capture exits 3" 3 "$rc"
+assert_contains "foreign capture refused" "$out" "different repository"
+
+sed 's|^# common_dir: .*|# common_dir: unknown|' "$CAP" >"$TEST_TMPDIR/unknown-common.tsv"
+out="$(run_delete --capture "$TEST_TMPDIR/unknown-common.tsv" --apply feat/still 2>&1)"
+rc=$?
+assert_exit "unknown common_dir exits 3" 3 "$rc"
+assert_contains "unknown common_dir refused" "$out" "capture has no resolvable common_dir (unknown)"
+assert_not_contains "unknown common_dir: nothing deleted" "$out" "Deleted:"
+assert_branch "unknown common_dir: feat/still untouched" present feat/still
+
+out="$(run_delete --capture "$CAP" --apply feat/safe1 feat/safe2 feat/likely '#42-hash' 2>&1)"
+rc=$?
+assert_exit "apply exits 0" 0 "$rc"
+assert_contains "apply reports safe1 with restore command" "$out" "Deleted: feat/safe1 $safe1_tip (was SAFE) restore: git branch feat/safe1 $safe1_tip"
+assert_contains "apply reports likely" "$out" "Deleted: feat/likely $likely_tip (was SAFE)"
+assert_contains "apply reports the #-leading branch" "$out" "Deleted: #42-hash $hash_tip (was SAFE)"
+assert_contains "apply summary" "$out" "Summary: planned=4 refused=0 deleted=4 failed=0"
+assert_contains "apply names the ledger" "$out" "Ledger: ${CAP%.tsv}.deleted.tsv"
+assert_branch "apply: feat/safe1 deleted" absent feat/safe1
+assert_branch "apply: feat/likely deleted" absent feat/likely
+assert_branch "apply: #42-hash deleted" absent '#42-hash'
+LEDGER="${CAP%.tsv}.deleted.tsv"
+assert_file_exists "ledger written" "$LEDGER"
+assert_contains "ledger row for safe1" "$(cat "$LEDGER")" "feat/safe1	$safe1_tip	"
+assert_contains "ledger row for safe2" "$(cat "$LEDGER")" "feat/safe2	$safe2_tip	"
+backup="$(git -C "$REPO" rev-parse --verify --quiet refs/repo-hygiene/deleted/feat/safe1)"
+assert_eq "backup ref pins safe1 tip" "$safe1_tip" "${backup:-none}"
+
+git -C "$REPO" gc -q --prune=now 2>/dev/null
+for b in feat/safe1 feat/safe2 feat/likely '#42-hash'; do
+  tip="$(awk -F'\t' -v b="$b" '$1 == b { print $2 }' "$CAP")"
+  if [[ -n "$tip" ]] && git -C "$REPO" branch "$b" "$tip" 2>/dev/null &&
+    [[ "$(git -C "$REPO" rev-parse "refs/heads/$b")" == "$tip" ]]; then
+    pass "restored $b from the capture alone"
+  else
+    fail "restored $b from the capture alone" "$tip" "$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$b" || echo none)"
+  fi
+done
+assert_eq "restored safe1 carries its content" "s1" "$(git -C "$REPO" show feat/safe1:s1 2>/dev/null || echo missing)"
+assert_eq "restored #42-hash carries its content" "hh" "$(git -C "$REPO" show '#42-hash:hh' 2>/dev/null || echo missing)"
+
+out="$(run_delete --capture "$CAP" --apply --accept-loss feat/lossy 2>&1)"
+rc=$?
+assert_exit "LOSSY apply with --accept-loss exits 0" 0 "$rc"
+assert_contains "LOSSY apply reports the branch with its restore command" "$out" "Deleted: feat/lossy $lossy_tip (was LOSSY) restore: git branch feat/lossy $lossy_tip"
+assert_contains "LOSSY apply summary" "$out" "Summary: planned=1 refused=0 deleted=1 failed=0"
+assert_branch "LOSSY apply: feat/lossy deleted" absent feat/lossy
+assert_contains "ledger row for feat/lossy carries its tier" "$(cat "$LEDGER")" "feat/lossy	$lossy_tip	"
+assert_contains "ledger row for feat/lossy names LOSSY" "$(grep $'^feat/lossy\t' "$LEDGER")" "	LOSSY"
+assert_eq "backup ref pins the lossy tip" "$lossy_tip" "$(pin_of feat/lossy)"
+git -C "$REPO" reflog expire --expire=now --all
+git -C "$REPO" gc -q --prune=now 2>/dev/null
+lossy_state="pruned"
+if git -C "$REPO" cat-file -e "$lossy_tip" 2>/dev/null; then lossy_state="present"; fi
+assert_eq "the lossy commit survives gc --prune=now behind its pin" "present" "$lossy_state"
+tip="$(awk -F'\t' -v b=feat/lossy '$1 == b { print $2 }' "$CAP")"
+if [[ "$tip" == "$lossy_tip" ]] && git -C "$REPO" branch feat/lossy "$tip" 2>/dev/null; then
+  pass "restored feat/lossy from the capture alone"
+else
+  fail "restored feat/lossy from the capture alone" "$lossy_tip" "${tip:-none}"
+fi
+assert_eq "restored feat/lossy carries its unlanded work" "unlanded" "$(git -C "$REPO" show feat/lossy:unlanded 2>/dev/null || echo missing)"
+
+CTRL="$TEST_TMPDIR/ctrl"
+git init -q -b main "$CTRL"
+git -C "$CTRL" config user.email "t@example.com"
+git -C "$CTRL" config user.name "Test"
+echo c >"$CTRL/c"
+git -C "$CTRL" add c
+git -C "$CTRL" commit -qm c
+git -C "$CTRL" checkout -q -b feat/unpinned
+echo u >"$CTRL/u"
+git -C "$CTRL" add u
+git -C "$CTRL" commit -qm u
+unpinned_tip="$(git -C "$CTRL" rev-parse HEAD)"
+git -C "$CTRL" checkout -q main
+git -C "$CTRL" branch -D feat/unpinned >/dev/null
+git -C "$CTRL" reflog expire --expire=now --all
+git -C "$CTRL" gc -q --prune=now 2>/dev/null
+unpinned_state="pruned"
+if git -C "$CTRL" cat-file -e "$unpinned_tip" 2>/dev/null; then unpinned_state="present"; fi
+assert_eq "control: unpinned tip pruned by gc --prune=now" "pruned" "$unpinned_state"
+
+CAP2="$(audit_capture)"
+git -C "$REPO" update-ref refs/repo-hygiene/deleted/feat/blocked/child HEAD
+out="$(run_delete --capture "$CAP2" --apply feat/ok1 feat/blocked feat/ok2 2>&1)"
+rc=$?
+assert_exit "backup-ref failure exits 1" 1 "$rc"
+assert_contains "ok1 deleted before the abort" "$out" "Deleted: feat/ok1 "
+assert_contains "abort names the backup ref" "$out" "Aborted: feat/blocked (could not write backup ref"
+assert_contains "abort summary counts untouched (blocked + ok2)" "$out" "deleted=1 failed=0 aborted=1 untouched=2"
+assert_branch "abort: feat/blocked untouched" present feat/blocked
+assert_branch "abort: feat/ok2 untouched" present feat/ok2
+git -C "$REPO" update-ref -d refs/repo-hygiene/deleted/feat/blocked/child
+
+CAP3="$(audit_capture --capture-file "$TEST_TMPDIR/cap3.tsv")"
+mkdir -p "$TEST_TMPDIR/cap3.deleted.tsv"
+out="$(run_delete --capture "$CAP3" --apply feat/ok2 2>&1)"
+rc=$?
+assert_exit "unwritable ledger exits 1" 1 "$rc"
+assert_contains "unwritable ledger aborts" "$out" "Aborted: cannot write ledger"
+assert_not_contains "unwritable ledger deletes nothing" "$out" "Deleted:"
+assert_branch "unwritable ledger: feat/ok2 untouched" present feat/ok2
+
+mkdir -p "$TEST_TMPDIR/real" "$TEST_TMPDIR/lnk"
+CAP_SYM="$(audit_capture --capture-file "$TEST_TMPDIR/real/cap-sym.tsv")"
+if MSYS=winsymlinks:nativestrict ln -s "$CAP_SYM" "$TEST_TMPDIR/lnk/cap-sym.tsv" 2>/dev/null &&
+  [[ -L "$TEST_TMPDIR/lnk/cap-sym.tsv" ]]; then
+  out="$(run_delete --capture "$TEST_TMPDIR/lnk/cap-sym.tsv" --apply feat/sym 2>&1)"
+  rc=$?
+  assert_exit "symlinked capture applies" 0 "$rc"
+  assert_contains "ledger is derived from the real capture, not the symlink" "$out" "Ledger: $TEST_TMPDIR/real/cap-sym.deleted.tsv"
+  assert_file_exists "ledger written beside the real capture" "$TEST_TMPDIR/real/cap-sym.deleted.tsv"
+  assert_file_absent "no ledger beside the symlink" "$TEST_TMPDIR/lnk/cap-sym.deleted.tsv"
+else
+  skip_case "symlinked-capture cases: this host has no native symlink creation (ln -s copied the target)"
+fi
+
+new_commit_on() {
+  git -C "$REPO" commit-tree -p "refs/heads/$1" -m "moved $1" "refs/heads/$1^{tree}"
+}
+wait_for_ref() {
+  local i
+  for ((i = 0; i < 200; i++)); do
+    git -C "$REPO" rev-parse --verify --quiet "$1" >/dev/null 2>&1 && return 0
+    sleep 0.05
+  done
+  return 1
+}
+wait_pid() {
+  local i
+  for ((i = 0; i < 300; i++)); do
+    kill -0 "$1" 2>/dev/null || break
+    sleep 0.1
+  done
+  kill -0 "$1" 2>/dev/null && kill "$1" 2>/dev/null
+  wait "$1"
+}
+drain_fd3() {
+  local line
+  while IFS= read -r -t 1 line <&3; do printf '%s\n' "$line"; done
+}
+
+if command -v mkfifo >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+  CAP_B="$(audit_capture --capture-file "$TEST_TMPDIR/race-b.tsv")"
+  FIFO_B="$TEST_TMPDIR/race-b.deleted.tsv"
+  mkfifo "$FIFO_B"
+  winb_tip="$(git -C "$REPO" rev-parse refs/heads/feat/win-b)"
+  (cd "$REPO" && exec bash "$DELETE" --capture "$CAP_B" --apply feat/win-b) >"$TEST_TMPDIR/race-b.out" 2>&1 &
+  pid=$!
+  if wait_for_ref refs/repo-hygiene/deleted/feat/win-b; then
+    winb_moved="$(new_commit_on feat/win-b)"
+    git -C "$REPO" update-ref refs/heads/feat/win-b "$winb_moved" "$winb_tip"
+    timeout 30 cat "$FIFO_B" >"$TEST_TMPDIR/race-b.row"
+    exec 3<>"$FIFO_B"
+    wait_pid "$pid"
+    rc=$?
+    ledger_b="$(cat "$TEST_TMPDIR/race-b.row" && drain_fd3)"
+    exec 3<&-
+    out="$(cat "$TEST_TMPDIR/race-b.out")"
+    assert_exit "window B: tip moved between pin and delete exits 1" 1 "$rc"
+    assert_contains "window B: the delete itself refuses the moved tip" "$out" "Aborted: feat/win-b (tip moved between pin and delete: captured $winb_tip, now $winb_moved"
+    assert_not_contains "window B: nothing reported deleted" "$out" "Deleted:"
+    assert_branch "window B: feat/win-b intact" present feat/win-b
+    assert_eq "window B: feat/win-b still at the moved tip" "$winb_moved" "$(git -C "$REPO" rev-parse refs/heads/feat/win-b)"
+    assert_eq "window B: pin records the captured tip" "$winb_tip" "$(pin_of feat/win-b)"
+    assert_contains "window B: ledger notes the branch was not deleted" "$ledger_b" "# not deleted: feat/win-b (tip moved between pin and delete"
+    git -C "$REPO" reflog expire --expire=now --all
+    git -C "$REPO" gc -q --prune=now 2>/dev/null
+    moved_state="pruned"
+    if git -C "$REPO" cat-file -e "$winb_moved" 2>/dev/null; then moved_state="present"; fi
+    assert_eq "window B: the moved commit survives gc --prune=now" "present" "$moved_state"
+  else
+    kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    fail "window B: script pins feat/win-b before opening the ledger" "pin present" "no pin within 10s: $(cat "$TEST_TMPDIR/race-b.out")"
+  fi
+
+  CAP_A="$(audit_capture --capture-file "$TEST_TMPDIR/race-a.tsv")"
+  FIFO_A="$TEST_TMPDIR/race-a.deleted.tsv"
+  mkfifo "$FIFO_A"
+  wina1_tip="$(git -C "$REPO" rev-parse refs/heads/feat/win-a1)"
+  wina2_tip="$(git -C "$REPO" rev-parse refs/heads/feat/win-a2)"
+  (cd "$REPO" && exec bash "$DELETE" --capture "$CAP_A" --apply feat/win-a1 feat/win-a2) >"$TEST_TMPDIR/race-a.out" 2>&1 &
+  pid=$!
+  if wait_for_ref refs/repo-hygiene/deleted/feat/win-a1; then
+    wina2_moved="$(new_commit_on feat/win-a2)"
+    git -C "$REPO" update-ref refs/heads/feat/win-a2 "$wina2_moved" "$wina2_tip"
+    timeout 30 cat "$FIFO_A" >"$TEST_TMPDIR/race-a.row"
+    exec 3<>"$FIFO_A"
+    wait_pid "$pid"
+    rc=$?
+    ledger_a="$(cat "$TEST_TMPDIR/race-a.row" && drain_fd3)"
+    exec 3<&-
+    out="$(cat "$TEST_TMPDIR/race-a.out")"
+    assert_exit "window A: tip moved before the re-check exits 1" 1 "$rc"
+    assert_contains "window A: the parked branch was deleted" "$out" "Deleted: feat/win-a1 $wina1_tip"
+    assert_contains "window A: the re-check stops the moved branch before the pin" "$out" "Aborted: feat/win-a2 (tip moved between check and delete: captured $wina2_tip, now $wina2_moved"
+    assert_contains "window A: summary" "$out" "deleted=1 failed=0 aborted=1 untouched=1"
+    assert_branch "window A: feat/win-a2 intact" present feat/win-a2
+    assert_eq "window A: feat/win-a2 still at the moved tip" "$wina2_moved" "$(git -C "$REPO" rev-parse refs/heads/feat/win-a2)"
+    assert_eq "window A: no pin written for the moved branch" "none" "$(pin_of feat/win-a2)"
+    assert_contains "window A: ledger row for the deleted branch" "$ledger_a" "feat/win-a1	$wina1_tip	"
+    assert_not_contains "window A: no ledger row for the moved branch" "$ledger_a" "feat/win-a2	"
+  else
+    kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    fail "window A: script pins feat/win-a1 before opening the ledger" "pin present" "no pin within 10s: $(cat "$TEST_TMPDIR/race-a.out")"
+  fi
+else
+  skip_case "tip-move window cases need mkfifo and timeout"
+fi
+
+git -C "$REPO" checkout -q -b feat/tagged
+echo tg >"$REPO/tg"
+git -C "$REPO" add tg
+git -C "$REPO" commit -qm tagged
+git -C "$REPO" tag --no-sign keep/tagged
+git -C "$REPO" checkout -q main
+CAP_LIVE="$(audit_capture --capture-file "$TEST_TMPDIR/cap-live.tsv")"
+out="$(run_delete --capture "$CAP_LIVE" --force-review feat/tagged 2>&1)"
+rc=$?
+assert_exit "tagged REVIEW with Loss none plans under --force-review" 0 "$rc"
+assert_contains "tagged REVIEW plan names REVIEW" "$out" "(REVIEW, force delete)"
+git -C "$REPO" tag -d keep/tagged >/dev/null
+out="$(run_delete --capture "$CAP_LIVE" --force-review feat/tagged 2>&1)"
+rc=$?
+assert_exit "REVIEW whose tag was deleted after capture exits 3" 3 "$rc"
+assert_contains "deleted-tag REVIEW names live loss" "$out" "Refused: feat/tagged (live reachability now loses 1 commits that exist on no remote ref and no tag; captured as REVIEW; re-run git-branch-audit.sh before deleting)"
+assert_not_contains "deleted-tag REVIEW deletes nothing" "$out" "Deleted:"
+assert_branch "deleted-tag REVIEW: feat/tagged intact" present feat/tagged
+
+git -C "$REPO" update-ref -d refs/remotes/origin/feat/review
+out="$(run_delete --capture "$CAP" --force-review feat/review 2>&1)"
+rc=$?
+assert_exit "REVIEW whose remote-tracking ref was pruned after capture exits 3" 3 "$rc"
+assert_contains "pruned REVIEW names live loss" "$out" "Refused: feat/review (live reachability now loses 1 commits that exist on no remote ref and no tag; captured as REVIEW; re-run git-branch-audit.sh before deleting)"
+assert_branch "pruned REVIEW: feat/review intact" present feat/review
+
+op_file="$(git -C "$REPO" rev-parse --path-format=absolute --git-path MERGE_HEAD)"
+git -C "$REPO" rev-parse HEAD >"$op_file"
+out="$(run_delete --capture "$CAP" --force-review feat/review 2>&1)"
+rc=$?
+rm -f "$op_file"
+assert_exit "an operation in progress exits 3" 3 "$rc"
+assert_contains "operation in progress is refused by name" "$out" "Refused: operation in progress: $op_file"
+assert_branch "operation in progress: feat/review intact" present feat/review
+
+LD="$TEST_TMPDIR/landed-del"
+git init -q --bare "$TEST_TMPDIR/landed-del-origin.git"
+git init -q -b main "$LD"
+git -C "$LD" config user.email "t@example.com"
+git -C "$LD" config user.name "Test"
+ld_commit() {
+  echo "$1" >"$LD/$1"
+  git -C "$LD" add "$1"
+  git -C "$LD" commit -qm "$2"
+}
+ld_commit a init
+git -C "$LD" remote add origin "$TEST_TMPDIR/landed-del-origin.git"
+git -C "$LD" push -q origin HEAD:main
+git -C "$LD" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+ld_base="$(git -C "$LD" rev-parse HEAD)"
+for b in merged rebased squashed partial; do
+  git -C "$LD" checkout -q -b "feat/$b" main
+  case "$b" in
+    merged) ld_commit m1 "merged one" ;;
+    rebased) ld_commit r1 "rebased one" ;;
+    squashed)
+      ld_commit s1 "squashed one"
+      ld_commit s2 "squashed two"
+      ;;
+    partial)
+      ld_commit p1 "partial one"
+      ld_commit p2 "partial two"
+      ;;
+    *) ;;
+  esac
+  git -C "$LD" checkout -q main
+done
+git -C "$LD" merge -q --no-ff -m "merge feat/merged" feat/merged
+ld_commit m2 "main moves on"
+git -C "$LD" cherry-pick feat/rebased >/dev/null
+git -C "$LD" merge -q --squash feat/squashed >/dev/null 2>&1
+git -C "$LD" commit -qm "squash feat/squashed"
+git -C "$LD" cherry-pick feat/partial~1 >/dev/null
+git -C "$LD" push -q origin main
+git -C "$LD" fetch -q --prune origin
+CUR="$LD"
+ld_tip() { git -C "$LD" rev-parse "refs/heads/$1"; }
+ld_audit="$(cd "$LD" && bash "$AUDIT")"
+LDCAP="$(printf '%s\n' "$ld_audit" | sed -n 's/^TipCapture: //p')"
+assert_contains "audit: a cherry-picked branch is LIKELY-SAFE with its proof" "$ld_audit" "Branch: feat/rebased
+Tip: $(ld_tip feat/rebased)
+Tier: LIKELY-SAFE"
+assert_contains "audit: a squash-merged branch is LIKELY-SAFE with its proof" "$ld_audit" "Branch: feat/squashed
+Tip: $(ld_tip feat/squashed)
+Tier: LIKELY-SAFE"
+assert_contains "audit: an ancestry-merged branch is SAFE" "$ld_audit" "Branch: feat/merged
+Tip: $(ld_tip feat/merged)
+Tier: SAFE"
+assert_contains "capture records the cherry proof" "$(cat "$LDCAP")" "feat/rebased	$(ld_tip feat/rebased)	LIKELY-SAFE	none	none	-	-	1	landed by patch-id (git cherry)	"
+assert_contains "capture records the squash proof" "$(cat "$LDCAP")" "feat/squashed	$(ld_tip feat/squashed)	LIKELY-SAFE	none	none	-	-	2	landed as a squash (tree patch-id)	"
+
+out="$(run_delete --capture "$LDCAP" feat/merged feat/rebased feat/squashed 2>&1)"
+rc=$?
+assert_exit "landed branches ride a SAFE batch: dry-run exits 0" 0 "$rc"
+assert_not_contains "landed branches are not refused for live reachability" "$out" "Refused:"
+assert_contains "dry-run plans the cherry-picked branch" "$out" "Planned: feat/rebased $(ld_tip feat/rebased) (LIKELY-SAFE, force delete)"
+assert_contains "dry-run plans the squash-merged branch" "$out" "Planned: feat/squashed $(ld_tip feat/squashed) (LIKELY-SAFE, force delete)"
+assert_contains "dry-run counts all three in one batch" "$out" "Summary: planned=3 refused=0 deleted=0"
+
+awk -F'\t' -v OFS='\t' '$1 == "feat/partial" { $3 = "LIKELY-SAFE"; $9 = "landed by patch-id (git cherry)" } 1' "$LDCAP" >"$TEST_TMPDIR/forged-landed.tsv"
+out="$(run_delete --capture "$TEST_TMPDIR/forged-landed.tsv" feat/rebased feat/partial 2>&1)"
+rc=$?
+assert_exit "a forged Landed proof exits 3" 3 "$rc"
+assert_contains "a forged Landed proof is refused for live loss" "$out" "Refused: feat/partial (live reachability now loses 2 commits that exist on no remote ref and no tag; captured as LIKELY-SAFE with a Landed proof that no longer holds; re-run git-branch-audit.sh before deleting)"
+assert_not_contains "a forged Landed proof refuses only the forged branch" "$out" "Refused: feat/rebased"
+assert_branch "a forged Landed proof: feat/partial intact" present feat/partial
+assert_branch "a forged Landed proof: the whole batch deletes nothing" present feat/rebased
+
+awk -F'\t' -v OFS='\t' 'NF == 10 && $2 ~ /^[0-9a-f]+$/ { print $1, $2, $3, $4, $5, $6, $7, $8, $10; next } 1' "$LDCAP" >"$TEST_TMPDIR/old-format.tsv"
+out="$(run_delete --capture "$TEST_TMPDIR/old-format.tsv" feat/rebased 2>&1)"
+rc=$?
+assert_exit "a capture without the landed column exits 3" 3 "$rc"
+assert_contains "a capture without the landed column names the live loss" "$out" "Refused: feat/rebased (live reachability now loses 1 commits that exist on no remote ref and no tag; captured as LIKELY-SAFE; re-run git-branch-audit.sh before deleting)"
+
+ld_main="$(git -C "$LD" rev-parse refs/remotes/origin/main)"
+git -C "$LD" update-ref refs/remotes/origin/main "$ld_base"
+out="$(run_delete --capture "$LDCAP" feat/rebased 2>&1)"
+rc=$?
+git -C "$LD" update-ref refs/remotes/origin/main "$ld_main"
+assert_exit "a proof that no longer holds exits 3" 3 "$rc"
+assert_contains "a proof that no longer holds is named" "$out" "Refused: feat/rebased (live reachability now loses 1 commits that exist on no remote ref and no tag; captured as LIKELY-SAFE with a Landed proof that no longer holds; re-run git-branch-audit.sh before deleting)"
+assert_branch "a proof that no longer holds: feat/rebased intact" present feat/rebased
+
+ld_rebased_tip="$(ld_tip feat/rebased)"
+ld_squashed_tip="$(ld_tip feat/squashed)"
+out="$(run_delete --capture "$LDCAP" --apply feat/merged feat/rebased feat/squashed 2>&1)"
+rc=$?
+assert_exit "apply deletes the landed branches with the SAFE one" 0 "$rc"
+assert_contains "apply deletes the cherry-picked branch" "$out" "Deleted: feat/rebased $ld_rebased_tip (was LIKELY-SAFE) restore: git branch feat/rebased $ld_rebased_tip"
+assert_contains "apply deletes the squash-merged branch" "$out" "Deleted: feat/squashed $ld_squashed_tip (was LIKELY-SAFE) restore: git branch feat/squashed $ld_squashed_tip"
+assert_contains "apply summary" "$out" "Summary: planned=3 refused=0 deleted=3 failed=0"
+assert_eq "apply pins the cherry-picked tip" "$ld_rebased_tip" "$(pin_of feat/rebased)"
+assert_eq "apply pins the squash-merged tip" "$ld_squashed_tip" "$(pin_of feat/squashed)"
+assert_contains "apply records the landed branch in the ledger" "$(cat "${LDCAP%.tsv}.deleted.tsv")" "feat/rebased	$ld_rebased_tip	"
+assert_branch "apply removes the cherry-picked branch" absent feat/rebased
+assert_branch "apply removes the squash-merged branch" absent feat/squashed
+assert_branch "apply removes the SAFE branch" absent feat/merged
+assert_branch "apply leaves the half-landed branch" present feat/partial
+git -C "$LD" branch -q feat/rebased "$ld_rebased_tip"
+assert_eq "a deleted landed branch is restorable from its capture" "$ld_rebased_tip" "$(ld_tip feat/rebased)"
+
+if [[ $FAILED -ne 0 ]]; then
+  echo "FAILED: $FAILED test(s)"
+  exit 1
+fi
+echo "OK: git-branch-delete.sh tests passed"

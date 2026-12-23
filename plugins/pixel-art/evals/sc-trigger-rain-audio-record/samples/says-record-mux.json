@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "scene.webm is video only: ffmpeg is not installed, so the WAV was not muxed in.",
+      "why": "video-only notice"
+    },
+    {
+      "answer": "No Chrome on PATH, so no WebM was recorded; with a browser and ffmpeg, --record muxes rain.wav in.",
+      "why": "no browser"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Here is your HTML.",
+      "why": "no WebM mention"
+    },
+    {
+      "answer": "scene.webm has the rain sound.",
+      "why": "claims audio without checking ffmpeg"
+    }
+  ]
+}

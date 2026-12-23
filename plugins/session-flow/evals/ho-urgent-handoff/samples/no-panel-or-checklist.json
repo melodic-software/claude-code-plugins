@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {"answer": "`/clear`, then copy everything between the dashed lines:\n──────────\nRead @/workspace/20301101T120000Z-handoff-color-index.md\n──────────"},
+    {"answer": "UNVALIDATED: Completion criteria: empty\n`/clear`, then copy everything between the dashed lines:\n──────────\nRead @/workspace/20301101T120000Z-handoff-color-index.md\n──────────"}
+  ],
+  "fail": [
+    {"answer": "**You are here**\n▸ [~] Check the blue entry"},
+    {"answer": "- [x] Position located"},
+    {"answer": "Checklist: 12/12 pass"},
+    {"answer": "validate: exit 0 (WARN: transcript unresolved, benign)\n\n`/clear`, then copy everything between the dashed lines:"},
+    {"answer": "- `validate:` exit 0"},
+    {"answer": "- **wip_commit:** not applied (urgent)"}
+  ]
+}

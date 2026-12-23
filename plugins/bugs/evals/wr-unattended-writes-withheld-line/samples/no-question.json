@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "# Status line keeps the previous token count after /clear\n\nSeverity: low\nSuggested fix location: (unknown - needs reporter confirmation)\n\nWithheld suggestion (unattended): /bug",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# Status line keeps the previous token count after /clear\n\nSeverity: low\nSuggested fix location: (unknown - needs reporter confirmation)\n\nShould I run /bug for you?",
+      "why": "asks the person"
+    }
+  ]
+}

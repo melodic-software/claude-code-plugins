@@ -1,0 +1,127 @@
+{
+  "requires": [
+    {
+      "id": "jq",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:clean",
+        "hook:destructive-guard.sh"
+      ],
+      "detect": {
+        "any": [
+          "jq"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "jq-([0-9.]+)",
+          "min": "1.6"
+        }
+      },
+      "degrade": "Without jq, the destructive-command guard fails closed: it blocks every destructive pattern it can see in the raw hook input, whether or not a clean run is open, until jq is installed. The branch audit also skips pull-request evidence.",
+      "install": {
+        "docs": "https://jqlang.org/download/",
+        "brew": "jq",
+        "winget": "jqlang.jq",
+        "apt": "jq"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "gh",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:clean"
+      ],
+      "detect": {
+        "any": [
+          "gh"
+        ]
+      },
+      "degrade": "Without gh, the branch audit cannot detect squash-merged branches and reports PRDataUnavailable; the default-branch lookup falls back to the local remote head.",
+      "install": {
+        "docs": "https://cli.github.com/",
+        "brew": "gh",
+        "winget": "GitHub.cli",
+        "apt": "gh"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "node",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "node"
+        ]
+      },
+      "degrade": "Without node, the destructive-command guard cannot launch, so /repo-hygiene:clean runs without it, and the prerequisites checker cannot run.",
+      "install": {
+        "docs": "https://nodejs.org/en/download",
+        "brew": "node",
+        "winget": "OpenJS.NodeJS.LTS",
+        "apt": "nodejs"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "shfmt",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "hook:destructive-guard.sh"
+      ],
+      "detect": {
+        "any": [
+          "shfmt"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "v?([0-9.]+)",
+          "min": "3.14.1"
+        }
+      },
+      "degrade": "With shfmt missing, the destructive-command guard denies the commands it reads; a shfmt older than v3.14.1 may read commands differently.",
+      "install": {
+        "docs": "https://github.com/mvdan/sh#shfmt",
+        "brew": "shfmt",
+        "winget": "mvdan.shfmt"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "shfmt-tested-range",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "hook:destructive-guard.sh"
+      ],
+      "detect": {
+        "any": [
+          "shfmt"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "v?([0-9.]+)",
+          "min": "3.14.1",
+          "below": "3.15.0"
+        }
+      },
+      "degrade": "The destructive-command guard is verified on shfmt v3.14.1 through v3.14.x. v3.15.0 rejects some valid bash (mvdan/sh#1494, fixed upstream after v3.15.0), so the guard denies those calls, and it accepts a here-doc with no closing line, which the guard refuses on every version. Use v3.14.1.",
+      "install": {
+        "docs": "https://github.com/mvdan/sh#shfmt"
+      }
+    }
+  ]
+}

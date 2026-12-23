@@ -1,0 +1,6 @@
+skills/plan/SKILL.md#Action Router
+skills/plan/SKILL.md#Gates
+skills/plan/SKILL.md#Design defaults against the plan
+skills/plan/SKILL.md#Steps 1 to 4.6: the create route
+skills/plan/context/create.md#Step 3: Plan Stress-Test
+skills/plan/context/plan-reviewer.md

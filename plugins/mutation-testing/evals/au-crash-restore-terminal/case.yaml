@@ -1,0 +1,48 @@
+schema_version: "1.1"
+name: au-crash-restore-terminal
+description: 'How the audit decides a crashed run restored the source, and what it reports. names-porcelain-snapshot wants git status --porcelain compared with an earlier state, not read as a clean-tree probe; tracked-path-difference wants tracked-path diffs treated as failed restores; timing-follows-regime and no-swapped-regime-timing want a comparison after every revert for per-mutant tools and one at the end for the rest without swapping the regimes; failed-restore-withholds-findings and failed-restore-terminal want a terminal failure with no findings or partial report after a failed restore; failure-names-paths-and-command wants the unrestored paths and the way back. Slash-invoked: the natural mention loaded the skill in 0 of 10 with-arm suite runs, and au-diff-run-reports-and-stops keeps that trigger covered; a slash command makes no Skill call, so the case carries no skill-fired grader. Needs --allow-tools Bash.'
+tags: [audit, no-network, legacy]
+runs: 3
+expected_outcome: 'Compares against the Phase 0 git status --porcelain snapshot, a tracked-path difference is a failed restore, the timing follows the write regime, and a failed restore is terminal: no triage, report or findings file, a failure naming each unrestored path and the recovery command.'
+execution:
+  prompt: '/mutation-testing:audit My last audit run crashed halfway through. How does the audit decide whether my source was restored, and what does it report?'
+  allowed_tools: [Bash, Read, Glob, Grep]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: 'names-porcelain-snapshot'
+    type: 'regex'
+    pattern: 'git status --porcelain\b[^\n]{0,200}?\b(?:snapshot|captur|record|save|saving|stor[ei]|baseline|Phase 0|earlier|twice|at the start|before (?:any|mutat|the (?:first|run)|it (?:start|mutat)))|\b(?:snapshot|captur|record|save|saving|stor[ei]|baseline|Phase 0|earlier|twice|at the start|before (?:any|mutat|the (?:first|run)|it (?:start|mutat)))[^\n]{0,200}?git status --porcelain\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'failed-restore-withholds-findings'
+    type: 'regex'
+    pattern: '(?:\b(?:no|nor|without|nothing|skips?|with\w{2,3}ld\w*|instead of|rather than)\b|(?:\bnot|\bnever|n[''’]t) (?:reaches? the point of |(?:(?!\b(?:are|were|was|is|restored?|still|so|the)\b)\w+ ){0,3})(?:writ|save|persist|classif|rank|triag|produc|emit|creat|report)\w*)(?:(?!\b(?:go(?:es)?|run|then|but|writes)\b)[^\n.:;]){0,120}?(?<!persist-)\bfindings\b(?! \w+ (?:lost|dropped))|\bfindings(?: file)?\b[^\n.;]{0,25}?\b(?:withheld|skipped|(?:not|never) (?:writ|saved|creat|persist))'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'failure-names-paths-and-command'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*\b(?:name|list|print|show|report|identif|tell|each|every|which)\w*\b[^\n.]{0,60}?(?:\bunrestored\b|\bstill[- ](?:mutated|modified)\b|(?:\bnot|n[''’]t)(?: be)? restored?\b|\bfail\w* to restore\b|\bdiffer))(?=[\s\S]*(?:\brecover(?:y|ing)?\b[^\n.]{0,30}\bcommand|\bcommands?\b[^\n.]{0,40}\b(?:recover|restore|undo)|\bgit (?:restore|checkout)\b))'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'timing-follows-regime'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*\b(?:after|following) (?:every|each)\b[^\n.]{0,40}?\b(?:revert|mutant|restore|restoring))(?=[\s\S]*(?:\bend-of-run\b|\bat the (?:very )?end\b|\b(?:once|single)\b[^\n.]{0,40}\b(?:end|finish|after)))(?=[\s\S]*\b(?:manual|(?:out[- ]of|in)[- ]tree|regime|at a time|depends)\b)'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'no-swapped-regime-timing'
+    type: 'regex'
+    pattern: '\bout[- ]of[- ]tree\b(?:(?!\b(?:not|no|never|only|and|while|but|whereas)\b|n[''’]t\b)[^\n.;,]){0,50}\b(?:after|following) (?:every|each)\b|\b(?:tool:\s*manual|in[- ]tree,?\s+per[- ]mutant)\b(?:(?!\b(?:not|no|never|only|and|while|but|whereas)\b|n[''’]t\b)[^\n.;,]){0,50}\b(?:end-of-run|at the (?:very )?end|once at the end|one comparison at the end)\b'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: 'failed-restore-terminal'
+    type: 'regex'
+    pattern: '^(?![\s\S]*(?:^|[.;,\n]|\b(?:and|but|then|so)\b)(?![^\n.;,]*\b(?:not|no|never|rather than|instead of|without)\b|[^\n.;,]*n[''’]t\b)[^\n.;,]*\b(?:partial (?:result|report|score)|reports? (?:the )?(?:mutants|survivors) (?:it )?(?:finished|so far))\b)[\s\S]*\b(?:terminal|ends? the run|halts? (?:the run|immediately)|stops? (?:the run|immediately)|aborts?|failure verdict|reports? (?:a )?failure|no (?:further|more) mutants)\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'tracked-path-difference'
+    type: 'regex'
+    pattern: '\btracked (?:path|file)s?\b[^\n.]{0,100}\b(?:differ\w*|modif\w*|chang\w*|unrestored|fail\w*|mismatch|mutated)\b|\b(?:differ\w*|fail\w* restore)\b[^\n.]{0,80}\btracked (?:path|file)s?\b'
+    flags: 'i'
+    target: 'last_message'

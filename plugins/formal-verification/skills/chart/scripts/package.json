@@ -1,0 +1,14 @@
+{
+  "name": "formal-verification-chart",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "fast-check": "4.11.1",
+    "typescript": "7.1.2"
+  }
+}

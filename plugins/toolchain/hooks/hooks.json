@@ -1,0 +1,25 @@
+{
+  "description": "Warns when a turn ends on a changed tree whose recorded /toolchain:check or /toolchain:lint result is not a pass: in the background under advisory, and blocking once on a recorded FAIL under enforce.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs", "enforce"],
+            "timeout": 30,
+            "statusMessage": "Running the turn-end result gate..."
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs", "advisory"],
+            "async": true,
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

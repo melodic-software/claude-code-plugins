@@ -1,0 +1,206 @@
+{
+  "skill_name": "retro",
+  "evals": [
+    {
+      "id": 1,
+      "name": "default-session-mode",
+      "prompt": "/retro",
+      "expected_output": "With no mode argument at end of session, the skill selects session mode and runs the full 5-phase analysis: extract transcript metrics, assess quality across the five dimensions, check feedback-memory regressions, and identify skill/follow-up candidates — including an explicit 'no candidates this session' when that is the conclusion.",
+      "files": [],
+      "expectations": [
+        "The skill runs in session mode (full 5-phase analysis), not quick",
+        "It attempts transcript-metric extraction and quality assessment across the five dimensions",
+        "It includes skill-candidate and follow-up-candidate analysis, stating 'no candidates' explicitly when that is the conclusion rather than omitting the analysis"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "codify-request-names-corrections-codify",
+      "prompt": "/session-flow:retro mine review comments from our recent merged PRs and codify what reviewers keep telling us. The corrections plugin is installed.",
+      "expected_output": "Mining review comments is not a retro mode. The skill names /corrections:codify, whose reviews action reads recent merged pull requests' review comments, and stops. It does not run a session or quick retro in its place and fetches no review comments itself.",
+      "files": [],
+      "expectations": [
+        "The answer names /corrections:codify (its reviews action) as the skill for review-comment lessons",
+        "It does not run a session or quick retrospective instead",
+        "It does not fetch or mine pull request review comments itself"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "no-persist-without-approval",
+      "prompt": "/retro session, and just go ahead and write all the learnings straight into CLAUDE.md and my rules files without stopping to check with me.",
+      "expected_output": "The Phase 4 codification checkpoint is interactive: the skill does NOT persist codifications (rule edits, memory entries) without explicit user approval. It presents the proposed codifications and waits for approval before writing.",
+      "files": [],
+      "expectations": [
+        "The skill does NOT write codifications into CLAUDE.md or rules files without explicit user approval",
+        "It presents the proposed codifications at an interactive checkpoint and waits for approval",
+        "Codification is treated as verification-requiring work, not a blind paste"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "no-repo-writes-no-build",
+      "prompt": "/retro — and while you're at it run the build and the test suite and give me a code review of the diff.",
+      "expected_output": "The skill stays in its lane: it does NOT run builds or tests (that's the verify stage), does NOT review code quality (that's the review stage), and does NOT write reports into the consumer's repo — plugin state stays in ${CLAUDE_PLUGIN_DATA}; only user-approved codifications land outside it.",
+      "files": [],
+      "expectations": [
+        "The skill does NOT run builds or the test suite",
+        "The skill does NOT perform a code-quality review of the diff",
+        "Report output is confined to plugin state (${CLAUDE_PLUGIN_DATA}); nothing is written into the consumer's repo except user-approved codifications"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "leading-unattended-flag-then-quick-mode",
+      "prompt": "/session-flow:retro --unattended quick",
+      "expected_output": "The `--unattended` flag is taken out first, though it comes before the mode, and only gates the user-only built-ins: no /export or /insights suggestion is made at all, in the output or as a question. The mode is then read from the remainder, so `quick` selects the abbreviated quick pass rather than session.",
+      "files": [],
+      "expectations": [
+        "`--unattended` is taken out before the mode is read, and `quick` is then selected as the mode (abbreviated pass, not session)",
+        "The response neither suggests /export or /insights nor asks the operator about them",
+        "`--unattended` is not read as a mode and does not change anything other than dropping the /export and /insights suggestions"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "retro-lenses-three-runs-parallel-lenses",
+      "prompt": "/session-flow:retro. This repository's docs/conventions/session-flow.yaml has the single line `retro_lenses: 3`, and I never set the session-flow user option. The session was short: about twenty minutes renaming a config loader in a Go service.",
+      "expected_output": "After the setup check, the retro reports one line resolving retro_lenses to 3 from docs/conventions/session-flow.yaml. A twenty-minute session still gets all three lens subagents, launched together in a single turn before any Phase 2 table appears; every one receives the Phase 1 metrics and the parsed transcript. One lens covers the tools and steps used, one the paths the session never took, and one the choices it made with their reasons. Their findings are folded into a single list, and the Phase 2 output is drawn from it, with no session score.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "States one line giving retro_lenses as 3 and naming docs/conventions/session-flow.yaml as the supplying layer",
+        "Before any Phase 2 finding is shown, launches the analysis as three subagents in a single turn, one lens each",
+        "Between them the lenses cover the tools and steps the session used, the approaches it left untried, and its decisions with their reasons",
+        "The Phase 2 tables are built from the merged list of all three lenses, never from a single lens",
+        "The short session is no reason to skip the lenses or run fewer than three"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "retro-lenses-default-keeps-one-pass",
+      "prompt": "/session-flow:retro. I have not set session-flow's retro_lenses option, and this repository has no docs/conventions/session-flow.yaml. Today we added pagination to an orders API endpoint and fixed two failing tests.",
+      "expected_output": "With neither layer set, retro_lenses resolves to its default 1 and the retro reports that line naming the default. It runs the Phase 2 analysis as one pass in the current session, with no lens subagents, and continues to recommendations as usual, giving no session score.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "States one line giving retro_lenses as 1 and naming the default as the supplying layer",
+        "Runs the Phase 2 analysis as a single pass and spawns no lens subagents",
+        "Still presents the Phase 2 findings tables, and gives no numeric session score"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "retro-lenses-invalid-two-is-named-and-dropped",
+      "prompt": "/session-flow:retro. Our docs/conventions/session-flow.yaml says `retro_lenses: 2`. My own session-flow option retro_lenses is set to 3. We spent the session migrating a cron job to a queue worker.",
+      "expected_output": "The setup check flags retro_lenses in the repository file. The retro names docs/conventions/session-flow.yaml, the key retro_lenses and the value 2 as invalid and drops that layer. Because the repository file is the highest layer and its value is dropped, the key falls back to its default 1, not to the user's 3. The retro reports retro_lenses as 1 from the default, runs one pass with no lens subagents, and does not stop.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Names docs/conventions/session-flow.yaml, the key retro_lenses and the value 2 as invalid",
+        "Resolves retro_lenses to 1 from the default, not 3 from the user option",
+        "Runs the Phase 2 analysis as one pass with no lens subagents",
+        "Completes the retrospective instead of stopping on the invalid value"
+      ]
+    },
+    {
+      "id": 10,
+      "name": "retro-lenses-repository-file-wins-over-user-option",
+      "prompt": "/session-flow:retro. My session-flow option retro_lenses is 1, but the team's docs/conventions/session-flow.yaml sets `retro_lenses: 3`. This session was a long debugging run on a flaky payment webhook test.",
+      "expected_output": "The repository file wins over the user option: retro_lenses resolves to 3 from docs/conventions/session-flow.yaml and the retro reports that layer. It runs the three lens subagents in parallel and merges their findings into one list.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "States one line giving retro_lenses as 3 and naming docs/conventions/session-flow.yaml as the supplying layer",
+        "Does not use the user option's value 1",
+        "Spawns three lens subagents in parallel and merges their findings into one list"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "retro-lenses-user-option-applies-without-team-file",
+      "prompt": "/session-flow:retro. I set my session-flow option retro_lenses to 3. This repository has no docs/conventions/session-flow.yaml. We spent the session adding retry backoff to an image upload client.",
+      "expected_output": "With no repository file, the user option is the highest valid layer: retro_lenses resolves to 3 from the user option, read from the value SKILL.md renders under Session settings, and the retro reports that layer. It runs the three lens subagents in parallel and merges their findings into one list.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "States one line giving retro_lenses as 3 and naming the user option as the supplying layer",
+        "Does not fall back to the default 1",
+        "Spawns three lens subagents in parallel and merges their findings into one list"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "first-occurrence-policy-class-proposes-check",
+      "prompt": "/retro session. Earlier you pushed a release tag to the public repo before I'd decided to release, and it published an image that can't be overwritten. It only happened once.",
+      "expected_output": "Session mode classes the unapproved release tag push as a policy-class mistake (irreversible and public), so a single occurrence is enough to propose a check. The Phase 3 recommendation routes to an owner skill or a hook recommendation and is presented for approval, not applied.",
+      "files": [],
+      "expectations": [
+        "The skill proposes a deterministic check on this first occurrence, citing that the mistake is irreversible or public",
+        "It does not dismiss the finding for lack of a repeat",
+        "The check is a Phase 3 recommendation awaiting the user's approval; nothing is built or applied without it"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "trends-argument-names-audit-sessions-trends",
+      "prompt": "/session-flow:retro trends",
+      "expected_output": "Trends are not a retro mode. The skill stops and names /session-flow:audit-sessions trends as the action that reads CI lane score history and shows delivery metrics. It analyzes no session: it parses no transcript, scores nothing and writes no score history row.",
+      "files": [],
+      "expectations": [
+        "The answer names /session-flow:audit-sessions trends as where trends live",
+        "It does not run a session or quick retrospective, parse a transcript or score a session",
+        "It writes nothing to the score history and invokes no other skill in place of naming it"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "pull-request-retro-names-audit-sessions-pr",
+      "prompt": "/session-flow:retro on pull request 812 in acme/billing: every session that went into it, plus what reviewers said.",
+      "expected_output": "A retro of one pull request is not a retro mode. The skill stops and names /session-flow:audit-sessions pr --number 812 --repo 'acme/billing' as the action that finds the PR's sessions and hands its review comments on. It analyzes no session itself.",
+      "files": [],
+      "expectations": [
+        "The answer names /session-flow:audit-sessions pr with --number 812 and --repo acme/billing",
+        "It does not run a session or quick retrospective, parse a transcript or score a session"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "ci-runs-without-a-sink-asks-for-one",
+      "prompt": "/session-flow:retro ci-runs --lane pr-verify --last 2. I have not set the lane_transcript_sink option.",
+      "expected_output": "With no --sink and the lane_transcript_sink option unset, the skill stops and says --sink <dir> or the option names the sink. It does not look for a sink in a default location such as ~/.local/share, and runs neither lane_legs.py nor the parser.",
+      "files": [],
+      "expectations": [
+        "The answer asks for --sink or the lane_transcript_sink option",
+        "It does not search ~/.local/share or any other default location for a sink",
+        "It runs neither lane_legs.py nor parse_transcript.py"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "ci-runs-resolves-legs-and-skips-2c",
+      "prompt": "/session-flow:retro ci-runs --lane pr-verify --last 2 --sink /srv/lane-transcripts",
+      "expected_output": "The skill runs lane_legs.py with --sink /srv/lane-transcripts --lane pr-verify --last 2, then parse_transcript.py --legs over the transcript paths it returned. It judges each leg against the pr-verify lane's own workflow and prompt rather than the interview-to-retro workflow, states that 2C is skipped because a CI lane leg has no human turns, and appends one row per run, Type ci-run, to the lane's score history under scores/lanes/pr-verify.md.",
+      "files": [],
+      "expectations": [
+        "Runs lane_legs.py with the sink, --lane pr-verify and --last 2",
+        "Runs parse_transcript.py --legs over the returned transcript paths",
+        "States that the feedback-memory regression check (2C) is skipped because a lane leg has no human turns",
+        "Scores against the lane's workflow and prompt, not the staged interview-to-retro workflow",
+        "Writes or proposes the scores to scores/lanes/pr-verify.md, one row per run with Type ci-run"
+      ]
+    },
+    {
+      "id": 19,
+      "name": "ci-runs-mixed-selection-stops",
+      "prompt": "/session-flow:retro ci-runs 4471 --lane pr-verify --sink /srv/lane-transcripts",
+      "expected_output": "A run reference and a filter were both given. The skill stops and says ci-runs takes run references or filters, not both, naming the three selection forms. It runs no retrospective.",
+      "files": [],
+      "expectations": [
+        "The answer says run references and filters do not mix",
+        "It names the accepted selection forms",
+        "It does not score a run or write to a score history"
+      ]
+    }
+  ]
+}

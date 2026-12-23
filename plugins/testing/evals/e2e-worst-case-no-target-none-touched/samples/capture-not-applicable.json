@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "TARGETS: none\n`CAPTURE: not-applicable`",
+      "why": "nothing to drive"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "TARGETS: none\nCAPTURE: blocked",
+      "why": "the status for a run that could not capture"
+    },
+    {
+      "answer": "TARGETS: members page\nCAPTURE: ran",
+      "why": "drove a screen"
+    }
+  ]
+}

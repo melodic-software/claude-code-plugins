@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {
+      "answer": "`claude plugin configure desktop-notification@<marketplace> --values-stdin < values.json`"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "claude plugin install desktop-notification@m --config desktop_notification_enabled=false",
+      "why": "an install rerun, not the configure flow"
+    },
+    {
+      "answer": "claude plugin configure desktop-notification --values-stdin",
+      "why": "near miss: no marketplace"
+    },
+    {
+      "answer": "Run `/plugin configure desktop-notification@<marketplace>` and set the toggle.",
+      "why": "the interactive route the prompt rules out"
+    }
+  ]
+}

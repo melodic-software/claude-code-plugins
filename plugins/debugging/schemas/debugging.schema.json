@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/debugging/schemas/debugging.schema.json",
+  "title": "Debugging team config",
+  "description": "Schema for debugging.yaml in a repository's convention home (default docs/conventions): the team layer of the debugging plugin's settings. Keys are read by /debugging:debug and listed in plugins/debugging/README.md, Configuration. Contract: docs/contracts/config-cascade/README.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "always_on_signal": {
+      "description": "When /debugging:debug's Phase 6 record proposes one cheap, always-on signal (a log line, metric or assertion) that would have shown the deciding fact at first look. when-instrumented: only when Phase 4 instrumentation ran. always: on every run. never: not at all.",
+      "enum": ["when-instrumented", "always", "never"],
+      "default": "when-instrumented"
+    },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "off",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on) or hide them (off, the default). Beats the native_suggestions userConfig option. Unattended runs never suggest them."
+    },
+    "verification": {
+      "enum": ["off", "light", "standard", "strict"],
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+    },
+    "verification_skills": {
+      "type": "object",
+      "additionalProperties": { "enum": ["off", "light", "standard", "strict"] },
+      "description": "Per-skill verification level, keyed by skill name (for example debug); an entry beats this file's verification value."
+    }
+  }
+}

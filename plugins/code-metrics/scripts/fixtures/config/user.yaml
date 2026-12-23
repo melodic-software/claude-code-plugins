@@ -1,0 +1,5 @@
+complexity:
+  cyclomatic:
+    reference: 10
+size:
+  file_lines: 800

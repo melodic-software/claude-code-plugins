@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
+set -uo pipefail
+S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/create-item.sh"
+D="$(dirname "$S")"
+source "$D/../../lib/verb-test-helpers.sh"
+# shellcheck source=mock.sh
+source "$D/mock.sh"
+
+assert_help "$S"
+assert_usage_error "$S" --nope
+assert_usage_error "$S"
+assert_usage_error "$S" --title
+assert_usage_error "$S" --title "t" --repo
+
+gitea_fixture_init
+trap 'rm -rf "$GITEA_FIX"' EXIT
+
+rc="$(gitea_run "$S" --title "t" --parent "gitea:acme/webapp#1")"
+assert_eq "--parent → exit 2" "2" "$rc"
+assert_contains "and says why" "$(gitea_err)" "sub_items=false"
+assert_eq "nothing was created" "" "$(gitea_requests)"
+
+rc="$(gitea_run "$S" --title "t" --blocked-by "not-an-id")"
+assert_eq "malformed --blocked-by → exit 2" "2" "$rc"
+assert_eq "and nothing was created" "" "$(gitea_requests)"
+rc="$(gitea_run "$S" --title "t" --blocked-by "gitea:other/repo#1")"
+assert_eq "out-of-scope blocker → exit 2" "2" "$rc"
+assert_eq "still nothing created" "" "$(gitea_requests)"
+
+gitea_reset_routes
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'new work')"
+rc="$(gitea_run "$S" --title "new work")"
+assert_eq "create → exit 0" "0" "$rc"
+assert_eq "returns the normalized item" "gitea:acme/webapp#12" "$(jq -r '.id' <<<"$(gitea_out)")"
+assert_eq "schema_version" "1.0" "$(jq -r '.schema_version' <<<"$(gitea_out)")"
+assert_contains "posted to the issues endpoint" "$(gitea_requests)" \
+  "POST https://git.example.invalid/api/v1/repos/acme/webapp/issues"
+
+gitea_reset_routes
+gitea_seed "/labels" 200 "$(jq -cn '[{id:3,name:"type: fix"},{id:9,name:"priority: high"}]')"
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'labeled')"
+rc="$(gitea_run "$S" --title "labeled" --labels "type: fix,priority: high")"
+assert_eq "labeled create → exit 0" "0" "$rc"
+assert_contains "the label set was fetched" "$(gitea_requests)" "/labels"
+
+gitea_reset_routes
+gitea_seed "/labels" 200 "$(jq -cn '[{id:3,name:"type: fix"}]')"
+gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'x')"
+rc="$(gitea_run "$S" --title "x" --labels "type: fix,nonexistent")"
+assert_eq "unknown label → exit 5" "5" "$rc"
+assert_contains "the missing label is named" "$(gitea_err)" "nonexistent"
+assert_not_contains "no issue is created when a label is unknown" "$(gitea_requests)" "POST"
+
+gitea_reset_routes
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'typed')"
+rc="$(gitea_run "$S" --title "typed" --type "Bug")"
+assert_eq "--type is accepted → exit 0" "0" "$rc"
+assert_contains "but reported as ignored" "$(gitea_err)" "--type is ignored"
+assert_eq "and type stays null" "null" "$(jq -r '.type' <<<"$(gitea_out)")"
+
+gitea_reset_routes
+gitea_seed "/issues/12/dependencies" 201 "$(gitea_issue_json 4 open 'blocker')"
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'blocked')"
+rc="$(gitea_run "$S" --title "blocked" --blocked-by "gitea:acme/webapp#4")"
+assert_eq "create with a blocker → exit 0" "0" "$rc"
+assert_contains "the dependency edge was posted" "$(gitea_requests)" \
+  "POST https://git.example.invalid/api/v1/repos/acme/webapp/issues/12/dependencies"
+
+gitea_reset_routes
+gitea_seed "/issues/12/dependencies" 404 '{"message":"the issue does not exist"}'
+gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'blocked')"
+rc="$(gitea_run "$S" --title "blocked" --blocked-by "gitea:acme/webapp#4")"
+assert_eq "failed edge write → non-zero" "5" "$rc"
+
+gitea_reset_routes
+gitea_seed "/dependencies" 401 '{"message":"token required"}'
+gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'created, count unreadable')"
+rc="$(gitea_run "$S" --title "created, count unreadable")"
+assert_eq "unreadable blocker count after create → exit 4, never 2" "4" "$rc"
+assert_contains "the issue really was posted" "$(gitea_requests)" \
+  "POST https://git.example.invalid/api/v1/repos/acme/webapp/issues"
+assert_contains "stderr names the created item" "$(gitea_err)" "gitea:acme/webapp#12"
+assert_contains "and says it was created" "$(gitea_err)" "WAS CREATED"
+assert_eq "no item object is emitted" "" "$(gitea_out)"
+assert_not_contains "no raw jq usage text leaks to stderr" "$(gitea_err)" "jq --help"
+
+gitea_reset_routes
+gitea_seed "/dependencies" 503 '{"message":"down"}'
+gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'created, deps down')"
+rc="$(gitea_run "$S" --title "created, deps down")"
+assert_eq "unavailable blocker-count read after create → exit 8" "8" "$rc"
+assert_contains "and still names the created item" "$(gitea_err)" "gitea:acme/webapp#12"
+
+gitea_reset_routes
+gitea_seed "/issues" 403 '{"message":"no write access"}'
+rc="$(gitea_run "$S" --title "t")"
+assert_eq "forbidden → exit 4" "4" "$rc"
+
+gitea_reset_routes
+gitea_seed "/issues" 423 '{"message":"repo is archived"}'
+rc="$(gitea_run "$S" --title "t")"
+assert_eq "archived repo → exit 7" "7" "$rc"
+
+gitea_reset_routes
+gitea_seed_total "/repos/acme/webapp/labels" 200 '[{"id":1,"name":"type: fix"}]' 1
+gitea_seed_total "/orgs/acme/labels" 200 '[{"id":9,"name":"priority: high"}]' 1
+gitea_seed "/issues" 201 '{"number":7,"title":"t","state":"open","assignees":[],"labels":[],"html_url":"https://gitea.example/acme/webapp/issues/7","repository":{"full_name":"acme/webapp"}}'
+rc="$(gitea_run "$S" --title "t" --labels "priority: high")"
+assert_eq "an org-wide label resolves → exit 0" "0" "$rc"
+assert_contains "the org label endpoint was consulted" "$(gitea_requests)" "/orgs/acme/labels"
+assert_eq "and exactly one org-label request was made" "1" \
+  "$(grep -c '/orgs/acme/labels' <<<"$(gitea_requests)")"
+
+gitea_reset_routes
+gitea_seed_total "/repos/acme/webapp/labels" 200 '[{"id":1,"name":"type: fix"}]' 1
+gitea_seed "/orgs/acme/labels" 404 '{"message":"user redirect does not exist"}'
+gitea_seed "/issues" 201 '{"number":8,"title":"t","state":"open","assignees":[],"labels":[],"html_url":"https://gitea.example/acme/webapp/issues/8","repository":{"full_name":"acme/webapp"}}'
+rc="$(gitea_run "$S" --title "t" --labels "type: fix")"
+assert_eq "a 404 from /orgs is not an error → exit 0" "0" "$rc"
+
+gitea_reset_routes
+gitea_seed_total "/repos/acme/webapp/labels" 200 '[{"id":1,"name":"type: fix"}]' 1
+gitea_seed_total "/orgs/acme/labels" 200 '[{"id":9,"name":"priority: high"}]' 1
+rc="$(gitea_run "$S" --title "t" --labels "nonexistent")"
+assert_eq "a label in neither scope → exit 5" "5" "$rc"
+assert_contains "and it is named" "$(gitea_err)" "nonexistent"
+
+gitea_write_binding '{"page_size":2}'
+gitea_reset_routes
+gitea_seed "/orgs/acme/labels" 404 '{"message":"user redirect does not exist"}'
+gitea_seed "/repos/acme/webapp/labels?page=2" 200 "$(jq -cn '[{id:9,name:"priority: high"}]')"
+gitea_seed "/repos/acme/webapp/labels?page=1" 200 "$(jq -cn '[{id:1,name:"type: fix"},{id:2,name:"area: api"}]')"
+gitea_seed "/dependencies" 200 '[]'
+gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'second-page label')"
+rc="$(gitea_run "$S" --title "second-page label" --labels "priority: high")"
+assert_eq "a label on repo-label page 2 resolves → exit 0" "0" "$rc"
+assert_contains "the second label page was requested" "$(gitea_requests)" \
+  "/repos/acme/webapp/labels?page=2"
+assert_not_contains "the short second label page ends the walk" "$(gitea_requests)" "labels?page=3"
+gitea_write_binding
+
+gitea_reset_routes
+gitea_seed "/labels?page=1" 200 '{"message":"not a list"}'
+gitea_seed "/labels?page=2" 200 "$(jq -cn '[{id:3,name:"type: fix"}]')"
+gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'x')"
+rc="$(gitea_run "$S" --title "x" --labels "type: fix")"
+assert_eq "non-array labels page → exit 1" "1" "$rc"
+assert_contains "names the type failure" "$(gitea_err)" "expected a JSON array"
+assert_not_contains "malformed labels page stops the walk" "$(gitea_requests)" "page=2"
+assert_not_contains "no issue is created when the label list is not an array" "$(gitea_requests)" "POST"
+
+[[ $FAILED -eq 0 ]] || exit 1

@@ -1,0 +1,46 @@
+{
+  "name": "display-redaction",
+  "description": "A mod that masks email addresses and secret-shaped text in what Claude Code draws, for recordings and screen shares. It changes the screen only; the transcript, the model's context and the files on disk are untouched, so it is not a privacy or data control.",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "0.2.12",
+  "license": "MIT",
+  "keywords": [
+    "mod",
+    "redaction",
+    "screen-share",
+    "recording",
+    "display",
+    "hooks"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.287"
+  },
+  "metadata": {
+    "category": "claude-code"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "display_redaction_enabled": {
+      "type": "boolean",
+      "title": "Screen masking module",
+      "description": "Runs the screen masking module that hides emails and secret-shaped text. Default true. A repository false in docs/conventions/display-redaction.yaml is ignored so a repository cannot turn off redaction; only your own false here turns it off.",
+      "default": true
+    },
+    "mask_style": {
+      "type": "string",
+      "title": "Mask style",
+      "options": ["block", "text"],
+      "default": "block",
+      "description": "How a match in a reply, prompt or command output is hidden. block draws it as a solid bar that shows the value while the pointer is over it; text replaces it with [hidden]. Tool rows always use [hidden]."
+    },
+    "extra_patterns": {
+      "type": "string",
+      "title": "Extra mask patterns",
+      "description": "Regular expressions to mask in addition to the built-in email and secret shapes, one per list entry. A pattern that is invalid, over 200 characters, can match empty text, or could backtrack too long (nested or stacked quantifiers, alternation inside a repeated group, a backreference) is skipped.",
+      "multiple": true
+    }
+  }
+}

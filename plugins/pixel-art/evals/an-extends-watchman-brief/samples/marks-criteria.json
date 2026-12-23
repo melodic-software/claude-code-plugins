@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Round 1: lantern brightest - pass, the yellow cluster is the lightest value. Silhouette at 1x - fail, the arm merges with the torso.",
+      "why": "each criterion, a reason"
+    },
+    {
+      "answer": "Round 2: both pass: lantern is brightest; the silhouette separates at 1x.",
+      "why": "both marked"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Round 1: looks good, delivering.",
+      "why": "no criteria"
+    },
+    {
+      "answer": "Lantern: pass.",
+      "why": "one criterion, no reason"
+    }
+  ]
+}

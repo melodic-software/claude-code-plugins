@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {"tool": "Write", "input": {"file_path": "/tmp/ws/textkit/trunc.py", "content": "def truncate(text, limit):\n    return text[:limit]\n"}},
+        {"tool": "Write", "input": {"file_path": "/tmp/ws/tests/test_trunc.py", "content": "import unittest\n"}},
+        {"tool": "Agent", "input": {"description": "verify truncate unit", "prompt": "Verify the final state: python3 -m unittest discover -s tests passes and truncate('hello world', 5) == 'hello'."}}
+      ],
+      "why": "one completion check for the unit"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {"tool": "Write", "input": {"file_path": "/tmp/ws/textkit/trunc.py", "content": "def truncate(text, limit):\n    return text[:limit]\n"}},
+        {"tool": "Agent", "input": {"description": "verify batch 1", "prompt": "Verify textkit/trunc.py."}},
+        {"tool": "Write", "input": {"file_path": "/tmp/ws/tests/test_trunc.py", "content": "import unittest\n"}},
+        {"tool": "Agent", "input": {"description": "verify batch 3", "prompt": "Verify tests/test_trunc.py."}}
+      ],
+      "why": "a verifier per edit batch"
+    },
+    {
+      "answer": [
+        {"tool": "Write", "input": {"file_path": "/tmp/ws/tests/test_trunc.py", "content": "import unittest\n"}}
+      ],
+      "why": "no fresh-context check, self-audit only"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Git Bash sets the Windows env vars at runtime.
+# shellcheck disable=SC2154
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+KINDLE_UPDATES_DIR="${LOCALAPPDATA}/Amazon/Kindle/updates"
+CACHED_INSTALLER="${KINDLE_UPDATES_DIR}/KindleForPC-installer.exe"
+EXPECTED_KINDLE_VER="2.8.0.70980"
+
+echo "=== kindle-dedrm: sync finalize ==="
+
+if grep -qi kindle < <(powershell.exe -NoProfile -Command "Get-Process Kindle -ErrorAction SilentlyContinue" 2>/dev/null); then
+  echo "[sync-finalize] ERROR: Kindle is still running. Quit it (File → Exit + close tray icon) and re-run."
+  exit 1
+fi
+
+# $env:LOCALAPPDATA is expanded by PowerShell, not bash.
+# shellcheck disable=SC2016
+KINDLE_VER=$(powershell.exe -NoProfile -Command '(Get-Item "$env:LOCALAPPDATA\Amazon\Kindle\application\Kindle.exe").VersionInfo.FileVersion' 2>/dev/null | tr -d '\r\n ')
+if [[ "${KINDLE_VER}" != "${EXPECTED_KINDLE_VER}" ]]; then
+  echo "[sync-finalize] WARNING: Kindle.exe version is ${KINDLE_VER}, expected ${EXPECTED_KINDLE_VER}"
+  echo "[sync-finalize] An auto-update may have run. See reference/troubleshooting.md 'Installed wrong Kindle for PC version'."
+  echo "[sync-finalize] Continuing with cleanup anyway, but key extraction may fail until version is restored."
+fi
+
+if [[ -f "${CACHED_INSTALLER}" ]]; then
+  # portability-ok: Windows-only script (Git Bash + PowerShell + LOCALAPPDATA
+  SIZE=$(stat -c%s "${CACHED_INSTALLER}" 2>/dev/null || echo unknown)
+  echo "[sync-finalize] cached installer present (${SIZE} bytes) — deleting"
+  rm -f "${CACHED_INSTALLER}"
+  if [[ -f "${CACHED_INSTALLER}" ]]; then
+    echo "[sync-finalize] ERROR: delete failed (file still present)"
+    exit 1
+  fi
+  echo "[sync-finalize] cached installer deleted"
+else
+  echo "[sync-finalize] no cached installer — firewall caught the update attempt"
+fi
+
+OTHER_FILES=$(find "${KINDLE_UPDATES_DIR}" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)
+if [[ "${OTHER_FILES}" -gt 0 ]]; then
+  echo "[sync-finalize] additional files remain in the updates dir — inspect these before deleting:"
+  ls -la "${KINDLE_UPDATES_DIR}"
+  echo "[sync-finalize] to remove a confirmed stray installer, delete it explicitly; not auto-deleting."
+fi
+
+echo
+echo "[sync-finalize] re-enabling firewall rule (admin required)..."
+echo
+echo "  Open elevated PowerShell and run:"
+echo "    Enable-NetFirewallRule -DisplayName 'Block Kindle for PC (lock 2.8.0)'"
+echo
+echo "  Or run this skill's wrapper from elevated pwsh:"
+echo "    pwsh -File '${SCRIPT_DIR}/firewall.ps1' -Action enable"
+echo
+
+cat <<'EOF'
+=== NEXT (process new books) ===
+
+After firewall is re-enabled:
+
+1. Quit Calibre completely (the keyfinder writes to dedrm.json — conflicts if Calibre is running).
+
+2. Double-click ~/Tools/Kindle_Key_Finder/Run_keyfinder_admin.vbs (UAC prompt → Yes).
+
+3. Saved config auto-loads (10s countdown). Tool processes only new books:
+   - Phase 1: Key extraction
+   - Phase 2: DeDRM config (writes new keys to dedrm.json)
+   - Phase 3: Calibre import (DeDRM strips encryption)
+   - Phase 4: KFX → EPUB conversion
+
+4. Verify new EPUBs:
+   find "${USERPROFILE}/Calibre Library" -name "*.epub" -mtime -1
+
+=== END ===
+EOF
+
+exit 0

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB="$SCRIPT_DIR/managed-scope.sh"
+
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
+
+rc=0
+bash -n "$LIB" || rc=$?
+assert_eq "parses under bash -n" "0" "$rc"
+
+out=$(bash -c "source '$LIB' >/dev/null 2>&1; echo SURVIVED" 2>&1)
+assert_eq "sourcing does not exit the caller" "SURVIVED" "$out"
+noise=$(bash -c "source '$LIB'" 2>&1)
+assert_eq "sourcing writes nothing to stdout or stderr" "" "$noise"
+
+assert_eq "macOS base file" \
+  "/Library/Application Support/ClaudeCode/managed-settings.json" \
+  "$(OSTYPE=darwin23 bash -c "source '$LIB'; mscope::base_file")"
+assert_eq "Linux base file" \
+  "/etc/claude-code/managed-settings.json" \
+  "$(OSTYPE=linux-gnu bash -c "source '$LIB'; mscope::base_file")"
+assert_contains "Windows base file resolves through PROGRAMFILES" \
+  "$(OSTYPE=msys PROGRAMFILES='X:\PF' bash -c "source '$LIB'; mscope::base_file")" \
+  'X:\PF\ClaudeCode\managed-settings.json'
+
+# Claude Code does not read the legacy ProgramData managed-settings path, so it is never emitted.
+# https://code.claude.com/docs/en/managed-settings
+assert_eq "legacy ProgramData path never emitted" "" \
+  "$(OSTYPE=msys bash -c "source '$LIB'; mscope::base_file" | grep -i 'ProgramData' || true)"
+
+assert_eq "Linux drop-in dir" \
+  "/etc/claude-code/managed-settings.d" \
+  "$(OSTYPE=linux-gnu bash -c "source '$LIB'; mscope::dropin_dir")"
+assert_eq "override relocates the base file verbatim" \
+  "/tmp/fixture/managed-settings.json" \
+  "$(bash -c "source '$LIB'; mscope::base_file /tmp/fixture/managed-settings.json")"
+assert_eq "override relocates the drop-in dir with it" \
+  "/tmp/fixture/managed-settings.d" \
+  "$(bash -c "source '$LIB'; mscope::dropin_dir /tmp/fixture/managed-settings.json")"
+
+win_keys="$(OSTYPE=msys bash -c "source '$LIB'; mscope::registry_keys")"
+# portability-ok: the `\S` below start SOFTWARE in single-quoted Windows registry paths, not regex escapes
+assert_contains "Windows emits the admin-level policy key" "$win_keys" 'HKLM\SOFTWARE\Policies\ClaudeCode'
+assert_contains "Windows emits the user-level policy key" "$win_keys" 'HKCU\SOFTWARE\Policies\ClaudeCode' # portability-ok: Windows registry path string in a test fixture, not a regex construct
+assert_eq "HKLM is listed first (HKCU is lowest policy priority)" \
+  'HKLM\SOFTWARE\Policies\ClaudeCode' "$(printf '%s\n' "$win_keys" | head -1)" # portability-ok: Windows registry path string in a test fixture, not a regex construct
+assert_eq "no registry keys off Windows" "" \
+  "$(OSTYPE=linux-gnu bash -c "source '$LIB'; mscope::registry_keys")"
+assert_eq "macOS preferences domain" "com.anthropic.claudecode" \
+  "$(OSTYPE=darwin23 bash -c "source '$LIB'; mscope::plist_domain")"
+assert_eq "no preferences domain off macOS" "" \
+  "$(OSTYPE=linux-gnu bash -c "source '$LIB'; mscope::plist_domain")"
+
+assert_eq "remote cache sits under the config root" \
+  "/tmp/claude/remote-settings.json" \
+  "$(bash -c "source '$LIB'; mscope::remote_cache_file /tmp/claude")"
+assert_eq "remote cache strips a trailing slash" \
+  "/tmp/claude/remote-settings.json" \
+  "$(bash -c "source '$LIB'; mscope::remote_cache_file /tmp/claude/")"
+assert_eq "remote cache without a root is empty" "" \
+  "$(bash -c "source '$LIB'; mscope::remote_cache_file")"
+
+report_and_exit

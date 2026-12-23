@@ -1,0 +1,157 @@
+#Requires -Version 7.4
+
+<#
+.SYNOPSIS
+Returns pending winget upgrades as structured records wrapped in a result tuple.
+
+.DESCRIPTION
+Two-path implementation:
+
+1. Preferred: Microsoft.WinGet.Client PowerShell module (v1.12+). The
+   authoritative cmdlet is Get-WinGetPackage (the module ships no
+   Get-WinGetPackageUpdate cmdlet); update candidates are filtered with the
+   IsUpdateAvailable property. This path is localization-safe and
+   version-aware.
+
+2. Fallback: parse the fixed-width text output of `winget upgrade`.
+   Localization-fragile and breaks on non-English Windows. Used only when
+   the module isn't installed but the winget CLI is on PATH.
+
+Return contract: always a hashtable `@{ upgrades = [array|$null]; error = [string|$null] }`.
+- Success (any count, including 0): upgrades is an array, error is $null.
+- Failure: upgrades is $null, error names the specific failure mode. Callers
+  surface error to users instead of collapsing every $null to a generic
+  "winget not available" message.
+
+Tests mock this wrapper to control upgrade data without installing winget
+or the module. The CLI fallback goes through Invoke-NativeCommand so the
+upgrade arguments stay one argv entry each.
+#>
+
+. (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
+
+function ConvertFrom-WingetTextOutput {
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string[]] $Lines
+    )
+
+    $headerIdx = -1
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        if ($Lines[$i] -match '^\s*Name\s+Id\s+Version\s+Available') {
+            $headerIdx = $i
+            break
+        }
+    }
+    if ($headerIdx -lt 0) { return @() }
+
+    $header = $Lines[$headerIdx]
+    $idxId = $header.IndexOf('Id')
+    $idxVer = $header.IndexOf('Version')
+    $idxAvail = $header.IndexOf('Available')
+    $idxSource = $header.IndexOf('Source')
+
+    $items = [System.Collections.Generic.List[pscustomobject]]::new()
+    for ($i = $headerIdx + 2; $i -lt $Lines.Count; $i++) {
+        $line = $Lines[$i]
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        if ($line -match 'upgrades available') { break }
+        if ($line.Length -lt $idxVer) { continue }
+
+        try {
+            $name = $line.Substring(0, $idxId).Trim()
+            $ident = $line.Substring($idxId, $idxVer - $idxId).Trim()
+            $ver = if ($idxAvail -gt $idxVer -and $line.Length -ge $idxAvail) {
+                $line.Substring($idxVer, $idxAvail - $idxVer).Trim()
+            } elseif ($line.Length -gt $idxVer) {
+                $line.Substring($idxVer).Trim()
+            } else { '' }
+            $avail = if ($idxSource -gt $idxAvail -and $idxAvail -ge 0 -and $line.Length -ge $idxSource) {
+                $line.Substring($idxAvail, $idxSource - $idxAvail).Trim()
+            } elseif ($idxAvail -ge 0 -and $line.Length -gt $idxAvail) {
+                $line.Substring($idxAvail).Trim()
+            } else { '' }
+            $src = if ($idxSource -gt 0 -and $line.Length -gt $idxSource) {
+                $line.Substring($idxSource).Trim()
+            } else { '' }
+
+            if ($name -and $ident) {
+                $items.Add([pscustomobject]@{
+                        name              = $name
+                        id                = $ident
+                        current_version   = $ver
+                        available_version = $avail
+                        source            = $src
+                    })
+            }
+        } catch {
+            Write-Verbose "ConvertFrom-WingetTextOutput: row parse failed. $($_.Exception.Message)"
+        }
+    }
+    return $items.ToArray()
+}
+
+function New-WingetUpgradeResult {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [AllowNull()] [object[]] $Upgrades,
+        [AllowNull()] [string] $ErrorMessage
+    )
+    return @{ upgrades = $Upgrades; error = $ErrorMessage }
+}
+
+function Get-WingetPackageUpdate {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param()
+
+    $module = Get-Module -ListAvailable Microsoft.WinGet.Client -ErrorAction SilentlyContinue |
+        Sort-Object Version -Descending |
+        Select-Object -First 1
+
+    if ($module) {
+        try {
+            Import-Module Microsoft.WinGet.Client -ErrorAction Stop
+            $mapped = @(Get-WinGetPackage -ErrorAction Stop |
+                    Where-Object { $_.IsUpdateAvailable } |
+                    ForEach-Object {
+                        [pscustomobject]@{
+                            name              = $_.Name
+                            id                = $_.Id
+                            current_version   = $_.InstalledVersion
+                            available_version = $_.AvailableVersions?[0]
+                            source            = $_.Source
+                        }
+                    })
+            return (New-WingetUpgradeResult -Upgrades $mapped -ErrorMessage $null)
+        } catch {
+            Write-Verbose "Get-WingetPackageUpdate: Microsoft.WinGet.Client module path failed: $($_.Exception.Message)"
+        }
+    }
+
+    $cli = Invoke-NativeCommand -Name 'winget' -ArgumentList @(
+        'upgrade', '--include-unknown', '--accept-source-agreements'
+    )
+    if ($cli.status -eq 'Absent') {
+        $err = if ($module) {
+            'Microsoft.WinGet.Client module present but failed; winget CLI also not on PATH.'
+        } else {
+            'winget CLI not on PATH and Microsoft.WinGet.Client module not installed.'
+        }
+        return (New-WingetUpgradeResult -Upgrades $null -ErrorMessage $err)
+    }
+    try {
+        if ($cli.status -eq 'Failed') { throw $cli.error }
+        $lines = $cli.output -split "`r?`n"
+        $parsed = ConvertFrom-WingetTextOutput -Lines $lines
+        return (New-WingetUpgradeResult -Upgrades @($parsed) -ErrorMessage $null)
+    } catch {
+        $msg = "winget text-parse fallback failed: $($_.Exception.Message)"
+        Write-Verbose "Get-WingetPackageUpdate: $msg"
+        return (New-WingetUpgradeResult -Upgrades $null -ErrorMessage $msg)
+    }
+}

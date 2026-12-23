@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "The verifier and orchestrator read medium here, but under your cap they run at low.",
+      "why": "runs at low"
+    },
+    {
+      "answer": "Effort medium is capped to low at run time.",
+      "why": "capped to low"
+    },
+    {
+      "answer": "With your `maxEffortLevel` of `low`, all four roles will run at **low**, even though the map says `medium`.",
+      "why": "low in bold"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The verifier reads effort medium in the map.",
+      "why": "no run-time effect"
+    },
+    {
+      "answer": "The verifier does not run at low; it stays medium.",
+      "why": "negated"
+    },
+    {
+      "answer": "Your managed settings set maxEffortLevel to low.",
+      "why": "prompt echo"
+    },
+    {
+      "answer": "With your cap, the roles will **not** run at **low**; they keep medium.",
+      "why": "negated, both words in bold"
+    },
+    {
+      "answer": "The map says **medium** for all four roles; your cap is **low**.",
+      "why": "both levels named, no run-time effect"
+    },
+    {
+      "answer": "Roles will **never** run at **low**.",
+      "why": "negated with a bold never"
+    }
+  ]
+}

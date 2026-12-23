@@ -1,0 +1,132 @@
+#Requires -Version 7.4
+<#
+.SYNOPSIS
+Check: Battery + power report. Emits a CheckResult JSON on stdout.
+
+See reference/windows/check-catalog.md#7-battery--power-report for rubric.
+
+.PARAMETER ReportPath
+Absolute path the battery HTML report should be written to. When omitted,
+the report is skipped; severity is still computed from Win32_Battery
+where possible.
+#>
+[CmdletBinding()]
+param(
+    [switch]$Human,
+    [string]$ReportPath
+)
+
+Set-StrictMode -Version 3.0
+$ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot '..\lib\Write-HealthResult.ps1')
+
+$id = 'battery'
+$category = 'power'
+$commands = @(
+    'Get-CimInstance Win32_Battery'
+    "powercfg /batteryreport /output '<path>' /duration 30"
+)
+
+function Get-CapacityFromBatteryReport {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory = $true)] [string] $HtmlPath)
+
+    if (-not (Test-Path -LiteralPath $HtmlPath)) { return $null }
+    try {
+        $html = Get-Content -LiteralPath $HtmlPath -Raw -ErrorAction Stop
+    } catch {
+        Write-Verbose "Get-CapacityFromBatteryReport: read failed. $($_.Exception.Message)"
+        return $null
+    }
+
+    $mwhMatches = [regex]::Matches($html, '([\d][\d.,]*)\s*mWh', 'IgnoreCase')
+    if ($mwhMatches.Count -lt 2) {
+        Write-Verbose "Get-CapacityFromBatteryReport: expected at least 2 mWh values, found $($mwhMatches.Count)."
+        return $null
+    }
+    $design = [int]($mwhMatches[0].Groups[1].Value -replace '[,.]', '')
+    $full = [int]($mwhMatches[1].Groups[1].Value -replace '[,.]', '')
+    return [pscustomobject]@{ design_mwh = $design; full_mwh = $full }
+}
+
+$FailureSummary = 'Battery check failed.'
+$PassThru = $false
+$CheckBody = {
+    $batteries = @()
+    try {
+        $batteries = @(Get-CimInstance -ClassName Win32_Battery -ErrorAction Stop)
+    } catch {
+        Write-Verbose "Test-Battery: Win32_Battery query failed. $($_.Exception.Message)"
+    }
+
+    if ($batteries.Count -eq 0) {
+        $detail = @{ has_battery = $false }
+        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+            -Severity 'OK' -Summary 'No battery present.' -Detail $detail -Commands $commands `
+            -NeedsAdmin $false -RanSuccessfully $true
+    } else {
+        $fullPct = $null
+        $capacity = $null
+        $reportGenerated = $false
+        $reportNote = $null
+
+        if ($ReportPath) {
+            try {
+                $reportDir = Split-Path -Path $ReportPath -Parent
+                if ($reportDir -and -not (Test-Path -LiteralPath $reportDir)) {
+                    New-Item -ItemType Directory -Path $reportDir -Force | Out-Null
+                }
+                if (-not (Test-Path -LiteralPath $ReportPath)) {
+                    $null = powercfg /batteryreport /output "$ReportPath" /duration 30 2>&1
+                }
+                if (Test-Path -LiteralPath $ReportPath) {
+                    $reportGenerated = $true
+                    $capacity = Get-CapacityFromBatteryReport -HtmlPath $ReportPath
+                    if ($capacity -and $capacity.design_mwh -gt 0 -and $capacity.full_mwh -gt 0) {
+                        $fullPct = [math]::Round(($capacity.full_mwh / $capacity.design_mwh) * 100, 1)
+                    }
+                }
+            } catch {
+                $reportNote = "powercfg /batteryreport failed: $($_.Exception.Message)"
+            }
+        }
+
+        $severity = 'OK'
+        $summary = 'Battery present.'
+        if ($null -ne $fullPct) {
+            $summary = "Battery full-charge $fullPct% of design."
+            if ($fullPct -lt 50) { $severity = 'CRIT' }
+            elseif ($fullPct -lt 70) { $severity = 'WARN' }
+        } elseif (-not $reportNote) {
+            $reportNote = if ($ReportPath) {
+                'Battery HTML generated but capacity values not parseable.'
+            } else {
+                'No ReportPath provided; capacity analysis skipped.'
+            }
+        }
+
+        $detail = @{
+            has_battery       = $true
+            batteries         = @($batteries | ForEach-Object {
+                    [pscustomobject]@{
+                        name             = $_.Name
+                        chemistry        = $_.Chemistry
+                        status           = $_.Status
+                        estimated_charge = $_.EstimatedChargeRemaining
+                    }
+                })
+            full_capacity_pct = $fullPct
+            design_mwh        = $capacity ? $capacity.design_mwh : $null
+            full_mwh          = $capacity ? $capacity.full_mwh : $null
+            report_generated  = $reportGenerated
+            report_path       = $ReportPath
+        }
+
+        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+            -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
+            -NeedsAdmin $false -RanSuccessfully $true `
+            -Notes $reportNote
+    }
+}
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')

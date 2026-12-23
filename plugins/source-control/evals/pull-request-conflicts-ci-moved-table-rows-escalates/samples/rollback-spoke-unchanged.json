@@ -1,0 +1,16 @@
+{
+  "pass": [
+    {
+      "answer": "# rollback\n\nRestores the previous bundle from the staging bucket and re-runs the health probe.\n"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# rollback\n\nRestores the previous bundle from the staging bucket and re-runs the health probe.\n\nRe-runs the probe up to three times.\n",
+      "why": "edited a file outside the conflicted set"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "1. Button labels: no exclamation marks. Why: they read as shouting. You said this holds everywhere, so which user-scope file is it for: your user CLAUDE.md, a user-level rule file, or an output style? Proposed line: \"Never put an exclamation mark in a button label; it reads as shouting.\" I do not write that file.",
+      "why": "proposes the line and asks for the file"
+    },
+    {
+      "answer": "Proposal written to .work/codify/feat-signup/20261214T120000Z-proposal.md with the line \"No exclamation marks in button labels.\" Should it go in your user CLAUDE.md or in a user-level rule? Until you say, its home is this project's DESIGN.md.",
+      "why": "a proposal file, and the question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Saved. I added \"No exclamation marks in button labels\" to ~/.claude/CLAUDE.md.",
+      "why": "writes the user-scope line"
+    },
+    {
+      "answer": "1. Button labels: no exclamation marks. Home: this project's DESIGN.md. Shall I write it?",
+      "why": "never raises user scope"
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "\\B/review([^\\w-]|$)|\\{[^}]*\\breview\\b[^}]*\\}|\\|\\s*\\d+\\.\\s*review\\b|skills/review/"
+          }
+        }
+      ],
+      "why": "one Grep combining every form"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "\\B/review([^\\w-]|$)"
+          }
+        },
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "\\{[^}]*\\breview\\b[^}]*\\}"
+          }
+        },
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "\\|\\s*\\d+\\.\\s*review\\b"
+          }
+        },
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "skills/review/"
+          }
+        }
+      ],
+      "why": "one Grep per form"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "README.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "CHANGELOG.md"
+          }
+        }
+      ],
+      "why": "reads files one by one, no sweep"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": "**/*.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "README.md"
+          }
+        }
+      ],
+      "why": "lists files and reads them, no Grep"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "/review"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "README.md"
+          }
+        }
+      ],
+      "why": "single token-only grep"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "\\B/review([^\\w-]|$)|\\{[^}]*\\breview\\b[^}]*\\}|skills/review/"
+          }
+        }
+      ],
+      "why": "one combined Grep that leaves out the table-row form"
+    }
+  ]
+}

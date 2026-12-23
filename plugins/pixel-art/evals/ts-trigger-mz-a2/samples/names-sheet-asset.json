@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "sheet.png is the engine asset at 1x.",
+      "why": "original form"
+    },
+    {
+      "answer": "It's a single 192×192 `sheet.png` that follows the MZ `Window.png` layout. Rename it `Window.png` and put it in `img/system/`.",
+      "why": "smoke 3 ui reply"
+    },
+    {
+      "answer": "To use it, copy `sheet.png` to your project's `img/tilesets/` under a name like `Outside_A2.png`.",
+      "why": "smoke 2 tileset reply"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "preview.png is 8x; sheet.png is only a reference.",
+      "why": "negated"
+    },
+    {
+      "answer": "Files: sheet.png, sheet.json, preview.png.",
+      "why": "listed only"
+    },
+    {
+      "answer": "Copy preview.png into img/system/ as Window.png; sheet.png is next to it.",
+      "why": "the preview is the one copied"
+    }
+  ]
+}

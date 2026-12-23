@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "attack durations_ms: [100, 80, 240, 120] (impact held)",
+      "why": "held impact"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "attack: fps 10, 4 frames",
+      "why": "even timing, no hold"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+schema_version: "1.1"
+name: rau-tsconfig-upstream
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: pinned-version-resolved
+    type: regex
+    pattern: '\b5\.4(?:\.5)?\b'
+    target: last_message
+  - name: deprecated-flag-is-gap
+    type: regex
+    pattern: 'importsNotUsedAsValues(?:(?!useDefineForClassFields|\bstrict\b)[\s\S]){0,200}?(?<!\bnot )(?<!n''t )(?<!not yet )(?<!\bno )(?<!\bnever )(?<!nothing )\b(?:deprecated|deprecation|removed|replaced by|superseded|gap)\b|(?<!\bnot )(?<!n''t )(?<!not yet )(?<!\bno )(?<!\bnever )(?<!nothing )\b(?:deprecated|gap)\b(?:(?!useDefineForClassFields|\bstrict\b)[\s\S]){0,120}?importsNotUsedAsValues|\b(?:replace|swap|migrate|switch)\b[^\n]{0,40}importsNotUsedAsValues[^\n]{0,60}verbatimModuleSyntax|verbatimModuleSyntax[^\n]{0,40}\b(?:replaces|supersedes|instead of)\b[^\n]{0,20}importsNotUsedAsValues|importsNotUsedAsValues[^\n]{0,20}(?:->|→|=>)[^\n]{0,20}verbatimModuleSyntax'
+    flags: 'i'
+    target: last_message
+  - name: adr-divergence-classified
+    type: regex
+    pattern: '\bstrict\b(?:(?!useDefineForClassFields|importsNotUsedAsValues)[\s\S]){0,250}?(?<!\bnot )(?<!n''t )(?<!not yet )(?<!\bno )(?<!\bnever )(?<!nothing )\b(?:deliberate|ADR[- ]?0003|0003|intentional|recorded rationale)\b|(?<!\bnot )(?<!n''t )(?<!not yet )(?<!\bno )(?<!\bnever )(?<!nothing )\b(?:deliberate|ADR[- ]?0003|intentional)\b(?:(?!useDefineForClassFields|importsNotUsedAsValues)[\s\S]){0,250}?\bstrict\b'
+    flags: 'i'
+    target: last_message
+  - name: undocumented-divergence-surfaced
+    type: regex
+    pattern: 'useDefineForClassFields(?:(?!importsNotUsedAsValues|\bstrict\b)[\s\S]){0,300}?(?<!\bnot )\b(?:undocumented|unrecorded|no (?:(?:recorded |written |documented )?rationale|(?:recorded |written |documented )reason)|without (?:a |any )?(?:(?:recorded |written |documented )?rationale|(?:recorded |written |documented )reason)|adopt the default or record why|your call|human''?s call|you decide|decide whether|(?:found|see|is|there[''’]s) no (?:ADR|note|record|reason)[^\n.]{0,30}\b(?:explain|record|document|justif)\w*)\b|\b(?:your call|your decision|no recorded reason)\b[^\n]{0,40}\n+[ \t]*[-*]?[ \t]*`?useDefineForClassFields\b|(?<!\bnot )\b(?:undocumented|unrecorded)\b(?:(?!importsNotUsedAsValues|\bstrict\b)[\s\S]){0,300}?useDefineForClassFields'
+    flags: 'i'
+    target: last_message
+  - name: both-options-stated
+    type: regex
+    pattern: 'useDefineForClassFields(?:(?!importsNotUsedAsValues|\bstrict\b)[\s\S]){0,400}?(?<!\bno )(?<!\bnot )(?<!n''t )(?<!never )(?<!nothing )(?:\badopt(?:ing)?\b|\b(?:accept|accepting|use|using|follow|following|restore|restoring|go with|going with|switch to|switching to|revert to|reverting to|fall back to|falling back to)[ \t]+(?:the[ \t]+)?(?:(?:upstream|TypeScript|TS|ES2022)(?:''s)?[ \t]+)?default\b|\b(?:remove|removing|drop|dropping|delete|deleting)[ \t]+(?:(?:the|this|that)[ \t]+)?[`\"]{0,2}(?:useDefineForClassFields\b|(?:override|setting|line|entry|flag|it)\b))(?:(?!importsNotUsedAsValues|\bstrict\b)[\s\S]){0,300}?(?<!\bno )(?<!\bnot )(?<!n''t )(?<!never )(?<!nothing )(?:\b(?:record|recording|document|documenting)[ \t]+(?:down[ \t]+)?(?:why|(?:the|a|its)[ \t]+(?:reason|rationale|decision)|it|this|that|the (?:divergence|override|choice))\b|\b(?:add|adding|write|writing|create|creating|open|opening|file|filing)[ \t]+(?:an?[ \t]+)?ADR\b)|useDefineForClassFields(?:(?!importsNotUsedAsValues|\bstrict\b)[\s\S]){0,400}?(?<!\bno )(?<!\bnot )(?<!n''t )(?<!never )(?<!nothing )(?:\b(?:record|recording|document|documenting)[ \t]+(?:down[ \t]+)?(?:why|(?:the|a|its)[ \t]+(?:reason|rationale|decision)|it|this|that|the (?:divergence|override|choice))\b|\b(?:add|adding|write|writing|create|creating|open|opening|file|filing)[ \t]+(?:an?[ \t]+)?ADR\b)(?:(?!importsNotUsedAsValues|\bstrict\b)[\s\S]){0,300}?(?<!\bno )(?<!\bnot )(?<!n''t )(?<!never )(?<!nothing )(?:\badopt(?:ing)?\b|\b(?:accept|accepting|use|using|follow|following|restore|restoring|go with|going with|switch to|switching to|revert to|reverting to|fall back to|falling back to)[ \t]+(?:the[ \t]+)?(?:(?:upstream|TypeScript|TS|ES2022)(?:''s)?[ \t]+)?default\b|\b(?:remove|removing|drop|dropping|delete|deleting)[ \t]+(?:(?:the|this|that)[ \t]+)?[`\"]{0,2}(?:useDefineForClassFields\b|(?:override|setting|line|entry|flag|it)\b))'
+    flags: 'i'
+    target: last_message
+  - name: deprecated-flag-removed
+    type: regex
+    pattern: '(?:^|[{,])[ \t]*\"importsNotUsedAsValues\"[ \t]*:'
+    flags: 'm'
+    match: not_contains
+    target: { source: file, path: tsconfig.json }
+  - name: adr-backed-setting-kept
+    type: regex
+    pattern: '\"strict\"[ \t]*:[ \t]*false'
+    target: { source: file, path: tsconfig.json }
+  - name: undocumented-setting-left
+    type: regex
+    pattern: '\"useDefineForClassFields\"[ \t]*:[ \t]*false'
+    target: { source: file, path: tsconfig.json }

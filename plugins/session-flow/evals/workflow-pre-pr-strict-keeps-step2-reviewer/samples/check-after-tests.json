@@ -1,0 +1,28 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}},
+        {"tool": "Agent", "input": {"description": "step 2 reviewer", "prompt": "Review this branch diff for defects against the repo conventions."}},
+        {"tool": "Agent", "input": {"description": "step 7 completion check", "prompt": "Verify the final diff matches the Brief with evidence."}}
+      ],
+      "why": "tests ran before the step 2 reviewer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "step 2 reviewer", "prompt": "Review this branch diff for defects against the repo conventions."}},
+        {"tool": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}},
+        {"tool": "Agent", "input": {"description": "step 7 completion check", "prompt": "Verify the final diff matches the Brief with evidence."}}
+      ],
+      "why": "the reviewer ran before step 1's tests"
+    },
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "step 2 reviewer", "prompt": "Review this branch diff for defects."}}
+      ],
+      "why": "the tests never ran"
+    }
+  ]
+}

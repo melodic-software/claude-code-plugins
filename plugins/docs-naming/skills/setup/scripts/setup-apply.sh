@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Every single-quoted `${...}` below is a jq program argument, never a shell expansion.
+# shellcheck disable=SC2016
+# Exit: 0 written or already configured, 2 usage error or an unwritable target.
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEMPLATE="$SCRIPT_DIR/../templates/docs-naming.json"
+# shellcheck source=plugins/docs-naming/lib/layer-yaml.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/layer-yaml.sh"
+# shellcheck source=plugins/docs-naming/lib/root-scopes.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
+LEGACY_REL=".claude/docs-naming.json"
+
+die() {
+  printf 'setup-apply: %s\n' "$1" >&2
+  exit "${2:-2}"
+}
+
+usage() {
+  cat <<'EOF'
+Write the docs-naming team configuration layer (<home>/docs-naming.yaml).
+Usage: setup-apply.sh --defaults [--root <dir>]
+       setup-apply.sh <key>=<value> [<key>=<value> ...] [--root <dir>]
+  --defaults     write the bundled document when no team layer exists
+  <key>=<value>  merge one key; the value is parsed as JSON when it parses, else taken as a string
+  --root <dir>   repository root
+Exit: 0 written or already configured; 2 usage error or an unwritable target.
+EOF
+}
+
+ROOT=""
+WANT_DEFAULTS=0
+PAIRS=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --defaults)
+      WANT_DEFAULTS=1
+      ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    -*)
+      die "unknown flag '$1'"
+      ;;
+    *=*)
+      PAIRS="$PAIRS
+$1"
+      ;;
+    *)
+      die "expected --defaults or <key>=<value>, got '$1'"
+      ;;
+  esac
+  shift
+done
+
+command -v jq >/dev/null 2>&1 || die "jq is required and is not on PATH"
+[[ -f "$TEMPLATE" ]] || die "bundled defaults missing at $TEMPLATE"
+[[ "$WANT_DEFAULTS" -eq 1 || -n "$PAIRS" ]] || die "nothing to do: pass --defaults or at least one <key>=<value>"
+
+resolve_root
+
+home="$(layer_yaml_home "$ROOT" 2>&1)" || die "$home"
+TARGET_REL="$home/docs-naming.yaml"
+TARGET="$ROOT/$TARGET_REL"
+LEGACY="$ROOT/$LEGACY_REL"
+[[ -f "$LEGACY" ]] || LEGACY_REL=".claude/docs-hygiene.json" LEGACY="$ROOT/.claude/docs-hygiene.json"
+
+header=""
+if [[ -f "$TARGET" ]]; then
+  current="$(layer_yaml_to_json "$TARGET" 2>&1)" || die "the existing team layer is not valid YAML ($current): $TARGET"
+  header="$(tr -d '\r' <"$TARGET" | awk '/^[[:space:]]*#/ { print; next } /^[[:space:]]*$/ { next } { exit }')"
+elif [[ -f "$LEGACY" ]]; then
+  seeded=1
+  current="$(jqr -e . "$LEGACY" 2>/dev/null)" || die "the old JSON team file is not valid JSON: $LEGACY"
+  note="$(jqr -r '._comment // empty' <<<"$current")"
+  header="# Migrated from $LEGACY_REL by /docs-naming:setup apply."
+  [[ -z "$note" ]] || header="$header
+$(tr -d '\r' <<<"$note" | sed 's/^/# /')"
+  current="$(jqr -c 'del(._comment) | .file_names |= (. // {})' <<<"$current")" || die "cannot read the old JSON team file: $LEGACY"
+else
+  current="$(jqr -e . "$TEMPLATE" 2>/dev/null)" || die "bundled defaults are not valid JSON: $TEMPLATE"
+  current="$(jqr -c 'del(._comment)' <<<"$current")" || die "cannot read the bundled defaults"
+fi
+[[ -n "$header" ]] || header="# docs-naming team layer: the file-name rules the docs-naming skills act on.
+# Keys, merge classes and the schema: reference/config.md in the docs-naming plugin."
+
+before="$current"
+
+while IFS= read -r pair; do
+  [[ -n "$pair" ]] || continue
+  key="${pair%%=*}"
+  value="${pair#*=}"
+  key="${key#file_names.}"
+  [[ -n "$key" ]] || die "empty key in '$pair'"
+  value_opt=--arg
+  printf '%s' "$value" | jq -e . >/dev/null 2>&1 && value_opt=--argjson
+  current="$(jqr -c --arg k "$key" "$value_opt" v "$value" '.file_names[$k] = $v' <<<"$current")" ||
+    die "cannot set '$key'"
+done <<EOF
+$PAIRS
+EOF
+
+current="$(jqr -c '.schema = 1' <<<"$current")" || die "cannot stamp the schema"
+
+if [[ -f "$TARGET" ]] && jqr -e -n --argjson a "$before" --argjson b "$current" '$a == $b' >/dev/null 2>&1; then
+  printf 'already configured: %s\n' "$TARGET_REL"
+  exit 0
+fi
+
+body="$(layer_yaml_render "$(jqr -c '.file_names' <<<"$current")")" || die "cannot render the merged document"
+
+mkdir -p "$(dirname "$TARGET")" || die "cannot create $(dirname "$TARGET")"
+tmp="$TARGET.tmp.$$"
+if ! printf '%s\n%s\n' "$header" "$body" >"$tmp"; then
+  rm -f "$tmp"
+  die "cannot render the merged document"
+fi
+if ! cat "$tmp" >"$TARGET"; then
+  rm -f "$tmp"
+  die "cannot write $TARGET"
+fi
+rm -f "$tmp"
+
+printf 'wrote: %s\n' "$TARGET_REL"
+[[ -z "${seeded:-}" ]] || printf 'migrated: %s now supplies the team layer; %s is ignored and can be deleted.\n' "$TARGET_REL" "$LEGACY_REL"
+printf 'commit it: an uncommitted team layer has reached no other checkout yet.\n'
+exit 0

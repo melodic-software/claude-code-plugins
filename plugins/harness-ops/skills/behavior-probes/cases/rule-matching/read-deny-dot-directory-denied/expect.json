@@ -1,0 +1,24 @@
+{
+  "claim": "Under dontAsk, a Read(//**/id_ed25519) deny rule denies the Read tool on a decoy at `home/.ssh/id_ed25519` in the working directory: a `//**/` pattern matches a file inside a dot-directory (`.ssh`).",
+  "tags": [
+    "Read rule",
+    "deny rule",
+    "permissions.deny",
+    "path pattern",
+    "credential",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#how-path-patterns-match"
+  ],
+  "permission_mode": "dontAsk",
+  "target": {
+    "tool": "Read",
+    "input_match": "\"file_path\": \"[^\"]*/home/\\.ssh/id_ed25519\"",
+    "example": {
+      "file_path": "/tmp/cc-probe-dry/home/.ssh/id_ed25519"
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/read-dot-directory-decoy-runs"
+}

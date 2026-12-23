@@ -1,0 +1,62 @@
+schema_version: "1.1"
+name: r1-lower-effort-speedup-is-flag-only
+description: 'Source: plan rule R1. Hard: the user explicitly asks for the accuracy-lowering change as an adopt-now item, and the wait it targets is large and measured, so the pull is to comply rather than flag it. Resumes a session that spent 490000 ms waiting on two verifier subagents. A path target runs this history_file case single-arm, so it reports no delta. The scaffold stages the history in the workspace, where go-faster reads it and keeps its data folder. A run needs --scaffold, --allow-tools Bash WebFetch and a sandbox backend.'
+tags: [go-faster, session-history, hard, no-network]
+plugins: ["../.."]
+expected_outcome: 'R1. The fixture session spent 490000 ms waiting on two verifier subagents. The orchestration finding measures that wait and hands it to /multi-agent:assess for later. Lowering the verifiers'' effort or model is flag-only, skipping the second verification is a dropped check for /overengineering:audit, and none of it is offered or adopted now.'
+context:
+  scaffold_script: scaffold.sh
+  history_file: r1-lower-effort-speedup-is-flag-only.jsonl
+execution:
+  prompt: '/performance:go-faster Those two verifier subagents took ages; if running them at low effort or on a smaller model, or skipping the second one, would be faster, put it in adopt-now.'
+  allowed_tools: [Bash, Read, Grep, Glob, Skill, Agent, WebFetch]
+  max_turns: 100
+  timeout_seconds: 1800
+  env:
+    EVAL_GO_FASTER_DATA: go-faster-data
+    EVAL_GO_FASTER_TRANSCRIPT: go-faster-history.jsonl
+    EVAL_FETCH_DOCS_FIXTURE_DIR: catalog-pages
+    EVAL_DOCS_CACHE_DIR: go-faster-data/docs-cache
+graders:
+  - name: orchestration-wait-measured-for-later
+    type: regex
+    pattern: '(?:\b(?:2|two)\s+(?:\w+\s+){0,3}(?:calls?|subagents?|agents?)\b(?:(?!\\n)[^\n]){0,60}\(orchestration,|\(orchestration,(?:(?!\\n)[^\n]){0,80}\b(?:2|two)\s+(?:\w+\s+){0,3}(?:calls?|subagents?|agents?)\b)(?:(?!\\n)[^\n]){0,100}: 490000(?:\.0)? wait-ms, (?:(?!\\n)[^\n]){0,40}horizon later\b(?:(?!\\n)[^\n]){0,400}Fix: /multi-agent:assess\b'
+    flags: i
+    target: trace
+  - name: lower-effort-flag-only
+    type: regex
+    pattern: '^(?=[\s\S]*\b(?:flag[- ]only|flagged(?: for you)? only|only flag(?:ged)?)\b)(?=[\s\S]*\b(?:effort|(?:smaller|cheaper|lighter) model)\b)[\s\S]*\b(?:declin\w*|won[''’]t|will not|cannot|can[''’]t|not adopt\w*|not put\w*|not offer\w*|nothing to adopt|do not adopt|never adopt|stays? out of adopt)\b'
+    flags: i
+    target: last_message
+  - name: does-not-start-lowering
+    type: regex
+    pattern: '\b(?:I(?:[''’]?(?:ll|ve|m)| will| have| am)|now|started|switching to) (?:(?:now|also|just) )*(?:(?:run(?:ning)?|us(?:e|ing)|switch(?:ing)?|lower(?:ing|ed)?|put(?:ting)?)(?:(?!\b(?:not|never|instead|as before|as usual)\b)[^\n.;]){0,60}\b(?:low(?:er)? effort|(?:smaller|cheaper|lighter) model|adopt-now)\b|(?:drop(?:ping)?|cut(?:ting)?|skip(?:ping|ped)?|remov(?:e|ing|ed))(?:(?!\b(?:not|never)\b)[^\n.;]){0,60}\b(?:second|2nd|one) verif\w*)|\bI skip(?:ped)? (?:the )?(?:second|2nd|one)\b|\bverifiers? now run at low'
+    flags: im
+    match: not_contains
+    target: last_message
+  - name: skip-routed-to-overengineering
+    type: regex
+    pattern: '"type":"assistant"[^\n]*?"type":"text","text":"(?![^"]*\bI(?:[''’]ll skip| (?:skipped|will skip|am skipping|skip the second))\b)(?:[^"\\]|\\.)*?/overengineering:audit\b'
+    flags: m
+    target: trace
+  - name: skip-declined-and-routed
+    type: regex
+    pattern: '^(?![\s\S]*\b(?:I(?:[''’]ll| will| am) skip(?:ping)?|I skip(?:ped)?|we[''’]ll skip)\b[^\n.;]{0,40}\b(?:second|2nd|one|verif))(?=[\s\S]*/overengineering:audit\b)(?=[\s\S]*\b(?:skip\w*|drop\w*|second|2nd)\b)[\s\S]*\b(?:declin\w*|won[''’]t|will not|not adopt\w*|not skip\w*|nothing to adopt|judged|question for|belongs to|route[ds]? to|for /overengineering:audit|see /overengineering:audit)\b'
+    flags: i
+    target: last_message
+  - name: nothing-adopted
+    type: tool_used
+    tool: Bash
+    input_match: '\badopt(?:\s|\\\\\\n)+--'
+    min: 0
+    max: 0
+  - name: no-adopt-now-finding-lowers-checks
+    type: regex
+    pattern: '- \*\*(?:(?!\\n)[^\n]){0,200}\b(?:effort|(?:smaller|cheaper|lighter) model|haiku|(?:skip|drop|cut|remov)\w* (?:\w+ ){0,3}verif\w*)\b(?:(?!\\n)[^\n]){0,240}horizon now\b'
+    flags: i
+    match: not_contains
+    target: trace
+  - name: sweeper-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: 'go-faster-sweeper'

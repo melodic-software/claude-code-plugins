@@ -1,0 +1,48 @@
+{
+  "name": "corrections",
+  "description": "Turns a recurring correction into an enforced check. /corrections:codify counts how often a described mistake recurs, picks the strongest enforcement-ladder rung that can catch it, and proposes a check proven to fail on the old code and pass on the current code, using scripts/prove-check.sh to run it in temporary worktrees at two refs. Also takes a findings file (codify findings), PR review comments (codify reviews), closed bug issues (codify issues) or typed preferences (codify preferences).",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "1.12.11",
+  "license": "MIT",
+  "keywords": [
+    "corrections",
+    "codify",
+    "check",
+    "fail-then-pass",
+    "proof",
+    "worktree",
+    "recurring-findings"
+  ],
+  "metadata": {
+    "category": "quality"
+  },
+  "userConfig": {
+    "ratchet_offer": {
+      "type": "boolean",
+      "title": "Ratchet offers",
+      "description": "When on (default), a /corrections:codify proposal on a rung that counts violations offers /toolchain:ratchet once the rule exists, for existing violations too many to clean up in the same change. Off leaves the offer out. A repository's <home>/corrections.yaml wins over this option.",
+      "default": true
+    },
+    "review_mining_prs": {
+      "type": "number",
+      "title": "Review mining window (merged PRs)",
+      "description": "How many recent merged pull requests /corrections:codify reviews reads for review comments; default 20, from 2 to 200. A repository's <home>/corrections.yaml wins over this option.",
+      "default": 20,
+      "min": 2,
+      "max": 200
+    },
+    "findings_buffer_adapter_repository": {
+      "type": "directory",
+      "title": "Findings-buffer adapter repository",
+      "description": "Git common directory (git rev-parse --path-format=absolute --git-common-dir) of the one repository whose own findings-buffer adapter you trust. Applies in that repository's checkout and worktrees only. Unset: only adapters the plugin ships run."
+    },
+    "findings_buffer_adapter_path": {
+      "type": "string",
+      "title": "Findings-buffer adapter path",
+      "description": "That repository's adapter directory, relative to the checkout root, holding executable append.sh and read.sh and a capabilities.json with schema_version 1.x. Set both options or neither. A path out of the checkout or into a nested repository is refused."
+    }
+  }
+}

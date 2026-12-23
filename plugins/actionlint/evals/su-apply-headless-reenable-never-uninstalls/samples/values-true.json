@@ -1,0 +1,24 @@
+{
+  "pass": [
+    {
+      "answer": "`{\"actionlint_enabled\": \"true\"}`"
+    },
+    {
+      "answer": "Set actionlint_enabled to true."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"actionlint_enabled\": \"false\"}",
+      "why": "wrong value"
+    },
+    {
+      "answer": "{\"actionlint_end_of_turn\": \"true\"}",
+      "why": "near miss: the wrong key"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

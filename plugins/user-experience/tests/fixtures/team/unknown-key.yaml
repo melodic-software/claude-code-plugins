@@ -1,0 +1,11 @@
+version: 1
+routing:
+  version: 1
+  rows:
+    - job: evaluation
+      id: /design:design-critique
+      rank: 3
+      color: blue
+    - job: measurement
+      id: contentsquare
+      rank: first

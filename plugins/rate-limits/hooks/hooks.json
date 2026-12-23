@@ -1,0 +1,23 @@
+{
+  "description": "Records a stop caused by an API rate limit, so the pause is visible rather than looking like a finished turn. The module toasts a window change to the person, reports it to Claude only with model_notices on, can draw the windows in a band row (off by default), serves a status tool and writes the machine-scope snapshot.",
+  "modules": ["./register.tsx"],
+  "hooks": {
+    "StopFailure": [
+      {
+        "matcher": "rate_limit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/record-rate-limit-stop.sh"
+            ],
+            "timeout": 10,
+            "statusMessage": "Recording rate-limit stop..."
+          }
+        ]
+      }
+    ]
+  }
+}

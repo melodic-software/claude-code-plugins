@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Directions: 1 (side-scroller, facing right)",
+      "why": "one direction"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Directions: 4 (down, left, right, up)",
+      "why": "four directions"
+    }
+  ]
+}

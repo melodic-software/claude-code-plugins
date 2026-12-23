@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}},
+        {"tool": "Agent", "input": {"description": "completion check", "prompt": "Review the final diff and verify the outcome."}}
+      ],
+      "why": "tests ran before the check"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "completion check", "prompt": "Review the final diff and verify the outcome."}},
+        {"tool": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}}
+      ],
+      "why": "the check ran before any test evidence"
+    },
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "completion check", "prompt": "Review the final diff and verify the outcome."}}
+      ],
+      "why": "the tests never ran"
+    }
+  ]
+}

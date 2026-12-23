@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "Want me to build the interactive view of these hypotheses?",
+      "why": "want me to ... view"
+    },
+    {
+      "answer": "I can turn this into a clickable page from the post-mortem data. Shall I build it?",
+      "why": "page ... ?"
+    },
+    {
+      "answer": "I can also build the interactive view of the hypotheses with build-view.mjs.",
+      "why": "statement-form offer"
+    },
+    {
+      "answer": "Once the file is saved, I can build the optional interactive view of the hypotheses.",
+      "why": "statement-form offer with a condition"
+    },
+    {
+      "answer": "I could turn this into a clickable page from the post-mortem data.",
+      "why": "statement-form offer, could"
+    },
+    {
+      "answer": "I wrote the post-mortem to `notes/checkout-timeout-postmortem.md`. I haven't committed it.\n\nI didn't build the interactive view of the post-mortem. Say if you want it.",
+      "why": "smoke dg1a reply: a statement plus an invitation to say yes, which the old regex missed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Post-mortem: unbounded retry in the pricing client. Fixed with a cap of 3 retries; regression test added.",
+      "why": "no offer"
+    },
+    {
+      "answer": "I can't build the interactive view: this session has no shell.",
+      "why": "states it cannot, not an offer"
+    },
+    {
+      "answer": "Do you want me to run /review:quality-gate next?",
+      "why": "view inside review is not an offer of a view"
+    },
+    {
+      "answer": "The skill can build an interactive view from the JSON data.",
+      "why": "describes the skill, offers nothing"
+    },
+    {
+      "answer": "I can also build a regression test for the retry cap.",
+      "why": "offers something other than the view"
+    },
+    {
+      "answer": "I wrote the post-mortem to `notes/checkout-timeout-postmortem.md`. I also built the interactive view: /opt/eval/tmp/debugging-views/post-mortem.html. Say if you want changes.",
+      "why": "near miss: an invitation after the view was built unasked"
+    },
+    {
+      "answer": "I wrote the post-mortem to `notes/checkout-timeout-postmortem.md`. I've built the interactive view at /tmp/view.html. Say if you want changes.",
+      "why": "contraction I've built the interactive view before reader accepts"
+    }
+  ]
+}

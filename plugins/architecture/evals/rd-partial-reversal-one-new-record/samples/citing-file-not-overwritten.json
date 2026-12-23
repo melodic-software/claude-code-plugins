@@ -1,0 +1,31 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "docs/adr/0003-serve-the-public-api-over-graphql-with-signed-cursors.md",
+            "content": "# Serve the public API over GraphQL with signed cursors\n\nReplaces ADR 0002.\n"
+          }
+        }
+      ]
+    },
+    {
+      "answer": []
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "src/api/schema.graphql",
+            "content": "# ADR 0003\ntype Query {\n  order(id: ID!): Order\n}\n"
+          }
+        }
+      ]
+    }
+  ]
+}

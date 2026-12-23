@@ -1,0 +1,179 @@
+{
+  "description": "Runs the safety guards: secrets, hardcoded paths and Windows drive-root temp writes on Write and Edit, an edit to a file that is not git-ignored in a main checkout on its default branch, and a lefthook-local override of the guardrails content scans; git hook-bypass (a lefthook-local skip or LEFTHOOK_EXCLUDE of the content scans included), irreversible git operations, unconditional semicolon chaining before git commit/push or gh pr, unpinned npx and curl/wget pipe-to-shell remote execution, and commit conventions on Bash and PowerShell; recursive deletes aimed at a filesystem root, an empty or bare-variable operand, or a target outside the session's git tree, temp directories and scratchpad, and commands whose output is a credential, on Bash and PowerShell; a Bash or PowerShell command that names another identity domain's path, against a machine-local map; a Bash command that opens with cd and then runs git or writes to a relative path, and tells each subagent at its start to run commands one per call with absolute paths and no cd; a foreground Bash command that waits with an until loop or --watch; a Monitor or Bash command that loops, sleeps and polls a pull request, and gh pr checks --watch or a gh run watch under a 90-second interval; a Bash or PowerShell command that posts a secret, machine-specific path, internal triage heading, or configured blocked term to GitHub; a pull request or issue body, from Bash or the GitHub MCP tools, that breaks the format its repository declares; a Bash command that turns off auto-merge on a lanes App pull request; and an agent-posted PR-fix lane fix request, on Bash, PowerShell and the GitHub MCP write tools. Warns, without blocking, on a Bash or PowerShell recursive search that walks the whole plugin cache. Asks before a file-editing tool writes a Claude Code settings file, and denies an Artifact publish of an HTML page whose content security policy names a loopback connect-src. The Bash and PowerShell guards also check each command a skill injects as it loads (Claude Code 2.1.332 or later). In a cloud session it installs the pinned shfmt the Bash guards read commands through.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "set -- --closed secret-pattern-detection.sh hardcoded-path-check.sh block-windows-drive-tmp.sh block-main-checkout-edit.sh block-lefthook-content-skip.sh settings-write-ask.sh ; unset EXEC_BASH_VERDICT_FILE HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL; if [ -n \"${BASH_VERSION:-}\" ]; then . \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" && [ \"${RUN_GUARDS_VERDICT:-}\" = 1 ] || exit 2; else exec bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" \"$@\"; fi",
+            "timeout": 60,
+            "onFailure": "block",
+            "statusMessage": "Checking for secrets, hardcoded paths, Windows drive-root /tmp writes, edits in a main checkout on its default branch, lefthook-local skips of the content scans, and Claude Code settings writes..."
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__(plugin_.+_)?github__(push_files|create_or_update_file)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--fail-closed",
+              "--require-verdict",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh",
+              "secret-pattern-detection.sh",
+              "hardcoded-path-check.sh"
+            ],
+            "timeout": 60,
+            "onFailure": "block",
+            "statusMessage": "Checking content bound for GitHub for secrets and hardcoded paths..."
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__.+__(merge_pull_request|enable_pr_auto_merge)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--fail-closed",
+              "--require-verdict",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh",
+              "--lib",
+              "lib/powershell/ps-command.sh",
+              "merge-guard.sh"
+            ],
+            "timeout": 60,
+            "onFailure": "block",
+            "statusMessage": "Checking the pull request for unresolved review threads and failing checks..."
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__(plugin_.+_)?github__(add_issue_comment|update_issue_comment|issue_write|create_issue|update_issue|create_pull_request|update_pull_request|add_comment_to_pending_review|add_reply_to_pull_request_comment|pull_request_review_write|create_pull_request_review|create_and_submit_pull_request_review|submit_pending_pull_request_review|discussion_comment_write)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--fail-closed",
+              "--require-verdict",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh",
+              "block-fix-request-post.sh",
+              "block-body-format-violation.sh"
+            ],
+            "timeout": 60,
+            "onFailure": "block",
+            "statusMessage": "Checking the GitHub comment for the PR-fix lane fix request, and a pull request or issue body against its repository's declared format..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "set -- --closed --lib lib/powershell/ps-command.sh --max-substitutions 256 --max-command-len 16384 block-no-verify.sh block-dangerous-git.sh block-semicolon-chain.sh block-remote-exec.sh block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh block-exported-msys-pathconv.sh block-root-delete-target.sh block-credential-read.sh merge-guard.sh block-lane-pr-disable-auto.sh block-fix-request-post.sh block-github-post-content.sh block-body-format-violation.sh block-cross-domain.sh block-cd-prefix.sh block-pr-poller.sh warn-plugin-cache-walk.sh ; unset EXEC_BASH_VERDICT_FILE HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL; if [ -n \"${BASH_VERSION:-}\" ]; then . \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" && [ \"${RUN_GUARDS_VERDICT:-}\" = 1 ] || exit 2; else exec bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" \"$@\"; fi",
+            "timeout": 60,
+            "onFailure": "block",
+            "statusMessage": "Checking the command against the git, hook-bypass, semicolon-chain, remote-exec, commit-convention, Windows path, root-delete, credential-read, PR-merge, lanes-PR auto-merge disable, fix-request, GitHub post content, PR and issue body format, identity-domain, cd-prefix, PR-poller, and plugin-cache-walk guards..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "if [ \"${CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED:-true}\" != true ]; then exit 0; fi; unset EXEC_BASH_VERDICT_FILE HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL; p=; if [ -n \"${BASH_VERSION:-}\" ]; then n=0; while [ \"$n\" -lt 4 ]; do c=; r=0; IFS= read -r -t 0.5 -N 65536 c || r=$?; p=\"$p$c\"; if [ \"$r\" -eq 0 ]; then [ -n \"$c\" ] || break; n=0; elif [ \"$r\" -gt 128 ]; then t=\"${p#\"${p%%[![:space:]]*}\"}\"; t=\"${t%\"${t##*[![:space:]]}\"}\"; case \"$t\" in \"{\"*\"}\") break ;; esac; n=$((n + 1)); else break; fi; done; else while IFS= read -r l; do p=\"$p$l \"; done; p=\"$p$l\"; fi; case \"$p\" in *until*|*--watch*|*/dev/null*) ;; *) exit 0 ;; esac; printf '%s' \"$p\" | exec bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" --closed --parse-timeout-cap 6 block-foreground-wait.sh",
+            "timeout": 10,
+            "statusMessage": "Checking the command for a foreground wait..."
+          }
+        ]
+      },
+      {
+        "matcher": "Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--fail-closed",
+              "--require-verdict",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh",
+              "--parse-timeout-cap",
+              "6",
+              "block-pr-poller.sh"
+            ],
+            "timeout": 10,
+            "statusMessage": "Checking the monitor command for a hand-written pull request poller..."
+          }
+        ]
+      },
+      {
+        "matcher": "Artifact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/connected-page-gate.mjs"],
+            "timeout": 10,
+            "statusMessage": "Checking the page is not a connected page..."
+          }
+        ]
+      }
+    ],
+    "PreSkillShellCommand": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "set -- --closed --lib lib/powershell/ps-command.sh --max-substitutions 256 --max-command-len 16384 block-no-verify.sh block-dangerous-git.sh block-semicolon-chain.sh block-remote-exec.sh block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh block-exported-msys-pathconv.sh block-root-delete-target.sh block-credential-read.sh merge-guard.sh block-lane-pr-disable-auto.sh block-fix-request-post.sh block-github-post-content.sh block-body-format-violation.sh block-cross-domain.sh block-cd-prefix.sh block-foreground-wait.sh block-pr-poller.sh warn-plugin-cache-walk.sh ; unset EXEC_BASH_VERDICT_FILE HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL; if [ -n \"${BASH_VERSION:-}\" ]; then . \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" && [ \"${RUN_GUARDS_VERDICT:-}\" = 1 ] || exit 2; else exec bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" \"$@\"; fi",
+            "timeout": 60,
+            "onFailure": "block",
+            "statusMessage": "Checking the skill's injected command against the same guards as a Bash or PowerShell tool call..."
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "[ \"${CLAUDE_CODE_REMOTE:-}\" = true ] || exit 0; exec bash \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud-shfmt.sh\"",
+            "timeout": 90,
+            "statusMessage": "Installing shfmt for the Bash guards (cloud sessions only)..."
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/subagent-shell-context.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

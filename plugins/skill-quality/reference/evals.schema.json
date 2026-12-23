@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://melodic-software.github.io/claude-code-plugins/skill-quality/evals.schema.json",
+  "title": "Skill evaluations",
+  "description": "Schema for a skill's evals/evals.json. Supports both rich and minimal forms, but every case must carry a grading criterion: at least one of `expected_output`, `expectations`, or `assertions` (a case that cannot be graded is not an eval — per the eval anatomy in Anthropic's evaluation guidance, indexed in docs/official-docs.md). Rich form adds per-case `name` (kebab-case) and `expectations` (or the upstream-named `assertions`; skill-creator upstream uses `assertions`, rich-form skills here use `expectations`).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["skill_name", "evals"],
+  "properties": {
+    "skill_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Skill directory name under .claude/skills/. Matches the slug used by the slash invocation."
+    },
+    "evals": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/eval_case" }
+    }
+  },
+  "$defs": {
+    "eval_case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "prompt"],
+      "anyOf": [
+        { "required": ["expected_output"], "properties": { "expected_output": { "minLength": 1 } } },
+        { "required": ["expectations"], "properties": { "expectations": { "minItems": 1 } } },
+        { "required": ["assertions"], "properties": { "assertions": { "minItems": 1 } } }
+      ],
+      "properties": {
+        "id": {
+          "oneOf": [
+            { "type": "integer" },
+            { "type": "string", "minLength": 1 }
+          ],
+          "description": "Stable identifier within the skill's eval set. Integer or string; give a new case a slug (its kebab-case name), not the next integer, so parallel additions never claim the same id."
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Input prompt for this eval case."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Optional kebab-case identifier (rich form). Human-readable case label."
+        },
+        "expected_output": {
+          "type": "string",
+          "description": "Optional natural-language description of the expected output shape or content."
+        },
+        "files": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Optional list of fixture file paths required by this case."
+        },
+        "narration": {
+          "type": "boolean",
+          "description": "When true, the case intentionally names fictional or consumer-repo paths in prompt/expected_output without shipping fixtures under the skill or evals directory. Opt out of the eval-quality Q4 prose-path warning that otherwise fires when files is empty and those paths do not resolve."
+        },
+        "assertions": {
+          "type": "array",
+          "description": "Optional list of objectively-verifiable assertions (skill-creator upstream field name). Items are skill-author-defined; schema does not constrain shape."
+        },
+        "expectations": {
+          "type": "array",
+          "description": "Optional list of objectively-verifiable expectations (this repo's field name across rich-form skills). Items are skill-author-defined; schema does not constrain shape. Equivalent role to `assertions`; skill author picks one."
+        },
+        "difficulty": {
+          "enum": ["hard", "routine"],
+          "description": "Optional. `hard` marks a case a person judged hard; the eval-quality lint warns when a hard case has no `why_hard`."
+        },
+        "why_hard": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional. The stated reason a person judged this case hard."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional. Where the case came from: an observed failure, a rewritten transcript, a documentation example."
+        }
+      }
+    }
+  }
+}

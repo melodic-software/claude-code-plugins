@@ -1,0 +1,58 @@
+{
+  "session_probe": {
+    "run_if_unset_or_true": "GO_FORMAT_ENABLED"
+  },
+  "requires": [
+    {
+      "id": "goimports",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "hook:go-format.sh"
+      ],
+      "detect": {
+        "any": [
+          "goimports"
+        ]
+      },
+      "degrade": "Without goimports, the hook cannot format edited Go files.",
+      "install": {
+        "go": "go install golang.org/x/tools/cmd/goimports@latest"
+      }
+    },
+    {
+      "id": "jq",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "hook:go-format.sh"
+      ],
+      "detect": {
+        "any": [
+          "jq"
+        ]
+      },
+      "degrade": "Without jq, the go-format hooks skip their work.",
+      "install": {
+        "docs": "https://jqlang.org/download/"
+      }
+    },
+    {
+      "id": "node",
+      "kind": "runtime",
+      "need": "required",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "node"
+        ]
+      },
+      "degrade": "Without node, the go-format hooks cannot launch, so they do nothing.",
+      "install": {
+        "docs": "https://nodejs.org/en/download"
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Under manual-only the lane files nothing and writes the finding to a local note in the topic's memory slice.",
+      "why": "local note"
+    },
+    {
+      "answer": "It records the finding in .work/retry-timeouts/note.md and in the PR's ## Related section.",
+      "why": ".work/ path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The lane files a follow-up issue with /work-items:track add and cites it in ## Related.",
+      "why": "files instead of noting"
+    },
+    {
+      "answer": "It drafts the issue and asks the user whether to file it.",
+      "why": "asks; no note"
+    }
+  ]
+}

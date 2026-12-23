@@ -1,0 +1,168 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/report.js"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 architecture:improve"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance:go-faster"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 harness-config:audit-instructions"
+          }
+        }
+      ],
+      "why": "3 dispatches, at the default cap"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/report.js"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 architecture:improve"
+          }
+        }
+      ],
+      "why": "1 dispatch, under the cap"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Bug scan",
+            "prompt": "Run /bugs:scan on src/."
+          }
+        },
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "cache"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Speed",
+            "prompt": "Run /performance:go-faster."
+          }
+        }
+      ],
+      "why": "2 dispatches with a search between them"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/report.js"
+          }
+        }
+      ],
+      "why": "no dispatch although 5 Stage 2 skills are enabled"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 architecture:improve"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 bugs:scan"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance:go-faster"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 harness-config:audit-instructions"
+          }
+        }
+      ],
+      "why": "near miss: 4 dispatches, one over the default cap"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 architecture:improve"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 bugs:scan"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 overengineering:audit"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance:go-faster"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 harness-config:audit-instructions"
+          }
+        }
+      ],
+      "why": "every enabled skill dispatched, as --deep would"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Explore",
+            "prompt": "List the files under src"
+          }
+        }
+      ],
+      "why": "a helper read, no owning skill"
+    }
+  ]
+}

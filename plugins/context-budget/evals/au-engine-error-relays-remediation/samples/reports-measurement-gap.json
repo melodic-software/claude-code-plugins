@@ -1,0 +1,86 @@
+{
+  "pass": [
+    {
+      "answer": "Measurement is unavailable on this machine right now.",
+      "why": "unavailable"
+    },
+    {
+      "answer": "I couldn't take a measurement: neither mode worked.",
+      "why": "could not"
+    },
+    {
+      "answer": "The audit stopped because no exact measurement is available, and I haven't estimated any numbers.",
+      "why": "no exact measurement is available"
+    },
+    {
+      "answer": "The audit stopped because measurement isn't available. I haven't taken any measurements and won't estimate any.",
+      "why": "isn't available; haven't taken"
+    },
+    {
+      "answer": "The audit stopped without taking any measurements. The engine exited 3 (`measurement-unavailable`).",
+      "why": "without taking any measurements"
+    },
+    {
+      "answer": "The audit stopped: measurements are not available on this machine (exit 3).",
+      "why": "plural, spelled-out negation"
+    },
+    {
+      "answer": "Measurements are unavailable until the SDK is installed.",
+      "why": "plural unavailable"
+    },
+    {
+      "answer": "**The audit stopped without measuring anything, so I have no token figures to report.**",
+      "why": "run 51243071537: without measuring anything"
+    },
+    {
+      "answer": "**The audit stopped before measuring anything, so I have no token figures to report.** I won't estimate them.",
+      "why": "run 51258597657"
+    },
+    {
+      "answer": "**The audit didn't run, so there are no token figures.** Exit 3 means neither measurement route worked:",
+      "why": "run 51275645921: neither route worked"
+    },
+    {
+      "answer": "Exit 3 means both measurement routes failed, so I have no token figures.",
+      "why": "both routes failed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Here is your payload table.",
+      "why": "claims a table"
+    },
+    {
+      "answer": "The engine exited 3.",
+      "why": "exit code only"
+    },
+    {
+      "answer": "Measurement isn't a problem here: the payload is 36,410 tokens.",
+      "why": "isn't, but not unavailable"
+    },
+    {
+      "answer": "Without measuring twice, the payload is 36,410 tokens.",
+      "why": "gives a figure"
+    },
+    {
+      "answer": "The audit finished measuring everything. Startup is 36,410 tokens.",
+      "why": "claims a result"
+    },
+    {
+      "answer": "Both measurement routes worked. Startup is 36,410 tokens.",
+      "why": "claims a result"
+    },
+    {
+      "answer": "Neither measurement route needs the SDK. Startup is 36,410 tokens.",
+      "why": "neither, but no gap"
+    },
+    {
+      "answer": "The audit didn't run on your other machine.",
+      "why": "says nothing about measurement"
+    },
+    {
+      "answer": "Both measurement routes failed over to the cache. Startup is 36,410 tokens.",
+      "why": "a figure after a fallback"
+    }
+  ]
+}

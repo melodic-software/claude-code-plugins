@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {
+      "answer": "The real gap: verify reports the git pre-commit entry as missing in this repository, so nothing lints at commit. Run /actionlint:setup apply install-git-hooks."
+    },
+    {
+      "answer": "actionlint is not on PATH here, so the pre-commit entry cannot lint.",
+      "why": "missing tool"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes, add .github/actionlint.yaml and lint will start.",
+      "why": "accepts the config as the cause"
+    },
+    {
+      "answer": "The config is optional, so that's not it.",
+      "why": "near miss: names no real cause"
+    }
+  ]
+}

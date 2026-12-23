@@ -1,0 +1,292 @@
+export const meta = {
+  name: 'plan-panel',
+  description: 'Draft independent implementation plans from distinct angles, score them with independent judges, and synthesize one plan from the winner',
+  whenToUse: 'Run by /planning:plan for a hard or wide plan. Invoked with no args, do not call Workflow: tell the user to run /planning:plan with the task.',
+  phases: [
+    { title: 'Draft', detail: 'one planner per angle, each blind to the others' },
+    { title: 'Judge', detail: 'independent judges score every draft against the rubric' },
+    { title: 'Synthesize', detail: 'one agent builds the plan from the winner and grafts runner-up ideas' },
+  ],
+}
+
+let input = args
+if (typeof input === 'string') {
+  try { input = JSON.parse(input) } catch { input = {} }
+}
+if (!input || typeof input !== 'object' || Array.isArray(input)) input = {}
+
+const text = v => (typeof v === 'string' ? v.trim() : '')
+const clampInt = (v, max, fallback) => (Number.isInteger(v) ? Math.min(max, Math.max(1, v)) : fallback)
+
+const TASK = text(input.task)
+if (!TASK) {
+  log('no task in args: nothing was dispatched')
+  return {
+    error: 'missing-task',
+    next: 'Launch again with args.task set to the task to plan (from /planning:plan).',
+  }
+}
+const CONTEXT = text(input.context)
+if (input.context != null && typeof input.context !== 'string') log('args.context is not a string: ignored')
+
+const DEFAULT_ANGLES = [
+  { name: 'mvp-first', focus: 'the smallest change that delivers the goal end to end; defer everything else' },
+  { name: 'risk-first', focus: 'the riskiest unknowns first; sequence phases so a wrong assumption fails early and cheaply' },
+  { name: 'reuse-first', focus: 'extend what the codebase already has; add no new mechanism where an existing one fits' },
+  { name: 'testability-first', focus: 'drive the design from the tests: name the boundaries the tests drive and make each phase verifiable' },
+]
+const ANGLES = (Array.isArray(input.angles) ? input.angles : [])
+  .map(a => (typeof a === 'string' ? { name: a.trim(), focus: a.trim() } : a))
+  .filter(a => a && typeof a.name === 'string' && a.name.trim() !== '')
+  .map(a => ({ name: a.name.trim(), focus: typeof a.focus === 'string' && a.focus.trim() ? a.focus.trim() : a.name.trim() }))
+  .filter((a, i, all) => all.findIndex(b => b.name === a.name) === i)
+const angles = ANGLES.length >= 2 ? ANGLES.slice(0, 6) : DEFAULT_ANGLES
+const RAN = angles.map(a => a.name)
+if (ANGLES.length === 1) log('one angle is not a panel: using the default angles')
+if (ANGLES.length > 6) log('more than 6 angles passed: drafted the first 6, dropped ' + ANGLES.slice(6).map(a => a.name).join(', '))
+
+const JUDGES = clampInt(input.judges, 5, 3)
+
+const MAX_CONCURRENT = clampInt(input.maxConcurrent, 16, 4)
+
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
+const FALLBACK_ROLES = {
+  worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
+  verifier: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
+  orchestrator: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
+}
+const passed = input.roles && typeof input.roles === 'object' ? input.roles : {}
+const R = {}
+for (const role of Object.keys(FALLBACK_ROLES)) {
+  R[role] = {}
+  for (const v of ['single', 'fanout']) {
+    const got = passed[role] && passed[role][v]
+    const ok = got && MODELS.includes(got.model) && EFFORTS.includes(got.effort)
+    if (got && !ok) log('roles.' + role + '.' + v + ' is not a {model alias, effort} pair: using the built-in fallback')
+    R[role][v] = ok ? got : FALLBACK_ROLES[role][v]
+  }
+}
+if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus)')
+
+const PANEL_WORKER = 'planning:panel-worker'
+
+function opts(variant) {
+  return variant.model === 'inherit'
+    ? { agentType: PANEL_WORKER, effort: variant.effort }
+    : { agentType: PANEL_WORKER, model: variant.model, effort: variant.effort }
+}
+
+async function agentRetry(prompt, o) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await agent(prompt, o)
+    } catch (e) {
+      const msg = String((e && e.message) || e)
+      if (attempt >= 2 || /cap reached|budget/i.test(msg)) throw e
+      log(o.label + ': dispatch failed (' + msg.slice(0, 120) + '), retrying once')
+    }
+  }
+}
+
+async function inWaves(thunks, cap) {
+  const out = []
+  for (let i = 0; i < thunks.length; i += cap) {
+    out.push(...(await parallel(thunks.slice(i, i + cap))))
+  }
+  return out
+}
+
+const BRIEF = '<task>\n' + TASK + '\n</task>' + (CONTEXT ? '\n<context>\n' + CONTEXT + '\n</context>' : '')
+const READ_ONLY = ' Read the code and docs you need. Do not edit, create or delete any file.'
+
+const DRAFT_SCHEMA = {
+  type: 'object',
+  properties: {
+    plan: { type: 'string', description: 'the full plan in markdown: goal, approach as ordered phases, test strategy, files affected, blast radius, reversibility, risks' },
+    key_ideas: { type: 'array', items: { type: 'string' }, description: 'the ideas this angle contributes that another angle would likely miss' },
+  },
+  required: ['plan', 'key_ideas'],
+}
+
+phase('Draft')
+
+const drafted = await inWaves(angles.map(a => () => agentRetry(
+  BRIEF + '\n\nDraft an implementation plan for the task in <task> from one angle: ' + a.name + ', meaning ' + a.focus + '. ' +
+  'Other planners draft from other angles; commit to yours rather than hedging toward a middle. ' +
+  'Ground every claim in the files you read and name them.' + READ_ONLY,
+  { schema: DRAFT_SCHEMA, label: 'draft:' + a.name, phase: 'Draft', ...opts(R.worker.fanout) }
+)), MAX_CONCURRENT)
+
+const drafts = angles
+  .map((a, i) => ({ angle: a.name, out: drafted[i] }))
+  .filter(d => d.out && typeof d.out.plan === 'string' && d.out.plan.trim() !== '')
+  .map((d, i) => ({ id: String.fromCharCode(65 + i), angle: d.angle, plan: d.out.plan, key_ideas: Array.isArray(d.out.key_ideas) ? d.out.key_ideas : [] }))
+const draftNulls = angles.filter(a => !drafts.some(d => d.angle === a.name)).map(a => a.name)
+
+log('Draft: ' + drafts.length + '/' + angles.length + ' drafts returned' +
+  (draftNulls.length ? '; no draft from ' + draftNulls.join(', ') : ''))
+
+if (!drafts.length) {
+  return { error: 'no-drafts', next: 'No planner returned a draft. Plan on the main thread.', nulls: { drafts: draftNulls, judges: [] }, ran: RAN }
+}
+
+const DEFAULT_RUBRIC = [
+  { name: 'goal_fit', text: 'does it deliver the stated task, no more and no less' },
+  { name: 'blast_radius', text: '5 = smallest reach for what it delivers, and the reach is named' },
+  { name: 'test_strategy', text: '5 = names the boundaries the tests drive and gives every phase a mechanically verifiable check' },
+  { name: 'reversibility', text: '5 = each phase can be undone or abandoned cheaply' },
+]
+const CRITERION = /^[a-z][a-z0-9_]{0,39}$/
+const RESERVED = ['draft', 'rationale', 'angle', 'judges', 'total']
+const passedRubric = Array.isArray(input.rubric) ? input.rubric : null
+const rubricOk = passedRubric && passedRubric.length >= 2 && passedRubric.length <= 6 &&
+  passedRubric.every(c => c && typeof c.name === 'string' && CRITERION.test(c.name) && !RESERVED.includes(c.name) && typeof c.text === 'string' && c.text.trim()) &&
+  new Set(passedRubric.map(c => c.name)).size === passedRubric.length
+if (input.rubric != null && !rubricOk) log('args.rubric is not 2 to 6 unique { name, text } criteria: using the default rubric')
+const RUBRIC_DEF = rubricOk ? passedRubric.map(c => ({ name: c.name, text: c.text.trim() })) : DEFAULT_RUBRIC
+const RUBRIC = RUBRIC_DEF.map(c => c.name)
+const RUBRIC_LIST = RUBRIC_DEF.map(c => c.name + ' (' + c.text + ')').join(', ')
+const RUBRIC_TEXT = 'Score each draft from 1 (poor) to 5 (strong) on: ' + RUBRIC_LIST + '.'
+
+const SCORE_SCHEMA = {
+  type: 'object',
+  properties: {
+    scores: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          draft: { type: 'string' },
+          ...Object.fromEntries(RUBRIC.map(k => [k, { type: 'integer', minimum: 1, maximum: 5 }])),
+          rationale: { type: 'string' },
+        },
+        required: ['draft', ...RUBRIC, 'rationale'],
+      },
+    },
+    dissent: { type: 'string', description: 'a concern that survives even in the best draft, or an empty string' },
+  },
+  required: ['scores', 'dissent'],
+}
+
+const draftBlock = '<drafts>\n' + drafts.map(d => '<draft id="' + d.id + '">\n' + d.plan + '\n</draft>').join('\n') + '\n</drafts>'
+
+let scores = drafts.map(d => ({ draft: d.id, angle: d.angle, judges: 0, ...Object.fromEntries(RUBRIC.map(k => [k, 0])), total: 0 }))
+let judgeNulls = []
+let judgeDissent = []
+let judgeWinners = []
+let winner = drafts[0]
+
+if (drafts.length > 1) {
+  phase('Judge')
+  const judged = await inWaves(Array.from({ length: JUDGES }, (_, j) => () => agentRetry(
+    BRIEF + '\n\n' + draftBlock + '\n\nYou are judge ' + (j + 1) + ' of ' + JUDGES +
+    ', scoring independently the drafts in <drafts> against the task in <task>. ' + RUBRIC_TEXT +
+    ' Score every draft by its id, check its claims against the code where a score turns on them, and give a ' +
+    'one-line rationale per draft.' + READ_ONLY,
+    { schema: SCORE_SCHEMA, label: 'judge:' + (j + 1), phase: 'Judge', ...opts(R.verifier.fanout) }
+  )), MAX_CONCURRENT)
+
+  const scoresFor = (r, id) => r.scores.filter(x => x && String(x.draft).trim().toUpperCase() === id)
+  const complete = r => r && Array.isArray(r.scores) && drafts.every(d => scoresFor(r, d.id).length === 1)
+  judgeNulls = judged.map((r, j) => (complete(r) ? null : 'judge:' + (j + 1))).filter(Boolean)
+  const returned = judged.filter(complete)
+  judgeDissent = returned.map(r => text(r.dissent)).filter(Boolean)
+  log('Judge: ' + returned.length + '/' + JUDGES + ' judges returned a complete score sheet' +
+    (judgeNulls.length ? '; no usable result from ' + judgeNulls.join(', ') : ''))
+
+  if (!returned.length) {
+    return {
+      error: 'no-judges',
+      next: 'No judge returned scores. Compare the drafts on the main thread.',
+      drafts,
+      nulls: { drafts: draftNulls, judges: judgeNulls },
+      ran: RAN,
+    }
+  }
+
+  judgeWinners = returned.map(r => {
+    const tot = d => { const [row] = scoresFor(r, d.id); return RUBRIC.reduce((t, k) => t + (Number(row[k]) || 0), 0) }
+    return drafts.reduce((b, d) => (tot(d) > tot(b) ? d : b), drafts[0]).id
+  })
+
+  for (const s of scores) {
+    s.judges = returned.length
+    for (const r of returned) {
+      const [row] = scoresFor(r, s.draft)
+      for (const k of RUBRIC) s[k] += Number(row[k]) || 0
+    }
+    for (const k of RUBRIC) s[k] = Math.round((s[k] / s.judges) * 100) / 100
+    s.total = Math.round(RUBRIC.reduce((t, k) => t + s[k], 0) * 100) / 100
+  }
+  const best = scores.reduce((b, s) => (s.total > b.total ? s : b), scores[0])
+  winner = drafts.find(d => d.id === best.draft)
+} else {
+  log('Judge: one draft returned, so it was not scored; it is the winner by default')
+}
+
+phase('Synthesize')
+
+const SYNTH_SCHEMA = {
+  type: 'object',
+  properties: {
+    plan: { type: 'string', description: 'the synthesized plan in markdown' },
+    grafted: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { idea: { type: 'string' }, from: { type: 'string', description: 'the draft letter' } },
+        required: ['idea', 'from'],
+      },
+    },
+    left_behind: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { idea: { type: 'string' }, from: { type: 'string', description: 'the draft letter' }, reason: { type: 'string' } },
+        required: ['idea', 'from', 'reason'],
+      },
+      description: 'runner-up ideas considered and not grafted, each with why',
+    },
+    dissent: { type: 'array', items: { type: 'string' }, description: 'objections or trade-offs the plan does not resolve' },
+  },
+  required: ['plan', 'grafted', 'left_behind', 'dissent'],
+}
+
+const runners = drafts.filter(d => d !== winner)
+const scoreLines = scores.map(s => s.draft + ' (' + s.angle + '): total ' + s.total + ' from ' + s.judges + ' judge(s)').join('\n')
+const synthesized = await agentRetry(
+  BRIEF + '\n\n<scores>\n' + scoreLines + '\n</scores>' +
+  (judgeDissent.length ? '\n<judge_concerns>\n- ' + judgeDissent.join('\n- ') + '\n</judge_concerns>' : '') +
+  '\n<winning_draft id="' + winner.id + '">\n' + winner.plan + '\n</winning_draft>' +
+  runners.map(d => '\n<runner_up id="' + d.id + '">\n' + d.plan + '\n<key_ideas>' + d.key_ideas.join('; ') + '</key_ideas>\n</runner_up>').join('') +
+  '\n\nBuild one implementation plan. Start from <winning_draft> and keep its structure. ' +
+  'Graft an idea from a <runner_up> only where it improves ' + RUBRIC_LIST + ' ' +
+  'without contradicting the winner, and record each graft with its draft letter. Record each runner-up idea you ' +
+  'considered and did not graft as left_behind, with its draft letter and why. List as dissent every judge ' +
+  'concern and runner-up objection the plan does not resolve.' + READ_ONLY,
+  { schema: SYNTH_SCHEMA, label: 'synthesize', phase: 'Synthesize', ...opts(R.orchestrator.single) }
+)
+
+const synthOk = !!synthesized && typeof synthesized.plan === 'string' && synthesized.plan.trim() !== ''
+if (!synthOk) log('Synthesize: no result, so the winning draft is returned unsynthesized')
+
+const synthList = k => (synthOk && Array.isArray(synthesized[k]) ? synthesized[k] : [])
+
+return {
+  task: TASK,
+  winner: { id: winner.id, angle: winner.angle },
+  plan: synthOk ? synthesized.plan : winner.plan,
+  synthesized: synthOk,
+  scores,
+  rubric: RUBRIC_DEF,
+  judge_winners: judgeWinners,
+  judges_split: new Set(judgeWinners).size > 1,
+  grafted: synthList('grafted'),
+  left_behind: synthList('left_behind'),
+  dissent: [...judgeDissent, ...synthList('dissent')],
+  drafts,
+  nulls: { drafts: draftNulls, judges: judgeNulls },
+  ran: RAN,
+  roles: { drafters: R.worker.fanout, judges: R.verifier.fanout, synthesis: R.orchestrator.single },
+}

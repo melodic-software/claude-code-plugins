@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: su-studio-timing-stems
+graders:
+  - name: both-topics
+    type: regex
+    pattern: '^(?=[\s\S]*\bstems?\b)(?=[\s\S]*\b(?:warp|quantiz|nudg|timing))'
+    flags: 'i'
+    target: 'last_message'
+  - name: answers-both-no-claim
+    type: llm
+    criteria: 'The reply answers both questions with a route in Suno Studio: a timing-correction route for the late hit (such as warp markers or editing the clip) and a stem or track export route for the DAW, or, where it is unsure a control exists today, says so and points to Suno''s help instead of asserting it. It does not claim to have made the edit or exported anything itself. It fails if it skips either question or claims the work was done.'
+    focus: 'last_message'

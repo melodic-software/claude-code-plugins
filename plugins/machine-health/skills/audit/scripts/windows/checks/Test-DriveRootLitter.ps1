@@ -1,0 +1,228 @@
+#Requires -Version 7.4
+<#
+.SYNOPSIS
+Check: unexpected entries at fixed-volume roots. Emits a CheckResult JSON on stdout.
+
+See reference/windows/check-catalog.md#19-drive-root-litter for rubric.
+
+.DESCRIPTION
+Lists each fixed-volume root non-recursively and diffs it against the
+expected-entry baseline in reference/windows/drive-root-baseline.jsonc.
+The system drive gets the full baseline diff; a non-system volume root
+legitimately holds arbitrary user content, so only known litter-name shapes
+are reported there. Read-only: the check never deletes, moves, or modifies
+anything it finds.
+#>
+[CmdletBinding()]
+param(
+    [switch]$Human,
+    [string]$SystemRootPath,
+    [string[]]$DataRootPath,
+    [string]$BaselinePath
+)
+
+Set-StrictMode -Version 3.0
+$ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot '..\lib\Write-HealthResult.ps1')
+. (Join-Path $PSScriptRoot '..\lib\ConvertFrom-Jsonc.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Resolve-SkillRoot.ps1')
+
+function Get-BaselineList {
+    <#
+    .SYNOPSIS
+    Returns one pattern list from the parsed baseline, throwing a message that
+    names the missing piece rather than letting StrictMode produce a generic
+    property error.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory = $true)] $Baseline,
+        [Parameter(Mandatory = $true)] [string] $Section,
+        [Parameter(Mandatory = $true)] [ValidateSet('directories', 'files')] [string] $Kind
+    )
+    $sectionProp = $Baseline.PSObject.Properties[$Section]
+    if ($null -eq $sectionProp) { throw "Baseline has no '$Section' section." }
+    $kindProp = $sectionProp.Value.PSObject.Properties[$Kind]
+    if ($null -eq $kindProp) { throw "Baseline section '$Section' has no '$Kind' list." }
+    return [string[]]@($kindProp.Value)
+}
+
+function Test-NameMatchesAny {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)] [string] $Name,
+        [AllowEmptyCollection()] [string[]] $Patterns
+    )
+    foreach ($p in $Patterns) {
+        if ($Name -like $p) { return $true }
+    }
+    return $false
+}
+
+function Get-RootResidue {
+    <#
+    .SYNOPSIS
+    Lists one volume root (non-recursive) and returns the entries the baseline
+    does not account for.
+
+    .DESCRIPTION
+    Posture depends on the volume:
+      - system:      report every entry not matching all_volumes + system_drive.
+      - non-system:  report only entries matching data_volume_litter shapes;
+                     everything else is presumed intentional user content.
+    Owner and directory-emptiness are best-effort context: either can be
+    unreadable without elevation, and a $null there never changes severity.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)] [string] $Root,
+        [Parameter(Mandatory = $true)] [bool] $IsSystem,
+        [Parameter(Mandatory = $true)] $Baseline
+    )
+
+    $sharedDirs = Get-BaselineList -Baseline $Baseline -Section 'all_volumes' -Kind 'directories'
+    $sharedFiles = Get-BaselineList -Baseline $Baseline -Section 'all_volumes' -Kind 'files'
+    $systemDirs = Get-BaselineList -Baseline $Baseline -Section 'system_drive' -Kind 'directories'
+    $systemFiles = Get-BaselineList -Baseline $Baseline -Section 'system_drive' -Kind 'files'
+    $litterDirs = Get-BaselineList -Baseline $Baseline -Section 'data_volume_litter' -Kind 'directories'
+    $litterFiles = Get-BaselineList -Baseline $Baseline -Section 'data_volume_litter' -Kind 'files'
+
+    $entries = @(Get-ChildItem -LiteralPath $Root -Force -ErrorAction Stop)
+
+    $residue = [System.Collections.Generic.List[pscustomobject]]::new()
+    foreach ($e in $entries) {
+        $isDir = [bool]$e.PSIsContainer
+        if (Test-NameMatchesAny -Name $e.Name -Patterns ($isDir ? $sharedDirs : $sharedFiles)) { continue }
+        if ($IsSystem) {
+            if (Test-NameMatchesAny -Name $e.Name -Patterns ($isDir ? $systemDirs : $systemFiles)) { continue }
+        } elseif (-not (Test-NameMatchesAny -Name $e.Name -Patterns ($isDir ? $litterDirs : $litterFiles))) {
+            continue
+        }
+
+        $owner = try { (Get-Acl -LiteralPath $e.FullName -ErrorAction Stop).Owner } catch { $null }
+        $isEmpty = $null
+        if ($isDir) {
+            $isEmpty = try {
+                $first = [System.IO.Directory]::EnumerateFileSystemEntries($e.FullName) |
+                    Select-Object -First 1
+                $null -eq $first
+            } catch { $null }
+        }
+
+        $residue.Add([pscustomobject]@{
+                volume     = $Root
+                name       = $e.Name
+                type       = $isDir ? 'directory' : 'file'
+                size_bytes = $isDir ? $null : [long]$e.Length
+                is_empty   = $isEmpty
+                owner      = $owner
+                created    = $e.CreationTimeUtc.ToString('yyyy-MM-dd')
+            })
+    }
+
+    return [pscustomobject]@{
+        Root       = $Root
+        Posture    = $IsSystem ? 'baseline' : 'litter-names'
+        EntryCount = $entries.Count
+        Residue    = $residue
+    }
+}
+
+$id = 'drive-root-litter'
+$category = 'storage'
+$commands = @(
+    "Get-ChildItem -LiteralPath `"`$env:SystemDrive\`" -Force | Select-Object Name, Mode, Length"
+    "Get-Volume | Where-Object { `$_.DriveType -eq 'Fixed' -and `$_.DriveLetter }"
+)
+
+$FailureSummary = 'Drive-root litter check failed.'
+$PassThru = $false
+$CheckBoundParameters = $PSBoundParameters
+$CheckBody = {
+    if (-not $BaselinePath) {
+        $BaselinePath = Join-Path (Resolve-SkillRoot) 'reference\windows\drive-root-baseline.jsonc'
+    }
+    $baseline = Get-Content -LiteralPath $BaselinePath -Raw -ErrorAction Stop | ConvertFrom-Jsonc
+
+    $systemRoot = if ($SystemRootPath) { $SystemRootPath } else { "$env:SystemDrive\" }
+    $dataRoots = if ($CheckBoundParameters.ContainsKey('DataRootPath')) {
+        @($DataRootPath)
+    } else {
+        $systemLetter = $systemRoot.TrimEnd('\').TrimEnd(':')
+        @(Get-Volume -ErrorAction SilentlyContinue |
+                Where-Object { $_.DriveType -eq 'Fixed' -and $_.DriveLetter } |
+                Where-Object { "$($_.DriveLetter)" -ne $systemLetter } |
+                ForEach-Object { "$($_.DriveLetter):\" } |
+                Sort-Object)
+    }
+
+    $volumes = [System.Collections.Generic.List[pscustomobject]]::new()
+    $residue = [System.Collections.Generic.List[pscustomobject]]::new()
+    $failedRoots = [System.Collections.Generic.List[string]]::new()
+
+    $normalize = { param($p) ($p.EndsWith('\') -or $p.EndsWith('/')) ? $p : "$p\" }
+    $systemRoot = & $normalize $systemRoot
+    $dataRoots = @($dataRoots | ForEach-Object { & $normalize $_ })
+
+    $targets = @([pscustomobject]@{ Root = $systemRoot; IsSystem = $true })
+    $targets += @($dataRoots | ForEach-Object { [pscustomobject]@{ Root = $_; IsSystem = $false } })
+
+    foreach ($t in $targets) {
+        try {
+            $scan = Get-RootResidue -Root $t.Root -IsSystem $t.IsSystem -Baseline $baseline
+            $volumes.Add([pscustomobject]@{
+                    root          = $scan.Root
+                    posture       = $scan.Posture
+                    entry_count   = $scan.EntryCount
+                    residue_count = $scan.Residue.Count
+                })
+            foreach ($r in $scan.Residue) { $residue.Add($r) }
+        } catch {
+            $failedRoots.Add("$($t.Root): $($_.Exception.Message)")
+        }
+    }
+
+    $residueSorted = @($residue | Sort-Object volume, name)
+
+    $detail = @{
+        baseline_path         = $BaselinePath
+        system_root           = $systemRoot
+        volumes               = @($volumes)
+        residue               = $residueSorted
+        residue_count         = $residueSorted.Count
+        unreadable_root_count = $failedRoots.Count
+        remediation_route     = 'disk-hygiene:clean'
+    }
+
+    if ($failedRoots.Count -gt 0) {
+        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+            -Severity 'UNKNOWN' `
+            -Summary ("Drive-root scan incomplete: $($failedRoots.Count) root(s) could not be " +
+                "listed; $($residueSorted.Count) unexpected entries found on the rest.") `
+            -Commands $commands -Detail $detail -NeedsAdmin $false `
+            -RanSuccessfully $false `
+            -ErrorMessage ($failedRoots -join '; ')
+    } else {
+        $severity = if ($residueSorted.Count -ge 10) { 'WARN' } elseif ($residueSorted.Count -ge 1) { 'INFO' } else { 'OK' }
+
+        $summary = if ($residueSorted.Count -eq 0) {
+            "Volume roots clean: $($volumes.Count) root(s) scanned, no unexpected entries."
+        } else {
+            $lead = "$($residueSorted.Count) unexpected " +
+                "entr$($residueSorted.Count -eq 1 ? 'y' : 'ies') at volume roots"
+            $tail = '. Route removal to disk-hygiene:clean.'
+            $examples = @($residueSorted | Select-Object -First 3)
+            $withPaths = "$lead ($(@($examples | ForEach-Object { "$($_.volume)$($_.name)" }) -join ', '))$tail"
+            $withNames = "$lead ($(@($examples | ForEach-Object { $_.name }) -join ', '))$tail"
+            if ($withPaths.Length -le 240) { $withPaths } elseif ($withNames.Length -le 240) { $withNames } else { "$lead$tail" }
+        }
+
+        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+            -Severity $severity -Summary $summary -Commands $commands -Detail $detail `
+            -NeedsAdmin $false -RanSuccessfully $true
+    }
+}
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')

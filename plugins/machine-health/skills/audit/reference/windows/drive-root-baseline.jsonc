@@ -1,0 +1,54 @@
+{
+  "all_volumes": {
+    "directories": [
+      "$Recycle.Bin",
+      "System Volume Information",
+      "Recovery",
+      "Config.Msi",
+      "OneDriveTemp"
+    ],
+    "files": []
+  },
+  "system_drive": {
+    "directories": [
+      "Windows",
+      "Program Files",
+      "Program Files (x86)",
+      "ProgramData",
+      "Users",
+      "PerfLogs",
+      "Documents and Settings",
+      "$SysReset",
+      "$WinREAgent",
+      "$GetCurrent",
+      "$Windows.~BT",
+      "$Windows.~WS",
+      "inetpub"
+    ],
+    "files": [
+      "pagefile.sys",
+      "swapfile.sys",
+      "hiberfil.sys",
+      "DumpStack.log",
+      "DumpStack.log.tmp",
+      "bootmgr",
+      "BOOTNXT",
+      "BOOTSECT.BAK",
+      "bootTel.dat",
+      "autoexec.bat",
+      "config.sys"
+    ]
+  },
+  "data_volume_litter": {
+    "directories": [
+      "tmp",
+      "temp",
+      "tmp.*"
+    ],
+    "files": [
+      "log.txt",
+      "tmp.*",
+      "*.tmp"
+    ]
+  }
+}

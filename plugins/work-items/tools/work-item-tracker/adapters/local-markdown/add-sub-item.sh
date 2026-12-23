@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -uo pipefail
+# shellcheck source=common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+
+usage='usage: add-sub-item <id> --parent <id>'
+wit_help_if_requested "$usage" "$@"
+
+id="${1:-}"
+[[ -n "$id" ]] || wit_usage_error "$usage"
+shift
+parent=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --parent)
+      [[ $# -ge 2 ]] || wit_usage_error "--parent needs a value"
+      parent="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
+  esac
+done
+[[ -n "$parent" ]] || wit_usage_error "--parent is required"
+wit_require_local_id "$id" || wit_usage_error "malformed or non-local-markdown id: $id"
+number="$WIT_ID_NUMBER"
+wit_require_local_id "$parent" || wit_usage_error "malformed or non-local-markdown --parent id: $parent"
+parent_number="$WIT_ID_NUMBER"
+
+wit_need_storage
+file="$(wit_existing_item_file add-sub-item "$id" "$number")" || exit "$?"
+wit_item_exists "$parent_number" || {
+  printf 'add-sub-item: parent %s not found\n' "$parent" >&2
+  exit "$EX_NOT_FOUND"
+}
+wit_fm_set "$file" parent "$(jq -cn --arg p "$parent" '$p')"
+
+jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --arg parent "$parent" \
+  '{schema_version: $sv, id: $id, parent_id: $parent, linked: true}'

@@ -1,0 +1,37 @@
+{
+  "name": "domain-driven-design",
+  "description": "Domain-driven-design practice skills. Today it owns a consuming project's ubiquitous-language glossary: finds and reads it for other skills, seeds a first one from the code with a person accepting each term, resolves ambiguous or overloaded terms, records canonical language and rejected synonyms, and checks code, copy and error messages for rejected words, within already-known bounded contexts.",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "0.12.1",
+  "license": "MIT",
+  "keywords": [
+    "ddd",
+    "domain-driven-design",
+    "ubiquitous-language",
+    "glossary",
+    "domain-modeling",
+    "vocabulary",
+    "bounded-contexts",
+    "skill"
+  ],
+  "metadata": {
+    "category": "design"
+  },
+  "userConfig": {
+    "glossary_file": {
+      "type": "string",
+      "title": "Glossary file name",
+      "description": "File name ubiquitous-language proposes for a bounded context's glossary when the repository has no glossary convention. A file name, never a path. docs/conventions/domain-driven-design.yaml overrides this.",
+      "default": "GLOSSARY.md"
+    },
+    "glossary_map_file": {
+      "type": "string",
+      "title": "Glossary index file name",
+      "description": "File name ubiquitous-language proposes for the root glossary index once more than one bounded context exists. A file name, never a path. docs/conventions/domain-driven-design.yaml overrides this.",
+      "default": "GLOSSARY-MAP.md"
+    }
+  }
+}

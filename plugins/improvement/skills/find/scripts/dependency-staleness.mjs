@@ -1,0 +1,673 @@
+#!/usr/bin/env node
+import { isAbsolute, relative, resolve as resolvePath } from "node:path";
+import {
+  basenameLower,
+  buildEnvelope,
+  classifyRepoFiles,
+  cmp,
+  FLOATING_ACTION_REFS,
+  isMainModule,
+  jsonKeyLine,
+  lineNumberAt,
+  listContainerImages,
+  makeCandidate,
+  makeGap,
+  parseBoundedInt,
+  parseCommonArgs,
+  parseImageRef,
+  readRecordedEcosystems,
+  readTextSafe,
+  resolveGitRemoteInfo,
+  resolveReadRoot,
+  resolveRepoIdentity,
+  runStage1Cli,
+  toRelPosixPath,
+  walkRepoFilesWithGap,
+} from "./stage1-lib.mjs";
+
+import {
+  DEFAULT_MAJOR_LAG,
+  EOL_TABLE_AS_OF,
+  evaluateOutdatedEntries,
+  isEol,
+  parseAuditJson,
+  parseOutdatedJson,
+} from "./dependency-staleness-parsers.mjs";
+
+const SCRIPT_REL = "skills/find/scripts/dependency-staleness.mjs";
+const DIMENSION = "dependency-staleness";
+const DEFAULT_MAX_FILES = 5000;
+
+const BASE_IMAGE_RUNTIMES = new Map([
+  ["node", ["node", /^(\d+)/]],
+  ["python", ["python", /^(\d+\.\d+)/]],
+  ["golang", ["go", /^(\d+\.\d+)/]],
+  ["go", ["go", /^(\d+\.\d+)/]],
+  ["ruby", ["ruby", /^(\d+\.\d+)/]],
+]);
+
+const AUDIT_FILE_NAMES = new Set([
+  "audit-report.json",
+  "npm-audit.json",
+  "pip-audit.json",
+  "osv-report.json",
+  "trivy-results.json",
+  "cargo-audit.json",
+  "govulncheck.json",
+]);
+
+const OUTDATED_FILE_NAMES = new Set([
+  "outdated.json",
+  "npm-outdated.json",
+  "pnpm-outdated.json",
+  "pip-outdated.json",
+]);
+
+function usage() {
+  return [
+    "Usage: node dependency-staleness.mjs [options]",
+    "",
+    "Read-only Stage 1 high-signal dependency and EOL staleness probe emitting candidate-handoff/v1.",
+    "",
+    "Options:",
+    "  --repo <path>          Target repository path (default: .)",
+    "  --json                 Emit candidate-handoff/v1 JSON on stdout",
+    "  --unattended           Run strictly non-interactively (missing prerequisites become gaps)",
+    `  --major-lag <n>        Minimum major-version lag to report (default: ${DEFAULT_MAJOR_LAG})`,
+    `  --max-files <n>        Maximum repository files to walk (default: ${DEFAULT_MAX_FILES})`,
+    "  --audit-file <path>    Local vulnerability audit JSON report to evaluate",
+    "  --outdated-file <path> Local outdated-versions JSON snapshot to evaluate",
+    "  --now <iso>            Override current UTC clock for deterministic EOL checks",
+    "  --help, -h             Print this help",
+  ].join("\n");
+}
+
+export function parseArgs(argv) {
+  return parseCommonArgs(
+    argv,
+    {
+      majorLag: DEFAULT_MAJOR_LAG,
+      maxFiles: DEFAULT_MAX_FILES,
+      auditFile: null,
+      outdatedFile: null,
+      now: null,
+    },
+    (flag, nextValue, opts) => {
+      if (flag === "--major-lag") {
+        opts.majorLag = parseBoundedInt(flag, nextValue(), 50, "a positive integer <= 50");
+        return true;
+      }
+      if (flag === "--audit-file") {
+        opts.auditFile = nextValue();
+        return true;
+      }
+      if (flag === "--outdated-file") {
+        opts.outdatedFile = nextValue();
+        return true;
+      }
+      return false;
+    },
+  );
+}
+
+function findImageEol({ baseName, tag }, nowMs) {
+  const osKey = `${baseName}:${tag.split("-")[0]}`;
+  const osEol = isEol("os", osKey, nowMs);
+  if (osEol) return { runtime: osKey, version: tag, eolDate: osEol };
+  const [runtime, versionRe] = BASE_IMAGE_RUNTIMES.get(baseName) ?? [];
+  const version = versionRe?.exec(tag)?.[1];
+  const eolDate = version ? isEol(runtime, version, nowMs) : null;
+  return eolDate ? { runtime, version, eolDate } : null;
+}
+
+export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
+  const eolFindings = [];
+  const addEol = (runtime, version, eolDate, path, line) => {
+    eolFindings.push({ runtime, version: String(version), eolDate, path, line });
+  };
+
+  const addIfEol = (runtime, version, path, line = 1) => {
+    const eolDate = isEol(runtime, String(version), nowMs);
+    if (eolDate) addEol(runtime, version, eolDate, path, line);
+  };
+
+  for (const rf of runtimeFiles) {
+    const content = readTextSafe(rf.full);
+    if (content === null) continue;
+    const base = basenameLower(rf.rel);
+
+    if (base === ".nvmrc" || base === ".node-version") {
+      const m = /v?(\d+)/.exec(content.trim());
+      if (m) addIfEol("node", m[1], rf.rel);
+    } else if (base === ".python-version" || base === "runtime.txt") {
+      const m = /(\d+\.\d+)/.exec(content.trim());
+      if (m) addIfEol("python", m[1], rf.rel);
+    } else if (base === ".ruby-version") {
+      const m = /(\d+\.\d+)/.exec(content.trim());
+      if (m) addIfEol("ruby", m[1], rf.rel);
+    } else if (base === "global.json") {
+      try {
+        const parsed = JSON.parse(content);
+        const m = /^(\d+\.\d+)/.exec(String(parsed?.sdk?.version ?? ""));
+        if (m) addIfEol("dotnet", m[1], rf.rel);
+      } catch {
+      }
+    } else if (base === ".tool-versions" || base === "mise.toml" || base === ".mise.toml") {
+      const lines = content.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i].replace(/#.*$/, "").trim();
+        if (!line) continue;
+        const m = /^(nodejs|node|python|go|golang|ruby|dotnet)\s*[=\s]\s*["']?v?(\d+(?:\.\d+)?)/i.exec(line);
+        if (!m) continue;
+        const tool = m[1].toLowerCase() === "nodejs" ? "node" : m[1].toLowerCase() === "golang" ? "go" : m[1].toLowerCase();
+        const key = tool === "node" ? m[2].split(".")[0] : m[2];
+        addIfEol(tool, key, rf.rel, i + 1);
+      }
+    }
+  }
+
+  for (const mf of manifests) {
+    const content = readTextSafe(mf.full);
+    if (content === null) continue;
+    const base = basenameLower(mf.rel);
+
+    if (base === "package.json") {
+      try {
+        const parsed = JSON.parse(content);
+        const nodeEngine = parsed?.engines?.node;
+        if (typeof nodeEngine === "string") {
+          const trimmed = nodeEngine.trim();
+          const pinnedMatch = /^(?:v|=|\^|~)?(\d+)(?:\.\d+|\.x|\.\*)*$/.exec(trimmed);
+          const upperMatch = /<(=?)\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(trimmed);
+          let targetMajor = null;
+          if (pinnedMatch) {
+            targetMajor = Number(pinnedMatch[1]);
+          } else if (upperMatch) {
+            const [, inclusive, major, minor, patch] = upperMatch;
+            targetMajor = inclusive || Number(minor) > 0 || Number(patch) > 0 ? Number(major) : Number(major) - 1;
+          }
+          if (targetMajor !== null) {
+            const idx = content.indexOf('"node"');
+            addIfEol("node", targetMajor, mf.rel, idx >= 0 ? lineNumberAt(content, idx) : 1);
+          }
+        }
+      } catch {
+      }
+    } else if (base === "go.mod") {
+      const m = /^go\s+(\d+\.\d+)/m.exec(content);
+      if (m) addIfEol("go", m[1], mf.rel, lineNumberAt(content, m.index));
+    } else if (base === "pyproject.toml") {
+      const m = /requires-python\s*=\s*["']([^"']+)["']/.exec(content);
+      if (m) {
+        const spec = m[1].trim();
+        const pinned = /^==\s*(\d+\.\d+)/.exec(spec);
+        const upper = /<\s*(\d+)\.(\d+)/.exec(spec);
+        let targetPy = null;
+        if (pinned) targetPy = pinned[1];
+        else if (upper && Number(upper[2]) > 0) targetPy = `${upper[1]}.${Number(upper[2]) - 1}`;
+        if (targetPy) addIfEol("python", targetPy, mf.rel, lineNumberAt(content, m.index));
+      }
+    } else if (base.endsWith(".csproj") || base.endsWith(".fsproj")) {
+      for (const m of content.matchAll(/<TargetFrameworks?>([^<]+)<\/TargetFrameworks?>/gi)) {
+        for (const tfm of m[1].split(";")) {
+          const net = /^net(\d+\.\d+)$/i.exec(tfm.trim());
+          if (net) {
+            addIfEol("dotnet", net[1], mf.rel, lineNumberAt(content, m.index));
+          } else if (/^netcoreapp\d+\.\d+$/i.test(tfm.trim())) {
+            addEol("dotnet", tfm.trim(), "2022-12-13", mf.rel, lineNumberAt(content, m.index));
+          }
+        }
+      }
+    }
+  }
+
+  return eolFindings;
+}
+
+export function checkManifestUnpinned(manifests) {
+  const unpinned = [];
+  for (const mf of manifests) {
+    const content = readTextSafe(mf.full);
+    if (content === null) continue;
+    const base = basenameLower(mf.rel);
+
+    if (base === "package.json") {
+      let parsed;
+      try {
+        parsed = JSON.parse(content);
+      } catch {
+        continue;
+      }
+      for (const section of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
+        const deps = parsed?.[section];
+        if (!deps || typeof deps !== "object") continue;
+        for (const [pkg, rawSpec] of Object.entries(deps)) {
+          if (typeof rawSpec !== "string") continue;
+          const spec = rawSpec.trim();
+          const low = spec.toLowerCase();
+          let reason = null;
+          if (low === "*" || low === "latest" || low === "next" || low === "canary") {
+            reason = `floating version spec ${JSON.stringify(spec)}`;
+          } else if (/^(?:git\+)?https?:\/\/.+$/i.test(spec) && !/#[0-9a-f]{7,40}$/i.test(spec) && !/#semver:/i.test(spec)) {
+            reason = "unpinned git dependency URL (no commit SHA or semver tag)";
+          }
+          if (reason) {
+            unpinned.push({
+              path: mf.rel,
+              line: jsonKeyLine(content, pkg),
+              ref: `${pkg}@${spec}`,
+              reason,
+            });
+          }
+        }
+      }
+    } else if (/^requirements[^/]*\.txt$/i.test(base)) {
+      const lines = content.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i].replace(/#.*$/, "").trim();
+        if (!line || line.startsWith("-")) continue;
+        if (/^git\+https?:\/\/.+@(main|master|head|dev|develop)$/i.test(line)) {
+          unpinned.push({
+            path: mf.rel,
+            line: i + 1,
+            ref: line,
+            reason: "floating git branch reference in requirements",
+          });
+        }
+      }
+    }
+  }
+  return unpinned;
+}
+
+export function checkWorkflowsAndContainers(workflows, containers, nowMs) {
+  const unpinnedByFile = new Map();
+  const eolFindings = [];
+  const actionVersions = new Map();
+
+  const addUnpinned = (path, item) => {
+    if (!unpinnedByFile.has(path)) unpinnedByFile.set(path, []);
+    unpinnedByFile.get(path).push(item);
+  };
+  const checkImage = (rawImage, path, line) => {
+    const image = parseImageRef(rawImage);
+    if (!image) return;
+    if (image.floatingReason) {
+      addUnpinned(path, { line, ref: image.ref, reason: image.floatingReason });
+      return;
+    }
+    const eol = findImageEol(image, nowMs);
+    if (eol) eolFindings.push({ ...eol, path, line });
+  };
+
+  for (const wf of workflows) {
+    const content = readTextSafe(wf.full);
+    if (content === null) continue;
+    const lines = content.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const stripped = lines[i].replace(/#.*$/, "");
+      const lineNo = i + 1;
+
+      const usesMatch = /^\s*-?\s*uses:\s*["']?([^\s"']+)["']?/.exec(stripped);
+      if (usesMatch) {
+        const target = usesMatch[1];
+        if (target.startsWith("docker://")) {
+          checkImage(target.slice("docker://".length), wf.rel, lineNo);
+        } else if (!target.startsWith("./") && !target.startsWith("../")) {
+          const atIdx = target.lastIndexOf("@");
+          if (atIdx !== -1) {
+            const actionName = target.slice(0, atIdx).toLowerCase();
+            const ref = target.slice(atIdx + 1);
+            if (FLOATING_ACTION_REFS.has(ref.toLowerCase())) {
+              addUnpinned(wf.rel, { line: lineNo, ref: target, reason: `floating @${ref} branch/tag` });
+            } else {
+              const vm = /^v(\d+)/i.exec(ref);
+              if (vm) {
+                const major = Number(vm[1]);
+                if (!actionVersions.has(actionName)) actionVersions.set(actionName, []);
+                actionVersions.get(actionName).push({ major, path: wf.rel, line: lineNo, ref: target });
+              }
+            }
+          }
+        }
+      }
+
+      const imageMatch = /^\s*-?\s*image:\s*["']?([^\s"']+)["']?/.exec(stripped);
+      if (imageMatch) checkImage(imageMatch[1], wf.rel, lineNo);
+
+      const runnerMatch = /^\s*runs-on:\s*["']?([a-z0-9._-]+)["']?/i.exec(stripped);
+      if (runnerMatch) {
+        const r = runnerMatch[1].toLowerCase();
+        const d = isEol("runner", r, nowMs);
+        if (d) eolFindings.push({ runtime: `runner:${r}`, version: r, eolDate: d, path: wf.rel, line: lineNo });
+      }
+
+      const rtMatch = /^\s*(node|python|go|ruby)-version:\s*["']?v?(\d+(?:\.\d+)?)["']?/i.exec(stripped);
+      if (rtMatch) {
+        const rt = rtMatch[1].toLowerCase();
+        const key = rt === "node" ? rtMatch[2].split(".")[0] : rtMatch[2];
+        const d = isEol(rt, key, nowMs);
+        if (d) eolFindings.push({ runtime: rt, version: key, eolDate: d, path: wf.rel, line: lineNo });
+      }
+    }
+  }
+
+  for (const cf of containers) {
+    const content = readTextSafe(cf.full);
+    if (content === null) continue;
+    for (const { image, line } of listContainerImages(cf.rel, content)) checkImage(image, cf.rel, line);
+  }
+
+  return { unpinnedByFile, eolFindings, actionVersions };
+}
+
+export function runDependencyStaleness(opts) {
+  const startedMs = Date.now();
+  const root = resolveReadRoot(opts.repo);
+  const remoteInfo = resolveGitRemoteInfo(root);
+  const repoId = resolveRepoIdentity(root, remoteInfo);
+  const nowMs = opts.now ?? Date.now();
+
+  const candidates = [];
+  const gaps = [];
+
+  const files = walkRepoFilesWithGap(root, opts.maxFiles ?? DEFAULT_MAX_FILES, gaps);
+  const classified = classifyRepoFiles(files);
+  const recordedEcosystems = readRecordedEcosystems(root);
+
+  const localAuditFiles = files.filter((f) => AUDIT_FILE_NAMES.has(basenameLower(f.rel)));
+  const localOutdatedFiles = files.filter((f) => OUTDATED_FILE_NAMES.has(basenameLower(f.rel)));
+
+  const safeRelOrDot = (absPath) => {
+    const relPath = relative(root, absPath).replaceAll("\\", "/");
+    if (!relPath || relPath === "." || relPath === ".." || relPath.startsWith("../") || isAbsolute(relPath)) return ".";
+    return toRelPosixPath(root, absPath);
+  };
+
+  if (opts.auditFile) {
+    const abs = resolvePath(root, opts.auditFile);
+    localAuditFiles.push({ full: abs, rel: safeRelOrDot(abs), name: basenameLower(abs) });
+  }
+  if (opts.outdatedFile) {
+    const abs = resolvePath(root, opts.outdatedFile);
+    localOutdatedFiles.push({ full: abs, rel: safeRelOrDot(abs), name: basenameLower(abs) });
+  }
+
+  const hasAnySurface =
+    classified.manifests.length > 0 ||
+    classified.lockfiles.length > 0 ||
+    classified.runtimeFiles.length > 0 ||
+    classified.workflows.length > 0 ||
+    classified.containers.length > 0 ||
+    localAuditFiles.length > 0 ||
+    localOutdatedFiles.length > 0;
+
+  if (!hasAnySurface) {
+    gaps.push(
+      makeGap(
+        "manifests-missing",
+        "dependency manifests",
+        "no dependency manifests, lockfiles, runtime pins, workflows, container files, or audit reports found",
+      ),
+    );
+    return buildEnvelope({
+      script: SCRIPT_REL,
+      repo: repoId,
+      startedMs,
+      candidates: [],
+      gaps,
+      ranAnyCheck: false,
+    });
+  }
+
+  const runtimeEols = checkRuntimeFiles(classified.runtimeFiles, classified.manifests, nowMs);
+  const wfContainer = checkWorkflowsAndContainers(classified.workflows, classified.containers, nowMs);
+  const allEols = [...runtimeEols, ...wfContainer.eolFindings];
+  const seenEol = new Set();
+
+  for (const item of allEols) {
+    const key = `${item.runtime}:${item.version}:${item.path}`;
+    if (seenEol.has(key)) continue;
+    seenEol.add(key);
+    candidates.push(
+      makeCandidate({
+        id: `${DIMENSION}:eol-runtime:${item.runtime}-${item.version}:${item.path}`,
+        dimension: DIMENSION,
+        summary: `EOL runtime ${item.runtime} ${item.version} pinned in ${item.path} (EOL ${item.eolDate})`,
+        locations: [{ path: item.path, line: item.line }],
+        evidence: `${item.runtime} ${item.version} reached end-of-life on ${item.eolDate} (declared in ${item.path}:${item.line}) - rung 2`,
+        rung: 2,
+        confidence: "medium-high",
+        metrics: {
+          kind: "eol-runtime",
+          runtime: item.runtime,
+          version: item.version,
+          eol_date: item.eolDate,
+          eol_table_as_of: EOL_TABLE_AS_OF,
+          recorded_ecosystems: recordedEcosystems.map((e) => e.ecosystem),
+        },
+        size_hint: "M",
+        human_gated: false,
+      }),
+    );
+  }
+
+  const manifestUnpinned = checkManifestUnpinned(classified.manifests);
+  for (const item of manifestUnpinned) {
+    if (!wfContainer.unpinnedByFile.has(item.path)) wfContainer.unpinnedByFile.set(item.path, []);
+    wfContainer.unpinnedByFile.get(item.path).push({ line: item.line, ref: item.ref, reason: item.reason });
+  }
+
+  for (const [relPath, items] of [...wfContainer.unpinnedByFile.entries()].sort((a, b) => cmp(a[0], b[0]))) {
+    candidates.push(
+      makeCandidate({
+        id: `${DIMENSION}:unpinned:${relPath}`,
+        dimension: DIMENSION,
+        summary: `${relPath} has ${items.length} floating or unpinned dependency/action/image reference(s)`,
+        locations: items.map((u) => ({ path: relPath, line: u.line })),
+        evidence: `unpinned references in ${relPath}: ${items.map((u) => `${u.ref} (${u.reason})`).join(", ")} - rung 3`,
+        rung: 3,
+        confidence: "medium-low",
+        metrics: {
+          kind: "unpinned",
+          count: items.length,
+          refs: items,
+        },
+        size_hint: "S",
+        human_gated: false,
+      }),
+    );
+  }
+
+  if (localAuditFiles.length > 0) {
+    const seenAdv = new Set();
+    for (const af of localAuditFiles) {
+      const text = readTextSafe(af.full);
+      if (text === null) {
+        gaps.push(makeGap("audit-file-unreadable", af.rel, `could not read local audit report ${af.rel}`));
+        continue;
+      }
+      const parsedAudit = parseAuditJson(text, af.rel);
+      if (!parsedAudit.ok) {
+        gaps.push(
+          makeGap(
+            "audit-file-invalid",
+            af.rel,
+            `could not parse local audit report ${af.rel}: ${parsedAudit.error}`,
+          ),
+        );
+        continue;
+      }
+      for (const adv of parsedAudit.advisories) {
+        const k = `${adv.pkg}:${adv.id}`;
+        if (seenAdv.has(k)) continue;
+        seenAdv.add(k);
+        candidates.push(
+          makeCandidate({
+            id: `${DIMENSION}:advisory:${adv.pkg}:${adv.id}`,
+            dimension: DIMENSION,
+            summary: `active ${adv.severity} advisory ${adv.id} affects ${adv.pkg}`,
+            locations: [{ path: adv.path }],
+            evidence: `${adv.id} (${adv.severity}) on ${adv.pkg}: ${adv.title} (from ${adv.path}) - rung 2`,
+            rung: 2,
+            confidence: "medium-high",
+            metrics: {
+              kind: "advisory",
+              advisory_id: adv.id,
+              package: adv.pkg,
+              severity: adv.severity,
+            },
+            size_hint: "S",
+            human_gated: false,
+          }),
+        );
+      }
+    }
+  } else if (classified.manifests.length > 0) {
+    gaps.push(
+      makeGap(
+        "advisory-data-missing",
+        "vulnerability advisories",
+        "no local audit report present; offline Stage 1 skips network CVE queries (supply --audit-file to evaluate advisories)",
+      ),
+    );
+  }
+
+  const outdatedInputs = [];
+  for (const ofile of localOutdatedFiles) {
+    const text = readTextSafe(ofile.full);
+    if (text === null) {
+      gaps.push(makeGap("outdated-file-unreadable", ofile.rel, `could not read outdated snapshot ${ofile.rel}`));
+      continue;
+    }
+    const parsedOutdated = parseOutdatedJson(text, ofile.rel);
+    if (!parsedOutdated.ok) {
+      gaps.push(
+        makeGap(
+          "outdated-file-invalid",
+          ofile.rel,
+          `could not parse outdated snapshot ${ofile.rel}: ${parsedOutdated.error}`,
+        ),
+      );
+      continue;
+    }
+    outdatedInputs.push(...parsedOutdated.entries);
+  }
+
+  for (const [actionName, uses] of wfContainer.actionVersions.entries()) {
+    const maxMajor = Math.max(...uses.map((u) => u.major));
+    for (const u of uses) {
+      outdatedInputs.push({
+        pkg: actionName,
+        current: `${u.major}.0.0`,
+        latest: `${maxMajor}.0.0`,
+        path: u.path,
+        line: u.line,
+      });
+    }
+  }
+
+  const singleMajorSpecRe = /^(?:v|=|\^|~)?(\d+)(?:\.\d+|\.x|\.\*)*(?:-[A-Za-z0-9.-]+)?$/;
+  const rootPkg = classified.manifests.find((m) => m.rel === "package.json");
+  const rootLock = classified.lockfiles.find((l) => l.rel === "package-lock.json");
+  if (rootPkg && rootLock) {
+    const pkgText = readTextSafe(rootPkg.full);
+    const lockText = readTextSafe(rootLock.full, 10 * 1024 * 1024);
+    if (pkgText && lockText) {
+      try {
+        const pkgJson = JSON.parse(pkgText);
+        const lockJson = JSON.parse(lockText);
+        const lockPackages = lockJson?.packages ?? {};
+        for (const section of ["dependencies", "devDependencies"]) {
+          for (const [dep, spec] of Object.entries(pkgJson?.[section] ?? {})) {
+            const locked = lockPackages[`node_modules/${dep}`]?.version ?? lockJson?.dependencies?.[dep]?.version;
+            if (typeof spec === "string" && typeof locked === "string" && singleMajorSpecRe.test(spec.trim())) {
+              outdatedInputs.push({
+                pkg: dep,
+                current: locked,
+                latest: spec.trim(),
+                path: rootLock.rel,
+              });
+            }
+          }
+        }
+      } catch {
+      }
+    }
+  }
+
+  const majorLagged = evaluateOutdatedEntries(outdatedInputs, opts.majorLag);
+  const lagByPkg = new Map();
+  for (const item of majorLagged) {
+    let group = lagByPkg.get(item.pkg);
+    if (!group) {
+      group = [];
+      lagByPkg.set(item.pkg, group);
+    }
+    group.push(item);
+  }
+
+  for (const [pkg, items] of [...lagByPkg.entries()].sort((a, b) => cmp(a[0], b[0]))) {
+    items.sort(
+      (a, b) =>
+        b.majorLag - a.majorLag ||
+        cmp(a.path, b.path) ||
+        (a.line ?? 0) - (b.line ?? 0) ||
+        cmp(a.current, b.current),
+    );
+    const worst = items[0];
+    const locMap = new Map();
+    for (const it of items) {
+      const locKey = `${it.path}:${it.line ?? ""}`;
+      if (!locMap.has(locKey)) {
+        locMap.set(locKey, it.line ? { path: it.path, line: it.line } : { path: it.path });
+      }
+    }
+    const locations = [...locMap.values()];
+    const observedCurrents = [...new Set(items.map((it) => it.current))];
+    candidates.push(
+      makeCandidate({
+        id: `${DIMENSION}:major-lag:${pkg}`,
+        dimension: DIMENSION,
+        summary:
+          observedCurrents.length > 1
+            ? `${pkg} lags by up to ${worst.majorLag} major versions (${observedCurrents.join(", ")} vs ${worst.latest})`
+            : `${pkg} lags by ${worst.majorLag} major versions (${worst.current} vs ${worst.latest})`,
+        locations,
+        evidence: `${pkg} is at ${observedCurrents.join(", ")} while ${worst.latest} is available (up to ${worst.majorLag} major versions behind across ${locations.length} location(s), threshold >= ${opts.majorLag}) - rung 2`,
+        rung: 2,
+        confidence: "medium-high",
+        metrics: {
+          kind: "major-lag",
+          package: pkg,
+          current: worst.current,
+          latest: worst.latest,
+          major_lag: worst.majorLag,
+          threshold: opts.majorLag,
+          occurrences: items.map((it) => ({
+            path: it.path,
+            ...(it.line ? { line: it.line } : {}),
+            current: it.current,
+            latest: it.latest,
+            major_lag: it.majorLag,
+          })),
+        },
+        size_hint: "M",
+        human_gated: false,
+      }),
+    );
+  }
+
+  return buildEnvelope({
+    script: SCRIPT_REL,
+    repo: repoId,
+    startedMs,
+    candidates,
+    gaps,
+    ranAnyCheck: true,
+  });
+}
+
+if (isMainModule(import.meta.url)) {
+  process.exitCode = await runStage1Cli(process.argv.slice(2), { parseArgs, usage, run: runDependencyStaleness });
+}

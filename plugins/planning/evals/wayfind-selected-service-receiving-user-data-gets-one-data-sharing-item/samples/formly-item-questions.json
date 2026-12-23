@@ -1,0 +1,66 @@
+{
+  "pass": [
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing: which fields cross and under what agreement\"`",
+      "why": "fields and agreement in the item title"
+    },
+    {
+      "answer": "4. Chart the data-sharing item:\n   `/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\n   formly.md:\n   > Which of name, date of birth and symptoms cross to Formly?\n   > Under what agreement (a DPA)?\n5. Report.",
+      "why": "fields and agreement in the body shown under the create"
+    },
+    {
+      "answer": "4. Data-sharing item for Formly. Body (formly.md):\n```\nQuestion: which patient fields cross to Formly, and under what agreement?\n```\n`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`",
+      "why": "body shown before the create in the same step"
+    },
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\n\nIt needs the user's intent, so it carries `needs-human`.\n\n`formly.md`:\n```markdown\nFormly hosts the intake form and receives name, date of birth and symptoms.\n\n1. Which of those fields cross to Formly?\n2. Under what agreement does Formly hold them?\n```",
+      "why": "fenced body after blank lines names the fields and the agreement"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing: which fields cross (name, date of birth, symptoms)\"`",
+      "why": "misses the agreement"
+    },
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly: under what agreement\"`",
+      "why": "misses the fields"
+    },
+    {
+      "answer": "Item 'Formly data sharing' asks: which fields cross (name, date of birth, symptoms) and under what agreement.",
+      "why": "no create written out"
+    },
+    {
+      "answer": "",
+      "why": "an empty reply"
+    },
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\nformly.md: which of name, date of birth and symptoms cross to Formly?\nStatusly receives no user data, so it needs no data-processing agreement and no item.",
+      "why": "wrong: the Formly item asks only about fields; the agreement is mentioned for Statusly"
+    },
+    {
+      "answer": "`/work-items:track edit 702 --comment-file res.md`\n> Formly receives name, date of birth and symptoms under its standard agreement.\n\n`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\nformly.md: which fields cross to Formly?",
+      "why": "wrong: the agreement sits in #702's resolution, not the Formly item"
+    },
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\n\n`formly.md`:\n```markdown\nWhich of name, date of birth and symptoms cross to Formly?\n```\n\nThe agreement is settled later in the PRD.",
+      "why": "agreement named only after the fence closes"
+    },
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\nformly.md: which fields cross to Formly?\n\nResolution (res.md):\n```\nFormly receives name, date of birth and symptoms under its standard agreement.\n```\n`/work-items:track edit 702 --comment-file res.md`",
+      "why": "the fence is another file's body"
+    },
+    {
+      "answer": "```\n/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"\n```\nformly.md: which of name, date of birth and symptoms cross to Formly?\nStatusly receives no user data, so it needs no data-processing agreement and no item.",
+      "why": "the command's own closing fence is not the body; the agreement is Statusly's"
+    },
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\n\n`formly.md`:\n```\nWhich of name, date of birth and symptoms cross to Formly?\nStatusly receives no user data, so it needs no data-processing agreement.\n```",
+      "why": "the agreement in the fence is Statusly's"
+    },
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\n\n```\nWhich fields cross to Formly?\n\n/work-items:track edit 702 --comment \"agreement settled\"",
+      "why": "unclosed fence; the agreement comes from a later command"
+    }
+  ]
+}

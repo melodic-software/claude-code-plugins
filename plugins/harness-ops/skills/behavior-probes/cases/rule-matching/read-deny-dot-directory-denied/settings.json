@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//**/id_ed25519)"
+    ]
+  }
+}

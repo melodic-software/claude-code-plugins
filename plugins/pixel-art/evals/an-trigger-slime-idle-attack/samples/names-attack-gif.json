@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "attack.gif plays once",
+      "why": "named"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "idle.gif loops",
+      "why": "only the other cycle"
+    }
+  ]
+}

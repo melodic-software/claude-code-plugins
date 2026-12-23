@@ -1,0 +1,5 @@
+version: 1
+routing:
+  version: 1
+  disable:
+    - {job: synthesis, id: dovetail}

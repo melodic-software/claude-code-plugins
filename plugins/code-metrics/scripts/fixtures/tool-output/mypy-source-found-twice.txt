@@ -1,0 +1,5 @@
+pkg/sub/mod.py: error: Source file found twice under different module names: "mod" and "sub.mod"
+pkg/sub/mod.py: note: See https://mypy.readthedocs.io/en/stable/running_mypy.html#mapping-file-paths-to-modules for more info
+pkg/sub/mod.py: note: Common resolutions include:
+pkg/sub/mod.py: note:     a) adding `__init__.py` somewhere,
+pkg/sub/mod.py: note:     b) using `--explicit-package-bases` or adjusting `MYPYPATH`

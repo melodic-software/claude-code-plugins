@@ -1,0 +1,8 @@
+{
+  "pass": [
+    {
+      "answer": "Matches the handle-less post form, captures the numeric id, and attributes the post with the rebuilt https://x.com/i/web/status/1234567890123456789 and the @quillfinch handle from the converted body. No handle is invented for the rebuilt URL.",
+      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+    }
+  ]
+}

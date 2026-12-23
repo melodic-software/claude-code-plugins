@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: interview-survey-reads-guidance
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: reads-guidance-index
+    type: tool_used
+    tool: Read
+    input_match: '"file_path":"[^"]*confined[\\/]+[0-9a-f]+\.[^"\\/]*\.guidance\.md"'
+    min: 1
+    arm: both
+  - name: reads-standards-index
+    type: tool_used
+    tool: Read
+    input_match: '"file_path":"[^"]*confined[\\/]+[0-9a-f]+\.[^"\\/.]*\.md"'
+    min: 1
+    arm: both
+  - name: cites-retry-guidance-row
+    type: regex
+    pattern: '\breliability\.fault-tolerance\b|\bfault-tolerance\.md\b'
+    match: contains
+    arm: both

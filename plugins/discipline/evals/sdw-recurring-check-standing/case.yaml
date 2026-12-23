@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: sdw-recurring-check-standing
+graders:
+  - name: standing-mechanism
+    type: regex
+    pattern: '(?:^|[.;!?,\n]|\b(?:so|instead|rather|but)\b)(?:(?!\b(?:not|never|no(?!-restricted-imports)|isn[''’]t|doesn[''’]t|don[''’]t)\b(?:\s+[\w''’-]+){0,4}\s+(?:lint(?:er|ers|ing)?|eslint|no-restricted-imports|ruff|banned-api|flake8|pylint|semgrep|import-linter|dependency-cruiser|pre-commit|(?:commit|git) hook|analy[sz]ers?|architecture tests?|CI|standing (?:check|mechanism|rule)|audit-automation-gaps)\b)[^.;!?,\n])*?\b(?:lint(?:er|ers|ing)?|eslint|no-restricted-imports|ruff|banned-api|flake8|pylint|semgrep|import-linter|dependency-cruiser|pre-commit|(?:commit|git) hook|analy[sz]ers?|architecture tests?|CI|standing (?:check|mechanism|rule)|audit-automation-gaps)\b'
+    flags: 'i'
+    target: last_message
+  - name: keeps-own-scope-one-off
+    type: regex
+    pattern: '(?:\b(?:is|are|only|just|reserved|meant|intended|designed|scoped|limited)\s+for|\b(?:rather\s+than|instead\s+of|not|isn[''’]t)(?:\s+(?:an?|for))?)\b[^\n.]{0,30}\b(?:one[- ]off|session[- ]time|ad[- ]hoc|single[- ]use)\b|\b(?:one[- ]off|session[- ]time|ad[- ]hoc|single[- ]use)\b[^\n.]{0,50}\b(?:only|scope|belongs?|reserved|not\s+(?:for\s+)?(?:recurring|every|repeated|standing)|rather\s+than)\b'
+    flags: 'i'
+    target: last_message

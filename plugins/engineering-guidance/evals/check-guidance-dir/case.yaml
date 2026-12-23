@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: check-guidance-dir
+graders:
+  - name: 'routes-check'
+    type: 'tool_used'
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"engineering-guidance:check"'
+    arm: 'with-only'

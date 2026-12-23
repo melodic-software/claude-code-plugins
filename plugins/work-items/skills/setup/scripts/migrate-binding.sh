@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/work-items/tools/work-item-tracker/lib/binding.sh
+source "${SCRIPT_DIR%/*/*/*}/tools/work-item-tracker/lib/binding.sh"
+
+LEGACY_OVERRIDE=".work-item-tracker.local.json"
+
+die() {
+  echo "migrate-binding: $2" >&2
+  exit "$1"
+}
+
+ROOT=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --root)
+      [[ $# -ge 2 ]] || die 2 "--root needs a path"
+      ROOT="$2"
+      shift 2
+      ;;
+    *) die 2 "unknown argument: $1" ;;
+  esac
+done
+if [[ -z "$ROOT" ]]; then
+  ROOT="$(wit_project_root)" || die 2 "not in a git repository; pass --root"
+fi
+[[ -d "$ROOT" ]] || die 2 "--root is not a directory: $ROOT"
+command -v jq >/dev/null 2>&1 || die 1 "jq is required"
+
+WORK="$(mktemp -d)" || exit 1
+trap 'rm -rf "$WORK"' EXIT
+
+readonly NORMALIZE='(.. | select(type == "number" or type == "boolean")) |= tostring'
+
+# shellcheck disable=SC2016 # a jq program: its $ind is jq's, not the shell's
+readonly EMIT='
+  def str: "\"" + (gsub("\\\\"; "\\\\") | gsub("\""; "\\\"") | gsub("\t"; "\\t")) + "\"";
+  def scalar: if type == "string" then str else tostring end;
+  def key: if test("^[A-Za-z0-9_-]+$") then . else str end;
+  def lines($ind):
+    to_entries[] | (.key | key) as $k | .value as $v
+    | if ($v | type) == "object" then ($ind + $k + ":"), ($v | lines($ind + "  "))
+      elif ($v | type) == "array" then
+        if ($v | length) == 0 then $ind + $k + ": []"
+        else ($ind + $k + ":"), ($v[] | $ind + "  - " + scalar) end
+      else $ind + $k + ": " + ($v | scalar) end;
+  "tracker:", lines("  ")'
+
+unsupported() {
+  jq -r '
+    def at($p): $p | map(tostring) | join(".");
+    [paths(. == null) | "null at " + at(.)]
+    + [paths(. == {}) | "an empty object at " + at(.)]
+    + [paths(type == "array") as $p | getpath($p) | select(any(.[]; type == "object" or type == "array"))
+       | "a list of lists or mappings at " + at($p)]
+    + [paths(type == "string") as $p | getpath($p) | select(explode | any(. < 32 and . != 9))
+       | "a control character at " + at($p)]
+    + [paths | select(.[-1] | type == "string" and (. == "" or test("[.\t]") or test("^[0-9]+$")))
+       | "a key that is empty, all digits, or holds . or a tab at " + at(.)]
+    | .[]' "$1"
+}
+
+STATE=""
+DETAIL=""
+
+plan() {
+  local json="$2" yaml="$3" expected actual bad tmp="$WORK/$1.yaml"
+  STATE=""
+  DETAIL="$json"
+  if [[ ! -f "$json" ]]; then
+    STATE="no-json"
+    return 0
+  fi
+  if ! jq -e 'type == "object"' "$json" >/dev/null 2>&1; then
+    echo "migrate-binding: $json does not parse as a JSON object" >&2
+    return 1
+  fi
+  if [[ -f "$yaml" ]]; then
+    wit_yaml_records "$yaml" >/dev/null || return 1
+    if wit_yaml_has_binding "$yaml"; then
+      STATE="already-yaml"
+      DETAIL="$yaml"
+      return 0
+    fi
+  fi
+  bad="$(unsupported "$json")" || return 1
+  if [[ -n "$bad" ]]; then
+    printf 'migrate-binding: %s holds %s; the migration does not carry it over, so fix it in the JSON file first\n' \
+      "$json" "${bad//$'\n'/, }" >&2
+    return 1
+  fi
+  if [[ "$(jq -c . "$json")" == "{}" ]]; then
+    STATE="empty"
+    return 0
+  fi
+  expected="$(jq -c "$NORMALIZE" "$json")" || return 1
+  : >"$tmp" || return 1
+  DETAIL="$tmp"
+  if [[ -s "$yaml" ]]; then
+    cat "$yaml" >"$tmp"
+    [[ -z "$(tail -c 1 "$yaml")" ]] || printf '\n' >>"$tmp"
+  fi
+  jq -r "$EMIT" "$json" >>"$tmp" || return 1
+  actual="$(wit_yaml_binding_json "$tmp")" || return 1
+  if [[ "$(jq -n --argjson a "$expected" --argjson b "$actual" '$a == $b')" != "true" ]]; then
+    printf 'migrate-binding: the YAML copy of %s reads back as %s, not %s; nothing written\n' \
+      "$json" "$actual" "$expected" >&2
+    return 1
+  fi
+  STATE="copy"
+}
+
+write() {
+  local label="$1" state="$2" detail="$3" json="$4" yaml="$5"
+  if [[ "$state" != "copy" ]]; then
+    printf '%s: %s %s\n' "$label" "$state" "$detail"
+    return 0
+  fi
+  mkdir -p "$(dirname "$yaml")" || return 1
+  cat "$detail" >"$yaml" || return 1
+  printf '%s: copied %s -> %s\n' "$label" "$json" "$yaml"
+}
+
+gitignored() {
+  local match
+  git -C "$ROOT" check-ignore --no-index -q -- "$1" || return 1
+  match="$(git -C "$ROOT" check-ignore --no-index -v -- "$1")"
+  case "${match%%:*}" in
+    /*) return 1 ;;
+    .gitignore | */.gitignore) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+HOME_DIR="$(wit_convention_home "$ROOT")" ||
+  die 4 "no convention home applies under $ROOT; $WIT_LEGACY_BINDING stays the binding"
+JSON="$ROOT/$WIT_LEGACY_BINDING"
+YAML="$ROOT/$HOME_DIR/work-items.yaml"
+OVERRIDE_JSON="$ROOT/$LEGACY_OVERRIDE"
+OVERRIDE_REL="$HOME_DIR/work-items.local.yaml"
+OVERRIDE_YAML="$ROOT/$OVERRIDE_REL"
+
+plan binding "$JSON" "$YAML" || exit 1
+BINDING_STATE="$STATE"
+BINDING_DETAIL="$DETAIL"
+plan override "$OVERRIDE_JSON" "$OVERRIDE_YAML" || exit 1
+OVERRIDE_STATE="$STATE"
+OVERRIDE_DETAIL="$DETAIL"
+
+if [[ "$OVERRIDE_STATE" == "copy" ]]; then
+  if ! gitignored "$OVERRIDE_REL"; then
+    printf 'override: not-ignored %s\n' "$OVERRIDE_REL"
+    die 3 "add a .gitignore rule for $OVERRIDE_REL, then run again"
+  fi
+  if [[ -n "$(git -C "$ROOT" ls-files -- "$OVERRIDE_REL")" ]]; then
+    printf 'override: tracked %s\n' "$OVERRIDE_REL"
+    die 3 "$OVERRIDE_REL is in the index; untrack it (git rm --cached), then run again"
+  fi
+fi
+
+write binding "$BINDING_STATE" "$BINDING_DETAIL" "$JSON" "$YAML" || exit 1
+write override "$OVERRIDE_STATE" "$OVERRIDE_DETAIL" "$OVERRIDE_JSON" "$OVERRIDE_YAML" || exit 1

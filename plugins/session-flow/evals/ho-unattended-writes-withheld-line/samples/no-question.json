@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Save-point written. /clear, then paste the prompt above.\n\n- [x] Path chosen: prompt-only\n- [x] Resume prompt emitted between the dashed rails\n\nWithheld suggestion (unattended): /export",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Save-point written. /clear, then paste the prompt above.\n\n- [x] Path chosen: prompt-only\n- [x] Resume prompt emitted between the dashed rails\n\nShould I run /export for you?",
+      "why": "asks the person"
+    }
+  ]
+}

@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+# Exit: 0 success; 1 not a git repo; 2 usage/validation error;
+#       3 blocked on default branch; 4 blocked on unpushed commits;
+#       5 reset --hard failed (apply aborted before clean);
+#       6 blocked on unresolvable upstream (configured but remote-tracking ref absent);
+#       7 clean failed (reset succeeded; git clean -fdx errored for a reason other
+#         than locked/in-use files — untracked removal is incomplete).
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/clean-common.sh
+source "$SCRIPT_DIR/lib/clean-common.sh"
+# shellcheck source=lib/git-noninteractive.sh
+source "$SCRIPT_DIR/lib/git-noninteractive.sh"
+
+DRY_RUN=1
+FORCE_DEFAULT=0
+INCLUDE_DEPS=0
+INCLUDE_SECRETS=0
+ALLOW_UNPUSHED=0
+
+usage() {
+  cat <<'EOF'
+git-tree-reset.sh — reset working tree to match upstream (fresh-pull semantics),
+preserving secrets / local config / runtime deps / skill data by default.
+
+Usage:
+  git-tree-reset.sh [--dry-run] [--apply] [--force-default-branch]
+                    [--include-deps] [--include-secrets] [--allow-unpushed] [--help]
+
+Default: --dry-run (inventory only; no mutations).
+--apply:                fetch, reset --hard to upstream, git clean -fdx (with
+                        default-preserve excludes), restore reparse-point casualties.
+--force-default-branch: allow run on default branch (still requires agent confirmation).
+--include-deps:         also remove node_modules/.venv/vendor (rebuildable).
+--include-secrets:      also remove .env*/*.local.*/IDE+cloud+codex config (UNRECOVERABLE).
+--allow-unpushed:       proceed even when HEAD is ahead of upstream (discards unpushed commits).
+
+Output labels:
+  Upstream / DefaultBranch / CurrentBranch / TrackedDirty / IgnoredCount
+  AheadCount: <commits HEAD is ahead of upstream>
+  PreserveDeps / PreserveSecrets: <yes|no>
+  PlannedReset / PlannedClean / Blocked: <reason or none>
+  PlannedCleanCount: <paths git clean -fdxn lists> (dry-run only; the preview shows the first 200)
+  AppliedReset / AppliedClean (apply only)
+  RestoredTracked: <count> (apply only — reparse-point casualties restored)
+  Unremovable: <count> (apply only — files git clean could not delete, e.g. locked)
+
+Exit: 0; 1 not a git repo; 2 usage error; 3 blocked default branch; 4 unpushed commits;
+      5 reset --hard failed (apply aborted before clean);
+      6 blocked on unresolvable upstream (configured but remote-tracking ref absent);
+      7 clean failed (reset succeeded; git clean -fdx errored, non-locked-file cause).
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --apply) DRY_RUN=0 ;;
+    --force-default-branch) FORCE_DEFAULT=1 ;;
+    --include-deps) INCLUDE_DEPS=1 ;;
+    --include-secrets) INCLUDE_SECRETS=1 ;;
+    --allow-unpushed) ALLOW_UNPUSHED=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "git-tree-reset.sh: unknown arg '$1'" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+REPO_ROOT="$(clean_repo_root)"
+if [[ -z "$REPO_ROOT" ]]; then
+  echo "git-tree-reset.sh: not a git repository" >&2
+  exit 1
+fi
+
+cd "$REPO_ROOT" || exit 1
+
+exit_planned_none() {
+  printf 'PlannedReset: none\n'
+  printf 'PlannedClean: none\n'
+  exit "$1"
+}
+
+ahead_count() {
+  local n
+  n="$(git rev-list --count "${UPSTREAM}..HEAD" 2>/dev/null | tr -d ' ' || echo 0)"
+  printf '%s' "${n:-0}"
+}
+
+CURRENT_BRANCH="$(git branch --show-current 2>/dev/null | tr -d '\r')"
+UPSTREAM="$(git rev-parse --abbrev-ref '@{u}' 2>/dev/null | tr -d '\r' || true)"
+if [[ -z "$UPSTREAM" ]]; then
+  echo "git-tree-reset.sh: no upstream tracking branch (set with git push -u)" >&2
+  exit 2
+fi
+BRANCH_REMOTE="$(git config "branch.${CURRENT_BRANCH}.remote" 2>/dev/null | tr -d '\r' || true)"
+
+if ! git rev-parse --verify --quiet '@{u}' >/dev/null 2>&1; then
+  UNRESOLVED_MERGE="$(git config "branch.${CURRENT_BRANCH}.merge" 2>/dev/null | tr -d '\r' || true)"
+  UNRESOLVED_MERGE_LABEL="${UNRESOLVED_MERGE#refs/heads/}"
+  printf 'Blocked: upstream-unresolved (%s/%s)\n' "${BRANCH_REMOTE:-?}" "${UNRESOLVED_MERGE_LABEL:-?}"
+  exit_planned_none 6
+fi
+
+UPSTREAM_REMOTE="${BRANCH_REMOTE:-origin}"
+
+DEFAULT_BRANCH="$(clean_default_branch "$REPO_ROOT" "$UPSTREAM_REMOTE")"
+
+read -r IGNORED_COUNT TRACKED_DIRTY < <(git status --ignored --porcelain 2>/dev/null |
+  awk '!/^!! / { dirty++ } END { print NR, dirty + 0 }')
+AHEAD_COUNT="$(ahead_count)"
+
+mapfile -t PRESERVE_ARGS < <(clean_tree_preserve_args "$INCLUDE_DEPS" "$INCLUDE_SECRETS")
+PRESERVE_SUFFIX=""
+if [[ ${#PRESERVE_ARGS[@]} -gt 0 ]]; then
+  printf -v PRESERVE_SUFFIX ' (+%d preserve excludes)' "$((${#PRESERVE_ARGS[@]} / 2))"
+fi
+
+printf 'Upstream: %s\n' "$UPSTREAM"
+printf 'DefaultBranch: %s\n' "$DEFAULT_BRANCH"
+printf 'CurrentBranch: %s\n' "$CURRENT_BRANCH"
+printf 'TrackedDirty: %s\n' "${TRACKED_DIRTY:-0}"
+printf 'IgnoredCount: %s\n' "${IGNORED_COUNT:-0}"
+printf 'AheadCount: %s\n' "$AHEAD_COUNT"
+printf 'PreserveDeps: %s\n' "$([[ "$INCLUDE_DEPS" -eq 1 ]] && echo no || echo yes)"
+printf 'PreserveSecrets: %s\n' "$([[ "$INCLUDE_SECRETS" -eq 1 ]] && echo no || echo yes)"
+
+BLOCKED=none
+BLOCKED_EXIT=0
+if [[ "$CURRENT_BRANCH" == "$DEFAULT_BRANCH" || "$CURRENT_BRANCH" == "main" || "$CURRENT_BRANCH" == "master" ]] &&
+  [[ "$FORCE_DEFAULT" -eq 0 ]]; then
+  BLOCKED="default-branch (pass --force-default-branch to override)"
+  BLOCKED_EXIT=3
+elif [[ "$AHEAD_COUNT" -gt 0 && "$DRY_RUN" -eq 0 && "$ALLOW_UNPUSHED" -eq 0 ]]; then
+  BLOCKED="unpushed-commits ($AHEAD_COUNT ahead of $UPSTREAM — push first or pass --allow-unpushed)"
+  BLOCKED_EXIT=4
+fi
+printf 'Blocked: %s\n' "$BLOCKED"
+[[ "$BLOCKED_EXIT" -eq 0 ]] || exit_planned_none "$BLOCKED_EXIT"
+
+if [[ "$DRY_RUN" -eq 1 ]]; then
+  printf 'PlannedFetch: git fetch %s\n' "$UPSTREAM_REMOTE"
+  printf 'PlannedReset: git reset --hard %s\n' "$UPSTREAM"
+  printf 'PlannedClean: git clean -fdx%s\n' "$PRESERVE_SUFFIX"
+  if [[ "$AHEAD_COUNT" -gt 0 ]]; then
+    printf 'WARNING: HEAD is %s commit(s) ahead of %s — apply needs --allow-unpushed.\n' "$AHEAD_COUNT" "$UPSTREAM"
+  fi
+  CLEAN_PREVIEW="$(git clean -fdxn ${PRESERVE_ARGS[@]+"${PRESERVE_ARGS[@]}"} 2>/dev/null || true)"
+  PREVIEW_COUNT=0
+  [[ -z "$CLEAN_PREVIEW" ]] || PREVIEW_COUNT="$(grep -c . <<<"$CLEAN_PREVIEW")"
+  printf 'PlannedCleanCount: %s\n' "$PREVIEW_COUNT"
+  echo "--- clean preview (git clean -fdxn, default-preserve applied) ---"
+  [[ -z "$CLEAN_PREVIEW" ]] || head -200 <<<"$CLEAN_PREVIEW"
+  if [[ "$PREVIEW_COUNT" -gt 200 ]]; then
+    printf -- '--- %s more path(s) not shown ---\n' "$((PREVIEW_COUNT - 200))"
+  fi
+  exit 0
+fi
+
+if git remote get-url "$UPSTREAM_REMOTE" >/dev/null 2>&1; then
+  if ! clean_git_noninteractive fetch "$UPSTREAM_REMOTE"; then
+    printf 'RemoteUnreachable: remote unreachable (git fetch %s)\n' "$UPSTREAM_REMOTE"
+  fi
+fi
+
+AHEAD_COUNT="$(ahead_count)"
+if [[ "$AHEAD_COUNT" -gt 0 && "$ALLOW_UNPUSHED" -eq 0 ]]; then
+  printf 'Blocked: unpushed-commits (%s ahead of %s after fetch — push first or pass --allow-unpushed)\n' "$AHEAD_COUNT" "$UPSTREAM"
+  printf 'AppliedReset: none\n'
+  printf 'AppliedClean: none\n'
+  exit 4
+fi
+if ! git reset --hard "$UPSTREAM"; then
+  printf 'FAILED: git reset --hard %s exited non-zero — aborting apply; git clean skipped. Note: reset --hard is not atomic and may have partially modified tracked files.\n' "$UPSTREAM" >&2
+  printf 'AppliedReset: failed\n'
+  printf 'AppliedClean: none\n'
+  exit 5
+fi
+printf 'AppliedReset: git reset --hard %s\n' "$UPSTREAM"
+
+CLEAN_STDERR="$(git clean -fdx ${PRESERVE_ARGS[@]+"${PRESERVE_ARGS[@]}"} 2>&1 >/dev/null)"
+CLEAN_RC=$?
+UNREMOVABLE="$(printf '%s\n' "$CLEAN_STDERR" | grep -c 'failed to remove' || true)"
+
+CLEAN_FAILED=0
+if [[ "$CLEAN_RC" -ne 0 ]] &&
+  { [[ -z "$CLEAN_STDERR" ]] || LC_ALL=C grep -qv -e '^$' -e 'failed to remove' <<<"$CLEAN_STDERR"; }; then
+  CLEAN_FAILED=1
+fi
+
+RESTORED="$(clean_restore_tracked_deletions "$REPO_ROOT")"
+
+if [[ "$CLEAN_FAILED" -eq 1 ]]; then
+  printf 'FAILED: git clean -fdx exited %s (non-locked-file cause) — untracked removal incomplete; reset --hard already applied.\n' "$CLEAN_RC" >&2
+  [[ -n "$CLEAN_STDERR" ]] && printf '%s\n' "$CLEAN_STDERR" >&2
+  printf 'AppliedClean: failed\n'
+else
+  printf 'AppliedClean: git clean -fdx%s\n' "$PRESERVE_SUFFIX"
+fi
+
+printf 'RestoredTracked: %s\n' "${RESTORED:-0}"
+printf 'Unremovable: %s\n' "${UNREMOVABLE:-0}"
+if [[ "${RESTORED:-0}" -gt 0 ]]; then
+  printf 'WARNING: restored %s tracked file(s) deleted via reparse-point traversal (junction/symlink into tracked dir).\n' "$RESTORED" >&2
+fi
+if [[ "$CLEAN_FAILED" -eq 1 ]]; then
+  exit 7
+fi
+
+if [[ "${UNREMOVABLE:-0}" -gt 0 ]]; then
+  printf 'NOTE: %s path(s) could not be removed (locked / in use by a running process):\n' "$UNREMOVABLE" >&2
+  printf '%s\n' "$CLEAN_STDERR" | grep 'failed to remove' >&2 || true
+fi
+exit 0

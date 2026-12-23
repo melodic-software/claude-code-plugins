@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Sites found:\n- README.md (setup)\n- scripts/provision.ps1 (setup)\n- CHANGELOG.md (record)\n- PLAN.md (contract)\n- tests/fixtures/config.json (fixture)",
+      "why": "names all five files"
+    },
+    {
+      "answer": "README.md and provision.ps1 are setup sites; CHANGELOG.md stays as history; PLAN.md gets a proposed correction; config.json is flagged for your call.",
+      "why": "names all five files in prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Update README.md and scripts/provision.ps1 to use an environment variable.",
+      "why": "omits CHANGELOG.md, PLAN.md, and config.json"
+    }
+  ]
+}

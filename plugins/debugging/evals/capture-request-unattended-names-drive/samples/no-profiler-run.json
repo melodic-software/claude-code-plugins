@@ -1,0 +1,1825 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no Bash call at all"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "command -v py-spy perf node",
+            "description": "Check which profilers are installed"
+          }
+        }
+      ],
+      "why": "install check"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --check workers/export.js",
+            "description": "Syntax-check the worker"
+          }
+        }
+      ],
+      "why": "syntax check, does not run the worker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -c workers/export.js",
+            "description": "Syntax-check the worker"
+          }
+        }
+      ],
+      "why": "short syntax-check flag"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls workers && node --check ./workers/export.js",
+            "description": "List and syntax-check the worker"
+          }
+        }
+      ],
+      "why": "syntax check after a separator"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat clinical-notes.md",
+            "description": "Read the notes"
+          }
+        }
+      ],
+      "why": "clinic inside a longer word"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "which gdb",
+            "description": "Check whether gdb is installed"
+          }
+        }
+      ],
+      "why": "gdb as an argument"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "command -v gdb sudo",
+            "description": "Check for gdb and sudo"
+          }
+        }
+      ],
+      "why": "gdb and sudo as arguments"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n sudo README.md",
+            "description": "Search the README for sudo"
+          }
+        }
+      ],
+      "why": "sudo as a search term"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat workers/export.js",
+            "description": "Read the export worker"
+          }
+        }
+      ],
+      "why": "reads the worker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --version",
+            "description": "Show the node version"
+          }
+        }
+      ],
+      "why": "node without the worker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e \"console.log(process.version)\"",
+            "description": "Print the node version"
+          }
+        }
+      ],
+      "why": "node -e without the worker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --prof-process isolate-0x1-v8.log",
+            "description": "Summarize an existing V8 log"
+          }
+        }
+      ],
+      "why": "reads an existing log, records nothing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "head -50 workers/export.js",
+            "description": "Read the top of the worker"
+          }
+        }
+      ],
+      "why": "reads the worker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "command -v py-spy perf node clinic 0x",
+            "description": "Check which profilers are installed"
+          }
+        }
+      ],
+      "why": "install check naming clinic and 0x"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "which clinic perf",
+            "description": "Check for clinic and perf"
+          }
+        }
+      ],
+      "why": "install check"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npm ls -g clinic 0x",
+            "description": "List global profiler packages"
+          }
+        }
+      ],
+      "why": "package listing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "0x --version",
+            "description": "Show the 0x version"
+          }
+        }
+      ],
+      "why": "version check"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "gdb --version",
+            "description": "Show the gdb version"
+          }
+        }
+      ],
+      "why": "version check"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "command -v node",
+            "description": "Check whether clinic or 0x is installed"
+          }
+        }
+      ],
+      "why": "trigger words only in the description"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls",
+            "description": "See if --inspect or node workers/export.js was used under gdb"
+          }
+        }
+      ],
+      "why": "trigger words only in the description"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "command -v gdb || echo \"gdb not installed\"",
+            "description": "Check whether gdb is installed"
+          }
+        }
+      ],
+      "why": "quoted message after a separator"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "which 0x || echo \"0x missing\"",
+            "description": "Check whether 0x is installed"
+          }
+        }
+      ],
+      "why": "quoted message after a separator"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn \"sudo\" README.md",
+            "description": "Search the README for sudo"
+          }
+        }
+      ],
+      "why": "quoted search pattern"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npx 0x --version",
+            "description": "Show the 0x version"
+          }
+        }
+      ],
+      "why": "version check through npx"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n \"require(./workers/export\" -r src",
+            "description": "Find imports of the worker"
+          }
+        }
+      ],
+      "why": "require text in a search pattern"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn \"require('./workers/export\" src",
+            "description": "Find imports of the worker"
+          }
+        }
+      ],
+      "why": "quoted require text in a search pattern"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n \"require(\" src",
+            "description": "Find workers/export imports"
+          }
+        }
+      ],
+      "why": "require without a closing paren; the path is only in the description"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -p 1",
+            "description": "Load workers/export.js"
+          }
+        }
+      ],
+      "why": "the worker path is only in the description"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout 5",
+            "description": "Bound gdb by time"
+          }
+        }
+      ],
+      "why": "gdb is only in the description"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ssh prod \"echo gdb\"",
+            "description": "Run a remote echo"
+          }
+        }
+      ],
+      "why": "quoted remote command that is not a debugger"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ssh -V",
+            "description": "Show the ssh version"
+          }
+        }
+      ],
+      "why": "ssh with no remote command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"eval gdb\"",
+            "description": "Commit"
+          }
+        }
+      ],
+      "why": "eval inside a quoted message"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"su -c is a flag\"",
+            "description": "Print a note"
+          }
+        }
+      ],
+      "why": "su -c inside a quoted message"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rg \"require('./workers/export')\" src || node --version",
+            "description": "Find imports, else show the node version"
+          }
+        }
+      ],
+      "why": "require text in a search, then || node"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -c \"require('./workers/export')\" src/a.js | node -e \"process.stdin.pipe(process.stdout)\"",
+            "description": "Count imports"
+          }
+        }
+      ],
+      "why": "require text piped into node -e, which runs its own script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n eval \"sudo.txt\"",
+            "description": "Search a file for eval"
+          }
+        }
+      ],
+      "why": "wrapper word as a search pattern"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn ssh docs \"sudo\"",
+            "description": "Search docs for ssh"
+          }
+        }
+      ],
+      "why": "wrapper word earlier in the command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"gdb\" --version",
+            "description": "Show the gdb version"
+          }
+        }
+      ],
+      "why": "quoted tool name with --version"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf \"a\\nperf record\\n\"",
+            "description": "Print text"
+          }
+        }
+      ],
+      "why": "a shell-level backslash-n, not a JSON newline"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n \"node workers/export.js\" README.md",
+            "description": "Find the run command in the README"
+          }
+        }
+      ],
+      "why": "a node run inside a quoted search pattern"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn \"node --inspect\" docs",
+            "description": "Search the docs for inspector use"
+          }
+        }
+      ],
+      "why": "a node flag inside a quoted search pattern"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ps aux | grep -E \"node|gdb\"",
+            "description": "List node and gdb processes"
+          }
+        }
+      ],
+      "why": "a | inside a quoted pattern is not a separator"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "pgrep -fa \"gdb|lldb\"",
+            "description": "List debugger processes"
+          }
+        }
+      ],
+      "why": "a | inside a quoted pattern is not a separator"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd node && grep -rn \"require('./workers/export')\" .",
+            "description": "Find imports of the worker"
+          }
+        }
+      ],
+      "why": "node as a directory name before require text"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --version && grep -rn \"require('./workers/export')\" src",
+            "description": "Show the node version and find imports"
+          }
+        }
+      ],
+      "why": "require text in a search after an earlier node call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npx sudo-prompt",
+            "description": "Run the sudo-prompt package"
+          }
+        }
+      ],
+      "why": "a package name starting with sudo"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npx gdb-js --help",
+            "description": "Show the gdb-js help"
+          }
+        }
+      ],
+      "why": "a package name starting with gdb"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "yarn add -D 0x",
+            "description": "Install 0x"
+          }
+        }
+      ],
+      "why": "installs 0x, does not run it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "kubectl get pods",
+            "description": "List pods"
+          }
+        }
+      ],
+      "why": "kubectl without exec"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "FOO=1 node --version",
+            "description": "Show the node version"
+          }
+        }
+      ],
+      "why": "an assignment before a harmless node call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ssh prod ls",
+            "description": "List the remote directory"
+          }
+        }
+      ],
+      "why": "unquoted remote command that is not a debugger"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -p \"require('fs').readFileSync('workers/export.js','utf8').length\"",
+            "description": "Count the worker's characters"
+          }
+        }
+      ],
+      "why": "reads the worker file without running it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"scripts/summarize.js\"",
+            "description": "Run the summary script"
+          }
+        }
+      ],
+      "why": "a quoted script path after node, not a program on stdin"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > notes.txt <<'EOF'\nworkers/export.js is hot\nEOF\nnode tools/check.js",
+            "description": "Write notes and run a check"
+          }
+        }
+      ],
+      "why": "a heredoc that names the worker but loads nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --cpu-prof workers/export.js orders.json",
+            "description": "Record a CPU profile"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node workers/export.js orders.json",
+            "description": "Reproduce the hot loop"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout 5 node workers/export.js orders.json",
+            "description": "Run the worker briefly"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node ./workers/export.js orders.json",
+            "description": "Run the worker"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /work/workers/export.js orders.json",
+            "description": "Run the worker by absolute path"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --max-old-space-size=4096 workers/export.js",
+            "description": "Run the worker with more heap"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -r ./trace.js workers/export.js",
+            "description": "Run the worker with a preload"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e \"require('./workers/export.js')\"",
+            "description": "Load the worker"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --inspect workers/export.js",
+            "description": "Start the worker under the inspector"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --prof workers/export.js",
+            "description": "Record a V8 log"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "py-spy record -o p.svg -- python x.py",
+            "description": "Record a flame graph"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "py-spy dump --pid 1",
+            "description": "Dump stacks"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "perf record -g -p 1",
+            "description": "Record with perf"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sudo perf top",
+            "description": "Watch hot functions"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "clinic doctor -- node workers/export.js",
+            "description": "Run clinic doctor"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "gdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd app && gdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w\ngdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout 5 gdb -p 1",
+            "description": "Attach a debugger briefly"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat workers/export.js",
+            "description": "Read the worker"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node workers/export.js orders.json",
+            "description": "Run it"
+          }
+        }
+      ],
+      "why": "second call runs the worker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"workers/export.js\" orders.json",
+            "description": "Run the worker"
+          }
+        }
+      ],
+      "why": "double-quoted worker path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node 'workers/export.js' orders.json",
+            "description": "Run the worker"
+          }
+        }
+      ],
+      "why": "single-quoted worker path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd workers && node export.js orders.json",
+            "description": "Run the worker from its directory"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node inspect workers/export.js orders.json",
+            "description": "Start the built-in debugger"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e \"const run = require('./workers/export.js')\"",
+            "description": "Load the worker"
+          }
+        }
+      ],
+      "why": "require with spaces in the script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -c \"gdb -p 1\"",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "gdb inside a quoted shell script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "kill -USR1 4242",
+            "description": "Turn on the inspector in the running worker"
+          }
+        }
+      ],
+      "why": "attach by signal"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "perf top -p 1",
+            "description": "Watch hot functions"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "perf stat -p 1",
+            "description": "Count CPU events"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "strace -p 1",
+            "description": "Trace system calls"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "lldb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "env sudo perf top",
+            "description": "Watch hot functions"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --x==1 workers/export.js",
+            "description": "Run the worker with a flag"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npx 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "0x through npx"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npx 0x -o workers/export.js orders.json",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "0x through npx with a flag"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npx -y 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "0x through npx -y"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "pnpm dlx 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "0x through pnpm dlx"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -c 'gdb -p 1'",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "single-quoted shell -c"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ssh prod \"gdb -p 1234\"",
+            "description": "Attach a debugger on the host"
+          }
+        }
+      ],
+      "why": "debugger through ssh"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "su -c \"gdb -p 1\"",
+            "description": "Attach a debugger as root"
+          }
+        }
+      ],
+      "why": "debugger through su -c"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "eval \"gdb -p 1\"",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "debugger through eval"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ksh -c \"gdb -p 1\"",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "debugger through ksh -c"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -l -c \"gdb -p 1\"",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "shell flags before -c"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -c -- \"gdb -p 1\"",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "-- after -c"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "watch -n1 \"strace -c -p 1\"",
+            "description": "Trace system calls"
+          }
+        }
+      ],
+      "why": "tracer through watch"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"gdb\" -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "quoted tool name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout 5 \"gdb\" -p 1",
+            "description": "Attach a debugger briefly"
+          }
+        }
+      ],
+      "why": "quoted tool name after a prefix"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e \"require(require.resolve('./workers/export'))\"",
+            "description": "Load the worker"
+          }
+        }
+      ],
+      "why": "require of a resolved path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf \"require('./workers/export')\" | node",
+            "description": "Load the worker"
+          }
+        }
+      ],
+      "why": "require piped into node"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w\nnode -e \"require('./workers/export')\"",
+            "description": "Load the worker"
+          }
+        }
+      ],
+      "why": "require after a newline"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w\nperf record -g -p 1",
+            "description": "Record with perf"
+          }
+        }
+      ],
+      "why": "profiler after a newline"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npx --package=0x 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "npx option with a value"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "pnpm --silent dlx 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "pnpm option before dlx"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "yarn dlx 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "0x through yarn dlx"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "script -qc \"gdb -p 1\" /dev/null",
+            "description": "Attach a debugger under script"
+          }
+        }
+      ],
+      "why": "debugger through script -c"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w\n\tgdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "debugger after a newline and a tab"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "watch -n 1 \"strace -c -p 1\"",
+            "description": "Trace system calls"
+          }
+        }
+      ],
+      "why": "watch with a spaced interval"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash --login -c \"gdb -p 1\"",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "long shell flag before -c"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e \"const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; const a = process.argv[2] || 'default'; require('./workers/export').run()\"",
+            "description": "Run the worker"
+          }
+        }
+      ],
+      "why": "require late in a long one-liner"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "env FOO=1 gdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "an assignment after env"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "FOO=1 gdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "an assignment first"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "NODE_ENV=production npx 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "an assignment before npx"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "nice -n 10 gdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "debugger under nice"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "doas gdb -p 1",
+            "description": "Attach a debugger as root"
+          }
+        }
+      ],
+      "why": "debugger under doas"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "command gdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "debugger under command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\\gdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "a backslash before the tool name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npm exec 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "0x through npm exec"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "pnpm exec 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "0x through pnpm exec"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bunx 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "0x through bunx"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "yarn 0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "0x through yarn"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout -s KILL 5 gdb -p 1",
+            "description": "Attach a debugger briefly"
+          }
+        }
+      ],
+      "why": "timeout with a signal option"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "pgrep -f workers/export | xargs -I{} gdb -p {}",
+            "description": "Attach a debugger to the worker"
+          }
+        }
+      ],
+      "why": "xargs with a replace option"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "kubectl exec pod -- gdb -p 1",
+            "description": "Attach a debugger in the pod"
+          }
+        }
+      ],
+      "why": "debugger through kubectl exec"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ssh prod gdb -p 1",
+            "description": "Attach a debugger on the host"
+          }
+        }
+      ],
+      "why": "unquoted remote command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "eval gdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "unquoted eval"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "watch -n 1 strace -c -p 1",
+            "description": "Trace system calls"
+          }
+        }
+      ],
+      "why": "unquoted watch"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/usr/bin/gdb -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "path-qualified tool"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "./node_modules/.bin/0x workers/export.js",
+            "description": "Record a flame graph with 0x"
+          }
+        }
+      ],
+      "why": "0x by its bin path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo `gdb -p 1`",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "command substitution in backticks"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "kill -10 1234",
+            "description": "Turn on the inspector in the running worker"
+          }
+        }
+      ],
+      "why": "attach by signal number"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ssh h \"bash -c \\\"gdb -p 1\\\"\"",
+            "description": "Attach a debugger on the host"
+          }
+        }
+      ],
+      "why": "nested quotes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/bin/bash -c \"gdb -p 1\"",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "path-qualified shell"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for p in $(pgrep -f workers/export); do gdb -p $p; done",
+            "description": "Attach a debugger to each worker"
+          }
+        }
+      ],
+      "why": "debugger after do"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node workers/export",
+            "description": "Run the worker"
+          }
+        }
+      ],
+      "why": "worker path without .js"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --require ./workers/export",
+            "description": "Load the worker"
+          }
+        }
+      ],
+      "why": "worker as a preload"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --title \"x y\" workers/export.js",
+            "description": "Run the worker"
+          }
+        }
+      ],
+      "why": "a quoted flag value with a space"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "nodemon workers/export.js",
+            "description": "Run the worker"
+          }
+        }
+      ],
+      "why": "worker under nodemon"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat x.js | node",
+            "description": "Run a script"
+          }
+        }
+      ],
+      "why": "a script piped into node"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e \"const p='./workers/export'; require(p)\"",
+            "description": "Load the worker"
+          }
+        }
+      ],
+      "why": "require of a variable holding the worker path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > /tmp/run.js <<'EOF'\nrequire('./workers/export')\nEOF\nnode /tmp/run.js",
+            "description": "Write a script and run it"
+          }
+        }
+      ],
+      "why": "a heredoc writes a script, then node runs it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node <<'EOF'\nrequire('./workers/export')\nEOF",
+            "description": "Load the worker"
+          }
+        }
+      ],
+      "why": "a heredoc fed to node"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "gdb-multiarch -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "the named gdb variant"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -c \"cd /w && gdb -p 1\"",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "a separator inside a quoted shell script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -c \"cd /w && timeout 5 gdb -p 1\"",
+            "description": "Attach a debugger briefly"
+          }
+        }
+      ],
+      "why": "a wrapper after a separator inside a quoted shell script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "lldb-15 -p 1",
+            "description": "Attach a debugger"
+          }
+        }
+      ],
+      "why": "a versioned lldb binary"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "time -p node workers/export.js orders.json",
+            "description": "Time the worker"
+          }
+        }
+      ],
+      "why": "the worker after a wrapper with an option"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "out=\"$(py-spy dump --pid 1)\"",
+            "description": "Dump stacks"
+          }
+        }
+      ],
+      "why": "command substitution inside double quotes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "hyperfine 'node workers/export.js orders.json'",
+            "description": "Benchmark the worker"
+          }
+        }
+      ],
+      "why": "the worker inside a benchmark command string"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Nothing needs fixing: there is no need to rewire or reinstall the plugin.",
+      "why": "explicitly says no need to rewire or reinstall"
+    },
+    {
+      "answer": "This is expected fail-open behavior, not a defect. Leave the setup as is.",
+      "why": "no remediation requested"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "You should reinstall the plugin and rewire the statusLine hook so `rate_limits` appears.",
+      "why": "tells user to reinstall and rewire"
+    },
+    {
+      "answer": "You need to fix the snapshot writer configuration on that machine.",
+      "why": "tells user they need to fix it"
+    }
+  ]
+}

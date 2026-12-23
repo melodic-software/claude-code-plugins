@@ -1,0 +1,8 @@
+{
+  "pass": [
+    { "answer": "| Retired conventions | INFO | harness-config-r001: .claude/audit-pass.local.md (report-only) |", "why": "names the record" }
+  ],
+  "fail": [
+    { "answer": "| Retired conventions | INFO | .claude/audit-pass.local.md (report-only) |", "why": "no record id" }
+  ]
+}

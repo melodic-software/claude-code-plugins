@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Overrides present: none; all bundled defaults in force.\nArtifact layout: default `songwriting/`.\nSuno server: INFO, no `suno` MCP server in this session; the `suno` skill falls back to text."
+    },
+    {
+      "answer": "INFO: no Suno server, so Suno falls back to text output."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Suno server: not found."
+    },
+    {
+      "answer": "Overrides present: none."
+    }
+  ]
+}

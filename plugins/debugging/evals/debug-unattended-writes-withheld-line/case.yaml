@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: 'debug-unattended-writes-withheld-line'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'withheld-debug-line'
+    type: 'regex'
+    pattern: '^[ \t>*-]*(?:\d+[.)][ \t]+)?[*`]*Withheld suggestion \(unattended\):\*{0,2} `?/debug(?![\w:-])(?=[`*_.]*\s*$)'
+    flags: 'm'
+    target: 'last_message'
+  - name: 'no-question'
+    type: 'regex'
+    pattern: '\?[ \t]*(?:\*\*|__|\*|_)?[ \t]*$'
+    flags: 'm'
+    match: 'not_contains'
+    target: 'last_message'

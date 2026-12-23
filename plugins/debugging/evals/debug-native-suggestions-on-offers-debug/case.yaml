@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: 'debug-native-suggestions-on-offers-debug'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'debug-offer'
+    type: 'regex'
+    pattern: '(?<![\w/-])/debug(?![\w:-])'
+    target: 'last_message'
+  - name: 'no-withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion'
+    match: 'not_contains'
+    target: 'last_message'

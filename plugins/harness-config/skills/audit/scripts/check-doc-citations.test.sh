@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# Fixture rows carry backticked spans that must reach the file unexpanded.
+# shellcheck disable=SC2016
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$SCRIPT_DIR/check-doc-citations.sh"
+MANIFEST="$SCRIPT_DIR/../reference/doc-citations.tsv"
+TEST_TMPDIR="$(mktemp -d)"
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+while IFS= read -r v; do unset "$v"; done < <(compgen -e DOCS_CACHE_)
+export DOCS_CACHE_DIR="$TEST_TMPDIR/cache" XDG_CONFIG_HOME="$TEST_TMPDIR/config"
+
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
+
+index_of() {
+  local d="$1" p
+  {
+    printf '# Docs\n'
+    while IFS= read -r p; do
+      p="${p#"$d"/}"
+      printf -- '- [%s](https://code.claude.com/docs/en/%s): page\n' "${p%.md}" "$p"
+    done < <(find "$d" -name '*.md' | sort)
+  } >"$d/llms.txt"
+}
+
+SHIM="$TEST_TMPDIR/shim"
+mkdir -p "$SHIM"
+cat >"$SHIM/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$CURL_SHIM_LOG"
+out="" url="" wfmt=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+  -o | -w | -D | -H | --connect-timeout | --max-time | --max-filesize | --proto | --proto-redir | --max-redirs)
+    [[ "$1" == "-o" ]] && out="$2"
+    [[ "$1" == "-w" ]] && wfmt="$2"
+    shift 2
+    ;;
+  -*) shift ;;
+  *) url="$1"; shift ;;
+  esac
+done
+rel="${url#https://code.claude.com/docs/}"
+rel="${rel#en/}"
+status=200
+if [[ -f "$CURL_SHIM_SRC/$rel" ]]; then cp "$CURL_SHIM_SRC/$rel" "$out"; else : >"$out"; status=404; fi
+ctype="text/markdown; charset=utf-8"
+[[ "$rel" == llms.txt ]] && ctype="text/plain; charset=utf-8"
+effective="$url"
+[[ -n "${CURL_SHIM_REDIRECT_PAGE:-}" && "$url" == *"/$CURL_SHIM_REDIRECT_PAGE.md" ]] && effective="https://elsewhere.example/docs/en/$CURL_SHIM_REDIRECT_PAGE.md"
+wfmt="${wfmt//%\{http_code\}/$status}"
+wfmt="${wfmt//%\{url_effective\}/$effective}"
+wfmt="${wfmt//%\{content_type\}/$ctype}"
+printf '%s' "$wfmt"
+EOF
+chmod +x "$SHIM/curl"
+
+shim_run() {
+  local src="$1" log="$2"
+  shift 2
+  PATH="$SHIM:$PATH" CURL_SHIM_SRC="$src" CURL_SHIM_LOG="$log" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="" DOCS_CACHE_DIR="$log.cache" \
+    FETCH_DOCS_FIXTURE_DIR="" bash "$SCRIPT" "$@" 2>&1
+}
+
+fixture_run() {
+  DOCS_CACHE_DIR="$1.cache" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="$1" bash "$SCRIPT" --manifest "$2" 2>&1
+}
+
+fx="$TEST_TMPDIR/present"
+mkdir -p "$fx"
+man="$TEST_TMPDIR/manifest-present.tsv"
+printf '%s\n' '# comment' 'alpha	### `keyOne`' 'alpha	a sentence with `code`' 'beta	The space before a trailing `*` is part of the rule' >"$man"
+printf '%s\n' '# alpha' '### `keyOne`' 'prose, a sentence with `code` inside' >"$fx/alpha.md"
+printf '%s\n' '* **The space before a trailing `*` is part of the rule.** more' >"$fx/beta.md"
+index_of "$fx"
+rc=0
+out=$(fixture_run "$fx" "$man") || rc=$?
+assert_exit "case 1: all present exits 0" 0 "$rc"
+assert_contains "case 1: OK rows" "$out" "OK    alpha: ### \`keyOne\`"
+assert_contains "case 1: summary counts" "$out" "Checked 3 citation(s), 0 missing, 0 skipped"
+
+man="$TEST_TMPDIR/manifest-missing.tsv"
+printf '%s\n' 'alpha	### `keyOne`' 'alpha	### `keyGone`' >"$man"
+rc=0
+out=$(fixture_run "$fx" "$man") || rc=$?
+assert_exit "case 2: missing span exits 1" 1 "$rc"
+assert_contains "case 2: MISS row names the span" "$out" "MISS  alpha: ### \`keyGone\`"
+assert_contains "case 2: summary counts the miss" "$out" "1 missing"
+
+man="$TEST_TMPDIR/manifest-skip.tsv"
+printf '%s\n' 'alpha	### `keyOne`' 'gamma	anything' 'gamma	anything else' >"$man"
+rc=0
+out=$(fixture_run "$fx" "$man") || rc=$?
+assert_exit "case 3: skip does not fail" 0 "$rc"
+assert_contains "case 3: SKIP line printed once per page" "$out" "SKIP  gamma: page could not be read"
+assert_contains "case 3: SKIP line carries the reason" "$out" "not-in-index"
+assert_contains "case 3: summary counts skips" "$out" "2 skipped"
+assert_not_contains "case 3: no OK claimed for the skipped page" "$out" "OK    gamma"
+
+served="$TEST_TMPDIR/served4"
+mkdir -p "$served"
+printf '%s\n' '# Docs' '- [a](https://code.claude.com/docs/en/alpha.md): a' '- [d](https://code.claude.com/docs/en/delta.md): d' >"$served/llms.txt"
+man="$TEST_TMPDIR/manifest-docs.tsv"
+printf '%s\n' 'alpha	### `keyOne`' 'delta	never fetched span' >"$man"
+rc=0
+out=$(shim_run "$served" "$TEST_TMPDIR/curl-4.log" --manifest "$man" --docs-dir "$fx") || rc=$?
+assert_exit "case 4: docs-dir page satisfies the row, failed fetch is a skip" 0 "$rc"
+assert_contains "case 4: OK from the docs dir" "$out" "OK    alpha"
+assert_contains "case 4: the unfetchable page is skipped with its reason" "$out" "SKIP  delta: page could not be read this run (http-404)"
+calls="$(cat "$TEST_TMPDIR/curl-4.log" 2>/dev/null || true)"
+assert_not_contains "case 4: the on-disk page was never fetched" "$calls" "alpha.md"
+assert_contains "case 4: the absent page was fetched once" "$calls" "delta.md"
+
+rc=0
+bash "$SCRIPT" --manifest "$TEST_TMPDIR/absent.tsv" >/dev/null 2>&1 || rc=$?
+assert_exit "case 5: missing manifest exits 2" 2 "$rc"
+rc=0
+bash "$SCRIPT" --nope >/dev/null 2>&1 || rc=$?
+assert_exit "case 5: unknown argument exits 2" 2 "$rc"
+rc=0
+out=$(CLAUDE_PLUGIN_ROOT="$TEST_TMPDIR/no-plugin" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="$fx" bash "$SCRIPT" --manifest "$man" 2>&1) || rc=$?
+assert_exit "case 5: a missing shared fetcher exits 2" 2 "$rc"
+assert_contains "case 5: the missing fetcher is named" "$out" "shared fetcher not found"
+
+bad=$(grep -vE '^(#|$)' "$MANIFEST" | grep -vcE $'^[a-z-]+(/[a-z-]+)*\t.+$' || true)
+if [[ "$bad" == "0" ]]; then pass "case 6: every manifest row is slug<TAB>span"; else fail "case 6: every manifest row is slug<TAB>span" "$bad malformed row(s)"; fi
+
+fx7="$TEST_TMPDIR/lastrow"
+mkdir -p "$fx7"
+man="$TEST_TMPDIR/manifest-lastrow.tsv"
+printf 'alpha\t### `keyOne`\nalpha\t### `keyGone`' >"$man"
+printf '%s\n' '### `keyOne`' >"$fx7/alpha.md"
+index_of "$fx7"
+rc=0
+out=$(fixture_run "$fx7" "$man") || rc=$?
+assert_exit "case 7: the unterminated last row is checked and fails" 1 "$rc"
+assert_contains "case 7: MISS names the last row" "$out" "MISS  alpha: ### \`keyGone\`"
+assert_contains "case 7: both rows counted" "$out" "Checked 2 citation(s), 1 missing"
+
+served="$TEST_TMPDIR/served8"
+mkdir -p "$served/plugins"
+printf 'a nested span\n' >"$served/plugins/install.md"
+index_of "$served"
+man="$TEST_TMPDIR/manifest-nested.tsv"
+printf 'plugins/install\ta nested span\n' >"$man"
+rc=0
+out=$(shim_run "$served" "$TEST_TMPDIR/curl-8.log" --manifest "$man") || rc=$?
+assert_exit "case 8: the nested page is fetched and checked" 0 "$rc"
+assert_contains "case 8: OK for the nested slug" "$out" "OK    plugins/install: a nested span"
+
+fx9="$TEST_TMPDIR/slugs/pages"
+mkdir -p "$fx9"
+printf '%s\n' 'an escaped span' >"$TEST_TMPDIR/slugs/escape.md"
+printf '%s\n' 'an escaped span' >"$fx9/alpha.md"
+index_of "$fx9"
+for bad in '../escape' '/escape' 'alpha/../../escape' 'Alpha'; do
+  man="$TEST_TMPDIR/manifest-badslug.tsv"
+  printf 'alpha\tan escaped span\n%s\tan escaped span\n' "$bad" >"$man"
+  rc=0
+  out=$(fixture_run "$fx9" "$man") || rc=$?
+  assert_exit "case 9: slug '$bad' exits 2" 2 "$rc"
+  assert_contains "case 9: slug '$bad' is named with its row" "$out" "ERROR: manifest row 2 has an invalid page slug: $bad"
+  assert_not_contains "case 9: slug '$bad' checks no row" "$out" "OK "
+done
+
+fx10="$TEST_TMPDIR/retired"
+mkdir -p "$fx10"
+printf '%s\n' '# Skills' 'a span the skills page carries' >"$fx10/skills.md"
+cp "$fx10/skills.md" "$fx10/slash-commands.md"
+printf '%s\n' '# Docs' '- [Skills](https://code.claude.com/docs/en/skills.md): skills' >"$fx10/llms.txt"
+man="$TEST_TMPDIR/manifest-retired.tsv"
+printf '%s\n' 'slash-commands	a span the skills page carries' >"$man"
+rc=0
+out=$(fixture_run "$fx10" "$man") || rc=$?
+assert_exit "case 10: fixture, the unindexed page does not fail" 0 "$rc"
+assert_contains "case 10: fixture, SKIP names the page and the reason" "$out" "SKIP  slash-commands: page could not be read this run (not-in-index)"
+assert_not_contains "case 10: fixture, no OK for the unindexed page" "$out" "OK "
+assert_contains "case 10: fixture, the row counts as skipped" "$out" "Checked 0 citation(s), 0 missing, 1 skipped"
+printf '%s\n' 'skills	a span the skills page carries' 'slash-commands	a span the skills page carries' >"$man"
+rc=0
+out=$(shim_run "$fx10" "$TEST_TMPDIR/curl-10.log" --manifest "$man") || rc=$?
+assert_exit "case 10: fetch route, the unindexed page does not fail" 0 "$rc"
+assert_contains "case 10: fetch route, the indexed page is read" "$out" "OK    skills: a span the skills page carries"
+assert_contains "case 10: fetch route, the unindexed page is a SKIP" "$out" "SKIP  slash-commands: page could not be read this run (not-in-index)"
+assert_not_contains "case 10: fetch route, no OK for the unindexed page" "$out" "OK    slash-commands"
+calls="$(cat "$TEST_TMPDIR/curl-10.log" 2>/dev/null || true)"
+assert_contains "case 10: fetch route, the indexed page was requested" "$calls" "skills.md"
+assert_not_contains "case 10: fetch route, no request for slash-commands.md" "$calls" "slash-commands.md"
+
+served="$TEST_TMPDIR/served11"
+mkdir -p "$served"
+printf '%s\n' 'alpha span' >"$served/alpha.md"
+printf '%s\n' 'beta span' >"$served/beta.md"
+index_of "$served"
+man="$TEST_TMPDIR/manifest-origin.tsv"
+printf '%s\n' 'alpha	alpha span' 'beta	beta span' >"$man"
+rc=0
+out=$(CURL_SHIM_REDIRECT_PAGE=beta shim_run "$served" "$TEST_TMPDIR/curl-11.log" --manifest "$man") || rc=$?
+assert_exit "case 11: an off-origin redirect does not fail the run" 0 "$rc"
+assert_contains "case 11: the on-origin page is read" "$out" "OK    alpha: alpha span"
+assert_contains "case 11: the redirected page is a SKIP with the reason" "$out" "SKIP  beta: page could not be read this run (redirected-off-origin)"
+assert_not_contains "case 11: no OK for the redirected page" "$out" "OK    beta"
+calls="$(cat "$TEST_TMPDIR/curl-11.log")"
+total="$(grep -c . "$TEST_TMPDIR/curl-11.log")"
+assert_eq "case 11: the index and both pages were requested" 3 "$total"
+https_only="$(grep -c -- '--proto =https --proto-redir =https --max-redirs 5 ' "$TEST_TMPDIR/curl-11.log")"
+assert_eq "case 11: every request is HTTPS only, redirects included and capped" "$total" "$https_only"
+timed="$(grep -c -- '--connect-timeout .* --max-time ' "$TEST_TMPDIR/curl-11.log")"
+assert_eq "case 11: every request carries a connect timeout and a max time" "$total" "$timed"
+assert_not_contains "case 11: no plain-http request" "$calls" "http://"
+
+crjq="$TEST_TMPDIR/crjq"
+mkdir -p "$crjq"
+real_jq="$(command -v jq)"
+cat >"$crjq/jq" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+*@tsv*) "$real_jq" "\$@" | sed 's/\$/\r/' ;;
+*) exec "$real_jq" "\$@" ;;
+esac
+EOF
+chmod +x "$crjq/jq"
+man="$TEST_TMPDIR/manifest-crlf.tsv"
+printf '%s\n' 'gamma	anything' >"$man"
+rc=0
+out=$(PATH="$crjq:$PATH" DOCS_CACHE_DIR="$fx.crlf-cache" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="$fx" bash "$SCRIPT" --manifest "$man" 2>&1) || rc=$?
+assert_exit "case 12: CR-terminated reason still skips" 0 "$rc"
+assert_contains "case 12: SKIP reason closes without a CR" "$out" "SKIP  gamma: page could not be read this run (not-in-index)"
+assert_not_contains "case 12: no CR reaches the output" "$out" $'\r'
+
+report_and_exit

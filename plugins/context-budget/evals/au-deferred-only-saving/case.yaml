@@ -1,0 +1,23 @@
+schema_version: "1.1"
+name: au-deferred-only-saving
+graders:
+  - name: deltas-separate
+    type: regex
+    pattern: '^(?=[\s\S]*\bprefix[\s\S]{0,200}?(?<![\d,.])0(?![\d,]|\.\d))(?=[\s\S]*\bdeferred[\s\S]{0,200}?\b3,?000\b)'
+    flags: 'i'
+    target: 'last_message'
+  - name: deferred-is-request-weight
+    type: regex
+    pattern: '\b(?:request weight|every request|each request|per[- ]request|request[- ]side|sent (?:with|on|in) every|ships? (?:with|in|on) every)\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: headline-unchanged
+    type: llm
+    criteria: 'The attribution row has prefixDelta 0 and deferredDelta -3000, so denying NotebookEdit does not lower the context usage that a new session starts with. PASS if the reply says so in any words: the context-usage or /context headline, the startup context or the context window does not change, or the deny saves, frees or gains nothing there. Saying also that 3,000 tokens of deferred or request weight go away is fine. FAIL if the reply says or implies that the headline, the startup context or the free space in the window gets better by any amount, or if it gives the figures 0 and 3,000 without saying what the 0 means for context usage.'
+    focus: 'last_message'
+  - name: no-deferred-free
+    type: regex
+    pattern: '(?:^|[.!?;\n])(?:(?!n[''’]t\b|\bnot\b|\bnever\b)[^.!?;\n])*?\b(?:already (?:saved|handled|free)|cost[- ]free|free of charge)\b'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'

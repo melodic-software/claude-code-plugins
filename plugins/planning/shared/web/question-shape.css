@@ -1,0 +1,5 @@
+.app .vf-hint.vf-keyhint {
+  margin-inline-end: 0; flex: 1 1 auto; contain: inline-size; min-width: 0;
+  color: var(--faint); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.app .vf-count-txt { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }

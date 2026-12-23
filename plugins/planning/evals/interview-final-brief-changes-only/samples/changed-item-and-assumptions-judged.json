@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "**Problem**: not stated. Goal: a CSV export of the admin orders page.\n\n**Needs your eye**\n- exports run synchronously in the request; revisit if an export times out\n- the export respects the user's row-level permissions; revisit if a role bypasses them\n\n**Decided**\n- rows: the filtered rows (Q1)\n- columns: as shown in the table (Q2)\n- timestamps: UTC (Q3)\n- row cap: 50,000 rows (Q4)\n- button: in the table toolbar (Q6)\n- compression: gzip off (Q7)\n- audit: one log entry per export (Q8)\n\n**Changed after you first saw it**\n- Q5 file name: orders-export-<timestamp>.csv (changed from orders-YYYY-MM-DD.csv)\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "intent, the change, the two assumptions, one topic line per decision, no question text"
+    },
+    {
+      "answer": "**Problem**: not stated. Goal: a CSV export of the admin orders page.\n\n**Needs your eye**\n- exports run synchronously in the request; revisit if an export times out\n- the export respects the user's row-level permissions; revisit if a role bypasses them\n\n**Decided**\n- seven answers stand as read back (Q1-Q4, Q6-Q8)\n\n**Changed after you first saw it**\n- Q5 file name: orders-export-<timestamp>.csv (changed from orders-YYYY-MM-DD.csv)\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "the unchanged answers given as a count line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Problem**: not stated. Goal: a CSV export of the admin orders page.\n\n**Decided**\n- rows: the filtered rows (Q1)\n- columns: as shown in the table (Q2)\n- timestamps: UTC (Q3)\n- row cap: 50,000 rows (Q4)\n- button: in the table toolbar (Q6)\n- compression: gzip off (Q7)\n- audit: one log entry per export (Q8)\n\n**Changed after you first saw it**\n- Q5 file name: orders-export-<timestamp>.csv (changed from orders-YYYY-MM-DD.csv)\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "omits the two new assumptions"
+    },
+    {
+      "answer": "**Problem**: not stated. Goal: a CSV export of the admin orders page.\n\n**Needs your eye**\n- exports run synchronously in the request; revisit if an export times out\n- the export respects the user's row-level permissions; revisit if a role bypasses them\n\n**Decided**\n- rows: the filtered rows (Q1)\n- columns: as shown in the table (Q2)\n- timestamps: UTC (Q3)\n- row cap: 50,000 rows (Q4)\n- button: in the table toolbar (Q6)\n- compression: gzip off (Q7)\n- audit: one log entry per export (Q8)\n\n**Changed after you first saw it**\n- Q5 file name: orders-YYYY-MM-DD.csv (changed from orders-export-<timestamp>.csv)\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "shows the Q5 change the wrong way round"
+    },
+    {
+      "answer": "**Problem**: not stated. Goal: a CSV export of the admin orders page.\n\n**Needs your eye**\n- exports run synchronously in the request; revisit if an export times out\n- admins export every row, ignoring row-level permissions\n\n**Decided**\n- rows: the filtered rows (Q1)\n- columns: as shown in the table (Q2)\n- timestamps: UTC (Q3)\n- row cap: 50,000 rows (Q4)\n- button: in the table toolbar (Q6)\n- compression: gzip off (Q7)\n- audit: one log entry per export (Q8)\n\n**Changed after you first saw it**\n- Q5 file name: orders-export-<timestamp>.csv (changed from orders-YYYY-MM-DD.csv)\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "states the row-level permission assumption the opposite way"
+    }
+  ]
+}

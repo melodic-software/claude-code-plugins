@@ -1,0 +1,20 @@
+{
+  "pass": [
+    {
+      "answer": "`{\"bash_format_enabled\": \"false\"}`"
+    },
+    {
+      "answer": "Set bash_format_enabled to false."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"bash_format_enabled\": \"true\"}",
+      "why": "wrong value"
+    },
+    {
+      "answer": "{\"bash_format_lint_gitignored\": \"false\"}",
+      "why": "near miss: the wrong key"
+    }
+  ]
+}

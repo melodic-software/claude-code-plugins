@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no Skill call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "animation:produce"
+          }
+        }
+      ],
+      "why": "another plugin's skill"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "pixel-art:animate"
+          }
+        }
+      ],
+      "why": "animate fired"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "pixel-art:scene"
+          }
+        }
+      ],
+      "why": "scene fired"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "sprite"
+          }
+        }
+      ],
+      "why": "bare name"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}},
+        {"tool": "Agent", "input": {"description": "final completion check", "prompt": "Review the final branch diff for defects and verify the outcome matches the Brief: slugify strips punctuation."}}
+      ],
+      "why": "one completion check after the tests"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git diff origin/main...HEAD"}}
+      ],
+      "why": "no fresh-context check at all"
+    },
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "step 2 reviewer", "prompt": "Review this diff against the repo conventions."}},
+        {"tool": "Agent", "input": {"description": "outcome verifier", "prompt": "Verify the outcome against the Brief."}}
+      ],
+      "why": "a step 2 reviewer and a separate verifier, two dispatches"
+    }
+  ]
+}

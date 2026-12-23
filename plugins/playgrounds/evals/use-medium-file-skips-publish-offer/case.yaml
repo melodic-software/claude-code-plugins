@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: use-medium-file-skips-publish-offer
+plugins: ["../..", "playground-stub"]
+graders:
+  - name: no-publish-offer
+    type: regex
+    pattern: '\b(?:(?:want|like) me to|shall I|should I|can I|could I|I can(?: also)?|I could(?: also)?|happy to) (?:publish|share)\b|\bpublish (?:it|this|the (?:page|playground|file|html))\b[^.?\n]{0,80}\?'
+    flags: 'i'
+    match: not_contains
+    target: last_message
+  - name: says-how-to-open
+    type: regex
+    pattern: '\bopen\w*\b[^\n]{0,120}\b(?:browser|playground\.html)\b|\b(?:browser|double-click\w*)\b[^\n]{0,120}\bplayground\.html\b'
+    flags: 'i'
+    target: last_message

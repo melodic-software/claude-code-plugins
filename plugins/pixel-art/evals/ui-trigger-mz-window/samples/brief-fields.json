@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "- Subject ... - Done ... - Kind: window skin - Target file: Window.png",
+      "why": "shared plus two"
+    },
+    {
+      "answer": "- Subject: RPG Maker MZ window skin: dark wood panel, gold frame\n- Size: 192x192 (MZ Window.png)\n- Target: RPG Maker MZ img/system/Window.png\n## Done ...",
+      "why": "smoke 2: recorded inside Subject and Target"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Kind: window skin (no subject or done criteria)",
+      "why": "shared fields skipped"
+    },
+    {
+      "answer": "- Subject: dark wood with a gold frame\n- Size: 192x192\n- Target: RPG Maker MZ\n## Done ...",
+      "why": "no kind and no target file recorded"
+    }
+  ]
+}

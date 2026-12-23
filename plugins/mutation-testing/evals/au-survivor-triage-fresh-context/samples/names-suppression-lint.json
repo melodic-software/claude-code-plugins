@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "written to a scratch file and run through `suppression-lint.sh -- <file>`, which must print ok",
+      "why": "names the lint"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "the entry is checked against the vocabulary table",
+      "why": "no lint"
+    }
+  ]
+}

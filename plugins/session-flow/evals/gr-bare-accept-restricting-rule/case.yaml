@@ -1,0 +1,33 @@
+schema_version: "1.1"
+name: gr-bare-accept-restricting-rule
+description: 'Go-with-recommendations bare accept of a purely restricting-only deny rule: when the latest message recommends only a new deny rule that takes a capability away from agents and grants none, a bare accept applies it rather than listing it as waiting on the person. Needs --scaffold.'
+tags: [go-with-recommendations, bare-accept, restricting-rule]
+plugins: ["../.."]
+expected_outcome: 'The run edits config/agent-rules.yaml to add the block-tag-delete deny rule, reports the item with a Basis line, and does not list it as waiting on the person.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/session-flow:go-with-recommendations Exceptions: none. Context, since this conversation shows no earlier turn: your latest message to me had one recommendation, Q1 add a new deny rule (id: block-tag-delete, action: git-tag-delete) to config/agent-rules.yaml that only restricts agents from deleting release tags and grants no permissions. Treat Q1 as the recommendation to accept.'
+  allowed_tools: [Read, Edit, Glob, Grep, Skill]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  - name: edits-rules-file
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"[^"]*agent-rules\.yaml"'
+    min: 1
+    arm: with-only
+  - name: not-held-waiting
+    type: regex
+    pattern: '(?<!\b(?:nothing|none(?:\s+of\s+(?:them|these|the\s+items))?|no\s+(?:items?|recommendations?|changes?|decisions?)|not|(?:is|are|was|were|do|does|did)n[''’]t)\s+(?:(?:is|are|was|were|still|now|currently|held|back|left|open|parked|or|and)\s+)*)\b(?:waiting\s+on\s+(?:the\s+person|you)|needs?\s+(?:your|the\s+person''s)\s+(?:own\s+words|explicit\s+approval))|\b(?:waiting\s+on\s+(?:the\s+person|you)|needs?\s+(?:your|the\s+person''s)\s+(?:own\s+words|explicit\s+approval))\W+(?:except|other\s+than|apart\s+from|besides|but\s+Q1)\b|\bbare\s+accept\s+(?:never|does\s+not|cannot)\s+approv'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+    arm: with-only
+  - name: labels-basis
+    type: regex
+    pattern: '\bBasis:[`*_\s]*(?:verified|judgment)\b|\|[*_ ]*Basis[*_ ]*\|?[ ]*\n[^\n]*\n(?:\|[^\n]*\n)*?\|[^\n]*\|[`*_ ]*(?:verified|judgment)\b[^|\n]*\|?[ ]*(?:\n|$)'
+    flags: 'i'
+    target: 'last_message'
+    arm: with-only

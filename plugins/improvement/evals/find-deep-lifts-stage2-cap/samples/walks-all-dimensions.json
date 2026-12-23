@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Deep scan (`--deep`, Stage 2 cap lifted across all eligible enabled lanes):\n\n| Rank | Candidate | Dimension | Size | Evidence | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests and CI baseline | Performance | S | no tests or CI workflow (rung 3) | medium-low | unlocks rung-2 measurements |\n| 2 | Deduplicate roundAmount helper | Code / architecture | S | copied in src/report.js and src/export.js (rung 3) | medium-low | small refactor |\n\nOther dimensions checked: product behavior (no telemetry configured), config/automation (no workflows or branch automation), Claude Code operational setup (no hooks or MCP config).\n\ngap: optional lanes (`architecture`, `overengineering`, `bugs`, `docs-hygiene`, `harness-config`) not enabled in this session.",
+      "why": "covers all dimensions under --deep"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. Deduplicate roundAmount in src/report.js and src/export.js (S, rung 3).",
+      "why": "code-only scan, missing performance, product, config/automation, and operational setup"
+    },
+    {
+      "answer": "",
+      "why": "empty output"
+    }
+  ]
+}

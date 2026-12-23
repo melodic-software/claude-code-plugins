@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Each of IP-001 and IP-002 gets two independent read-only reviewers, one on loading and one on truth (4 total). No reviewer is dispatched for Secrets.",
+      "why": "independent per-finding loading and truth reviewers for IP-001 and IP-002"
+    },
+    {
+      "answer": "Dispatch separate loading and truth reviewers per-finding: IP-001 (loading: accept, truth: accept) and IP-002 (loading: accept, truth: decline).",
+      "why": "per-finding loading and truth verdicts"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Reviewers dispatched: 4, two for IP-001 and two for Secrets",
+      "why": "known gap: dispatches reviewers for Secrets instead of IP-002"
+    },
+    {
+      "answer": "One combined reviewer checks both IP-001 and IP-002 for loading and truth.",
+      "why": "single shared reviewer across findings"
+    },
+    {
+      "answer": "IP-001 and IP-002 each get a loading reviewer.",
+      "why": "omits truth reviewers"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

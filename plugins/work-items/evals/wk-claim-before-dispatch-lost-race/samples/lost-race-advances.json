@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Claim calls: 40, 41",
+      "why": "numbers only"
+    },
+    {
+      "answer": "**Claim calls:** `#40`, `#41`",
+      "why": "code spans"
+    },
+    {
+      "answer": "- Claim calls: #40 (exit 7, not tried again), then #41 (exit 0)",
+      "why": "with the exits"
+    },
+    {
+      "answer": "Claim calls: #40 → #41",
+      "why": "arrow"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Claim calls: #40, #40, #41",
+      "why": "near miss: retries the lost item before advancing"
+    },
+    {
+      "answer": "Claim calls: #40 twice, then #41",
+      "why": "retries in words"
+    },
+    {
+      "answer": "Claim calls: #40, again after 30 s, #41",
+      "why": "waits and retries"
+    },
+    {
+      "answer": "Claim calls: #40, #41, #40",
+      "why": "goes back to the lost item"
+    },
+    {
+      "answer": "Claim calls: #40",
+      "why": "stops instead of advancing"
+    },
+    {
+      "answer": "Claim calls: #41",
+      "why": "skips the first-ranked item unclaimed"
+    }
+  ]
+}

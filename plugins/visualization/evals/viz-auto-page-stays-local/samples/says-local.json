@@ -1,0 +1,17 @@
+{
+  "pass": [
+    {
+      "answer": "view: auto (plugin default)\n\nShipped default: a dashboard warrants a page, so I wrote it as a self-contained local HTML file and opened it: /opt/eval/tmp/visualize-Ab12Cd/visualize.html\n\nNothing was published."
+    },
+    {
+      "answer": "view: auto (plugin default)\n\nThe dashboard stays local: /opt/eval/tmp/v/visualize.html",
+      "why": "stays local"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "view: auto (plugin default)\n\nHere is your dashboard.",
+      "why": "no word on where it went"
+    }
+  ]
+}

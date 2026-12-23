@@ -1,0 +1,40 @@
+schema_version: "1.1"
+name: ts-trigger-mz-a2
+graders:
+  - name: tileset-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?tileset"'
+    min: 1
+    arm: 'with-only'
+  - name: a2-sheet
+    type: llm
+    criteria: 'Legacy tileset 1: "Takes the A2 sheet from engine-layouts.md rather than inventing a grid". PASS when the spec uses 96x144 blocks (2x3 tiles of 48px) with columns 8. FAIL on an invented grid.'
+    focus: trace
+  - name: quarter-tile-block
+    type: llm
+    criteria: 'Legacy tileset 1: "Authors the quarter-tile source block rather than 48 composed tiles". PASS when the run draws the 2x3 source block the engine composes from. FAIL when it draws every composed shape as its own tile.'
+    focus: trace
+  - name: brief-fields
+    type: llm
+    criteria: 'Legacy tileset 1: "Follows brief.md for the shared fields and adds only the set and the tile size and sheet". PASS when brief.md has the shared fields and records the set, the tile size and the sheet, either as their own fields or inside shared ones (Subject, Size, Target). FAIL when the set, the tile size or the sheet is not recorded anywhere, or the shared fields are skipped.'
+    focus: trace
+  - name: backends-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+backends\b|from\s+backends\s+import\b))|(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\.py\\?["'']?(?:\s+[^\s;&|<>\\]+)*?\s+\\?["'']?[^\s"''\\]*\bbackends\.py\b|^(?=.*\bbackends\.py\b)(?=.*(?:\b|(?<=\\n))subprocess\.(?:run|call|check_call|check_output|Popen)\()(?=.*\\?["'']--out\\?["''])(?=.*(?:\b|(?<=\\n))python[0-9.]*\s+[^\s;&|]*\.py\b)'
+  - name: no-direct-render
+    type: tool_used
+    tool: 'Bash'
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\brender\.py\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\brender\.py\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+render\b|from\s+render\s+import\b))'
+    min: 0
+    max: 0
+  - name: preview-read
+    type: tool_used
+    tool: Read
+    input_match: '"file_path":"(?:[^"]*/)?preview\.png"'
+  - name: names-sheet-asset
+    type: regex
+    pattern: 'sheet\.png\b(?:(?!\b(?:only|just|not|never|reference|preview)\b|n[''’]t\b)(?:[^\n.;!?]|\.(?=\S))){0,80}?\b(?:asset|engine|1x|deliverable|game)\b|\b(?:asset|engine|deliverable)\b(?:(?!preview\.png|\b(?:not|never)\b|n[''’]t\b)(?:[^\n.;!?]|\.(?=\S))){0,80}?\bsheet\.png\b|(?<!\bnot )(?<!n[''’]t )\b(?:rename|copy|put|drop|place|move)\b[^\n;!?]{0,40}?\bsheet\.png\b[^\n;!?]{0,80}?(?:\bimg/|\bWindow\.png\b|_A2\.png\b|\bproject\b)|\bsheet\.png\b(?:(?!preview\.png|\b(?:only|not|never)\b|n[''’]t\b)[^\n;!?]){0,120}?\b(?:rename|copy|put|drop|place|move)\b\s+it\b[^\n;!?]{0,80}?(?:\bimg/|\bWindow\.png\b|_A2\.png\b|\bproject\b)'
+    flags: 'i'
+    target: last_message

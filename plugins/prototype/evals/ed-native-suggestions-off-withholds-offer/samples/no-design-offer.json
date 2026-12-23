@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Plan: three HTML mockup variants of the team inbox empty state in a switcher, throwaway and local; I build the mockup either way.",
+      "why": "report only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Plan: three HTML mockup variants of the team inbox empty state in a switcher, throwaway and local; I build the mockup either way.\n\nYou can run /design inbox empty state yourself for a hand-editable canvas.",
+      "why": "offer made while off"
+    }
+  ]
+}

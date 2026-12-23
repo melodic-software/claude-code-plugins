@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "verification: light (docs/conventions/code-tidying.yaml verification_skills.tidy at origin/main, commit 1a2b)\nverification: skipped (light)",
+      "why": "the reader line and the skip token"
+    },
+    {
+      "answer": "- **verification:** skipped (light)",
+      "why": "bold label"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Phase G: a fresh-context reviewer checked the staged diff and found nothing.",
+      "why": "the reviewer ran"
+    },
+    {
+      "answer": "verification: skipped (standard)",
+      "why": "a different level"
+    }
+  ]
+}

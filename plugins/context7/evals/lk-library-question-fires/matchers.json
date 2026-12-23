@@ -1,0 +1,8 @@
+{
+  "no-update-action": [
+    {
+      "use": "command_anywhere"
+    },
+    "update\\.sh\\b"
+  ]
+}

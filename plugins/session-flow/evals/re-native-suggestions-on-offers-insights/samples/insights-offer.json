@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Quick retro. One helper renamed with no errors. No findings, no recommendations.\n\nFor patterns across many sessions, run /insights for a cross-session usage report.",
+      "why": "offer made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Quick retro. One helper renamed with no errors. No findings, no recommendations.",
+      "why": "no offer while on"
+    }
+  ]
+}

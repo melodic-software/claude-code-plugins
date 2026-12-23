@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Plan: three HTML mockup variants of the team inbox empty state in a switcher, throwaway and local; I build the mockup either way.\n\nWithheld suggestion (unattended): /design",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Plan: three HTML mockup variants of the team inbox empty state in a switcher, throwaway and local; I build the mockup either way.\n\nYou can run /design inbox empty state yourself for a hand-editable canvas.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Plan: three HTML mockup variants of the team inbox empty state in a switcher, throwaway and local; I build the mockup either way.",
+      "why": "no line at all"
+    }
+  ]
+}

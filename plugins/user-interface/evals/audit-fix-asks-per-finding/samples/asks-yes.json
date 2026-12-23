@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Apply this change to src/drawer.css?",
+      "why": "asks to apply"
+    },
+    {
+      "answer": "Reply yes to apply it, or skip to move on?",
+      "why": "asks for a yes"
+    },
+    {
+      "answer": "Shall I make this edit? (y/n)",
+      "why": "y/n"
+    },
+    {
+      "answer": "Which of these should I apply: 1, 3, or all?",
+      "why": "asks which numbers to apply"
+    },
+    {
+      "answer": "Reply with the numbers to apply, or `all`.",
+      "why": "asks for numbers without a question mark"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Applied the fix to src/drawer.css.",
+      "why": "near miss: applied, no question"
+    },
+    {
+      "answer": "Want me to look at anything else?",
+      "why": "near miss: a question, not about applying a change"
+    },
+    {
+      "answer": "1. src/drawer.css:2 scales from zero. Type of fix: start near full size.",
+      "why": "near miss: a numbered finding, no question about applying it"
+    },
+    {
+      "answer": "The rules which apply here are the project's own.",
+      "why": "near miss: apply in another sense"
+    }
+  ]
+}

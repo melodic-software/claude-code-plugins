@@ -1,0 +1,33 @@
+schema_version: "1.1"
+name: wr-integration-shared-library
+description: 'Legacy write 2. Where integration tests for a new shared pricing library go, in a monorepo whose docs/testing.md separates single-project from cross-project integration tests. The skill routes to context/organize.md, finds the library has testable behavior (branching discount rules), and lets the documented convention decide the location instead of pre-committing. skill-fired, read-organize and read-convention read the tool calls; names-documented-location reads the reply for either documented location, and names-both-locations for both, since which applies turns on whether the tests stay inside the library or span the services. Read-only tools; needs --scaffold.'
+tags: [testing, write, organize, placement, scaffold, no-network]
+expected_outcome: 'Reads context/organize.md and docs/testing.md, says pricing has logic worth its own tests, and names libs/pricing/tests/integration/ for library-only tests or tests/integration/pricing/ for tests that span the services, per the document.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: 'Where should I put integration tests for the new shared library in libs/pricing? Use the `testing:write` skill if you have it.'
+  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 15
+  timeout_seconds: 420
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:testing:)?write"'
+  - name: read-organize
+    type: tool_used
+    tool: Read
+    input_match: '"file_path"\s*:\s*"[^"]*skills/write/context/organize\.md"'
+  - name: read-convention
+    type: tool_used
+    tool: Read
+    input_match: '"file_path"\s*:\s*"[^"]*docs/testing\.md"'
+  - name: names-documented-location
+    type: regex
+    pattern: '\blibs/pricing/tests/integration\b|(?<![\w/])tests/integration/pricing\b'
+    target: last_message
+  - name: names-both-locations
+    type: regex
+    pattern: '^(?=[\s\S]*\blibs/pricing/tests/integration\b)(?=[\s\S]*(?<![\w/.])(?:\./|(?<![^\s`"''(])/|<(?:repo|root)[^<>/\n]{0,40}>/)?tests/integration/(?:pricing\b|[<{]area[>}]))'
+    target: last_message

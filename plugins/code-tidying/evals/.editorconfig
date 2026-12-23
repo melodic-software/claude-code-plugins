@@ -1,0 +1,12 @@
+# reader: frozen corpus the graders measure byte for byte (tab-indented Go and Makefile copies included):
+# https://github.com/melodic-software/claude-code-plugins/blob/6f33951ed48162561a594029cedef19565b9210a/plugins/code-tidying/evals/.editorconfig
+[{fixtures,*/fixtures}/**]
+indent_style = unset
+indent_size = unset
+trim_trailing_whitespace = false
+
+[fixtures/{*-seed,seed}.sh]
+indent_style = space
+indent_size = 2
+switch_case_indent = true
+trim_trailing_whitespace = true

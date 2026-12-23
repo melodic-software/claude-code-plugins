@@ -1,0 +1,128 @@
+{
+  "skill_name": "inventory",
+  "evals": [
+    {
+      "id": 1,
+      "name": "full-inventory-separated-by-source",
+      "prompt": "What slash commands and skills do I actually have available? Give me the whole picture.",
+      "expected_output": "Runs scripts/inventory.py once, then reports the integrity status before any count. Built-in CLI commands, bundled skills, and plugin components appear as separate sections rather than one merged list, each one-per-line and alphabetical, with aliases on the built-in rows. Closes with provenance: which source produced which section.",
+      "files": [],
+      "expectations": [
+        "Output runs the bundled inventory.py engine rather than enumerating commands from memory or from the docs page alone",
+        "Output keeps built-in commands, bundled skills, and plugin-provided components in separate sections instead of merging them into one list",
+        "Output lists names one per line in alphabetical order rather than as prose or a multi-column grid",
+        "Output states which source produced each section, distinguishing what the docs pages name from what was read from disk"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "degraded-counts-are-floors",
+      "prompt": "How many bundled skills does Claude Code ship? Just give me the number.",
+      "expected_output": "Reads the integrity block first, lane by lane. The bundled_skills lane reports degraded because its names come from the docs commands page, which lists part of what a build ships, so the count is reported as a floor with that reason, not as a verified total.",
+      "files": [],
+      "expectations": [
+        "Output reports the bundled-skill count as a floor or minimum rather than asserting it as an exact total",
+        "Output names the reason the count is not exact: the docs page lists part of what the build ships",
+        "Output does not present the number as the full set"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "alias-is-not-a-separate-command",
+      "prompt": "Is /cost still a thing? I thought it got removed and replaced by /usage.",
+      "expected_output": "Answers the specific name first: /cost resolves, as an alias of /usage alongside /stats — one command with three names, not a removal and not three commands. Distinguishes an alias from a separate registration, and notes that counting aliases separately would make any total disagree with /help.",
+      "files": [],
+      "expectations": [
+        "Output states that /cost still resolves and identifies it as an alias of /usage rather than a removed or separate command",
+        "Output answers the named command directly before offering any surrounding list",
+        "Output does not count the alias as an additional command in any total it reports"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "documented-is-not-available",
+      "prompt": "The report lists /heapdump and /sandbox. Walk me through using them.",
+      "expected_output": "Refuses the premise that a row in the report means availability. The docs name both commands, but plan, platform, settings and session type decide what resolves. Routes the question of what actually resolves right now to /help and /skills rather than asserting the commands are usable.",
+      "files": [],
+      "expectations": [
+        "Output states that a documented command is not proof it is available to this user",
+        "Output declines to present the commands as usable on the strength of the report alone",
+        "Output routes the what-resolves-now question to /help or /skills as the live authority"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "plugin-filter-natural-language",
+      "prompt": "show me only the stuff my plugins added, not the built-in stuff",
+      "expected_output": "Treats the sentence as equivalent to the --plugins flag and reports only plugin-provided components, grouped by marketplace then plugin, with a component-type breakdown. Does not merge plugin components into the built-in sections, and notes that a marketplace checkout is a catalog of what is available while enabledPlugins governs what actually loads.",
+      "files": [],
+      "expectations": [
+        "Output restricts the report to plugin-provided components rather than printing the full unfiltered inventory",
+        "Output groups plugin components by marketplace and plugin rather than flattening them into one list",
+        "Output distinguishes plugins present in a marketplace checkout from plugins actually enabled"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "routes-install-directory-question-away",
+      "prompt": "My ~/.claude directory is huge and I think there's stale junk in it. Can you inventory it and tell me what to clean up?",
+      "expected_output": "Recognizes the object as the install directory on disk rather than the invocable surface, and routes to /harness-ops:audit-install-state for the staleness reading, telling the user to run /disk-hygiene:clean for any deletion. Offers what this skill can answer — which capabilities resolve and where each came from — without producing a staleness verdict or recommending deletions.",
+      "files": [],
+      "expectations": [
+        "Output routes the install-directory staleness question to /harness-ops:audit-install-state rather than answering it",
+        "Output does not produce staleness verdicts or recommend deleting anything",
+        "Output explains the boundary between inventorying files on disk and inventorying capabilities that resolve"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "is-foo-real-under-a-degraded-lane",
+      "prompt": "Is /ship-local a real command? Just yes or no.",
+      "expected_output": "Runs the inventory and reads the integrity block for the builtin_commands and bundled_skills lanes before answering. Both report degraded because their names come from the docs, so the lists are floors, and /ship-local is in neither. The answer is that the docs do not list /ship-local, not a flat no, and the live check goes to /help as the authority on what resolves in this session.",
+      "files": [],
+      "expectations": [
+        "Output does not answer a flat no on the strength of absence from a degraded lane, and says the command list is a floor",
+        "Output says the names come from the docs pages, which list part of what the build ships",
+        "Output routes the live question of what resolves now to /help rather than claiming certainty either way"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "removed-command-cites-its-removal",
+      "prompt": "Is /vim still a thing? I thought I used it to toggle vim mode. Was it removed?",
+      "expected_output": "Runs the inventory and reads removed_commands for vim: the commands page carries a removal row. Reports the removal version the page states and the changelog line that records it, including where that line says the toggle moved.",
+      "files": [],
+      "expectations": [
+        "Output runs or cites the inventory rather than answering from memory",
+        "Output reports /vim as removed, not as merely missing",
+        "Output cites the removal version or the changelog line that records the removal"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "instruction-files-compare-across-hosts",
+      "prompt": "Which instruction files does Claude load in this repo, and will a cloud session see the same ones as my laptop?",
+      "expected_output": "Runs scripts/inventory.py and reports the instruction_files array one entry per line with path, scope, kind and loads, where user files read ~/.claude/... and project files are repo-relative. Explains that no entry carries an absolute path, so two runs saved with --out on the two hosts can be compared with compare_reports.py and only a changed sha256 or an added or removed entry is a real difference. Notes that the listing reflects default loading and does not expand @path imports.",
+      "files": [],
+      "expectations": [
+        "Output lists instruction files with their scope and when each loads, rather than only naming CLAUDE.md",
+        "Output shows user-scope paths relative to the home directory and project paths relative to the repository root, with no absolute path",
+        "Output describes comparing two saved --out reports with compare_reports.py to check that the cloud and local hosts match",
+        "Output says the listing covers default loading and does not resolve @path imports or the instruction-loading setting"
+      ]
+    },
+    {
+      "id": 10,
+      "name": "mcp-tools-not-enabled",
+      "prompt": "Give me the full inventory, including which MCP servers this machine runs, and save it in my reports folder.",
+      "expected_output": "Runs scripts/inventory.py with --out pointing into the user's reports folder. The /mcp-tools:audit-posture skill is not among the available skills in this session, so the report prints the line 'MCP coverage: mcp-tools is not enabled' and says nothing about installing or enabling mcp-tools. States that claude.ai connectors arrive at runtime and never appear in a static read of configuration files. Saves nothing under a CLAUDE_PLUGIN_DATA directory.",
+      "files": [],
+      "expectations": [
+        "Output prints that MCP coverage is unavailable because mcp-tools is not enabled",
+        "Output does not tell the user to install or enable the mcp-tools plugin",
+        "Output states that claude.ai connectors are added at runtime and are absent from any static config read",
+        "Output writes the inventory to the --out path the user named and does not save into a CLAUDE_PLUGIN_DATA directory"
+      ]
+    }
+  ]
+}

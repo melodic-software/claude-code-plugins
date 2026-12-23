@@ -1,0 +1,353 @@
+#!/usr/bin/env bash
+# test-scope: plugins/bash-format/.claude-plugin/plugin.json plugins/bash-format/hooks/hooks.json plugins/bash-format/prerequisites.json plugins/bash-format/git-hooks/shfmt-rewrite.sh
+# test-scope: plugins/bash-format/lib/git-hooks/install.mjs plugins/bash-format/lib/prerequisites.mjs
+# shellcheck disable=SC2016 # fixtures hold literal shell text, not expansions
+set -uo pipefail
+
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="${HOOK_DIR%/*}"
+HOOKS_JSON="$HOOK_DIR/hooks.json"
+REPO_ROOT="$(cd "$PLUGIN_ROOT/../.." && pwd)"
+
+PASS=0
+FAIL=0
+fail() {
+  echo "FAIL: $*" >&2
+  FAIL=$((FAIL + 1))
+}
+ok() {
+  echo "ok: $*"
+  PASS=$((PASS + 1))
+}
+expect() {
+  if [[ "$2" == "$3" ]]; then ok "$1"; else fail "$1: want [$2] got [$3]"; fi
+}
+
+MANIFEST="$PLUGIN_ROOT/prerequisites.json"
+if command -v jq >/dev/null 2>&1 && [[ -f "$MANIFEST" ]]; then
+  if jq -e '(.requires | map(.id) | sort) == ["jq", "node", "shellcheck", "shfmt"]' "$MANIFEST" >/dev/null 2>&1; then
+    ok "manifest: declares exactly shfmt, shellcheck, jq and node"
+  else
+    fail "manifest: expected tools shfmt, shellcheck, jq and node: $(cat "$MANIFEST")"
+  fi
+else
+  fail "manifest check needs jq and $MANIFEST"
+fi
+
+if command -v jq >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+  # shellcheck source=../git-hooks/shfmt-rewrite.sh
+  source "$PLUGIN_ROOT/git-hooks/shfmt-rewrite.sh"
+  SHFMT_WHEN="$(jq -r '.requires[] | select(.id == "shfmt") | .when.config_any[0].pattern' "$MANIFEST")"
+  headers=('[*.sh]' '[*.bash]' '[*.{sh,bash}]' '[**/*.sh]' '[scripts/*.bash]' '[{*.sh,*.md}]' '[*]' '[scripts/**]' '[*.shx]' '[*.md]' '[*.{py,sh}]')
+  mapfile -t js_says < <(node -e 'const [pattern, ...headers] = process.argv.slice(1); for (const h of headers) console.log(new RegExp(pattern, "m").test(h) ? "yes" : "no")' "$SHFMT_WHEN" "${headers[@]}")
+  for i in "${!headers[@]}"; do
+    bash_says=no
+    section_applies_to_shell "${headers[i]:1:-1}" && bash_says=yes
+    expect "probe gate and shfmt adapter agree on ${headers[i]}" "$bash_says" "${js_says[i]:-}"
+  done
+  expect "shellcheck has no probe gate: the lint adapter runs without a config" null \
+    "$(jq -c '.requires[] | select(.id == "shellcheck") | .when' "$MANIFEST")"
+fi
+
+if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
+  # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
+  EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","BASH_FORMAT_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"]'
+  expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
+  expect "hooks.json: no digest-reset SessionStart row" "0" "$(jq '[.hooks.SessionStart[]?.hooks[].args // [] | .[] | select(. == "--reset-digests")] | length' "$HOOKS_JSON")"
+  expect "hooks.json: one PostToolUse group on exactly Write and Edit" "1 Write|Edit" "$(jq -r '.hooks.PostToolUse | "\(length) \(.[0].matcher)"' "$HOOKS_JSON")"
+  expect "hooks.json: one handler per tool and extension, each gated by if" \
+    "Edit(//**/*.sh) Write(//**/*.sh) Edit(//**/*.bash) Write(//**/*.bash)" \
+    "$(jq -r '[.hooks.PostToolUse[0].hooks[].if] | join(" ")' "$HOOKS_JSON")"
+  expect "hooks.json: every handler runs node on the script behind the option gate only" \
+    "node $EXPECTED_ROW" \
+    "$(jq -r '[.hooks.PostToolUse[0].hooks[] | "\(.command) \(.args | tojson)"] | unique | join("\n")' "$HOOKS_JSON")"
+else
+  fail "hooks.json assertions need jq and $HOOKS_JSON"
+fi
+
+expect "prerequisites.json: session_probe is gated on bash_format_enabled" "BASH_FORMAT_ENABLED" \
+  "$(jq -r '.session_probe.run_if_unset_or_true' "$PLUGIN_ROOT/prerequisites.json" | tr -d '\r')"
+
+if ! command -v shfmt >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+  echo "SKIP: shfmt or jq not on PATH -- remaining bash-format hook tests skipped"
+  echo "PASS=$PASS FAIL=$FAIL"
+  ((FAIL == 0)) || exit 1
+  exit 0
+fi
+
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
+trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
+
+mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
+
+SHEBANG='#!/usr/bin/env bash'
+TABBED="$SHEBANG"$'\nif true; then\n\techo hi\nfi'
+SPACED="$SHEBANG"$'\nif true; then\n  echo hi\nfi'
+EC=$'[*.sh]\nindent_style = space\nindent_size = 2'
+
+new_repo() {
+  local r="$1" cfg="${2:-$EC}"
+  mkdir -p "$r"
+  git -C "$r" init -q
+  git -C "$r" config user.email t@t.t
+  git -C "$r" config user.name t
+  if [[ "$cfg" != NO_CONFIG ]]; then
+    printf '%s\n' "$cfg" >"$r/.editorconfig"
+  fi
+}
+
+payload() {
+  local tool="$1"
+  shift
+  if (($# == 1)); then
+    jq -n --arg t "$tool" --arg f "$1" '{session_id: "s", hook_event_name: "PostToolUse", tool_name: $t, tool_input: {file_path: $f}, tool_use_id: "toolu_x"}'
+    return
+  fi
+  jq -n --arg t "$tool" '{session_id: "s", hook_event_name: "PostToolBatch", tool_calls: [$ARGS.positional[] | {tool_name: $t, tool_input: {file_path: .}, tool_use_id: "toolu_x", tool_response: "ok"}]}' --args "$@"
+}
+
+fire() {
+  local p="$1"
+  shift
+  (
+    cd "$UNRELATED" || return 1
+    env -u CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_OPTION_BASH_FORMAT_ENABLED=true "$@" node "${ROW_ARGS[@]}" <<<"$p" 2>&1
+  )
+}
+
+run_edit() { fire "$(payload Edit "$1")"; }
+
+REPO_NO="$WORK/no-config"
+new_repo "$REPO_NO" NO_CONFIG
+printf '%s\n' "$TABBED" >"$REPO_NO/a.sh"
+OUT=$(run_edit "$REPO_NO/a.sh")
+expect "no .editorconfig: exit 0 and silent" "0|" "$?|$OUT"
+expect "no .editorconfig: file left untouched" "$TABBED" "$(cat "$REPO_NO/a.sh")"
+
+REPO_STAR="$WORK/bare-star"
+new_repo "$REPO_STAR" $'[*]\nindent_style = space\nend_of_line = lf'
+printf '%s\n' "$TABBED" >"$REPO_STAR/a.sh"
+run_edit "$REPO_STAR/a.sh" >/dev/null
+expect "a bare [*] section does not opt in" "$TABBED" "$(cat "$REPO_STAR/a.sh")"
+
+REPO_PATHONLY="$WORK/path-only"
+new_repo "$REPO_PATHONLY" $'[scripts/**]\nindent_style = space'
+mkdir -p "$REPO_PATHONLY/scripts"
+printf '%s\n' "$TABBED" >"$REPO_PATHONLY/scripts/a.sh"
+run_edit "$REPO_PATHONLY/scripts/a.sh" >/dev/null
+expect "a path-only section does not opt in" "$TABBED" "$(cat "$REPO_PATHONLY/scripts/a.sh")"
+
+REPO_ROOTSTOP="$WORK/root-stop"
+new_repo "$REPO_ROOTSTOP"
+mkdir -p "$REPO_ROOTSTOP/pkg"
+printf 'root = true\n\n[*.md]\nindent_size = 4\n' >"$REPO_ROOTSTOP/pkg/.editorconfig"
+printf '%s\n' "$TABBED" >"$REPO_ROOTSTOP/pkg/a.sh"
+run_edit "$REPO_ROOTSTOP/pkg/a.sh" >/dev/null
+expect "a nested root = true config with no shell section ends the walk" "$TABBED" "$(cat "$REPO_ROOTSTOP/pkg/a.sh")"
+
+REPO="$WORK/consumer"
+new_repo "$REPO"
+mkdir -p "$REPO/src"
+printf '%s\n' "$TABBED" >"$REPO/src/a.sh"
+OUT=$(run_edit "$REPO/src/a.sh")
+RC=$?
+expect "a [*.sh] section above a nested file opts it in: formatted" "$SPACED" "$(cat "$REPO/src/a.sh")"
+expect "a rewrite prints nothing to the model or the user, exit 0" "0|" "$RC|$OUT"
+
+printf '%s\n' "$SPACED" >"$REPO/clean.sh"
+OUT=$(run_edit "$REPO/clean.sh")
+expect "a clean file: silent exit 0 and unchanged" "0||$SPACED" "$?|$OUT|$(cat "$REPO/clean.sh")"
+
+printf '%s\necho "$undefined_var"\n' "$TABBED" >"$REPO/lint.sh"
+OUT=$(run_edit "$REPO/lint.sh")
+expect "a ShellCheck finding is not reported (no additionalContext, no systemMessage)" "0|" "$?|$OUT"
+expect "the finding's file is still formatted" "$SPACED"$'\necho "$undefined_var"' "$(cat "$REPO/lint.sh")"
+
+printf '%s\nif true; then\n' "$SHEBANG" >"$REPO/syntax.sh"
+OUT=$(run_edit "$REPO/syntax.sh")
+expect "a mid-edit syntax error is silent" "0|" "$?|$OUT"
+
+REPO_B="$WORK/batch"
+new_repo "$REPO_B" $'[*.{sh,bash}]\nindent_style = space\nindent_size = 2'
+printf '%s\n' "$TABBED" >"$REPO_B/b1.sh"
+printf '%s\n' "$TABBED" >"$REPO_B/b2.bash"
+printf '%s\n' "$TABBED" >"$REPO_B/b3.sh"
+printf '%s\n' "$TABBED" >"$REPO_B/notes.txt"
+BATCH="$(jq -n --arg d "$REPO_B" '{session_id: "s", hook_event_name: "PostToolBatch", tool_calls: [
+  {tool_name: "Write", tool_input: {file_path: "\($d)/b1.sh"}, tool_use_id: "1", tool_response: "ok"},
+  {tool_name: "Edit", tool_input: {file_path: "\($d)/b2.bash"}, tool_use_id: "2", tool_response: "ok"},
+  {tool_name: "Edit", tool_input: {file_path: "\($d)/b1.sh"}, tool_use_id: "3", tool_response: "ok"},
+  {tool_name: "Edit", tool_input: {file_path: "\($d)/notes.txt"}, tool_use_id: "4", tool_response: "ok"},
+  {tool_name: "Read", tool_input: {file_path: "\($d)/b3.sh"}, tool_use_id: "5", tool_response: "1\tif"},
+  {tool_name: "Bash", tool_input: {command: "ls b3.sh"}, tool_use_id: "6", tool_response: "b3.sh"}]}')"
+OUT=$(fire "$BATCH")
+expect "a mixed batch prints nothing" "0|" "$?|$OUT"
+expect "batch: a Write'd .sh is formatted" "$SPACED" "$(cat "$REPO_B/b1.sh")"
+expect "batch: an Edit'd .bash is formatted" "$SPACED" "$(cat "$REPO_B/b2.bash")"
+expect "batch: a Read'd .sh is never formatted" "$TABBED" "$(cat "$REPO_B/b3.sh")"
+expect "batch: a non-shell file is untouched" "$TABBED" "$(cat "$REPO_B/notes.txt")"
+
+printf '%s\nif true; then\n' "$SHEBANG" >"$REPO_B/bad.sh"
+printf '%s\n' "$TABBED" >"$REPO_B/good.sh"
+fire "$(payload Edit "$REPO_B/bad.sh" "$REPO_B/good.sh")" >/dev/null
+expect "a syntax-error file does not stop another file in the batch" "$SPACED" "$(cat "$REPO_B/good.sh")"
+
+printf '%s\n' "$TABBED" >"$REPO_B/multi.sh"
+fire "$(payload MultiEdit "$REPO_B/multi.sh")" >/dev/null
+expect "a MultiEdit'd file is formatted" "$SPACED" "$(cat "$REPO_B/multi.sh")"
+
+REPO_SUB="$WORK/subscript"
+new_repo "$REPO_SUB"
+SUBSCRIPTED="$SHEBANG"$'\ndeclare -A m\nm[a-b]=1\necho "${m[a-b]}"'
+printf '%s\n' "$SUBSCRIPTED" >"$REPO_SUB/s.sh"
+OUT=$(run_edit "$REPO_SUB/s.sh")
+expect "an array-subscript rewrite prints nothing, exit 0" "0|" "$?|$OUT"
+expect "the subscript guard leaves the bytes as written" "$SUBSCRIPTED" "$(cat "$REPO_SUB/s.sh")"
+
+mkdir -p "$REPO/.githooks/bash-format"
+printf '%s\n' "$TABBED" >"$REPO/.githooks/bash-format/copy.sh"
+fire "$(payload Write "$REPO/.githooks/bash-format/copy.sh")" >/dev/null
+expect "a file under .githooks/ is skipped" "$TABBED" "$(cat "$REPO/.githooks/bash-format/copy.sh")"
+
+REPO_IGN="$WORK/ignore-section"
+new_repo "$REPO_IGN" $'[*.sh]\nindent_style = space\nindent_size = 2\n\n[gen/*.sh]\nignore = true'
+mkdir -p "$REPO_IGN/gen"
+printf '%s\n' "$TABBED" >"$REPO_IGN/gen/g.sh"
+OUT=$(run_edit "$REPO_IGN/gen/g.sh")
+expect "an ignore = true section leaves the file untouched and silent" "0|$TABBED" "$?|$OUT$(cat "$REPO_IGN/gen/g.sh")"
+
+printf '%s\n' "$TABBED" >"$REPO/kill.sh"
+OUT=$(fire "$(payload Edit "$REPO/kill.sh")" CLAUDE_PLUGIN_OPTION_BASH_FORMAT_ENABLED=false)
+expect "kill switch off: silent and the file untouched" "0|$TABBED" "$?|$OUT$(cat "$REPO/kill.sh")"
+
+REPO_NF="$WORK/no-shfmt"
+new_repo "$REPO_NF"
+printf '%s\n' "$TABBED" >"$REPO_NF/app.sh"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
+for t in bash jq git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink node; do
+  real_t="$(command -v "$t" 2>/dev/null)" || continue
+  [[ "$t" == node ]] && real_t="$(node -e 'process.stdout.write(process.execPath)')"
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"
+  chmod +x "$FAKEBIN/$t"
+done
+OUT=$(fire "$(payload Edit "$REPO_NF/app.sh")" PATH="$FAKEBIN")
+expect "shfmt absent: silent exit 0 and the file untouched" "0|$TABBED" "$?|$OUT$(cat "$REPO_NF/app.sh")"
+
+REPO_GI="$WORK/gitignored"
+new_repo "$REPO_GI"
+git -C "$REPO_GI" config core.excludesFile /dev/null
+printf '.work/\n' >"$REPO_GI/.gitignore"
+mkdir -p "$REPO_GI/.work"
+printf '%s\n' "$TABBED" >"$REPO_GI/.work/scratch.sh"
+run_edit "$REPO_GI/.work/scratch.sh" >/dev/null
+expect "gitignored: file not rewritten" "$TABBED" "$(cat "$REPO_GI/.work/scratch.sh")"
+fire "$(payload Edit "$REPO_GI/.work/scratch.sh")" CLAUDE_PLUGIN_OPTION_BASH_FORMAT_LINT_GITIGNORED=true >/dev/null
+expect "gitignored + bash_format_lint_gitignored=true: file formatted" "$SPACED" "$(cat "$REPO_GI/.work/scratch.sh")"
+
+if ln -s "$WORK/symlink-real" "$WORK/symlink-link" 2>/dev/null; then
+  REPO_SL="$WORK/symlink-real"
+  new_repo "$REPO_SL"
+  mkdir -p "$REPO_SL/pkg"
+  printf '%s\n' "$TABBED" >"$REPO_SL/pkg/mod.sh"
+  run_edit "$WORK/symlink-link/pkg/mod.sh" >/dev/null
+  expect "symlinked root: the file is formatted" "$SPACED" "$(cat "$REPO_SL/pkg/mod.sh")"
+else
+  echo "SKIP: symlinks unavailable on this filesystem -- symlinked-root case skipped"
+fi
+
+STUBDIR="$(mktemp -d "$WORK/shfmtstub.XXXXXX")" || exit 2
+cat >"$STUBDIR/shfmt" <<'STUB'
+#!/usr/bin/env bash
+# Simulate shfmt < 3.8: --apply-ignore is an unknown flag -> the Go flag
+# parser's rejection text (verified against real shfmt), then fail, no format.
+for a in "$@"; do
+  if [[ "$a" == "--apply-ignore" ]]; then
+    echo "flag provided but not defined: -apply-ignore" >&2
+    exit 2
+  fi
+done
+# Plain `-w FILE`: rewrite the (last-arg) file to a formatted shape so the
+# caller's fallback branch is observable.
+f="${*: -1}"
+printf '#!/usr/bin/env bash\nif true; then\n  echo hi\nfi\n' >"$f"
+STUB
+chmod +x "$STUBDIR/shfmt"
+REPO_OLD="$WORK/old-shfmt"
+new_repo "$REPO_OLD"
+printf '%s\n' "$TABBED" >"$REPO_OLD/x.sh"
+fire "$(payload Edit "$REPO_OLD/x.sh")" PATH="$STUBDIR:$PATH" >/dev/null
+expect "shfmt<3.8 (--apply-ignore rejected) -> plain -w fallback still formats" "$SPACED" "$(cat "$REPO_OLD/x.sh")"
+
+STUBDIR2="$(mktemp -d "$WORK/shfmtstub2.XXXXXX")" || exit 2
+cat >"$STUBDIR2/shfmt" <<'STUB2'
+#!/usr/bin/env bash
+has_ignore=0 has_version=0
+for a in "$@"; do
+  [[ "$a" == "--apply-ignore" ]] && has_ignore=1
+  [[ "$a" == "--version" ]] && has_version=1
+done
+# Capability probe: the flag exists on this shfmt.
+if ((has_ignore && has_version)); then
+  echo v3.13.1
+  exit 0
+fi
+# Format run with the flag: fail transiently, formatting nothing.
+((has_ignore)) && exit 1
+# Plain `-w FILE`: rewrite the file, so a wrong fallback is observable.
+f="${*: -1}"
+printf '#!/usr/bin/env bash\nif true; then\n\techo hi\nfi\n' >"$f"
+STUB2
+chmod +x "$STUBDIR2/shfmt"
+REPO_TRANSIENT="$WORK/apply-ignore-transient"
+new_repo "$REPO_TRANSIENT"
+printf '%s\n' "$SPACED" >"$REPO_TRANSIENT/x.sh"
+cp "$REPO_TRANSIENT/x.sh" "$WORK/apply-ignore-transient.expected"
+fire "$(payload Edit "$REPO_TRANSIENT/x.sh")" PATH="$STUBDIR2:$PATH" >/dev/null
+if cmp -s "$REPO_TRANSIENT/x.sh" "$WORK/apply-ignore-transient.expected"; then
+  ok "failed --apply-ignore run does not re-format without the flag"
+else
+  fail "opt-out discarded by fallback: $(cat "$REPO_TRANSIENT/x.sh")"
+fi
+
+STUBDIR3="$(mktemp -d "$WORK/shfmtstub3.XXXXXX")" || exit 2
+cat >"$STUBDIR3/shfmt" <<'STUB3'
+#!/usr/bin/env bash
+for a in "$@"; do
+  if [[ "$a" == "--apply-ignore" ]]; then
+    echo "shfmt-wrapper: transient startup failure" >&2
+    exit 1
+  fi
+done
+f="${*: -1}"
+printf '#!/usr/bin/env bash\nif true; then\n\techo hi\nfi\n' >"$f"
+STUB3
+chmod +x "$STUBDIR3/shfmt"
+REPO_FLAKE="$WORK/probe-flake"
+new_repo "$REPO_FLAKE"
+printf '%s\n' "$SPACED" >"$REPO_FLAKE/x.sh"
+cp "$REPO_FLAKE/x.sh" "$WORK/probe-flake.expected"
+OUT=$(fire "$(payload Edit "$REPO_FLAKE/x.sh")" PATH="$STUBDIR3:$PATH")
+if cmp -s "$REPO_FLAKE/x.sh" "$WORK/probe-flake.expected"; then
+  ok "unclassified probe failure -> file untouched (no plain -w fallback)"
+else
+  fail "unclassified probe failure mutated the file: $(cat "$REPO_FLAKE/x.sh")"
+fi
+expect "unclassified probe failure prints nothing from the PostToolUse row" "" "$OUT"
+
+CENSUS="$REPO_ROOT/scripts/hook-census.sh"
+if [[ -f "$CENSUS" ]] && command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve true 2>/dev/null; then
+  out="$(bash "$CENSUS" bash-format PostToolUse bash-format.sh \
+    '{"session_id":"census","hook_event_name":"PostToolUse","cwd":"@DIR@","tool_name":"Edit","tool_input":{"file_path":"@DIR@/run.sh"},"tool_use_id":"toolu_census"}' \
+    --env CLAUDE_PLUGIN_OPTION_BASH_FORMAT_ENABLED=false --check 'test ! -s "$HOOK_STDOUT"')"
+  expect "spawn budget: with bash_format_enabled off, a .sh edit costs only the node launcher" "spawns=1" "${out%% *}"
+else
+  echo "NOTE: a working strace or scripts/hook-census.sh is absent; the spawn budget case did not run."
+fi
+
+echo
+echo "PASS=$PASS FAIL=$FAIL"
+[[ $FAIL -eq 0 ]]

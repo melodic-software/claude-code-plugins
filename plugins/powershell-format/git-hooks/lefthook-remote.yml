@@ -1,0 +1,9 @@
+pre-commit:
+  jobs:
+    - name: powershell-format-remote-format
+      script: powershell-format-format.sh
+      runner: sh
+      args: "{staged_files}"
+      glob:
+        - "*.{ps1,psm1,psd1}"
+        - "**/*.{ps1,psm1,psd1}"

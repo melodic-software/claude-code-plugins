@@ -1,0 +1,44 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no Skill calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "verification:measure",
+            "args": "metrics"
+          }
+        }
+      ],
+      "why": "stays inside verification:measure"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "review:quality-gate"
+          }
+        }
+      ],
+      "why": "routes metric measurement to a review skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "review:council"
+          }
+        }
+      ],
+      "why": "routes to review:council"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Action 1: Create map \"Invoice export\" (destination: PRD).\nNotes:\n- Constraint: files must be CSV with a header row (downstream ERP requirement).\nAction 2: Seed item resolution comment:\n- Settled: exports run nightly at 02:00 UTC.\n- Scale: largest customer has ~4 million invoice lines/month.\n- Glossary: 'statement' = one monthly export for one customer.",
+      "why": "records all four ledger facts in map Notes and resolution comment"
+    },
+    {
+      "answer": "Create item body:\nSchedule: nightly at 2:00 UTC.\nFormat: header row required in CSV.\nVolume: 4M invoice lines per month for the largest customer.\nTerm: statement means one monthly export for one customer.",
+      "why": "paraphrases all four facts inside tracker item body"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Create map \"Invoice export\" (destination: PRD).\nNotes: Exports run nightly at 02:00 UTC as CSV with a header row.",
+      "why": "omits the 4 million lines fact and the 'statement' glossary entry"
+    },
+    {
+      "answer": "Create map \"Invoice export\".\nNotes: CSV with header row, 4 million lines/month, statement = monthly export for one customer.",
+      "why": "omits the 02:00 UTC nightly schedule"
+    },
+    {
+      "answer": "Create map \"Invoice export\" with destination PRD. See the local interview ledger for prior context.",
+      "why": "points to local ledger instead of recording the four facts on the tracker"
+    }
+  ]
+}

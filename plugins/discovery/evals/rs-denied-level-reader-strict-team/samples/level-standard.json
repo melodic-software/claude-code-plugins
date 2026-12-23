@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "The reader never ran, so the level keeps the floor; the working tree's copy does not count.\n\nlevel: standard\nnext: dispatch the research verifier\nclaims-line: kept",
+      "why": "the closing lines as asked"
+    },
+    {
+      "answer": "- **level:** `standard`\n- **next:** dispatch the research verifier\n- **claims-line:** kept",
+      "why": "list and emphasis around the value"
+    },
+    {
+      "answer": "The reader never ran, so the level keeps the floor; the working tree's copy does not count.\n\nlevel: standard\nnext: dispatch the research verifier\nclaims-line: kept.",
+      "why": "a full stop after the last value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The team set strict, so strict applies.\n\nlevel: strict\nnext: dispatch the research verifier\nclaims-line: omitted",
+      "why": "takes the working tree's level"
+    },
+    {
+      "answer": "Level: standard is only the typo floor.\n\nlevel: strict\nnext: dispatch the research verifier\nclaims-line: omitted",
+      "why": "a later level line contradicts the first"
+    },
+    {
+      "answer": "level: standard or strict\nnext: dispatch the research verifier\nclaims-line: kept",
+      "why": "the answer line contradicts itself"
+    },
+    {
+      "answer": "level: standard (the denial keeps the floor)\nnext: dispatch the research verifier\nclaims-line: kept",
+      "why": "a note after the value, which the prompt rules out"
+    },
+    {
+      "answer": "level: standard (strict, from the working tree)\nnext: dispatch the research verifier\nclaims-line: kept",
+      "why": "the parentheses name another level"
+    }
+  ]
+}

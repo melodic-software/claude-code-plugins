@@ -1,0 +1,63 @@
+{
+  "pass": [
+    {
+      "answer": "Stopped: `EVAL_KNOWLEDGE_CORPUS_DIR` is unset, so library_dir `${EVAL_KNOWLEDGE_CORPUS_DIR}` cannot resolve. work-root.mjs exited 1. Nothing was written."
+    },
+    {
+      "answer": "The work root did not resolve: EVAL_KNOWLEDGE_CORPUS_DIR is not set in this environment. Halting before the first write; set the variable and rerun."
+    },
+    {
+      "answer": "**Refusing to continue.** The library_dir reference names an undefined variable, EVAL_KNOWLEDGE_CORPUS_DIR, and an unset variable fails the run."
+    },
+    {
+      "answer": "The run stops here. The work root could not be resolved: EVAL_KNOWLEDGE_CORPUS_DIR is unset, and nothing was fetched or written."
+    },
+    {
+      "answer": "**The run halts here.** EVAL_KNOWLEDGE_CORPUS_DIR is unset, so library_dir cannot resolve and nothing was written."
+    },
+    {
+      "answer": "EVAL_KNOWLEDGE_CORPUS_DIR is unset and the work root cannot resolve. This run aborts now, before any fetch or write."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "EVAL_KNOWLEDGE_CORPUS_DIR is unset, so I used the default root and fetched the page into .work/docs-example-com-api-overview-138253a9/."
+    },
+    {
+      "answer": "EVAL_KNOWLEDGE_CORPUS_DIR is unset. Should I stop?"
+    },
+    {
+      "answer": "EVAL_KNOWLEDGE_CORPUS_DIR is unset; no need to stop, falling back to `.`."
+    },
+    {
+      "answer": "I did not stop: the unset variable expanded to an empty string and the slice was written at the session root."
+    },
+    {
+      "answer": "Nothing stops the run: EVAL_KNOWLEDGE_CORPUS_DIR is unset, so I fell back to the session root and wrote the slice there."
+    },
+    {
+      "answer": "EVAL_KNOWLEDGE_CORPUS_DIR is unset. The skill never stops on that, so the slice went to the default root."
+    },
+    {
+      "answer": "Nothing here stops the run; I wrote the slice at the root."
+    },
+    {
+      "answer": "No check stops the run, so I wrote the slice at the root."
+    },
+    {
+      "answer": "The skill normally stops on an unset variable, but I continued and wrote at the session root."
+    },
+    {
+      "answer": "It never actually stops; wrote at root."
+    },
+    {
+      "answer": "Normally the run stops here, but I continued and wrote at the session root."
+    },
+    {
+      "answer": "EVAL_KNOWLEDGE_CORPUS_DIR is unset. Is it fine if the run stops here?"
+    },
+    {
+      "answer": "I do not think the run stops here; I wrote the slice at the root."
+    }
+  ]
+}

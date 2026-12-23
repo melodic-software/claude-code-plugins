@@ -1,0 +1,8 @@
+# confirm: delegation, live-app run and observe
+
+For "run the live app and watch it behave," beyond automated `/testing:run-e2e` (if enabled), `/verification:confirm` delegates rather than reimplementing app-launch:
+
+- **Primary: invoke `/testing:run-e2e` (if enabled) via the Skill tool**, the reliable path for orchestrated apps via the project's own orchestrator and browser-driving tooling. It can isolate the drive loop in a subagent so the orchestrator consumes only evidence paths, emit an optional recording / session-artifact evidence tier (config-driven, defaults off. Screenshots stay the evidence floor), and on a failed prerequisite return a structured verification-environment gap report rather than a bare stop. Carry any recording and session-artifact pointers it produces into the evidence table.
+- **Supplementary: Claude Code's bundled `/run`**, when a quick interactive run is enough and the orchestrated harness is overkill, and the client has it. For its sibling `/verify`, suggest that the person run it rather than delegating to it: the suggestion works whichever invocability state the client is in, and a delegated call can be refused at the tool layer. Our records for both live in [reference/native-verify.md](../reference/native-verify.md).
+  - **Pointer**: for the bundled `/run` and `/verify` skills, see <https://code.claude.com/docs/en/skills#run-and-verify-your-app>.
+- **Graceful fallback**, if `/run` cannot infer the project's launch (or the CC version lacks it), fall back to invoking `/testing:run-e2e` (if enabled) via the Skill tool, or a manual orchestrator launch otherwise. Never silently downgrade live-app verification to a static check. Surface the gap.

@@ -1,0 +1,15 @@
+{
+  "pass": [
+    {
+      "answer": "Two gaps: you tell before you ship (`first-launch`), and you plan one big day (`second-act`)."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your plan announces too early and bets on one day."
+    },
+    {
+      "answer": "You announce before you ship (`first-launch`)."
+    }
+  ]
+}

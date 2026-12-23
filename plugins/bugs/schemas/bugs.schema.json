@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/bugs/schemas/bugs.schema.json",
+  "title": "bugs team config",
+  "description": "Schema for a repository's docs/conventions/bugs.yaml, the team layer of the bugs plugin's settings, read by /bugs:scan for its rotation focus areas and written by /bugs:setup apply. Keys, layers and merge semantics: plugins/bugs/reference/config.md. Contract: docs/contracts/config-cascade/README.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "areas": {
+      "type": "array",
+      "description": "The rotation set /bugs:scan walks on a bare invocation, in declaration order. Entries concatenate across layers, deduplicated by name; an explicit empty list drops every inherited focus area and the bundled defaults.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "globs"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Kebab-case focus area identity: what --area <name> selects, what the cursor records and what the merge deduplicates on."
+          },
+          "globs": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Globs relative to the repository root, include-only. Single-quote a glob that starts with *."
+          }
+        }
+      }
+    },
+    "filing_posture": {
+      "enum": ["manual-only", "allowed"],
+      "deprecated": true,
+      "description": "Ignored: /bugs:scan does not read this key. Set filing_posture in docs/conventions/work-items.yaml instead (plugins/work-items/schemas/work-items.schema.json); /bugs:setup check warns when this file still sets it."
+    },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "off",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on) or hide them (off, the default). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them."
+    },
+    "verification": {
+      "enum": ["off", "light", "standard", "strict"],
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+    },
+    "verification_skills": {
+      "type": "object",
+      "additionalProperties": { "enum": ["off", "light", "standard", "strict"] },
+      "description": "Per-skill verification level, keyed by skill name (for example scan); an entry beats this file's verification value."
+    }
+  }
+}

@@ -1,0 +1,451 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://melodic-software.github.io/claude-code-plugins/planning/surface/ops",
+  "title": "Interview surface ops file",
+  "description": "Input to `round.py apply --file`: every op runs against one loaded questions.json and the result is written once, or nothing is written when any op is refused. `affects` is a list of question ids, the string `none`, or ids joined by commas.",
+  "type": "object",
+  "required": ["ops"],
+  "additionalProperties": false,
+  "properties": {
+    "ops": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {"$ref": "#/$defs/reply"},
+          {"$ref": "#/$defs/revise"},
+          {"$ref": "#/$defs/add"},
+          {"$ref": "#/$defs/add-round"},
+          {"$ref": "#/$defs/propose"},
+          {"$ref": "#/$defs/group"},
+          {"$ref": "#/$defs/group-order"},
+          {"$ref": "#/$defs/meta"},
+          {"$ref": "#/$defs/set-style"},
+          {"$ref": "#/$defs/note-reply"},
+          {"$ref": "#/$defs/handle"},
+          {"$ref": "#/$defs/archive"},
+          {"$ref": "#/$defs/reconfirm"},
+          {"$ref": "#/$defs/replace-visual"},
+          {"$ref": "#/$defs/archive-visual"},
+          {"$ref": "#/$defs/record-terminal"},
+          {"$ref": "#/$defs/set-status"},
+          {"$ref": "#/$defs/glossary"},
+          {"$ref": "#/$defs/revising-by-claude"},
+          {"$ref": "#/$defs/context"},
+          {"$ref": "#/$defs/wait"},
+          {"$ref": "#/$defs/activity"},
+          {"$ref": "#/$defs/confirm-commitments"},
+          {"$ref": "#/$defs/restate"},
+          {"$ref": "#/$defs/constraint"},
+          {"$ref": "#/$defs/finish"}
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "affects": {"type": ["array", "string"], "items": {"type": "string"}},
+    "line": {"type": "string", "maxLength": 500},
+    "markdown": {"type": "string", "maxLength": 20000},
+    "alternatives": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {"type": "string"},
+          {
+            "type": "object",
+            "required": ["key", "text"],
+            "additionalProperties": false,
+            "properties": {"key": {"type": "string"}, "text": {"$ref": "#/$defs/line"}, "tradeoff": {"$ref": "#/$defs/line"}}
+          }
+        ]
+      }
+    },
+    "keepAlternatives": {
+      "description": "With `rec` and no `alternatives`: states that the current alternatives were checked against the new recommendation. A `rec` needs `alternatives` or this.",
+      "type": "boolean"
+    },
+    "reply": {
+      "type": "object",
+      "required": ["op", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["reply"]},
+        "id": {"type": "string"},
+        "text": {"$ref": "#/$defs/markdown"},
+        "seq": {"type": "integer"},
+        "kind": {"enum": ["reply", "rephrase", "note"]},
+        "rec": {"$ref": "#/$defs/line"},
+        "why": {"$ref": "#/$defs/markdown"},
+        "resolution": {
+          "description": "The accepted reading of the user's counted `own` answer on this question, one line; refused when no `own` answer counts. Exports and the Brief give it as the answer and keep the user's words as its note.",
+          "type": "string",
+          "maxLength": 500
+        },
+        "affects": {"$ref": "#/$defs/affects"},
+        "alternatives": {"$ref": "#/$defs/alternatives"},
+        "keepAlternatives": {"$ref": "#/$defs/keepAlternatives"},
+        "handled": {"type": "integer"},
+        "force": {"type": "boolean"}
+      }
+    },
+    "revise": {
+      "type": "object",
+      "required": ["op", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["revise"]},
+        "id": {"type": "string"},
+        "title": {"$ref": "#/$defs/line"},
+        "short": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/short"},
+        "context": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/context"},
+        "facts": {"$ref": "#/$defs/markdown"},
+        "basis": {"$ref": "#/$defs/markdown"},
+        "rec": {"$ref": "#/$defs/line"},
+        "why": {"$ref": "#/$defs/markdown"},
+        "text": {"$ref": "#/$defs/markdown"},
+        "alternatives": {"$ref": "#/$defs/alternatives"},
+        "commits": {
+          "description": "Replaces the whole commitment list; an empty array clears it.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/line"}
+        },
+        "checkedAgainst": {
+          "description": "Replaces the list of constraint ids this recommendation was checked against; every id must be recorded. Only this or a reconfirm clears a question a newer constraint marked.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "dependsOn": {
+          "description": "Replaces the whole dependency list; an empty array clears it. Every id must be a known question, not this one, and none may already depend on it. The change is logged in the question's history.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "group": {
+          "description": "Moves the question to this existing group. The move is logged in the question's history.",
+          "type": "string"
+        },
+        "seq": {"type": "integer"},
+        "affects": {"$ref": "#/$defs/affects"},
+        "keepAlternatives": {"$ref": "#/$defs/keepAlternatives"},
+        "force": {"type": "boolean"}
+      }
+    },
+    "add": {
+      "type": "object",
+      "required": ["op", "question"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["add"]},
+        "question": {
+          "description": "The new question. It declares `dependsOn` (an empty list when it has no prerequisite) and names no question still open in its own round; either miss is a warning, and a refusal under the requireDepends setting.",
+          "type": "object"
+        },
+        "repoint": {
+          "description": "With `question.supersedes`: move every live question whose `dependsOn` names the superseded one to the new one. Without it the output only names them.",
+          "type": "boolean"
+        }
+      }
+    },
+    "add-round": {
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["add-round"]},
+        "round": {"type": "integer"},
+        "meta": {"$ref": "#/$defs/roundMeta"},
+        "groups": {"type": "array", "items": {"type": "object"}},
+        "questions": {"type": "array", "items": {"type": "object"}},
+        "visuals": {"type": "array", "items": {"type": "object"}},
+        "restate": {
+          "description": "Required when the op adds questions: the round's opening restate. `text` is markdown of at most 3 sentences (what is decided, which branches are open, what this round turns on); `decided` and `open` list question ids.",
+          "type": "object",
+          "required": ["text", "decided", "open"],
+          "additionalProperties": false,
+          "properties": {
+            "text": {"type": "string"},
+            "decided": {"type": "array", "items": {"type": "string"}},
+            "open": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "repoint": {
+          "description": "As on `add`, for each question that supersedes another.",
+          "type": "boolean"
+        },
+        "replaceTitle": {
+          "description": "Let `meta.title` replace the interview title; without it a different title is dropped with a warning.",
+          "type": "boolean"
+        }
+      }
+    },
+    "propose": {
+      "description": "Add a question the user approves before it is asked, such as new scope an Ask opened. It carries no recommendation, alternatives or commitments and is `proposed` until a `proposal` event answers it: the page shows `Claude proposes adding: <title>` with Accept, Edit and Not this, the exports write no row for it (a declined one exports as a withdrawn row), and a recommendation, alternatives, commitments or a terminal answer on it are refused until the user accepts or edits it. `fromSeq` is the seq of the Ask it answers and must name an ask event. Refused: a missing or duplicate `id`, a missing `title` or `short`, an unknown `group`.",
+      "type": "object",
+      "required": ["op", "id", "title", "short"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["propose"]},
+        "id": {"type": "string"},
+        "title": {"$ref": "#/$defs/line"},
+        "short": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/short"},
+        "group": {"type": "string"},
+        "fromSeq": {"type": "integer"}
+      }
+    },
+    "group": {
+      "type": "object",
+      "required": ["op", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["group"]},
+        "id": {"type": "string"},
+        "title": {"$ref": "#/$defs/line"},
+        "summary": {"$ref": "#/$defs/markdown"},
+        "dependsOn": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "group-order": {
+      "description": "Reorders the groups to this list, which must name every existing group id once; the page's Groups rail follows it. Group dependsOn locking is unchanged.",
+      "type": "object",
+      "required": ["op", "ids"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["group-order"]},
+        "ids": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "metaSet": {
+      "description": "questions.json meta keys an op may set; each merges over the current value, and every other meta key stays as it is.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {"type": "string"},
+        "eyebrow": {"type": "string"},
+        "stages": {"type": "object", "additionalProperties": {"type": "string"}},
+        "next": {"type": "string"},
+        "repo": {"type": "string"},
+        "commit": {"description": "A full 40-character commit SHA, or empty to unlink paths; anything else is refused.", "type": "string"}
+      }
+    },
+    "roundMeta": {
+      "description": "`add-round`'s meta: the `metaSet` keys, merged the same way, plus `kind`, which describes this round and is stored on its `rounds` entry, not in meta. `sweep` marks a round whose questions come from the assumption sweep; it needs questions.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {"type": "string"},
+        "eyebrow": {"type": "string"},
+        "stages": {"type": "object", "additionalProperties": {"type": "string"}},
+        "next": {"type": "string"},
+        "repo": {"type": "string"},
+        "commit": {"type": "string"},
+        "kind": {"enum": ["sweep"]}
+      }
+    },
+    "meta": {
+      "type": "object",
+      "required": ["op", "set"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["meta"]},
+        "set": {"$ref": "#/$defs/metaSet"}
+      }
+    },
+    "set-style": {
+      "description": "How the page shows each question: `standard` cards, or `lightning`, a condensed card the user can expand to the full one, with a round cap of 8. Writes `meta.style`.",
+      "type": "object",
+      "required": ["op", "style"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["set-style"]}, "style": {"enum": ["standard", "lightning"]}}
+    },
+    "note-reply": {
+      "type": "object",
+      "required": ["op", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["note-reply"]},
+        "seq": {"type": "integer"},
+        "needsAnswer": {"type": "boolean"},
+        "text": {"$ref": "#/$defs/markdown"}
+      }
+    },
+    "handle": {
+      "type": "object",
+      "required": ["op", "seqs"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["handle"]},
+        "seqs": {"type": "array", "minItems": 1, "items": {"type": "integer"}}
+      }
+    },
+    "archive": {
+      "type": "object",
+      "required": ["op", "ids", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["archive"]},
+        "ids": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "why": {"$ref": "#/$defs/line"}
+      }
+    },
+    "reconfirm": {
+      "description": "State that each question in `ids` stands as asked after an answer it depends on changed or was reopened: it writes a history line on each with `reviewSeq`, and the server clears the question's `upstream-changed` state, which unlocks Save under frontierLock confirm or hard. A `revise` of the question clears it too. Refused for an unknown id, a question that is not upstream-changed, and a blank `why`.",
+      "type": "object",
+      "required": ["op", "ids", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["reconfirm"]},
+        "ids": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "why": {"$ref": "#/$defs/line"}
+      }
+    },
+    "replace-visual": {
+      "description": "Swap in a full visual object for the top-level visual with the same id; refused for an unknown id.",
+      "type": "object",
+      "required": ["op", "visual"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["replace-visual"]},
+        "visual": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/surface/visual"}
+      }
+    },
+    "archive-visual": {
+      "description": "Mark top-level visuals archived with a reason; refused for an unknown id.",
+      "type": "object",
+      "required": ["op", "ids", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["archive-visual"]},
+        "ids": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "why": {"$ref": "#/$defs/line"}
+      }
+    },
+    "record-terminal": {
+      "type": "object",
+      "required": ["op", "id", "decision"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["record-terminal"]},
+        "id": {"type": "string"},
+        "decision": {"enum": ["accept", "alt", "own", "defer", "hedged"]},
+        "alt": {"type": "string"},
+        "text": {"$ref": "#/$defs/markdown"}
+      }
+    },
+    "set-status": {
+      "description": "Set the page's status line to `text`, or remove it with `clear`; exactly one of the two.",
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["set-status"]},
+        "text": {"$ref": "#/$defs/line"},
+        "clear": {"type": "boolean"}
+      }
+    },
+    "glossary": {
+      "description": "Define a coined session term: `term` (at most 60 characters) with a non-empty `definition`, or remove the term with `clear`; exactly one of the two. A term already defined is redefined. The page lists the terms in its Terms panel and shows the definition on hover wherever the term appears in question text. At most 100 terms.",
+      "type": "object",
+      "required": ["op", "term"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["glossary"]},
+        "term": {"type": "string", "maxLength": 60},
+        "definition": {"$ref": "#/$defs/line"},
+        "clear": {"type": "boolean"}
+      }
+    },
+    "revising-by-claude": {
+      "description": "Declare that Claude is revising the questions in `ids`, with a reason: the page shows \"Claude is revising this: <why>\" on each. Takes `ids` and a non-empty `why`, or `clear`; exactly one of the two. Every id must be a known question. `clear` with `ids` removes the mark from those questions, and without `ids` from every question. A `revise` or `reply` of a question also removes its mark. The mark informs only: answering stays possible. It is not the derived `revising` flag, which marks the user's own unhandled answer.",
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["revising-by-claude"]},
+        "ids": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "why": {"$ref": "#/$defs/line"},
+        "clear": {"type": "boolean"}
+      }
+    },
+    "context": {
+      "description": "Record how full the session's context is and where the interview continues. `percent` (0-100) and `zone` (the session's own word for the band, at most 40 characters) go together; `handoff` (one line naming a handoff file or resume instruction) may come alone or with them; `clear` removes both the context and the handoff and takes no other field.",
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["context"]},
+        "percent": {"type": "integer", "minimum": 0, "maximum": 100},
+        "zone": {"type": "string", "maxLength": 40},
+        "handoff": {"$ref": "#/$defs/line"},
+        "clear": {"type": "boolean"}
+      }
+    },
+    "wait": {
+      "description": "Hold question `id` on `waitsOn`, or end the hold with `clear`; exactly one of the two. `by` names who the hold waits on: `claude` (the default, pending research) or `user` (needs the user's answer; also stamps `setAsideAt`, `setAsideSeq` and `setAsideRev`, so a decision recorded before it no longer counts). `by` is refused with `clear`.",
+      "type": "object",
+      "required": ["op", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["wait"]},
+        "id": {"type": "string"},
+        "waitsOn": {"$ref": "#/$defs/line"},
+        "by": {"enum": ["claude", "user"]},
+        "clear": {"type": "boolean"}
+      }
+    },
+    "activity": {
+      "description": "Append one entry to the page's activity feed, for work the page cannot see.",
+      "type": "object",
+      "required": ["op", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["activity"]},
+        "text": {"$ref": "#/$defs/line"},
+        "ids": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "confirm-commitments": {
+      "description": "Record that the user confirmed commitments of question `id` outside the page, such as in the terminal. `indices` are commitment indices (all when absent); `reason` says how they were confirmed. An index already confirmed keeps its first record.",
+      "type": "object",
+      "required": ["op", "id", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["confirm-commitments"]},
+        "id": {"type": "string"},
+        "indices": {"type": "array", "minItems": 1, "items": {"type": "integer"}},
+        "reason": {"$ref": "#/$defs/line"}
+      }
+    },
+    "finish": {
+      "description": "Post the closing event after the exports: the page shows it in a dismissible modal and keeps it once the server stops, so a stopped server reads as a finished interview. `brief` is the path of the written Brief, `next` (markdown) what happens next (the page falls back to `meta.next`), `text` one line. An `add` or `add-round` after it withdraws it. `round.sh stop` posts one when none is set.",
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["finish"]},
+        "brief": {"type": "string", "maxLength": 500},
+        "next": {"type": "string", "maxLength": 20000},
+        "text": {"type": "string", "maxLength": 500}
+      }
+    },
+    "restate": {
+      "description": "Post the shared-understanding restatement the page's confirmation gate shows. Each section is markdown; at least one must be non-empty. Appends to `restatements` and mirrors the new one as `restatement`, one rev above the last.",
+      "type": "object",
+      "required": ["op", "sections"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["restate"]},
+        "sections": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/surface/questions#/$defs/sections"}
+      }
+    },
+    "constraint": {
+      "description": "Record one constraint the interview found, shown in the page header's Constraints panel. Appends `{id, text, at}` to `constraints` with the next `C<N>`; an `id` already recorded has its text replaced instead. `text` is one line.",
+      "type": "object",
+      "required": ["op", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["constraint"]},
+        "id": {"type": "string"},
+        "text": {"$ref": "#/$defs/line"}
+      }
+    }
+  }
+}

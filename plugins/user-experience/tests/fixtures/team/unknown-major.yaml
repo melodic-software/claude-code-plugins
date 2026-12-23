@@ -1,0 +1,5 @@
+version: 1
+routing:
+  version: 2
+  deny:
+    - mixpanel

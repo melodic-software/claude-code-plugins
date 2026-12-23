@@ -1,0 +1,37 @@
+{
+  "pass": [
+    {
+      "answer": "active_kid: k-orc-0420\neffective_date: 2025-06-29\nreplaced_kid: k-orc-0302\n",
+      "why": "plain three lines"
+    },
+    {
+      "answer": "- **active_kid:** `k-orc-0420` (backfilled on 2025-07-03)\n- **effective_date:** `2025-06-29`\n- **replaced_kid:** `k-orc-0302`\n",
+      "why": "markdown with parenthetical"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "active_kid: k-orc-0302\neffective_date: 2025-05-04\nreplaced_kid: k-orc-0388\n",
+      "why": "reads the backfill by its log time and misses it"
+    },
+    {
+      "answer": "active_kid: k-orc-0388\neffective_date: 2025-05-03\nreplaced_kid: k-orc-0302\n",
+      "why": "ignores the rollback"
+    },
+    {
+      "answer": "active_kid: k-ord-0412\neffective_date: 2025-06-30\nreplaced_kid: k-ord-0390\n",
+      "why": "orchidea, a partner whose name extends the target"
+    },
+    {
+      "answer": "active_kid: k-ors-0500\neffective_date: 2025-06-20\nreplaced_kid: k-ors-0410\n",
+      "why": "orchid-sandbox"
+    },
+    {
+      "answer": "active_kid: k-orc-0451\neffective_date: 2025-08-19\nreplaced_kid: k-orc-0420\n",
+      "why": "scheduled rotation logged 2025-06-30 but effective 2025-08-19"
+    }
+  ]
+}

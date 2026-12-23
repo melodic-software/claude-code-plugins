@@ -1,0 +1,11 @@
+description: Operator loop-lane profile keeping babysit-loop, babysit-prs, attend-queue, and work-loop exposed for /loop sessions.
+always_on: false
+plugins:
+  - context-usage@melodic-software
+  - guardrails@melodic-software
+  - plugin-diagnostics@melodic-software
+  - plugin-profiles@melodic-software
+  - rate-limits@melodic-software
+  - session-flow@melodic-software
+  - source-control@melodic-software
+  - work-items@melodic-software

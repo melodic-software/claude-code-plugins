@@ -1,0 +1,49 @@
+{
+  "session_probe": {
+    "run_if_unset_or_true": "SPELLING_ENABLED"
+  },
+  "requires": [
+    {
+      "id": "typos",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "hook:lint.sh"
+      ],
+      "detect": {
+        "any": [
+          "typos"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "typos(?:-cli)? v?([0-9]+\\.[0-9]+\\.[0-9]+)",
+          "min": "1.16.19"
+        }
+      },
+      "degrade": "Without typos, commits go unchecked for typos, and an agent's commit fails until typos is installed.",
+      "install": {
+        "cargo": "cargo install typos-cli",
+        "docs": "https://github.com/crate-ci/typos#install"
+      }
+    },
+    {
+      "id": "node",
+      "kind": "runtime",
+      "need": "required",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "node"
+        ]
+      },
+      "degrade": "Without node, the session-start probe cannot run and setup cannot install the git pre-commit entry.",
+      "install": {
+        "docs": "https://nodejs.org/en/download"
+      }
+    }
+  ]
+}

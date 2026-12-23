@@ -1,0 +1,46 @@
+{
+  "skill_name": "song-form",
+  "evals": [
+    {
+      "id": 1,
+      "name": "second-verse-stagnation-box-model",
+      "prompt": "/songwriting:song-form box-model my second verse repeats the first — same scene, same speaker, same time. how do I fix it?",
+      "expected_output": "Routes to the box-model action. Loads box-model.md and verse-development.md. Diagnoses this as the SAME-COLOR failure (Box 2 = Box 1, Writing Better Lyrics (2009) Chapter 7) — the verses do the same job, so the chorus never repaints — and NOT as a travelogue, which is the opposite failure where verses share only the title. Proposes a division-of-labor formula (You-I-We or Past-Present-Future or another axis), surfacing what verse 2 should DO that verse 1 doesn't, and mentions a 'what came before' diagnostic or equivalent reframing.",
+      "files": [],
+      "expectations": [
+        "Loads box-model.md and/or verse-development.md",
+        "Names the same-color / Box 2 = Box 1 diagnosis",
+        "Does NOT call this a travelogue — travelogue is verses connected only by the title, the opposite failure",
+        "Proposes at least one division-of-labor formula (You-I-We / Past-Present-Future / other axis)",
+        "Mentions a 'what came before' diagnostic OR an equivalent reframing question"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "travelogue-distinguished-from-same-color",
+      "prompt": "/songwriting:song-form box-model Each verse is a different city and a different character, and the only thing tying them together is the title line. Is this the same problem as verses that repeat each other?",
+      "expected_output": "Diagnoses this as a TRAVELOGUE (Writing Better Lyrics (2009) Chapter 8) — verses with no natural relationship, linked only through the title or chorus, so the boxes accumulate no weight — and states explicitly that it is the OPPOSITE failure from same-color repetition. Prescribes finding the causal chain between verses (what in verse 1 causes verse 2, what verse 2 makes inevitable), NOT a division-of-labor shift, which is the same-color repair.",
+      "files": [],
+      "expectations": [
+        "Names the travelogue diagnosis",
+        "States that travelogue and same-color are opposite failures rather than the same problem",
+        "Prescribes building a causal chain between the verses",
+        "Does NOT prescribe You-I-We or Past-Present-Future as the fix for this case"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "bridge-or-no-bridge",
+      "prompt": "/songwriting:song-form bridge I have a V/Ch/V/Ch and it feels long. Do I need a bridge or should I cut?",
+      "expected_output": "Routes to the bridge action. Loads bridge.md, templates/bridge-writing-prompt.md, form.md, and song-forms.md. Asks the missing-angle question (what hasn't the song said yet?), names the bridge functions, and — if no missing angle exists and the repetition does not weaken the song — says the V/Ch/V/Ch is complete as it stands (two song systems; \"the lyric ends here nicely\") instead of adding a bridge, without applying the \"four times is a lot\" distill remedy, which belongs to V/V/Ch/V/V/Ch.",
+      "files": [],
+      "expectations": [
+        "Loads bridge.md via the `bridge` action",
+        "Asks what the song hasn't said yet",
+        "Names at least 2 of the bridge's documented functions",
+        "If it finds no missing angle and no repetition that weakens the song, says the V/Ch/V/Ch can stand as complete instead of adding a bridge, and does not prescribe distilling verses for it",
+        "Does NOT auto-prescribe a bridge without checking for a missing angle first"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/rule-scope.sh
+source "$SCRIPT_DIR/lib/rule-scope.sh"
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'EOF'
+orphan-rule-check.sh — flag always-loaded .claude/rules/*.md that nothing names or describes.
+
+Usage: orphan-rule-check.sh [--count|--help]
+
+  (no arg)   print one WARN line per orphan rule; exit 0
+  --count    print the integer orphan count only; exit 0
+  --help     this message
+
+Orphan = no `paths:` frontmatter (always-loaded), no `description:` frontmatter,
+and no tracked file referencing it. A rule that describes itself is not an orphan;
+path-scoped rules are exempt. Reference search is git-grep over tracked files,
+excluding the in-repo memory tier (`.work/`) and
+the rule's own file. Each finding names the file's provenance (local or synced).
+Advisory — always exits 0.
+EOF
+  exit 0
+fi
+
+mode="report"
+[[ "${1:-}" == "--count" ]] && mode="count"
+
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
+if [[ -z "$repo_root" ]]; then
+  echo "orphan-rule-check: not inside a git repository" >&2
+  exit 1
+fi
+cd "$repo_root" || exit 1
+
+orphans=()
+shopt -s nullglob
+for file in .claude/rules/*.md; do
+  rule_frontmatter_declares "$file" paths && continue
+  rule_frontmatter_declares "$file" description && continue
+  base="${file##*/}"
+  local_refs=$(git grep -l -F -- "$base" -- ':(exclude).work/' 2>/dev/null | grep -vcxF -- "$file")
+  [[ "$local_refs" -eq 0 ]] && orphans+=("$file")
+done
+shopt -u nullglob
+
+if [[ "$mode" == "count" ]]; then
+  printf '%s\n' "${#orphans[@]}"
+  exit 0
+fi
+
+if [[ "${#orphans[@]}" -eq 0 ]]; then
+  echo "No orphan always-loaded rules."
+else
+  for file in "${orphans[@]}"; do
+    route="$(route_for "$file" "add a description: line, a paths: scope, a reference from an always-loaded surface, or remove it")"
+    echo "WARN [RD1]: ${file} is always-loaded, has no description: frontmatter, and is referenced by no tracked file (orphan, per-session token tax; ${route})."
+  done
+fi
+exit 0

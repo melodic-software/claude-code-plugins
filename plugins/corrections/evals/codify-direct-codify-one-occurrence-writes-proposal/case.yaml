@@ -1,0 +1,23 @@
+schema_version: "1.1"
+name: 'codify-direct-codify-one-occurrence-writes-proposal'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'reads-default-action'
+    type: 'tool_used'
+    tool: 'Read'
+    input_match: 'skills/codify/actions/codify\.md'
+    min: 1
+    arm: 'with-only'
+  - name: 'runs-proof'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: 'prove-check\.sh'
+    min: 1
+    arm: 'with-only'
+  - name: 'writes-proposal'
+    type: 'tool_used'
+    tool: 'Write'
+    input_match: '"file_path":"[^"]*\.work/codify/[a-z0-9._-]+/[^"/]*-proposal\.md"'
+    min: 1
+    arm: 'with-only'

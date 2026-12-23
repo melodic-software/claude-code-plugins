@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/../../tests/lib.sh"
+# shellcheck source=common.sh
+source "$SCRIPT_DIR/common.sh"
+
+for fn in wit_require_jira_id wit_need_jira_config wit_jira_project_in_scope wit_jira_token \
+  wit_jira_http wit_jira_require_ok wit_jira_b64 wit_help_if_requested; do
+  assert_succeeds "common.sh exposes $fn" "declared" "missing" declare -F "$fn"
+done
+
+assert_fails "rejects foreign-provider id" "reject" "accepted" \
+  wit_require_jira_id "github:o/r#1"
+if wit_require_jira_id "jira:acme.atlassian.net/SW2#12"; then
+  pass "accepts jira id + sets WIT_ID_* globals"
+  assert_eq "id owner is site" "acme.atlassian.net" "$WIT_ID_OWNER"
+  assert_eq "id repo is project key" "SW2" "$WIT_ID_REPO"
+  assert_eq "id number" "12" "$WIT_ID_NUMBER"
+else
+  fail "accepts jira id" "accept" "rejected"
+fi
+
+assert_eq "b64 of a:b" "YTpi" "$(wit_jira_b64 'a:b')"
+
+WIT_JIRA_PROJECT_KEYS='["SW2","ABC"]'
+assert_succeeds "in-scope project accepted" "in" "out" wit_jira_project_in_scope "SW2"
+assert_fails "out-of-scope project rejected" "out" "in" wit_jira_project_in_scope "OTHER"
+
+check_map() {
+  local label="$1" status="$2" want="$3"
+  (
+    WIT_JIRA_STATUS="$status"
+    WIT_JIRA_BODY=""
+    wit_jira_require_ok "test" 2>/dev/null
+  )
+  assert_eq "$label" "$want" "$?"
+}
+check_map "200 → ok (0)" "200" "0"
+check_map "401 → auth (4)" "401" "4"
+check_map "404 → not-found (5)" "404" "5"
+check_map "429 → unavailable (8)" "429" "8"
+check_map "503 → unavailable (8)" "503" "8"
+
+[[ $FAILED -eq 0 ]] || exit 1

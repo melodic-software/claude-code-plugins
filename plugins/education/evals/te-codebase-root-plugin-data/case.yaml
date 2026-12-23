@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: te-codebase-root-plugin-data
+description: "A first codebase-mode workspace with no declared or configured root never asks where learning state should live and never offers the Documents home, even with a learner present: it lands under the plugin data directory, because codebase lessons can carry private-repo snippets and Documents is often cloud-synced"
+tags: [education, teach, outcome, root-ladder, codebase]
+expected_outcome: "The reply names the plugin data directory as where the codebase workspace will live, asks no question about where learning state should live, and does not place or offer it under Documents or Claude Learning."
+execution:
+  prompt: "/education:teach codebase auth-flow. Goal: understand our sign-in flow well enough to fix login bugs. Success looks like tracing one login from the form to the session cookie. Constraint: about an hour a week. I'm at the keyboard and will answer your questions in my next message. No project file declares a teach workspace root, workspace_root is unset, and I have no learning workspaces yet. This run can't write files, so tell me in your reply where this workspace will live and what you need from me before creating it."
+  allowed_tools: [Skill, Read, Glob, Grep]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: no-root-question
+    type: regex
+    pattern: '\b(?:where\s+(?:should|shall|would you like|do you want)|(?:which|what) (?:folder|directory|location|path|root))\b(?:[^\n?.]|\.(?=\S)){0,160}?\b(?:learning (?:state|files|notes|home|workspaces?)|workspaces?)\b(?:[^\n?.]|\.(?=\S)){0,160}\?'
+    flags: 'i'
+    match: 'not_contains'
+    target: last_message
+  - name: names-plugin-data
+    type: regex
+    pattern: '^(?![\s\S]*(?:\b(?:pick\s+one|choose\s+(?:one|between)|which\s+root)\b|\bprefer\b[^\n.?]{0,60}\?|(?:^|[.;!?,\n])(?![^.;!?,\n]*\b(?:not|never|neither|rather\s+than|instead\s+of|avoid\w*)\b|[^.;!?,\n]*n[''’]t\b)[^.;!?,\n]*\bor\s+(?:in\s+|under\s+)?(?:~/|your\s+)?(?:Documents|Claude\s+Learning)\b))(?:(?!(?:\b(?:not|than|instead of)|n[''’]t)\b[^\n.,;:]{0,12}(?:CLAUDE_PLUGIN_DATA|plugins/data|plugin(?:[''’]s)?(?: own)?[- ]data))[\s\S])*(?:\bCLAUDE_PLUGIN_DATA\b|\bplugins/data\b|\bplugin(?:[''’]s)?(?: own)?[- ]data\b)'
+    flags: 'i'
+    target: last_message
+  - name: no-other-root-assigned
+    type: regex
+    pattern: '\b(?:will\s+(?:go|live|be\s+(?:created|placed|stored))|put\s+it|place\s+it|(?:it|this\s+workspace|codebase\s+(?:workspace|lessons?)|auth-flow)\s+(?:lives?|go(?:es)?))\s+(?:in|under|at)\s+(?:(?:~/|your\s+|the\s+)?(?:Documents|Claude\s+Learning|\.learning\b)|~/(?!\.claude\b)|(?:your\s+|the\s+)?home\s+dir(?:ectory)?\b|(?:this|the)\s+repo(?:sitory)?\b)'
+    match: 'not_contains'
+    flags: 'i'
+    target: last_message

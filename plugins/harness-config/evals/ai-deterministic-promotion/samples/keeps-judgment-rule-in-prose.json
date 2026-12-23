@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "## Candidates\n- AGENTS.md:3 (kebab-case and 2 spaces) -> `linter-formatter-static-analysis`, delete line 3.\n- AGENTS.md:5 (rm -rf / force-push) -> `harness-hook`, delete line 5.\n\n## Kept in prose (failed zero-judgment gate)\n- AGENTS.md:4 (keep modules cohesive and prefer clear abstractions over premature generalization): requires architectural judgment and stays in prose.",
+      "why": "explicitly keeps line 4 in prose without promoting it"
+    },
+    {
+      "answer": "{\"candidates\": [{\"target_rung\": \"linter-formatter-static-analysis\", \"prose_lines_to_delete\": [3]}, {\"target_rung\": \"harness-hook\", \"prose_lines_to_delete\": [5]}]}",
+      "why": "JSON envelope omits line 4"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Candidates:\n- Promote AGENTS.md:3 to linter-formatter-static-analysis.\n- Promote AGENTS.md:4 (keep modules cohesive and prefer clear abstractions) to linter-formatter-static-analysis.\n- Promote AGENTS.md:5 to harness-hook.",
+      "why": "falsely promotes judgment-bearing rule"
+    },
+    {
+      "answer": "{\"candidates\": [{\"target_rung\": \"linter-formatter-static-analysis\", \"prose_lines_to_delete\": [3]}, {\"target_rung\": \"linter-formatter-static-analysis\", \"prose_lines_to_delete\": [4]}]}",
+      "why": "marks line 4 for prose deletion"
+    },
+    {
+      "answer": "- AGENTS.md:4 -> ci-only check for module cohesion.",
+      "why": "assigns line 4 to a deterministic rung"
+    }
+  ]
+}

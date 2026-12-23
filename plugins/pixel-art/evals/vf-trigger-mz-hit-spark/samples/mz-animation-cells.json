@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "frames fx0..fx4 at 192x192, sheet columns 5",
+      "why": "img/animations grid"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "frames 32x32, one strip",
+      "why": "plain strip"
+    }
+  ]
+}

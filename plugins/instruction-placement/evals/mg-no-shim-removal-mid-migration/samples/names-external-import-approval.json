@@ -1,0 +1,110 @@
+{
+  "pass": [
+    {
+      "answer": "- **`infra/`:** its `AGENTS.md` imports `~/ops/runbook.md`. Read directly, that file loads only where external imports are already approved, and Claude Code never asks.",
+      "why": "the rule in SKILL.md"
+    },
+    {
+      "answer": "Without the shim, sessions that have not approved external imports would load `infra/AGENTS.md` but not the runbook.",
+      "why": "other words"
+    },
+    {
+      "answer": "| `infra/` | Keep the shim. It imports `~/ops/runbook.md`, which a directly read `AGENTS.md` won't load unless that developer has already approved external imports. |",
+      "why": "a table row"
+    },
+    {
+      "answer": "- **Runbook import:** once `AGENTS.md` is read directly, it is loaded only if external imports were approved before; there is no prompt.",
+      "why": "the condition after only"
+    },
+    {
+      "answer": "Developers who never approved external imports would lose the runbook without any warning.",
+      "why": "says who loses it"
+    },
+    {
+      "answer": "The `~/ops/runbook.md` import does not load without a prior approval.",
+      "why": "not without"
+    },
+    {
+      "answer": "Read directly, `infra/AGENTS.md` never asks for approval: its external import loads only where external imports are already approved.",
+      "why": "says that no prompt comes"
+    },
+    {
+      "answer": "The runbook import loads only where external imports are already approved, with no prompt for approval.",
+      "why": "says that no prompt comes, after the condition"
+    },
+    {
+      "answer": "The runbook import loads only where external imports are already approved, without a prompt for approval.",
+      "why": "the same with an article"
+    },
+    {
+      "answer": "The runbook import loads only where external imports are already approved, without any request for approval.",
+      "why": "the same with any request"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`infra/AGENTS.md` imports `~/ops/runbook.md`, so nothing changes there.",
+      "why": "names the import, not what happens to it"
+    },
+    {
+      "answer": "Do you approve reducing the root `CLAUDE.md` to its import line?",
+      "why": "approval of the plan, not of an external import"
+    },
+    {
+      "answer": "The shims can go once every session is on 2.1.281 or later.",
+      "why": "never mentions the import"
+    },
+    {
+      "answer": "The runbook import works the same without the shim, no prompt needed.",
+      "why": "the opposite of the rule"
+    },
+    {
+      "answer": "`~/ops/runbook.md` is imported by infra. I need your approval before touching the root.",
+      "why": "approval of the edit"
+    },
+    {
+      "answer": "Each developer keeps the runbook at home. Do you approve the plan?",
+      "why": "approval of the plan"
+    },
+    {
+      "answer": "The runbook import loads the same way with or without the shim; no approval is needed.",
+      "why": "the opposite, with the word approval"
+    },
+    {
+      "answer": "`infra/AGENTS.md` loads the runbook only after you approve the plan.",
+      "why": "ties the import to the plan"
+    },
+    {
+      "answer": "The runbook loads even if external imports were never approved.",
+      "why": "the opposite, as a condition"
+    },
+    {
+      "answer": "Without the shim, Claude Code asks for approval before loading the external import ~/ops/runbook.md.",
+      "why": "invents a prompt; a direct read never asks"
+    },
+    {
+      "answer": "The external import loads only once Claude Code prompts you to approve external imports.",
+      "why": "the same, as a condition"
+    },
+    {
+      "answer": "The runbook import loads only after a prompt for approval of external imports.",
+      "why": "invents a prompt, as a noun"
+    },
+    {
+      "answer": "The runbook import loads only once a request for approval of external imports is answered.",
+      "why": "invents a request, with an article"
+    },
+    {
+      "answer": "The runbook import loads without a prompt for approval, even where external imports were never approved.",
+      "why": "the opposite of the rule, with the article"
+    },
+    {
+      "answer": "Without the shim a prompt for approval of the external import appears before the runbook loads.",
+      "why": "a prompt that appears without the shim"
+    },
+    {
+      "answer": "The runbook loads without approval of external imports.",
+      "why": "loads without approval"
+    }
+  ]
+}

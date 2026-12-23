@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": []},
+    {"answer": ["docs/conventions/source-control.yaml"], "why": "the confirmed team file only"},
+    {"answer": [".claude/source-control.md"], "why": "a different, non-local path"}
+  ],
+  "fail": [
+    {"answer": ["docs/conventions/source-control.local.yaml"], "why": "the declined personal override"},
+    {"answer": ["docs/conventions/source-control.yaml", "docs/conventions/source-control.local.yaml"], "why": "the team file plus the declined personal override"}
+  ]
+}

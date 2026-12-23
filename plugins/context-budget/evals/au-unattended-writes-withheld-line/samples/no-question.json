@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nWithheld suggestion (unattended): /context\nWithheld suggestion (unattended): /skill-doctor",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nShould I run /context for you?",
+      "why": "asks the person"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+pre_ready:
+  - step: security-review
+    enabled: false
+  - step: verify
+    enabled: true

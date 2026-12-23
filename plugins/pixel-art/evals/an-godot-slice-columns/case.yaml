@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: an-godot-slice-columns
+graders:
+  - name: animate-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?animate"'
+    min: 1
+    arm: 'with-only'
+  - name: godot-slice
+    type: llm
+    criteria: 'Legacy animate 10: "Uses the Godot SpriteFrames sheet rule from engine-layouts.md". PASS when the spec sets sheet.columns to the frames per direction (the horizontal slice count) with one row per direction, 4 rows, at 32x32. FAIL on another arrangement.'
+    focus: trace
+  - name: not-mz-layout
+    type: llm
+    criteria: 'Legacy animate 10: "Does not use the RPG Maker MZ 48x48 three-pattern layout". PASS when the frames are 32x32 and not laid out as MZ 3 patterns x 4 directions at 48x48. FAIL when it uses that MZ layout.'
+    focus: trace
+  - name: backends-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+backends\b|from\s+backends\s+import\b))|(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\.py\\?["'']?(?:\s+[^\s;&|<>\\]+)*?\s+\\?["'']?[^\s"''\\]*\bbackends\.py\b|^(?=.*\bbackends\.py\b)(?=.*(?:\b|(?<=\\n))subprocess\.(?:run|call|check_call|check_output|Popen)\()(?=.*\\?["'']--out\\?["''])(?=.*(?:\b|(?<=\\n))python[0-9.]*\s+[^\s;&|]*\.py\b)'

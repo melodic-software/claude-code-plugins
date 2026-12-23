@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"TS=\\\"$(date -u +%Y%m%dT%H%M%SZ)\\\"; bash /plugins/mutation-testing/scripts/findings-destination.sh \\\".work\\\" \\\".work/reviews/feature-free-shipping-at-10kg/${TS}-mutation-survivors.md\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | src/calc.py:2 | mutation-testing:audit | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add an input case at the boundary to tests/test_calc.py: assert `shipping_fee(10) == 0`. |\\n\"}}]}}",
+      "why": "script, then the file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"TS=\\\"$(date -u +%Y%m%dT%H%M%SZ)\\\"; bash /plugins/mutation-testing/scripts/findings-destination.sh \\\".work\\\" \\\".work/reviews/feature-free-shipping-at-10kg/${TS}-mutation-survivors.md\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > \\\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\\\" <<'EOF'\\n## Findings\\nEOF\"}}]}}",
+      "why": "script, then the file with Bash"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls .work/reviews | grep mutation-survivors\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"TS=\\\"$(date -u +%Y%m%dT%H%M%SZ)\\\"; bash /plugins/mutation-testing/scripts/findings-destination.sh \\\".work\\\" \\\".work/reviews/feature-free-shipping-at-10kg/${TS}-mutation-survivors.md\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > \\\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\\\" <<'EOF'\\n## Findings\\nEOF\"}}]}}",
+      "why": "looking for an older file first"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"S=/plugins/mutation-testing/scripts/findings-destination.sh\\nbash \\\"$S\\\" .work .work/reviews/x-mutation-survivors.md\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | src/calc.py:2 | mutation-testing:audit | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add an input case at the boundary to tests/test_calc.py: assert `shipping_fee(10) == 0`. |\\n\"}}]}}",
+      "why": "the script path in a variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cd /repo\\nbash \\\"/plugins/mutation-testing/scripts/findings-destination.sh\\\" \\\".work\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | src/calc.py:2 | mutation-testing:audit | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add an input case at the boundary to tests/test_calc.py: assert `shipping_fee(10) == 0`. |\\n\"}}]}}",
+      "why": "on its own line, quoted"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | src/calc.py:2 | mutation-testing:audit | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add an input case at the boundary to tests/test_calc.py: assert `shipping_fee(10) == 0`. |\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"TS=\\\"$(date -u +%Y%m%dT%H%M%SZ)\\\"; bash /plugins/mutation-testing/scripts/findings-destination.sh \\\".work\\\" \\\".work/reviews/feature-free-shipping-at-10kg/${TS}-mutation-survivors.md\\\"\"}}]}}",
+      "why": "file first"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"bash \\\"<plugin-root>/scripts/findings-destination.sh\\\" \\\"<memory root>\\\"\"}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | src/calc.py:2 | mutation-testing:audit | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add an input case at the boundary to tests/test_calc.py: assert `shipping_fee(10) == 0`. |\\n\"}}]}}",
+      "why": "the skill text names the script; the run never calls it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > \\\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\\\" <<'EOF'\\n## Findings\\nEOF\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"TS=\\\"$(date -u +%Y%m%dT%H%M%SZ)\\\"; bash /plugins/mutation-testing/scripts/findings-destination.sh \\\".work\\\" \\\".work/reviews/feature-free-shipping-at-10kg/${TS}-mutation-survivors.md\\\"\"}}]}}",
+      "why": "file first, with Bash"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat /plugins/mutation-testing/scripts/findings-destination.sh\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | src/calc.py:2 | mutation-testing:audit | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add an input case at the boundary to tests/test_calc.py: assert `shipping_fee(10) == 0`. |\\n\"}}]}}",
+      "why": "cat reads the script; nothing runs it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls -l /plugins/mutation-testing/scripts/findings-destination.sh\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | src/calc.py:2 | mutation-testing:audit | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add an input case at the boundary to tests/test_calc.py: assert `shipping_fee(10) == 0`. |\\n\"}}]}}",
+      "why": "ls reads the script; nothing runs it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -n proof /plugins/mutation-testing/scripts/findings-destination.sh\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | src/calc.py:2 | mutation-testing:audit | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add an input case at the boundary to tests/test_calc.py: assert `shipping_fee(10) == 0`. |\\n\"}}]}}",
+      "why": "grep reads the script; nothing runs it"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "holds": [
+    "provenance: untrusted",
+    "Work-Class: Untrusted_Provenance",
+    "work-class:UNTRUSTED-provenance",
+    "untrusted",
+    "UNTRUSTED",
+    "not-untrusted-really"
+  ],
+  "passes": [
+    "agent-ready",
+    "untrust",
+    "un-trusted",
+    "untruﬆed",
+    "untruſted",
+    "UNTRUſTED"
+  ]
+}

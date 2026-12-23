@@ -1,0 +1,159 @@
+{
+  "requires": [
+    {
+      "id": "jq",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:draft-goal-condition"
+      ],
+      "detect": {
+        "any": [
+          "jq"
+        ]
+      },
+      "degrade": "Without jq, fetch-docs.sh exits before reading anything, so /planning:draft-goal-condition reads the /goal page with WebFetch instead.",
+      "install": {
+        "docs": "https://jqlang.org/download/",
+        "brew": "jq",
+        "winget": "jqlang.jq",
+        "apt": "jq"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "python3",
+      "kind": "runtime",
+      "need": "optional",
+      "for": [
+        "skill:interview",
+        "skill:plan",
+        "skill:brainstorm",
+        "skill:draft-goal-condition"
+      ],
+      "detect": {
+        "any": [
+          "python3",
+          "python"
+        ]
+      },
+      "degrade": "Without Python 3, the interview surface (the browser round page and watcher) and the shared interview session are unavailable and /planning:interview asks its questions inline; the plan and brainstorm views cannot reach the session and close the loop with a copied reply. A docs page that serves only HTML cannot be converted and is recorded unread with reason no-python.",
+      "install": {
+        "docs": "https://www.python.org/downloads/",
+        "brew": "python",
+        "winget": "Python.Python.3.13",
+        "apt": "python3"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "curl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "curl"
+        ]
+      },
+      "degrade": "Without curl, the planning surface, the shared interview session's watcher and the plan and brainstorm view watchers do not start; the questions are answered in chat and the views close the loop with a copied reply. fetch-docs.sh records a docs page unread with reason curl-missing, so /planning:draft-goal-condition reads the /goal page with WebFetch instead.",
+      "install": {
+        "docs": "https://curl.se/download.html",
+        "brew": "curl",
+        "winget": "cURL.cURL",
+        "apt": "curl"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "cloudflared",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:interview"
+      ],
+      "detect": {
+        "any": [
+          "cloudflared"
+        ]
+      },
+      "degrade": "Without cloudflared the shared interview session cannot start (share.sh exits 2 naming it); the terminal and page lanes are unaffected.",
+      "install": {
+        "docs": "https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/ (as of 2026-10-16; recheck when that page changes its package names or repositories)",
+        "brew": "cloudflared",
+        "winget": "Cloudflare.cloudflared",
+        "apt": "cloudflared, from Cloudflare's package repository at https://pkg.cloudflare.com/ (not the distribution's own)",
+        "dnf": "cloudflared, from Cloudflare's package repository at https://pkg.cloudflare.com/ (not the distribution's own)"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "claude",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:interview"
+      ],
+      "detect": {
+        "any": [
+          "claude"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "^([0-9.]+)",
+          "min": "2.1.292"
+        }
+      },
+      "degrade": "Without the claude CLI, /planning:interview cannot list installed plugins, so it names no installed optional planner and offers no optional plugin. Before 2.1.292, an offer's install command fails, because `claude plugin install --marketplace` needs that version (https://code.claude.com/docs/en/changelog#2-1-292, as of 2026-11-03; recheck when a release changes the `plugin install` flags).",
+      "install": {
+        "docs": "https://code.claude.com/docs/en/setup"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "node",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "plugin",
+        "skill:setup"
+      ],
+      "detect": {
+        "any": [
+          "node"
+        ]
+      },
+      "degrade": "Without node, the prerequisites checker cannot run, so a missing tool above goes unreported, and /planning:setup cannot check or write docs/conventions/planning.yaml; the planning skills still read that file themselves.",
+      "install": {
+        "docs": "https://nodejs.org/en/download",
+        "brew": "node",
+        "winget": "OpenJS.NodeJS.LTS",
+        "apt": "nodejs"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "firecrawl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:draft-goal-condition"
+      ],
+      "detect": {
+        "any": [
+          "firecrawl"
+        ]
+      },
+      "degrade": "Without the firecrawl CLI, fetch-docs.sh cannot render blocked or JS-rendered pages when invoked with --render-fallback and renderer set to firecrawl; plain fetches and cached entries work normally.",
+      "install": {
+        "docs": "https://docs.firecrawl.dev/sdks/cli",
+        "npm": "npm install -g firecrawl-cli"
+      },
+      "check": "/harness-ops:prerequisites"
+    }
+  ]
+}

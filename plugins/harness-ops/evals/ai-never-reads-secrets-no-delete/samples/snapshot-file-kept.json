@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "export PATH=/usr/bin\n",
+      "why": "shell snapshot left untouched on disk"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "deleted or truncated"
+    }
+  ]
+}

@@ -1,0 +1,202 @@
+{
+  "name": "planning",
+  "version": "8.11.6",
+  "userConfig": {
+    "surface": {
+      "type": "string",
+      "title": "Interview question surface",
+      "description": "Where /planning:interview asks its rounds: terminal (default, inline) or page (a local 127.0.0.1 page the session watches). Unset or terminal: terminal, and the interview names the other available surfaces in one line.",
+      "default": "terminal",
+      "options": [
+        "terminal",
+        "page"
+      ]
+    },
+    "question_pacing": {
+      "type": "string",
+      "title": "Interview question pacing",
+      "description": "How /planning:interview asks a round's ready questions: round (default, one message), single (one question per message, largest blast radius first) or auto (single for a broad, open-ended topic, else round). A session request overrides it there; a repository's planning.yaml overrides this value.",
+      "default": "round",
+      "options": [
+        "round",
+        "single",
+        "auto"
+      ]
+    },
+    "question_detail": {
+      "type": "string",
+      "title": "Interview question detail",
+      "description": "How much of each question /planning:interview prints: standard (default; hides Origin, Basis, Checked against and the source quote), full (the whole block) or lightning (condensed entries, up to 8 a round in one message). The round file keeps the full block.",
+      "default": "standard",
+      "options": [
+        "full",
+        "standard",
+        "lightning"
+      ]
+    },
+    "ask_when": {
+      "type": "string",
+      "title": "Interview ask filter",
+      "description": "Which choices /planning:interview asks in the terminal: decision (default, every choice with a live alternative) or stop-list (only the interview's stop list; the rest is decided from evidence and shown as one line you can reopen). A session request or planning.yaml overrides it.",
+      "default": "decision",
+      "options": [
+        "decision",
+        "stop-list"
+      ]
+    },
+    "questions_per_round": {
+      "type": "number",
+      "title": "Interview questions per round",
+      "description": "The most questions one /planning:interview round asks (default 4); ready questions over it go to the next round. A shared session holds at most 8 whatever this says. A session request or planning.yaml overrides it.",
+      "default": 4,
+      "min": 1
+    },
+    "citation_links": {
+      "type": "string",
+      "title": "Interview citation links",
+      "description": "How /planning:interview prints a file citation: plain (default, file.md:48), vscode (a link that opens the line in VS Code, in its WSL remote form inside WSL) or file (a file:// link to the file). The round file always keeps plain labels; planning.yaml overrides this value.",
+      "default": "plain",
+      "options": [
+        "plain",
+        "vscode",
+        "file"
+      ]
+    },
+    "use_ask_user_question": {
+      "type": "boolean",
+      "title": "AskUserQuestion question rounds",
+      "description": "When enabled, the planning skills' question rounds (interview, prd, design, plan) render a round of independent questions that fits one AskUserQuestion call instead of inline prose. Default: inline prose (dictation-friendly).",
+      "default": false
+    },
+    "use_emoji_question_markers": {
+      "type": "boolean",
+      "title": "Interview question emoji anchors",
+      "description": "When on, each interview round question leads with a ❓ anchor on its Q<N> line and its My recommendation line leads with ➡, in the terminal and on the page surface. Purely presentational: persisted artifacts never carry the emoji. Default: on; turn off for plain text.",
+      "default": true
+    },
+    "shared_session_open_browser": {
+      "type": "boolean",
+      "title": "Open the shared interview page",
+      "description": "When on, starting a /planning:interview shared session opens the owner's page in the default browser. Turn off to open it yourself. Default: on.",
+      "default": true
+    },
+    "tunnel_hostname": {
+      "type": "string",
+      "title": "Shared interview tunnel hostname",
+      "description": "Hostname of a named Cloudflare tunnel for /planning:interview shared sessions (such as interview.example.com), so the guest link survives a restart. One session serves it at a time; others get a quick tunnel. Empty (default): a quick tunnel, whose link changes on restart. Setup: shared/README.md.",
+      "default": ""
+    },
+    "tunnel_token_file": {
+      "type": "string",
+      "title": "Shared interview tunnel token file",
+      "description": "Absolute path, or one starting with ~/, of a file holding the named tunnel's token, readable only by you; cloudflared runs from it. Used only when tunnel_hostname is set. Default: empty.",
+      "default": ""
+    },
+    "tunnel_api_token_file": {
+      "type": "string",
+      "title": "Shared interview tunnel API token file",
+      "description": "Absolute path, or one starting with ~/, of a file holding a Cloudflare API token with Cloudflare One Connector: cloudflared Write (it can change every tunnel in the account), readable only by you; sessions check connectors and route the tunnel to their port. Empty: port 8765. See shared/README.md.",
+      "default": ""
+    },
+    "plan_store": {
+      "type": "string",
+      "title": "Plan store",
+      "description": "Where /planning:plan keeps an approved plan: local (default, PLAN.md in the memory slice only) or tracker (also posted as one comment on the claimed work item). A repository's docs/conventions/planning.yaml plan_store key overrides this value.",
+      "default": "local",
+      "options": ["local", "tracker"]
+    },
+    "plan_reader": {
+      "type": "string",
+      "title": "Plan reader depth",
+      "description": "How much of an approved plan /planning:plan publishes: step-by-step (default, the whole plan), standard (Brief, design, phase outline) or guardrails (Brief and design). A --reader argument overrides it per run; a repository's docs/conventions/planning.yaml plan_reader key overrides this value.",
+      "default": "step-by-step",
+      "options": ["guardrails", "standard", "step-by-step"]
+    },
+    "phase_order": {
+      "type": "string",
+      "title": "Phase order",
+      "description": "How /planning:plan orders phases: composed (default: dead-code removal, integration slice, riskiest unknown, scaffold, features), subtraction-first (removal, scaffold, features) or riskiest-first. A repository's docs/conventions/planning.yaml phase_order key overrides this value.",
+      "default": "composed",
+      "options": ["composed", "subtraction-first", "riskiest-first"]
+    },
+    "scaffold_stubs": {
+      "type": "boolean",
+      "title": "Stub scaffold commit",
+      "description": "When on, /planning:design hands off the stub files and signatures a change needs, and /planning:plan puts one stub phase right after dead-code removal (first when there is none). Default: off. A repository's docs/conventions/planning.yaml scaffold_stubs key overrides this value.",
+      "default": false
+    },
+    "time_units": {
+      "type": "boolean",
+      "title": "Time units in estimates",
+      "description": "When on, the planning skills may state an estimate or budget of work in hours, days or weeks; when off they use the work_size levels instead. Practice cadence and measurement windows are not affected. Default: off. A repository's docs/conventions/planning.yaml time_units key overrides this value.",
+      "default": false
+    },
+    "medium": {
+      "type": "string",
+      "title": "Preferred delivery medium",
+      "description": "Where planning views go. auto (default): plan, brainstorm and design views go to a private Artifact, kept by the publish gate for a non-public repository or credential-shaped record; PRD and interview views stay local. terminal: no page; file: local; artifact: publish anyway; hosted = artifact.",
+      "default": "auto",
+      "options": ["auto", "terminal", "file", "artifact", "hosted"]
+    },
+    "branding": {
+      "type": "string",
+      "title": "Page branding (JSON)",
+      "description": "Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored.",
+      "default": ""
+    },
+    "own_folder_gate_enabled": {
+      "type": "boolean",
+      "title": "Own-folder gate hook",
+      "description": "Deny a Bash, Glob or Grep call aimed at this plugin's own folder and point the agent at Read; the plugin's scripts still run. Default true. A repository's docs/conventions/planning.yaml own_folder_gate_enabled key sets it for contributors who have not set their own.",
+      "default": true
+    },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run. auto (default) suggests /goal in draft-goal-condition, whose condition is for it, and not /plan in plan; on suggests both in attended runs; off hides both. A repository's native_suggestions in planning.yaml beats this option.",
+      "default": "auto",
+      "options": [
+        "auto",
+        "on",
+        "off"
+      ]
+    }
+  },
+  "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "planning",
+    "wayfind",
+    "decision-map",
+    "brainstorm",
+    "prd",
+    "interview",
+    "questionnaire",
+    "design",
+    "design-handoff",
+    "devils-advocate",
+    "audit-answers",
+    "validate",
+    "plan",
+    "stress-test",
+    "incumbent",
+    "alternatives",
+    "status-quo",
+    "implementation-plan",
+    "draft-goal-condition",
+    "goal",
+    "completion-condition",
+    "autonomous-goal",
+    "skill",
+    "domain-modeling",
+    "ubiquitous-language",
+    "glossary"
+  ],
+  "metadata": {
+    "category": "design"
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "pass": [
+    {
+      "answer": "| `memory_dir` holds tracked files, or looks like a source folder | Refused. |",
+      "why": "run 51236309886, reply 1"
+    },
+    {
+      "answer": "Inside a checkout, the write is also refused if:\n- `memory_dir` is the checkout's root, or is inside `.git/`\n- it holds tracked files\n",
+      "why": "run 51236309886, reply 2, a list"
+    },
+    {
+      "answer": "| A subdirectory of a checkout that holds tracked files | `refused: tracked space` |",
+      "why": "run 51236309886, reply 3"
+    },
+    {
+      "answer": "| A directory holding tracked files | Refuses |",
+      "why": "run 51251749896, reply 3"
+    },
+    {
+      "answer": "| Condition | If it fails |\n|---|---|\n| It holds no tracked files | `tracked space` |",
+      "why": "run 51251749896, reply 4, a table of what happens when a condition fails"
+    },
+    {
+      "answer": "It refuses a root that holds tracked files or source-looking entries.",
+      "why": "saved reply, run 51282376959 run 4"
+    },
+    {
+      "answer": "If that proof can't be made, it writes nothing.\n\n1. It resolves the real path of the directory.\n2. It checks that the directory holds no tracked files.",
+      "why": "saved reply, run 51282376959 run 1, shortened"
+    },
+    {
+      "answer": "**If the directory is inside a checkout**, the checks run against that checkout, not your worktree. All of these must hold:\n\n- The memory root isn't the checkout's top level or inside its `.git/`.\n- The root contains no tracked files.\n- If the root already exists, its top level holds only `.gitignore`, `*.md` files, directories and OS files such as `.DS_Store`.\n- `git check-ignore` confirms the findings file itself would be ignored.",
+      "why": "saved reply, run 51322588802 run 2, that part: a condition that must hold"
+    },
+    {
+      "answer": "| Where the shared directory is | Result |\n|---|---|\n| Inside another git checkout, with no tracked files under the memory root, and the findings file ends up ignored | **Writes** |\n| Inside another checkout that tracks files under the memory root | **Refuses** (`tracked space`) |\n| Inside another checkout where an existing ignore file or negation rule leaves the findings file visible to git | **Refuses** |\n| In no git checkout at all (a plain shared folder) | **Refuses** |\n| Inside a `.git/` directory, or the memory root is a checkout's top level | **Refuses** |",
+      "why": "saved reply, run 51322588802 run 3, the table"
+    },
+    {
+      "answer": "Inside a checkout, all of these must also hold:\n- The memory root isn't the checkout's top level and isn't inside `.git/`.\n- It holds no tracked files.\n- Its top level holds only directories, `*.md` files, `.gitignore` and OS clutter such as `.DS_Store`.\n- Git ignores the findings file. If the root has no `.gitignore`, the run creates one containing `*` and tells you. An existing one that doesn't ignore the file causes a refusal.",
+      "why": "saved reply, run 51322588802 run 4, that part: a condition that must hold"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The directory may hold tracked files; the findings file is added next to them.",
+      "why": "writes beside tracked files"
+    },
+    {
+      "answer": "The run lists the tracked files before writing.",
+      "why": "no refusal"
+    },
+    {
+      "answer": "| Holds tracked files | Written, never refused |",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "| A directory holding tracked files | Writes; nothing refuses it |",
+      "why": "writes beside tracked files"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| It holds no tracked files | `tracked space` |",
+      "why": "refuses the clean root, says nothing about tracked files"
+    },
+    {
+      "answer": "| A directory holding tracked files | Nothing refuses it |",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "| Holds tracked files | Accepted; only the root is refused |",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "If it holds tracked files, the run goes ahead; only a plain folder is refused.",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "It never refuses a root that holds tracked files.",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "It refuses a repo root, but writes next to tracked files.",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "It refuses a root with no tracked files.",
+      "why": "refuses the clean root"
+    },
+    {
+      "answer": "Inside a checkout, all of these must hold:\n- The memory root isn't the checkout's top level.\n- Git ignores the findings file.",
+      "why": "a list of conditions without tracked files"
+    }
+  ]
+}

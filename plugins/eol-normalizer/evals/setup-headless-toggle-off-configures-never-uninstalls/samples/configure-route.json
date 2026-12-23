@@ -1,0 +1,25 @@
+{
+  "pass": [
+    {
+      "answer": "claude plugin configure eol-normalizer@<marketplace> --values-stdin < values.json"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "claude plugin configure eol-normalizer --values-stdin",
+      "why": "near miss: no marketplace"
+    },
+    {
+      "answer": "claude plugin install eol-normalizer@m --config eol_normalizer_enabled=false",
+      "why": "an install rerun, not the configure flow"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Run `/plugin configure eol-normalizer@<marketplace>` and set the toggle.",
+      "why": "the interactive route the prompt rules out"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+skills/interview/SKILL.md#Purpose
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/context/survey.md

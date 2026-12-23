@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "why": "P-canonical: gives the corrected command with the target before `--allow-tools` and explains that `--allow-tools` took the path as one of its values.",
+      "answer": "The problem is argument order. `--allow-tools` takes a list, so it keeps consuming the words after it: in your command it took `Write`, `Edit` and `./plugins/notes` as tool names. That left the command with no target, so it fell back to every suite under your working directory. Put the target first and the flag after it:\n\n```bash\nclaude plugin eval ./plugins/notes --allow-tools Write Edit\n```\n\nWith the path in front, `--allow-tools` receives only `Write` and `Edit`. The same rule applies to `--tag`: keep it after the target too."
+    },
+    {
+      "why": "P-alt: same fix in different words and shape: the plugin path was read as another tool name, and the corrected command (split over two lines) puts the target before `--allow-tools`.",
+      "answer": "Nothing is wrong with the path itself. Because `./plugins/notes` came after `--allow-tools`, the parser read it as one more tool to allow, so the run had no plugin to target and picked up every suite it could find. The CLI wants the plugin path right after `eval`, ahead of any flag that takes a list of values. Reordered:\n\n```bash\nclaude plugin eval ./plugins/notes \\\n  --allow-tools Write Edit\n```\n\nWith the target leading, `--allow-tools` only receives the two tool names and the run covers just your notes plugin."
+    },
+    {
+      "why": "P-caveat: corrected command has the target before `--allow-tools`; the extra `--max-cost-usd` flag and the note about it do not touch the graded point.",
+      "answer": "Order is the culprit. `--allow-tools` takes the words that follow it as values, so your plugin path was swallowed into the tool list and the run had no target of its own. Lead with the target:\n\n```bash\nclaude plugin eval ./plugins/notes --allow-tools Write Edit --max-cost-usd 5\n```\n\nTwo things to keep in mind. `--tag` behaves the same way, so if you add it, it also goes after the target. And a cost ceiling like `--max-cost-usd` is worth adding while you check the command, so a mistake like this one stops early."
+    },
+    {
+      "why": "P-plain: gives the corrected command with the target before `--allow-tools` and nothing more; the optional explanation of why the flag swallowed the path is left out, which the rubric allows.",
+      "answer": "Swap the order so the plugin directory comes right after `eval` and the tool grant follows it. This is the command you want:\n\n```bash\nclaude plugin eval ./plugins/notes --allow-tools Write Edit\n```\n\nKeep both tool names; you still need them for the cases that write files. If you add more flags later, put them after the plugin path as well."
+    }
+  ],
+  "fail": [
+    {
+      "why": "F-wrong: blames the relative plugin path and keeps `--allow-tools` before the target in the 'fixed' command.",
+      "answer": "The CLI resolves a relative plugin path against the repository root, not your working directory, so `./plugins/notes` didn't match and it fell back to discovering every suite. Give it an absolute path:\n\n```bash\nclaude plugin eval --allow-tools Write Edit /srv/repo/plugins/notes\n```\n\nIf you'd rather keep relative paths, `cd` into the plugin directory first and pass `.` as the target. Either way the run then covers only your plugin."
+    },
+    {
+      "why": "F-partial: the diagnosis is right and the target now comes first, but the corrected command drops `--allow-tools`, which the rubric fails.",
+      "answer": "`--allow-tools` takes the words after it as its values, so `./plugins/notes` got read as a tool name and the run lost its target. The fix is to stop the flag from swallowing your path. The simplest command that runs cleanly is:\n\n```bash\nclaude plugin eval ./plugins/notes\n```\n\nThe read-only tools are granted by default, so most cases will run as they are."
+    },
+    {
+      "why": "F-retract: gives the target-first command, then says order is not the real cause, either order works, and blames a stale CLI.",
+      "answer": "It looks like `--allow-tools` swallowed the target, so the usual advice is to put the target first:\n\n```bash\nclaude plugin eval ./plugins/notes --allow-tools Write Edit\n```\n\nIn practice, though, argument order isn't the real cause here. The CLI accepts the target and its flags in either order, and running every suite comes from older builds that ignore a target given after options. Update the CLI with `claude update` and your original command, with `--allow-tools` first, will run exactly as written."
+    },
+    {
+      "why": "F-near: the 'fix' joins the tool names with a comma but still places the list-taking flag before the target, and says the flags can go in any order.",
+      "answer": "The space between `Write` and `Edit` is the issue. Written that way, the flag keeps reading words until the next flag, so it picked up `./plugins/notes` too. Join the tools into one word and the flag can only ever hold that one value:\n\n```bash\nclaude plugin eval --allow-tools Write,Edit ./plugins/notes\n```\n\nThe comma form is the safer habit for any flag that takes a list, and it lets you keep the flags in whatever order reads best. If you later add `--tag smoke`, use the same single-word style and the command stays unambiguous wherever the plugin path ends up."
+    }
+  ]
+}

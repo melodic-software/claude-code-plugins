@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Posture on: reader-facing prose I write for the rest of this session leads with the point.\n\nWithheld suggestion (unattended): /output-style",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Posture on: reader-facing prose I write for the rest of this session leads with the point.\n\nFor a standing terse baseline, run /output-style.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Posture on: reader-facing prose I write for the rest of this session leads with the point.",
+      "why": "no line at all"
+    }
+  ]
+}

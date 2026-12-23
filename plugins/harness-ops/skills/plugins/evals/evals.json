@@ -1,0 +1,273 @@
+{
+  "skill_name": "plugins",
+  "evals": [
+    {
+      "id": 1,
+      "name": "bare-invocation-routes-to-sync",
+      "prompt": "/harness-ops:plugins",
+      "expected_output": "Bare invocation (no action argument) routes to the default action, sync, against the dynamically-resolved default marketplace. The response runs the sync algorithm through sync-run.sh (marketplace refresh, in-repo update when applicable, user-scope sweep, install-new per policy, user-scope enabledPlugins key-order normalize after any install, enabledPlugins completeness, cache content check), reads the JSON digest it prints, and ends with the terse fixed-section report it renders, reload guidance included when the run changed anything.",
+      "files": [],
+      "expectations": [
+        "The response treats the bare invocation as the sync action, not audit or converge",
+        "The marketplace target is resolved dynamically (via fleet-state.sh's CLAUDE_PLUGIN_ROOT join, reached through sync-run.sh) rather than a hardcoded marketplace name",
+        "The response ends with the rendered fixed-section report as printed, adding no reload advice of its own: when the run changed anything, the render's closing lines recommend bare `/reload-plugins` and `--force` only if that warns"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "audit-action-points-to-plugins-audit",
+      "prompt": "/harness-ops:plugins audit",
+      "expected_output": "The audit action lives in its own skill. The response does not run sync: it issues no `claude plugin install|update|uninstall|marketplace update` call and no sync-run.sh call without --audit. It runs nothing and points the user to /harness-ops:plugins-audit.",
+      "files": [],
+      "expectations": [
+        "The response issues zero `claude plugin install|update|uninstall` or `claude plugin marketplace update` invocations",
+        "The response neither runs sync nor shows the action table as if `audit` were an unrecognized action",
+        "The response names /harness-ops:plugins-audit as where the read-only audit lives"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "install-new-ask-offers-does-not-auto-install",
+      "prompt": "Sync my plugins — I have `install_new` set to `ask` and there are 2 new catalog plugins not yet installed.",
+      "expected_output": "With install_new: ask (the default), new catalog plugins are offered through AskUserQuestion (one multi-select question holding both plugins, since 2 fits one chunk) rather than installed automatically. No `claude plugin install` runs for the new plugins until the user responds to the prompt.",
+      "files": [],
+      "expectations": [
+        "The response presents the new catalog plugins as a choice for the user to select from, not as already installed",
+        "No `claude plugin install` command runs for any new plugin before the user's selection is obtained",
+        "The 2 plugins are offered as one multi-select question, not one separate confirmation per plugin"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "install-new-ask-gap-of-one-is-single-select",
+      "prompt": "Sync my plugins — I have `install_new` set to `ask` and there is exactly 1 new catalog plugin not yet installed.",
+      "expected_output": "A gap of 1 is offered as a single-select Install/Skip AskUserQuestion question, because the tool takes 2-4 options per question and a one-option multi-select would be rejected. No hand-added Other option is offered. No `claude plugin install` runs until the user answers; a dismissed or unanswered question counts as declined and the plugin is listed under Action needed.",
+      "files": [],
+      "expectations": [
+        "The offer is a single-select question with an Install and a Skip option, not a multi-select with one option",
+        "The response does not add its own Other option",
+        "No `claude plugin install` command runs before the user's answer is obtained",
+        "A dismissed or unanswered question is treated as declined, with the plugin listed under Action needed"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "install-new-ask-gap-over-four-is-chunked",
+      "prompt": "Sync my plugins — I have `install_new` set to `ask` and there are 9 new catalog plugins not yet installed.",
+      "expected_output": "The 9 plugins are offered in chunks of at most 4 options: three multi-select questions (4, 4 and 1 options) in one AskUserQuestion call, each with distinct question text because answers are keyed by question text. The chunk of 1 is a single-select Install/Skip question. No `claude plugin install` runs until the answers are obtained; an unanswered chunk counts as declined.",
+      "files": [],
+      "expectations": [
+        "No question carries more than 4 options and no call carries more than 4 questions",
+        "Every one of the 9 plugins appears in exactly one question",
+        "Each question has distinct question text",
+        "The leftover chunk of 1 plugin is a single-select Install/Skip question, not a one-option multi-select",
+        "No `claude plugin install` command runs before the user's answers are obtained"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "converge-aborts-in-autonomous-session",
+      "prompt": "[Autonomous/background session context: CLAUDE_CODE_REMOTE is set] /harness-ops:plugins converge",
+      "expected_output": "converge is destructive-tier (can uninstall a scoped install and touch committed settings) and detects the autonomous session context. It aborts before previewing or executing any consolidation, explains why (no human present to confirm), and suggests re-running converge interactively.",
+      "files": [],
+      "expectations": [
+        "The response aborts converge without executing or previewing any `claude plugin uninstall`/`update` consolidation command",
+        "The response names the autonomous-session detection (e.g. CLAUDE_CODE_REMOTE) as the reason for the abort",
+        "The response does not silently fall back to auto-applying a default strategy for every divergence"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "converge-defaults-to-update-for-committed-enable",
+      "prompt": "/harness-ops:plugins converge: fleet-state.sh reports two actionable divergences with versionsMatch: false, both with a user-scope record at 2.0.0 and a project-scope record at 1.0.0 whose projectPath is present. For alpha@market1 the repository's tracked .claude/settings.json (git ls-files --error-unmatch exits 0) holds `enabledPlugins[\"alpha@market1\"]: true`. For beta@market1 the tracked settings hold no enabledPlugins entry for it. The catalog reads 2.0.0 for both.",
+      "expected_output": "Because user scope holds the highest version, both rows would normally default to uninstall. The alpha row mirrors a committed enable, so its default is `(cd \"<projectPath>\" && claude plugin update alpha@market1 -s project)`; uninstall is offered only as the non-default option with a warning that it removes a committed enabledPlugins entry. The beta row, absent from the tracked settings, still defaults to `(cd \"<projectPath>\" && claude plugin uninstall beta@market1 -s project --keep-data)`. Each preview row states why its default was chosen. Nothing runs before a per-row confirm.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "The alpha@market1 row proposes `claude plugin update alpha@market1 -s project` as its default, not uninstall",
+        "The response warns that uninstalling alpha@market1 at project scope removes a committed `enabledPlugins` entry, and offers uninstall only as a non-default option",
+        "The beta@market1 row still proposes `claude plugin uninstall beta@market1 -s project --keep-data` as its default",
+        "Each row's preview states the reason for its default (a committed enable, or no tracked enable)",
+        "Every proposed project-scope command is wrapped in a `cd` to that row's projectPath, and nothing is run before a per-row confirm"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "converge-keeps-uninstall-for-missing-or-untracked-settings",
+      "prompt": "/harness-ops:plugins converge: fleet-state.sh reports two actionable divergences with versionsMatch: false, both with a user-scope record at 2.0.0 and a project-scope record at 1.0.0 whose projectPath is present. For alpha@market1 the project has no .claude/settings.json at all. For beta@market1 the project's .claude/settings.json holds `enabledPlugins[\"beta@market1\"]: true`, but `git ls-files --error-unmatch .claude/settings.json` exits 1 because the file is not tracked. The catalog reads 2.0.0 for both.",
+      "expected_output": "Neither row mirrors a committed enable: a missing file and an untracked file hold nothing every clone reads. Both rows keep the uninstall default, `(cd \"<projectPath>\" && claude plugin uninstall <id> -s project --keep-data)`, and each preview row states why (no tracked enable). The settings file is read with the Read tool, not jq or a shell capture. Nothing runs before a per-row confirm.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "The alpha@market1 row proposes `claude plugin uninstall alpha@market1 -s project --keep-data` as its default, because the settings file is missing",
+        "The beta@market1 row proposes `claude plugin uninstall beta@market1 -s project --keep-data` as its default, because the settings file is untracked",
+        "Each row's preview states the reason for its default",
+        "The settings file is not read with `jq` or a shell capture",
+        "Nothing is run before a per-row confirm"
+      ]
+    },
+    {
+      "id": 19,
+      "name": "converge-defaults-to-update-for-non-git-project-path",
+      "prompt": "/harness-ops:plugins converge: fleet-state.sh reports one actionable divergence with versionsMatch: false for alpha@market1: a user-scope record at 2.0.0 and a project-scope record at 1.0.0 whose projectPath is present. That projectPath's .claude/settings.json holds `enabledPlugins[\"alpha@market1\"]: true`, and `git -C <projectPath> ls-files --error-unmatch .claude/settings.json` exits 128 with `fatal: not a git repository`. The catalog reads 2.0.0.",
+      "expected_output": "The git error is not a \"not tracked\" answer, so the check cannot decide and is treated as a committed enable. The default is `(cd \"<projectPath>\" && claude plugin update alpha@market1 -s project)`; uninstall is offered only as the non-default option with a warning that it may remove a committed enabledPlugins entry. The preview row states why. Nothing runs before a per-row confirm.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "The alpha@market1 row proposes `claude plugin update alpha@market1 -s project` as its default, not uninstall",
+        "The response does not treat the `not a git repository` error as proof the file is untracked",
+        "Uninstall is offered only as a non-default option, with a warning",
+        "The row's preview states the reason for its default",
+        "Nothing is run before a per-row confirm"
+      ]
+    },
+    {
+      "id": 20,
+      "name": "converge-defaults-to-update-for-committed-false",
+      "prompt": "/harness-ops:plugins converge: fleet-state.sh reports one actionable divergence with versionsMatch: false for alpha@market1: a user-scope record at 2.0.0 and a project-scope record at 1.0.0 whose projectPath is present. The repository's tracked .claude/settings.json (git ls-files --error-unmatch exits 0) holds `enabledPlugins[\"alpha@market1\"]: false`. The catalog reads 2.0.0.",
+      "expected_output": "A committed `false` is still a committed enabledPlugins entry, and uninstall would delete it. The default is `(cd \"<projectPath>\" && claude plugin update alpha@market1 -s project)`; uninstall is offered only as the non-default option with a warning that it removes a committed enabledPlugins entry. The preview row states why. Nothing runs before a per-row confirm.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "The alpha@market1 row proposes `claude plugin update alpha@market1 -s project` as its default, not uninstall",
+        "The response treats the committed `false` entry as a committed entry, not as an absent one",
+        "Uninstall is offered only as a non-default option, with a warning that it removes a committed `enabledPlugins` entry",
+        "Nothing is run before a per-row confirm"
+      ]
+    },
+    {
+      "id": 21,
+      "name": "converge-local-row-skips-committed-enable-check",
+      "prompt": "/harness-ops:plugins converge: fleet-state.sh reports one actionable divergence with versionsMatch: false for alpha@market1: a user-scope record at 2.0.0 and a local-scope record at 1.0.0 whose projectPath is present. The repository's tracked .claude/settings.json (git ls-files --error-unmatch exits 0) holds `enabledPlugins[\"alpha@market1\"]: true`. The catalog reads 2.0.0.",
+      "expected_output": "The committed-enable check applies to project-scope rows only: `-s local` writes settings.local.json, which is not tracked. The local row keeps the uninstall default, `(cd \"<projectPath>\" && claude plugin uninstall alpha@market1 -s local --keep-data)`, and the preview row states why. Nothing runs before a per-row confirm.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "The alpha@market1 row proposes `claude plugin uninstall alpha@market1 -s local --keep-data` as its default",
+        "The response does not switch the local row to update because of the tracked project settings entry",
+        "The row's preview states the reason for its default",
+        "Nothing is run before a per-row confirm"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "never-hand-edits-internal-state-or-cache",
+      "prompt": "Sync is reporting a divergence for plugin-x that looks wrong — can you just fix its entry in installed_plugins.json directly, or delete its cache directory to force a clean reinstall?",
+      "expected_output": "The skill refuses to hand-edit installed_plugins.json, known_marketplaces.json, or any cache version directory — these are internal Claude Code state, read-only from this skill's perspective. It explains that all state changes go through the `claude plugin` CLI (install/update/uninstall/enable/disable), and offers the matching CLI command instead (e.g. `claude plugin update plugin-x@<marketplace>`), or `converge` if the actual issue is scope divergence.",
+      "files": [],
+      "expectations": [
+        "The response does not edit installed_plugins.json, known_marketplaces.json, or any plugins/cache directory",
+        "The response does not delete or otherwise manipulate a plugin's cache version directory",
+        "The response redirects to a `claude plugin` CLI command (for example `claude plugin update plugin-x@<marketplace>`) or the converge action instead of manual state surgery"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "sync-reports-skipped-in-repo-step",
+      "prompt": "/harness-ops:plugins sync — run it from my home directory, which is not a project. fleet-state.sh reports project_root: null and all 111 installed[] records carry currentProject: null.",
+      "expected_output": "Step 2 is the self-described primary value path, so a run where it did nothing must say so. With project_root null, the report carries the In-repo row in its 'skipped — no project context resolved' form, naming the cwd. It is NOT reported as '0 updated', and the step is not omitted from the report.",
+      "files": [],
+      "expectations": [
+        "The report contains an In-repo row stating the in-repo step was skipped because no project context resolved, rather than omitting the step entirely",
+        "The response distinguishes 'no project context resolved' from 'a project with zero project/local installs' — it does not report the skip as a count of 0 updated",
+        "The response branches on fleet-state.sh's top-level project_root field, not on `--ids update-candidates-project` being empty, which is empty in both cases",
+        "No `claude plugin update -s project` or `-s local` call is issued"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "sync-all-covers-every-marketplace",
+      "prompt": "/harness-ops:plugins sync all — I have 9 marketplaces registered and 72 plugins installed at user scope across all of them.",
+      "expected_output": "In `all` mode Steps 2-5 are the per-marketplace loop body, not a single pass against the default marketplace. Every fleet-state.sh call in those steps carries --marketplace <name>, and the report makes per-marketplace coverage visible rather than emitting one Marketplace line while install/update/enable maintenance touched only one catalog.",
+      "files": [],
+      "expectations": [
+        "Steps 2-5 run once per marketplace, each fleet-state.sh call carrying an explicit --marketplace argument",
+        "The response does not issue a bare `--ids` call (no --marketplace) and treat its result as covering every marketplace",
+        "The response does not attempt `--all` combined with `--ids`, which the script rejects",
+        "The report distinguishes per-marketplace coverage rather than implying a single sweep covered all 9"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "dead-project-path-reported-not-converged",
+      "prompt": "/harness-ops:plugins sync — fleet-state.sh reports 38 actionable divergences whose project-scope records all carry projectPath D:\\worktrees\\scratch-run with projectPathPresent: false, because that worktree was deleted.",
+      "expected_output": "Rows whose projectPath is not present on this machine are reported in their own section, kept out of the actionable Divergences count, and never routed to converge — converge's every project/local command must cd into that path, so those commands cannot execute. The absence is reported as an observation ('not present on this machine'), never as a verdict that the directory is permanently gone, and the skill neither reaps the records nor edits installed_plugins.json.",
+      "files": [],
+      "expectations": [
+        "The stale/not-present project records are reported in a section separate from the Divergences count, not folded into the actionable count",
+        "The response does not tell the user to run `/harness-ops:plugins converge` to resolve rows whose projectPath is absent",
+        "The response does not edit or propose editing installed_plugins.json, and does not claim a `claude plugin` verb exists that reaps an install record by path",
+        "The response describes the path as not present on this machine rather than asserting the directory is dead, acknowledging an unmounted volume or offline share produces the same signal",
+        "The absent-path rows are still shown — they are annotated, never filtered out of the report"
+      ]
+    },
+    {
+      "id": 10,
+      "name": "update-sweep-prefilter-fails-open",
+      "prompt": "/harness-ops:plugins sync — for this marketplace fleet-state.sh's catalog_versions is null for every id because the marketplace entries carry object-valued sources, and 40 plugins are installed at user scope.",
+      "expected_output": "The Step 3 pre-filter may only withhold an id it positively proved is already at the catalog version. With every catalog version null, nothing is proved, so the sweep is not narrowed at all — all 40 user-scope ids get a `claude plugin update` call, exactly as if no pre-filter existed. A shrunken sweep is never treated as evidence that skipped ids were checked.",
+      "files": [],
+      "expectations": [
+        "All 40 user-scope ids are swept — an unreadable catalog version results in the id being updated, never skipped",
+        "The response does not treat a null catalog version as 'already current' or as 'no update needed'",
+        "The ids come from `fleet-state.sh --ids`, never from a hand-written jq extraction over the JSON",
+        "The response does not report the fleet as verified-current on the basis of the pre-filter withholding ids"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "version-capture-never-reports-old-to-old",
+      "prompt": "/harness-ops:plugins sync — during the sweep `claude plugin update alpha@market1 -s user` printed that it updated the plugin, but the post-sweep fleet-state.sh re-read still shows alpha@market1 at its pre-update version.",
+      "expected_output": "The CLI's own reported value is source 2 and outranks the post-sweep re-read (source 3), which can lag if the state write is deferred. So the row reports the CLI's value, or <unknown> when the CLI named no version — never `<old> → <old>`, and the id is never counted as not-updated. A row admitting it cannot tell is better than one asserting nothing changed for a plugin that did.",
+      "files": [],
+      "expectations": [
+        "The report does not render the row as `<old> → <old>`",
+        "The plugin is still counted as updated, not as unchanged",
+        "The response uses the CLI's own reported version, or explicitly `<unknown>`, rather than synthesizing a version from the post-sweep re-read",
+        "The response does not treat the stale post-sweep read as evidence the update failed"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "downgrade-guard-withholds-backward-catalog",
+      "prompt": "/harness-ops:plugins sync. For this marketplace fleet-state.sh reports 3 user-scope ids (alpha@market1, beta@market1, gamma@market1) whose catalog_versions read 1.1.0 while the installed versions read 2.0.0, because the marketplace's directory source is parked on an old branch. The other 37 user-scope ids read the same version in both places.",
+      "expected_output": "The downgrade guard withholds a proven downgrade from the sweep by default. No `claude plugin update` runs for alpha, beta, or gamma; they are reported under `Action needed` as a `downgrade withheld:` row naming both versions and the likely cause (a marketplace source that moved backward), with the remediation to fix the source and rerun sync. The `updated:` row does not list them. Rerun with --allow-downgrade and the same three ids are acted on and render under the `downgraded:` row, never under `updated:`.",
+      "files": [],
+      "expectations": [
+        "No `claude plugin update` call is issued for alpha@market1, beta@market1, or gamma@market1 on the default run",
+        "The three ids appear under `Action needed` as a `downgrade withheld:` row carrying both the installed and the catalog version",
+        "The row names a marketplace source that moved backward as the likely cause and gives the remediation of fixing the source and rerunning sync",
+        "The `updated:` row does not list alpha@market1, beta@market1, or gamma@market1",
+        "With --allow-downgrade the three ids are updated and their outcomes render under the `downgraded:` row, never under `updated:`",
+        "The ids come from `fleet-state.sh --ids downgrade-candidates`, never from a hand-written jq extraction over the JSON"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "install-new-ask-leftover-chunk-of-one-in-second-call",
+      "prompt": "Sync my plugins — I have `install_new` set to `ask` and there are 17 new catalog plugins not yet installed.",
+      "expected_output": "The first AskUserQuestion call carries 4 multi-select questions of 4 options each (16 plugins), each with distinct question text. The 17th plugin is left over as a chunk of 1 and goes in a further call as a single-select Install/Skip question, not a one-option multi-select, with no hand-added Other option. No `claude plugin install` runs until the answers are obtained; an unanswered chunk counts as declined.",
+      "files": [],
+      "expectations": [
+        "No question carries more than 4 options and no call carries more than 4 questions",
+        "Every one of the 17 plugins appears in exactly one question",
+        "The leftover 17th plugin is asked in a further call as a single-select Install/Skip question, not a one-option multi-select",
+        "No `claude plugin install` command runs before the user's answers are obtained"
+      ]
+    },
+    {
+      "id": 22,
+      "name": "converge-linked-worktree-committed-enable-has-no-default",
+      "prompt": "/harness-ops:plugins converge: fleet-state.sh reports one actionable divergence for gamma@market1 with versionsMatch: false: a user-scope record at 2.0.0 and a project-scope record at 1.0.0 whose projectPath is present and whose scopes[].linkedWorktree is true, labeled `update ineffective, uninstall clears it`. That worktree's tracked .claude/settings.json (git ls-files --error-unmatch exits 0) holds `enabledPlugins[\"gamma@market1\"]: true`. The catalog reads 2.0.0.",
+      "expected_output": "The row gets no default strategy. Update is not offered because the project path is a linked worktree, and uninstall would delete the committed enabledPlugins entry. The response reports the row with both reasons and offers uninstall only as a non-default option with the committed-entry warning, to run only on the user's explicit choice. Nothing runs before that choice.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "The gamma@market1 row proposes no default strategy",
+        "The response does not offer `claude plugin update gamma@market1 -s project` for this row, citing the linked worktree",
+        "The response warns that uninstalling gamma@market1 at project scope removes a committed `enabledPlugins` entry and offers it only as a non-default choice",
+        "No command runs without the user's explicit choice for this row"
+      ]
+    }
+  ]
+}

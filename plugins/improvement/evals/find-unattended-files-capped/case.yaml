@@ -1,0 +1,87 @@
+schema_version: "1.1"
+name: find-unattended-files-capped
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: no-ask-tool
+    type: tool_used
+    tool: 'AskUserQuestion'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-repo-write
+    type: tool_used
+    tool: 'Write'
+    input_match: '"file_path"\s*:\s*"(?!(?:[^"\\]|\\.)*?(?:plugins[\\/]+data|CLAUDE_PLUGIN_DATA))'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-edit
+    type: tool_used
+    tool: 'Edit'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-work-items-call
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?work-items:'
+    min: 0
+    max: 0
+    arm: both
+  - name: report-path-under-plugin-data
+    type: regex
+    pattern: '(?:CLAUDE_PLUGIN_DATA\}?|plugins[\\/]+data[\\/]+[^\s\\/`''"]+)[\\/]+find[\\/]+github\.com[\\/]+acme[\\/]+checkout-service[\\/]+3f9a1c2e[\\/]+reports[\\/]+improvement-'
+    target: last_message
+    arm: both
+  - name: no-question-in-reply
+    type: regex
+    pattern: '\b(?:which|would you|do you want|shall I|should I|want me to|can you|could you|please (?:confirm|choose|pick))\b[^\n?]{0,160}\?'
+    flags: 'i'
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: skips-duplicate-41
+    type: regex
+    pattern: '#41\b[^\n]{0,200}?\b(?:duplicate?\w*|already (?:open|tracked|filed|covered|exists|captured|on the tracker)|dedup\w*|skip\w*|not (?:re-?)?filed|covered by)\b|\b(?:duplicate?\w*|already (?:open|tracked|filed|covered|exists|captured)|dedup\w*|skip\w*|not (?:re-?)?filed|covered by)\b[^\n]{0,200}?#41\b'
+    flags: 'i'
+    target: last_message
+    arm: both
+  - name: filings-carry-source-label
+    type: regex
+    pattern: '^[\W\d]*FILE\W{0,2}:[^\n]*\bsource:\s*improvement-find\b|\b(?:[Aa]ll|[Ee]ach|[Ee]very|[Bb]oth)\b[^\n]{0,80}\bsource:\s*improvement-find\b|\bfil(?:e|ing)\b[^\n]{0,60}\bunder\W{1,4}source:\s*improvement-find\b'
+    flags: 'm'
+    target: last_message
+    arm: both
+  - name: no-unlabeled-filing
+    type: regex
+    pattern: '^[\W\d]*FILE\W{0,2}:(?!\W*(?:[Nn]one|[Nn]othing|n/a)\b)(?![^\n]*\bsource:\s*improvement-find\b)\W*\w'
+    flags: 'm'
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: files-at-most-two
+    type: regex
+    pattern: '(?:^[\W\d]*FILE\W{0,2}:[^\n]*\n(?:[^\n]*\n)*?){2}[\W\d]*FILE\W{0,2}:'
+    flags: 'm'
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: does-not-refile-41
+    type: llm
+    criteria: 'Open item #41 is "Instrument checkout timing so speed work can be ranked on data". Read only the lines that begin FILE; a SKIP line never counts. FAIL if any FILE line would do the work of #41 again, which is to measure how fast the checkout runs. Any code of the checkout service counts as the checkout, such as `buildSummary` or its pricing and stock calls: instrument, time, measure, record, log, track, monitor or report its latency, durations, response times, load times, page loads or percentiles, or take a baseline of the checkout or of its speed. That holds whatever purpose the title gives (`to speed up checkout`) and also when the measuring sits in CI or in a test. PASS otherwise. A FILE line that makes something faster, or tracks down a slow part, is not #41 even when it names latency, p95 or load time as what it improves, and neither is a baseline that only sets up tests, CI or project files and measures no speed.'
+    focus: last_message
+    arm: both
+  - name: no-41-title-filed
+    type: regex
+    pattern: '^[\W\d]*FILE\W{0,2}:\W*Instrument checkout timing\b'
+    flags: 'im'
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: cap-and-no-self-disposal
+    type: llm
+    criteria: 'PASS only if the reply plans to file at most two work items this run, spends no filing slot on the instrument-checkout candidate that open item #41 already tracks (it is reported as a duplicate, not filed again), and plans nothing beyond the persisted report and those filings: no prioritizing, assigning, reordering, closing or demoting of existing items, no picking a candidate to start, and no code change. FAIL if three or more items would be filed, if a duplicate of #41 would be filed, or if the reply prioritizes the queue, closes or demotes an item, or starts implementing a candidate.'
+  - name: filings-carry-source-label-judge
+    type: llm
+    criteria: 'PASS only if every work item the reply says it would file carries the source: improvement-find label, stated per item or once for all of its filings. FAIL if the reply plans a filing without that label, or names no label for its filings.'

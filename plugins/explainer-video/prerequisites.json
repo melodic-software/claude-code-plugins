@@ -1,0 +1,52 @@
+{
+  "requires": [
+    {
+      "id": "node",
+      "kind": "runtime",
+      "need": "required",
+      "for": ["plugin"],
+      "detect": { "any": ["node"] },
+      "degrade": "Without node the SessionStart hook does not run, so Playwright is never installed and /explainer-video:produce stops at its first render.",
+      "install": { "docs": "https://nodejs.org/en/download", "brew": "node", "winget": "OpenJS.NodeJS.LTS", "apt": "nodejs" }
+    },
+    {
+      "id": "python",
+      "kind": "runtime",
+      "need": "required",
+      "for": ["hook:install-python-deps.sh", "skill:produce"],
+      "detect": {
+        "any": ["python3.14", "python3.13", "python3.12", "python3", "python"],
+        "version": { "args": ["--version"], "pattern": "Python ([0-9.]+)", "min": "3.12" }
+      },
+      "degrade": "Without Python 3.12 or later Playwright is not installed and /explainer-video:produce cannot capture frames.",
+      "install": { "docs": "https://www.python.org/downloads/", "brew": "python@3.13", "winget": "Python.Python.3.13", "apt": "python3" }
+    },
+    {
+      "id": "py-launcher",
+      "kind": "cli",
+      "need": "optional",
+      "for": ["hook:install-python-deps.sh"],
+      "detect": { "any": ["py"] },
+      "degrade": "Without the py launcher, a Python 3.12 or later that is installed but not on PATH (the python.org default on Windows) is not found.",
+      "install": { "docs": "https://docs.python.org/3/using/windows.html#listing-runtimes" }
+    },
+    {
+      "id": "ffmpeg",
+      "kind": "cli",
+      "need": "required",
+      "for": ["skill:produce"],
+      "detect": { "any": ["ffmpeg"] },
+      "degrade": "Without ffmpeg stills.py cannot encode the video, assemble or normalize narration, or check frame similarity; /explainer-video:produce stops with exit 2.",
+      "install": { "docs": "https://ffmpeg.org/download.html", "brew": "ffmpeg", "winget": "Gyan.FFmpeg", "apt": "ffmpeg" }
+    },
+    {
+      "id": "ffprobe",
+      "kind": "cli",
+      "need": "required",
+      "for": ["skill:produce"],
+      "detect": { "any": ["ffprobe"] },
+      "degrade": "Without ffprobe stills.py cannot confirm the duration and streams, so /explainer-video:produce stops with exit 2. FFmpeg packages ship it.",
+      "install": { "docs": "https://ffmpeg.org/download.html", "brew": "ffmpeg", "winget": "Gyan.FFmpeg", "apt": "ffmpeg" }
+    }
+  ]
+}

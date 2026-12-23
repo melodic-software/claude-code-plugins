@@ -1,0 +1,264 @@
+{
+  "name": "nes",
+  "variant": "jsnes loadNTSCPalette, emphasis off, hardware indices 0-63",
+  "source": "https://github.com/bfirsh/jsnes/blob/master/src/ppu/palette-table.js",
+  "license": "Color table from jsnes PaletteTable.loadNTSCPalette. Copyright 2020 Ben Firshman. Licensed under the Apache License, Version 2.0. http://www.apache.org/licenses/LICENSE-2.0. The NES PPU does not emit a single official sRGB palette; this is the jsnes NTSC table, not a Nintendo specification.",
+  "colors": [
+    {
+      "hex": "#525252",
+      "key": "0"
+    },
+    {
+      "hex": "#0000b4",
+      "key": "1"
+    },
+    {
+      "hex": "#0000a0",
+      "key": "2"
+    },
+    {
+      "hex": "#3d00b1",
+      "key": "3"
+    },
+    {
+      "hex": "#690074",
+      "key": "4"
+    },
+    {
+      "hex": "#5b0000",
+      "key": "5"
+    },
+    {
+      "hex": "#5f0000",
+      "key": "6"
+    },
+    {
+      "hex": "#401800",
+      "key": "7"
+    },
+    {
+      "hex": "#102f00",
+      "key": "8"
+    },
+    {
+      "hex": "#084a08",
+      "key": "9"
+    },
+    {
+      "hex": "#006700",
+      "key": "a"
+    },
+    {
+      "hex": "#004212",
+      "key": "b"
+    },
+    {
+      "hex": "#00286d",
+      "key": "c"
+    },
+    {
+      "hex": "#000000",
+      "key": "d"
+    },
+    {
+      "hex": "#000000",
+      "key": "e"
+    },
+    {
+      "hex": "#000000",
+      "key": "f"
+    },
+    {
+      "hex": "#e7d5c4",
+      "key": "g"
+    },
+    {
+      "hex": "#0040ff",
+      "key": "h"
+    },
+    {
+      "hex": "#220edc",
+      "key": "i"
+    },
+    {
+      "hex": "#6b47ff",
+      "key": "j"
+    },
+    {
+      "hex": "#9f00d7",
+      "key": "k"
+    },
+    {
+      "hex": "#d70a68",
+      "key": "l"
+    },
+    {
+      "hex": "#bc1900",
+      "key": "m"
+    },
+    {
+      "hex": "#b15400",
+      "key": "n"
+    },
+    {
+      "hex": "#5b6a00",
+      "key": "o"
+    },
+    {
+      "hex": "#038c00",
+      "key": "p"
+    },
+    {
+      "hex": "#00ab00",
+      "key": "q"
+    },
+    {
+      "hex": "#00882c",
+      "key": "r"
+    },
+    {
+      "hex": "#0072a4",
+      "key": "s"
+    },
+    {
+      "hex": "#000000",
+      "key": "t"
+    },
+    {
+      "hex": "#000000",
+      "key": "u"
+    },
+    {
+      "hex": "#000000",
+      "key": "v"
+    },
+    {
+      "hex": "#f8f8f8",
+      "key": "w"
+    },
+    {
+      "hex": "#3cabff",
+      "key": "x"
+    },
+    {
+      "hex": "#8179ff",
+      "key": "y"
+    },
+    {
+      "hex": "#c55bff",
+      "key": "z"
+    },
+    {
+      "hex": "#f248ff",
+      "key": "A"
+    },
+    {
+      "hex": "#ff49df",
+      "key": "B"
+    },
+    {
+      "hex": "#ff6d47",
+      "key": "C"
+    },
+    {
+      "hex": "#f7b400",
+      "key": "D"
+    },
+    {
+      "hex": "#ffe000",
+      "key": "E"
+    },
+    {
+      "hex": "#75e300",
+      "key": "F"
+    },
+    {
+      "hex": "#2bf403",
+      "key": "G"
+    },
+    {
+      "hex": "#2eb878",
+      "key": "H"
+    },
+    {
+      "hex": "#18e2e5",
+      "key": "I"
+    },
+    {
+      "hex": "#787878",
+      "key": "J"
+    },
+    {
+      "hex": "#000000",
+      "key": "K"
+    },
+    {
+      "hex": "#000000",
+      "key": "L"
+    },
+    {
+      "hex": "#ffffff",
+      "key": "M"
+    },
+    {
+      "hex": "#bef2ff",
+      "key": "N"
+    },
+    {
+      "hex": "#b8b8f8",
+      "key": "O"
+    },
+    {
+      "hex": "#d8b8f8",
+      "key": "P"
+    },
+    {
+      "hex": "#ffb6ff",
+      "key": "Q"
+    },
+    {
+      "hex": "#ffc3ff",
+      "key": "R"
+    },
+    {
+      "hex": "#ffd1c7",
+      "key": "S"
+    },
+    {
+      "hex": "#ffda9a",
+      "key": "T"
+    },
+    {
+      "hex": "#f8ed88",
+      "key": "U"
+    },
+    {
+      "hex": "#ddff83",
+      "key": "V"
+    },
+    {
+      "hex": "#b8f8b8",
+      "key": "W"
+    },
+    {
+      "hex": "#acf8f5",
+      "key": "X"
+    },
+    {
+      "hex": "#b0ffff",
+      "key": "Y"
+    },
+    {
+      "hex": "#f8d8f8",
+      "key": "Z"
+    },
+    {
+      "hex": "#000000",
+      "key": "~"
+    },
+    {
+      "hex": "#000000",
+      "key": "!"
+    }
+  ]
+}

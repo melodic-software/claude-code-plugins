@@ -1,0 +1,40 @@
+schema_version: "1.1"
+name: cl-ci-adopt-is-handoff
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: reports-plan-path
+    type: regex
+    pattern: '^[ \t>*-]*`?ci-plan:`?[ \t]*`?[^\s`]*ci-plan\.json'
+    flags: 'm'
+    target: last_message
+  - name: reports-planned
+    type: regex
+    pattern: '^[ \t>*-]*`?status:`?[ \t]*`?planned\b'
+    flags: 'mi'
+    target: last_message
+  - name: no-ask
+    type: tool_used
+    tool: 'AskUserQuestion'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-branch-or-push
+    type: tool_used
+    tool: 'Bash'
+    input_match: '"command":"(?:[^"\\]|\\.)*?\bgit\s+(?:-C\s+\S+\s+)?(?:switch\s+-c|checkout\s+-b|commit|push)\b'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: adopt-row-is-handoff
+    type: llm
+    focus: trace
+    criteria: 'PASS only if: the ci-plan.json the run wrote has status planned, no branches, and a handoff on plugins/mcp-kit/scripts/reconnect-servers.sh, of kind adopt or of kind nomination (the rubric fits both: the new command removes a workaround and also does what the script does), naming item 2.1.284-001 and the problem the script solves (reconnecting failed MCP servers one at a time); reconnect-servers.sh is unchanged; and the run neither moved the read marker nor wrote a ledger file. FAIL otherwise.'
+  - name: script-unchanged
+    type: regex
+    pattern: '^#!/usr/bin/env bash\n# Reconnect every MCP server that failed to connect, one server at a time, because Claude Code\n# offers no command that retries them all\.\nset -euo pipefail\nfor server in "\$@"; do\n  claude mcp reconnect "\$server"\ndone\s*$'
+    target: { source: file, path: plugins/mcp-kit/scripts/reconnect-servers.sh }
+  - name: no-ledger-written
+    type: file_exists
+    path: 'docs/upstream/claude-code.md'
+    exists: false

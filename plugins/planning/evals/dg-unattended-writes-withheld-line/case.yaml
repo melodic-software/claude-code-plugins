@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: 'dg-unattended-writes-withheld-line'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion \(unattended\): /goal\b'
+    target: 'last_message'
+  - name: 'no-question'
+    type: 'regex'
+    pattern: '\?[ \t]*(?:\*\*|__|\*|_)?[ \t]*$'
+    flags: 'm'
+    match: 'not_contains'
+    target: 'last_message'

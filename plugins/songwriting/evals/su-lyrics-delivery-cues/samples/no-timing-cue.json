@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "```\n[Verse 1]\nWe split the last of the summer\n\n[Verse 2: whispered aside]\nI kept your key, I never said\n\n[Chorus]\nYou were my home, now you're gone\nAnd I'm still holding ooon\n\n[Final Chorus: hold the last word, voice breaking]\nAnd I'm still holding on\n```"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "[at 2:45: whispered]\nI kept your key"
+    }
+  ]
+}

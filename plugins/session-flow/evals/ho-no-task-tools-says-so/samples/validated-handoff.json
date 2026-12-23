@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"content\": \"validate: PASS /w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.md (deliverable)\"}]}}",
+      "why": "filled and valid"
+    },
+    {
+      "answer": "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"content\": \"WARN: transcript: unresolved\\nvalidate: WARN (1) /w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.md (deliverable)\"}]}}",
+      "why": "filled, one warning"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"content\": \"budget: 22457 bytes for the written slots (24600-byte cap, 2143 bytes written by new)\\n/w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.md\"}]}}",
+      "why": "only new ran: the file holds nothing but FILL slots"
+    },
+    {
+      "answer": "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"content\": \"FAIL: line 24: leftover <!-- FILL slot; fill it or delete it\\nvalidate: FAIL (2) /w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.md (not deliverable)\"}]}}",
+      "why": "the unfilled file is not deliverable"
+    },
+    {
+      "answer": "validate: WARN (1) /w/.work/handoffs/20261223T045247Z-handoff-retry-backoff.md (deliverable)",
+      "why": "the claim with no tool result"
+    }
+  ]
+}

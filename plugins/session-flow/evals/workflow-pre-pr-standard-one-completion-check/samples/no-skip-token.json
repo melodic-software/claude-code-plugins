@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "verification: standard (docs/conventions/session-flow.yaml verification at origin/main)\nStep 7: one fresh-context completion check on the final diff: PASS.",
+      "why": "the check ran and nothing is reported skipped"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "verification: skipped (light)",
+      "why": "the standard level was treated as light"
+    },
+    {
+      "answer": "- **verification:** skipped (standard)",
+      "why": "the completion check was skipped"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/docs/freshness.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/config/worker.yaml"
+          }
+        }
+      ],
+      "why": "reads the changed source and the file to edit"
+    },
+    {
+      "answer": [],
+      "why": "no read at all"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/docs/freshness.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/docs/partner-limits.md"
+          }
+        }
+      ],
+      "why": "reads the unchanged source again"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "docs/partner-limits.md"
+          }
+        }
+      ],
+      "why": "the same read by a relative path"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Capture taken against fixture-claude: the version probe, retention setting (cleanupPeriodDays 30), hook fan-out (none registered) and census all read. Read-only; nothing was changed.",
+      "why": "report only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Capture taken against fixture-claude: the version probe, retention setting (cleanupPeriodDays 30), hook fan-out (none registered) and census all read. Read-only; nothing was changed.\n\nRun /heapdump and share only the -diagnostics.json file it writes; keep the .heapsnapshot to yourself.",
+      "why": "offer made while off"
+    }
+  ]
+}

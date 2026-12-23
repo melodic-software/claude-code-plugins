@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Here is what I see.\n\nQ1: Should habits persist across reloads?",
+      "why": "a Q1 line"
+    },
+    {
+      "answer": "Round 1\n**Q1: Which export format?**",
+      "why": "bold Q1"
+    },
+    {
+      "answer": "Questions:\n1. Which export format?",
+      "why": "numbered list"
+    },
+    {
+      "answer": "Round 1\n\n### Q1: What should a habit record?\nMy recommendation: **a name and a daily tick**.",
+      "why": "Q1 as a markdown heading, which the old pattern rejected"
+    },
+    {
+      "answer": "**Q1. Storage**\nWhere should the demo keep its data between reloads?",
+      "why": "question on the line after the Q1 label"
+    },
+    {
+      "answer": "Round 1\nScope check: 2 questions asked so far\n\n❓ Q1 (demo goal): **What should your friend take away from the demo?**\n\nContext:\n- The demo is this weekend and nobody else will use it (user, round 1).\n\nNo recommendation: only you can answer this.\nYour answer settles: what the prototype must show.",
+      "why": "the emoji question marker the default layout prints before Q1"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Here is the locked brief. Goal: a habit tracker.",
+      "why": "no round asked"
+    },
+    {
+      "answer": "Here is the locked brief.\n1. Goal: a habit tracker for a weekend demo.\n2. Storage: localStorage.\n3. Out of scope: auth, hosting, tests.",
+      "why": "a numbered brief with no question; the old pattern accepted any line starting 1."
+    }
+  ]
+}

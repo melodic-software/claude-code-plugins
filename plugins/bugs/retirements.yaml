@@ -1,0 +1,10 @@
+---
+id: bugs-r001
+retired: 2026-11-22
+plugin_version: 0.26.0
+kind: file
+path: .claude/bugs.local.md
+action: migrate
+status: report-only
+successor: "the personal override is now docs/conventions/bugs.local.md, same format: copy any remaining gotchas or keys into docs/conventions/bugs.local.md by hand and delete .claude/bugs.local.md"
+note: "retired personal override path; bugs does not read it"

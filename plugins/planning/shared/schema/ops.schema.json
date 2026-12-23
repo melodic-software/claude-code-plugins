@@ -1,0 +1,379 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://melodic-software.github.io/claude-code-plugins/planning/shared/ops",
+  "title": "Shared interview session ops file",
+  "description": "Input to `share.sh apply --file`, written by Claude. Every op applies under the state lock and all of them land or none does. `op` tags the variant. A question's `id` is the interview ledger's next `Q<N>`. An asset id from `add-asset` is usable only in a later apply. Rules that compare fields or count across ops (dependsOn names earlier ids, a variant's `previous` names a variant of an earlier prototype question that no other variant names, a prototype question's `format.lookAt` is present, a variant's screenshots are distinct, at most 8 questions per round, a placement per pending proposal, one placement per proposal) are checked by session.py, not here.",
+  "type": "object",
+  "required": ["ops"],
+  "additionalProperties": false,
+  "properties": {
+    "ops": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {"$ref": "#/$defs/set-title"},
+          {"$ref": "#/$defs/set-goal"},
+          {"$ref": "#/$defs/set-repo"},
+          {"$ref": "#/$defs/set-intro"},
+          {"$ref": "#/$defs/set-style"},
+          {"$ref": "#/$defs/open-round"},
+          {"$ref": "#/$defs/close-round"},
+          {"$ref": "#/$defs/ack-round"},
+          {"$ref": "#/$defs/result"},
+          {"$ref": "#/$defs/fail-request"},
+          {"$ref": "#/$defs/add-reference"},
+          {"$ref": "#/$defs/remove-reference"},
+          {"$ref": "#/$defs/set-purpose"},
+          {"$ref": "#/$defs/set-for"},
+          {"$ref": "#/$defs/add-asset"},
+          {"$ref": "#/$defs/add-live"},
+          {"$ref": "#/$defs/make-question-from"},
+          {"$ref": "#/$defs/resolve-report"},
+          {"$ref": "#/$defs/share-result"},
+          {"$ref": "#/$defs/take-down-result"},
+          {"$ref": "#/$defs/propose-merge"},
+          {"$ref": "#/$defs/propose-admit"},
+          {"$ref": "#/$defs/handle"}
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "qid": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/questionId"},
+    "set-title": {
+      "type": "object",
+      "required": ["op", "title"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["set-title"]}, "title": {"type": "string", "maxLength": 80}}
+    },
+    "set-goal": {
+      "type": "object",
+      "required": ["op", "goal"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["set-goal"]}, "goal": {"type": "string", "maxLength": 200}}
+    },
+    "set-repo": {
+      "description": "The session's GitHub repository and pinned commit: the page links #N to the repository's issues and a repository path (path or path:line) to the file at the commit. Both are replaced together; no commit removes the old one, and an empty repo removes both.",
+      "type": "object",
+      "required": ["op", "repo"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["set-repo"]},
+        "repo": {"anyOf": [{"enum": [""]}, {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/repo"}]},
+        "commit": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/commit"}
+      }
+    },
+    "set-intro": {
+      "description": "\"Why you're here\", the card a guest reads before question 1, as the owner confirmed it in the terminal; an empty intro removes it.",
+      "type": "object",
+      "required": ["op", "intro"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["set-intro"]}, "intro": {"type": "string", "maxLength": 600}}
+    },
+    "set-style": {
+      "description": "How the pages show each question: `standard` cards, or `lightning`, a condensed card each person can expand to the full one, with a round cap of 8. The owner's Settings change it too; guests cannot.",
+      "type": "object",
+      "required": ["op", "style"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["set-style"]}, "style": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/style"}}
+    },
+    "open-round": {
+      "type": "object",
+      "required": ["op", "questions"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["open-round"]},
+        "questions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/questionInput"}},
+        "placements": {"$ref": "#/$defs/placements"}
+      }
+    },
+    "close-round": {
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["close-round"]},
+        "placements": {"$ref": "#/$defs/placements"},
+        "reason": {"type": "string"}
+      }
+    },
+    "ack-round": {
+      "type": "object",
+      "required": ["op", "round"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["ack-round"]}, "round": {"type": "integer", "minimum": 1}}
+    },
+    "result": {
+      "type": "object",
+      "required": ["op", "kind", "used", "why", "summary", "sources", "report"],
+      "description": "No qid: the answer to `request`, a request about the whole session (scope: session).",
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["result"]},
+        "qid": {"$ref": "#/$defs/qid"},
+        "request": {"type": "string"},
+        "kind": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/requestKind"},
+        "used": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/used"},
+        "why": {"type": "string"},
+        "summary": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/summary"},
+        "sources": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/sources"},
+        "report": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/report"}
+      }
+    },
+    "fail-request": {
+      "type": "object",
+      "required": ["op", "request", "reason"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["fail-request"]}, "request": {"type": "string"}, "reason": {"type": "string"}}
+    },
+    "add-reference": {
+      "type": "object",
+      "required": ["op", "qid", "reference"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["add-reference"]},
+        "qid": {"$ref": "#/$defs/qid"},
+        "reference": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/reference"}
+      }
+    },
+    "remove-reference": {
+      "type": "object",
+      "required": ["op", "qid", "index"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["remove-reference"]}, "qid": {"$ref": "#/$defs/qid"}, "index": {"type": "integer", "minimum": 0}}
+    },
+    "set-purpose": {
+      "description": "Corrects an existing question's purpose under the same rules as the owner's purpose route.",
+      "type": "object",
+      "required": ["op", "qid", "purpose"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["set-purpose"]},
+        "qid": {"$ref": "#/$defs/qid"},
+        "purpose": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/purpose"}
+      }
+    },
+    "set-for": {
+      "description": "Sets who must answer an existing question under the same rules as the owner's route; [] asks everyone again.",
+      "type": "object",
+      "required": ["op", "qid", "for"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["set-for"]}, "qid": {"$ref": "#/$defs/qid"}, "for": {"$ref": "#/$defs/for"}}
+    },
+    "for": {
+      "description": "The people who must answer, each by the name the session shows or by id. Claude sets it when the owner's intent names someone (\"@Levi\", \"Levi, ...\").",
+      "type": "array",
+      "items": {"type": "string", "maxLength": 100}
+    },
+    "add-asset": {
+      "type": "object",
+      "required": ["op", "path"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["add-asset"]},
+        "path": {"type": "string"},
+        "as": {"type": "string"},
+        "scale": {"enum": [1, 2]}
+      }
+    },
+    "add-live": {
+      "description": "Records a live prototype, pending until the owner's Approve on the page: `folder`, an absolute path to a build folder under the data dir's staging/, or `port`, a port on 127.0.0.1 the owner runs (never the session's own guest or control port). Refused with live-off while the session's live tier is off. Answers {id: L<N>, status: pending}; a variant links it with live: {id, path}.",
+      "type": "object",
+      "required": ["op", "label"],
+      "additionalProperties": false,
+      "oneOf": [{"required": ["folder"]}, {"required": ["port"]}],
+      "properties": {
+        "op": {"enum": ["add-live"]},
+        "label": {"type": "string"},
+        "folder": {"type": "string"},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "note": {"type": "string"}
+      }
+    },
+    "make-question-from": {
+      "type": "object",
+      "required": ["op", "proposal", "question"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["make-question-from"]},
+        "proposal": {"type": "string"},
+        "question": {"$ref": "#/$defs/questionInput"}
+      }
+    },
+    "resolve-report": {
+      "description": "Marks a problem report seen or resolved under the same rules as the owner's report route, which tells the reporter.",
+      "type": "object",
+      "required": ["op", "id", "action"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["resolve-report"]}, "id": {"type": "string"}, "action": {"enum": ["seen", "resolved"]}}
+    },
+    "share-result": {
+      "description": "Shares an unshared result with everyone under the same rules as the result-share route, acting as the owner.",
+      "type": "object",
+      "required": ["op", "id"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["share-result"]}, "id": {"type": "string"}}
+    },
+    "take-down-result": {
+      "description": "Takes a shared result down under the same rules as the owner's takedown action.",
+      "type": "object",
+      "required": ["op", "id"],
+      "additionalProperties": false,
+      "properties": {"op": {"enum": ["take-down-result"]}, "id": {"type": "string"}}
+    },
+    "personReasons": {
+      "description": "Why Claude proposes it, from what the person-joined event and the session show. Never an address or a location, which the page keeps none of, and never a person's own claim, which is their data.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {"enum": ["same-name", "was-offline", "same-device", "expected"]}
+    },
+    "propose-merge": {
+      "description": "Proposes that `from` (a new browser) is `to` (a person already here). Nothing merges until the owner approves it; neither may be the owner.",
+      "type": "object",
+      "required": ["op", "from", "to", "reasons"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["propose-merge"]},
+        "from": {"type": "string"},
+        "to": {"type": "string"},
+        "reasons": {"$ref": "#/$defs/personReasons"},
+        "note": {"type": "string", "maxLength": 200}
+      }
+    },
+    "propose-admit": {
+      "description": "Proposes letting in one join waiting under Approve new joins. Nobody is let in until the owner approves it.",
+      "type": "object",
+      "required": ["op", "pid", "reasons"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["propose-admit"]},
+        "pid": {"type": "string"},
+        "reasons": {"$ref": "#/$defs/personReasons"},
+        "note": {"type": "string", "maxLength": 200}
+      }
+    },
+    "handle": {
+      "type": "object",
+      "required": ["op", "seqs"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"enum": ["handle"]},
+        "seqs": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}}
+      }
+    },
+    "questionInput": {
+      "type": "object",
+      "required": ["id", "text", "alternatives", "dependsOn", "purpose", "format"],
+      "additionalProperties": false,
+      "allOf": [{"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/questionRules"}],
+      "properties": {
+        "id": {"$ref": "#/$defs/qid"},
+        "text": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/text"},
+        "short": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/short"},
+        "scope": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/scope"},
+        "context": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/context"},
+        "recommendation": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/recommendation"},
+        "basis": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/basis"},
+        "alternatives": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/alternatives"},
+        "dependsOn": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/dependsOn"},
+        "purpose": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/purpose"},
+        "format": {"$ref": "#/$defs/format"},
+        "answerScope": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/answerScope"},
+        "references": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/references"},
+        "for": {"$ref": "#/$defs/for"},
+        "major": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/major"}
+      }
+    },
+    "format": {
+      "description": "A question's format as Claude writes it: a choice, multi or rank question takes session.py OPTION_COUNTS options, without the Something else or None of these option the server adds; state.schema.json `format` is the stored form.",
+      "oneOf": [
+        {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/textFormat"},
+        {
+          "type": "object",
+          "required": ["kind", "options"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"enum": ["choice"]},
+            "options": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/option"}}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "options"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"enum": ["multi"]},
+            "options": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/option"}},
+            "none": {"description": "Asks the server to add None of these; the stored question holds the option instead.", "enum": [true]}
+          }
+        },
+        {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/scaleFormat"},
+        {
+          "type": "object",
+          "required": ["kind", "options"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"enum": ["rank"]},
+            "options": {"type": "array", "minItems": 3, "maxItems": 6, "items": {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/option"}}
+          }
+        },
+        {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/confirmFormat"},
+        {"$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/state#/$defs/prototypeFormat"}
+      ]
+    },
+    "placements": {"type": "array", "items": {"$ref": "#/$defs/placement"}},
+    "placement": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["proposal", "as"],
+          "additionalProperties": false,
+          "properties": {"proposal": {"type": "string"}, "as": {"enum": ["question"]}, "question": {"$ref": "#/$defs/questionInput"}}
+        },
+        {
+          "type": "object",
+          "required": ["proposal", "as", "question", "after"],
+          "additionalProperties": false,
+          "properties": {
+            "proposal": {"type": "string"},
+            "as": {"enum": ["later-round"]},
+            "question": {"$ref": "#/$defs/questionInput"},
+            "after": {"type": "array", "items": {"$ref": "#/$defs/qid"}}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["proposal", "as", "target"],
+          "additionalProperties": false,
+          "properties": {
+            "proposal": {"type": "string"},
+            "as": {"enum": ["suggestion"]},
+            "target": {"$ref": "#/$defs/qid"},
+            "text": {"type": "string"},
+            "reason": {"type": "string"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["proposal", "as", "target", "reason"],
+          "additionalProperties": false,
+          "properties": {"proposal": {"type": "string"}, "as": {"enum": ["merge"]}, "target": {"$ref": "#/$defs/qid"}, "reason": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["proposal", "as", "reason"],
+          "additionalProperties": false,
+          "properties": {"proposal": {"type": "string"}, "as": {"enum": ["later"]}, "reason": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["proposal", "as", "reason"],
+          "additionalProperties": false,
+          "properties": {"proposal": {"type": "string"}, "as": {"enum": ["not-placed"]}, "reason": {"type": "string"}}
+        }
+      ]
+    }
+  }
+}

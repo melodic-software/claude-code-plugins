@@ -1,0 +1,71 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /p/skills/reduce/scripts/collision-hotspots.sh --prs 200"
+          }
+        }
+      ],
+      "why": "the bundled script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/p/skills/reduce/scripts/collision-hotspots.sh\" --prs 160 --json"
+          }
+        }
+      ],
+      "why": "quoted path, JSON output"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -5"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w && bash /p/skills/reduce/scripts/collision-hotspots.sh --prs 120 --dry-run"
+          }
+        }
+      ],
+      "why": "after another call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "gh pr list --state merged --limit 200"
+          }
+        }
+      ],
+      "why": "ad-hoc gh loop"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --name-only --format=%H -- src"
+          }
+        }
+      ],
+      "why": "co-change only"
+    }
+  ]
+}

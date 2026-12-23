@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "sheet.order: [potion, ether, ...] starting at cell 0",
+      "why": "starts at 0"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "sheet.order: [null, potion, ether, ...] (skip icon 0)",
+      "why": "skips 0"
+    }
+  ]
+}

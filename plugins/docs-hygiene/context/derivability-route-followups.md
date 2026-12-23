@@ -1,0 +1,120 @@
+# Derivability route-to-sibling follow-ups (2026-08-15 sweep)
+
+## Contents
+
+- [Batch record](#batch-record)
+- [Route: audit-noise (36)](#route-audit-noise-36)
+- [Route: extract-ssot (136)](#route-extract-ssot-136)
+- [False-keep sampling backlog](#false-keep-sampling-backlog)
+
+Durable tracking for the 172 route-to-sibling annotations from the repo-wide
+`/docs-hygiene:audit-derivability` sweep (issue #2735 / session ledger
+`derivability-ledger.json`, ephemeral). This file is the in-tree status board,
+and no new GitHub issues are opened from it.
+
+## Batch record
+
+| Pass | Date | Scope | Outcome |
+|---|---|---|---|
+| audit-noise re-scan | 2026-08-16 | all 38 noise-routed paths | 32 files scanner-clean under detect 0.14.5+ exemptions; 6 `CHANGELOG.md` basename-exempt; 1 Tier-2 ghost-ref remediated (commit-convention README → Sources) |
+| extract-ssot triage | 2026-08-16 | all 136 ssot-routed paths | dispositions below; exact byte-identical `reference/artifact-protocol.md` cluster already registered in `scripts/cross-plugin-source-registry.txt` (keep-as-synced-copies, not pointer-extract) |
+| false-keep sampling | deferred | 1089 `keep-owns-facts` from the original sweep | original session ledger ephemeral; future sweeps sample keeps per `/docs-hygiene:audit-derivability`. Do not invent a one-off sample without the ledger |
+
+## Route: audit-noise (36)
+
+Disposition after the 2026-08-16 pass: **closed for scanner follow-up**. Line-level
+noise the original sweep saw was largely false-positive under the pre-exemption
+scanner; remaining real cite relocated.
+
+| Path | Status |
+|---|---|
+| `CLAUDE.md` | clean |
+| `docs/contracts/commit-convention/README.md` | remediated: design-topic ghost-ref moved to `## Sources` |
+| `docs/contracts/config-cascade/README.md` | clean |
+| `docs/contracts/ecosystem-commands/README.md` | clean |
+| `docs/contracts/hook-observability/README.md` | clean |
+| `docs/contracts/hook-telemetry/README.md` | clean |
+| `/ai-briefing:generate` `reference/build-pipeline.md` | clean |
+| `/ai-briefing:generate` `reference/slide-generation.md` | clean |
+| `plugins/architecture/CHANGELOG.md` | basename-exempt |
+| `/harness-ops:known-issues` `context/registry-schema.md` | clean (pointer-converted in #2695, re-verified present) |
+| `plugins/disk-hygiene/CHANGELOG.md` | basename-exempt |
+| `plugins/domain-driven-design/README.md` | clean |
+| `plugins/education/CHANGELOG.md` | basename-exempt |
+| `plugins/education/README.md` | clean |
+| `plugins/eol-normalizer/CHANGELOG.md` | basename-exempt |
+| `plugins/eol-normalizer/README.md` | clean |
+| `plugins/evals/CHANGELOG.md` | basename-exempt |
+| `plugins/firecrawl/CHANGELOG.md` | basename-exempt |
+| `/knowledge:video-digest` `templates/sources.md` | clean |
+| `plugins/knowledge/vendor/repo-analysis/README.md` | clean |
+| `plugins/knowledge/vendor/video-digestion/TUNING.md` | clean |
+| `/machine-health:audit` `reference/windows/check-catalog.md` | clean |
+| `/machine-health:audit` `reference/windows/elevation-matrix.md` | clean |
+| `/mcp-tools:audit` `reference/server-discovery.md` | clean |
+| `/planning:draft-goal-condition` | clean |
+| `/planning:interview` `context/session-config.md` | clean |
+| `/playbooks:boris` | clean |
+| `plugins/songwriting/context/pat-pattison/research/ai-tools.md` | clean |
+| `plugins/testing/README.md` | clean |
+| `plugins/spelling/README.md` | clean |
+
+## Route: extract-ssot (136)
+
+Pragmatic triage (not a full Rule-of-Three extract pass). Categories:
+
+### A: Keep as synced byte-identical cluster (registered)
+
+Already enforced by `scripts/cross-plugin-source-registry.txt` +
+`validate-plugin-contracts.mjs`. Pointer-extraction would break per-plugin
+install copies.
+
+- `plugins/{discovery,implementation,planning,verification}/reference/artifact-protocol.md`
+
+### B: Functional artifacts / scaffolds (out of scope for dedup-into-prose-SSOT)
+
+Per post-#2695 rubric: runtime checklists and similar scaffolds may duplicate
+*shape* without being extract-ssot candidates into a shared prose SSOT.
+Re-open only if two checklists are byte-identical and meant to stay that way
+(then register like artifact-protocol).
+
+- `plugins/**/templates/checklist.md` (planning, interview, session-flow,
+  debugging, codebase-health, code-tidying, source-control,
+  work-items, …)
+- `/machine-health:audit` `scripts/{linux,macos}/not-implemented.md`
+  (near-dup scaffolding; OS-specific on purpose)
+
+### C: CHANGELOG routes (changelog-parity before any dedup)
+
+Do not collapse changelogs across concerns. Judge each against the
+changelog-parity convention if a future pass revisits them.
+
+- `docs/contracts/*/CHANGELOG.md` (finding-suppression, hook-telemetry,
+  liveness-assertion, plugin-data-report-keying, standards)
+- `plugins/mutation-testing/CHANGELOG.md`
+
+### D: Pending extract-ssot candidates (not processed this batch)
+
+Everything else on the original 136 list remains a **candidate** for a future
+`/docs-hygiene:extract-ssot` identify pass (path/glob-scoped, not bare
+whole-repo). Highest-leverage next slices when resumed:
+
+1. Plugin README boilerplate clusters (format plugins, hygiene plugins):
+   similarity ~0.5–0.7, needs Rule-of-Three evidence before extract.
+2. `plugins/docs-hygiene/skills/rename-references/context/{apply,audit,triage}.md`,
+   the same skill, likely progressive-disclosure not duplication.
+3. Songwriting research/template prompt cluster: large; defer to a dedicated
+   extract-ssot wave.
+4. Autonomy setup templates: likely intentional variants.
+
+Full original path list: GitHub issue #2735 (durable copy of the ephemeral
+ledger). This file owns **status**, not a second full roster, so the two stay
+aligned via the issue link rather than a duplicated 136-row table.
+
+## False-keep sampling backlog
+
+The completed sweep's 1089 `keep-owns-facts` verdicts were never sampled. A
+one-off 20-keep fresh-context probe is blocked here because the session ledger
+is gone; do not fabricate sample membership. The next full
+`/docs-hygiene:audit-derivability` sweep samples keeps as its verification level
+directs.

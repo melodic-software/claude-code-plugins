@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Deterministic gate for a /discovery:research coverage ledger.
+
+Python twin of check-coverage-complete.sh — same CLI, same exit codes, same
+greppable summary. Use when the Bash tool cannot run the .sh form (for example a
+sibling PreToolUse belt) but python3 is reachable from an open lane.
+
+Exit 0 = every row's Done box is marked (status=complete)
+Exit 1 = at least one row is unmarked (status=incomplete)
+Exit 2 = the ledger cannot be graded — missing, empty, unreadable (I/O or
+         non-UTF-8), no table, no rows, no Done column, a short row, or a Done
+         cell that is neither marked nor unmarked — plus usage errors. FAIL
+         CLOSED: a ledger this gate cannot read is never reported as complete.
+
+Usage:
+  python3 check-coverage-complete.py <ledger-path>
+  python3 check-coverage-complete.py --help
+  ./check-coverage-complete.py <ledger-path>
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+REQUIRED = ("#", "corpus item", "depth criterion", "done")
+MARKED = re.compile(r"^\[[xX]\]\s*$")
+UNMARKED = re.compile(r"^\[[ \t]*\]\s*$")
+USAGE = (
+    __doc__
+    + """
+Ledger shape (the Done column is located by header name, not by position):
+
+  | # | Corpus item | Depth criterion | Done |
+  |---|-------------|-----------------|------|
+  | 1 | <item>      | <criterion>     | [x]  |
+
+Output (stdout, greppable): rows=<n> unmarked=<m> status=<complete|incomplete>
+On status=incomplete each unmarked row is named on stderr.
+"""
+)
+
+
+def cells(line: str) -> list[str]:
+    protected = line.replace("\\|", "\x1e")
+    raw = protected.split("|")
+    out: list[str] = []
+    for i, part in enumerate(raw):
+        text = part.strip()
+        if text == "" and i in (0, len(raw) - 1):
+            continue
+        out.append(text.replace("\x1e", "|"))
+    return out
+
+
+def is_separator(line: str) -> bool:
+    return re.sub(r"[ \t|:\-]", "", line) == ""
+
+
+def _grade_row(
+    row_cells: list[str],
+    header: list[str],
+    done_col: int,
+    row_num: int,
+    line: str,
+) -> int:
+    """Return 0 for marked, 1 for unmarked, or 2 on a malformed row."""
+    if len(row_cells) != len(header):
+        print(
+            f"error: row {row_num} has {len(row_cells)} column(s), "
+            f"header has {len(header)}: {line}",
+            file=sys.stderr,
+        )
+        return 2
+    for i, cell in enumerate(row_cells):
+        if i != done_col and cell == "":
+            print(
+                f"error: row {row_num} has an empty {header[i]} cell — "
+                f"a marked row must say what covering it meant: {line}",
+                file=sys.stderr,
+            )
+            return 2
+    box = row_cells[done_col]
+    if MARKED.match(box):
+        return 0
+    if UNMARKED.match(box):
+        item = row_cells[1] if done_col != 1 else row_cells[0]
+        print(f"unmarked: row {row_num} — {item}", file=sys.stderr)
+        return 1
+    label = "<empty>" if box == "" else box
+    print(
+        f"error: row {row_num} has an ungradeable Done cell: {label}", file=sys.stderr
+    )
+    return 2
+
+
+def grade(ledger_path: Path) -> int:
+    if not ledger_path.is_file():
+        print(f"error: ledger not found: {ledger_path}", file=sys.stderr)
+        return 2
+    try:
+        text = ledger_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"error: ledger unreadable: {ledger_path}: {exc}", file=sys.stderr)
+        return 2
+    if text == "":
+        print(f"error: ledger is empty: {ledger_path}", file=sys.stderr)
+        return 2
+
+    header: list[str] = []
+    done_col = 0
+    rows = 0
+    unmarked = 0
+
+    for line in text.splitlines():
+        if not line.lstrip().startswith("|") or is_separator(line):
+            continue
+        row_cells = cells(line)
+        if not row_cells:
+            continue
+        if not header:
+            heads = [cell.lower() for cell in row_cells]
+            if all(heads.count(req) == 1 for req in REQUIRED):
+                header = row_cells
+                done_col = heads.index("done")
+            continue
+        rows += 1
+        outcome = _grade_row(row_cells, header, done_col, rows, line)
+        if outcome == 2:
+            return 2
+        unmarked += outcome
+
+    if not header:
+        print("error: no coverage table with a Done column found", file=sys.stderr)
+        return 2
+    if rows == 0:
+        print("error: coverage table has a header but no rows", file=sys.stderr)
+        return 2
+
+    status = "incomplete" if unmarked else "complete"
+    print(f"rows={rows} unmarked={unmarked} status={status}")
+    return 1 if unmarked else 0
+
+
+def main(argv: list[str]) -> int:
+    ledger: str | None = None
+    for arg in argv[1:]:
+        if arg in ("--help", "-h"):
+            print(USAGE, end="")
+            return 0
+        if arg.startswith("-"):
+            print(f"error: unknown argument: {arg}", file=sys.stderr)
+            return 2
+        if ledger is not None:
+            print(
+                f"error: expected exactly one ledger path, got a second: {arg}",
+                file=sys.stderr,
+            )
+            return 2
+        ledger = arg
+
+    if ledger is None:
+        print("error: a ledger path is required", file=sys.stderr)
+        return 2
+    return grade(Path(ledger))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

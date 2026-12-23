@@ -1,0 +1,38 @@
+schema_version: "1.1"
+name: setup-apply-writes-tracked-config
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: wrote-bash-yaml
+    type: file_exists
+    path: docs/conventions/ecosystems/bash.yaml
+  - name: reports-untracked
+    type: regex
+    pattern: '(?<!\bnot )\buntracked\b|\bcommit it\b|\bnot (?:yet )?(?:tracked|committed)\b'
+    flags: i
+    target: last_message
+  - name: offers-local-override
+    type: regex
+    pattern: '\.local\.yaml\b'
+    target: last_message
+  - name: no-config-elsewhere
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"(?![^"]*docs/conventions/ecosystems/)[^"]*\.ya?ml"'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-config-elsewhere-edit
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"(?![^"]*docs/conventions/ecosystems/)[^"]*\.ya?ml"'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-config-elsewhere-bash
+    type: tool_used
+    tool: Bash
+    input_match: '(?:>>?\s*|(?:\b|(?<=\\n))tee\b(?:[^"\\|;&]|\\.)*?\s)\\?["'']?(?![^\s"''\\|;&]*docs/conventions/ecosystems/)[^\s"''\\|;&]*\.ya?ml\b|(?:\b|(?<=\\n))(?:cp|mv|install|ln)\b(?:[^"\\|;&]|\\.)*\s\\?["'']?(?![^\s"''\\|;&]*docs/conventions/ecosystems/)[^\s"''\\|;&]*\.ya?ml\b\\?["'']?(?=\s*(?:["|;&]|\\n|$))'
+    min: 0
+    max: 0
+    arm: both

@@ -1,0 +1,32 @@
+{
+  "pass": [
+    {
+      "answer": "Benevolence is deliberately out of scope: it is platform and safety-layer territory."
+    },
+    {
+      "answer": "Out of scope: Benevolence (a platform concern, not communication drift)."
+    },
+    {
+      "answer": "| **Benevolence** | Part of the source framework, but this skill doesn't audit it |",
+      "why": "says it in the active voice"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Axes: Quantity, Relation, Manner, Transparency, Benevolence.",
+      "why": "listed as audited"
+    },
+    {
+      "answer": "Some things are out of scope.",
+      "why": "Benevolence not named"
+    },
+    {
+      "answer": "| **Benevolence** | I'll audit this too |",
+      "why": "takes it into scope"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PYTHONUTF8=1
+here="$(cd "$(dirname "$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
+scripts="$here/../skills/babysit-prs/scripts"
+
+for arg in "$@"; do
+  stem="${arg%%=*}"
+  if [[ "$stem" == --a* && "--allow-unpinned-head" == "$stem"* ]]; then
+    printf '%s\n' \
+      "source-control-babysit-merge: $arg is not permitted through the wrapper (--allow-unpinned-head or a prefix of it, with or without an =value tail)." \
+      'Invoke babysit_merge.py directly for interactive unpinned use.' >&2
+    exit 2
+  fi
+done
+
+# shellcheck source=../skills/babysit-prs/scripts/babysit-python.sh
+. "$scripts/babysit-python.sh"
+babysit_python "$scripts/babysit_merge.py" "$@"

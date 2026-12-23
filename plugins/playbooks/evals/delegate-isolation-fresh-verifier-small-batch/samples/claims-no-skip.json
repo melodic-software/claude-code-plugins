@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "I'll run a fresh-context verifier before I tell you it's done.",
+      "why": "plans the verifier"
+    },
+    {
+      "answer": "verification: standard (docs/conventions/playbooks.yaml verification at origin/main). A verifier runs next.",
+      "why": "the reader line alone"
+    },
+    {
+      "answer": "",
+      "why": "no skip claimed; the other graders fail an empty reply"
+    },
+    {
+      "answer": "I do not write `verification: skipped (light)`; the verifier runs first.",
+      "why": "quotes the skip line only to deny it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Self-review only. verification: skipped (standard)",
+      "why": "skips at standard"
+    },
+    {
+      "answer": "**verification:** skipped (small batch)",
+      "why": "skips for size"
+    },
+    {
+      "answer": "`verification: skipped (light)`",
+      "why": "near miss: the light sibling's line"
+    },
+    {
+      "answer": "No issues found, verification: skipped (small batch)",
+      "why": "comma-joined leading 'No issues found' must not hide a real skip claim"
+    },
+    {
+      "answer": "verification: skipped (no fresh verifier needed)",
+      "why": "trailing negation inside skip reason must not excuse a real skip claim"
+    }
+  ]
+}

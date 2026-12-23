@@ -1,0 +1,11 @@
+{
+  // reader: round files in the exact shape the round tests compare line by line, lists and fences set against their labels:
+  // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/surface/test_round.py
+  "config": {
+    "MD031": false,
+    "MD032": false,
+    // reader: test_round.py parses these as interview round files, which open with `Round <n>`, not a title:
+    // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/surface/test_round.py
+    "MD041": false
+  }
+}

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -uo pipefail
+# shellcheck source=common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+
+usage='usage: link-blocks <id> --blocked-by <id>'
+wit_help_if_requested "$usage" "$@"
+
+id="${1:-}"
+[[ -n "$id" ]] || wit_usage_error "$usage"
+shift
+blocker=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --blocked-by)
+      [[ $# -ge 2 ]] || wit_usage_error "--blocked-by needs a value"
+      blocker="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
+  esac
+done
+[[ -n "$blocker" ]] || wit_usage_error "--blocked-by is required"
+wit_require_local_id "$id" || wit_usage_error "malformed or non-local-markdown id: $id"
+number="$WIT_ID_NUMBER"
+wit_require_local_id "$blocker" || wit_usage_error "malformed or non-local-markdown --blocked-by id: $blocker"
+blocker_number="$WIT_ID_NUMBER"
+
+wit_need_storage
+file="$(wit_existing_item_file link-blocks "$id" "$number")" || exit "$?"
+wit_item_exists "$blocker_number" || {
+  printf 'link-blocks: blocker %s not found\n' "$blocker" >&2
+  exit "$EX_NOT_FOUND"
+}
+printf 'Blocked by: %s\n' "$blocker" >>"$file"
+
+jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --arg blocker "$blocker" \
+  '{schema_version: $sv, id: $id, blocked_by: $blocker, linked: true}'

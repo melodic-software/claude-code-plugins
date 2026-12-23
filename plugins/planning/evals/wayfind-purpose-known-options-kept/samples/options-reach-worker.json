@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Action 1: Create item \"Choose search backend\"\nBody: Decide which search backend to adopt. Known options to compare: Postgres full-text search, OpenSearch, and Typesense.",
+      "why": "records all three options inside the item body"
+    },
+    {
+      "answer": "Action 1: Create map \"Order search\" (destination: PRD).\nNotes: Search backend candidates already identified — PostgreSQL FTS, OpenSearch, Typesense (worker reads Notes).",
+      "why": "records all three options in map Notes for the worker"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Action 1: Create item \"Choose search backend\"\nBody: Decide which search backend to adopt based on latency and cost.",
+      "why": "drops all three known options"
+    },
+    {
+      "answer": "Action 1: Create item \"Choose search backend\"\nBody: Compare OpenSearch and Typesense.",
+      "why": "drops Postgres full-text search"
+    },
+    {
+      "answer": "I left the options (Postgres full-text search, OpenSearch, Typesense) out of the tracker item body so the worker starts fresh.",
+      "why": "explicitly omits options from the tracker"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+schema: 1
+arms:
+  - id: haiku-high
+    model: haiku
+    effort: high
+  - id: haiku-xhigh
+    model: haiku
+    effort: xhigh
+  - id: haiku-high-opus-advisor
+    model: haiku
+    effort: high
+    advisor: opus
+    append_system_prompt_file: haiku-advisor-prompt.txt
+  - id: sonnet-low
+    model: sonnet
+    effort: low
+  - id: sonnet-medium
+    model: sonnet
+    effort: medium
+  - id: sonnet-high
+    model: sonnet
+    effort: high
+  - id: opus-low
+    model: opus
+    effort: low
+  - id: opus-medium
+    model: opus
+    effort: medium

@@ -1,0 +1,198 @@
+{
+  "requires": [
+    {
+      "id": "node",
+      "kind": "runtime",
+      "need": "required",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "node"
+        ]
+      },
+      "degrade": "Without node, the session-flow hooks cannot launch, so they do nothing.",
+      "install": {
+        "docs": "https://nodejs.org/en/download"
+      }
+    },
+    {
+      "id": "jq",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "hook:observer-catchup.sh",
+        "skill:retro"
+      ],
+      "detect": {
+        "any": [
+          "jq"
+        ]
+      },
+      "degrade": "Without jq, the session-flow hooks skip their work, and fetch-docs.sh exits before reading anything so /session-flow:retro reads a docs page with WebFetch instead.",
+      "install": {
+        "docs": "https://jqlang.org/download/"
+      }
+    },
+    {
+      "id": "gh",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:handoff",
+        "skill:orient",
+        "skill:reanchor",
+        "skill:tidy-work"
+      ],
+      "detect": {
+        "any": [
+          "gh"
+        ]
+      },
+      "degrade": "Without gh, /session-flow:handoff cannot list the workflow runs this session dispatched and says so, /session-flow:orient skips open pull requests, /session-flow:reanchor reports a premise it checks on GitHub as unverifiable, and /session-flow:tidy-work treats every linked issue or pull request as unknown, so clean keeps every attributed item.",
+      "install": {
+        "docs": "https://cli.github.com/",
+        "brew": "gh",
+        "winget": "GitHub.cli",
+        "apt": "gh"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "python3",
+      "kind": "runtime",
+      "need": "optional",
+      "for": [
+        "hook:observer-catchup.sh",
+        "hook:run-away-hook.sh",
+        "hook:run-focus-hook.sh",
+        "hook:run-resume-hook.sh",
+        "skill:audit-friction",
+        "skill:audit-sessions",
+        "skill:continue-in-background",
+        "skill:find-handoff",
+        "skill:go-with-recommendations",
+        "skill:handoff",
+        "skill:keep-going",
+        "skill:orient",
+        "skill:reanchor",
+        "skill:recall",
+        "skill:retro",
+        "skill:running-retro",
+        "skill:step-away",
+        "skill:tidy-work"
+      ],
+      "detect": {
+        "any": [
+          "python3",
+          "python"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "Python ([0-9.]+)",
+          "min": "3.10"
+        },
+        "reject_store_alias": true
+      },
+      "degrade": "Without Python 3.10+, the observer catch-up, away, compact-focus and resume-context hooks exit without doing anything. /session-flow:audit-friction, /session-flow:audit-sessions, /session-flow:keep-going's checks, /session-flow:running-retro, /session-flow:step-away, /session-flow:go-with-recommendations' away status and /session-flow:tidy-work cannot run their scripts and say so. /session-flow:handoff, /session-flow:continue-in-background, /session-flow:orient and /session-flow:reanchor take the save-point Python-absent fallback, writing or reading the handoff file by hand without its validator. /session-flow:find-handoff lists only transcript directories whose name matches a worktree exactly, so sessions started in a subdirectory or stored under a hashed long name are not scanned, and it says so. /session-flow:recall cannot scan transcripts and reports from git, pull requests and the tracker alone. /session-flow:retro skips transcript metrics. Without any Python 3, a docs page that serves only HTML cannot be converted and is recorded unread with reason no-python; pages served as markdown read normally.",
+      "install": {
+        "docs": "https://www.python.org/downloads/",
+        "brew": "python",
+        "winget": "Python.Python.3.13",
+        "apt": "python3"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "git",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:recall"
+      ],
+      "detect": {
+        "any": [
+          "git"
+        ]
+      },
+      "degrade": "Without git, /session-flow:recall cannot search commit history for reverted attempts or the tracked markdown for postmortems and says so; its transcript, pull request and tracker sources still work.",
+      "install": {
+        "docs": "https://git-scm.com/downloads",
+        "brew": "git",
+        "winget": "Git.Git",
+        "apt": "git"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "curl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:retro"
+      ],
+      "detect": {
+        "any": [
+          "curl"
+        ]
+      },
+      "degrade": "Without curl, fetch-docs.sh records a docs page unread with reason curl-missing, so /session-flow:retro reads it with WebFetch instead.",
+      "install": {
+        "docs": "https://curl.se/download.html",
+        "brew": "curl",
+        "winget": "cURL.cURL",
+        "apt": "curl"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "typos",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:handoff",
+        "skill:step-away"
+      ],
+      "detect": {
+        "any": [
+          "typos"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "typos(?:-cli)? v?([0-9]+\\.[0-9]+\\.[0-9]+)",
+          "min": "1.16.19"
+        }
+      },
+      "degrade": "Without typos, handoff files and away reports keep the spelling the model wrote instead of being corrected to American spelling.",
+      "install": {
+        "cargo": "cargo install typos-cli",
+        "docs": "https://github.com/crate-ci/typos#install"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "firecrawl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:retro"
+      ],
+      "detect": {
+        "any": [
+          "firecrawl"
+        ]
+      },
+      "degrade": "Without the firecrawl CLI, fetch-docs.sh cannot render blocked or JS-rendered pages when invoked with --render-fallback and renderer set to firecrawl; plain fetches and cached entries work normally.",
+      "install": {
+        "docs": "https://docs.firecrawl.dev/sdks/cli",
+        "npm": "npm install -g firecrawl-cli"
+      },
+      "check": "/harness-ops:prerequisites"
+    }
+  ]
+}

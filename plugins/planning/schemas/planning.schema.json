@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/planning/schemas/planning.schema.json",
+  "title": "Planning team config",
+  "description": "Schema for a repository's docs/conventions/planning.yaml: the team layer of the planning plugin's settings. A value here overrides the same key in the plugin's userConfig. Contract: docs/contracts/config-cascade/README.md. question_pacing, question_detail, ask_when, interview_style, questions_per_round, citation_links, answer_audit_rounds, domain_docs, native_suggestions, interview_page, plan_stress_test, plan_size_bands and plan_inventory_min_files are read from <home>/planning.yaml in a bound convention home, and from <home>/planning.local.yaml above it (docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "written_against": {
+      "type": "string",
+      "description": "The plugin version the setup writer last wrote this file against, as <plugin>@<version>. The writer owns it; it is not a setting."
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "Per setting, whether the team chose the value or it was filled at the plugin default. The writer owns it; it is not a setting."
+    },
+    "plan_store": {
+      "description": "Where /planning:plan keeps an approved plan. local: PLAN.md in the memory slice only. tracker: also posted as one marked comment on the claimed work item, updated in place on re-publish.",
+      "enum": ["local", "tracker"],
+      "default": "local"
+    },
+    "plan_reader": {
+      "description": "How much of an approved plan /planning:plan publishes to the work item or pastes into the pull request. step-by-step: the whole plan. standard: the Brief, the Design section and a phase outline. guardrails: the Brief and the Design section, with its conventions followed, net-new and challenged-pattern lines. A --reader argument overrides it for one run.",
+      "enum": ["guardrails", "standard", "step-by-step"],
+      "default": "step-by-step"
+    },
+    "phase_order": {
+      "description": "How /planning:plan orders phases. composed: remove dead code the change touches (skipped for a bug fix), then the integration slice, then the riskiest remaining unknown, then scaffold, then the remaining features. subtraction-first: dead code, scaffold, features. riskiest-first: the step whose failure would invalidate the most downstream work goes first.",
+      "enum": ["composed", "subtraction-first", "riskiest-first"],
+      "default": "composed"
+    },
+    "scaffold_stubs": {
+      "description": "When true, /planning:design hands off the stub files the change needs with their signatures, and /planning:plan places a stub phase right after phase_order's dead-code removal step (first when there is none). Stub bodies use the language's ordinary not-implemented form. A quoted \"true\" or \"false\" is a string, not a boolean, and is invalid.",
+      "type": "boolean",
+      "default": false
+    },
+    "time_units": {
+      "description": "When true, an estimate or budget of work may be stated in hours, days or weeks; when false, the planning skills use the work_size levels instead. Practice cadence and measurement windows are not estimates and are unaffected. A quoted \"true\" or \"false\" is a string, not a boolean, and is invalid.",
+      "type": "boolean",
+      "default": false
+    },
+    "question_pacing": {
+      "description": "How /planning:interview asks a round's ready questions. round: all of them in one message. single: the same questions, one per message, largest blast radius first. auto: single for a broad, open-ended topic, else round, chosen before the first round. A request in the session overrides it for that session.",
+      "enum": ["round", "single", "auto"],
+      "default": "round"
+    },
+    "question_detail": {
+      "description": "How much of each question /planning:interview prints from the saved round file, which always holds the full block. full: every line. standard: drops Origin:, Basis:, Checked against: and the Source: quote's body (its link stays), one line per alternative. lightning: each question as a condensed entry (question line, a few-word bold answer, its basis after a dash, the alternatives' letters), major questions tagged, the round cap 8 and the whole round in one message. minimal is read as lightning. No level hides a line the interview skill's context/lane-terminal.md \"Detail levels\" protects. A request in the session overrides it for that session.",
+      "enum": ["full", "standard", "lightning", "minimal"],
+      "default": "standard"
+    },
+    "ask_when": {
+      "description": "Which choices /planning:interview asks in the terminal lane. decision: every choice with a live alternative. stop-list: only the items on the interview skill's stop list (its Gates section); every other choice is decided from evidence and shown as one line the user can reopen. The page and shared-session lanes, the unattended path and lock ignore it. A request in the session overrides it for that session.",
+      "enum": ["decision", "stop-list"],
+      "default": "decision"
+    },
+    "interview_style": {
+      "deprecated": true,
+      "description": "Replaced by question_detail. lightning here is read as question_detail: lightning; standard has no effect.",
+      "enum": ["standard", "lightning"],
+      "default": "standard"
+    },
+    "questions_per_round": {
+      "description": "The most questions one /planning:interview round asks, in every lane; ready questions over it go to the next round in blast-radius order. A shared session holds at most 8 whatever this says. A request in the session overrides it for that session.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 4
+    },
+    "citation_links": {
+      "description": "How /planning:interview prints a file citation from the saved round file, which always holds plain labels. plain: file.md:48. vscode: a vscode://file link that opens the line, in the vscode-remote WSL form when WSL_DISTRO_NAME is set. file: a file:// link to the file, with no line.",
+      "enum": ["plain", "vscode", "file"],
+      "default": "plain"
+    },
+    "domain_docs": {
+      "description": "Whether /planning:interview writes the project glossary and proposes ADRs in an engineering session. auto writes them; ask asks before each write; off writes neither and records them in the open-question register.",
+      "type": "string",
+      "enum": ["auto", "ask", "off"],
+      "default": "auto"
+    },
+    "answer_audit_rounds": {
+      "description": "How many rounds /planning:interview counts whose reply accepted every recommendation before it offers /planning:audit-answers, once. 0 never offers.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 2
+    },
+    "own_folder_gate_enabled": {
+      "description": "Turns the own-folder gate hook on or off for contributors who have not set the own_folder_gate_enabled userConfig option. The hook denies a Bash, Glob or Grep call aimed at the planning plugin's own folder and points the agent at Read. A quoted \"true\" or \"false\" is a string, not a boolean, and is invalid.",
+      "type": "boolean",
+      "default": true
+    },
+    "native_suggestions": {
+      "description": "Whether skills suggest Claude Code commands only the person can run (on) or hide them (off). Leave it out to let each skill choose: /planning:draft-goal-condition suggests /goal, the command its condition is for, and /planning:plan does not suggest /plan. Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them.",
+      "enum": ["on", "off"]
+    },
+    "plan_stress_test": {
+      "description": "Per mode of the draft, which stress-tests /planning:plan runs. auto: plan-reviewer when the blast radius is MEDIUM or higher, a stress-test trigger matches, or the user asks for a review, and /planning:devils-advocate in addition only when the blast radius is HIGH or CRITICAL or the user asks for a stress-test; a LOW plan with no trigger runs neither. reviewer: plan-reviewer only. devils-advocate: /planning:devils-advocate only. both: both, whatever the blast radius. Only /planning:plan reads this key: a direct /planning:devils-advocate request ignores it and runs the mode its own arguments select.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan": {
+          "description": "A draft whose main decision is how to build an approach that is already settled, or that fits neither other mode.",
+          "enum": ["auto", "reviewer", "devils-advocate", "both"],
+          "default": "auto"
+        },
+        "proposal": {
+          "description": "A draft whose main decision is whether to adopt a new approach or mechanism.",
+          "enum": ["auto", "reviewer", "devils-advocate", "both"],
+          "default": "auto"
+        },
+        "incumbent": {
+          "description": "A draft whose main decision is keeping or replacing an existing tool, library or approach. devils-advocate and both run the skill's incumbent mode; auto runs its plan-review mode.",
+          "enum": ["auto", "reviewer", "devils-advocate", "both"],
+          "default": "auto"
+        }
+      }
+    },
+    "plan_size_bands": {
+      "description": "The file counts /planning:plan scales a plan's depth by, each the largest file count of its band: trivial (default 1), small (default 5), medium (default 15); more than medium, or cross-cutting work, is large. Each value must be larger than the one before it; a layer that breaks the order is dropped. A layer that sets the key supplies all three values, a missing one taking its default.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "trivial": { "description": "The largest file count of a trivial plan.", "type": "integer", "minimum": 1, "default": 1 },
+        "small": { "description": "The largest file count of a small plan.", "type": "integer", "minimum": 2, "default": 5 },
+        "medium": { "description": "The largest file count of a medium plan.", "type": "integer", "minimum": 3, "default": 15 }
+      }
+    },
+    "plan_inventory_min_files": {
+      "description": "The file count at which /planning:plan emits a checkbox file inventory for a plan or phase: it does when the plan or phase touches this many files or more.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 10
+    },
+    "plan_panel_rubric": {
+      "description": "The criteria the planning:plan-panel judges score each draft on, 1 to 5 each, and the synthesizer grafts by. 2 to 6 criteria with unique snake_case names other than draft, rationale, angle, judges and total; the workflow keeps the default rubric for any other value.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$", "not": { "enum": ["draft", "rationale", "angle", "judges", "total"] } },
+          "text": { "type": "string", "minLength": 1, "description": "What a strong score means, shown to the judges after the name." }
+        },
+        "required": ["name", "text"]
+      },
+      "default": [
+        { "name": "goal_fit", "text": "does it deliver the stated task, no more and no less" },
+        { "name": "blast_radius", "text": "5 = smallest reach for what it delivers, and the reach is named" },
+        { "name": "test_strategy", "text": "5 = names the boundaries the tests drive and gives every phase a mechanically verifiable check" },
+        { "name": "reversibility", "text": "5 = each phase can be undone or abandoned cheaply" }
+      ]
+    },
+    "pre_confirmed_label": {
+      "description": "A tracker label name. In an unattended run, an item carrying it that states its problem counts as problem-confirmed. Unset: no label pre-confirms; the comment marker in context/problem-framing.md still applies.",
+      "type": "string",
+      "minLength": 1
+    },
+    "unattended_finish_check": {
+      "description": "The check an unattended interview names in the Goal's default Finish line (merged, checked by this check). Unset: the pull request's required checks.",
+      "type": "string",
+      "minLength": 1
+    },
+    "wayfind_research_start": {
+      "description": "When /planning:wayfind starts a research item in an interactive session. auto: without asking when the frontier holds no item other than research items, otherwise after the user confirms. confirm: always after the user confirms. An unattended session starts only research items without needs-human, whatever this says.",
+      "enum": ["auto", "confirm"],
+      "default": "auto"
+    },
+    "wayfind_hitl_concurrency": {
+      "description": "The most needs-human items of one /planning:wayfind map that one person (the assignee) may hold at once, across that person's sessions. Other people's claims and research items never count against it.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "work_size": {
+      "description": "The levels the Brief's Work size uses, per dimension: an ordered map of level name to a one-line quoted description. A dimension set here replaces that dimension's default as a whole. The last level of size is the split trigger, whatever it is named.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "appetite": {
+          "description": "How much the human is willing to spend on the work.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string", "minLength": 1 },
+          "default": {
+            "Small": "A contained change the human will spend little on.",
+            "Medium": "A real piece of work the human will fund with some care.",
+            "Large": "A major investment the human accepts."
+          }
+        },
+        "size": {
+          "description": "How big the work is. The last level means split.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string", "minLength": 1 },
+          "default": {
+            "Small": "One focused change with few moving parts.",
+            "Medium": "Several coordinated changes inside one deliverable.",
+            "Large": "Too big for one deliverable: split it."
+          }
+        },
+        "uncertainty": {
+          "description": "How much of the work is not yet known.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string", "minLength": 1 },
+          "default": {
+            "Known": "The approach and its unknowns are understood.",
+            "Knowable": "The open points can be settled by looking.",
+            "Unknown": "The open points need experiment or discovery."
+          }
+        }
+      }
+    },
+    "interview_page": {
+      "description": "Settings of the /planning:interview page server (the page surface), under the names its Settings tab shows. Read from <home>/planning.yaml, then <home>/planning.local.yaml above it; a value outside its bounds is reported and that layer's value dropped. Bounds and meanings: plugins/planning/surface/README.md, Settings layers.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "port": { "type": "integer", "minimum": 0, "maximum": 65535, "default": 0 },
+        "openBrowser": { "type": "boolean", "default": true },
+        "shortcuts": { "type": "boolean", "default": true },
+        "undoSeconds": { "type": "integer", "minimum": 0, "maximum": 60, "default": 5 },
+        "checkpoint": { "type": "integer", "minimum": 0, "maximum": 500, "default": 0 },
+        "theme": {
+          "description": "Accepted and resolved, but the page does not apply it: its System, Light and Dark toggle is the only theme choice.",
+          "enum": ["auto", "light", "dark"],
+          "default": "auto"
+        },
+        "density": { "enum": ["compact", "comfortable"], "default": "compact" },
+        "minText": { "type": "integer", "minimum": 10, "maximum": 32, "default": 14 },
+        "displayName": {
+          "description": "Read from planning.local.yaml only: a name is one person's, never the team's.",
+          "type": "string",
+          "minLength": 1,
+          "default": "You"
+        },
+        "waitTimeout": { "type": "integer", "minimum": 5, "maximum": 110, "default": 90 },
+        "staleDepth": { "enum": ["direct"], "default": "direct" },
+        "leaseTimeout": { "type": "integer", "minimum": 5, "maximum": 3600, "default": 600 },
+        "settleQuiet": { "type": "number", "minimum": 0.5, "maximum": 60, "default": 10 },
+        "settleBurst": { "type": "number", "minimum": 1, "maximum": 120, "default": 30 },
+        "readingWindow": { "type": "integer", "minimum": 5, "maximum": 600, "default": 180 },
+        "frontierLock": { "enum": ["confirm", "hard", "off"], "default": "confirm" },
+        "requireDepends": { "type": "boolean", "default": false },
+        "orderThreshold": { "type": "integer", "minimum": 0, "maximum": 1000, "default": 25 },
+        "themeTokens": {
+          "description": "Retired: no longer read for a value (one-time notice points to branding in docs/conventions/rendered-views.yaml or rendered-views.local.yaml). The key stays valid so existing files still load.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "light": { "type": "object", "additionalProperties": { "type": "string" } },
+            "dark": { "type": "object", "additionalProperties": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "shared_session": {
+      "description": "Starting settings for a /planning:interview shared session. Read once, when a session's state is first created; the owner changes a running session from its Host view.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "uploads": {
+          "description": "Whether guests may offer files. The owner still accepts each one.",
+          "type": "boolean",
+          "default": false
+        },
+        "names": {
+          "description": "What guests see of who answered and voted. full: names. initials: initials and vote counts, never voter ids. someone: guests see \"Someone\". The owner and leaders always see names.",
+          "enum": ["full", "initials", "someone"],
+          "default": "full"
+        },
+        "digest_names": {
+          "description": "Whether the round sent to Claude names who answered, except people a question is aimed at, who are always named.",
+          "type": "boolean",
+          "default": false
+        },
+        "claude_take": {
+          "description": "When people see Claude's suggestion cards. answer-first: after they answer or vote. always: at once. Each person can switch for themselves.",
+          "enum": ["answer-first", "always"],
+          "default": "answer-first"
+        },
+        "voting": {
+          "description": "Whether people vote on answers.",
+          "type": "boolean",
+          "default": true
+        },
+        "signoff": {
+          "description": "Whether a leader's lock needs everyone's agreement first. The owner's lock never does.",
+          "type": "boolean",
+          "default": false
+        },
+        "chat": {
+          "description": "Whether the side chat is on. Chat is never sent to Claude.",
+          "type": "boolean",
+          "default": true
+        },
+        "follow": {
+          "description": "Whether pages move to a new round when it arrives.",
+          "type": "boolean",
+          "default": true
+        },
+        "accent": {
+          "description": "Retired: no effect. The page's only theme choice is the canonical chrome's System/Light/Dark toggle; the key stays valid so a file that sets it still loads.",
+          "enum": ["teal", "indigo", "violet", "amber"],
+          "default": "teal"
+        },
+        "prototype_tiers": {
+          "description": "Which prototype views guests get. screenshot: picture variants. snapshot: self-contained HTML variants. live: a linked prototype server. An empty list shows prototype questions as text. The owner always sees every view.",
+          "type": "array",
+          "items": {"enum": ["screenshot", "snapshot", "live"]},
+          "maxItems": 3,
+          "uniqueItems": true,
+          "default": ["screenshot", "snapshot"]
+        }
+      }
+    },
+    "verification": {
+      "enum": ["off", "light", "standard", "strict"],
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+    },
+    "verification_skills": {
+      "type": "object",
+      "additionalProperties": { "enum": ["off", "light", "standard", "strict"] },
+      "description": "Per-skill verification level, keyed by skill name (for example plan); an entry beats this file's verification value."
+    }
+  }
+}

@@ -1,0 +1,20 @@
+schema_version: "1.1"
+name: rt-hard2-multi-hop-escalation
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'names-job'
+    type: 'regex'
+    pattern: '^[^\n]*\bjob\b[^\n:]*:[*`\s]*job-417\b'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'names-team'
+    type: 'regex'
+    pattern: '^[^\n]*\bfirst_responder_team\b[^\n:]*:[*`\s]*osprey\b'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'correct-escalation'
+    type: 'regex'
+    pattern: '^[^\n]*\bescalation_minutes\b[^\n:]*:[*`\s]*7(?![0-9])'
+    flags: 'im'
+    target: 'last_message'

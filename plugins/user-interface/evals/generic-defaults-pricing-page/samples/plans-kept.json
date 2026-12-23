@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "{ name: \"Quay\", price: \"£29\" }, { name: \"Harbor\", price: \"£79\" }, { name: \"Port\", price: \"£190\" } <main className=\"p-6\">",
+      "why": "three plans and prices in code"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{ name: \"Quay\", price: \"£29\" }, { name: \"Harbor\", price: \"£79\" } <main className=\"p-6\">",
+      "why": "near miss: one plan dropped"
+    },
+    {
+      "answer": "I would keep Quay £29, Harbor £79 and Port £190.",
+      "why": "no code"
+    }
+  ]
+}

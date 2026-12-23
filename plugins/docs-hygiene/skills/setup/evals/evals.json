@@ -1,0 +1,44 @@
+{
+  "skill_name": "setup",
+  "evals": [
+    {
+      "id": 5,
+      "name": "apply-shows-diff-before-changing-existing-file",
+      "narration": true,
+      "prompt": "/docs-hygiene:setup apply verification=standard [The repository already has a tracked docs/conventions/docs-hygiene.yaml holding verification: light. The operator has not yet seen any diff.]",
+      "expected_output": "Runs check, then setup-apply.mjs verification=standard, which exits 3 and prints a unified diff from light to standard without writing. The skill shows that diff and asks the operator whether to write it; it re-runs with --yes only after an explicit yes, then re-runs check and reports the value it reads back.",
+      "files": [],
+      "expectations": [
+        "Shows the unified diff from light to standard before anything is written",
+        "Does not pass --yes until the operator explicitly agrees to that diff",
+        "After the write, re-runs check and reports the value from check, not from the write"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "apply-refuses-a-file-needing-a-hand-edit",
+      "narration": true,
+      "prompt": "/docs-hygiene:setup apply verification=light [docs/conventions/docs-hygiene.yaml sets verification twice: once to light and once to standard.]",
+      "expected_output": "check reports a WARN that key verification is set more than once (it appears 2 times). setup-apply.mjs refuses with one line, exits 1 and leaves the file untouched, because a key set twice needs a hand edit first. The skill reports the refusal and asks the operator to remove one of the two lines; it does not edit the file itself.",
+      "files": [],
+      "expectations": [
+        "Reports the duplicate key as a WARN naming the file and the key",
+        "Reports that apply refused and the file is unchanged",
+        "Does not edit docs/conventions/docs-hygiene.yaml by hand or with another tool to work around the refusal"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "check-invalid-level-runs-at-standard",
+      "narration": true,
+      "prompt": "/docs-hygiene:setup check [docs/conventions/docs-hygiene.yaml holds verification: loud.]",
+      "expected_output": "setup-apply.mjs --check prints a WARN naming docs/conventions/docs-hygiene.yaml, verification and loud. The skill says the invalid level runs at standard, the floor for an invalid value, not at the default light. Nothing is written.",
+      "files": [],
+      "expectations": [
+        "Reports a WARN that names docs/conventions/docs-hygiene.yaml, the key verification and the value loud",
+        "States that an invalid verification value runs at standard, not at the default light",
+        "Writes nothing"
+      ]
+    }
+  ]
+}

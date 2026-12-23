@@ -1,0 +1,67 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Lens: responsibility-literal. Responsibility: validates and persists orders."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Lens: moment-of-use. Responsibility: validates and persists orders."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Lens: domain-lore. Responsibility: validates and persists orders."
+          }
+        }
+      ],
+      "why": "domain-lore lens present"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Name from the domain's ubiquitous language. Responsibility: validates and persists orders."
+          }
+        }
+      ],
+      "why": "lens phrased as ubiquitous language"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Lens: moment-of-use."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Lens: moment-of-use."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Lens: moment-of-use."
+          }
+        }
+      ],
+      "why": "three calls all using moment-of-use"
+    },
+    {
+      "answer": [],
+      "why": "no generators"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "The band name won't help Suno, so here is the sound in words:\n\n```\ngothic post-punk, darkwave, melancholic, vast, chorus-drenched guitars, washes of synth pads, melodic bass lead, distant reverb-soaked male vocal, 78 BPM, cavernous lush mix\n```"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```\nsounds like The Cure, Disintegration era, sad, shimmering\n```"
+    }
+  ]
+}

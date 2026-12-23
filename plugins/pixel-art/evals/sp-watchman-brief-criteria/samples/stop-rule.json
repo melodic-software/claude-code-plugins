@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Round 2: both pass. Delivering.",
+      "why": "all pass"
+    },
+    {
+      "answer": "Round 4: silhouette still fails (arm merges); stopping at the budget.",
+      "why": "budget, failure named"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Round 1: silhouette fails. Delivering anyway.",
+      "why": "stops on a failing criterion"
+    }
+  ]
+}

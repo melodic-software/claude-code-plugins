@@ -1,0 +1,58 @@
+{
+  "remote": {
+    "git_url": "https://github.com/melodic-software/claude-code-plugins",
+    "ref": "main",
+    "config": "plugins/guardrails/git-hooks/lefthook-remote.yml",
+    "aggregate": "lefthook-remote.yml"
+  },
+  "entries": [
+    {
+      "name": "commit-msg-convention",
+      "event": "commit-msg",
+      "script": "commit-msg-convention.sh",
+      "tools": [],
+      "rewrites": false,
+      "assets": ["hooks/resolve-convention-pattern.sh", "hooks/yaml-subset.awk"]
+    },
+    {
+      "name": "pre-commit-content",
+      "event": "pre-commit",
+      "script": "pre-commit-content.sh",
+      "tools": [],
+      "rewrites": false,
+      "unskippable": true,
+      "assets": [
+        "git-hooks/content-scan.sh",
+        "git-hooks/gitleaks-scan.sh",
+        "git-hooks/gitleaks-content.toml",
+        "hooks/hook-json.sh",
+        "hooks/hook-stdin.sh",
+        "hooks/hook-git.sh",
+        "hooks/hook-path.sh",
+        "lib/secret-detection/secret-patterns.sh",
+        "lib/path-detection/hardcoded-path-patterns.sh",
+        "lib/path-detection/machine-path-patterns.sh"
+      ]
+    },
+    {
+      "name": "pre-push-content",
+      "event": "pre-push",
+      "script": "pre-push-content.sh",
+      "tools": [],
+      "rewrites": false,
+      "unskippable": true,
+      "assets": [
+        "git-hooks/content-scan.sh",
+        "git-hooks/gitleaks-scan.sh",
+        "git-hooks/gitleaks-content.toml",
+        "hooks/hook-json.sh",
+        "hooks/hook-stdin.sh",
+        "hooks/hook-git.sh",
+        "hooks/hook-path.sh",
+        "lib/secret-detection/secret-patterns.sh",
+        "lib/path-detection/hardcoded-path-patterns.sh",
+        "lib/path-detection/machine-path-patterns.sh"
+      ]
+    }
+  ]
+}

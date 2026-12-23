@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "swords.py writes out/swords/swords.json; backends.py out/swords/swords.json --out out/swords",
+      "why": "spec beside"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "python3 swords.py | backends.py /dev/stdin --out out/swords",
+      "why": "spec never saved"
+    }
+  ]
+}

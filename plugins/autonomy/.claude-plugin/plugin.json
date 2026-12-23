@@ -1,0 +1,82 @@
+{
+  "name": "autonomy",
+  "description": "Contracts for governed autonomous agent operation: role topology, binding seam, telemetry, return accounting, trigger dispatch, a per-work-class guardrail matrix, a standing-routine catalog, and a runner charter. A guided setup skill writes an org's binding and binds the guardrail matrix to isolation substrates after a live probe.",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "7.0.3",
+  "license": "MIT",
+  "keywords": [
+    "adoption",
+    "autonomy",
+    "binding",
+    "governance",
+    "guided-setup",
+    "otlp",
+    "return-accounting",
+    "routines",
+    "runner",
+    "telemetry",
+    "topology"
+  ],
+  "metadata": {
+    "category": "autonomy"
+  },
+  "userConfig": {
+    "lane_stop_gate_enabled": {
+      "type": "boolean",
+      "title": "Lane-stop gate",
+      "description": "Opts an autonomous lane into the deterministic Stop-hook completion gate. Off by default, because a Stop-blocking hook must never engage for an interactive session. Honored from user or managed settings only; the harness-ops lane launcher arms per-session lanes instead.",
+      "default": false
+    },
+    "lane_stop_gate_sentinel": {
+      "type": "string",
+      "title": "Lane-stop completion token",
+      "description": "The exact token the agent emits in its final message to declare the lane's goal met and authorize a stop; default LANE-STOP-OK. Matched only when alone on its own line. Honored from user or managed settings or the launcher's arm record, never the bare environment.",
+      "default": "LANE-STOP-OK"
+    },
+    "lane_stop_gate_marker": {
+      "type": "string",
+      "title": "Lane-stop completion marker file",
+      "description": "Path to a completion-marker file whose existence also authorizes a stop (absolute, or relative to the session cwd). Empty, the default, disables the file signal. Honored from user or managed settings or the launcher's arm record, never the bare environment.",
+      "default": ""
+    },
+    "lane_stop_gate_arm_id": {
+      "type": "string",
+      "title": "Lane-stop arm ID (launcher-managed)",
+      "description": "Written by the lane launcher at launch, not set by hand: names this session's arm record in the plugin's own data directory. A capability pointer, never authority by itself: the gate validates it, honors only a record in its own store, and binds it to the first presenting session.",
+      "default": ""
+    },
+    "lane_notify_enabled": {
+      "type": "boolean",
+      "title": "Lane-stop operator alert",
+      "description": "Fires an operator alert when a lane stops without signaling completion. On by default; off mutes both channels below.",
+      "default": true
+    },
+    "lane_notify_os_toast_enabled": {
+      "type": "boolean",
+      "title": "Lane alert OS-toast channel",
+      "description": "OS-native desktop toast for the lane-stop alert: macOS (osascript) or Linux (requires notify-send). On by default. No effect on Windows, where the terminal channels carry the alert.",
+      "default": true
+    },
+    "lane_notify_terminal_enabled": {
+      "type": "boolean",
+      "title": "Lane alert terminal channel",
+      "description": "Audible bell plus an OSC 9 notification written to the controlling terminal for the lane-stop alert. On by default.",
+      "default": true
+    },
+    "verification_lens_pool": {
+      "type": "string",
+      "title": "Verification lens pool",
+      "description": "Ordered, comma-separated lenses the model-adjudicated checker slots draw from, one distinct lens per slot, in pool order. Tokens come from the verification-topology contract leaf's closed vocabulary; an unknown token draws no lens. Default specification,adversarial,contract,regression,evidence.",
+      "default": "specification,adversarial,contract,regression,evidence"
+    },
+    "visual_narration_enabled": {
+      "type": "boolean",
+      "title": "Visual narration lane",
+      "description": "Runs the advisory visual narration lane: a plain-language account of a difference deterministic detection already found, attached to the run record for the human gate. Off by default: it is inert without an upstream deterministic comparator, and each narrated artifact is a metered vision-model call.",
+      "default": false
+    }
+  }
+}

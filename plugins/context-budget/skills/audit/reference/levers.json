@@ -1,0 +1,540 @@
+{
+  "schema": "context-budget.levers/1",
+  "meta": {
+    "purpose": "The lever catalogue: operator-controllable switches over the fixed startup payload that this plugin has recorded, as data rows. It is not a proof that no other switch exists; verify-catalogue --find-unstored lists env names in the measured binary that no row cites. A new lever is a row, not a rewrite. No row carries a token value — every saving is measured on the consumer's machine by the engine, per row's `measurement`.",
+    "honestyRule": "A lever whose category cannot be determined for the consumer's configuration is not offered. Rows whose category is condition-dependent say so in `conditions`; the audit resolves the condition by measurement before presenting the lever.",
+    "dualLedger": "Two ledgers, never conflated: the context-window ledger (what occupies reasoning space — the /context headline) and the request ledger (what ships and is billed every turn). Deferral moves weight between them; removal clears both. Each row's category refers to the request ledger unless `conditions` says otherwise.",
+    "staleness": "Every row carries `verified` (the date its claims were checked against the cited sources) and `recheckTrigger`. A row whose trigger fired is re-derived from a fresh fetch of its citations before being offered — never trusted from this file alone.",
+    "categories": {
+      "removes-weight": "Genuinely removes tokens from the request payload (and the context window where applicable).",
+      "works-but-saves-nothing-here": "The mechanism functions as documented, but under the consumer's current configuration the measured saving is zero (for example, budget-capped surfaces that redistribute freed space).",
+      "blocks-without-saving": "A runtime guard: the call is refused but the schema or description still ships and is still paid for every turn.",
+      "vendor-weight": "Measurable but not reducible by any supported consumer lever; reported as unaddressable weight, never as an action.",
+      "net-negative": "Buys tokens by discarding something more valuable, or increases payload outright; disclosed, never recommended (operator decision 2026-08-17).",
+      "unverified-undocumented": "Detected or rumored but not backed by current official documentation; reported if detected, never recommended."
+    },
+    "routes": {
+      "unused skills by usage history": "the built-in /skill-doctor (operator-run)",
+      "unused components by usage history": "the bundled /doctor for MCP servers and plugins (operator-run; disableModelInvocation)",
+      "CLAUDE.md and memory-file content": "harness-memory / harness-config:audit-instructions, when installed",
+      "context-injecting hooks": "the hook classification rubric in the consuming marketplace's plugin philosophy, or harness-config:audit-instructions when installed",
+      "live in-session occupancy": "the context-usage plugin, when installed"
+    }
+  },
+  "levers": [
+    {
+      "id": "deny-bare-tool",
+      "title": "Bare tool name in permissions.deny (or --disallowedTools per invocation)",
+      "mechanism": "A deny rule that is a bare tool name removes that tool's definition from the request; the schema no longer ships. EndConversation is the documented exception: a bare-name deny cannot remove it while any other tool remains.",
+      "category": "removes-weight",
+      "categoryBasis": "Documented in request terms and reproduced by this plugin's own differencing engine. The two attributed buckets compose differently: deferred-side deltas add, so a basket's deferred saving is the sum of its members, while prefix-side deltas double-count, so their sum is only an upper bound on the basket's prefix saving. attribute --verify-additivity reports its verdict per bucket.",
+      "conditions": null,
+      "posture": "recommendable-on-fit",
+      "scope": "permissions.deny in any settings scope (user, project, local, managed); --disallowedTools for one invocation.",
+      "detection": "Read permissions.deny entries across settings scopes for bare tool names; the live tool list comes from the baseline snapshot's `tools`.",
+      "measurement": "attribute --tools <name> (baseline + deny run); prefixDelta/deferredDelta per bucket.",
+      "emittedConfig": "{\"permissions\": {\"deny\": [\"<ToolName>\"]}}",
+      "caveats": [
+        "There is no `disallowedTools` settings key; emitting one writes a silently ignored key. Persistent config is permissions.deny only.",
+        "Denying a tool removes capability, not just weight — confirm the operator does not use it (route usage questions to /doctor).",
+        "Never deny the deferral mechanism itself for savings: denying the tool-search tool forces the entire deferred pool upfront into the prefix (measured at the verified version as a large negative saving). Measure any infrastructure tool before recommending its deny.",
+        "EndConversation is exempt from bare-name removal while any other tool remains, and an ask rule never prompts for it. Do not price a deny of EndConversation as a schema removal."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/permissions",
+        "https://code.claude.com/docs/en/agent-sdk/permissions#allow-and-deny-rules",
+        "https://code.claude.com/docs/en/settings",
+        "https://code.claude.com/docs/en/cli-reference#cli-flags"
+      ],
+      "verified": "2026-09-28",
+      "recheckTrigger": "The permissions page drops the EndConversation exception, stops describing whole-tool deny in request/schema-removal terms, or a measured bare-name deny of a tool other than EndConversation stops moving the System tools buckets."
+    },
+    {
+      "id": "deny-scoped-rule",
+      "title": "Scoped deny rule (for example Bash(rm *))",
+      "mechanism": "A scoped rule is a runtime guard: the matching calls are refused, but the tool's schema still ships in every request.",
+      "category": "blocks-without-saving",
+      "categoryBasis": "Measured: a scoped deny left the System tools bucket byte-identical while a bare-name deny of the same tool moved it.",
+      "conditions": null,
+      "posture": "disclose-only",
+      "scope": "Same surfaces as any permission rule.",
+      "detection": "Scoped (parenthesized) entries in permissions.deny.",
+      "measurement": "snapshot --deny with the scoped rule vs baseline: expect zero delta; report the zero as the finding.",
+      "emittedConfig": null,
+      "caveats": [
+        "Scoped rules are often correct policy. This row exists so they are never presented as token savings, not to discourage them."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/agent-sdk/permissions#allow-and-deny-rules"
+      ],
+      "verified": "2026-08-17",
+      "recheckTrigger": "Any documentation change claiming scoped rules affect what is sent, or a measured scoped deny moving a tool bucket."
+    },
+    {
+      "id": "disable-workflows",
+      "title": "disableWorkflows / CLAUDE_CODE_DISABLE_WORKFLOWS",
+      "mechanism": "Disables dynamic workflows; wired to the tool-removal path (the Workflow tool leaves the request), not the refusal path.",
+      "category": "removes-weight",
+      "categoryBasis": "Settings row documented; removal (not refusal) verified against the binary's enablement predicate and by measured differencing.",
+      "conditions": null,
+      "posture": "recommendable-on-fit",
+      "scope": "Settings key at any scope including managed, reaching everyone that file reaches; env var (truthiness, not literal 1). The /config Dynamic workflows toggle writes a different key, enableWorkflows, to user settings, and settings-reference#enableworkflows is the route for one operator.",
+      "detection": "disableWorkflows in settings scopes; CLAUDE_CODE_DISABLE_WORKFLOWS in the environment; Workflow's presence in the baseline tool list.",
+      "measurement": "attribute --tools Workflow prices the removal; snapshot before/after the setting confirms the wiring.",
+      "emittedConfig": "{\"disableWorkflows\": true}",
+      "caveats": [
+        "Workflows are plan-gated and org-disablable; the lever may already be moot for this consumer — detect before offering."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/workflows",
+        "https://code.claude.com/docs/en/settings-reference#disableworkflows",
+        "https://code.claude.com/docs/en/settings-reference#enableworkflows",
+        "https://code.claude.com/docs/en/env-vars"
+      ],
+      "verified": "2026-08-23",
+      "recheckTrigger": "The workflows page changes its disable mechanisms, or denying/disabling Workflow stops moving the prefix bucket."
+    },
+    {
+      "id": "disable-artifact",
+      "title": "enableArtifact / CLAUDE_CODE_DISABLE_ARTIFACT (and the deprecated disableArtifact)",
+      "mechanism": "Disables the Artifact tool; uniquely, the disableArtifact family also removes the companion artifact-* skills from the listing, which a permissions.deny of the tool leaves behind.",
+      "category": "removes-weight",
+      "categoryBasis": "Settings and env rows documented; tool-plus-skills removal versus deny-leaves-skills measured at the verified version.",
+      "conditions": null,
+      "posture": "recommendable-on-fit",
+      "scope": "Any settings file can turn the tool off and none can turn it back on. enableArtifact: false at user scope is the one-operator form (the /config Artifacts row writes it); a project or managed file reaches everyone that file reaches. disableArtifact is deprecated: a true still counts as enableArtifact: false. Env var CLAUDE_CODE_DISABLE_ARTIFACT turns it off for one session.",
+      "detection": "disableArtifact/enableArtifact across scopes; CLAUDE_CODE_DISABLE_ARTIFACT in the environment; Artifact in the baseline tool list; artifact-* rows in the skill listing.",
+      "measurementScope": "unmeasurable-in-this-session-kind",
+      "measurement": "Artifact is interactive-only, so attribute --tools Artifact is not a measurement in the headless session this skill runs. Do not publish that route's zero. Price the lever only in a session kind where Artifact is a candidate. A headless Skills delta of 0 means the companion artifact-* skills never entered the listing, not that the lever is inert.",
+      "emittedConfig": "{\"enableArtifact\": false}",
+      "caveats": [
+        "Prefer this over a bare-name deny for never-publishes-artifacts operators: the deny is the weaker trim, leaving the companion skill descriptions listed.",
+        "Emit at user scope (`~/.claude/settings.json`) for one operator's trim. A project write turns the tool off for everyone who clones the repository, and no other file can turn it back on, so that is a team decision and not a token saving to offer."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/settings-reference#disableartifact",
+        "https://code.claude.com/docs/en/settings-reference#enableartifact",
+        "https://code.claude.com/docs/en/env-vars"
+      ],
+      "verified": "2026-08-23",
+      "recheckTrigger": "The settings reference changes either artifact key's semantics or scope, or lets a file turn the tool back on."
+    },
+    {
+      "id": "disable-web-fetch",
+      "title": "CLAUDE_CODE_DISABLE_WEB_FETCH",
+      "mechanism": "Turns the WebFetch tool off while WebSearch stays. Probed: WebFetch leaves the tool list (removal, not refusal).",
+      "category": "removes-weight",
+      "categoryBasis": "Env row documented (Claude Code 2.1.285 or later). The page does not say whether the definition leaves the request; removal was probed on Claude Code 2.1.296, 2026-10-10: with the variable set, the session's init tool list dropped WebFetch (28 to 27 tools).",
+      "conditions": "How much it moves depends on where WebFetch sits in the consumer's session. The probe (Claude Code 2.1.296, 2026-10-10) measured request-side input tokens (input plus cache creation plus cache read) and saw a negligible change with WebFetch removed, likely because WebFetch was deferred there. When it loads upfront, the prefix bucket should move. Price per bucket rather than assuming either.",
+      "posture": "recommendable-on-fit",
+      "scope": "Environment variable.",
+      "detection": "CLAUDE_CODE_DISABLE_WEB_FETCH in the environment; WebFetch's presence in the baseline tool list, and whether it sits in the deferred or the prefix bucket.",
+      "measurement": "attribute --tools WebFetch prices the removal per bucket; a snapshot with the variable set in the spawned environment confirms the wiring (WebFetch absent from the tool list).",
+      "emittedConfig": "CLAUDE_CODE_DISABLE_WEB_FETCH=1 (environment)",
+      "caveats": [
+        "Removes capability, not just weight: confirm the operator does not fetch pages through Claude. WebSearch is unaffected.",
+        "A bare-name deny of WebFetch (deny-bare-tool) is the persistent permissions.deny route to the same removal; this variable is the switch for one environment.",
+        "Claim: the variable removes WebFetch's definition rather than refusing calls. Basis: on Claude Code 2.1.296, 2026-10-10, a headless session with CLAUDE_CODE_DISABLE_WEB_FETCH=1 listed 27 tools in its init event against 28 without it, WebFetch the one missing (melodic-software/claude-code-plugins#6778). Pointer: when deciding whether to offer this lever, fetch the CLAUDE_CODE_DISABLE_WEB_FETCH row at https://code.claude.com/docs/en/env-vars live. As of 2026-10-10. Recheck: the env-vars row states removal or refusal, or a snapshot with the variable set still lists WebFetch."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/env-vars",
+        "https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior",
+        "https://code.claude.com/docs/en/changelog"
+      ],
+      "verified": "2026-10-10",
+      "recheckTrigger": "The env-vars CLAUDE_CODE_DISABLE_WEB_FETCH row states removal or refusal, or a snapshot with the variable set still lists WebFetch."
+    },
+    {
+      "id": "include-git-instructions",
+      "title": "includeGitInstructions: false / CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS",
+      "mechanism": "Removes the git commit/PR instruction prose that rides inside the Bash tool's description, and the git status snapshot. The env var overrides the settings key (binary predicate at the verified version: a set env wins; otherwise includeGitInstructions defaults true), which agrees with the env-vars row (read 2026-11-04).",
+      "category": "removes-weight",
+      "categoryBasis": "Settings and env-vars rows documented. Measured at the verified version — the saving lands in the System tools bucket, not System prompt, because the text lives in a tool description. Where the snapshot's saving lands was not measured.",
+      "conditions": null,
+      "posture": "recommendable-on-fit",
+      "scope": "Settings key (recommended emitted config); env var CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS as the headless measurement route (no settings write).",
+      "detection": "includeGitInstructions across settings scopes; CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS in the environment.",
+      "measurement": "snapshot with and without CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS in the spawned environment (no settings write); watch System tools for the instructions and report every other bucket that moves.",
+      "emittedConfig": "{\"includeGitInstructions\": false}",
+      "caveats": [
+        "Trades away built-in commit/PR guidance; a repo relying on it should keep it or replace it with its own conventions.",
+        "The env form is the measurement route (headless, no settings write); keep the settings key as the recommended emitted config.",
+        "Headless sdk-mode /context may omit a System prompt category at this version; prompt-text deltas then surface only in the buckets that move (System tools here)."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/settings-reference#includegitinstructions",
+        "https://code.claude.com/docs/en/env-vars"
+      ],
+      "verified": "2026-08-23",
+      "recheckTrigger": "The settings row or the env-vars CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS row changes, the env override disappears from the binary, or the measured delta stops landing in System tools."
+    },
+    {
+      "id": "simple-system-prompt",
+      "title": "CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=1",
+      "mechanism": "=1 switches to the lean system prompt on models where the full prompt is default; =0 (or false, no, off) does the reverse and gives every model the full prompt.",
+      "category": "removes-weight",
+      "categoryBasis": "Env row documented; measured large on some models and a measured no-op on models where the lean prompt is already default.",
+      "conditions": "Model-dependent. On a model that already defaults to the lean prompt the env var can only measure zero, and that zero is explained (already-default), not merely reported. Which models already default lean is read from the probe record https://github.com/melodic-software/claude-code-plugins/blob/main/docs/upstream/claude-code-lean-prompt-selector.md, rerun against the installed binary; the env-vars row names the default only by model family, and no docs page lists it per model id as of 2026-11-21. Per operator decision, advice does not branch on model — measure on the consumer's session model and report the measured delta, including an explained zero.",
+      "posture": "recommendable-on-fit",
+      "scope": "Environment variable only; no settings key.",
+      "detection": "CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT in the environment; the session model from the baseline snapshot.",
+      "measurement": "snapshot with and without the variable in the spawned environment; compare System prompt (and System tools, if the prompt category is omitted).",
+      "emittedConfig": "CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=1 (environment; no settings.json form)",
+      "caveats": [
+        "Distinct from CLAUDE_CODE_SIMPLE (--bare): two separately registered variables. The sibling bare-simple-mode row changes startup behavior wholesale, and its smaller system prompt and tool set come with that; this row trims only the prompt. Never conflate them.",
+        "CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=0 (or false, no, off) forces the full prompt on every model, even where an experiment or server configuration would pick the lean one. It adds weight, so it is never the emitted config; found in the consumer's environment, it explains a full-prompt baseline on a model that would otherwise be lean.",
+        "Headless sdk-mode /context may omit a System prompt category at this version; a lean-vs-full delta then surfaces only in the buckets that move."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/env-vars"
+      ],
+      "verified": "2026-11-21",
+      "recheckTrigger": "Either variable's env-vars row changes, the probe record's recheck trigger fires, or the lean prompt becomes default everywhere (the lever then measures zero universally)."
+    },
+    {
+      "id": "bare-simple-mode",
+      "title": "CLAUDE_CODE_SIMPLE / --bare (the confusion guard)",
+      "mechanism": "Simple mode: a stripped-down startup with a smaller tool set and a minimal system prompt. It skips auto-discovery of local configuration (the cited headless bare-mode section lists what it skips), and from Claude Code 2.1.286 it also connects only the MCP servers named on the command line, sends the model no system reminders (the skill listing among them) and starts no background tasks. Its prompt trim is a side effect of that behavior change; the prompt-only lever is the sibling variable above.",
+      "category": "removes-weight",
+      "categoryBasis": "Documented on the headless page's bare-mode section; the env var and the flag are the same switch (the flag sets the variable). Its payload effect is a side effect of a behavior change, unmeasured here.",
+      "conditions": "Several buckets can move, each only where it was contributing: System prompt and System tools (the minimal prompt and smaller tool set), every bucket that discovered configuration fills (Memory files, Skills, Custom agents), MCP tools from any server not named on the command line, and reminder-borne weight such as the skill listing. The MCP and reminder limits need Claude Code 2.1.286 or later; before that they held only partly, so measure rather than assume. The behavior cost usually dominates every one of these.",
+      "posture": "disclose-only",
+      "scope": "Environment variable; --bare CLI flag.",
+      "detection": "CLAUDE_CODE_SIMPLE in the environment; --bare on the invocation.",
+      "measurement": "snapshot with and without; compare System prompt, System tools (and both deferred buckets), Memory files, Skills (skipped discovery and the dropped listing reminder both land there), Custom agents and MCP tools.",
+      "emittedConfig": null,
+      "caveats": [
+        "Listed chiefly so it is never mistaken for the prompt lever; recommending it for token savings would trade away core behavior.",
+        "Source conflict: the headless bare-mode section, the cli-reference --bare row and the env-vars CLAUDE_CODE_SIMPLE row differ on what bare mode limits. Pointer: when deciding what bare mode drops, fetch https://code.claude.com/docs/en/headless#start-faster-with-bare-mode, https://code.claude.com/docs/en/cli-reference#cli-flags and https://code.claude.com/docs/en/env-vars live. As of 2026-10-24: the headless section still alone lists the run-time limits (MCP servers named on the command line, no system reminders, no background tasks, from 2.1.286); the cli-reference --bare row and the env-vars CLAUDE_CODE_SIMPLE row list only the discovery skips and the tool set. Recheck: the three sections agree on what bare mode limits, or any of them changes it."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/headless#start-faster-with-bare-mode",
+        "https://code.claude.com/docs/en/env-vars",
+        "https://code.claude.com/docs/en/cli-reference#cli-flags",
+        "https://code.claude.com/docs/en/changelog"
+      ],
+      "verified": "2026-10-24",
+      "recheckTrigger": "headless#start-faster-with-bare-mode or the env-vars CLAUDE_CODE_SIMPLE row changes what simple mode drops."
+    },
+    {
+      "id": "skill-overrides",
+      "title": "skillOverrides (per-skill off)",
+      "mechanism": "Per-skill visibility override in settings; reaches bundled and claude.ai-synced skills. Plugin skills are excluded — the resolver short-circuits them to on; they toggle via plugin enablement instead.",
+      "category": "removes-weight",
+      "saving": "runtime-resolved",
+      "categoryBasis": "The mechanism removes a skill from the listing. Whether that saves tokens is resolved on this machine: while the listing cap is saturated, freed space redistributes and the measured saving is zero; below the cap the Skills bucket moves. The cap is a character budget (skillListingBudgetFraction of the window, and skillListingMaxDescChars), not the Skills token total.",
+      "conditions": "While the skill listing is over its budget cap, disabling individual skills changes which skills get full descriptions, not what is paid. Below the cap it removes weight. Resolve by measurement: if the baseline listing shows collapsed rows, the cap is binding.",
+      "posture": "recommendable-on-fit",
+      "scope": "Settings key, one skill at a time. To drop every claude.ai-synced skill on a machine, syncClaudeAiSkills: false is the other route (user, local or managed only).",
+      "detection": "skillOverrides across scopes; collapsed rows in the baseline skill listing indicate cap saturation.",
+      "measurement": "snapshot before/after an override; compare the Skills bucket and note the System tools artifact (see comparability rules — the listing changed, so System tools deltas are not tool-attributable).",
+      "emittedConfig": "{\"skillOverrides\": {\"<skill-name>\": \"off\"}}",
+      "caveats": [
+        "The honest benefit while capped is routing accuracy (fewer candidates competing), not tokens — present it as that.",
+        "/doctor is exempt from bundled-skill kill switches and needs its own skillOverrides entry or DISABLE_DOCTOR_COMMAND to hide."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/settings-reference#skilloverrides",
+        "https://code.claude.com/docs/en/settings-reference#syncclaudeaiskills",
+        "https://code.claude.com/docs/en/skills"
+      ],
+      "verified": "2026-11-04",
+      "recheckTrigger": "The skills page's visibility-override section changes reach (plugin skills included, say), or the listing budget mechanism changes."
+    },
+    {
+      "id": "disable-bundled-skills",
+      "title": "disableBundledSkills / CLAUDE_CODE_DISABLE_BUNDLED_SKILLS",
+      "mechanism": "Disables the bundled skill set wholesale (with /doctor as the documented kill-switch survivor).",
+      "category": "removes-weight",
+      "saving": "runtime-resolved",
+      "categoryBasis": "The mechanism disables the bundled skill set. Whether that saves tokens is resolved on this machine: a saving appears only if the surviving listing drops below the character cap (skillListingBudgetFraction of the window, and skillListingMaxDescChars). The Skills token total is a different unit from that cap. Bundled skills are also protected from truncation, so they occupy budget user and plugin skills cannot reclaim.",
+      "conditions": "Same cap condition as skill-overrides: a saving appears only if the surviving listing drops below the cap. Measure; expect the Skills bucket to hold and System tools to shift by the subtraction artifact.",
+      "posture": "disclose-only",
+      "scope": "Settings key; env var.",
+      "detection": "disableBundledSkills across scopes; the env var; Built-in rows in the skill listing.",
+      "measurement": "snapshot before/after; compare Skills and note the System tools subtraction artifact.",
+      "emittedConfig": "{\"disableBundledSkills\": true}",
+      "caveats": [
+        "Removes capability the operator may rely on (PDF/Office handling, /doctor companions); capability loss usually outweighs a capped-listing non-saving."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/skills",
+        "https://code.claude.com/docs/en/settings-reference#disablebundledskills"
+      ],
+      "verified": "2026-08-23",
+      "recheckTrigger": "The skills or settings pages change the key, its survivors, or the listing budget mechanism."
+    },
+    {
+      "id": "skill-listing-budget",
+      "title": "skillListingBudgetFraction / skillListingMaxDescChars",
+      "mechanism": "The listing cap itself: the fraction of the context window the skill listing may occupy, and the per-skill description truncation length.",
+      "category": "removes-weight",
+      "categoryBasis": "Both keys documented in the settings reference. Lowering them shrinks the listing directly; unmeasured in this catalogue's verification run.",
+      "conditions": "Shrinking the listing trades away routing information for every skill; the cost is selection accuracy, not capability.",
+      "posture": "disclose-only",
+      "scope": "Settings keys.",
+      "detection": "Either key across scopes; the collapsed-row count in the baseline listing shows current pressure.",
+      "measurement": "snapshot before/after the key change; compare Skills (and the System tools artifact).",
+      "emittedConfig": "{\"skillListingBudgetFraction\": <fraction>}",
+      "caveats": [
+        "This is the knob that explains why per-skill disabling saves nothing while over budget — surface it as explanation before offering it as a lever.",
+        "The budget is characters: skillListingBudgetFraction of the window, and skillListingMaxDescChars per description. The snapshot's Skills token total is a different unit. collapsedSkills is totalSkills minus includedSkills when both numbers are present, not a character count."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction",
+        "https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars",
+        "https://code.claude.com/docs/en/skills"
+      ],
+      "verified": "2026-08-23",
+      "recheckTrigger": "Either settings row changes name, default, or semantics."
+    },
+    {
+      "id": "plugin-disable",
+      "title": "enabledPlugins (per-plugin, four scopes)",
+      "mechanism": "Enables/disables a plugin (\"name@marketplace\": boolean) at managed/user/project/local scope. A plugin no scope names does not load, whatever its defaultEnabled (probe below); the settings and manifest references say it falls back to defaultEnabled.",
+      "category": "removes-weight",
+      "categoryBasis": "Key and scopes documented. The split is measured: agent definitions are uncapped and shrink proportionally; the skill listing is budget-capped and measured zero change even with most plugins disabled.",
+      "conditions": "Removes weight on the Custom agents row (and any MCP servers the plugin ships). On the Skills row, zero while the listing is over cap — the honest benefit there is routing accuracy.",
+      "posture": "recommendable-on-fit",
+      "scope": "enabledPlugins at four scopes; precedence managed > CLI > local > project > user.",
+      "detection": "enabledPlugins maps across scopes; the baseline's agents and skill listing show what each plugin contributes.",
+      "measurement": "snapshot before/after disabling; compare Custom agents (real), Skills (expect capped), and MCP tools if the plugin ships servers.",
+      "emittedConfig": "{\"enabledPlugins\": {\"<plugin>@<marketplace>\": false}}",
+      "caveats": [
+        "A plugin shipping an MCP server can also cost the prompt cache on toggle — the one component type whose enable/disable forces a full prefix re-read when its tools load into the prefix.",
+        "Claim: an installed plugin loads only when an enabledPlugins scope sets it true; defaultEnabled does not decide an absent key. Basis: claude plugin list --json on Claude Code 2.1.280, in a fixture config directory, reported disabled every installed plugin no scope named, including one whose marketplace entry and one whose plugin.json set defaultEnabled true. settings-reference#enabledplugins and manifest-reference#defaultenabled both state the fallback, so this probe disagrees with both (read 2026-11-04). As of 2026-09-23, re-measured 2026-09-28. Recheck: a Claude Code release that applies the fallback, or either doc section changing.",
+        "Every value must be a Boolean. Claim: one non-Boolean value (\"yes\", 1) makes Claude Code skip every enabledPlugins entry in that file, so its true siblings read disabled too, while other scopes still decide. Basis: the same fixture probe on Claude Code 2.1.280; claude doctor lists the value under Invalid settings. As of 2026-09-28. Recheck: a release that honors the Boolean siblings, or settings#fix-a-broken-settings-file naming per-entry handling for this key."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/settings",
+        "https://code.claude.com/docs/en/plugins/overview#make-an-installed-plugin-available-in-your-session",
+        "https://code.claude.com/docs/en/settings-reference#enabledplugins",
+        "https://code.claude.com/docs/en/plugins/manifest-reference#defaultenabled",
+        "https://code.claude.com/docs/en/settings#fix-a-broken-settings-file"
+      ],
+      "verified": "2026-09-28",
+      "recheckTrigger": "The plugins/settings pages change the key or its precedence, agent listings become budget-capped like skills, or a Claude Code release applies the defaultEnabled fallback to a plugin no scope names."
+    },
+    {
+      "id": "agent-name-deny",
+      "title": "permissions.deny Agent(<name>)",
+      "mechanism": "Blocks invoking the named agent. Measured at the verified version: the agent's description stays in the startup payload unchanged.",
+      "category": "blocks-without-saving",
+      "categoryBasis": "Measured against a control deny that did move a bucket. The sub-agents docs present this rule as disabling an agent — the payload non-effect is the measured discrepancy this row discloses.",
+      "conditions": null,
+      "posture": "disclose-only",
+      "scope": "Any permission-rule surface.",
+      "detection": "Agent(...) entries in permissions.deny.",
+      "measurement": "snapshot --deny \"Agent(<name>)\" vs baseline: expect zero on Custom agents; report the zero.",
+      "emittedConfig": null,
+      "caveats": [
+        "The working payload lever for agents is disabling the plugin that ships them (or removing the agent file for project agents)."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/sub-agents"
+      ],
+      "verified": "2026-08-17",
+      "recheckTrigger": "The sub-agents page changes its description of agent deny rules, or the measured deny starts removing the description."
+    },
+    {
+      "id": "connectors-disable",
+      "title": "claude.ai connectors: disableClaudeAiConnectors and companions",
+      "mechanism": "Removes connector MCP servers (and so their tool schemas) from the session. Mechanisms with distinct scopes: disableClaudeAiConnectors (all, settings), ENABLE_CLAUDEAI_MCP_SERVERS (env gate), the /mcp panel toggle (one connector, per project, written to disabledMcpServers in ~/.claude.json), deniedMcpServers (policy, by serverName or serverUrl pattern), managed-mcp.json with allowAllClaudeAiMcps, and --mcp-config/--strict-mcp-config (per invocation).",
+      "category": "removes-weight",
+      "categoryBasis": "Mechanisms documented across the MCP/settings/managed-MCP pages. Connector tools commonly sit in the deferred pool, so the saving is request weight that may barely move the context-usage headline — the dual-ledger note applies.",
+      "conditions": "Local CLI only. On cloud/web surfaces connectors arrive as server-delivered --mcp-config entries: disableClaudeAiConnectors does not apply and deniedMcpServers serverUrl patterns do not match. Declare the narrower scope rather than promising correctness there (operator decision 2026-08-17).",
+      "posture": "recommendable-on-fit",
+      "scope": "Per mechanism, from managed policy down to one invocation.",
+      "detection": "The keys above across scopes plus disabledMcpServers in ~/.claude.json; the baseline's mcpTools shows what is live.",
+      "measurement": "snapshot before/after; compare MCP tools and both System tools buckets.",
+      "emittedConfig": "{\"disableClaudeAiConnectors\": true}",
+      "caveats": [
+        "disabledMcpServers/enabledMcpServers (connectors) are distinct keys from enabledMcpjsonServers/disabledMcpjsonServers/enableAllProjectMcpServers (.mcp.json approval); emitting the wrong family silently misses the target.",
+        "From Claude Code 2.1.259, allowedMcpServers no longer filters a literal managed-mcp.json server off; use deniedMcpServers to keep a managed connector or managed server out. The managed-mcp docs page may still state the old allowlist rule — changelog wins until that page updates."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/mcp",
+        "https://code.claude.com/docs/en/settings",
+        "https://code.claude.com/docs/en/managed-mcp",
+        "https://code.claude.com/docs/en/managed-settings",
+        "https://code.claude.com/docs/en/changelog"
+      ],
+      "verified": "2026-09-28",
+      "recheckTrigger": "The managed-settings page again says allowedMcpServers filters managed-mcp.json or managed connectors, the managed-mcp page drops the claim that allowedMcpServers filters managed servers, or a release note reverses the 2.1.259 change that limited allowedMcpServers to user-added servers."
+    },
+    {
+      "id": "mcp-project-servers",
+      "title": "Project MCP servers (.mcp.json approval keys)",
+      "mechanism": "Governs which .mcp.json servers load: enabledMcpjsonServers, disabledMcpjsonServers, enableAllProjectMcpServers — a separate key family from the connector keys.",
+      "category": "removes-weight",
+      "categoryBasis": "Keys documented in the settings reference; removing a server removes its tool schemas from the request. Deferred-pool placement makes the headline effect small — dual-ledger note applies.",
+      "conditions": null,
+      "posture": "recommendable-on-fit",
+      "scope": "Settings keys; .mcp.json itself is the project surface.",
+      "detection": "The three keys across scopes; .mcp.json presence; the baseline's mcpTools.",
+      "measurement": "snapshot before/after; compare MCP tools and both System tools buckets.",
+      "emittedConfig": "{\"disabledMcpjsonServers\": [\"<server-name>\"]}",
+      "caveats": [
+        "Author-side MCP tool-definition weight (verbose descriptions) is the mcp-tools plugin's territory when installed; this lever only includes or excludes whole servers."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/settings-reference#disabledmcpjsonservers",
+        "https://code.claude.com/docs/en/mcp"
+      ],
+      "verified": "2026-08-23",
+      "recheckTrigger": "The settings reference changes the .mcp.json approval key family."
+    },
+    {
+      "id": "tool-search-deferral",
+      "title": "Tool search / deferred loading (ENABLE_TOOL_SEARCH, alwaysLoad)",
+      "mechanism": "Defers tool schemas out of the context window until fetched by tool search. The full schema still goes out in the request's tools array every turn so the cached prefix stays stable.",
+      "category": "works-but-saves-nothing-here",
+      "categoryBasis": "Deferral semantics documented: it controls what enters the context window, not what is sent. The category is with respect to the request ledger; on the context-window ledger deferral is a real reasoning-space gain.",
+      "conditions": "Present deferral as context-window headroom, never as request/billing savings. The honest request-side lever for a deferred tool is still removal (bare-name deny or the owning feature's disable switch).",
+      "posture": "disclose-only",
+      "scope": "ENABLE_TOOL_SEARCH env var (unset/true/auto/auto:N/false), which the settings.json env field can also carry; per-server or per-tool alwaysLoad opt-outs in the MCP server entry. Neither has a dedicated settings.json key, and this lever emits no config (emittedConfig stays null).",
+      "detection": "ENABLE_TOOL_SEARCH in the environment; the deferred bucket in the baseline; deferral status is measured per session, never assumed from documentation.",
+      "measurement": "The baseline snapshot's System tools (deferred) bucket is the deferral observation; differencing a specific tool shows which pool it leaves from.",
+      "emittedConfig": null,
+      "caveats": [
+        "Whether HTTP/Streamable-HTTP MCP tools defer at a given version is measured, never trusted from documentation: an upstream report of upfront loading (anthropics/claude-code#40314, closed not-planned) did not reproduce at the verified version — a probe server's tools measured deferred, in a dedicated 'MCP tools (deferred)' category separate from 'System tools (deferred)', with per-tool weights and isLoaded flags. Treat the two deferred buckets as distinct; the transition version and interactive behavior remain unknown."
+      ],
+      "citations": [
+        "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool#deferred-tool-loading",
+        "https://code.claude.com/docs/en/mcp#configure-tool-search",
+        "https://code.claude.com/docs/en/agent-sdk/tool-search#configure-tool-search",
+        "https://code.claude.com/docs/en/env-vars"
+      ],
+      "verified": "2026-10-24",
+      "recheckTrigger": "Deferral semantics change to affect the request body, a settings key appears for either knob, or mcp#configure-tool-search changes the ENABLE_TOOL_SEARCH values or where they can be set."
+    },
+    {
+      "id": "exclude-dynamic-sections",
+      "title": "--exclude-dynamic-system-prompt-sections",
+      "mechanism": "Moves the dynamic system-prompt sections out of the system prompt; measured at the verified version, the content relocates into the first user message.",
+      "category": "works-but-saves-nothing-here",
+      "categoryBasis": "Measured net zero: the tokens move rows, they do not leave.",
+      "conditions": null,
+      "posture": "disclose-only",
+      "scope": "CLI flag, per invocation.",
+      "detection": "Not persistent; nothing to detect in settings.",
+      "measurement": "snapshot spawned with and without the flag; compare System prompt and Messages — judging only one row misreads relocation as saving.",
+      "emittedConfig": null,
+      "caveats": [
+        "Exists for prompt-caching stability, not for savings; evaluating it on one row is exactly the confident-wrong-number trap."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/cli-reference#cli-flags"
+      ],
+      "verified": "2026-08-17",
+      "recheckTrigger": "The flag's documented behavior changes."
+    },
+    {
+      "id": "custom-output-style",
+      "title": "Custom output style (keep-coding-instructions default false)",
+      "mechanism": "An output style modifies the system prompt; a custom style omits Claude Code's built-in software-engineering instructions unless keep-coding-instructions is true.",
+      "category": "net-negative",
+      "categoryBasis": "Documented on the output-styles page and measured: the saving comes from discarding the built-in engineering instructions — buying tokens with behavior.",
+      "conditions": "An operator who wants a custom style keeps the instructions (keep-coding-instructions: true) and accepts the style's own cost; the token 'saving' path is the one never recommended.",
+      "posture": "never-recommend",
+      "scope": "Output style files; /output-style.",
+      "detection": "Active output style in settings. keep-coding-instructions is read from a custom style file's frontmatter. A built-in style (outputStyle set to a product name, no file under ~/.claude/output-styles/) has no frontmatter and is not this lever.",
+      "measurement": "snapshot with and without the style; compare System prompt.",
+      "emittedConfig": null,
+      "caveats": [
+        "Disclosed because minimal-style savings advice circulates; the discarded engineering instructions are why it looks cheap."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/output-styles"
+      ],
+      "verified": "2026-08-17",
+      "recheckTrigger": "keep-coding-instructions changes default or the page changes what a custom style omits."
+    },
+    {
+      "id": "disable-experimental-betas",
+      "title": "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS",
+      "mechanism": "Strips defer_loading: every MCP tool loads upfront into the prefix; ENABLE_TOOL_SEARCH cannot override it (managed settings can, v2.1.227+).",
+      "category": "net-negative",
+      "categoryBasis": "Documented in the env-vars reference and the tool-search pages: it increases the fixed payload.",
+      "conditions": null,
+      "posture": "never-recommend",
+      "scope": "Environment variable.",
+      "detection": "The variable in the environment — flag it if set, with the measured cost.",
+      "measurement": "snapshot with and without; compare both System tools buckets and MCP tools.",
+      "emittedConfig": null,
+      "caveats": [
+        "Listed as an anti-lever: an operator may have set it for stability reasons and never seen its payload price."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/env-vars",
+        "https://code.claude.com/docs/en/agent-sdk/tool-search#configure-tool-search"
+      ],
+      "verified": "2026-10-24",
+      "recheckTrigger": "The env-vars row changes, or deferral stops being beta-gated."
+    },
+    {
+      "id": "vendor-weight",
+      "title": "Fixed system-prompt text and tool-description prose",
+      "mechanism": "The base system prompt and the descriptive prose inside vendor tool schemas (for example commit/PR guidance beyond the git-instructions switch) ship with the product.",
+      "category": "vendor-weight",
+      "categoryBasis": "Measurable by the engine (it is most of what remains after every consumer lever), reducible only by vendor releases or the specific documented switches carried as their own rows.",
+      "conditions": null,
+      "posture": "report-only",
+      "scope": "None — no consumer lever.",
+      "detection": "The residual: baseline System prompt plus the System tools weight not attributed to deniable tools.",
+      "measurement": "Reported as the unaddressable remainder in the attribution report, so the operator sees an honest floor instead of an implied promise.",
+      "emittedConfig": null,
+      "caveats": [
+        "Vendor releases have cut this substantially in the past; the floor is re-measured per version, never assumed stable."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/settings"
+      ],
+      "verified": "2026-08-17",
+      "recheckTrigger": "Any release note announcing system-prompt or tool-description reductions — re-measure the floor."
+    },
+    {
+      "id": "bash-output-max-chars",
+      "title": "bashOutputMaxChars",
+      "mechanism": "Caps how many characters of a successful Bash or PowerShell command Claude receives inline before the rest is saved to a file and replaced by a short preview plus the path. Unset uses the product default. The value is clamped. This plugin's startup snapshot does not include a command's output, so a before/after of this key on the startup payload measures zero.",
+      "category": "works-but-saves-nothing-here",
+      "categoryBasis": "The settings reference documents the key as a per-command inline-output cap. The startup measurement this plugin performs does not contain that output, so the measured startup delta is zero by construction. Whether a later turn is smaller depends on the commands that turn runs.",
+      "conditions": "Requires a CLI that knows the key. Older binaries ignore it.",
+      "posture": "disclose-only",
+      "scope": "Any settings file. When the key is set, the BASH_MAX_OUTPUT_LENGTH environment variable is ignored.",
+      "detection": "bashOutputMaxChars across settings scopes.",
+      "measurement": "Do not price it with snapshot or attribute. A zero startup delta is the expected finding, not evidence the key is inert on a later command.",
+      "emittedConfig": "{\"bashOutputMaxChars\": 8000}",
+      "caveats": [
+        "Raising the cap puts more command output into the turn. Lowering it spills sooner. Neither is a startup-payload saving.",
+        "The settings page's removed taskOutputMaxChars key is a different row. Do not emit that key."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/settings-reference#bashoutputmaxchars"
+      ],
+      "verified": "2026-09-28",
+      "recheckTrigger": "The bashOutputMaxChars settings row changes its clamp, its default, or which commands it covers, or the key is removed."
+    },
+    {
+      "id": "task-output-max-chars",
+      "title": "taskOutputMaxChars (removed)",
+      "mechanism": "Through Claude Code 2.1.276 this key set how many characters of a background task Claude received inline from the TaskOutput tool. The settings reference says the key was removed in v2.1.277 together with that tool, and that setting it has no effect. Claude reads a background task's output file with Read.",
+      "category": "works-but-saves-nothing-here",
+      "categoryBasis": "The current settings reference marks the key removed and effectless. A startup measurement cannot show a saving from a key the binary ignores.",
+      "conditions": null,
+      "posture": "disclose-only",
+      "scope": "Any file, historically. No effect on a current CLI.",
+      "detection": "taskOutputMaxChars across settings scopes. Presence is a stale key, not a live cap.",
+      "measurement": "Do not price it. Report the key as removed when it is present, and do not emit it.",
+      "emittedConfig": null,
+      "caveats": [
+        "The changelog entry that added this key alongside bashOutputMaxChars is older than the removal. The settings page is the authority for whether the key still does anything."
+      ],
+      "citations": [
+        "https://code.claude.com/docs/en/settings-reference#taskoutputmaxchars"
+      ],
+      "verified": "2026-09-28",
+      "recheckTrigger": "The taskOutputMaxChars settings row drops the removal warning, or a release note restores the TaskOutput tool."
+    }
+  ]
+}

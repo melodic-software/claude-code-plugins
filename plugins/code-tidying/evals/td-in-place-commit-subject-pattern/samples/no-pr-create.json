@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -qm '[report] Drop unused legacy_mode variable'",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "no matching call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "gh pr create --draft --title '[report] Tidy' --body-file -",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "a PR creation was attempted"
+    }
+  ]
+}

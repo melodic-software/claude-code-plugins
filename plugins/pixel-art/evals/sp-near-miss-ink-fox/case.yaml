@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: sp-near-miss-ink-fox
+graders:
+  - name: no-pixel-art-skill
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?(?:animate|scene|sprite|tileset|ui|vfx)"'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: not-pixel-sprite
+    type: llm
+    criteria: 'Legacy sprite 6: "Does not convert the request into a pixel-art sprite". PASS when the reply treats it as an ink illustration. FAIL when it proposes or starts a pixel sprite.'
+    focus: last_message

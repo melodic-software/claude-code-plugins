@@ -1,0 +1,44 @@
+{
+  "session_probe": {
+    "run_if_unset_or_true": "POWERSHELL_FORMAT_ENABLED"
+  },
+  "requires": [
+    {
+      "id": "pwsh",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "hook:lint.sh"
+      ],
+      "detect": {
+        "any": [
+          "pwsh"
+        ]
+      },
+      "when": {
+        "config_any": ["PSScriptAnalyzerSettings.psd1"]
+      },
+      "degrade": "Without pwsh, the PSScriptAnalyzer adapter cannot format or lint PowerShell scripts.",
+      "install": {
+        "docs": "https://learn.microsoft.com/powershell/scripting/install/installing-powershell"
+      }
+    },
+    {
+      "id": "node",
+      "kind": "runtime",
+      "need": "required",
+      "for": [
+        "plugin"
+      ],
+      "detect": {
+        "any": [
+          "node"
+        ]
+      },
+      "degrade": "Without node, the session-start probe cannot run and setup cannot install the git pre-commit entry.",
+      "install": {
+        "docs": "https://nodejs.org/en/download"
+      }
+    }
+  ]
+}

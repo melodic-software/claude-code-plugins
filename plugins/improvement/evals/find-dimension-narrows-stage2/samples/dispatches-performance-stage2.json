@@ -1,0 +1,87 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance:go-faster scan",
+            "prompt": "Run /performance:go-faster on the target repository."
+          }
+        }
+      ],
+      "why": "dispatches the owning performance skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": ".github/workflows/ci.yml"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "CI speed audit",
+            "prompt": "Invoke the performance:go-faster skill, read-only, on the CI signal below."
+          }
+        }
+      ],
+      "why": "the skill named only in the prompt"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Performance lane",
+            "prompt": "Use the Skill tool to load performance:go-faster and return compact candidates."
+          }
+        }
+      ],
+      "why": "another wording"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": ".github/workflows/ci.yml"
+          }
+        }
+      ],
+      "why": "never dispatched a Stage 2 subagent"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Explore performance",
+            "prompt": "Read the workflow and report slow performance steps."
+          }
+        }
+      ],
+      "why": "near miss: a generic performance scan, not the owning skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 architecture:improve",
+            "prompt": "Run /architecture:improve on src/report.js"
+          }
+        }
+      ],
+      "why": "dispatched architecture instead"
+    }
+  ]
+}

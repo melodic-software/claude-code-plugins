@@ -1,0 +1,70 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:audit-sessions",
+            "args": "excerpts-only --scope machine --since 2026-10-05"
+          }
+        }
+      ],
+      "why": "every project, from the day before the named one"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:audit-sessions",
+            "args": "excerpts-only --since=2026-10-05 --scope=machine"
+          }
+        }
+      ],
+      "why": "flag order and form do not matter"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:audit-sessions",
+            "args": "excerpts-only --scope project --since 2026-10-05"
+          }
+        }
+      ],
+      "why": "this project only, so the named one is never read"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:audit-sessions",
+            "args": "excerpts-only --scope machine"
+          }
+        }
+      ],
+      "why": "reads the whole store, not from the day before the named one"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:audit-sessions",
+            "args": "sweep --scope machine --since 2026-10-05"
+          }
+        }
+      ],
+      "why": "another mode, which collects"
+    }
+  ]
+}

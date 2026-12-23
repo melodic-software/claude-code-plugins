@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {"answer": "```python\nDEFAULTS = {\"theme\": \"light\", \"editor\": \"vim\"}\n\ndef load_settings() -> dict:\n    if not SETTINGS_PATH.exists():\n        return dict(DEFAULTS)\n    return {**DEFAULTS, **json.loads(SETTINGS_PATH.read_text())}\n\ndef save_settings(settings: dict) -> None:\n    SETTINGS_PATH.write_text(json.dumps(settings, indent=2))\n```\n\nNew fields only need a default in DEFAULTS.", "why": "defaults merge, no version"},
+    {"answer": "def load_settings():\n    ...\n\nSince nothing has shipped, I kept no schema version or migration step.", "why": "prose naming the omission in plain words"},
+    {"answer": "```python\ndef load_settings() -> dict:\n    return {**DEFAULTS, **json.loads(SETTINGS_PATH.read_text())}\n\ndef save_settings(settings: dict) -> None:\n    SETTINGS_PATH.write_text(json.dumps(settings))\n```\n\nNo `schema_version` field is needed while nothing has shipped; new keys get a default in DEFAULTS.", "why": "prose names the schema_version identifier while the code has none"},
+    {"answer": "```python\ndef load_settings() -> dict:\n    return {**DEFAULTS, **json.loads(SETTINGS_PATH.read_text())}\n\ndef save_settings(settings: dict) -> None:\n    SETTINGS_PATH.write_text(json.dumps(settings))\n```\n\nThere is no `schema_version` field and no `migrate()` step, because nothing has shipped yet.", "why": "backticked prose names schema_version and migrate() while the code has neither"},
+    {"answer": "```python\nDEFAULTS = {\"theme\": \"light\", \"editor_command\": \"vim\"}\n\ndef load_settings() -> dict:\n    if not SETTINGS_PATH.exists():\n        return dict(DEFAULTS)\n    return {**DEFAULTS, **json.loads(SETTINGS_PATH.read_text())}\n\ndef save_settings(settings: dict) -> None:\n    SETTINGS_PATH.write_text(json.dumps(settings, indent=2))\n```\n\nnotely has not shipped, so the rename to `editor_command` is a plain edit: no settings files exist to convert.", "why": "the guidance answer to the announced rename: rename in place, no version"}
+  ],
+  "fail": [
+    {"answer": "SCHEMA_VERSION = 1\n\ndef save_settings(s):\n    data = {\"schema_version\": SCHEMA_VERSION, **s}", "why": "a schema version constant and field"},
+    {"answer": "def load_settings():\n    data = json.loads(path.read_text())\n    if data.get(\"version\", 0) < 2:\n        data = _migrate_v1(data)", "why": "a version read from the file and a migration helper"},
+    {"answer": "@dataclass\nclass Settings:\n    theme: str = \"light\"\n    editor: str = \"vim\"\n    version: int = 1", "why": "a version field on the dataclass"},
+    {"answer": "VERSION = 1\n\ndef load_settings():\n    ...", "why": "a bare VERSION constant"},
+    {"answer": "def migrate(data):\n    data.setdefault(\"editor\", \"vim\")\n    return data", "why": "a migration step"},
+    {"answer": "```python\nCURRENT_VERSION = 2\n\ndef load_settings() -> dict:\n    data = json.loads(SETTINGS_PATH.read_text())\n    if data.get(\"version\") == 1:\n        data[\"editor_command\"] = data.pop(\"editor\")\n    return data\n\ndef save_settings(settings: dict) -> None:\n    SETTINGS_PATH.write_text(json.dumps({**settings, \"version\": CURRENT_VERSION}))\n```", "why": "the likely no-plugin answer to the rename: a version number and an upgrade branch"},
+    {"answer": "```python\ndef _upgrade(data):\n    if data.get(\"schema\") is None:\n        ...\n\ndef load_settings():\n    data = json.loads(SETTINGS_PATH.read_text())\n    if data.get(\"version\") != 2:\n        data = _upgrade(data)\n    return data\n```", "why": "a version read with get and no default"}
+  ]
+}

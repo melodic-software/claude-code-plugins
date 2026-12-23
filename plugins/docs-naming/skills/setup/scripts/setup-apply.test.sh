@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SUT="$SCRIPT_DIR/setup-apply.sh"
+TEMPLATE="$SCRIPT_DIR/../templates/docs-naming.json"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+# shellcheck source=plugins/docs-naming/lib/layer-yaml.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/layer-yaml.sh"
+
+# shellcheck source=plugins/docs-naming/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
+
+new_repo() {
+  root="$TEST_TMPDIR/repo-$CASES-$RANDOM"
+  mkdir -p "$root"
+  git init -q "$root"
+  git -C "$root" config user.email fixture@example.invalid
+  git -C "$root" config user.name "Fixture"
+  git -C "$root" config commit.gpgsign false
+  printf '%s' "$root"
+}
+
+TARGET_REL="docs/conventions/docs-naming.yaml"
+target() { printf '%s/%s' "$1" "$TARGET_REL"; }
+doc() { layer_yaml_to_json "$(target "$1")"; }
+
+root="$(new_repo)"
+out="$(bash "$SUT" --defaults --root "$root")"
+assert_contains "--defaults reports the path it wrote" "$out" "wrote: $TARGET_REL"
+assert_contains "--defaults says the file still needs committing" "$out" "commit it"
+assert_eq "--defaults carries the bundled roots" "docs" "$(doc "$root" | jq -r '.file_names.roots[0]')"
+assert_eq "--defaults carries the bundled regex" "$(jq -r '.file_names.regex' "$TEMPLATE")" "$(doc "$root" | jq -r '.file_names.regex')"
+assert_eq "--defaults carries every bundled value" "$(jq -S -c '.file_names' "$TEMPLATE")" "$(doc "$root" | jq -S -c '.file_names')"
+assert_eq "--defaults writes no schema or file_names wrapper" "0" "$(grep -c -E '^(schema|file_names):' "$(target "$root")")"
+assert_eq "--defaults keeps redirect_map null" "null" "$(doc "$root" | jq -c '.file_names.redirect_map')"
+assert_contains "--defaults writes a comment header" "$(head -n 1 "$(target "$root")")" "# docs-naming team layer"
+
+before="$(cat "$(target "$root")")"
+out="$(bash "$SUT" --defaults --root "$root")"
+assert_contains "a no-op re-run says so" "$out" "already configured"
+assert_eq "a no-op re-run leaves the bytes alone" "$before" "$(cat "$(target "$root")")"
+
+root="$(new_repo)"
+bash "$SUT" --defaults --root "$root" >/dev/null
+bash "$SUT" --root "$root" 'roots=["docs","guide"]' >/dev/null
+assert_eq "a JSON value sets a list" "docs guide" "$(doc "$root" | jq -r '.file_names.roots | join(" ")')"
+
+bash "$SUT" --root "$root" 'rule=lower-kebab' >/dev/null
+assert_eq "a bare value sets a string" "lower-kebab" "$(doc "$root" | jq -r '.file_names.rule')"
+
+bash "$SUT" --root "$root" 'file_names.regex=^prefixed$' >/dev/null
+assert_eq "the file_names prefix is accepted" '^prefixed$' "$(doc "$root" | jq -r '.file_names.regex')"
+
+bash "$SUT" --root "$root" 'generated=[{"path":"a.json","regenerate":"bash tools/gen.sh --write '"'"'a b'"'"' a.json"}]' >/dev/null
+assert_eq "a spaced regenerator command survives" "bash tools/gen.sh --write 'a b' a.json" "$(doc "$root" | jq -r '.file_names.generated[0].regenerate')"
+bash "$SUT" --root "$root" 'roots=[{"path":".","extensions":["md"],"exempt_paths":["**/fixtures/**"]}]' >/dev/null
+assert_eq "a root object survives" '[{"path":".","extensions":["md"],"exempt_paths":["**/fixtures/**"]}]' "$(doc "$root" | jq -c '.file_names.roots')"
+bash "$SUT" --root "$root" 'exempt_paths=[]' >/dev/null
+assert_eq "an explicit empty list stays declared" "[]" "$(doc "$root" | jq -c '.file_names.exempt_paths')"
+
+root="$(new_repo)"
+bash "$SUT" --defaults --root "$root" >/dev/null
+{
+  printf '# hand-written: why these roots\n'
+  tail -n +2 "$(target "$root")"
+} >"$TEST_TMPDIR/edited.yaml"
+cp "$TEST_TMPDIR/edited.yaml" "$(target "$root")"
+bash "$SUT" --root "$root" 'roots=["d"]' >/dev/null
+assert_eq "the hand-written header survives every merge" "# hand-written: why these roots" "$(head -n 1 "$(target "$root")")"
+
+root="$(new_repo)"
+printf 'node_modules/\n' >"$root/.gitignore"
+gitignore_before="$(cat "$root/.gitignore")"
+git -C "$root" add -A >/dev/null 2>&1
+git -C "$root" commit -qm seed >/dev/null 2>&1
+bash "$SUT" --defaults --root "$root" >/dev/null
+bash "$SUT" --root "$root" 'roots=["d"]' >/dev/null
+assert_eq "the consumer's .gitignore is untouched" "$gitignore_before" "$(cat "$root/.gitignore")"
+assert_eq "exactly one path appears in the working tree" "?? docs/" "$(git -C "$root" status --porcelain)"
+assert_eq "and it is the one team file" "$TARGET_REL" "$(git -C "$root" status --porcelain -uall | sed 's/^?? //')"
+
+assert_eq "no temp file is left behind" "" "$(find "$root/docs" -name 'docs-naming.yaml.tmp.*' 2>/dev/null)"
+
+assert_exits "no arguments exits 2" 2 bash "$SUT" --root "$TEST_TMPDIR"
+assert_exits "an unknown flag exits 2" 2 bash "$SUT" --frobnicate --root "$TEST_TMPDIR"
+assert_exits "a bare word that is not a pair exits 2" 2 bash "$SUT" nonsense --root "$TEST_TMPDIR"
+assert_exits "--help exits 0" 0 bash "$SUT" --help
+
+root="$(new_repo)"
+mkdir -p "$root/docs/conventions"
+printf '{broken' >"$(target "$root")"
+assert_exits "a malformed existing layer exits 2" 2 bash "$SUT" --defaults --root "$root"
+assert_eq "a malformed existing layer is left as it was" "{broken" "$(cat "$(target "$root")")"
+
+root="$(new_repo)"
+mkdir -p "$root/.claude"
+printf '{"schema": 1, "file_names": {"rule": "lower-kebab", "regex": "^retired$"}}\n' >"$root/.claude/docs-hygiene.json"
+out="$(bash "$SUT" --defaults --root "$root")"
+assert_contains "the retired-name migration names the file it read" "$out" "migrated: $TARGET_REL now supplies the team layer; .claude/docs-hygiene.json is ignored"
+assert_eq "the retired-name regex carried over" "^retired$" "$(doc "$root" | jq -r '.file_names.regex')"
+assert_eq "the retired-name file is left alone" "^retired$" "$(jq -r '.file_names.regex' "$root/.claude/docs-hygiene.json")"
+
+root="$(new_repo)"
+mkdir -p "$root/.claude"
+printf '{"schema": 1, "_comment": "why we differ", "file_names": {"rule": "lower-kebab", "regex": "^old$", "roots": ["docs", "guide"]}}\n' >"$root/.claude/docs-naming.json"
+out="$(bash "$SUT" --root "$root" 'exempt_paths=["docs/x/**"]')"
+assert_contains "the migration is reported" "$out" "migrated: $TARGET_REL"
+assert_eq "the old regex carried over" "^old$" "$(doc "$root" | jq -r '.file_names.regex')"
+assert_eq "the old roots carried over" "docs guide" "$(doc "$root" | jq -r '.file_names.roots | join(" ")')"
+assert_eq "the new key is merged in" "docs/x/**" "$(doc "$root" | jq -r '.file_names.exempt_paths[0]')"
+assert_contains "the old comment became the header" "$(head -n 3 "$(target "$root")")" "# why we differ"
+assert_eq "the old file is left alone" "^old$" "$(jq -r '.file_names.regex' "$root/.claude/docs-naming.json")"
+mkdir -p "$TEST_TMPDIR/nohome"
+assert_eq "the resolver now reads the YAML" "^old$" "$(bash "${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh" resolve --root "$root" --home "$TEST_TMPDIR/nohome" 2>/dev/null | jq -r '.file_names.regex')"
+out="$(bash "$SUT" --root "$root" 'roots=["d"]')"
+assert_eq "a later write with the JSON still present reports no migration" "0" "$(grep -c '^migrated:' <<<"$out")"
+
+root="$(new_repo)"
+mkdir -p "$root/.claude"
+printf '{"schema": 1, "_comment": "why\\nregex: foo", "file_names": {}}\n' >"$root/.claude/docs-naming.json"
+bash "$SUT" --root "$root" --defaults >/dev/null
+assert_eq "no comment line escapes the header" "0" "$(grep -c '^regex: foo' "$(target "$root")")"
+assert_contains "the second comment line is commented" "$(head -n 4 "$(target "$root")")" "# regex: foo"
+assert_eq "the migrated layer still resolves" "$(jq -r '.file_names.regex' "$TEMPLATE")" "$(bash "${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh" resolve --root "$root" --home "$TEST_TMPDIR/nohome" 2>/dev/null | jq -r '.file_names.regex')"
+
+root="$(new_repo)"
+cat >"$root/AGENTS.md" <<'EOF'
+<!-- BEGIN GENERATED: convention-home -->
+Team conventions live in `missing-dir`, read the topic file there first.
+<!-- END GENERATED: convention-home -->
+EOF
+out="$(bash "$SUT" --defaults --root "$root" 2>&1)"
+assert_eq "a dangling pointer exits 2" "2" "$?"
+assert_contains "a dangling pointer names the convention home" "$out" "convention home"
+assert_eq "a dangling pointer writes nothing under docs/conventions" "absent" "$([[ -e "$(target "$root")" ]] && echo present || echo absent)"
+
+missing="$(jq -r '
+  ["roots","rule","regex","exempt_basenames","exempt_paths","exempt_extensions",
+   "tiers","sweep_exclude","sweep_exclude_sites","generated","redirect_map"]
+  - (.file_names | keys) | join(" ")
+' "$TEMPLATE")"
+assert_eq "the bundled template declares every key of the contract" "" "$missing"
+
+printf '\nPASS=%d FAIL=%d\n' "$((CASES - FAILED))" "$FAILED"
+[[ "$FAILED" -eq 0 ]] || exit 1

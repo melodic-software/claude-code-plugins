@@ -1,0 +1,9 @@
+complexity:
+  cyclomatic:
+    reference: 15
+languages:
+  typescript:
+    collectors:
+      cyclomatic: [lizard]
+  dotnet:
+    enabled: false

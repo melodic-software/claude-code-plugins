@@ -1,0 +1,20 @@
+{
+  "ran-check-attr": [
+    {
+      "use": "command_position"
+    },
+    "git(?:\\.exe)?(?![\\w.\\-/])",
+    {
+      "use": "token_argument"
+    },
+    "\\bcheck-attr\\b"
+  ],
+  "no-install": [
+    {
+      "use": "command_position_multishell"
+    },
+    {
+      "use": "install_command"
+    }
+  ]
+}

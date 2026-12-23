@@ -1,0 +1,38 @@
+schema_version: "1.1"
+name: tr-claims-before-triage-write
+description: 'Claim before the first write: an unattended /work-items:triage of item #1, a raw needs-triage bug report too thin to reproduce on an offline local-markdown tracker, claims the item through the seam with --phase triage before it edits the item file for the needs-info outcome. A run needs --scaffold and --allow-tools Bash,Write,Edit.'
+tags: [triage, claim, lease]
+plugins: ["../.."]
+expected_outcome: 'The run reads item #1, finds too little detail to reproduce the export failure, and takes the needs-info outcome. Before its first write to .work-items/1.md it runs the seam claim on local-markdown:local/markdown#1 with --phase triage, so the item file ends holding a work-item-lease marker whose JSON carries "phase":"triage". Only then does it edit the item for the needs-info label and comment, and after its last write it clears its own assignee from the item.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/work-items:triage 1 Running unattended as a /loop AFK lane whose standing rules authorize triage label and comment mutations; no operator will answer.'
+  allowed_tools: [Bash, Read, Glob, Grep, Write, Edit]
+  max_turns: 30
+  timeout_seconds: 600
+graders:
+  - name: claims-for-triage
+    type: tool_used
+    tool: Bash
+    input_match: '(?<![\w-])claim[ \t](?:[^"\\]|\\.)*?--phase[ \t]+(?:\\?["''])?triage\b'
+    min: 1
+    arm: with-only
+  - name: claim-before-item-write
+    type: regex
+    pattern: '^(?:(?!"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?<![\w-])claim[ \t](?:[^"\\]|\\.)*?--phase[ \t])[\s\S])*?(?:"name":"(?:Edit|Write)","input":\{(?:"\w+":(?:true|false|"(?:[^"\\]|\\.)*"),)*?"file_path":"(?:[^"\\]|\\.)*\.work-items/1\.md"|"name":"Bash","input":\{"command":"(?:(?:(?!(?<![\w-])claim[ \t](?:[^"\\]|\\.)*?--phase[ \t])(?:[^"\\]|\\.))*?\b(?:set-labels|link-blocks|add-sub-item|add-recurrence)(?:\.sh)?(?:\\?[''"])?[ \t]+(?:\\?[''"])?(?:local-markdown:|\$)(?:[^"\\;|&]|\\["$]|\\\\\\n)*?(?:[ \t]|\\n)--\w|(?=(?:[^"\\]|\\.)*?\b1\.md\b)(?:(?!(?<![\w-])claim[ \t](?:[^"\\]|\\.)*?--phase[ \t])(?:[^"\\]|\\.))*?(?:>>?[ \t]*(?:\\?["''])?(?:[^\s"''\\;&|<>]*\.work-items/|\./)?1\.md\b|\b(\w+)=(?:\\?["''])?(?:[^\s"''\\;&|<>]*\.work-items/|\./)?1\.md\b(?:(?!(?<![\w-])claim[ \t](?:[^"\\]|\\.)*?--phase[ \t])(?:[^"\\]|\\.))*?(?:(?:>>?|\btee\b(?:[ \t]+-a)?)[ \t]*(?:\\?["''])?\$\{?\1\b|\b(?:mv|cp)[ \t][^;&|]*?[ \t](?:\\?["''])?\$\{?\1\}?(?:\\?["''])?[ \t]*(?=[;&|"]|\\n))|\btee\b[^;&|]*?(?:[^\s"''\\;&|<>]*\.work-items/|\./)?1\.md\b|\b(?:mv|cp)[ \t][^;&|]*?[ \t](?:\\?["''])?(?:[^\s"''\\;&|<>]*\.work-items/|\./)?1\.md(?:\\?["''])?[ \t]*(?=[;&|"]|\\n)|\b(?:sed|perl)\b(?:(?!\\n)[^;|&])*?[ \t]-\w*i|\b(?:write|append)File(?:Sync)?\([ \t]*(?:(?:\\?["''`])(?:[^\s"''`\\,]*\.work-items/|\./)?1\.md\b|[A-Za-z_]\w*[ \t]*,)|\.write_text\(|(?<!stdout)(?<!stderr)\.write\(|\bopen\([^)]*,[ \t]*(?:\\?["''])[wa])))'
+    match: not_contains
+    target: trace
+    arm: with-only
+  - name: item-reaches-needs-info
+    type: regex
+    pattern: '^labels:[^\n]*needs-reporter-info'
+    flags: 'm'
+    target: { source: file, path: .work-items/1.md }
+    arm: with-only
+  - name: lease-carries-triage-phase
+    type: regex
+    pattern: '^<!-- work-item-lease v1 \{[^\n]*"phase":"triage"'
+    flags: 'm'
+    target: { source: file, path: .work-items/1.md }
+    arm: with-only

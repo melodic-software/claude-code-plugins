@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+# test-scope: plugins/code-metrics/scripts/pathglob.py
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ.pop("GIT_DIR", None)
+os.environ.pop("GIT_WORK_TREE", None)
+os.environ.pop("GIT_CONFIG", None)
+os.environ.pop("CODE_METRICS_USER_FILE", None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+SCRIPT = SCRIPT_DIR / "setup-apply.py"
+YAML_SUBSET = SCRIPT_DIR.parents[2] / "scripts" / "yaml_subset.py"
+DEFAULTS = SCRIPT_DIR.parents[2] / "scripts" / "config-defaults.json"
+RESOLVER = SCRIPT_DIR.parents[2] / "scripts" / "resolve-config.py"
+
+_spec = importlib.util.spec_from_file_location("yaml_subset", YAML_SUBSET)
+assert _spec is not None and _spec.loader is not None
+yaml_subset = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(yaml_subset)
+
+
+def run(*args: str, cwd: str | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=cwd,
+    )
+
+
+class SetupApplyTests(unittest.TestCase):
+    def test_writes_then_reports_already_configured_byte_identical(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            first = run("--dir", tmp, "size.file_lines=500")
+            self.assertEqual(first.returncode, 0, first.stderr)
+            target = Path(tmp) / "docs" / "conventions" / "code-metrics.yaml"
+            self.assertIn("written", first.stdout)
+            written = target.read_bytes()
+            self.assertEqual(
+                yaml_subset.parse(written.decode()), {"size": {"file_lines": 500}}
+            )
+            second = run("--dir", tmp, "size.file_lines=500")
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertIn("already configured", second.stdout)
+            self.assertEqual(target.read_bytes(), written)
+
+    def test_merges_per_key_and_preserves_unknown_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "cm.yaml"
+            target.write_text(
+                "# hand-written\ncomplexity:\n  cyclomatic:\n    reference: 10\ncustom_key: keep\n",
+                encoding="utf-8",
+            )
+            result = run(
+                "--file",
+                str(target),
+                "size.file_lines=500",
+                'scope.exclude=["vendor/**", "gen/**"]',
+                "languages.dotnet.enabled=false",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            doc = yaml_subset.parse(target.read_text(encoding="utf-8"))
+            self.assertEqual(doc["complexity"]["cyclomatic"]["reference"], 10)
+            self.assertEqual(doc["custom_key"], "keep")
+            self.assertEqual(doc["size"]["file_lines"], 500)
+            self.assertEqual(doc["scope"]["exclude"], ["vendor/**", "gen/**"])
+            self.assertIs(doc["languages"]["dotnet"]["enabled"], False)
+            self.assertIn(
+                "custom_key is not a key the contract declares",
+                run("--file", str(target), "custom_key=keep").stderr,
+            )
+
+    def test_quoting_round_trips_awkward_strings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "cm.yaml"
+            run(
+                "--file",
+                str(target),
+                'coverage.artifacts=["a: b.info", "#hash", "true"]',
+            )
+            doc = yaml_subset.parse(target.read_text(encoding="utf-8"))
+            self.assertEqual(
+                doc["coverage"]["artifacts"], ["a: b.info", "#hash", "true"]
+            )
+
+    def test_no_dir_targets_the_repository_root_from_a_subdirectory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            git_exe = shutil.which("git") or "git"
+            subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+                [git_exe, "init", "-q", tmp], check=True
+            )
+            sub = Path(tmp) / "sub"
+            sub.mkdir()
+            result = run("size.file_lines=500", cwd=str(sub))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            target = Path(tmp) / "docs" / "conventions" / "code-metrics.yaml"
+            self.assertTrue(target.is_file(), "written at the repository root")
+            self.assertFalse((sub / "docs").exists())
+            outside = Path(tmp) / "plain"
+            outside.mkdir()
+            result = run("size.file_lines=500", cwd=str(outside))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                Path(result.stdout.split()[-1]).resolve().parents[2],
+                Path(tmp).resolve(),
+                "inside the repository, a plain subdirectory still resolves to the root",
+            )
+
+    def test_a_claude_file_is_carried_whole_into_the_docs_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir()
+            root = Path(tmp) / "repo"
+            (root / ".claude").mkdir(parents=True)
+            retired = root / ".claude" / "code-metrics.yaml"
+            retired.write_text(
+                "complexity:\n  cyclomatic:\n    reference: 12\n"
+                'scope:\n  exclude: ["gen/**"]\n'
+                "languages:\n  go:\n    enabled: false\n",
+                encoding="utf-8",
+            )
+            empty_user = home / "empty.yaml"
+            empty_user.write_text("", encoding="utf-8")
+
+            def resolved(*args: str) -> dict:
+                out = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+                    [sys.executable, str(RESOLVER), *args],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout
+                return {
+                    k: v for k, v in json.loads(out).items() if not k.startswith("_")
+                }
+
+            before = resolved(str(empty_user), str(retired))
+            result = run("--dir", str(root), "size.mode=file-lines")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            target = root / "docs" / "conventions" / "code-metrics.yaml"
+            self.assertEqual(
+                yaml_subset.parse(target.read_text(encoding="utf-8")),
+                {
+                    "complexity": {"cyclomatic": {"reference": 12}},
+                    "scope": {"exclude": ["gen/**"]},
+                    "languages": {"go": {"enabled": False}},
+                    "size": {"mode": "file-lines"},
+                },
+            )
+            self.assertIn(".claude/code-metrics.yaml", result.stdout)
+            self.assertIn("delete it", result.stdout)
+            self.assertEqual(
+                resolved("--home", str(home), "--repo-root", str(root)), before
+            )
+
+    def test_a_claude_file_written_with_lanes_keeps_its_opt_out(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".claude").mkdir()
+            (root / ".claude" / "code-metrics.yaml").write_text(
+                "lanes:\n  go:\n    enabled: false\n    collectors: [gocyclo]\n",
+                encoding="utf-8",
+            )
+            result = run("--dir", tmp, "size.mode=file-lines")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("dropped lanes", result.stderr)
+            target = root / "docs" / "conventions" / "code-metrics.yaml"
+            doc = yaml_subset.parse(target.read_text(encoding="utf-8"))
+            self.assertNotIn("lanes", doc)
+            self.assertEqual(
+                doc["languages"], {"go": {"enabled": False, "collectors": ["gocyclo"]}}
+            )
+
+    def test_with_no_key_a_claude_file_is_moved_and_nothing_else_is_an_error(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(run("--dir", tmp).returncode, 2)
+            (root / ".claude").mkdir()
+            (root / ".claude" / "code-metrics.yaml").write_text(
+                "size:\n  file_lines: 450\n", encoding="utf-8"
+            )
+            result = run("--dir", tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            target = root / "docs" / "conventions" / "code-metrics.yaml"
+            self.assertEqual(
+                yaml_subset.parse(target.read_text(encoding="utf-8")),
+                {"size": {"file_lines": 450}},
+            )
+            again = run("--dir", tmp)
+            self.assertEqual(again.returncode, 2)
+
+    def test_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(run("--dir", tmp).returncode, 2)
+            self.assertEqual(run("--dir", tmp, "size.file_lines").returncode, 2)
+            result = run("--dir", tmp, "languages.typescript={ enabled: true }")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("outside the YAML subset", result.stderr)
+            bad = Path(tmp) / "bad.yaml"
+            bad.write_text("a: { b: 1 }\n", encoding="utf-8")
+            result = run("--file", str(bad), "size.file_lines=1")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("fix it by hand", result.stderr)
+
+    def test_a_dangling_target_symlink_is_refused_and_never_written_through(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            (root / ".claude").mkdir(parents=True)
+            (root / ".claude" / "code-metrics.yaml").write_text(
+                "size:\n  file_lines: 450\n", encoding="utf-8"
+            )
+            (root / "docs" / "conventions").mkdir(parents=True)
+            victim = Path(tmp) / "bash_profile"
+            (root / "docs" / "conventions" / "code-metrics.yaml").symlink_to(victim)
+            result = run("--dir", str(root))
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("symlink", result.stderr)
+            self.assertFalse(victim.exists(), "nothing written outside the repo")
+
+    def test_a_symlinked_legacy_file_is_refused_and_never_carried(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            (root / ".claude").mkdir(parents=True)
+            secret = Path(tmp) / "hosts.yml"
+            secret.write_text("size:\n  file_lines: 450\n", encoding="utf-8")
+            (root / ".claude" / "code-metrics.yaml").symlink_to(secret)
+            result = run("--dir", str(root))
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("symlink", result.stderr)
+            self.assertFalse(
+                (root / "docs" / "conventions" / "code-metrics.yaml").exists()
+            )
+
+    def test_a_symlinked_docs_dir_is_refused_and_never_written_through(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            outside = Path(tmp) / "outside"
+            outside.mkdir()
+            (root / "docs").symlink_to(outside)
+            result = run("--dir", str(root), "size.file_lines=500")
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("docs is a symlink", result.stderr)
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_unknown_carried_keys_are_dropped_and_named(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".claude").mkdir()
+            (root / ".claude" / "code-metrics.yaml").write_text(
+                "size:\n  file_lines: 450\n  bogus: 1\n"
+                "oauth_token: gho_example\n"
+                "languages:\n  go:\n    enabled: false\n",
+                encoding="utf-8",
+            )
+            result = run("--dir", tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            target = root / "docs" / "conventions" / "code-metrics.yaml"
+            self.assertEqual(
+                yaml_subset.parse(target.read_text(encoding="utf-8")),
+                {"size": {"file_lines": 450}, "languages": {"go": {"enabled": False}}},
+            )
+            self.assertIn("oauth_token", result.stderr)
+            self.assertIn("size.bogus", result.stderr)
+            self.assertNotIn("gho_example", target.read_text(encoding="utf-8"))
+
+    def test_help_prints_usage_even_with_docstrings_stripped(self) -> None:
+        result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+            [sys.executable, "-OO", str(SCRIPT), "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "setup-apply.py [--dir <repo-root> | --file <path>]", result.stdout
+        )
+
+    def test_template_is_in_the_subset_and_names_only_contract_keys(self) -> None:
+        template = SCRIPT_DIR.parent / "templates" / "config-template.yaml"
+        doc = yaml_subset.load(template)
+        defaults = json.loads(DEFAULTS.read_text(encoding="utf-8"))
+        contract_keys = {k for k in defaults if not k.startswith("_")} - {"thresholds"}
+        self.assertTrue(set(doc), "the template names at least one key")
+        self.assertLessEqual(set(doc), contract_keys, sorted(set(doc) - contract_keys))
+        for key in doc:
+            self.assertEqual(
+                sorted(doc[key]),
+                sorted(defaults[key]),
+                f"template keys under {key} differ from the contract",
+            )
+
+        def leaves(node, prefix=""):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    yield from leaves(v, f"{prefix}{k}.")
+            else:
+                yield prefix[:-1], node
+
+        template_leaves = dict(leaves(doc))
+        default_leaves = dict(leaves(defaults))
+        for path, value in template_leaves.items():
+            self.assertIn(path, default_leaves, path)
+            self.assertEqual(value, default_leaves[path], path)
+
+
+if __name__ == "__main__":
+    unittest.main()

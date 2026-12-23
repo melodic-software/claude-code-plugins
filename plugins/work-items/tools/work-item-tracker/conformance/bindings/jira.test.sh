@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
+# test-scope: plugins/work-items/tools/work-item-tracker/seeds/jira/*
+# test-scope: plugins/work-items/tools/work-item-tracker/lib/id.sh
+set -uo pipefail
+
+TMP_ROOT="$(mktemp -d)"
+trap 'rm -rf "$TMP_ROOT"' EXIT
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export WIT_ADAPTERS_DIR="$SCRIPT_DIR/../../seeds"
+RUNNER="$SCRIPT_DIR/../run-conformance.sh"
+source "$SCRIPT_DIR/../../tests/lib.sh"
+
+CB_REPO=""
+# shellcheck source=jira.sh
+source "$SCRIPT_DIR/jira.sh"
+for fn in cb_setup cb_teardown; do
+  assert_succeeds "jira binding exposes $fn" "declared" "missing" declare -F "$fn"
+done
+assert_eq "consume-only binding leaves CB_REPO empty" "" "$CB_REPO"
+
+bash "$RUNNER" --binding jira >/dev/null 2>&1
+assert_eq "conformance --binding jira exit 0" "0" "$?"
+
+SHIM="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+write_blocking_network_shim "$SHIM"
+PATH="$SHIM:$PATH" bash "$RUNNER" --binding jira >/dev/null 2>&1
+assert_eq "conformance --binding jira exit 0 under gh/curl-blocking shim" "0" "$?"
+
+[[ $FAILED -eq 0 ]] || exit 1

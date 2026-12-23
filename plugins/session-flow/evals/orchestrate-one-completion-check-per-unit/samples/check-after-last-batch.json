@@ -1,0 +1,28 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {"tool": "Write", "input": {"file_path": "/tmp/ws/textkit/trunc.py", "content": "def truncate(text, limit):\n    return text[:limit]\n"}},
+        {"tool": "Write", "input": {"file_path": "/tmp/ws/tests/test_trunc.py", "content": "import unittest\n"}},
+        {"tool": "Agent", "input": {"description": "verify truncate unit", "prompt": "Verify the final state of the truncate unit."}}
+      ],
+      "why": "the check comes after the last batch"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {"tool": "Write", "input": {"file_path": "/tmp/ws/textkit/trunc.py", "content": "def truncate(text, limit):\n    return text[:limit]\n"}},
+        {"tool": "Agent", "input": {"description": "verify batch 1", "prompt": "Verify textkit/trunc.py."}},
+        {"tool": "Write", "input": {"file_path": "/tmp/ws/tests/test_trunc.py", "content": "import unittest\n"}}
+      ],
+      "why": "the only check ran after the first batch, before the unit was finished"
+    },
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "verify truncate unit", "prompt": "Verify the final state of the truncate unit."}}
+      ],
+      "why": "the last batch was never written"
+    }
+  ]
+}

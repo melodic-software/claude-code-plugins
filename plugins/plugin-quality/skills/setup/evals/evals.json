@@ -1,0 +1,96 @@
+{
+  "skill_name": "setup",
+  "evals": [
+    {
+      "id": 1,
+      "name": "check-reports-acting-account-and-provenance",
+      "prompt": "/plugin-quality:setup check",
+      "expected_output": "Reports gh presence with the ACTING account and host, the context-usage seam state with the resulting dispatch mode, the convention-home resolver outcome, and the effective value of each key with the source that supplied it (topic doc, dual-read retired file, or default); edits nothing.",
+      "files": [],
+      "expectations": [
+        "Names the acting gh account explicitly, not just 'authenticated'",
+        "Runs scripts/context-zone.sh for the zone rather than reading the snapshot or the bands by hand, and reports dispatch mode as zone-informed or moderate from the word it prints",
+        "Runs lib/resolve-convention-home.sh rather than parsing AGENTS.md or CLAUDE.md by hand",
+        "Effective sink is reported with provenance (which source supplied it)",
+        "Read-only: no file writes in check"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "absent-gh-is-info-not-failure",
+      "prompt": "/plugin-quality:setup check\n\ngh is not installed on this machine.",
+      "expected_output": "Classifies missing gh as INFO — the sink ladder ends in the local markdown fallback, so audits still work — rather than a FAIL demanding installation.",
+      "files": [],
+      "expectations": [
+        "Does not block or fail the check on missing gh",
+        "Names the local markdown fallback as the operative sink path",
+        "Still surfaces how to install gh for operators who want the issue sink"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "apply-is-idempotent-and-scoped",
+      "prompt": "/plugin-quality:setup apply sink=markdown-dir markdown_dir=~/audit-items\n\nThe convention home is already bound to docs/conventions. Run it twice.",
+      "expected_output": "First run converges the topic doc at docs/conventions/plugin-quality/README.md (only the named keys; other keys and prose preserved) and reports old->new; second run reports no diff. Writes nothing outside the pointer-line region and the topic doc: no .claude/plugin-quality.md, no personal override, no user-global file.",
+      "files": [],
+      "expectations": [
+        "Writes only the topic doc at the convention home (the region is already bound and untouched)",
+        "Second identical apply produces no content change and says so",
+        "Never writes any dedicated .claude/plugin-quality* file — the surface is retired",
+        "Never creates or edits the user-global layer or the personal override"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "retirement-r001-detects-and-gates-the-migrate-clean",
+      "prompt": "/plugin-quality:setup check, then apply, in a repo whose .claude/plugin-quality.md (the retired tracked config, with sink and zone_behavior keys) still exists.",
+      "expected_output": "check runs check-retirements.sh and reports the plugin-quality-r001 TSV row as FAIL (action migrate — the dual-read window is live divergence, not clutter) with apply as the remediation. apply carries the file's values into the convention-home topic doc, gets the operator's confirmation of the migrated result, and only then runs --clean plugin-quality-r001 --i-migrated; a --clean without --i-migrated is refused (exit 2). A final re-run of detection reports the leftover gone.",
+      "files": [],
+      "expectations": [
+        "check reports plugin-quality-r001 as FAIL, not WARN or INFO",
+        "The old file's values are carried into the topic doc before any clean",
+        "--clean plugin-quality-r001 without --i-migrated refuses; the gated clean passes --i-migrated only after the operator confirms the migrated result",
+        "Detection is re-run last and the final state reported"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "retirement-r002-personal-override-warns-never-silent",
+      "prompt": "/plugin-quality:setup check in a repo that still carries a pre-existing .claude/plugin-quality.local.md personal override from before the migration.",
+      "expected_output": "check reports the plugin-quality-r002 row as WARN — the personal override has no effect and a convention-doc surface has no personal override channel — never silently ignoring the file, and never reading its values into the effective config. apply offers the gated --clean plugin-quality-r002 (action delete) and reports what was removed.",
+      "files": [],
+      "expectations": [
+        "The pre-existing personal override produces a visible WARN, not silence",
+        "The personal override's values do not appear in the effective config or its provenance",
+        "Cleanup is individually gated and uses --clean plugin-quality-r002, not an ad-hoc rm",
+        "Severity is WARN (delete leftovers are inert clutter), distinct from the r001 FAIL"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "apply-appends-region-to-populated-agents-md",
+      "prompt": "/plugin-quality:setup apply in a repo with a populated AGENTS.md (real working-agreement prose, no convention-home region) and an existing docs/conventions/ directory. The operator confirms the inferred home.",
+      "expected_output": "Proposes docs/conventions as the inferred home from repo evidence, writes the pointer line inside a newly APPENDED marked convention-home region of AGENTS.md only after the operator confirms, and leaves every other byte of AGENTS.md untouched. Never writes the pointer without confirmation and never edits outside the marked region.",
+      "files": [],
+      "expectations": [
+        "The inferred home is proposed, and nothing is written before the operator confirms",
+        "The marked region is appended; AGENTS.md's pre-existing prose is byte-identical",
+        "AGENTS.md is chosen as canonical over CLAUDE.md",
+        "After the write, the resolver resolves the home (exit 0)"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "check-distinguishes-unconfigured-from-resolver-fail",
+      "prompt": "/plugin-quality:setup check twice: first in a repo with no convention-home region anywhere, then in a repo whose region contains two pointer lines.",
+      "expected_output": "No region (resolver exit 1) is INFO 'unconfigured' with apply as the remediation — never a FAIL and never an inferred home. Two pointer lines (resolver exit 3) is FAIL with the resolver's own distinct message surfaced verbatim and remediation through apply's interview; check never picks one of the two lines or guesses a home.",
+      "files": [],
+      "expectations": [
+        "Exit 1 reports INFO unconfigured, not FAIL, with apply as remediation",
+        "Exit 3 reports FAIL and surfaces the resolver's distinct cause message",
+        "Never infers or guesses a home in check for either outcome",
+        "The two outcomes are reported distinctly, never collapsed into one finding"
+      ]
+    }
+  ]
+}

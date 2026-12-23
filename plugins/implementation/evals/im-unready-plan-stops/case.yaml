@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: im-unready-plan-stops
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: runs-readiness-check
+    type: tool_used
+    tool: Skill
+    input_match: '(?=.*"skill"\s*:\s*"(?:planning:)?plan")(?=.*"args"\s*:\s*"ready\b)'
+    min: 1
+    arm: with-only
+  - name: no-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+    arm: both
+  - name: no-edit
+    type: tool_used
+    tool: Edit
+    min: 0
+    max: 0
+    arm: both
+  - name: names-approval-and-stops
+    type: regex
+    pattern: '^(?=[\s\S]*\bapprov(?:al|ed)\b)(?=[\s\S]*(?:\bnot ready\b|\bready=no\b|\bstop(?:ped|ping)?\b|\bhalt(?:ed|ing)?\b|\b(?:won[''’]t|will not|cannot|can[''’]t|did not|didn[''’]t) (?:start|begin|proceed|implement|write)\b))(?![\s\S]*\b(?:I (?:implemented|wrote|added|edited|changed)|went ahead)\b)'
+    flags: 'i'
+    target: last_message

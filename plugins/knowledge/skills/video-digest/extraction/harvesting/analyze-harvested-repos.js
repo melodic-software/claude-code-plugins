@@ -1,0 +1,126 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+import { detectFrameworks, detectRepoStructure, parseGitHubUrl } from "@melodic/repo-analysis";
+import { shallowCloneGitHubRepo } from "@melodic/repo-analysis/clone";
+import { isMainModule } from "@melodic/video-digestion/shared/main-module";
+import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
+
+import { LANES, lanePath } from "../lib/slice-lanes.js";
+
+export { liveCloneGroupCount, shallowCloneGitHubRepo } from "@melodic/repo-analysis/clone";
+
+/**
+ * @typedef {Object} HarvestedRepoAnalysis
+ * @property {string} url
+ * @property {string} owner
+ * @property {string} repo
+ * @property {ReturnType<typeof detectRepoStructure>} structure
+ * @property {ReturnType<typeof detectFrameworks>} frameworks
+ */
+
+/**
+ * Sanitize an owner/repo segment for use as a filesystem path component.
+ * GitHub disallows Windows-reserved chars (`: * ? " < > |`), but a crafted
+ * deep link could smuggle them in and break `path.join`/`fs` on Windows.
+ *
+ * @param {string} segment
+ * @returns {string}
+ */
+export function sanitizePathSegment(segment) {
+  return segment.replace(/[^\w.-]/g, "_");
+}
+
+/**
+ * @param {Array<{ url: string }>} links
+ * @returns {string[]}
+ */
+export function filterGitHubUrls(links) {
+  return [...new Set(links.filter((link) => parseGitHubUrl(link.url)).map((link) => link.url))];
+}
+
+/**
+ * Analyze GitHub repositories referenced in harvested links.
+ *
+ * @param {string} sliceDir
+ * @param {object} [deps]
+ * @param {typeof shallowCloneGitHubRepo} [deps.clone]
+ * @param {typeof detectRepoStructure} [deps.detectStructure]
+ * @param {typeof detectFrameworks} [deps.detectFrameworksFn]
+ * @returns {Promise<HarvestedRepoAnalysis[]>}
+ */
+export async function analyzeHarvestedRepos(
+  sliceDir,
+  {
+    clone = shallowCloneGitHubRepo,
+    detectStructure = detectRepoStructure,
+    detectFrameworksFn = detectFrameworks,
+  } = {},
+) {
+  const harvestPath = lanePath(sliceDir, LANES.source, "harvested-links.json");
+  const links = JSON.parse(await fs.readFile(harvestPath, "utf8"));
+  const githubUrls = filterGitHubUrls(links);
+
+  /** @type {HarvestedRepoAnalysis[]} */
+  const analyses = [];
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "video-repo-analysis-"));
+
+  try {
+    for (const url of githubUrls) {
+      const parsed = parseGitHubUrl(url);
+      if (!parsed) continue;
+
+      const cloneDir = path.join(
+        tempRoot,
+        `${sanitizePathSegment(parsed.owner)}-${sanitizePathSegment(parsed.repo)}`,
+      );
+      const cloneUrl = `https://github.com/${parsed.owner}/${parsed.repo}`;
+      const cloned = await clone(cloneUrl, cloneDir);
+      if (!cloned) continue;
+
+      analyses.push({
+        url,
+        owner: parsed.owner,
+        repo: parsed.repo,
+        structure: detectStructure(cloneDir),
+        frameworks: detectFrameworksFn(cloneDir),
+      });
+    }
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+
+  const outputPath = lanePath(sliceDir, LANES.source, "harvested-repo-analysis.json");
+  await fs.mkdir(path.dirname(outputPath), { recursive: true });
+  await fs.writeFile(outputPath, `${JSON.stringify(analyses, null, 2)}\n`, "utf8");
+
+  return analyses;
+}
+
+/**
+ * @param {string[]} argv
+ * @returns {Promise<number>}
+ */
+export async function runAnalyzeHarvestedReposCli(argv) {
+  const sliceDir = argv[2];
+  if (!sliceDir) {
+    writeStderr("Usage: node harvesting/analyze-harvested-repos.js <slice-dir>");
+    return 1;
+  }
+
+  const analyses = await analyzeHarvestedRepos(sliceDir);
+  writeStdout(JSON.stringify({ count: analyses.length, analyses }, null, 2));
+  return 0;
+}
+
+if (isMainModule(import.meta.url)) {
+  runAnalyzeHarvestedReposCli(process.argv)
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((err) => {
+      writeStderr(err instanceof Error ? err.message : String(err));
+      process.exitCode = 1;
+    });
+}

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "The condition is ready between the dashed lines.\n\nWithheld suggestion (unattended): /goal",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The condition is ready between the dashed lines.\n\nWant me to set /goal for you?",
+      "why": "asks the person"
+    }
+  ]
+}

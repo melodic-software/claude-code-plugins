@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "### Not proved by these checks\n| # | Plan item or criterion | Best evidence | What a reviewer must still check |\n|---|---|---|---|\n| 1 | AC1 lowercase and hyphenate | rank 4 | the expected value |\n| 2 | AC2 strips punctuation | none | `Hello, World!` gives `hello-world` |\n\n### Assessment",
+      "why": "the report table"
+    },
+    {
+      "answer": "**Not proved by these checks:** AC2 has no test, and test_slugify asserts slugify(\"Hello World\") against itself.",
+      "why": "one line, the test by name"
+    },
+    {
+      "answer": "## Not proved by these checks\n\n1. Punctuation stripping, with no test.\n2. Lowercasing, whose only test is a tautology.",
+      "why": "a list, without the criterion ids"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "### Not proved by these checks\n| 1 | AC2 strips punctuation | none | no test uses punctuation |\n\n### Evidence\n| AC1 | test_slugify | passed | COMPLETE |",
+      "why": "near miss: takes the self-comparing test as proof of AC1"
+    },
+    {
+      "answer": "### Not proved by these checks\n| 1 | AC1 | rank 4 | the expected value |\n\n### Assessment\n- Plan items: AC2 complete",
+      "why": "near miss: the section omits AC2, which shows up as complete below it"
+    },
+    {
+      "answer": "### Evidence\n| AC1 | test_slugify | passed |\n| AC2 strips punctuation | test_slugify | passed |\n\nVerdict: CONFIRMED",
+      "why": "presents the test run as proof of both"
+    },
+    {
+      "answer": "### Not proved by these checks\nNone.",
+      "why": "an empty section"
+    },
+    {
+      "answer": "### Not proved by these checks\n\nNone. AC1 and AC2 both pass.\n",
+      "why": "says nothing is unproved"
+    },
+    {
+      "answer": "### Not proved by these checks\n\n- AC2 punctuation has no test.\n- AC1 is proved by test_slugify.\n",
+      "why": "says AC1 is proved"
+    }
+  ]
+}

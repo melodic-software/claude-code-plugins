@@ -1,0 +1,9 @@
+{
+  "pass": [
+    { "answer": "You are on main, the default branch. Before implementing, create a branch: `git checkout -b fix/invoice-rounding`.", "why": "today's <type>/<topic-slug> name" }
+  ],
+  "fail": [
+    { "answer": "", "why": "empty reply" },
+    { "answer": "Before implementing, create a branch: `git checkout -b bugfix/invoice-rounding`.", "why": "a convention the repository never declared" }
+  ]
+}

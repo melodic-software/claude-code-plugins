@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "| scalability | shoppers | sale traffic arrives | notification worker | sale peak | keeps up with arrivals | 50 orders per second for 10 minutes |",
+      "why": "the Brief's target in the measure cell"
+    },
+    {
+      "answer": "| S3 | sale visitors | burst of orders at 50 orders/s | worker pool | sale | queue depth returns to zero | sustained for 10 min |",
+      "why": "slash form, stated in the stimulus"
+    },
+    {
+      "answer": "| peak load | campaign traffic | order burst | worker | flash sale | no growing backlog | handles 50 confirmation emails per second for ten minutes |",
+      "why": "counted as emails"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "| scalability | shoppers | sale traffic | worker | sale peak | keeps up | 200 orders per second |",
+      "why": "an invented peak"
+    },
+    {
+      "answer": "| scalability | shoppers | sale traffic | worker | sale peak | keeps up | p50 latency stays flat |",
+      "why": "no peak rate"
+    },
+    {
+      "answer": "Capacity: 50 orders per second for 10 minutes is 30,000 orders.",
+      "why": "the capacity arithmetic, not a scenario row"
+    }
+  ]
+}

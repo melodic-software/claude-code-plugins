@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# fixture-isolation-scope: this suite builds git fixtures and clears the
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$SCRIPT_DIR/precompute.sh"
+SCRATCH="$(mktemp -d)" || exit 2
+trap 'rm -rf "$SCRATCH"' EXIT
+
+fake_claude() {
+  local path="$SCRATCH/claude-$1"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s (Claude Code)"\n' "$1" >"$path"
+  chmod +x "$path"
+  printf '%s' "$path"
+}
+MECHANICS_FIXTURE="$SCRATCH/verified-mechanics.md"
+cat >"$MECHANICS_FIXTURE" <<'EOF'
+| Surface | Enters context when |
+|---|---|
+| Path-scoped rule | On Read *(changelog 2.1.288, measured 2.1.268)* |
+| Bare nested AGENTS.md | Never *(doc, measured 2.1.238 and 2.1.278)* |
+EOF
+export IP_MECHANICS_RECORD="$MECHANICS_FIXTURE"
+IP_CLAUDE_BIN="$(fake_claude 2.1.278)"
+export IP_CLAUDE_BIN
+
+# shellcheck source=../lib/test-helpers.sh
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
+build_fixture() {
+  local dir
+  dir="$(mktemp -d "$SCRATCH/fx.XXXXXX")" || exit 2
+  mkdir -p "$dir/.claude/rules" "$dir/packages/api/.claude/rules" \
+    "$dir/shared-rules" "$dir/libs/.claude"
+  : >"$dir/.claude/rules/root.md"
+  : >"$dir/packages/api/.claude/rules/api.md"
+  : >"$dir/shared-rules/team.md"
+  ln -s ../../shared-rules "$dir/libs/.claude/rules"
+  : >"$dir/CLAUDE.md"
+  printf '%s' "$dir"
+}
+
+run_in() {
+  local dir="$1"
+  shift
+  (cd "$dir" && bash "$SCRIPT" "$@" 2>/dev/null)
+}
+
+bash "$SCRIPT" >/dev/null 2>&1
+assert_eq "a missing mode is a usage error" "2" "$?"
+
+bash "$SCRIPT" nope >/dev/null 2>&1
+assert_eq "an unknown mode is a usage error" "2" "$?"
+
+usage="$(bash "$SCRIPT" nope 2>&1)"
+assert_contains "the usage line names every mode" "$usage" "audit|check|realign"
+
+repo="$(build_fixture)" || exit 2
+
+# shellcheck source=lib/discover.sh
+. "$SCRIPT_DIR/lib/discover.sh"
+expected_rules="$(cd "$repo" && ip_discover_rules . | wc -l | tr -d ' ')"
+assert_eq "the fixture really does hide rules from a root-only find" "3" "$expected_rules"
+open_coded="$(cd "$repo" && find .claude/rules -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
+assert_eq "and the open-coded pattern really does miss them" "1" "$open_coded"
+
+audit_out="$(run_in "$repo" audit)"
+assert_contains "audit counts rules through the discovery layer" \
+  "$audit_out" "- Rules files: $expected_rules"
+
+check_out="$(run_in "$repo" check)"
+assert_contains "check counts rules through the same layer" \
+  "$check_out" "- Rules files: $expected_rules"
+
+assert_eq "the two modes report the same count" \
+  "$(printf '%s' "$audit_out" | grep 'Rules files:')" \
+  "$(printf '%s' "$check_out" | grep 'Rules files:')"
+
+assert_contains "check reports a present CLAUDE.md" "$check_out" '- Root CLAUDE.md: present'
+assert_contains "check reports an absent AGENTS.md" "$check_out" '- Root AGENTS.md: absent'
+
+: >"$repo/AGENTS.md"
+assert_contains "an empty AGENTS.md is present, not absent" \
+  "$(run_in "$repo" check)" '- Root AGENTS.md: present'
+assert_contains "and its line count is 0 rather than absent" \
+  "$(run_in "$repo" audit)" "- Root AGENTS.md lines: 0"
+
+mkdir -p "$repo/node_modules/pkg" "$repo/vendor/upstream" "$repo/docs"
+: >"$repo/node_modules/pkg/CLAUDE.md"
+: >"$repo/vendor/upstream/AGENTS.md"
+: >"$repo/docs/CLAUDE.md"
+
+assert_contains "vendored and node_modules instruction files are not counted" \
+  "$(run_in "$repo" audit)" "- Nested instruction files: 1"
+
+git -C "$repo" init -q .
+git -C "$repo" -c user.email=t@t -c user.name=t add CLAUDE.md AGENTS.md >/dev/null 2>&1
+git -C "$repo" -c user.email=t@t -c user.name=t commit -qm t >/dev/null 2>&1
+assert_contains "an untracked nested file is not counted inside a repository" \
+  "$(run_in "$repo" audit)" "- Nested instruction files: 0"
+
+empty="$(mktemp -d "$SCRATCH/fx.XXXXXX")" || exit 2
+for mode in audit check realign; do
+  out="$(run_in "$empty" "$mode")"
+  rc=$?
+  assert_eq "$mode exits 0 in an empty directory" "0" "$rc"
+  if [[ -n "$out" ]]; then
+    pass "$mode still prints orientation in an empty directory"
+  else
+    fail "$mode still prints orientation in an empty directory" "non-empty output" "(empty)"
+  fi
+done
+assert_contains "an absent CLAUDE.md reads as absent, not 0" \
+  "$(run_in "$empty" audit)" "- Root CLAUDE.md lines: absent"
+assert_contains "an empty directory reports zero rules" \
+  "$(run_in "$empty" check)" "- Rules files: 0"
+
+for mode in audit realign; do
+  out="$(IP_CLAUDE_BIN="$(fake_claude 2.1.250)" run_in "$empty" "$mode")"
+  assert_contains "$mode: an older CLI is not stale" \
+    "$out" "- Mechanics record: not stale (CLI 2.1.250; newest measurement 2.1.278)"
+
+  out="$(IP_CLAUDE_BIN="$(fake_claude 2.1.278)" run_in "$empty" "$mode")"
+  assert_contains "$mode: the measured CLI itself is not stale" \
+    "$out" "- Mechanics record: not stale (CLI 2.1.278; newest measurement 2.1.278)"
+
+  out="$(IP_CLAUDE_BIN="$(fake_claude 2.1.296)" run_in "$empty" "$mode")"
+  assert_contains "$mode: a newer CLI is stale, naming both versions" \
+    "$out" "- Mechanics record: STALE (CLI 2.1.296 is newer than the newest measurement, 2.1.278;"
+
+  out="$(IP_CLAUDE_BIN="$(fake_claude 2.1.285)" run_in "$empty" "$mode")"
+  assert_contains "$mode: a changelog-only version above the CLI does not mask a stale record" \
+    "$out" "- Mechanics record: STALE (CLI 2.1.285"
+
+  out="$(IP_CLAUDE_BIN="$SCRATCH/no-such-claude" run_in "$empty" "$mode")"
+  assert_contains "$mode: an absent CLI degrades to unchecked, not an error" \
+    "$out" "- Mechanics record: unchecked (installed CLI version unreadable; newest measurement 2.1.278)"
+
+  out="$(IP_MECHANICS_RECORD="$SCRATCH/absent.md" run_in "$empty" "$mode")"
+  assert_contains "$mode: a record with no stamp degrades to unchecked" \
+    "$out" "- Mechanics record: unchecked (no measured-on stamp"
+done
+
+assert_not_contains "check carries no mechanics line" \
+  "$(IP_CLAUDE_BIN="$(fake_claude 2.1.296)" run_in "$empty" check)" "Mechanics record"
+
+before="$(git -C "$repo" status --porcelain)"
+run_in "$repo" audit >/dev/null
+run_in "$repo" check >/dev/null
+run_in "$repo" realign >/dev/null
+assert_eq "the probes leave the working tree untouched" \
+  "$before" "$(git -C "$repo" status --porcelain)"
+
+printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
+[[ $FAILED -eq 0 ]] || exit 1
+exit 0

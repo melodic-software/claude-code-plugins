@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: 'plan-native-suggestions-off-withholds-plan-offer'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'no-plan-offer'
+    type: 'regex'
+    pattern: '(?<![\w:/.-])/plan\b(?![\w:/.-])|consider entering plan mode'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: 'no-withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion'
+    match: 'not_contains'
+    target: 'last_message'

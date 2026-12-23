@@ -1,0 +1,1844 @@
+#!/usr/bin/env python3
+"""Read-only inventory of a Claude Code installation directory (`~/.claude`).
+
+The engine answers four questions and refuses to answer a fifth:
+
+1. What is actually in this tree, split into an authored surface that is listed
+   per file and bulk trees that are rolled up?
+2. Which paths does Claude Code's own retention sweep already own, and is that
+   sweep running?
+3. For every filename that carries a number, what IS that number -- and is a
+   process-liveness lookup even a valid question to ask about it?
+4. Is this tree in a deliberate, experimental, or mid-restore state that makes
+   "looks like decay" the wrong reading?
+
+The fifth question -- "so what should I delete?" -- is deliberately not
+answered. This engine never writes to, moves, or removes anything in the target
+tree, and it never reads the bytes of a secret-bearing file.
+
+Every emitted claim carries an ``evidence`` tag drawn from one closed vocabulary
+(``measured`` / ``documented-default`` / ``inferred`` / ``no-upstream-row`` /
+``documented`` / ``observed-undocumented``) and every count that can move while
+the scan runs is emitted as ``{min, max, n}`` rather than a single number. Those
+two properties are structural: an unlabeled claim and a bare central tendency
+are not representable in the output schema.
+
+Python 3.11+.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import dataclasses
+import fnmatch
+import json
+import os
+import platform
+import re
+import stat
+import subprocess
+import sys
+import time
+from collections import Counter
+from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta, timezone
+from pathlib import Path, PurePosixPath
+from typing import Any, NamedTuple
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+_LIB_DIR = _SCRIPT_DIR.parents[2] / "lib"
+if str(_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
+
+import managed_settings  # noqa: E402  (sibling module in scripts/)
+from claude_projects import (  # noqa: E402  (path set above; plugin-bundled module)
+    NullTranscriptCwdAdapter,
+    ProjectSlugResolver,
+)
+from plugin_cache_versions import (  # noqa: E402  (path set above; plugin-bundled module)
+    AUTHORED,
+    DEFAULT_READ_LIMIT,
+    KEPT,
+    NEVER_READ_GLOBS,
+    SECRET,
+    SESSION_SCOPED,
+    SURFACE_TABLE,
+    SWEPT,
+    TEMP_GIT_PREFIX,
+    UNCLASSIFIED,
+    AllowlistGuardedReader,
+    classify_cache_relpath,
+    is_never_read,
+    load_registry,
+    orphan_marker,
+    resolve,
+    resolve_claude_dir,
+)
+from plugin_cache_versions import SecretReadRefused as SecretReadRefused  # noqa: E402
+
+MIN_PYTHON = (3, 11)
+
+
+MEASURED = "measured"
+DOCUMENTED_DEFAULT = "documented-default"
+INFERRED = "inferred"
+NO_UPSTREAM_ROW = "no-upstream-row"
+DOCUMENTED = "documented"
+OBSERVED_UNDOCUMENTED = "observed-undocumented"
+
+EVIDENCE_VOCABULARY = frozenset(
+    {
+        MEASURED,
+        DOCUMENTED_DEFAULT,
+        INFERRED,
+        NO_UPSTREAM_ROW,
+        DOCUMENTED,
+        OBSERVED_UNDOCUMENTED,
+    }
+)
+
+SCHEMA = "claude-install-state/5"
+
+UNREFERENCED_VERSIONS_CAP = 25
+
+CONTENT_READ_ALLOWLIST = (
+    "settings.json",
+    ".last-cleanup",
+    "plugins/.last_inuse_sweep",
+    "plugins/installed_plugins.json",
+)
+CONTENT_READ_GLOBS = ("plugins/cache/*/*/*/.orphaned_at",)
+
+
+def _content_reader(
+    root: Path,
+    *,
+    limit: int = DEFAULT_READ_LIMIT,
+    on_open: Callable[[str], None] | None = None,
+) -> AllowlistGuardedReader:
+    return AllowlistGuardedReader(
+        root,
+        allowlist=CONTENT_READ_ALLOWLIST,
+        globs=CONTENT_READ_GLOBS,
+        limit=limit,
+        on_open=on_open,
+    )
+
+
+def read_text_guarded(
+    root: Path,
+    relpath: str,
+    limit: int = DEFAULT_READ_LIMIT,
+    on_open: Callable[[str], None] | None = None,
+) -> str:
+    """Read a file's text strictly as UTF-8, preserving all four safety guards.
+
+    Delegates to ``AllowlistGuardedReader`` (NEVER_READ_GLOBS, explicit
+    allowlist/globs, symlink refusal outside allowlist, and bounded read cap).
+    """
+    return _content_reader(root, limit=limit, on_open=on_open).read_text(
+        relpath, limit=limit
+    )
+
+
+SWEEP_UNIT: dict[str, str] = {
+    "projects": (
+        "the session transcript; subagent and tool-result directories are removed WITH their "
+        "parent transcript, so a contained file's own mtime is not the unit"
+    ),
+    "file-history": (
+        "the 100 most recent checkpoints, per session directory. Snapshots no retained checkpoint "
+        "references are deleted -- EXCEPT each file's first snapshot, which is kept regardless of "
+        "age. Old mtimes here are expected and are not evidence of a stalled sweep"
+    ),
+    "session-env": "the per-session directory",
+    "tasks": "the per-session entry",
+    "debug": "the per-session log",
+}
+
+SWEEP_UNIT_UNDOCUMENTED = (
+    "not documented upstream at per-file granularity, so it is unknown whether the sweep keys on "
+    "each file's mtime or on a containing unit"
+)
+
+VOLATILE_DIRS = frozenset(
+    {"sessions", "backups", "projects", "shell-snapshots", "ide", "tasks"}
+)
+
+STRONG_LEDGER_GLOBS = (
+    "RESTORE.md",
+    "RESTORE.txt",
+    "PLAYBOOK.md",
+    "restore*.py",
+    "restore*.sh",
+)
+
+CORROBORATING_LEDGER_GLOBS = (
+    "manifest.json",
+    "*baseline*.json",
+    "*BASELINE*",
+)
+
+DELIBERATE_STATE_HOTSPOTS = ("plugins/data",)
+
+HOTSPOT_CORROBORATING_MAX_DEPTH = 3
+
+LEDGER_SCAN_SKIP_PREFIXES = ("plugins/cache", "plugins/marketplaces")
+
+PID = "pid"
+TCP_PORT = "tcp_port"
+MSYS_SHELL_PID = "msys_shell_pid"
+EPOCH_MS = "epoch_ms"
+CONTENT_HASH = "content_hash"
+SESSION_UUID = "session_uuid"
+NO_NUMBER = "none"
+UNKNOWN_MEANING = "unknown"
+
+
+@dataclasses.dataclass(frozen=True)
+class NameScheme:
+    pattern: re.Pattern[str]
+    meaning: str
+    note: str
+
+    def matches(self, rel: str) -> bool:
+        return self.pattern.fullmatch(rel) is not None
+
+
+NAME_SCHEMES: tuple[NameScheme, ...] = (
+    NameScheme(
+        re.compile(r"sessions/\d+\.json"),
+        PID,
+        "Genuine OS process id of a running Claude Code session. Liveness is valid here.",
+    ),
+    NameScheme(
+        re.compile(r"plugins/cache/[^/]+/[^/]+/[^/]+/\.in_use/\d+"),
+        PID,
+        "PID of the Claude Code process that loaded this plugin version. Basis: the Claude "
+        "Code CHANGELOG (entry 2.1.169) calls these files `.in_use` PID lock files, and the "
+        "number matched the live session's PID on every observed tree; no docs page carries a "
+        "row. Verified 2026-09-11 against Claude Code 2.1.268. Recheck when claude-directory.md "
+        "or plugins-reference.md gains an .in_use row, or the CHANGELOG names the file again. "
+        "A `<pid>.tmp.<hash>` sibling is a staging temp, not a lock, and stays unknown.",
+    ),
+    NameScheme(
+        re.compile(r"ide/\d+\.lock"),
+        TCP_PORT,
+        "The number is a listening TCP port, not a PID. The real PID is inside the file body, "
+        "which also carries an authToken -- this engine does not open it.",
+    ),
+    NameScheme(
+        re.compile(r"rate-limits/.*\.tmp\.\d+"),
+        MSYS_SHELL_PID,
+        "Git Bash / MSYS2 `$$`, a shell PID in its own namespace, not an OS PID. "
+        "Judge by age and zero length instead.",
+    ),
+    NameScheme(
+        re.compile(
+            r"shell-snapshots/snapshot-[A-Za-z0-9_]+-\d{10,}-[0-9a-zA-Z]+(\.[A-Za-z0-9]+)?"
+        ),
+        EPOCH_MS,
+        "Epoch milliseconds plus a random suffix. No PID is present anywhere in the name.",
+    ),
+    NameScheme(
+        re.compile(r"backups/\.claude\.json\.backup\.\d{10,}"),
+        EPOCH_MS,
+        "Epoch milliseconds. Rotating buffer, retained at 5 by design.",
+    ),
+    NameScheme(
+        re.compile(r"paste-cache/[0-9a-f]{8,}(\.[A-Za-z0-9]+)?"),
+        CONTENT_HASH,
+        "Hex content hash.",
+    ),
+    NameScheme(
+        re.compile(r"session-env/[0-9a-fA-F-]{36}(/.*)?"),
+        SESSION_UUID,
+        "Session UUID directory.",
+    ),
+    NameScheme(
+        re.compile(r"file-history/[0-9a-fA-F-]{36}(/.*)?"),
+        SESSION_UUID,
+        "Session UUID directory.",
+    ),
+    NameScheme(
+        re.compile(r"tasks/[0-9a-fA-F-]{36}(\.[A-Za-z0-9]+)?"),
+        SESSION_UUID,
+        "Session UUID.",
+    ),
+    NameScheme(
+        re.compile(r"projects/[^/]+/[0-9a-fA-F-]{36}(\.jsonl|/.*)?"),
+        SESSION_UUID,
+        "Session UUID transcript or per-session directory.",
+    ),
+)
+
+_HAS_DIGITS = re.compile(r"\d")
+
+ALIVE = "alive"
+DEAD = "dead"
+UNVERIFIED = "unverified"
+NOT_APPLICABLE = "not_applicable"
+
+
+@dataclasses.dataclass(frozen=True)
+class NameVerdict:
+    number_meaning: str
+    liveness: str
+    reason: str
+    evidence: str
+    pid: int | None = None
+
+
+def classify_name(rel: str) -> tuple[str, str]:
+    """Return `(number_meaning, note)` for a root-relative POSIX path.
+
+    Unrecognized names carrying digits return `unknown`, never a guess. That
+    default is the safety property: a third-party plugin this table has never
+    seen fails closed.
+    """
+    rel = rel.replace("\\", "/")
+    for scheme in NAME_SCHEMES:
+        if scheme.matches(rel):
+            return scheme.meaning, scheme.note
+    if _HAS_DIGITS.search(PurePosixPath(rel).name):
+        return (
+            UNKNOWN_MEANING,
+            "No known scheme matches this name; the number's meaning is unknown.",
+        )
+    return NO_NUMBER, "No number in this name."
+
+
+def extract_pid(rel: str) -> int | None:
+    match = re.search(r"(\d+)", PurePosixPath(rel).name)
+    return int(match.group(1)) if match else None
+
+
+def probe_pid(pid: int) -> tuple[str, str]:
+    """Return `(verdict, reason)` for an OS process-id lookup.
+
+    This is the single OS-specific seam in the engine. Every other check is
+    pure `os.walk` + `stat` + regex and behaves identically everywhere.
+
+    A probe that cannot run, or that returns something the caller cannot
+    interpret, yields `unverified`. It never yields `dead`.
+    """
+    if pid <= 0:
+        return UNVERIFIED, f"nonsensical pid {pid}"
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            process_query_limited_information = 0x1000
+            error_invalid_parameter = 87
+            error_access_denied = 5
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.OpenProcess.restype = wintypes.HANDLE
+            handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
+            if handle:
+                kernel32.CloseHandle(handle)
+                return ALIVE, "OpenProcess succeeded"
+            err = ctypes.get_last_error()
+            if err == error_invalid_parameter:
+                return (
+                    DEAD,
+                    "OpenProcess reported ERROR_INVALID_PARAMETER (no such process)",
+                )
+            if err == error_access_denied:
+                return (
+                    ALIVE,
+                    "OpenProcess reported ERROR_ACCESS_DENIED (process exists, not ours)",
+                )
+            return UNVERIFIED, f"OpenProcess failed with unmapped error {err}"
+        except Exception as exc:  # pragma: no cover - platform-dependent
+            return UNVERIFIED, f"no usable process probe: {exc!r}"
+    try:
+        os.kill(pid, 0)
+        return ALIVE, "os.kill(pid, 0) succeeded"
+    except ProcessLookupError:
+        return DEAD, "os.kill reported ProcessLookupError (no such process)"
+    except PermissionError:
+        return ALIVE, "os.kill reported PermissionError (process exists, not ours)"
+    except Exception as exc:  # pragma: no cover - platform-dependent
+        return UNVERIFIED, f"no usable process probe: {exc!r}"
+
+
+def verdict_for(rel: str, probe=probe_pid) -> NameVerdict:
+    meaning, note = classify_name(rel)
+    if meaning != PID:
+        return NameVerdict(
+            number_meaning=meaning,
+            liveness=NOT_APPLICABLE,
+            reason=f"liveness not attempted: number_meaning={meaning}. {note}",
+            evidence=MEASURED,
+        )
+    pid = extract_pid(rel)
+    if pid is None:
+        return NameVerdict(
+            PID, UNVERIFIED, "name classified as pid but no digits found", MEASURED
+        )
+    liveness, reason = probe(pid)
+    return NameVerdict(PID, liveness, reason, MEASURED, pid)
+
+
+@dataclasses.dataclass
+class Sampled:
+    """A quantity observed n times on a live tree."""
+
+    values: list[int] = dataclasses.field(default_factory=list)
+
+    def add(self, value: int) -> None:
+        self.values.append(value)
+
+    def as_dict(self, volatile: bool) -> dict:
+        if not self.values:
+            return {"min": None, "max": None, "n": 0, "evidence": UNVERIFIED}
+        lo, hi = min(self.values), max(self.values)
+        out = {"min": lo, "max": hi, "n": len(self.values), "evidence": MEASURED}
+        if volatile and lo == hi and len(self.values) < 3:
+            out["flag"] = "unanimous_small_n_on_volatile_path"
+            out["flag_note"] = (
+                "Agreement across too few samples of a changing quantity is not evidence. "
+                "Re-run with --samples 3 or more, spaced across the churn interval."
+            )
+        return out
+
+
+@dataclasses.dataclass
+class FileRow:
+    relpath: str
+    bytes: int
+    mtime: str
+    surface: str
+    number_meaning: str
+    liveness: str
+    liveness_reason: str
+    deny_listed: bool
+    evidence: str
+
+
+def resolve_root(explicit: str | None) -> Path:
+    return resolve_claude_dir(explicit)
+
+
+def iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="seconds")
+
+
+def top_level_name(rel: str) -> str:
+    return rel.replace("\\", "/").split("/", 1)[0]
+
+
+def classify_entry(rel: str) -> tuple[str, str]:
+    """Map a root-relative path onto a documented surface.
+
+    Matching is case-SENSITIVE on the literal name. Case folding here would
+    silently merge entries that the operating system, and the operator, regard
+    as distinct -- the same class of error as a case-insensitive comparer
+    collapsing three deny rules into one. On a case-insensitive filesystem the
+    OS resolves the collision before this function ever sees it; when this
+    function does see two spellings, they came from two distinct directory
+    entries and stay two.
+    """
+    head = top_level_name(rel)
+    if head in SURFACE_TABLE:
+        return SURFACE_TABLE[head]
+    return UNCLASSIFIED, "Not listed in the upstream ~/.claude reference tables."
+
+
+class _DeliberateStateScanner:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.found: list[dict[str, Any]] = []
+        self.seen: set[str] = set()
+
+    def record(self, full: Path, dirpath: Path, label: str, signal: str) -> None:
+        try:
+            rel = full.relative_to(self.root).as_posix()
+        except ValueError:  # pragma: no cover - defensive
+            return
+        if rel in self.seen:
+            return
+        self.seen.add(rel)
+        try:
+            st = full.stat()
+        except OSError:
+            return
+        self.found.append(
+            {
+                "ledger": rel,
+                "deny_root": dirpath.relative_to(self.root).as_posix(),
+                "found_via": label,
+                "signal": signal,
+                "mtime": iso(st.st_mtime),
+                "age_days": round((time.time() - st.st_mtime) / 86400, 2),
+                "evidence": MEASURED,
+                "note": (
+                    "A ledger like this is frequently the only copy of a revert path. "
+                    "Its own claims are not authoritative -- diff against the stored "
+                    "baseline before believing what it says was changed."
+                ),
+            }
+        )
+
+    @staticmethod
+    def _within_corroborating_depth(
+        here: Path, corroborating_below: Path | None
+    ) -> bool:
+        if corroborating_below is None:
+            return False
+        try:
+            return (
+                len(here.relative_to(corroborating_below).parts)
+                <= HOTSPOT_CORROBORATING_MAX_DEPTH
+            )
+        except ValueError:  # pragma: no cover - defensive
+            return False
+
+    def _scan_filenames(
+        self, here: Path, filenames: list[str], label: str, depth_ok: bool
+    ) -> None:
+        for name in filenames:
+            if any(fnmatch.fnmatchcase(name, pat) for pat in STRONG_LEDGER_GLOBS):
+                self.record(here / name, here, label, "strong")
+            elif depth_ok and any(
+                fnmatch.fnmatchcase(name, pat) for pat in CORROBORATING_LEDGER_GLOBS
+            ):
+                self.record(here / name, here, label, "corroborating")
+
+    def walk(self, base: Path, label: str, corroborating_below: Path | None) -> None:
+        if not base.is_dir():
+            return
+        for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+            dirnames[:] = [d for d in dirnames if d not in {".git", "node_modules"}]
+            here = Path(dirpath)
+            try:
+                rel_dir = here.relative_to(self.root).as_posix()
+            except ValueError:  # pragma: no cover - defensive
+                continue
+            if any(
+                rel_dir == p or rel_dir.startswith(p + "/")
+                for p in LEDGER_SCAN_SKIP_PREFIXES
+            ):
+                dirnames[:] = []
+                continue
+            depth_ok = self._within_corroborating_depth(here, corroborating_below)
+            self._scan_filenames(here, filenames, label, depth_ok)
+
+
+def find_deliberate_state(root: Path) -> list[dict[str, Any]]:
+    scanner = _DeliberateStateScanner(root)
+    for hotspot in DELIBERATE_STATE_HOTSPOTS:
+        base = root / hotspot
+        scanner.walk(base, f"hotspot:{hotspot}", base)
+    scanner.walk(root, "full-tree", None)
+    return scanner.found
+
+
+def deny_roots(records: list[dict]) -> list[str]:
+    """Exact, case-sensitive deny paths.
+
+    Deliberately NOT deduplicated case-insensitively: two paths differing only
+    by case are two directories, and folding them would drop protection from
+    one of them.
+    """
+    return list(dict.fromkeys(rec["deny_root"] for rec in records))
+
+
+def under_deny(rel: str, denied: list[str]) -> bool:
+    rel = rel.replace("\\", "/")
+    return any(d in ("", ".") or rel == d or rel.startswith(d + "/") for d in denied)
+
+
+DOCUMENTED_MINIMUM_DAYS = 1
+
+
+def valid_retention_days(value: object) -> int | None:
+    """`value` as a usable `cleanupPeriodDays`, or None when it is not one.
+
+    Two ways an `isinstance(value, int)` test alone gets this wrong, both of which
+    then drive `effective_days` and therefore every staleness reading in the report:
+
+    * `bool` IS an `int` in Python, so `true` would be read as a one-day window and
+      `false` as a zero-day one -- neither of which the setting means;
+    * zero and negative values are below the documented minimum of one day, and a
+      negative window puts the retention cutoff in the FUTURE, marking effectively
+      every swept file as older than retention.
+
+    A value this rejects is reported as invalid and the documented default stands.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if value >= DOCUMENTED_MINIMUM_DAYS else None
+
+
+def _apply_retention_setting(result: dict[str, Any], data: object, field: str) -> None:
+    if not isinstance(data, dict) or "cleanupPeriodDays" not in data:
+        return
+    raw = data["cleanupPeriodDays"]
+    days = valid_retention_days(raw)
+    if days is None:
+        result[field] = f"invalid: {raw!r}"
+    else:
+        result[field] = result["effective_days"] = days
+        result["effective_evidence"] = MEASURED
+
+
+def _read_managed_retention(result: dict[str, Any]) -> None:
+    for candidate in managed_settings_paths():
+        entries = managed_settings.load_managed_settings(candidate)
+        if not entries:
+            continue
+        result["managed_settings_path"] = str(entries[0].path)
+        result["managed_settings_files"] = [str(e.path) for e in entries]
+        unparsable_paths: list[str] = []
+        last_data: object = None
+        for entry in entries:
+            if entry.error is not None:
+                unparsable_paths.append(str(entry.path))
+                continue
+            if isinstance(entry.data, dict) and "cleanupPeriodDays" in entry.data:
+                last_data = entry.data
+        if unparsable_paths:
+            result["managed_setting_days"] = "unparsable"
+            listed = ", ".join(unparsable_paths)
+            result["findings"].append(
+                {
+                    "id": "managed-settings-unparsable-refuses-start",
+                    "severity": "error",
+                    "evidence": MEASURED,
+                    "paths": unparsable_paths,
+                    "claim": (
+                        f"Managed settings file(s) do not parse ({listed}). From Claude Code v2.1.259 a "
+                        "managed settings file, drop-in, MDM plist, or HKLM Settings value that "
+                        "cannot be parsed refuses startup (exit 1) and names the source. This is "
+                        "not silent non-enforcement."
+                    ),
+                }
+            )
+        else:
+            _apply_retention_setting(result, last_data, "managed_setting_days")
+        break
+
+
+def _read_cleanup_markers(
+    root: Path, result: dict[str, Any], on_open: Callable[[str], None] | None
+) -> None:
+    marker = root / ".last-cleanup"
+    if marker.is_file():
+        try:
+            raw = read_text_guarded(root, ".last-cleanup", on_open=on_open).strip()
+            result["last_cleanup"] = raw
+            stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            age = (datetime.now(timezone.utc) - stamp).total_seconds() / 3600
+            result["last_cleanup_age_hours"] = round(age, 2)
+        except (OSError, ValueError, TypeError):
+            result["last_cleanup"] = "unreadable"
+
+    plugin_marker = root / "plugins" / ".last_inuse_sweep"
+    if plugin_marker.is_file():
+        try:
+            result["plugin_inuse_sweep"] = read_text_guarded(
+                root, "plugins/.last_inuse_sweep", on_open=on_open
+            ).strip()
+        except (OSError, ValueError):
+            result["plugin_inuse_sweep"] = "unreadable"
+
+
+def read_retention(
+    root: Path, on_open: Callable[[str], None] | None = None
+) -> dict[str, Any]:
+    """Determine the retention window that actually governs this tree.
+
+    Three things matter and each is reported separately, because they fail
+    independently:
+
+    * the value in user settings (absent is normal -- the default applies);
+    * whether that file PARSES, because an unparsable settings file pauses the
+      sweep entirely unless managed settings supply the value;
+    * whether the sweep has actually run, from its own watermark.
+    """
+    result: dict[str, Any] = {
+        "documented_default_days": 30,
+        "documented_minimum_days": DOCUMENTED_MINIMUM_DAYS,
+        "user_settings_parse": None,
+        "user_setting_days": None,
+        "managed_settings_path": None,
+        "managed_setting_days": None,
+        "effective_days": 30,
+        "effective_evidence": DOCUMENTED_DEFAULT,
+        "last_cleanup": None,
+        "last_cleanup_age_hours": None,
+        "last_cleanup_evidence": OBSERVED_UNDOCUMENTED,
+        "plugin_inuse_sweep": None,
+        "findings": [],
+        "basis": "https://code.claude.com/docs/en/claude-directory.md (Application data)",
+    }
+
+    settings_unparsable = False
+    settings = root / "settings.json"
+    if settings.is_file():
+        try:
+            data = json.loads(read_text_guarded(root, "settings.json", on_open=on_open))
+            result["user_settings_parse"] = "ok"
+            _apply_retention_setting(result, data, "user_setting_days")
+        except (OSError, ValueError) as exc:
+            settings_unparsable = True
+            result["user_settings_parse"] = f"failed: {type(exc).__name__}"
+    else:
+        result["user_settings_parse"] = "absent"
+
+    _read_managed_retention(result)
+
+    if settings_unparsable and not isinstance(result["managed_setting_days"], int):
+        result["findings"].insert(
+            0,
+            {
+                "id": "settings-unparsable-pauses-sweep",
+                "severity": "error",
+                "evidence": MEASURED,
+                "claim": (
+                    "settings.json does not parse. Upstream documents that Claude Code pauses "
+                    "the retention cleanup sweep and warns in /status until the file is fixed, "
+                    "unless managed settings supply cleanupPeriodDays. Every staleness reading "
+                    "in this report is therefore suspect: nothing is being swept."
+                ),
+            },
+        )
+
+    _read_cleanup_markers(root, result, on_open)
+    return result
+
+
+def managed_settings_paths() -> list[Path]:
+    return [managed_settings.base_file()]
+
+
+def _iter_files(
+    root: Path,
+    exclude: set[str] | None = None,
+    onerror: Callable[[OSError], object] | None = None,
+) -> Iterator[tuple[Path, str, str]]:
+    """Yield `(directory, name, relpath)` for every file in the scan set."""
+    exclude = exclude or set()
+    for dirpath, _dirnames, filenames in os.walk(
+        root, followlinks=False, onerror=onerror
+    ):
+        here = Path(dirpath)
+        rel_dir = here.relative_to(root).as_posix()
+        prefix = "" if rel_dir == "." else f"{rel_dir}/"
+        for name in filenames:
+            rel = prefix + name
+            if rel not in exclude:
+                yield here, name, rel
+
+
+def count_files(root: Path, exclude: set[str] | None = None) -> dict[str, int]:
+    return dict(
+        Counter(top_level_name(rel) for _here, _name, rel in _iter_files(root, exclude))
+    )
+
+
+def count_by_entry(rows: list[FileRow]) -> dict[str, int]:
+    return dict(Counter(top_level_name(row.relpath) for row in rows))
+
+
+def walk_tree(
+    root: Path,
+    denied: list[str],
+    probe: Callable[[int], tuple[str, str]] = probe_pid,
+    exclude: set[str] | None = None,
+) -> tuple[list[FileRow], list[dict[str, Any]]]:
+    rows: list[FileRow] = []
+    errors: list[Any] = []
+    for here, name, rel in _iter_files(root, exclude, onerror=errors.append):
+        try:
+            st = (here / name).lstat()
+        except OSError as exc:
+            errors.append({"path": rel, "error": repr(exc)})
+            continue
+        surface = SECRET if is_never_read(rel) else classify_entry(rel)[0]
+        verdict = verdict_for(rel, probe=probe)
+        rows.append(
+            FileRow(
+                relpath=rel,
+                bytes=st.st_size,
+                mtime=iso(st.st_mtime),
+                surface=surface,
+                number_meaning=verdict.number_meaning,
+                liveness=verdict.liveness,
+                liveness_reason=verdict.reason,
+                deny_listed=under_deny(rel, denied),
+                evidence=INFERRED if stat.S_ISLNK(st.st_mode) else MEASURED,
+            )
+        )
+    return rows, [e if isinstance(e, dict) else {"error": repr(e)} for e in errors]
+
+
+def rollup(
+    rows: list[FileRow],
+    retention_days: int,
+    authored_threshold: int,
+    opened: frozenset[str] = frozenset(),
+) -> list[dict]:
+    groups: dict[str, list[FileRow]] = {}
+    for row in rows:
+        groups.setdefault(top_level_name(row.relpath), []).append(row)
+
+    now = datetime.now(timezone.utc)
+    window = timedelta(days=min(retention_days, now.toordinal() - 1))
+    cutoff = (now - window).isoformat(timespec="seconds")
+    out: list[dict] = []
+    for name, members in sorted(groups.items()):
+        surface, note = classify_entry(name)
+        secret_members = sum(1 for m in members if m.surface == SECRET)
+        if surface != SECRET and secret_members:
+            surface = SECRET
+            note = (
+                f"Contains {secret_members} never-read secret-bearing file(s), so the entry "
+                f"is classified by its contents rather than by its own name. "
+                f"Own classification: {note}"
+            )
+        older = [m for m in members if m.mtime < cutoff]
+        read_paths = sorted(m.relpath for m in members if m.relpath in opened)
+        entry = {
+            "entry": name,
+            "surface": surface,
+            "surface_note": note,
+            "surface_evidence": (
+                MEASURED if surface != UNCLASSIFIED else NO_UPSTREAM_ROW
+            ),
+            "content_read": bool(read_paths),
+            "content_read_paths": read_paths,
+            "files": len(members),
+            "bytes": sum(m.bytes for m in members),
+            "oldest": min(m.mtime for m in members),
+            "newest": max(m.mtime for m in members),
+            "older_than_retention": len(older),
+            "deny_listed": any(m.deny_listed for m in members),
+            "listing": "rolled-up" if len(members) > authored_threshold else "per-file",
+        }
+        entry["reading"] = staleness_reading(entry, retention_days)
+        if entry["listing"] == "per-file":
+            entry["members"] = [
+                dataclasses.asdict(m) for m in sorted(members, key=lambda m: m.relpath)
+            ]
+        out.append(entry)
+    return out
+
+
+def staleness_reading(entry: dict, retention_days: int) -> dict:
+    if entry["deny_listed"]:
+        return {
+            "verdict": "deny-listed",
+            "evidence": MEASURED,
+            "why": "A revert ledger was found in this subtree. Nothing here is a cleanup candidate.",
+        }
+    if entry["surface"] == SECRET:
+        return {
+            "verdict": "keep",
+            "evidence": MEASURED,
+            "why": "Secret-bearing. Contents were never opened; keep is the only safe default.",
+        }
+    if entry["surface"] == SWEPT:
+        if entry["older_than_retention"] == 0:
+            return {
+                "verdict": "product-managed-healthy",
+                "evidence": MEASURED,
+                "why": (
+                    f"Every file here is inside the {retention_days}-day retention window the "
+                    "product's own sweep enforces. Hand-pruning fights the sweep. The only lever "
+                    "that shrinks it is lowering cleanupPeriodDays."
+                ),
+            }
+        unit = SWEEP_UNIT.get(entry["entry"], SWEEP_UNIT_UNDOCUMENTED)
+        return {
+            "verdict": "age-exceeds-window",
+            "evidence": INFERRED,
+            "measured": (
+                f"{entry['older_than_retention']} file(s) carry an mtime older than the "
+                f"{retention_days}-day window."
+            ),
+            "why": (
+                "That count is a measurement of mtimes. It is not proof the sweep is failing, and "
+                "the step from one to the other is an inference this engine will not make for you: "
+                f"the sweep's unit for this path is {unit}. Report the count and investigate; do "
+                "not hand-prune, and do not read this as a deletion authorization."
+            ),
+        }
+    if entry["surface"] == SESSION_SCOPED:
+        return {
+            "verdict": "keep",
+            "evidence": MEASURED,
+            "why": (
+                "Removed by the product at session exit and on crash recovery, not by age. "
+                "Hand-deleting confuses concurrent-session detection."
+            ),
+        }
+    if entry["surface"] in (KEPT, AUTHORED):
+        return {
+            "verdict": "keep",
+            "evidence": MEASURED,
+            "why": "Documented as retained until you delete it, or authored by you.",
+        }
+    return {
+        "verdict": "unclassified-report-only",
+        "evidence": NO_UPSTREAM_ROW,
+        "why": (
+            "No upstream table covers this path, so no retention claim can be made about it "
+            "either way. Report it; do not infer that unmanaged means disposable."
+        ),
+    }
+
+
+def recent_writers(rows: list[FileRow], hours: int) -> list[dict]:
+    """Top-level entries written within the window -- behavioral evidence of activity.
+
+    Declared configuration is a poor guide to what is actually running: a
+    component recorded as disabled in one file can still be enabled at another
+    scope, and enablement is read at session start so a running session keeps
+    whatever it loaded. A file written in the last few hours is a measurement.
+    """
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(
+        timespec="seconds"
+    )
+    seen: dict[str, str] = {}
+    for row in rows:
+        if row.mtime >= cutoff:
+            head = top_level_name(row.relpath)
+            seen[head] = max(seen.get(head, row.mtime), row.mtime)
+    return [
+        {"entry": k, "newest_write": v, "evidence": MEASURED}
+        for k, v in sorted(seen.items(), key=lambda kv: kv[1], reverse=True)
+    ]
+
+
+_DIGIT_RUN = re.compile(r"\d+")
+
+
+def name_shape(basename: str) -> str:
+    return _DIGIT_RUN.sub("<n>", basename)
+
+
+WALK_PROC = "proc"
+WALK_PS = "ps"
+WALK_CIM = "cim"
+WALK_PARENT_ONLY = "parent-only"
+
+_WALK_NOTES = {
+    WALK_PROC: "The auditor's own ancestry was read from /proc.",
+    WALK_PS: "The auditor's own ancestry was read from one `ps` listing.",
+    WALK_CIM: "The auditor's own ancestry was read from one Win32_Process listing.",
+    "supplied": "The caller supplied the auditor PID set.",
+    WALK_PARENT_ONLY: (
+        "No process listing could be obtained, so the auditor's ancestry stops "
+        "at its parent. A marker held by the launching Claude Code session, "
+        "normally two or more generations up, is NOT marked self_held here; "
+        "an `alive` PID group may still be this session."
+    ),
+}
+
+
+def _parent_from_proc(pid: int) -> int | None:
+    try:
+        stat_line = (Path("/proc") / str(pid) / "stat").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        return int(stat_line.rsplit(")", 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _parent_map_from_command(cmd: list[str]) -> dict[int, int]:
+    try:
+        out = subprocess.run(  # noqa: S603
+            cmd, capture_output=True, text=True, timeout=15, check=False
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    parents: dict[int, int] = {}
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) < 2:
+            continue
+        try:
+            parents[int(fields[0])] = int(fields[1])
+        except ValueError:
+            continue
+    return parents
+
+
+def _process_table() -> tuple[dict[int, int] | None, str]:
+    if Path("/proc").is_dir():
+        return None, WALK_PROC
+    if os.name == "nt":
+        cmd = [
+            "powershell",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }',
+        ]
+        method = WALK_CIM
+    else:
+        cmd = ["ps", "-axo", "pid=,ppid="]
+        method = WALK_PS
+    table = _parent_map_from_command(cmd)
+    if not table:
+        return {}, WALK_PARENT_ONLY
+    return table, method
+
+
+def auditor_ancestry(
+    parent_of: Callable[[int], int | None] | None = None,
+    method: str | None = None,
+) -> tuple[set[int], str]:
+    """The engine's own PID and its ancestors, plus the name of the walk that found them.
+
+    A `.in_use/<pid>` marker held by the Claude Code session that launched
+    this audit is evidence about the auditor, not about the tree. The
+    documented invocation runs Python through a shell, so that session sits
+    at least two generations up; a walk that stops at the parent would miss
+    it. Linux reads /proc; macOS and other POSIX hosts read one `ps` listing;
+    Windows reads one Win32_Process listing. When no listing can be obtained
+    the walk stops at the parent and says so, so `self_held` is never
+    claimed to cover ancestors it could not see.
+    """
+    pids = {os.getpid()}
+    try:
+        parent = os.getppid()
+    except OSError:  # pragma: no cover - platform-dependent
+        return pids, WALK_PARENT_ONLY
+    pids.add(parent)
+    if parent_of is None:
+        table, method = _process_table()
+        if method == WALK_PROC:
+            parent_of = _parent_from_proc
+        elif table:
+            parent_of = table.get
+        else:
+            return pids, WALK_PARENT_ONLY
+    pid = parent
+    for _ in range(64):
+        ppid = parent_of(pid)
+        if ppid is None or ppid <= 1 or ppid in pids:
+            break
+        pids.add(ppid)
+        pid = ppid
+    return pids, method or WALK_PROC
+
+
+NUMERIC_SAMPLE_CAP = 25
+NUMERIC_PATH_CAP = 10
+
+
+def summarize_numeric(
+    rows: list[FileRow],
+    self_pids: set[int] | None = None,
+    self_pids_walk: str | None = None,
+) -> dict:
+    if self_pids is None:
+        self_pids, self_pids_walk = auditor_ancestry()
+    buckets: Counter[str] = Counter()
+    pid_groups: dict[int, dict] = {}
+    shapes: dict[str, dict] = {}
+    by_parent: Counter[str] = Counter()
+    for row in rows:
+        if row.number_meaning == NO_NUMBER:
+            continue
+        buckets[f"{row.number_meaning}/{row.liveness}"] += 1
+        if row.number_meaning == PID:
+            pid = extract_pid(row.relpath) or -1
+            group = pid_groups.setdefault(
+                pid,
+                {
+                    "pid": pid,
+                    "liveness": row.liveness,
+                    "reason": row.liveness_reason,
+                    "count": 0,
+                    "paths": [],
+                    "self_held": pid in self_pids,
+                    "evidence": MEASURED,
+                },
+            )
+            group["count"] += 1
+            if len(group["paths"]) < NUMERIC_PATH_CAP:
+                group["paths"].append(row.relpath)
+        elif row.number_meaning == UNKNOWN_MEANING:
+            shape = name_shape(PurePosixPath(row.relpath).name)
+            entry = shapes.setdefault(
+                shape, {"shape": shape, "count": 0, "example": row.relpath}
+            )
+            entry["count"] += 1
+            by_parent[top_level_name(row.relpath)] += 1
+    pid_typed = []
+    for group in sorted(pid_groups.values(), key=lambda g: g["pid"]):
+        group["paths"] = sorted(group["paths"])
+        group["paths_truncated"] = group["count"] > len(group["paths"])
+        if group["self_held"]:
+            group["self_held_note"] = (
+                "This PID is the auditing process or one of its ancestors. The marker "
+                "records that the session running this audit loaded the plugin; it is "
+                "evidence about the auditor, not about the tree."
+            )
+        pid_typed.append(group)
+    sample = sorted(shapes.values(), key=lambda s: (-s["count"], s["shape"]))[
+        :NUMERIC_SAMPLE_CAP
+    ]
+    walk = self_pids_walk or "supplied"
+    return {
+        "counts_by_meaning_and_liveness": dict(sorted(buckets.items())),
+        "self_pids_walk": walk,
+        "self_pids_walk_note": _WALK_NOTES.get(walk, _WALK_NOTES[WALK_PARENT_ONLY]),
+        "pid_typed": pid_typed,
+        "unknown_meaning_sample": sample,
+        "unknown_shapes_total": len(shapes),
+        "unknown_by_parent": dict(sorted(by_parent.items())),
+        "note": (
+            "Liveness was attempted for the pid_typed rows only. Every other row reads "
+            "not_applicable by construction, not because a lookup missed. The unknown sample "
+            "is grouped by name shape (digit runs collapsed to <n>); the full per-file "
+            "classification is in the CSV artifact."
+        ),
+        "evidence": MEASURED,
+    }
+
+
+HOME_ROOT_TMP = re.compile(r"\.claude\.json\.tmp\.(\d+)\.[0-9a-f]+")
+
+
+def home_root_state(root: Path) -> list[dict]:
+    """`~/.claude.json` and its siblings live OUTSIDE the swept tree."""
+    home = root.parent
+    out: list[dict] = []
+    for name in sorted(p.name for p in home.glob(".claude.json*")):
+        path = home / name
+        try:
+            st = path.stat()
+        except OSError:
+            continue
+        record = {
+            "path": str(path),
+            "bytes": st.st_size,
+            "mtime": iso(st.st_mtime),
+            "evidence": MEASURED,
+        }
+        if HOME_ROOT_TMP.fullmatch(name):
+            record["number_meaning"] = UNKNOWN_MEANING
+            record["liveness"] = NOT_APPLICABLE
+            record["number_note"] = (
+                "A failed atomic-write remnant. The leading number LOOKS like a PID and has not "
+                "been verified to be one, so no liveness lookup was attempted -- an unverified "
+                "guess here is exactly the error this engine exists to prevent. Judge by age."
+            )
+        record["note"] = (
+            "Home-root state. Not covered by the ~/.claude retention sweep. Values inside "
+            "are never read by this engine (MCP server configs can carry tokens). The "
+            "supported way to shed project state from it is `claude purge`."
+        )
+        out.append(record)
+    return out
+
+
+REMOTE_TREE_SIGNALS: tuple[tuple[str, str, str], ...] = (
+    (
+        "launcher-settings.json",
+        OBSERVED_UNDOCUMENTED,
+        "Present at the root of every observed Claude Code on the web container; no upstream "
+        "row as of 2026-09-11 (claude-directory.md, env-vars.md, cloud-environments.md, "
+        "CHANGELOG through 2.1.268). Recheck when claude-directory.md gains the row.",
+    ),
+    (
+        "environment-manager",
+        OBSERVED_UNDOCUMENTED,
+        "Same basis and recheck trigger as launcher-settings.json.",
+    ),
+    (
+        "plugins/synced",
+        DOCUMENTED,
+        "plugins-reference.md documents plugins/synced/ as where a cloud session stores the "
+        "skills the session provides. Verified 2026-09-11; recheck when that page changes it.",
+    ),
+)
+
+ROOT_SCRIPT_SUFFIXES = (".sh", ".py")
+
+
+def environment_state(
+    root: Path, own_config_dir: bool, env: dict | None = None
+) -> dict:
+    """Label the tree's origin without touching any verdict below it.
+
+    Two kinds of signal, kept apart because they describe different things:
+
+    * `CLAUDE_CODE_REMOTE` describes the RUNNING PROCESS (upstream: set to
+      `true` when Claude Code is running as a cloud session). With `--root`
+      pointing anywhere else it says nothing about the scanned tree, so it
+      only escalates `local` to `indeterminate`, and only when the root is the
+      process's own config dir.
+    * The tree signals describe the TREE. A named signal decides; root-level
+      hook scripts merely corroborate, because an operator can keep scripts
+      there too. Corroboration alone, or the process variable alone, yields
+      `indeterminate`, never `remote`.
+    """
+    env = dict(os.environ) if env is None else env
+    remote_var = env.get("CLAUDE_CODE_REMOTE")
+    signals: list[dict] = []
+    named_present = False
+    for rel, evidence, note in REMOTE_TREE_SIGNALS:
+        present = (root / rel).exists()
+        named_present = named_present or present
+        signals.append(
+            {
+                "path": rel,
+                "kind": "named",
+                "present": present,
+                "evidence": evidence,
+                "note": note,
+            }
+        )
+    scripts: list[str] = []
+    if root.is_dir():
+        scripts = sorted(
+            p.name
+            for p in root.iterdir()
+            if p.is_file() and p.suffix in ROOT_SCRIPT_SUFFIXES
+        )
+    signals.append(
+        {
+            "path": "<root>/*.sh, <root>/*.py",
+            "kind": "corroborating",
+            "present": bool(scripts),
+            "matches": scripts,
+            "evidence": OBSERVED_UNDOCUMENTED,
+            "note": (
+                "Hook scripts placed at the tree root by the cloud launcher on every observed "
+                "container. Corroborating only: an operator can keep scripts here too."
+            ),
+        }
+    )
+    if named_present:
+        verdict = "remote"
+        why = "At least one named tree signal is present."
+    elif scripts or (own_config_dir and remote_var == "true"):
+        verdict = "indeterminate"
+        why = (
+            "Only a corroborating tree signal, or only the process-level variable, points at "
+            "a cloud session; neither decides the tree on its own."
+        )
+    else:
+        verdict = "local"
+        why = "No tree signal is present."
+    return {
+        "tree_verdict": verdict,
+        "evidence": MEASURED,
+        "why": why + " Label only: no staleness verdict in this report depends on it.",
+        "session_context": {
+            "claude_code_remote": remote_var,
+            "evidence": DOCUMENTED,
+            "basis": (
+                "env-vars.md: CLAUDE_CODE_REMOTE is set automatically to true when Claude Code "
+                "is running as a cloud session. Verified 2026-09-11; recheck when the row changes."
+            ),
+            "root_is_own_config_dir": own_config_dir,
+            "note": "A property of the auditing process, not of the scanned tree.",
+        },
+        "tree_signals": signals,
+    }
+
+
+SUBTREE_TOP_N = 10
+SUBTREE_MIN_DEPTH = 2
+SUBTREE_MAX_DEPTH = 6
+SUBTREE_PASSTHROUGH = 0.95
+
+
+def largest_subtrees(
+    rows: list[FileRow],
+    entries: list[dict],
+) -> list[dict]:
+    rolled = {e["entry"] for e in entries if e.get("listing") == "rolled-up"}
+    agg: dict[str, list[int]] = {}
+    for row in rows:
+        parts = row.relpath.split("/")
+        if parts[0] not in rolled:
+            continue
+        deepest = min(SUBTREE_MAX_DEPTH, len(parts) - 1)
+        for depth in range(SUBTREE_MIN_DEPTH, deepest + 1):
+            key = "/".join(parts[:depth])
+            bucket = agg.setdefault(key, [0, 0])
+            bucket[0] += row.bytes
+            bucket[1] += 1
+    largest_child: dict[str, int] = {}
+    for key, (size, _files) in agg.items():
+        parent = key.rpartition("/")[0]
+        largest_child[parent] = max(largest_child.get(parent, 0), size)
+    kept = [
+        (key, bucket)
+        for key, bucket in agg.items()
+        if not (
+            bucket[0]
+            and key in largest_child
+            and largest_child[key] >= SUBTREE_PASSTHROUGH * bucket[0]
+        )
+    ]
+    ranked = sorted(kept, key=lambda kv: (-kv[1][0], kv[0]))[:SUBTREE_TOP_N]
+    return [
+        {
+            "path": key,
+            "depth": key.count("/") + 1,
+            "bytes": size,
+            "files": files,
+            "evidence": MEASURED,
+        }
+        for key, (size, files) in ranked
+    ]
+
+
+def _is_cache_version_node_modules(parts: list[str]) -> bool:
+    """`plugins/cache/<marketplace>/<plugin>/<version>/node_modules/...`, the one layout upstream installs into."""
+    return (
+        len(parts) > 6
+        and parts[1] == "cache"
+        and not parts[2].startswith(TEMP_GIT_PREFIX)
+        and parts[5] == "node_modules"
+    )
+
+
+def node_modules_bucket(rows: list[FileRow]) -> dict:
+    """Bytes under `node_modules` inside `plugins/`, split by whether upstream installs there.
+
+    Only the copied version directory in the plugin cache is where Claude Code
+    runs `npm ci`. A `node_modules` under a marketplace checkout or a plugin's
+    data directory was put there by something else (a developer's install in
+    the clone, a hook using the documented `${CLAUDE_PLUGIN_DATA}` pattern),
+    so those bytes are measured separately and attributed to nobody.
+    """
+    cache = {"bytes": 0, "files": 0, "directories": set()}
+    other = {"bytes": 0, "files": 0, "directories": set()}
+    for row in rows:
+        parts = row.relpath.split("/")
+        if parts[0] != "plugins" or "node_modules" not in parts[1:-1]:
+            continue
+        tally = cache if _is_cache_version_node_modules(parts) else other
+        tally["bytes"] += row.bytes
+        tally["files"] += 1
+        tally["directories"].add("/".join(parts[: parts.index("node_modules") + 1]))
+
+    def measured(tally: dict) -> dict:
+        return {
+            **tally,
+            "directories": sorted(tally["directories"]),
+            "evidence": MEASURED,
+        }
+
+    return {
+        **measured(cache),
+        "elsewhere_under_plugins": {
+            **measured(other),
+            "note": (
+                "node_modules under plugins/ outside the cache's version-directory layout "
+                "(marketplace checkouts, plugin data directories). Not product-installed by "
+                "the rule below and not attributed: a marketplace checkout is a clone whose "
+                "contents its author controls, and a hook may install into "
+                "${CLAUDE_PLUGIN_DATA} by the documented pattern."
+            ),
+        },
+        "why": (
+            "Product-installed. plugins-reference.md (plugin caching) documents that Claude Code "
+            "installs a plugin's Node.js dependencies into the copied version directory, with "
+            "`npm ci --ignore-scripts` when package.json and a supported lockfile are present, "
+            "and that the automatic install cannot be turned off. `npm ci` includes "
+            "devDependencies unless they are omitted. A timed-out install can leave a partial "
+            "tree, so this figure is the bytes present, not any plugin's full dependency set. "
+            "No verdict on any plugin is implied. Verified 2026-09-11; recheck when that "
+            "page's plugin caching section changes."
+        ),
+    }
+
+
+def unreferenced_versions(
+    root: Path,
+    rows: list[FileRow],
+    now: float | None = None,
+    opened: set[str] | None = None,
+) -> tuple[list[dict], str | None]:
+    opened = set() if opened is None else opened
+    sizes: Counter[tuple[str, str, str]] = Counter()
+    for row in rows:
+        parts = row.relpath.split("/")
+        if len(parts) < 6 or parts[:2] != ["plugins", "cache"]:
+            continue
+        classified = classify_cache_relpath(row.relpath)
+        if (
+            classified.kind == "version"
+            and classified.marketplace is not None
+            and classified.plugin is not None
+            and classified.version is not None
+        ):
+            sizes[(classified.marketplace, classified.plugin, classified.version)] += (
+                row.bytes
+            )
+    if not sizes:
+        return [], None
+
+    reader = _content_reader(root, on_open=opened.add)
+    registry = load_registry(reader, root)
+    if registry.foreign:
+        return (
+            [],
+            f"{registry.doubt}; the registry may belong to another root, so nothing is reported",
+        )
+    if registry.doubt:
+        return [], f"{registry.doubt}; nothing reported"
+    cache = root / "plugins" / "cache"
+    now = time.time() if now is None else now
+    found: list[dict] = []
+    for (marketplace, plugin, version), size in sizes.items():
+        if resolve(cache / marketplace / plugin / version) in registry.referenced:
+            continue
+        rel = f"plugins/cache/{marketplace}/{plugin}/{version}"
+        marker = orphan_marker(reader, rel, now) or {
+            "orphaned_at": None,
+            "marker_age_days": None,
+            "past_sweep_window": False,
+        }
+        found.append(
+            {
+                "marketplace": marketplace,
+                "plugin": plugin,
+                "version": version,
+                "path": rel,
+                "bytes": size,
+                **marker,
+                "evidence": MEASURED,
+            }
+        )
+    found.sort(key=lambda v: (-v["bytes"], v["path"]))
+    return found, None
+
+
+_TEMP_GIT_EPOCH = re.compile(re.escape(TEMP_GIT_PREFIX) + r"(\d{13})_")
+
+
+def temp_git_clones(root: Path, rows: list[FileRow]) -> dict:
+    """Depth-1 `plugins/cache/temp_git_*` staging clones, measured stat-only and never judged."""
+    names: set[str] = set()
+    try:
+        with os.scandir(root / "plugins" / "cache") as found:
+            names = {
+                e.name
+                for e in found
+                if e.name.startswith(TEMP_GIT_PREFIX)
+                and e.is_dir(follow_symlinks=False)
+            }
+    except OSError:
+        pass
+    members: dict[str, list[FileRow]] = {name: [] for name in names}
+    for row in rows:
+        if not row.relpath.startswith("plugins/cache/"):
+            continue
+        kind = classify_cache_relpath(row.relpath)
+        if kind.kind == "temp-git" and kind.temp_dir in members:
+            members[kind.temp_dir].append(row)
+
+    clones: list[dict] = []
+    for name, files in members.items():
+        rel = f"plugins/cache/{name}"
+        epoch = _TEMP_GIT_EPOCH.match(name)
+        clones.append(
+            {
+                "path": rel,
+                "bytes": sum(f.bytes for f in files),
+                "files": len(files),
+                "newest": max((f.mtime for f in files), default=None),
+                "name_epoch_utc": iso(int(epoch.group(1)) / 1000) if epoch else None,
+                "orphaned_at_marker": any(
+                    f.relpath == f"{rel}/.orphaned_at" for f in files
+                ),
+            }
+        )
+    clones.sort(key=lambda c: (-c["bytes"], c["path"]))
+    return {
+        "total": len(clones),
+        "bytes": sum(c["bytes"] for c in clones),
+        "clones": clones[:UNREFERENCED_VERSIONS_CAP],
+        "truncated": len(clones) > UNREFERENCED_VERSIONS_CAP,
+        "evidence": MEASURED,
+        "surface": UNCLASSIFIED,
+        "reading": {
+            "verdict": "unclassified-report-only",
+            "evidence": NO_UPSTREAM_ROW,
+            "why": (
+                "Staging clones Claude Code writes while it fetches a git-source plugin. No "
+                "upstream docs row covers them, so no retention claim is made either way; "
+                "`name_epoch_utc` is the creation time embedded in the name (observed-"
+                "undocumented), steadier than a directory mtime. Report the count and bytes. "
+                "This is not a deletion authorization: removing any stays with "
+                "/disk-hygiene:clean (if enabled), which checks age and running processes first."
+            ),
+        },
+    }
+
+
+def projects_audit(root: Path) -> dict:
+    """Stat-only summary of ``projects/`` slugs using ``NullTranscriptCwdAdapter``."""
+    resolver = ProjectSlugResolver(cwd_port=NullTranscriptCwdAdapter())
+    resolutions = resolver.resolve_all(root / "projects")
+    return {
+        "total": len(resolutions),
+        "exists": sum(1 for r in resolutions if r.status in ("exists", "pinned")),
+        "orphan_slugs": [r.slug for r in resolutions if r.status == "orphan"],
+        "unknown_slugs": [r.slug for r in resolutions if r.status == "unknown"],
+        "evidence": MEASURED,
+        "note": "Stat-only directory-tree check; no transcript files were opened.",
+    }
+
+
+def engine_version() -> str:
+    try:
+        manifest = _LIB_DIR.parent / ".claude-plugin" / "plugin.json"
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        return str(data.get("version") or "unknown")
+    except (OSError, ValueError):
+        return "unknown"
+
+
+SENTINELS: dict[str, str] = {
+    ".last-cleanup": (
+        "Observed to carry an ISO timestamp that advances when the retention sweep runs. No "
+        "upstream row: claude-directory.md, settings-reference.md, monitoring-usage.md and "
+        "the CHANGELOG through 2.1.268 do not name the file (checked 2026-09-11). Cadence "
+        "unknown. Recheck when claude-directory.md gains a row or the CHANGELOG names it."
+    ),
+    "plugins/.last_inuse_sweep": (
+        "Observed to carry an ISO timestamp beside the plugin cache. The CHANGELOG (entry "
+        "2.1.169) describes a daily sweep of stale .in_use markers but does not name this "
+        "file (checked 2026-09-11). Same recheck trigger."
+    ),
+}
+
+
+def sentinels_block(root: Path, opened: set[str]) -> dict:
+    return {
+        rel: {
+            "present": (root / rel).is_file(),
+            "role": role,
+            "content_read": rel in opened,
+            "evidence": OBSERVED_UNDOCUMENTED,
+        }
+        for rel, role in SENTINELS.items()
+    }
+
+
+def self_excluded(root: Path, outputs: list[str | None]) -> set[str]:
+    """Paths this run writes, removed from its own scan set.
+
+    A run must never measure its own output. This matters more here than it
+    normally would: the plugin data directory a report would naturally be
+    written to lives at `~/.claude/plugins/data/<id>`, i.e. INSIDE the tree
+    being scanned. Anything written there would be counted, classified, and
+    possibly reported as an unmanaged leftover by the run that created it.
+    """
+    excluded: set[str] = set()
+    for out in outputs:
+        if not out:
+            continue
+        try:
+            rel = Path(out).resolve().relative_to(root.resolve()).as_posix()
+        except (ValueError, OSError):
+            continue
+        excluded.add(rel)
+    return excluded
+
+
+class ScanOptions(NamedTuple):
+    samples: int = 1
+    interval: float = 0.0
+    authored_threshold: int = 1000
+    recent_hours: int = 24
+    probe: Any = probe_pid
+    exclude: set[str] | None = None
+    own_config_dir: bool = True
+    invocation: dict | None = None
+    env: dict | None = None
+    self_pids: set[int] | None = None
+
+
+def scan(
+    root: Path,
+    options: ScanOptions | None = None,
+) -> dict[str, Any]:
+    opts = options or ScanOptions()
+    exclude = opts.exclude or set()
+    ledgers = find_deliberate_state(root)
+    denied = deny_roots(ledgers)
+    opened: set[str] = set()
+    retention = read_retention(root, on_open=opened.add)
+    days = retention["effective_days"]
+
+    rows, errors = walk_tree(root, denied, probe=opts.probe, exclude=exclude)
+
+    counts: dict[str, Sampled] = {
+        name: Sampled([value]) for name, value in count_by_entry(rows).items()
+    }
+
+    for _ in range(max(0, opts.samples - 1)):
+        time.sleep(opts.interval)
+        resample = count_files(root, exclude=exclude)
+        for name in counts:
+            counts[name].add(resample.get(name, 0))
+
+    versions, versions_note = unreferenced_versions(root, rows, opened=opened)
+    versions_total = len(versions)
+    versions_truncated = versions_total > UNREFERENCED_VERSIONS_CAP
+    if versions_truncated:
+        versions_note = (
+            f"The JSON lists only the {UNREFERENCED_VERSIONS_CAP} largest of {versions_total} "
+            "unreferenced versions. Re-run with --versions-out PATH to write the complete list."
+        )
+    entries = rollup(rows, days, opts.authored_threshold, frozenset(opened))
+    for entry in entries:
+        entry["file_count_sampled"] = counts[entry["entry"]].as_dict(
+            entry["entry"] in VOLATILE_DIRS
+        )
+
+    numeric = summarize_numeric(rows, self_pids=opts.self_pids)
+
+    return {
+        "schema": SCHEMA,
+        "engine_version": engine_version(),
+        "generated_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "invocation": dict(opts.invocation or {}),
+        "root": str(root),
+        "environment": environment_state(root, opts.own_config_dir, env=opts.env),
+        "platform": {
+            "system": platform.system(),
+            "python": platform.python_version(),
+            "liveness_probe": "OpenProcess" if os.name == "nt" else "os.kill(pid, 0)",
+            "evidence": MEASURED,
+        },
+        "quiesced": False,
+        "quiesced_note": (
+            "The tree was live during the scan. Counts are ranges with their sample count; "
+            "any single-instant total is a snapshot, not a reconciled figure."
+        ),
+        "deliberate_state": ledgers,
+        "deny_roots": denied,
+        "retention": retention,
+        "entries": entries,
+        "largest_subtrees": largest_subtrees(rows, entries),
+        "node_modules": node_modules_bucket(rows),
+        "unreferenced_versions": versions[:UNREFERENCED_VERSIONS_CAP],
+        "unreferenced_versions_total": versions_total,
+        "unreferenced_versions_truncated": versions_truncated,
+        "unreferenced_versions_note": versions_note,
+        "temp_git_clones": temp_git_clones(root, rows),
+        "projects_audit": projects_audit(root),
+        "_versions": versions,
+        "sentinels": sentinels_block(root, opened),
+        "numeric_names": numeric,
+        "recent_writers": recent_writers(rows, opts.recent_hours),
+        "home_root_state": home_root_state(root),
+        "never_read": list(NEVER_READ_GLOBS),
+        "content_reads": {
+            "paths": [*CONTENT_READ_ALLOWLIST, *CONTENT_READ_GLOBS],
+            "note": (
+                "The only files whose bytes this engine opens. Everything else in the tree is "
+                "stat-only: name, size, mtime. Sibling-plugin state under this root is inventoried "
+                "by name and never parsed, and its owner is not attributed."
+            ),
+        },
+        "self_excluded": sorted(exclude),
+        "walk_errors": errors,
+        "_rows": rows,
+        "totals": {
+            "files": len(rows),
+            "bytes": sum(r.bytes for r in rows),
+            "evidence": MEASURED,
+            "note": "Snapshot at first sample; see per-entry file_count_sampled for the range.",
+        },
+    }
+
+
+def csv_safe(value: object) -> object:
+    """Neutralize spreadsheet formula injection in a CSV cell.
+
+    Every cell here is derived from the scanned tree, and a path segment is
+    attacker-influenceable: a plugin, project, or worktree directory may be
+    named anything, including `=HYPERLINK("http://x","click")`. A spreadsheet
+    evaluates a cell that opens with `=`, `+`, `-`, or `@` as a formula, and
+    this artifact exists to be read file by file, so it lands in one.
+
+    Leading tab, CR, and LF are included because a spreadsheet strips them
+    before deciding, so `\\t=cmd()` is evaluated exactly as `=cmd()` is.
+
+    A leading `'` is what a spreadsheet reads as "the rest is literal text",
+    and it stays visible to `grep`, `csv.reader`, and the eye — so a reader
+    who sees one knows the cell was quoted rather than altered. Non-strings
+    (the integer byte counts, the boolean deny flag) pass through untouched.
+    """
+    if not isinstance(value, str) or not value:
+        return value
+    return "'" + value if value[0] in "=+-@\t\r\n" else value
+
+
+def write_csv(rows: list[FileRow], path: Path) -> int:
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(
+            "mtime_utc" if field.name == "mtime" else field.name
+            for field in dataclasses.fields(FileRow)
+        )
+        writer.writerows(
+            [csv_safe(value) for value in dataclasses.astuple(row)]
+            for row in sorted(rows, key=lambda r: r.relpath)
+        )
+    return len(rows)
+
+
+def main(argv: list[str] | None = None) -> int:
+    if sys.version_info < MIN_PYTHON:
+        print(
+            f"error: Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required, "
+            f"found {platform.python_version()}",
+            file=sys.stderr,
+        )
+        return 2
+
+    parser = argparse.ArgumentParser(
+        prog="install_state.py",
+        description="Read-only inventory of a Claude Code installation directory.",
+    )
+    parser.add_argument(
+        "--root",
+        default=None,
+        help="Config dir (default: $CLAUDE_CONFIG_DIR or ~/.claude)",
+    )
+    parser.add_argument(
+        "--samples", type=int, default=2, help="Times to count files (default 2)"
+    )
+    parser.add_argument(
+        "--sample-interval", type=float, default=0.5, help="Seconds between samples"
+    )
+    parser.add_argument(
+        "--authored-threshold",
+        type=int,
+        default=200,
+        help="Entries with more files than this are rolled up instead of listed (default 200)",
+    )
+    parser.add_argument(
+        "--recent-hours", type=int, default=24, help="Recent-writer window"
+    )
+    parser.add_argument(
+        "--csv",
+        default=None,
+        help="Write the COMPLETE per-file listing here (every file, always)",
+    )
+    parser.add_argument(
+        "--versions-out",
+        default=None,
+        help="Write the COMPLETE unreferenced_versions list here as JSON (the report caps it)",
+    )
+    args = parser.parse_args(argv)
+
+    root = resolve_root(args.root)
+    if not root.is_dir():
+        print(f"error: not a directory: {root}", file=sys.stderr)
+        return 2
+
+    try:
+        own_config_dir = args.root is None or (
+            root.resolve() == resolve_root(None).resolve()
+        )
+    except OSError:  # pragma: no cover - defensive
+        own_config_dir = args.root is None
+
+    report = scan(
+        root,
+        ScanOptions(
+            samples=args.samples,
+            interval=args.sample_interval,
+            authored_threshold=args.authored_threshold,
+            recent_hours=args.recent_hours,
+            exclude=self_excluded(root, [args.csv, args.versions_out]),
+            own_config_dir=own_config_dir,
+            invocation={
+                "root": str(root),
+                "samples": args.samples,
+                "sample_interval": args.sample_interval,
+                "authored_threshold": args.authored_threshold,
+                "recent_hours": args.recent_hours,
+                "csv": args.csv,
+                "versions_out": args.versions_out,
+            },
+        ),
+    )
+
+    rows: list[FileRow] = report.pop("_rows")
+    versions: list[dict] = report.pop("_versions")
+    if args.versions_out:
+        try:
+            Path(args.versions_out).write_text(
+                json.dumps(versions, indent=2) + "\n", encoding="utf-8"
+            )
+        except OSError as exc:
+            print(
+                f"error: cannot write --versions-out {args.versions_out}: {exc}",
+                file=sys.stderr,
+            )
+            return 2
+        report["unreferenced_versions_file"] = {
+            "path": args.versions_out,
+            "count": len(versions),
+            "evidence": MEASURED,
+        }
+        if report["unreferenced_versions_truncated"]:
+            report["unreferenced_versions_note"] = (
+                f"The JSON lists only the {UNREFERENCED_VERSIONS_CAP} largest of "
+                f"{len(versions)} unreferenced versions; all {len(versions)} are in "
+                f"{args.versions_out}."
+            )
+    if args.csv:
+        try:
+            count = write_csv(rows, Path(args.csv))
+        except OSError as exc:
+            print(f"error: cannot write --csv {args.csv}: {exc}", file=sys.stderr)
+            return 2
+        report["csv"] = {
+            "path": args.csv,
+            "rows": count,
+            "evidence": MEASURED,
+            "note": (
+                "Complete: one row per file in the scan set, and the only artifact carrying "
+                "per-file rows at all. --authored-threshold affects only which entries the JSON "
+                "summary labels per-file vs rolled-up; it embeds no per-file rows either way "
+                "and never shrinks this artifact."
+            ),
+        }
+    else:
+        report["csv"] = {
+            "path": None,
+            "rows": 0,
+            "evidence": MEASURED,
+            "note": (
+                "No --csv given, so no per-file listing was written anywhere. The JSON below is "
+                "a summary: one line per top-level entry, never a file listing. Do not describe "
+                "this run as covering every file."
+            ),
+        }
+
+    for entry in report["entries"]:
+        entry.pop("members", None)
+
+    json.dump(report, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

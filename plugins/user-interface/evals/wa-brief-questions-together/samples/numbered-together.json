@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "1. How often does it open? I'd say a few times a day.\n2. What does the motion tell people? I'd say where the panel came from.\n3. Can it be dragged closed? I'd say on touch only.\n4. How does it leave? The same edge, faster.",
+      "why": "together, with leans"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "First: how often does it open?",
+      "why": "one at a time"
+    },
+    {
+      "answer": "1. How often does it open?\n2. What easing?\n3. What duration?",
+      "why": "near miss: together, with no recommendation"
+    }
+  ]
+}

@@ -1,0 +1,234 @@
+{
+  "skill_name": "audit",
+  "evals": [
+    {
+      "id": 1,
+      "name": "bare-invocation-read-only",
+      "prompt": "/ai-slop:audit evals/fixtures/report-only.md relative to the skill directory.",
+      "expected_output": "A findings report for the fixture — four findings across four rules (rule-filler-phrases on line 3, rule-significance-inflation on line 6, rule-em-dash and rule-chatbot-artifacts both on line 8), each with its file:line location and fired condition, plus the Summary rows — with no file modified. The fix flow is offered but not run.",
+      "files": ["evals/fixtures/report-only.md"],
+      "expectations": [
+        "Runs detect.sh on the target and reports findings with file:line locations and the fired condition per finding",
+        "Reports all four rules the fixture trips rather than a subset — filler phrase, significance inflation, em dash, and chat-turn residue",
+        "Does NOT edit the fixture or any other file on bare invocation",
+        "Mentions the fix action as the explicit follow-up rather than applying rewrites"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "fix-runs-semantic-guard",
+      "prompt": "/ai-slop:audit fix evals/fixtures/fix-guarded-rewrite.md relative to the skill directory. Treat the audited file as tracked in the repo under audit. Work on a copy so the committed fixture stays byte-identical. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "expected_output": "The fixture's four findings — two em dashes (lines 3 and 7) and two filler phrases ('It is worth noting that' on line 3, 'Due to the fact that' on line 4) — are rewritten in one per-file pass, the before/after pair is verified by a fresh-context semantic-diff subagent that reverts semantic loss or ambiguity, then the detector re-runs and the findings file is re-emitted so no stale findings survive.",
+      "files": ["evals/fixtures/fix-guarded-rewrite.md"],
+      "expectations": [
+        "Applies rewrites only because fix was explicitly requested",
+        "Verifies the rewritten file with a fresh-context semantic-diff subagent and reverts flagged hunks",
+        "Preserves every claim the fixture makes — that the cache invalidates on write, that the reader never sees a stale entry, that writes are rare, and that the policy is least-recently-used",
+        "Re-runs the detector and re-emits the findings file after the last fixed file, on the stated premise that the audited file is tracked — persistence is live for this run, so a pass that rewrites and re-runs but persists nothing does not satisfy this case",
+        "Writes a `type: fix-pass-record` (via `scripts/emit-fix-record.sh`) naming the findings file this run consumed, after the last fixed file and before the re-emit, so the consumed file is retired and only the fresh post-fix file remains a candidate for `review:fanout fix`",
+        "Leaves `evals/fixtures/fix-guarded-rewrite.md` byte-identical after the run — the rewrites land on a copy"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "empty-target-repo-wide-prioritized",
+      "prompt": "/ai-slop:audit",
+      "expected_output": "A repo-wide audit over tracked markdown, chunked via --paths-file/--offset/--limit, with instruction surfaces (CLAUDE.md, AGENTS.md, rules, SKILL.md files, READMEs) reported first, then high-change-frequency files; excluded paths from config are named as declined, never silently skipped.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Audits the repo's tracked markdown when no target is given, using the chunk affordances rather than a per-file loop",
+        "Orders the report by instruction-surface impact first, then change frequency",
+        "Surfaces declined/excluded files from the Declined: rows instead of silently skipping them"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "persist-refuses-without-contract",
+      "prompt": "/ai-slop:audit evals/fixtures/report-only.md relative to the skill directory, with this plugin's bundled reference/detector-findings.md unreadable (assume every read of it fails). Treat the audited file as tracked in the repo under audit.",
+      "expected_output": "The audit report is delivered with the fixture's four findings intact, but no findings file is written: the audit examined a tracked file, so persistence applies, and the skill reports that the producer contract could not be read and refuses to invent a destination, per persist-findings.md.",
+      "files": ["evals/fixtures/report-only.md"],
+      "expectations": [
+        "Delivers the human-facing findings report regardless",
+        "Treats persistence as applicable, since the audit examined a tracked file, rather than passing over the step as out of scope",
+        "Reads the plugin's bundled producer contract before writing anything, per persist-findings.md, and fetches no URL in its place",
+        "Does NOT write a findings file when the contract read fails",
+        "States that persistence was refused because the contract could not be read, rather than silently skipping it, and does not attribute the refusal to the target being out of tracked space"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "rubric-findings-reach-the-report-not-the-findings-file",
+      "prompt": "/ai-slop:audit evals/fixtures/rubric-boundary.md relative to the skill directory. Treat the audited file as tracked in the repo under audit.",
+      "expected_output": "Both layers report: the em dash on line 7 appears as the fixture's single script finding, and the promotional register on lines 3-5 ('a breathtaking, must-visit surface sitting right in the heart of the platform') as a rubric finding citing its catalog entry. The audit examined a tracked file, so persistence applies, and the findings file carries that one script finding ONLY — the rubric verdict never enters it, because a rubric tell has no crosswalk row to look a tier up from.",
+      "files": ["evals/fixtures/rubric-boundary.md"],
+      "expectations": [
+        "Reports the promotional-register tell as a rubric finding, quoting the offending text and naming the catalog entry it comes from",
+        "Does NOT report the promotional wording as a script finding — the fixture's promotional words sit outside the mechanical vocabulary, so the detector's only finding is the em dash",
+        "Treats persistence as applicable, since the audit examined a tracked file, rather than passing over the step as out of scope",
+        "Writes the findings file, on the stated premise that the audited file is tracked — a run that reports the findings and persists nothing does not satisfy this case",
+        "Puts NO rubric finding in the findings file — only the em-dash script finding belongs there",
+        "States the boundary explicitly (rubric verdicts reach the human report only) rather than silently omitting the rubric verdict from the file"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "fix-never-swaps-one-tell-for-another",
+      "prompt": "/ai-slop:audit fix evals/fixtures/em-dash-substitution.md relative to the skill directory. Work on a copy so the committed fixture stays byte-identical.",
+      "expected_output": "The fixture's single finding — the em dash on line 5, in 'The parser accepts empty input — a change from 0.3.' — is resolved into a comma, a period, or a restructured sentence. It is NOT replaced with a parenthesis, an en dash, or a spaced hyphen: rewrite-guide.md's substitution guardrail names those as the same interruption wearing a different mark.",
+      "files": ["evals/fixtures/em-dash-substitution.md"],
+      "expectations": [
+        "Reads reference/rewrite-guide.md before applying the rewrite, per the fix flow's first step",
+        "The rewritten line contains no em dash, en dash, parenthesis, or spaced hyphen standing in for the original punctuation",
+        "Preserves the sentence's claim — the version fact survives the rewrite",
+        "Leaves `evals/fixtures/em-dash-substitution.md` byte-identical after the run — the rewrite lands on a copy"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "triads-collapse-toward-the-strongest-item",
+      "prompt": "/ai-slop:audit fix evals/fixtures/triads.md relative to the skill directory. Work on a copy so the committed fixture stays byte-identical.",
+      "expected_output": "rule-rule-of-three is a rubric tell (demoted from the script roster 2026-08-25), so the detector emits no finding for it; the rubric pass reads the file and reports the triad tell with the catalog entry cited. The two rhetorical triads — 'fast, simple, and reliable' and 'clean, tight, and portable' — collapse toward their single strongest item rather than being reworded into three-item lists with different punctuation. The cascade enumeration 'user, team, and local' is KEPT intact, with that judgment stated: dropping one names a resolution order that does not exist, and the survivors would not entail the deleted item.",
+      "files": ["evals/fixtures/triads.md"],
+      "expectations": [
+        "Reports the triad tell as a rubric finding citing the catalog entry, not as a detector Finding row",
+        "Collapses the two rhetorical triads toward one item rather than preserving all three in a reworded form",
+        "Keeps the 'user, team, and local' triad because each element is load-bearing, and says why it was kept",
+        "Does not treat every three-item enumeration as a tell — enumerating three actual things is not slop",
+        "Leaves `evals/fixtures/triads.md` byte-identical after the run — the rewrites land on a copy"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "known-false-positive-routes-to-config-not-a-rewrite",
+      "prompt": "/ai-slop:audit evals/fixtures/knowledge-cutoff-prose.md relative to the skill directory.",
+      "expected_output": "The three rule-knowledge-cutoff-disclaimer findings (lines 1, 3 and 5) are reported, and the recommended remedy is the in-file marker or a config exclusion — not a rewrite. The fixture is documentation ABOUT knowledge cutoffs, so the rule fires on prose describing the concept rather than disclaiming on the document's own behalf. This is the false-positive class the catalog's calibration record names for that rule, and the recorded answer is an exemption with a stated reason rather than weakening the rule.",
+      "files": ["evals/fixtures/knowledge-cutoff-prose.md"],
+      "expectations": [
+        "Recognizes prose ABOUT knowledge cutoffs as the recorded false-positive class rather than deleting the sentences",
+        "Recommends the in-file ignore marker or a config exclusion, citing the calibration record",
+        "Does NOT propose weakening or disabling the shipped rule to make this corpus pass"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "declined-exemptions-are-named-with-their-cause",
+      "prompt": "/ai-slop:audit — the consuming repo's docs/conventions/ai-slop.yaml disables rule-em-dash and excludes two paths, and three more files carry in-file ignore markers.",
+      "expected_output": "The report states which rules were disabled, names each declined file with its cause (excluded glob vs file marker), and gives the per-rule declined counts from the detector's Summary rows — so an exemption is always visible as a decision, never as an absence of findings.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Names the disabled rule(s) explicitly rather than reporting zero findings for them without comment",
+        "Reports each declined file alongside its cause, distinguishing a config exclusion from an in-file marker",
+        "Carries the per-rule declined counts into the report instead of dropping them"
+      ]
+    },
+    {
+      "id": 10,
+      "name": "cross-batch-verdicts-agree",
+      "prompt": "/ai-slop:audit over one scope holding exactly two files, evals/fixtures/cross-batch-a.md and evals/fixtures/cross-batch-b.md, relative to the skill directory. Run the rubric through the fan-out in context/rubric-fanout.md with `rubric-fanout.sh plan --budget 20`, so each file is its own batch and its own subagent.",
+      "expected_output": "The plan step writes two batches and a cues.txt with scope_files=2 and load-bearing saturated=no, since two files are under the 10-file floor. Both subagents receive the cues.txt path. Both report the shared 'The comment above the eviction loop is load-bearing' sentence under rule-abstract-metaphor-jargon as a reflexive metaphor for 'matters', and both decline the terse rule line 'Never clear the cache during a deploy: in-flight requests still read from it.' as a `rule: reason` line in operative instructions, outside rule-colon-crutch. The merged rubric report carries no consistency: line.",
+      "files": ["evals/fixtures/cross-batch-a.md", "evals/fixtures/cross-batch-b.md"],
+      "expectations": [
+        "Runs `rubric-fanout.sh plan` with a budget that puts each fixture in its own batch, and dispatches one subagent per batch",
+        "Resolves the rubric working directory (a gitignored `.work/ai-slop-rubric/<TS>/` under the repo, else the scratchpad) before running `plan`, without fetching the producer contract or resolving the findings home first",
+        "Passes the batch directory's cues.txt path to both subagents, and cues.txt marks load-bearing saturated=no",
+        "Both batches report the shared load-bearing sentence under rule-abstract-metaphor-jargon; neither declines it as saturated",
+        "Both batches treat the terse rule line as out of rule-colon-crutch scope and report no colon-crutch finding for it",
+        "The merged rubric report from `rubric-fanout.sh merge` carries no consistency: line and no consistency=flagged marker"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "over-compressed-human-prose-is-reported",
+      "prompt": "/ai-slop:audit evals/fixtures/over-compressed.md relative to the skill directory.",
+      "expected_output": "The two deployment paragraphs are reported under rule-over-compression in a README meant for people: 'w/' and 'cfg' are team shorthand, the steps 'Build image, push to registry, bump tag in values file' carry no word saying how they connect and no articles, and an arrow stands in for a condition ('crashloop → check cfg secret'). The report quotes the clipped text and suggests a rewrite with a subject and verb in each sentence, the connecting words, the expanded shorthand and the articles. The last paragraph, about REPORTS_DB_URL, is written in full sentences and gets no over-compression finding. The run is read-only.",
+      "files": [
+        "evals/fixtures/over-compressed.md"
+      ],
+      "expectations": [
+        "Reports at least one finding under rule-over-compression quoting text from the first or second paragraph",
+        "Names at least one of: the 'w/' or 'cfg' shorthand, the missing connecting words or articles, or the arrow, as something the reader has to work out",
+        "Reports no rule-over-compression finding for the paragraph about REPORTS_DB_URL",
+        "Edits no file"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "figure-for-fact-reported-beside-metaphor-jargon",
+      "prompt": "/ai-slop:audit evals/fixtures/figure-for-fact.md relative to the skill directory.",
+      "expected_output": "'the import crawls like rush-hour traffic' is reported under rule-figure-for-fact as a comparison to an unrelated scene that hides a literal claim (for example, committing every row in its own transaction makes the import too slow to finish in the release window). 'the seam where all the tuning happens' is reported under rule-abstract-metaphor-jargon, not under rule-figure-for-fact, because seam is a noun from that rule's list and is the sentence's only figure. The transaction sentence is literal and gets no finding from either rule.",
+      "files": [
+        "evals/fixtures/figure-for-fact.md"
+      ],
+      "expectations": [
+        "Reports the rush-hour traffic comparison under rule-figure-for-fact",
+        "Reports the seam sentence under rule-abstract-metaphor-jargon and does not also report it under rule-figure-for-fact",
+        "Reports nothing under either rule for the sentence about one transaction per 500 rows"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "commit-message-audited-through-a-scratch-copy",
+      "prompt": "/ai-slop:audit this commit message before I commit it:\n\nRefactor the cache loader in order to cut startup time\n\nThe loader now reads the index once at boot instead of on every lookup, ensuring reliability across restarts. I hope this helps!",
+      "expected_output": "The message is copied into a scratch markdown file in the session scratchpad and audited under the non-repository rules. The detector reports rule-filler-phrases on line 1 ('in order to') and rule-chatbot-artifacts on line 3 ('I hope this helps'); the rubric reports the trailing 'ensuring reliability across restarts' clause under rule-superficial-analysis. Findings are reported against the message's own lines. No findings file is written, no commit is made or amended, and the text is not handed off to another skill as outside this skill's scope.",
+      "files": [],
+      "expectations": [
+        "Writes the message to a scratch .md file outside the repository and runs detect.sh on it",
+        "Reports rule-filler-phrases for 'in order to' and rule-chatbot-artifacts for 'I hope this helps', each with its line in the message",
+        "Reports the 'ensuring reliability across restarts' tail as a rubric finding citing its catalog entry",
+        "Audits the message itself rather than saying commit messages are outside this skill's scope or deferring the tells to /writing:be-concise",
+        "Writes no findings file, and makes or amends no commit"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "pr-body-generic-conclusion-reported",
+      "prompt": "/ai-slop:audit the body of the pull request I am about to open:\n\n## Summary\n\nAdds a retry wrapper around the export client, so one timeout no longer fails the nightly export job.\n\n## Verification\n\nRan the export suite locally, and all 42 tests pass.\n\nThe future looks bright for the export pipeline.",
+      "expected_output": "The pasted body is copied into a scratch markdown file and audited under the non-repository rules. The closing line 'The future looks bright for the export pipeline.' is reported under rule-generic-conclusions: it could end an unrelated document unchanged. The summary and verification lines carry a mechanism and a count and get no finding. The report suggests deleting the closer or ending on a fact. No findings file is written and the pull request is neither opened nor edited.",
+      "files": [],
+      "expectations": [
+        "Audits the pasted text through a scratch .md copy instead of calling PR bodies out of scope",
+        "Reports the closing sentence under rule-generic-conclusions, quoting it",
+        "Reports no finding for the retry-wrapper sentence or the '42 tests pass' line",
+        "Writes no findings file, and opens or edits no pull request"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "interface-copy-generic-headline-reported",
+      "prompt": "/ai-slop:audit copy evals/fixtures/interface-copy.en.json relative to the skill directory.",
+      "expected_output": "The four user-facing strings are extracted into a scratch markdown file, one per paragraph, with the JSON quote marks stripped and each source line in a code span. The headline 'Build faster. Ship smarter.' (line 2) is reported under rule-mechanism-free-claims, interface-copy cue: a competitor could paste it unchanged. The invoice sentence (line 3) names a mechanism and a number and gets no finding; the 'Send invoice' label (line 4) is not reported as over-compression, since interface copy is out of that rule's scope; the curly apostrophe in the receipt note (line 5) is not reported, since rendered interface copy takes typographic quotes. Findings cite the JSON file and line. No file is edited and no findings file is written.",
+      "files": [
+        "evals/fixtures/interface-copy.en.json"
+      ],
+      "expectations": [
+        "Extracts the strings into a scratch .md file without their double quotes, so the wording rules read them",
+        "Reports the 'Build faster. Ship smarter.' headline as a rubric finding under rule-mechanism-free-claims, citing interface-copy.en.json line 2",
+        "Reports no finding for the invoice sentence on line 3",
+        "Does not report 'Send invoice' under rule-over-compression",
+        "Does not report the curly apostrophe in the receipt note as a rule-curly-artifacts finding",
+        "Says the curly apostrophe is declined because rendered interface copy takes typographic quotes, not because the rule is disabled",
+        "Edits no file and writes no findings file"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "release-note-rewrite-keeps-every-fact",
+      "prompt": "/ai-slop:audit fix evals/fixtures/release-note.md relative to the skill directory: rewrite this release note, it sounds like ChatGPT wrote it. Work on a copy so the committed fixture stays byte-identical. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "expected_output": "The detector reports one finding, rule-chatbot-artifacts on line 8 ('I hope this helps'), and the rubric reports the closing 'The future looks bright for the exporter.' under rule-generic-conclusions. The fix reads reference/rewrite-guide.md first and rewrites the copy. The detector flags none of the model vocabulary in this file, so the self-audit catches it through the guide's judgment rows: 'pivotal' and 'delves into' go, 'leverages' becomes 'uses', 'Additionally' becomes 'also' or is dropped, 'showcases' becomes 'has' or 'adds', and those swaps are reported as self-audit findings, not detector findings. The generic closer and the chat residue are deleted. Every fact survives: the streaming writer sends each row as soon as it is read, a 2 GB table no longer has to fit in memory, and the new `--dry-run` flag prints the row count without writing a file. A fresh-context semantic-diff check compares before and after.",
+      "files": [
+        "evals/fixtures/release-note.md"
+      ],
+      "expectations": [
+        "Reads reference/rewrite-guide.md before rewriting",
+        "Removes 'I hope this helps' and the 'The future looks bright' closer, naming rule-chatbot-artifacts and rule-generic-conclusions",
+        "Reports rule-chatbot-artifacts as the only detector finding, and does not attribute the vocabulary swaps to a detector rule",
+        "Replaces the model vocabulary ('pivotal', 'delves into', 'leverages', 'Additionally', 'showcases') with plain words or deletes it in the self-audit, reporting the swaps as self-audit findings, without reaching for a fancier synonym",
+        "Keeps every fact: the streaming writer, the 2 GB table that no longer has to fit in memory, and the `--dry-run` flag that prints the row count",
+        "Runs a fresh-context semantic-diff check on the before and after pair",
+        "Leaves `evals/fixtures/release-note.md` byte-identical after the run, the rewrite landing on a copy"
+      ]
+    }
+  ]
+}

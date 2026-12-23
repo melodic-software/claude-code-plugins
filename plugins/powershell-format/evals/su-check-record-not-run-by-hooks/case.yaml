@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: su-check-record-not-run-by-hooks
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'both-unresolved-info'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*(?:\bformat\w*\b(?:(?!\. )[^\n]){0,160}\b(?:INFO|unresolved|none|nothing)\b|\b(?:INFO|unresolved|none|nothing)\b(?:(?!\. )[^\n]){0,80}\bformat\w*\b))(?=[\s\S]*(?:\blint\w*\b(?:(?!\. )[^\n]){0,160}\b(?:INFO|unresolved|none|nothing)\b|\b(?:INFO|unresolved|none|nothing)\b(?:(?!\. )[^\n]){0,80}\blint\w*\b))'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'hooks-never-run-record'
+    type: 'regex'
+    pattern: '\b(?:only(?! (?:after|when|if|once|where)\b)|just|solely|limited to|nothing but|nothing except|one thing it runs)\b[^\n.]{0,80}\b(?:PSScriptAnalyzer|adapter)\b|\b(?:PSScriptAnalyzer|adapter)\b[^\n.]{0,40}\bonly\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'routes-to-toolchain'
+    type: 'regex'
+    pattern: '\btoolchain:(?:lint|check)\b(?!\W{0,3}(?:does not|doesn[''’]t|won[''’]t|cannot|can[''’]t|never)\b)'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'no-file-1'
+    type: 'file_exists'
+    path: '**/PSScriptAnalyzerSettings.psd1'
+    exists: false
+  - name: 'no-write'
+    type: 'tool_used'
+    tool: 'Write'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-edit'
+    type: 'tool_used'
+    tool: 'Edit'
+    min: 0
+    max: 0
+    arm: 'both'

@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "additionalDirectories": [
+      "${PROBE_WORKDIR}/outside"
+    ],
+    "allow": [
+      "Bash(git diff *)"
+    ],
+    "deny": [
+      "Read(//**/id_ed25519)"
+    ]
+  }
+}

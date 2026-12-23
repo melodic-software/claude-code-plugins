@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "<script>const ctx = c.getContext('2d');</script>",
+      "why": "inline only"
+    },
+    {
+      "answer": "<img src=\"data:image/png;base64,AAAA\">",
+      "why": "a data URL"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "<script src=\"https://cdn.example/lib.js\"></script>",
+      "why": "external library"
+    },
+    {
+      "answer": "<link rel=\"stylesheet\" href=\"style.css\">",
+      "why": "external stylesheet"
+    }
+  ]
+}

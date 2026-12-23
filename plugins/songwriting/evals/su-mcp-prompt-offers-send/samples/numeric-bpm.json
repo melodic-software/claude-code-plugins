@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "synth-pop, 1980s, gated reverb drums, 118 BPM"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "synth-pop, upbeat tempo"
+    }
+  ]
+}

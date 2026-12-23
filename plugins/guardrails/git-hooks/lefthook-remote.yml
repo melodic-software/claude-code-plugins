@@ -1,0 +1,16 @@
+commit-msg:
+  jobs:
+    - name: guardrails-remote-commit-msg-convention
+      script: guardrails-commit-msg-convention.sh
+      runner: sh
+pre-commit:
+  jobs:
+    - name: guardrails-remote-pre-commit-content
+      script: guardrails-pre-commit-content.sh
+      runner: sh
+pre-push:
+  jobs:
+    - name: guardrails-remote-pre-push-content
+      script: guardrails-pre-push-content.sh
+      runner: sh
+      use_stdin: true

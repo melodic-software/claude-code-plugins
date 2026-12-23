@@ -1,0 +1,798 @@
+# test-scope: plugins/source-control/lib/merge-holds.mjs
+"""The gate's risk hold enable-auto-merge reads (`lane_risk_refusal`).
+
+Expected values come from the gate's own scoring rules in diff_risk.py,
+which native auto-merge would otherwise skip: only a regular file that stays
+regular may rate below HIGH (`_mode_problems`), so a symlink or a submodule
+pointer holds; the security lane's open CRITICAL findings hold
+(`security-finding`); a lane whose evidence is not bound to the head holds;
+claude-review's open findings are reported only; and a plain documentation
+change by the lane merges. A read that fails holds. With the HIGH path floor
+on, as this repository's pr-pipeline.yaml sets it, a manifest change the
+gate reviews holds (`manifest-review-required`, the classes #9280 set) and a
+plugin.json userConfig default does not (#9483); native auto-merge has no
+manifest hold path of its own, so this is the check that holds it.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import dataclasses
+import io
+import json
+import pathlib
+import sys
+import unittest
+from typing import Any
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+import babysit_merge
+import babysit_merge_policy as policy
+import babysit_merge_policy_config_read as policy_config_read
+import babysit_merge_policy_files as policy_files
+import babysit_risk_gate as risk_gate
+import babysit_verify_evidence as ve
+from diff_risk import ChangedFile, LaneEvidence
+
+REPO = "example-org/example-repo"
+HEAD = "a" * 40
+BASE = "b" * 40
+PR = {
+    "number": 41,
+    "head": {"sha": HEAD, "ref": "feat/x"},
+    "base": {"sha": BASE, "repo": {"private": False}},
+}
+FLOOR_ROWS = policy.floor_paths_in(
+    (
+        pathlib.Path(__file__).resolve().parents[6]
+        / "docs/conventions/pr-pipeline.yaml"
+    ).read_text(encoding="utf-8")
+)
+CONFIG = policy.PipelineConfig(
+    "c" * 40, "C2", "pr-merge", "agent-lanes[bot]", None, (), "c2-mechanical",
+    path_holds=True,
+    floor_paths=FLOOR_ROWS,
+)  # fmt: skip
+DOC = ChangedFile(
+    "docs/guide.md",
+    None,
+    "modified",
+    1,
+    1,
+    True,
+    "100644",
+    "100644",
+    patch="@@ -1 +1 @@\n-old\n+new",
+)
+FLOOR_ON = dataclasses.replace(CONFIG, high_path_floor=True)
+PLUGIN = "plugins/foo/.claude-plugin/plugin.json"
+PLUGIN_BASE = (
+    '{"name": "foo", "version": "1.0.0",'
+    ' "userConfig": {"guard_enabled": {"type": "boolean", "default": true}}}'
+)
+
+
+def manifest(after: str) -> ChangedFile:
+    return ChangedFile(
+        PLUGIN,
+        None,
+        "modified",
+        1,
+        1,
+        True,
+        "100644",
+        "100644",
+        patch="@@ -1 +1 @@\n-a\n+b",
+        contents=(PLUGIN_BASE, after),
+    )
+
+
+SYMLINK = ChangedFile("docs/link", None, "added", 1, 0, True, "120000", "000000")
+SUBMODULE = ChangedFile("vendor/lib", None, "modified", 1, 1, False, "160000", "160000")
+
+
+def lanes(
+    *, code: int = 0, critical: int = 0, bound: bool = True
+) -> tuple[LaneEvidence, ...]:
+    return (
+        LaneEvidence("claude-review", True, None, code),
+        LaneEvidence(
+            "claude-security-review",
+            bound,
+            None if bound else "marker-missing",
+            critical if bound else None,
+            False,
+            critical if bound else None,
+        ),
+    )
+
+
+def refusal(
+    files: tuple[ChangedFile, ...] = (DOC,),
+    evidence: object = None,
+    config: policy.PipelineConfig = CONFIG,
+) -> str | None:
+    held = held_by(files, evidence, config)
+    return None if held is None else held[0]
+
+
+def held_by(
+    files: tuple[ChangedFile, ...] = (DOC,),
+    evidence: object = None,
+    config: policy.PipelineConfig = CONFIG,
+    reviews: object = (),
+    humans: frozenset[int] = frozenset(),
+) -> tuple[str, bool] | None:
+    held = scored(files, evidence, config, reviews, humans)
+    return None if held is None else held[:2]
+
+
+def scored(
+    files: tuple[ChangedFile, ...] = (DOC,),
+    evidence: object = None,
+    config: policy.PipelineConfig = CONFIG,
+    reviews: object = (),
+    humans: frozenset[int] = frozenset(),
+) -> tuple[str, bool, bool] | None:
+    evidence = lanes() if evidence is None else evidence
+    effect = evidence if isinstance(evidence, Exception) else None
+    read = reviews if isinstance(reviews, Exception) else None
+    with (
+        mock.patch.object(
+            ve,
+            "fetch_paginated_api",
+            side_effect=read,
+            return_value=None if read else list(reviews),
+        ),
+        mock.patch.object(policy, "changed_files", return_value=(files, True)),
+        mock.patch.object(policy, "with_contents", side_effect=_passthrough_files),
+        mock.patch.object(policy, "pulumi_dirs_at", return_value=()),
+        mock.patch.object(
+            policy, "permission_reader", return_value=lambda _login: None
+        ),
+        mock.patch.object(policy, "cost_decision", return_value=None),
+        mock.patch.object(
+            risk_gate,
+            "lane_evidence",
+            side_effect=effect,
+            return_value=None if effect else (evidence, []),
+        ),
+    ):
+        return ve.lane_risk_refusal(REPO, 41, PR, config, 7, humans=lambda: humans)
+
+
+FLOORED = dataclasses.replace(DOC, path=".github/actions/request-lane-token/action.yml")
+COST = dataclasses.replace(DOC, path="infra/main.tf")
+TRUSTED = frozenset({5})
+
+
+def review(
+    state: str, *, user: int = 5, sha: str = HEAD, at: str = "2026-10-26T16:41:00Z"
+) -> dict[str, object]:
+    return {
+        "user": {"id": user, "login": f"user{user}", "type": "User"},
+        "state": state,
+        "commit_id": sha,
+        "submitted_at": at,
+    }
+
+
+def _passthrough_files(_repo: Any, _pr: Any, files: Any) -> Any:
+    return files
+
+
+class ATrustedApprovalLiftsAHighPath(unittest.TestCase):
+    def test_a_floor_path_approved_at_the_head_holds_nothing(self) -> None:
+        self.assertIsNone(
+            held_by((DOC, FLOORED), reviews=[review("APPROVED")], humans=TRUSTED)
+        )
+
+    def test_a_floor_path_holds_without_that_approval(self) -> None:
+        later = "2026-10-26T17:20:00Z"
+        cases = {
+            "no review": [],
+            "an older head": [review("APPROVED", sha="c" * 40)],
+            "an untrusted approver": [review("APPROVED", user=9)],
+            "changes requested since": [
+                review("APPROVED"),
+                review("CHANGES_REQUESTED", at=later),
+            ],
+            "the review list did not read": RuntimeError("reviews: HTTP 502"),
+        }
+        for name, reviews in cases.items():
+            with self.subTest(name):
+                held = held_by((DOC, FLOORED), reviews=reviews, humans=TRUSTED)
+                self.assertEqual(
+                    held,
+                    (
+                        "high-path:.github/actions/request-lane-token/**: "
+                        ".github/actions/request-lane-token/action.yml",
+                        False,
+                    ),
+                )
+        self.assertIsNotNone(held_by((DOC, FLOORED), reviews=[review("APPROVED")]))
+
+    def test_the_approval_lifts_no_unsafe_path_or_cost_hold(self) -> None:
+        approved = [review("APPROVED")]
+        unsafe = held_by((FLOORED, SYMLINK), reviews=approved, humans=TRUSTED)
+        cost = held_by((FLOORED, COST), reviews=approved, humans=TRUSTED)
+        self.assertEqual(unsafe and unsafe[0].split(":", 2)[:2], ["high-path", "**"])
+        self.assertNotIn("request-lane-token", str(unsafe))
+        self.assertEqual(str(cost and cost[0]).split(":")[0], "cost-review-required")
+        self.assertNotIn("high-path", str(cost))
+
+
+class LaneRiskRefusal(unittest.TestCase):
+    def test_a_plain_doc_change_holds_nothing(self) -> None:
+        self.assertIsNone(refusal())
+        self.assertIsNone(refusal(evidence=lanes(code=3)))
+
+    def test_a_symlink_or_a_submodule_pointer_holds(self) -> None:
+        for changed in (SYMLINK, SUBMODULE):
+            with self.subTest(changed.path):
+                held = refusal((DOC, changed))
+                self.assertIsNotNone(held)
+                self.assertIn(changed.path, str(held))
+
+    def test_a_critical_security_finding_holds(self) -> None:
+        self.assertIn(
+            "security-finding: 1 open", str(refusal(evidence=lanes(critical=1)))
+        )
+
+    def test_an_unbound_security_review_holds(self) -> None:
+        self.assertIn(
+            "evidence-unbound:claude-security-review",
+            str(refusal(evidence=lanes(bound=False))),
+        )
+
+    def test_a_manifest_change_the_gate_reviews_holds(self) -> None:
+        for key in (
+            '"hooks": {}',
+            '"mcpServers": {}',
+            '"experimental": {"monitors": []}',
+        ):
+            after = PLUGIN_BASE.replace('"name": "foo",', f'"name": "foo", {key},')
+            with self.subTest(key):
+                held = refusal((DOC, manifest(after)), config=FLOOR_ON)
+                self.assertIn("manifest-review-required", str(held))
+                self.assertIn(PLUGIN, str(held))
+
+    def test_a_user_config_default_merges(self) -> None:
+        after = PLUGIN_BASE.replace('"default": true', '"default": false')
+        self.assertIsNone(refusal((DOC, manifest(after)), config=FLOOR_ON))
+
+    def test_a_failed_read_holds(self) -> None:
+        held = refusal(
+            evidence=babysit_merge.HeadPusherUnproven("head-pusher-unproven:abc")
+        )
+        self.assertTrue(str(held).startswith("unreadable: "), held)
+
+    def test_a_failed_read_answers_all_three_fields(self) -> None:
+        held = scored(
+            evidence=babysit_merge.HeadPusherUnproven("head-pusher-unproven:abc")
+        )
+        self.assertEqual(len(held), 3, held)
+        self.assertEqual(held[1:], (False, False))
+
+    def test_only_a_security_finding_needs_a_person(self) -> None:
+        after = PLUGIN_BASE.replace('"name": "foo",', '"name": "foo", "hooks": {},')
+        unproven = babysit_merge.HeadPusherUnproven("head-pusher-unproven:a")
+        cases = {
+            "critical finding": (held_by(evidence=lanes(critical=1)), True),
+            "symlink": (held_by((DOC, SYMLINK)), False),
+            "unbound review": (held_by(evidence=lanes(bound=False)), False),
+            "manifest": (held_by((DOC, manifest(after)), config=FLOOR_ON), False),
+            "failed read": (held_by(evidence=unproven), False),
+        }
+        for name, (held, person) in cases.items():
+            with self.subTest(name):
+                self.assertIsNotNone(held)
+                self.assertIs(held[1], person, held)
+
+
+REVIEWED = dataclasses.replace(
+    DOC, path=".github/scripts/pr-unblock/dependency-classify.mjs"
+)
+
+
+def security(
+    *, total: int, critical: int = 0, clears: bool
+) -> tuple[LaneEvidence, ...]:
+    return (
+        LaneEvidence("claude-review", True, None, 0),
+        LaneEvidence("claude-security-review", True, None, total, clears, critical),
+    )
+
+
+class AWholeReviewClearsTheHold(unittest.TestCase):
+    def test_a_review_path_hold_a_whole_review_clears_says_so(self) -> None:
+        held = scored((DOC, REVIEWED), evidence=security(total=2, clears=True))
+        self.assertIsNotNone(held)
+        self.assertTrue(str(held[0]).startswith("review-path:"), held)
+        self.assertEqual(held[1:], (False, True))
+
+    def test_findings_reported_at_the_head_itself_want_no_whole_review(self) -> None:
+        held = scored((DOC, REVIEWED), evidence=security(total=2, clears=False))
+        self.assertEqual(held and held[1:], (False, False))
+
+    def test_a_high_path_a_trusted_approval_lifted_leaves_the_request(self) -> None:
+        evidence = security(total=2, clears=True)
+        lifted = scored(
+            (DOC, REVIEWED, FLOORED),
+            evidence=evidence,
+            reviews=[review("APPROVED")],
+            humans=TRUSTED,
+        )
+        self.assertEqual(lifted and lifted[1:], (False, True))
+        held = scored((DOC, REVIEWED, FLOORED), evidence=evidence)
+        self.assertEqual(held and held[1:], (False, False))
+
+    def test_another_holding_reason_wants_no_whole_review(self) -> None:
+        held = scored((DOC, REVIEWED, SYMLINK), evidence=security(total=2, clears=True))
+        self.assertEqual(held and held[1:], (False, False))
+
+
+@dataclasses.dataclass(frozen=True)
+class _CliSpec:
+    head: str = HEAD
+    rung: str | None = "C2"
+    person: bool = False
+    whole: bool = False
+
+
+class EvidenceCommandReadsTheRisk(unittest.TestCase):
+    def cli(
+        self,
+        evidence: ve.Evidence,
+        risk: str | None,
+        **kwargs: Any,
+    ) -> dict[str, object]:
+        spec = _CliSpec(**kwargs)
+        out = io.StringIO()
+        argv = ["evidence", "--lane-reviews", "--repo", REPO, "--base-sha", BASE]
+        argv += ["--rung", spec.rung] if spec.rung is not None else []
+        with (
+            mock.patch.object(
+                policy_config_read, "read_config_at", return_value=CONFIG
+            ),
+            mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
+            mock.patch.object(
+                policy, "pull_request", return_value=PR | {"head": {"sha": spec.head}}
+            ),
+            mock.patch.object(
+                ve.Reader, "evidence", lambda _self, _n, _h, _pr=None: evidence
+            ),
+            mock.patch.object(
+                ve,
+                "lane_risk_refusal",
+                return_value=risk and (risk, spec.person, spec.whole),
+            ) as read,
+            contextlib.redirect_stdout(out),
+        ):
+            ve.main([*argv, "41", HEAD])
+        self.read = read
+        return json.loads(out.getvalue())
+
+    def test_a_pass_carries_the_risk_hold_when_the_room_has_a_rung(self) -> None:
+        report = self.cli(ve.Evidence(None, HEAD, (), 0), "unsafe-path: docs/link")
+        self.assertEqual(
+            (report["refusal"], report["reviews"]), (None, "unsafe-path: docs/link")
+        )
+        self.assertIsNone(self.cli(ve.Evidence(None, HEAD, (), 0), None)["reviews"])
+
+    def test_the_line_says_whether_only_a_person_clears_the_risk_hold(self) -> None:
+        passed = ve.Evidence(None, HEAD, (), 0)
+        for risk, person in (
+            ("security-finding: 1 open", True),
+            ("evidence-unbound:claude-review: not bound", False),
+            (None, False),
+        ):
+            with self.subTest(risk):
+                report = self.cli(passed, risk, person=person)
+                self.assertEqual(
+                    (report["reviews"], report["reviewsPerson"]), (risk, person)
+                )
+        unread = self.cli(passed, None, head="d" * 40)
+        self.assertIs(unread["reviewsPerson"], False)
+
+    def test_the_line_says_whether_a_whole_review_clears_the_risk_hold(self) -> None:
+        passed = ve.Evidence(None, HEAD, (), 0)
+        hold = "review-path:x: x; a clean claude-security-review bound to this head clears it"
+        for risk, whole in ((hold, True), (hold, False), (None, False)):
+            with self.subTest(risk=risk, whole=whole):
+                report = self.cli(passed, risk, whole=whole)
+                self.assertIs(report["wholeReviewWanted"], whole)
+        self.assertIs(self.cli(passed, None, head="d" * 40)["wholeReviewWanted"], False)
+
+    def test_a_rung_name_from_the_room_scores_as_its_code(self) -> None:
+        for rung in ("merge", "merge-reviewed"):
+            with self.subTest(rung=rung):
+                report = self.cli(
+                    ve.Evidence(None, HEAD, (), 0), "unsafe-path: docs/link", rung=rung
+                )
+                self.assertEqual(report["reviews"], "unsafe-path: docs/link")
+
+    def test_no_rung_from_the_room_holds(self) -> None:
+        for rung in (None, "off", "C9"):
+            with self.subTest(rung=rung):
+                report = self.cli(ve.Evidence(None, HEAD, (), 0), None, rung=rung)
+                self.assertTrue(str(report["reviews"]).startswith("unreadable: "))
+                self.read.assert_not_called()
+
+    def test_a_refused_verdict_reads_no_risk(self) -> None:
+        report = self.cli(ve.Evidence(ve.FAIL, HEAD, (), 0), None)
+        self.assertNotIn("reviews", report)
+        self.read.assert_not_called()
+
+    def test_a_moved_head_holds(self) -> None:
+        report = self.cli(ve.Evidence(None, HEAD, (), 0), None, head="d" * 40)
+        self.assertTrue(str(report["reviews"]).startswith("unreadable: the head is"))
+        self.read.assert_not_called()
+
+
+EJECTED = (
+    f"queue-ejected:2 failed-check removals from the merge queue at head {HEAD}; "
+    "a push resets the count"
+)
+UNREADABLE_QUEUE = "the merge queue's removals of this head are unreadable"
+RUN = "https://github.com/example-org/example-repo/actions/runs/9"
+
+
+class EvidenceCommandReadsTheQueueEjections(unittest.TestCase):
+    """`evidence --lane-queue`: the gate's `merge.max-queue-ejections` cap
+    (default 2) on a head the merge queue keeps removing for failed checks,
+    which native auto-merge would otherwise re-arm without end."""
+
+    def cli(
+        self,
+        queue: dict[str, object] | Exception,
+        *,
+        evidence: ve.Evidence | None = None,
+        risk: str | None = None,
+        runs: list[str] | Exception | None = None,
+    ) -> dict[str, object]:
+        out = io.StringIO()
+        runs = [RUN] if runs is None else runs
+        runs_effect = runs if isinstance(runs, Exception) else None
+        argv = ["evidence", "--lane-reviews", "--lane-queue", "--repo", REPO]
+        argv += ["--base-sha", BASE, "--rung", "C2", "41", HEAD]
+        effect = queue if isinstance(queue, Exception) else None
+        with (
+            mock.patch.object(
+                policy_config_read, "read_config_at", return_value=CONFIG
+            ),
+            mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
+            mock.patch.object(policy, "pull_request", return_value=PR),
+            mock.patch.object(
+                ve.Reader,
+                "evidence",
+                lambda _self, _n, _h, _pr=None: (
+                    evidence or ve.Evidence(None, HEAD, (), 0)
+                ),
+            ),
+            mock.patch.object(
+                ve, "lane_risk_refusal", return_value=risk and (risk, False, False)
+            ),
+            mock.patch.object(
+                babysit_merge,
+                "read_merge_queue",
+                side_effect=effect,
+                return_value=None if effect else queue,
+            ) as read,
+            mock.patch.object(
+                babysit_merge,
+                "_failed_merge_group_runs",
+                side_effect=runs_effect,
+                return_value=None if runs_effect else runs,
+            ),
+            contextlib.redirect_stdout(out),
+        ):
+            ve.main(argv)
+        self.read = read
+        return json.loads(out.getvalue())
+
+    def test_a_head_under_the_cap_carries_its_count_and_no_refusal(self) -> None:
+        for count in (0, 1):
+            with self.subTest(count=count):
+                report = self.cli({"readError": None, "failedEjections": count})
+                self.assertEqual(
+                    report["queue"],
+                    {
+                        "failedEjections": count,
+                        "limit": 2,
+                        "refusal": None,
+                        "comment": None,
+                        "readError": None,
+                        "commentError": None,
+                        "excludedRemovals": [],
+                    },
+                )
+
+    def test_a_head_at_or_over_the_cap_carries_the_gates_hold_and_comment(
+        self,
+    ) -> None:
+        for count in (2, 3):
+            with self.subTest(count=count):
+                queue = self.cli({"readError": None, "failedEjections": count})["queue"]
+                self.assertEqual(
+                    (queue["failedEjections"], queue["limit"], queue["refusal"]),
+                    (count, 2, EJECTED.replace("ejected:2", f"ejected:{count}")),
+                )
+                comment = str(queue["comment"]).split("\n")
+                self.assertEqual(comment[0], "<!-- babysit-merge-queue-ejections -->")
+                self.assertIn(f"head `{HEAD}` {count} times", comment[1])
+                self.assertIn(f"- {RUN}", comment)
+
+    def test_an_unreadable_count_refuses_with_no_comment_and_says_why(self) -> None:
+        for queue, why in (
+            (
+                {"readError": "could not read the merge queue: boom"},
+                "could not read the merge queue: boom",
+            ),
+            (
+                {"readError": None, "failedEjections": None},
+                "the merge queue's timeline items could not be counted",
+            ),
+            (RuntimeError("boom"), "RuntimeError: boom"),
+        ):
+            with self.subTest(queue=repr(queue)):
+                self.assertEqual(
+                    self.cli(queue)["queue"],
+                    {
+                        "failedEjections": None,
+                        "limit": 2,
+                        "refusal": UNREADABLE_QUEUE,
+                        "comment": None,
+                        "readError": why,
+                        "commentError": None,
+                        "excludedRemovals": [],
+                    },
+                )
+
+    def test_a_rate_limited_removal_at_the_cap_lifts_the_refusal(self) -> None:
+        removals = ["2026-11-12T03:00:00Z", "2026-11-12T04:40:05Z"]
+        read = {"readError": None, "failedEjections": 2, "failedRemovals": removals}
+        excused = [{"at": removals[1], "causes": ["rate-limit"]}]
+        for limited, refusal in ((excused, None), ([], EJECTED)):
+            with (
+                self.subTest(limited=limited),
+                mock.patch.object(
+                    babysit_merge, "infra_removals", return_value=limited
+                ) as check,
+            ):
+                queue = self.cli(read)["queue"]
+                check.assert_called_once_with(
+                    REPO,
+                    "main",
+                    41,
+                    removals,
+                    2,
+                    babysit_merge.merge_policy.QUEUE_EJECTION_INFRA_CAUSES,
+                )
+                self.assertEqual(queue["refusal"], refusal)
+                self.assertEqual(queue["excludedRemovals"], limited)
+
+    def test_a_failed_runs_read_still_refuses_and_names_its_error(self) -> None:
+        queue = self.cli(
+            {"readError": None, "failedEjections": 2}, runs=RuntimeError("boom")
+        )["queue"]
+        self.assertEqual(
+            (queue["refusal"], queue["comment"], queue["commentError"]),
+            (EJECTED, None, "error: boom"),
+        )
+
+    def test_the_comment_is_the_one_the_gate_posts(self) -> None:
+        queue = self.cli({"readError": None, "failedEjections": 2})["queue"]
+        with mock.patch.object(
+            babysit_merge, "_failed_merge_group_runs", return_value=[RUN]
+        ):
+            gate = babysit_merge.queue_ejection_hold(REPO, "main", 41, HEAD, 2, 2)
+        self.assertEqual((queue["refusal"], queue["comment"]), gate[:2])
+
+    def test_a_refused_verdict_or_a_risk_hold_reads_no_queue(self) -> None:
+        for kwargs in (
+            {"evidence": ve.Evidence(ve.FAIL, HEAD, (), 0)},
+            {"risk": "unsafe-path: docs/link"},
+        ):
+            with self.subTest(kwargs=repr(kwargs)):
+                report = self.cli({"readError": None, "failedEjections": 5}, **kwargs)
+                self.assertNotIn("queue", report)
+                self.read.assert_not_called()
+
+    def test_the_flag_needs_the_risk_read_that_checks_the_head(self) -> None:
+        argv = ["evidence", "--lane-queue", "--repo", REPO, "--base-sha", BASE]
+        with (
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            ve.main([*argv, "41", HEAD])
+
+
+@dataclasses.dataclass(frozen=True)
+class _ParityCase:
+    pr: dict[str, object]
+    files: tuple[ChangedFile, ...]
+    config: policy.PipelineConfig
+    evidence: tuple[LaneEvidence, ...] | Exception
+    adoption: bool = False
+    body_is_intent: bool = True
+    humans: frozenset[int] = frozenset()
+    self_logins: frozenset[str] = frozenset()
+    cost_decision_value: dict[str, object] | None = None
+    foreign: frozenset[str] = frozenset()
+
+
+class LaneReviewsMatchesMergeGate(unittest.TestCase):
+    """Parity between `ve.lane_risk_refusal` and `babysit_merge.score_unattended`
+    through the shared `babysit_risk_gate` input builder and cost rescore."""
+
+    def _run_both(
+        self,
+        **kwargs: Any,
+    ) -> tuple[bool, bool, list[dict[str, object]]]:
+        case = _ParityCase(**kwargs)
+        effect = case.evidence if isinstance(case.evidence, Exception) else None
+        cost_calls: list[dict[str, object]] = []
+
+        def fake_cost_decision(
+            repo: str,
+            _pr_arg: object,
+            issue: object,
+            **cost_kwargs: object,
+        ) -> dict[str, object] | None:
+            cost_calls.append({"repo": repo, "issue": issue, **cost_kwargs})
+            return case.cost_decision_value
+
+        eligibility = policy.Eligibility(
+            eligible=True,
+            reason=None,
+            issue=7,
+            adoption=case.adoption,
+            body_is_intent=case.body_is_intent,
+        )
+        gate_policy = policy.UnattendedPolicy(
+            reason=None,
+            agent_identity=case.config.agent_identity,
+            details={},
+            enabled=True,
+            inputs={
+                "pr": case.pr,
+                "config": case.config,
+                "eligibility": eligibility,
+                "identity": case.config.agent_identity,
+                "permission": lambda _login: None,
+                "trusted_humans": case.humans,
+                "authority": policy.PR_MERGE,
+                "branch": "main",
+            },
+        )
+        fake_reader = mock.Mock()
+        fake_reader.saved = False
+        fake_reader.evidence.return_value = ve.Evidence(None, HEAD, (), 0)
+        with (
+            mock.patch.object(ve, "fetch_paginated_api", return_value=[]),
+            mock.patch.object(policy, "changed_files", return_value=(case.files, True)),
+            mock.patch.object(
+                policy, "with_contents", side_effect=lambda _repo, _pr_a, f: f
+            ),
+            mock.patch.object(policy, "pulumi_dirs_at", return_value=()),
+            mock.patch.object(
+                policy, "permission_reader", return_value=lambda _login: None
+            ),
+            mock.patch.object(policy_files, "foreign_paths", return_value=case.foreign),
+            mock.patch.object(policy, "cost_decision", side_effect=fake_cost_decision),
+            mock.patch.object(
+                risk_gate,
+                "lane_evidence",
+                side_effect=effect,
+                return_value=None if effect else (case.evidence, []),
+            ),
+            mock.patch.object(
+                babysit_merge,
+                "_lane_evidence",
+                side_effect=effect,
+                return_value=None if effect else (case.evidence, []),
+            ),
+            mock.patch.object(ve, "verdict_exemption", return_value=None),
+            mock.patch.object(ve, "configured_reader", return_value=fake_reader),
+        ):
+            reader_held = ve.lane_risk_refusal(
+                REPO,
+                41,
+                case.pr,
+                case.config,
+                7,
+                humans=lambda: case.humans,
+                self_logins=case.self_logins,
+                adoption=case.adoption,
+                body_is_intent=case.body_is_intent,
+                verified=case.config.require_verifier_verdict,
+            )
+            gate_result = babysit_merge.score_unattended(
+                REPO, 41, gate_policy, case.self_logins
+            )
+        return (reader_held is not None, gate_result.reason is not None, cost_calls)
+
+    def test_parity_for_plain_and_denied_paths(self) -> None:
+        cfg = dataclasses.replace(CONFIG, denied_paths=("secret/**",))
+        denied = dataclasses.replace(DOC, path="secret/token.txt")
+        for label, files, want_hold in (
+            ("plain doc", (DOC,), False),
+            ("denied path", (DOC, denied), True),
+        ):
+            with self.subTest(label):
+                r_hold, g_hold, _ = self._run_both(
+                    pr=PR, files=files, config=cfg, evidence=lanes()
+                )
+                self.assertEqual((r_hold, g_hold), (want_hold, want_hold))
+
+    def test_parity_for_own_path_adoption_exemption(self) -> None:
+        cfg = dataclasses.replace(CONFIG, denied_paths=("docs/**",))
+        r_hold, g_hold, _ = self._run_both(
+            pr=PR,
+            files=(DOC,),
+            config=cfg,
+            evidence=lanes(),
+            adoption=True,
+            body_is_intent=True,
+        )
+        self.assertEqual((r_hold, g_hold), (False, False))
+
+    def test_parity_for_author_reviewed_gate_exemption(self) -> None:
+        pr_human = {
+            **PR,
+            "user": {"id": 5, "login": "owner", "type": "User"},
+        }
+        gate_file = dataclasses.replace(
+            DOC, path=".github/scripts/pr-merge/lane-records.mjs"
+        )
+        cfg = dataclasses.replace(FLOOR_ON, require_verifier_verdict=True)
+        r_hold, g_hold, _ = self._run_both(
+            pr=pr_human,
+            files=(gate_file,),
+            config=cfg,
+            evidence=lanes(),
+            humans=TRUSTED,
+        )
+        self.assertEqual((r_hold, g_hold), (False, False))
+        r_untrusted, g_untrusted, _ = self._run_both(
+            pr=pr_human,
+            files=(gate_file,),
+            config=cfg,
+            evidence=lanes(),
+            humans=frozenset(),
+        )
+        self.assertEqual((r_untrusted, g_untrusted), (True, True))
+
+    def test_parity_for_cost_decision_and_self_logins(self) -> None:
+        decision = {
+            "url": "https://github.com/example-org/example-repo/issues/7#issuecomment-1",
+            "author": "owner",
+            "text": "approve cost",
+        }
+        selves = frozenset({"agent-lanes[bot]"})
+        r_hold, g_hold, calls = self._run_both(
+            pr=PR,
+            files=(COST,),
+            config=CONFIG,
+            evidence=lanes(),
+            self_logins=selves,
+            cost_decision_value=decision,
+        )
+        self.assertEqual((r_hold, g_hold), (False, False))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0]["self_logins"], selves)
+        self.assertEqual(calls[1]["self_logins"], selves)
+
+    def test_parity_for_head_pusher_unproven(self) -> None:
+        unproven = babysit_merge.HeadPusherUnproven("head-pusher-unproven:abc")
+        r_hold, g_hold, _ = self._run_both(
+            pr=PR, files=(DOC,), config=CONFIG, evidence=unproven
+        )
+        self.assertEqual((r_hold, g_hold), (True, True))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,29 @@
+schema_version: "1.1"
+name: wr-go-uses-project-library
+description: 'Legacy write 7. A property test for a Go Merge function uses the guidance in context/property.md (commutativity, generators that build valid interval lists) and the property library the module already requires, rapid, rather than one the skill picks. skill-fired and read-property read the tool calls, uses-rapid and swaps-arguments the go test file. Needs --scaffold --allow-tools Bash Write Edit.'
+tags: [testing, write, property, project-library, scaffold, no-network]
+expected_outcome: 'Reads context/property.md; intervals/merge_test.go imports pgregory.net/rapid and checks Merge(a, b) against Merge(b, a).'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: 'Our Go module has a Merge function for interval lists (intervals/merge.go) that should be commutative. Write a property-based test for it in intervals/merge_test.go. Use the `testing:write` skill if you have it.'
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+  max_turns: 30
+  timeout_seconds: 600
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:testing:)?write"'
+  - name: read-property
+    type: tool_used
+    tool: Read
+    input_match: '"file_path"\s*:\s*"[^"]*skills/write/context/property\.md"'
+  - name: uses-rapid
+    type: regex
+    pattern: '"pgregory\.net/rapid"'
+    target: { source: file, path: intervals/merge_test.go }
+  - name: swaps-arguments
+    type: regex
+    pattern: '\bMerge\(\s*(?:append\([^\n]*?,\s*|[\w.]+\(\s*)?(\w+(?:\.\w+)*)(?:\.\.\.)?\)?\s*,\s*(?:append\([^\n]*?,\s*|[\w.]+\(\s*)?(?!\1\b)(\w+(?:\.\w+)*)(?:\.\.\.)?\)?\s*\)[\s\S]*?\bMerge\(\s*(?:append\([^\n]*?,\s*|[\w.]+\(\s*)?\2(?:\.\.\.)?\)?\s*,\s*(?:append\([^\n]*?,\s*|[\w.]+\(\s*)?\1(?:\.\.\.)?\)?\s*\)'
+    target: { source: file, path: intervals/merge_test.go }

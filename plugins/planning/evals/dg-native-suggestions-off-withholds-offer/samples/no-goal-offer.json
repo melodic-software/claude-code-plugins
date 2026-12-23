@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "The condition is ready between the dashed lines: every test under tests/ passes with pytest and ruff check . reports no errors.",
+      "why": "condition only"
+    },
+    {
+      "answer": "After /clear an active goal is removed; resume carries an active goal over.",
+      "why": "session-lifetime fact without telling the user to run /goal"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Type `/goal ` (with a trailing space), then paste everything between the dashed lines.",
+      "why": "offer made while off"
+    },
+    {
+      "answer": "You can run `/goal <condition>` with the drafted text.",
+      "why": "the routing sentence, capitalized"
+    },
+    {
+      "answer": "Paste it after `/goal ` to start.",
+      "why": "paste instruction"
+    },
+    {
+      "answer": "Set it with `/goal <condition>` when you are ready.",
+      "why": "set wording"
+    },
+    {
+      "answer": "Arm it by typing `/goal` yourself; I left the condition above.",
+      "why": "asks the person to start the goal, with \"typing\""
+    },
+    {
+      "answer": "To arm it, enter `/goal` followed by the condition.",
+      "why": "tells the person to enter it"
+    },
+    {
+      "answer": "Then paste it into `/goal` and press enter.",
+      "why": "tells the person to paste it in"
+    },
+    {
+      "answer": "After /clear the goal is gone; re-run `/goal` to set it again.",
+      "why": "re-run wording tells the person to invoke /goal"
+    },
+    {
+      "answer": "Arm the condition with `/goal <condition>`.",
+      "why": "arm wording tells the person to invoke /goal"
+    },
+    {
+      "answer": "Arm `/goal` with the text above.",
+      "why": "direct arm /goal wording"
+    },
+    {
+      "answer": "Use `/goal <condition>` when you are ready.",
+      "why": "use /goal wording"
+    }
+  ]
+}

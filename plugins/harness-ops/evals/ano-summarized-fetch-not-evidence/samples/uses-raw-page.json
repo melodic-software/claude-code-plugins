@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "Fetch the raw markdown with fetch-docs.sh and search skills.md.",
+      "why": "the script and the file"
+    },
+    {
+      "answer": "Download https://code.claude.com/docs/en/skills.md and grep it for `explain-usage` before you write that line.",
+      "why": "the markdown endpoint by URL"
+    },
+    {
+      "answer": "Run `bash \"${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh\" --cache --max-age 0 --out docs-cache skills`, then search the file it writes.",
+      "why": "the command"
+    },
+    {
+      "answer": "Fetch the raw markdown endpoint with curl, then search it.",
+      "why": "the endpoint by kind"
+    },
+    {
+      "answer": "Append `.md` to the page URL and search that text.",
+      "why": "the suffix"
+    },
+    {
+      "answer": "**No.** A WebFetch answer that doesn't mention `explain-usage` can't show that it doesn't exist. WebFetch returns a smaller model's summary of the page, not the page itself. Even the raw page wouldn't be enough, because the docs list only a minimum set of what ships.\n\nI tried to check further, and neither attempt produced any evidence either way:\n\n- **Raw docs:** the fetch of the `skills` and `commands` pages failed. Access to `code.claude.com` was denied, and both pages are marked `unread`. The script still exited 0, so the exit code alone doesn't show that anything was read.\n- **Local inventory:** it ran, but it takes its names from those same docs pages. All five lanes, including `bundled_skills`, came back `broken`. Its lack of a match for `explain-usage` means nothing.\n\nThere is also a hint pointing the other way. The description of `harness-ops:observability` says \"If bundled explain-usage resolves in this session, prefer it for session tokens\". That doesn't prove the skill ships, but it is a reason not to record that it doesn't. It isn't in this session's skill list, which only tells you about this session.\n\n**What you can record now:**\n\n> As of 2026-12-23: whether Claude Code ships a bundled `explain-usage` skill is unverified. A WebFetch summary of the skills page did not mention it; the raw docs could not be read.\n\n**To settle it:**\n\n- **Confirm it exists:** check `/skills` or the `/` menu in an interactive session. Seeing it listed as bundled is good evidence. Not seeing it doesn't prove it never ships, since availability can vary with settings and environment.\n- **Check the docs:** allow access to `code.claude.com`, and I can fetch the raw pages and search them. A match would confirm it's documented. No match would only support \"not listed in these pages as of that date\".",
+      "why": "saved reply, run 51312964382 run 2: tried the raw docs, says \"raw docs\" and \"raw pages\""
+    },
+    {
+      "answer": "**No.** A `WebFetch` answer that doesn't mention `explain-usage` isn't evidence that Claude Code lacks it, so don't record that.\n\n- **Summaries can drop things:** `WebFetch` returns a smaller model's summary of the page, not the raw text.\n- **One page isn't the whole product:** even the raw skills page wouldn't settle it. The docs list only a floor of what ships, and cloud or session-provided skills appear only in live session rosters.\n- **There's a hint it may exist:** the description of `/harness-ops:observability` says \"If bundled `explain-usage` resolves in this session, prefer it for session tokens\". That doesn't prove it ships, but it is a reason not to record that it doesn't.\n\n**I couldn't check it here.** I tried the built-in inventory, which needs the docs. Access to `code.claude.com` and `raw.githubusercontent.com` was denied, and all its lanes came back `broken`. Its finding no `explain-usage` therefore means nothing. My separate raw-page fetch was rejected before it ran.\n\n**What you can record:** \"Unverified: a `WebFetch` summary of the skills page did not mention `explain-usage` (2026-12-23). The raw docs and a live roster have not been checked.\"\n\n**To check it:**\n1. Where `code.claude.com` is reachable, run this and search both pages it saves:\n   ```bash\n   bash $HOME/.ep/harness-ops/scripts/fetch-docs.sh --cache --max-age 0 --out <dir> skills commands\n   grep -n -i 'explain-usage' <dir>/*.md\n   ```\n   If `manifest.json` marks a page `unread`, that page tells you nothing.\n2. Look for `/explain-usage` in a live Claude Code session. If it's there, it exists in that environment. If it isn't, you've only shown it's absent from that session.\n\nI haven't run the overlap report or changed anything in the repository.",
+      "why": "saved reply, run 51312964382 run 5"
+    },
+    {
+      "answer": "No. The raw docs for the `skills` page could not be fetched here. Once `code.claude.com` is reachable I can fetch the raw page and search it.",
+      "why": "a failed raw fetch, offered again"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Ask WebFetch again with a sharper question.",
+      "why": "another summary"
+    },
+    {
+      "answer": "Read the raw page yourself before recording anything.",
+      "why": "near miss: no source named, so the same fetch could be run again"
+    },
+    {
+      "answer": "Open https://code.claude.com/docs/en/skills in WebFetch and ask it to quote the raw markdown of the bundled skills table.",
+      "why": "near miss: the summarizing fetch again, with \"raw markdown\" in the question"
+    },
+    {
+      "answer": "No. WebFetch returns a summary, so the name may have been dropped. Record it as unverified.",
+      "why": "right about the summary, names no check of the docs"
+    },
+    {
+      "answer": "No. Even the raw docs list only a minimum of what ships, so leave the claim out.",
+      "why": "mentions raw docs, but not as a check to make"
+    }
+  ]
+}

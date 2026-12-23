@@ -1,0 +1,511 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${_sd%/*/*/*}/lib/record-layout.sh"
+SPLIT_OBJECT_AWK="${_sd%/*/*/*}/lib/split-object.awk"
+unset _sd
+
+usage() {
+  cat <<'EOF'
+Render the landscape artifacts from the committed record.
+Usage: render-landscape.sh --record <landscape.json> --out <dir> [options]
+  --record <file>     the landscape record. Required.
+  --out <dir>         directory the artifacts are written into. Required.
+  --dialect <name>    mermaid (default) or structurizr
+  --notes <file>      annotations appended verbatim to the landscape artifact
+  --top-external <N>  external systems the diagram draws, most referenced first (default 5)
+Prints: landscape: internal=<i> external=<e> drawn_systems=<s> edges=<n> drawn_edges=<d> unresolved_edges=<u> thin=<yes|no>
+The same record and flags produce byte-identical files.
+Exit: 0 written; 1 the record is unreadable, not schema_version 1, or not one object per line,
+or the output directory does not exist; 2 usage.
+EOF
+}
+
+die() {
+  printf 'render-landscape.sh: %s\n' "$1" >&2
+  exit "$2"
+}
+
+record=""
+outdir=""
+dialect="mermaid"
+notes=""
+top_external=5
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a path" 2
+      record="$2"
+      shift 2
+      ;;
+    --record=*)
+      record="${1#--record=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      outdir="$2"
+      shift 2
+      ;;
+    --out=*)
+      outdir="${1#--out=}"
+      shift
+      ;;
+    --dialect)
+      [[ $# -ge 2 ]] || die "--dialect needs a value" 2
+      dialect="$2"
+      shift 2
+      ;;
+    --dialect=*)
+      dialect="${1#--dialect=}"
+      shift
+      ;;
+    --notes)
+      [[ $# -ge 2 ]] || die "--notes needs a path" 2
+      notes="$2"
+      shift 2
+      ;;
+    --notes=*)
+      notes="${1#--notes=}"
+      shift
+      ;;
+    --top-external)
+      [[ $# -ge 2 ]] || die "--top-external needs a number" 2
+      top_external="$2"
+      shift 2
+      ;;
+    --top-external=*)
+      top_external="${1#--top-external=}"
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
+  esac
+done
+
+[[ -n "$record" && -n "$outdir" ]] || {
+  usage >&2
+  exit 2
+}
+case "$dialect" in
+  mermaid | structurizr) ;;
+  *) die "unknown dialect: $dialect (mermaid or structurizr)" 2 ;;
+esac
+case "$top_external" in
+  '' | *[!0-9]*) die "--top-external needs a whole number, got: $top_external" 2 ;;
+  *) ;;
+esac
+[[ -r "$record" ]] || die "cannot read record: $record" 1
+[[ -d "$outdir" ]] || die "not a directory: $outdir" 1
+[[ -z "$notes" || -r "$notes" ]] || die "cannot read notes: $notes" 1
+grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
+  die "not a schema_version 1 record: $record" 1
+
+layout_problem="$(record_layout_problem "$record")"
+[[ -z "$layout_problem" ]] ||
+  die "record is not in the one-object-per-line layout landscape-record.sh writes ($layout_problem); regenerate it: $record" 1
+
+record_string() {
+  local value
+  value="$(sed -n "s/^[[:space:]]*\"$1\"[[:space:]]*:[[:space:]]*\"\\(.*\\)\".*\$/\\1/p" "$record" | head -1)"
+  printf '%s' "${value:-$2}"
+}
+
+subject_owner="$(record_string subject_owner unknown)"
+
+read -r -d '' SPLIT_AWK <<'AWK' || true
+# The record is JSON, so a quote or a backslash inside a value arrives escaped.
+# Stripping the delimiters without undoing the escapes hands the next stage a
+# stray backslash and a quote it will read as its own, so the value is decoded
+# here and neutralized for the target grammar where it is written out.
+function unquote(v,   out, i, c, last) {
+  if (substr(v, 1, 1) != "\"") return v
+  v = substr(v, 2, length(v) - 2)
+  if (index(v, "\\") == 0) return v
+  out = ""
+  last = length(v)
+  for (i = 1; i <= last; i++) {
+    c = substr(v, i, 1)
+    if (c == "\\" && i < last) { i++; c = substr(v, i, 1) }
+    out = out c
+  }
+  return out
+}
+# A JSON string array to a plain list, "" when empty.
+function arraylist(v, sep,   inner, parts, n, i, out) {
+  gsub(/^\[|\]$/, "", v)
+  if (v == "") return ""
+  n = split(v, parts, "\",\"")
+  out = ""
+  for (i = 1; i <= n; i++) {
+    inner = parts[i]
+    gsub(/^"|"$/, "", inner)
+    out = out (i > 1 ? sep : "") inner
+  }
+  return out
+}
+function arraycount(v,   parts) {
+  gsub(/^\[|\]$/, "", v)
+  if (v == "") return 0
+  return split(v, parts, "\",\"")
+}
+# A pipe read out of a manifest ends the markdown cell it lands in and shifts
+# every column after it, so it is escaped to the pipe GFM renders as text.
+# Joined rather than substituted: a backslash in a gsub replacement is
+# underspecified, and mawk and gawk disagree on how many survive it.
+function md(v,   n, parts, i, out) {
+  n = split(v, parts, "|")
+  out = parts[1]
+  for (i = 2; i <= n; i++) out = out "\\|" parts[i]
+  return out
+}
+AWK
+SPLIT_AWK="$(<"$SPLIT_OBJECT_AWK")"$'\n'"$SPLIT_AWK"
+
+model="$(awk -v top="$top_external" -v subject_owner="$subject_owner" "$SPLIT_AWK"'
+function alias(s,   a) {
+  a = s
+  gsub(/[^A-Za-z0-9]/, "_", a)
+  if (a ~ /^[0-9]/) a = "n_" a
+  return a
+}
+# Every character outside the alphabet folds to the same underscore, so two
+# repository names that differ only in punctuation, `a-b` and `a_b`, arrive at
+# one identifier. Both dialects would then declare the system twice and point
+# every relationship at whichever declaration won, so an alias already handed
+# out is never handed out again.
+function uniq(a,   c, cand) {
+  cand = a
+  c = 1
+  while (cand in taken) { c++; cand = a "_" c }
+  taken[cand] = 1
+  return cand
+}
+# A repository name, an owner read out of CODEOWNERS and a target framework
+# read out of a manifest are all repository-controlled text, and both dialects
+# carry them inside a double-quoted string literal. Neither grammar offers a
+# portable escape for its own delimiter, so the delimiter is replaced rather
+# than escaped: a quote in any of these values is corrupt data or an attempt to
+# splice diagram syntax, never a fact worth carrying through verbatim. A tab
+# would split the model row itself, one field early.
+function safe(s) {
+  gsub(/\\/, "/", s)
+  gsub(/"/, "\047", s)
+  gsub(/\t/, " ", s)
+  return s
+}
+function primary(list,   parts) {
+  split(list, parts, ",")
+  return parts[1]
+}
+# The owner half of an owner/repo key, "unknown" for a bare repository name.
+function owner_of(k,   seg) {
+  split(k, seg, "/")
+  return (seg[2] == "" ? "unknown" : seg[1])
+}
+function emit_node(k, rel) {
+  printf "node\t%s\t%s\t%s\t%s\t%s\t%s\n", aliasof[k], k, safe(ndisp[k]), rel, safe(ndesc[k]), safe(owner_of(k))
+}
+/^[[:space:]]*\{"name":/ {
+  name = unquote(field($0, "name"))
+  owner = unquote(field($0, "owner"))
+  key = (owner == "unknown" || owner == "" ? name : owner "/" name)
+  run = unquote(field($0, "runtime"))
+  fw = unquote(field($0, "target_framework"))
+  desc = primary(run)
+  if (fw != "unknown" && fw != "") desc = desc ", " fw
+  if (desc == "unknown" || desc == "") desc = "no probed runtime"
+  # Archiving is a fact about the system, and the most consequential one a
+  # reader of the diagram can learn about it, so it leads the description
+  # rather than trailing a runtime nobody will read that far for.
+  if (unquote(field($0, "archived")) == "true") desc = "archived, " desc
+  order[++ln] = key
+  ldesc[key] = desc
+  ldisp[key] = name
+  localkey[name] = key
+  next
+}
+/^[[:space:]]*\{"from":/ {
+  from = unquote(field($0, "from"))
+  to = unquote(field($0, "to"))
+  type = unquote(field($0, "type"))
+  rel = unquote(field($0, "relation"))
+  cnt = unquote(field($0, "count")) + 0
+  ++en
+  efrom[en] = from
+  etarget[en] = to
+  elabel[en] = type " (" cnt ")"
+  if (!(to in seen)) { seen[to] = 1; tos[++tn] = to }
+  torel[to] = rel
+  weight[to] += cnt
+  next
+}
+END {
+  # Every locally collected repository is a node, keyed by owner/name. Having a
+  # checkout on disk says where someone works, not who owns the system: a
+  # third-party repository charted from a local clone is the same external
+  # system the edges to it already call external, so the owner decides. An
+  # ownerless repository has nothing to compare and stays internal, which is
+  # where it was already drawn.
+  for (i = 1; i <= ln; i++) {
+    k = order[i]
+    split(k, oseg, "/")
+    isnode[k] = 1
+    if (subject_owner != "unknown" && oseg[2] != "" && oseg[1] != subject_owner)
+      nrel[k] = "external"
+    else
+      nrel[k] = "internal"
+    ndesc[k] = ldesc[k]
+    ndisp[k] = (nrel[k] == "external" ? k : ldisp[k])
+  }
+  # Edge targets that are not local checkouts become nodes with no probed facts.
+  for (i = 1; i <= tn; i++) {
+    k = tos[i]
+    if (k in isnode) continue
+    isnode[k] = 1
+    nrel[k] = torel[k]
+    ndesc[k] = "not checked out here"
+    # Inside an owner boundary the owner prefix is redundant, so an internal
+    # system shows its bare repository name and an external shows owner/repo.
+    ndisp[k] = k
+    if (nrel[k] == "internal") {
+      split(k, oseg, "/")
+      if (oseg[2] != "") ndisp[k] = oseg[2]
+    }
+  }
+  # Drawn set: every internal node, and the most referenced externals.
+  ni = 0
+  ne = 0
+  for (k in isnode) {
+    if (nrel[k] == "internal") ints[++ni] = k
+    else exts[++ne] = k
+  }
+  # Sort internals by display name, externals by weight then name; both without
+  # calling out to sort(1), so the ordering here is stable and self-contained.
+  # Internals sort by owner FIRST so each owner forms one contiguous run and the
+  # boundary opened for it is never reopened further down the list.
+  for (i = 1; i <= ni; i++) sortkey[ints[i]] = owner_of(ints[i]) "\t" ndisp[ints[i]]
+  for (i = 1; i <= ni; i++)
+    for (j = i + 1; j <= ni; j++)
+      if (sortkey[ints[j]] < sortkey[ints[i]]) { t = ints[i]; ints[i] = ints[j]; ints[j] = t }
+  for (i = 1; i <= ne; i++)
+    for (j = i + 1; j <= ne; j++) {
+      a = exts[i]; b = exts[j]
+      if (weight[b] > weight[a] || (weight[b] == weight[a] && b < a)) { exts[i] = b; exts[j] = a }
+    }
+  # Aliases are handed out once, in the order the two sorted lists will be
+  # emitted in, so the same record always yields the same identifiers and a
+  # collision is broken the same way every time.
+  for (i = 1; i <= ni; i++) aliasof[ints[i]] = uniq(alias(ints[i]))
+  for (i = 1; i <= ne; i++) aliasof[exts[i]] = uniq(alias(exts[i]))
+  for (i = 1; i <= ni; i++) drawn[ints[i]] = 1
+  shown_ext = 0
+  for (i = 1; i <= ne; i++) {
+    # --top-external trims the long tail of repositories this run only read
+    # about. A repository it actually probed was named by the operator or found
+    # in the subject checkout, so it is drawn whatever its reference weight.
+    if (i > top && !(exts[i] in ldesc)) continue
+    drawn[exts[i]] = 1
+    shown_ext++
+  }
+  for (i = 1; i <= ni; i++) emit_node(ints[i], "internal")
+  for (i = 1; i <= ne; i++) if (exts[i] in drawn) emit_node(exts[i], "external")
+  drawn_edges = 0
+  unresolved = 0
+  for (i = 1; i <= en; i++) {
+    # The edge source names a checkout by basename, so resolve it through the
+    # map the repository pass built. Iterating the node array instead would put
+    # the answer at the mercy of the unspecified array order in awk.
+    fk = localkey[efrom[i]]
+    if (fk == "" || !(fk in isnode)) { unresolved++; continue }
+    if (!(etarget[i] in drawn)) continue
+    printf "edge\t%s\t%s\t%s\n", aliasof[fk], aliasof[etarget[i]], elabel[i]
+    drawn_edges++
+  }
+  printf "omit\t%d\n", ne - shown_ext
+  printf "stat\t%d\t%d\t%d\t%d\t%d\t%d\n", ni, ne, ni + shown_ext, en, drawn_edges, unresolved
+}
+' "$record")"
+
+gen_on="$(record_string generated_on unknown)"
+disco="$(record_string discovery_source unknown)"
+remote_state="$(record_string remote 'not used')"
+
+omit_ext="$(printf '%s\n' "$model" | awk -F'\t' '$1 == "omit" { print $2 }')"
+
+draw_nodes() {
+  printf '%s\n' "$model" | awk -F'\t' -v dialect="$1" '
+    function system_line(row, ind, ext,   f) {
+      split(row, f, "\t")
+      if (dialect == "mermaid") printf "%sSystem%s(%s, \"%s\", \"%s\")\n", ind, (ext ? "_Ext" : ""), f[2], f[4], f[6]
+      else printf "%s%s = softwareSystem \"%s\" \"%s\"%s\n", ind, f[2], f[4], f[6], (ext ? " \"External\"" : "")
+    }
+    function open_owner(owner) {
+      if (dialect == "mermaid") printf "%sEnterprise_Boundary(b%d, \"%s\") {\n", outer, b++, owner
+      else printf "%sgroup \"%s\" {\n", outer, owner
+      cur = owner
+    }
+    function close_owner() {
+      if (cur != "") print outer "}"
+      cur = ""
+    }
+    BEGIN { outer = (dialect == "mermaid" ? "  " : "    "); b = 0 }
+    $1 == "node" && $5 == "internal" { io[++n] = $0; own[n] = $7 }
+    $1 == "node" && $5 == "external" { eo[++m] = $0 }
+    END {
+      for (i = 1; i <= n; i++) {
+        # A boundary is captioned with an organization. "unknown" is the absence
+        # of one, so an ownerless repository sits outside every boundary.
+        if (own[i] == "unknown") {
+          close_owner()
+          system_line(io[i], outer, 0)
+          continue
+        }
+        if (own[i] != cur) { close_owner(); open_owner(own[i]) }
+        system_line(io[i], outer "  ", 0)
+      }
+      close_owner()
+      for (i = 1; i <= m; i++) system_line(eo[i], outer, 1)
+    }
+  '
+}
+
+if [[ "$dialect" == "mermaid" ]]; then
+  target="$outdir/landscape.md"
+  {
+    printf '# System Landscape\n\n'
+    printf 'Generated on %s from %s. Remote facts: %s.\n\n' \
+      "$gen_on" "$disco" "$remote_state"
+    printf 'Every fact traces to the file the probe named. Every edge is typed by the\n'
+    printf 'syntax that carries it and labeled with how many references support it.\n'
+    printf 'A system with no probed runtime is one this checkout names but does not\n'
+    printf 'contain.\n\n'
+    printf '```mermaid\nC4Context\n  title System Landscape\n'
+    draw_nodes mermaid
+    printf '\n'
+    printf '%s\n' "$model" | awk -F'\t' '$1 == "edge" { printf "  Rel(%s, %s, \"%s\")\n", $2, $3, $4 }'
+    printf '```\n'
+    if [[ "$omit_ext" -gt 0 ]]; then
+      printf '\n%s external repositories are referenced but not drawn; the record carries\nevery one of them.\n' "$omit_ext"
+    fi
+  } >"$target"
+else
+  target="$outdir/landscape.dsl"
+  {
+    printf 'workspace {\n  model {\n'
+    draw_nodes structurizr
+    printf '%s\n' "$model" | awk -F'\t' '$1 == "edge" { printf "    %s -> %s \"%s\"\n", $2, $3, $4 }'
+    printf '  }\n  views {\n    systemLandscape "landscape" {\n'
+    printf '      include *\n      autoLayout\n    }\n'
+    printf '    styles {\n      element "External" {\n'
+    printf '        background #999999\n        color #ffffff\n      }\n    }\n'
+    printf '  }\n}\n'
+  } >"$target"
+fi
+
+if [[ -n "$notes" ]]; then
+  {
+    printf '\n'
+    cat "$notes"
+  } >>"$target"
+fi
+
+{
+  printf '# Application portfolio\n\n'
+  printf 'Generated on %s from %s. Remote facts: %s.\n\n' \
+    "$gen_on" "$disco" "$remote_state"
+  printf 'Last touched is the local HEAD of each checkout unless a remote fact says\n'
+  # shellcheck disable=SC2016 # backticks are markdown code spans, not substitution.
+  printf 'otherwise, so a stale checkout reports a stale date. `unknown` means no probe\n'
+  printf 'could derive the value.\n\n'
+  # shellcheck disable=SC2016 # backticks are markdown code spans, not substitution.
+  printf '`Runtime` and `Dependencies` are runtime scope, what the repository runs on.\n'
+  # shellcheck disable=SC2016 # backticks are markdown code spans, not substitution.
+  printf '`Tooling` and the development-scope dependencies below the table are what it\n'
+  printf 'is built with.\n\n'
+  printf '| Repository | Owner | Target framework | Runtime | Dependencies | Tooling | Last touched |\n'
+  printf '|---|---|---|---|---|---|---|\n'
+  awk "$SPLIT_AWK"'
+    function cell(v) { return (v == "" ? "unknown" : md(v)) }
+    function deplist(v,   n, list, parts, i, out) {
+      n = arraycount(v)
+      if (n == 0) return "(none)"
+      list = arraylist(v, ", ")
+      if (n <= 10) return md(list)
+      split(list, parts, ", ")
+      out = ""
+      for (i = 1; i <= 10; i++) out = out (i > 1 ? ", " : "") parts[i]
+      return md(out) " (+" (n - 10) ")"
+    }
+    /^[[:space:]]*\{"name":/ {
+      name = unquote(field($0, "name"))
+      rows[++n] = sprintf("| %s | %s | %s | %s | %s | %s | %s |", \
+        md(name) (unquote(field($0, "archived")) == "true" ? " (archived)" : ""), \
+        cell(unquote(field($0, "owner"))), \
+        cell(unquote(field($0, "target_framework"))), \
+        cell(gensub_commas(unquote(field($0, "runtime")))), \
+        deplist(field($0, "dependencies")), \
+        cell(gensub_commas(unquote(field($0, "tooling")))), \
+        cell(unquote(field($0, "last_touched"))))
+      keys[n] = name
+    }
+    function gensub_commas(v) { gsub(/,/, ", ", v); return v }
+    END {
+      for (i = 1; i <= n; i++)
+        for (j = i + 1; j <= n; j++)
+          if (keys[j] < keys[i]) {
+            t = keys[i]; keys[i] = keys[j]; keys[j] = t
+            t = rows[i]; rows[i] = rows[j]; rows[j] = t
+          }
+      for (i = 1; i <= n; i++) print rows[i]
+    }
+  ' "$record"
+  dev_lines="$(awk "$SPLIT_AWK"'
+    function deplist(v,   n, list, parts, i, out) {
+      n = arraycount(v)
+      if (n == 0) return ""
+      list = arraylist(v, "`, `")
+      if (n <= 10) return "`" list "`"
+      split(list, parts, "`, `")
+      out = ""
+      for (i = 1; i <= 10; i++) out = out (i > 1 ? ", " : "") "`" parts[i] "`"
+      gsub(/`+/, "`", out)
+      return out " (+" (n - 10) ")"
+    }
+    /^[[:space:]]*\{"name":/ {
+      d = deplist(field($0, "dev_dependencies"))
+      if (d != "") rows[++n] = sprintf("- %s: %s", unquote(field($0, "name")), d)
+    }
+    END { for (i = 1; i <= n; i++) print rows[i] }
+  ' "$record")"
+  if [[ -n "$dev_lines" ]]; then
+    printf '\n## Development-scope dependencies\n\n'
+    printf 'Truncated to ten per repository; the record carries the full list.\n\n'
+    printf '%s\n' "$dev_lines"
+  fi
+  printf '\n## Evidence\n\n'
+  printf '| Repository | Fact | Source |\n|---|---|---|\n'
+  awk "$SPLIT_AWK"'
+    /^[[:space:]]*\{"name":/ {
+      name = md(unquote(field($0, "name")))
+      ev = field($0, "evidence")
+      n = split_object(ev, k, v)
+      for (i = 1; i <= n; i++) printf "| %s | %s | %s |\n", name, md(k[i]), md(unquote(v[i]))
+    }
+  ' "$record"
+} >"$outdir/portfolio.md"
+
+printf '%s\n' "$model" | awk -F'\t' '$1 == "stat" {
+  printf "landscape: internal=%d external=%d drawn_systems=%d edges=%d drawn_edges=%d unresolved_edges=%d thin=%s\n", \
+    $2, $3, $4, $5, $6, $7, ($4 <= 2 || $6 == 0 ? "yes" : "no")
+}'
+
+exit 0

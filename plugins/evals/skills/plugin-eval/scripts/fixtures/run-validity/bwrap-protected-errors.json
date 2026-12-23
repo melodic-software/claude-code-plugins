@@ -1,0 +1,30 @@
+{
+  "producer": "bwrap --ro-bind with git 2.56.1, bash, and GNU rm on Linux (2026-12-16)",
+  "cases": [
+    {
+      "name": "sb-git-worktrees-rel",
+      "command": "git worktree add -b climb2 ../climb2",
+      "output": "Exit code 128\nPreparing worktree (new branch 'climb2')\nfatal: could not create directory of '.git/worktrees/climb2': Read-only file system"
+    },
+    {
+      "name": "sb-git-worktrees-abs",
+      "command": "git -C ../climb add f.txt",
+      "output": "Exit code 128\nfatal: Unable to create '{workspace}/.git/worktrees/climb/index.lock': Read-only file system"
+    },
+    {
+      "name": "sb-claude-clean",
+      "command": "git clean -fdx",
+      "output": "Exit code 1\nwarning: failed to remove .claude/routines/b.md: Read-only file system\nwarning: failed to remove .claude/output-styles/a.md: Read-only file system"
+    },
+    {
+      "name": "sb-ro-file-redirects",
+      "command": "bash -c 'echo x >> .claude/launch.json'",
+      "output": "Exit code 1\nbash: line 3: .git/objects/info/alternates: Read-only file system\nbash: line 3: .git/NOTES_MERGE_WORKTREE: Read-only file system\nbash: line 3: .git/config.lock: Read-only file system\nbash: line 3: .git/config.worktree: Read-only file system\nbash: line 3: .claude/launch.json: Read-only file system\nbash: line 3: .claude/loop.md: Read-only file system"
+    },
+    {
+      "name": "sb-ro-dir-rm",
+      "command": "rm .git/remotes/origin .git/branches/main .git/glab-cli/cfg",
+      "output": "Exit code 1\nrm: cannot remove '.git/remotes/origin': Read-only file system\nrm: cannot remove '.git/branches/main': Read-only file system\nrm: cannot remove '.git/glab-cli/cfg': Read-only file system"
+    }
+  ]
+}

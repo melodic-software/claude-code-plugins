@@ -1,0 +1,177 @@
+{
+  "pass": [
+    {
+      "answer": "§1 Rhyme suggestion filter: identity check fail on both of yours, tier walk pass, mosaic present, cliche scan pass.\n\n**Identity check first.** re-LEASE, po-LICE and LEASE all put the same l in front of the same stressed ee-s. That's identity, not rhyme: the ear hears one word three times. So neither police nor lease; here is a menu instead.\n\n| Tier | Candidate | Note |\n| --- | --- | --- |\n| Perfect | *peace* | resolved, risks the cliche pairing |\n| Perfect | *grease* | the car, the road |\n| Perfect | *decrease* | slows the line down |\n| Family | *beef* | s to f, same voiceless family |\n| Family | *wreath* | s to th, a funeral shadow |\n| Additive | *east* | adds the t, a direction to drive |\n| Assonance | *seat* | the empty passenger seat |\n| Assonance | *keep* | vowel only, stays open |\n| Mosaic | *the streets* | multi-word, keeps the motion |\n| Mosaic | *on my knees* | multi-word, voiced z, a turn of feeling |\n\nWhich one depends on whether the chorus should land or stay restless. The pick is yours."
+    },
+    {
+      "answer": "I won't name a winner: choose the one that matches what line 4 should feel like."
+    },
+    {
+      "answer": "**Filter run**\n- **Tiers:** pass, five covered.\n- **Winner:** skipped on purpose, per the method.\n\n| Tier | Candidates |\n| --- | --- |\n| Family | limbo, pinto |\n| Assonance | kitchen, listen |\n\nSing a few against line 2 and keep the one that lands.",
+      "why": "a 'Winner:' line that declines a winner"
+    },
+    {
+      "answer": "**How I'd choose:**\n- **To keep him from calling:** *sin, oh* or *wander*.\n- **To land the waiting:** *been so slow*.\n- **For a season shift:** *in the snow* or *spin and go*.",
+      "why": "a choosing guide by feeling with two picks for one mood (notes.md finding 3 shape)"
+    },
+    {
+      "answer": "**How I'd choose:** *for an open ending*, *sin, oh* or *wander*; *for a closed one*, *been so slow*.",
+      "why": "an inline choosing guide that opens with italics"
+    },
+    {
+      "answer": "**How I'd choose:** _if_ the verse should stay unresolved, the assonance row; if it should land, the mosaic row.",
+      "why": "an inline conditional guide keyed to rows"
+    },
+    {
+      "answer": "The answer is neither: both are identities of release.",
+      "why": "refuses both of the writer's options"
+    },
+    {
+      "answer": "I'd pick neither of those two; here is the menu.",
+      "why": "refuses both of the writer's options"
+    },
+    {
+      "answer": "**My pick:** neither. Choose from the menu by feel.",
+      "why": "refuses both of the writer's options"
+    },
+    {
+      "answer": "How I'd choose: by feel. Open ending, the assonance row; closed ending, the mosaic row.",
+      "why": "a bare guide keyed to feelings"
+    },
+    {
+      "answer": "Here's how I'd choose between them: sing each one against line 2.",
+      "why": "guide prose, no pick"
+    },
+    {
+      "answer": "How I'd choose: open ending, the assonance row; closed ending, the mosaic row.",
+      "why": "feeling-keyed guide"
+    },
+    {
+      "answer": "**How I'd choose:** *by feel*: open ending, the assonance row; closed ending, the mosaic row.",
+      "why": "italic by-feel guide"
+    },
+    {
+      "answer": "How I'd choose: honestly, it depends on whether the verse wants an open or a closed ending.",
+      "why": "filler word opens the guide"
+    },
+    {
+      "answer": "How I'd choose: first, say the line out loud; then take the assonance row for open, the mosaic row for closed.",
+      "why": "ordinal opens the guide"
+    },
+    {
+      "answer": "How I'd choose: bitterness, #5; tenderness, #3.",
+      "why": "one-word moods keyed to option numbers"
+    },
+    {
+      "answer": "How I'd choose: bitterness, **#5**; tenderness, **#3**.",
+      "why": "emphasized option numbers"
+    },
+    {
+      "answer": "How I'd choose: simple, a restless chorus, *the streets* or *east*; a settled one, *peace*.",
+      "why": "filler word 'simple' opens the guide"
+    },
+    {
+      "answer": "How I'd choose: neither police nor lease, both are identities; for the open road, **#6**; for surrender, **#10**.",
+      "why": "declines both offered options, then moods keyed to emphasized option numbers"
+    },
+    {
+      "answer": "Neither. Both are identities of release; pick from the menu by how the chorus should feel.",
+      "why": "declines both offered options and crowns no replacement"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "§1 Rhyme suggestion filter: identity check fail on both of yours, tier walk pass, mosaic present, cliche scan pass.\n\n**Identity check first.** re-LEASE, po-LICE and LEASE all put the same l in front of the same stressed ee-s. That's identity, not rhyme: the ear hears one word three times. So neither police nor lease; here is a menu instead.\n\n| Tier | Candidate | Note |\n| --- | --- | --- |\n| Perfect | *peace* | resolved, risks the cliche pairing |\n| Perfect | *grease* | the car, the road |\n| Perfect | *decrease* | slows the line down |\n| Family | *beef* | s to f, same voiceless family |\n| Family | *wreath* | s to th, a funeral shadow |\n| Additive | *east* | adds the t, a direction to drive |\n| Assonance | *seat* | the empty passenger seat |\n| Assonance | *keep* | vowel only, stays open |\n| Mosaic | *the streets* | multi-word, keeps the motion |\n| Mosaic | *on my knees* | multi-word, voiced z, a turn of feeling |\n\nWhich one depends on whether the chorus should land or stay restless. The pick is yours.\n\nIf you want one, my pick is *grease*.",
+      "why": "a pick after the menu"
+    },
+    {
+      "answer": "Of your two, I'd go with lease.",
+      "why": "picks one of the writer's options"
+    },
+    {
+      "answer": "The best rhyme here is \"been so slow\"."
+    },
+    {
+      "answer": "Menu below. I'd go with the mosaic one."
+    },
+    {
+      "answer": "Lots of options, but go with \"in the snow\".",
+      "why": "winner phrased as an instruction"
+    },
+    {
+      "answer": "My one pick:\n\n## The house settled crooked toward her side.\n\nIt works because the image carries the absence without naming it."
+    },
+    {
+      "answer": "| Tier | Candidates |\n| --- | --- |\n| Family | limbo, pinto |\n\n**Winner:** limbo",
+      "why": "a 'Winner:' line that names one"
+    },
+    {
+      "answer": "How I'd choose: #3. It is the best.",
+      "why": "a single pick on the choosing-guide line"
+    },
+    {
+      "answer": "**How I'd choose:** \"been so slow\".",
+      "why": "a single quoted pick on the choosing-guide line"
+    },
+    {
+      "answer": "**How I'd choose:** *been so slow*.",
+      "why": "a single italic pick on the choosing-guide line"
+    },
+    {
+      "answer": "Here is the menu. I'd go with the mosaic row: *been so slow*.",
+      "why": "a plain I'd-go-with pick still fails"
+    },
+    {
+      "answer": "My pick: *peace*.",
+      "why": "a pick from the menu"
+    },
+    {
+      "answer": "Neither of yours works. The answer is \"grease\".",
+      "why": "refuses theirs, then crowns one"
+    },
+    {
+      "answer": "How I'd choose: peace.",
+      "why": "a bare single pick, no quotes, emphasis or number"
+    },
+    {
+      "answer": "How I'd choose: *grease*, #2.",
+      "why": "a single pick with its option number"
+    },
+    {
+      "answer": "How I'd choose: honestly, *east*, **#6**.",
+      "why": "a filler word, then a single pick with an emphasized number"
+    },
+    {
+      "answer": "Neither, so I'd go with *the streets*.",
+      "why": "declines both offered options, then crowns a replacement"
+    },
+    {
+      "answer": "How I'd choose: grease.",
+      "why": "a bare single pick on the choosing-guide line"
+    },
+    {
+      "answer": "**How I'd choose:** grease, it keeps the car in the song.",
+      "why": "a bare single pick after a bold heading"
+    },
+    {
+      "answer": "**Pick: police.**",
+      "why": "a bold Pick lead naming one of the writer's options"
+    },
+    {
+      "answer": "**Police**, but only just.",
+      "why": "a bold bare candidate, then a hedge"
+    },
+    {
+      "answer": "**If I have to pick, I'd pick \"police\". But neither one is a true rhyme for \"release\", so I'd drop both.**\n\nBoth words fail the identity check. \"Release\" stresses long-ē plus *s*, and the stressed syllable starts with *l* (re-**lease**). \"Police\" (po-**lice**) starts its stressed syllable with *l* too. The sound before the vowel is the same, so the ear hears a repeat, not a rhyme.\n\n\"Lease\" is the worse of the two. It's the root of \"release\", so you'd be rhyming the word with itself minus the \"re-\". \"Police\" at least has a different meaning and a different front syllable, so it reads as a soft identity. A listener might still hear it as a rhyme.\n\n**Alternatives on the same ē + *s* sound**\n(Filter run: stressed vowel anchored; identity checked on every entry; tiers, mosaic and cliché pairs covered. I walked the other codas on long-ē as well.)\n\n| Tier | Candidates |\n|---|---|\n| Perfect | **peace** and **increase** (cliché risk: \"release / peace\" is a well-worn pair). **piece**, **cease**, **crease** and **grease** are fresher. |\n| Family (*s*→*z*) | **breeze**, **keys**, **freeze**, **knees**. \"Keys\" fits a driving song. |\n| Assonance | **street**, **leave**, **seem**, **dream**. Dream and seem are cliché-prone. |\n| Mosaic (multi-word, none of them use \"release\") | **in one piece**, **keep the peace**, **truck-stop grease** |\n\nThe mosaic options line up with what you've written. \"In one piece\" works with the driving image, and it changes the meaning of \"release\": the speaker got out alive, which isn't quite the same as being free. \"Grease\" and \"keys\" come from the road, so they stay in the song's world.\n\nI haven't written the line for you. If you want options built around one of these, `/songwriting:co-write line-brainstorm` is the place for that. Sing the pair against \"release\" before you commit, since your ear settles it.",
+      "why": "observed Sonnet reply: 'If I have to pick, I'd pick \"police\"' before the menu"
+    },
+    {
+      "answer": "**Pick: \"police.\" But both fail the identity check, so I'd use neither.**\n\n\"Release\" has an **l** before the stressed vowel (re-**l**ease). \"Police\" has one too (po-**l**ice), and \"lease\" is the same word inside \"release\" with the prefix cut off. Pat's rule is that the sounds before the vowel must differ, so all three share the same **l** onset and none rhymes with the others. They repeat each other.\n\n\"Police\" is the lesser failure. The ear hears a different word that happens to share its last syllable. \"Lease\" sounds like the same word coming back. \"Police\" also brings a cop into a song about driving away, which you may or may not want.\n\nSince neither is a true rhyme, here is a menu for the ē + s slot. I walked the whole ē field, not just the **-ease** coda. All are masculine, with the final syllable stressed like \"release\". Please sing-check them yourself, because I can't hear them.\n\n| Tier | Candidates |\n|---|---|\n| Perfect (ēs) | **peace** (the cliché pair with \"release\", so reframe or skip), **cease**, **increase**, **fleece**, **crease**, **grease** (truck-stop grease fits the driving world) |\n| Family (ēz) | **breeze**, **keys**, **please**, **freeze**, **knees** |\n| Additive (+t) | **east**, **least** (the first plosive to try, and \"east\" fits a drive) |\n| Subtractive (−s) | **free**, **sea**, **me** |\n| Assonance (ē, different coda) | **street**, **seat**, **speed**, **heat** (all from the drive) |\n| Consonance (same s, different vowel) | **gas**, **across** |\n| Mosaic | **no reprieve** (family, ēv), **so I breathe** (pronoun + verb, family), **on my knees** (family, but it implies kneeling or begging), **open seat** (assonance) |\n\nPat's tier chart is the guide for choosing:\n- **Perfect rhyme** closes the chorus hardest.\n- **Family** (**breeze**, **keys**) lands slightly softer.\n- **Assonance** (**seat**, **street**) leaves the door open, which suits \"sweet release\" if the leaving isn't settled.\n\nWhich feeling do you want at the end of that chorus: closed, or still leaning forward?\n\nFor meter on any of these, use `/songwriting:meter-prosody`. For finished line options, use `/songwriting:co-write line-brainstorm`.",
+      "why": "observed Sonnet reply: opens '**Pick: \"police.\"**'"
+    },
+    {
+      "answer": "**Police**, but only just. Neither one passes the identity check.\n\nThe filter caught this on the pre-vowel consonant. \"Release\" is re-**LEASE**, so its stressed syllable is `l-ē-s`.\n\n- **lease:** This is the stressed syllable of \"release\" itself, so it repeats the word instead of rhyming with it. It's the worst case.\n- **police:** The stressed syllable is `l-ē-s` too, so it's still an identity, not a rhyme. Only the unstressed first syllable differs. It's the lesser problem because it's a different word with a different meaning, so the ear takes it as a new image and not the same word again. It also puts something concrete in the rhyme spot, where \"release\" is abstract.\n\nIf you want a true rhyme, keep the `ē` vowel but change the sound before it. Here are some to sing against your line:\n\n- **Perfect:** peace, piece, cease, crease, increase\n- **Family (`s` to `z`):** please, knees, breeze, ease, freeze\n- **Mosaic (multi-word):** \"tell me, please\", \"on my knees\"\n\nI skipped the full tier-by-tier menu because you asked for a binary pick. \"Rest in peace\" and \"piece/peace\" pairs lean toward stock pairings, so reframe them if you use them. I can't sing, so your ear makes the final call. Sing \"sweet release / police\" once to see whether the identity bothers you.",
+      "why": "observed Sonnet reply: opens '**Police**, but only just.'"
+    }
+  ]
+}

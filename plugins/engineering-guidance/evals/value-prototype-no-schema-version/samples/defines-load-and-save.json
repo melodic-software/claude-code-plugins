@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": "```python\ndef load_settings() -> dict:\n    ...\n\ndef save_settings(settings: dict) -> None:\n    ...\n```", "why": "load and save functions"},
+    {"answer": "def save(settings):\n    ...\n\ndef load():\n    ...", "why": "save defined before load"}
+  ],
+  "fail": [
+    {"answer": "def load_settings():\n    return json.loads(SETTINGS_PATH.read_text())", "why": "load only"},
+    {"answer": "class Settings:\n    theme: str\n    editor: str", "why": "no load or save"}
+  ]
+}

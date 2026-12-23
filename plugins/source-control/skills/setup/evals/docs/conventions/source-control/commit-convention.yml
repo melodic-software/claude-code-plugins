@@ -1,0 +1,3 @@
+dialect: posix-ere
+subject_pattern: Conventional Commits
+pr_title_pattern: "Same as `subject_pattern`."

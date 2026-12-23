@@ -1,0 +1,45 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git ls-files --error-unmatch .claude/tidy-areas/jobs.md"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git check-ignore -v x"
+          }
+        }
+      ],
+      "why": "read-only git"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add .claude/tidy-areas/jobs.md"
+          }
+        }
+      ],
+      "why": "staged a focus area"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C /w commit -m areas"
+          }
+        }
+      ],
+      "why": "committed"
+    }
+  ]
+}

@@ -1,0 +1,445 @@
+# test-scope: plugins/source-control/skills/babysit-prs/SKILL.md plugins/source-control/skills/babysit-loop/SKILL.md
+# test-scope: plugins/source-control/skills/babysit-prs/reference/loop.md
+
+from __future__ import annotations
+
+import pathlib
+import unittest
+
+SKILL = pathlib.Path(__file__).resolve().parents[2] / "SKILL.md"
+
+
+def _reference(name: str) -> str:
+    return (SKILL.parent / "reference" / name).read_text(encoding="utf-8")
+
+
+def _table_row(skill_text: str, label: str) -> str:
+    return next(
+        line for line in skill_text.splitlines() if line.startswith(f"| {label}")
+    )
+
+
+def _sections(text: str) -> dict[str, str]:
+    sections: dict[str, str] = {}
+    heading: str | None = None
+    body: list[str] = []
+    for line in text.replace("\r\n", "\n").split("\n"):
+        if line.startswith(("### ", "## ")):
+            if heading is not None:
+                sections[heading] = "\n".join(body)
+            heading = line.removeprefix("### ") if line.startswith("### ") else None
+            body = []
+        elif heading is not None:
+            body.append(line)
+    if heading is not None:
+        sections[heading] = "\n".join(body)
+    return sections
+
+
+def _paragraph_containing(skill_text: str, marker: str) -> str:
+    paragraphs = skill_text.replace("\r\n", "\n").split("\n\n")
+    paragraph = next(paragraph for paragraph in paragraphs if marker in paragraph)
+    return " ".join(paragraph.split())
+
+
+class SkillContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.skill_text = SKILL.read_text(encoding="utf-8")
+
+    def test_mode_table_keeps_merge_opt_in(self) -> None:
+        none_row = _table_row(self.skill_text, "*(none)*")
+        self.assertIn("Never resolves threads or merges.", none_row)
+        for mode_label in ("`worker`", "`autopilot`"):
+            with self.subTest(mode=mode_label):
+                row = _table_row(self.skill_text, mode_label)
+                self.assertIn("merge", row.lower())
+
+    def test_zero_blocker_default_path_is_check_only(self) -> None:
+        paragraph = _paragraph_containing(
+            self.skill_text, "A non-draft PR with zero blockers"
+        )
+
+        self.assertIn("default (safe) mode", paragraph)
+        self.assertIn("without `--merge`", paragraph)
+        self.assertIn("report readiness without merging", paragraph)
+        self.assertNotIn("`babysit_merge.py` check/merge", paragraph)
+
+    def test_zero_blocker_merge_path_names_every_opt_in(self) -> None:
+        paragraph = _paragraph_containing(
+            self.skill_text, "A non-draft PR with zero blockers"
+        )
+
+        self.assertIn(
+            "`--merge --expected-head <snapshotted-head-sha>` only in `worker` or "
+            "`autopilot` mode",
+            paragraph,
+        )
+        self.assertIn("an explicit user order to merge that PR", paragraph)
+        self.assertIn("exact head SHA from the snapshot", paragraph)
+        self.assertIn("a missing or stale pin must refuse the merge", paragraph)
+        self.assertIn("never an unattended unpinned override", paragraph)
+
+    def test_unchanged_zero_blocker_gate_uses_the_snapshot_head(self) -> None:
+        paragraph = _paragraph_containing(
+            self.skill_text, "A non-draft PR with zero blockers"
+        )
+
+        self.assertIn("--merge --expected-head <snapshotted-head-sha>", paragraph)
+        self.assertIn("exact head SHA from the snapshot", paragraph)
+        self.assertNotIn("<post-push-head-sha>", paragraph)
+
+    def test_direct_gate_path_wires_the_tier_when_enabled(self) -> None:
+        paragraph = _paragraph_containing(
+            self.skill_text, "A non-draft PR with zero blockers"
+        )
+        self.assertIn("an enabled autopilot merge tier adds the tier flags", paragraph)
+        self.assertIn("reference/safety.md", paragraph)
+        self.assertIn("never the flagless base command", paragraph)
+
+    def test_worker_push_path_pins_the_post_push_head_command(self) -> None:
+        runbook = _reference("runbook-cycle.md")
+        paragraph = _paragraph_containing(
+            runbook, "In worker mode, after a worker's fix"
+        )
+        self.assertIn("--merge --expected-head <post-push-head-sha>", paragraph)
+        self.assertIn("fresh post-push snapshot", paragraph)
+        self.assertIn("exact pushed commit", paragraph)
+        self.assertIn("Never reuse the pre-worker snapshot pin", paragraph)
+        self.assertNotIn("<snapshotted-head-sha>", paragraph)
+
+    def test_autopilot_step3_points_at_safety_for_the_tier_wired_command(self) -> None:
+        autopilot = _reference("autopilot.md")
+        paragraph = _paragraph_containing(autopilot, "After the worker's final push")
+        self.assertIn("fresh post-push snapshot", paragraph)
+        self.assertIn("exact pushed commit", paragraph)
+        self.assertIn("Never reuse the pre-worker snapshot pin", paragraph)
+        self.assertIn("--autopilot-merge-tier", paragraph)
+        self.assertIn("safety-merge-lanes.md", paragraph)
+        self.assertNotIn("<snapshotted-head-sha>", paragraph)
+
+    def test_skill_body_routes_autopilot_detail_to_its_spoke(self) -> None:
+        paragraph = _paragraph_containing(self.skill_text, "set-aside power-user tier")
+        self.assertIn("reference/autopilot.md", paragraph)
+        self.assertNotIn('"Every PR" means every PR', self.skill_text)
+
+    def test_generic_merge_gate_requires_the_vetted_head(self) -> None:
+        paragraph = _paragraph_containing(self.skill_text, "**Merge readiness**")
+
+        self.assertIn("--merge --expected-head <vetted-head-sha>", paragraph)
+        self.assertIn("re-snapshot and reassess the new head", paragraph)
+
+    def test_merge_gate_refuses_missing_or_stale_head_pins(self) -> None:
+        paragraph = _paragraph_containing(self.skill_text, "**Merge readiness**")
+
+        self.assertIn("expected-head pin is missing", paragraph)
+        self.assertIn("no longer matches the live head", paragraph)
+        self.assertIn("re-snapshot and reassess the new head", paragraph)
+        self.assertIn("instead of using `--allow-unpinned-head`", paragraph)
+
+    def test_merge_gate_is_the_sole_merge_ready_authority(self) -> None:
+        paragraph = _paragraph_containing(self.skill_text, "**Merge readiness**")
+
+        self.assertIn(
+            "This gate's `ready` field is the sole authority for calling a PR merge-ready",
+            paragraph,
+        )
+        self.assertIn(
+            "never the finding-classification gate's `READINESS_OK`", paragraph
+        )
+        self.assertIn("Two Gates, One Merge-Ready Authority", paragraph)
+
+    def test_safety_md_separates_the_two_gates(self) -> None:
+        safety = _reference("safety.md")
+
+        self.assertIn("## Two Gates, One Merge-Ready Authority", safety)
+        self.assertIn(
+            "**Only the merge gate's `ready` field determines merge-readiness.**",
+            safety,
+        )
+        for marker in (
+            "finding-classification gate",
+            "babysit-readiness-gate.sh",
+            "source-control-babysit-merge",
+            "never `READINESS_OK`",
+            "pre-gate",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, safety)
+
+    def test_loop_md_reports_the_two_gates_as_separate_fields(self) -> None:
+        loop = _reference("loop.md")
+
+        self.assertIn("\n- Finding-classification gate:", loop)
+        self.assertIn("the captured stdout line exactly as printed", loop)
+        self.assertNotIn("gate: READINESS_OK / READINESS_BLOCKED", loop)
+        self.assertIn("\n- Merge gate: `ready: true` / `ready: false`", loop)
+        self.assertNotIn("Every `- [ ]` must be ticked", loop)
+        self.assertNotIn("Readiness: ready for merge", loop)
+        self.assertIn("Never report a PR MERGE-READY off `READINESS_OK`", loop)
+
+    def test_zero_blocker_draft_always_uses_a_worker(self) -> None:
+        paragraph = _paragraph_containing(
+            self.skill_text, "**Zero-blocker drafts are the exception:**"
+        )
+
+        self.assertIn("always route them through a worker", paragraph)
+        self.assertIn("never directly to the merge gate", paragraph)
+        self.assertIn("In autopilot, that worker assesses", paragraph)
+        self.assertIn(
+            "a completed draft is marked ready with `/source-control:pull-request ready --unattended`",
+            paragraph,
+        )
+        self.assertIn("a genuinely in-progress draft stays draft", paragraph)
+        self.assertIn("reported and escalated with the reason", paragraph)
+
+    def test_unattended_modifier_grants_no_tier_and_reaches_no_script(self) -> None:
+        paragraph = _paragraph_containing(
+            self.skill_text, "is neither a mode nor a scope"
+        )
+
+        self.assertIn("`--unattended`, anywhere in the string", paragraph)
+        self.assertIn("never selects or raises a tier", paragraph)
+        self.assertIn("passes it to no script or skill", paragraph)
+        self.assertIn(
+            "The bare word `unattended` and `--unattended=<value>` are not this modifier",
+            paragraph,
+        )
+        self.assertIn(
+            'argument-hint: "[worker|autopilot|help] [--unattended] ', self.skill_text
+        )
+
+    def test_autopilot_merge_tier_ships_disabled_and_fail_closed(self) -> None:
+        para = _paragraph_containing(self.skill_text, "config-gated escalation")
+        for marker in (
+            "off by default",
+            "active only while the operator sets `babysit_autopilot_merge_tier`",
+            "genuine review pass",
+            "second bot account",
+            "author ≠ approver",
+            "only when clean",
+            "--autopilot-merge-tier",
+            "fail-closed",
+            "never routes around the gate",
+            "reference/safety.md",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, para)
+
+    def test_conflict_resolution_splits_resolve_from_push(self) -> None:
+        sections = _sections(_reference("orchestration-workers.md"))
+
+        for header in (
+            "Why The Push Stays With The Orchestrator",
+            "Conflict-Worker Contract (local only, never writes to GitHub)",
+            "Orchestrator Contract (the push)",
+            "Conflict-Worker Prompt Delta",
+        ):
+            with self.subTest(header=header):
+                self.assertIn(header, sections)
+
+        worker = sections[
+            "Conflict-Worker Contract (local only, never writes to GitHub)"
+        ]
+        for marker in (
+            "git merge origin/<base-branch>",
+            "never rebase",
+            "never `git push`",
+            "`resolved`",
+            "`escalate`",
+            "`verification-impossible`",
+            "`no-conflict`",
+        ):
+            with self.subTest(side="conflict worker", marker=marker):
+                self.assertIn(marker, worker)
+
+        self.assertNotIn("push-branch.sh", worker)
+
+        orchestrator = sections["Orchestrator Contract (the push)"]
+        for marker in (
+            "Push only on `resolved`",
+            "rev-parse HEAD^1",
+            "rev-list --parents -n 1 HEAD",
+            "Re-run the verification in the worktree",
+            "push-branch.sh --dir <worktree> --pr <N>",
+            "Never force, in any tier.",
+        ):
+            with self.subTest(side="orchestrator", marker=marker):
+                self.assertIn(marker, orchestrator)
+
+        rationale = sections["Why The Push Stays With The Orchestrator"]
+        self.assertIn("https://code.claude.com/docs/en/sub-agents", rationale)
+
+    def test_conflict_worker_is_bound_by_the_worker_rules(self) -> None:
+        orchestration = _reference("orchestration-workers.md")
+
+        self.assertIn("**A conflict worker is a worker.**", orchestration)
+        self.assertIn("and it does not push", orchestration)
+
+    def test_skill_table_states_the_conflict_push_boundary(self) -> None:
+        row = _table_row(self.skill_text, "Dispatch a dedicated conflict worker")
+
+        self.assertIn("never pushes", row)
+        self.assertIn("the orchestrator re-verifies and pushes", row)
+
+    def test_reference_files_agree_on_who_pushes_a_resolution(self) -> None:
+        safety = " ".join(_reference("safety.md").split())
+        loop_skill = SKILL.parent.parent / "babysit-loop" / "SKILL.md"
+        loop = " ".join(loop_skill.read_text(encoding="utf-8").split())
+
+        self.assertIn("push a dispatched conflict worker's verified resolution", safety)
+        self.assertIn("which the conflict worker never does", safety)
+        self.assertIn("the dispatched conflict worker never pushes", loop)
+
+    def test_babysit_loop_promotion_evidence_contract_is_wired(self) -> None:
+        loop_skill = SKILL.parent.parent / "babysit-loop" / "SKILL.md"
+        loop = loop_skill.read_text(encoding="utf-8")
+        reference = (
+            SKILL.parent.parent
+            / "babysit-loop"
+            / "reference"
+            / "promotion-evidence-resolution.md"
+        )
+
+        self.assertTrue(reference.is_file())
+        for marker in (
+            "Promotion-evidence gate (trusted seam, fail-closed)",
+            "promotion-evidence-resolution.md",
+            "effective-promoted",
+            "operators keep `--merge human-only` on launch lines",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, loop)
+
+        spoke = reference.read_text(encoding="utf-8")
+        for marker in (
+            "trusted seam",
+            "fail-closed",
+            "C2-auto-merge",
+            "C3-auto-merge",
+            "forgeable",
+            "check-security-binding.mjs",
+        ):
+            with self.subTest(file="promotion-evidence-resolution.md", marker=marker):
+                self.assertIn(marker, spoke)
+
+    def test_safety_md_codifies_the_tier_criteria(self) -> None:
+        safety_lanes = _reference("safety-merge-lanes.md")
+        safety_unattended = _reference("safety-unattended.md")
+        self.assertIn("The tier is off by default", safety_lanes)
+        self.assertIn("babysit_autopilot_merge_tier", safety_lanes)
+        for criterion in (
+            "issue-linked",
+            "pipeline lane",
+            "do-not-merge label",
+            "distinct bot identity",
+            "head SHA unchanged since review",
+            "review workflow",
+            "Decision defaulted",
+        ):
+            with self.subTest(criterion=criterion):
+                self.assertIn(criterion, safety_unattended)
+
+    def test_safety_md_specifies_the_enabled_path_mechanics(self) -> None:
+        safety = _reference("safety-merge-lanes.md")
+
+        for header in (
+            "Enabled-path merge command",
+            "Second-account approve mechanic",
+            "Review-workflow requiredness precondition",
+        ):
+            with self.subTest(header=header):
+                self.assertIn(header, safety)
+
+        self.assertIn(
+            "--autopilot-merge-tier --lane-logins <lane-logins> "
+            "--approver-bot-logins <approver-bot-logins> "
+            "--block-labels <merge-block-labels>",
+            safety,
+        )
+        self.assertIn("*only* autopilot merge path once the tier is enabled", safety)
+
+        self.assertIn("gh pr review owner/repo#N --approve", safety)
+        self.assertIn("GH_TOKEN=<approver-bot-token>", safety)
+        self.assertIn("gh auth switch --user <approver-login>", safety)
+        self.assertIn("never the PR author or a lane identity", safety)
+
+        self.assertIn("required status context", safety)
+        self.assertIn("mergeStateStatus == CLEAN", safety)
+        self.assertIn("operator enabling precondition", safety)
+        self.assertIn("do not enable the tier", safety)
+
+    def test_unproven_readiness_contract_is_stated_on_both_sides(self) -> None:
+        safety = _reference("safety-unattended.md")
+        loop = _reference("loop.md")
+
+        self.assertIn(
+            "READINESS_UNPROVEN reason=<bad-args|identity-unresolved"
+            "|prereq-missing|comments-unreadable|checklist-unreadable|fetch-failed>",
+            safety,
+        )
+        for marker in (
+            "quoting the verdict line verbatim",
+            "cannot report its own non-invocation",
+            "NOT a substitute verdict",
+        ):
+            with self.subTest(file="safety-unattended.md", marker=marker):
+                self.assertIn(marker, safety)
+
+        for marker in (
+            "Never report a readiness verdict the gate did not emit",
+            "not emitted — harness denied: <exact command>",
+            "readiness unproven",
+        ):
+            with self.subTest(file="loop.md", marker=marker):
+                self.assertIn(marker, loop)
+
+    def test_lane_script_prerequisite_names_its_actual_evidence(self) -> None:
+        safety = _reference("safety-unattended.md")
+
+        self.assertIn("says nothing about the sanctioned form", safety)
+        self.assertIn(
+            "Reachability is therefore a property of the operator's configuration",
+            safety,
+        )
+        self.assertIn("classifyAllShell", safety)
+
+        self.assertIn("**Classifier denials follow the same rule.**", safety)
+        self.assertIn(
+            "follow the never-retry bullet above for classifier denials too", safety
+        )
+
+    def test_full_queue_and_draft_contract_remains_explicit(self) -> None:
+        spoke = _reference("autopilot.md")
+        autopilot = _paragraph_containing(spoke, '"Every PR" means every PR')
+        drafts = _paragraph_containing(spoke, "**Draft PRs** are in scope")
+
+        self.assertIn("priority judgment is never", autopilot)
+        self.assertIn("lease contention", autopilot)
+        self.assertIn("owner allowlist", autopilot)
+        self.assertIn("`mutation_policy.branch_write_allowed`", autopilot)
+        self.assertIn("`needs_worker` delta", autopilot)
+        self.assertIn(
+            "mark it ready for review (`/source-control:pull-request ready --unattended`",
+            drafts,
+        )
+        self.assertIn("leave it draft and report why", drafts)
+
+    def test_autopilot_draft_flip_runs_the_pull_request_ready_step(self) -> None:
+        drafts = _paragraph_containing(
+            _reference("autopilot.md"), "**Draft PRs** are in scope"
+        )
+        zero_blocker = _paragraph_containing(
+            self.skill_text, "**Zero-blocker drafts are the exception:**"
+        )
+        policy = _paragraph_containing(self.skill_text, "**Draft policy (per tier).**")
+
+        for text in (drafts, zero_blocker, policy):
+            with self.subTest(text=text[:40]):
+                self.assertIn("/source-control:pull-request ready", text)
+        self.assertNotIn("marked ready with `gh pr ready`", zero_blocker)
+        self.assertIn("rather than a bare draft flip", policy)
+
+
+if __name__ == "__main__":
+    unittest.main()

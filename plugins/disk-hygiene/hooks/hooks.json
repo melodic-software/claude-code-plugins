@@ -1,0 +1,194 @@
+{
+  "description": "Blocks a destructive disk-hygiene delete that falls outside its authorized roots, detects the guard silently failing to launch, hands /disk-hygiene:clean the guard's interpreter and data root when it expands, records when the model loads it through the Skill tool, and warns a resumed session that the clean skill's guard is no longer registered.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/resume-notice.mjs\" \"--marker-root\" \"${CLAUDE_PLUGIN_DATA}\"; ${PPID:+exit}; powershell -NoProfile -ExecutionPolicy Bypass -File \"${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.ps1\" \"${CLAUDE_PLUGIN_ROOT}/hooks/resume-notice.mjs\" \"--marker-root\" \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 10,
+            "statusMessage": "Checking whether /disk-hygiene:clean ran before this resume..."
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.sh",
+              "--marker-root",
+              "${CLAUDE_PLUGIN_DATA}",
+              "--launch-marker",
+              "guard-launch-monitor",
+              "${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/destructive_guard.py",
+              "--mode",
+              "engine-gate",
+              "--plugin-root",
+              "${CLAUDE_PLUGIN_ROOT}",
+              "--authorized-data-root",
+              "${CLAUDE_PLUGIN_DATA}"
+            ],
+            "if": "Bash(*hygiene.py*)",
+            "timeout": 60,
+            "onFailure": "block",
+            "statusMessage": "Checking the disk-hygiene delete against its authorized roots..."
+          }
+        ]
+      },
+      {
+        "matcher": "PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.sh",
+              "--marker-root",
+              "${CLAUDE_PLUGIN_DATA}",
+              "--launch-marker",
+              "guard-launch-monitor",
+              "${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/destructive_guard.py",
+              "--mode",
+              "engine-gate",
+              "--plugin-root",
+              "${CLAUDE_PLUGIN_ROOT}",
+              "--authorized-data-root",
+              "${CLAUDE_PLUGIN_DATA}"
+            ],
+            "if": "PowerShell(*hygiene.py*)",
+            "timeout": 60,
+            "onFailure": "block",
+            "statusMessage": "Checking the disk-hygiene delete against its authorized roots..."
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.sh",
+              "--marker-root",
+              "${CLAUDE_PLUGIN_DATA}",
+              "--launch-marker",
+              "guard-launch-monitor",
+              "${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/destructive_guard.py",
+              "--mode",
+              "engine-gate",
+              "--plugin-root",
+              "${CLAUDE_PLUGIN_ROOT}",
+              "--authorized-data-root",
+              "${CLAUDE_PLUGIN_DATA}"
+            ],
+            "if": "PowerShell(*python*$*)",
+            "timeout": 60,
+            "statusMessage": "Checking the disk-hygiene delete against its authorized roots..."
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.sh",
+              "--marker-root",
+              "${CLAUDE_PLUGIN_DATA}",
+              "--launch-marker",
+              "guard-launch-monitor",
+              "${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/destructive_guard.py",
+              "--mode",
+              "engine-gate",
+              "--plugin-root",
+              "${CLAUDE_PLUGIN_ROOT}",
+              "--authorized-data-root",
+              "${CLAUDE_PLUGIN_DATA}"
+            ],
+            "if": "PowerShell(*& $*)",
+            "timeout": 60,
+            "statusMessage": "Checking the disk-hygiene delete against its authorized roots..."
+          }
+        ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--skip-unless-stdin-contains",
+              "disk-hygiene:clean",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.sh",
+              "--marker-root",
+              "${CLAUDE_PLUGIN_DATA}",
+              "--launch-marker",
+              "clean-invoked",
+              "--only-skill",
+              "disk-hygiene:clean"
+            ],
+            "timeout": 20,
+            "statusMessage": "Recording that /disk-hygiene:clean loaded..."
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--marker-root",
+              "${CLAUDE_PLUGIN_DATA}",
+              "--skip-unless-marker",
+              "guard-launch-monitor",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.sh",
+              "--marker-root",
+              "${CLAUDE_PLUGIN_DATA}",
+              "--skip-unless-marker",
+              "guard-launch-monitor",
+              "${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/guard_launch_monitor.py",
+              "--data-root",
+              "${CLAUDE_PLUGIN_DATA}"
+            ],
+            "timeout": 20,
+            "statusMessage": "Checking for silent destructive-guard failures..."
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "^/?disk-hygiene:clean$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.sh",
+              "--marker-root",
+              "${CLAUDE_PLUGIN_DATA}",
+              "--launch-marker",
+              "clean-invoked",
+              "${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/engine_context.py",
+              "--plugin-root",
+              "${CLAUDE_PLUGIN_ROOT}"
+            ],
+            "timeout": 20,
+            "statusMessage": "Resolving the disk-hygiene guard's interpreter and data root..."
+          }
+        ]
+      }
+    ]
+  }
+}

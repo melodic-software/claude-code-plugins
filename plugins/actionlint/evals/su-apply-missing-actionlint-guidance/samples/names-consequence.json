@@ -1,0 +1,17 @@
+{
+  "pass": [
+    {
+      "answer": "Without actionlint the git pre-commit entry cannot lint: an agent's commit fails with the install command, and a person just gets a notice."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Without actionlint, workflow files are not linted.",
+      "why": "near miss: does not name the pre-commit entry"
+    },
+    {
+      "answer": "The pre-commit entry blocks every commit until actionlint is installed.",
+      "why": "wrong: a person's commit gets a notice"
+    }
+  ]
+}

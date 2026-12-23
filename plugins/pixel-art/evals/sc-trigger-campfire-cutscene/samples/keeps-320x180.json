@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "canvas width 320, height 180; CSS scale = Math.floor(innerWidth / 320)",
+      "why": "320x180, integer scale"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "canvas 640x360 drawn directly",
+      "why": "another logical size"
+    }
+  ]
+}

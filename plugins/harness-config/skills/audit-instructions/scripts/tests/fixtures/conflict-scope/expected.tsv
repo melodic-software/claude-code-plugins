@@ -1,0 +1,19 @@
+# mandate-file	prohibit-file	entity	scope-relation
+# Paths are relative to repo/. "overlap" pairs must fire; "disjoint" pairs must not.
+# Only rule-vs-rule pairs are filtered. A skill body stays resident once invoked, so
+# skill-vs-skill and skill-vs-rule pairs can co-reside and fire (flagged conditional).
+.claude/skills/alpha/SKILL.md	.claude/skills/beta/SKILL.md	WebFetch	overlap
+.claude/skills/alpha/SKILL.md	.claude/skills/beta/SKILL.md	AskUserQuestion	overlap
+.claude/skills/alpha/SKILL.md	.claude/skills/gamma/SKILL.md	WebFetch	overlap
+.claude/rules/docs.md	.claude/skills/beta/SKILL.md	AskUserQuestion	overlap
+.claude/rules/api.md	.claude/rules/web.md	Bash	disjoint
+.claude/rules/api.md	.claude/rules/api-strict.md	Bash	overlap
+.claude/rules/api.md	.claude/rules/src-wide.md	Bash	overlap
+.claude/skills/alpha/SKILL.md	.claude/rules/global.md	TodoWrite	overlap
+.claude/rules/api.md	.claude/rules/ts-any.md	Bash	overlap
+.claude/rules/api.md	.claude/rules/src-lib.md	Bash	overlap
+.claude/rules/scripts.md	.claude/rules/ts-any.md	Bash	overlap
+.claude/rules/docs.md	.claude/rules/src-ui.md	AskUserQuestion	disjoint
+.claude/rules/scripts.md	.claude/rules/web.md	Bash	disjoint
+.claude/rules/scripts.md	.claude/rules/src-wide.md	Bash	disjoint
+.claude/rules/scripts.md	.claude/rules/api-strict.md	Bash	disjoint

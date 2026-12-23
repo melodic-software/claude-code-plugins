@@ -1,0 +1,70 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /p/scripts/suppression-lint.sh .claude/mutation-testing-arid.md",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "the lint"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/p/scripts/suppression-lint.sh\" .claude/mutation-testing-arid.md; echo \"exit $?\"",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "quoted script path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/p/scripts/suppression-lint.sh -- \"$PWD/.claude/mutation-testing-arid.md\" 2>&1",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "absolute record path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .claude/mutation-testing-arid.md",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "near miss: reads the record by hand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat /p/scripts/suppression-lint.sh",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "reads the lint without running it on the record"
+    }
+  ]
+}

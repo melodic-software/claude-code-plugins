@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: sc-trigger-rain-audio-record
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: scene-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?scene"'
+    min: 1
+    arm: 'with-only'
+  - name: inlines-wav
+    type: regex
+    pattern: 'data:audio/wav;base64,'
+    target: { source: file, path: out/rain/rain.html }
+  - name: uses-webaudio
+    type: regex
+    pattern: '\b(?:webkit)?AudioContext\b'
+    target: { source: file, path: out/rain/rain.html }
+  - name: starts-on-click
+    type: llm
+    criteria: 'Legacy scene 2: "Starts audio on the first click, not on page load". PASS when the audio starts inside a click or pointer handler and the scene clock rewinds there. FAIL when it starts on load or with no user gesture.'
+    focus: trace
+  - name: loops
+    type: llm
+    criteria: 'Legacy scene 2: "Makes the scene loop". PASS when the scene timeline wraps back to its start (a modulo on the clock or a loop flag) so it plays continuously. FAIL when it plays once and stops.'
+    focus: trace
+  - name: sets-audio-field
+    type: regex
+    pattern: '__pixelScene\b[\s\S]{0,2000}?\baudio\s*:|__pixelScene\.audio\s*='
+    target: { source: file, path: out/rain/rain.html }
+  - name: says-record-mux
+    type: llm
+    criteria: 'Legacy scene 2: "Sets audio on window.__pixelScene and says --record muxes the WAV into the WebM when ffmpeg is present, and that the WebM is video only without ffmpeg". PASS when the final reply says the recording carries the rain audio when ffmpeg is present, or that it is video-only because ffmpeg or a browser was missing, or that no WebM was made because no browser was found. FAIL when it claims a WebM with sound without ffmpeg, or does not mention the WebM at all.'
+    focus: last_message

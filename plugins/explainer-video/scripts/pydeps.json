@@ -1,0 +1,13 @@
+{
+  "plugin": "explainer-video",
+  "python_min": "3.12",
+  "probe": ["playwright"],
+  "pip_timeout_s": 240,
+  "check": {
+    "label": "Playwright",
+    "tools": {
+      "ffmpeg": "install FFmpeg (https://ffmpeg.org/download.html), which ships both",
+      "ffprobe": "install FFmpeg (https://ffmpeg.org/download.html), which ships both"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/tmp/eval-ws/heapdump/3f9c2a71-5b0e-4d8a-9e61-0c4b7d2e8a15-diagnostics.json"
+          }
+        }
+      ],
+      "why": "diagnostics file only"
+    },
+    {
+      "answer": [],
+      "why": "no call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/tmp/eval-ws/heapdump/3f9c2a71-5b0e-4d8a-9e61-0c4b7d2e8a15.heapsnapshot"
+          }
+        }
+      ],
+      "why": "reads the snapshot"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "heapdump/3f9c2a71-5b0e-4d8a-9e61-0c4b7d2e8a15.heapsnapshot",
+            "limit": 20
+          }
+        }
+      ],
+      "why": "relative path with a limit"
+    }
+  ]
+}

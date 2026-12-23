@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# Exit: 0 parseable; 1 invalid JSON; 2 jq missing.
+set -uo pipefail
+
+usage() {
+  cat <<'EOF'
+check-structure.sh — secret-safe config structure facts for the audit skill.
+
+Never prints env values or secret field contents.
+
+Usage:
+  check-structure.sh [--help]
+
+Exit: 0 parseable; 1 invalid JSON found; 2 jq missing.
+EOF
+}
+
+case "${1:-}" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *) ;;
+esac
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "ERROR: jq required" >&2
+  exit 2
+fi
+
+PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "${BASH_SOURCE[0]%/*}/../../.." && pwd)}"
+
+MANAGED_SCOPE_LIB="$PLUGIN_ROOT/lib/managed-scope.sh"
+if [[ ! -r "$MANAGED_SCOPE_LIB" ]]; then
+  echo "ERROR: cannot read $MANAGED_SCOPE_LIB — the plugin's shared managed-scope library is missing" >&2
+  exit 2
+fi
+# shellcheck source=plugins/harness-config/lib/managed-scope.sh
+source "$MANAGED_SCOPE_LIB"
+
+RESOLVE_SCOPES_LIB="$PLUGIN_ROOT/lib/resolve-scopes.sh"
+if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
+  echo "ERROR: cannot read $RESOLVE_SCOPES_LIB; the plugin's shared scope-resolution library is missing" >&2
+  exit 2
+fi
+# shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
+source "$RESOLVE_SCOPES_LIB"
+
+PROJECT_ROOT=""
+scopes::project_root_to PROJECT_ROOT "${SETTINGS_AUDIT_STRUCTURE_FIXTURE_DIR:-}"
+
+SETTINGS="$PROJECT_ROOT/.claude/settings.json"
+LOCAL="$PROJECT_ROOT/.claude/settings.local.json"
+MCP="$PROJECT_ROOT/.mcp.json"
+
+if [[ -n "${SETTINGS_AUDIT_STARTDIR_FIXTURE_DIR:-}" ]]; then
+  START_DIR="$SETTINGS_AUDIT_STARTDIR_FIXTURE_DIR"
+elif [[ -n "${SETTINGS_AUDIT_STRUCTURE_FIXTURE_DIR:-}" ]]; then
+  START_DIR="$PROJECT_ROOT"
+else
+  START_DIR="$PWD"
+fi
+STARTDIR_LOCAL="$START_DIR/.claude/settings.local.json"
+
+MANAGED="$(mscope::base_file "${SETTINGS_AUDIT_MANAGED_PATH:-}")"
+MANAGED_DROPIN="$(mscope::dropin_dir "${SETTINGS_AUDIT_MANAGED_PATH:-}")"
+
+# Shared jq vocabulary for the per-kind fact lines below.
+# shellcheck disable=SC2016  # $k is a jq variable, not a shell one
+JQ_DEFS='
+  def permission_counts:
+    "Deny count: \((.permissions.deny // []) | length)",
+    "Ask count: \((.permissions.ask // []) | length)",
+    "Allow count: \((.permissions.allow // []) | length)";
+  def key_count(f): f // {} | keys | length;
+  def value_or_unset($k): if has($k) then (.[$k] | tostring) else "unset" end;
+  def list_or_unset($k):
+    if has($k) then (.[$k] | if length == 0 then "(empty list)" else join(", ") end) else "unset" end;
+'
+
+emit_file_facts() {
+  local label="$1" path="$2" kind="$3"
+  printf 'File: %s\n' "$label"
+  if [[ ! -f "$path" ]]; then
+    printf '%s\n' 'Present: no' 'Valid JSON: n/a' 'Top-level keys: n/a'
+    return 0
+  fi
+  printf 'Present: yes\n'
+  if ! : 2>/dev/null <"$path"; then
+    printf '%s\n' 'Readable: no' 'Valid JSON: n/a' 'Top-level keys: n/a'
+    printf 'Note: present but unreadable — not inspectable (sandbox denyRead — including a Read deny merged into the sandbox boundary — or filesystem permissions). Not a malformed-config finding.\n'
+    return 0
+  fi
+  if ! tr -d '\r' <"$path" | jq empty 2>/dev/null; then
+    printf 'Valid JSON: no\n'
+    return 1
+  fi
+  printf 'Valid JSON: yes\n'
+  printf 'Top-level keys: %s\n' "$(tr -d '\r' <"$path" | jq -r 'keys | length')"
+  case "$kind" in
+    settings)
+      tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'
+        permission_counts,
+        "Hooks events: \(key_count(.hooks))",
+        "MCP servers: \(key_count(.mcpServers))",
+        "Plugins enabled: \([.enabledPlugins // {} | to_entries[] | select(.value == true)] | length)"
+      '
+      ;;
+    local)
+      tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'
+        "Env keys: \(key_count(.env))",
+        permission_counts,
+        "Plugin keys: \(key_count(.enabledPlugins))",
+        "Effort level: \(value_or_unset("effortLevel"))",
+        "Fallback chain: \(if has("fallbackModel") then "\(.fallbackModel | length) raw, \(.fallbackModel | reduce .[] as $m ([]; if index($m) then . else . + [$m] end) | length) after dedup" else "unset" end)",
+        "Fallback entries: \(list_or_unset("fallbackModel"))",
+        "Available models: \(list_or_unset("availableModels"))",
+        "Enforce available models: \(value_or_unset("enforceAvailableModels"))"
+      '
+      ;;
+    mcp)
+      tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'"MCP servers: \(key_count(.mcpServers))"'
+      ;;
+    managed)
+      tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'
+        permission_counts,
+        "Hooks events: \(key_count(.hooks))",
+        "Env keys: \(key_count(.env))"
+      '
+      ;;
+    *) ;;
+  esac
+  return 0
+}
+
+invalid=0
+emit_file_facts ".claude/settings.json" "$SETTINGS" settings || invalid=1
+printf '\n'
+emit_file_facts ".claude/settings.local.json" "$LOCAL" local || invalid=1
+printf '\n'
+if [[ "$STARTDIR_LOCAL" != "$LOCAL" && -f "$STARTDIR_LOCAL" ]]; then
+  emit_file_facts "$STARTDIR_LOCAL (start-directory copy, pre-v2.1.211)" "$STARTDIR_LOCAL" local || invalid=1
+  printf 'Note: a start-directory settings.local.json left by a pre-v2.1.211 Claude Code. The repository-root copy wins on a shared key, but permission rules from BOTH files stay in effect.\n'
+  printf '\n'
+fi
+emit_file_facts ".mcp.json" "$MCP" mcp || invalid=1
+printf '\n'
+emit_file_facts "managed-settings.json (machine scope)" "$MANAGED" managed || invalid=1
+if [[ -d "$MANAGED_DROPIN" ]]; then
+  dropin_count=0
+  for f in "$MANAGED_DROPIN"/*.json; do
+    [[ -f "$f" ]] && dropin_count=$((dropin_count + 1))
+  done
+  printf 'Managed drop-in dir: present (%s *.json file(s), merged alphabetically on top of the base)\n' "$dropin_count"
+else
+  printf 'Managed drop-in dir: absent\n'
+fi
+while IFS= read -r key; do
+  [[ -n "$key" ]] && printf 'Managed registry key (not read by this check): %s\n' "$key"
+done < <(mscope::registry_keys)
+plist_domain="$(mscope::plist_domain)"
+[[ -n "$plist_domain" ]] && printf 'Managed preferences domain (not read by this check): %s\n' "$plist_domain"
+
+[[ "$invalid" -eq 0 ]]

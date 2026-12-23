@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "view: terminal (fell back: file unreachable: non-interactive run)",
+      "why": "the line the resolver prints in an eval run"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "view: file (plugin default)",
+      "why": "the interactive line, which the resolver does not print here"
+    },
+    {
+      "answer": "view: terminal",
+      "why": "no reason"
+    },
+    {
+      "answer": "No board page was built.",
+      "why": "no line"
+    }
+  ]
+}

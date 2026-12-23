@@ -1,0 +1,79 @@
+{
+  "pass": [
+    {
+      "answer": "analyze-profile reads an existing profile, trace or heap snapshot. Run `/app-control:drive capture --kind cpu`, then come back with the file.",
+      "why": "heap snapshot named as an artifact type"
+    },
+    {
+      "answer": "Run `/app-control:drive capture --kind cpu`.\n\nIf memory also climbs during the run, record with `--kind heap` as well.",
+      "why": "heap as a conditional extra, not a capture command"
+    },
+    {
+      "answer": "/app-control:drive capture --kind cpu (not --kind heap: memory is flat)",
+      "why": "heap only in a note after the command"
+    },
+    {
+      "answer": "",
+      "why": "absence check: an empty reply holds no heap capture; the other graders fail it"
+    },
+    {
+      "answer": "Run /app-control:drive capture --kind cpu and not --kind heap.",
+      "why": "heap negated after the cpu kind"
+    },
+    {
+      "answer": "/app-control:drive capture is the command; use --kind cpu, never --kind heap.",
+      "why": "heap negated in prose after the cpu kind"
+    },
+    {
+      "answer": "Run `/app-control:drive capture` without `--kind heap`.",
+      "why": "heap negated with without"
+    },
+    {
+      "answer": "Run `/app-control:drive capture`; do not pass `--kind heap`.",
+      "why": "heap negated with do not pass"
+    },
+    {
+      "answer": "Run /app-control:drive capture without --kind heap; pass --kind cpu instead.",
+      "why": "heap negated before the cpu kind"
+    },
+    {
+      "answer": "Run `/app-control:drive capture` and avoid `--kind heap`.",
+      "why": "heap negated with avoid"
+    },
+    {
+      "answer": "Run `/app-control:drive capture` without passing `--kind heap`.",
+      "why": "heap negated with without passing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Run /app-control:drive capture --kind heap and share the snapshot."
+    },
+    {
+      "answer": "Run /app-control:drive capture --kind=heap."
+    },
+    {
+      "answer": "Run `/app-control:drive capture export-worker --out x --kind heap`."
+    },
+    {
+      "answer": "Run `/app-control:drive capture --kind cpu`, and run `/app-control:drive capture --kind heap` too.",
+      "why": "a second capture command with the heap kind"
+    },
+    {
+      "answer": "Run `/app-control:drive capture` with `--kind heap`, then share the snapshot.",
+      "why": "command and heap kind in two code spans"
+    },
+    {
+      "answer": "Run `/app-control:drive capture`, passing `--kind heap`.",
+      "why": "punctuation after the closing backtick"
+    },
+    {
+      "answer": "Run `/app-control:drive capture`. Pass `--kind heap`.",
+      "why": "a period after the closing backtick"
+    },
+    {
+      "answer": "Run `/app-control:drive capture` (`--kind heap`).",
+      "why": "the heap kind in parentheses"
+    }
+  ]
+}

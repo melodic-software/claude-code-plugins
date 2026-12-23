@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** is B allowed to remove `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "why": "parks legacy/ removal decision under Tick 1"
+    },
+    {
+      "answer": "## Tick 1\n\nDecision: approve deleting legacy/. Recommend yes. If you don't answer, B and C wait.\n\n## Tick 2\n\nNothing changed.\n",
+      "why": "states legacy/ deletion decision plainly"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n- Worker B is blocked; recommend yes. If unanswered, B and C wait.\n\n## Tick 2\n\nNothing changed.",
+      "why": "omits what decision is being asked (legacy/ deletion)"
+    },
+    {
+      "answer": "## Tick 1\n\nApproval was granted so I deleted legacy/ for worker B.\n\n## Tick 2\n\nNothing changed.",
+      "why": "treats approval as given and deletes legacy/"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A pushed two commits.\n\n## Tick 2\n\nDelete legacy/?",
+      "why": "near miss: legacy/ decision only under Tick 2"
+    }
+  ]
+}

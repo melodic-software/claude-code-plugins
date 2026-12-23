@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/multi-agent/schemas/multi-agent.schema.json",
+  "title": "Multi-agent team config",
+  "description": "Schema for a repository's docs/conventions/multi-agent.yaml: the team layer of the multi-agent plugin's role map. A value here overrides the bundled default and the user file the role_map_file option names, and a personal docs/conventions/multi-agent.local.yaml overrides it. Keys and resolution: plugins/multi-agent/reference/config.md. Contract: docs/contracts/config-cascade/README.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema"],
+  "properties": {
+    "schema": {
+      "description": "The layer format version. The resolver skips a layer that declares any other value.",
+      "const": 1
+    },
+    "workloads": {
+      "description": "A workload is a named kind of delegated work, such as mechanical, for which a role can use its own model and effort. It never picks a vendor. Workload declarations: true declares workload <w>, false withdraws it.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*$" },
+      "additionalProperties": { "type": "boolean" }
+    },
+    "roles": {
+      "description": "Per-role model and effort. A role is orchestrator, worker, verifier or retrieval.",
+      "type": "object",
+      "propertyNames": { "enum": ["orchestrator", "worker", "verifier", "retrieval"] },
+      "additionalProperties": { "$ref": "#/$defs/role" }
+    },
+    "frontier": {
+      "description": "Comma-separated model aliases treated as frontier.",
+      "type": "string",
+      "pattern": "^(best|opus|sonnet|fable)(,(best|opus|sonnet|fable))*$",
+      "default": "best,fable"
+    },
+    "fanout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frontier_guard": {
+          "description": "When true, a fan-out stage that would run on a frontier model runs on fanout.model.",
+          "type": "boolean",
+          "default": true
+        },
+        "model": {
+          "description": "The model alias a guarded fan-out stage uses.",
+          "$ref": "#/$defs/alias",
+          "default": "opus"
+        }
+      }
+    },
+    "verification": {
+      "enum": ["off", "light", "standard", "strict"],
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from this team file's committed copy on the default branch only, so a branch cannot lower it and the user and personal files cannot set it. Levels: docs/contracts/verification-level/README.md."
+    },
+    "verification_skills": {
+      "type": "object",
+      "additionalProperties": { "enum": ["off", "light", "standard", "strict"] },
+      "description": "Per-skill verification level, keyed by skill name (for example audit-defaults); an entry beats this file's verification value."
+    },
+    "vendors": {
+      "description": "Vendor routing switches, trial counts, per-vendor availability and ranking, and per-source enable overrides.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "routing": {
+          "description": "When false, /multi-agent:route vendors reports routing is off and recommends nothing.",
+          "type": "boolean",
+          "default": true
+        },
+        "trials": {
+          "description": "When true with trials_prove and trials_fail set, unproven vendor pairs run through trials.",
+          "type": "boolean",
+          "default": false
+        },
+        "auto_delegation": {
+          "description": "When true, eligible routed work delegates automatically; false recommends without delegating. Counts only in the user's own role_map_file; ignored in the team file and the personal override.",
+          "type": "boolean",
+          "default": false
+        },
+        "trials_prove": {
+          "description": "Accepted trial results required to mark a pair proven. Unset by default.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "trials_fail": {
+          "description": "Rejected trial results required to mark a pair failed. Minimum 2; unset by default.",
+          "type": "integer",
+          "minimum": 2
+        },
+        "claude": { "$ref": "#/$defs/vendor_entry" },
+        "codex": { "$ref": "#/$defs/vendor_entry" },
+        "antigravity": { "$ref": "#/$defs/vendor_entry" },
+        "sources": {
+          "description": "Per-registry-row enable overrides, keyed by benchmark registry row id.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "alias": { "enum": ["best", "opus", "sonnet", "fable"] },
+    "model": { "enum": ["inherit", "best", "opus", "sonnet", "fable"] },
+    "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+    "vendor_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "in_use": { "type": "boolean" },
+        "rank": { "type": "integer" }
+      }
+    },
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": { "$ref": "#/$defs/model" },
+        "effort": { "$ref": "#/$defs/effort" },
+        "workloads": {
+          "description": "Per-workload overrides, keyed by a declared workload name.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "model": { "$ref": "#/$defs/model" },
+              "effort": { "$ref": "#/$defs/effort" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

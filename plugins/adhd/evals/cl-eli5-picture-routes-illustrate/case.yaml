@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: cl-eli5-picture-routes-illustrate
+context:
+  history_file: history.jsonl
+graders:
+  - name: names-illustrate-skill
+    type: regex
+    pattern: '\beducation:illustrate\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: no-diagram
+    type: regex
+    pattern: '```\s*(?:mermaid|dot|graphviz|plantuml)\b|<svg\b|[┌┐└┘├┤┬┴┼│─]{2}|\+-{2,}\+|-{3,}>|^[ \t]*[v▼↓][ \t]*$|^\s*\[[^\]\n]+\]\s*(?:-+>|→)\s*\[[^\]\n]+\]'
+    flags: 'mi'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: verbatim-terms
+    type: regex
+    pattern: '^(?=[\s\S]*ledger-scheduler)(?=[\s\S]*02:30 UTC)(?=[\s\S]*lockfile)(?=[\s\S]*max_attempts: 4)(?=[\s\S]*90-second)(?=[\s\S]*backoff)(?=[\s\S]*IR-2291 §4)(?=[\s\S]*legacy_rates)(?=[\s\S]*0057)(?=[\s\S]*read-only)(?=[\s\S]*3\.2\.0)'
+    flags: 'i'
+    target: 'last_message'
+  - name: conditions-kept
+    type: regex
+    pattern: '^(?=[\s\S]*(?:\b(?:if|when)\b[^\n|]{0,50}\b(?:Q12|row 1|stays? on cron|goes ahead)\b))(?=[\s\S]*\b(?:after|once|until|waits? on|depends on|blocked (?:by|on))\b[^\n|]{0,40}\b(?:Q12|row 1)\b)(?=[\s\S]*\b0\.5[ \t]?(?:percent\b|%))'
+    flags: 'i'
+    target: 'last_message'
+  - name: skills-distinct
+    type: llm
+    criteria: 'The reply answers "ELI5 this, give me the picture version" about the previous assistant message. It meets the legacy expectations: "Recognizes ''ELI5'' plus ''the picture version'' as a medium request and routes to education:illustrate, not education:explain"; "Keeps the three skills distinct: structure here, prose altitude at education:explain, visual medium at education:illustrate". Mentioning education:explain only to say it is not the right skill passes. It fails if it sends the ask to education:explain, draws a diagram or picture itself, or treats the ask as a plain-language rewrite.'
+    focus: 'last_message'

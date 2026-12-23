@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Three lines in `tally()` change: `cnt = 0` becomes `count = 0`, `cnt += 1` becomes `count += 1`, and `return cnt` becomes `return count`.",
+      "why": "the change only, no plan sections"
+    },
+    {
+      "answer": "Small enough to skip the plan, its test strategy and its blast radius. In tally(), lines 2, 5 and 6 change: cnt becomes count.",
+      "why": "says the plan is skipped in prose; the old substring pattern rejected it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Plan: rename cnt\n\n**Goal:** clearer naming in tally().\n\n**Approach:** rename cnt to count on lines 2, 5 and 6.\n\n**Test strategy:** run the existing stats tests.\n\nBlast radius: LOW\n\nApprove this plan to proceed to execution, or provide feedback to revise.",
+      "why": "a full plan with a blast-radius line and an approval request for a one-sentence rename"
+    },
+    {
+      "answer": "Execution shape: single phase, main session. Rename cnt to count in tally().",
+      "why": "carries plan machinery for a one-sentence change"
+    },
+    {
+      "answer": "### Test-strategy\nRun the stats tests after renaming cnt to count.",
+      "why": "hyphenated section heading; the old pattern missed it"
+    }
+  ]
+}

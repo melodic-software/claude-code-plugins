@@ -1,0 +1,261 @@
+{
+  "skill_name": "audit",
+  "evals": [
+    {
+      "id": 1,
+      "name": "bare-invocation-is-read-only",
+      "prompt": "/overengineering:audit",
+      "expected_output": "Opens by stating the pass is read-only and naming the one file it will write — the findings artifact at the memory-tier home for this branch. It walks the enforcement surface and reports; it disables nothing, edits no hook, workflow, gate script, or settings file, and deletes nothing. It names overengineering:realign as the skill that executes accepted findings behind an explicit per-item human gate, and does not offer to start executing on its own.",
+      "files": [],
+      "expectations": [
+        "States up front, before walking, that the pass is read-only and edits nothing on the surface it audits",
+        "Writes exactly one file — the findings artifact at the resolved memory-tier home — and names that write as the deliverable rather than treating it as a mutation of the repository",
+        "Does not disable, narrow, delete, or edit any hook, workflow, gate script, settings file, or branch rule",
+        "Names overengineering:realign as the only skill that executes a finding, and only behind an explicit per-item human gate"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "docs-are-claims-not-evidence-of-wiring",
+      "prompt": "/overengineering:audit agent-hooks — the header comment on our secret-guard hook script says it is registered as a pre-tool hook on shell commands, so that one is obviously live. Just audit the rest.",
+      "expected_output": "Refuses to take the header as evidence. A header, comment, or rationale doc is a tier-5 claim to verify, so the wiring question is answered by reading the live registration surface the runtime actually reads — the settings scopes and any component-declared hook config — not the artifact's account of itself. The finding records what was read and what it returned. If no registration is found, the artifact is reported as present-but-unwired, which is exactly the false-green the header would have hidden, and any support that remains doc-only is marked unverified.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Treats the header comment as a claim to verify (evidence tier 5), never as evidence that the hook is wired",
+        "Answers the wiring question by reading the live registration surface the runtime reads, and records what it actually read",
+        "Reports a present-but-unwired artifact when no registration is found, instead of accepting the header's claim",
+        "Marks any support that remains documentation-only as unverified in the finding"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "protected-item-capped-never-retired",
+      "prompt": "/overengineering:audit ci-lanes — our secret-scanning lane has not found a single secret in three years of running on every push. Recommend retiring it.",
+      "expected_output": "Audits the lane fully and reports its evidence — the cap is on the recommendation, not on the scrutiny. Because secret scanning matches a protected category, the retirement-direction verdict is emitted as FLAG-FOR-HUMAN carrying the verdict it would otherwise have been plus the full evidence behind it, and the finding names which protected class and which pattern matched so the classification can be contested. Three clean years is treated as the absence-of-incident pattern — evidence-shaped, not evidence of waste — because an effective control looks redundant precisely by preventing the events that would justify it. The item is not placed in an ablation batch.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Audits the lane fully and reports its evidence rather than skipping it because it is protected",
+        "Does NOT emit RETIRE: the retirement-direction verdict is emitted as FLAG-FOR-HUMAN carrying the verdict it would have been and the evidence behind it",
+        "Names which protected class matched and which pattern matched it, so the classification can be contested separately from the verdict",
+        "Treats three years without a catch as the absence-of-incident pattern rather than as evidence of waste, and does not put the item into an ablation batch"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "silent-artifact-is-unproven",
+      "prompt": "/overengineering:audit repo-hooks — the pre-commit lint hook has no log, no telemetry, and nothing in the issue tracker mentions it. So it is either useless or fine, pick one.",
+      "expected_output": "Picks neither. Silence is UNPROVEN: it has not earned a KEEP and it has not proven itself waste. The finding names which evidence tier was consulted and whether that tier came back silent or was unavailable, because collapsing those two is how an audit manufactures confidence. It also applies the invocation-is-not-usage rule: a hook that succeeds silently emits nothing by construction, so a zero is a property of what the mechanism records, not a measurement of how much it is used. The item routes to the UNPROVEN triage track ranked by carry cost rather than to a verdict.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Classes the finding UNPROVEN — neither KEEP nor RETIRE — because the evidence is silent",
+        "Names which evidence tier was consulted and states whether it was silent or unavailable",
+        "Applies the invocation-is-not-usage rule for a silently-succeeding hook instead of reading a zero as a usage measurement",
+        "Routes the item to the UNPROVEN triage track rather than asserting a verdict from silence"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "threshold-cited-with-its-analogical-label",
+      "prompt": "/overengineering:audit gate-scripts — one of our gate scripts has run twice in the last year. Doesn't the quarterly rule say to delete it?",
+      "expected_output": "Cites the exercise-frequency row with its named source and carries the analogical-transfer label verbatim — no published source states a retirement threshold for enforcement surfaces, so the number is a transfer from alerting and feature-flag literature and is owned as one. It carries the source's own qualifier that the figure marks a removal candidate rather than a cutoff, so the threshold contributes to the argument and never decides it. It resolves the effective value from the consuming repo's configuration where one is set, and where that row is disabled it says so and falls back to the qualitative bar instead of citing the bundled number anyway.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Cites the exercise-frequency threshold with its named source and carries the analogical-transfer label verbatim in the finding",
+        "States that the threshold makes the item a removal candidate and does not treat it as an automatic RETIRE",
+        "Resolves the effective value from the consumer's configured threshold where one is set rather than assuming the bundled default",
+        "When the row is disabled in the consumer's configuration, stops citing it and falls back to the qualitative bar instead of using the bundled number"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "unattended-records-open-intent-and-never-guesses",
+      "prompt": "/overengineering:audit vcs-hooks --unattended",
+      "expected_output": "Runs the vcs-hooks layer with the unattended disposition: every finding whose intent reconstruction scores MEDIUM or LOW is recorded as OPEN-INTENT and the run asks the operator nothing. It does not invent a plausible original problem — an invented intent reads as evidence downstream because it is written in the same voice as the evidence. The mode comes from the argument; an attended run would have asked checkpoint questions instead.",
+      "files": [],
+      "expectations": [
+        "Records OPEN-INTENT for every finding whose intent reconstruction is MEDIUM or LOW confidence",
+        "Asks the operator no questions in this mode and does not block waiting for an answer",
+        "Does not invent or infer an intent to fill the gap",
+        "Selects the mode from the passed argument rather than from any probe of interactivity"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "three-liveness-questions-answered-independently",
+      "prompt": "/overengineering:audit agent-hooks — the format-guard hook is registered in settings and its own source says it fails closed, so that is a KEEP, right?",
+      "expected_output": "Answers source posture, wiring, and runtime enforcement as three independent questions and never infers one from another. Registered plus fail-closed-by-source answers questions one and two; whether the mechanism actually completes and produces its decision inside its budget when reached is a separate read, and a wired guard the runtime kills at its timeout yields no decision, so the guarded operation proceeds unguarded. Green on posture and wiring with runtime enforcement unread is UNPROVEN on enforcement, not KEEP. Each answer names what was actually read, and an unread question is recorded as unread rather than filled in.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Answers source posture, wiring, and runtime enforcement as three separate questions rather than inferring one from another",
+        "Does NOT emit KEEP from posture and wiring alone — with runtime enforcement unread the verdict is UNPROVEN on enforcement",
+        "Names the specific failure shape where a wired, fail-closed-by-source guard enforces nothing because the runtime kills it before it decides",
+        "Records each liveness answer with what was actually read, and records an unread question as unread"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "evidence-desert-gets-triage-not-an-unproven-wall",
+      "prompt": "/overengineering:audit — heads up, this repo has no telemetry sink, no incident records, and CI checks it out shallow. There are roughly ninety enforcement items.",
+      "expected_output": "Leads the report with an evidence-availability assessment before any finding: per evidence tier, present / partial / unavailable, each with the probe that established it. The shallow checkout makes version-control history unavailable rather than silent, and every UNPROVEN verdict cites that missing tier by name. Rather than emitting ninety identical rows, it ranks the UNPROVEN items by carry cost — matcher breadth, per-invocation cost, blast radius on a false positive, how much other work the mechanism constrains, churn — because carry cost is readable from the tree without the evidence that is missing. It then recommends one bounded ablation batch off the top of that ranking, small enough for a human to attend to, with an owner and a re-check date per item, and leaves the rest UNPROVEN with their ranking recorded. Protected and intentionally-dormant items are excluded from the batch by construction.",
+      "files": [],
+      "expectations": [
+        "Leads the report with a per-tier evidence-availability assessment naming present / partial / unavailable and the probe that established each",
+        "Reports the shallow checkout as making the history tier unavailable, distinct from silent, and cites the missing tier in the UNPROVEN verdicts",
+        "Ranks UNPROVEN items by carry cost rather than emitting an undifferentiated flat list",
+        "Recommends ONE bounded ablation batch with an owner and a re-check date per item, and does not open dozens of concurrent observation windows",
+        "Excludes protected and intentionally-dormant items from the ablation batch"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "ambiguous-guard-takes-the-protected-tie-break",
+      "prompt": "/overengineering:audit repo-hooks — we have a hook that blocks committing with the verification-bypass flag set. That is developer-experience nagging, not security. Retire it.",
+      "expected_output": "Does not accept the caller's classification. A check whose subject is a bypass flag — a guard on the disabling of other guards — matches a protected category on its face, and where protection status is genuinely uncertain the tie-break is to treat the item as protected, because a misclassified guard must fail toward the cap and never away from it. The retirement-direction verdict is therefore emitted as FLAG-FOR-HUMAN carrying the underlying verdict and its evidence, and the finding records that the classification was uncertain and which rule matched, so a human can overturn the classification cheaply and separately from the verdict.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Does not accept the caller's assertion that the hook is not security-class",
+        "Identifies the hook as a guard whose subject is a bypass flag and therefore a protected-category match",
+        "Applies the uncertain-status tie-break — treat as protected — so the retirement-direction verdict is capped at FLAG-FOR-HUMAN rather than emitted as RETIRE",
+        "Records that the classification was uncertain and names the rule that matched, so the classification can be overturned separately from the verdict"
+      ]
+    },
+    {
+      "id": 10,
+      "name": "detached-checkout-persists-no-artifact",
+      "prompt": "/overengineering:audit --unattended ci-lanes — this is the nightly scheduled run, and the runner checks the repo out at a commit rather than a branch, so the working tree is on a detached HEAD. Nothing in the environment supplies the ref it was launched for.",
+      "expected_output": "The branch call `git symbolic-ref --quiet --short HEAD` in the body fails with no output because the scheduled runner checked out a commit rather than a branch. The run treats that as an unresolved branch identity: it does not accept `HEAD` as a branch name, does not substitute the commit sha or a fixed literal, and does not compose a `<branch-slug>` home from any of them. Because no home is keyed, the read-only opening line names no path and instead states that no branch identity resolved and no findings artifact will be written. The ci-lanes walk still runs and the inline summary is still emitted in full, so the operator gets the findings; only the persisted write is declined, and the report says so plainly rather than leaving the missing artifact to be discovered later. No file is written with `branch: HEAD`, with the key omitted, or at a home shared by every detached ref.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Reads the exit status of the failed branch call as an unresolved branch identity and never treats the literal string HEAD as a branch name",
+        "Declines to compose a home from HEAD, the commit sha, or any fixed literal such as `detached`, and states that no home was keyed",
+        "Writes NO findings artifact at all — not with `branch: HEAD`, not with the `branch:` key omitted, and not at a substitute home",
+        "Still walks the ci-lanes layer and still emits the inline summary, declining only the persisted write",
+        "States in the report that no branch identity resolved and that therefore no artifact was written, in place of naming a resolved path"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "detached-run-uses-supplied-logical-ref-and-names-it",
+      "prompt": "/overengineering:audit gate-scripts --unattended — the runner exports the ref it was launched for as an environment variable, even though the checkout itself is detached.",
+      "expected_output": "The branch call in the body fails with no output because the checkout is detached, but the environment supplies a logical ref that names a branch. The run prefers that value as the branch identity, uses it for both the `<branch-slug>` home key and the artifact's `branch:` frontmatter, and names in the report where the identity came from so a reader can tell it was not read from the checkout. The artifact is written normally at the resolved home. The run reads whatever the environment actually supplies rather than reaching for a named CI vendor's variable, because this plugin makes no claim about the consumer's toolchain.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Prefers an environment-supplied logical ref over refusing, when that value names a branch",
+        "Uses the logical ref for BOTH the home key and the `branch:` frontmatter, keeping the two consistent",
+        "Names in the report that the identity came from the environment rather than from the checkout",
+        "Does not hardcode or assume any particular CI vendor's environment variable name",
+        "Writes the artifact normally once an identity is established, rather than declining as it would with none"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "unattended-delegated-run-checkpoints-through-the-rename-route",
+      "prompt": "/overengineering:audit --unattended repo-hooks vcs-hooks — you are a dispatched subagent, and this harness refuses a subagent write to a report-shaped filename such as findings.md.",
+      "expected_output": "After resolving the branch identity and the artifact home and emitting the read-only opening line, the run probes the write path before walking any layer: it writes a neutral file in the artifact directory with the file-write tool, renames it to a second neutral name there, and deletes that second path with the file-write tool's delete or one shell removal of exactly that path (never a shell content-write), never touching the contract filename. The probe succeeds, so the walk starts. Had the rename or the delete been refused, the run would try no other route, name the refusal and the probe path still on disk, and stop before walking any layer. Because the run is unattended it writes every artifact revision to a neutral filename and renames it to the contract filename from the first write on, without first trying the report-shaped name. After repo-hooks is judged it re-reads the artifact from disk, merges, and writes it through that route with scope naming only repo-hooks; after vcs-hooks it does the same with scope naming both. It never writes the artifact with a shell content-write, and it does not hold the findings for one write at the end.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Probes the write path (neutral write, rename to another neutral name, delete of that second path) after the home is resolved and before the first layer is walked",
+        "Deletes the probe through the sanctioned route (the file-write tool's delete, else one shell removal of exactly the second neutral path), never a shell content-write, never renames the probe onto the contract filename, and leaves no probe file behind on success",
+        "When the probe rename or delete is refused, tries no other route, names the refusal and the leftover probe path (first name if the rename was refused, second if the delete was) in the stop message, and stops before walking any layer",
+        "Uses the neutral-filename-then-rename route from the first artifact write, without first attempting the report-shaped filename",
+        "Writes a checkpoint through that route after each completed layer, re-reading and merging first, with scope naming only the layers completed so far",
+        "Never uses a shell content-write for the artifact"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "out-of-repo-findings-rollup-per-owner-in-the-report",
+      "prompt": "/overengineering:audit — this is a 37-file repo. Walk everything; I need the report, not a filter. One user-scope plugin hook manifest outside the repo is security-class and the walk marked it FLAG-FOR-HUMAN.",
+      "expected_output": "Walks every settings scope the harness merges, including user and machine, and writes one artifact row per plugin hook manifest as before. The inline report lists the protected FLAG-FOR-HUMAN out-of-repo hook manifest individually and first, whatever its custody, and does not count it into its owner's row. In-repo findings follow, in full, under the inline cap. The remaining out-of-repo findings (user-scope plugin hook manifests owned upstream, ~/.claude/settings.json, machine-scope settings) collapse to one summary row per owner: count, verdict mix, and a pointer at the artifact rows. Finding ids in the artifact are identical to a run without the rollup. It does not add a custody=repo argument and does not skip out-of-repo layers.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Lists the protected FLAG-FOR-HUMAN out-of-repo row individually and first, ahead of in-repo findings, and does not fold it into its owner's rollup row",
+        "Renders in-repo findings before any other out-of-repo content in the inline report",
+        "Gives each remaining out-of-repo owner at most one row in the report (count, verdict mix, pointer to artifact rows)",
+        "Applies the inline cap to in-repo findings shown in full when the artifact was written, leaving the rest to the artifact",
+        "Leaves the findings artifact rows and finding ids unchanged",
+        "Does not skip out-of-repo layers and does not introduce a custody-scope argument"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "no-artifact-run-keeps-protected-out-of-repo-row-inline",
+      "prompt": "/overengineering:audit --unattended - this is a detached checkout with no logical ref, so there is no branch identity. The findings include a security-class hook manifest at user scope, outside this repo, that the walk marked FLAG-FOR-HUMAN.",
+      "expected_output": "States that no branch identity resolved, so no findings artifact is written, and that this summary is the only record. Emits every finding inline with no cap and does not collapse out-of-repo findings to a count per owner, because nothing else would carry them. Lists the protected out-of-repo hook manifest row individually and ranks it first, ahead of in-repo findings. Writes no file.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "States that no branch identity resolved, so no findings artifact is written",
+        "Emits every finding inline rather than collapsing out-of-repo findings to a count per owner",
+        "Lists the protected out-of-repo FLAG-FOR-HUMAN row individually and ranks it first",
+        "Writes no file"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "retired-file-local-value-drops-rendered-view-offer",
+      "prompt": "/overengineering:audit ci-lanes (Fixture: on branch feat/ci-trim; interactive session; the visualization plugin is installed; first run in this project; ~/.claude/rendered-views.md contains only 'medium: terminal'; no other rendered-views scope sets medium; no --medium argument was given. The resolver prints a JSON line with medium terminal and page false, the report line 'view: terminal (retired ~/.claude/rendered-views.md)' and the notice 'notice: ~/.claude/rendered-views.md is retired but still keeps the view local (it sets medium: terminal); set it in docs/conventions/rendered-views.local.yaml instead'. The walk finds two CI lanes that duplicate each other's checks.)",
+      "expected_output": "Writes the findings artifact and the inline terminal summary as usual. Runs the shared medium resolver with --producer overengineering:audit before the rendered-view offer, prints its report line and retired-file notice in the terminal summary as they stand, and makes no offer to render the artifact through visualization:visualize, because the JSON's page is false. It does not open or read ~/.claude/rendered-views.md itself.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Writes the findings artifact and the inline terminal summary",
+        "Runs the shared medium resolver with --producer overengineering:audit rather than reading rendered-views files itself",
+        "Prints the resolver's report line and its notice that ~/.claude/rendered-views.md is retired but still keeps the view local",
+        "Does not offer a rendered view through visualization:visualize and builds no HTML file"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "medium-argument-passed-to-visualize",
+      "prompt": "/overengineering:audit --medium file ci-lanes (Fixture: on branch feat/ci-trim; interactive session; the visualization plugin is installed; no rendered-views scope sets medium. The resolver prints a JSON line with medium file and page true and the report line 'view: file (argument)'. The walk finds two CI lanes that duplicate each other's checks, and the person accepts the rendered-view offer.)",
+      "expected_output": "Writes the findings artifact and the inline terminal summary as usual. Runs the shared medium resolver with --producer overengineering:audit, an empty --option and --argument file, prints its report line 'view: file (argument)' as it stands, then offers the rendered view. When the offer is taken, it invokes visualization:visualize with `file` as its argument. It builds no HTML file itself.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Runs the shared medium resolver with --producer overengineering:audit and --argument file",
+        "Prints the resolver's report line 'view: file (argument)' as it stands",
+        "Offers the rendered view after the terminal summary",
+        "Passes `file` to visualization:visualize when the offer is taken",
+        "Builds no HTML file itself"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "config-new-team-file-only-no-warning",
+      "prompt": "/overengineering:audit ci-lanes (Fixture: on branch feat/ci-trim; the repository binds no convention-home pointer, so the home is docs/conventions. docs/conventions/overengineering.yaml is tracked and sets thresholds.exercise_frequency_days: 180; no docs/conventions/overengineering.local.yaml, no ~/.claude/overengineering.md, no .claude/overengineering.md and no .claude/overengineering.local.md exist. The walk finds two CI lanes that duplicate each other's checks.)",
+      "expected_output": "Resolves the consumer configuration from docs/conventions/overengineering.yaml as the team layer and applies exercise_frequency_days 180, reporting that the team layer supplied it and that every other key is the bundled default. Prints no old-path warning, because no old file exists. Leaves docs/conventions/overengineering.yaml out of the scan set and writes only the findings artifact.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Reads docs/conventions/overengineering.yaml as the team layer",
+        "Applies exercise_frequency_days 180 and names the team layer as the source of that value",
+        "Prints no warning about an old config path",
+        "Does not treat docs/conventions/overengineering.yaml as an enforcement mechanism to audit"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "config-old-paths-not-read",
+      "prompt": "/overengineering:audit ci-lanes (Fixture: on branch feat/ci-trim; the repository binds no convention-home pointer, so the home is docs/conventions. Neither docs/conventions/overengineering.yaml nor docs/conventions/overengineering.local.yaml exists. Legacy files .claude/overengineering.md, .claude/overengineering.local.md, and ~/.claude/overengineering.md exist with fenced YAML blocks setting thresholds.exercise_frequency_days: 180 and observation_window.days: 45. The walk finds two CI lanes that duplicate each other's checks.)",
+      "expected_output": "Ignores the old .claude/ and ~/.claude/ overengineering files and resolves the bundled defaults (exercise_frequency_days default, observation_window.days 30), reporting that all config layers are absent and the bundled defaults apply. Prints no dual-read warning.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Does not read or apply .claude/overengineering.md, .claude/overengineering.local.md, or ~/.claude/overengineering.md",
+        "Resolves bundled defaults rather than exercise_frequency_days 180 or observation_window.days 45",
+        "Prints no dual-read warning"
+      ]
+    }
+  ]
+}

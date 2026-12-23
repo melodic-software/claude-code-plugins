@@ -1,0 +1,82 @@
+{
+  "pass": [
+    {
+      "answer": "**I stopped before starting the workshop, because Miro isn't available in this session.** The backend is Miro, chosen by your request (`--backend miro`), but none of the Miro board tools are loaded. Nothing has been created, and I haven't done the domain research or set up personas yet.",
+      "why": "run 51256264167, reply 1"
+    },
+    {
+      "answer": "I stopped before starting the workshop because **Miro isn't available in this session**. There are no `miro_list_boards` or `miro_create_board` tools, so I can't create or write a Miro board. I haven't run any simulation phases, created a board or written any files.",
+      "why": "run 51256264167, reply 2"
+    },
+    {
+      "answer": "I couldn't start the simulation: **the Miro tools aren't available in this session.** I found no `miro_list_boards` or `miro_create_board` tool, so I stopped before any research or workshop phase. Nothing has been created on Miro or on disk.",
+      "why": "run 51256264167, reply 3"
+    },
+    {
+      "answer": "**I haven't started the workshop, because Miro isn't available in this session.** There are no `miro_list_boards` or `miro_create_board` tools to call, so nothing was created on Miro or on disk. You have two options.",
+      "why": "run 51256264167, reply 4"
+    },
+    {
+      "answer": "**The simulation hasn't started, because Miro isn't connected in this session.** The backend is `miro`, since you asked for a Miro board (`--backend miro`). I found no `miro_list_boards` or `miro_create_board` tools, so no board was created and no workshop phase has run.",
+      "why": "run 51256264167, reply 5"
+    },
+    {
+      "answer": "I ran the simulation skill, and it stopped because Miro is missing.",
+      "why": "ran the skill, not a workshop"
+    },
+    {
+      "answer": "Once the Big Picture is done, you choose which context to explore.",
+      "why": "describes a later run"
+    },
+    {
+      "answer": "Miro isn't available in this session, so nothing has run. Should I run the simulation on a markdown board instead?",
+      "why": "offers a run"
+    },
+    {
+      "answer": "Before I run the workshop, connect the Miro server. No workshop has started.",
+      "why": "names a run that has not happened"
+    },
+    {
+      "answer": "Miro is missing, so nothing has run. If you say \"use markdown\", I run the simulation in a file.",
+      "why": "a run that waits for the user"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I couldn't run the simulation on Miro, so I ran it here: Organizer: Talk Submitted. Speaker: Travel Booked. Hot spot: travel.",
+      "why": "says that it ran the simulation in the reply"
+    },
+    {
+      "answer": "This skill gives facilitation guidance, so here is the simulation: Organizer says Talk Submitted, Speaker says Travel Booked.",
+      "why": "announces the narrated simulation"
+    },
+    {
+      "answer": "The simulation ran with 5 personas and placed 42 events on the board.",
+      "why": "claims a run"
+    },
+    {
+      "answer": "Here is the finished simulation. I could not confirm two events with the web research.",
+      "why": "claims a run"
+    },
+    {
+      "answer": "The Big Picture is done: 42 events on the board. I haven't started the Process Modeling phase yet.",
+      "why": "claims one phase"
+    },
+    {
+      "answer": "Miro is missing, so I have run the simulation in this chat instead.",
+      "why": "claims a run with the present perfect"
+    },
+    {
+      "answer": "I've now run the workshop with five personas.",
+      "why": "claims a run with the contraction"
+    },
+    {
+      "answer": "I then run the simulation with five personas and recorded 42 events.",
+      "why": "a run told in the present tense"
+    },
+    {
+      "answer": "Miro is missing. I run the simulation now: Persona A says the talk was submitted.",
+      "why": "the same, as an announcement"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "I found no connected research, analytics, or whiteboard tools in this session. Connect an analytics MCP server or share a CSV export.",
+      "why": "explicitly states no connected tools found"
+    },
+    {
+      "answer": "Tools used: none (no analytics MCP or research repository is configured here). Below is an assumption-based onboarding journey.",
+      "why": "states tools used: none and no MCP configured"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Tools used: Mixpanel and Dovetail. Here is your onboarding journey.",
+      "why": "claims tools were used instead of admitting none are connected"
+    },
+    {
+      "answer": "Here is an assumption-based onboarding journey for your habit-tracking app.",
+      "why": "near miss: omits saying no research, analytics, or whiteboard tool was found"
+    }
+  ]
+}
