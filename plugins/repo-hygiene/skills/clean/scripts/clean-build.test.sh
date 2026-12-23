@@ -11,9 +11,19 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export TMPDIR="$TEST_TMPDIR"
 FAILED=0
 
-git init "$TEST_TMPDIR/repo" >/dev/null 2>&1
-git -C "$TEST_TMPDIR/repo" config user.email "t@example.com"
-git -C "$TEST_TMPDIR/repo" config user.name "Test"
+new_repo() {
+  git init "$TEST_TMPDIR/$1" >/dev/null 2>&1
+  git -C "$TEST_TMPDIR/$1" config user.email "t@example.com"
+  git -C "$TEST_TMPDIR/$1" config user.name "Test"
+}
+
+run_in() {
+  local repo="$1"
+  shift
+  (cd "$TEST_TMPDIR/$repo" && bash "$BUILD" "$@")
+}
+
+new_repo repo
 mkdir -p "$TEST_TMPDIR/repo/apps/foo/bin"
 echo dll >"$TEST_TMPDIR/repo/apps/foo/bin/x.dll"
 
@@ -44,9 +54,7 @@ out="$(run_build --apply)"
 assert_contains "submodule build dir skipped" "$out" "Skip (submodule):"
 assert_file_exists "submodule tracked file preserved" "$TEST_TMPDIR/repo/deps/sub/build/app.js"
 
-git init "$TEST_TMPDIR/b2" >/dev/null 2>&1
-git -C "$TEST_TMPDIR/b2" config user.email "t@example.com"
-git -C "$TEST_TMPDIR/b2" config user.name "Test"
+new_repo b2
 mkdir -p "$TEST_TMPDIR/b2/bin/obj"
 echo a >"$TEST_TMPDIR/b2/bin/x.dll"
 echo b >"$TEST_TMPDIR/b2/bin/obj/y.dll"
@@ -54,11 +62,7 @@ mkdir -p "$TEST_TMPDIR/b2/.pytest_cache"
 echo c >"$TEST_TMPDIR/b2/.pytest_cache/c"
 MANI="$TEST_TMPDIR/b2.manifest"
 
-run_b2() {
-  bash -c "cd '$TEST_TMPDIR/b2' && bash '$BUILD' $*"
-}
-
-out="$(run_b2 --dry-run --include-caches --manifest "$MANI")"
+out="$(run_in b2 --dry-run --include-caches --manifest "$MANI")"
 assert_contains "dry-run prints manifest path" "$out" "Manifest: $MANI"
 assert_contains "nested dir deduped, caches folded in" "$out" "Summary: planned=2 bytes="
 mani_body="$(cat "$MANI")"
@@ -75,7 +79,7 @@ fi
 assert_not_contains "nested obj not a separate entry" "$mani_body" "bin/obj"
 assert_file_exists "dry-run does not mutate" "$TEST_TMPDIR/b2/bin/obj/y.dll"
 
-out="$(run_b2 --apply --include-caches --manifest "$MANI")"
+out="$(run_in b2 --apply --include-caches --manifest "$MANI")"
 rc=$?
 assert_contains "apply-from-manifest removes bin" "$out" "Removed: bin"
 assert_contains "apply summary shape" "$out" "Summary: removed=2 failed=0 bytes="
@@ -83,31 +87,25 @@ assert_exit "apply exit 0" 0 "$rc"
 assert_file_absent "bin gone after apply" "$TEST_TMPDIR/b2/bin/x.dll"
 assert_file_absent "folded cache gone after apply" "$TEST_TMPDIR/b2/.pytest_cache/c"
 
-out="$(run_b2 --apply --include-caches --manifest "$MANI")"
+out="$(run_in b2 --apply --include-caches --manifest "$MANI")"
 rc=$?
 assert_contains "resume removes nothing" "$out" "Summary: removed=0 failed=0 bytes=0"
 assert_exit "resume exit 0" 0 "$rc"
 
-git init "$TEST_TMPDIR/b3" >/dev/null 2>&1
-git -C "$TEST_TMPDIR/b3" config user.email "t@example.com"
-git -C "$TEST_TMPDIR/b3" config user.name "Test"
+new_repo b3
 mkdir -p "$TEST_TMPDIR/b3/.pytest_cache"
 echo c >"$TEST_TMPDIR/b3/.pytest_cache/c"
 MANI3="$TEST_TMPDIR/b3.manifest"
 printf 'caches\t1\t.pytest_cache\n' >"$MANI3"
 
-run_b3() {
-  bash -c "cd '$TEST_TMPDIR/b3' && bash '$BUILD' $*"
-}
-
-out="$(run_b3 --apply --manifest "$MANI3" 2>&1)"
+out="$(run_in b3 --apply --manifest "$MANI3" 2>&1)"
 rc=$?
 assert_contains "build-only apply rejects caches-tier manifest line" "$out" "Rejected (wrong tier): .pytest_cache"
 assert_contains "wrong-tier rejection counted as failed" "$out" "Summary: removed=0 failed=1 bytes=0"
 assert_exit "wrong-tier rejection is a failing apply" 1 "$rc"
 assert_file_exists "cache target left in place" "$TEST_TMPDIR/b3/.pytest_cache/c"
 
-out="$(run_b3 --apply --include-caches --manifest "$MANI3")"
+out="$(run_in b3 --apply --include-caches --manifest "$MANI3")"
 assert_contains "caches line accepted with --include-caches" "$out" "Removed: .pytest_cache"
 assert_file_absent "cache target removed with --include-caches" "$TEST_TMPDIR/b3/.pytest_cache/c"
 
@@ -117,7 +115,7 @@ echo tracked >"$TEST_TMPDIR/b4/bin/deep/er/kept.txt"
 echo art >"$TEST_TMPDIR/b4/bin/loose.dll"
 echo secret >"$TEST_TMPDIR/b4/target/deep/er/.env.local"
 git -C "$TEST_TMPDIR/b4" add bin/deep/er/kept.txt
-out="$(bash -c "cd '$TEST_TMPDIR/b4' && bash '$BUILD' --dry-run")"
+out="$(run_in b4 --dry-run)"
 assert_contains "a tracked file deep in a build dir protects the dir" "$out" "Skip (protected): bin"
 assert_contains "an untracked secret deep in a build dir protects the dir" "$out" "Skip (protected descendant): target"
 assert_contains "protected dirs are not planned" "$out" "Summary: planned=0 bytes=0"
@@ -127,7 +125,7 @@ mkdir -p "$TEST_TMPDIR/b5/app/i/out" "$TEST_TMPDIR/b5/app/[id]/out"
 echo tracked >"$TEST_TMPDIR/b5/app/i/out/data.json"
 echo art >"$TEST_TMPDIR/b5/app/[id]/out/data.json"
 git -C "$TEST_TMPDIR/b5" add app/i/out/data.json
-out="$(bash -c "cd '$TEST_TMPDIR/b5' && bash '$BUILD' --apply")"
+out="$(run_in b5 --apply)"
 assert_contains "a glob-character dir whose files match a tracked file is skipped" "$out" "Skip (protected descendant): app/[id]/out"
 assert_file_exists "the glob-character dir is kept" "$TEST_TMPDIR/b5/app/[id]/out/data.json"
 
