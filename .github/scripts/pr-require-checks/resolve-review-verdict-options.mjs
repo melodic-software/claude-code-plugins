@@ -262,7 +262,7 @@ function validateDependabotEnvelope({
     throw new Error(`head SHA '${headSha}' is not a 40-hex commit SHA; refusing fail-closed.`);
   }
   const changedFiles =
-    expectedChangedFiles !== undefined ? expectedChangedFiles : Number(pr.changed_files);
+    expectedChangedFiles === undefined ? Number(pr.changed_files) : expectedChangedFiles;
   if (!isPositiveInt(changedFiles) || pr.changed_files !== changedFiles) {
     throw new Error(
       `#${prNumber} by dependabot[bot] has invalid changed_files count '${String(expectedChangedFiles ?? pr.changed_files)}'; refusing fail-closed.`,

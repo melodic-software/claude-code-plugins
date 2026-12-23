@@ -1814,7 +1814,7 @@ const EVAL_OPS = Object.freeze({
   "unran-head": ({ activity, ran, decided, at }) => unranHead(activity, ran, decided, at),
   "synced-copy": ({ pull, config }) => syncedCopy(pull, config),
   "baseline-only": ({ author, files, login, appId, baselineFile }) =>
-    appId !== undefined ? baselineOnly(author, files, appId, baselineFile) : baselineOnlyFor(author, files, login, baselineFile),
+    appId === undefined ? baselineOnlyFor(author, files, login, baselineFile) : baselineOnly(author, files, appId, baselineFile),
   "refs-numbers": ({ body }) => {
     const numbers = refsNumbers(body);
     return numbers === null ? null : [...numbers];
