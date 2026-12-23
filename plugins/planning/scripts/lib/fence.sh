@@ -1,9 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034 # the sourcing gates read fence_awk
 
-# indented_fence takes a fence behind spaces or tabs only; quoted_fence also takes one behind
-# blockquote and list markers. Both return 1 on a fence line and keep in_fence current;
-# fence_opened and fence_info describe the line just read.
 fence_awk='
   function track_fence(line,    run) {
     run = substr(line, RSTART, RLENGTH)
