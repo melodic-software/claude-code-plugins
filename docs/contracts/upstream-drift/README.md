@@ -108,9 +108,9 @@ named exception is [old-patterns mapping tables](#old-patterns-mapping-tables)).
    note beside that pointer.
 
 A pointer carries no as-of date and no recheck trigger. A dead link or a moved anchor is caught by
-the link checks: `pr-require-checks.yml` checks local anchors and the external links a pull request
-adds or changes, and `maintenance-check-links-online.yml` checks every external
-link weekly, anchors included except the script-rendered ones `lychee.toml` rewrites. Changed
+the link checks: `pr-require-checks.yml` checks local links and anchors, and
+`maintenance-check-links-online.yml` checks every external link weekly, anchors included except
+the script-rendered ones the `lychee.toml` in `melodic-software/standards` rewrites. Changed
 content is seen by whoever fetches the link, and git history records when the line changed.
 
 In a `docs/upstream/` record, a citation into this repository is a permalink pinned to a commit
@@ -162,9 +162,6 @@ Three cases have their own form. Each is a pointer record unless it records a nu
   correlate note may take the Pointer line's place, keeping the **Pointer** label and the
   when-fetch wording and ending `no docs page covers <topic>`.
 
-A "last researched" or "verified on" date on a record with no recorded number or string is not a
-stamp this contract asks for; a pointer record drops it.
-
 When a surface needs the specific at run time, it fetches it from the pointer
 ([the fetch route](#reading-the-basis-the-fetch-route)). A catalog row that must fire without a
 live fetch keeps its firing rule in our own words; the rule is our decision, not the page's text.
@@ -182,9 +179,8 @@ behavior, and the section carries a pointer record below it. Everywhere else the
 
 ## The observability bar
 
-The bar applies to a stored value's recheck trigger and to a named trigger guarding a decision; a
-pointer record has no trigger. A trigger names an event whose firing a reader, human or agent, can
-decide from evidence: a
+The bar applies to a stored value's recheck trigger and to a named trigger guarding a decision.
+A trigger names an event whose firing a reader, human or agent, can decide from evidence: a
 release or changelog entry touching a named surface, an upstream issue changing state, a capability
 shipping or leaving an experimental key, a second consumer appearing, a recurring occasion such as
 each fleet audit. "Periodically", "when things change", or an unstated intention to revisit do not
@@ -269,8 +265,7 @@ falls back to another channel itself.
 
 Rung 1 is the default. A probe against `env-vars` on 2026-08-10 showed the raw channel returning
 the whole page, including the rows the summarizing fetches had dropped, and two fetches seconds
-apart hashing identically. That same fetch re-confirmed the header finding below: `Last-Modified`
-came back equal to `Date`.
+apart hashing identically.
 
 **WebFetch is rung 2.** Use it to find which page to read and for a small question whose answer
 one short page holds. A verification, an absence claim or a completeness claim goes through the
@@ -294,7 +289,7 @@ Per the [convention registry](../../plugin-philosophy.md#convention-registry)'s 
 rule, the general form of this route belongs in this doc; `/harness-ops:changelog`'s read-actions
 context and `/knowledge:docpage-digest`'s Anthropic publisher profile keep their page-specific detail.
 
-**The `.md` channel is per-page, not universal.** `docpage-digest`'s profile records that a
+**The `.md` channel is per-page, not universal.** `/knowledge:docpage-digest`'s gotchas record that a
 raw-markdown channel working for one doc can 404 for another, so a run verifies the channel for the
 page it is reading and drops a rung when it does not resolve.
 
@@ -500,11 +495,11 @@ repository's own object store; a failed fetch exits 2.
 
 One scheduled GitHub Actions workflow, `.github/workflows/maintenance-file-upstream-drift-issues.yml`,
 runs every drift check once a day and hands the combined report to
-`scripts/upstream-drift-issues.sh`, the one filer, which keeps one issue per upstream titled
-`Upstream drift: <id>`: it opens the issue when that upstream drifts, updates the same
-issue in place on later runs, reopens and updates it when it was closed, unless it was closed as not
+`scripts/upstream-drift-issues.sh`, the one filer, which keeps one issue per upstream, identified
+by its first body line, `<!-- upstream-drift: <id> -->`: it opens the issue when that upstream
+drifts, updates the same issue in place on later runs, reopens and updates it when it was closed, unless it was closed as not
 planned or duplicate, and closes it once the upstream is clean. It also closes, with a
-comment, any open `Upstream drift:` issue the workflow's bot opened for an id the report no
+comment, any open drift issue the workflow's bot opened for an id the report no
 longer names, such as one whose `docs/upstream` page was removed or renamed.
 
 Two producers write the report. `scripts/check-upstream-drift.sh --report` covers the git-pinned
@@ -534,49 +529,36 @@ After a failed write the other upstreams still run, and the run then exits nonze
   skill (`<plugin>:<skill>` from a `plugins/<plugin>/skills/<skill>/` path, else the id) and tells
   the reader to run the page's path, restore or re-vendor what it names, and read its output in
   the run's job summary. The re-audit footer is written only when a hex-pin page drifted.
-- **No hold label.** The filer adds no label on create, reopen or edit: a drift issue is not an
-  owner decision, so it carries no `needs-human`, and a re-audit pull request that closes it meets
-  no `needs-human` hold at merge. A reopen reopens, then replaces the body and removes any
-  `needs-human` an earlier filer left, so a failed reopen leaves the closed issue unchanged.
-- **Admission with no owner step.** A trusted drift issue is admitted to the issue lane with no
-  owner step (owner decision on #14215, Q195 (a), for git-pinned pages; owner direction of
-  2026-11-18 for vendored copies). It is trusted only when github-actions[bot] (id 41898282)
+- **No hold label.** The filer adds only the `recurring` label and never `needs-human`: a drift
+  issue is not an owner decision, and a re-audit pull request that closes it meets no `needs-human`
+  hold from the filer at merge. A reopen reopens, then replaces the body, so a failed
+  reopen leaves the closed issue unchanged.
+- **A trusted drift issue as a pull request's spec.** The owner approved admitting a trusted drift
+  issue to the issue lane with no owner step (owner decision on #14215, Q195 (a), for git-pinned
+  pages; owner direction of 2026-11-18 for vendored copies). No code in this repository admits one,
+  so a person triages a drift issue. What the code does is accept a trusted one as the spec of a
+  pull request that closes it. It is trusted only when github-actions[bot] (id 41898282)
   wrote it, nobody else last edited it (the filer's own daily rewrite is that bot's edit), its
-  title is exactly `Upstream drift: <owner>/<repo>`, and its first body line is one of the two
-  leads the filer writes for that id: the hex-pin lead, or the vendored-copy lead
+  first body line is the marker above, and its second is one of the two leads the filer writes for
+  that id: the hex-pin lead, or the vendored-copy lead
   ``Upstream `<id>` no longer matches the copy vendored here.``. The vendored-copy lead is trusted
   only when every row for that id carries `files-only`, which marks an apply mode that rewrites
-  vendored files and installs no package: the issue lane holds a model key, so a row whose update
-  runs `npm install` or any other installer (firecrawl's and context7's) stays with a person.
-  `driftIssue` in
-  `.github/scripts/intake-triage/admit.mjs` is the rule's one home. An issue this workflow's token
-  opens starts no intake run, and the hourly triage sweep does not dispatch one: the lanes token
-  broker refuses a github-actions[bot] dispatch for an issue no listed human or lanes App wrote. A
-  person triages a drift issue. Admission accepts it as its author, and its done-when is a
-  fixed template for its lead (`trustedDriftSpec`) built from the upstream id, never from the body;
-  every other admission criterion applies unchanged. The hex-pin template re-audits the pinned
-  pages and changes only them. The vendored-copy template finds the skill's update script from
-  the id's row in `scripts/upstream-drift-vendored-report.sh`, runs the mode the skill's own update
-  procedure names, folds the upstream changes into the skill's distilled files, adds a changelog
-  fragment, and changes only markdown files under the plugin's `skills/`, markdown, `.jsonc` and
-  `LICENSE` files in its `vendor/` baselines, plus that fragment, never a script, hook, library,
-  manifest, MCP config or eval suite. A `SKILL.md` outside `vendor/` is the one such file Claude
-  Code runs from: its frontmatter declares hooks and grants tools, and a `` !` `` line or a block
-  opened by ```` ```! ```` runs a shell command when the skill loads. So a sync adds, renames and
-  removes no `SKILL.md` there, and in one it changes no frontmatter line but the
-  `upstream-version`, `upstream-sha` and `synced` values and adds or changes no `` !` `` line or
-  fenced block; pr-verify and the merge gate read the file at the merge base and the head to check
-  it (`skillTextSafe` in `.github/scripts/pr-verify/resolve-pr.mjs`). The sync reads the skill's
-  update procedure but never edits it: no skill's `actions/update.md` and no file of the plugin's
-  `update` skill outside its `vendor/` baseline, since a change to how a skill updates itself comes
-  from a person's pull request (owner decision of 2026-11-19 on #17294). The issue lane's run and pr-verify read that same
-  template in place of the body, and pr-verify and the merge gate count it only for a pull request
-  inside that scope. Every author gate on the way (intake's verdict write, admission, the issue
-  lane's blocker check and its `issue.json` writer) asks the same rule. A trusted drift
-  issue is never split: admission takes it at any Size and the lane runs it at the split-child
-  size, since one template covers one upstream's pages or vendored copy. The filer's daily body
-  rewrite between admission and the lane run does not stop the run, which never reads the body;
-  any other editor's change still does.
+  vendored files and installs no package, so a row whose update runs `npm install` or any other
+  installer (firecrawl's and context7's) stays with a person.
+  The rule's one home is `drift_issue`, `drift_scope` and `vendored_scope` in
+  `plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py`.
+  A pull request for a hex-pin issue modifies only the pages pinned to that upstream. One for a
+  vendored-copy issue changes only markdown files under the plugin's `skills/`, markdown, `.jsonc`
+  and `LICENSE` files in its `vendor/` baselines, and the plugin's changelog fragment, never a
+  script, hook, library, manifest, MCP config or eval suite. A `SKILL.md` outside `vendor/` is the
+  one such file Claude Code runs from: its frontmatter declares hooks and grants tools, and a
+  `` !` `` line or a block opened by ```` ```! ```` runs a shell command when the skill loads. So a
+  sync adds, renames and removes no `SKILL.md` there, and in one it changes no frontmatter line but
+  the `upstream-version`, `upstream-sha` and `synced` values and adds or changes no `` !` `` line or
+  fenced block; `skill_text_safe` in the same file checks it at the merge base and the head. The
+  sync reads the skill's update procedure but never edits it: no skill's `actions/update.md` and no
+  file of the plugin's `update` skill outside its `vendor/` baseline, since a change to how a skill
+  updates itself comes from a person's pull request (owner decision of 2026-11-19 on #17294).
 - **No upstream-chosen text in the body.** An intake run on a drift issue hands the whole body
   to intake's triage model, so the filer writes only text it controls: the upstream id, the hex pin
   and head, this repository's own page and check-script paths, and per hex-pin page the counts of
@@ -598,11 +580,9 @@ any re-pin procedure the page states. It marks each upstream change **take**, **
 disposition as [When a trigger fires](#when-a-trigger-fires) requires, and opens one pull request
 per upstream that closes the issue. For a `pin=unknown` row, the agent restores or re-vendors what
 the row's check script names. Either pull request merges through the
-[loop lanes](../loop-lane/README.md) like any other. The pr-verify verifier takes the drift issue as
-the spec of a pull request that closes it and changes only that upstream's pages, from the upstream
-id and the page paths alone
-([pr-pipeline, trusted spec](../../conventions/pr-pipeline/README.md)); a pull request that also
-applies a take or adapt elsewhere, or restores a vendored copy, links a listed human's issue.
+[loop lanes](../loop-lane/README.md) like any other. The trust rule above takes the drift issue as
+the spec of a pull request that stays inside its scope; one that also applies a take or adapt
+elsewhere links a listed human's issue.
 
 One case goes to the owner: a take or adapt that would change the design of one of this
 repository's skills. The agent does not apply that change. It files the change as its own
@@ -616,7 +596,7 @@ puts `needs-human` on the drift issue, and the owner decides it there.
 
 `docs/upstream/claude-code.md` uses the `changelog through` marker, which
 `scripts/check-upstream-drift.sh` skips. Its trigger, a release newer than that marker, is detected
-by `.github/workflows/upstream-apply-changelog.yml`: every hour it takes the newest unread
+by `.github/workflows/upstream-apply-changelog.yml`: on its schedule it takes the newest unread
 release not yet done and files that release's handoff rows together in one tracking issue from the
 lanes App, with one checklist entry per row and no label. A row whose key is already on an open
 lanes App issue is not filed again. A replace row is a nomination for
@@ -631,7 +611,7 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 
 | Judgment | Tier |
 |---|---|
-| A pointer's link resolves and its section anchor exists | **Deterministic**, built: the per-PR and weekly link checks named under [required parts](#required-parts). An anchor a page renders by script is rewritten away by `lychee.toml`, so a moved anchor of that kind is caught only when a reader fetches it. |
+| A pointer's link resolves and its section anchor exists | **Deterministic**, built: the weekly external link check named under [required parts](#required-parts); the pull request check covers local links and anchors only. An anchor a page renders by script is rewritten away by that `lychee.toml`, so a moved anchor of that kind is caught only when a reader fetches it. |
 | A pointer carries no as-of date or recheck trigger | **Detect-then-judge**, not built: a stamp beside a pointer is greppable, and whether the record holds a number or string copied or measured from upstream is a judgment. |
 | Every stored-value stamp carries a recheck trigger | **Deterministic** by nature (a presence check) once stamps and triggers use greppable forms. The check, flagging a dated stamp in a file that states no trigger, is **built, off by default, repo override enabled**: `/attribution:audit` runs it when `trigger_less_stamp_check` is true, the shipped default is false, and this repository sets it true in `docs/conventions/attribution.yaml`. It was built after its build trigger, a trigger-less stamp landing on `main` again, fired. |
 | The trigger clears the observability bar | **Reasoning-only**. Whether an event is decidable from evidence is a judgment about meaning. |
@@ -734,11 +714,11 @@ a pointer and loses its stamp the same way.
 | [plugin-philosophy](../../plugin-philosophy.md) component-stances staleness disclaimer | unlabeled discipline | Conforming records: per-row decision, linked section, and as-of date; the re-read-before-acting rule is [read-time validation](#read-time-validation-is-not-a-firing), and every row's stated trigger is a read diverging from the row. |
 | [plugin-philosophy](../../plugin-philosophy.md#recorded-gate-runs) recorded gate runs | new with this table | Conforming records of the second kind: **recorded decisions**, one per platform surface the Native-first adoption gate has been run against, carrying an adopt/defer/decline verdict, a pointer to the upstream section it rests on, and a trigger written per row rather than the generic divergence-at-read. A verdict is re-derived when its own trigger fires, not on any read that differs. |
 | [official-docs](../../official-docs.md) evaluation-guidance rows | unlabeled discipline | Conforming records: same shape as the component-stances table: link + date, divergence-at-read as the stated trigger. |
-| [migration-playbook](../../migration-playbook.md) decision records | "Revisit trigger", and "Re-trigger" on the plugin-acceptance review records ([security-review log](../../plugin-acceptance-security-reviews.md)) | Named triggers only: the org-internal records (e.g. the ratification and plugin-acceptance review records) are named triggers; the skill-quality retrofit record states "no recheck trigger" by design, decided out, so nothing fires. The dated component-decision records keep the 1.x shape. |
+| [migration-playbook](../../migration-playbook.md) decision records | "Revisit trigger", and "Re-trigger" on the plugin-acceptance review records ([security-review log](../../plugin-acceptance-security-reviews.md)) | Named triggers only: the plugin-acceptance review records in the security-review log. The dated component-decision records keep the 1.x shape. |
 | [ecosystem-commands](../ecosystem-commands/README.md) task-runner deferral | "Revisit triggers" | Named triggers only: an undated in-repo deferral with no upstream pointer. |
 | `/ai-slop:audit`, the tell catalog it loads, §Upstream-drift record | new with 1.5.0 | Conforming record: a revision-pinned pointer to the Wikipedia source page (`oldid`), as-of date, and a recurring recheck trigger: each `ai-slop` release and each fleet audit, chosen over per-revision after measuring the page at 50+ edits/week. |
-| `/docs-hygiene:write-for-humans`, the source records it loads | new with docs-hygiene 0.18.0 | Conforming records: one pointer record per external writing standard the skill falls back to, each carrying the pointer, as-of date, and an observable recheck trigger: a publication event for an edition-pinned standard, a page-content divergence for a continuously edited one. The record names which. |
-| `docs/upstream/` pages pinned to a git commit (`addyosmani-agent-skills.md`, `cursor-pstack.md`, `mattpocock-skills.md`, `trailofbits-skills.md`, `tlaplus-agentskills.md`, `t3dotgg-tstack.md`) | new with 3.0.0 | Conforming records in the [pinned git upstream](#pinned-git-upstreams) form: every row link resolves at the page pin (`scripts/check-upstream-drift.sh --links`), and the daily drift issues name any row whose upstream changed since that pin. |
+| `/docs-hygiene:write-for-humans`, the source records it loads | new with docs-hygiene 0.18.0 | Conforming records: one pointer record per external writing standard the skill falls back to, each our selection plus its pointer. |
+| `docs/upstream/` pages pinned to a git commit: every page whose marker is in the pin form | new with 3.0.0 | Conforming records in the [pinned git upstream](#pinned-git-upstreams) form: every row link resolves at the page pin (`scripts/check-upstream-drift.sh --links`), and the daily drift issues name any row whose upstream changed since that pin. |
 
 Elsewhere the name binds on touch: living surfaces still saying "revisit trigger", "re-trigger",
 "re-derivation trigger", or "what would reopen it" (several plugin reference docs already use the

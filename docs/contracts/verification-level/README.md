@@ -2,8 +2,7 @@
 
 One setting, `verification`, decides whether a skill's verifier-subagent steps run, and how many.
 Each plugin keeps it in its own team file; this page owns what the levels mean. It never touches
-CI merge gates: the pull request lanes (`pr-verify`, the review lanes, `ci-status`) run whatever
-the level says.
+CI merge gates: the pull request lanes and required checks run whatever the level says.
 
 ## Keys
 
@@ -39,12 +38,10 @@ verdict: at `light` only, for the skills the table names, and always disclosed.
 `verification: light (docs/conventions/implementation.yaml verification at origin/main, commit <sha>)`.
 
 - `verification_skills.<skill>` wins; otherwise `verification`; otherwise `light`.
-- To raise the level, set `verification: standard` (or `strict`) in the team file on the default
-  branch, or `verification_skills.<skill>` for one skill.
 - A plugin whose team file sits at a fixed path whatever the convention home passes it with
   `--file <path>`, and the convention home is not read: `bugs`, `discovery`,
   `docs-hygiene`, `education`, `implementation`, `mutation-testing`, `planning`, `playbooks`,
-  `session-flow`, `testing` and `verification` pass `--file docs/conventions/<plugin>.yaml`. Without `--file` the file is `<home>/<plugin>.yaml`.
+  `session-flow`, `testing` and `verification` pass `--file docs/conventions/<plugin>.yaml`.
 - **Team layer only, read from the default branch.** Floor direction `team-only`
   ([config-cascade](../config-cascade/README.md#sanctioned-exception-class-policy-floor-precedence-inversion)):
   the file is read at `origin/<default>` after a fetch, never the working tree, so a branch cannot
