@@ -77,7 +77,7 @@ else
   fail "json_escape_to: got '$esc_to'"
 fi
 
-tr_shim="$(mktemp -d)"
+tr_shim="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tr_shim"' EXIT
 if real_tr=$(type -P tr 2>/dev/null); then
   printf '#!/usr/bin/env bash\nprintf "tr\\n" >>%q\nexec %q "$@"\n' "$tr_shim/log" "$real_tr" >"$tr_shim/tr"

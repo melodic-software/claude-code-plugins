@@ -9,7 +9,7 @@ source "$LIB_DIR/hook-lifecycle.sh"
 # shellcheck source=hook-test-sink.sh
 source "$LIB_DIR/hook-test-sink.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 WORK="$(cd -P "$WORK" && pwd)"
 

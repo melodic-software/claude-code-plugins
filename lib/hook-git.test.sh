@@ -11,7 +11,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CEILING_DIRECTORIE
 
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGINS="$LIB/../plugins"
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 T="$(cd -P "$T" && pwd)"
 

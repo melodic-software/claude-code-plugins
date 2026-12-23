@@ -12,19 +12,17 @@ source "$SCRIPT_DIR/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 mkfixture() {
   local origin work
-  origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")"
-  work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")"
+  origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")" || exit 2
+  work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")" || exit 2
   {
     git init -q --bare -b main "$origin"
     git init -q -b main "$work"
-    git -C "$work" config user.email t@t.t
-    git -C "$work" config user.name t
-    git -C "$work" config commit.gpgsign false
+    set_fixture_identity "$work"
     git -C "$work" config core.autocrlf false
     printf 'seed\n' >"$work/README.md"
     git -C "$work" add README.md

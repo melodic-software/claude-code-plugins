@@ -12,7 +12,7 @@ WORKFLOW="$ROOT/.github/workflows/release-publish-plugins.yml"
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 if grep -qF 'run: bash .github/scripts/release-publish-plugins/write-release-commit.sh' "$WORKFLOW"; then

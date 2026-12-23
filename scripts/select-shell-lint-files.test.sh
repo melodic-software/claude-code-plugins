@@ -9,7 +9,7 @@ SUT="$ROOT/scripts/select-shell-lint-files.sh"
 # shellcheck source=test-git-helpers.sh
 . "$ROOT/scripts/test-git-helpers.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 REPO="$TMP_ROOT/repo"

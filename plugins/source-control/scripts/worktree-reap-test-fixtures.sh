@@ -22,7 +22,7 @@ esac
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export XDG_STATE_HOME="$TEST_TMPDIR/state"
 RUNS="$XDG_STATE_HOME/worktree-reap/runs"
@@ -64,14 +64,12 @@ assert_dir_absent() {
 
 mkrepo_with_origin() {
   local origin work
-  origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")"
-  work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")"
+  origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")" || exit 2
+  work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")" || exit 2
   {
     git init -q --bare -b main "$origin"
     git init -q -b main "$work"
-    git -C "$work" config user.email t@t.t
-    git -C "$work" config user.name t
-    git -C "$work" config commit.gpgsign false
+    set_fixture_identity "$work"
     printf 'seed\n' >"$work/README.md"
     git -C "$work" add README.md
     GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
@@ -80,7 +78,7 @@ mkrepo_with_origin() {
     git -C "$work" push -q -u origin main
     git -C "$work" remote set-head origin main
   } >/dev/null 2>&1
-  printf '%s\t%s' "$work" "$origin"
+  printf '%s\t%s\n' "$work" "$origin"
 }
 
 commit_at() {
@@ -194,7 +192,7 @@ make_lock_reason() {
 
 landed_root() {
   local root="$TEST_TMPDIR/$1" repo
-  IFS=$'\t' read -r repo _ <<<"$(mkrepo_with_origin)"
+  IFS=$'\t' read -r repo _ < <(mkrepo_with_origin) || exit 2
   mkdir -p "$root"
   git -C "$repo" worktree add -q --no-track -b "feat/$1" "$root/wt" origin/main >/dev/null 2>&1
   touch -d "@$OLD_TS" "$root/wt/.git"
@@ -218,7 +216,7 @@ win_shim() {
 }
 
 make_hold_repo() {
-  IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD <<<"$(mkrepo_with_origin)"
+  IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD < <(mkrepo_with_origin) || exit 2
   printf '.work/\ndrafts/\nnode_modules/\n__pycache__/\ndist/\nscratch/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
   mkdir -p "$REPO_HOLD/docs/conventions"
   printf 'worktree_regenerable_folders:\n  - scratch\n  - "*"\n' >"$REPO_HOLD/docs/conventions/source-control.yaml"

@@ -7,7 +7,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 RESOLVER="$PLUGIN_ROOT/lib/resolve-convention-pattern.sh"
 SETUP_SKILL="$PLUGIN_ROOT/skills/setup/SKILL.md"
-TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+TEST_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../scripts/test-helpers.sh
@@ -17,7 +18,7 @@ WELL_KNOWN="docs/conventions/source-control/commit-convention.yml"
 
 neutral_repo() {
   local repo
-  repo="$(mkrepo)"
+  repo="$(mkrepo)" || exit 2
   mkdir -p "$repo/${WELL_KNOWN%/*}"
   printf '%s\n' "$@" >"$repo/$WELL_KNOWN"
   git -C "$repo" add -- "$WELL_KNOWN"
@@ -51,7 +52,7 @@ assert_exit "an empty key disables enforcement: exit 1" 1 "$?"
 assert_contains "an empty key prints the resolver's diagnostic" \
   "$(<"$TEST_TMPDIR/probe.err")" "carries 'subject_pattern' with an empty value"
 
-repo="$(mkrepo)"
+repo="$(mkrepo)" || exit 2
 mkdir -p "$repo/.claude"
 printf '## convention_source\nmissing.yml\n' >"$repo/.claude/source-control.md"
 git -C "$repo" add -- .claude/source-control.md

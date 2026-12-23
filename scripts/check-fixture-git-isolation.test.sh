@@ -11,7 +11,7 @@ BASELINE_NAME="fixture-git-isolation-baseline.txt"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 seq_n=0
@@ -51,7 +51,7 @@ new_repo
 r="$REPO"
 cat >"$r/leaky.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -70,7 +70,7 @@ cat >"$r/clean.test.sh" <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -88,7 +88,7 @@ r="$REPO"
 cat >"$r/no-config.test.sh" <<'SH'
 #!/usr/bin/env bash
 unset GIT_DIR GIT_WORK_TREE
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -106,7 +106,7 @@ r="$REPO"
 cat >"$r/half.test.sh" <<'SH'
 #!/usr/bin/env bash
 unset GIT_DIR
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -130,7 +130,7 @@ SH
 cat >"$r/sourced.test.sh" <<'SH'
 #!/usr/bin/env bash
 . "$(dirname "$0")/lib/harness.sh"
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -151,7 +151,7 @@ printf '# shellcheck shell=bash\n: "${PASS:=0}"\n' >"$r/lib/harness.sh"
 cat >"$r/sourced.test.sh" <<'SH'
 #!/usr/bin/env bash
 . "$(dirname "$0")/lib/harness.sh"
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -169,7 +169,7 @@ r="$REPO"
 cat >"$r/leaky.test.sh" <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -188,7 +188,7 @@ r="$REPO"
 cat >"$r/fixed.test.sh" <<'SH'
 #!/usr/bin/env bash
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -240,7 +240,7 @@ new_repo
 r="$REPO"
 cat >"$r/leaky.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -257,7 +257,7 @@ new_repo
 r="$REPO"
 cat >"$r/local-ident.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" config --local user.email test@example.com
 SH
 commit_all "$r"
@@ -290,7 +290,7 @@ new_repo
 r="$REPO"
 cat >"$r/mixed-ident.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" config user.email test@example.com && git config --get user.name
 SH
 commit_all "$r"
@@ -322,7 +322,7 @@ new_repo
 r="$REPO"
 cat >"$r/dashc-init.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -c init.defaultBranch=main init -q "$d"
 SH
 commit_all "$r"
@@ -584,7 +584,7 @@ cat >"$r/commented.test.sh" <<'SH'
 #!/usr/bin/env bash
 # unset GIT_DIR GIT_WORK_TREE
 unset SOME_OTHER_VAR   # GIT_DIR GIT_WORK_TREE belong here too
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -601,7 +601,7 @@ new_repo
 r="$REPO"
 cat >"$r/continued-init.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" \
   init -q
 git -C "$d" \
@@ -625,7 +625,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR \
       GIT_WORK_TREE \
       GIT_CONFIG
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -642,7 +642,7 @@ new_repo
 r="$REPO"
 cat >"$r/env-unset.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git -C "$d" init -q
 SH
 commit_all "$r"
@@ -658,7 +658,7 @@ new_repo
 r="$REPO"
 cat >"$r/env-all.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git -C "$d" init -q
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git -C "$d" config user.email test@example.com
 SH
@@ -675,7 +675,7 @@ new_repo
 r="$REPO"
 cat >"$r/env-mixed.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -692,7 +692,7 @@ new_repo
 r="$REPO"
 cat >"$r/env-semi.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git -C "$d" init -q; git -C "$d" config user.email test@example.com
 SH
 commit_all "$r"
@@ -708,7 +708,7 @@ new_repo
 r="$REPO"
 cat >"$r/env-half.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 env -u GIT_DIR -u GIT_WORK_TREE git -C "$d" init -q
 SH
 commit_all "$r"
@@ -809,7 +809,7 @@ r="$REPO"
 cat >"$r/counter.test.sh" <<'SH'
 #!/usr/bin/env bash
 # fixture-isolation-scope: exports GIT_DIR on purpose to prove the harness.
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -827,7 +827,7 @@ r="$REPO"
 cat >"$r/mention.test.sh" <<'SH'
 #!/usr/bin/env bash
 # See the docs for how fixture-isolation-scope: declarations work.
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
@@ -844,7 +844,7 @@ new_repo
 r="$REPO"
 cat >"$r/hd_unset.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 cat >"$d/generated.test.sh" <<'INNER'
@@ -864,7 +864,7 @@ new_repo
 r="$REPO"
 cat >"$r/hd_scope.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 cat >"$d/generated.test.sh" <<'INNER'
@@ -888,7 +888,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 SH
 cat >"$r/hd_source.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 cat >"$d/generated.test.sh" <<'INNER'
@@ -929,7 +929,7 @@ r="$REPO"
 cat >"$r/hd_after.test.sh" <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 cat >"$d/generated.test.sh" <<'INNER'
 echo data
 INNER
@@ -951,7 +951,7 @@ r="$REPO"
 cat >"$r/hd_herestring.test.sh" <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 grep -q x <<<"a <<NOPE b" || true
 echo "redirect with << to open a heredoc"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -971,7 +971,7 @@ new_repo
 r="$REPO"
 cat >"$r/hd_fixture_only.test.sh" <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 cat >"$d/generated.test.sh" <<'INNER'
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
@@ -1007,7 +1007,7 @@ global_case() {
 
 global_case "a shell suite that sets neither fails at its first git line" fail g-none.test.sh g-none.test.sh:3 <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 git -C "$d" status
 SH
 global_case "exporting both before the first git command passes" pass g-both.test.sh <<'SH'
@@ -1053,7 +1053,7 @@ git -C "$(mktemp -d)" status
 SH
 global_case "an export inside a heredoc body earns no credit" fail g-heredoc.test.sh <<'SH'
 #!/usr/bin/env bash
-d="$(mktemp -d)"
+d="$(mktemp -d)" || exit 2
 cat >"$d/inner.sh" <<'INNER'
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 INNER

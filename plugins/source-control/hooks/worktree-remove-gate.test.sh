@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/../scripts/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 STUB_DIR="$TEST_TMPDIR/stub"
@@ -88,12 +88,10 @@ native_of() { (cd "$1" && { pwd -W 2>/dev/null || pwd -P; }); }
 
 mkrepo() {
   local repo
-  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
+  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
   {
     git -C "$repo" init -q -b main
-    git -C "$repo" config user.email t@t.t
-    git -C "$repo" config user.name t
-    git -C "$repo" config commit.gpgsign false
+    set_fixture_identity "$repo"
     printf 'seed\n' >"$repo/README.md"
     git -C "$repo" add README.md
     git -C "$repo" commit -qm init
@@ -101,7 +99,7 @@ mkrepo() {
   printf '%s' "$repo"
 }
 
-REPO="$(mkrepo)"
+REPO="$(mkrepo)" || exit 2
 OTHER="$TEST_TMPDIR/other"
 mkdir -p "$OTHER"
 OTHER_NATIVE="$(native_of "$OTHER")"

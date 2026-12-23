@@ -11,7 +11,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 export GIT_ALLOW_PROTOCOL=file
@@ -23,7 +23,7 @@ else
 fi
 native_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -m -l "$1"; else printf '%s' "$1"; fi; }
 
-DATA_DIR_POSIX="$(mktemp -d)"
+DATA_DIR_POSIX="$(mktemp -d)" || exit 2
 if command -v cygpath >/dev/null 2>&1; then
   DATA_DIR="$(cygpath -m "$DATA_DIR_POSIX")"
 else
@@ -53,12 +53,10 @@ mkrepo() {
     esac
   done
   local repo
-  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
+  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
   {
     git -C "$repo" init -q -b main
-    git -C "$repo" config user.email t@t.t
-    git -C "$repo" config user.name t
-    git -C "$repo" config commit.gpgsign false
+    set_fixture_identity "$repo"
     printf 'seed\n' >"$repo/README.md"
     git -C "$repo" add README.md
     git -C "$repo" commit -qm init
@@ -100,11 +98,11 @@ assert_contains "--help documents an omitted session id as no claim" "$help_out"
 bash "$HELPER" --root "$TEST_TMPDIR/wt" >/dev/null 2>&1
 assert_exit "missing --name exit 2" 2 "$?"
 
-repo=$(mkrepo)
+repo=$(mkrepo) || exit 2
 bash "$HELPER" --name feat/x --root 'C:foo' --repo-dir "$repo" >/dev/null 2>&1
 assert_exit "drive-relative --root exit 2" 2 "$?"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 expected_root="$DATA_DIR/worktrees"
 err=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/fallback --data-root-file "$DATA_ROOT_FILE" --repo-dir "$repo" 2>&1 >/dev/null)
 rc=$?
@@ -121,14 +119,12 @@ case "$out" in
   *) pass "default is outside the repository" ;;
 esac
 
-discovery_root=$(mktemp -d "$TEST_TMPDIR/ghqrootXXXXXX")
+discovery_root=$(mktemp -d "$TEST_TMPDIR/ghqrootXXXXXX") || exit 2
 mkdir -p "$discovery_root/github.com/acme"
 disc_repo="$discovery_root/github.com/acme/widget"
 {
   git init -q -b main "$disc_repo"
-  git -C "$disc_repo" config user.email t@t.t
-  git -C "$disc_repo" config user.name t
-  git -C "$disc_repo" config commit.gpgsign false
+  set_fixture_identity "$disc_repo"
   printf 'seed\n' >"$disc_repo/README.md"
   git -C "$disc_repo" add README.md
   git -C "$disc_repo" commit -qm init
@@ -145,14 +141,14 @@ case "$out" in
   *) pass "default escapes the repository-discovery root" ;;
 esac
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 expected_root="$DATA_DIR/worktrees"
 out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/tokenfallback --data-root-file "$DATA_ROOT_FILE" --root '${user_config.worktree_root}' --repo-dir "$repo" 2>/dev/null)
 assert_exit "unexpanded token creates against the default (exit 0)" 0 "$?"
 assert_eq "token fallback places the worktree under the plugin data dir" \
   "$expected_root/acme-widget-feat-tokenfallback" "$out"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 expected_root="$DATA_DIR/worktrees"
 foreign="$TEST_TMPDIR_NATIVE/some-other-plugin-data"
 out=$(CLAUDE_PLUGIN_DATA="$foreign" bash "$HELPER" --name feat/noenv --data-root-file "$DATA_ROOT_FILE" --repo-dir "$repo" 2>/dev/null)
@@ -160,13 +156,13 @@ assert_eq "a foreign CLAUDE_PLUGIN_DATA does not steer the default" \
   "$expected_root/acme-widget-feat-noenv" "$out"
 assert_file_absent "nothing created under the foreign plugin data dir" "$foreign/worktrees"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 err=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/noroot --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "no root and no data dir refuses exit 3" 3 "$?"
 assert_contains "refuse message names worktree_root key" "$err" "worktree_root"
 assert_contains "refuse message rejects the in-repo fallback" "$err" ".claude/worktrees/"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 token_data_file="$TEST_TMPDIR/data-root-token"
 # shellcheck disable=SC2016
 printf '%s' '${CLAUDE_PLUGIN_DATA}' >"$token_data_file"
@@ -175,7 +171,7 @@ assert_exit "unsubstituted data-root-file token refuses exit 3" 3 "$?"
 assert_contains "token refusal names worktree_root key" "$err" "worktree_root"
 assert_file_absent "no literally-named token directory created in the repo" "$repo/\${CLAUDE_PLUGIN_DATA}"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 chosen="$TEST_TMPDIR_NATIVE/chosen-root"
 out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/precedence --root "$chosen" --data-root-file "$DATA_ROOT_FILE" --repo-dir "$repo" 2>/dev/null)
 assert_exit "configured root plus data-root-file creates (exit 0)" 0 "$?"
@@ -184,7 +180,7 @@ assert_eq "the configured root wins over the data dir" \
 assert_file_absent "nothing created under the data dir when a root is configured" \
   "$DATA_DIR/worktrees/acme-widget-feat-precedence"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 config_root="$TEST_TMPDIR_NATIVE/config-root"
 fallback="$TEST_TMPDIR_NATIVE/fallback-root"
 git -C "$repo" config --local worktreeroot.path "$config_root"
@@ -195,7 +191,7 @@ assert_eq "worktreeroot.path wins over --fallback-root" \
 assert_file_absent "nothing under the fallback root when git config supplies one" \
   "$fallback/acme-widget-feat-gitconfig"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 legacy_root="$TEST_TMPDIR_NATIVE/legacy-root"
 fallback="$TEST_TMPDIR_NATIVE/fallback-legacy"
 legacy_out="$TEST_TMPDIR/legacy-stdout"
@@ -215,7 +211,7 @@ assert_exit "create unset the retired alias" 1 "$old_rc"
 assert_not_contains "create stderr does not name the retired alias" "$err" \
   "melodic.worktreeroot"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 new_root="$TEST_TMPDIR_NATIVE/new-wins-root"
 old_root="$TEST_TMPDIR_NATIVE/old-loses-root"
 git -C "$repo" config --local worktreeroot.path "$new_root"
@@ -230,7 +226,7 @@ both_left_rc=0
 git -C "$repo" config --local --get melodic.worktreeroot >/dev/null 2>&1 || both_left_rc=$?
 assert_exit "create drops the leftover retired alias when the current key already answers" 1 "$both_left_rc"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 explicit_root="$TEST_TMPDIR_NATIVE/explicit-root"
 git -C "$repo" config --local worktreeroot.path "$TEST_TMPDIR_NATIVE/keyed-root"
 out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/explicit --root "$explicit_root" --repo-dir "$repo" 2>/dev/null)
@@ -240,7 +236,7 @@ assert_eq "explicit --root wins over worktreeroot.path" \
 assert_file_absent "nothing under the keyed root when --root is explicit" \
   "$TEST_TMPDIR/keyed-root/acme-widget-feat-explicit/README.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 git -C "$repo" config --local --add worktreeroot.path "$TEST_TMPDIR_NATIVE/first-root"
 git -C "$repo" config --local --add worktreeroot.path "$TEST_TMPDIR_NATIVE/last-root"
 out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/lastwins --data-root-file "$DATA_ROOT_FILE" --repo-dir "$repo" 2>/dev/null)
@@ -250,17 +246,17 @@ assert_eq "the LAST worktreeroot.path value wins" \
 assert_file_absent "nothing under the earlier value" \
   "$TEST_TMPDIR/first-root/acme-widget-feat-lastwins/README.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 git -C "$repo" config --local worktreeroot.path "$repo/.claude/worktrees"
 err=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/keynested --data-root-file "$DATA_ROOT_FILE" --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "an in-repo worktreeroot.path refuses exit 3" 3 "$?"
 assert_contains "the in-repo key refusal names the repository" "$err" "inside the repository"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/nodatafile --data-root-file "$TEST_TMPDIR/absent-data-root" --repo-dir "$repo" >/dev/null 2>&1
 assert_exit "--data-root-file missing file exit 2" 2 "$?"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 multi_data_file="$TEST_TMPDIR/data-root-multiline"
 printf '%s\n%s\n' "$TEST_TMPDIR_NATIVE/one" "touch $TEST_TMPDIR/pwned-data" >"$multi_data_file"
 err=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/datanewline --data-root-file "$multi_data_file" --repo-dir "$repo" 2>&1 >/dev/null)
@@ -268,35 +264,35 @@ assert_exit "--data-root-file embedded newline is a usage error (exit 2)" 2 "$?"
 assert_contains "--data-root-file newline error names the newline" "$err" "newline"
 assert_file_absent "--data-root-file newline payload never executed" "$TEST_TMPDIR/pwned-data"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 err=$(bash "$HELPER" --name feat/x --root "$repo/.claude/worktrees" --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "in-repo root refuses exit 3" 3 "$?"
 assert_contains "in-repo refuse names the repository" "$err" "inside the repository"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 bash "$HELPER" --name feat/x --root "worktrees" --repo-dir "$repo" >/dev/null 2>&1
 assert_exit "relative in-repo root refuses exit 3" 3 "$?"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
-other=$(mkrepo --origin "git@github.com:acme/other.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
+other=$(mkrepo --origin "git@github.com:acme/other.git") || exit 2
 err=$(bash "$HELPER" --name feat/x --root "$other/nested" --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "root inside another checkout refuses exit 3" 3 "$?"
 assert_contains "foreign-checkout refuse names another working tree" "$err" "another git working tree"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 err=$(bash "$HELPER" --name feat/x --root "$repo/.git/external" --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "root under .git refuses exit 3" 3 "$?"
 assert_contains "git-dir refuse names a git directory" "$err" "inside a git directory"
 assert_file_absent "no worktree created inside .git" "$repo/.git/external/acme-widget-feat-x/README.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
-bare="$(mktemp -d "$TEST_TMPDIR/bareXXXXXX")/other.git"
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
+bare="$(mktemp -d "$TEST_TMPDIR/bareXXXXXX")/other.git" || exit 2
 git init -q --bare "$bare" >/dev/null 2>&1
 err=$(bash "$HELPER" --name feat/x --root "$bare/worktrees" --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "root inside a bare clone refuses exit 3" 3 "$?"
 assert_contains "bare-clone refuse names a git directory" "$err" "inside a git directory"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/nonexistent-leading/../${repo##*/}/.claude/worktrees"
 err=$(bash "$HELPER" --name feat/x --root "$root" --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "'..'-after-nonexistent in-repo root refuses exit 3" 3 "$?"
@@ -305,23 +301,23 @@ assert_file_absent "no worktree materialized inside repo via '..' bypass" \
   "$repo/.claude/worktrees/acme-widget-feat-x/README.md"
 
 if [[ "$OSTYPE" == msys || "$OSTYPE" == cygwin ]] && command -v cygpath >/dev/null 2>&1; then
-  repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+  repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
   err=$(bash "$HELPER" --name feat/bs --root "$(cygpath -w "$repo")\\.claude\\worktrees" --repo-dir "$repo" 2>&1 >/dev/null) # portability-ok: Windows path string in a test fixture, not a regex/sed construct
   assert_exit "backslash root inside repo refuses exit 3" 3 "$?"
   assert_contains "backslash in-repo refuse names the repository" "$err" "inside the repository"
   assert_file_absent "no worktree via backslash-into-repo" "$repo/.claude/worktrees/acme-widget-feat-bs/README.md"
 
-  repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+  repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
   err=$(bash "$HELPER" --name feat/bg --root "$(cygpath -w "$repo")\\.git\\ext" --repo-dir "$repo" 2>&1 >/dev/null)
   assert_exit "backslash root inside .git refuses exit 3" 3 "$?"
   assert_contains "backslash-into-.git names a git directory" "$err" "inside a git directory"
 
-  repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+  repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
   bs_dd="$(cygpath -w "$repo")\\..\\missing\\..\\${repo##*/}\\.claude\\worktrees" # portability-ok: Windows path string in a test fixture, not a regex/sed construct
   bash "$HELPER" --name feat/bd --root "$bs_dd" --repo-dir "$repo" >/dev/null 2>&1
   assert_exit "backslash + '..' resolving inside repo refuses exit 3" 3 "$?"
 
-  repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+  repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
   out=$(bash "$HELPER" --name feat/be --root "$(cygpath -w "$TEST_TMPDIR/ext-backslash")" --repo-dir "$repo" 2>/dev/null)
   assert_exit "external backslash root still creates (exit 0)" 0 "$?"
   assert_file_exists "external backslash worktree materialized" "$out/README.md"
@@ -329,13 +325,13 @@ else
   skip_case "backslash-root canonicalization is Windows-only"
 fi
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/adjacent-external"
 out=$(bash "$HELPER" --name feat/adj --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_exit "external root adjacent to a repo still creates (exit 0)" 0 "$?"
 assert_file_exists "external adjacent worktree materialized" "$out/README.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/wtroot1"
 out=$(bash "$HELPER" --name "feat/my-feature" --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_exit "create exit 0" 0 "$?"
@@ -345,12 +341,12 @@ assert_file_exists "worktree checkout materialized" "$out/README.md"
 assert_eq "branch keeps original name" "feat/my-feature" \
   "$(git -C "$out" rev-parse --abbrev-ref HEAD)"
 
-repo=$(mkrepo --origin "https://github.com/acme/widget.git")
+repo=$(mkrepo --origin "https://github.com/acme/widget.git") || exit 2
 root="$TEST_TMPDIR/wtroot2"
 out=$(bash "$HELPER" --name fix/bug --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_eq "https origin -> same owner-repo" "$root/acme-widget-fix-bug" "$out"
 
-repo=$(mkrepo)
+repo=$(mkrepo) || exit 2
 root="$TEST_TMPDIR/wtroot3"
 out=$(bash "$HELPER" --name chore/tidy --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_eq "no origin -> <repo>-<slug>, owner omitted" \
@@ -359,7 +355,7 @@ assert_eq "no origin -> <repo>-<slug>, owner omitted" \
 bash "$HELPER" --name chore/tidy --root "$root" --repo-dir "$repo" >/dev/null 2>&1
 assert_exit "duplicate path exit 4" 4 "$?"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 printf 'local-only\n' >"$repo/UNPUSHED.md"
 git -C "$repo" add UNPUSHED.md
 git -C "$repo" commit -qm "unpushed local commit"
@@ -376,7 +372,7 @@ assert_eq "base-ref fresh leaves branch.<name>.merge unset" "" \
 assert_eq "base-ref fresh leaves branch.<name>.remote unset" "" \
   "$(git -C "$repo" config --get branch.feat/fresh-base.remote)"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 printf '.work/\n*.env\n' >"$repo/.gitignore"
 printf '.work/keep.md\n.work/*/EXPLORE.md\n*.env\n' >"$repo/.worktreeinclude"
 git -C "$repo" add .gitignore .worktreeinclude
@@ -395,7 +391,7 @@ assert_file_exists "worktreeinclude: matched+ignored env copied" "$out/secrets.e
 assert_file_absent "worktreeinclude: gitignored-but-unmatched skipped" "$out/.work/task1/OTHER.md"
 assert_file_absent "worktreeinclude: unignored file never copied" "$out/loose.txt"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 printf '.work/\n' >"$repo/.gitignore"
 printf '.work/.gitignore\n.work/**/INDEX.md\n.work/**/EXPLORE.md\n.work/**/INTENT.md\n.work/**/*-checklist.md\n' \
   >"$repo/.worktreeinclude"
@@ -417,7 +413,7 @@ assert_file_exists "worktreeinclude **: depth-3 EXPLORE.md carried" "$out/.work/
 assert_file_exists "worktreeinclude **: depth-3 checklist carried" "$out/.work/epic/slice/review-checklist.md"
 assert_file_absent "worktreeinclude **: non-reserved name skipped" "$out/.work/slice/scratch-foo"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 mkdir -p "$repo/.claude"
 printf '{"env":{"DISK_HYGIENE_GUARD_WATCHDOG_SECONDS":"50"}}\n' >"$repo/.claude/settings.local.json"
 root="$TEST_TMPDIR/wtroot-settings"
@@ -430,7 +426,7 @@ for flag in --name --root --base-ref --repo-dir --session-id; do
   assert_exit "trailing valueless $flag errors (no hang)" 2 "$code"
 done
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git" --no-head)
+repo=$(mkrepo --origin "git@github.com:acme/widget.git" --no-head) || exit 2
 root="$TEST_TMPDIR/wtroot7"
 err=$(bash "$HELPER" --name feat/nohead --root "$root" --base-ref fresh --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "fresh w/o origin/HEAD still succeeds" 0 "$?"
@@ -438,14 +434,14 @@ assert_contains "fresh w/o origin/HEAD warns about fallback" "$err" "could not r
 assert_contains "fresh w/o origin/HEAD names the resolved remote" "$err" "origin/HEAD not set"
 assert_file_exists "fresh fallback still creates the worktree" "$root/acme-widget-feat-nohead/README.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git" --remote-name upstream)
+repo=$(mkrepo --origin "git@github.com:acme/widget.git" --remote-name upstream) || exit 2
 commitfile "$repo" UNPUSHED.md
 root="$TEST_TMPDIR/wtroot-upstream"
 out=$(bash "$HELPER" --name feat/upstream-fresh --root "$root" --base-ref fresh --repo-dir "$repo" 2>/dev/null)
 assert_exit "fresh with sole non-origin remote succeeds" 0 "$?"
 assert_file_absent "fresh bases on upstream/HEAD, not local HEAD" "$out/UNPUSHED.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git" --remote-name upstream --no-head)
+repo=$(mkrepo --origin "git@github.com:acme/widget.git" --remote-name upstream --no-head) || exit 2
 root="$TEST_TMPDIR/wtroot-upstream-nohead"
 errfile="$TEST_TMPDIR/err-upstream-nohead.txt"
 out=$(bash "$HELPER" --name feat/upnohead --root "$root" --base-ref fresh --repo-dir "$repo" 2>"$errfile")
@@ -454,7 +450,7 @@ assert_contains "warning names the resolved remote's symref" "$(cat "$errfile")"
 assert_contains "warning offers set-head for that remote" "$(cat "$errfile")" "set-head upstream --auto"
 assert_file_exists "uncached non-origin fallback still creates the worktree" "$out/README.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 commitfile "$repo" UPSTREAM_ONLY.md
 addremote "$repo" upstream "git@github.com:acme/widget-fork.git"
 commitfile "$repo" UNPUSHED.md
@@ -464,7 +460,7 @@ out=$(bash "$HELPER" --name feat/branchcfg --root "$root" --base-ref fresh --rep
 assert_file_exists "branch-configured remote wins over origin" "$out/UPSTREAM_ONLY.md"
 assert_file_absent "branch-configured remote is not local HEAD" "$out/UNPUSHED.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 commitfile "$repo" DASHED_ONLY.md
 addremote "$repo" -foo "git@github.com:acme/widget-fork.git"
 commitfile "$repo" UNPUSHED.md
@@ -475,7 +471,7 @@ assert_exit "option-shaped branch remote still succeeds" 0 "$?"
 assert_file_exists "option-shaped branch remote wins over origin" "$out/DASHED_ONLY.md"
 assert_file_absent "option-shaped branch remote is not local HEAD" "$out/UNPUSHED.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 commitfile "$repo" UNPUSHED.md
 git -C "$repo" config branch.main.remote ghost
 root="$TEST_TMPDIR/wtroot-ghost"
@@ -484,7 +480,7 @@ assert_exit "stale branch remote still succeeds" 0 "$?"
 assert_file_exists "stale branch remote materializes the worktree" "$out/README.md"
 assert_file_absent "stale branch remote falls through to origin" "$out/UNPUSHED.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 commitfile "$repo" UNPUSHED.md
 git -C "$repo" config branch.main.remote .
 root="$TEST_TMPDIR/wtroot-dotremote"
@@ -493,7 +489,7 @@ assert_exit "'.' branch remote still succeeds" 0 "$?"
 assert_file_exists "'.' branch remote materializes the worktree" "$out/README.md"
 assert_file_absent "'.' branch remote falls through to origin" "$out/UNPUSHED.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 commitfile "$repo" UNPUSHED.md
 git -C "$repo" checkout -q --detach HEAD
 root="$TEST_TMPDIR/wtroot-detached"
@@ -501,7 +497,7 @@ out=$(bash "$HELPER" --name feat/detached --root "$root" --base-ref fresh --repo
 assert_exit "fresh on a detached HEAD succeeds" 0 "$?"
 assert_file_absent "detached HEAD still bases on origin/HEAD" "$out/UNPUSHED.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git" --remote-name upstream)
+repo=$(mkrepo --origin "git@github.com:acme/widget.git" --remote-name upstream) || exit 2
 addremote "$repo" fork "git@github.com:someone/widget.git"
 root="$TEST_TMPDIR/wtroot-ambiguous"
 errfile="$TEST_TMPDIR/err-ambiguous.txt"
@@ -511,7 +507,7 @@ assert_contains "ambiguous remotes warn about fallback" "$(cat "$errfile")" "cou
 assert_contains "ambiguous remotes name the no-default-remote cause" "$(cat "$errfile")" "no default remote"
 assert_file_exists "ambiguous fallback still creates the worktree" "$out/README.md"
 
-repo=$(mkrepo)
+repo=$(mkrepo) || exit 2
 root="$TEST_TMPDIR/wtroot-noremote"
 errfile="$TEST_TMPDIR/err-noremote.txt"
 out=$(bash "$HELPER" --name feat/noremote --root "$root" --base-ref fresh --repo-dir "$repo" 2>"$errfile")
@@ -521,27 +517,23 @@ assert_file_exists "remoteless fallback still creates the worktree" "$out/README
 
 stalerepo() {
   local remote="$1" seed pusher clone
-  seed="$(mkrepo)"
-  pusher="$(mktemp -d "$TEST_TMPDIR/pusherXXXXXX")"
-  clone="$(mktemp -d "$TEST_TMPDIR/staleXXXXXX")"
+  seed="$(mkrepo)" || exit 2
+  pusher="$(mktemp -d "$TEST_TMPDIR/pusherXXXXXX")" || exit 2
+  clone="$(mktemp -d "$TEST_TMPDIR/staleXXXXXX")" || exit 2
   {
     git init -q --bare -b main "$remote"
     git -C "$seed" push -q "$remote" main
     git clone -q "$remote" "$clone"
-    git -C "$clone" config user.email t@t.t
-    git -C "$clone" config user.name t
-    git -C "$clone" config commit.gpgsign false
+    set_fixture_identity "$clone"
     git clone -q "$remote" "$pusher"
-    git -C "$pusher" config user.email t@t.t
-    git -C "$pusher" config user.name t
-    git -C "$pusher" config commit.gpgsign false
+    set_fixture_identity "$pusher"
   } >/dev/null 2>&1
   commitfile "$pusher" REMOTE_ONLY.md
   git -C "$pusher" push -q origin main >/dev/null 2>&1
   printf '%s' "$clone"
 }
 
-repo=$(stalerepo "$TEST_TMPDIR/stale-remote.git")
+repo=$(stalerepo "$TEST_TMPDIR/stale-remote.git") || exit 2
 root="$TEST_TMPDIR/wtroot-stale"
 errfile="$TEST_TMPDIR/err-stale.txt"
 out=$(bash "$HELPER" --name feat/stale --root "$root" --base-ref fresh --repo-dir "$repo" 2>"$errfile")
@@ -554,13 +546,13 @@ assert_eq "worktree HEAD is the remote's actual tip" \
   "$(git -C "$out" rev-parse HEAD 2>/dev/null)"
 assert_not_contains "a successful refresh prints no warning" "$(cat "$errfile")" "warning"
 
-repo=$(stalerepo "$TEST_TMPDIR/stale-remote-nofh.git")
+repo=$(stalerepo "$TEST_TMPDIR/stale-remote-nofh.git") || exit 2
 rm -f "$repo/.git/FETCH_HEAD"
 root="$TEST_TMPDIR/wtroot-stale-nofh"
 out=$(bash "$HELPER" --name feat/stale-nofh --root "$root" --base-ref fresh --repo-dir "$repo" 2>/dev/null)
 assert_file_exists "a clone with no FETCH_HEAD fetches" "$out/REMOTE_ONLY.md"
 
-repo=$(stalerepo "$TEST_TMPDIR/stale-remote-recent.git")
+repo=$(stalerepo "$TEST_TMPDIR/stale-remote-recent.git") || exit 2
 : >"$repo/.git/FETCH_HEAD"
 root="$TEST_TMPDIR/wtroot-stale-recent"
 errfile="$TEST_TMPDIR/err-stale-recent.txt"
@@ -568,7 +560,7 @@ out=$(bash "$HELPER" --name feat/stale-recent --root "$root" --base-ref fresh --
 assert_file_exists "a recent FETCH_HEAD still fetches" "$out/REMOTE_ONLY.md"
 assert_contains "a refreshed base reports fresh" "$(cat "$errfile")" "(base fresh)"
 
-repo=$(stalerepo "$TEST_TMPDIR/stale-remote-gone.git")
+repo=$(stalerepo "$TEST_TMPDIR/stale-remote-gone.git") || exit 2
 git -C "$repo" remote set-url origin "$TEST_TMPDIR/no-such-remote.git"
 rm -f "$repo/.git/FETCH_HEAD"
 root="$TEST_TMPDIR/wtroot-stale-gone"
@@ -581,7 +573,7 @@ assert_contains "failed refresh warns it could not refresh" "$(cat "$errfile")" 
 assert_contains "failed refresh reports the cached base commit, not fresh" "$(cat "$errfile")" \
   "(base origin/main@$(git -C "$repo" rev-parse --short origin/main 2>/dev/null), not refreshed)"
 
-repo=$(stalerepo "$TEST_TMPDIR/stale-remote-hang.git")
+repo=$(stalerepo "$TEST_TMPDIR/stale-remote-hang.git") || exit 2
 git -C "$repo" remote set-url origin "ssh://example.invalid/widget.git"
 rm -f "$repo/.git/FETCH_HEAD"
 root="$TEST_TMPDIR/wtroot-stale-hang"
@@ -597,17 +589,17 @@ assert_contains "hung refresh warns it could not refresh" "$(cat "$errfile")" "c
 assert_eq "hung refresh returns near the cap, not after the 30s hang (took ${elapsed}s)" \
   "1" "$((elapsed < 20))"
 
-repo=$(mkrepo --origin "https://dev.azure.com/myorg/myproject/_git/widget")
+repo=$(mkrepo --origin "https://dev.azure.com/myorg/myproject/_git/widget") || exit 2
 root="$TEST_TMPDIR/wtroot8"
 out=$(bash "$HELPER" --name feat/az --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_eq "Azure _git URL -> project as owner, repo last" "$root/myproject-widget-feat-az" "$out"
 
-repo=$(mkrepo --origin "https://gitlab.com/group/subgroup/widget.git")
+repo=$(mkrepo --origin "https://gitlab.com/group/subgroup/widget.git") || exit 2
 root="$TEST_TMPDIR/wtroot9"
 out=$(bash "$HELPER" --name feat/gl --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_eq "GitLab subgroup URL -> subgroup as owner" "$root/subgroup-widget-feat-gl" "$out"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 err=$(bash "$HELPER" --name 'feat/weird @name#v2' --root "$TEST_TMPDIR/wtroot10" --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "unsafe-char name refused (exit 2)" 2 "$?"
 assert_contains "unsafe-char refusal explains the rule" "$err" "not a valid worktree/branch name"
@@ -623,7 +615,7 @@ root="$TEST_TMPDIR/wtroot10d"
 out=$(bash "$HELPER" --name "feat/refok" --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_exit "ref-valid name still creates (exit 0)" 0 "$?"
 assert_eq "ref check leaves stdout as the sole path line" "$root/acme-widget-feat-refok" "$out"
-stale="$(mktemp -d "$TEST_TMPDIR/staleXXXXXX")"
+stale="$(mktemp -d "$TEST_TMPDIR/staleXXXXXX")" || exit 2
 printf 'gitdir: %s/definitely-not-here\n' "$TEST_TMPDIR" >"$stale/.git"
 root="$TEST_TMPDIR/wtroot10e"
 out=$(cd "$stale" && bash "$HELPER" --name "feat/cwdok" --root "$root" --repo-dir "$repo" 2>/dev/null)
@@ -638,17 +630,17 @@ assert_eq "valid name: '/' -> '-' in the dir slug" "$root/acme-widget-feat-scope
 assert_eq "valid name: branch kept verbatim" "feat/scope.v2_final-1" \
   "$(git -C "$out" rev-parse --abbrev-ref HEAD)"
 
-nonrepo="$(mktemp -d "$TEST_TMPDIR/plainXXXXXX")"
+nonrepo="$(mktemp -d "$TEST_TMPDIR/plainXXXXXX")" || exit 2
 bash "$HELPER" --name feat/x --root "$TEST_TMPDIR/wtroot11" --repo-dir "$nonrepo" >/dev/null 2>&1
 assert_exit "--repo-dir outside a git repo exits 4" 4 "$?"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/wtroot12"
 out=$(bash "$HELPER" --name feat/trail --root "$root/" --repo-dir "$repo" 2>/dev/null)
 assert_eq "trailing-slash root yields a single separator" \
   "$root/acme-widget-feat-trail" "$out"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root_file="$TEST_TMPDIR/rootfile-both"
 printf '%s' "$TEST_TMPDIR/wtroot-both" >"$root_file"
 bash "$HELPER" --name feat/both --root "$TEST_TMPDIR/wtroot-both" --root-file "$root_file" --repo-dir "$repo" >/dev/null 2>&1
@@ -662,7 +654,7 @@ assert_exit "--root with --root-file '' still exits 2" 2 "$?"
 bash "$HELPER" --name feat/missingfile --root-file "$TEST_TMPDIR/does-not-exist" --repo-dir "$repo" >/dev/null 2>&1
 assert_exit "--root-file missing file exit 2" 2 "$?"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR_NATIVE/wtroot13-O'Connor \$weird \`root\`"
 root_file="$TEST_TMPDIR/rootfile-special"
 printf '%s' "$root" >"$root_file"
@@ -672,7 +664,7 @@ assert_eq "--root-file special-char root computes the exact path" \
   "$root/acme-widget-feat-special" "$out"
 assert_file_exists "--root-file special-char worktree materialized" "$out/README.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root_file="$TEST_TMPDIR/rootfile-empty"
 : >"$root_file"
 expected_root="$DATA_DIR/worktrees"
@@ -684,7 +676,7 @@ out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/emptyfallback2 --data-roo
 assert_eq "--root-file empty content places the worktree under the plugin data dir" \
   "$expected_root/acme-widget-feat-emptyfallback2" "$out"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root_file="$TEST_TMPDIR/rootfile-token"
 # shellcheck disable=SC2016
 printf '%s' '${user_config.worktree_root}' >"$root_file"
@@ -694,7 +686,7 @@ assert_exit "--root-file unexpanded token creates against the default (exit 0)" 
 assert_eq "--root-file token fallback places the worktree under the plugin data dir" \
   "$expected_root/acme-widget-feat-token" "$out"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR_NATIVE/wtroot14-noeol.d"
 root_file="$TEST_TMPDIR/rootfile-noeol"
 printf '%s' "$root" >"$root_file"
@@ -703,7 +695,7 @@ assert_exit "--root-file unterminated value creates (exit 0)" 0 "$?"
 assert_eq "--root-file unterminated value keeps every byte" "$root/acme-widget-feat-noeol" "$out"
 assert_file_exists "--root-file unterminated value materialized" "$out/README.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root_file="$TEST_TMPDIR/rootfile-multiline"
 printf '%s\n%s\n' "$TEST_TMPDIR/wtroot15-multi" "touch $TEST_TMPDIR/pwned" >"$root_file"
 err=$(bash "$HELPER" --name feat/multi --root-file "$root_file" --repo-dir "$repo" 2>&1 >/dev/null)
@@ -711,7 +703,7 @@ assert_exit "--root-file embedded newline is a usage error (exit 2)" 2 "$?"
 assert_contains "--root-file newline error names the newline" "$err" "newline"
 assert_file_absent "--root-file newline payload never executed" "$TEST_TMPDIR/pwned"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root_file="$TEST_TMPDIR/rootfile-trailing-eol"
 printf '%s\n' "$TEST_TMPDIR/wtroot16-trailing" >"$root_file"
 err=$(bash "$HELPER" --name feat/trailing --root-file "$root_file" --repo-dir "$repo" 2>&1 >/dev/null)
@@ -720,7 +712,7 @@ assert_contains "--root-file trailing-newline error names the newline" "$err" "n
 assert_file_absent "--root-file trailing-newline root never materialized" \
   "$TEST_TMPDIR/wtroot16-trailing/acme-widget-feat-trailing/README.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root_file="$TEST_TMPDIR/rootfile-nul"
 printf '%s\000%s' "$TEST_TMPDIR/wtroot17-nul" "suffix" >"$root_file"
 err=$(bash "$HELPER" --name feat/nul --root-file "$root_file" --repo-dir "$repo" 2>&1 >/dev/null)
@@ -729,7 +721,7 @@ assert_contains "--root-file NUL error names the NUL byte" "$err" "NUL"
 assert_file_absent "--root-file NUL-collapsed path never materialized" \
   "$TEST_TMPDIR/wtroot17-nulsuffix/acme-widget-feat-nul/README.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root_file="$TEST_TMPDIR/rootfile-lock"
 printf '%s' "$TEST_TMPDIR/wtroot18-lock" >"$root_file"
 out=$(bash "$HELPER" --name feat/liveness --root-file "$root_file" --repo-dir "$repo" 2>/dev/null)
@@ -748,7 +740,7 @@ fi
 assert_file_exists "the locked worktree survives the removal attempt" "$out/README.md"
 
 CLAIM="$SCRIPT_DIR/worktree-claim.sh"
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/wtroot-session"
 out=$(bash "$HELPER" --name feat/sessown --root "$root" --session-id sess-owner --repo-dir "$repo" 2>/dev/null)
 assert_exit "create with --session-id succeeds (exit 0)" 0 "$?"
@@ -775,7 +767,7 @@ err=$(bash "$CLAIM" check-enter "$out" --repo-dir "$repo" --session-id sess-othe
 assert_exit "check-enter with a different session id exits 4" 4 "$code"
 assert_contains "different session id is a foreign claim" "$err" "FOREIGN CLAIM:"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/wtroot-s10"
 out=$(bash "$HELPER" --name feat/s10 --root "$root" --session-id s10 --repo-dir "$repo" 2>/dev/null)
 assert_exit "create with session id s10 succeeds" 0 "$?"
@@ -784,7 +776,7 @@ assert_exit "session s1 does not own a helper lock stamped s10" 4 "$?"
 bash "$CLAIM" check-enter "$out" --repo-dir "$repo" --session-id s10 >/dev/null 2>&1
 assert_exit "session s10 owns the helper lock it stamped" 0 "$?"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/wtroot-nosess"
 out=$(CLAUDE_SESSION_ID=env-sess bash "$HELPER" --name feat/nosess --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_exit "create without --session-id succeeds (exit 0)" 0 "$?"
@@ -893,7 +885,7 @@ assert_contains "rung-4 refuse names Improper link" "$err" "Improper link"
 
 assert_real_worktree_root_clean "$TEST_TMPDIR"
 
-repo=$(mkrepo)
+repo=$(mkrepo) || exit 2
 git -C "$repo" branch feature
 root="$TEST_TMPDIR/wtroot-existing"
 errfile="$TEST_TMPDIR/err-existing.txt"
@@ -905,7 +897,7 @@ assert_file_exists "existing branch worktree has the commit" "$out/README.md"
 bash "$HELPER" --name missing-branch --existing-branch --root "$TEST_TMPDIR/wtroot-missing" --repo-dir "$repo" >/dev/null 2>"$errfile"
 assert_exit "missing existing branch is a usage error" 2 "$?"
 
-repo=$(mkrepo)
+repo=$(mkrepo) || exit 2
 errfile="$TEST_TMPDIR/err-no-lfs.txt"
 out=$(bash "$HELPER" --name feat/no-lfs --root "$TEST_TMPDIR/wtroot-no-lfs" --repo-dir "$repo" 2>"$errfile")
 assert_exit "no-LFS create exit 0" 0 "$?"
@@ -915,7 +907,7 @@ assert_not_contains "no-LFS create writes no LFS note" "$(cat "$errfile")" "LFS"
 if ! git lfs version >/dev/null 2>&1; then
   skip_case "LFS pointer checkout: git lfs is not installed"
 else
-  repo=$(mkrepo)
+  repo=$(mkrepo) || exit 2
   {
     git -C "$repo" lfs install --local
     printf '*.bin filter=lfs diff=lfs merge=lfs -text\n' >"$repo/.gitattributes"
@@ -956,9 +948,9 @@ declare_lockfile() {
   git -C "$1" add docs/conventions/ecosystems/typescript.yaml
   git -C "$1" -c commit.gpgsign=false commit -qm record
 }
-undeclared_repo=$(mkrepo)
+undeclared_repo=$(mkrepo) || exit 2
 commitfile "$undeclared_repo" package-lock.json
-deps_repo=$(mkrepo)
+deps_repo=$(mkrepo) || exit 2
 commitfile "$deps_repo" package-lock.json
 declare_lockfile "$deps_repo"
 NPM_CI_ARGS="ci --ignore-scripts --no-audit --no-fund"
@@ -975,8 +967,9 @@ assert_file_exists "lockfile: node_modules/.bin lands in the new worktree" "$out
 assert_not_contains "lockfile: a clean install prints no warning" "$(cat "$errfile")" "warning"
 
 npm_log="$TEST_TMPDIR/npm-none.log"
+unlocked_repo="$(mkrepo)" || exit 2
 out=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" bash "$HELPER" --name feat/deps-none --base-ref head \
-  --root "$TEST_TMPDIR/wtroot-deps" --repo-dir "$(mkrepo)" 2>/dev/null)
+  --root "$TEST_TMPDIR/wtroot-deps" --repo-dir "$unlocked_repo" 2>/dev/null)
 assert_exit "no lockfile: creation succeeds" 0 "$?"
 assert_file_absent "no lockfile: npm is not run" "$npm_log"
 
@@ -1131,7 +1124,7 @@ if command -v flock >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && cp -al
   assert_file_exists "seed fallback: the worktree still gets node_modules" "$fb/node_modules/.bin/markdownlint-cli2"
   assert_not_contains "seed fallback: the retry prints no warning" "$(cat "$errfile")" "warning"
 
-  script_repo=$(mkrepo)
+  script_repo=$(mkrepo) || exit 2
   printf '{"scripts":{"prepare":"node setup.js"}}\n' >"$script_repo/package.json"
   git -C "$script_repo" add package.json
   git -C "$script_repo" -c commit.gpgsign=false commit -qm package
@@ -1203,7 +1196,7 @@ mkinputs() {
   printf '%s' "$DATA_DIR" >"$1/data-root"
 }
 dir_state() { [[ -e "$1" ]] && echo present || echo absent; }
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 inputs="$TEST_TMPDIR/inputs-ok"
 mkinputs "$inputs"
 out=$(bash "$HELPER" --name feat/rm-inputs --fallback-root-file "$inputs/worktree-root" \
@@ -1244,7 +1237,7 @@ assert_file_exists "without --remove-input-files the input files stay" "$inputs/
 
 conventionrepo() {
   local repo
-  repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+  repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
   mkdir -p "$repo/docs/conventions"
   printf '%s\n' "$1" >"$repo/docs/conventions/source-control.yaml"
   {
@@ -1255,8 +1248,9 @@ conventionrepo() {
 }
 
 branch_for() {
-  local out
-  out=$(bash "$HELPER" --name "$2" --root "$(mktemp -d "$TEST_TMPDIR/wtbranchXXXXXX")/wt" --repo-dir "$1" 2>/dev/null) || return 0
+  local out root
+  root="$(mktemp -d "$TEST_TMPDIR/wtbranchXXXXXX")" || exit 2
+  out=$(bash "$HELPER" --name "$2" --root "$root/wt" --repo-dir "$1" 2>/dev/null) || return 0
   git -C "$out" rev-parse --abbrev-ref HEAD 2>/dev/null
 }
 
@@ -1269,17 +1263,17 @@ worktree_branch_extra_prefixes:
   - copilot
   - dependabot"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 assert_eq "no convention file: the branch is the raw name" "agent-abc123" "$(branch_for "$repo" agent-abc123)"
-repo=$(conventionrepo 'pr_open_state: ready')
+repo=$(conventionrepo 'pr_open_state: ready') || exit 2
 assert_eq "a convention file without the key: the branch is the raw name" "agent-abc123" "$(branch_for "$repo" agent-abc123)"
-repo=$(conventionrepo 'worktree_branch_naming: verbatim')
+repo=$(conventionrepo 'worktree_branch_naming: verbatim') || exit 2
 assert_eq "verbatim: the branch is the raw name" "agent-abc123" "$(branch_for "$repo" agent-abc123)"
 code=0
 bash "$HELPER" --name 'feat/foo..bar' --root "$TEST_TMPDIR/wtbranch-verbatim-bad" --repo-dir "$repo" >/dev/null 2>&1 || code=$?
 assert_exit "verbatim: a git-invalid name is still refused (exit 2)" 2 "$code"
 
-repo=$(conventionrepo "$CONVENTIONAL")
+repo=$(conventionrepo "$CONVENTIONAL") || exit 2
 assert_eq "a name without a slash takes the default type" "chore/agent-abc123" "$(branch_for "$repo" agent-abc123)"
 assert_eq "a dash-delimited agent word is not a type" "chore/claude-code-updates" "$(branch_for "$repo" claude-code-updates)"
 assert_eq "a known type passes through" "feat/login-form" "$(branch_for "$repo" feat/login-form)"
@@ -1304,13 +1298,13 @@ bash "$HELPER" --name "wip/quiet" --root "$TEST_TMPDIR/wtbranch-quiet" --repo-di
 assert_not_contains "an unknown type falls back without that note" "$(cat "$TEST_TMPDIR/quiet.err")" "no description"
 assert_contains "the derived branch is named on stderr" "$(cat "$TEST_TMPDIR/quiet.err")" "chore/wip-quiet"
 
-repo=$(conventionrepo "$CONVENTIONAL")
+repo=$(conventionrepo "$CONVENTIONAL") || exit 2
 root="$TEST_TMPDIR/wtbranch-slug"
 out=$(bash "$HELPER" --name feature/login-form --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_eq "the directory slug comes from the raw name" "$root/acme-widget-feature-login-form" "$out"
 assert_eq "feature is a feat alias" "feat/login-form" "$(git -C "$out" rev-parse --abbrev-ref HEAD 2>/dev/null)"
 
-repo=$(conventionrepo "$AGENT_PREFIXES")
+repo=$(conventionrepo "$AGENT_PREFIXES") || exit 2
 assert_eq "an extra prefix passes through" "codex/fix-thing" "$(branch_for "$repo" codex/fix-thing)"
 assert_eq "an extra prefix matches in any case and is written as listed" "claude/task" "$(branch_for "$repo" Claude/task)"
 assert_eq "later slashes in the description become dashes" "dependabot/nuget-Foo.Bar" \
@@ -1319,33 +1313,33 @@ assert_eq "an extra prefix list leaves the no-slash default alone" "chore/claude
   "$(branch_for "$repo" claude-code-updates)"
 
 repo=$(conventionrepo "$CONVENTIONAL
-worktree_branch_default_type: build")
+worktree_branch_default_type: build") || exit 2
 assert_eq "worktree_branch_default_type replaces chore" "build/agent-abc123" "$(branch_for "$repo" agent-abc123)"
 repo=$(conventionrepo "$CONVENTIONAL
-worktree_branch_default_type: 'Not/A Type'")
+worktree_branch_default_type: 'Not/A Type'") || exit 2
 bash "$HELPER" --name agent-def --root "$TEST_TMPDIR/wtbranch-badtype" --repo-dir "$repo" >/dev/null 2>"$TEST_TMPDIR/badtype.err"
 assert_eq "an invalid default type falls back to chore" "chore/agent-def" \
   "$(git -C "$TEST_TMPDIR/wtbranch-badtype/acme-widget-agent-def" rev-parse --abbrev-ref HEAD 2>/dev/null)"
 assert_contains "an invalid default type is named on stderr" "$(cat "$TEST_TMPDIR/badtype.err")" "worktree_branch_default_type"
 
-repo=$(conventionrepo 'worktree_branch_naming: kebab')
+repo=$(conventionrepo 'worktree_branch_naming: kebab') || exit 2
 bash "$HELPER" --name agent-ghi --root "$TEST_TMPDIR/wtbranch-unknown" --repo-dir "$repo" >/dev/null 2>"$TEST_TMPDIR/unknown.err"
 assert_exit "an unknown worktree_branch_naming value still creates (exit 0)" 0 "$?"
 assert_eq "an unknown worktree_branch_naming value keeps the raw name" "agent-ghi" \
   "$(git -C "$TEST_TMPDIR/wtbranch-unknown/acme-widget-agent-ghi" rev-parse --abbrev-ref HEAD 2>/dev/null)"
 assert_contains "an unknown value is named on stderr" "$(cat "$TEST_TMPDIR/unknown.err")" "worktree_branch_naming"
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 mkdir -p "$repo/docs/conventions"
 printf '%s\n' "$CONVENTIONAL" >"$repo/docs/conventions/source-control.yaml"
 assert_eq "an untracked convention file is not read" "agent-abc123" "$(branch_for "$repo" agent-abc123)"
 repo=$(conventionrepo "$CONVENTIONAL
-$CONVENTIONAL")
+$CONVENTIONAL") || exit 2
 bash "$HELPER" --name agent-jkl --root "$TEST_TMPDIR/wtbranch-rejected" --repo-dir "$repo" >/dev/null 2>"$TEST_TMPDIR/rejected.err"
 assert_eq "a rejected YAML keeps the raw name" "agent-jkl" \
   "$(git -C "$TEST_TMPDIR/wtbranch-rejected/acme-widget-agent-jkl" rev-parse --abbrev-ref HEAD 2>/dev/null)"
 assert_contains "a rejected YAML is named on stderr" "$(cat "$TEST_TMPDIR/rejected.err")" "source-control.yaml"
 
-repo=$(conventionrepo "$CONVENTIONAL")
+repo=$(conventionrepo "$CONVENTIONAL") || exit 2
 git -C "$repo" branch parked-work >/dev/null 2>&1
 out=$(bash "$HELPER" --name parked-work --existing-branch --root "$TEST_TMPDIR/wtbranch-existing" --repo-dir "$repo" 2>/dev/null)
 assert_eq "--existing-branch keeps the named branch" "parked-work" "$(git -C "$out" rev-parse --abbrev-ref HEAD 2>/dev/null)"
@@ -1354,7 +1348,7 @@ lock_reason_of() { tr -d '\r\n' <"$(git -C "$1" rev-parse --absolute-git-dir)/lo
 reuse_cfg="$TEST_TMPDIR/reuse-config"
 mkdir -p "$reuse_cfg/projects/p" "$reuse_cfg/sessions"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 printf '*.env\n' >"$repo/.gitignore"
 printf '*.env\n' >"$repo/.worktreeinclude"
 git -C "$repo" add .gitignore .worktreeinclude >/dev/null 2>&1
@@ -1451,7 +1445,7 @@ assert_file_exists "the existing branch's commits are kept" "$second/kept.txt"
 assert_contains "the re-entry's lock names this session" "$(lock_reason_of "$second")" "session s-2 since"
 assert_contains "stderr says the existing branch was used" "$(cat "$TEST_TMPDIR/reuse-branch.err")" "existing branch"
 
-repo=$(conventionrepo "$CONVENTIONAL")
+repo=$(conventionrepo "$CONVENTIONAL") || exit 2
 root="$TEST_TMPDIR/wtreuse-derived"
 first=$(bash "$HELPER" --name feat/x --root "$root" --session-id s-x --repo-dir "$repo" 2>/dev/null)
 code=0
@@ -1468,7 +1462,7 @@ code=0
 bash "$HELPER" --name fix/main-held --existing-branch --root "$root" --repo-dir "$repo" >/dev/null 2>&1 || code=$?
 assert_exit "--existing-branch on a branch held elsewhere refuses (exit 4)" 4 "$code"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/wtreuse-prefix"
 bash "$HELPER" --name feat-login-form --root "$root" --session-id s-p --repo-dir "$repo" >/dev/null 2>&1
 code=0
@@ -1477,7 +1471,7 @@ assert_exit "a prefix of a registered worktree's name is created (exit 0)" 0 "$c
 assert_eq "the prefix name gets its own path" "$root/acme-widget-feat-login" "$out"
 assert_eq "the prefix name gets its own branch" "feat-login" "$(git -C "$out" branch --show-current 2>/dev/null)"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 printf '.' >"$repo/.git/commondir"
 root="$TEST_TMPDIR/wtcommondir"
 code=0
@@ -1493,7 +1487,7 @@ else
   pass "the refusal creates no branch"
 fi
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git")
+repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/wtcommondir-linked"
 code=0
 linked=$(bash "$HELPER" --name feat/linked-base --root "$root" --repo-dir "$repo" 2>/dev/null) || code=$?

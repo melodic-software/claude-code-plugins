@@ -7,7 +7,7 @@ LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=hook-file-path.sh
 source "$LIB_DIR/hook-file-path.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 WORK="$(cd -P "$WORK" && pwd)"
 
@@ -64,8 +64,8 @@ try_symlink() {
   [[ -L "$2" ]]
 }
 
-PROJ12="$(mktemp -d)"
-OUTSIDE12="$(mktemp -d)"
+PROJ12="$(mktemp -d)" || exit 2
+OUTSIDE12="$(mktemp -d)" || exit 2
 SIB12="${PROJ12}-sibling"
 mkdir -p "$SIB12"
 echo 'x = 1' >"$PROJ12/inside.py"
@@ -114,8 +114,8 @@ rm -rf "$PROJ12" "$OUTSIDE12" "$SIB12"
 
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32 ]] &&
   command -v cygpath >/dev/null 2>&1; then
-  PROJ12B="$(mktemp -d)"
-  OUT12B="$(mktemp -d)"
+  PROJ12B="$(mktemp -d)" || exit 2
+  OUT12B="$(mktemp -d)" || exit 2
   echo 'x = 1' >"$PROJ12B/shortname-target.py"
   echo 'y = 2' >"$OUT12B/shortname-outside.py"
   echo 'z = 3' >"$PROJ12B/note~s.py"
@@ -157,9 +157,9 @@ rfp_tmp() {
       hook::read_file_path
     )
 }
-PROJ12C=""
-if [[ -n "${HOME:-}" && -d "${HOME:-}" ]]; then
-  PROJ12C=$(mktemp -d "$HOME/.hook-utils-test.XXXXXX" 2>/dev/null) || PROJ12C=""
+if [[ -z "${HOME:-}" || ! -d "${HOME:-}" ]] ||
+  ! PROJ12C=$(mktemp -d "$HOME/.hook-utils-test.XXXXXX" 2>/dev/null); then
+  PROJ12C=""
 fi
 PROJ12C_NORM=""
 if [[ -n "$PROJ12C" ]]; then
@@ -209,8 +209,8 @@ else
 fi
 
 if command -v git >/dev/null 2>&1; then
-  PROJ12E=$(mktemp -d)
-  SCRATCH12E=$(mktemp -d)
+  PROJ12E=$(mktemp -d) || exit 2
+  SCRATCH12E=$(mktemp -d) || exit 2
   (
     cd "$PROJ12E" || exit 1
     git init -q .
@@ -242,7 +242,7 @@ if command -v git >/dev/null 2>&1; then
   rm -rf "$PROJ12E" "$SCRATCH12E"
 fi
 
-NO_GIT_BIN12F="$(mktemp -d)"
+NO_GIT_BIN12F="$(mktemp -d)" || exit 2
 for _cmd12f in jq realpath readlink; do
   _src12f=$(type -P "$_cmd12f" 2>/dev/null) || continue
   printf '#!/bin/sh\nexec '\''%s'\'' "$@"\n' "${_src12f//\'/\'\\\'\'}" >"$NO_GIT_BIN12F/$_cmd12f"
