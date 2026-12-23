@@ -18,9 +18,9 @@ cm_ladder_tools() {
 }
 
 cm_ladder_path_bins() {
-  local -a ladder
-  mapfile -t ladder < <(cm_ladder_tools)
-  "$(_cm_python)" -I - "$_CM_COLLECTORS" "${ladder[@]}" <<'PY' | sed $'s/\r$//'
+  local -a path_bin_tools
+  mapfile -t path_bin_tools < <(cm_ladder_tools)
+  "$(_cm_python)" -I - "$_CM_COLLECTORS" "${path_bin_tools[@]}" <<'PY' | sed $'s/\r$//'
 import ast
 import os
 import sys
