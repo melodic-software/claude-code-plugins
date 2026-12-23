@@ -199,9 +199,9 @@ check_optarg() {
 
 usage() {
   cat <<'EOF'
-lane-launcher.sh: start/restart/stop/status loop lanes as background Claude Code sessions
-seeded from canonical prompt files. Config schema, execution target, gate arming and
-scheduled runs: context/config.md.
+lane-launcher.sh: start/restart/stop/status loop lanes from canonical prompt files. A loop lane
+is a lane that runs as a local background Claude Code session, usually one that repeats, not as a CI
+workflow. Config schema, execution target, gate arming and scheduled runs: context/config.md.
 
 Usage:
   lane-launcher.sh [start]              pull + update, launch lanes not running

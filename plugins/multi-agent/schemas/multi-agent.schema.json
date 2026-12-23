@@ -12,7 +12,7 @@
       "const": 1
     },
     "workloads": {
-      "description": "Workload declarations: true declares workload <w>, false withdraws it.",
+      "description": "A workload is a named kind of delegated work, such as mechanical, for which a role can use its own model and effort. It never picks a vendor. Workload declarations: true declares workload <w>, false withdraws it.",
       "type": "object",
       "propertyNames": { "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*$" },
       "additionalProperties": { "type": "boolean" }
