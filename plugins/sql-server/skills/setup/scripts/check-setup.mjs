@@ -2,11 +2,12 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createJsonlAuditSink } from '#src/adapters/audit/jsonl.mjs';
+import { AUDIT_HOME, createJsonlAuditSink } from '#src/adapters/audit/jsonl.mjs';
 import { RELOAD_STATE_FILE, loadConfig, projectDirOf, resolveProjectRoot } from '#src/adapters/config/file.mjs';
 import { describeCommandRef } from '#src/adapters/secret/command.mjs';
 import { createEnvSecretProvider } from '#src/adapters/secret/env.mjs';
 import { createWindowsAcl } from '#src/adapters/secret/windows-acl.mjs';
+import { STATS_HOME } from '#src/adapters/stats/jsonl.mjs';
 import { SECRET_CACHE_ACL_TIMEOUT_MS } from '#src/kernel/config/defaults.mjs';
 import { describeEnvironment } from '#src/kernel/config/describe.mjs';
 import { ConfigError } from '#src/kernel/config/model.mjs';
@@ -34,7 +35,6 @@ import { nodeRow, nodeVersionOf } from './node-row.mjs';
 import { claudeConfigFile, readRegistrations, registerServer, registrationWidens, resolveClaude, spawnRunner, storedEntries } from './register.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('./', import.meta.resolve('#package')));
-const ACTIONS = ['init', 'add-environment', 'edit-environment', 'remove-environment', 'check', 'status', 'diff', 'apply', 'rollback', 'resolve-pending'];
 const USAGE = [
   'usage: check-setup.mjs <action> --config <path> [options]',
   'actions:',
@@ -71,54 +71,58 @@ const TRANSIENT_NODE = /[\\/]fnm_multishells[\\/]/;
 
 const pluginVersion = () => installedVersion(PLUGIN_ROOT);
 const formatRow = ({ status, item, detail }) => `${status.padEnd(4)}  ${item}: ${detail}`;
+const rowFor = (item) => (status, detail) => ({ status, item, detail });
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
 /** Each secret reference of a principal, described by kind and variable or argument count; never a value. */
 function secretRows(name, role, auth, env) {
-  if (auth?.type !== 'sql-login') return [{ status: 'INFO', item: `secrets ${name} ${role}`, detail: `${auth?.type} signs in without a stored secret` }];
+  const row = rowFor(`secrets ${name} ${role}`);
+  if (auth?.type !== 'sql-login') return [row('INFO', `${auth?.type} signs in without a stored secret`)];
   return ['user', 'password'].map((field) => {
     const ref = auth[field];
     if (Array.isArray(ref?.command)) {
       const described = describeCommandRef(ref);
-      return { status: 'INFO', item: `secrets ${name} ${role}`, detail: `${field}: command ${ref.command[0]} with ${described.argumentCount} argument(s)${described.cacheLastKnownGood ? ', last-known-good cache requested (on only when the server has a data dir)' : ''}` };
+      return row('INFO', `${field}: command ${ref.command[0]} with ${described.argumentCount} argument(s)${described.cacheLastKnownGood ? ', last-known-good cache requested (on only when the server has a data dir)' : ''}`);
     }
     const { variable } = createEnvSecretProvider(env).describe(ref);
     const set = typeof env[variable] === 'string' && env[variable] !== '';
-    return { status: 'INFO', item: `secrets ${name} ${role}`, detail: `${field}: env ${variable}, ${set ? 'set' : 'not set'} in this shell` };
+    return row('INFO', `${field}: env ${variable}, ${set ? 'set' : 'not set'} in this shell`);
   });
 }
 
 /** Pending widening the running server published under the data dir (S75, G3). */
 function pendingWideningRow(dataDir) {
-  if (dataDir === undefined) return { status: 'INFO', item: 'pending widening', detail: 'unknown (no data dir)' };
+  const row = rowFor('pending widening');
+  if (dataDir === undefined) return row('INFO', 'unknown (no data dir)');
   const file = join(dataDir, RELOAD_STATE_FILE);
-  if (!existsSync(file)) return { status: 'PASS', item: 'pending widening', detail: 'none held' };
+  if (!existsSync(file)) return row('PASS', 'none held');
   try {
     const { pending = [], closed = [], since } = readJson(file);
-    if (pending.length === 0 && closed.length === 0) return { status: 'PASS', item: 'pending widening', detail: 'none held' };
+    if (pending.length === 0 && closed.length === 0) return row('PASS', 'none held');
     const parts = [
       ...(pending.length === 0 ? [] : [`${pending.join(', ')} held since ${since}; they apply at the next server start`]),
       ...(closed.length === 0 ? [] : [`environment ${closed.join(', ')} closed since ${since}; the next server start serves it again`]),
     ];
-    return { status: 'WARN', item: 'pending widening', detail: parts.join('; ') };
+    return row('WARN', parts.join('; '));
   } catch {
-    return { status: 'WARN', item: 'pending widening', detail: `${file} does not parse` };
+    return row('WARN', `${file} does not parse`);
   }
 }
 
 function serverCopyRow(dataDir) {
-  if (dataDir === undefined) return { status: 'INFO', item: 'server copy', detail: 'not checked; pass --data-dir' };
+  const row = rowFor('server copy');
+  if (dataDir === undefined) return row('INFO', 'not checked; pass --data-dir');
   const version = pluginVersion();
   const copy = serverCopyState({ dataDir, pluginVersion: version });
   const live = join(resolve(dataDir), 'server');
-  if (copy.state === 'invalid') return { status: 'FAIL', item: 'server copy', detail: copy.reason };
-  if (copy.interrupted) return { status: 'FAIL', item: 'server copy', detail: `${live} shows ${copy.interrupted}; init or rollback finishes it` };
-  if (copy.previousOnly) return { status: 'FAIL', item: 'server copy', detail: `${live} is missing and only ${live}.previous is left; rollback restores it` };
-  if (copy.state === 'none') return { status: 'INFO', item: 'server copy', detail: `none in ${live}; run init to install it` };
-  if (copy.state === 'other-version') return { status: 'FAIL', item: 'server copy', detail: `${live} holds ${copy.liveVersion}, the plugin is ${version}; run init` };
-  if (copy.missingDependencies.length) return { status: 'FAIL', item: 'server copy', detail: `${copy.missingDependencies.join(', ')} not installed in ${live}; run init` };
-  if (copy.state === 'rolled-back') return { status: 'WARN', item: 'server copy', detail: `${live} holds ${copy.liveVersion}, rolled back from ${copy.previousVersion}; rollback again returns to it` };
-  return { status: 'PASS', item: 'server copy', detail: `${live} holds ${copy.liveVersion}` };
+  if (copy.state === 'invalid') return row('FAIL', copy.reason);
+  if (copy.interrupted) return row('FAIL', `${live} shows ${copy.interrupted}; init or rollback finishes it`);
+  if (copy.previousOnly) return row('FAIL', `${live} is missing and only ${live}.previous is left; rollback restores it`);
+  if (copy.state === 'none') return row('INFO', `none in ${live}; run init to install it`);
+  if (copy.state === 'other-version') return row('FAIL', `${live} holds ${copy.liveVersion}, the plugin is ${version}; run init`);
+  if (copy.missingDependencies.length) return row('FAIL', `${copy.missingDependencies.join(', ')} not installed in ${live}; run init`);
+  if (copy.state === 'rolled-back') return row('WARN', `${live} holds ${copy.liveVersion}, rolled back from ${copy.previousVersion}; rollback again returns to it`);
+  return row('PASS', `${live} holds ${copy.liveVersion}`);
 }
 
 /** The registration rows, read from the files only (never `claude mcp get`, which starts the server). */
@@ -319,8 +323,7 @@ function statusLines({ configPath, dataDir, name, projectDir, env, platform }) {
     if (!(error instanceof ConfigError)) throw error;
     lines.push({ kind: 'registration', name, error: error.message });
   }
-  const count = (dir, pattern, key) => {
-    const home = join(dir, 'sql-server');
+  const count = (home, pattern, key) => {
     const counts = {};
     for (const file of existsSync(home) ? readdirSync(home).filter((n) => pattern.test(n)) : []) {
       for (const line of readFileSync(join(home, file), 'utf8').split('\n')) {
@@ -333,8 +336,8 @@ function statusLines({ configPath, dataDir, name, projectDir, env, platform }) {
     }
     return counts;
   };
-  if (typeof config?.audit?.dir === 'string') lines.push({ kind: 'audit-outcomes', counts: count(config.audit.dir, /^audit-.+\.jsonl$/, (r) => (r.type === 'outcome' ? r.outcome : undefined)) });
-  if (typeof config?.stats?.dir === 'string') lines.push({ kind: 'stats', counts: count(config.stats.dir, /^stats-.+\.jsonl$/, (r) => (typeof r.tool === 'string' ? `${r.tool} ${r.outcome}` : undefined)) });
+  if (typeof config?.audit?.dir === 'string') lines.push({ kind: 'audit-outcomes', counts: count(join(config.audit.dir, AUDIT_HOME), /^audit-.+\.jsonl$/, (r) => (r.type === 'outcome' ? r.outcome : undefined)) });
+  if (typeof config?.stats?.dir === 'string') lines.push({ kind: 'stats', counts: count(join(config.stats.dir, STATS_HOME), /^stats-.+\.jsonl$/, (r) => (typeof r.tool === 'string' ? `${r.tool} ${r.outcome}` : undefined)) });
   return lines;
 }
 
@@ -361,24 +364,24 @@ function changeConfig(ctx, text) {
   const naming = storedEntries({ projectDir: ctx.projectDir, env: ctx.env }).filter(({ entry }) => namesConfig(entry, configPath, ctx.platform));
   if (naming.length > 0) {
     const which = naming.map(({ name, where }) => `${name} (${where})`).join(', ');
-    if (!existsSync(configPath)) throw new ConfigError(`${which} names ${configPath}, which does not exist; setup writes nothing. Restore the file or remove that registration first`);
+    if (previous === undefined) throw new ConfigError(`${which} names ${configPath}, which does not exist; setup writes nothing. Restore the file or remove that registration first`);
     out(`A registration names this config (${which}), so setup writes nothing.`);
     if (widens(previous, next)) {
       out(handEditLine(configPath));
-      return { written: false };
+      return false;
     }
     out('Call the apply_config tool with:');
     out(JSON.stringify(applyRequest(configPath, text)));
-    return { written: false };
+    return false;
   }
   if (!ctx.yes) {
     out('Not written: show the change to the person, then rerun with --yes once they confirm it.');
-    return { written: false };
+    return false;
   }
   const written = writeConfig({ configPath, text, projectDir: ctx.projectDir });
   if (!written.ok) throw new ConfigError(written.reason);
   out(`written: ${configPath}${written.kept ? `; the replaced text is kept in ${written.kept}` : ''}`);
-  return { written: true };
+  return true;
 }
 
 /**
@@ -392,7 +395,7 @@ function offerRegistration(ctx, config) {
   const plan = registrationPlan({ config, configPath: ctx.configPath, dataDir: ctx.dataDir, name: ctx.name, environments: ctx.environments, approvalOptOut: ctx.approvalOptOut });
   if (!plan.ok) throw new ConfigError(plan.reason);
   for (const note of plan.notes) out(note);
-  if (TRANSIENT_NODE.test(plan.argv[plan.argv.indexOf('--') + 1])) out(`warning: ${process.execPath} is a per-shell link; rerun setup from a node that stays installed`);
+  if (TRANSIENT_NODE.test(process.execPath)) out(`warning: ${process.execPath} is a per-shell link; rerun setup from a node that stays installed`);
   const found = readRegistrations({ name: ctx.name, projectDir: ctx.projectDir, env: ctx.env, platform: ctx.platform });
   const wider = registrationWidens(found.user, plan.argv, ctx.platform);
   const same = wider.length === 0 && JSON.stringify(found.user?.args) === JSON.stringify(plan.argv.slice(plan.argv.indexOf('--') + 2));
@@ -448,7 +451,7 @@ const ACTION = {
   async init(ctx) {
     if (!existsSync(ctx.configPath)) {
       if (ctx.proposed === undefined) throw new ConfigError(`${ctx.configPath} does not exist; pass --proposed <file> with the first config`);
-      if (!changeConfig(ctx, readText(ctx.proposed, 'the proposed config')).written) return 0;
+      if (!changeConfig(ctx, readText(ctx.proposed, 'the proposed config'))) return 0;
     }
     const config = loadConfig(ctx.configPath, { projectDir: ctx.projectDir });
     if (ctx.dataDir === undefined) throw new ConfigError('--data-dir (or CLAUDE_PLUGIN_DATA) is required');
@@ -574,7 +577,7 @@ export async function runSetup(argv, io = {}) {
     out(USAGE);
     return 0;
   }
-  if (!ACTIONS.includes(action)) {
+  if (!Object.hasOwn(ACTION, action)) {
     err(`${action === undefined ? 'an action is required' : `unknown action ${action}`}\n${USAGE}`);
     return 2;
   }
