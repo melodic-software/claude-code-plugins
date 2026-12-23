@@ -353,13 +353,12 @@ cmd_trace() {
   awk -v out="$out" '
     {
       base = out "/sel/" sprintf("%06d", NR - 1)
-      selected = 0
+      selected = unchecked = unmapped = 0
       while ((getline line < (base ".out")) > 0) {
         selected++
         print $0 "\t" line >(out "/selected.tsv")
       }
       close(base ".out")
-      unchecked = unmapped = 0
       reason = none = ""
       while ((getline line < (base ".err")) > 0) {
         if (line ~ /^not checked/) {
@@ -374,8 +373,7 @@ cmd_trace() {
       close(base ".err")
       if (unchecked) verdict = "not checked: " reason
       else if (unmapped) verdict = "unmapped: CI runs its fallback corpus"
-      else if (selected) verdict = "selects " selected " other suite(s)"
-      else verdict = none == "" ? "selects no suite" : none
+      else verdict = selected ? "selects " selected " other suite(s)" : none == "" ? "selects no suite" : none
       print $0 "\t" verdict >(out "/verdicts.tsv")
     }
   ' "$out/files"
