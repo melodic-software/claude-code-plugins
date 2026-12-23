@@ -168,8 +168,16 @@ export const MARKER_PATTERN =
   /^<!-- red-main-report run=(\d+) attempt=(\d+) culprit=([0-9a-f]{40}|none) decision=(auto-revert|fix-forward|human|none) -->$/;
 
 export const revertMarker = (sha) => `<!-- red-main-revert culprit=${sha} -->`;
+export const revertNoticeMarker = (sha) => `<!-- red-main-revert-notice culprit=${sha} -->`;
+export const reinstateMarker = (sha) => `<!-- red-main-reinstate culprit=${sha} -->`;
+export const revertBranch = (sha) => `red-main-revert/${sha.slice(0, 12)}`;
 const CULPRIT_MARKER_PATTERN = /<!-- red-main-revert culprit=([0-9a-f]{40}) -->/;
 export const extractRevertCulprit = (body) => CULPRIT_MARKER_PATTERN.exec(String(body ?? ""))?.[1] ?? null;
+
+export async function ownAutoReverts(call, repo, agentIdentity) {
+  const listed = (await call("GET", `/repos/${repo}/issues?state=all&labels=auto-revert&sort=created&direction=desc&per_page=100`)) ?? [];
+  return listed.filter((i) => i.pull_request && (i.user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase());
+}
 
 export function countRevertsToday({ ownReverts = [], decided = [], since }) {
   const keys = new Set();
@@ -204,28 +212,28 @@ const oneLine = (text, limit = 300) =>
     .slice(0, limit);
 
 const SUBJECT_PR = /\s*\(#(\d+)\)$/;
+const revertTitle = (culprit) => `revert: ${inert(culprit.message).replace(SUBJECT_PR, "")}`;
+const culpritName = (culprit) => (culprit.number ? `#${culprit.number}` : culprit.sha.slice(0, 12));
+const reinstateTitle = (culprit) => `Reinstate ${culpritName(culprit)} after its red-main revert`;
 
 export function plannedRevert(culprit, decision, runUrl) {
   if (decision !== "auto-revert") return null;
-  const subject = inert(culprit.message).replace(SUBJECT_PR, "");
-  const pr = culprit.number ? `#${culprit.number}` : culprit.sha.slice(0, 12);
   return {
-    branch: `red-main-revert/${culprit.sha.slice(0, 12)}`,
+    branch: revertBranch(culprit.sha),
     command: `git revert --no-edit ${culprit.sha}`,
-    title: `revert: ${subject}`,
+    title: revertTitle(culprit),
     labels: ["auto-revert"],
     bodyMarker: revertMarker(culprit.sha),
-    reinstate: `Reinstate ${pr} after its red-main revert`,
+    reinstate: reinstateTitle(culprit),
     notify: culprit.number ? `a comment on #${culprit.number} linking ${runUrl}` : "none: the merge names no pull request",
     merge: "On Pull Request Merge arms auto-merge into the merge queue once CI Status and Review Pull Request pass",
   };
 }
 
 export function renderRevertCommitMessage({ culprit, runUrl, checks = [] }) {
-  const subject = inert(culprit.message).replace(SUBJECT_PR, "");
   const checkList = checks.length > 0 ? checks.map((c) => inert(c)).join(", ") : "confirmed failure";
   return [
-    `revert: ${subject}`,
+    revertTitle(culprit),
     "",
     `This reverts commit ${culprit.sha}.`,
     "",
@@ -267,20 +275,19 @@ export function renderRevertPrBody({ culprit, run, verdict, record, log }) {
 
 export function renderCulpritNotification({ culprit, revertPrUrl, runUrl }) {
   return [
-    `<!-- red-main-revert-notice culprit=${culprit.sha} -->`,
+    revertNoticeMarker(culprit.sha),
     "",
     `An automated red-main rollback opened ${revertPrUrl} for commit \`${culprit.sha.slice(0, 12)}\` after confirmed failing run ${runUrl}.`,
   ].join("\n");
 }
 
 export function renderReinstateIssue({ culprit, revertPrUrl, runUrl }) {
-  const pr = culprit.number ? `#${culprit.number}` : culprit.sha.slice(0, 12);
   return {
-    title: `Reinstate ${pr} after its red-main revert`,
+    title: reinstateTitle(culprit),
     body: [
-      `<!-- red-main-reinstate culprit=${culprit.sha} -->`,
+      reinstateMarker(culprit.sha),
       "",
-      `Automated red-main rollback ${revertPrUrl} reverted ${pr} (\`${culprit.sha}\`) after confirmed failing run ${runUrl}.`,
+      `Automated red-main rollback ${revertPrUrl} reverted ${culpritName(culprit)} (\`${culprit.sha}\`) after confirmed failing run ${runUrl}.`,
       "",
       "Fix the underlying failure and re-land the change in a follow-up pull request.",
     ].join("\n"),

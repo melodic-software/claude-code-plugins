@@ -89,8 +89,8 @@ const compileExtra = (source: string): RegExp | undefined => {
   if (typeof source !== 'string' || source.length === 0 || source.length > MAX_PATTERN_LENGTH) return undefined
   if (backtrackCost(source) > MAX_COST) return undefined
   try {
-    if (new RegExp(source).test('')) return undefined
     const re = new RegExp(source, 'g')
+    if (re.test('')) return undefined
     EXTRA.add(re)
     return re
   } catch {
@@ -134,14 +134,17 @@ function findRanges(text: string, patterns: readonly RegExp[]): Range[] {
     }
   }
   scan(text.replace(ANSI, (s) => '\u0000'.repeat(s.length)), (i) => i)
-  const kept: number[] = []
-  let i = 0
-  for (const m of text.matchAll(ANSI)) {
-    for (; i < m.index; i++) kept.push(i)
-    i = m.index + m[0].length
+  const escapes = [...text.matchAll(ANSI)]
+  if (escapes.length > 0) {
+    const kept: number[] = []
+    let i = 0
+    for (const m of escapes) {
+      for (; i < m.index; i++) kept.push(i)
+      i = m.index + m[0].length
+    }
+    for (; i < text.length; i++) kept.push(i)
+    scan(kept.map((k) => text[k]).join(''), (k) => kept[k] as number)
   }
-  for (; i < text.length; i++) kept.push(i)
-  if (kept.length < text.length) scan(kept.map((k) => text[k]).join(''), (k) => kept[k] as number)
   ranges.sort((a, b) => a[0] - b[0])
   const merged: Range[] = []
   for (const [start, end] of ranges) {

@@ -58,6 +58,8 @@ test-windows-hooks lib/exec-bash.resolver.test.mjs lib/exec-bash.resolver.test.m
 test-windows-hooks lib/write-snapshot.test.mjs lib/write-snapshot.test.mjs lib/write-snapshot.test.sh
 test-windows-hooks plugins/developer-experience/skills/setup/scripts/pointer-line.test.sh
 test-windows-hooks lib/install-python-deps.test.sh
+test-windows-hooks lib/node-or-skip.test.sh
+test-windows-hooks lib/prerequisites.test.sh
 test-windows-hooks plugins/guardrails/hooks/block-main-checkout-edit.test.sh
 test-windows-hooks plugins/performance/scripts/test_ratchet_stop.py
 test-windows-parse-oracle-a1 lib/hook-bash-parse-oracle-a.test.sh@1/3 lib/hook-*.test.sh

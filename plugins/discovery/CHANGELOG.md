@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.5.5] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs`, `transcript_reader.py` and `transcript_sources.py` that this plugin carries. Behavior is unchanged.
+
 ## [4.5.4] - 2026-12-23
 
 ### Changed

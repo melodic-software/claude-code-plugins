@@ -239,12 +239,11 @@ if [[ "$signal" != canary ]]; then
 fi
 
 lane=1
-reverted=()
 classify() {
   declare -A numbers=()
-  missing=''
-  if [[ "${#reverted[@]}" -gt 0 ]]; then
-    for n in "${reverted[@]}"; do
+  lane=1 missing=''
+  if (($# > 0)); then
+    for n in "$@"; do
       numbers[$n]=1
     done
   elif [[ "${#range[@]}" -gt 0 && "${#range[@]}" -le 100 ]]; then
@@ -443,14 +442,13 @@ revert_pass() {
     echo "$no_revert"
     return
   fi
-  reverted=("${!named[@]}")
+  local -a reverted=("${!named[@]}")
   reverted_prs="${reverted[*]}"
   if [[ -z "$unproven" ]]; then
-    classify
+    classify "${reverted[@]}"
   fi
   if [[ -z "$lane" ]]; then
     echo "no pull request ${RUN_SHA:0:12}'s push reverts was put in the merge queue by the lanes App: no revert record"
-    lane=1 reverted=()
     return
   fi
   lines='' names=''
@@ -490,7 +488,6 @@ $revert_block}"
     echo "$delim"
   } >>"$GITHUB_OUTPUT"
   echo "handed the revert demotion issue for ${RUN_SHA:0:12} to the file-revert job"
-  lane=1 reverted=()
 }
 reverted_prs=''
 if [[ "$signal" == canary ]]; then
@@ -603,16 +600,14 @@ if [[ "$signal" == canary && "${#removers[@]}" -gt 0 ]]; then
   removed_names='' pr=''
   for c in "${removers[@]}"; do
     n="$(subject_pr "$c")"
+    name="${c:0:12}" link="direct push \`$c\`"
     if [[ "$n" =~ ^[1-9][0-9]*$ ]]; then
-      removed_names="${removed_names:+$removed_names, }#$n"
-      pr="${pr:+$pr, }$pulls/$n (commit \`$c\`)"
+      name="#$n" link="$pulls/$n (commit \`$c\`)"
     elif [[ "$n" == '?' ]]; then
-      removed_names="${removed_names:+$removed_names, }${c:0:12}"
-      pr="${pr:+$pr, }commit \`$c\`, whose message could not be read"
-    else
-      removed_names="${removed_names:+$removed_names, }${c:0:12}"
-      pr="${pr:+$pr, }direct push \`$c\`"
+      link="commit \`$c\`, whose message could not be read"
     fi
+    removed_names="${removed_names:+$removed_names, }$name"
+    pr="${pr:+$pr, }$link"
   done
   title="Post-merge $signal failure after $removed_names"
 elif [[ "$signal" == canary && "${#pushed[@]}" -gt 1 ]]; then
@@ -736,9 +731,7 @@ if [[ "${#range[@]}" -gt 0 ]]; then
 fi
 undelivered=()
 for check in "${fix_checks[@]}"; do
-  fix_marker="<!-- post-merge-fix check=$check -->"
-  note="This check failed on main again at \`$RUN_SHA\`. Merge range: $merges. Run: $run_link"
-  fix_work "$check" "$RUN_SHA" "$signal" "$on_record" "$merges" "$run_link" "$fix_marker" "$note"
+  fix_work "$check" "$RUN_SHA" "$signal" "$on_record" "$merges" "$run_link"
   if [[ -n "$fix_missed" ]]; then
     marked=''
     if [[ -n "$fix_missed_issue" ]]; then

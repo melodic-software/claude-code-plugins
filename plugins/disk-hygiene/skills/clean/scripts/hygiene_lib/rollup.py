@@ -77,19 +77,9 @@ def build_scan_complete_payload(inputs: ScanPayloadInputs) -> dict[str, Any]:
     return payload
 
 
-def scan_complete_payload(
-    inputs_or_target: ScanPayloadInputs | Path,
-    *args: Any,
-    **kwargs: Any,
-) -> dict[str, Any]:
+def scan_complete_payload(*args: Any, **kwargs: Any) -> dict[str, Any]:
     """The ``scan-complete`` stdout payload both scan lanes emit."""
-    if isinstance(inputs_or_target, ScanPayloadInputs):
-        if args or kwargs:
-            raise TypeError("scan_complete_payload() received unexpected arguments")
-        return build_scan_complete_payload(inputs_or_target)
-    return build_scan_complete_payload(
-        ScanPayloadInputs(inputs_or_target, *args, **kwargs)
-    )
+    return build_scan_complete_payload(ScanPayloadInputs(*args, **kwargs))
 
 
 def scan_stdout_payload(payload: dict[str, Any], quiet: bool) -> dict[str, Any]:
@@ -192,10 +182,7 @@ def reclaimable_local_bytes(entries: list[dict[str, Any]]) -> int:
 
 def entry_is_empty_directory(
     entry: dict[str, Any],
-    inventory: dict[str, dict[str, Any]]
-    | list[dict[str, Any]]
-    | set[str]
-    | None = None,
+    inventory: Iterable[str] = (),
     *,
     parents_with_children: set[str] | None = None,
     unknown_paths: set[str] | None = None,
@@ -214,18 +201,8 @@ def entry_is_empty_directory(
         return False
     if parents_with_children is not None:
         return relative not in parents_with_children
-    if inventory is None:
-        paths: Iterable[str] = ()
-    elif isinstance(inventory, (dict, set)):
-        paths = inventory
-    else:
-        paths = (
-            item["path"]
-            for item in inventory
-            if isinstance(item, dict) and isinstance(item.get("path"), str)
-        )
     prefix = relative + "/"
-    return not any(path.startswith(prefix) for path in paths)
+    return not any(path.startswith(prefix) for path in inventory)
 
 
 def child_rollup_name(relative: str) -> str:

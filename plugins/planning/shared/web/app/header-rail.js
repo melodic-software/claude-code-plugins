@@ -1,4 +1,4 @@
-import { AV, FILTER_LABEL, WORKING_SHOWN_AFTER, isSentStatus, sync } from "./dom-utils.js";
+import { AV, FILTER_LABEL, WORKING_SHOWN_AFTER, canCancelSend, isSentStatus, sendLabel, sync } from "./dom-utils.js";
 import { icon } from "./icons.js";
 
 const MENU = [
@@ -15,7 +15,7 @@ export function initHeaderRail(ctx) {
   const {
     Core, E, root, ui, phone, store, on, btn, ibtn, lbtn, dots, guarded, flash, fail,
     curRound, roundOf, setTb, tb, simpleView, shownQuestions, catchUp, catchUpEl, openRounds, setOpenRounds,
-    myState, openSugs, av, avStack, presDot, presState, presWord, disp, youOr, isMe, since, awayFor, names, following,
+    myState, closedToMe, openSugs, av, avStack, presDot, presState, presWord, disp, youOr, isMe, since, awayFor, names, following,
   } = ctx;
 
   const top = E("header", "vf-top");
@@ -138,7 +138,8 @@ export function initHeaderRail(ctx) {
   const msClose = ibtn("vf-tbtn vf-icon-btn vf-popx", "x", "Close More");
   msHead.append(E("h2", "vf-pop-title", "More"), msClose);
   moreSheet.append(msHead, msList);
-  const toggleMore = () => (ui.pop === moreSheet ? ctx.fn.closePop() : ctx.fn.openSurface(moreSheet, tabBtns.more));
+  const togglePop = (pop, from) => (ui.pop === pop ? ctx.fn.closePop() : ctx.fn.openSurface(pop, from));
+  const toggleMore = () => togglePop(moreSheet, tabBtns.more);
 
   const MENU_RUN = {
     ask: () => { ctx.fn.closePop(); ctx.fn.openAskPanel(null, Core.GENERAL); },
@@ -150,10 +151,9 @@ export function initHeaderRail(ctx) {
     settings: from => {
       ctx.fn.closePop();
       if (Core.me.isOwner) return ctx.fn.openSurface(ctx.dom.settingsPop, from);
-      let a = people.querySelector(".vf-person-me");
-      if (!a?.offsetParent) { a = from; a.dataset.pid = Core.me.cid; a.dataset.name = Core.me.name; }
-      ctx.fn.showCard(a, true);
-      if (a === from) { delete a.dataset.pid; delete a.dataset.name; }
+      const mine = people.querySelector(".vf-person-me");
+      if (mine?.offsetParent) ctx.fn.showCard(mine, true);
+      else ctx.fn.showCard(from, true, { pid: Core.me.cid, name: Core.me.name });
     },
     tour: from => ctx.fn.startTour(from),
     intro: from => { ctx.fn.closePop(); ctx.fn.openIntro(from); },
@@ -192,21 +192,26 @@ export function initHeaderRail(ctx) {
     ctx.fn.render();
   }
 
+  function inlineEdit(input, end, back) {
+    on(input, "keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); end(true); }
+      if (e.key === "Escape") { e.stopPropagation(); end(false); back.focus(); }
+    });
+    on(input, "blur", () => end(true));
+  }
   titleEdit.onclick = startTitleEdit;
-  on(titleInput, "keydown", e => { if (e.key === "Enter") { e.preventDefault(); endTitleEdit(true); } if (e.key === "Escape") { e.stopPropagation(); endTitleEdit(false); titleEdit.focus(); } });
-  on(titleInput, "blur", () => endTitleEdit(true));
+  inlineEdit(titleInput, endTitleEdit, titleEdit);
   goalEdit.onclick = startGoalEdit;
   goalAdd.onclick = startGoalEdit;
-  on(goalInput, "keydown", e => { if (e.key === "Enter") { e.preventDefault(); endGoalEdit(true); } if (e.key === "Escape") { e.stopPropagation(); endGoalEdit(false); goalEdit.focus(); } });
-  on(goalInput, "blur", () => endGoalEdit(true));
+  inlineEdit(goalInput, endGoalEdit, goalEdit);
   follow.onclick = () => ctx.fn.setFollow(!following());
   themeBtn.onclick = () => ctx.fn.cycleTheme();
   askTop.onclick = () => (ui.pop === ctx.dom.askPanel ? ctx.fn.closePop() : ctx.fn.openAskPanel(null, Core.GENERAL));
   bellBtn.onclick = () => ctx.fn.openBell(bellBtn);
-  gear.onclick = () => (ui.pop === ctx.dom.settingsPop ? ctx.fn.closePop() : ctx.fn.openSurface(ctx.dom.settingsPop, gear));
-  shareBtn.onclick = () => (ui.pop === ctx.dom.sharePop ? ctx.fn.closePop() : ctx.fn.openSurface(ctx.dom.sharePop, shareBtn));
-  keysBtn.onclick = () => (ui.pop === ctx.dom.keysPop ? ctx.fn.closePop() : ctx.fn.openSurface(ctx.dom.keysPop, keysBtn));
-  propRow.onclick = () => (ui.pop === ctx.PP.pop ? ctx.fn.closePop() : ctx.fn.openSurface(ctx.PP.pop, propRow));
+  gear.onclick = () => togglePop(ctx.dom.settingsPop, gear);
+  shareBtn.onclick = () => togglePop(ctx.dom.sharePop, shareBtn);
+  keysBtn.onclick = () => togglePop(ctx.dom.keysPop, keysBtn);
+  propRow.onclick = () => togglePop(ctx.PP.pop, propRow);
   proposeBtn.onclick = () => (ui.pop === ctx.dom.proposePop ? ctx.fn.closePop() : ctx.fn.openPropose());
 
   function makeQ(q) {
@@ -258,7 +263,7 @@ export function initHeaderRail(ctx) {
     goalAdd.hidden = ui.goalEditing || !!goal || !me.isOwner;
     goalEdit.hidden = ui.goalEditing || !goal || !me.isOwner;
     goalRow.hidden = !ui.goalEditing && !goal && goalAdd.hidden;
-    askTop.hidden = (!!S.ended && !me.isOwner) || !!S.youRemoved;
+    askTop.hidden = closedToMe();
     if (askTop.hidden && ui.pop === ctx.dom.askPanel) ctx.fn.closePop();
     root.dataset.live = Core.live ? "on" : "off";
     liveTxt.textContent = Core.live ? "Live" : "Reconnecting…";
@@ -298,11 +303,11 @@ export function initHeaderRail(ctx) {
     const answered = S.questions.filter(q => myState(q.id) !== "open" || Core.lockOf(q.id)).length;
     const mineDone = x => ["answered", "took"].includes(myState(x.id)) || !!Core.lockOf(x.id);
     railMeta.textContent = `${S.questions.filter(mineDone).length} of ${S.questions.length} answered`;
-    const byRound = new Map(), shownQs = shownQuestions(), cuNow = catchUp();
+    const byRound = new Map(), shownQs = shownQuestions(), cuNow = catchUp(), tf = tb(), openNow = openRounds();
     for (const x of shownQs) { const r = roundOf(x); if (!byRound.has(r)) byRound.set(r, []); byRound.get(r).push(x); }
     const roundNums = [...new Set([...qs.map(roundOf), cur])].sort((a, b) => a - b);
-    const railNums = roundNums.filter(n => byRound.has(n) || (n === cur && (tb().round === "all" || tb().round === String(n))));
-    const hidQ = qs.length - shownQs.length, hidR = roundNums.filter(n => qs.some(x => roundOf(x) === n) && !byRound.has(n)).length, tf = tb();
+    const railNums = roundNums.filter(n => byRound.has(n) || (n === cur && (tf.round === "all" || tf.round === String(n))));
+    const hidQ = qs.length - shownQs.length, hidR = roundNums.filter(n => qs.some(x => roundOf(x) === n) && !byRound.has(n)).length;
     railFilter.hidden = !hidQ || simpleView();
     if (!railFilter.hidden) {
       const what = [tf.filter !== "all" ? `${FILTER_LABEL[tf.filter]} only` : "", tf.round !== "all" ? `round ${tf.round}` : ""].filter(Boolean).join(", ");
@@ -336,7 +341,7 @@ export function initHeaderRail(ctx) {
     }, (g, n) => {
       const k = g._k, list = byRound.get(n) || [], isCur = n === cur, inRound = qs.filter(x => roundOf(x) === n);
       const decided = inRound.filter(x => Core.lockOf(x.id)).length, all = inRound.length > 0 && decided === inRound.length;
-      const expanded = isCur || tf.filter === "proto" || openRounds().has(n);
+      const expanded = isCur || tf.filter === "proto" || openNow.has(n);
       g.classList.toggle("vf-round-cur", isCur);
       k.cu._paint(cuNow?.n === n ? cuNow : null);
       k.toggle.hidden = isCur || tf.filter === "proto"; k.curHead.hidden = !isCur;
@@ -350,7 +355,7 @@ export function initHeaderRail(ctx) {
       k.prog.classList.toggle("vf-full", all);
       const ready = R.ready, owner1 = me.isOwner;
       k.send.hidden = !mod || R.status !== "open" || !!S.ended || !inRound.length;
-      k.send.textContent = owner1 ? "Send round to Claude" : ready ? "Marked ready: undo" : "Mark round ready";
+      k.send.textContent = sendLabel(owner1, ready);
       k.send.classList.toggle("vf-btn-primary", owner1 ? all || !!ready : !ready);
       k.send.classList.toggle("vf-btn-ghost", !k.send.classList.contains("vf-btn-primary"));
       k.send.title = owner1 ? (all ? "Every question is decided. Hand the round to Claude." : "Some questions are still open")
@@ -374,7 +379,7 @@ export function initHeaderRail(ctx) {
     stepNote.hidden = !preparing;
     stepNote.textContent = R.status === "working" ? (me.isOwner ? "If Claude stopped responding, reset the round from the Host view." : "The host can message Claude in the terminal.")
       : `Sent ${sentAgo}.${me.isOwner ? " Claude may already be reading it; you can still cancel." : ""}`;
-    cancelSend.hidden = !((R.status === "sent" || R.status === "preparing") && me.isOwner);
+    cancelSend.hidden = !canCancelSend(R, me.isOwner);
     railEmpty.hidden = qs.length > 0;
     return { answered, shownQs, roundNums, reshare, preparing, nextN, url };
   }
@@ -399,13 +404,11 @@ export function initHeaderRail(ctx) {
   }
 
   Object.assign(ctx, {
-    tabBtns, menu, menuShow, makeStepper, fillStepper, workingFor, waitingFor, startGoalEdit,
-    renderHeaderAndRail, renderMore,
+    tabBtns, menu, menuShow, workingFor, renderHeaderAndRail, renderMore,
   });
-  Object.assign(ctx.fn, { makeStepper, fillStepper, startGoalEdit, renderHeaderAndRail, renderMore });
+  Object.assign(ctx.fn, { makeStepper, fillStepper, startGoalEdit });
   Object.assign(ctx.dom, {
-    top, brand, titles, titleTxt, titleInput, titleEdit, goalRow, goalTxt, goalEdit, goalAdd, goalInput,
-    people, hereCount, shareBtn, shareTxt, follow, followTxt, keysBtn, gear, askTop, themeBtn, bellBtn, bellBadge,
-    body, rail, rounds, groups, railFoot, cancelSend, propRow, myProp, proposeBtn, tabs, moreSheet, helpList, msList,
+    top, titles, people, shareBtn, follow, keysBtn, gear, askTop, themeBtn, bellBtn, bellBadge,
+    body, rail, rounds, railFoot, cancelSend, propRow, myProp, proposeBtn, tabs, moreSheet, helpList,
   });
 }
