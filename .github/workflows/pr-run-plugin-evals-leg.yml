@@ -395,6 +395,9 @@ jobs:
       - name: Publish eval leg telemetry
         if: always()
         continue-on-error: true
+        env:
+          EVAL_MODEL: ${{ steps.models.outputs.model || steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.model || env.EVAL_MODEL }}
+          EVAL_JUDGE_MODEL: ${{ steps.models.outputs.judge-model || steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || env.EVAL_JUDGE_MODEL }}
         uses: $/.github/actions/publish-eval-leg-telemetry
         with:
           mode: ${{ inputs.mode }}

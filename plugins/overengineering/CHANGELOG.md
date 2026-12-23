@@ -3,6 +3,12 @@
 All notable changes to the `overengineering` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.2.3] - 2026-12-23
+
+### Changed
+
+- Planned mode names the current heading of the standards section it reads, "Consolidation doctrine: key tests".
+
 ## [2.2.2] - 2026-12-23
 
 ### Fixed

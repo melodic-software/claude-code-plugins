@@ -1,5 +1,19 @@
 # Changelog: session-flow plugin
 
+## [11.15.1] - 2026-12-23
+
+### Changed
+
+- **`recommend-skills`**, **`orchestrate`**: a docs link for the plugin cache layout and a pointer to a renamed `orchestrate` rule now lead to the right place.
+
+- The `step-away` skill and the `workflow` continuation notes link to the current Claude Code plugin manifest page and the current Anthropic page on long-running agents, instead of addresses that redirect.
+
+- The handoff reference now names the script files that define the prior-session row limit and the launch command form.
+
+### Fixed
+
+- The result files of `resume_eval.py report` name the model, the judge and the Claude Code version of their runs, and the reader's model when it is another one, so `noise-report.py --baseline` can compare them.
+
 ## [11.15.0] - 2026-12-23
 
 ### Changed

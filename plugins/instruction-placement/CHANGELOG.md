@@ -3,6 +3,14 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.2] - 2026-12-23
+
+### Changed
+
+- The migration plan runs much faster in large repositories, and the audit, migrate and glob-check scripts share one copy of repeated logic; their output is unchanged.
+
+- The findings artifact document now names `docs/contracts/` as the home of a shared convention's owner doc, where the contracts moved.
+
 ## [4.0.1] - 2026-12-23
 
 ### Changed

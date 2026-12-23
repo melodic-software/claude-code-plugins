@@ -617,6 +617,11 @@ test("one step turns the model and judge names into full IDs before any step tha
   assert.ok(at("Resolve the eval models") < at("Probe that the policy denies those reads"));
   for (const id of ["probe", "eval-pass", "eval"]) assert.equal(leg.step("run-eval", id).env.EVAL_MODEL, "${{ steps.models.outputs.model }}", id);
   for (const id of ["eval-pass", "eval"]) assert.equal(leg.step("run-eval", id).env.EVAL_JUDGE_MODEL, "${{ steps.models.outputs.judge-model }}", id);
+  const orUnresolved = (output, name, fallback) => `\${{ steps.models.outputs.${output} || ${input(name, fallback).slice(4, -3)} }}`;
+  const telemetry = leg.stepNamed("run-eval", "Publish eval leg telemetry");
+  assert.equal(telemetry.env.EVAL_MODEL, orUnresolved("model", "model", "EVAL_MODEL"), "a leg with no results.json records the full ID, or the name asked for when no ID was resolved");
+  assert.equal(telemetry.env.EVAL_JUDGE_MODEL, orUnresolved("judge-model", "judge-model", "EVAL_JUDGE_MODEL"));
+  assert.doesNotMatch(telemetryActionText, /\bMODEL:/, "the action passes no other model name to the emitter");
 
   const work = mkdtempSync(join(tmpdir(), "eval-models-"));
   try {
