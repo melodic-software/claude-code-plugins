@@ -11,7 +11,7 @@ const argv = process.argv.slice(2);
 const check = argv.includes("--check");
 const rootFlag = argv.indexOf("--root");
 const root =
-  rootFlag !== -1 ? argv[rootFlag + 1] : join(import.meta.dirname, "..");
+  rootFlag === -1 ? join(import.meta.dirname, "..") : argv[rootFlag + 1];
 if (rootFlag !== -1 && (!root || root.startsWith("--"))) {
   fail(["--root requires a directory argument"]);
 }
@@ -255,9 +255,7 @@ for (const entry of STAGE_COMMANDS) {
     errors.push(`${id} has more than one entry`);
   } else if (!skill) {
     errors.push(`${id} names "${entry.skill}", which is not a listed skill`);
-  } else if (skill.stage !== entry.stage) {
-    errors.push(`${id} names "${entry.skill}", whose workflow-stage is "${skill.stage}"`);
-  } else {
+  } else if (skill.stage === entry.stage) {
     const lines = readFileSync(skill.path, "utf8").split(/\r?\n/);
     const rel = `plugins/${skill.plugin}/skills/${skill.skill}/SKILL.md`;
     const command = `\`/${skill.plugin}:${skill.skill}\``;
@@ -279,6 +277,8 @@ for (const entry of STAGE_COMMANDS) {
       return [`(${when} \`/${other.plugin}:${other.skill}\`)`];
     });
     stageCommands.set(entry.stage, { command: [command, ...also].join(" "), runs });
+  } else {
+    errors.push(`${id} names "${entry.skill}", whose workflow-stage is "${skill.stage}"`);
   }
 }
 
@@ -295,12 +295,7 @@ const stepHeadings = stepsLines
   .map((l) => l.slice(3).trim());
 const workflowStages = STAGES.filter((s) => s.workflow);
 const spineErrors = [];
-if (stepHeadings.length !== workflowStages.length) {
-  spineErrors.push(
-    `spine drift: ${workflowStages.length} workflow stages in config, ` +
-      `${stepHeadings.length} H2 headings in steps.md`,
-  );
-} else {
+if (stepHeadings.length === workflowStages.length) {
   workflowStages.forEach((s, i) => {
     if (!stepHeadings[i].startsWith(s.heading)) {
       spineErrors.push(
@@ -309,6 +304,11 @@ if (stepHeadings.length !== workflowStages.length) {
       );
     }
   });
+} else {
+  spineErrors.push(
+    `spine drift: ${workflowStages.length} workflow stages in config, ` +
+      `${stepHeadings.length} H2 headings in steps.md`,
+  );
 }
 if (spineErrors.length > 0) fail(spineErrors);
 

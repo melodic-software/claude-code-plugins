@@ -293,12 +293,14 @@ raise SystemExit(ratchet.main())'
 quick_ratchet() { capture "$HARNESS_PYTHON" -c "$QUICK" "$RATCHET" "$@"; }
 
 child_state() {
-  if [[ -z "$1" ]]; then
+  local pid
+  pid="$(cat "$CHILD" 2>/dev/null)"
+  if [[ -z "$pid" ]]; then
     echo "never started"
-  elif ! kill -0 "$1" 2>/dev/null || [[ "$(ps -o stat= -p "$1" 2>/dev/null)" == *Z* ]]; then
+  elif ! kill -0 "$pid" 2>/dev/null || [[ "$(ps -o stat= -p "$pid" 2>/dev/null)" == *Z* ]]; then
     echo stopped
   else
-    kill -KILL "$1" 2>/dev/null
+    kill -KILL "$pid" 2>/dev/null
     echo running
   fi
 }
@@ -310,6 +312,17 @@ wait_for_file() {
   done
 }
 
+signal_ratchet() {
+  local signal="$1" ready="$2" pid
+  shift 2
+  "$HARNESS_PYTHON" "$@" >/dev/null 2>&1 &
+  pid=$!
+  wait_for_file "$ready"
+  kill -s "$signal" "$pid"
+  wait "$pid"
+  RUN_RC=$?
+}
+
 CHILD="$WORK/child.pid"
 TERMS="$WORK/terms"
 SLEEPER="sleep 30 & echo \$! >'$CHILD'; wait"
@@ -319,45 +332,30 @@ ceilings "$F" "$SLEEPER" 4
 quick_ratchet 1 1 check --file "$F"
 assert_eq "a counter past its time limit is refused" "2" "$RUN_RC"
 assert_contains "the refusal is the HARNESS FAIL time-limit message" "HARNESS FAIL: counter 'hook': the command ran past 1s." "$RUN_OUT"
-assert_eq "a counter past its time limit leaves no child running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+assert_eq "a counter past its time limit leaves no child running" "stopped" "$(child_state)"
 
 rm -f "$CHILD"
 ceilings "$F" "$STUBBORN" 4
 quick_ratchet 1 1 check --file "$F"
 assert_eq "a counter whose child outlives SIGTERM is refused" "2" "$RUN_RC"
 assert_contains "the child is sent SIGTERM first" "term" "$(cat "$TERMS" 2>/dev/null)"
-assert_eq "a child that outlives SIGTERM is killed after the grace" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+assert_eq "a child that outlives SIGTERM is killed after the grace" "stopped" "$(child_state)"
 
 rm -f "$CHILD" "$TERMS"
-"$HARNESS_PYTHON" -c "$QUICK" "$RATCHET" 1 3 check --file "$F" >/dev/null 2>&1 &
-RATCHET_PID=$!
-wait_for_file "$TERMS"
-kill -TERM "$RATCHET_PID"
-wait "$RATCHET_PID"
-GRACE_RC=$?
-assert_eq "a SIGTERM during the grace still ends with the time-limit refusal" "2" "$GRACE_RC"
-assert_eq "a SIGTERM during the grace does not skip the SIGKILL" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+signal_ratchet TERM "$TERMS" -c "$QUICK" "$RATCHET" 1 3 check --file "$F"
+assert_eq "a SIGTERM during the grace still ends with the time-limit refusal" "2" "$RUN_RC"
+assert_eq "a SIGTERM during the grace does not skip the SIGKILL" "stopped" "$(child_state)"
 
 rm -f "$CHILD"
 ceilings "$F" "$SLEEPER" 4
-"$HARNESS_PYTHON" "$RATCHET" check --file "$F" >/dev/null 2>&1 &
-RATCHET_PID=$!
-wait_for_file "$CHILD"
-kill -TERM "$RATCHET_PID"
-wait "$RATCHET_PID"
-TERM_RC=$?
-assert_eq "a SIGTERM to the ratchet ends it with status 143" "143" "$TERM_RC"
-assert_eq "a SIGTERM to the ratchet leaves no child of its counter running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+signal_ratchet TERM "$CHILD" "$RATCHET" check --file "$F"
+assert_eq "a SIGTERM to the ratchet ends it with status 143" "143" "$RUN_RC"
+assert_eq "a SIGTERM to the ratchet leaves no child of its counter running" "stopped" "$(child_state)"
 
 rm -f "$CHILD"
-"$HARNESS_PYTHON" -c "$QUICK" "$RATCHET" 300 1 check --file "$F" >/dev/null 2>&1 &
-RATCHET_PID=$!
-wait_for_file "$CHILD"
-kill -INT "$RATCHET_PID"
-wait "$RATCHET_PID"
-INT_RC=$?
-assert_eq "a Ctrl-C to the ratchet ends it with status 130" "130" "$INT_RC"
-assert_eq "a Ctrl-C to the ratchet leaves no child of its counter running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+signal_ratchet INT "$CHILD" -c "$QUICK" "$RATCHET" 300 1 check --file "$F"
+assert_eq "a Ctrl-C to the ratchet ends it with status 130" "130" "$RUN_RC"
+assert_eq "a Ctrl-C to the ratchet leaves no child of its counter running" "stopped" "$(child_state)"
 
 exit_within() {
   local i
@@ -397,7 +395,7 @@ ceilings "$F" "$SLEEPER" 4
 "$HARNESS_PYTHON" -c "$SIGNAL_AT_START" "$RATCHET" "$CHILD" check --file "$F" >/dev/null 2>&1 &
 exit_within 20 $!
 assert_eq "a signal that lands while the counter starts ends the ratchet with status 143" "143" "$EXIT_RC"
-assert_eq "a signal that lands while the counter starts leaves no child running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+assert_eq "a signal that lands while the counter starts leaves no child running" "stopped" "$(child_state)"
 
 [[ "${FAILED:-0}" -eq 0 ]] || exit 1
 echo "OK: ratchet ceilings"

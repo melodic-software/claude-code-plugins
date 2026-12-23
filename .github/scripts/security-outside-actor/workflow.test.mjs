@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { fetchAtPin } from "../lib/ci-workflows-at-pin.mjs";
+import { fetchAtPin, importAtPin } from "../lib/ci-workflows-at-pin.mjs";
 import { admits } from "../lib/gate-expression.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 import { OUTSIDE_ACTOR_LABEL } from "../pr-merge/merge-holds.mjs";
@@ -79,8 +79,7 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
   const ownRepo = { full_name: repository };
   const forkRepo = { full_name: "stranger/claude-code-plugins" };
 
-  const flagText = await fetchAtPin("main", ".github/actions/label-outside-actor/flag.mjs");
-  const mod = await import(`data:text/javascript;base64,${Buffer.from(flagText).toString("base64")}`);
+  const mod = await importAtPin("main", ".github/actions/label-outside-actor/flag.mjs");
   const effective = (event, eventName) =>
     runsLabel(event, repository, eventName) && mod.shouldProcessEvent(eventName, event, repository);
 
@@ -98,10 +97,9 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
   assert.equal(effective({ action: "opened", sender: outsider, issue: { user: outsider, author_association: "COLLABORATOR" } }, "issues"), true);
 });
 
-test("intake-label-outside-actor-activity delegates to ci-workflows reusable with explicit runner, least privilege, and no secrets", () => {
+test("intake-label-outside-actor-activity delegates to ci-workflows reusable with least privilege and no secrets", () => {
   assert.match(text, /\npermissions: \{\}\n/);
   assert.match(text, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-outside-actor-activity\.yml@main/);
-  assert.match(text, /runner: ubuntu-slim/);
   assert.doesNotMatch(text, /fromJSON\(/);
   assert.doesNotMatch(text, /secrets\.|id-token|request-lane-token|create-github-app-token|claude-code-action|run-claude-cli/);
   const forkRead = "github.event.pull_request.head.repo.full_name != github.repository";
@@ -111,14 +109,22 @@ test("intake-label-outside-actor-activity delegates to ci-workflows reusable wit
 });
 
 test("upstream ci-workflows reusable preserves per-item concurrency, no PR checkout, and fail-closed trusted-actor enforcement", async () => {
-  const [reusableText, flagText] = await Promise.all([
+  const [reusableText, flagText, trust] = await Promise.all([
     fetchAtPin("main", ".github/workflows/intake-label-outside-actor-activity.yml"),
     fetchAtPin("main", ".github/actions/label-outside-actor/flag.mjs"),
+    importAtPin("main", ".github/actions/check-trusted-trigger/trusted-actors.mjs"),
   ]);
   assert.match(reusableText, /group: security-outside-actor-\$\{\{ github\.event\.issue\.number \|\| github\.event\.pull_request\.number \}\}/);
   assert.match(reusableText, /cancel-in-progress: false/);
   assert.doesNotMatch(reusableText, /actions\/checkout/);
-  assert.match(flagText, /TRUSTED_ASSOCIATIONS = new Set\(\["OWNER", "MEMBER"\]\)/);
-  assert.match(flagText, /function loadTrustedList\b/);
+  assert.match(flagText, /from "\.\.\/check-trusted-trigger\/trusted-actors\.mjs"/);
+  for (const association of ["OWNER", "MEMBER"]) assert.equal(trust.isTrustedAccount({ id: 3, association }, new Set()), true, association);
+  for (const association of ["COLLABORATOR", "CONTRIBUTOR", "NONE", undefined]) {
+    assert.equal(trust.isTrustedAccount({ id: 3, association }, new Set()), false, `${association} off the list`);
+    assert.equal(trust.isTrustedAccount({ id: 3, association }, new Set([3])), true, `${association} on the list`);
+  }
+  const warnings = [];
+  const unread = trust.readTrustedList({}, (message) => warnings.push(message));
+  assert.deepEqual([unread.ids.size, unread.humans.size, warnings.length], [0, 0, 1], "an unreadable list trusts nobody and warns");
   assert.match(flagText, /payload\.action === "unlabeled"/);
 });

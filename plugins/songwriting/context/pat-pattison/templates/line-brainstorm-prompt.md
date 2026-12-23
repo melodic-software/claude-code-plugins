@@ -18,8 +18,8 @@ alternates (use `variations`), or single-rhyme lookup (use `rhyme`).
 
 ## Pre-flight checklist (run before generating)
 
-- [ ] Section type identified (verse / chorus / bridge / refrain /
-      transitional bridge)
+- [ ] Section type identified (verse / chorus / bridge /
+      transitional bridge, or a verse's refrain)
 - [ ] Line function named (closes section / sets up next / lands title /
       builds tension / repaints chorus)
 - [ ] Stress count of the current line counted

@@ -74,7 +74,7 @@ scripts/context-zone.test.sh
 tsconfig.json
 
 # No dedicated check: accepted. The ck-notice-runs-bundled-checker eval case
-# gives context-usage, multi-agent and review the same two graders, so each
+# gives context-usage and multi-agent the same two graders, so each
 # commits the same sample tool calls; this script's own --check is the gate.
 # Canonical copy: the file under plugins/multi-agent/evals/; copy it into the
 # other plugins to fix a drift failure, or remove the line when one plugin's
@@ -199,7 +199,7 @@ scripts/yaml-subset.awk
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
-lib/yaml-subset.awk -> plugins/guardrails/hooks/yaml-subset.awk plugins/*/lib/yaml-subset.awk plugins/harness-memory/skills/audit/scripts/yaml-subset.awk plugins/session-flow/skills/retro/scripts/yaml-subset.awk plugins/*/skills/setup/scripts/yaml-subset.awk plugins/docs-hygiene/skills/audit-noise/scripts/lib/yaml-subset.awk plugins/*/scripts/yaml-subset.awk plugins/work-items/skills/triage/scripts/yaml-subset.awk plugins/harness-ops/skills/lanes/scripts/lib/yaml-subset.awk plugins/work-items/skills/morning-brief/scripts/lib/yaml-subset.awk plugins/education/skills/explain/scripts/yaml-subset.awk plugins/source-control/skills/pull-request/scripts/yaml-subset.awk
+lib/yaml-subset.awk -> plugins/guardrails/hooks/yaml-subset.awk plugins/*/lib/yaml-subset.awk plugins/harness-memory/skills/audit/scripts/yaml-subset.awk plugins/session-flow/skills/retro/scripts/yaml-subset.awk plugins/*/skills/setup/scripts/yaml-subset.awk plugins/docs-hygiene/skills/audit-noise/scripts/lib/yaml-subset.awk plugins/*/scripts/yaml-subset.awk plugins/work-items/skills/triage/scripts/yaml-subset.awk plugins/harness-ops/skills/lanes/scripts/lib/yaml-subset.awk plugins/education/skills/explain/scripts/yaml-subset.awk plugins/source-control/skills/pull-request/scripts/yaml-subset.awk
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/spawn_noise.py.

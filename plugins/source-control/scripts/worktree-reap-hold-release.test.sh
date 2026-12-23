@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
-IFS=$'\t' read -r REPO_REL _ORIGIN_REL <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_REL _ORIGIN_REL < <(mkrepo_with_origin) || exit 2
 printf 'drafts/\n' >"$REPO_REL/.gitignore"
 git -C "$REPO_REL" add .gitignore
 GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_REL" commit -qm ignore

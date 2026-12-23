@@ -23,7 +23,7 @@ source "$TESTS_LIB"
 # shellcheck source=common.sh
 source "$SCRIPT_DIR/common.sh"
 
-FIX="$(mktemp -d)"
+FIX="$(mktemp -d)" || exit 2
 trap 'rm -rf "$FIX"' EXIT
 
 for fn in wit_require_gitea_id wit_need_gitea_config \

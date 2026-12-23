@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -44,6 +47,16 @@ class TempTree(unittest.TestCase):
             os.utime(path, (stamp, stamp), follow_symlinks=False)
         else:
             os.utime(path, (stamp, stamp))
+
+    def inventory(self, target: Path, **overrides: Any) -> list[dict[str, Any]]:
+        options = di.InventoryOptions(
+            deep=True,
+            home=self.root / "no-home",
+            tmp_dir=self.root / "no-tmp",
+            now=NOW,
+        )
+        options = dataclasses.replace(options, **overrides)
+        return list(di.inventory_rows(target, options))
 
 
 def by_name(rows: list[dict]) -> dict[str, dict]:
@@ -558,16 +571,7 @@ class ProjectTranscriptsTest(TempTree):
 
 class DanglingLinksTest(TempTree):
     def walk(self, target: Path) -> dict[str, dict]:
-        rows = di.inventory_rows(
-            target,
-            di.InventoryOptions(
-                deep=True,
-                home=self.root / "no-home",
-                tmp_dir=self.root / "no-tmp",
-                now=NOW,
-            ),
-        )
-        return by_name(list(rows))
+        return by_name(self.inventory(target))
 
     def test_a_walk_marks_only_links_whose_target_is_gone(self) -> None:
         home = self.mkdir("home")
@@ -590,15 +594,7 @@ class DanglingLinksTest(TempTree):
         root = self.mkdir("root")
         self.write("root/a/file.txt")
         (root / "a" / "loop").symlink_to(root)
-        rows = di.inventory_rows(
-            root,
-            di.InventoryOptions(
-                deep=True,
-                home=self.root / "no-home",
-                tmp_dir=self.root / "no-tmp",
-                now=NOW,
-            ),
-        )
+        rows = self.inventory(root)
         names = [Path(r["name"]).relative_to(root).as_posix() for r in rows]
         self.assertEqual(sorted(names), [".", "a", "a/file.txt", "a/loop"])
 
@@ -785,27 +781,22 @@ class SharedLibDeepeningTest(TempTree):
         for i in range(100):
             self.mkdir(f"bench_fs/srv/work/org/repo-{i}")
             self.mkdir(f"bench_projects/-srv-work-org-repo-{i}")
-        scandir_orig = os.scandir
-        listdir_orig = os.listdir
-        resolve_calls = [0]
-        fs_calls = [0]
+        calls: list[str] = []
 
-        def count_scandir(path):
-            resolve_calls[0] += 1
-            if str(path).startswith(str(bench_fs)):
-                fs_calls[0] += 1
-            return scandir_orig(path)
+        def counting(original: Callable[[Any], Any]) -> Callable[[Any], Any]:
+            def wrapper(path: Any) -> Any:
+                calls.append(str(path))
+                return original(path)
 
-        def count_listdir(path):
-            resolve_calls[0] += 1
-            if str(path).startswith(str(bench_fs)):
-                fs_calls[0] += 1
-            return listdir_orig(path)
+            return wrapper
 
-        with (
-            mock.patch("os.scandir", side_effect=count_scandir),
-            mock.patch("os.listdir", side_effect=count_listdir),
-        ):
+        def fs_calls() -> int:
+            return sum(path.startswith(str(bench_fs)) for path in calls)
+
+        counted = mock.patch.multiple(
+            os, scandir=counting(os.scandir), listdir=counting(os.listdir)
+        )
+        with counted:
             bench_resolver = cp.ProjectSlugResolver(
                 fs_root=bench_fs, cwd_port=cp.TranscriptReaderCwdAdapter()
             )
@@ -813,21 +804,16 @@ class SharedLibDeepeningTest(TempTree):
         self.assertEqual(len(resolutions), 100)
         self.assertTrue(all(r.status == "exists" for r in resolutions))
         self.assertLessEqual(
-            resolve_calls[0],
-            6,
-            f"expected <= 6 total resolve calls, got {resolve_calls[0]}",
+            len(calls), 6, f"expected <= 6 total resolve calls, got {len(calls)}"
         )
-        self.assertEqual(fs_calls[0], 4, f"expected 4 fs_root calls, got {fs_calls[0]}")
+        self.assertEqual(fs_calls(), 4, f"expected 4 fs_root calls, got {fs_calls()}")
 
-        fs_calls[0] = 0
-        with (
-            mock.patch("os.scandir", side_effect=count_scandir),
-            mock.patch("os.listdir", side_effect=count_listdir),
-        ):
+        calls.clear()
+        with counted:
             rows = di.project_transcripts(bench_projects, bench_fs)
         self.assertEqual(len(rows), 100)
         self.assertTrue(all(r["disposition"] == "KEEP" for r in rows))
-        self.assertEqual(fs_calls[0], 4, f"expected 4 fs_root calls, got {fs_calls[0]}")
+        self.assertEqual(fs_calls(), 4, f"expected 4 fs_root calls, got {fs_calls()}")
 
 
 class DeepInventoryArchitectureTest(TempTree):
@@ -845,18 +831,11 @@ class DeepInventoryArchitectureTest(TempTree):
             "home/.claude/plugins/installed_plugins.json",
             json.dumps({"plugins": {"plug@mkt": [{"installPath": str(ver)}]}}),
         )
-        rows = list(
-            di.inventory_rows(
-                claude,
-                di.InventoryOptions(
-                    deep=True,
-                    home=self.root / "home",
-                    tmp_dir=self.root / "no-tmp",
-                    now=NOW,
-                    running=set(),
-                    mounts=frozenset({str(mounted)}),
-                ),
-            )
+        rows = self.inventory(
+            claude,
+            home=self.root / "home",
+            running=set(),
+            mounts=frozenset({str(mounted)}),
         )
         by_path = {r["name"]: r for r in rows}
         self.assertEqual(by_path[str(ver)]["category"], "plugin-cache-version")
@@ -871,15 +850,13 @@ class DeepInventoryArchitectureTest(TempTree):
         self.write("custom-claude/plugins/cache/mkt/plug/1.0.0/plugin.json", "{}")
         temp_git = self.mkdir("custom-claude/plugins/cache/temp_git_1234")
         self.write("custom-claude/plugins/cache/temp_git_1234/.git/objects/pack/a", "x")
-        stale_ts = NOW - (di.TMP_MIN_AGE_DAYS + 2.0) * di.DAY
-        os.utime(temp_git, (stale_ts, stale_ts))
+        self.age(temp_git, di.TMP_MIN_AGE_DAYS + 2.0)
         temp_git_fresh = self.mkdir("custom-claude/plugins/cache/temp_git_fresh")
         self.write(
             "custom-claude/plugins/cache/temp_git_fresh/.git/HEAD",
             "ref: refs/heads/main\n",
         )
-        fresh_ts = NOW - 1.0 * di.DAY
-        os.utime(temp_git_fresh, (fresh_ts, fresh_ts))
+        self.age(temp_git_fresh, 1.0)
         self.write(
             "custom-claude/plugins/installed_plugins.json",
             json.dumps({"plugins": {"plug@mkt": [{"installPath": str(ver)}]}}),
@@ -888,16 +865,8 @@ class DeepInventoryArchitectureTest(TempTree):
 
         cache_rows = {
             r["name"]: r
-            for r in di.inventory_rows(
-                claude / "plugins" / "cache",
-                di.InventoryOptions(
-                    deep=True,
-                    home=self.root / "no-home",
-                    tmp_dir=self.root / "no-tmp",
-                    claude_dir=claude,
-                    now=NOW,
-                    running=set(),
-                ),
+            for r in self.inventory(
+                claude / "plugins" / "cache", claude_dir=claude, running=set()
             )
         }
         self.assertEqual(cache_rows[str(ver)]["category"], "plugin-cache-version")
@@ -913,16 +882,8 @@ class DeepInventoryArchitectureTest(TempTree):
         proj_dir = claude / "projects" / "-definitely-missing-repo-xyz"
         proj_rows = {
             r["name"]: r
-            for r in di.inventory_rows(
-                claude / "projects",
-                di.InventoryOptions(
-                    deep=True,
-                    home=self.root / "no-home",
-                    tmp_dir=self.root / "no-tmp",
-                    claude_dir=claude,
-                    now=NOW,
-                    running=set(),
-                ),
+            for r in self.inventory(
+                claude / "projects", claude_dir=claude, running=set()
             )
         }
         self.assertEqual(proj_rows[str(proj_dir)]["category"], "transcript-dir")

@@ -11,11 +11,14 @@ WORKFLOW="$ROOT/.github/actions/pr-require-checks/check-plugins/action.yml"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=lib/api-budget-library.sh
+. "$ROOT/scripts/lib/api-budget-library.sh"
 # shellcheck source=lib/ci-step.sh
 . "$ROOT/scripts/lib/ci-step.sh"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
+api_budget_library::export "$TMP_ROOT" || exit 1
 
 NAME='Resolve the queued pull request'
 step="$(ci_step::read "$WORKFLOW" "$NAME" "$TMP_ROOT/body.sh")" || ci_step::abort "$WORKFLOW" "$NAME"
