@@ -6,10 +6,9 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type FastCheck from "fast-check";
-import { toolArgs } from "./tlc.ts";
+import { skip, toolArgs } from "./tlc.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
 const skipOpt = { skip };
 
 const PROTOTYPE_KEYS = ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"];
@@ -411,7 +410,7 @@ async function answer(c: Case) {
 
 test(
   "the compiler answers each rule as plain TLC does for generated models",
-  { skip },
+  skipOpt,
   async () => {
     const { default: fc } = await import("fast-check");
     const MODEL = models(fc);

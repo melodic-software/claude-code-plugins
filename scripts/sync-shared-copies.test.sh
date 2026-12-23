@@ -385,7 +385,7 @@ reject "a copy with a .. segment is rejected" "not a path inside the checkout" \
   "lib/esc.mjs plugins/alpha/../../escape.mjs"
 reject "an absolute canonical is rejected" "not a path inside the checkout" \
   "$root/lib/esc.mjs plugins/alpha/lib/abs.mjs"
-outside="$(mktemp -d)"
+outside="$(mktemp -d)" || exit 2
 printf 'secret\n' >"$outside/secret.sh"
 fixture
 ln -s "$outside" "$root/plugins/alpha/out"
@@ -459,7 +459,7 @@ assert_output_contains "--check-bump from another checkout's cwd names the own c
 fixture
 git_init_test_repo "$root" >/dev/null || exit 2
 git -C "$root" add -A && git -C "$root" commit -qm base
-tools="$(mktemp -d)"
+tools="$(mktemp -d)" || exit 2
 cp -R "$root/scripts" "$tools/scripts"
 chmod -R a-w "$tools"
 tools_before="$(find "$tools" | sort)"

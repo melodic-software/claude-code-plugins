@@ -20,16 +20,8 @@ skip() {
   SKIPPED=$((SKIPPED + 1))
   printf 'SKIP (host: %s): %s\n' "$2" "$1"
 }
-assert_not_contains() {
-  if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "must not contain: $3" "$2"; fi
-}
 
 run() { bash "$SCRIPT" "$@" 2>&1; }
-
-commit_all() {
-  git -C "$1" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
-  git -C "$1" -c user.email=t@t -c user.name=t commit -qm "${2:-t}" >/dev/null 2>&1
-}
 
 build_fixture() {
   local dir
@@ -199,9 +191,8 @@ assert_eq "and writes no block into it" "$before" "$(cat "$empty/AGENTS.md")"
 out="$(run write --file "$empty/AGENTS.md" --root "$empty")"
 assert_contains "and says why it wrote nothing" "$out" "NO-INDEX-NEEDED"
 
-run check --file "$empty/AGENTS.md" --root "$empty" >/dev/null 2>&1
-assert_eq "check treats no block and nothing to index as in sync" "0" "$?"
 out="$(run check --file "$empty/AGENTS.md" --root "$empty")"
+assert_eq "check treats no block and nothing to index as in sync" "0" "$?"
 assert_contains "and says so" "$out" "IN-SYNC"
 
 {
@@ -249,9 +240,9 @@ run write --file "$target" --root "$repo" >/dev/null 2>&1
 assert_eq "write succeeds on a file with no block" "0" "$?"
 
 out="$(run check --file "$target" --root "$repo")"
+rc=$?
 assert_contains "check reports IN-SYNC right after a write" "$out" "IN-SYNC"
-run check --file "$target" --root "$repo" >/dev/null 2>&1
-assert_eq "an in-sync check exits 0" "0" "$?"
+assert_eq "an in-sync check exits 0" "0" "$rc"
 
 assert_contains "the written file kept its original content" "$(cat "$target")" "Root shared instructions"
 
@@ -267,11 +258,11 @@ mkdir -p "$repo/docs" && printf 'x\n' >"$repo/docs/x.md"
 commit_all "$repo" new
 
 out="$(run check --file "$target" --root "$repo")"
+rc=$?
 assert_contains "check detects drift after a rule is added" "$out" "DRIFTED"
 assert_contains "and names the row to add" "$out" "ADD	| \`.claude/rules/new.md\` | \`docs/**/*.md\` | Documentation rules |"
 assert_contains "and the command that fixes it" "$out" "FIX	bash "
-run check --file "$target" --root "$repo" >/dev/null 2>&1
-assert_eq "a drifted check exits 1" "1" "$?"
+assert_eq "a drifted check exits 1" "1" "$rc"
 fix_cmd="$(printf '%s\n' "$out" | sed -n 's/^FIX	//p')"
 (cd "$neutral" && eval "$fix_cmd") >/dev/null 2>&1
 out="$(cd "$neutral" && run check --file "$target" --root "$repo")"
@@ -326,9 +317,9 @@ doubled="$repo/DOUBLED.md"
 } >"$doubled"
 
 out="$(run check --file "$doubled" --root "$repo")"
+rc=$?
 assert_contains "check names the ambiguity on a doubled block" "$out" "begin markers"
-run check --file "$doubled" --root "$repo" >/dev/null 2>&1
-assert_eq "check refuses a doubled block with exit 3" "3" "$?"
+assert_eq "check refuses a doubled block with exit 3" "3" "$rc"
 
 run write --file "$doubled" --root "$repo" >/dev/null 2>&1
 assert_eq "write refuses a doubled block with exit 1" "1" "$?"
@@ -358,9 +349,9 @@ printf -- '---\npaths:\n  - "**/*.py"\n---\n# Python\n' >"$unwired/.claude/rules
 commit_all "$unwired"
 
 out="$(run reachable --file "$unwired/AGENTS.md" --root "$unwired")"
+rc=$?
 assert_contains "reachable reports an unimported AGENTS.md as UNREACHABLE" "$out" "UNREACHABLE"
-run reachable --file "$unwired/AGENTS.md" --root "$unwired" >/dev/null 2>&1
-assert_eq "an unreachable target exits 1" "1" "$?"
+assert_eq "an unreachable target exits 1" "1" "$rc"
 
 warn_only() { { bash "$SCRIPT" "$@" >/dev/null; } 2>&1; }
 
@@ -382,10 +373,10 @@ git -C "$native" init -q .
 printf '# Shared\n' >"$native/AGENTS.md"
 commit_all "$native"
 out="$(run reachable --file "$native/AGENTS.md" --root "$native")"
+rc=$?
 assert_contains "an AGENTS.md with no CLAUDE.md above it reports NATIVE" "$out" "NATIVE"
 assert_not_contains "NATIVE is not UNREACHABLE" "$out" "UNREACHABLE"
-run reachable --file "$native/AGENTS.md" --root "$native" >/dev/null 2>&1
-assert_eq "a NATIVE target exits 0" "0" "$?"
+assert_eq "a NATIVE target exits 0" "0" "$rc"
 warn="$(warn_only write --file "$native/AGENTS.md" --root "$native")"
 assert_eq "write does not warn about a NATIVE target" "" "$warn"
 
@@ -410,6 +401,7 @@ printf 'CLAUDE.local.md\n' >"$wiring/.gitignore"
 commit_all "$wiring"
 
 out="$(run wiring --root "$wiring")"
+rc=$?
 assert_contains "wiring reports the bare nested AGENTS.md as UNWIRED" "$out" "UNWIRED	bare/AGENTS.md"
 assert_contains "wiring reports the shimmed one as WIRED" "$out" "WIRED	shimmed/AGENTS.md"
 assert_not_contains "the shimmed one is not UNWIRED" "$out" "UNWIRED	shimmed/AGENTS.md"
@@ -418,8 +410,7 @@ assert_not_contains "the symlinked one is not UNWIRED" "$out" "UNWIRED	linked/AG
 assert_contains "a gitignored CLAUDE.local.md shim counts as wired" "$out" "WIRED	localonly/AGENTS.md"
 assert_not_contains "the local-shim one is not UNWIRED" "$out" "UNWIRED	localonly/AGENTS.md"
 assert_not_contains "the root AGENTS.md is not a wiring row" "$out" "	AGENTS.md	"
-run wiring --root "$wiring" >/dev/null 2>&1
-assert_eq "any UNWIRED row exits 1" "1" "$?"
+assert_eq "any UNWIRED row exits 1" "1" "$rc"
 
 warn="$(warn_only write --file "$wiring/AGENTS.md" --root "$wiring")"
 assert_contains "write warns about the unwired nested AGENTS.md" "$warn" "bare/AGENTS.md is indexed but"
@@ -429,9 +420,9 @@ assert_contains "the unwired file keeps its index row" "$(cat "$wiring/AGENTS.md
 printf '@AGENTS.md\n' >"$wiring/bare/CLAUDE.md"
 commit_all "$wiring"
 out="$(run wiring --root "$wiring")"
+rc=$?
 assert_not_contains "adding the shim clears the UNWIRED row" "$out" "UNWIRED"
-run wiring --root "$wiring" >/dev/null 2>&1
-assert_eq "all wired exits 0" "0" "$?"
+assert_eq "all wired exits 0" "0" "$rc"
 
 nativewiring="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$nativewiring" init -q .
@@ -443,11 +434,11 @@ printf '# Directory notes, no import\n' >"$nativewiring/ownclaude/CLAUDE.md"
 commit_all "$nativewiring"
 
 out="$(run wiring --root "$nativewiring")"
+rc=$?
 assert_contains "no CLAUDE.md above it makes the bare row NATIVE" "$out" "NATIVE	bare/AGENTS.md"
 assert_not_contains "the NATIVE row is not UNWIRED" "$out" "UNWIRED	bare/AGENTS.md"
 assert_contains "a non-importing CLAUDE.md in its own directory keeps it UNWIRED" "$out" "UNWIRED	ownclaude/AGENTS.md"
-run wiring --root "$nativewiring" >/dev/null 2>&1
-assert_eq "a NATIVE row alongside an UNWIRED row still exits 1" "1" "$?"
+assert_eq "a NATIVE row alongside an UNWIRED row still exits 1" "1" "$rc"
 
 printf '@AGENTS.md\n' >"$nativewiring/ownclaude/CLAUDE.md"
 commit_all "$nativewiring"
@@ -472,6 +463,7 @@ printf '@AGENTS.md\n' >"$othertools/src/CLAUDE.md"
 commit_all "$othertools"
 
 out="$(run wiring --root "$othertools")"
+rc=$?
 assert_not_contains "wiring emits no row for a .cursor tree" "$out" ".cursor"
 assert_not_contains "wiring emits no row for a .codex tree" "$out" ".codex"
 assert_not_contains "wiring emits no row for a .github tree" "$out" ".github"
@@ -479,8 +471,7 @@ assert_not_contains "wiring emits no row for a .gemini tree" "$out" ".gemini"
 assert_not_contains "wiring emits no row for a chezmoi dot_gemini tree" "$out" "dot_gemini"
 assert_not_contains "wiring emits no row for a chezmoi dot_codex tree" "$out" "dot_codex"
 assert_contains "wiring still reports an ordinary subtree" "$out" "WIRED	src/AGENTS.md"
-run wiring --root "$othertools" >/dev/null 2>&1
-assert_eq "another tool's unshimmed AGENTS.md does not fail the gate" "0" "$?"
+assert_eq "another tool's unshimmed AGENTS.md does not fail the gate" "0" "$rc"
 
 out="$(run render --root "$othertools")"
 assert_not_contains "the index does not list a .cursor file" "$out" '`.cursor'
@@ -497,9 +488,9 @@ printf '# Service Claude notes, no import\n' >"$dotclaude/svc/.claude/CLAUDE.md"
 commit_all "$dotclaude"
 
 out="$(run wiring --root "$dotclaude")"
+rc=$?
 assert_contains "a nested .claude/CLAUDE.md blocks the AGENTS.md beside it" "$out" "UNWIRED	svc/AGENTS.md"
-run wiring --root "$dotclaude" >/dev/null 2>&1
-assert_eq "and that is a gate failure" "1" "$?"
+assert_eq "and that is a gate failure" "1" "$rc"
 
 printf '@../AGENTS.md\n' >"$dotclaude/svc/.claude/CLAUDE.md"
 commit_all "$dotclaude"
@@ -511,9 +502,9 @@ git -C "$nonested" init -q .
 printf '# Root only\n' >"$nonested/CLAUDE.md"
 commit_all "$nonested"
 out="$(run wiring --root "$nonested")"
+rc=$?
 assert_eq "no nested AGENTS.md says so rather than printing nothing" "NONE" "$out"
-run wiring --root "$nonested" >/dev/null 2>&1
-assert_eq "no nested AGENTS.md exits 0" "0" "$?"
+assert_eq "no nested AGENTS.md exits 0" "0" "$rc"
 
 warn="$(warn_only write --file "$nonested/CLAUDE.md" --root "$nonested")"
 assert_not_contains "the NONE line is not warned about at write time" "$warn" "NONE"

@@ -34,14 +34,21 @@ type Answer = { label: string; flag: string }
 type ResetRow = { file: string; action: string; ask?: { file: string; question: string; yes: Answer; no: Answer } }
 const UNRECORDED = { yes: { label: 'Remove', flag: '--remove-unrecorded' }, no: { label: 'Keep', flag: '--keep-unrecorded' } }
 const QUESTION = 'Reset the files above that have a record? (the question the tool words)'
-const resetPreview = (folders: ResetRow[] = [{ file: '/p/.claude/settings.local.json', action: 'restore' }], sessionProfile: string | null = null): Out => ({
+const RESTORE_ROW: ResetRow = { file: '/p/.claude/settings.local.json', action: 'restore' }
+const loose = (file: string, extra: Record<string, unknown> = {}): ResetRow => ({
+  file,
+  action: 'remove-entries',
+  ask: { file, question: `${file} has no record. Remove its entries?`, ...UNRECORDED, ...extra },
+})
+const resetPreview = (folders: ResetRow[] = [RESTORE_ROW], extra: Record<string, unknown> = {}): Out => ({
   exitCode: 0,
   stdout: JSON.stringify({
-    sessionProfile,
+    sessionProfile: null,
     previewId: 'preview-1',
     question: QUESTION,
     folders: folders.map(f => ({ recorded: f.action !== 'remove-entries', adopted: false, unfinished: false, overwrites: [], lines: [`${f.file}: a line the tool owns.`], ...f })),
     lines: ['Reset looked for profile records in the places the tool owns.', ...folders.map(f => `${f.file}: a line the tool owns.`)],
+    ...extra,
   }),
 })
 
@@ -149,7 +156,13 @@ const turnEnd = ($: any, agentId?: string) =>
 const settle = async () => {
   for (let i = 0; i < 2000; i++) await Promise.resolve()
 }
+const endTurn = async ($: any) => {
+  await turnEnd($)
+  await settle()
+}
 const writes = (w: { runs: string[][] }) => w.runs.filter(r => r[0] === 'apply' && !r.includes('--dry-run'))
+const APPLY_REVIEW = ['apply', 'review', '--for', 'folder', '--defer-off', '--yes']
+const FINISH_REVIEW = ['apply', 'review', '--for', 'folder', '--finish-pending']
 
 const PICKER = {
   plugin: 'plugin-profiles',
@@ -161,12 +174,16 @@ const PICKER = {
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 const PICK_IN_PANE = 'Pick a profile in the pane; the next step shows what it changes and asks before writing.'
 
-const runPicking = async ($: any, w: { logs: string[] }, value: string, surface: (typeof SURFACES)[number] = 'terminal') => {
-  expect((await run($)).text).toBe(PICK_IN_PANE)
+const pressInPane = async ($: any, key: string, surface: (typeof SURFACES)[number] = 'terminal') => {
   const ui = await $.ui.mount({ ...PICKER, surface })
-  await ui.press({ key: `profile:${value}` })
+  await ui.press({ key })
   await settle()
   await ui.unmount()
+}
+
+const runPicking = async ($: any, w: { logs: string[] }, value: string, surface: (typeof SURFACES)[number] = 'terminal') => {
+  expect((await run($)).text).toBe(PICK_IN_PANE)
+  await pressInPane($, `profile:${value}`, surface)
   return w.logs[w.logs.length - 1]
 }
 
@@ -184,8 +201,7 @@ const MODULE_DISABLED = { options: { plugin_profile_module_enabled: false } }
 test('plugin_profile_module_enabled user false overrides repository true and registers nothing', MODULE_DISABLED, async ($, on) => {
   const w = world(on, [], { repoYaml: 'plugin_profile_module_enabled: true\n' })
   await $.session.start({ cwd: '/p' } as any)
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.registered).toEqual([])
   expect(w.runs).toEqual([])
   expect(w.commands).toEqual([])
@@ -194,8 +210,7 @@ test('plugin_profile_module_enabled user false overrides repository true and reg
 test('plugin_profile_module_enabled unset defers to repository false and runs nothing', async ($, on) => {
   const w = world(on, [], { repoYaml: 'plugin_profile_module_enabled: false\n' })
   await $.session.start({ cwd: '/p' } as any)
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.registered).toEqual([])
   expect(w.runs).toEqual([])
   expect(w.commands).toEqual([])
@@ -237,7 +252,7 @@ test('#16818: a pick in the pane previews, asks, writes the on entries, and logs
   const last = await runPicking($, w, 'review')
   expect(w.closed).toEqual(['plugin-profile-picker'])
   expect(w.asks).toEqual([{ question: 'Apply profile review to this folder?', options: ['Cancel', 'Apply'] }])
-  expect(writes(w)).toEqual([['apply', 'review', '--for', 'folder', '--defer-off', '--yes']])
+  expect(writes(w)).toEqual([APPLY_REVIEW])
   expect(last).toBe(`Switched this folder to profile review. ${NEXT_STEP} The plugin it switches off stays loaded in this session until a later /reload-plugins or the next session start.`)
 })
 
@@ -278,10 +293,7 @@ test('#16818: a row reveals its whole description under the pointer, and the foc
 test('#16747: Cancel in the picker pane closes it: nothing chosen, nothing written', async ($, on) => {
   const w = world(on, [])
   expect((await run($)).text).toBe(PICK_IN_PANE)
-  const ui = await $.ui.mount({ ...PICKER, surface: 'mobile' })
-  await ui.press({ key: 'cancel' })
-  await settle()
-  await ui.unmount()
+  await pressInPane($, 'cancel', 'mobile')
   expect(w.logs).toEqual(['No profile chosen; nothing changed.'])
   expect(w.closed).toEqual(['plugin-profile-picker'])
   expect(w.runs).toEqual([['list', '--json']])
@@ -293,11 +305,8 @@ test('#16816: a second /plugin-profile while the pane is open is refused, and th
   expect((await run($)).text).toBe('A profile pick is already open in its pane; pick there, or press Cancel and run /plugin-profile again.')
   expect((await run($, 'planning')).text).toBe('A profile pick is already open in its pane; pick there, or press Cancel and run /plugin-profile again.')
   expect(w.panes).toEqual(['plugin-profile-picker'])
-  const ui = await $.ui.mount({ ...PICKER, surface: 'terminal' })
-  await ui.press({ key: 'profile:review' })
-  await settle()
-  await ui.unmount()
-  expect(writes(w)).toEqual([['apply', 'review', '--for', 'folder', '--defer-off', '--yes']])
+  await pressInPane($, 'profile:review')
+  expect(writes(w)).toEqual([APPLY_REVIEW])
   expect(w.logs[w.logs.length - 1]).toMatch(/^Switched this folder to profile review\./)
 })
 
@@ -309,10 +318,7 @@ test('#16816: a pick in an open pane is refused while a switch from before waits
   )
   expect((await run($)).text).toBe(PICK_IN_PANE)
   armed = true
-  const ui = await $.ui.mount({ ...PICKER, surface: 'terminal' })
-  await ui.press({ key: 'profile:planning' })
-  await settle()
-  await ui.unmount()
+  await pressInPane($, 'profile:planning')
   expect(writes(w)).toEqual([])
   expect(w.logs[w.logs.length - 1]).toMatch(/^A change to this folder's profile is still waiting for its reload/)
 })
@@ -325,16 +331,13 @@ test('#16816: two row presses before the first settles run one switch', async ($
   await settle()
   await ui.unmount()
   expect(w.asks).toEqual([{ question: 'Apply profile review to this folder?', options: ['Cancel', 'Apply'] }])
-  expect(writes(w)).toEqual([['apply', 'review', '--for', 'folder', '--defer-off', '--yes']])
+  expect(writes(w)).toEqual([APPLY_REVIEW])
 })
 
 test('#16816: once the pane closes, /plugin-profile opens it again', async ($, on) => {
   const w = world(on, [])
   expect((await run($)).text).toBe(PICK_IN_PANE)
-  const ui = await $.ui.mount({ ...PICKER, surface: 'terminal' })
-  await ui.press({ key: 'cancel' })
-  await settle()
-  await ui.unmount()
+  await pressInPane($, 'cancel')
   expect((await run($)).text).toBe(PICK_IN_PANE)
   expect(w.panes).toEqual(['plugin-profile-picker', 'plugin-profile-picker'])
 })
@@ -349,7 +352,7 @@ test('AC6: where the pane cannot be placed, the picker pages through every profi
   expect(w.runs).toEqual([
     ['list', '--json'],
     ['apply', 'review', '--for', 'folder', '--defer-off', '--dry-run', '--json'],
-    ['apply', 'review', '--for', 'folder', '--defer-off', '--yes'],
+    APPLY_REVIEW,
   ])
   expect(text).toContain('Switched this folder to profile review.')
   expect(text).toBe(
@@ -394,7 +397,7 @@ test('D22: the confirm names the other sessions in the folder, and Apply still w
   expect(w.asks[0]?.question).toBe(
     'Other sessions in this folder (builder, reviewer) also get this profile at their next reload or start; to give one its own profile, start it with the launch command instead. Apply profile review to this folder?',
   )
-  expect(writes(w)).toEqual([['apply', 'review', '--for', 'folder', '--defer-off', '--yes']])
+  expect(writes(w)).toEqual([APPLY_REVIEW])
 })
 
 test('#16914: the confirm names sessions in a one-session profile apart, as keeping theirs, with each session id', async ($, on) => {
@@ -413,7 +416,7 @@ test('#16914: the confirm names sessions in a one-session profile apart, as keep
 test('AC10: Apply at the MCP prompt writes the on entries, never with --force', async ($, on) => {
   const w = world(on, ['Apply'], { dry: preview({ mcpOrLspOn: ['playwright@melodic-software'] }) })
   await run($, 'review')
-  expect(writes(w)).toEqual([['apply', 'review', '--for', 'folder', '--defer-off', '--yes']])
+  expect(writes(w)).toEqual([APPLY_REVIEW])
   expect(w.runs.flat()).not.toContain('--force')
 })
 
@@ -443,16 +446,14 @@ test('a profile already in force says so and writes nothing', async ($, on) => {
 test('AC9, AC11: the turn end after a switch runs /reload-plugins once, then writes the off entries; never /reload-skills', async ($, on) => {
   const w = world(on, ['Apply'])
   await run($, 'review')
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.commands).toEqual(['reload-plugins'])
   expect(writes(w)).toEqual([
-    ['apply', 'review', '--for', 'folder', '--defer-off', '--yes'],
-    ['apply', 'review', '--for', 'folder', '--finish-pending'],
+    APPLY_REVIEW,
+    FINISH_REVIEW,
   ])
   expect(w.logs).toContain('Profile review is in force. The plugin it switches off stays loaded in this session until a later /reload-plugins or the next session start.')
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.commands).toEqual(['reload-plugins'])
   expect(writes(w).length).toBe(2)
 })
@@ -471,9 +472,8 @@ test('the person running /reload-plugins first finishes the switch, and the turn
   const w = world(on, ['Apply'])
   await run($, 'review')
   await $.command.run({ command: 'reload-plugins', args: '' } as any)
-  expect(writes(w)[1]).toEqual(['apply', 'review', '--for', 'folder', '--finish-pending'])
-  await turnEnd($)
-  await settle()
+  expect(writes(w)[1]).toEqual(FINISH_REVIEW)
+  await endTurn($)
   expect(w.commands).toEqual(['reload-plugins'])
 })
 
@@ -490,21 +490,19 @@ test('an off write that fails leaves the switch named as unfinished', async ($, 
   const w = world(on, ['Apply'], cli)
   await run($, 'review')
   cli.apply = { exitCode: 1, stderr: 'not applied: busy\n' }
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.logs).toContain('The switch to review is unfinished (not applied: busy); /plugin-profile review finishes it.')
 })
 
 test('AC11: the module loaded again by the reload finishes the switch at its session.start', async ($, on) => {
   const w = world(on, ['Apply'], { reloadHangs: true })
   await run($, 'review')
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.commands).toEqual(['reload-plugins'])
   expect(writes(w).length).toBe(1)
   await $.session.start({ cwd: '/p' } as any)
   await settle()
-  expect(writes(w)[1]).toEqual(['apply', 'review', '--for', 'folder', '--finish-pending'])
+  expect(writes(w)[1]).toEqual(FINISH_REVIEW)
 })
 
 test('#17354: the turn end after a switch finishes it with --finish-pending, never a full apply', async ($, on) => {
@@ -512,11 +510,10 @@ test('#17354: the turn end after a switch finishes it with --finish-pending, nev
   const w = world(on, ['Apply'], cli)
   await run($, 'review')
   cli.apply = { exitCode: 0, stdout: 'Nothing to finish: no unfinished switch to review is recorded for /p/.claude/settings.local.json.\n' }
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(writes(w)).toEqual([
-    ['apply', 'review', '--for', 'folder', '--defer-off', '--yes'],
-    ['apply', 'review', '--for', 'folder', '--finish-pending'],
+    APPLY_REVIEW,
+    FINISH_REVIEW,
   ])
   expect(w.runs.some(r => r[0] === 'apply' && r.includes('--yes') && !r.includes('--defer-off'))).toBe(false)
   expect(w.logs).toContain(
@@ -543,8 +540,7 @@ test('#16747: a switch that turns nothing off says only that the profile is in f
   const w = world(on, ['Apply'], { dry: preview({ pending: [] }) })
   const { text } = await run($, 'review')
   expect(text).toBe(`Switched this folder to profile review. ${NEXT_STEP}`)
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.logs).toContain('Profile review is in force.')
   expect(w.logs.some(line => line.startsWith('plugin-profiles:'))).toBe(false)
 })
@@ -554,8 +550,7 @@ test('#16818: a switch that turns off many plugins counts them in the in-force l
   const w = world(on, ['Apply'], { dry: preview({ pending: off }) })
   const { text } = await run($, 'review')
   expect(text).toBe(`Switched this folder to profile review. ${NEXT_STEP} The 38 plugins it switches off stay loaded in this session until a later /reload-plugins or the next session start.`)
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.logs).toContain('Profile review is in force. The 38 plugins it switches off stay loaded in this session until a later /reload-plugins or the next session start.')
   expect([text, ...w.logs].some(line => line.includes('p0@melodic-software'))).toBe(false)
 })
@@ -571,8 +566,7 @@ test('#16747: the picker offers No profile, which previews the clear, asks, clea
     ['clear', '--for', 'folder', '--yes'],
   ])
   expect(text).toBe(`Cleared this folder's profile. ${NEXT_STEP}`)
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.commands).toEqual(['reload-plugins'])
   expect(writes(w)).toEqual([])
   expect(w.logs).toContain('This folder has no profile now; this session loaded the plugins your user and project settings name.')
@@ -600,13 +594,15 @@ test('#16747: in a session started in a one-session profile, a clear says the se
   const w = world(on, ['Apply'], { clearDry: clearPreview({ sessionProfile: 'review', lines: ['Clears profile build from /p/.claude/settings.local.json.', sessionLine] }) })
   await runPicking($, w, 'No profile')
   expect(w.logs).toContain(sessionLine)
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.logs).toContain('This folder has no profile now; this session keeps its one-session profile review.')
   expect(w.logs).not.toContain('This folder has no profile now; this session loaded the plugins your user and project settings name.')
 })
 
 const resets = (w: { runs: string[][] }) => w.runs.filter(r => r[0] === 'reset' && !r.includes('--dry-run'))
+const PICKED = '/a/.claude/settings.local.json'
+const PICK_ARGS = ['reset', '--yes', '--json', '--preview-id', 'preview-1']
+const ALL_RESET = `Reset every profile this machine records. ${NEXT_STEP}`
 
 test('#17354: the picker shows Reset under No profile, previews the reset, asks, resets, and reloads at the turn end', async ($, on) => {
   const w = world(on, ['Apply'])
@@ -616,12 +612,11 @@ test('#17354: the picker shows Reset under No profile, previews the reset, asks,
   expect(w.asks).toEqual([{ question: QUESTION, options: ['Cancel', 'Apply'] }])
   expect(w.runs.slice(1)).toEqual([
     ['reset', '--dry-run', '--json'],
-    ['reset', '--yes', '--json', '--preview-id', 'preview-1'],
+    PICK_ARGS,
   ])
   expect(w.logs).toContain('Restored /p/.claude/settings.local.json (profile review).')
-  expect(text).toBe(`Reset every profile this machine records. ${NEXT_STEP}`)
-  await turnEnd($)
-  await settle()
+  expect(text).toBe(ALL_RESET)
+  await endTurn($)
   expect(w.commands).toEqual(['reload-plugins'])
   expect(writes(w)).toEqual([])
   expect(w.logs).toContain('The profiles on this machine are reset; this session loaded the plugins its settings name now.')
@@ -631,14 +626,12 @@ test('#17354: Cancel at the reset confirm resets nothing', async ($, on) => {
   const w = world(on, ['Cancel'])
   expect(await runPicking($, w, 'Reset')).toBe('Not reset; nothing changed.')
   expect(resets(w)).toEqual([])
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.commands).toEqual([])
 })
 
 test('#17354: each folder without a record gets its own question, and only Remove passes it to reset; every reset question is headed Reset', async ($, on) => {
-  const loose = (file: string) => ({ file, action: 'remove-entries', ask: { file, question: `${file} has no record. Remove its entries?`, ...UNRECORDED } })
-  const resetDry = resetPreview([{ file: '/p/.claude/settings.local.json', action: 'restore' }, loose('/a/.claude/settings.local.json'), loose('/b/.claude/settings.local.json')])
+  const resetDry = resetPreview([RESTORE_ROW, loose('/a/.claude/settings.local.json'), loose('/b/.claude/settings.local.json')])
   const w = world(on, ['Apply', 'Keep', 'Remove'], { resetDry })
   await runPicking($, w, 'Reset')
   expect(w.headers).toEqual(['Reset', 'Reset', 'Reset'])
@@ -647,18 +640,14 @@ test('#17354: each folder without a record gets its own question, and only Remov
     { question: '/a/.claude/settings.local.json has no record. Remove its entries?', options: ['Keep', 'Remove'] },
     { question: '/b/.claude/settings.local.json has no record. Remove its entries?', options: ['Keep', 'Remove'] },
   ])
-  expect(resets(w)).toEqual([['reset', '--yes', '--json', '--preview-id', 'preview-1', '--remove-unrecorded', '/b/.claude/settings.local.json', '--keep-unrecorded', '/a/.claude/settings.local.json']])
+  expect(resets(w)).toEqual([[...PICK_ARGS, '--remove-unrecorded', '/b/.claude/settings.local.json', '--keep-unrecorded', '/a/.claude/settings.local.json']])
 })
 
-const PICKED = '/a/.claude/settings.local.json'
-const PICK_ARGS = ['reset', '--yes', '--json', '--preview-id', 'preview-1']
-const ALL_RESET = `Reset every profile this machine records. ${NEXT_STEP}`
 const OWN_ONLY = `Reset only the files you answered yes for; every file the one question covers keeps its profile. ${NEXT_STEP}`
 const pickerCell = (first: string, own: string, runs: string[][], text: string) => async ($: any, on: any) => {
-  const ask = { file: PICKED, question: `${PICKED} has no record. Remove its entries?`, ...UNRECORDED }
-  const w = world(on, [first, own], { resetDry: resetPreview([{ file: '/p/.claude/settings.local.json', action: 'restore' }, { file: PICKED, action: 'remove-entries', ask }]) })
+  const w = world(on, [first, own], { resetDry: resetPreview([RESTORE_ROW, loose(PICKED)]) })
   expect(await runPicking($, w, 'Reset')).toBe(text)
-  expect(w.asks.map(a => a.question)).toEqual([QUESTION, ask.question])
+  expect(w.asks.map(a => a.question)).toEqual([QUESTION, `${PICKED} has no record. Remove its entries?`])
   expect(resets(w)).toEqual(runs)
 }
 
@@ -673,30 +662,27 @@ test('#17354: a file whose earlier reset was cut off gets its own question with 
     action: 'finish-cut-off',
     ask: { file, question: `An earlier reset of ${file} was cut off and the file changed since. Put back?`, yes: { label: 'Put back', flag: '--finish-cut-off' }, no: { label: 'Keep', flag: '--keep-cut-off' } },
   })
-  const dry = JSON.parse(resetPreview([cut('/a/.claude/settings.local.json'), cut('/b/.claude/settings.local.json')]).stdout as string)
-  const resetDry = { exitCode: 0, stdout: JSON.stringify({ ...dry, question: null }) }
+  const resetDry = resetPreview([cut('/a/.claude/settings.local.json'), cut('/b/.claude/settings.local.json')], { question: null })
   const w = world(on, ['Put back', 'Keep'], { resetDry })
-  expect(await runPicking($, w, 'Reset')).toBe(`Reset every profile this machine records. ${NEXT_STEP}`)
+  expect(await runPicking($, w, 'Reset')).toBe(ALL_RESET)
   expect(w.asks).toEqual([
     { question: 'An earlier reset of /a/.claude/settings.local.json was cut off and the file changed since. Put back?', options: ['Keep', 'Put back'] },
     { question: 'An earlier reset of /b/.claude/settings.local.json was cut off and the file changed since. Put back?', options: ['Keep', 'Put back'] },
   ])
-  expect(resets(w)).toEqual([['reset', '--yes', '--json', '--preview-id', 'preview-1', '--finish-cut-off', '/a/.claude/settings.local.json', '--keep-cut-off', '/b/.claude/settings.local.json']])
+  expect(resets(w)).toEqual([[...PICK_ARGS, '--finish-cut-off', '/a/.claude/settings.local.json', '--keep-cut-off', '/b/.claude/settings.local.json']])
 })
 
 test('#17354: a file question dismissed with Esc is its answer that changes nothing, listed first', async ($, on) => {
-  const ask = { file: PICKED, question: `${PICKED} has no record. Remove its entries?`, ...UNRECORDED }
-  const w = world(on, ['Apply'], { resetDry: resetPreview([{ file: '/p/.claude/settings.local.json', action: 'restore' }, { file: PICKED, action: 'remove-entries', ask }]) })
+  const w = world(on, ['Apply'], { resetDry: resetPreview([RESTORE_ROW, loose(PICKED)]) })
   expect(await runPicking($, w, 'Reset')).toBe(ALL_RESET)
   expect(w.asks.map(a => a.options)).toEqual([['Cancel', 'Apply'], ['Keep', 'Remove']])
   expect(resets(w)).toEqual([[...PICK_ARGS, '--keep-unrecorded', PICKED]])
 })
 
 test("#17354: each reset question shows the tool's recommended answer and its reason as a hint, and the answer that changes nothing stays first", async ($, on) => {
-  const ask = { file: PICKED, question: `${PICKED} has no record. Remove its entries?`, ...UNRECORDED, recommend: { answer: 'no', reason: 'Reset did not write these entries, so they may be your own.' } }
-  const dry = JSON.parse(resetPreview([{ file: '/p/.claude/settings.local.json', action: 'restore' }, { file: PICKED, action: 'remove-entries', ask }]).stdout as string)
+  const recommend = { answer: 'no', reason: 'Reset did not write these entries, so they may be your own.' }
   const questionRecommend = { asked: { answer: 'yes', reason: 'You asked for a reset (the reason the tool words).' }, unasked: { answer: 'no', reason: 'Nobody asked (the tool words it).' } }
-  const w = world(on, ['Apply', 'Keep'], { resetDry: { exitCode: 0, stdout: JSON.stringify({ ...dry, questionRecommend }) } })
+  const w = world(on, ['Apply', 'Keep'], { resetDry: resetPreview([RESTORE_ROW, loose(PICKED, { recommend })], { questionRecommend }) })
   await runPicking($, w, 'Reset')
   const hints = w.logs.filter(line => line.startsWith('Recommended: '))
   expect(hints).toEqual(['Recommended: Apply. You asked for a reset (the reason the tool words).', 'Recommended: Keep. Reset did not write these entries, so they may be your own.'])
@@ -707,8 +693,7 @@ test('#17354: a reset the tool refuses shows its reason and arms no reload', asy
   const refusal = 'not reset: what reset would write changed since the preview; nothing was written. Look at the new preview: reset --dry-run'
   const w = world(on, ['Apply'], { reset: { exitCode: 1, stderr: `${refusal}\n` } })
   expect(await runPicking($, w, 'Reset')).toBe(refusal)
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.commands).toEqual([])
 })
 
@@ -717,14 +702,12 @@ test('#17354: a reset that skipped a file shows each result line and reloads', a
   const w = world(on, ['Apply'], { reset: { exitCode: 3, stdout: JSON.stringify({ lines }) } })
   expect(await runPicking($, w, 'Reset')).toBe(`Reset did not finish every file; the lines above name each one skipped and why. Run /plugin-profile and pick Reset again for those. ${NEXT_STEP}`)
   expect(w.logs).toContain(lines[0])
-  await turnEnd($)
-  await settle()
+  await endTurn($)
   expect(w.commands).toEqual(['reload-plugins'])
 })
 
 test('#17354: after a complete reset, picking Reset says there is nothing to reset and asks nothing', async ($, on) => {
-  const done = JSON.parse(resetPreview([]).stdout as string)
-  const resetDry = { exitCode: 0, stdout: JSON.stringify({ ...done, question: null, unchangedSinceReset: ['/p/.claude/settings.local.json'] }) }
+  const resetDry = resetPreview([], { question: null, unchangedSinceReset: ['/p/.claude/settings.local.json'] })
   const w = world(on, [], { resetDry })
   expect(await runPicking($, w, 'Reset')).toBe('Nothing to reset: each file reset already handled is unchanged since.')
   expect(w.asks).toEqual([])

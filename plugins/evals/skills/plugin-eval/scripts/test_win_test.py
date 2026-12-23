@@ -56,7 +56,9 @@ WIN = shifted((0.30, 0.25, 0.35, 0.28, 0.32))
 
 class WinTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
 
     def write(self, name, value):
         path = self.tmp / name
@@ -64,6 +66,14 @@ class WinTest(unittest.TestCase):
             value if isinstance(value, str) else json.dumps(value), encoding="utf-8"
         )
         return str(path)
+
+    def run_script(self, *args: str):
+        return subprocess.run(  # noqa: S603 - invoking local script under test
+            [sys.executable, str(SCRIPT), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
     def run_test(self, a2, b=None, **opts: Any):
         a = opts.pop("a", A)
@@ -76,12 +86,7 @@ class WinTest(unittest.TestCase):
         args += ["--a2", self.write("a2.json", result(a2, names))]
         if b is not None:
             args += ["--edit", self.write("b.json", result(b, names))]
-        return subprocess.run(  # noqa: S603 - invoking local script under test
-            [sys.executable, str(SCRIPT), *args, *extra],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        return self.run_script(*args, *extra)
 
     def assert_gate(self, proc, gate):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
@@ -185,27 +190,15 @@ class WinTest(unittest.TestCase):
             "--a2",
             self.write("p.json", result(QUIET, partial=True)),
         ]
-        proc = subprocess.run(  # noqa: S603 - invoking local script under test
-            [sys.executable, str(SCRIPT), *args],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        proc = self.run_script(*args)
         self.assert_gate(proc, "partial")
 
     def test_an_unreadable_file_is_a_usage_error(self):
-        proc = subprocess.run(  # noqa: S603 - invoking local script under test
-            [
-                sys.executable,
-                str(SCRIPT),
-                "--a",
-                str(self.tmp / "none.json"),
-                "--a2",
-                str(self.tmp / "none.json"),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
+        proc = self.run_script(
+            "--a",
+            str(self.tmp / "none.json"),
+            "--a2",
+            str(self.tmp / "none.json"),
         )
         self.assertEqual(proc.returncode, 2)
 

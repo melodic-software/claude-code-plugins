@@ -69,7 +69,7 @@ init_fixture_repo() {
 }
 
 seed_market_repo() {
-  local case_dir="$1" repo="$1/market"
+  local repo="$1/market"
   init_fixture_repo "$repo"
   write "$repo/.claude-plugin/marketplace.json" \
     '{"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}'
@@ -105,6 +105,12 @@ seed_cache_from() {
   echo "$cache"
 }
 
+write_market() {
+  local case_dir="$1" location="$2" updated="${3:-2026-01-01T00:00:00Z}"
+  write "$case_dir/known_marketplaces.json" \
+    "{\"market1\": {\"installLocation\": \"$location\", \"lastUpdated\": \"$updated\"}}"
+}
+
 seed_state() {
   local case_dir="$1" sha="$2" scope="${3:-user}" project_path="${4:-}"
   local extra=""
@@ -117,18 +123,7 @@ seed_state() {
       ]
     }
   }"
-  write "$case_dir/known_marketplaces.json" \
-    "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
-}
-
-run_check() {
-  local case_dir="$1"
-  shift
-  env \
-    CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    CACHE_CONTENT_STAT_CACHE_DIR="${CACHE_CONTENT_STAT_CACHE_DIR-$case_dir/stat-cache}" \
-    bash "$SCRIPT" "$@" 2>&1
+  write_market "$case_dir" "$case_dir/market"
 }
 
 run_check_stdout() {
@@ -139,6 +134,10 @@ run_check_stdout() {
     CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
     CACHE_CONTENT_STAT_CACHE_DIR="${CACHE_CONTENT_STAT_CACHE_DIR-$case_dir/stat-cache}" \
     bash "$SCRIPT" "$@"
+}
+
+run_check() {
+  run_check_stdout "$@" 2>&1
 }
 
 CASE_NUM=$((CASE_NUM + 1))
@@ -234,8 +233,7 @@ write "$case_dir/installed_plugins.json" "{
     ]
   }
 }"
-write "$case_dir/known_marketplaces.json" \
-  "{\"market1\": {\"installLocation\": \"$case_dir/shallow\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+write_market "$case_dir" "$case_dir/shallow"
 out=$(run_check "$case_dir" --marketplace market1 --scope all)
 rc=$?
 assert_exit "one-commit clone: exit 0" 0 "$rc"
@@ -717,11 +715,7 @@ STUB_PATH_ENTRY="$case_dir/stub"
 if command -v cygpath >/dev/null 2>&1; then
   STUB_PATH_ENTRY="$(cygpath -u "$case_dir/stub")"
 fi
-out=$(env PATH="$STUB_PATH_ENTRY:$PATH" \
-  CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-  CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-  CACHE_CONTENT_STAT_CACHE_DIR="$case_dir/stat-cache" \
-  bash "$SCRIPT" --marketplace market1 2>&1)
+out=$(PATH="$STUB_PATH_ENTRY:$PATH" run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "hash-batch-misaligned: exit 0" 0 "$rc"
 assert_eq "hash-batch-misaligned: verdict names the broken contract" \
@@ -756,8 +750,7 @@ write "$case_dir/installed_plugins.json" "{
     ]
   }
 }"
-write "$case_dir/known_marketplaces.json" \
-  "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+write_market "$case_dir" "$case_dir/market"
 out=$(run_check "$case_dir" --marketplace market1 --scope all)
 rc=$?
 assert_exit "shared source dir, two shas: exit 0" 0 "$rc"
@@ -797,8 +790,7 @@ write "$case_dir/installed_plugins.json" "{
     ]
   }
 }"
-write "$case_dir/known_marketplaces.json" \
-  "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+write_market "$case_dir" "$case_dir/market"
 out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "nested sources: exit 0" 0 "$rc"
@@ -892,8 +884,7 @@ write "$case_dir/installed_plugins.json" "$(jq -n --arg c "$case_dir" --arg s "$
     r("project") + {projectPath: ($c + "/present-repo")},
     r("local") + {projectPath: ($c + "/gone-a")},
     r("project") + {projectPath: ($c + "/gone-b")}]}}')"
-write "$case_dir/known_marketplaces.json" \
-  "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+write_market "$case_dir" "$case_dir/market"
 out=$(run_check_stdout "$case_dir" --marketplace market1 --scope all)
 fleet=$(env FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
   FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
@@ -932,11 +923,8 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 run_spy_check() {
   : >"$case_dir/hashed.log"
-  env PATH="$SPY_PATH:$PATH" \
-    CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    CACHE_CONTENT_STAT_CACHE_DIR="${1:-$case_dir/stat-cache}" \
-    bash "$SCRIPT" --marketplace market1 2>&1
+  PATH="$SPY_PATH:$PATH" CACHE_CONTENT_STAT_CACHE_DIR="${1:-$case_dir/stat-cache}" \
+    run_check "$case_dir" --marketplace market1
 }
 if [[ "${OSTYPE:-}" == darwin* ]]; then
   printf 'SKIP: stat cache cases — BSD find on macOS lacks -printf; script falls back to full hashing\n' >&2
@@ -992,8 +980,7 @@ else
   out6=$(run_spy_check)
   assert_eq "stat cache: post-restore repeat run matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out6" 2>/dev/null)"
   assert_eq "stat cache: post-restore repeat run hashes 0 files" "0" "$(grep -c . "$case_dir/hashed.log" || true)"
-  write "$case_dir/known_marketplaces.json" \
-    "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-02T00:00:00Z\"}}"
+  write_market "$case_dir" "$case_dir/market" 2026-01-02T00:00:00Z
   out7=$(run_spy_check)
   hashed7=$(grep -c . "$case_dir/hashed.log" || true)
   assert_eq "stat cache: catalog refresh still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out7" 2>/dev/null)"

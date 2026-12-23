@@ -41,6 +41,7 @@ assert_not_contains() {
     *) pass "$1" ;;
   esac
 }
+resolved_of() { sed -n 's/^resolved=\[\(.*\)\]$/\1/p' <<<"$1"; }
 skip_case() {
   SKIPPED_N=$((SKIPPED_N + 1))
   printf 'SKIP: %s\n' "$1" >&2
@@ -51,9 +52,10 @@ if [[ ! -f "$TEMPLATE" ]]; then
   exit 1
 fi
 
+TTY_SEAM='s|exec 3</dev/tty|exec 3<"$WIZARD_TEST_TTY"|'
 LIB="$TEST_TMPDIR/wizard-lib.sh"
 awk '/^# STAGES/ { exit } { print }' "$TEMPLATE" |
-  sed 's|exec 3</dev/tty|exec 3<"$WIZARD_TEST_TTY"|' >"$LIB"
+  sed "$TTY_SEAM" >"$LIB"
 
 STUB_BIN="$TEST_TMPDIR/bin"
 mkdir -p "$STUB_BIN"
@@ -181,13 +183,14 @@ assert_eq "example TOTAL_STAGES matches the stage() calls below the marker" \
   "$(grep -E '^[[:space:]]*TOTAL_STAGES=' "$STAGES_SECTION" | tail -n1 | cut -d= -f2)" \
   "$(grep -cE '^[[:space:]]*stage "' "$STAGES_SECTION")"
 
+no_tty=()
 if setsid --wait true >/dev/null 2>&1; then
-  out="$(setsid --wait bash "$TEMPLATE" </dev/null 2>&1)"
-  rc=$?
-  assert_exit "shipped template refuses to start with no controlling TTY" 1 "$rc"
-  assert_contains "... and names the reason" "$out" "no interactive terminal"
+  no_tty=(setsid --wait bash)
 elif ! (exec 3</dev/tty) 2>/dev/null; then
-  out="$(bash "$TEMPLATE" </dev/null 2>&1)"
+  no_tty=(bash)
+fi
+if ((${#no_tty[@]})); then
+  out="$("${no_tty[@]}" "$TEMPLATE" </dev/null 2>&1)"
   rc=$?
   assert_exit "shipped template refuses to start with no controlling TTY" 1 "$rc"
   assert_contains "... and names the reason" "$out" "no interactive terminal"
@@ -412,7 +415,7 @@ BODY
 )"
 assert_contains "declining an outside symlink target writes nothing" "$out" "target:UNCHANGED"
 assert_contains "... and exits nonzero" "$out" "rc=1"
-resolved="$(printf '%s\n' "$out" | sed -n 's/^resolved=\[\(.*\)\]$/\1/p')"
+resolved="$(resolved_of "$out")"
 assert_contains "... after naming the resolved destination" "$out" "outside this project: $resolved"
 
 out="$(
@@ -466,7 +469,7 @@ if cmp -s "\$outside/second" "\$outside/second.before"; then echo "second:UNCHAN
 printf 'resolved=[%s]\n' "\$(cd -P "\$outside" && pwd -P)/second"
 BODY
 )"
-resolved="$(printf '%s\n' "$out" | sed -n 's/^resolved=\[\(.*\)\]$/\1/p')"
+resolved="$(resolved_of "$out")"
 assert_contains "a link repointed after a confirmed write asks again" "$out" "outside this project: $resolved"
 assert_contains "... and a decline leaves the new target untouched" "$out" "second:UNCHANGED"
 assert_contains "... exiting nonzero" "$out" "rc=1"
@@ -500,7 +503,7 @@ printf 'outside_files=%s\n' "\$(find "\$outside" -type f | wc -l | tr -d ' ')"
 printf 'resolved=[%s]\n' "\$(cd -P "\$outside" && pwd -P)/.env"
 BODY
 )"
-resolved="$(printf '%s\n' "$out" | sed -n 's/^resolved=\[\(.*\)\]$/\1/p')"
+resolved="$(resolved_of "$out")"
 assert_contains "an env file under a symlinked outside directory names the resolved destination" "$out" "outside this project: $resolved"
 assert_contains "... and a decline writes nothing there" "$out" "outside_files=0"
 assert_contains "... exiting nonzero" "$out" "rc=1"
@@ -559,7 +562,7 @@ if cmp -s .git/config config.before; then echo "target:UNCHANGED"; else echo "ta
 printf 'resolved=[%s]\n' "\$(pwd -P)/.git/config"
 BODY
 )"
-resolved="$(printf '%s\n' "$out" | sed -n 's/^resolved=\[\(.*\)\]$/\1/p')"
+resolved="$(resolved_of "$out")"
 assert_contains "declining an env file linked into .git writes nothing" "$out" "target:UNCHANGED"
 assert_contains "... exiting nonzero" "$out" "rc=1"
 assert_contains "... after naming the resolved git metadata path" "$out" "resolves into git metadata: $resolved"
@@ -599,26 +602,12 @@ assert_contains "a confirmed env file linked into .git is written through" "$out
 assert_contains "... after the git metadata gate asked" "$out" "resolves into git metadata"
 assert_contains "... exiting 0" "$out" "rc=0"
 
-out="$(
-  case_run "$TTY_N" <<'BODY'
-mkdir -p vendor/lib/.git
-printf '[core]\n' >vendor/lib/.git/config
-cp vendor/lib/.git/config config.before
-ln -s vendor/lib/.git/config .env
-_drain_tty() { :; }
-(write_env LEAKED 'typed-secret')
-printf 'rc=%s\n' "$?"
-if cmp -s vendor/lib/.git/config config.before; then echo "target:UNCHANGED"; else echo "target:CHANGED"; fi
-BODY
-)"
-assert_contains "an env file linked into a nested repository's .git asks first" "$out" "resolves into git metadata"
-assert_contains "... and a decline writes nothing" "$out" "target:UNCHANGED"
-assert_contains "... exiting nonzero" "$out" "rc=1"
-
-for gitdir in .GIT .Git; do
+for gitdir in vendor/lib/.git .GIT .Git; do
+  label="$gitdir"
+  [[ "$gitdir" == vendor/lib/.git ]] && label="a nested repository's .git"
   out="$(
     case_run "$TTY_N" <<BODY
-mkdir $gitdir
+mkdir -p $gitdir
 printf '[core]\n' >$gitdir/config
 cp $gitdir/config config.before
 ln -s $gitdir/config .env
@@ -628,7 +617,7 @@ printf 'rc=%s\n' "\$?"
 if cmp -s $gitdir/config config.before; then echo "target:UNCHANGED"; else echo "target:CHANGED"; fi
 BODY
   )"
-  assert_contains "an env file linked into $gitdir asks first" "$out" "resolves into git metadata"
+  assert_contains "an env file linked into $label asks first" "$out" "resolves into git metadata"
   assert_contains "... and a decline writes nothing" "$out" "target:UNCHANGED"
   assert_contains "... exiting nonzero" "$out" "rc=1"
 done
@@ -695,8 +684,6 @@ done
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 git init -q . >/dev/null 2>&1
-git config user.email fixture@example.com
-git config user.name fixture
 write_env A 1
 write_env B 2
 finish
@@ -710,8 +697,6 @@ assert_contains "... and lands in the closing summary" "$out" "add it to .gitign
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 git init -q . >/dev/null 2>&1
-git config user.email fixture@example.com
-git config user.name fixture
 printf '.env\n' >.gitignore
 write_env A 1
 finish
@@ -822,6 +807,7 @@ printf 'value=[%s]\n' "${MY_KEY-}"
 BODY
 )"
 assert_contains "ask assigns the typed line to the named variable" "$out" "value=[typed-value]"
+assert_not_contains "ask offers no default when nothing is stored" "$out" "Enter keeps current"
 
 out="$(
   case_run "$TTY_BLANK" <<'BODY'
@@ -841,14 +827,6 @@ printf 'value=[%s]\n' "${MY_KEY-}"
 BODY
 )"
 assert_contains "a typed answer overrides the stored value" "$out" "value=[typed-value]"
-
-out="$(
-  case_run "$TTY_VALUE" <<'BODY'
-ask MY_KEY "Value:"
-printf 'value=[%s]\n' "${MY_KEY-}"
-BODY
-)"
-assert_not_contains "ask offers no default when nothing is stored" "$out" "Enter keeps current"
 
 out="$(
   case_run "$TTY_SECRET" <<'BODY'
@@ -989,6 +967,10 @@ mkdir -p "$GH_CAPTURE"
 : >"$GH_CAPTURE/argv"
 : >"$GH_CAPTURE/stdin"
 '
+GH_SKIP_BODY='set_secret TOKEN a-real-value
+printf '\''rc=%s\n'\'' "$?"
+printf '\''setcalls=%s\n'\'' "$(grep -c '\''secret set'\'' "$GH_CAPTURE/argv")"
+printf '\''skipped=[%s]\n'\'' "${SKIPPED[*]-}"'
 
 out="$(
   case_run "$TTY_EOF" <<BODY
@@ -1010,10 +992,7 @@ out="$(
   case_run "$TTY_EOF" <<BODY
 $GH_PRELUDE
 export GH_STUB_AUTH_RC=1
-set_secret TOKEN a-real-value
-printf 'rc=%s\n' "\$?"
-printf 'setcalls=%s\n' "\$(grep -c 'secret set' "\$GH_CAPTURE/argv")"
-printf 'skipped=[%s]\n' "\${SKIPPED[*]-}"
+$GH_SKIP_BODY
 BODY
 )"
 assert_contains "an unusable gh degrades to a skip, it does not fail the wizard" "$out" "rc=0"
@@ -1076,10 +1055,7 @@ out="$(
   case_run "$TTY_N" <<BODY
 $GH_PRELUDE
 _drain_tty() { :; }
-set_secret TOKEN a-real-value
-printf 'rc=%s\n' "\$?"
-printf 'setcalls=%s\n' "\$(grep -c 'secret set' "\$GH_CAPTURE/argv")"
-printf 'skipped=[%s]\n' "\${SKIPPED[*]-}"
+$GH_SKIP_BODY
 BODY
 )"
 assert_contains "declining the repo confirmation writes nothing" "$out" "setcalls=0"
@@ -1091,10 +1067,7 @@ out="$(
   case_run "$TTY_EOF" <<BODY
 $GH_PRELUDE
 export GH_STUB_REPO_RC=1
-set_secret TOKEN a-real-value
-printf 'rc=%s\n' "\$?"
-printf 'setcalls=%s\n' "\$(grep -c 'secret set' "\$GH_CAPTURE/argv")"
-printf 'skipped=[%s]\n' "\${SKIPPED[*]-}"
+$GH_SKIP_BODY
 BODY
 )"
 assert_contains "an unresolvable repo skips the write" "$out" "setcalls=0"
@@ -1132,10 +1105,7 @@ assert_contains "stage increments across calls" "$out" "Stage 2/3"
 assert_contains "stage prints its title" "$out" "First thing"
 assert_contains "say/step/note/warn all reach the human" "$out" "an instruction"
 assert_contains "... including the caution" "$out" "a caution"
-case "$out" in
-  *$'\033'*) fail "no ANSI escapes when stdout is not a terminal" "no ESC bytes" "escapes present" ;;
-  *) pass "no ANSI escapes when stdout is not a terminal" ;;
-esac
+assert_not_contains "no ANSI escapes when stdout is not a terminal" "$out" $'\033'
 
 out="$(
   case_run "$TTY_Y" <<BODY
@@ -1332,7 +1302,7 @@ BODY
 edit_case() {
   local mode="$1" script pad
   script="$(mktemp "$TEST_TMPDIR/edit.XXXXXX")"
-  sed 's|exec 3</dev/tty|exec 3<"$WIZARD_TEST_TTY"|' "$TEMPLATE" |
+  sed "$TTY_SEAM" "$TEMPLATE" |
     awk -v mode="$mode" -v body="$EDIT_BODY" '
       /^run_wizard\(\) \{$/ {
         if (mode == "wrapped") print
@@ -1432,7 +1402,7 @@ BODY
 assert_contains "dry run: the banner says so before the first stage" "$out" "Dry run: nothing is written"
 
 WHOLE_DRY="$TEST_TMPDIR/whole-dry.sh"
-sed -e 's|exec 3</dev/tty|exec 3<"$WIZARD_TEST_TTY"|' \
+sed -e "$TTY_SEAM" \
   -e 's|while read -r -t 0 -u 3; do|while false; do|' "$TEMPLATE" >"$WHOLE_DRY"
 assert_eq "seam: the drain loop the whole-file case switches off is present once" 1 \
   "$(grep -c 'while false; do' "$WHOLE_DRY")"

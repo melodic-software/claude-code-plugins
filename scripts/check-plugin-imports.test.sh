@@ -214,7 +214,7 @@ if [[ $RC == 2 && $OUT == usage:* ]]; then
 else
   bad "an argument is a usage error, exit 2" "rc=$RC out=$OUT"
 fi
-plain="$(mktemp -d)"
+plain="$(mktemp -d)" || exit 2
 RC=0
 OUT="$(CHECK_DATA_ROOT="$plain" bash "$f/scripts/check-plugin-imports.sh" 2>&1)" || RC=$?
 rm -rf "$plain"

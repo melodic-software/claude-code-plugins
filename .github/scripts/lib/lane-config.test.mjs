@@ -49,6 +49,18 @@ test("readLaneConfig refuses symlinks resolving outside base-path", () => {
   }
 });
 
+test("the CLI runs when it is started through a symlinked path", () => {
+  const dir = tempDir("lane-config-link-");
+  try {
+    symlinkSync(REPO, path.join(dir, "base"));
+    const run = spawnSync(process.execPath, [path.join(dir, "base", path.relative(REPO, SCRIPT)), "model-route"], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    assert.equal(run.status, 1);
+    assert.match(run.stdout, /usage: lane-config\.mjs model-route <route>/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("readModelRoute validates model, effort and max-turns, and CLI writes GITHUB_OUTPUT", () => {
   const dir = tempDir("lane-config-cli-");
   try {
