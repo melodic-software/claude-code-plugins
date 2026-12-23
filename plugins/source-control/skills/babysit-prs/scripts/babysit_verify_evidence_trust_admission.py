@@ -37,7 +37,8 @@ from babysit_verify_evidence_constants import (
     VERDICT_HEADING,
     VERDICT_MARKER,
 )
-from babysit_verify_evidence_models import _is_bot, _UnreadableError
+from babysit_verify_evidence_models import _UnreadableError
+from babysit_verify_evidence_trust_rules import is_bot_actor
 
 
 def _ve() -> ModuleType:
@@ -80,7 +81,7 @@ def own_agent_text(issue: Any, ids: frozenset[int]) -> bool:
         and author.get("databaseId") in ids
         and (
             issue.get("lastEditedAt") is None
-            or _is_bot(issue.get("editor"), author.get("databaseId"))
+            or is_bot_actor(issue.get("editor"), author.get("databaseId"))
         )
     )
 
@@ -120,7 +121,7 @@ def admission_record(comments: list[Any], app_id: int) -> dict[str, Any] | None:
     for comment in map(json_object, comments):
         text = comment.get("body")
         if (
-            not _is_bot(comment.get("author"), app_id)
+            not is_bot_actor(comment.get("author"), app_id)
             or not isinstance(text, str)
             or not text.startswith(ADMISSION_RECORD_MARKER)
         ):
@@ -198,7 +199,7 @@ def briefed_issue(issue: Any, app_id: int | None, holds: Iterable[str] = ()) -> 
     nodes = labels.get("nodes")
     if (
         app_id is None
-        or not _is_bot(issue.get("author"), app_id)
+        or not is_bot_actor(issue.get("author"), app_id)
         or not is_json_array(nodes)
         or labels.get("totalCount") != len(nodes)
     ):
@@ -244,14 +245,15 @@ def triage_briefed(comments: list[Any], app_id: int, title: str, body: str) -> b
         (
             comment
             for comment in map(json_object, comments)
-            if _is_bot(comment.get("author"), app_id)
+            if is_bot_actor(comment.get("author"), app_id)
             and isinstance(comment.get("body"), str)
             and comment["body"].startswith(VERDICT_MARKER + "\n")
         ),
         None,
     )
     if own is None or (
-        own.get("lastEditedAt") is not None and not _is_bot(own.get("editor"), app_id)
+        own.get("lastEditedAt") is not None
+        and not is_bot_actor(own.get("editor"), app_id)
     ):
         return False
     lines = own["body"].split("\n")

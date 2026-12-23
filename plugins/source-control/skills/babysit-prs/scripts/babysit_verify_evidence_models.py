@@ -223,12 +223,6 @@ def _by_lane(actor: Any, identity: str | None) -> bool:
     )
 
 
-def _is_bot(actor: Any, bot_id: Any) -> bool:
-    """Whether GraphQL `actor` is the Bot whose databaseId is `bot_id`."""
-    actor = json_object(actor)
-    return actor.get("__typename") == "Bot" and actor.get("databaseId") == bot_id
-
-
 def _capped_records(issue: Any, identity: str | None) -> list[Any]:
     """When each capped-close record on `issue` was written (`CAPPED_CLOSE_RE`,
     first line, parked or not), counting only a comment the lanes App
@@ -456,7 +450,6 @@ __all__ = [
     "_first_line",
     "_heads",
     "_is_artifact_id",
-    "_is_bot",
     "_is_id",
     "_issue_numbers",
     "_linked_numbers",

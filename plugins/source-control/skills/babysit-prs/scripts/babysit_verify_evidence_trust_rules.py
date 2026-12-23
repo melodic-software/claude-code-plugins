@@ -22,13 +22,18 @@ from babysit_verify_evidence_constants import (
     VENDORED_ROW_ID_RE,
     VENDORED_ROW_RE,
 )
-from babysit_verify_evidence_models import _is_bot
 
 
 def _ve() -> ModuleType:
     return sys.modules.get("babysit_verify_evidence") or importlib.import_module(
         "babysit_verify_evidence"
     )
+
+
+def is_bot_actor(actor: Any, bot_id: Any) -> bool:
+    """Whether GraphQL `actor` is the Bot whose databaseId is `bot_id`."""
+    actor = json_object(actor)
+    return actor.get("__typename") == "Bot" and actor.get("databaseId") == bot_id
 
 
 def recurring_row(issue: Any, schedule: Any) -> bool:
@@ -39,7 +44,7 @@ def recurring_row(issue: Any, schedule: Any) -> bool:
     issue = json_object(issue)
     body = issue.get("body")
     marks = SCHEDULE_MARKER_RE.findall(body) if isinstance(body, str) else []
-    if not _is_bot(issue.get("author"), ACTIONS_BOT_ID) or len(marks) != 1:
+    if not is_bot_actor(issue.get("author"), ACTIONS_BOT_ID) or len(marks) != 1:
         return False
     rows = [
         row
@@ -57,9 +62,9 @@ def actions_bot_only(issue: Any) -> bool:
     """admit.mjs actionsBotOnly: whether github-actions[bot] wrote `issue`
     (as `ACTIONS_ISSUE_QUERY` reads it) and nobody else last edited it. Pure."""
     issue = json_object(issue)
-    return _is_bot(issue.get("author"), ACTIONS_BOT_ID) and (
+    return is_bot_actor(issue.get("author"), ACTIONS_BOT_ID) and (
         issue.get("lastEditedAt") is None
-        or _is_bot(issue.get("editor"), ACTIONS_BOT_ID)
+        or is_bot_actor(issue.get("editor"), ACTIONS_BOT_ID)
     )
 
 
