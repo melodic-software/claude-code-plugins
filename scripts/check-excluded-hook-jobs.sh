@@ -4,22 +4,36 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 usage() {
   cat >&2 <<'EOF'
-Run, in CI, every pre-commit job the root lefthook.yml takes out of the local hook with
-exclude_tags (over the 3 s hook budget), on a change's whole diff.
+Run, in CI, the pre-commit jobs a local commit here does not run, on a change's whole diff.
 
   scripts/check-excluded-hook-jobs.sh <head> <base>
+  scripts/check-excluded-hook-jobs.sh --scope-only <head> <base>
+
+- Each job the root lefthook.yml names in exclude_tags, from the standards remote.
+  standards-comment-lint is left to run-checks, which lints comments on every change. A name
+  that no loaded config defines fails.
+- Each plugin job scripts/plugin-hook-ci-jobs.txt lists, when the change touches
+  plugins/*/git-hooks/, lib/git-hooks/, .lefthook/, that list or this script. One marked
+  every-change also runs on any other change that matches its glob.
 
 Checks <head> out in a throwaway worktree, soft-resets it to the merge base of <head>
-and <base> so the change is the staged diff, and runs each excluded job's script from
-plugins/*/git-hooks/ (the one its .lefthook/pre-commit/ shim names) in config order, as
-lefthook would. A job that exits non-zero, or a formatter that rewrites a staged file,
-fails the check; the rewritten files are listed. A missing tool fails too (AI_AGENT=1).
+and <base> so the change is the staged diff, and runs each job there in config order, as
+lefthook would. A job that exits non-zero, or that rewrites a file, fails the check.
+A missing tool fails too (AI_AGENT=1).
 
-Exit 0 clean or nothing excluded, 1 a failure, 2 usage or setup error.
+--scope-only runs no job. It prints plugin_hooks=true or plugin_hooks=false (the form
+GITHUB_OUTPUT takes): whether the change makes every listed plugin job run.
+
+Exit 0 clean or nothing to run, 1 a failure, 2 usage or setup error.
 EOF
   exit 2
 }
 
+scope_only=0
+if [[ "${1:-}" == --scope-only ]]; then
+  scope_only=1
+  shift
+fi
 [[ $# -eq 2 && "$1" != -* && "$2" != -* ]] || usage
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || usage
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -27,9 +41,27 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
 # shellcheck source=lib/standards-cache.sh
 . "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
+# shellcheck source=lib/read-list.sh
+. "$SCRIPT_DIR/lib/read-list.sh" || exit 2
 gate_entry::require_base "$1" "EXCLUDED HOOK JOBS: $1 is not a commit in this clone."
 head=$1
 mb="$(git -C "$ROOT" merge-base "$head" "$2" 2>/dev/null)" || usage
+
+plugin_list=scripts/plugin-hook-ci-jobs.txt
+hook_change=false
+while IFS= read -r f; do
+  case "$f" in
+    plugins/*/git-hooks/* | lib/git-hooks/* | .lefthook/* | "$plugin_list" | scripts/check-excluded-hook-jobs.sh)
+      hook_change=true
+      break
+      ;;
+    *) ;;
+  esac
+done < <(git -C "$ROOT" diff --name-only --no-renames "$mb" "$head")
+if ((scope_only)); then
+  echo "plugin_hooks=$hook_change"
+  exit 0
+fi
 
 mapfile -t excluded < <(awk '
   function emit(v, a, n, i) {
@@ -42,27 +74,48 @@ mapfile -t excluded < <(awk '
   /^[ \t]+exclude_tags:/ { v = $0; sub(/^[^:]*:[ \t]*/, "", v); on = (v == "" || v ~ /^#/); if (!on) emit(v); next }
   on && /^[ \t]+-[ \t]/ { v = $0; sub(/^[ \t]+-[ \t]+/, "", v); emit(v); next }
   on && /^[ \t]+[^ \t#]/ { on = 0 }' "$ROOT/lefthook.yml")
-if ((${#excluded[@]} == 0)); then
-  echo "EXCLUDED HOOK JOBS: lefthook.yml excludes no pre-commit job."
-  exit 0
-fi
-declare -A want=()
+run_checks_covers=standards-comment-lint
+declare -A want=() found=()
 for x in "${excluded[@]}"; do want[$x]=1; done
+selected() {
+  local x
+  for x in "$1" "$2"; do
+    [[ -n "$x" && -n "${want[$x]:-}" ]] || continue
+    found[$x]=1
+    return 0
+  done
+  return 1
+}
+
+declare -A listed=() listed_found=()
+if [[ -f "$ROOT/$plugin_list" ]]; then
+  plugin_rows=()
+  read_list::into plugin_rows "$ROOT/$plugin_list" --comments inline || exit 2
+  for row in "${plugin_rows[@]}"; do
+    read -r name when rest <<<"$row"
+    if [[ -n "$rest" || (-n "$when" && "$when" != every-change) ]]; then
+      echo "EXCLUDED HOOK JOBS: $plugin_list: want <job or group> [every-change], got: $row" >&2
+      exit 2
+    fi
+    listed[$name]=${when:-hook-change}
+  done
+fi
 
 jobs=()
 for cfg in "$ROOT"/plugins/*/git-hooks/lefthook-remote.yml; do
   [[ -f "$cfg" ]] || continue
-  plugin_dir="${cfg#"$ROOT"/}"
-  plugin_dir="${plugin_dir%/git-hooks/lefthook-remote.yml}"
   while IFS=$'\037' read -r name group script globs; do
-    [[ -n "${want[$name]:-}" || (-n "$group" && -n "${want[$group]:-}") ]] || continue
+    key=$name
+    [[ -n "${listed[$key]:-}" ]] || key=$group
+    [[ -n "$key" && -n "${listed[$key]:-}" ]] || continue
+    listed_found[$key]=1
     # shellcheck disable=SC2016 # matches the shim's literal text
     target="$(sed -n 's#^exec sh "${src%/\*}/../remote-entry.sh" pre-commit [^ ]* "${src%/\*}/../../\(plugins/[^"]*\)".*#\1#p' "$ROOT/.lefthook/pre-commit/$script" 2>/dev/null)"
     [[ -n "$target" ]] || {
-      echo "EXCLUDED HOOK JOBS: no .lefthook/pre-commit/$script shim names a plugin script for $name." >&2
+      echo "EXCLUDED HOOK JOBS: ${cfg#"$ROOT"/} gives $name the script $script, but .lefthook/pre-commit/$script is missing or runs no plugin script. Fix: add that shim, as the other files in .lefthook/pre-commit/ do, or correct the script name. Not a fix: taking $name off $plugin_list." >&2
       exit 2
     }
-    jobs+=("plugin"$'\037'"$name"$'\037'"$target"$'\037'"sh"$'\037'"$plugin_dir"$'\037'"$globs"$'\037'"")
+    jobs+=("plugin"$'\037'"$name"$'\037'"$target"$'\037'"${listed[$key]}"$'\037'$'\037'"$globs"$'\037')
   done < <(awk '
     function flush() {
       if (script != "") {
@@ -82,13 +135,13 @@ for cfg in "$ROOT"/plugins/*/git-hooks/lefthook-remote.yml; do
     /^[ \t]+script:/ { in_glob = 0; script = $0; sub(/^[^:]*:[ \t]*/, "", script); next }
     /^[ \t]+glob:/ {
       v = $0; sub(/^[^:]*:[ \t]*/, "", v); gsub(/["\047]/, "", v)
-      if (v != "" && v !~ /^#/) { globs = (globs == "" ? v : globs "," v); in_glob = 0 }
+      if (v != "" && v !~ /^#/) { globs = (globs == "" ? v : globs "\036" v); in_glob = 0 }
       else { in_glob = 1 }
       next
     }
     in_glob && /^[ \t]+-[ \t]+/ {
       v = $0; sub(/^[ \t]+-[ \t]+/, "", v); gsub(/["\047]/, "", v)
-      globs = (globs == "" ? v : globs "," v)
+      globs = (globs == "" ? v : globs "\036" v)
       next
     }
     in_glob && /^[ \t]+[^ \t#]/ { in_glob = 0 }
@@ -97,15 +150,22 @@ done
 
 std_dir=""
 mapfile -t remote_cfgs < <(standards_cache::remote_configs "$ROOT/lefthook.yml")
-if ((${#remote_cfgs[@]} > 0)); then
-  std_dir="$(standards_cache::dir "$ROOT" 2>/dev/null || true)"
-  if [[ -n "$std_dir" ]]; then
+if ((${#want[@]} > 0)); then
+  if ((${#remote_cfgs[@]} > 0)); then
+    std_dir="$(standards_cache::dir "$ROOT" 2>/dev/null)" || {
+      echo "EXCLUDED HOOK JOBS: no standards checkout, so the jobs lefthook.yml excludes cannot run. Run lefthook install, or set STANDARDS_DIR to a checkout of melodic-software/standards." >&2
+      exit 2
+    }
     for rcfg in "${remote_cfgs[@]}"; do
-      [[ -f "$std_dir/$rcfg" ]] || continue
+      [[ -f "$std_dir/$rcfg" ]] || {
+        echo "EXCLUDED HOOK JOBS: lefthook.yml loads $rcfg, which $std_dir does not have. Correct the path under remotes, or update that checkout." >&2
+        exit 2
+      }
       while IFS=$'\037' read -r name group script runner args globs excludes; do
-        [[ -n "${want[$name]:-}" || (-n "$group" && -n "${want[$group]:-}") ]] || continue
+        selected "$name" "$group" || continue
+        [[ "$name" != "$run_checks_covers" ]] || continue
         [[ -f "$std_dir/.lefthook/pre-commit/$script" ]] || {
-          echo "EXCLUDED HOOK JOBS: standards remote script .lefthook/pre-commit/$script not found for $name." >&2
+          echo "EXCLUDED HOOK JOBS: $rcfg gives $name the script $script, but $std_dir/.lefthook/pre-commit/ does not have it. Fix: check out a standards commit that has both. Not a fix: taking $name off exclude_tags." >&2
           exit 2
         }
         jobs+=("remote"$'\037'"$name"$'\037'"$script"$'\037'"${runner:-sh}"$'\037'"$args"$'\037'"$globs"$'\037'"$excludes")
@@ -165,130 +225,84 @@ if ((${#remote_cfgs[@]} > 0)); then
   fi
 fi
 
+unmatched=0
+for x in "${excluded[@]}"; do
+  [[ -z "${found[$x]:-}" ]] || continue
+  unmatched=1
+  echo "FAIL: lefthook.yml: pre-commit exclude_tags names $x, but no job or group of a config it loads has that name, so CI cannot run what it leaves out. Fix: delete the name if its job is gone, correct it, or, if it is a tag, name the jobs instead." >&2
+done
+for x in "${!listed[@]}"; do
+  [[ -z "${listed_found[$x]:-}" ]] || continue
+  unmatched=1
+  echo "FAIL: $plugin_list names $x, but no plugins/*/git-hooks/lefthook-remote.yml has a job or group with that name. Fix: delete the row if the job is gone, or correct the name." >&2
+done
+((unmatched)) && exit 1
+
+mapfile -t staged_files < <(git -C "$ROOT" diff --name-only --diff-filter=ACMR "$mb" "$head")
+matching_files() { ((${#staged_files[@]} == 0)) || printf '%s\n' "${staged_files[@]}" | standards_cache::filter_paths "$1" "$2"; }
+
 wt_root="$(mktemp -d)" || exit 2
 wt="$wt_root/work"
+std_link="$wt_root/info/lefthook-remotes/standards"
 trap 'git -C "$ROOT" worktree remove --force "$wt" >/dev/null 2>&1; rm -rf "${wt_root:?}"' EXIT
-git -C "$ROOT" worktree add -q --detach "$wt" "$head" || exit 2
-git -C "$wt" reset -q --soft "$mb" || exit 2
-before="$(git -C "$wt" write-tree)" || exit 2
-
-std_link=""
-if [[ -n "$std_dir" ]]; then
-  mkdir -p "$wt_root/info/lefthook-remotes" || exit 2
-  std_link="$wt_root/info/lefthook-remotes/standards"
-  ln -s "$std_dir" "$std_link" || exit 2
-fi
-
-mapfile -t staged_files < <(git -C "$wt" diff --cached --name-only --diff-filter=ACMR 2>/dev/null)
-mapfile -t changed_files < <(git -C "$wt" diff --cached --name-only)
-
-job_matches_change() {
-  local plugin_dir="$1" globs="$2" f g base ext_list ext
-  [[ -n "$globs" ]] || return 0
-  for f in "${changed_files[@]}"; do
-    case "$f" in
-      lefthook.yml | .lefthook/* | "$plugin_dir"/*) return 0 ;;
-      *) ;;
-    esac
-  done
-  local -a patterns=()
-  local cur="" depth=0 i ch
-  for ((i = 0; i < ${#globs}; i++)); do
-    ch="${globs:i:1}"
-    if [[ "$ch" == "{" ]]; then
-      ((depth++))
-      cur+="$ch"
-    elif [[ "$ch" == "}" ]]; then
-      ((depth > 0 && depth--))
-      cur+="$ch"
-    elif [[ "$ch" == "," && "$depth" -eq 0 ]]; then
-      [[ -n "$cur" ]] && patterns+=("$cur")
-      cur=""
-    else
-      cur+="$ch"
-    fi
-  done
-  [[ -n "$cur" ]] && patterns+=("$cur")
-  for g in "${patterns[@]}"; do
-    g="${g#\*\*/}"
-    if [[ "$g" == *"{"*"}"* ]]; then
-      local prefix="${g%%\{*}"
-      local rest="${g#*\{}"
-      ext_list="${rest%%\}*}"
-      local suffix="${rest#*\}}"
-      local -a alts=()
-      IFS=',' read -r -a alts <<<"$ext_list"
-      for ext in "${alts[@]}"; do
-        local pat="${prefix}${ext}${suffix}"
-        for f in "${changed_files[@]}"; do
-          base="${f##*/}"
-          # shellcheck disable=SC2053 # intentional glob pattern matching
-          if [[ "$f" == $pat || "$f" == */$pat || "$base" == $pat ]]; then
-            return 0
-          fi
-        done
-      done
-    else
-      for f in "${changed_files[@]}"; do
-        base="${f##*/}"
-        # shellcheck disable=SC2053 # intentional glob pattern matching
-        if [[ "$f" == $g || "$f" == */$g || "$base" == $g ]]; then
-          return 0
-        fi
-      done
-    fi
-  done
-  return 1
+check_out_change() {
+  [[ ! -e "$wt" ]] || return 0
+  git -C "$ROOT" worktree add -q --detach "$wt" "$head" || return 1
+  git -C "$wt" reset -q --soft "$mb" && git -C "$wt" add -u || return 1
+  before="$(git -C "$wt" write-tree)" || return 1
+  [[ -n "$std_dir" ]] || return 0
+  mkdir -p "${std_link%/*}" && ln -s "$std_dir" "$std_link"
 }
 
+before=""
 failed=0
 ran=0
 skipped=0
-for line in "${jobs[@]}"; do
-  IFS=$'\037' read -r kind name target runner args globs excludes <<<"$line"
-  if [[ "$kind" == remote ]]; then
-    echo "== $name"
-    if [[ "$args" == *"{staged_files}"* ]]; then
-      matched=()
-      if ((${#staged_files[@]} > 0)); then
-        mapfile -t matched < <(printf '%s\n' "${staged_files[@]}" | standards_cache::filter_paths "$globs" "$excludes")
-      fi
-      if ((${#matched[@]} == 0)); then
-        echo "  (no matching staged files)"
-        ((skipped++))
-        continue
-      fi
-      ((ran++))
-      if ! (cd "$wt" && AI_AGENT=1 "$runner" "$std_link/.lefthook/pre-commit/$target" "${matched[@]}"); then
-        echo "FAIL: $name exited non-zero on the change." >&2
-        failed=1
-      fi
-    else
-      ((ran++))
-      if ! (cd "$wt" && AI_AGENT=1 "$runner" "$std_link/.lefthook/pre-commit/$target"); then
-        echo "FAIL: $name exited non-zero on the change." >&2
-        failed=1
-      fi
-    fi
-  else
-    if ! job_matches_change "$args" "$globs"; then
-      echo "== $name (skipped: no matching changed files)"
-      ((skipped++))
-      continue
-    fi
-    echo "== $name"
-    ((ran++))
-    if ! (cd "$wt" && AI_AGENT=1 sh "$wt/$target"); then
-      echo "FAIL: $name exited non-zero on the change." >&2
-      failed=1
-    fi
+skip_job() {
+  echo "== $1 (skipped: $2)"
+  ((skipped++))
+}
+run_job() {
+  local name=$1 source=$2 rc=0 after f
+  shift 2
+  check_out_change || exit 2
+  echo "== $name"
+  ((ran++))
+  (cd "$wt" && AI_AGENT=1 "$@") || rc=$?
+  if ((rc)); then
+    failed=1
+    echo "FAIL: $name ($source) exited $rc on this change. Fix what it reports above and commit. Not a fix: taking the job off the list that runs it here, or suppressing the finding." >&2
   fi
-done
-after="$(git -C "$wt" write-tree)" || exit 2
-if [[ "$after" != "$before" ]]; then
-  echo "FAIL: these files are not formatted; run the formatter and commit the result:" >&2
-  git -C "$wt" diff --name-only "$before" "$after" | sed 's/^/  /' >&2
+  git -C "$wt" add -u && after="$(git -C "$wt" write-tree)" || exit 2
+  [[ "$after" != "$before" ]] || return 0
   failed=1
-fi
+  while IFS= read -r f; do
+    echo "FAIL: $f: $name ($source) rewrote it, so it is not formatted. Fix: run that job's formatter on it (ruff format for Python) and commit the result. Not a fix: excluding the file." >&2
+  done < <(git -C "$wt" diff --name-only "$before" "$after")
+  before=$after
+}
+for line in "${jobs[@]}"; do
+  IFS=$'\037' read -r kind name target how args globs excludes <<<"$line"
+  mapfile -t matched < <(matching_files "$globs" "$excludes")
+  if [[ "$kind" == plugin ]]; then
+    if [[ "$hook_change" == false && "$how" != every-change ]]; then
+      skip_job "$name" "the change touches no plugin hook code"
+    elif [[ "$hook_change" == false ]] && ((${#matched[@]} == 0)); then
+      skip_job "$name" "no matching changed files"
+    else
+      run_job "$name" "$target" sh "$wt/$target"
+    fi
+    continue
+  fi
+  cmd=("$how" "$std_link/.lefthook/pre-commit/$target")
+  if [[ "$args" == *"{staged_files}"* ]]; then
+    ((${#matched[@]})) || {
+      skip_job "$name" "no matching changed files"
+      continue
+    }
+    cmd+=("${matched[@]}")
+  fi
+  run_job "$name" "standards .lefthook/pre-commit/$target" "${cmd[@]}"
+done
 ((failed)) && exit 1
-echo "EXCLUDED HOOK JOBS: $ran job(s) pass on the change ($skipped skipped by glob)."
+echo "EXCLUDED HOOK JOBS: $ran job(s) pass on the change ($skipped skipped)."
