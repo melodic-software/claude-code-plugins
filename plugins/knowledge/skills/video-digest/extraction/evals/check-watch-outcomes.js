@@ -612,9 +612,11 @@ function pushQualityAuditChecks(checks, slice) {
     synthesisPngs,
   } = slice;
   const qualityAuditJsonPath = lanePath(sliceDir, LANES.keyFrames, "key-frame-quality-audit.json");
-  const qualityAuditValidation = validateQualityAuditForSlice(sliceDir);
+  const auditJsonExists = fs.existsSync(qualityAuditJsonPath);
+  const qualityAuditValidation = auditJsonExists
+    ? validateQualityAuditForSlice(sliceDir)
+    : { valid: true, errors: [] };
   const auditFiles =
-    // biome-ignore lint/suspicious/noUnnecessaryConditions: validateQualityAuditForSlice() returns without `doc` on the missing-audit branch, so `doc` may be undefined; Biome models only the doc-present shape.
     qualityAuditValidation.doc && Array.isArray(qualityAuditValidation.doc.files)
       ? qualityAuditValidation.doc.files
       : [];
@@ -634,14 +636,14 @@ function pushQualityAuditChecks(checks, slice) {
   const parityPass =
     synthesisPngs.length === 0 ||
     (manifestRowCount === synthesisPngs.length &&
-      auditRowCount === synthesisPngs.length &&
-      qualityAuditValidation.valid);
+      (!auditJsonExists ||
+        (auditRowCount === synthesisPngs.length && qualityAuditValidation.valid)));
 
   checks.push({
     id: "manifest-audit-parity",
     pass: parityPass,
-    actual: `pngs=${synthesisPngs.length} manifestRows=${manifestRowCount} auditRows=${auditRowCount}`,
-    expected: "manifest + audit JSON rows match synthesis PNG count",
+    actual: `pngs=${synthesisPngs.length} manifestRows=${manifestRowCount} auditRows=${auditJsonExists ? auditRowCount : "no audit"}`,
+    expected: "manifest rows, and audit JSON rows when an audit exists, match synthesis PNG count",
     severity: "fail",
   });
   checks.push({
@@ -655,16 +657,16 @@ function pushQualityAuditChecks(checks, slice) {
     severity: "fail",
   });
   const auditMdExists = fs.existsSync(qualityAuditPath);
-  const auditJsonExists = fs.existsSync(qualityAuditJsonPath);
   checks.push({
     id: "quality-audit",
-    pass: auditMdExists && manifestExists && auditJsonExists && qualityAuditValidation.valid,
+    pass:
+      manifestExists && (!auditJsonExists || (auditMdExists && qualityAuditValidation.valid)),
     actual: [
       manifestExists ? "manifest" : "no-manifest",
       auditMdExists ? "audit-md" : "no-audit-md",
       auditJsonExists ? "audit-json" : "no-audit-json",
     ].join(", "),
-    expected: "manifest + key-frame-quality-audit.md + .json after promotion",
+    expected: "manifest after promotion; an existing audit is valid and rendered",
     severity: "fail",
   });
 

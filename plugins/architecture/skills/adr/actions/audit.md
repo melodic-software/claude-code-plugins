@@ -18,8 +18,9 @@ text has gone stale. Read-only: writes, deletes, moves and commits nothing; acti
      status line, and the successor if it names one.
    - **Gone**: what it decided (a library, service, folder, setting or pattern) no longer exists in
      the code. Evidence: the search that found nothing, and the commit that removed it.
-   - **Contradicted**: a later commit or record decides otherwise, in whole or in part (name the
-     part). Evidence: the commit, or the record's `file:line`.
+   - **Contradicted**: a later commit or record decides otherwise, in whole, or in part where no
+     later record holds the changed part (name the part). Evidence: the commit, or the record's
+     `file:line`.
    - **Fails admission**: one of the test's three parts fails (name it), or the decision is still
      provisional on a prototype that has not run. Evidence: the record's `file:line`. When the third
      part fails because the reason is stated elsewhere, name the live file and line that states it; a

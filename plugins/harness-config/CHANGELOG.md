@@ -5,6 +5,14 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.10.8] - 2026-12-23
+
+### Changed
+
+- `audit-instructions` checks I31 and I40, and the `audit-permission-state` provenance finding, send history to the CHANGELOG or git, no longer to an ADR.
+
+- `--persist-findings` steps now name the sections of the bundled producer contract to read, so a run reads about 7 KB of it instead of the whole 157 KB file.
+
 ## [7.10.7] - 2026-12-22
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.9] - 2026-12-23
+
+### Fixed
+
+- The prerequisites check says what a missing `node` costs: the destructive-command guard cannot launch.
+
 ## [2.0.8] - 2026-12-21
 
 ### Changed

@@ -61,7 +61,7 @@ marketplace repository.
   pins: it accepts `$/` refs and `concurrency.queue`, which rhysd/actionlint 1.7.12 rejects. See
   its [install guide](https://github.com/kjanat/actionlint/blob/v1.17.0/docs/install.md); the
   unqualified `actionlint` package in Homebrew core, Scoop and most registries installs upstream.
-  A SessionStart probe reports a missing `actionlint` once per session, from
+  With plugin-diagnostics enabled, a SessionStart probe reports a missing `actionlint` once per session, from
   `prerequisites.json`, only where git tracks a workflow file under a `.github/workflows/`
   directory, and a drifted git-hook entry. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether
   the binary resolves and installs nothing.

@@ -181,11 +181,39 @@ class BatchPageCase(unittest.TestCase):
         self.assertEqual(
             self.read("interview-handoff.md").count("erification status"), 1
         )
-        tick = "x" if status == "verified" else " "
+        ticked = status == "verified" or status.startswith("unverified: verification: ")
+        tick = "x" if ticked else " "
         self.assertIn(
             f"- [{tick}] Phase 4: Dual verification\n",
             self.read("docpage-digest-checklist.md"),
         )
+
+
+class TestSkippedVerifier(BatchPageCase):
+    def test_a_skipped_page_needs_no_verdict_and_never_ends_verified(self):
+        for level in ("light", "off"):
+            with self.subTest(level):
+                self.put("docpage-digest-checklist.md", checklist())
+                self.put("interview-handoff.md", handoff())
+                self.pin()
+                self.page["verifierSkipped"] = level
+                self.assert_ends(
+                    self.check(), f"unverified: verification: skipped ({level})"
+                )
+
+    def test_a_skipped_page_still_answers_to_the_pin_and_the_gates(self):
+        self.page["verifierSkipped"] = "light"
+        self.assert_ends(self.check(), "unverified: pin-missing")
+        self.put("docpage-digest-checklist.md", checklist())
+        self.put("interview-handoff.md", handoff())
+        self.put("digests/01-usage.md", digest("Words the source never says."))
+        self.pin()
+        self.assert_ends(self.check(), "unverified: gate-check-fences-exact-fail")
+
+    def test_an_unknown_skip_level_is_malformed(self):
+        self.pin()
+        self.page["verifierSkipped"] = "standard"
+        self.assert_ends(self.check(), "unverified: result-malformed")
 
 
 class TestPasses(BatchPageCase):

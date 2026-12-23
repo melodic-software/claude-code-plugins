@@ -11,7 +11,7 @@
     "session_probe": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Opts the plugin into the harness-ops SessionStart prerequisites runner, which runs this plugin's lib/prerequisites.mjs probe. run_if_unset_or_true names the plugin's kill-switch option in capitals: the runner skips the probe when that option is set to anything but true.",
+      "description": "Opts the plugin into the plugin-diagnostics SessionStart prerequisites runner, which runs this plugin's lib/prerequisites.mjs probe. run_if_unset_or_true names the plugin's kill-switch option in capitals: the runner skips the probe when that option is set to anything but true.",
       "properties": {
         "run_if_unset_or_true": { "type": "string", "pattern": "^[A-Z0-9_]+$" }
       }

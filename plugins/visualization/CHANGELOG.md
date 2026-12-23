@@ -3,6 +3,12 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.7.0] - 2026-12-23
+
+### Added
+
+- New `lib/diagram-settings.mjs` resolves `hosted_canvas`, `diagram_target` or `native_suggestions` and prints the value with the layer it came from.
+
 ## [2.6.4] - 2026-12-21
 
 ### Changed
