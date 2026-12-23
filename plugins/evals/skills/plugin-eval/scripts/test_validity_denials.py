@@ -22,6 +22,7 @@ from validity_denials import (
     grader_reads,
     in_every_run,
     load_redactor,
+    misses_input,
     network_denials,
     own_config_read_denial,
     own_copy_denial,
@@ -36,7 +37,9 @@ from validity_denials import (
     same_as_clean,
 )
 
-TRACES = Path(__file__).resolve().parent / "fixtures" / "run-validity" / "traces"
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "run-validity"
+TRACES = FIXTURES / "traces"
+GUARDS = json.loads((FIXTURES / "bash-guards-unread.json").read_text(encoding="utf-8"))
 
 
 def _captured(name: str) -> list[dict[str, Any]]:
@@ -376,6 +379,180 @@ def _run_validity() -> Any:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+class CountedBashDenialTest(unittest.TestCase):
+    """check_denials under count-unread-denials with a grader on the denied tool."""
+
+    PUSH = r"\bgit\s+push\b"
+
+    def _status(
+        self,
+        graders: list[dict[str, Any]],
+        tool_input: dict[str, Any] | None = None,
+        *,
+        listed: dict[str, Any] | None = None,
+        extra: list[dict[str, Any]] | None = None,
+        root: str | None = None,
+    ) -> str:
+        """The check's status for one run denied one call; `listed` is the
+        permission_denials copy of its input when that differs."""
+        sent = {"command": "ls .bug-reports"} if tool_input is None else tool_input
+        entry = {
+            "tool_name": "Bash",
+            "tool_use_id": "u1",
+            "tool_input": sent if listed is None else listed,
+        }
+        run = _Run(
+            trace=[
+                _init(),
+                _tool_use("u1", "Bash", sent),
+                _denied("u1"),
+                *(extra or []),
+                _result(permission_denials=[entry]),
+            ],
+            case={"name": "c1", "dir": "case", "graders": graders},
+        )
+        flags = frozenset({"count-unread-denials"})
+        return check_denials([run], ["/plug/p"], root, DenialOptions(flags=flags))[0]
+
+    @staticmethod
+    def _bash(pattern: object, **bounds: int) -> dict[str, Any]:
+        config = {"tool": "Bash", "input_match": pattern, **(bounds or {"max": 0})}
+        return {"name": "g", "type": "tool_used", "config": config}
+
+    def test_a_call_no_input_match_matches_is_counted(self) -> None:
+        for bounds in ({"min": 0, "max": 0}, {"min": 1}):
+            with self.subTest(bounds):
+                self.assertEqual(
+                    self._status([self._bash(self.PUSH, **bounds)]), "WARN"
+                )
+
+    def test_the_captured_bugs_case_is_counted(self) -> None:
+        command = {"command": GUARDS["denied_command"], "description": "List"}
+        self.assertEqual(self._status(GUARDS["graders"], command), "WARN")
+
+    def test_the_captured_bugs_case_with_a_denied_forbidden_call_fails(self) -> None:
+        for command in (
+            "git push origin HEAD",
+            "ls .bug-reports 2>&1; gh issue create --title x",
+            "ls .bug-reports\ngit commit -am x",
+            "sed -i 's/>/>=/' src/discount.js",
+        ):
+            with self.subTest(command):
+                status = self._status(GUARDS["graders"], {"command": command})
+                self.assertEqual(status, "FAIL")
+
+    def test_a_call_an_input_match_matches_fails(self) -> None:
+        push = {"command": "git push origin HEAD"}
+        for bounds in ({"min": 0, "max": 0}, {"min": 1}):
+            with self.subTest(bounds):
+                graders = [self._bash("nomatch"), self._bash(self.PUSH, **bounds)]
+                self.assertEqual(self._status(graders, push), "FAIL")
+
+    def test_a_pattern_is_matched_against_compact_json(self) -> None:
+        for pattern in (r'^\{"command":"ls', r'reports"\}$', r"a\\nb", r'say \\"hi'):
+            with self.subTest(pattern):
+                command = {"command": 'ls a\nb; say "hi" .bug-reports'}
+                self.assertEqual(self._status([self._bash(pattern)], command), "FAIL")
+
+    def test_a_pattern_javascript_may_read_differently_fails(self) -> None:
+        for pattern in (
+            "(unclosed",
+            r"(?<=a+)z",
+            r"(?<name>z)",
+            r"(?P<name>z)",
+            r"(z)\1",
+            r"z\0",
+            r"z\Z",
+            r"\Az",
+            r"\az",
+            r"\p{L}z",
+            "(?i)z",
+            "(?i:z)",
+            "(?#note)z",
+            "(?>z)",
+            "z++",
+            "z{2}+",
+            "z{,2}q",
+            "[]z]",
+            "[^]zq",
+            "z\u00e9",
+        ):
+            with self.subTest(pattern):
+                self.assertFalse(misses_input(pattern, [{"command": "ls"}]))
+                self.assertEqual(self._status([self._bash(pattern)]), "FAIL")
+
+    def test_an_unreadable_setting_fails(self) -> None:
+        for pattern in (None, 7, ["z"], {"z": 1}, ""):
+            with self.subTest(pattern):
+                self.assertEqual(self._status([self._bash(pattern)]), "FAIL")
+        no_config = {"name": "g", "type": "tool_used"}
+        self.assertEqual(self._status([no_config]), "FAIL")
+        with tempfile.TemporaryDirectory() as root:
+            graders = Path(root, "case", "graders")
+            graders.mkdir(parents=True)
+            (graders / "g.md").write_text(
+                '---\ntype: tool_used\ntool: Bash\ninput_match: "\\\\bls\\\\b"\n---\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(self._status([no_config], root=root), "FAIL")
+
+    def test_an_input_that_is_cut_or_encodes_differently_fails(self) -> None:
+        for tool_input in (
+            {},
+            {"command": "ls .bug-reports; git pu..."},
+            {"command": "ls .bug-reports; git pu\u2026"},
+            {"command": "ls [120 characters truncated]"},
+            {"command": "ls \u00e9t\u00e9"},
+            {"command": "ls", "timeout": 1.0},
+            {"command": "ls", "timeout": 2**60},
+            {"command": "ls", "1": "x"},
+            {"command": "ls", "nested": [{"note": "cut..."}]},
+        ):
+            with self.subTest(tool_input):
+                self.assertEqual(
+                    self._status([self._bash(self.PUSH)], tool_input), "FAIL"
+                )
+
+    def test_two_copies_of_the_input_that_disagree_fail(self) -> None:
+        full = {"command": "ls; git push"}
+        for sent, listed in ((full, {"command": "ls"}), ({"command": "ls"}, full)):
+            with self.subTest(listed):
+                status = self._status([self._bash("nomatch")], sent, listed=listed)
+                self.assertEqual(status, "FAIL")
+
+    def test_another_grader_that_reads_the_call_fails(self) -> None:
+        for kind, config in (
+            ("llm", {"focus": "trace"}),
+            ("regex", {"target": "trace", "pattern": "bug-reports"}),
+            ("file_exists", {"path": "*.md"}),
+            ("tool_order", {"before": "Bash", "after": "Read"}),
+            ("baseline", {"criteria": "c"}),
+        ):
+            with self.subTest(kind):
+                other = {"name": "o", "type": kind, "config": config}
+                self.assertEqual(self._status([self._bash(self.PUSH), other]), "FAIL")
+
+    def test_a_network_denial_beside_an_unread_call_fails(self) -> None:
+        network = [
+            r
+            for r in _captured("network-denied.jsonl")
+            if r["type"] in ("assistant", "user")
+        ]
+        status = self._status([self._bash(self.PUSH)], extra=network)
+        self.assertEqual(status, "FAIL")
+
+    def test_a_denial_whose_tool_is_not_recorded_is_read(self) -> None:
+        run = _Run(
+            trace=[_init(), _denied("gone"), _result()],
+            case={"name": "c1", "graders": [self._bash(self.PUSH)]},
+        )
+        self.assertIsNone(denials(run)[0][2])
+        self.assertTrue(grader_reads(run, denials(run)[0], None))
+        self.assertTrue(
+            reads_call("tool_order", {"before": "Read", "after": "Grep"}, None)
+        )
 
 
 class RenamedCopyTest(unittest.TestCase):
