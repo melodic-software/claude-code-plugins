@@ -100,9 +100,7 @@ class WriteCase(unittest.TestCase):
             return text.replace("kept as written", "reworded")
 
         with contextlib.redirect_stdout(io.StringIO()):
-            round_ledger.edit_ledger(
-                argparse.Namespace(ledger=str(self.ledger), qid="Q1"), reword
-            )
+            round_ledger.edit_ledger(self.ledger, "Q1", reword)
 
 
 class TestTargetHeldByAReader(WriteCase):

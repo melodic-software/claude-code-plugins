@@ -14,6 +14,17 @@ def is_handled(doc: dict[str, Any], seq: int) -> bool:
     return seq <= (doc.get("handledSeq") or 0) or seq in set(doc.get("handled") or [])
 
 
+def unhandled_events(doc: dict[str, Any], r: dict[str, Any]) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = r.get("events", [])
+    return [
+        e
+        for e in events
+        if not e.get("withdrawn")
+        and not e.get("autoHandled")
+        and not is_handled(doc, e.get("seq", 0))
+    ]
+
+
 def proposal_answer(
     q: dict[str, Any] | None, events: list[dict[str, Any]] | None
 ) -> Any:
@@ -60,6 +71,11 @@ def round_complete(doc: dict[str, Any], r: dict[str, Any], qid: Any) -> bool:
     )
 
 
+def clear_hold(q: dict[str, Any]) -> None:
+    for key in ("waiting", "waitsOn", "waitingBy", "waitingSince"):
+        q.pop(key, None)
+
+
 def release_user_holds(doc: dict[str, Any], r: dict[str, Any]) -> None:
     """Drop, in this loaded copy only, each `by: user` hold that the user has since answered: a
     live accept, alt or own on the question with a seq above the hold's setAsideSeq, or, on a hold
@@ -82,8 +98,7 @@ def release_user_holds(doc: dict[str, Any], r: dict[str, Any]) -> None:
                 for e in events
             )
         ):
-            for key in ("waiting", "waitsOn", "waitingBy", "waitingSince"):
-                q.pop(key, None)
+            clear_hold(q)
 
 
 def content_rev(q: dict[str, Any], events: list[dict[str, Any]]) -> int:
