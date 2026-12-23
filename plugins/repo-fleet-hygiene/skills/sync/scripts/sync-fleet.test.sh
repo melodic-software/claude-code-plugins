@@ -122,6 +122,11 @@ else
   fail "a --root walk skips package-manager cache checkouts" "$rooted"
 fi
 
+git clone -q "$bare" "$TMP/drive/app copy"
+spaced="$(bash "$SCRIPT" --repo "$TMP/drive/app copy" --repo "$TMP/drive/app")"
+expect "a path that starts another repository's path with a space stays in the plan" "$spaced" has "$spaced" $'\t'"$TMP/drive/app"$'\t'
+rm -rf "$TMP/drive/app copy"
+
 git clone -q "$bare" "$TMP/drive/app/.git/inner"
 pruned="$(bash "$SCRIPT" --root "$TMP/drive")"
 expect "a --root walk does not descend into a .git directory" "$pruned" \

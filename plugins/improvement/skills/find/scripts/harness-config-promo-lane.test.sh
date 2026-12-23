@@ -38,14 +38,16 @@ else
   fail "delegation-funnel.md skips with recorded gap when harness-config is disabled" "missing gap fallback"
 fi
 
+fx_git() { git -C "$FIX_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+
 if [[ -f "$INV" ]]; then
   FIX_REPO="$TMP/promo-fixture"
   mkdir -p "$FIX_REPO"
-  git -C "$FIX_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false init -q -b main
+  fx_git init -q -b main
   printf '[lint]\nselect = ["E"]\n' >"$FIX_REPO/ruff.toml"
   printf '# Rules\n\n- Indent with 2 spaces instead of tabs.\n' >"$FIX_REPO/AGENTS.md"
-  git -C "$FIX_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false add ruff.toml AGENTS.md
-  git -C "$FIX_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+  fx_git add ruff.toml AGENTS.md
+  fx_git commit -q -m init
   out="$TMP/promo.json"
   python3 "$INV" --promote --repo "$FIX_REPO" --json --unattended >"$out"
   rc=$?
@@ -61,10 +63,10 @@ if [[ -f "$INV" ]]; then
     fail "Stage 1 lane emits candidate-handoff/v1 unchanged in shape" "got $ver"
   fi
   if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA" ]]; then
-    if check-jsonschema --schemafile "$SCHEMA" "$out" >/dev/null 2>&1; then
+    if err="$(check-jsonschema --schemafile "$SCHEMA" "$out" 2>&1)"; then
       pass "Stage 1 lane output validates against candidate-handoff.schema.json"
     else
-      fail "Stage 1 lane output validates against candidate-handoff.schema.json" "$(check-jsonschema --schemafile "$SCHEMA" "$out" 2>&1)"
+      fail "Stage 1 lane output validates against candidate-handoff.schema.json" "$err"
     fi
   fi
 fi

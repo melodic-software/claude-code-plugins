@@ -81,13 +81,11 @@ def load_state(path: Path) -> dict[str, Any]:
     foreign schema is intact data that a migration must handle deliberately.
     """
     try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return _cold_state()
-    try:
-        state = json.loads(text)
+        state = json.loads(path.read_text(encoding="utf-8"))
         if not is_json_object(state):
             raise ValueError("state root must be a JSON object")
+    except FileNotFoundError:
+        return _cold_state()
     except ValueError:
         quarantine_path = quarantine_corrupt_state(path)
         print(

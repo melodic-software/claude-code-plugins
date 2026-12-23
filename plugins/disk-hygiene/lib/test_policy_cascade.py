@@ -79,6 +79,31 @@ class PolicyCascadeTests(unittest.TestCase):
         self.assertIn("Documents", snap_names)
         self.assertIn("CustomVault", snap_names)
 
+    def test_a_hint_the_same_overlay_adds_and_disables_is_off(self) -> None:
+        overlay = self.base / "overlay.json"
+        hint = {
+            "os": ["all"],
+            "kind": "name_glob",
+            "pattern": "*.stage",
+            "confidence_ceiling": "low",
+            "reason": "Staging leftovers",
+        }
+        overlay.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "additional_hints": [
+                        {"id": name, **hint} for name in ("on", "off")
+                    ],
+                    "disabled_hint_ids": ["off"],
+                }
+            ),
+            encoding="utf-8",
+        )
+        hints = {hint["id"] for hint in policy_cascade.load_policy(overlay)["hints"]}
+        self.assertIn("on", hints)
+        self.assertNotIn("off", hints)
+
     def test_standing_cascade_and_repo_elevation_floor(self) -> None:
         (self.home / ".config" / "disk-hygiene").mkdir(parents=True)
         (self.project / "docs" / "conventions").mkdir(parents=True)

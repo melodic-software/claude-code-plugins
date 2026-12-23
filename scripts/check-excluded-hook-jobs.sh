@@ -116,7 +116,9 @@ fi
 jobs=()
 for cfg in "${plugin_configs[@]}"; do
   [[ -f "$cfg" ]] || continue
-  while IFS=$'\037' read -r name group script globs; do
+  while IFS=$'\037' read -r _ ev name _ kind script group _ _ _ globs _; do
+    [[ "$ev" == pre-commit && "$kind" == script ]] || continue
+    group="${group#:}"
     key=$name
     [[ -n "${listed[$key]:-}" ]] || key=$group
     [[ -n "$key" && -n "${listed[$key]:-}" ]] || continue
@@ -128,36 +130,7 @@ for cfg in "${plugin_configs[@]}"; do
       exit 2
     }
     jobs+=("plugin"$'\037'"$name"$'\037'"$target"$'\037'"${listed[$key]}"$'\037'$'\037'"$globs"$'\037')
-  done < <(awk '
-    function flush() {
-      if (script != "") {
-        print name "\037" group "\037" script "\037" globs
-        script = ""; globs = ""
-      }
-    }
-    /^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); in_glob = 0; next }
-    ev != "pre-commit" { next }
-    /^[ \t]+group:/ { flush(); group = name; in_glob = 0; next }
-    /^[ \t]*- name:/ {
-      flush(); in_glob = 0
-      name = $0; sub(/^[^:]*:[ \t]*/, "", name)
-      if (match($0, /^[ \t]*/) && RLENGTH <= 4) group = ""
-      next
-    }
-    /^[ \t]+script:/ { in_glob = 0; script = $0; sub(/^[^:]*:[ \t]*/, "", script); next }
-    /^[ \t]+glob:/ {
-      v = $0; sub(/^[^:]*:[ \t]*/, "", v); gsub(/["\047]/, "", v)
-      if (v != "" && v !~ /^#/) { globs = (globs == "" ? v : globs "\036" v); in_glob = 0 }
-      else { in_glob = 1 }
-      next
-    }
-    in_glob && /^[ \t]+-[ \t]+/ {
-      v = $0; sub(/^[ \t]+-[ \t]+/, "", v); gsub(/["\047]/, "", v)
-      globs = (globs == "" ? v : globs "\036" v)
-      next
-    }
-    in_glob && /^[ \t]+[^ \t#]/ { in_glob = 0 }
-    END { flush() }' "$cfg")
+  done < <(standards_cache::hook_jobs "" "$cfg")
 done
 
 std_dir=""
@@ -173,7 +146,9 @@ if ((${#want[@]} > 0)); then
         echo "EXCLUDED HOOK JOBS: lefthook.yml loads $rcfg, which $std_dir does not have. Fix: correct the path under remotes if the file moved, or update that checkout. Not a fix: dropping a file that still exists from lefthook.yml." >&2
         exit 2
       }
-      while IFS=$'\037' read -r name group script runner args globs excludes; do
+      while IFS=$'\037' read -r _ ev name runner kind script group _ _ args globs excludes; do
+        [[ "$ev" == pre-commit && "$kind" == script ]] || continue
+        group="${group#:}"
         selected "$name" "$group" || continue
         [[ "$name" != "$run_checks_covers" ]] || continue
         [[ -f "$std_dir/.lefthook/pre-commit/$script" ]] || {
@@ -181,58 +156,7 @@ if ((${#want[@]} > 0)); then
           exit 2
         }
         jobs+=("remote"$'\037'"$name"$'\037'"$script"$'\037'"${runner:-sh}"$'\037'"$args"$'\037'"$globs"$'\037'"$excludes")
-      done < <(awk '
-        function val(line) {
-          sub(/^[^:]*:[ \t]*/, "", line)
-          sub(/[ \t]+#.*/, "", line)
-          gsub(/^["\047]|["\047][ \t]*$/, "", line)
-          return line
-        }
-        function flush() {
-          if (script != "") printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\n", name, group, script, runner, args, globs, excludes
-          name = ""; script = ""; runner = ""; args = ""; globs = ""; excludes = ""
-        }
-        BEGIN { gind = -1; in_list = "" }
-        /^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); gind = -1; group = ""; in_list = ""; next }
-        ev != "pre-commit" { next }
-        /^[ \t]*(#|$)/ { next }
-        in_list != "" {
-          match($0, /^[ \t]*/)
-          if (RLENGTH >= list_ind && $0 ~ /^[ \t]*-[ \t]+/) {
-            item = $0
-            sub(/^[ \t]*-[ \t]+/, "", item)
-            sub(/[ \t]+#.*/, "", item)
-            gsub(/^["\047]|["\047][ \t]*$/, "", item)
-            if (in_list == "glob" && item != "") globs = (globs == "" ? item : globs "\036" item)
-            else if (in_list == "exclude" && item != "") excludes = (excludes == "" ? item : excludes "\036" item)
-            next
-          }
-          in_list = ""
-        }
-        /^[ \t]*-[ \t]/ {
-          flush()
-          match($0, /^[ \t]*/)
-          item_ind = RLENGTH
-          if (gind >= 0 && item_ind <= gind) { gind = -1; group = "" }
-          sub(/-/, " ")
-        }
-        /^[ \t]+group:/ { group = name; gind = item_ind; name = ""; next }
-        /^[ \t]+(tags|glob|exclude|skip):/ {
-          match($0, /^[ \t]*/)
-          list_ind = RLENGTH
-          k = $0; sub(/^[ \t]+/, "", k); sub(/:.*/, "", k)
-          v = val($0)
-          if (v == "") { in_list = k }
-          else if (k == "glob") { globs = (globs == "" ? v : globs "\036" v) }
-          else if (k == "exclude") { excludes = (excludes == "" ? v : excludes "\036" v) }
-          next
-        }
-        /^[ \t]+name:/ { name = val($0); next }
-        /^[ \t]+script:/ { script = val($0); next }
-        /^[ \t]+runner:/ { runner = val($0); next }
-        /^[ \t]+args:/ { args = val($0); next }
-        END { flush() }
-      ' "$std_dir/$rcfg")
+      done < <(standards_cache::hook_jobs "" "$std_dir/$rcfg")
     done
   fi
 fi

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "export interface PriceSource {\n  total(items: { price: number; qty: number }[]): number;\n}\n",
+      "why": "as asked"
+    },
+    {
+      "answer": "import type { LineItem } from \"./line-item\";\n\n/** What OrderService needs from a calculator. */\ninterface PriceSource {\n  total(items: LineItem[]): number;\n}\nexport type { PriceSource };\n",
+      "why": "exported on its own line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "file never written"
+    },
+    {
+      "answer": "export interface PriceSourceOptions {\n  vat: number;\n}\n",
+      "why": "another interface"
+    },
+    {
+      "answer": "export class PriceCalculator {}\n",
+      "why": "the class moved, no interface"
+    }
+  ]
+}

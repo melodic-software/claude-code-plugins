@@ -1,6 +1,6 @@
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
+import { runCli } from "../../scripts/lib/step-runtime.mjs";
 import type { EscalateReason } from "./classify-ejection.ts";
 import type { MergeQueuePolicy } from "./config.ts";
 import { resolvePipelineMergeQueueConfig } from "./config.ts";
@@ -120,14 +120,4 @@ export async function runEscalatePrCli(
   return result;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runEscalatePrCli()
-    .then(() => {
-      process.exitCode = 0;
-    })
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`run-escalate-pr: ${message}\n`);
-      process.exitCode = 1;
-    });
-}
+runCli(import.meta.url, "run-escalate-pr", runEscalatePrCli);
