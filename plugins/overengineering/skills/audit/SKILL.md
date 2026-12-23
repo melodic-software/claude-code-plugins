@@ -64,7 +64,7 @@ branch identity".
 **Writing the artifact from a delegated run.** Our route for a delegated run, chosen so a refused
 write to a report-shaped filename does not stop the run: write the full content with the file-write
 tool to a neutral filename in the artifact's directory, then rename it to the contract filename. An
-`--unattended` run takes this route from its first write; an attended run writes the contract filename
+unattended run takes this route from its first write; an attended run writes the contract filename
 directly and switches at the first refusal. The route covers every write of the artifact, each
 per-layer checkpoint included. **Never write the artifact's content through the shell.** Where
 neither route is available, say so and stop.
@@ -89,8 +89,8 @@ Parse `$ARGUMENTS`, after taking out `--unattended` wherever it appears:
   rows, and a layer absent from `scope` was not walked rather than found empty. Layer-scoped passes
   are the supported way to cover a large surface; they compose by stable finding id.
 - **`--unattended`**, anywhere in the arguments: for low-confidence intent (§4), record
-  `OPEN-INTENT`, ask nothing, guess nothing. **Attended is the default**; the caller passes the flag,
-  and the mode is never inferred. The bare word `unattended` is not this flag and not a focus hint:
+  `OPEN-INTENT`, ask nothing, guess nothing. Without it, a run with nobody known to be
+  present is still unattended. The bare word `unattended` is not this flag and not a focus hint:
   stop and name `--unattended`.
 - **A target form** (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request
   in words) with its value: selects several repositories ("Over several repositories").
@@ -132,7 +132,7 @@ scope, `--unattended` and focus hint. What differs here:
    **`HEAD` is never a branch identity**, and neither is a failed call; "A detached checkout has no
    branch identity" governs what an unresolved identity declines, decided here. With an identity,
    compose the home per `findings-artifact.md` "Where it lives"; any other path writes where
-   `realign` never looks. **Then emit the read-only opening line.** An `--unattended` run then probes
+   `realign` never looks. **Then emit the read-only opening line.** An unattended run then probes
    the write path before walking: with the file-write tool, write a neutral file in the artifact's
    directory, rename it to a second neutral name there, and delete exactly that second path (the
    file-write tool's delete where offered, else one shell removal of that path). Never rename onto the
@@ -186,7 +186,7 @@ qualitative bar carries the argument instead.
 
 When intent reconstruction scores MEDIUM or LOW (§4):
 
-- **Attended (default)**: ask checkpoint questions, recommendation first, one small numbered set,
+- **Attended**: ask checkpoint questions, recommendation first, one small numbered set,
   batched. Use `planning:interview`'s mechanics when enabled, otherwise ask inline.
 - **Unattended**: record `OPEN-INTENT` and move on. Never invent an intent.
 

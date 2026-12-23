@@ -181,26 +181,20 @@ class LeaseRequest:
 
 
 def acquire(path: Path, request: LeaseRequest) -> dict[str, Any]:
-    scope = request.scope
-    token = request.token
-    run_id = request.run_id
-    ttl_seconds = request.ttl_seconds
-    repos = request.repos
-    steal_stale = request.steal_stale
-    stale_after_seconds = request.stale_after_seconds
-    heartbeat_interval_seconds = request.heartbeat_interval_seconds
     now = datetime.now(UTC)
     current = load_lease(path)
     reclaimed_stale = False
     if current and lease_expiry(current) > now:
-        if token and current.get("token") == token:
+        if request.token and current.get("token") == request.token:
             started_at = str(current.get("started_at") or now.isoformat())
-            lease_token = token
-            effective_run_id = run_id or current.get("run_id") or ""
-        elif steal_stale and lease_is_stale(current, now, stale_after_seconds):
+            lease_token = request.token
+            effective_run_id = request.run_id or current.get("run_id") or ""
+        elif request.steal_stale and lease_is_stale(
+            current, now, request.stale_after_seconds
+        ):
             started_at = now.isoformat()
             lease_token = generate_lease_token()
-            effective_run_id = run_id or ""
+            effective_run_id = request.run_id or ""
             reclaimed_stale = True
         else:
             raise LeaseHeldError(
@@ -208,19 +202,19 @@ def acquire(path: Path, request: LeaseRequest) -> dict[str, Any]:
             )
     else:
         started_at = now.isoformat()
-        lease_token = token or generate_lease_token()
-        effective_run_id = run_id or (current or {}).get("run_id") or ""
+        lease_token = request.token or generate_lease_token()
+        effective_run_id = request.run_id or (current or {}).get("run_id") or ""
 
     lease = {
         "version": 1,
-        "scope": scope,
-        "repos": list(repos or lease_scope_repos(current or {})),
+        "scope": request.scope,
+        "repos": list(request.repos or lease_scope_repos(current or {})),
         "token": lease_token,
         "run_id": effective_run_id,
         "started_at": started_at,
         "updated_at": now.isoformat(),
-        "expires_at": (now + timedelta(seconds=ttl_seconds)).isoformat(),
-        "heartbeat_interval_seconds": heartbeat_interval_seconds,
+        "expires_at": (now + timedelta(seconds=request.ttl_seconds)).isoformat(),
+        "heartbeat_interval_seconds": request.heartbeat_interval_seconds,
     }
     write_lease(path, lease)
     return {

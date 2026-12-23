@@ -101,6 +101,13 @@ def _ensure_worker() -> tuple[subprocess.Popen[str], queue.Queue[str | Exception
     return proc, replies
 
 
+def _discard_worker(proc: subprocess.Popen[str]) -> None:
+    if _worker is proc:
+        _close_merge_holds_worker(force=True)
+    else:
+        _terminate_worker(proc, force=True)
+
+
 def _write_and_read(
     proc: subprocess.Popen[str],
     replies: queue.Queue[str | Exception],
@@ -113,18 +120,12 @@ def _write_and_read(
     try:
         item = replies.get(timeout=_REPLY_TIMEOUT_S)
     except queue.Empty as exc:
-        if _worker is proc:
-            _close_merge_holds_worker(force=True)
-        else:
-            _terminate_worker(proc, force=True)
+        _discard_worker(proc)
         raise _types.PolicyReadError(
             f"merge-holds.mjs eval timed out after {_REPLY_TIMEOUT_S:g}s"
         ) from exc
     if isinstance(item, Exception):
-        if _worker is proc:
-            _close_merge_holds_worker(force=True)
-        else:
-            _terminate_worker(proc, force=True)
+        _discard_worker(proc)
         raise _types.PolicyReadError(
             f"merge-holds.mjs eval read failed: {item}"
         ) from item

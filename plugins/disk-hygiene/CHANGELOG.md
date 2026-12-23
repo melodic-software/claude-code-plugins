@@ -3,6 +3,23 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.3] - 2026-12-23
+
+### Changed
+
+- Simplified the guarded plugin cache reader; behavior is unchanged.
+
+- The shared `claude_projects.py` states each project-folder outcome once. Behavior is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- The Git probe module of the `clean` engine imports what it calls instead of looking it up at run time. Behavior is unchanged.
+
+- The `clean` engine's name registry no longer lists two constants that only the Git probe module uses. Behavior is unchanged.
+
+### Fixed
+
+- The help text of setup's `python3` probe says what happens with no usable Python: `hygiene.py` commands are denied and other commands run unchecked with a notice.
+
 ## [4.0.2] - 2026-12-23
 
 ### Fixed

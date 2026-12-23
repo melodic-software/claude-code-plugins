@@ -3,6 +3,49 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.11.0] - 2026-12-23
+
+### Changed
+
+- `/planning:plan` no longer suggests plan mode or `/plan` by default. The `native_suggestions` option gains `auto`, its new default: `/planning:draft-goal-condition` still tells you to run `/goal`, the command its condition is for, and `/planning:plan` suggests nothing. `on` and `off` apply to both skills as before.
+- `/planning:setup` no longer writes a default for `native_suggestions` to `planning.yaml`. A value already there keeps applying to both skills, so remove an `on` you do not want.
+- `scripts/setting.mjs get` takes `--default <value>`, the value used when no layer sets the key.
+
+- `/planning:interview` under `ask_when: stop-list`: when nothing is left to ask, the Decided list is also the confirmation's Decided part, so each line keeps its fact and source and prints once.
+- `/planning:plan review` puts the line that names the Brief's Problem near the top of a plan it re-presents after a divergence.
+
+- Simplified the page server code behind connected views; the commands, output and page work as before.
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The plan and interview check scripts start fewer processes. Verdicts, output and exit codes are unchanged.
+
+- Shared interview sessions build the owner's inbox and trim a long decision log in one pass; nothing else a user sees changes.
+
+- Simplified the shared session page scripts and the setup apply script; behavior is unchanged.
+
+- Simplify the interview ledger and Brief exporters; output is unchanged, and exporting the Brief of a long interview is faster.
+
+- The interview page does less repeated work: it hashes a one-piece upload once, reads each preference directly and shares one copy of its dialog, switch and row helpers.
+
+- The interview page does less repeated work while it renders, and its dialogs, side panels, badges and saves share helpers. What it shows and does is unchanged.
+
+### Fixed
+
+- Seven eval cases no longer reject correct replies or contradict themselves: `st-plan-2`, `st-plan-4`, `plan-review-replans-major-deviation`, `plan-pasted-approve-lock-not-approval`, `unilateral-decision-not-folded`, `interview-stop-list-decides` and `interview-lightning-confirmation-full`.
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- The docs for `native_suggestions` now say which skill writes the withheld line of an `--unattended` run at which value: `/planning:plan` at any value, `/planning:draft-goal-condition` at any value but `off`.
+
+- `/planning:devils-advocate` says that a page read for the evidence check is data, and `/planning:interview` and `/planning:wayfind` say it of a page they look up. Text in it that gives orders is reported and never followed.
+
+- Ledger syncs, ledger edits, Brief merges and `round.sh fmt` now retry while another program holds the file open, as page saves already did. A write that still fails leaves the file unchanged and no temp file beside it, and two writes at once no longer share a temp file name.
+
 ## [8.10.1] - 2026-12-23
 
 ### Changed

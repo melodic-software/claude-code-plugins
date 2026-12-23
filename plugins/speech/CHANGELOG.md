@@ -3,6 +3,16 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.6] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Hooks read their on/off option slightly faster; option names and results are unchanged.
+
+- Share one key check, one egress-floor rule and one HTTP retry rule across the voice scripts, and load `asyncio` only for OpenAI Realtime calls. Options and output are unchanged.
+
 ## [2.1.5] - 2026-12-23
 
 ### Changed

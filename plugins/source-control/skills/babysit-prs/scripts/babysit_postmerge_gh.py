@@ -42,11 +42,10 @@ def _call(
     args: list[str],
     label: str,
     error: type[RuntimeError],
-    env: Mapping[str, str] | None = None,
 ) -> Any:
     pm = _pm()
     try:
-        proc = pm.gh_capture(args, env_overrides=env) if env else pm.gh_capture(args)
+        proc = pm.gh_capture(args)
     except (RuntimeError, ValueError, OSError) as exc:
         raise error(f"{label}: {exc}") from exc
     if proc.returncode != 0:
@@ -57,8 +56,8 @@ def _call(
         raise error(f"{label}: {exc}") from exc
 
 
-def _read(args: list[str], label: str, env: Mapping[str, str] | None = None) -> Any:
-    return _pm()._call(args, label, PostMergeReadError, env)
+def _read(args: list[str], label: str) -> Any:
+    return _pm()._call(args, label, PostMergeReadError)
 
 
 def _write(args: list[str], label: str) -> Any:
@@ -178,7 +177,7 @@ def native_auto_merge(
     if not is_json_object(connection) or not is_json_array(connection.get("nodes")):
         raise PostMergeReadError(f"#{merge.number}: no auto-merge events")
     if not connection["nodes"]:
-        return _pm()._immediate_enqueue(pr, merge, identity, lane_prs_at)
+        return _pm()._immediate_enqueue(pr, identity, lane_prs_at)
     event = json_object(connection["nodes"][-1])
     if event.get("__typename") != "AutoMergeEnabledEvent":
         return False
@@ -194,7 +193,6 @@ def native_auto_merge(
 
 def _immediate_enqueue(
     pr: dict[str, Any],
-    _merge: AutoMerge,
     identity: str,
     lane_prs_at: Callable[[str], str | None] | None,
 ) -> bool:
@@ -360,14 +358,9 @@ def _merge_hold_labels(owner: str, name: str) -> tuple[str, ...]:
     `config.merge_hold_labels` on the default branch (`_role_label`'s read).
     A failed read other than a 404 raises `PostMergeReadError`."""
     pm = _pm()
-    try:
-        extra = pm.tracker_binding.merge_hold_labels(
-            lambda path: pm._default_branch_text(owner, name, path),
-            pm.policy.yaml_records,
-        )
-    except (pm.policy.PolicyReadError, pm.tracker_binding.BindingError) as exc:
-        raise PostMergeReadError(f"tracker binding: {exc}") from exc
-    return pm.policy.merge_hold_labels(extra)
+    return pm.policy.merge_hold_labels(
+        _binding_list(owner, name, pm.tracker_binding.merge_hold_labels)
+    )
 
 
 def _hold_states(owner: str, name: str) -> tuple[str, ...]:

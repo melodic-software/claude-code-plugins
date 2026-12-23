@@ -116,6 +116,24 @@ def identity_queue(repo: str, branch: str, identity: str) -> tuple[list[int], in
     return [number for _, number in entries], unknown
 
 
+def _mutate_each(
+    entries: list[tuple[str, int]], mutation: str, verb: str, done: list[int] | None
+) -> list[str]:
+    """Send `mutation` for every (node id, number), appending each number that
+    succeeded to `done`; the failures' texts."""
+    pm = _pm()
+    failed: list[str] = []
+    for pr_id, number in entries:
+        try:
+            pm._graphql(mutation, f"{verb} #{number}", PostMergeWriteError, id=pr_id)
+        except PostMergeWriteError as exc:
+            failed.append(str(exc))
+            continue
+        if done is not None:
+            done.append(number)
+    return failed
+
+
 def dequeue_identity_entries(
     repo: str,
     branch: str,
@@ -134,19 +152,8 @@ def dequeue_identity_entries(
     pm = _pm()
     owner, name = _split_repo(repo)
     entries, unknown = pm._identity_entries(owner, name, branch, identity)
-    failed: list[str] = []
-    for pr_id, number in entries:
-        if numbers is not None and number not in numbers:
-            continue
-        try:
-            pm._graphql(
-                DEQUEUE_MUTATION, f"dequeue #{number}", PostMergeWriteError, id=pr_id
-            )
-        except PostMergeWriteError as exc:
-            failed.append(str(exc))
-            continue
-        if dequeued is not None:
-            dequeued.append(number)
+    wanted = [e for e in entries if numbers is None or e[1] in numbers]
+    failed = _mutate_each(wanted, DEQUEUE_MUTATION, "dequeue", dequeued)
     if failed:
         raise PostMergeWriteError("; ".join(failed))
     return unknown
@@ -191,20 +198,9 @@ def disarm_identity_pulls(
     stop the rest. A read past the page limit still disarms what it found,
     then raises `PostMergeReadError`; otherwise `PostMergeWriteError` names
     every failed one."""
-    pm = _pm()
     owner, name = _split_repo(repo)
     armed, overflow = _list_armed_pulls(owner, name, branch, _login_key(identity))
-    failed: list[str] = []
-    for pr_id, number in armed:
-        try:
-            pm._graphql(
-                DISARM_MUTATION, f"disarm #{number}", PostMergeWriteError, id=pr_id
-            )
-        except PostMergeWriteError as exc:
-            failed.append(str(exc))
-            continue
-        if disarmed is not None:
-            disarmed.append(number)
+    failed = _mutate_each(armed, DISARM_MUTATION, "disarm", disarmed)
     if overflow:
         failed.insert(
             0,

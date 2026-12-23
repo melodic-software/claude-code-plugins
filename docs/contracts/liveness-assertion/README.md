@@ -83,7 +83,7 @@ closest type and states what it adds.
 | Surface type | What "pass" must mean | Conforming when |
 |---|---|---|
 | **Engine health-check** | The capability demonstrably ran end-to-end, not only that binaries exist, env vars are set, or a daemon answered a ping that does not exercise the real code path. | Fail loud on dead engine **or** a self-test probe that executes the capability and surfaces failure; never "healthy" on configuration alone. |
-| **Advisory lane** | Findings may not block merge, but they must not be invisible. | Every finding published to an agent-readable channel (e.g. every finding as an `##[error]` line in the failed job's log, as the PR Audit Workflows job does). Annotations-only is non-conforming. |
+| **Advisory lane** | Findings may not block merge, but they must not be invisible. | Every finding published to an agent-readable channel (e.g. every finding as an `##[error]` line in the failed job's log, as the zizmor step of the `PR Run Checks` job does). Annotations-only is non-conforming. |
 | **Gate / classifier** | The verdict reflects the actual state read, not a wrong count or misread signal. | Fail-closed on ambiguity; never green when findings were miscounted or approval state was misread. The same misreads can also block wrongly, as in [#465](https://github.com/melodic-software/claude-code-plugins/issues/465) and [#499](https://github.com/melodic-software/claude-code-plugins/issues/499), both fixed. |
 
 Placement of a CI meta-check (composite action in `ci-workflows` vs repo-local script like
@@ -107,9 +107,9 @@ issues until remediated; tabling a non-conforming surface would assert what the 
 | Surface / instance | Status | Notes |
 |---|---|---|
 | `silent-skip-gate` over `plugins/*/hooks/*.sh` | Conforming (hook slice) | Enforces prerequisite-visibility on hook entry scripts; exemptions listed in `scripts/silent-skip-exemptions.txt`, stale entries failing. Instance of core contract, not owner. |
-| `loop-lane-floor-drift-gate` (`scripts/check-loop-lane-floor-drift.sh`) | Conforming (gate / classifier) | Replaced a prose claim that conformance was audited when nothing audited it. Fail-loud on every unresolvable input (exit 2): missing git or work tree, unreadable source, a marker matching zero or many times, a source block missing a floor bullet, or a discovery pass that cannot find the source it carries by definition. A repo-wide scan bounds its hand-maintained registry so the verdict covers the corpus rather than only the paths it was told about. Its exception list for files carrying the marker as data lives in the gate rather than in the files, so no surface can excuse itself; entries are printed on every run, including the passing one, and a stale entry fails. |
+| `loop-lane-floor-drift` gate (`scripts/check-loop-lane-floor-drift.sh`) | Conforming (gate / classifier) | Replaced a prose claim that conformance was audited when nothing audited it. Fail-loud on every unresolvable input (exit 2): missing git or work tree, unreadable source, a marker matching zero or many times, a source block missing a floor bullet, or a discovery pass that cannot find the source it carries by definition. A repo-wide scan bounds its hand-maintained registry so the verdict covers the corpus rather than only the paths it was told about. Its exception list for files carrying the marker as data lives in the gate rather than in the files, so no surface can excuse itself; entries are printed on every run, including the passing one, and a stale entry fails. |
 | Hygiene lane aggregator `--self-test` | Conforming (engine counter-example) | Self-test before trusting aggregated results. |
-| `PR Audit Workflows` job (zizmor, `.github/workflows/pr-require-checks.yml`) | Conforming (gate / classifier) | Blocks at `fail-on-severity: low`; every finding, reason-less ignore and degraded-run notice prints as an `##[error]` log line. |
+| `PR Run Checks` job (zizmor, `.github/workflows/_pr-run-checks.yml`) | Conforming (gate / classifier) | Blocks at `fail-on-severity: low`; every finding, reason-less ignore and degraded-run notice prints as an `##[error]` log line. |
 | [#509](https://github.com/melodic-software/claude-code-plugins/issues/509), security-review lane | Related | A review lane is only as good as the signals surfaced to it; depends on upstream surfaces conforming. |
 
 Surfaces adopt this contract on touch: the next change to a health-check, advisory lane, or gate
@@ -145,6 +145,4 @@ instance rows is a minor bump; docs-only clarification is a patch.
 
 ## External authority
 
-- [`plugin-philosophy` Prerequisites and failure behavior](../../plugin-philosophy.md#prerequisites-and-failure-behavior): prose doctrine this convention specializes.
-- [`hook-observability`](../hook-observability/README.md): hook-shaped visibility surfaces and the `silent-skip-gate` slice.
 - `melodic-software/standards` `standards/engineering/enforceability-tiers.md`: tier vocabulary and routing rule.

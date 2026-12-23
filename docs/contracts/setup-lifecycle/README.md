@@ -57,8 +57,8 @@ evidence. The line is an ablation candidate at each model release, like any stan
 
 A plugin whose setup writes a line offers `check` (read-only: reports the block, the line and whether
 `AGENTS.md` reaches Claude Code's context) and `apply` (idempotent write). Their general contract is
-the Setup section of `docs/plugin-philosophy.md`; the shipped example above shows the output and exit
-codes.
+the Setup section of `docs/plugin-philosophy.md`; the pointer-line script's `--help` lists the
+states and exit codes.
 
 ## Files a setup writes
 

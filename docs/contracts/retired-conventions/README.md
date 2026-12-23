@@ -77,35 +77,34 @@ consumer file.
 
 ### Example: two records, one demoted
 
-The `testing` plugin retiring a dedicated e2e config file in favor of the consumer's convention doc,
+An `example` plugin retiring a dedicated e2e config file in favor of the consumer's convention doc,
 and a narrow gitignore line superseded by the recursive one the cascade contract recommends:
 
 ```yaml
 ---
-id: testing-r001
+id: example-r001
 retired: 2026-09-15
 plugin_version: 0.9.0
 kind: file
-path: .claude/testing/e2e.md
+path: .claude/example/e2e.md
 content_match: '^##[[:space:]]*(recording|browser_mode)\b'
 action: migrate
-successor: "e2e conventions now live in the consumer's convention home (resolved from the pointer line); carry the `recording` and `browser_mode` values into that doc's testing section, then clean"
+successor: "e2e conventions now live in the consumer's convention home (resolved from the pointer line); carry the `recording` and `browser_mode` values into that doc's example section, then clean"
 note: "retired e2e config file; values move to the convention doc"
 ---
-id: testing-r002
+id: example-r002
 retired: 2026-09-15
 plugin_version: 0.9.0
 kind: line
 path: .gitignore
-match: '^\.claude/testing/e2e\.local\.md$'
+match: '^\.claude/example/e2e\.local\.md$'
 action: remove-line
 successor: "superseded by the recursive `.claude/**/*.local.*` line config-cascade recommends"
 note: "narrow personal override gitignore line superseded"
 status: report-only
 ```
 
-The records are illustrative of the shape only; `testing`'s e2e config was removed from the migration
-set at plan approval, and no record exists for it on `main`.
+The records are illustrative of the shape only.
 
 ## Append-only, and the enumerated legal edits
 
@@ -332,7 +331,7 @@ the row states the manifest as it exists on `main`.
 | `harness-ops` | 11 | 2026-09-05 |
 | `improvement` | 2 | 2026-11-22 |
 | `codebase-health` | 2 | 2026-11-22 |
-| `code-tidying` | 2 | 2026-11-28 |
+| `code-tidying` | 4 | 2026-11-28 |
 | `bugs` | 1 | 2026-11-22 |
 | `testing` | 4 | 2026-12-18 |
 | `session-flow` | 3 | 2026-12-18 |

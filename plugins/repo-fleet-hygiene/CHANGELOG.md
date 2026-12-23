@@ -3,6 +3,18 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.62] - 2026-12-23
+
+### Changed
+
+- Simplified the worktree root scripts; which folder they pick and what they write to git config is unchanged.
+
+### Fixed
+
+- `/repo-fleet-hygiene:audit` says where to read the names of branches that look merged in local Git, and that per-finding handoffs print only with `--detail`.
+
+- `audit`: a branch whose merge check failed is reported as untested, instead of being left out when no branch looks merged.
+
 ## [0.28.61] - 2026-12-23
 
 ### Fixed

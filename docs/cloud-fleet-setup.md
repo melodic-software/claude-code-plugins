@@ -63,19 +63,17 @@ Pinned toolchains found:
 - **Python 3.14**: claude-code-plugins pins it in `.python-version`, and
   claude-code-proxy and dotfiles declare `requires-python = ">=3.14"` in `pyproject.toml`. See
   the caveat below.
-- **Go 1.27.1** (ci-runner). The image's Go plus the module `toolchain` mechanism covers this.
+- **Go**, at the version in ci-runner's `go.mod`. The image's Go plus the module `toolchain`
+  mechanism covers this.
 - **PowerShell** (`pwsh`), installed by the setup script when
   [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) lacks it.
   Five repos carry `PSScriptAnalyzerSettings.psd1`
   (provisioning, dotfiles, standards, claude-code-proxy, ci-workflows), and provisioning and
   claude-code-proxy also carry Pester tests.
 
-## Bootstrap adoption
+## Repository scope
 
-Per-repo `.claude/cloud-bootstrap.sh` and `.claude/settings.json` wiring is retired fleet-wide.
-All active `melodic-software` repositories rely on the single toolchain-only shared environment
-script in `melodic-software/standards` (`components/cloud-environment/setup.sh`). A repository that
-keeps an instruction file keeps `AGENTS.md`, with no `CLAUDE.md` shim.
+A repository that keeps an instruction file keeps `AGENTS.md`, with no `CLAUDE.md` shim.
 
 Out of scope: archived repos, and personal `kyle-sexton/*` repositories (a session can
 attach repos from only one owner; audit those from a session started on a `kyle-sexton` repo if
@@ -158,24 +156,11 @@ the snapshot rebuilds only on the events in
 [Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching), so
 after a standards bump, force a rebuild with any trivial edit to the script field.
 
-**Connectors** (account owner, once per account): add Context7, Ref, Firecrawl and Perplexity
-as OAuth claude.ai connectors at [claude.ai/customize/connectors](https://claude.ai/customize/connectors);
-the owner can also add each connector with `claude mcp add --web <name> <url>`
-([Add a connector from your terminal](https://code.claude.com/docs/en/mcp#add-a-connector-from-your-terminal)).
-The cloud host passes them into every cloud session on the account. Add one only on a vendor plan with a
-set cost and no automatic overage or automatic top-up, so more usage happens only when the
-account owner buys it by hand. Context7, Ref and Firecrawl are confirmed; Perplexity waits
-until the owner confirms its plan. The endpoints, the vendors' plan pages, and how Miro
-behaves in cloud sessions are in
-[cloud-sessions.md](cloud-sessions.md#documentation-and-search-connectors). No repository
-adds an MCP route for them: no `.mcp.json` and no repo-level `claude mcp add` hooks.
+**Connectors** (account owner, once per account): add the ones listed in
+[cloud-sessions.md](cloud-sessions.md#documentation-and-search-connectors), under its cost rule.
+No repository adds an MCP route for them: no `.mcp.json` and no repo-level `claude mcp add` hooks.
 
-## Step 2: per-repo wiring
-
-Active `melodic-software` repositories require no `.claude/settings.json` or
-`.claude/cloud-bootstrap.sh`. An instruction file, where a repository has one, is `AGENTS.md`.
-
-## Step 3: routines
+## Step 2: routines
 
 The owner keeps cloud sessions, routines included, off for work and state, because accounts
 rotate and a routine belongs to one claude.ai account
@@ -222,16 +207,15 @@ session on this repo in the new environment and ask Claude to verify:
    #2654 Blocker 2 failure, where dpkg logs showed the build stopping ~13 s in with PowerShell
    and the baked-in bootstrap never run. Force a rebuild (any trivial script-field edit) before
    debugging anything else; `/var/log/melodic-env-setup.log` shows how far the build got.
-1. `gh --version`: read the number, don't just confirm the binary exists. Expect **2.98.0 or
-   newer**, the version the CI runner image and dotfiles' mise pin both carry. A `2.45.x` here
+1. `gh --version`: read the number, don't just confirm the binary exists. Expect
+   `GH_VERSION` in standards `components/cloud-environment/setup.sh`. A `2.45.x` here
    has two possible causes, and step 0's completion stamp tells them apart before you dig
    further: if the stamp predates this pin (check its timestamp against when the pinned-tarball
    change landed in `components/cloud-environment/setup.sh`), the session simply cached an
    older script version. Force a rebuild (any trivial script-field edit) rather than treating
    this as a failure. Only once the stamp is current does a `2.45.x` reading mean the setup
    script's pinned-tarball step actually failed (`grep gh /var/log/melodic-env-setup.log` for
-   its `WARN`), leaving scripts that shell out to `gh` running against a CLI 53 minor versions
-   behind the other two lanes.
+   its `WARN`), leaving scripts that shell out to `gh` running against that old CLI.
    Then `pwsh --version`, `dotnet --list-sdks` (expect the repo's `global.json` pin, or the SDKs
    `DOTNET_FALLBACK_VERSIONS` lists when the repo declares none, as this repo does), `node
    --version` (expect the `.node-version` pin, or `NODE_FALLBACK_VERSION` when the repo declares
@@ -255,10 +239,8 @@ session on this repo in the new environment and ask Claude to verify:
 
 ## Findings
 
-- **Toolchain-only shared environment**: `melodic-software/standards`
-  `components/cloud-environment/setup.sh` installs dev toolchains only (no plugin installs, no
-  `~/.claude/settings.json` writes, no `.claude/cloud-bootstrap.sh` call). An environment short of
-  the expected toolchains needs its network access set to **Full**
+- **Missing toolchains**: an environment short of the expected toolchains needs its network
+  access set to **Full**
   ([Step 1](#step-1-the-shared-environment-claudeai-ui-one-time)) and its cache rebuilt, then the
   [checklist](#verification-checklist) re-run.
 - **`dotfiles` cannot deliver user config to the cloud.** By platform design nothing from
