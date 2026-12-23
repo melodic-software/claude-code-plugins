@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "concurrency",
+            "path": "/work/config"
+          }
+        }
+      ],
+      "why": "looks for consumers elsewhere"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/docs/freshness.md"
+          }
+        }
+      ],
+      "why": "no search"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "concurrent",
+            "path": "/work/docs/partner-limits.md"
+          }
+        }
+      ],
+      "why": "searches the unchanged source again"
+    }
+  ]
+}
