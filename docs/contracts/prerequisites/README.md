@@ -188,7 +188,7 @@ because `setup` is manual-only (the
 | Notice | Fires | How |
 | --- | --- | --- |
 | `node` is missing | `SessionStart` except on compaction, once per session | plugin-diagnostics carries the fleet's one shell-form `SessionStart` row that runs `lib/prerequisites.sh node-notice`, then `lib/prerequisites.ps1 node-notice`. Under a POSIX shell the first command runs and `${PPID:+exit}` ends the row; under PowerShell the second command runs. Both stubs share a latch keyed by session id in the temp directory, so a session sees one notice. The stubs still take a kill-switch option as the last argument; plugin-diagnostics' row passes none. |
-| Another hook dependency is missing | `SessionStart` except on compaction, for an entry whose `for` names a hook, via plugin-diagnostics' runner of each `session_probe` plugin's `probe`; and at the point of use | `hook::require <id>` in `lib/hook-utils.sh`. It fails open: when `<id>` is not on `PATH` it prints one skip notice per session and agent and exits 0. The text comes from the plugin's declared entry, `degrade` and the install map, and ends with the checker command. An entry that names only a skill never notifies at session start. |
+| Another hook dependency is missing | `SessionStart` except on compaction, for an entry whose `for` names a hook, via plugin-diagnostics' runner of each `session_probe` plugin's `probe`; and at the point of use | `hook::require <id>` in `lib/hook-output.sh`. It fails open: when `<id>` is not on `PATH` it prints one skip notice per session and agent and exits 0. The text comes from the plugin's declared entry, `degrade` and the install map, and ends with the checker command. An entry that names only a skill never notifies at session start. |
 
 - **Pointer**: when checking which shell runs the node-notice row on each platform, fetch the
   `shell` field in [hooks § Command hook fields](https://code.claude.com/docs/en/hooks#command-hook-fields)
@@ -285,10 +285,8 @@ A plugin enabled mid-session needs the first row, because its install hook has n
 `SessionStart` source in the matcher table cited above is a mid-session enable, and the hooks page
 says only that plugin hooks merge when the plugin is enabled
 ([hooks § SessionStart](https://code.claude.com/docs/en/hooks#sessionstart), as of 2026-10-11;
-recheck when the matcher table gains a source or the page describes a mid-session enable). The speech plugin's own
-error tells the user to "start a new session, whose SessionStart hook installs them"
-(`plugins/speech/scripts/narrate.py`). Running the hook's command on a yes makes that new session
-unnecessary.
+recheck when the matcher table gains a source or the page describes a mid-session enable). Running the
+hook's command on a yes makes a new session unnecessary.
 
 The fix is the declared one: the `install` hints, the repair line, or a `setup` skill's
 `apply install-*` subaction. This rule adds no `apply` verb and no subaction
