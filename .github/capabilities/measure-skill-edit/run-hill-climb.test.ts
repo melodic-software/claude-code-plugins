@@ -57,6 +57,23 @@ test("stageWin copies pass files and emits verifiable manifest-sha256", () => {
   const output = fs.readFileSync(ghOut, "utf8");
   assert.match(output, /^manifest-sha256=[0-9a-f]{64}$/mu);
   assert.equal(fs.existsSync(path.join(out, "manifest.sha256")), true);
+  assert.deepEqual(
+    fs
+      .readFileSync(path.join(out, "manifest.sha256"), "utf8")
+      .split("\n")
+      .map((line) => line.slice(66)),
+    [
+      "./a/results.json",
+      "./a/summary.md",
+      "./a/validity.txt",
+      "./b/results.json",
+      "./b/summary.md",
+      "./b/validity.txt",
+      "./edit.patch",
+      "./win-test.txt",
+      "",
+    ],
+  );
 });
 
 test("unpackPublishInputs extracts flat outputs from needs JSON", () => {

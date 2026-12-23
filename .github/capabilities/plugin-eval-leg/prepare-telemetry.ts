@@ -6,9 +6,9 @@ import { pathToFileURL } from "node:url";
 import {
   type EvalLegOptions,
   type EvalLegVerdict,
-  OPTIONS_FILE_NAME,
   VERDICT_FILE_NAME,
   readJsonFile,
+  readLegOptions,
   writeGithubOutputs,
 } from "./shared.ts";
 
@@ -150,9 +150,7 @@ export function resolveTelemetryFields(params: {
 export function runPrepareTelemetry(
   env: PrepareTelemetryEnv = process.env,
 ): PreparedTelemetry {
-  const options = env.RUNNER_TEMP
-    ? readJsonFile<EvalLegOptions>(path.join(env.RUNNER_TEMP, OPTIONS_FILE_NAME))
-    : null;
+  const options = readLegOptions(env.RUNNER_TEMP);
   const verdict = env.RUNNER_TEMP
     ? readJsonFile<EvalLegVerdict>(path.join(env.RUNNER_TEMP, VERDICT_FILE_NAME))
     : null;
@@ -174,7 +172,7 @@ export function runPrepareTelemetry(
       "handoff-reason": meta.handoffReason,
       "fallback-reason": meta.fallbackReason,
       credential: meta.credential,
-      "write-credit-marker": meta.writeCreditMarker ? "true" : "false",
+      "write-credit-marker": meta.writeCreditMarker,
       "job-id": meta.jobId,
       pass: meta.pass,
       model: meta.model,
