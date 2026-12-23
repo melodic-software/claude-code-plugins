@@ -67,22 +67,14 @@ EOF
 git -C "$repo" add -A
 git -C "$repo" commit -qm fixture
 
-assert_exit "--help exits 0" 0 "$(
-  bash "$EMIT" --help >/dev/null 2>&1
-  echo $?
-)"
-assert_exit "no args exits 2" 2 "$(
-  bash "$EMIT" 2>/dev/null
-  echo $?
-)"
-assert_exit "unknown arg exits 2" 2 "$(
-  bash "$EMIT" --unknown 2>/dev/null
-  echo $?
-)"
-assert_exit "--phrase with empty value exits 2" 2 "$(
-  bash "$EMIT" --phrase 2>/dev/null
-  echo $?
-)"
+bash "$EMIT" --help >/dev/null 2>&1
+assert_exit "--help exits 0" 0 "$?"
+bash "$EMIT" >/dev/null 2>&1
+assert_exit "no args exits 2" 2 "$?"
+bash "$EMIT" --unknown >/dev/null 2>&1
+assert_exit "unknown arg exits 2" 2 "$?"
+bash "$EMIT" --phrase >/dev/null 2>&1
+assert_exit "--phrase with empty value exits 2" 2 "$?"
 
 out="$(cd "$repo" && bash "$EMIT" --phrase "$phrase")"
 assert_contains "phrase echoed" "$out" "Phrase: $phrase"
