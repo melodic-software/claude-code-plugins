@@ -1,17 +1,21 @@
-import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { finalizeVision, finalizeVisionSteps } from "./finalize-vision.js";
 
 describe("finalize-vision orchestrator", () => {
-  it("wraps the 5 mechanical sub-chains in order", () => {
-    const steps = finalizeVisionSteps("/tmp/slice");
-    expect(steps.map((s) => s.name)).toEqual([
-      "merge-triage-json",
-      "validate-triage-json",
-      "render-triage-log",
-      "render-quality-audit",
-      "render-key-frames-manifest",
-    ]);
+  it("wraps the mechanical sub-chains in order, rendering an audit only when the slice has one", () => {
+    const slice = fs.mkdtempSync(path.join(os.tmpdir(), "finalize-vision-"));
+    onTestFinished(() => fs.rmSync(slice, { recursive: true, force: true }));
+    const triage = ["merge-triage-json", "validate-triage-json", "render-triage-log"];
+    const names = () => finalizeVisionSteps(slice).map((s) => s.name);
+    expect(names()).toEqual([...triage, "render-key-frames-manifest"]);
+    fs.mkdirSync(path.join(slice, "key-frames"));
+    fs.writeFileSync(path.join(slice, "key-frames", "key-frame-quality-audit.json"), "{}");
+    expect(names()).toEqual([...triage, "render-quality-audit", "render-key-frames-manifest"]);
   });
 
   it("runs the sub-chains sequentially in order", () => {

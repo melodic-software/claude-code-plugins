@@ -237,18 +237,42 @@ if [[ -n "$parse_errors" ]]; then
   exit 2
 fi
 
+unplaced=()
 while IFS= read -r w; do
-  [[ -n "$w" ]] || continue
-  if [[ -z "${wf_placed[$w]:-}" ]]; then
-    report "MISSING WORKFLOW: '$w' exists in $WORKFLOWS_DIR but is not placed in any task row of $MAP"
-  fi
+  [[ -n "$w" && -z "${wf_placed[$w]:-}" ]] && unplaced+=("$w")
 done < <(printf '%s' "$disk_workflows" | LC_ALL=C sort)
 
-for w in $(printf '%s\n' "${!wf_refs[@]}" | LC_ALL=C sort); do
-  [[ -n "$w" ]] || continue
-  if [[ -z "${disk_wf_set[$w]:-}" ]]; then
-    report "STALE WORKFLOW: '$w' is referenced in $MAP (line ${wf_refs[$w]}) but does not exist in $WORKFLOWS_DIR"
+absent=()
+while IFS= read -r w; do
+  [[ -n "$w" && -z "${disk_wf_set[$w]:-}" ]] && absent+=("$w")
+done < <(printf '%s\n' "${!wf_refs[@]}" | LC_ALL=C sort)
+
+declare -A synced_set=()
+if ((${#unplaced[@]} + ${#absent[@]} > 0)); then
+  if ! synced_paths="$(bash "$SCRIPT_DIR/list-standards-synced-paths.sh")"; then
+    echo "check-lifecycle-map: cannot tell whether the standards sync delivers these workflows: ${unplaced[*]} ${absent[*]}" >&2
+    exit 2
   fi
+  while IFS= read -r path; do
+    [[ "$path" == .github/workflows/* ]] && synced_set["${path##*/}"]=1
+  done <<<"$synced_paths"
+fi
+
+synced_hint="If the standards sync delivers it, the standards checkout is out of date: update it, or set STANDARDS_DIR to a current one"
+for w in "${unplaced[@]}"; do
+  if [[ -n "${synced_set[$w]:-}" ]]; then
+    echo "::notice::UNPLACED SYNCED WORKFLOW: the standards sync delivers '$w' and no task row of $MAP places it. Add a row to the table of the stage it runs in, with \`$w\` in the Task cell"
+    continue
+  fi
+  report "MISSING WORKFLOW: '$w' exists in $WORKFLOWS_DIR but is not placed in any task row of $MAP. Add a row to the table of the stage it runs in, with \`$w\` in the Task cell; naming it in another row's 'own run after' does not place it. $synced_hint"
+done
+
+for w in "${absent[@]}"; do
+  if [[ -n "${synced_set[$w]:-}" ]]; then
+    echo "::notice::ROW AHEAD OF ITS WORKFLOW: $MAP line ${wf_refs[$w]} names '$w', which the standards sync has yet to deliver. Merge the open standards sync pull request"
+    continue
+  fi
+  report "STALE WORKFLOW: '$w' is referenced in $MAP (line ${wf_refs[$w]}) but does not exist in $WORKFLOWS_DIR. Delete each row and reference that names it, or correct the name if the file was renamed. $synced_hint"
 done
 
 while IFS= read -r p; do
@@ -275,5 +299,5 @@ fi
 
 wf_count="$(printf '%s' "$disk_workflows" | grep -c . || true)"
 mp_count="$(printf '%s\n' "$mp_plugins" | LC_ALL=C sort -u | grep -c . || true)"
-echo "check-lifecycle-map: $MAP matches all $wf_count workflow(s) and all $mp_count plugin(s)"
+echo "check-lifecycle-map: $MAP places $((wf_count - ${#unplaced[@]})) of $wf_count workflow(s) and all $mp_count plugin(s)"
 exit 0

@@ -1,8 +1,12 @@
 # Guard precision: the default-on blocking guards, measured
 
-Each guardrails guard that blocks by default earns that default by its measured precision
-([plugin philosophy](../../plugin-philosophy.md#classifying-a-hook)). This
-table records the measurement and the verdict for each one. It holds aggregate counts only.
+A guardrails guard that blocks by default earns that default by its measured precision
+([plugin philosophy](../../plugin-philosophy.md#classifying-a-hook)). This table records the
+measurement and the verdict for the guards that were measured, in aggregate counts only. A
+default-on guard with no row has not been measured: `block-cross-domain`,
+`block-lane-pr-disable-auto`, `block-fix-request-post`, `block-github-post-content`,
+`block-body-format-violation`, `block-cd-prefix`, `block-foreground-wait`, `block-pr-poller`,
+`settings-write-ask` and `connected-page-guard`.
 
 ## Corpus and method
 

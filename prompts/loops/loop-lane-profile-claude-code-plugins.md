@@ -23,26 +23,10 @@ Filled instance as of 2026-12-21 (stage capability tiers and effort routing live
 | `{{STOP}}` | `--drain` |
 | `{{MERGE}}` | `--merge human-only` (see [Merge lane](#merge-lane)) |
 | `{{SHARD}}` | one of three predicates, see [Attended queue](#attended-queue-melo-desk-001) |
-| `{{RUNTIME_SURFACES}}` | the block below, replacing the backticked placeholder whole |
-
-`{{RUNTIME_SURFACES}}` value:
-
-```markdown
-**every tracked markdown file**
-(`git ls-files '*.md'`). The plugin tree is the bulk of it (`SKILL.md`,
-`agents/*.md`, `commands/*.md`, and every `reference/**`, `references/**`,
-`context/**`, `templates/**` file at any depth), but it is not the edge:
-`docs/conventions/source-control.yaml` supplies the merge lane's rung, and root
-`CLAUDE.md` / `AGENTS.md` supply operating rules every agent loads. No
-filename is exempt by convention either: this repo's
-`tools/work-item-tracker/adapters/github/README.md` is the GitHub adapter's
-operations reference, so even a README edit here can change lane behavior.
-Treat a path as runtime unless you can show nothing loads it.
-```
 
 ## Reference spokes
 
-- Runtime surfaces scope, merge rung baseline, `agent-ready` class-label rules (no static count) and telemetry sinks: [`profile-claude-code-plugins-surfaces.md`](profile-claude-code-plugins-surfaces.md).
+- Merge rung baseline, the work-class and provenance labels, and telemetry sinks: [`profile-claude-code-plugins-surfaces.md`](profile-claude-code-plugins-surfaces.md).
 - Why `autopilot` does not raise the tracked `c2-mechanical` rung, why `--merge c3-this-run` stays unused, and why `{{MERGE}}` stays `--merge human-only`: [`profile-claude-code-plugins-rungs.md`](profile-claude-code-plugins-rungs.md).
 
 ## Launching
@@ -51,7 +35,7 @@ Run one worker lane and one merge lane on separate non-attended machines; fill e
 
 ### Worker lane
 
-Launch from a repo checkout with [1. Worker lane](loop-lane-prompts.md#1-worker-lane), filling `{{REPO}}` and `{{RUNTIME_SURFACES}}`.
+Launch from a repo checkout with [1. Worker lane](loop-lane-prompts.md#1-worker-lane), filling `{{REPO}}`.
 
 ### Merge lane
 
@@ -61,7 +45,7 @@ Keep `--merge human-only` until telemetry meets the babysit-loop promotion-evide
 
 ### Attended queue, melo-desk-001
 
-Fill [3. Attended queue](loop-lane-prompts.md#3-attended-queue) with `{{REPO}}`, `{{RUNTIME_SURFACES}}` and one non-overlapping `{{SHARD}}` per terminal (each in its own worktree, never sharing a directory):
+Fill [3. Attended queue](loop-lane-prompts.md#3-attended-queue) with `{{REPO}}` and one non-overlapping `{{SHARD}}` per terminal (each in its own worktree, never sharing a directory):
 
 - `[escalated]`
 - `[intake] where item number is even`
@@ -71,4 +55,4 @@ No fourth floater: overlapping buckets cause two terminals to mutate the same ro
 
 ### Parked-decision burn-down, melo-desk-001, after the queue drains
 
-Fill [3b](loop-lane-prompts.md#3b-parked-decision-burn-down-attended-on-demand) with `{{REPO}}` and `{{RUNTIME_SURFACES}}` (same checkout as the attended queue, or its own worktree standalone).
+Fill [3b](loop-lane-prompts.md#3b-parked-decision-burn-down-attended-on-demand) with `{{REPO}}` (same checkout as the attended queue, or its own worktree standalone).

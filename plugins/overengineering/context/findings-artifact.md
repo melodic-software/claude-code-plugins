@@ -227,6 +227,19 @@ Constituents, and nothing else:
 The id is `sha256` over the `US`-joined `[check, claim, *flattened canonically-sorted sites]`,
 truncated to 16 hex. The convention owns that computation and this document does not re-derive it.
 
+**A script derives the id; the run decides what goes into it.** Send every finding of a layer at once,
+one JSON object per line, and copy the printed `id` and anchors into the rows. `<plugin-root>` is the
+folder above this file's:
+
+```bash
+node "<plugin-root>/scripts/findings-artifact.mjs" id <<'JSON'
+{"check": "overengineering/audit/rule-ci-lanes", "claim": "enforcement-item", "sites": [{"surface": ".github/workflows/nightly.yml", "locator": [".github/workflows/nightly.yml"]}]}
+JSON
+```
+
+The same script's `suppressions <overengineering.yaml>` names each suppression entry whose
+constituents do not hash to its key. Compute a hash by hand only when `node` is missing.
+
 **Deliberately excluded from the constituents: the verdict, the evidence, the status, and every
 prose field.** They are recomputed every run. An id that moved when a verdict moved would break
 carry-forward by construction, which is the one property the whole contract exists to provide.
@@ -296,7 +309,9 @@ locale-independent) → finding id (byte-wise ascending). Ties are impossible at
 order is total and reproducible.
 
 A diffable artifact needs this: two runs over an unchanged tree must place unchanged findings on the
-same lines, or every diff is noise.
+same lines, or every diff is noise. After writing the artifact, run
+`node "<plugin-root>/scripts/findings-artifact.mjs" spine <findings.md>`: it prints the rows
+in this order and names any row that is out of place, repeated, or missing a spine line.
 
 ## The stable spine / free prose split
 

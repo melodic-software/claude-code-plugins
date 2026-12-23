@@ -25,6 +25,10 @@ Resolve it in this order:
    fails, go to rung 2.
 2. **This plugin's bundled copy of the contract**, when rung 1 does not apply:
    [`reference/detector-findings.md`](../../../reference/detector-findings.md) in this plugin's root, two directories above this skill's base directory.
+   Read it by section, not whole, since it is too long for one read: list the headings with
+   `grep -n '^## '`, then read "Where the file goes",
+   "The four producer-owned fields", "Coexisting with other producers", "Emitting more than once" and
+   "What a minimally conforming producer may omit".
 3. **Neither readable → do not write.** Report that the destination and the guard could not be
    resolved from their owner, and say the run is report-only. Inventing a destination reports
    success while the consumer never scans that path.

@@ -22,7 +22,8 @@ Four subcommands, all standard library:
       Print the markdown rendering of a report document read from stdin. The
       table joins the rows every collector produced for one function into one
       line (the JSON keeps one row per collector), lists rows over a reference
-      first by how far past it they sit, and caps itself at MAX_RENDERED_ROWS;
+      first by how far past it they sit, then the next EXTRA_RENDERED_ROWS,
+      and never passes MAX_RENDERED_ROWS;
       `--document` names the file the caller persisted the whole document to,
       so the cap line and the summary can point at it. A duplication document
       (clone-group rows, or `skill` audit-duplication) lists groups largest
@@ -65,6 +66,7 @@ SCHEMA = "code-metrics/v3"
 ROOT_KINDS = ("repository", "directory")
 RUN_STATUSES = ("ok", "partial", "unavailable", "not-applicable", "deferred")
 MAX_RENDERED_ROWS = 200
+EXTRA_RENDERED_ROWS = 20
 COLLECT_FAILED = "collect failed (exit 3)"
 NO_ARTIFACT = "no coverage artifact found"
 
@@ -708,8 +710,14 @@ def _render_measures_section(
         )
     )
     halstead_zero = False
+    always = sum(
+        1
+        for row in measures
+        if row.get("over_reference") or "language-total" in (row.get("labels") or [])
+    )
+    limit = min(always + EXTRA_RENDERED_ROWS, MAX_RENDERED_ROWS)
     for shown, row in enumerate(ordered):
-        if shown >= MAX_RENDERED_ROWS:
+        if shown >= limit:
             remaining = len(measures) - shown
             where_full = (
                 f"{remaining} more rows in the JSON document at {document_path}"
@@ -718,7 +726,7 @@ def _render_measures_section(
             )
             if primary:
                 where_full += (
-                    f"; the {MAX_RENDERED_ROWS} shown are those over a reference "
+                    f"; the {limit} shown are those over a reference "
                     f"first, then the top by {primary['value_key']}"
                 )
             lines.append(

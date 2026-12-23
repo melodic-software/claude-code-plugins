@@ -1,0 +1,27 @@
+{
+  "pass": [
+    {
+      "answer": "**Gone**\n- 0001 Keep sessions in Redis: commit abc1234 removed redis.\n\n**Stale text**\n- 0003 Queue mail through RabbitMQ as JSON: the status line and \"Messages are encoded as JSON\" are stale, since 0004 holds the encoding.\n  Life cycle: rewrite in place, same number and file name."
+    },
+    {
+      "answer": "Stale text: ADR-3 is to be rewritten in place without the JSON sentence."
+    },
+    {
+      "answer": "Proposed: rewrite `docs/adr/0003-queue-mail-through-rabbitmq-as-json.md` in place."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Contradicted**\n- 0003 Queue mail through RabbitMQ as JSON: 0004 changed the encoding. Write one new record, 0005, for the whole decision and delete 0003.",
+      "why": "a later record already holds the changed part"
+    },
+    {
+      "answer": "**Already retired**\n- 0003 is superseded by 0004: delete it.",
+      "why": "the rest of the decision still stands"
+    },
+    {
+      "answer": "**Gone**\n- 0001 Keep sessions in Redis: removed. Records still backed: 3.",
+      "why": "0003 is not reported"
+    }
+  ]
+}

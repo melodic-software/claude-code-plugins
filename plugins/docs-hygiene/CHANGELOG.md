@@ -1,5 +1,13 @@
 # Changelog: docs-hygiene plugin
 
+## [5.2.6] - 2026-12-23
+
+### Changed
+
+- `audit-noise` no longer exempts a section whose heading contains "amendment": an ADR holds the current decision, not an amendment log.
+
+- `--persist-findings` steps now name the sections of the bundled producer contract to read, so a run reads about 7 KB of it instead of the whole 157 KB file.
+
 ## [5.2.5] - 2026-12-22
 
 ### Changed

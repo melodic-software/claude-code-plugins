@@ -3,6 +3,12 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.2.4] - 2026-12-23
+
+### Fixed
+
+- The README and hook description now say that the session-start notice for missing tools comes from `plugin-diagnostics`, when that plugin is enabled.
+
 ## [5.2.3] - 2026-12-21
 
 ### Changed

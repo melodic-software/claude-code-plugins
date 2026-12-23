@@ -76,7 +76,7 @@ run writes one findings file per repository, under that repository's memory root
 
 Present the markdown report as printed, whole, with your notes after it: the scope, the counts, the correctness list with the layer
 that set it, then one row per suppression (correctness rules first, then lines without a reason),
-capped at 200 rows with the kept document named for the rest, then a `Not read` line naming each
+then the next 20 rows, capped at 200 rows with the kept document named for the rest, then a `Not read` line naming each
 text file in scope whose language the scanner has no kind for. The `--json` document
 (`code-metrics/suppressions/v1`) carries `scope`, `counts` (`suppressions`, `unjustified`,
 `correctness`), `correctness_rules` (`rules`, `layer`), `suppressions`, one object per row with

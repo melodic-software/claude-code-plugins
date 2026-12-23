@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.4.8] - 2026-12-23
+
+### Changed
+
+- The research-sweep workflow's fallback verifier and synthesizer run at `medium` effort, as `/multi-agent:route` routes the same roles.
+
 ## [4.4.7] - 2026-12-22
 
 ### Removed

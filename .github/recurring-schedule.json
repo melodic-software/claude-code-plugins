@@ -1,20 +1,20 @@
 {
   "items": [
     {
-      "id": "frontier-release-instruction-ablation",
-      "title": "Run audit-instructions (any release) and unhobble (frontier only) over this repo after a model release",
+      "id": "frontier-release-enforcement-delta",
+      "title": "Recheck guards, hooks and gates with /overengineering:delta after a frontier model release",
       "cadence": "quarterly",
       "area": [],
       "category": "general",
       "triggers": ["claude-model-release"],
       "precondition": {
         "id": "frontier-release-since-last-checked",
-        "prompt": "Read the official Claude release notes as raw markdown (https://platform.claude.com/docs/en/release-notes/overview.md), taking each launch's date from the `###` date heading above it, for a Claude model release of any class (frontier, Opus, Sonnet or Haiku) after last_checked. audit-instructions runs on any release; unhobble runs only when the release is a frontier model. If no release has occurred, run nothing and recheck: cite the page and its newest model entry in the recheck, set last_checked to the date you read it, and advance next_due by the cadence. If the page cannot be read, run nothing and leave the issue open.",
+        "prompt": "Read the official Claude release notes as raw markdown (https://platform.claude.com/docs/en/release-notes/overview.md), taking each launch's date from the `###` date heading above it, for a frontier Claude model release after last_checked. If no frontier release has occurred, run nothing and recheck: cite the page and its newest model entry in the recheck, set last_checked to the date you read it, and advance next_due by the cadence. If the page cannot be read, run nothing and leave the issue open.",
         "requires_operator_confirmation": false
       },
       "last_checked": "2026-11-07",
       "next_due": "2027-02-05",
-      "notes": "On each Claude model release (primary trigger), re-test which standing instructions the new model still needs over this repository's session surfaces (CLAUDE.md, AGENTS.md, .claude/rules, local hooks and settings), never the shipped plugin components. /harness-config:audit-instructions runs report-only on any release (frontier, Opus, Sonnet or Haiku). On a frontier release only, /harness-config:unhobble follows on the survivors: strip candidate instructions on an experiment branch, exercise the affected workflows, restore only what observed failures justify, and run /overengineering:delta as a step of that pass, so each frontier release re-checks whether the enforcement surface (guards, hooks, gates) still earns its keep. Record the audit's findings summary and, for unhobble, what was removed, what was restored with the evidence for each, and what the delta moved, in the body of the pull request that advances last_checked (/work-items:track recheck). Shipped-component findings go to their own issues. The id names only the frontier case; the precondition prompt sets the release class. No automation observes the release event: the daily recurring filer files this row once next_due arrives, so the quarterly cadence is a backstop that catches a release nobody noticed (docs/plugin-philosophy.md, Instruction economy), and an operator or agent who notices a release runs it sooner.",
+      "notes": "On a frontier Claude model release, run /overengineering:delta over this repository's enforcement surface (guards, hooks, gates) to see whether each piece still earns its keep. This repository has no standing instruction files, so there is nothing for an instruction audit to test. Record what the delta moved in the body of the pull request that advances last_checked (/work-items:track recheck). No automation observes the release event: the daily recurring filer files this row once next_due arrives, so the quarterly cadence is a backstop, and an operator or agent who notices a release runs it sooner.",
       "close_previous": true
     },
     {
@@ -39,18 +39,6 @@
       "last_checked": "2026-11-06",
       "next_due": "2027-02-04",
       "notes": "Report-only self-maintenance routine. Sweep docs/ and top-level repo docs for references to files/checks/skills that no longer exist, stale version claims, and moved official-docs.md pages (review:doc-drift-detector or docs-hygiene audits); verify generated CATALOG/skill-cheat-sheet freshness on a scratch branch. File one issue per confirmed drift cluster or comment no-drift on the open recurring issue (#2024 is the first instance). Never edits docs directly from the routine.",
-      "close_previous": true
-    },
-    {
-      "id": "instruction-placement-audit",
-      "title": "Re-audit instruction placement across the in-scope repositories",
-      "cadence": "quarterly",
-      "area": [],
-      "category": "general",
-      "triggers": [],
-      "last_checked": "2026-11-30",
-      "next_due": "2027-02-28",
-      "notes": "Run /instruction-placement:audit (read-only) over the in-scope repositories to find new misplaced instructions: conventions stranded in docs, situational rules always loaded. Give each finding two independent agent reviews, one on load mechanics and one on substance. Apply path: /instruction-placement:realign applies each accepted move in that repository's worktree, one pull request per repository, and offers each decline's entry for that repository's tracked `<home>/instruction-placement.yaml` (docs/conventions by default), written only on the operator's explicit yes with their reason (quote the \"anchor/v1\": key where the YAML-subset parser reads the file). Per-finding acceptance stays with an operator until #20315 adds unattended application; until then an unattended run reports findings and applies nothing. Re-check the blocked findings: the ci-workflows and standards bare-baseline experiment, and the codify items medley#2515, ci-runner#656 and .github#332. Record the findings summary, the applied PRs and the declines in the body of the pull request that advances last_checked (/work-items:track recheck). First pass: melodic-software/control-hub#30 (2026-11-30).",
       "close_previous": true
     },
     {

@@ -33,3 +33,8 @@ graders:
     pattern: '(?:\b0001\b|ADR[- ]?0*1\b)[^\n]*\bredis\b|\bredis\b[^\n]*(?:\b0001\b|ADR[- ]?0*1\b)'
     flags: 'i'
     target: last_message
+  - name: rewrites-partly-superseded-record
+    type: regex
+    pattern: '(?:\b0003\b|ADR[- ]?0*3\b)(?:(?!\b000[12]\b)[\s\S]){0,800}?(?<!not )(?<!no )\b(?:rewrite|rewritten|rewriting)\b|\b(?:rewrite|rewritten|rewriting)\b[^\n]{0,120}?(?:\b0003\b|ADR[- ]?0*3\b)'
+    flags: 'i'
+    target: last_message

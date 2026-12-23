@@ -497,6 +497,7 @@ assert_contains "the outer-class handler is traced" "$(cat "$entry_json")" '"cal
 lambda="$(run_entry "POST /inline")"
 assert_equals "a lambda handler is a refusal" "$?" "3"
 assert_contains "the lambda refusal points at Type.Method" "$lambda" "Name the handler as Type.Method"
+assert_contains "the lambda refusal names a form a lambda has" "$lambda" "for a lambda name a method it calls"
 lambda_verb="$(run_entry "DELETE /inline")"
 assert_contains "a verb the lambda route does not take is not found" "$lambda_verb" "refused: entry point not found"
 class_route="$(run_entry "api/orders")"
