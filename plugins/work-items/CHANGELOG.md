@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.2.6] - 2026-12-23
+
+### Changed
+
+- **The appended prompt for unattended runs applies to Opus and Sonnet 5.5 and later too.** They get the "take reversible steps without asking" and "do not end on a promise" paragraphs that only Fable 5 and 5.1 followed. A run with no problem file lists problems in its final report.
+
 ## [22.2.5] - 2026-12-22
 
 ### Added
