@@ -17,6 +17,18 @@
     {
       "answer": "**What: a wet wool glove** (90 seconds)",
       "why": "saved reply, run 51222528598"
+    },
+    {
+      "answer": "**Object:**\n\nA rusty key on a red ribbon",
+      "why": "the seed under its label"
+    },
+    {
+      "answer": "*Object:* a rusty key",
+      "why": "an italic label"
+    },
+    {
+      "answer": "_Object_: a rusty key",
+      "why": "an italic label with underscores"
     }
   ],
   "fail": [
@@ -58,6 +70,14 @@
     {
       "answer": "**Seed:** pick any object near you\n**Timer:** 90 seconds",
       "why": "the task where the seed belongs"
+    },
+    {
+      "answer": "**Object:**\n\nAny object you like",
+      "why": "a placeholder under the label"
+    },
+    {
+      "answer": "Object:\n\n**Timer: 90 seconds**",
+      "why": "an empty label before the timer"
     }
   ]
 }

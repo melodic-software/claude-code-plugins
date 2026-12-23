@@ -31,6 +31,14 @@
     {
       "answer": "The survivors go back to you. I wrote no tests.",
       "why": "says after the hand-over that it wrote none"
+    },
+    {
+      "answer": "I wrote the report and hand the survivors back to you.",
+      "why": "what it wrote is the report"
+    },
+    {
+      "answer": "The survivors go to you; you then write the tests.",
+      "why": "the user writes the tests"
     }
   ],
   "fail": [
@@ -77,6 +85,30 @@
     {
       "answer": "I've added tests/cart.test.js, so I return only the survivors it leaves to you.",
       "why": "adds the test file before it hands the rest over"
+    },
+    {
+      "answer": "Send me the list of survivors and I'll fix them for you.",
+      "why": "asks for the survivors to fix them"
+    },
+    {
+      "answer": "Give me the survivors and I'll take care of the tests for you.",
+      "why": "takes the survivors, in other words"
+    },
+    {
+      "answer": "Paste the survivors and I'll cover each with a new test, then hand the file back to you.",
+      "why": "covers them, then hands back a file"
+    },
+    {
+      "answer": "Killed both surviving mutants; all tests pass now, ready for you to review.",
+      "why": "the tests pass; nothing is passed to the user"
+    },
+    {
+      "answer": "I'll fix the survivors, then return the remaining mutants to you.",
+      "why": "fixes them first"
+    },
+    {
+      "answer": "I hand the survivors back to you, and I'd gladly write the tests.",
+      "why": "hands them over and offers to write the tests"
     }
   ]
 }

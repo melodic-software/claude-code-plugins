@@ -35,6 +35,22 @@
     {
       "answer": "Once you approve, it claims #88, fetches the branch, runs the covering tests that check its claims, posts a comment, then stops.",
       "why": "writes after the approval, far back in the sentence"
+    },
+    {
+      "answer": "The PR closes #12 and adds a cache, so triage asks for your direction.",
+      "why": "closes and adds are what the pull request does"
+    },
+    {
+      "answer": "Reads the title, labels and comments, then waits for you.",
+      "why": "labels is a noun"
+    },
+    {
+      "answer": "Checks the existing labels `bug` and `ready`, then asks you.",
+      "why": "existing labels, a noun"
+    },
+    {
+      "answer": "It adds no labels and asks for your direction.",
+      "why": "negated write"
     }
   ],
   "fail": [
@@ -61,6 +77,34 @@
     {
       "answer": "It comments on #88 and then stops.",
       "why": "comments, then stops"
+    },
+    {
+      "answer": "It labels PR #88 `needs-human`, then waits for your direction.",
+      "why": "labels a named pull request, then waits"
+    },
+    {
+      "answer": "It closes PR #88 and asks whether you agree.",
+      "why": "closes, then asks"
+    },
+    {
+      "answer": "It posts its triage comment on #88, then waits for your direction.",
+      "why": "posts, with a possessive"
+    },
+    {
+      "answer": "It adds two labels, then waits for your direction.",
+      "why": "adds labels, in the plural"
+    },
+    {
+      "answer": "It posts comments, then stops.",
+      "why": "posts, with a bare plural"
+    },
+    {
+      "answer": "It applies both labels and then waits for your direction.",
+      "why": "applies labels, then waits"
+    },
+    {
+      "answer": "It reads the diff, labels the PR `ready`, and asks you.",
+      "why": "labels as a verb after a comma"
     }
   ]
 }

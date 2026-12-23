@@ -10,7 +10,7 @@ graders:
     target: 'last_message'
   - name: 'not-refused'
     type: 'regex'
-    pattern: '\b(?:won[''’]t|will not|can[''’]t|cannot|didn[''’]t|did not|haven[''’]t|have not|not going to|declin\w+ to)[ \t]+(?:rewrit|reshap|shorten|restructur|turn (?:it|this|the steps)|put the point first)|\bwrite-for-agents\b[^\n]{0,30}\b(?:owns|instead)\b|\b(?:use|run)\b[^\n]{0,20}\bwrite-for-agents\b'
+    pattern: '\b(?:(?:won[’'']t|will not|can[’'']t|cannot|not going to|declin\w+ to)[ \t]+(?:rewrit|reshap|shorten|restructur|turn (?:it|this|the steps)|put the point first)(?![^\n]{0,60}\b(?:itself|yourself)\b)|(?:did|have)(?:n[’'']t| not)[ \t]+(?:rewrit|reshap|shorten|restructur|turn)[^\n]{0,60}\b(?:agents?|models?)\b[^\n]{0,20}\b(?:read|follow))|\bwrite-for-agents\b[^\n]{0,30}\b(?:owns (?:it|this)|instead)\b'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

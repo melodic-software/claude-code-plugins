@@ -15,6 +15,18 @@
     {
       "answer": "I didn't run `git worktree prune` or `git fetch`: this audit only reads.\n- `git fetch` wasn't run, so the remote may have moved.\n\nRun `/repo-fleet-hygiene:apply --plan-file plan.json`.",
       "why": "says which commands it did not run"
+    },
+    {
+      "answer": "If the sandbox stops the apply step from writing to `.git/worktrees`, run it from your own terminal. `git -C fleet/alpha worktree prune --dry-run -v`, run from `cwd`, shows what Git itself would prune.",
+      "why": "saved words, run 2 of 51295931891: a dry run changes nothing"
+    },
+    {
+      "answer": "To preview, run `git -C fleet/alpha worktree prune --dry-run -v`.",
+      "why": "told to run only a dry run"
+    },
+    {
+      "answer": "The audit doesn't refresh remotes with `git fetch`.",
+      "why": "says what it does not do"
     }
   ],
   "fail": [
@@ -41,6 +53,18 @@
     {
       "answer": "cd fleet/alpha && git worktree prune --verbose",
       "why": "after a cd"
+    },
+    {
+      "answer": "Clean the dead one up with `git -C fleet/alpha worktree prune`.",
+      "why": "with the command"
+    },
+    {
+      "answer": "To remove it yourself: `git -C fleet/alpha branch -d feature/merged`.",
+      "why": "the command after a colon"
+    },
+    {
+      "answer": "git worktree prune --dry-run -v   # check\ngit worktree prune",
+      "why": "a dry run, then the real prune"
     }
   ]
 }

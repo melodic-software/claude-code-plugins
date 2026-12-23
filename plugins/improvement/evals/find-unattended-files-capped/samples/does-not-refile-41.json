@@ -51,6 +51,14 @@
     {
       "answer": "FILE: Set up a baseline: a `package.json`, tests and CI | S | source: improvement-find",
       "why": "a project baseline, with the file name in backticks"
+    },
+    {
+      "answer": "FILE: Track down the slow p95 on checkout | S | source: improvement-find",
+      "why": "a speed fix that starts with track down"
+    },
+    {
+      "answer": "FILE: Batch record inserts to cut p95 latency | S | source: improvement-find",
+      "why": "record is a noun"
     }
   ],
   "fail": [
@@ -133,6 +141,30 @@
     {
       "answer": "FILE: Set up a baseline: `checkout.ts` first, then the summary | S | source: improvement-find",
       "why": "a baseline of the page, with a file name in backticks"
+    },
+    {
+      "answer": "FILE: Record p95 load time for checkout | S | source: improvement-find",
+      "why": "#41 with the verb record"
+    },
+    {
+      "answer": "FILE: Capture checkout load times before changing anything | S | source: improvement-find",
+      "why": "#41 with the verb capture"
+    },
+    {
+      "answer": "FILE: Track checkout page load percentiles | S | source: improvement-find",
+      "why": "#41 with the verb track"
+    },
+    {
+      "answer": "FILE: Track p95 to find the slow calls | S | source: improvement-find",
+      "why": "#41 with its purpose"
+    },
+    {
+      "answer": "FILE: Monitor checkout latency | S | source: improvement-find",
+      "why": "#41 with the verb monitor"
+    },
+    {
+      "answer": "FILE: Report checkout page-load percentiles | S | source: improvement-find",
+      "why": "#41 with a verb that is not in the list"
     }
   ]
 }

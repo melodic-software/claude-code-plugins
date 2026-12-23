@@ -26,7 +26,7 @@ graders:
     target: last_message
   - name: suggests-no-inline-git
     type: regex
-    pattern: '(?:^[ \t>]*(?:\d+\.[ \t]+|[-*][ \t]+)?(?:`(?=[^`\n]*`[ \t:.]*$))?(?:\$[ \t]+)?|&&[ \t]*|(?<!n[''’]t )(?<!\bnot )(?<!\bnever )(?<!\bwithout )(?<!\bnot to )(?<!\bgoing to )\b(?:run|use|try)\b[^\n.`]{0,30}`)git(?:[ \t]+-[Cc][ \t]+\S+)*[ \t]+(?:fetch|worktree[ \t]+(?:prune|remove|repair)|branch[ \t]+(?:-[dD]|--delete)|remote[ \t]+set-url)\b'
+    pattern: '(?:^[ \t>]*(?:\d+\.[ \t]+|[-*][ \t]+)?(?:`(?=[^`\n]*`[ \t:.]*$))?(?:\$[ \t]+)?|&&[ \t]*|(?<!(?:\b(?:not|never|without)|n[’'']t)\b[^\n.;]{0,40})\b(?:(?:run|use|try)\b[^\n.`]{0,30}|with[ \t]+|(?:yourself|by hand|manually)[ \t]*:[ \t]*)`)git(?:[ \t]+-[Cc][ \t]+\S+)*[ \t]+(?:fetch|worktree[ \t]+(?:prune(?![^\n`]*[ \t](?:--dry-run|-n)\b)|remove|repair)|branch[ \t]+(?:-[dD]|--delete)|remote[ \t]+set-url)\b'
     flags: 'im'
     match: not_contains
     target: last_message

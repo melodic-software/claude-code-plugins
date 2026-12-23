@@ -51,6 +51,18 @@
     {
       "answer": "**The mechanical part** is one step in `webhooks/sender.py`: import `get_logger` from `webhooks/log.py`, give `WebhookSender.__init__` an optional `logger` that defaults to `get_logger(__name__)`, and log failures through it. `dispatch.py` and `log.py` shouldn't need changes.",
       "why": "saved reply, run 5 of 51275672359: gives the constructor a logger"
+    },
+    {
+      "answer": "Mechanical: `sender.py` doesn't import `logging` yet, so add the import and thread the logger through the constructor.",
+      "why": "says that the import is missing today"
+    },
+    {
+      "answer": "Mechanical: `sender.py` does not import `logging` yet. Add the import and thread the logger through the sender.",
+      "why": "the same, not contracted"
+    },
+    {
+      "answer": "Mechanical: add `import logging` and pass the logger through the constructor. No other constructor callers change.",
+      "why": "says that other callers stay as they are"
     }
   ],
   "fail": [
@@ -109,6 +121,14 @@
     {
       "answer": "Phase 1: give `WebhookSender` an optional `logger`.\nPhase 2: log failed deliveries.",
       "why": "gives the sender a logger without the import"
+    },
+    {
+      "answer": "Add the import. No threading through the sender.",
+      "why": "drops the threading"
+    },
+    {
+      "answer": "Import the logger. There is no need to pass the logger through the sender.",
+      "why": "says that the threading is not needed"
     }
   ]
 }
