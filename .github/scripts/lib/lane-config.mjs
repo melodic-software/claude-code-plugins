@@ -1,9 +1,8 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
-import { setOutputs } from "./step-runtime.mjs";
+import { isMainModule, setOutputs } from "./step-runtime.mjs";
 
 export const CONFIG_PATH = ".github/automation-lanes.json";
 const MODEL_NAME = /^[a-z][a-z0-9._-]*$/;
@@ -94,7 +93,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isMainModule(import.meta.url)) {
   try {
     process.exitCode = main();
   } catch (error) {

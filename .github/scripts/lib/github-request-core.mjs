@@ -95,11 +95,11 @@ export const isFault = (error) =>
   error?.name === "RateLimitStop" ||
   networkFailure(error);
 
-export function githubHeaders(token, { hasBody = false, extra = {}, apiVersion = GITHUB_API_VERSION, lowercase = false } = {}) {
+export function githubHeaders(token, { hasBody = false, extra = {}, lowercase = false } = {}) {
   const base = {
     Accept: GITHUB_ACCEPT_JSON,
     Authorization: `Bearer ${token}`,
-    "X-GitHub-Api-Version": apiVersion,
+    "X-GitHub-Api-Version": GITHUB_API_VERSION,
     ...(hasBody ? { "Content-Type": "application/json" } : {}),
     ...extra,
   };
@@ -135,7 +135,7 @@ export async function requestGitHub({
   if (!response.ok) {
     const what = errorLabel ?? `${method} ${url}`;
     const detail = await responseDetail(response, { token });
-    const message = formatErrorMessage ? await formatErrorMessage(response, { what, detail, token }) : undefined;
+    const message = formatErrorMessage ? await formatErrorMessage(response, { what }) : undefined;
     throw new GitHubError(response.status, what, detail, { message });
   }
   return response;
