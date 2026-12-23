@@ -95,50 +95,33 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
+    --repo=* | --out=* | --focal=* | --graph=* | --generated-on=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
     --repo)
       [[ $# -ge 2 ]] || die "--repo needs a path" 2
       repo="$2"
       shift 2
-      ;;
-    --repo=*)
-      repo="${1#--repo=}"
-      shift
       ;;
     --out)
       [[ $# -ge 2 ]] || die "--out needs a path" 2
       out_file="$2"
       shift 2
       ;;
-    --out=*)
-      out_file="${1#--out=}"
-      shift
-      ;;
     --focal)
       [[ $# -ge 2 ]] || die "--focal needs a name" 2
       focal="$2"
       shift 2
-      ;;
-    --focal=*)
-      focal="${1#--focal=}"
-      shift
       ;;
     --graph)
       [[ $# -ge 2 ]] || die "--graph needs a path" 2
       graph_file="$2"
       shift 2
       ;;
-    --graph=*)
-      graph_file="${1#--graph=}"
-      shift
-      ;;
     --generated-on)
       [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
       generated_on="$2"
       shift 2
-      ;;
-    --generated-on=*)
-      generated_on="${1#--generated-on=}"
-      shift
       ;;
     *) die "unknown argument: $1" 2 ;;
   esac
@@ -190,13 +173,7 @@ touch "$all_proj" "$deploy" "$refs" "$modules" "$extras" "$edges" "$hits" "$cont
 git -C "$root" ls-tree -r --name-only -z HEAD | tr '\0' '\n' | LC_ALL=C sort >"$files_list"
 dirty_n="$(git -C "$root" --no-optional-locks status --porcelain --untracked-files=no 2>/dev/null | awk 'END { print NR }')"
 
-has_project() {
-  awk -v id="$1" '$0 == id { found = 1 } END { exit !found }' "$all_proj"
-}
-
-is_deployable() {
-  awk -F'\t' -v id="$1" '$1 == id { found = 1 } END { exit !found }' "$deploy"
-}
+declare -A is_project=() is_deployable=()
 
 sdk_is() {
   [[ "$sdk" == "$1" || "$sdk" == "$1"/* ]]
@@ -210,6 +187,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     *) continue ;;
   esac
   printf '%s\n' "$rel" >>"$all_proj"
+  is_project["$rel"]=1
 done <"$files_list"
 
 while IFS= read -r rel || [[ -n "$rel" ]]; do
@@ -331,6 +309,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ "$generic_host" -eq 1 ]] && evidence="$evidence; $rel: Host.CreateDefaultBuilder"
   [[ "$api_marker" -eq 1 ]] && evidence="$evidence; $rel: api-endpoint"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$rel" "$name" "$kind" "$technology" "$evidence" "$dir" >>"$deploy"
+  is_deployable["$rel"]=1
 done <"$all_proj"
 
 containment="project-references"
@@ -382,7 +361,7 @@ else
       if ! resolved="$(normalize_inside "$joined")"; then
         continue
       fi
-      has_project "$resolved" || continue
+      [[ -n "${is_project[$resolved]+x}" ]] || continue
       printf '%s\t%s\t%s: %s\n' "$id" "$resolved" "$id" "$decl" >>"$refs"
     done < <(dotnet_reference_records "$root/$id")
   done <"$all_proj"
@@ -399,8 +378,7 @@ while IFS=$'\t' read -r origin_id current || [[ -n "$origin_id" ]]; do
   [[ -n "$origin_id" ]] || continue
   while IFS=$'\t' read -r to ev; do
     [[ -n "$to" ]] || continue
-    is_deployable "$to" && continue
-    has_project "$to" || continue
+    [[ -n "${is_project[$to]+x}" && -z "${is_deployable[$to]+x}" ]] || continue
     mark="$origin_id|$to"
     [[ -n "${seen_mod[$mark]+x}" ]] && continue
     seen_mod["$mark"]=1
@@ -410,6 +388,25 @@ while IFS=$'\t' read -r origin_id current || [[ -n "$origin_id" ]]; do
     printf '%s\t%s\n' "$origin_id" "$to" >>"$queue"
   done < <(awk -F'\t' -v cur="$current" '$1 == cur { printf "%s\t%s\n", $2, $3 }' "$refs")
 done <"$queue"
+
+bind_deployable() {
+  local file="$1" min_len="${2:-0}" best="" best_len=-1 id dir len
+  while IFS=$'\t' read -r id _name _kind _tech _ev dir; do
+    [[ -n "$id" ]] || continue
+    if [[ -z "$dir" ]]; then
+      len=0
+    elif [[ "$file" == "$dir"/* ]]; then
+      len=${#dir}
+    else
+      continue
+    fi
+    if [[ "$len" -ge "$min_len" && "$len" -gt "$best_len" ]]; then
+      best="$id"
+      best_len=$len
+    fi
+  done <"$deploy"
+  printf '%s' "$best"
+}
 
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   base="$(basename "$rel")"
@@ -438,19 +435,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     END { if (last != "") print last }
   ' "$abs")"
   image="${image%%@*}"
-  attached=""
-  best_len=-1
-  while IFS=$'\t' read -r id _name _kind _tech _ev dir; do
-    [[ -n "$id" ]] || continue
-    len=-1
-    if [[ -n "$dir" && "$rel" == "$dir"/* ]]; then
-      len=${#dir}
-    fi
-    if [[ "$len" -gt "$best_len" ]]; then
-      attached="$id"
-      best_len=$len
-    fi
-  done <"$deploy"
+  attached="$(bind_deployable "$rel" 1)"
   if [[ -n "$attached" ]]; then
     extra="$rel: Dockerfile"
     [[ -n "$image" ]] && extra="$extra FROM $image"
@@ -638,25 +623,6 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
 done <"$files_list"
 
 LC_ALL=C sort -u -o "$hits" "$hits"
-
-bind_deployable() {
-  local file="$1" best="" best_len=-1 id dir len
-  while IFS=$'\t' read -r id _name _kind _tech _ev dir; do
-    [[ -n "$id" ]] || continue
-    if [[ -z "$dir" ]]; then
-      len=0
-    elif [[ "$file" == "$dir"/* ]]; then
-      len=${#dir}
-    else
-      continue
-    fi
-    if [[ "$len" -gt "$best_len" ]]; then
-      best="$id"
-      best_len=$len
-    fi
-  done <"$deploy"
-  printf '%s' "$best"
-}
 
 store_technology() {
   local kind="$1" host="$2" scheme="$3"

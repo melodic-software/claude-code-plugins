@@ -32,23 +32,18 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
+    --record=* | --out=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
     --record)
       [[ $# -ge 2 ]] || die "--record needs a file" 2
       record="$2"
       shift 2
       ;;
-    --record=*)
-      record="${1#--record=}"
-      shift
-      ;;
     --out)
       [[ $# -ge 2 ]] || die "--out needs a directory" 2
       outdir="$2"
       shift 2
-      ;;
-    --out=*)
-      outdir="${1#--out=}"
-      shift
       ;;
     --include-external)
       include_external=1
@@ -168,12 +163,11 @@ function mermaid_label(s) {
   gsub(/\n/, " ", s)
   return s
 }
-function want_vertex(key, label) {
+function want_vertex(key) {
   if (key == "" || key in vseen) return
   vseen[key] = 1
   vn++
   vorder[vn] = key
-  vlabel[key] = label
 }
 function want_draw(src, dst,    k) {
   if (src == "" || dst == "" || src == dst) {
@@ -186,8 +180,8 @@ function want_draw(src, dst,    k) {
   dn++
   dsrc[dn] = src
   ddst[dn] = dst
-  want_vertex(src, vertex_label(src))
-  want_vertex(dst, vertex_label(dst))
+  want_vertex(src)
+  want_vertex(dst)
 }
 function vertex_label(key) {
   return (key in pkg_label) ? pkg_label[key] : key
@@ -225,7 +219,6 @@ function add_line(s) { md = md s "\n" }
     nn++
     node_id[nn] = id
     node_name[nn] = json_string_after_key($0, "name")
-    node_path[nn] = json_string_after_key($0, "path")
     node_kind[nn] = json_string_after_key($0, "kind")
     node_eco[json_string_after_key($0, "ecosystem")] = 1
     if (node_kind[nn] == "package") pkg_label[id] = node_name[nn]
@@ -296,7 +289,7 @@ END {
       for (i = 1; i <= nn; i++) {
         if (node_kind[i] != "project") continue
         key = node_key(node_id[i])
-        want_vertex(key, key)
+        want_vertex(key)
       }
     }
   }
@@ -378,7 +371,7 @@ END {
       add_line("flowchart LR")
       for (i = 1; i <= vn; i++) {
         key = vorder[i]
-        add_line("  " vid[key] "[\"" mermaid_label(vlabel[key]) "\"]")
+        add_line("  " vid[key] "[\"" mermaid_label(vertex_label(key)) "\"]")
       }
       for (i = 1; i <= dn; i++) {
         add_line("  " vid[dsrc[i]] " --> " vid[ddst[i]])
