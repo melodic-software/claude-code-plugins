@@ -604,7 +604,7 @@ check_segment() {
         abbrev_match "hard" "$x" 1 && ! repo_is_temp_scratch && block "reset-hard" \
           "BLOCKED: git reset --hard discards uncommitted work." \
           "Commit or stash first (git stash push -u), or use git reset --keep"
-        if abbrev_match "soft" "$x" 2; then
+        if abbrev_match "soft" "$x" 1; then
           reset_soft=1
         elif [[ "$x" != -* && -z "$reset_ref" ]]; then
           reset_ref="$x"
@@ -616,7 +616,7 @@ check_segment() {
           reset_base="${BASH_REMATCH[1]}"
         done
         case "$reset_base" in
-          refs/remotes/?* | origin/?* | upstream/?* | *'@{'[uU]'}' | *'@{upstream}' | *'@{push}')
+          refs/remotes/?* | remotes/?* | origin/?* | upstream/?* | *'@{'[uU]'}' | *'@{upstream}' | *'@{push}')
             ! repo_is_temp_scratch && block "reset-soft-remote" \
               "BLOCKED: git reset --soft $reset_ref rewinds branch history to a remote ref, collapsing committed work into staged changes." \
               "Use git revert, git merge, or create a new branch from $reset_ref instead"

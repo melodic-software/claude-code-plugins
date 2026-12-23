@@ -318,6 +318,10 @@ GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
 PRIV_REPO="$TEST_TMPDIR/priv-repo"
 git init -q "$PRIV_REPO"
 git -C "$PRIV_REPO" remote add origin https://github.com/org/my-private-repo.git
+MULTI_REMOTE_REPO="$TEST_TMPDIR/multi-remote-repo"
+git init -q "$MULTI_REMOTE_REPO"
+git -C "$MULTI_REMOTE_REPO" remote add origin https://github.com/org/my-private-repo.git
+git -C "$MULTI_REMOTE_REPO" remote add upstream https://github.com/org/public-repo.git
 OLD_WD="$WD"
 WD="$PRIV_REPO"
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
@@ -326,6 +330,43 @@ GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   deny "explicit -R public repo overrides local private git origin" \
   "gh pr create -R org/public-repo --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" GH_REPO="org/public-repo" \
+  deny "inherited GH_REPO public repo overrides local private git origin" \
+  "gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" GH_REPO="org/my-private-repo" \
+  quiet "inherited GH_REPO matching private repo allows blocked term" \
+  "gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "command-local GH_REPO public override blocks private term" \
+  "GH_REPO=org/public-repo gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "cd to another repo disables cwd private-origin exemption" \
+  "cd ../public && gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "HOST/OWNER/REPO -R targeting public repo blocks private term" \
+  "gh pr create -R github.com/org/public-repo --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "HOST/OWNER/REPO -R targeting private repo allows private term" \
+  "gh pr create -R github.com/org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "-R=owner/repo targeting private repo allows private term" \
+  "gh pr create -R=org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "variable -R target fails closed against private-origin exemption" \
+  'gh pr create -R "$REPO" --title "feat: x" --body "Updates my-private-repo docs"' term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "gh api graphql mutation fails closed even from private-origin cwd" \
+  "gh api graphql -f query='mutation { addComment(input:{body:\"my-private-repo\"}) { clientMutationId } }'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "conflicting public URL and private -R in same segment fails closed" \
+  "gh pr comment https://github.com/org/public-repo/pull/1 -R org/my-private-repo --body 'See my-private-repo'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "curl referer to private repo cannot exempt public API target" \
+  "curl -e https://github.com/org/my-private-repo -X POST https://api.github.com/repos/org/public-repo/issues/1/comments -d '{\"body\":\"my-private-repo\"}'" term
+WD="$MULTI_REMOTE_REPO"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "multi-remote repo with a public upstream remote fails closed" \
+  "gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term
 WD="$OLD_WD"
 quiet "unconfigured blocked terms allows arbitrary repo name" "gh pr comment 12 --body 'See my-private-repo for details'"
 

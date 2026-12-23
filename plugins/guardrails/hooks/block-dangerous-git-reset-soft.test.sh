@@ -33,7 +33,9 @@ run_case "git reset --soft HEAD~1 (allowed)" "git reset --soft HEAD~1" 0
 run_case "git reset --soft HEAD (allowed)" "git reset --soft HEAD" 0
 run_case "git reset --soft origin/main (blocked)" "git reset --soft origin/main" 2
 run_case "git reset --so origin/main (abbreviated soft, blocked)" "git reset --so origin/main" 2
+run_case "git reset --s origin/main (1-char abbreviated soft, blocked)" "git reset --s origin/main" 2
 run_case "git reset --soft refs/remotes/origin/main (blocked)" "git reset --soft refs/remotes/origin/main" 2
+run_case "git reset --soft remotes/origin/main (blocked)" "git reset --soft remotes/origin/main" 2
 run_case "git reset --soft upstream/main (blocked)" "git reset --soft upstream/main" 2
 run_case "git reset --soft @{u} (blocked)" "git reset --soft @{u}" 2
 run_case "git reset --soft @{upstream} (blocked)" "git reset --soft @{upstream}" 2
@@ -41,6 +43,7 @@ run_case "git reset --soft origin/main~2 (blocked)" "git reset --soft origin/mai
 run_case "git reset --soft -- origin/main (pathspec after --, allowed)" "git reset --soft -- origin/main" 0
 run_case "git reset --soft origin/main with allow token (allowed)" "git reset --soft origin/main" 0 "$REPO" \
   "CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=reset-soft-remote"
-run_case "temp scratch repo: git reset --soft origin/main (allowed)" "git reset --soft origin/main" 0 "$SCRATCH_REPO"
+run_case "temp scratch repo: git reset --soft origin/main (allowed)" "git reset --soft origin/main" 0 "$SCRATCH_REPO" \
+  "TMPDIR=$SCRATCH_TMPDIR"
 
 report

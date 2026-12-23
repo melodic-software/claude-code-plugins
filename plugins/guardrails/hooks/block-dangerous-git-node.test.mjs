@@ -223,7 +223,9 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
   test("reset --soft <remote-ref> matches bash parity", () => {
     for (const cmd of [
       "git reset --soft origin/main",
+      "git reset --s origin/main",
       "git reset --soft refs/remotes/origin/main",
+      "git reset --soft remotes/origin/main",
       "git reset --soft @{u}",
       "git reset --soft HEAD~1",
     ]) {

@@ -226,15 +226,28 @@ PRP_RANGE_RE='\{[^}]*\.\.[^}]*\}'
   { [[ "$PRP_COMMAND" =~ $PRP_API_RE ]] && [[ "$PRP_COMMAND" =~ $PRP_PATH_RE ]]; } || exit 0
 
 PRP_LOOP=0
-if [[ "$PRP_COMMAND" =~ $PRP_WHILE_RE || "$PRP_COMMAND" =~ $PRP_ARITH_FOR_RE ]]; then
+PRP_FG_BASH=0
+if [[ "$PRP_TOOL" == Bash ]]; then
+  hook::jq_fields "$INPUT" '.tool_input.run_in_background' || HOOK_JQ_FIELDS=("")
+  [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || PRP_FG_BASH=1
+fi
+PRP_WHILE_READ_RE="${PRP_B}while[[:space:]]+([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*read([[:space:]]|\$)"
+PRP_LIST_CMD_RE='gh[[:space:]]+(pr|issue)[[:space:]]+list'
+if [[ "$PRP_COMMAND" =~ $PRP_WHILE_RE ]]; then
+  if ((! PRP_FG_BASH)) || ! [[ "$PRP_COMMAND" =~ $PRP_WHILE_READ_RE ]]; then
+    PRP_LOOP=1
+  fi
+elif [[ "$PRP_COMMAND" =~ $PRP_ARITH_FOR_RE ]]; then
   PRP_LOOP=1
 else
   PRP_REST="$PRP_COMMAND"
   while [[ "$PRP_REST" =~ $PRP_FOR_RE ]]; do
     PRP_LIST="${BASH_REMATCH[2]}"
     if [[ "$PRP_LIST" == *'$'* || "$PRP_LIST" == *'`'* || "$PRP_LIST" =~ $PRP_RANGE_RE ]]; then
-      PRP_LOOP=1
-      break
+      if ((! PRP_FG_BASH)) || ! [[ "$PRP_LIST" =~ $PRP_LIST_CMD_RE ]]; then
+        PRP_LOOP=1
+        break
+      fi
     fi
     PRP_REST="${PRP_REST#*"${BASH_REMATCH[0]}"}"
   done

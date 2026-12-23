@@ -323,7 +323,7 @@ function isRemoteResetRef(ref) {
     base = base.replace(/(?:~[0-9]*|\^[0-9]*|\^\{[^}]*\})$/, "");
   }
   return (
-    /^(?:refs\/remotes|origin|upstream)\/.+/.test(base) ||
+    /^(?:refs\/remotes|remotes|origin|upstream)\/.+/.test(base) ||
     /@\{(?:u|U|upstream|push)\}$/.test(base)
   );
 }
@@ -346,7 +346,7 @@ export function evaluateReset(ctx, words, subIdx, locatingOpts, inv) {
         "Commit or stash first (git stash push -u), or use git reset --keep",
       );
     }
-    if (abbrevMatch("soft", x, 2)) {
+    if (abbrevMatch("soft", x, 1)) {
       soft = true;
     } else if (!x.startsWith("-") && !resetRef) {
       resetRef = x;

@@ -134,6 +134,29 @@ assert_denies "$(run Edit "$REPO/.claude/settings.LOCAL.json")" \
 assert_denies "$(printf '{"tool_name":"Write","cwd":"C:\\\\repo","tool_input":{"file_path":"C:\\\\repo\\\\.claude\\\\settings.json"}}' | CLAUDE_CODE_SESSION_ATTENDED=1 bash "$HOOK")" \
   "backslash paths normalize and deny"
 
+WIN_HOME_DIR="Users/example"
+assert_denies "$(printf '{"tool_name":"Write","cwd":"C:/repo","tool_input":{"file_path":"C:/%s/.claude/settings.json"}}' "$WIN_HOME_DIR" | OSTYPE=msys HOME="/c/$WIN_HOME_DIR" bash "$HOOK")" \
+  "MSYS HOME matches Windows drive-letter user settings.json"
+
+WIN_HOME_BS='Users\\example'
+# portability-ok: doubled backslashes are literal JSON escapes for printf
+assert_denies "$(printf '{"tool_name":"Write","cwd":"C:\\\\repo","tool_input":{"file_path":"C:\\\\%s\\\\.claude\\\\settings.json"}}' "$WIN_HOME_BS" | OSTYPE=msys HOME="/c/$WIN_HOME_DIR" bash "$HOOK")" \
+  "MSYS HOME matches Windows backslash user settings.json"
+
+NO_JQ_BIN="$WORK/no-jq-bin"
+mkdir -p "$NO_JQ_BIN"
+for _cmd in bash env git grep printf tr; do
+  _p=$(command -v "$_cmd" 2>/dev/null || true)
+  [[ -n "$_p" ]] && ln -sf "$_p" "$NO_JQ_BIN/$_cmd"
+done
+assert_denies "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json"}}' "$REPO" "$REPO" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")" \
+  "missing jq: small settings.json payload still denies via fast path"
+LARGE_PAD=$(printf '%05000d' 0)
+assert_denies "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json","content":"%s"}}' "$REPO" "$REPO" "$LARGE_PAD" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")" \
+  "missing jq: large >4KB settings.json payload fails closed"
+assert_silent "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/src/app.js","content":"%s"}}' "$REPO" "$REPO" "$LARGE_PAD" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")" \
+  "missing jq: large non-settings payload passes silently"
+
 assert_denies "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json"}}' "$REPO" "$REPO" | HOME="$FAKEHOME" bash "$HOOK")" \
   "CLAUDE_CODE_SESSION_ATTENDED unset denies"
 

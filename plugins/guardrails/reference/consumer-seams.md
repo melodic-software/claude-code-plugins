@@ -27,7 +27,8 @@ repo-specific policy of their own:
   notes: `secret_pattern_detection_allowed_roots` and
   `secret_pattern_detection_skip_gitignored` (see [Option details](../README.md#option-details)).
 - **CLI-flag tuning.** `cli-flag-verify` checks a default binary set
-  (`claude gh dotnet docker kubectl terraform az aws`); override with the
+  (`claude gh dotnet docker kubectl terraform az aws`); <!-- portability-ok: ecosystem-token documents cli-flag-verify built-in default binary list -->
+  override with the
   `CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS` environment variable (`bin1,bin2,…`) in the
   committing environment and skip binaries with `CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_SKIP_BINS`.
   `npm` is **excluded by default**, alongside

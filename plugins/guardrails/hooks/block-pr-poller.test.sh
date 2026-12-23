@@ -311,8 +311,14 @@ allow_bg "for over a literal list" 'for pr in 7 8 9; do gh pr view "$pr"; sleep 
 deny "foreground Bash while loop" --command "$CHECKS"
 deny "foreground Bash while gh pr view loop" --command 'while true; do gh pr view 7 -R o/r --json state; sleep 60; done'
 deny "foreground Bash for seq loop" --command 'for i in $(seq 58); do gh pr checks 7 -R o/r; sleep 10; done'
+deny "foreground Bash brace-range loop" --command 'for i in {1..30}; do gh pr view 7 -R o/r; sleep 10; done'
+deny "foreground Bash arithmetic for loop" --command 'for ((i=0; i<30; i++)); do gh pr view 7 -R o/r; sleep 10; done'
 expect_both "foreground Bash single gh pr view (no loop)" 0 --command 'gh pr view 7 -R o/r --json state'
 expect_both "foreground Bash for over a literal list" 0 --command 'for pr in 7 8 9; do gh pr view "$pr"; sleep 1; done'
+expect_both "foreground Bash finite batch for over gh pr list" 0 \
+  --command 'for pr in $(gh pr list --json number -q ".[].number"); do gh pr view "$pr"; sleep 1; done'
+expect_both "foreground Bash finite batch while read loop" 0 \
+  --command 'while IFS= read -r pr; do gh pr view "$pr"; sleep 1; done <<< "$prs"'
 expect_both "PowerShell tool" 0 --tool PowerShell --command "$CHECKS"
 
 expect_both "kill switch off: allowed" 0 --tool Monitor --command "$CHECKS" \
