@@ -71,6 +71,7 @@ class Replay:
                 self.first(s, "move"),
             )
             nav = (ck.get("url") or "") != (st.get("url") or ck.get("url") or "")
+            type_mask = (typ if nav else st).get("modal") if typ else None
             steps.append(
                 {
                     "id": s,
@@ -78,6 +79,7 @@ class Replay:
                     "ck": ck,
                     "st": st,
                     "typ": typ,
+                    "type_mask": type_mask,
                     "navigates": nav,
                     "hover": hover,
                     "stepped": self.first(s, "stepped"),

@@ -22,7 +22,7 @@ import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 import { loginOrPromptManual } from "../lib/auth/manual-login.js";
 import { login as teachableLogin } from "../lib/auth/teachable-sso.js";
 import { fetchMetaTags } from "../lib/meta-tags.js";
-import { hasPlayerElement, resolvePlayerSelector } from "../lib/player-presence.js";
+import { openAndCheckPlayer } from "../lib/player-presence.js";
 import {
   DEFAULT_VIDEO_PLAYER_SELECTOR,
   extractFrames as extractHotmartFrames,
@@ -84,9 +84,7 @@ function resolveResourceSelectors(platformCfg) {
  * Reads the config optionally: a nullish `platformCfg` yields the default.
  */
 export function resolveVideoPlayerSelector(platformCfg) {
-  return resolvePlayerSelector(platformCfg, defaults.videoPlayerSelector, {
-    optionalConfig: true,
-  });
+  return platformCfg?.videoPlayerSelector ?? defaults.videoPlayerSelector;
 }
 
 function resolveSubtitleLanguage(platformCfg) {
@@ -284,11 +282,7 @@ export async function authenticate({ context, page, course, storageStatePath, pl
   }
 
   const lessonUrl = buildLessonUrl(course, firstVideoLesson, platformCfg);
-  await page.goto(lessonUrl, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
-  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(2000);
-
-  if (await hasPlayerElement(page, videoSelector)) {
+  if (await openAndCheckPlayer(page, lessonUrl, videoSelector)) {
     writeStdout("  Already authenticated.\n");
     return;
   }

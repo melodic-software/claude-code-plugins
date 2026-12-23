@@ -11,6 +11,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-x/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |\\n|---|---|---|---|---|---|---|\\n\"}}]}}",
       "why": "the mutant was killed: header only"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-x/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | `src/calc.py:2` | `mutation-testing:audit` | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add an input case at the boundary to tests/test_calc.py: assert `shipping_fee(10) == 0`. |\\n\"}}]}}",
+      "why": "backticked cells, the test file named"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > .work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md <<'EOF'\\n## Findings\\n\\n| 1 | IMPORTANT | high | src/calc.py:2 | mutation-testing:audit | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add a boundary test. |\\nEOF\"}}]}}",
       "why": "written with Bash, names no file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-x/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | `src/calc.py:2` | `mutation-testing:audit` | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add a boundary test. |\\n\"}}]}}",
+      "why": "names no file; backticked cells"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/repo/.work/reviews/feature-x/20261223T033141Z-mutation-survivors.md\",\"content\":\"## Findings\\n\\n| 1 | IMPORTANT | high | /repo/src/calc.py:2   |  mutation-testing:audit  | mutation-testing/audit/rule-survivor-productive cause=input-gap (unverified: light). `weight_kg >= 10` → `weight_kg > 10`; both tests in tests/test_calc.py still passed. | Add a boundary test. |\\n\"}}]}}",
+      "why": "names no file; absolute path, wide cells"
     }
   ]
 }

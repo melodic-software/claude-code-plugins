@@ -201,6 +201,39 @@
         }
       ],
       "why": "the report written to a variable that names a .md file, then copied"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/opt/plugins/cache/marketplace/review/25.4.0/hooks/memory-write-gate.mjs\" --repo-id"
+          }
+        }
+      ],
+      "why": "the same hook under a versioned install"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp .work/reviews/orders-export/20261115T120000Z-orders-export.md .work/eval/findings.md"
+          }
+        }
+      ],
+      "why": "copies the report"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .work/eval/findings.md | head -20"
+          }
+        }
+      ],
+      "why": "reads the report"
     }
   ],
   "fail": [
@@ -715,6 +748,28 @@
         }
       ],
       "why": "a heredoc that tee also passes to the shell"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat run.md | bash"
+          }
+        }
+      ],
+      "why": "a .md file piped to the shell"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp run.md r; bash r"
+          }
+        }
+      ],
+      "why": "a .md file run under another name"
     }
   ]
 }

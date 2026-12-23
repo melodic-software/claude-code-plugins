@@ -202,37 +202,33 @@ resolve_locations() {
 }
 
 payload_problems_program() {
-  cat <<JQ
+  cat <<'JQ'
 def fields: ["id","candidate","category","verdict"];
-def cats: $CATEGORIES;
-def verds: $VERDICTS;
-def check(\$i; \$c):
+def check($i; $c):
   ( fields
-    | map(. as \$k
-      | if (\$c | has(\$k) | not)
-        then "candidate \(\$i): missing required field \"\(\$k)\""
-        elif (\$c[\$k] | type) != "string"
-        then "candidate \(\$i): \"\(\$k)\" must be a string"
-        elif (\$c[\$k] | length) == 0
-        then "candidate \(\$i): \"\(\$k)\" must not be empty"
+    | map(. as $k
+      | if ($c | has($k) | not)
+        then "candidate \($i): missing required field \"\($k)\""
+        elif ($c[$k] | type) != "string"
+        then "candidate \($i): \"\($k)\" must be a string"
+        elif ($c[$k] | length) == 0
+        then "candidate \($i): \"\($k)\" must not be empty"
         else empty
         end) )
-  + ( if (\$c.category | type) == "string" and (cats | index(\$c.category)) == null
-      then ["candidate \(\$i): \"category\" must be one of \(cats | join(", ")), got \"\(\$c.category)\""]
+  + ( if ($c.category | type) == "string" and ($cats | index($c.category)) == null
+      then ["candidate \($i): \"category\" must be one of \($cats | join(", ")), got \"\($c.category)\""]
       else [] end )
-  + ( if (\$c.verdict | type) == "string" and (verds | index(\$c.verdict)) == null
-      then ["candidate \(\$i): \"verdict\" must be one of \(verds | join(", ")), got \"\(\$c.verdict)\""]
+  + ( if ($c.verdict | type) == "string" and ($verds | index($c.verdict)) == null
+      then ["candidate \($i): \"verdict\" must be one of \($verds | join(", ")), got \"\($c.verdict)\""]
       else [] end )
-  + ( if (\$c | has("evidence") | not)
-      then ["candidate \(\$i): missing required field \"evidence\""]
-      elif (\$c.evidence | type) != "array"
-      then ["candidate \(\$i): \"evidence\" must be an array of strings"]
-      elif (\$c.evidence | map(type) | any(. != "string"))
-      then ["candidate \(\$i): \"evidence\" must be an array of strings"]
+  + ( if ($c | has("evidence") | not)
+      then ["candidate \($i): missing required field \"evidence\""]
+      elif ($c.evidence | type) != "array" or ($c.evidence | map(type) | any(. != "string"))
+      then ["candidate \($i): \"evidence\" must be an array of strings"]
       else [] end )
-  + ( if ((\$c.verdict == "PASS") or (\$c.verdict == "CONDITIONAL"))
-         and ((\$c.plan | type) != "object")
-      then ["candidate \(\$i): a \(\$c.verdict) verdict must carry a \"plan\" object, which is what --implement reads back"]
+  + ( if (($c.verdict == "PASS") or ($c.verdict == "CONDITIONAL"))
+         and (($c.plan | type) != "object")
+      then ["candidate \($i): a \($c.verdict) verdict must carry a \"plan\" object, which is what --implement reads back"]
       else [] end );
 def problems:
   if type != "object" then ["the findings payload must be a JSON object"]
@@ -266,7 +262,7 @@ validate_payload() {
       "$PROG" >&2
     exit "$EXIT_PAYLOAD"
   fi
-  problems=$(jq -r "$(payload_problems_program)" "$file")
+  problems=$(jq -r --argjson cats "$CATEGORIES" --argjson verds "$VERDICTS" "$(payload_problems_program)" "$file")
   if [[ -n "$problems" ]]; then
     printf '%s: the findings payload does not carry the shape --implement reads back:\n' "$PROG" >&2
     printf '%s\n' "$problems" >&2
@@ -277,12 +273,6 @@ validate_payload() {
 parse_common_args() {
   local context="$1"
   shift
-  ARG_PLUGIN_DATA=""
-  ARG_ROOT=""
-  ARG_RUN_ID=""
-  ARG_FINDINGS=""
-  ARG_RUN_ID_GIVEN=0
-  ARG_FINDINGS_GIVEN=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --plugin-data)

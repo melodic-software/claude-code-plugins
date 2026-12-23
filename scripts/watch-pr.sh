@@ -20,6 +20,13 @@ Examples:
 EOF
 }
 
+need_value() {
+  (($# >= 2)) || {
+    printf 'watch-pr: %s requires a value\n' "$1" >&2
+    exit 2
+  }
+}
+
 (($# > 0)) || {
   usage >&2
   exit 2
@@ -38,10 +45,7 @@ while (($# > 0)); do
       exit 0
       ;;
     --pr)
-      (($# >= 2)) || {
-        printf 'watch-pr: --pr requires a value\n' >&2
-        exit 2
-      }
+      need_value "$@"
       has_pr=1
       args+=("$1" "$2")
       shift 2
@@ -52,28 +56,19 @@ while (($# > 0)); do
       shift
       ;;
     --snapshot)
-      (($# >= 2)) || {
-        printf 'watch-pr: --snapshot requires a value\n' >&2
-        exit 2
-      }
+      need_value "$@"
       has_mode=1
       args+=("$1" "$2")
       shift 2
       ;;
     --checkout | --repo)
-      (($# >= 2)) || {
-        printf 'watch-pr: %s requires a value\n' "$1" >&2
-        exit 2
-      }
+      need_value "$@"
       has_target=1
       args+=("$1" "$2")
       shift 2
       ;;
     --cache-dir)
-      (($# >= 2)) || {
-        printf 'watch-pr: --cache-dir requires a value\n' >&2
-        exit 2
-      }
+      need_value "$@"
       has_cache=1
       args+=("$1" "$2")
       shift 2
@@ -83,10 +78,7 @@ while (($# > 0)); do
       shift
       ;;
     --interval | --safety-interval | --baseline)
-      (($# >= 2)) || {
-        printf 'watch-pr: %s requires a value\n' "$1" >&2
-        exit 2
-      }
+      need_value "$@"
       args+=("$1" "$2")
       shift 2
       ;;

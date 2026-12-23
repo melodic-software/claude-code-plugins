@@ -79,17 +79,12 @@ exclude_paths_glob_to_ere() {
 
 exclude_paths_resolve_config_file() {
   local root="$1" home="" rc=0
-  if [[ -x "$EXCLUDE_PATHS_LIB_DIR/resolve-convention-home.sh" || -f "$EXCLUDE_PATHS_LIB_DIR/resolve-convention-home.sh" ]]; then
-    home="$(bash "$EXCLUDE_PATHS_LIB_DIR/resolve-convention-home.sh" --root "$root" 2>/dev/null)" || rc=$?
-    case "$rc" in
-      0) ;;
-      1 | 4) home="docs/conventions" ;;
-      5) return 1 ;;
-      *) home="docs/conventions" ;;
-    esac
-  else
-    home="docs/conventions"
-  fi
+  home="$(bash "$EXCLUDE_PATHS_LIB_DIR/resolve-convention-home.sh" --root "$root" 2>/dev/null)" || rc=$?
+  case "$rc" in
+    0) ;;
+    5) return 1 ;;
+    *) home="docs/conventions" ;;
+  esac
   printf '%s/%s/docs-hygiene.yaml' "${root%/}" "$home"
 }
 
@@ -145,7 +140,7 @@ exclude_paths_load() {
 }
 
 _exclude_paths_lexical_norm() {
-  local raw="$1" seg="" last=0 joined=""
+  local raw="$1" seg="" joined=""
   local -a parts=() out=()
   local IFS='/'
   read -r -a parts <<<"$raw"
@@ -153,11 +148,7 @@ _exclude_paths_lexical_norm() {
     case "$seg" in
       '' | '.') continue ;;
       '..')
-        if ((${#out[@]} > 0)); then
-          last=$((${#out[@]} - 1))
-          unset "out[$last]"
-          out=(${out[@]+"${out[@]}"})
-        fi
+        ((${#out[@]})) && out=("${out[@]:0:${#out[@]}-1}")
         ;;
       *) out+=("$seg") ;;
     esac

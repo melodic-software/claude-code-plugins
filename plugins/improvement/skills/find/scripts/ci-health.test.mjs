@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buildDateWindows, parseArgs, runCiHealth } from "./ci-health.mjs";
+import { analyzeContainerStatic, analyzeWorkflowStatic, buildDateWindows, parseArgs, runCiHealth } from "./ci-health.mjs";
 import { runReadOnlyCmd, runReadOnlyCmdAsync } from "./stage1-lib.mjs";
 import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
 
@@ -919,4 +919,42 @@ test("runReadOnlyCmdAsync returns the runReadOnlyCmd result shape for exit codes
   const missing = await runReadOnlyCmdAsync("stage1-no-such-binary-xyz", []);
   assert.equal(missing.status, null);
   assert.equal(missing.error?.code, "ENOENT");
+});
+
+test("ci-health bounded and date options keep their error text and exit code 2", () => {
+  const cases = [
+    ["--window-days", "366", 'error: --window-days "366" must be an integer between 1 and 365\n'],
+    ["--bucket-days", "0", 'error: --bucket-days "0" must be an integer between 1 and 90\n'],
+    ["--max-files", "50001", 'error: --max-files "50001" must be an integer between 1 and 50000\n'],
+    ["--now", "soon", 'error: --now "soon" is not a valid ISO date\n'],
+  ];
+  for (const [flag, value, message] of cases) {
+    const res = runCli([flag, value]);
+    assert.deepEqual([res.status, res.stdout, res.stderr], [2, "", message]);
+  }
+  const opts = parseArgs(["--window-days", "365", "--bucket-days", "90", "--max-files", "50000", "--now", "1970-01-02"]);
+  assert.deepEqual([opts.windowDays, opts.bucketDays, opts.maxFiles, opts.now], [365, 90, 50000, 86400000]);
+});
+
+test("the static scans report each floating reference with its line, original text, and reason", () => {
+  const workflow = [
+    "      - uses: docker://alpine:edge",
+    "      - uses: Acme/Tool@HEAD",
+    "      - uses: ./local",
+    "        image: registry.example.com:5000/app",
+    `        image: node@sha256:${"a".repeat(64)}`,
+    "        image: $IMAGE",
+  ].join("\n");
+  assert.deepEqual(analyzeWorkflowStatic("w.yml", workflow, { repoHasDocs: false, repoHasLockfiles: false }).unpinned, [
+    { line: 1, ref: "docker://alpine:edge", reason: "floating :edge tag" },
+    { line: 2, ref: "Acme/Tool@HEAD", reason: "floating @HEAD branch/tag" },
+    { line: 4, ref: "registry.example.com:5000/app", reason: "untagged (implicit :latest)" },
+  ]);
+  const dockerfile = "FROM --platform=linux/amd64 golang:1.25 AS Build\nFROM build\nFROM scratch\nFROM Nginx:LATEST\n";
+  assert.deepEqual(analyzeContainerStatic("Dockerfile", dockerfile), [
+    { line: 4, ref: "Nginx:LATEST", reason: "floating :latest tag" },
+  ]);
+  assert.deepEqual(analyzeContainerStatic("compose.yml", "services:\n  db:\n    image: 'postgres'\n"), [
+    { line: 3, ref: "postgres", reason: "untagged (implicit :latest)" },
+  ]);
 });

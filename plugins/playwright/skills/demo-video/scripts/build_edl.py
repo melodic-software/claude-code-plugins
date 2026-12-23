@@ -36,7 +36,8 @@ import argparse
 import bisect
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -47,16 +48,16 @@ from demo_common import (
     SMOOTH_PEAK_V,
     Ink,
     anchor_box,
-    cursor_point,
+    capture_index,
     edge_ink,
+    first_captures,
     load_config,
     move_duration,
     page_change,
     pill_width,
-    smooth,
+    union_ink,
 )
 from edl_camera import (
-    CameraHelpers,
     add_stillness_drifts,
     build_base_camera,
     check_edl_rules,
@@ -74,10 +75,8 @@ from edl_focus import (
     FocusPage,
     FocusRequest,
     contains,
-    in_shot,
     parse_layers,
 )
-from edl_rules import camera_rules, source_rules
 from edl_segments import PlanOptions, SegmentPlan
 from edl_steps import Replay
 from edl_timeline import OutputTimeline, load_clips
@@ -253,25 +252,12 @@ def focus_rect(page: FocusPage, req: FocusRequest):
     return rect, z, anchor
 
 
-def union_ink(keys, width, height, word_gap):
-    """One Ink holding the content of every (capture, content box) in keys, duplicates skipped."""
-    keys = list(dict.fromkeys((str(p), tuple(m) if m else None) for p, m in keys))
-    ink = Ink(keys[0][0], width, height, word_gap, keys[0][1])
-    for path, mb in keys[1:]:
-        ink.mask |= Ink(path, width, height, word_gap, mb).mask
-    ink.integ = np.pad(
-        ink.mask.astype(np.float64).cumsum(0).cumsum(1), ((1, 0), (1, 0))
-    )
-    return ink
-
-
 @dataclass
 class _EdlContext:
     args: argparse.Namespace
     cfg: dict[str, Any]
     layers: dict[str, bool]
     cap: Path
-    tl: dict[str, Any]
     script: dict[str, Any]
     width: int
     height: int
@@ -285,17 +271,33 @@ class _EdlContext:
     replay: Replay
     steps: list[dict[str, Any]] = field(default_factory=list)
     content_masks: list[dict[str, Any]] = field(default_factory=list)
-    inks: dict[Any, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.captures = first_captures(self.cap, self.frames)
+        self._ink = lru_cache(maxsize=32)(self._read_ink)
+
+    def _read_ink(self, path: Path, mask: tuple[float, ...] | None) -> Ink:
+        return Ink(path, self.width, self.height, self.cfg["camera"]["word_gap"], mask)
+
+    def ink_at(self, t: float, mask: Any) -> Ink:
+        """The content of the capture at source time `t`; shared, so never change it."""
+        return self._ink(self.capture_at(t), tuple(mask) if mask else None)
+
+    def shot_near(
+        self, ink: Ink, pill_w: int, zrange: tuple[float, float], center: Any
+    ) -> list[float] | None:
+        """The shot in `zrange` closest to `center`, framing no particular block."""
+        page = FocusPage(
+            ink=ink, size=(self.width, self.height), cfg=self.cfg, pill_w=pill_w
+        )
+        return focus_rect(page, FocusRequest(zrange=zrange, prefer=center))[0]
 
     def refuse(self, problem: str, rules: list[str]) -> NoReturn:
         Path(self.args.out).unlink(missing_ok=True)
         raise SystemExit(problem + ":\n  " + "\n  ".join(rules))
 
     def capture_at(self, t: float) -> Path:
-        return (
-            self.cap
-            / self.frames[max(0, bisect.bisect_right(self.ftimes, t) - 1)]["file"]
-        )
+        return self.captures[max(0, bisect.bisect_right(self.ftimes, t) - 1)]
 
     def mask_at(self, t: float) -> Any:
         return next(
@@ -433,18 +435,18 @@ def _build_content_masks(ctx: _EdlContext, end_t: float) -> list[dict[str, Any]]
             "src1": ctx.steps[k + 1]["ck"]["t"] + 0.05
             if k + 1 < len(ctx.steps)
             else end_t,
-            "box": s["st"]["modal"],
+            "box": s["type_mask"],
         }
         for k, s in enumerate(ctx.steps)
-        if s["typ"] and not s["navigates"] and s["st"].get("modal")
+        if s["typ"] and not s["navigates"] and s["type_mask"]
     ] + [
         {
             "src0": s["modal_at"] or s["typ"]["t"],
             "src1": first(s["id"], "typed")["t"] + 0.05,
-            "box": s["typ"]["modal"],
+            "box": s["type_mask"],
         }
         for s in ctx.steps
-        if s["typ"] and s["navigates"] and s["typ"].get("modal")
+        if s["typ"] and s["navigates"] and s["type_mask"]
     ]
 
 
@@ -468,9 +470,9 @@ def _plan_click_shot(
         [
             (ctx.capture_at(ck["t"]), ctx.mask_at(ck["t"])),
             *(
-                (ctx.cap / f["file"], ctx.mask_at(f["t"]))
-                for f in ctx.frames
-                if ck["t"] < f["t"] <= t_end
+                (path, ctx.mask_at(t))
+                for t, path in zip(ctx.ftimes, ctx.captures, strict=True)
+                if ck["t"] < t <= t_end
             ),
         ],
         ctx.width,
@@ -491,30 +493,17 @@ def _plan_click_shot(
         shot = cur
     else:
         page = FocusPage(ink=ink, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=pw)
-        block = stp["block"] or ctx.pad_block(tb)
-        exit_b = 1.0 if stp["navigates"] else None
-        shot = focus_rect(
-            page,
-            FocusRequest(
-                zrange=zr_shot,
-                block=block,
-                target=tb,
-                origin=cur,
-                budget=budget,
-                exit_budget=exit_b,
-            ),
-        )[0]
+        req = FocusRequest(
+            zrange=zr_shot,
+            block=stp["block"] or ctx.pad_block(tb),
+            target=tb,
+            origin=cur,
+            budget=budget,
+            exit_budget=1.0 if stp["navigates"] else None,
+        )
+        shot = focus_rect(page, req)[0]
         if shot is None:
-            shot = focus_rect(
-                page,
-                FocusRequest(
-                    zrange=zr_shot,
-                    block=block,
-                    target=tb,
-                    origin=cur,
-                    exit_budget=exit_b,
-                ),
-            )[0]
+            shot = focus_rect(page, replace(req, budget=None))[0]
             if shot:
                 stp["travel"] = (
                     move_duration(cur, shot, 0.0, ctx.width, mot_cfg)
@@ -533,25 +522,14 @@ def _plan_type_shot(
         ctx.cfg["camera"],
         ctx.cfg["motion"],
     )
-    typ, st = stp["typ"], stp["st"]
+    typ, st, mask = stp["typ"], stp["st"], stp["type_mask"]
     if stp["navigates"]:
-        res_box, modal = typ.get("modal") or typ["box"], typ.get("modal")
-        ink_r = Ink(
-            ctx.capture_at(ctx.replay.first(stp["id"], "typed")["t"]),
-            ctx.width,
-            ctx.height,
-            cam_cfg["word_gap"],
-            modal,
-        )
+        res_box = mask or typ["box"]
+        t_ink = ctx.replay.first(stp["id"], "typed")["t"]
     else:
-        res_box = st.get("modal") or st.get("box") or typ.get("modal") or typ["box"]
-        ink_r = Ink(
-            ctx.capture_at(st["t"]),
-            ctx.width,
-            ctx.height,
-            cam_cfg["word_gap"],
-            st.get("modal"),
-        )
+        res_box = mask or st.get("box") or typ.get("modal") or typ["box"]
+        t_ink = st["t"]
+    ink_r = ctx.ink_at(t_ink, mask)
     r = focus_rect(
         FocusPage(ink=ink_r, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=pw),
         FocusRequest(
@@ -575,9 +553,7 @@ def _plan_land_shot(
     nxt = ctx.steps[k + 1] if k + 1 < len(ctx.steps) else None
     if not ctx.layers["camera"]:
         return ctx.full
-    ink_l = Ink(
-        ctx.capture_at(stp["st"]["t"]), ctx.width, ctx.height, cam_cfg["word_gap"]
-    )
+    ink_l = ctx.ink_at(stp["st"]["t"], None)
     lpw = max(pw, pill_width(nxt["caption"], ctx.cfg, ctx.args.font)) if nxt else pw
     land_page = FocusPage(
         ink=ink_l, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=lpw
@@ -628,20 +604,13 @@ def _find_state_cuts(
 ) -> list[float]:
     change_min = ctx.cfg["quality_control"]["nav_change_min"]
 
-    def capture_idx(st: float) -> int:
-        i = max(0, bisect.bisect_right(ctx.ftimes, st) - 1)
-        for a0, a1 in forbidden:
-            if a0 < ctx.ftimes[i] < a1:
-                i = min(bisect.bisect_left(ctx.ftimes, a1), len(ctx.frames) - 1)
-        return i
-
     state_cuts, prev = [], None
     for fi in range(
         math.ceil(segments[0]["out0"] * ctx.fps - 1e-6),
         math.ceil(line.total * ctx.fps),
     ):
         t = fi / ctx.fps
-        i = capture_idx(line.src_of(t))
+        i = capture_index(ctx.ftimes, forbidden, line.src_of(t))
         if (
             prev is not None
             and i != prev
@@ -650,10 +619,7 @@ def _find_state_cuts(
                 ctx.frames[i].get("digest") is None
                 or ctx.frames[i].get("digest") != ctx.frames[prev].get("digest")
             )
-            and page_change(
-                ctx.cap / ctx.frames[i]["file"], ctx.cap / ctx.frames[prev]["file"]
-            )
-            >= change_min
+            and page_change(ctx.captures[i], ctx.captures[prev]) >= change_min
         ):
             state_cuts.append(t)
         prev = i
@@ -695,7 +661,6 @@ def main(argv=None):
         cfg=cfg,
         layers=layers,
         cap=cap,
-        tl=tl,
         script=script,
         width=width,
         height=height,
@@ -728,9 +693,8 @@ def main(argv=None):
     )
     segments, forbidden = planned.segments, planned.forbidden
     line = OutputTimeline(segments, ctx.steps, cfg, title=layers["title"])
-    narrated = a.audio_dir and layers["narration"]
     captions, audio = line.fit_narration(
-        load_clips(a.audio_dir, ctx.steps) if narrated else {}
+        load_clips(a.audio_dir, ctx.steps) if layers["narration"] else {}
     )
     cuts = [
         sg["out0"]
@@ -741,38 +705,21 @@ def main(argv=None):
         line.hold_seg(k)["out0"] for k, stp in enumerate(ctx.steps) if stp["navigates"]
     ]
     state_cuts = _find_state_cuts(ctx, segments, forbidden, line, cuts)
-    helpers = CameraHelpers(
-        focus_rect=focus_rect,
-        focus_page=FocusPage,
-        focus_request=FocusRequest,
-        move_duration=move_duration,
-        in_shot=in_shot,
-        edge_ink=edge_ink,
-        ink_cls=Ink,
-        union_ink=union_ink,
-        pill_width=pill_width,
-        anchor_box=anchor_box,
-        smooth=smooth,
-        cursor_point=cursor_point,
-        source_rules=source_rules,
-        camera_rules=camera_rules,
-    )
-    cam = build_base_camera(ctx, segments, line, state_cuts, helpers)
+    cam = build_base_camera(ctx, segments, line, state_cuts)
     add_stillness_drifts(
         ctx,
         cam,
         (segments, line, captions),
         ((cuts, nav_cuts, state_cuts), moves),
-        helpers,
     )
     hidden_from = (
         line.hold_seg(len(ctx.steps) - 1)["out0"]
         if ctx.steps[-1]["navigates"]
         else None
     )
-    errs = place_captions(ctx, cam, line, (captions, moves, hidden_from), helpers)
+    errs = place_captions(ctx, cam, line, (captions, moves, hidden_from))
     errs += check_edl_rules(
-        ctx, cam, (segments, forbidden), (line, cuts, nav_cuts, state_cuts), helpers
+        ctx, cam, (segments, forbidden), (line, cuts, nav_cuts, state_cuts)
     )
     for stp in ctx.steps:
         print(

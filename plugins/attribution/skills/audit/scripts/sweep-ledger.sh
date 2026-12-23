@@ -65,10 +65,8 @@ while [[ $# -gt 0 ]]; do
       ;;
     --user-config)
       require_opt_value "sweep-ledger.sh" "$@"
-      cfg_user_config "$2" || {
-        echo "sweep-ledger.sh: --user-config takes <key>=<value> for one of: ${CFG_USER_CONFIG_KEYS[*]}" >&2
-        exit 2
-      }
+      cfg_user_config "$2" ||
+        die 2 "--user-config takes <key>=<value> for one of: ${CFG_USER_CONFIG_KEYS[*]}"
       shift 2
       ;;
     --show-config)
@@ -99,14 +97,14 @@ REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || REPO_ROOT=""
 CONFIG_ROOT="${CLAUDE_PROJECT_DIR:-${REPO_ROOT:-$PWD}}"
 cfg_layers_init "$CONFIG_ROOT"
 
-CEILING=200
-CEILING_RAW=""
-cfg_scalar CEILING_RAW budgets.corpus_fetch_ceiling '^[0-9]+$'
-CEILING_FROM="$CFG_SOURCE"
-[[ -z "$CEILING_RAW" ]] || CEILING="$((10#$CEILING_RAW))"
-CEILING_LABEL="$(cfg_from_label "$CEILING_FROM")"
+load_ceiling() {
+  cfg_scalar CEILING budgets.corpus_fetch_ceiling '^[0-9]+$' 200
+  CEILING="$((10#$CEILING))"
+  CEILING_LABEL="$(cfg_from_label "$CFG_SOURCE")"
+}
 
 if [[ "$SHOW_CONFIG" -eq 1 ]]; then
+  load_ceiling
   cfg_layers_print
   if [[ -n "$REPO_ROOT" ]]; then
     echo "Ledger: $REPO_ROOT/.work/${TOPIC:-<topic-slug>}/sweep-ledger.md"
@@ -266,6 +264,7 @@ case "$CMD" in
       exit 0
     fi
     load_ledger
+    load_ceiling
     echo "ledger: $LEDGER"
     echo "sweep: $SWEEP_ID (started $SWEEP_AT)"
     echo "closed files: ${#CLOSED[@]}"

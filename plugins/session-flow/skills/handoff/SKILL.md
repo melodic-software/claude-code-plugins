@@ -403,7 +403,7 @@ If the layer you stop at holds a value other than `on` or `off`, name it and res
 
 ## What this skill does not do
 
-- **Does not commit**. Handoff docs are durable task state, not source code. Commit ready code changes separately; describe uncommitted work in the file-roles section. The one exception is the opt-in `chore(wip):` commit of tracked work on a user's pause request ("WIP commit on an explicit pause" above); the handoff file itself is never committed
+- **Does not commit**. Handoff docs are durable task state, not source code. Commit ready code changes separately; put uncommitted work in Environment to re-establish. The one exception is the opt-in `chore(wip):` commit of tracked work on a user's pause request ("WIP commit on an explicit pause" above); the handoff file itself is never committed
 - **Does not invoke `/clear`**. The user types `/clear`. The skill produces the save-point, emits the resume prompt, and stops (for a forked side task, only the side task stops)
 - **Does not launch a background agent**. Background delegation is the sibling `/session-flow:continue-in-background` skill, and it fires only on the user's explicit request
 - **Does not continue executing the underlying task**, per the hard rule above. Prompt-only does not relax this. A forked side task is the hard rule's exception: this session keeps its own task

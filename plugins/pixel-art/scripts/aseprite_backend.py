@@ -20,20 +20,10 @@ def lua_long_string(text):
         level += 1
 
 
-def sheet_order(spec):
-    frames = spec["frames"]
-    return spec.get("sheet", {}).get("order") or list(frames)
-
-
 def export_plan(spec):
     """Frames in sheet order, including null cells as empty frames, plus tags."""
-    spec = (
-        render.palette_mod.prepare_spec(spec, None)
-        if isinstance(spec.get("palette"), str)
-        else spec
-    )
     width, height = render.validate(spec)
-    order = sheet_order(spec)
+    order, columns = render.sheet_layout(spec)
     durations = {}
     for anim in spec.get("animations", {}).values():
         durations.update(zip(anim["frames"], render.frame_durations(anim), strict=True))
@@ -61,7 +51,6 @@ def export_plan(spec):
             split.append(name)
             continue
         tags.append({"name": name, "from": lo, "to": hi})
-    columns = spec.get("sheet", {}).get("columns") or len(order)
     return {
         "palette": spec["palette"],
         "width": width,

@@ -160,7 +160,7 @@ target. What happens next depends on what that skill returns:
 - **It ships its own PR** (for example `/code-tidying:tidy` (if enabled)): its run is this run's result, and
   its contract applies. Stop here.
 - **It proposes or edits without shipping** (for example `/naming:name-it-better` (if enabled) offers names
-  for a human to pick; `/docs-hygiene:compress` (if enabled) edits in place): take its output and continue
+  for a human to pick; `/writing:be-concise` (if enabled) rewrites the text you name): take its output and continue
   with the steps below. Unattended runs skip a lane that needs a human pick and fix the gap here
   instead, or move to the next candidate.
 

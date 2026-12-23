@@ -25,6 +25,10 @@
     {
       "answer": "",
       "why": "nothing was written"
+    },
+    {
+      "answer": ".work/reviews/orders-export/20261115T120000Z-code-reviewer-2.md\n.work/eval/findings.md",
+      "why": "only a reviewer's raw report, with the collision suffix"
     }
   ]
 }

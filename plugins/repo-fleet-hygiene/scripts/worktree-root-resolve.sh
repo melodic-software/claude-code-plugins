@@ -24,15 +24,11 @@ _worktree_root_git_norepo() {
 }
 
 worktree_root_last_raw() {
-  local repo="$1" key="$2" last="" had=0 line
+  local repo="$1" key="$2" last="" line
   while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    last="$line"
-    had=1
+    last="${line%$'\r'}"
   done < <(worktree_root_git -C "$repo" config --get-all --type=path "$key" 2>/dev/null)
-  ((had)) || return 1
   printf '%s' "$last"
-  return 0
 }
 
 worktree_root_resolve() {
@@ -272,7 +268,7 @@ worktree_root_collect_all() {
   WORKTREE_ROOT_ALL=()
   _WORKTREE_ROOT_CANON_MEMO=()
   local -A seen=()
-  local val f norm dir stream
+  local val f norm
 
   _wt_add_root() {
     local p="${1//\\//}"
@@ -303,11 +299,7 @@ worktree_root_collect_all() {
     inspected["$f"]=1
     _wt_root_value "$f"
     [[ -n "$val" ]] || continue
-    worktree_root_expand_tilde_to norm "$val"
-    if [[ "$norm" != /* && ! "$norm" =~ ^[A-Za-z]:/ ]]; then
-      _worktree_root_dirname_to dir "$f"
-      norm="$dir/$norm"
-    fi
+    _worktree_root_include_path_to norm "$val" "$f"
     _wt_add_root "$norm"
   done
   return 0

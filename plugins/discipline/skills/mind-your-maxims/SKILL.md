@@ -39,6 +39,8 @@ project declares a communication or writing-quality convention in its own
 
 ## The rubric this skill audits
 
+Each finding in the report names its axis: Quantity, Relation, Manner or Transparency.
+
 The four axes this corrector owns, mapped onto the pointed-to maxims:
 
 - **Quantity, both directions.** Under-informing is a finding: an asked-for

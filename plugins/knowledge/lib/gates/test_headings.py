@@ -121,5 +121,26 @@ class TestFence(unittest.TestCase):
         self.assertTrue(headings.closes_fence(p.match("``` \t"), "```", blank=" \t"))
 
 
+class TestOutsideFences(unittest.TestCase):
+    def test_skips_fenced_blocks_and_their_fence_lines(self):
+        lines = ["a", "````", "```", "b", "````", "c", "~~~", "d", "~~~"]
+        self.assertEqual(
+            list(headings.outside_fences(lines, headings.fence())), [(0, "a"), (5, "c")]
+        )
+
+    def test_blank_decides_what_may_follow_a_closer(self):
+        lines = ["```", "``` \f", "a"]
+        p = headings.fence()
+        self.assertEqual(list(headings.outside_fences(lines, p)), [(2, "a")])
+        self.assertEqual(list(headings.outside_fences(lines, p, blank=" \t")), [])
+
+    def test_an_unclosed_fence_raises_only_when_given_text(self):
+        lines = ["a", "```", "b"]
+        p = headings.fence()
+        self.assertEqual(list(headings.outside_fences(lines, p)), [(0, "a")])
+        with self.assertRaisesRegex(ValueError, "never closed"):
+            list(headings.outside_fences(lines, p, unclosed="never closed"))
+
+
 if __name__ == "__main__":
     unittest.main()

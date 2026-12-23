@@ -101,16 +101,8 @@ fi
 changed=()
 declare -A seen_dirs=()
 for path in ${changed_paths[@]+"${changed_paths[@]}"}; do
-  rest="${path#plugins/}"
-  [[ "$rest" != "$path" ]] || continue
-  plugin="${rest%%/*}"
-  [[ -n "$plugin" && "$plugin" != "$rest" ]] || continue
-  rest="${rest#"$plugin"/}"
-  [[ "${rest%%/*}" == "skills" ]] || continue
-  rest="${rest#skills/}"
-  skill="${rest%%/*}"
-  [[ -n "$skill" && "$skill" != "$rest" ]] || continue
-  dir="plugins/$plugin/skills/$skill"
+  [[ "$path" =~ ^(plugins/[^/]+/skills/[^/]+)/ ]] || continue
+  dir="${BASH_REMATCH[1]}"
   [[ -z "${seen_dirs[$dir]:-}" ]] || continue
   seen_dirs["$dir"]=1
   changed+=("$dir")
