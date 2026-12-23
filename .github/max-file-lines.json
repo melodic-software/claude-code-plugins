@@ -624,10 +624,6 @@
       "maxLines": 1357,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/planning/scripts/check-round-codes.test.sh": {
-      "maxLines": 1059,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/planning/shared/README.md": {
       "maxLines": 1395,
       "reason": "Legacy oversize reference/documentation file pending split"
