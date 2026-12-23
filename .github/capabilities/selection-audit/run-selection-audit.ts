@@ -24,7 +24,6 @@ function run(cmd: string, args: readonly string[]): void {
 
 export function installToolchains(): void {
   run("npm", ["ci"]);
-  run("bash", [".github/scripts/pr-require-checks/install-latest-claude.sh"]);
   run("npm", ["ci", "--prefix", "scripts/ci-deps"]);
   run("python", [
     "-m",

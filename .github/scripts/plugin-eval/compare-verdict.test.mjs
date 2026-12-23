@@ -1,3 +1,4 @@
+// test-scope: plugins/evals/skills/plugin-eval/scripts/fixtures/model-pairs.json
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { MARKER, comment, gradedLine, judge, lossFloor, main, recordLines } from "./compare-verdict.mjs";
+import { MARKER, comment, gradedLine, judge, lossFloor, main, recordLines, sameModel } from "./compare-verdict.mjs";
 
 const BASE = "a".repeat(40);
 const HEAD = "b".repeat(40);
@@ -336,4 +337,24 @@ test("arms on another model, judge or Claude Code version, or with one missing, 
   }
   const byFamily = { modelOverride: "sonnet", judgeModel: "sonnet" };
   assert.equal(verdictOf(on(byFamily), on({ ...byFamily, version: "2.1.353" })), "VOID", "one family name, two models");
+});
+
+test("the shared pairs of model names get their expected answer", () => {
+  const pairs = JSON.parse(readFileSync(new URL("../../../plugins/evals/skills/plugin-eval/scripts/fixtures/model-pairs.json", import.meta.url), "utf8"));
+  assert.ok(pairs.length > 0);
+  for (const [first, second, same] of pairs) {
+    assert.equal(sameModel(first, second), same, `${first} and ${second}`);
+    assert.equal(sameModel(second, first), same, `${second} and ${first}`);
+  }
+});
+
+test("arms compare by that rule, and a part that both leave out is void", () => {
+  const on = ({ version = claudeVersion, ...ids }) => ({ ...arm({ g1: 3 }), claudeVersion: version, suite: { ...suite, ...ids } });
+  const early = "claude-haiku-5-5-20261001";
+  assert.equal(verdictOf(on({ modelOverride: early }), on({ modelOverride: "claude-haiku-5-5" })), "PASS");
+  assert.equal(verdictOf(on({ modelOverride: early }), on({ modelOverride: "claude-haiku-5-5-20261215" })), "VOID");
+  for (const [part, ids] of [["model", { modelOverride: undefined }], ["judge", { judgeModel: undefined }], ["Claude Code version", { version: null }]]) {
+    const result = judge({ before: on(ids), after: on(ids), beforeValidity: VALID, afterValidity: VALID });
+    assert.deepEqual(result.reasons, [`the arms did not record one ${part} (none, none), so a score difference says nothing about the text`]);
+  }
 });

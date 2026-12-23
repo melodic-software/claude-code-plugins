@@ -3429,16 +3429,16 @@ def test_a_behavior_exclusion_scores_every_probe_of_the_run_0():
 
 
 def _row(case, arm, index, probes, **extra):
-    reader = extra.pop("reader", "claude-code")
     return {
         "case": case,
         "arm": arm,
-        "reader": reader,
+        "reader": "claude-code",
         "index": index,
         "probes": probes,
         "error": None,
         "model": "claude-opus-5-6",
         "judge_model": "claude-opus-5-6",
+        "reader_model": "claude-opus-5-6",
         **extra,
     }
 

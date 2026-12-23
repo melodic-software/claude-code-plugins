@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, TypeGuard
 
 from babysit_classify import is_dependency_author
 from babysit_util import is_json_array, is_json_object, json_object
@@ -168,6 +168,13 @@ def _listing_sleep(seconds: float) -> None:
 
 def _listing_clock() -> float:
     return _ve().time.monotonic()
+
+
+def _listing_deadline() -> float:
+    """When the caller's time to list (`listing_cap`) runs out, on
+    `_listing_clock`."""
+    ve = _ve()
+    return ve._listing_clock() + ve.listing_cap()[0]
 
 
 def _wall_clock() -> datetime:
@@ -336,7 +343,7 @@ def _linked_numbers(record: dict[str, Any]) -> frozenset[int]:
     if not is_json_array(issues):
         raise _Unreadable("verdict records no linked issues")
     numbers = [json_object(i).get("number") for i in issues]
-    if not all(isinstance(n, int) and not isinstance(n, bool) for n in numbers):
+    if not all(map(_is_artifact_id, numbers)):
         raise _Unreadable("verdict records a linked issue with no number")
     return frozenset(numbers)
 
@@ -353,7 +360,7 @@ def _is_id(value: Any, run_id: int) -> bool:
     return type(value) is int and value == run_id
 
 
-def _is_artifact_id(value: Any) -> bool:
+def _is_artifact_id(value: Any) -> TypeGuard[int]:
     """An artifact id as the listing gives it: an integer, never a bool."""
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -455,6 +462,7 @@ __all__ = [
     "_linked_numbers",
     "_listed_entry",
     "_listing_clock",
+    "_listing_deadline",
     "_listing_sleep",
     "_read",
     "_recent",

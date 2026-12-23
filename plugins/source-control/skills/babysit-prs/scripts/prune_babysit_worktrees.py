@@ -174,9 +174,7 @@ def is_orphaned_entry(path: Path) -> bool:
     as `keep_open`, in both cases leaving the residual directory forever.
     """
     toplevel = worktree_toplevel(path)
-    if toplevel is None:
-        return True
-    return Path(toplevel) != path.resolve()
+    return toplevel is None or toplevel != path.resolve()
 
 
 def is_missing_repo_error(exc: Exception) -> bool:

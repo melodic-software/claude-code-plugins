@@ -34,6 +34,25 @@ _CANDIDATE_TEXT_FIELDS = (
 )
 
 
+def _accept_relative_path(
+    relative: Any,
+    label: str,
+    entries: dict[str, dict[str, Any]],
+    seen: list[PurePosixPath],
+) -> str:
+    if not isinstance(relative, str) or not relative or relative in {".", "/"}:
+        raise HygieneError(f"{label} path must be a non-root relative path")
+    pure = PurePosixPath(relative)
+    if pure.is_absolute() or ".." in pure.parts or relative not in entries:
+        raise HygieneError(
+            f"{label} path is outside or absent from snapshot: {relative}"
+        )
+    if overlaps_accepted_path(pure, seen):
+        raise HygieneError(f"{label} paths overlap: {relative}")
+    seen.append(pure)
+    return relative
+
+
 def _validate_candidate_fields(
     candidate: dict[str, Any],
     tier: str,
@@ -45,17 +64,7 @@ def _validate_candidate_fields(
         raise HygieneError(f"candidate is missing: {missing}")
     if candidate["tier"] != tier:
         raise HygieneError("one plan may contain exactly one confidence tier")
-    relative = candidate["path"]
-    if not isinstance(relative, str) or not relative or relative in {".", "/"}:
-        raise HygieneError("candidate path must be a non-root relative path")
-    pure = PurePosixPath(relative)
-    if pure.is_absolute() or ".." in pure.parts or relative not in entries:
-        raise HygieneError(
-            f"candidate path is outside or absent from snapshot: {relative}"
-        )
-    if overlaps_accepted_path(pure, seen):
-        raise HygieneError(f"candidate paths overlap: {relative}")
-    seen.append(pure)
+    _accept_relative_path(candidate["path"], "candidate", entries, seen)
 
 
 def _validate_candidate_evidence(candidate: dict[str, Any], relative: str) -> None:
@@ -100,15 +109,13 @@ def validate_plan(
     candidates = plan.get("candidates")
     if not isinstance(candidates, list) or not candidates:
         raise HygieneError("plan candidates must be a non-empty array")
-    normalized: list[dict[str, Any]] = []
     seen: list[PurePosixPath] = []
     for candidate in candidates:
         if not isinstance(candidate, dict):
             raise HygieneError("each candidate must be an object")
         _validate_candidate_fields(candidate, tier, entries, seen)
         _validate_candidate_evidence(candidate, candidate["path"])
-        normalized.append(candidate)
-    return normalized
+    return candidates
 
 
 def validate_handoff_paths(
@@ -120,21 +127,10 @@ def validate_handoff_paths(
     paths = payload.get("paths")
     if not isinstance(paths, list) or not paths:
         raise HygieneError("paths must be a non-empty array")
-    normalized: list[str] = []
     seen: list[PurePosixPath] = []
-    for relative in paths:
-        if not isinstance(relative, str) or not relative or relative in {".", "/"}:
-            raise HygieneError("approved path must be a non-root relative path")
-        pure = PurePosixPath(relative)
-        if pure.is_absolute() or ".." in pure.parts or relative not in entries:
-            raise HygieneError(
-                f"approved path is outside or absent from snapshot: {relative}"
-            )
-        if overlaps_accepted_path(pure, seen):
-            raise HygieneError(f"approved paths overlap: {relative}")
-        seen.append(pure)
-        normalized.append(relative)
-    return normalized
+    return [
+        _accept_relative_path(relative, "approved", entries, seen) for relative in paths
+    ]
 
 
 def inline_plan(

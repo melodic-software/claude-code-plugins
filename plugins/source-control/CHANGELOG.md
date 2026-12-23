@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.6.3] - 2026-12-23
+
+### Changed
+
+- The commit and pull request hooks read a command holding a long here-doc much faster; what they block is unchanged.
+
 ## [21.6.2] - 2026-12-23
 
 ### Changed

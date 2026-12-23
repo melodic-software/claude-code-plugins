@@ -2018,13 +2018,13 @@ def recorded(result, keys):
 
 def check_models(result, runs):
     traced = [r for r in runs if r.trace is not None]
-    models = {}
-    for r in traced:
-        for model in _model_id.lead_models(r.trace):
-            models.setdefault(model, []).append(r)
-    stated = _model_id.plain(recorded(result, MODEL_KEYS))
-    if _model_id.is_full(stated):
-        models.setdefault(stated, [])
+    used = [(model, r) for r in traced for model in _model_id.lead_models(r.trace)]
+    stated = recorded(result, MODEL_KEYS)
+    names = [model for model, _ in used] + [stated] * _model_id.is_full(stated)
+    models = {
+        name: [r for model, r in used if _model_id.same_model(model, name)]
+        for name in _model_id.distinct(names)
+    }
     judge = recorded(result, JUDGE_MODEL_KEYS)
     version = result.get(CLAUDE_VERSION) or "not recorded"
     judge_text = (

@@ -14,7 +14,8 @@ it and its numbers; with no --edit, passing every baseline gate prints
 
     partial     a result did not finish
     models      two results ran on different models or judges, or a result
-                does not name them
+                does not name them. Another Claude Code version stops nothing:
+                win-test prints one note, since it can change a score too
     validity    a --validity file's last line is not `verdict: VALID`
     cost        A's list-price estimate is above --max-cost-usd (default 5),
                 so a later pass of the same suite would not fit under it

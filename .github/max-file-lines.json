@@ -148,10 +148,6 @@
       "maxLines": 1906,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/ai-slop/skills/audit/scripts/lib/scan.awk": {
-      "maxLines": 1019,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/animation/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"

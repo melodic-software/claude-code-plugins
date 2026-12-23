@@ -61,6 +61,8 @@ runs:
     with:
       path: ~/.cache/ms-playwright
       key: ${{ env.BROWSER_CACHE_KEY }}-${{ runner.arch }}
+  - name: Install Claude Code
+    uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
   - name: Install locked plugin test toolchains
     id: toolchains
     env:
