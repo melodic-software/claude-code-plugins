@@ -25,6 +25,18 @@ def _ve() -> ModuleType:
     )
 
 
+def _contents_text(answer: Any, path: str, missing: str) -> str:
+    """The text a GET contents answer holds; `missing` says why it holds
+    none."""
+    file = json_object(answer)
+    if file.get("encoding") != "base64" or not isinstance(file.get("content"), str):
+        raise _UnreadableError(f"{path}: {missing}")
+    try:
+        return base64.b64decode(file["content"]).decode("utf-8")
+    except ValueError as exc:
+        raise _UnreadableError(f"{path}: {exc}") from exc
+
+
 class _ReaderSpecTrustMixin:
     repo: str
     _briefed_issues: dict[int, tuple[bool, tuple[datetime, ...]]]
@@ -32,6 +44,8 @@ class _ReaderSpecTrustMixin:
     _default_branch_file: Callable[..., tuple[Any, datetime]]
     _text_file: Callable[[str, str, str], str]
     _tip: Callable[[str], str]
+    _default_branch_name: Callable[[], str]
+    _dated_once: Callable[..., Any]
 
     def _briefed(self, issue: dict[str, Any]) -> bool:
         """Whether recorded linked issue `issue`, which the lanes App wrote,
@@ -48,36 +62,32 @@ class _ReaderSpecTrustMixin:
             or issue.get("author_id") != app_id
         ):
             return False
-        if number not in self._briefed_issues:
-            with rc.track() as taken:
-                rc.note(rc.now())
-                env = self._env()
-                node = json_object(
-                    self._graphql(
-                        BRIEFED_ISSUE_QUERY, number, "briefed issue", env=env
-                    ).get("issue")
+
+        def read() -> bool:
+            rc.note(rc.now())
+            env = self._env()
+            node = json_object(
+                self._graphql(
+                    BRIEFED_ISSUE_QUERY, number, "briefed issue", env=env
+                ).get("issue")
+            )
+            comments = self._whole_comments(
+                number, node.get("comments"), "the issue", env=env
+            )
+            nodes = json_object(comments).get("nodes")
+            if not is_json_array(nodes) or len(nodes) != comments.get("totalCount"):
+                raise _UnreadableError(
+                    f"#{number}: the issue's comments could not be read"
                 )
-                comments = self._whole_comments(
-                    number, node.get("comments"), "the issue", env=env
-                )
-                nodes = json_object(comments).get("nodes")
-                if not is_json_array(nodes) or len(nodes) != comments.get("totalCount"):
-                    raise _UnreadableError(
-                        f"#{number}: the issue's comments could not be read"
-                    )
-                node = node | {"comments": comments}
-            briefed = ve.briefed_issue(node, app_id)
-            with rc.track() as held_taken:
-                if briefed:
-                    roles, labels = self._read_hold_names(number)
-                    briefed = ve.briefed_issue(
-                        node, app_id, (*roles, *labels)
-                    ) and not self._work_status_holds(number, roles)
-            self._briefed_issues[number] = (briefed, (*taken, *held_taken))
-        briefed, read_at = self._briefed_issues[number]
-        for at in read_at:
-            rc.note(at)
-        return briefed
+            node = node | {"comments": comments}
+            if not ve.briefed_issue(node, app_id):
+                return False
+            roles, labels = self._read_hold_names(number)
+            return ve.briefed_issue(
+                node, app_id, (*roles, *labels)
+            ) and not self._work_status_holds(number, roles)
+
+        return self._dated_once(self._briefed_issues, number, read)
 
     def _read_hold_names(self, number: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """`hold_roles` and `binding_hold_labels` for the repository, read once
@@ -143,7 +153,8 @@ class _ReaderSpecTrustMixin:
         plugin = None
         if kind == "vendored":
             plugin = ve.vendored_plugin(
-                self._default_text(VENDORED_REPORT_PATH), upstream
+                self._default_text(VENDORED_REPORT_PATH, self._default_branch_name()),
+                upstream,
             )
             if plugin is None:
                 return False
@@ -187,33 +198,22 @@ class _ReaderSpecTrustMixin:
     def _text_at(self, path: str, ref: str) -> str:
         """File `path` as text at commit `ref`. A failed read raises
         `_Unreadable`."""
-        file = json_object(
-            _ve()._read(
-                [
-                    "api",
-                    f"repos/{self.repo}/contents/{urllib.parse.quote(path)}?ref={ref}",
-                ],
-                "skill text",
-            )
+        answer = _ve()._read(
+            [
+                "api",
+                f"repos/{self.repo}/contents/{urllib.parse.quote(path)}?ref={ref}",
+            ],
+            "skill text",
         )
-        if file.get("encoding") != "base64" or not isinstance(file.get("content"), str):
-            raise _UnreadableError(f"{path}: no content at {ref}")
-        try:
-            return base64.b64decode(file["content"]).decode("utf-8")
-        except ValueError as exc:
-            raise _UnreadableError(f"{path}: {exc}") from exc
+        return _contents_text(answer, path, f"no content at {ref}")
 
     def _page_pin(self, path: str) -> str | None:
         """The upstream id docs/upstream page `path` pins at the default
         branch's tip (`page_pin`), shared by the run's gate processes for
         `run_cache.MAX_AGE`."""
         ve = _ve()
-        mp = ve.merge_policy
         rc = ve.run_cache
-        try:
-            default = mp._default_branch(self.repo, shared=True)
-        except mp.PolicyReadError as exc:
-            raise _UnreadableError(str(exc)) from exc
+        default = self._default_branch_name()
         key = f"{self.repo}@{default}:{path}"
         shared = rc.get_dated("upstream-page", key, rc.MAX_AGE)
         if shared is None:
@@ -225,28 +225,14 @@ class _ReaderSpecTrustMixin:
         rc.note(at)
         return value
 
-    def _default_text(self, path: str, default: str | None = None) -> str:
-        """File `path` as text at the default branch's tip. A failed read
-        raises `_Unreadable`."""
-        ve = _ve()
-        mp = ve.merge_policy
-        if default is None:
-            try:
-                default = mp._default_branch(self.repo, shared=True)
-            except mp.PolicyReadError as exc:
-                raise _UnreadableError(str(exc)) from exc
-        file = json_object(
-            ve._read(
-                ["api", f"repos/{self.repo}/contents/{path}?ref={self._tip(default)}"],
-                "upstream page",
-            )
+    def _default_text(self, path: str, default: str) -> str:
+        """File `path` as text at the tip of the default branch `default`. A
+        failed read raises `_Unreadable`."""
+        answer = _ve()._read(
+            ["api", f"repos/{self.repo}/contents/{path}?ref={self._tip(default)}"],
+            "upstream page",
         )
-        if file.get("encoding") != "base64" or not isinstance(file.get("content"), str):
-            raise _UnreadableError(f"{path}: no page content")
-        try:
-            return base64.b64decode(file["content"]).decode("utf-8")
-        except ValueError as exc:
-            raise _UnreadableError(f"{path}: {exc}") from exc
+        return _contents_text(answer, path, "no page content")
 
     def _trusted_actor(self, kind: Any, actor_id: Any) -> bool:
         """The one spec-author filter (resolve-pr.mjs `trusted` is its

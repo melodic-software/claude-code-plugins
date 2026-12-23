@@ -294,7 +294,7 @@ is invoked via the Skill tool.
 
 /verification:confirm
 
-It checks the batch against the repo's own build, test and lint gates.
+It runs the repo's build, test and lint.
 
 ## Related
 

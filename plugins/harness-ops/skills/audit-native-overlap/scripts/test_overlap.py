@@ -12,16 +12,17 @@ from __future__ import annotations
 
 import contextlib
 import io
-import itertools
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import discover
+import native_lanes
 import overlap
 
 FIXTURE_CLI_VERSION = "2.1.232"
@@ -148,7 +149,7 @@ class TempRepo:
             ]
         )
 
-    def self_check(self, cli_version=FIXTURE_CLI_VERSION, upstream_sha=None):
+    def self_check(self, upstream_sha=None):
         args = [
             "self-check",
             "--repo",
@@ -158,8 +159,6 @@ class TempRepo:
             "--view",
             str(self.view_path),
         ]
-        if cli_version is not None:
-            args += ["--cli-version", cli_version]
         if upstream_sha is not None:
             shas = (
                 [upstream_sha] if isinstance(upstream_sha, str) else list(upstream_sha)
@@ -530,10 +529,6 @@ class SelfCheckTests(unittest.TestCase):
     def test_missing_store_degrades_rather_than_breaking(self):
         self.repo.store_path.unlink()
         self.assertEqual(self.repo.self_check(), 3)
-
-    def test_version_drift_degrades(self):
-        self.repo.generate()
-        self.assertEqual(self.repo.self_check(cli_version="2.1.999"), 3)
 
     def test_view_drift_breaks(self):
         self.repo.generate()
@@ -1105,11 +1100,8 @@ class DetectTests(unittest.TestCase):
                     "description": "Health-check your setup",
                 }
             },
-            "plugin_backed": {"security-review": "security-review"},
             "integrity": {
                 "status": "ok",
-                "cli_version": FIXTURE_CLI_VERSION,
-                "validated_against": FIXTURE_CLI_VERSION,
             },
         }
         payload.update(overrides)
@@ -1144,7 +1136,7 @@ class DetectTests(unittest.TestCase):
     def test_missing_consumed_key_is_broken(self):
         self.write_inventory()
         payload = json.loads(self.inventory_path.read_text(encoding="utf-8"))
-        del payload["plugin_backed"]
+        del payload["bundled_skills"]
         self.inventory_path.write_text(json.dumps(payload), encoding="utf-8")
         self.assertEqual(self.detect(), 1)
 
@@ -1172,8 +1164,6 @@ class DetectTests(unittest.TestCase):
         self.write_inventory(
             integrity={
                 "status": "degraded",
-                "cli_version": FIXTURE_CLI_VERSION,
-                "validated_against": "2.1.228",
             }
         )
         out = self.repo.root / "candidates.json"
@@ -1182,36 +1172,8 @@ class DetectTests(unittest.TestCase):
         self.assertEqual(report["integrity"]["counts_are"], "floors")
 
     def test_broken_integrity_is_exit_one(self):
-        self.write_inventory(integrity={"status": "broken", "cli_version": None})
+        self.write_inventory(integrity={"status": "broken"})
         self.assertEqual(self.detect(), 1)
-
-    def test_plugin_backed_lane_is_not_read_as_a_builtin(self):
-        self.write_inventory()
-        self.pairs_path.write_text(
-            json.dumps(
-                {
-                    "schema": 1,
-                    "pairs": [
-                        {
-                            "native": {
-                                "name": "security-review",
-                                "class": "plugin-backed-builtin",
-                            },
-                            "component": {
-                                "plugin": "demo",
-                                "skill": "demo-audit",
-                                "kind": "skill",
-                            },
-                        }
-                    ],
-                }
-            ),
-            encoding="utf-8",
-        )
-        out = self.repo.root / "candidates.json"
-        self.assertEqual(self.detect(out), 0)
-        candidate = json.loads(out.read_text(encoding="utf-8"))["candidates"][0]
-        self.assertEqual(candidate["native"]["class"], "plugin-backed-builtin")
 
     def write_pairs(self, payload):
         self.pairs_path.write_text(json.dumps(payload), encoding="utf-8")
@@ -1370,8 +1332,6 @@ class DetectTests(unittest.TestCase):
             bundled_skills={},
             integrity={
                 "status": "degraded",
-                "cli_version": FIXTURE_CLI_VERSION,
-                "validated_against": FIXTURE_CLI_VERSION,
                 "lanes": self.lanes(bundled_skills="broken"),
             },
         )
@@ -1389,69 +1349,15 @@ class DetectTests(unittest.TestCase):
         self.assertFalse(candidate["re_derivable"])
         self.assertTrue(
             any(
-                "lane of this extraction is broken" in item
+                "lane of this inventory is broken" in item
                 for item in candidate["evidence"]
             )
         )
-
-    def _seed_builtin_plugin(self, plugins, **statuses):
-        self.pairs_path.write_text(
-            json.dumps(
-                {
-                    "schema": 1,
-                    "pairs": [
-                        {
-                            "native": {
-                                "name": "cc-plugin-agents-md",
-                                "class": "plugin-backed-builtin",
-                            },
-                            "component": {
-                                "plugin": "demo",
-                                "skill": "demo-audit",
-                                "kind": "skill",
-                            },
-                            "why": "seeded",
-                        }
-                    ],
-                }
-            ),
-            encoding="utf-8",
-        )
-        self.write_inventory(
-            builtin_plugins=plugins,
-            integrity={
-                "status": "degraded",
-                "cli_version": FIXTURE_CLI_VERSION,
-                "validated_against": FIXTURE_CLI_VERSION,
-                "lanes": self.lanes(**statuses),
-            },
-        )
-        out = self.repo.root / "candidates.json"
-        self.detect(out)
-        report = json.loads(out.read_text(encoding="utf-8"))
-        [candidate] = [c for c in report["candidates"] if c["origin"] == "seeded"]
-        return candidate
-
-    def test_a_built_in_plugin_reads_its_own_lane_not_its_class_lane(self):
-        present = {"cc-plugin-agents-md": {"description": "Loads AGENTS.md"}}
-        candidate = self._seed_builtin_plugin(present, builtin_plugins="broken")
-        self.assertIs(candidate["re_derivable"], False)
-        self.assertTrue(
-            any("`builtin_plugins` lane" in item for item in candidate["evidence"])
-        )
-        candidate = self._seed_builtin_plugin(present, plugin_backed="broken")
-        self.assertIs(candidate["re_derivable"], True)
-
-    def test_an_absent_built_in_plugin_checks_every_lane_of_its_class(self):
-        candidate = self._seed_builtin_plugin({}, builtin_plugins="broken")
-        self.assertIs(candidate["re_derivable"], False)
 
     def test_a_healthy_lane_keeps_its_candidates_re_derivable(self):
         self.write_inventory(
             integrity={
                 "status": "degraded",
-                "cli_version": FIXTURE_CLI_VERSION,
-                "validated_against": FIXTURE_CLI_VERSION,
                 "lanes": self.lanes(builtin_commands="broken"),
             }
         )
@@ -1473,8 +1379,6 @@ class DetectTests(unittest.TestCase):
                 **collided,
                 integrity={
                     "status": "degraded",
-                    "cli_version": FIXTURE_CLI_VERSION,
-                    "validated_against": FIXTURE_CLI_VERSION,
                     "lanes": self.lanes(**{broken: "broken"}),
                 },
             )
@@ -1485,16 +1389,11 @@ class DetectTests(unittest.TestCase):
             self.assertEqual(candidate["native"]["seeded_class"], "bundled-skill")
             self.assertFalse(candidate["re_derivable"], broken)
 
-    def test_top_level_drift_makes_every_ok_lane_report_floors(self):
+    def test_a_run_wide_advisory_makes_every_ok_lane_report_floors(self):
         self.write_inventory(
             integrity={
                 "status": "degraded",
-                "cli_version": FIXTURE_CLI_VERSION,
-                "validated_against": "2.1.228",
-                "advisories": [
-                    f"cli {FIXTURE_CLI_VERSION} differs from the last validated build "
-                    "2.1.228; counts are believed, not verified"
-                ],
+                "advisories": ["names come from the docs pages, a floor"],
                 "lanes": self.lanes(),
             }
         )
@@ -1510,16 +1409,12 @@ class DetectTests(unittest.TestCase):
         lanes = self.lanes()
         lanes["bundled_skills"]["status"] = "degraded"
         lanes["bundled_skills"]["advisories"] = [
-            "1 registration(s) register a dynamic roster"
+            "commands page served stale (http-503)"
         ]
         self.write_inventory(
             integrity={
                 "status": "degraded",
-                "cli_version": FIXTURE_CLI_VERSION,
-                "validated_against": FIXTURE_CLI_VERSION,
-                "advisories": [
-                    "bundled_skills: 1 registration(s) register a dynamic roster"
-                ],
+                "advisories": ["bundled_skills: commands page served stale (http-503)"],
                 "lanes": lanes,
             }
         )
@@ -1592,7 +1487,7 @@ class DetectTests(unittest.TestCase):
         self.assertIn("[2] markers: gated", evidence)
         self.assertIn("[2] native description: Canvas", evidence)
 
-    def test_absent_native_is_reported_as_an_extraction_statement(self):
+    def test_absent_native_is_not_a_statement_about_the_product(self):
         self.write_inventory(bundled_skills={})
         out = self.repo.root / "candidates.json"
         self.assertEqual(self.detect(out), 0)
@@ -1600,7 +1495,7 @@ class DetectTests(unittest.TestCase):
         self.assertFalse(candidate["native"]["observed"])
         self.assertTrue(
             any(
-                "statement about the extraction" in item
+                "no statement about the product" in item
                 for item in candidate["evidence"]
             )
         )
@@ -1905,7 +1800,7 @@ class ScanTests(unittest.TestCase):
 
 
 def surface(name, klass="bundled-skill", **fields):
-    lane = overlap.LANE_OF_CLASS[klass]
+    lane = native_lanes.LANE_OF_CLASS[klass]
     return discover.Surface.build(name, klass, lane, [{"name": name, **fields}])
 
 
@@ -2047,7 +1942,6 @@ class DiscoveryDetectTests(unittest.TestCase):
             "bundled_skills": {
                 "commit": {"name": "commit", "description": "Create a git commit"}
             },
-            "plugin_backed": {},
             "integrity": {"status": "ok"},
         }
         payload.update(overrides)
@@ -2092,7 +1986,7 @@ class DiscoveryDetectTests(unittest.TestCase):
         )
         [candidate] = self.discovered(self.detect()[1])
         index = overlap.build_native_index(
-            {}, overlap._lane_payloads(json.loads(self.inventory_path.read_text()))
+            overlap._lane_payloads(json.loads(self.inventory_path.read_text()))
         )
         self.assertEqual(candidate["native"]["class"], index["commit"]["class"])
         self.assertEqual(candidate["native"]["class"], "builtin-command")
@@ -2185,7 +2079,6 @@ class DiscoveryDetectTests(unittest.TestCase):
                 "Explore": {
                     "name": "Explore",
                     "description": "Fast read-only search agent for exploring a codebase",
-                    "roster": "conditional",
                     "gated": True,
                     "user_invocable": True,
                     "model_invocable": True,
@@ -2196,7 +2089,6 @@ class DiscoveryDetectTests(unittest.TestCase):
                     "name": "Commit",
                     "description": "",
                     "search_hint": "create a git commit",
-                    "deferred": True,
                     "user_invocable": False,
                     "model_invocable": True,
                 }
@@ -2219,12 +2111,10 @@ class DiscoveryDetectTests(unittest.TestCase):
         self.assertEqual(agent["native"]["class"], "builtin-agent")
         self.assertEqual(agent["native"]["invocable_by"], "model+user")
         self.assertIn("gated", agent["native"]["markers"])
-        self.assertIn("agent roster: conditional", agent["evidence"])
         self.assertEqual(agent["recommended_integration"], "route")
         self.assertEqual(tool["native"]["class"], "builtin-tool")
         self.assertEqual(tool["native"]["invocable_by"], "model-only")
         self.assertEqual(tool["component"]["skill"], "commit")
-        self.assertIn("tool loading: deferred", tool["evidence"])
         self.assertEqual(tool["recommended_integration"], "route")
 
     def test_an_unresolved_description_still_scores_name_ufn_and_hint(self):
@@ -2324,171 +2214,18 @@ class DiscoveryDetectTests(unittest.TestCase):
         self.assertEqual(candidate["recommended_integration"], "route-or-wrap")
 
 
-class PluginBackedSurfaceTests(unittest.TestCase):
-    def test_an_enriched_command_is_one_plugin_backed_surface(self) -> None:
+class NativeIndexTests(unittest.TestCase):
+    def test_a_filtered_entry_yields_to_a_later_lane(self) -> None:
         payloads = {
             "builtin_commands": {
-                "scan": {
-                    "name": "scan",
-                    "description": "Scan the branch for vulnerabilities",
-                    "plugin_name": "scanner",
-                }
+                "diff": {"name": "diff", "description": "Diff", "internal": True}
             },
-            "plugin_backed": {"scan": "scanner"},
+            "bundled_skills": {"diff": {"name": "diff", "description": "Diff"}},
         }
-        surfaces = overlap.native_surfaces(payloads)
-        self.assertEqual([s.name for s in surfaces], ["scan"])
-        self.assertEqual(surfaces[0].klass, overlap.CLASS_OF_LANE["plugin_backed"])
-        self.assertTrue(surfaces[0].described)
-
-    def test_a_bare_plugin_backed_name_still_scores(self) -> None:
-        surfaces = overlap.native_surfaces({"plugin_backed": {"scan": "scanner"}})
-        self.assertEqual([s.name for s in surfaces], ["scan"])
-
-
-BUILTIN_PLUGINS = {
-    "cc-plugin-claude-test": {
-        "description": "Claude Test: runs specs in a browser",
-        "aliases": ["claude-test"],
-        "gated": True,
-        "skills": [
-            {
-                "name": "claude-test",
-                "description": "Check the app",
-                "user_invocable": True,
-            }
-        ],
-        "agents": [{"name": "author", "description": "Writes spec drafts"}],
-        "commands": [{"name": "diff", "description": "Toggle the diff panel"}],
-    }
-}
-
-
-class BuiltinPluginSurfaceTests(unittest.TestCase):
-    def test_a_plugin_and_each_component_is_a_plugin_backed_surface(self) -> None:
-        payload = overlap.plugin_component_payload(BUILTIN_PLUGINS)
-        self.assertEqual(
-            sorted(payload), ["author", "cc-plugin-claude-test", "claude-test", "diff"]
-        )
-        [agent] = payload["author"]
-        self.assertEqual(agent["plugin_name"], "cc-plugin-claude-test")
-        self.assertEqual(agent["component_kind"], "agent")
-        self.assertIs(agent["user_invocable"], False)
-        self.assertIs(payload["claude-test"][0]["user_invocable"], True)
-        self.assertIs(payload["cc-plugin-claude-test"][0]["gated"], True)
-        surfaces = overlap.native_surfaces(
-            overlap._lane_payloads({"builtin_plugins": BUILTIN_PLUGINS})
-        )
-        self.assertEqual(
-            {s.klass for s in surfaces}, {overlap.CLASS_OF_LANE["plugin_backed"]}
-        )
-        self.assertEqual({s.lane for s in surfaces}, {"builtin_plugins"})
-
-    def test_a_registration_the_loader_never_requires_is_not_fed(self) -> None:
-        plugins = {
-            **BUILTIN_PLUGINS,
-            "cc-plugin-dead": {
-                "description": "Never loaded",
-                "in_loader": False,
-                "skills": [{"name": "dead-skill", "description": "x"}],
-            },
-            "cc-plugin-unknown": {"description": "No loader read", "in_loader": None},
-        }
-        payload = overlap.plugin_component_payload(plugins)
-        self.assertNotIn("cc-plugin-dead", payload)
-        self.assertNotIn("dead-skill", payload)
-        self.assertIn("cc-plugin-unknown", payload)
-
-    def test_an_index_entry_carries_the_lane_it_was_read_from(self) -> None:
-        payloads = overlap._lane_payloads({"builtin_plugins": BUILTIN_PLUGINS})
-        index = overlap.build_native_index({"plugin_backed": {"scan": "s"}}, payloads)
-        self.assertEqual(index["author"]["lane"], "builtin_plugins")
-        self.assertEqual(index["scan"]["lane"], "plugin_backed")
-        self.assertEqual(overlap.lane_of({"class": "builtin-tool"}), "builtin_tools")
-
-    def test_a_name_another_lane_holds_is_not_scored_twice(self) -> None:
-        payloads = overlap._lane_payloads(
-            {
-                "builtin_commands": {"diff": {"name": "diff", "description": "Diff"}},
-                "builtin_plugins": BUILTIN_PLUGINS,
-            }
-        )
-        surfaces = overlap.native_surfaces(payloads)
-        diff = [s for s in surfaces if s.name == "diff"]
-        self.assertEqual([s.lane for s in diff], ["builtin_commands"])
-        index = overlap.build_native_index({}, payloads)
-        self.assertEqual(index["diff"]["class"], "builtin-command")
-        self.assertEqual(index["author"]["class"], "plugin-backed-builtin")
-
-    def test_a_filtered_earlier_entry_does_not_claim_a_plugin_name(self) -> None:
-        for label, entry in (
-            ("internal", {"name": "diff", "description": "Diff", "internal": True}),
-            ("empty", []),
-        ):
-            with self.subTest(label):
-                payloads = overlap._lane_payloads(
-                    {
-                        "builtin_commands": {"diff": entry},
-                        "builtin_plugins": BUILTIN_PLUGINS,
-                    }
-                )
-                diff = [
-                    s for s in overlap.native_surfaces(payloads) if s.name == "diff"
-                ]
-                self.assertEqual([s.lane for s in diff], ["builtin_plugins"])
-                index = overlap.build_native_index({}, payloads)
-                self.assertEqual(index["diff"]["lane"], "builtin_plugins")
-
-    def test_a_filtered_entry_yields_to_a_later_ordinary_lane(self) -> None:
-        payloads = overlap._lane_payloads(
-            {
-                "bundled_skills": {
-                    "diff": {"name": "diff", "description": "Diff", "internal": True}
-                },
-                "builtin_commands": {"diff": {"name": "diff", "description": "Diff"}},
-                "builtin_plugins": BUILTIN_PLUGINS,
-            }
-        )
-        [scored] = [s for s in overlap.native_surfaces(payloads) if s.name == "diff"]
-        self.assertEqual(scored.lane, "builtin_commands")
-        index = overlap.build_native_index({}, payloads)
+        [scored] = overlap.native_surfaces(payloads)
+        self.assertEqual(scored.lane, "bundled_skills")
+        index = overlap.build_native_index(payloads)
         self.assertEqual(index["diff"]["lane"], scored.lane)
-
-    def test_the_index_holds_the_surface_scored_first_in_every_lane_mix(
-        self,
-    ) -> None:
-        entries = {
-            "valid": [{"name": "x", "description": "X"}],
-            "internal": [{"name": "x", "description": "X", "internal": True}],
-        }
-        lanes = [lane for lane in overlap.LANE_ORDER if lane != "plugin_backed"]
-        for states in itertools.product((None, "valid", "internal"), repeat=len(lanes)):
-            present = {
-                lane: {"x": entries[state]}
-                for lane, state in zip(lanes, states, strict=True)
-                if state is not None
-            }
-            if not present:
-                continue
-            with self.subTest(
-                present={lane: s for lane, s in zip(lanes, states, strict=True) if s}
-            ):
-                index = overlap.build_native_index({}, present)
-                scored = [s for s in overlap.native_surfaces(present) if s.name == "x"]
-                expected = scored[0].lane if scored else next(iter(present))
-                self.assertEqual(index["x"]["lane"], expected)
-
-    def test_an_internal_plugin_backed_name_gets_no_fallback_surface(self) -> None:
-        payloads = overlap._lane_payloads(
-            {
-                "builtin_commands": {
-                    "scan": {"name": "scan", "description": "Scan", "internal": True}
-                },
-                "plugin_backed": {"scan": "scanner"},
-            }
-        )
-        names = [s.name for s in overlap.native_surfaces(payloads)]
-        self.assertNotIn("scan", names)
 
 
 def make_dismissal(**overrides):
@@ -2641,8 +2378,9 @@ class DismissalDetectTests(unittest.TestCase):
         return json.loads(self.repo.store_path.read_text("utf-8"))["dismissals"]
 
     def test_dismiss_records_both_fingerprints_and_the_version(self):
-        self.write_inventory(integrity={"status": "ok", "cli_version": "2.1.284"})
-        self.assertEqual(self.dismiss(), 0)
+        self.write_inventory()
+        with mock.patch.object(overlap, "current_cli_version", return_value="2.1.284"):
+            self.assertEqual(self.dismiss(), 0)
         [entry] = self.stored_dismissals()
         self.assertEqual(entry["as_of"], "2.1.284")
         self.assertEqual(entry["native"], {"name": "commit", "class": "bundled-skill"})
@@ -2673,13 +2411,14 @@ class DismissalDetectTests(unittest.TestCase):
         self.write_inventory()
         self.assertEqual(self.dismiss("--as-of", "2.1.284"), 1)
 
-    def test_dismiss_refuses_a_surface_absent_from_the_extraction(self):
+    def test_dismiss_refuses_a_surface_absent_from_the_inventory(self):
         self.write_inventory()
         self.assertEqual(self.dismiss("--as-of", "2.1.284", native="nope"), 1)
 
     def test_dismiss_refuses_without_a_version(self):
         self.write_inventory()
-        self.assertEqual(self.dismiss(), 1)
+        with mock.patch.object(overlap, "current_cli_version", return_value=None):
+            self.assertEqual(self.dismiss(), 1)
 
     def test_a_dismissed_pair_is_suppressed_and_counted(self):
         self.write_inventory()

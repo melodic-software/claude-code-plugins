@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { jsonResponse } from "../response.ts";
+import { boardIdSchema } from "./schemas.ts";
 import {
   buildStickyNotePayload,
   POSITION_X_DESCRIPTION,
@@ -28,7 +29,7 @@ export function registerBulkTools(server: McpServer, api: MiroApi): void {
     "miro_bulk_create_sticky_notes",
     "Create multiple sticky notes at once (max 20 per call). Use this instead of miro_create_sticky_note when placing many notes: faster and rate-limit aware. Notes are created sequentially with no rollback: if a later note fails, the earlier ones remain on the board and the call returns an error that does not list their IDs, so check with miro_list_board_items before retrying. Returns the count and IDs of created items.",
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
       sticky_notes: z
         .array(stickyNoteSchema)
         .min(1)

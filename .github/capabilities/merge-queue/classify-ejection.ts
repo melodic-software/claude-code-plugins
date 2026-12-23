@@ -4,7 +4,7 @@ import type {
   MergeQueuePolicy,
   StaleBaseSyncMode,
 } from "./config.ts";
-import { matchesOwnedBranchPrefix } from "./config.ts";
+import { FAILURE_CONCLUSIONS, actionableReasonSet, matchesOwnedBranchPrefix } from "./config.ts";
 import { parseMergeQueueBranch } from "./queue-ref.ts";
 
 const DEFAULT_HOLD_LABELS: readonly string[] = Object.freeze([
@@ -26,13 +26,6 @@ export function resolveDefaultHoldLabels(policy: MergeQueuePolicy): readonly str
   }
   return Object.freeze([...DEFAULT_HOLD_LABELS, configured]);
 }
-
-const FAILURE_CONCLUSIONS: ReadonlySet<string> = new Set([
-  "failure",
-  "timed_out",
-  "action_required",
-  "startup_failure",
-]);
 
 export interface FailedJobSummary {
   readonly name: string;
@@ -77,11 +70,6 @@ interface MergeQueuePullRequestSnapshot {
 export interface MergeQueueEjectionSnapshot {
   readonly workflowRun: MergeQueueWorkflowRunSnapshot;
   readonly pullRequest: MergeQueuePullRequestSnapshot;
-}
-
-export interface ClassifyEjectionOptions {
-  readonly holdLabels?: readonly string[] | undefined;
-  readonly findProtectedFiles?: ((files: readonly string[]) => readonly string[]) | undefined;
 }
 
 type IgnoreReason =
@@ -159,7 +147,7 @@ function ignoreDecision(
   return Object.freeze({ kind: "ignore", reason, prNumber, detail });
 }
 
-function defaultProtectedFiles(files: readonly string[]): readonly string[] {
+function protectedPathsIn(files: readonly string[]): readonly string[] {
   const matched = findProtectedPaths(files.map((path) => ({ path })));
   return Object.freeze([...matched]);
 }
@@ -168,7 +156,7 @@ function normalizeSha(sha: string | null | undefined): string {
   return String(sha ?? "").trim().toLowerCase();
 }
 
-function findLatestRemoval(
+export function findLatestRemoval(
   events: readonly MergeQueueRemovalEvent[],
 ): MergeQueueRemovalEvent | null {
   if (events.length === 0) {
@@ -189,7 +177,7 @@ function findLatestRemoval(
   return latest;
 }
 
-function findMatchingHoldLabel(
+export function findMatchingHoldLabel(
   prLabels: readonly string[],
   holdLabels: readonly string[],
 ): string | null {
@@ -323,22 +311,6 @@ function evaluatePullRequestEligibility(
   return null;
 }
 
-function evaluateEligibility(
-  snapshot: MergeQueueEjectionSnapshot,
-  policy: MergeQueuePolicy,
-  holdLabels: readonly string[],
-): { readonly ignore: MergeQueueEjectionDecision } | { readonly ignore: null; readonly baseSha: string } {
-  const runGate = evaluateRunAndRefEligibility(snapshot, policy);
-  if (runGate.ignore !== null) {
-    return runGate;
-  }
-  const prIgnore = evaluatePullRequestEligibility(snapshot, holdLabels);
-  if (prIgnore !== null) {
-    return { ignore: prIgnore };
-  }
-  return runGate;
-}
-
 function evaluateRemovalAndFailedJobs(
   snapshot: MergeQueueEjectionSnapshot,
   policy: MergeQueuePolicy,
@@ -380,9 +352,7 @@ function evaluateRemovalAndFailedJobs(
   }
 
   const removalReason = latestRemoval.reason.trim().toLowerCase();
-  const actionableReasons = new Set(
-    policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),
-  );
+  const actionableReasons = actionableReasonSet(policy);
   if (!actionableReasons.has(removalReason)) {
     return {
       ignore: ignoreDecision(
@@ -430,25 +400,34 @@ function resolveProtectedFileDecision(
   context: {
     readonly removalReason: string;
     readonly failingCheckNames: readonly string[];
-    readonly protectedFileMatcher: (files: readonly string[]) => readonly string[];
   },
 ): MergeQueueEjectionDecision | null {
   const { pullRequest } = snapshot;
   const shouldEscalate = policy.unblock.protectedFileAction === "escalate";
+  const escalate = (
+    reason: EscalateReason,
+    protectedFiles: readonly string[],
+    detail: string,
+  ): MergeQueueEjectionDecision =>
+    Object.freeze({
+      kind: "escalate",
+      prNumber: pullRequest.number,
+      headBranch: pullRequest.headRefName,
+      headSha: pullRequest.headRefOid,
+      reason,
+      protectedFiles,
+      failingCheckNames: context.failingCheckNames,
+      removalReason: context.removalReason,
+      detail,
+    });
 
   if (pullRequest.filesTruncated) {
     if (shouldEscalate) {
-      return Object.freeze({
-        kind: "escalate",
-        prNumber: pullRequest.number,
-        headBranch: pullRequest.headRefName,
-        headSha: pullRequest.headRefOid,
-        reason: "files-truncated",
-        protectedFiles: Object.freeze([]),
-        failingCheckNames: context.failingCheckNames,
-        removalReason: context.removalReason,
-        detail: `PR #${pullRequest.number} changed files list is truncated; escalating instead of auto-unblocking`,
-      });
+      return escalate(
+        "files-truncated",
+        Object.freeze([]),
+        `PR #${pullRequest.number} changed files list is truncated; escalating instead of auto-unblocking`,
+      );
     }
     return ignoreDecision(
       pullRequest.number,
@@ -457,22 +436,16 @@ function resolveProtectedFileDecision(
     );
   }
 
-  const protectedFiles = Object.freeze([...context.protectedFileMatcher(pullRequest.files)]);
+  const protectedFiles = protectedPathsIn(pullRequest.files);
   if (protectedFiles.length === 0) {
     return null;
   }
   if (shouldEscalate) {
-    return Object.freeze({
-      kind: "escalate",
-      prNumber: pullRequest.number,
-      headBranch: pullRequest.headRefName,
-      headSha: pullRequest.headRefOid,
-      reason: "protected-files",
+    return escalate(
+      "protected-files",
       protectedFiles,
-      failingCheckNames: context.failingCheckNames,
-      removalReason: context.removalReason,
-      detail: `PR #${pullRequest.number} touches protected file(s): ${protectedFiles.join(", ")}`,
-    });
+      `PR #${pullRequest.number} touches protected file(s): ${protectedFiles.join(", ")}`,
+    );
   }
   return ignoreDecision(
     pullRequest.number,
@@ -484,14 +457,14 @@ function resolveProtectedFileDecision(
 export function classifyMergeQueueEjection(
   snapshot: MergeQueueEjectionSnapshot,
   policy: MergeQueuePolicy,
-  options: ClassifyEjectionOptions = {},
 ): MergeQueueEjectionDecision {
-  const holdLabels = options.holdLabels ?? resolveDefaultHoldLabels(policy);
-  const protectedFileMatcher = options.findProtectedFiles ?? defaultProtectedFiles;
-
-  const gate = evaluateEligibility(snapshot, policy, holdLabels);
+  const gate = evaluateRunAndRefEligibility(snapshot, policy);
   if (gate.ignore !== null) {
     return gate.ignore;
+  }
+  const prIgnore = evaluatePullRequestEligibility(snapshot, resolveDefaultHoldLabels(policy));
+  if (prIgnore !== null) {
+    return prIgnore;
   }
 
   const removal = evaluateRemovalAndFailedJobs(snapshot, policy);
@@ -542,7 +515,6 @@ export function classifyMergeQueueEjection(
   const protectedDecision = resolveProtectedFileDecision(snapshot, policy, {
     removalReason,
     failingCheckNames,
-    protectedFileMatcher,
   });
   if (protectedDecision !== null) {
     return protectedDecision;

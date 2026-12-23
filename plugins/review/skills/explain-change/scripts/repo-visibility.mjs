@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const HOST = /^(?=.{1,253}$)(?![\d.]+$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i;
@@ -9,7 +9,8 @@ const SAFE_REPO = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const ISSUE_FILE_REPO = /^issue-([A-Za-z0-9._-]+)--([A-Za-z0-9._-]+)-[1-9]\d*\.json$/i;
 const CLOSING_CROSS_REPO = /(?:^|[\s,(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#[1-9]\d*/gi;
 const URL_CROSS_REPO = /(?:^|[\s,(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+https:\/\/([^/\s]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/issues\/[1-9]\d*/gi;
-export const VISIBILITY_RANK = Object.freeze({ PRIVATE: 3, INTERNAL: 2, UNKNOWN: 1, NONE: 0, PUBLIC: 0 });
+const VISIBILITY_RANK = Object.freeze({ PRIVATE: 3, INTERNAL: 2, UNKNOWN: 1, NONE: 0, PUBLIC: 0 });
+export const rankOf = (visibility) => VISIBILITY_RANK[visibility] ?? VISIBILITY_RANK.UNKNOWN;
 
 export function isSafeRepo(repo) {
   if (typeof repo !== "string" || !SAFE_REPO.test(repo)) return false;
@@ -17,19 +18,17 @@ export function isSafeRepo(repo) {
   return owner !== "." && owner !== ".." && name !== "." && name !== "..";
 }
 
-function addRepoUrl(url, out, defaultHost) {
-  const m = REPO_URL.exec(typeof url === "string" ? url.trim() : "");
-  if (!m) return false;
+function addRepoUrl(url, out) {
+  const m = REPO_URL.exec(url.trim());
+  if (!m) return;
   const host = m[1].toLowerCase();
-  if (!HOST.test(host) || !isSafeRepo(m[2])) return false;
-  out.push({ host, repo: m[2] });
-  return true;
+  if (HOST.test(host) && isSafeRepo(m[2])) out.push({ host, repo: m[2] });
 }
 
 function collectFromObject(obj, out, defaultHost) {
   if (!obj || typeof obj !== "object") return false;
   let unresolved = Boolean(obj.unresolved || obj.failed || obj.visibilityUnverified);
-  if (typeof obj.url === "string") addRepoUrl(obj.url, out, defaultHost);
+  if (typeof obj.url === "string") addRepoUrl(obj.url, out);
   const direct = obj.repository?.nameWithOwner ?? obj.repository?.full_name ?? (typeof obj.repository === "string" ? obj.repository : null) ?? obj.repo;
   if (typeof direct === "string" && direct.trim()) {
     if (isSafeRepo(direct.trim())) out.push({ host: defaultHost, repo: direct.trim() });
@@ -73,25 +72,22 @@ export function collectSourceRepos(target, factsPath, extraRepos = []) {
   } catch {
   }
   const dir = dirname(factsPath);
-  if (existsSync(dir)) {
-    let entries = [];
+  let entries = [];
+  try {
+    entries = readdirSync(dir);
+  } catch {
+  }
+  for (const name of entries) {
+    const match = ISSUE_FILE_REPO.exec(name);
+    if (!match) continue;
+    const repo = `${match[1]}/${match[2]}`;
+    if (isSafeRepo(repo)) out.push({ host: defaultHost, repo });
+    else unresolved = true;
     try {
-      entries = readdirSync(dir);
+      const parsed = JSON.parse(readFileSync(join(dir, name), "utf8"));
+      if (collectFromObject(parsed, out, defaultHost)) unresolved = true;
     } catch {
-      entries = [];
-    }
-    for (const name of entries) {
-      const match = ISSUE_FILE_REPO.exec(name);
-      if (!match) continue;
-      const repo = `${match[1]}/${match[2]}`;
-      if (isSafeRepo(repo)) out.push({ host: defaultHost, repo });
-      else unresolved = true;
-      try {
-        const parsed = JSON.parse(readFileSync(join(dir, name), "utf8"));
-        if (collectFromObject(parsed, out, defaultHost)) unresolved = true;
-      } catch {
-        unresolved = true;
-      }
+      unresolved = true;
     }
   }
   const seen = new Set();
@@ -111,10 +107,11 @@ export function effectiveVisibility(target, factsPath, { extraRepos = [], lookup
   if (!target) return "UNKNOWN";
   let worst = lookup(target.host, target.repo);
   const { sources, unresolved } = collectSourceRepos(target, factsPath, extraRepos);
-  if (unresolved && (VISIBILITY_RANK[worst] ?? 1) < VISIBILITY_RANK.UNKNOWN) worst = "UNKNOWN";
+  if (unresolved && rankOf(worst) < VISIBILITY_RANK.UNKNOWN) worst = "UNKNOWN";
   for (const src of sources) {
+    if (worst === "PRIVATE") break;
     const vis = lookup(src.host, src.repo);
-    if ((VISIBILITY_RANK[vis] ?? 1) > (VISIBILITY_RANK[worst] ?? 1)) worst = vis;
+    if (rankOf(vis) > rankOf(worst)) worst = vis;
   }
   return worst;
 }

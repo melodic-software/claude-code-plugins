@@ -45,20 +45,6 @@ GIT_PRUNE_OPS=(
   'git gc --auto --quiet'
 )
 
-CLEAN_PROTECTED_SUBSTRINGS=(
-  '/node_modules/'
-  '/.venv/'
-  '/vendor/'
-  '/.vscode/'
-  '/.idea/'
-  '/.azure-cli/'
-  '/.aws/'
-  '/.gcloud/'
-  '/.codex/config.toml'
-  '/.codex/hooks.json'
-  '/.codex/rules/'
-)
-
 CLEAN_PROTECTED_BRANCH_EXACT=(
   main
   master

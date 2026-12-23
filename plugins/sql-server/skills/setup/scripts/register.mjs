@@ -245,7 +245,6 @@ function registerIn(cwd, { claudePath, argv, name, run, scopeOf, platform }) {
     return result;
   };
 
-  let removed = false;
   const found = lookup(name);
   if (found !== 'absent' && found !== 'user') {
     return { ok: false, reason: `an entry named ${name} exists at ${found} scope, which setup does not manage; nothing changed`, steps };
@@ -253,11 +252,10 @@ function registerIn(cwd, { claudePath, argv, name, run, scopeOf, platform }) {
   if (found === 'user') {
     const remove = step(['mcp', 'remove', '--scope', 'user', name]);
     if (remove.status !== 0) return { ok: false, reason: `remove of ${name} ${exitOf(remove)}; nothing was added`, steps };
-    removed = true;
   }
 
   const fail = (what) => {
-    if (!removed) return { ok: false, reason: what, steps };
+    if (found !== 'user') return { ok: false, reason: what, steps };
     return {
       ok: false,
       reason: `${what}; ${name} was removed, not re-added, so no registration named ${name} exists; run the printed add command to restore it`,

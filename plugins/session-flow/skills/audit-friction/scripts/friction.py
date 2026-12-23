@@ -151,6 +151,10 @@ def class_hint(key: str) -> str | None:
     return next((cls for prefix, cls in CLASS_HINTS if key.startswith(prefix)), None)
 
 
+def baselines_dir(data_dir: Path) -> Path:
+    return data_dir / "audit-friction" / "baselines"
+
+
 def _day(value: str) -> datetime:
     return datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=timezone.utc)
 
@@ -508,12 +512,7 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         census.write_atomic(Path(args.out), payload)
         written.append(args.out)
     if args.save_baseline:
-        path = (
-            data_dir
-            / "audit-friction"
-            / "baselines"
-            / f"{now.strftime('%Y%m%dT%H%M%S%fZ')}.json"
-        )
+        path = baselines_dir(data_dir) / f"{now.strftime('%Y%m%dT%H%M%S%fZ')}.json"
         census.write_atomic(path, payload)
         written.append(str(path))
     data["written"] = written
@@ -786,7 +785,7 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         current = load_payload(args.current)
         baseline_path = args.baseline
         if baseline_path is None:
-            folder = Path(args.data_dir) / "audit-friction" / "baselines"
+            folder = baselines_dir(Path(args.data_dir))
             older = sorted(
                 p
                 for p in folder.glob("*.json")

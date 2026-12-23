@@ -25,6 +25,7 @@ Backends, the selection rule and the license notice a non-native backend must pr
 import argparse
 import functools
 import http.server
+import itertools
 import json
 import os
 import shutil
@@ -196,8 +197,7 @@ def encode(frames, fmt, fps, out):
     if pipe is None:
         raise RuntimeError("ffmpeg stdin pipe unavailable")
     try:
-        pipe.write(first.tobytes())
-        for img in frames:
+        for img in itertools.chain([first], frames):
             pipe.write(img.tobytes())
         pipe.close()
     except BrokenPipeError:

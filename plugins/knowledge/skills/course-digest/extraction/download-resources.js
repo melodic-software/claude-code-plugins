@@ -6,7 +6,7 @@ import { basename, dirname, extname, join } from "node:path";
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 
-import { loadCourseDir, parseCliArgs, resolveLogLevel } from "./utils.js";
+import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./utils.js";
 
 let args;
 let log;
@@ -214,7 +214,7 @@ async function main() {
   const { success, failed, skipped, totalBytes } = await downloadAllItems(downloadItems);
 
   const articlesPath = join(courseDir, "article-links.json");
-  writeFileSync(articlesPath, JSON.stringify(uniqueArticles, null, 2), "utf-8");
+  writeJson(articlesPath, uniqueArticles);
 
   const mb = (totalBytes / 1024 / 1024).toFixed(1);
   log.info("\n========================================");

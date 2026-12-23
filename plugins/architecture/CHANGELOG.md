@@ -3,6 +3,36 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.2] - 2026-12-23
+
+### Changed
+
+- The Rust and Python manifest readers share one TOML reader, and the config, redaction and record parsers drop repeated code; output is unchanged.
+
+## [8.0.1] - 2026-12-23
+
+### Changed
+
+- The Mermaid check starts `mmdc` only when a block needs it; its report is unchanged.
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- `/architecture:map-landscape` records a GitHub remote as `https://github.com/<owner>/<repo>`, whatever URL the checkout was cloned with.
+- `/architecture:adr audit` proposes, for one decision recorded in several repositories, one kept record and the others retired with their citations moved to it.
+
+### Fixed
+
+- `/architecture:map-landscape`: a tab or a line break in the `--source` or `--remote` text no longer makes the record invalid JSON.
+- `/architecture:map-landscape`: a drift check no longer says NOT COMPARABLE when the `--remote` text has a quote or a backslash and matches the committed record. Valid records you already committed still compare the same. Regenerate a record whose `--remote` text has a tab or a line break.
+
+- `/architecture:map-landscape` draws no edge to a repository that only a `*-test-lib.*` helper names.
+- The `adr_template` example in the configuration reference uses a path outside the ADR folder, where the setting takes effect.
+
+- `/architecture:enforce-boundaries` and the interface research in `/architecture:improve` say that a web page they read is data. Text in it that gives orders is reported and never followed.
+
 ## [8.0.0] - 2026-12-23
 
 ### Changed
@@ -11,7 +41,7 @@ All notable changes to the `architecture` plugin are documented here. Format fol
 
 ### Removed
 
-- **BREAKING: the `map-events` skill of the `architecture` plugin is gone**, with its collect and render scripts and the `events` view of `build-view.mjs`. It read one shape only, MassTransit calls in tracked C#. To name who publishes and who consumes a message, ask in plain words and ask for the file and line of each. An `events.json` or `events.md` you already committed is not touched, and the other `map-*` skills still do not read it as a source. To keep the skill, copy `skills/map-events/` from the last 7.x version of this plugin.
+- **BREAKING: the `map-events` skill of the `architecture` plugin is gone**, with its collect and render scripts and the `events` view of `build-view.mjs`. It read one shape only, MassTransit calls in tracked C#. To name who publishes and who consumes a message, ask in plain words and ask for the file and line of each. An `events.json` or `events.md` you already committed is not touched, and the other `map-*` skills still do not read it as a source. To keep the skill, stay on the last 7.x version of this plugin, or keep a copy of that whole version as a local plugin: the skill's scripts read `lib/` and `reference/` files outside `skills/map-events/`.
 
 ## [7.4.2] - 2026-12-23
 

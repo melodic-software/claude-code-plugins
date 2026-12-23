@@ -3,6 +3,14 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.1] - 2026-12-23
+
+### Changed
+
+- The suppression scan does less repeated work per line and per file. Its output is unchanged.
+
+- The coverage join, the size commit counts and the duplication registry filter run faster on large repositories; reports and exit codes are unchanged.
+
 ## [3.4.0] - 2026-12-23
 
 ### Changed

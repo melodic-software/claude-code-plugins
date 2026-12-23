@@ -342,7 +342,7 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    plugins/* | docs/contracts/config-cascade/* | docs/conventions/config-cascade/* | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | docs/contracts/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
+    plugins/* | docs/contracts/config-cascade/* | docs/conventions/config-cascade/* | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/plugin-contracts/* | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | docs/contracts/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
       need_contracts=1
       ;;
     *) ;;
@@ -412,7 +412,14 @@ register_check() {
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
 ((${#sh_files[@]})) && register_check "shellcheck" "shellcheck -x ${sh_files[*]}"
 if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]]; then
-  register_check "shell-portability" "bash scripts/check-shell-portability.sh --paths ${port_files[*]}"
+  port_paths=("${port_files[@]}")
+  port_fix=""
+  if [[ -n "$mb" ]]; then
+    mapfile -d '' -t port_paths < <(git ls-files -z --others --exclude-standard -- "${port_files[@]}")
+    port_fix="bash scripts/check-shell-portability.sh $mb"
+  fi
+  ((${#port_paths[@]})) && port_fix+="${port_fix:+ && }bash scripts/check-shell-portability.sh --paths ${port_paths[*]}"
+  register_check "shell-portability" "$port_fix"
 fi
 ((${#py_files[@]})) && register_check "ruff-format" "ruff format ${py_files[*]}"
 ((${#py_files[@]})) && register_check "ruff-lint" "ruff check --fix ${py_files[*]}"
@@ -727,7 +734,12 @@ run_one() {
       fi
       ;;
     shell-portability)
-      bash "$ROOT/scripts/check-shell-portability.sh" --paths "${port_files[@]}" >"$out" 2>&1 || rc=$?
+      if [[ -n "$mb" ]]; then
+        bash "$ROOT/scripts/check-shell-portability.sh" "$mb" >"$out" 2>&1 || rc=$?
+      fi
+      if ((${#port_paths[@]})); then
+        bash "$ROOT/scripts/check-shell-portability.sh" --paths "${port_paths[@]}" >>"$out" 2>&1 || rc=$?
+      fi
       ;;
     ruff-format)
       if ! command -v ruff >/dev/null 2>&1 && ! command -v uvx >/dev/null 2>&1; then
@@ -799,13 +811,13 @@ run_one() {
       ;;
     comment-lint)
       if ((staged)); then
-        sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" >"$out" 2>&1 || rc=$?
+        STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" >"$out" 2>&1 || rc=$?
       else
         {
           if [[ -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" && -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh" ]]; then
-            bash "$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh" HEAD "$mb"
+            STANDARDS_DIR="$std_dir" bash "$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh" HEAD "$mb"
           fi &&
-            sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" --worktree
+            STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" --worktree
         } >"$out" 2>&1 || rc=$?
       fi
       ;;

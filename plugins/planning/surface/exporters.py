@@ -131,19 +131,19 @@ import json
 import re
 import sys
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from interview_server import (
+from interview_responses import proposal_answer, release_user_holds
+from interview_state import unchecked_constraints
+from interview_store import (
     EMPTY_RESPONSES,
     IMAGE_TYPES,
     MAX_VISUAL_FILE,
     load_json,
-    proposal_answer,
     read_visual_file,
-    release_user_holds,
-    unchecked_constraints,
 )
 
 ARBITER_USER = "**arbiter: USER-RESERVED**"
@@ -159,6 +159,7 @@ GAP_LINE = re.compile(
 GAP_CANDIDATE = re.compile(r"^\s*-\s+[Gg]ap\s*\|")
 LEAD = re.compile(r"^\[([^\]\s]+)\]\s*(.*)$")
 FENCE = re.compile(r"^\s*(```|~~~)")
+ANY_HEADING = re.compile(r"^#+\s")
 MID_SENTENCE = re.compile(r"[.!?)\"'`\]]$")
 QN = re.compile(r"^Q[1-9][0-9]*$")
 ROUND_CELL = re.compile(r"^\s*round\s+([0-9]+)", re.IGNORECASE)
@@ -395,7 +396,7 @@ def parse_answer(status, res, where):
         or (len(fields) == 2 and not (note and note.group(1) == "note"))
         or arbiter != (status == "deferred")
     ):
-        raise SystemExit(f"refused: unreadable answer {res!r} in {where}")
+        refuse(f"unreadable answer {res!r}", where)
     answer = ANSWER_MARK.match(fields[0]).group(1)
     return unesc_field(answer), unesc_field(note.group(2)) if note else ""
 
@@ -410,7 +411,7 @@ def parse_proposal(res, where):
     was = WAS.match(fields[1]) if len(fields) > 1 else None
     listed = HOLD_FIELD.match(fields[2]) if len(fields) > 2 else None
     if not was or (len(fields) > 2 and not (listed and listed.group(1) == "confirmed")):
-        raise SystemExit(f"refused: unreadable plan proposal {res!r} in {where}")
+        refuse(f"unreadable plan proposal {res!r}", where)
     confirmed = [listed.group(2), *fields[3:]] if listed else []
     new = PROPOSAL_MARK.match(fields[0]).group(1)
     return (
@@ -445,15 +446,13 @@ def parse_hold(res, where):
     for i, field in enumerate(rest):
         f = HOLD_FIELD.match(field)
         if not f or (f.group(1) in hold and f.group(1) != "confirmed"):
-            raise SystemExit(f"refused: unreadable held row field {field!r} in {where}")
+            refuse(f"unreadable held row field {field!r}", where)
         if f.group(1) == "confirmed":
             hold["confirmed"] = list(map(unesc_field, [f.group(2), *rest[i + 1 :]]))
             break
         hold[f.group(1)] = unesc_field(f.group(2))
     if "answer" in hold and "aside" in hold:
-        raise SystemExit(
-            f"refused: held row with both an answer and an aside in {where}"
-        )
+        refuse("held row with both an answer and an aside", where)
     return hold
 
 
@@ -474,6 +473,12 @@ def encode(fields, marked):
     return "; ".join(parts)
 
 
+def is_choice(answer: str) -> bool:
+    """True for an answer that accepts, hedges or picks an alternative, the ones a note can
+    qualify."""
+    return answer.startswith(("accepted: ", "hedged: ")) or bool(ALT.match(answer))
+
+
 def readable(status, fields, marked):
     """A row's resolution as a reader sees it: the fields unescaped on one line. The Brief and the
     report show it; the ledger keeps the escaped row."""
@@ -489,10 +494,8 @@ def readable(status, fields, marked):
         parts.append(f"aside: {fields['aside']}")
     decided = fields.get("answer") or fields.get("aside") or ""
     if fields.get("note"):
-        noted = (
-            decided.startswith(("accepted: ", "hedged: "))
-            or ALT.match(decided)
-            or (fields.get("answer") and decided.startswith("free-text: "))
+        noted = is_choice(decided) or (
+            fields.get("answer") and decided.startswith("free-text: ")
         )
         parts.append(("note: " if noted else "") + fields["note"])
     if status == "deferred" and fields.get("note") is None:
@@ -527,7 +530,7 @@ def held_terminal(q, answer, note, at):
     return {"decision": decision, "alt": key, "text": text, "updatedAt": at}
 
 
-def natural(qid):
+def natural(qid: str) -> Any:
     m = re.match(r"^([A-Za-z]*)([0-9]*)(.*)$", qid)
     return (m.group(1), int(m.group(2) or 0), m.group(3))
 
@@ -588,7 +591,7 @@ def newest_decision(q, responses, aside):
     return max(cands, key=lambda x: x["updatedAt"]) if cands else None
 
 
-def latest_decision(q, responses):
+def latest_decision(q: dict[str, Any], responses: dict[str, Any]) -> Any:
     """The decision that counts, or None; a set-aside one does not count."""
     return newest_decision(q, responses, aside=False)
 
@@ -626,10 +629,14 @@ def marked_commits(q, events):
 CARRIES = ("accept", "hedged")
 
 
+def split_marked(marked: list[tuple[bool, str]]) -> tuple[list[str], list[str]]:
+    """(confirmed, unconfirmed) texts of marked_commits' pairs."""
+    return [c for ok, c in marked if ok], [c for ok, c in marked if not ok]
+
+
 def commitments(q, events):
     """(confirmed, unconfirmed) commitment texts."""
-    marked = marked_commits(q, events)
-    return [c for ok, c in marked if ok], [c for ok, c in marked if not ok]
+    return split_marked(marked_commits(q, events))
 
 
 def _settle_waiting(
@@ -698,7 +705,7 @@ def settle(q, responses, events, seed_rows):
             fields["note"] = seed_text(seed)
             return status, fields, clean(text), False
         status = "deferred" if decision == "defer" else "answered"
-        if decision in ("accept", "hedged") and commitments(q, events)[1]:
+        if decision in CARRIES and commitments(q, events)[1]:
             status = "open"
         return status, fields, clean(text), decision == "defer"
     aside = newest_decision(q, responses, aside=True)
@@ -737,6 +744,11 @@ def numbering(ids, held=None, gaps=()):
     return pos
 
 
+def seeded_from(doc: dict[str, Any]) -> dict[str, Any]:
+    """What the import that filled the page recorded; {} for a page no ledger seeded."""
+    return (doc.get("meta") or {}).get("seededFrom") or {}
+
+
 def page_numbering(doc, extra=(), text=None):
     """numbering() of the page's question ids, its pending proposals and the ledger-only `extra`
     ids, against the row numbers and declared gaps of the ledger `text`; with no ledger, against
@@ -744,14 +756,15 @@ def page_numbering(doc, extra=(), text=None):
     ids = [q["id"] for q in doc.get("questions") or []]
     ids += [*(doc.get("pendingProposals") or []), *extra]
     if text is None:
-        seeded = (doc.get("meta") or {}).get("seededFrom") or {}
-        return numbering(ids, seeded.get("numbers") or {})
-    return numbering(ids, ledger_numbers(text), accepted_gaps(text))
+        return numbering(ids, seeded_from(doc).get("numbers") or {})
+    rows = parse_register(text)
+    held = {row_id(n, res): n for n, _, _, _, res, _ in rows}
+    return numbering(ids, held, accepted_gaps(text, [n for n, *_ in rows]))
 
 
-def accepted_gaps(text):
-    """(low, high) of each gap line the gate accepts: one that covers no register row."""
-    nums = [n for n, *_ in parse_register(text)]
+def accepted_gaps(text: str, nums: list[int]) -> list[tuple[int, int]]:
+    """(low, high) of each gap line the gate accepts: one that covers none of `nums`, the
+    ledger's register row numbers."""
     return [
         (a, b) for a, b, _, _ in gap_lines(text) if not any(a <= n <= b for n in nums)
     ]
@@ -770,7 +783,7 @@ def register(doc, resp, pos=None, tails=None):
     pos = pos or page_numbering(doc)
     events = resp.get("events") or []
     responses = resp.get("responses") or {}
-    seeded = (doc.get("meta") or {}).get("seededFrom") or {}
+    seeded = seeded_from(doc)
     seed_rows = seeded.get("rows") or {}
     tails = {**(seeded.get("tags") or {}), **(tails or {})}
     unchecked = unchecked_constraints(doc)
@@ -786,6 +799,7 @@ def register(doc, resp, pos=None, tails=None):
         res = lead + res
         decided = latest_decision(q, responses) or {}
         briefed = [] if decided.get("decision") == "own" else marked
+        confirmed, unconfirmed = split_marked(briefed)
         shown = readable(status, fields, briefed)
         rows.append(
             {
@@ -798,10 +812,9 @@ def register(doc, resp, pos=None, tails=None):
                 "note": note,
                 "reserved": reserved,
                 "design": DESIGN_ROUTE in res,
-                "confirmed": [c for ok, c in briefed if ok],
-                "unconfirmed": [c for ok, c in briefed if not ok],
+                "confirmed": confirmed,
+                "unconfirmed": unconfirmed,
                 "carries": decided.get("decision") in CARRIES,
-                "decision": decided.get("decision"),
             }
         )
     return rows
@@ -839,9 +852,15 @@ def row_id(n, res):
     return lead.group(1) if lead else f"Q{n}"
 
 
-def ledger_numbers(text):
-    """{question id: register number} of a ledger's rows; empty with no ledger."""
-    return {row_id(n, res): n for n, _, _, _, res, _ in parse_register(text or "")}
+def ledger_numbering(
+    doc: dict[str, Any], text: str | None
+) -> tuple[dict[str, Any], list[str], dict[str, int]]:
+    """(ledger_register's rows, the ids only the ledger has, page_numbering over both) of the
+    page and the ledger `text`, so the ledger and the Brief number each question alike."""
+    old = ledger_register(text) if text is not None else {}
+    page_ids = {q["id"] for q in doc.get("questions") or []}
+    extra = [i for i in old if i not in page_ids]
+    return old, extra, page_numbering(doc, extra, text)
 
 
 def _merge_notes(
@@ -904,18 +923,18 @@ def merged_register(d, text=None):
     and the merge or the page: kind `change` (the merge rewrites the ledger), `conflict` or
     `kept` (the merge keeps the ledger's text the page lacks)."""
     doc, resp = read(d)
-    old = ledger_register(text) if text is not None else {}
-    page_ids = {q["id"] for q in doc.get("questions") or []}
-    extra = [i for i in old if i not in page_ids]
-    pos = page_numbering(doc, extra, text)
-    seeded = (doc.get("meta") or {}).get("seededFrom") or {}
+    old, extra, pos = ledger_numbering(doc, text)
+    seeded = seeded_from(doc)
     cells = seeded.get("roundCells") or {}
     responses = resp.get("responses") or {}
 
-    def page_decided(q):
-        stamps = [
+    def decided_at(q):
+        return [
             x.get("updatedAt") for x in (responses.get(q["id"]), q.get("terminal")) if x
         ]
+
+    def page_decided(q):
+        stamps = decided_at(q)
         stamps.append((q.get("archived") or {}).get("at"))
         stamps.append(q.get("waiting") and q.get("waitingSince"))
         return any(s and s > seeded.get("at", "") for s in stamps) or bool(
@@ -923,10 +942,9 @@ def merged_register(d, text=None):
         )
 
     reopened = {n: (rnd, was) for n, rnd, was, _ in reopened_entries(text or "")}
-    numbers = ledger_numbers(text)
 
-    def held_open(q, status, res, page_res):
-        entry = reopened.get(f"Q{numbers[q['id']]}")
+    def kept_reopened(q, status, res, page_res):
+        entry = reopened.get(f"Q{pos[q['id']]}")
         tags = parse_tags(split_tags(res)[1], q["id"], "the ledger")
         if status != "open" or not entry or "reopened" not in tags:
             return False
@@ -936,10 +954,7 @@ def merged_register(d, text=None):
             for r in doc.get("rounds") or []
             if r.get("at") and (r.get("round") or 0) >= rnd
         ]
-        stamps = [
-            x.get("updatedAt") for x in (responses.get(q["id"]), q.get("terminal")) if x
-        ]
-        if posted and any(s and s > min(posted) for s in stamps):
+        if posted and any(s and s > min(posted) for s in decided_at(q)):
             return False
         return split_lead(split_tags(drop_stale(page_res))[0])[1] == was
 
@@ -965,7 +980,7 @@ def merged_register(d, text=None):
                 and not page_decided(q)
             ):
                 row.update(status=status, resolution=res, readable=None)
-            elif held_open(q, status, res, page["resolution"]):
+            elif kept_reopened(q, status, res, page["resolution"]):
                 row.update(status=status, resolution=res, readable=None, reopen=True)
         rows.append(row)
     for i in extra:
@@ -1003,7 +1018,7 @@ def page_held(d):
     event, every round's restate lists, the import's rows and the last ledger check's rows."""
     doc = load_json(Path(d) / "questions.json", {"questions": []})
     resp = load_json(Path(d) / "responses.json", EMPTY_RESPONSES)
-    seeded = (doc.get("meta") or {}).get("seededFrom") or {}
+    seeded = seeded_from(doc)
     ids = [e.get("id") for e in resp.get("events") or []]
     for q in doc.get("questions") or []:
         ids += [
@@ -1106,10 +1121,7 @@ def recap_answer(r):
     if r.get("readable"):
         return r["readable"]
     body = split_tags(r["resolution"])[0]
-    try:
-        named = parse_named(LEAD.sub(r"\2", body, count=1), "the ledger")
-    except SystemExit:
-        named = None
+    named = named_or_none(split_lead(body)[1])
     return readable(r["status"], *named) if named else clean(body)
 
 
@@ -1231,10 +1243,7 @@ def arbiter_words(m):
 def plain_answer(r, body):
     """(a row's answer in plain words, its unconfirmed commitments): no status word, field
     name, escape or tag; a confirmed commitment folds in as `also:`."""
-    try:
-        named = parse_named(body, "the ledger")
-    except SystemExit:
-        named = None
+    named = named_or_none(body)
     if not named:
         text = ARBITER_TEXT.sub(arbiter_words, clean(EVIDENCE.sub("", body)))
         return decision_words(text), []
@@ -1257,8 +1266,7 @@ def plain_answer(r, body):
         )
     if r["status"] == "deferred" and note is None:
         parts.append("left for you to decide later")
-    confirmed = [c for ok, c in marked if ok]
-    unconfirmed = [c for ok, c in marked if not ok]
+    confirmed, unconfirmed = split_marked(marked)
     if confirmed:
         parts.append("also: " + "; ".join(confirmed))
     if unconfirmed:
@@ -1273,13 +1281,7 @@ def plain_title(title):
 def section_body(text, name):
     """The lines under the ledger's first section headed `name` (lowercase), blank ones left
     out; [] with no such section."""
-    lines = (text or "").splitlines()
-    heads = headings(lines)
-    own = [h for h, _, t in heads if t == name]
-    if not own:
-        return []
-    start, end = section_span(heads, own[0], len(lines))
-    return [x.strip() for x in lines[start + 1 : end] if x.strip()]
+    return [x.strip() for x in carried_section(text, name)[1:] if x.strip()]
 
 
 def terms_and_adrs(text):
@@ -1388,8 +1390,15 @@ def plain_recap(text, since=None, ledger=None):
 
     lines = {}
     for r in by_n.values():
-        lines[r["n"]] = {"n": r["n"], "parts": [], "topic": "", "eye": False}
-        lines[r["n"]].update(arbiter=None, changed=False, was=None)
+        lines[r["n"]] = {
+            "n": r["n"],
+            "parts": [],
+            "topic": "",
+            "eye": False,
+            "arbiter": None,
+            "changed": False,
+            "was": None,
+        }
     for r in by_n.values():
         body, tags = row_tags(r["resolution"])
         body = split_lead(body)[1]
@@ -1465,19 +1474,17 @@ def plain_recap(text, since=None, ledger=None):
     facts = fact_count(text)
     if facts:
         decided.append(f"Self-answered facts: {facts}, listed in {where}")
-    blocks = [
-        [label, *said]
-        for label, said in (
-            ("Needs your eye", eye),
-            ("Decided", decided),
-            ("Deferred", deferred),
-            ("Changed after you first saw it", changed),
-            ("Terms and ADRs", terms_and_adrs(text)),
-        )
-        if said
-    ]
+    blocks = (
+        ("Needs your eye", eye),
+        ("Decided", decided),
+        ("Deferred", deferred),
+        ("Changed after you first saw it", changed),
+        ("Terms and ADRs", terms_and_adrs(text)),
+    )
     return "".join(
-        "\n".join([f"**{b[0]}**", *(f"- {x}" for x in b[1:])]) + "\n\n" for b in blocks
+        "\n".join([f"**{label}**", *(f"- {x}" for x in said)]) + "\n\n"
+        for label, said in blocks
+        if said
     )[:-1]
 
 
@@ -1559,7 +1566,7 @@ def confirmed_restatement(doc, events):
         return live[-1] if live and live[-1].get("alt") == "confirm" else None
 
     revs = restatement_revs(doc)
-    found = next(((r, confirm(r)) for r in reversed(revs) if confirm(r)), (None, None))
+    found = next(((r, c) for r in reversed(revs) if (c := confirm(r))), (None, None))
     return (revs[-1]["rev"] if revs else None), *found
 
 
@@ -1639,14 +1646,17 @@ def carried_rows(sections, rows):
 
 def carries(line, r):
     """True when a restated line names row r's Q<N> and holds its whole current answer."""
-    named = {f"Q{m.group(1)}" for m in QN_REF.finditer(line)}
-    return bool(r["readable"]) and r["n"] in named and r["readable"] in line
+    said = r["readable"]
+    return (
+        bool(said)
+        and said in line
+        and any(f"Q{m.group(1)}" == r["n"] for m in QN_REF.finditer(line))
+    )
 
 
 def why_of(r):
     """The question's basis for a row that took the recommendation, else ''."""
-    took = r.get("decision") in ("accept", "hedged")
-    return clean(r["q"].get("basis")) if took else ""
+    return clean(r["q"].get("basis")) if r["carries"] else ""
 
 
 def with_whys(lines, rows, given):
@@ -1740,14 +1750,9 @@ CONSTRAINT_ROW = re.compile(r"^\s*[-*+]\s+(C[0-9]+)\s*\|(.*)$")
 def ledger_constraints(text):
     """(id, bullet) for each `- C<N> | status | constraint | source` row under a ledger's
     `## Constraint ledger` heading, outside fenced blocks; none when the section is absent."""
-    out, fenced, inside = [], False, False
-    for line in (text or "").splitlines():
-        if FENCE.match(line):
-            fenced = not fenced
-            continue
-        if fenced:
-            continue
-        if re.match(r"^#+\s", line):
+    out, inside = [], False
+    for _, line in unfenced((text or "").splitlines()):
+        if ANY_HEADING.match(line):
             inside = "constraint ledger" in line.lower()
             continue
         m = CONSTRAINT_ROW.match(line) if inside else None
@@ -1764,13 +1769,9 @@ def ledger_constraints(text):
 
 def ledger_row(n, qid, status, title, res):
     """A brief row for a question only the ledger has, in the shape register() gives a page one."""
-    lead = LEAD.match(res)
-    text = split_tags(lead.group(2) if lead else res)[0]
+    text = split_tags(split_lead(res)[1])[0]
     body = note = clean(text)
-    try:
-        named = parse_named(text, f"ledger row {n}")
-    except SystemExit:
-        named = None
+    named = named_or_none(text)
     if named:
         fields, marked = named
         body = clean(readable(status, fields, marked))
@@ -1880,10 +1881,7 @@ def export_brief(d, text=None):
     """The Brief. With a ledger's text it numbers the questions as that ledger's register does
     and carries the rows only the ledger has, so each Q<N> is the one the gate reads there."""
     doc, resp = read(d)
-    old = ledger_register(text) if text is not None else {}
-    page_ids = {q["id"] for q in doc.get("questions") or []}
-    extra = [i for i in old if i not in page_ids]
-    pos = page_numbering(doc, extra, text)
+    old, extra, pos = ledger_numbering(doc, text)
     rows = register(doc, resp, pos)
     for i in extra:
         status, _, title, res = old[i]
@@ -1893,9 +1891,7 @@ def export_brief(d, text=None):
     sections = (restated or {}).get("sections") or {}
     if sections.get("decisions"):
         sections = dict(sections, decisions=ticked_recap(sections["decisions"], rows))
-    count = {
-        s: sum(1 for r in rows if r["status"] == s) for s in (*SETTLED, *UNSETTLED)
-    }
+    count = Counter(r["status"] for r in rows)
     answered = [r for r in rows if r["status"] == "answered"]
     replaced = replacements(rows)
     confirmed = [(r, c) for r in rows if r["n"] not in replaced for c in r["confirmed"]]
@@ -2284,7 +2280,7 @@ def round_of(cell):
 def round_drift(doc):
     """[(id, stored round, round its seeded ledger cell reads as, cell)] for each seeded question
     whose round differs from its meta.seededFrom.roundCells entry read with round_of."""
-    cells = ((doc.get("meta") or {}).get("seededFrom") or {}).get("roundCells") or {}
+    cells = seeded_from(doc).get("roundCells") or {}
     return [
         (q["id"], q.get("round", 1), round_of(cells[q["id"]])[0], cells[q["id"]])
         for q in doc.get("questions") or []
@@ -2292,17 +2288,22 @@ def round_drift(doc):
     ]
 
 
-def scan_register(lines, row=ROW):
-    """(heads, rows) over a ledger's lines outside fenced blocks: the index of every heading
-    naming the open-question register, and (index, `row` match) for each row under the first."""
-    heads, rows, fenced, inside = [], [], False, False
+def unfenced(lines: list[str]) -> Iterator[tuple[int, str]]:
+    """(index, line) of each line outside fenced blocks, the fence lines left out."""
+    fenced = False
     for i, line in enumerate(lines):
         if FENCE.match(line):
             fenced = not fenced
-            continue
-        if fenced:
-            continue
-        if re.match(r"^#+\s", line):
+        elif not fenced:
+            yield i, line
+
+
+def scan_register(lines, row=ROW):
+    """(heads, rows) over a ledger's lines outside fenced blocks: the index of every heading
+    naming the open-question register, and (index, `row` match) for each row under the first."""
+    heads, rows, inside = [], [], False
+    for i, line in unfenced(lines):
+        if ANY_HEADING.match(line):
             inside = "open-question register" in line.lower()
             if inside:
                 heads.append(i)
@@ -2345,12 +2346,13 @@ def highest_id(text, d=None):
     row counts, one covering a row does not); with a data dir also every number its merged export
     writes, every page question's own Q<N> and every pending proposal's. 0 for none."""
     ids = []
-    for n, _, _, _, res, _ in parse_register(text):
+    rows = parse_register(text)
+    for n, _, _, _, res, _ in rows:
         ids += [f"Q{n}", row_id(n, res)]
-    nums = [b for _, b in accepted_gaps(text)]
+    nums = [b for _, b in accepted_gaps(text, [n for n, *_ in rows])]
     if d is not None:
-        doc, rows, _ = merged_register(d, text)
-        nums += [int(r["n"][1:]) for r in rows]
+        doc, merged, _ = merged_register(d, text)
+        nums += [int(r["n"][1:]) for r in merged]
         ids += [q["id"] for q in doc["questions"]] + doc["pendingProposals"]
     return max(nums + [int(i[1:]) for i in ids if QN.match(i)], default=0)
 
@@ -2374,9 +2376,9 @@ REGISTER_LEAD = re.compile(r"^(\[[^\]\s]+\]\s*)(.*)$", re.DOTALL)
 
 
 def locate_row(lines, qid, where):
-    """(line index, prefix, status cell, resolution cell, lead id) of the register row `qid` names
-    (`Q<N>` or the `[<id>]` a renumbered row leads with); refuses a missing or ambiguous row.
-    `lines` carry no line ending."""
+    """(line index, offset its status cell starts at) of the register row `qid` names (`Q<N>` or
+    the `[<id>]` a renumbered row leads with); refuses a missing or ambiguous row. `lines` carry
+    no line ending."""
     found = []
     for i, m in scan_register(lines)[1]:
         cells = m.group(2).split("|", 3)
@@ -2385,7 +2387,7 @@ def locate_row(lines, qid, where):
         lead = REGISTER_LEAD.match(cells[3].strip())
         ids = {f"Q{int(m.group(1))}", lead.group(1).strip()[1:-1] if lead else ""}
         if qid.upper() in {x.upper() for x in ids if x}:
-            found.append((i, lines[i][: m.start(2)], cells[0], drop_stale(cells[3])))
+            found.append((i, m.start(2)))
     if len(found) != 1:
         refuse(
             f"{len(found)} register rows match {qid!r}"
@@ -2396,11 +2398,11 @@ def locate_row(lines, qid, where):
     return found[0]
 
 
-def edit_row(text, qid, where, change):
+def edit_row(text, qid, where, change, retag=None):
     """`text` with the register row `qid` rewritten by rewrite_row."""
     lines = text.splitlines(keepends=True)
-    i, prefix, _, _ = locate_row([x.rstrip("\r\n") for x in lines], qid, where)
-    rewrite_row(lines, i, len(prefix), change)
+    i, start = locate_row([x.rstrip("\r\n") for x in lines], qid, where)
+    rewrite_row(lines, i, start, change, retag)
     return "".join(lines)
 
 
@@ -2440,12 +2442,11 @@ def split_lead(res):
 ANSWER_FIELD = re.compile(r"\b(?:hold|answer|note|aside|commitments)::")
 
 
-def displaced_answer(old, qid, where):
+def displaced_answer(old, where):
     """(what a superseded row's `was` holds, as export_ledger writes it, and its form): `old`
     itself and `plain` for a plain resolution, the `answer` field and `answer` for a row of that
     field alone, `old` whole and `named` for a row carrying more (a note, an earlier
     reconfirm's proposal and `was`)."""
-    del qid
     named = parse_named(old, where)
     if not named:
         return old, "plain"
@@ -2457,9 +2458,7 @@ def displaced_answer(old, qid, where):
 
 def decision_shaped(old):
     """True when `old` reads as an answer field's value (module docstring)."""
-    return old.startswith(
-        ("accepted: ", "hedged: ", "free-text: ", "deferred")
-    ) or bool(ALT.match(old))
+    return is_choice(old) or old.startswith(("free-text: ", "deferred"))
 
 
 def append_register_rows(text, rows, where):
@@ -2495,7 +2494,7 @@ def supersede_row(text, qid, proposes, where):
                 f"superseded, in {where}"
             )
         lead, old = split_lead(res)
-        old, form = displaced_answer(old, qid, where)
+        old, form = displaced_answer(old, where)
         fields = {"proposal": proposes, "was": old, "wasForm": form}
         return "superseded-by-plan", lead + encode(fields, None)
 
@@ -2570,11 +2569,9 @@ def resolve_row(text, qid, how, note, where):
 
 def headings(lines):
     """[(index, level, text lowercased, #s dropped)] of each heading outside fenced blocks."""
-    out, fenced = [], False
-    for i, line in enumerate(lines):
-        if FENCE.match(line):
-            fenced = not fenced
-        elif not fenced and re.match(r"^#+\s", line):
+    out = []
+    for i, line in unfenced(lines):
+        if ANY_HEADING.match(line):
             text = line.lstrip("#")
             out.append((i, len(line) - len(text), text.strip().lower()))
     return out
@@ -2666,7 +2663,7 @@ def reopen_row(text, qid, rnd, fact, where):
         raise SystemExit("refused: the fact (--fact-file) is empty")
     lines = text.splitlines(keepends=True)
     bare = [x.rstrip("\r\n") for x in lines]
-    i, prefix, _, _ = locate_row(bare, qid, where)
+    i, start = locate_row(bare, qid, where)
     n = f"Q{int(ROW.match(bare[i]).group(1))}"
     was = []
 
@@ -2683,7 +2680,7 @@ def reopen_row(text, qid, rnd, fact, where):
     def reopened(tail):
         return format_tags({**parse_tags(tail, n, where), "reopened": f"round {rnd}"})
 
-    rewrite_row(lines, i, len(prefix), change, reopened)
+    rewrite_row(lines, i, start, change, reopened)
     rows = scan_register(bare)[1]
     marked = _reachable_dependents(rows, n, where)
 
@@ -2709,9 +2706,7 @@ def reopen_row(text, qid, rnd, fact, where):
 
 def clear_recheck(text, qids, where):
     """`text` with `recheck::` removed from each named row; refuses a row that carries none."""
-    lines = text.splitlines(keepends=True)
     for qid in qids:
-        i, prefix, _, _ = locate_row([x.rstrip("\r\n") for x in lines], qid, where)
 
         def cleared(tail, qid=qid):
             tags = parse_tags(tail, qid, where)
@@ -2719,8 +2714,8 @@ def clear_recheck(text, qids, where):
                 refuse(f"{qid} carries no recheck::", where)
             return format_tags(tags)
 
-        rewrite_row(lines, i, len(prefix), lambda s, r: (s, r), cleared)
-    return "".join(lines)
+        text = edit_row(text, qid, where, lambda s, r: (s, r), cleared)
+    return text
 
 
 def seeded_decision(res):
@@ -2751,6 +2746,18 @@ def seeded_question(qid, title, rnd, commits):
 def seed_confirms(indices, at):
     """The commitsConfirmed records an import ticks each of these commitment indexes with."""
     return [{"index": i, "reason": SEED_NOTE, "at": at} for i in indices]
+
+
+def seed_wait(q: dict[str, Any], waits: str, user: bool, at: str) -> None:
+    """Hold q since `at` on `waits`: for the user, else for Claude."""
+    q.update(waiting=True, waitsOn=waits, waitingSince=at)
+    if user:
+        q["waitingBy"] = "user"
+
+
+def seed_history(q: dict[str, Any], by: str, text: str, at: str) -> None:
+    """Start q's thread with the one entry an import writes."""
+    q["history"] = [{"at": at, "by": by, "kind": "seed", "text": text}]
 
 
 def seed_superseded(q, seeded, rnd, new, old):
@@ -2790,9 +2797,7 @@ def import_hold(row: LedgerRow, hold, ctx: ImportContext):
     qid, title, rnd = row.qid, row.title, row.rnd
     seeded, at, rev = ctx.seeded, ctx.at, ctx.rev
     q = seeded_question(qid, title, rnd, hold.get("confirmed") or [])
-    q.update(waiting=True, waitsOn=hold["waitsOn"], waitingSince=at)
-    if hold["user"]:
-        q["waitingBy"] = "user"
+    seed_wait(q, hold["waitsOn"], hold["user"], at)
     status = "open"
     if "proposal" in hold:
         status = "superseded-by-plan"
@@ -2804,14 +2809,7 @@ def import_hold(row: LedgerRow, hold, ctx: ImportContext):
         q.update(setAsideAt=at, setAsideSeq=0, setAsideRev=rev)
     if q["commits"]:
         q["commitsConfirmed"] = seed_confirms(range(len(q["commits"])), at)
-    q["history"] = [
-        {
-            "at": at,
-            "by": "claude",
-            "kind": "seed",
-            "text": f"{SEED_NOTE}: {status}, held.",
-        }
-    ]
+    seed_history(q, "claude", f"{SEED_NOTE}: {status}, held.", at)
     return q
 
 
@@ -2860,6 +2858,14 @@ def parse_named(res, where):
     return fields, marked or []
 
 
+def named_or_none(res: str) -> tuple[dict[str, Any], list[Any]] | None:
+    """parse_named's result for a reader that only shows the row: None for one it refuses."""
+    try:
+        return parse_named(res, "the ledger")
+    except SystemExit:
+        return None
+
+
 def answer_kind(answer, where):
     """What a named-field answer records: defer, withdraw or decide; None for no answer."""
     if answer is None:
@@ -2868,9 +2874,7 @@ def answer_kind(answer, where):
         return "defer"
     if answer.startswith(("archived: ", "superseded by ")):
         return "withdraw"
-    if answer.startswith(("accepted: ", "hedged: ", "free-text: ")) or ALT.match(
-        answer
-    ):
+    if is_choice(answer) or answer.startswith("free-text: "):
         return "decide"
     return refuse(f"unreadable field 'answer' {answer!r}", where)
 
@@ -2933,9 +2937,7 @@ def _validate_named_note(
     )
     own_noted = answer is not None and status != "superseded-by-plan"
     noted = decided is not None and (
-        decided.startswith(("accepted: ", "hedged: "))
-        or bool(ALT.match(decided))
-        or (own_noted and decided.startswith("free-text: "))
+        is_choice(decided) or (own_noted and decided.startswith("free-text: "))
     )
     if decided is not None and decided.startswith("hedged: ") and not note:
         refuse("a hedged answer with no condition in field 'note'", where)
@@ -3017,9 +3019,7 @@ def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):
     if ticked:
         q["commitsConfirmed"] = seed_confirms(ticked, at)
     if hold is not None:
-        q.update(waiting=True, waitsOn=waits, waitingSince=at)
-        if who == "user":
-            q["waitingBy"] = "user"
+        seed_wait(q, waits, who == "user", at)
     if "proposal" in fields:
         seed_superseded(q, seeded, rnd, fields["proposal"], fields["was"])
         if "wasForm" in fields:
@@ -3037,7 +3037,7 @@ def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):
     line = f"{SEED_NOTE}: {status}" + (", held." if hold is not None else ".")
     if hold is None and status == "superseded-by-plan" and seeded[qid]["resolution"]:
         line += " " + seeded[qid]["resolution"]
-    q["history"] = [{"at": at, "by": by, "kind": "seed", "text": line}]
+    seed_history(q, by, line, at)
     return q
 
 
@@ -3118,14 +3118,12 @@ def _import_plain_row(row: LedgerRow, res: str, ctx: ImportContext) -> dict[str,
         q["alternatives"] = [{"key": "was", "text": pair[1]}]
     _resolve_plain_commits(q, listed, commits, ctx.at)
     if held:
-        q.update(waiting=True, waitsOn=held.group(2), waitingSince=ctx.at)
-        if held.group(1) == "awaiting user":
-            q["waitingBy"] = "user"
+        seed_wait(q, held.group(2), held.group(1) == "awaiting user", ctx.at)
     by = "claude" if status in UNSETTLED else "user-terminal"
     note = f"{SEED_NOTE}: {status}."
     if status == "superseded-by-plan" and res:
         note += f" {res}"
-    q["history"] = [{"at": ctx.at, "by": by, "kind": "seed", "text": note}]
+    seed_history(q, by, note, ctx.at)
     return q
 
 
@@ -3134,8 +3132,6 @@ def _import_register_row(
     res: str,
     ctx: ImportContext,
 ) -> dict[str, Any]:
-    if row.status not in (*UNSETTLED, *SETTLED):
-        refuse(f"unknown status {row.status!r} for {row.qid}", ctx.where)
     named = parse_named(res, ctx.where)
     if named:
         return import_named(row, named[0], named[1], ctx)
@@ -3150,21 +3146,16 @@ def _finalize_seeded_meta(
     ledger: str,
     at: str,
     seeded: dict[str, Any],
-    extras: tuple[dict[str, str], dict[str, str], dict[str, int], dict[str, int]],
+    extras: dict[str, dict[str, Any]],
 ) -> None:
-    cells, tags, numbers, added_in = extras
-    for q in doc["questions"]:
-        if q["id"] in added_in:
-            q["addedInRound"] = added_in[q["id"]]
     meta = doc.setdefault("meta", {})
     meta.setdefault("title", f"Seeded from {Path(ledger).name}")
-    meta["seededFrom"] = {"ledger": ledger, "at": at, "rows": seeded}
-    if cells:
-        meta["seededFrom"]["roundCells"] = cells
-    if tags:
-        meta["seededFrom"]["tags"] = tags
-    if numbers:
-        meta["seededFrom"]["numbers"] = numbers
+    meta["seededFrom"] = {
+        "ledger": ledger,
+        "at": at,
+        "rows": seeded,
+        **{k: v for k, v in extras.items() if v},
+    }
 
 
 def import_ledger(doc, text, ledger, at):
@@ -3172,10 +3163,11 @@ def import_ledger(doc, text, ledger, at):
     rows = parse_register(text)
     if not rows:
         refuse("no open-question register rows", ledger)
-    seeded, seen, cells, added_in, tags, numbers = {}, set(), {}, {}, {}, {}
+    seeded, seen, cells, tags, numbers = {}, set(), {}, {}, {}
+    ctx = ImportContext(seeded, at, doc.get("rev", 0) + 1, ledger)
     for n, status, rnd, title, res, cell in rows:
-        lead = LEAD.match(res)
-        qid, res = (lead.group(1), lead.group(2)) if lead else (f"Q{n}", res)
+        qid = row_id(n, res)
+        lead, res = split_lead(res)
         if lead:
             numbers[qid] = n
         res, tail = split_tags(res)
@@ -3192,14 +3184,13 @@ def import_ledger(doc, text, ledger, at):
             )
         if cell != f"round {rnd}":
             cells[qid] = cell
-        added = ADDED.search(cell)
-        if added and int(added.group(1)) > rnd:
-            added_in[qid] = int(added.group(1))
         if status not in (*UNSETTLED, *SETTLED):
             refuse(f"unknown status {status!r} for Q{n}", ledger)
-        ctx = ImportContext(seeded, at, doc.get("rev", 0) + 1, ledger)
-        doc["questions"].append(
-            _import_register_row(LedgerRow(qid, title, rnd, status), res, ctx)
-        )
-    _finalize_seeded_meta(doc, ledger, at, seeded, (cells, tags, numbers, added_in))
+        q = _import_register_row(LedgerRow(qid, title, rnd, status), res, ctx)
+        added = ADDED.search(cell)
+        if added and int(added.group(1)) > rnd:
+            q["addedInRound"] = int(added.group(1))
+        doc["questions"].append(q)
+    extras = {"roundCells": cells, "tags": tags, "numbers": numbers}
+    _finalize_seeded_meta(doc, ledger, at, seeded, extras)
     return doc

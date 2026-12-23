@@ -544,7 +544,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Evidence:**
   - `skill-doctor` present in the 2.1.285 extraction as builtin-command (source builtin)
   - invocation mode (2026-10-02, Claude Code 2.1.285): user-invocable only, model invocation disabled (command type `local-jsx`)
-  - markers: model-invocation-disabled from the extraction; gated from the docs pointers below, since the extraction sets no gated flag (the same basis as the sibling harness-ops:audit-skill-visibility row), so `native.docs_markers` lists gated and the changelog's native-drift pass does not compare it
+  - markers: model-invocation-disabled from the extraction; gated from the docs pointers below, since the extraction sets no gated flag (the same basis as the sibling harness-ops:audit-skill-visibility row), so `native.docs_markers` lists gated
   - 2.1.296 recheck (2026-10-25, item #6885): the 2.1.265..2.1.296 changelog apply's native-drift pass extracted skill-doctor with model-invocation-disabled and no gated flag; the docs pointers below, reread, still state the same version and feature-flag gate, so gated stands
   - detect: origin discovered only at threshold 0.01, score 0.0729 from shared tokens cost, context; not emitted at the default 0.30
   - docs pointers (read 2026-10-25, not restated here): https://code.claude.com/docs/en/skills#find-unused-skills and the /skill-doctor and /doctor rows on https://code.claude.com/docs/en/commands
@@ -697,7 +697,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - our description: 'Knowledge (WHY/WHAT of eval design), not a runner; ... for running and scoring a plugin's suite against a no-plugin baseline use /evals:plugin-eval'
   - reference/hillclimb.md names each hillclimb step by a link to its section and states only this repository's facts; reference/eval-design.md 'Effort as an eval axis' points to it behind the presence gate
   - re-derived 2026-12-16 against Claude Code 2.1.335/2.1.336 (https://code.claude.com/docs/en/skills#work-on-claude-api-projects and https://code.claude.com/docs/en/changelog): 2.1.335 added harness-audit (no local skill audits agent harness code) while build-eval and hillclimb remain listed unchanged, so complementary holds (owner triage decision A3 on #20812, 2026-12-10)
-- **Observation:** extraction: extracted from binary v2.1.336 on 2026-12-03 (docs/upstream/claude-code-native-surfaces.min.json, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16) (2026-12-03)
+- **Observation:** extraction: extracted from binary v2.1.336 on 2026-12-03 (the native-surfaces extraction, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16) (2026-12-03)
 - **Recheck trigger:** a Claude Code release changes the bundled claude-api skill's subcommand set, the platform claude-api-skill docs page lists build-eval and hillclimb, or a commit to anthropics/skills changes skills/claude-api/shared/evals/ (verified 2026-12-16)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
@@ -716,7 +716,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - executed composition precedent: the fleet-wide prompt-audit lane (fleet-wide prompt-audit run, 805 findings applied; repeats per model change; findings are edits, not criteria)
   - verdict recorded from the owner's interview answers in docs/upstream/claudedevs-cost-performance.md Lane M and Lane T2, 2026-09-10
   - re-derived 2026-12-16 against Claude Code 2.1.335/2.1.336 (https://code.claude.com/docs/en/skills#work-on-claude-api-projects and https://code.claude.com/docs/en/changelog): 2.1.335 added harness-audit (for agent harness code) and improved prompt-audit, and 2.1.319 added latency-optimize; no local skill audits agent harness code and audit-instructions keeps its Claude Code instruction-surface lane, so complementary holds (owner triage decision A3 on #20812, 2026-12-10)
-- **Observation:** extraction: extracted from binary v2.1.336 on 2026-12-03 (docs/upstream/claude-code-native-surfaces.min.json, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16) (2026-12-03)
+- **Observation:** extraction: extracted from binary v2.1.336 on 2026-12-03 (the native-surfaces extraction, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16) (2026-12-03)
 - **Recheck trigger:** a Claude Code release changes the bundled claude-api skill's subcommand set or names prompt-audit or the model-migration guide, the platform claude-api-skill docs page lists build-eval and hillclimb, or a commit to anthropics/skills changes skills/claude-api/shared/prompt-audit.md or model-migration.md (verified 2026-12-16)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
@@ -734,7 +734,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - fable-5 skill body, Boundary section, standing rule: the chapters carry no model ID, price, or limit, and current facts resolve through the claude-api skill at the moment of use (restated for request assembly in reference/prompt-caching.md, 'Request assembly', 2026-11-01)
   - reference/prompt-caching.md 'Automation' bullet cites cost-optimize behind the presence gate
   - re-derived 2026-12-16 against Claude Code 2.1.335/2.1.336 (https://code.claude.com/docs/en/skills#work-on-claude-api-projects and https://code.claude.com/docs/en/changelog): subcommand table also lists latency-optimize (v2.1.319+) and harness-audit (v2.1.335+, for agent harness code; no local skill audits agent harness code) while cost-optimize and prompt-audit remain listed, so complementary holds (owner triage decision A3 on #20812, 2026-12-10)
-- **Observation:** extraction: extracted from binary v2.1.336 on 2026-12-03 (docs/upstream/claude-code-native-surfaces.min.json, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16) (2026-12-03)
+- **Observation:** extraction: extracted from binary v2.1.336 on 2026-12-03 (the native-surfaces extraction, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16) (2026-12-03)
 - **Recheck trigger:** a Claude Code release changes the bundled claude-api skill's subcommand set or moves it between bundled and marketplace distribution (verified 2026-12-16)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
@@ -1725,7 +1725,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `claude-security` → `review:security-review`
 
-- **Verdict:** `complementary`: The CI lane reviews one pull request's diff. The Claude Security plugin owns two jobs the lane never does: an attack surface analysis that proposes changes to shrink what an attacker can reach (`/claude-security:attack-surface-analysis`), and triage of another scanner's SARIF findings against the code (`/claude-security:claude-security`). The lane names both in Related (if enabled) and starts neither. Ruled 2026-12-02 by owner direction (native-surface review U15, rows C11 and C13).
+- **Verdict:** `complementary`: The CI lane reviews one pull request's diff. The Claude Security plugin owns two jobs the lane never does: an attack surface analysis that proposes changes to shrink what an attacker can reach (`/claude-security:attack-surface-analysis`), and triage of another scanner's SARIF findings against the code (`/claude-security:claude-security`). The lane names both in Related (if enabled) and starts neither. The claude-security GitHub Action is not run in CI, for the reasons in [the ci-workflows record](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0001-keep-write-tokens-and-pull-request-settings-away-from-agents.md). Ruled 2026-12-02 by owner direction (native-surface review U15, rows C11 and C13).
 - **Integration:** `route`
 - **Native surface:** `claude-security` (first-party marketplace plugin; markers: none)
 - **Our component:** `review:security-review` (skill)

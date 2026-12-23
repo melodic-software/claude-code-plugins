@@ -80,10 +80,7 @@ builds are downloaded from their public GitHub releases by pinned URL and pinned
 
 ## Configuration
 
-Three plugin options: `data_dir` (directory) holds the ledger, snapshots, manifests, fork builds
-and the runtime DLL, and defaults to `Documents\Gaming\dlss5` under your user profile;
-`runtime_dll` (file) points at a runtime DLL you already have; `runtime_source` (string) points at
-a copy you host. All are optional.
+All options are optional; the Options reference below lists them.
 
 `data_dir` survives `claude plugin uninstall`. Changing `data_dir` after applying the mod to a
 game is a move of the directory, not a reconfiguration: move the old directory's contents to the

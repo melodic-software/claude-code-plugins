@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { replaceFile } from "./atomic-file.mjs";
+import { pause, replaceFile } from "./atomic-file.mjs";
 import { PLUGIN_ID } from "./profile-files.mjs";
 
 export const SESSION_DAYS = 30;
@@ -9,7 +9,6 @@ const DAY = 24 * 60 * 60 * 1000;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const logFile = (dataDir) => join(dataDir, "exceptions.jsonl");
 
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const STALE_LOCK_MS = 10_000;
 
 /**

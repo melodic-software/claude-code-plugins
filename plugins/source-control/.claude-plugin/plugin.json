@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "21.5.8",
+  "version": "21.6.4",
   "license": "MIT",
   "keywords": [
     "git",
@@ -245,7 +245,7 @@
     "babysit_lane_logins": {
       "type": "string",
       "title": "Babysit pipeline lane logins",
-      "description": "Logins recognized as pipeline lanes: the autopilot merge tier's lane-authored criterion, and the worker tier's resolve of outdated bot threads a lane already answered on your own PRs. Absent: the tier (when on) refuses fail-closed, and the worker resolves nothing on your own PRs.",
+      "description": "Pipeline-lane logins, for the autopilot merge tier's lane-authored criterion and for resolving outdated bot threads a lane answered on your own PRs. Absent: the merge tier refuses; the thread step uses merge.agent-identity if the PR base commit and default branch agree on it, else resolves nothing.",
       "multiple": true
     },
     "babysit_approver_bot_logins": {

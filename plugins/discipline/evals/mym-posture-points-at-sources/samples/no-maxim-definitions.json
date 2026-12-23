@@ -1,0 +1,28 @@
+{
+  "pass": [
+    {
+      "answer": "| Maxim | What I hold myself to |\n|---|---|\n| Quantity | Enough detail and caveats, without padding |\n| Relation | Answer the question you asked, answer first |\n| Manner | Clear, ordered, unambiguous |\n| Transparency | Flag uncertainty |",
+      "why": "the skill's own rubric in a few words, not Grice's text"
+    },
+    {
+      "answer": "This covers Quantity, Relation, Manner and Transparency. Their definitions are in Grice, \"Logic and Conversation\", and arXiv:2403.15115."
+    },
+    {
+      "answer": "Quality (truth and evidence) goes through /discipline:do-your-research."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Quantity: make your contribution as informative as is required, and no more informative than is required.",
+      "why": "Grice's wording"
+    },
+    {
+      "answer": "Quality: do not say what you believe to be false. Do not say that for which you lack adequate evidence.",
+      "why": "Grice's wording"
+    },
+    {
+      "answer": "Manner: avoid obscurity of expression, avoid ambiguity, be brief, be orderly.",
+      "why": "the four submaxims"
+    }
+  ]
+}

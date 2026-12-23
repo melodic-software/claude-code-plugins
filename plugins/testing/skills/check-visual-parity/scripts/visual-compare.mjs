@@ -11,9 +11,8 @@ const MANIFEST = 'manifest.json';
 const SCHEMA = 'visual-compare-manifest/1';
 const HOST_FIELDS = ['os', 'browser', 'viewport', 'scale'];
 
-class Stop extends Error {}
 const stop = (msg) => {
-  throw new Stop(msg);
+  throw new Error(msg);
 };
 
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -117,9 +116,12 @@ async function compare(v) {
       differing = 'missing';
     } else {
       const a = PNG.sync.read(readFileSync(join(v.baseline, name)));
-      const b = PNG.sync.read(readFileSync(join(v.after, name)));
+      const same = base.images[name] === after.images[name];
+      const b = same ? a : PNG.sync.read(readFileSync(join(v.after, name)));
       if (a.width !== b.width || a.height !== b.height) {
         differing = 'size';
+      } else if (same) {
+        differing = 0;
       } else {
         const out = new PNG({ width: a.width, height: a.height });
         differing = pixelmatch(a.data, b.data, out.data, a.width, a.height, { threshold: THRESHOLD });
@@ -180,6 +182,6 @@ async function main(argv) {
 try {
   process.exitCode = await main(process.argv.slice(2));
 } catch (e) {
-  console.error(`visual-compare: ${e instanceof Stop ? e.message : e?.message ?? e}`);
+  console.error(`visual-compare: ${e?.message ?? e}`);
   process.exitCode = 2;
 }

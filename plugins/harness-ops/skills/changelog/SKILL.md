@@ -23,7 +23,7 @@ Arguments: `$ARGUMENTS`
 
 ## Scope
 
-Ingests Claude Code changelog entries and hands their decisions to the repo's stage skills. Covers the arc: read upstream changes → orient on repo impact → research new features → scope with the user → run what fits the session through the marketplace stage skills, one PR per owner plugin → file the rest as work items → native drift. `diff` reports decisions about components, not a list of items.
+Ingests Claude Code changelog entries and hands their decisions to the repo's stage skills. Covers the arc: read upstream changes → orient on repo impact → research new features → scope with the user → run what fits the session through the marketplace stage skills, one PR per owner plugin → file the rest as work items → effort-pin and behavior-probe checks. `diff` reports decisions about components, not a list of items.
 
 Distinct from:
 
@@ -70,7 +70,7 @@ Parse `$ARGUMENTS` to extract the action (first token) and remaining arguments.
 
 | Action | Description | Detail |
 |--------|-------------|--------|
-| `apply` | Hand-off: ingest → explore → research → scope gate → stage skills per owner-plugin PR, larger decisions filed as issues → native drift. Consumes the `diff` working set | See "Action: apply" below |
+| `apply` | Hand-off: ingest → explore → research → scope gate → stage skills per owner-plugin PR, larger decisions filed as issues → pin and probe checks. Consumes the `diff` working set | See "Action: apply" below |
 | `fetch` | Fetch + display changelog for a version or range. Read-only | See "Action: fetch" below |
 | `diff` | Resolve the range, apply the cap, emit decision rows by owner surface plus a docs-lag section. Read-only | See "Action: diff" below |
 | `status` | The read marker and its source, installed vs newest release, the default range, the cap verdict | See "Action: status" below |
@@ -96,14 +96,11 @@ are in scope, and hands each one to the marketplace skill that owns that stage, 
 ### Unattended: `apply --ci`
 
 Only the literal `--ci` token selects this path, and it needs an explicit release or range. It
-replaces every question in Phases 3 to 5 with the evidence rule in
-[context/ci-mode.md](context/ci-mode.md): only a verified, cited `correct` row confined to one owner
-plugin and not security-relevant is committed, on a local branch per owner plugin; every other row
-becomes a handoff. It asks nothing, pushes nothing, opens no PR, files nothing and never moves the
-read marker. It writes `ci-plan.json` for the calling workflow, rewriting it as each step finishes so a
-stopped run still publishes what it finished, and ends with `ci-plan: <path>` and
-`status: <stopped|planned>`. Where the phases below say to ask, confirm or file, `--ci` follows that
-file instead.
+replaces every question in Phases 3 to 5 with [context/ci-mode.md](context/ci-mode.md): every row
+becomes a handoff. It asks nothing, edits no tracked file, creates no branch, pushes nothing, opens no
+PR, files nothing and never moves the read marker. It writes `ci-plan.json` for the calling workflow
+and ends with `ci-plan: <path>` and `status: <stopped|planned>`. Where the phases below say to ask,
+confirm or file, `--ci` follows that file instead.
 
 ### Phase 0. Ingest
 
@@ -187,29 +184,16 @@ finish and verify. Show the sort with the rows and let the user move a row acros
    release that still has a row outside those states, so no unfinished row drops out of the next
    default range. `status` reports it from the ledger and, until the ledger exists, from that subject
 
-### Phase 5. Native-surface drift
+### Phase 5. Pins and probes
 
-Re-read what Claude Code ships and file what moved. Run the inventory self-check, a full
-`--binary-only --docs` extraction, and overlap `detect` and `self-check`, then
-`scripts/native_drift.py` to diff against the previous run's summary and evaluate the overlap
-store's recheck triggers. Report surface changes (added, removed, renamed, reclassified),
-invocability and marker changes, docs cross-check changes, and new overlap candidates. File one
-work item per new candidate, fired trigger, and degraded or broken self-check through
-`/work-items:track` (if enabled), deduped by a `native-drift:<kind>:<surface>:<component>` key; a self-check
-degraded only by a CLI version past the validated build proposes revalidation instead. A repository
-with no overlap store is report-only: report, file nothing, keep the baseline. Commands,
-the summary's location, items, dedupe and approval: [context/native-drift.md](context/native-drift.md).
-Its commands write this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`; put that
-path in place of the placeholder before running one.
-
-When the harness-config plugin is enabled, also run its effort-pin drift check directly, with
+When the harness-config plugin is enabled, run its effort-pin drift check directly, with
 that plugin's install directory in place of the placeholder:
 
 ```bash
 bash <harness-config plugin root>/skills/audit/scripts/check-effort-pins.sh
 ```
 
-Report its lines with the native-drift report. Exit 1 means model-config's effort tables or
+Report its lines. Exit 1 means model-config's effort tables or
 per-model defaults moved, or a pin names a level the page does not list: each flagged pin waits on
 a person to re-decide it and rebaseline, as the `/harness-config:audit` (if enabled) `effort-pins` scope
 documents. Exit 3 means the page was unread or reshaped, so the check made no claim; say so.
@@ -221,14 +205,13 @@ Then list the behavior probes the range touches, against the same local copy of 
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/behavior-probes/scripts/probe.py" recheck --changelog <changelog.md> --range <A..B>
 ```
 
-Each line names a case, the changelog item id and the tag that matched. Report them with the drift
-report. Rerunning them live costs model runs, so offer `/harness-ops:behavior-probes live` for those
+Each line names a case, the changelog item id and the tag that matched. Report them. Rerunning them live costs model runs, so offer `/harness-ops:behavior-probes live` for those
 cases and run nothing until the user agrees.
 
 End the run with a report that leads with what waits on the user (rows left out of scope, rows
 filed or reported unfiled, stages skipped for a plugin not enabled), then the PRs opened and what each
-changed, what `/verification:confirm` (if enabled) showed, the docs-lag pairs handed off, and the Phase 5 drift
-report with the items filed or skipped.
+changed, what `/verification:confirm` (if enabled) showed, the docs-lag pairs handed off, and the Phase 5
+effort-pin lines and behavior probes.
 
 ---
 
@@ -273,9 +256,8 @@ edits the repository, on explicit intent.
 
 ## Next
 
-- Candidates and fired triggers filed by Phase 5: `/harness-ops:audit-native-overlap`.
+- Replace rows nominated by Phase 4: `/harness-ops:audit-native-overlap`.
 - Items filed as raw intake, and rows filed by Phase 4: `/work-items:triage`.
-- A revalidation item: `/harness-ops:inventory`.
 - Behavior probes the range touches: `/harness-ops:behavior-probes live`.
 
 ## Related
@@ -292,7 +274,5 @@ edits the repository, on explicit intent.
 | `context/decisions.md` | Writing or reading decision rows, choosing where a decision is recorded (plugin CHANGELOG, audit-native-overlap nomination, ledger, filed issue), fanning out, or saving and reusing the working set. |
 | `context/repo-surfaces.md` | Phase 1 explore, after running `scripts/discover-surfaces.sh`: per-class examples of what an item changes, and scoped grep patterns. |
 | `context/classification-rubric.md` | Assigning a lens (correct, replace, adopt, note, skip) to an item, and defending a skip. |
-| `context/ci-mode.md` | Running `apply --ci`: the branch rule, handoff kinds, branches, and the `ci-plan.json` format. |
-| `context/native-drift.md` | Running `apply` Phase 5: the extraction commands, the previous-run summary, the drift report, and filing its items. |
+| `context/ci-mode.md` | Running `apply --ci`: the handoff kinds and the `ci-plan.json` format. |
 | `reference/native-release-notes.md` | Describing `/release-notes` to the person, or rechecking the decisions behind its Boundary section. |
-| `scripts/native_drift.py` | Phase 5's summary, diff and trigger evaluation. Covered by `scripts/test_native_drift.py`. |

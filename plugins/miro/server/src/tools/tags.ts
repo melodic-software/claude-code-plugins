@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { errorResponse, jsonResponse } from "../response.ts";
 import { hasCapability } from "./capability.ts";
+import { boardIdSchema } from "./schemas.ts";
 
 // The Miro create-tag API accepts exactly these fillColor values.
 // Ref: https://developers.miro.com/reference/create-tag
@@ -28,7 +29,7 @@ export function registerTagTools(server: McpServer, api: MiroApi): void {
     "miro_create_tag",
     "Create a tag on a Miro board for categorizing items. Use this before miro_attach_tag. Tags are board-scoped: create once, attach to many items. Returns the tag ID.",
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
       title: z.string().describe("Tag title text"),
       color: z.enum(TAG_COLORS).default("blue").describe("Tag color"),
     },
@@ -44,7 +45,7 @@ export function registerTagTools(server: McpServer, api: MiroApi): void {
     "miro_attach_tag",
     'Attach an existing tag to a board item. Use miro_create_tag first to create the tag, then attach it to sticky notes, cards, or other taggable items. Idempotent: attaching the same tag twice is safe. Returns { item_id, tag_id, status: "attached" }, or an error when the item type does not support tags.',
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
       item_id: z.string().describe("The item ID to tag"),
       tag_id: z.string().describe("The tag ID to attach"),
     },

@@ -13,21 +13,8 @@ if str(_LIB_DIR) not in sys.path:
 import engine_grammar  # noqa: E402
 import policy_cascade  # noqa: E402
 
-MIN_PYTHON = (3, 11)
 SCHEMA_VERSION = 1
 ENGINE_ID = "disk-hygiene-python-1"
-OVERLAY_VERSIONS = (1, 2)
-RULE_MIN_AGE_BASES = ("mtime", "atime", "ctime")
-ELEVATION_VALUES = ("never", "uac-prompt")
-TEAM_POLICY_NAME = "disk-hygiene.yaml"
-PERSONAL_POLICY_NAME = "disk-hygiene.local.yaml"
-POLICY_FILE_OPTION = "policy_file"
-DEFAULT_CONVENTION_HOME = ("docs", "conventions")
-CONVENTION_HOME_MARKERS = (
-    "<!-- BEGIN GENERATED: convention-home -->",
-    "<!-- END GENERATED: convention-home -->",
-)
-CONVENTION_HOME_SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 MAX_SNAPSHOT_ENTRIES = 250_000
 SCAN_PROGRESS_INTERVAL = 25_000
 TEMP_ZONE_ENTRY_CAP = 100_000

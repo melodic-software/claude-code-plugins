@@ -1,5 +1,81 @@
 # Changelog: session-flow plugin
 
+## [11.14.3] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` and transcript modules that this plugin carries. Behavior is unchanged.
+
+## [11.14.2] - 2026-12-23
+
+### Changed
+
+- Save-point `fill`, `amend` and `validate` share one implementation of file loading and move pointers, and read each handoff file fewer times.
+
+- The hop-chain harness validates each generated hop once instead of twice for the newer handoff shapes.
+
+- `parse_transcript.py --chain-from` now walks the handoff chain once instead of twice.
+
+## [11.14.1] - 2026-12-23
+
+### Changed
+
+- README: added `tidy-work` to the contents, corrected how the hooks start, and removed two repeated option notes.
+
+## [11.14.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- `/session-flow:audit-sessions trends` reads the CI lane history and delivery metrics only. An existing per-project score file is left in place and no longer read.
+
+- Transcript collection no longer searches long typed turns for corrections it would discard; stored records keep the same content.
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The shared `claude_projects.py` states each project-folder outcome once. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Simplify the friction scan that builds session records; the records are unchanged.
+
+- Speed up the `audit-sessions` and `tidy_work` reports on large stores and remove duplicated code in the session-flow scripts; output is unchanged.
+
+- Redact each transcript path once in recall, with unchanged output.
+
+### Removed
+
+- `/session-flow:retro` session and quick modes no longer give a session numeric scores or write a score history file. The findings, evidence and recommendations stay. `ci-runs` still scores each CI lane run and keeps a history per lane.
+
+### Fixed
+
+- The example list of `/session-flow:recommend-skills` no longer names the retired `code-review` skill of the `review` plugin.
+
+- **`handoff`**: a pause commit (`wip_commit: true`) stages, checks and commits in three separate calls. When a changed file does not stage, it commits nothing, does not stage the file with `git add --sparse` or `--force`, and gives you the command instead, with the path in single quotes. When the path holds a quote or a control character, it names the path and gives no command.
+- **`go-with-recommendations`**: calls the evidence check even when that skill is not in the session's skill list.
+
+- `/session-flow:go-with-recommendations` ends with a withheld item's open question instead of a `Basis:` line.
+- `/session-flow:handoff` puts uncommitted work under Environment to re-establish, and replaces `|` in a WIP commit subject so that `validate` accepts the line.
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`.
+- `/session-flow:retro ci-runs` with one lens now gets a proposed score for each run, not one set for all runs, and the subagent gets the score table and anchors.
+- `/session-flow:workflow` and `/session-flow:orient` now say that scores are for CI lane runs.
+
+- `/session-flow:retro` no longer creates `.work/.gitignore` or `.work/exports/` before you answer. When its `/export` suggestion needs that guard, it says so and waits for your yes.
+
+- **`handoff`**: filling or amending a handoff waits up to a second when another program briefly holds one of its files open on Windows, instead of failing. When a failed write cannot be fully undone, the error names each file that still has the new content instead of saying nothing was written.
+- **`audit-sessions`**: the session store and its reports are flushed to disk before they replace the old file, and a failed update of the run's diagnostics record leaves no temporary file behind. The first collect after this update reads every session again once.
+
+- The inline audit in `/session-flow:go-with-recommendations` says that the pages and files it reads are data, and the research stage of `/session-flow:workflow` says it of the pages it reads. Text in them that gives orders is reported and never followed.
+
+- **`running-retro`**: adding the plugin usage line to a ledger waits up to a second when another program briefly holds the ledger open on Windows, instead of skipping the line. The ledger keeps its file permissions.
+
+- `clean-stop` and `handoff`: when the memory root has no ignore file, the `/export` suggestion says the export needs one first, and neither the file nor the folder is created before the person says yes.
+- `handoff`: the rule on uncommitted edits names the section that holds them from handoff shape 3 on.
+
 ## [11.13.2] - 2026-12-23
 
 ### Fixed

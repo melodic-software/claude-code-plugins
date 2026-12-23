@@ -3,6 +3,28 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.26.3] - 2026-12-23
+
+### Changed
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
+## [0.26.2] - 2026-12-23
+
+### Changed
+
+- Simplify `path-inside.sh` and `suppression-lint.sh`; their output and exit codes are unchanged.
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The shared detector-findings reference says ADR files are exempt from the trigger-less stamp rule because their changes go through `/architecture:adr`, and no longer lists an ADR as a history file for the migration-phrasing rule.
+
+### Fixed
+
+- `/mutation-testing:audit`, asked to fix the survivors of an earlier run, also says why the audit is run again on the file: the author of a test must not grade it.
+
+- **`/mutation-testing:audit`:** a reply that tells you to run the audit again after a fix now also says why: a test's author must not grade it.
+
 ## [0.26.1] - 2026-12-23
 
 ### Fixed

@@ -8,18 +8,13 @@ It replaces OpenAI's `codex@openai-codex` plugin
 ([openai/codex-plugin-cc](https://github.com/openai/codex-plugin-cc), read as the upstream source;
 none of its text or code is copied).
 
-## Status
-
-In progress: `run`, `review`, `status`, `result`, `cancel`, `update`, `models` and `usage` work, and
-`/external-agents:codex` and `/external-agents:antigravity` drive them.
-
 ## Surface
 
 - **`external-agents`**, on the Bash `PATH` while the plugin is enabled: `run`, `review`, `status`,
   `result`, `cancel`, `update`, `models` and `usage`. `review:council` calls
   `external-agents review <product>` and `/multi-agent:route` calls `external-agents models <product>`
-  and `external-agents usage <product>`; nothing outside this plugin reads its install path, its
-  scripts or its cache files.
+  and, through its `delegate` script, `external-agents run <product>`; nothing outside this plugin
+  reads its install path, its scripts or its cache files.
 - **`/external-agents:codex`**: hands a task, an investigation or a review to Codex
   as a background job, and reads back, resumes or cancels its jobs.
 - **`/external-agents:antigravity`**: the same for Google's Antigravity CLI (`agy`). agy runs

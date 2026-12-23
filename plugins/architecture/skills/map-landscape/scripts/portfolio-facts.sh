@@ -375,6 +375,9 @@ for raw_path in "$@"; do
   elif [[ "$remote" =~ ^([A-Za-z][A-Za-z0-9+.-]*://[^/@:]*):[^/@]*@(.*)$ ]]; then
     remote="${BASH_REMATCH[1]}@${BASH_REMATCH[2]}"
   fi
+  if [[ "$(github_remote_path "$remote")" =~ ^([^/]+/[^/]+) ]]; then
+    remote="https://github.com/${BASH_REMATCH[1]}"
+  fi
   [[ -n "$remote" ]] || remote="unknown"
 
   name="$(github_repo_name "$remote")" || name="$(basename "$repo")"

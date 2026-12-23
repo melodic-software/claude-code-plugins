@@ -1,8 +1,8 @@
 # Shrink-only skill size ratchet baseline for plugin `harness-config`.
 # Format: <router|spoke> <repo-relative-path> <ceiling-tokens>
 # Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.
-router plugins/harness-config/skills/audit-automation-gaps/SKILL.md 6777
-router plugins/harness-config/skills/audit-instructions/SKILL.md 5016
-router plugins/harness-config/skills/audit-permission-state/SKILL.md 6985
+router plugins/harness-config/skills/audit-automation-gaps/SKILL.md 6762
+router plugins/harness-config/skills/audit-instructions/SKILL.md 5013
+router plugins/harness-config/skills/audit-permission-state/SKILL.md 6984
 router plugins/harness-config/skills/audit/SKILL.md 8171
 router plugins/harness-config/skills/setup/SKILL.md 5057

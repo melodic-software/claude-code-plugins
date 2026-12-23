@@ -139,7 +139,7 @@ function Get-FirewallRuleInventory {
     $portErrors = $null
     $ports = @{}
     foreach ($p in @(Get-NetFirewallPortFilter -PolicyStore ActiveStore -All -ErrorAction SilentlyContinue -ErrorVariable portErrors)) {
-        $ports[[string]$p.InstanceID] = ConvertTo-PortField -Filter $p
+        $ports[[string]$p.InstanceID] = $p
     }
     if (@($portErrors).Count -gt 0) { $result.PortReadState = Get-FirewallReadState -ErrorRecord @($portErrors)[0] }
 
@@ -158,7 +158,8 @@ function Get-FirewallRuleInventory {
 
         $expanded = [System.Environment]::ExpandEnvironmentVariables($program)
         $pattern = Get-VersionedProgramPattern -Path $expanded
-        $port = $ports[[string]$r.Name]
+        $filter = $ports[[string]$r.Name]
+        $port = $filter ? (ConvertTo-PortField -Filter $filter) : $null
         if ($null -eq $port -and $pattern -and
             $result.PortFallbackReads -lt $script:PortFallbackMaxCalls -and
             $budget.ElapsedMilliseconds -lt $script:PortFallbackBudgetMs) {

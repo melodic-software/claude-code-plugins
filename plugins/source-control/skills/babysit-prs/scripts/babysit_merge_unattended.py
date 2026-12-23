@@ -224,7 +224,7 @@ def assess_unattended(*args: Any, **kwargs: Any) -> merge_policy.UnattendedPolic
     hold_states: tuple[str, ...] = ()
     seam_holds: tuple[str, ...] | None = None
     holds: tuple[str, ...] | None = None
-    if req.authority == bm.merge_policy.PR_MERGE:
+    if lane:
         with contextlib.suppress(bm.postmerge.PostMergeReadError):
             human_gated = bm.human_gated_label(req.repo)
         try:

@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import binascii
 import json
 import re
 import subprocess
@@ -129,7 +128,7 @@ def _split_list(lines: list[str]) -> frozenset[str]:
     return frozenset(item for item in items if item)
 
 
-def _yaml_writes(text: str, key: str) -> bool:
+def yaml_writes(text: str, key: str) -> bool:
     return re.search(rf"^{key}[ \t]*:", text, re.M) is not None
 
 
@@ -153,7 +152,7 @@ def parse_yaml_policy(text: str, yaml_values: YamlReader | None = None) -> RepoL
             layer[key] = normalize_login_set(values) if key in LOGIN_KEYS else values
         elif items:
             layer[key] = items[0]
-        if not layer.get(key) and _yaml_writes(text, key):
+        if not layer.get(key) and yaml_writes(text, key):
             shape = "a list" if key in LIST_KEYS else "a scalar value"
             raise RepoConfigError(f"{key} is not {shape}")
     method = layer.get("babysit_merge_method")
@@ -321,7 +320,7 @@ def _fetch_file(
         ):
             raise ValueError("response is not a base64 file payload")
         return base64.b64decode(str(payload["content"])).decode("utf-8")
-    except (ValueError, binascii.Error) as exc:
+    except ValueError as exc:
         raise RepoConfigError(f"{owner_repo}: {path} unreadable: {exc}") from exc
 
 
@@ -487,7 +486,7 @@ def resolve_loop_keys(
             if items:
                 values[key] = _loop_value(key, items[0], where)
                 sources[key] = YAML_CONFIG_PATH
-            elif _yaml_writes(yaml_text, key):
+            elif yaml_writes(yaml_text, key):
                 raise RepoConfigError(f"{where}: {key} is not a scalar value")
         adopted = bool(values or LOOP_YAML_KEY_RE.search(yaml_text))
     defaults = {
@@ -534,5 +533,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
-yaml_writes = _yaml_writes

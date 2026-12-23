@@ -355,7 +355,7 @@ test("costHold holds a cost path, case-folded, until a decision", () => {
   assert.equal(costHold(null, null), null);
 });
 
-const BASELINE = "docs/upstream/claude-code-native-surfaces.min.json";
+const BASELINE = "docs/upstream/baseline.json";
 const SWITCHES_ON = Object.freeze({ PATH_HOLDS: "true", PIN_HOLDS: "true", VERIFY_APPROVAL_LIFT: "true" });
 function ci(files, { reviews = [], body = "Closes #40", options, denied = [], head = HEAD, queue, pull, baselineFile = BASELINE, switches = SWITCHES_ON } = {}) {
   const dir = tempDir("merge-holds-");
@@ -1178,7 +1178,7 @@ test("in the merge queue, the lanes App's configured baseline file needs no veri
   const lanes = { user: LANES_USER };
   const passed = await ci([BASELINE], { body: "No related issue: baseline.", pull: lanes, queue: { verdicts: [], link: { record: null, closing: { totalCount: 0, nodes: [] } }, evidence: report("verify:missing") } });
   assert.equal(passed.code, 0, passed.out);
-  assert.match(passed.out, /^#99: no verifier hold: the lanes App's pull request changes only docs\/upstream\/claude-code-native-surfaces\.min\.json \(merge\.baseline-file\)/m);
+  assert.match(passed.out, /^#99: no verifier hold: the lanes App's pull request changes only docs\/upstream\/baseline\.json \(merge\.baseline-file\)/m);
   assert.match(passed.out, /^#99: no pr-verify FAIL hold: the lanes App's pull request changes only/m);
   for (const [files, pull, baselineFile] of [
     [[BASELINE, "docs/a.md"], lanes, BASELINE],

@@ -32,14 +32,7 @@ export const DEFAULT_VIDEO_PLAYER_SELECTOR = ".hotmart_video_player";
 const VIDEO_ID_PREFIX = /^(\w+)-\d+-/;
 const PNG_DATA_URL_PREFIX = /^data:image\/png;base64,/;
 const SUBTITLE_BATCH_SIZE = 15;
-const HLS_FIELDS = [
-  "masterUrl",
-  "masterUrlFull",
-  "subtitlePlaylistUrl",
-  "subtitlePlaylistUrlFull",
-  "hasVjs",
-  "hasHlsJs",
-];
+const HLS_FIELDS = ["masterUrlFull", "subtitlePlaylistUrlFull", "hasVjs"];
 
 /**
  * Captured HLS master URL and subtitle manifest, keyed by Page.
@@ -188,15 +181,7 @@ async function readVideoSrcHls(hotmartFrame) {
     const v = document.querySelector("video");
     if (!v) return { error: "no video" };
     const src = v.src || v.currentSrc;
-    if (!src?.includes(".m3u8")) {
-      return { src: src?.substring(0, 120), hasSrcM3u8: false };
-    }
-    return {
-      src: src.substring(0, 120),
-      hasSrcM3u8: true,
-      masterUrlFull: src,
-      masterUrl: src.split("?")[0],
-    };
+    return src?.includes(".m3u8") ? { masterUrlFull: src } : {};
   });
 }
 
@@ -215,7 +200,6 @@ async function readVjsHls(hotmartFrame, subtitleLang) {
       const vhs = tech?.vhs || tech?.hls;
       if (vhs?.playlists?.master?.uri) {
         result.masterUrlFull = vhs.playlists.master.uri;
-        result.masterUrl = vhs.playlists.master.uri.split("?")[0];
       }
       const master =
         vhs?.playlists?.master || vhs?.masterPlaylistController_?.mainPlaylistLoader_?.master;
@@ -224,7 +208,6 @@ async function readVjsHls(hotmartFrame, subtitleLang) {
           for (const [key, track] of Object.entries(group)) {
             if (key.toLowerCase().includes(lang) || track.language?.includes(lang)) {
               result.subtitlePlaylistUrlFull = track.resolvedUri || track.uri;
-              result.subtitlePlaylistUrl = result.subtitlePlaylistUrlFull?.split("?")[0];
               return result;
             }
           }
@@ -246,16 +229,14 @@ async function readHlsJsData(hotmartFrame, subtitleLang) {
       win.Hls?.instances?.[0];
     if (!hlsInstance) return {};
 
-    const result = { hasHlsJs: true };
+    const result = {};
     try {
       if (hlsInstance.url?.includes(".m3u8")) {
         result.masterUrlFull = hlsInstance.url;
-        result.masterUrl = hlsInstance.url.split("?")[0];
       }
       for (const track of hlsInstance.subtitleTracks || []) {
         if (track.lang?.includes(lang) || track.name?.toLowerCase().includes(lang)) {
           result.subtitlePlaylistUrlFull = track.url;
-          result.subtitlePlaylistUrl = track.url?.split("?")[0];
           break;
         }
       }
@@ -271,15 +252,10 @@ async function scanWindowHls(hotmartFrame, subtitleLang) {
       try {
         const obj = window[key];
         if (!obj?.url?.includes?.(".m3u8") || typeof obj.destroy !== "function") continue;
-        const result = {
-          hasHlsJs: true,
-          masterUrlFull: obj.url,
-          masterUrl: obj.url.split("?")[0],
-        };
+        const result = { masterUrlFull: obj.url };
         for (const t of obj.subtitleTracks || []) {
           if (t.lang?.includes(lang)) {
             result.subtitlePlaylistUrlFull = t.url;
-            result.subtitlePlaylistUrl = t.url?.split("?")[0];
             break;
           }
         }
@@ -297,13 +273,8 @@ async function readHlsDataFromFrame(hotmartFrame, subtitleLang) {
     if (base.error) return base;
 
     const result = {
-      src: base.src,
-      hasSrcM3u8: base.hasSrcM3u8,
       hasVjs: false,
-      hasHlsJs: false,
-      masterUrl: base.masterUrl ?? null,
       masterUrlFull: base.masterUrlFull ?? null,
-      subtitlePlaylistUrl: null,
       subtitlePlaylistUrlFull: null,
     };
 
@@ -432,7 +403,7 @@ export async function preparePage(
   const hlsData = await readHlsDataFromFrame(hotmartFrame, subtitleLang);
 
   writeStdout(
-    `    HLS data: master=${hlsData.masterUrl ? "found" : "none"}, sub=${hlsData.subtitlePlaylistUrl ? "found" : "none"}, vjs=${hlsData.hasVjs}`,
+    `    HLS data: master=${hlsData.masterUrlFull ? "found" : "none"}, sub=${hlsData.subtitlePlaylistUrlFull ? "found" : "none"}, vjs=${hlsData.hasVjs}`,
   );
 
   const subtitleSegments = await storeSubtitleManifest(hotmartFrame, hlsData, page);

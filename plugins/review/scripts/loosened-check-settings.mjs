@@ -100,14 +100,19 @@ function trustedHumans(opts, root) {
   const head = commit(ref);
   if (opts.ref !== null) {
     if (!/^(origin\/[A-Za-z0-9._/-]+|[0-9a-f]{40})$/.test(opts.ref)) throw new Error(`--ref ${opts.ref} names no branch or commit`);
-    if (commit(opts.ref) !== head) throw new Error(`--ref ${opts.ref} is not the default branch ${ref}, so its trusted-actor list is not read`);
+    if (opts.ref !== ref && commit(opts.ref) !== head) throw new Error(`--ref ${opts.ref} is not the default branch ${ref}, so its trusted-actor list is not read`);
   }
+  const committed = (path) => {
+    const shown = git("show", `${head}:${path}`);
+    if (shown.status === 0) return shown.stdout;
+    if (git("cat-file", "-e", `${head}:${path}`).status === 0) throw new Error(`${path} is not readable at ${ref}`);
+    return null;
+  };
   let source = "repository";
   let standards;
-  if (git("cat-file", "-e", `${head}:${SOURCE_CONTROL}`).status === 0) {
-    const conf = git("show", `${head}:${SOURCE_CONTROL}`);
-    if (conf.status !== 0) throw new Error(`${SOURCE_CONTROL} is not readable at ${ref}`);
-    const settings = parse(conf.stdout);
+  const conf = committed(SOURCE_CONTROL);
+  if (conf !== null) {
+    const settings = parse(conf);
     source = settings?.trusted_actors_source ?? "repository";
     standards = settings?.standards_repository;
     if (!SOURCES.includes(source)) throw new Error(`${SOURCE_CONTROL} at ${ref}: trusted_actors_source ${JSON.stringify(source)} is not one of ${SOURCES.join(", ")}`);
@@ -119,10 +124,8 @@ function trustedHumans(opts, root) {
   let text;
   if (source === "standards") [where, text] = standardsList(root, standards);
   else {
-    if (git("cat-file", "-e", `${head}:${TRUSTED_ACTORS}`).status !== 0) return { ref, humans: null };
-    const shown = git("show", `${head}:${TRUSTED_ACTORS}`);
-    if (shown.status !== 0) throw new Error(`${TRUSTED_ACTORS} is not readable at ${ref}`);
-    text = shown.stdout;
+    text = committed(TRUSTED_ACTORS);
+    if (text === null) return { ref, humans: null };
   }
   const list = JSON.parse(text);
   if (!isObject(list) || Object.keys(list).sort().join() !== "actors,version" || list.version !== 1 || !Array.isArray(list.actors)) {
@@ -211,14 +214,18 @@ function repositoryLayer(opts, notes) {
   const layer = {};
   const verdict = out.match(/^PASS loosened_check_verdict: (fail|note)$/m);
   if (verdict) layer.verdict = verdict[1];
+  let settings;
   const committed = (key) => {
-    const root = resolve(opts.root ?? process.cwd());
-    const shown = spawnSync("git", ["-C", root, "show", `${read[2]}:${read[1]}`], { cwd: PLUGIN, encoding: "utf8" });
-    try {
-      return shown.status === 0 ? parse(shown.stdout)?.[key] : undefined;
-    } catch {
-      return undefined;
+    if (settings === undefined) {
+      const root = resolve(opts.root ?? process.cwd());
+      const shown = spawnSync("git", ["-C", root, "show", `${read[2]}:${read[1]}`], { cwd: PLUGIN, encoding: "utf8" });
+      try {
+        settings = shown.status === 0 ? parse(shown.stdout) : null;
+      } catch {
+        settings = null;
+      }
     }
+    return settings?.[key];
   };
   if (passed("loosened_check_patterns")) {
     const value = committed("loosened_check_patterns");

@@ -3,6 +3,32 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.34.2] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+## [0.34.1] - 2026-12-23
+
+### Changed
+
+- `/verification:confirm` names the pipeline's spec check instead of an activity that no longer exists.
+
+## [0.34.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The setup script finds the plugin directory one way instead of two. Behavior is unchanged.
+
+### Fixed
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
 ## [0.33.1] - 2026-12-23
 
 ### Fixed

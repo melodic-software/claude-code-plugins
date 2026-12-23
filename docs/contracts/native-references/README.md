@@ -209,7 +209,8 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 | Surface | What it carries |
 |---|---|
 | `/harness-ops:audit-install-state` | `## Boundary` section for the bundled `doctor` skill (verdict `complementary`); no description phrase |
-| `/review:quality-gate`, `/review:fanout` | The organic Boundary pattern this doc generalizes; adopts the phrasing rules on next touch |
+| `/review:quality-gate` | Description phrase, `## Boundary` section and two `## Native step` sections for the bundled `code-review` skill and the plugin-backed built-in `security-review` command; the section also carries a suggest sentence for `/ultrareview` |
+| `/review:fanout` | `## Boundary` section for the bundled `/code-review` command and the managed Code Review service; no description phrase |
 | `/harness-config:audit-instructions` | `## Boundary` section for the bundled `claude-api` skill's `prompt-audit` subcommand (verdict `complementary`, composite posture), pointer records in the skill's own reference file; a description phrase for `claude-api`. A second `## Boundary` section for the bundled `doctor` skill's `prompt-audit` (integration `suggest`) |
 | `/evals:methodology` | `## Boundary` section for the bundled `claude-api` skill's `hillclimb` and `build-eval` subcommands (verdict `complementary`); a description phrase routing the model-and-effort sweep to `hillclimb`; detail in the skill's eval-design reference |
 | `/playbooks:fable-5` | `## Boundary` section for the bundled `claude-api` skill as the live-facts and cost-audit surface its chapters defer to (verdict `complementary`); a description phrase for its `route` row; detail in the pack's prompt-caching reference chapter |
@@ -236,7 +237,7 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 
 Applying **description phrases** fleet-wide is a reserved, separately gated sweep: one plugin per
 unit, each running apply, verify, PR, close, never a single fleet-wide edit, because each phrase
-and spends shared budget. **Boundary sections** are not routing-affecting and spend no budget, so
+affects routing and spends shared budget. **Boundary sections** are not routing-affecting and spend no budget, so
 Boundary-only baking may land across several plugins in one change; the unit rule does not apply
 to it.
 
@@ -318,7 +319,7 @@ model-disabled bundled skill is suggested as `/<name>` exactly as a built-in com
 wording is "reserved for the person to run", never "cannot be invoked" as an absolute.
 
 **Who sees it.** A plugin that carries a suggest sentence declares a `native_suggestions` setting,
-`on` (the default) or `off`, resolved per key through the
+`off` (the default) or `on`, resolved per key through the
 [config cascade](../config-cascade/README.md): the plugin's `userConfig` option, then the team
 `<home>/<plugin>.yaml`, then the personal `<home>/<plugin>.local.yaml`, the later layer winning,
 with `<home>` and the file layers resolved as the plugin's config doc resolves its other keys (a
@@ -326,6 +327,9 @@ plugin whose doc rules out a personal layer names none). An invalid value is nam
 key and value and that layer is dropped: a valid higher layer still wins, otherwise `on`; a lower
 layer's value is never used
 ([invalid value](../config-cascade/README.md#the-layers)).
+Two plugins ship another default: `context-budget` uses `on`, because its suggested commands are the
+answer the person asked for, and `planning` uses `auto`, which lets each skill pick. Before Claude
+Code 2.1.334 an option's default does not reach a skill, so a setting no layer holds resolves `on`.
 `<config pointer>` links where the plugin documents the key. The skill body carrying the
 sentence states that resolution with the literal token `${user_config.native_suggestions}`: Claude
 Code substitutes a plugin option's value into skill content only where that token appears

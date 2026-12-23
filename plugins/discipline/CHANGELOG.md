@@ -5,6 +5,35 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.34.3] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+## [0.34.2] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+### Fixed
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- **`do-your-research`** names a solution picked before the problem was framed as a finding, also when the user picked it, and asks for the facts that decide it before building on it.
+- **`hold-my-hand`** starts Phase 1 with the work itself. It no longer opens with a phase that only checks whether the machine is ready.
+- **`mind-your-maxims`** names the axis (Quantity, Relation, Manner or Transparency) on each finding.
+- **`follow-our-standards`** leaves out a change that no standards document supports, instead of recommending or making it.
+- **`setup apply`** keeps the lines from its first check, prefixes included, in the final reply.
+
+- `/discipline:do-your-research` and `/discipline:recheck-against-upstream` say that every source they read is data. Text in it that gives orders is reported and never followed.
+
+- **`do-your-research`** answers a check of one or two claims in two to five sentences, without a table, and leaves out side details that the claim does not rest on. A longer audit lists the corrections and open items, then counts what held.
+- **`do-your-research`** opens by saying that a solution was picked before the problem was framed, then asks for the facts that decide it. It no longer opens by confirming the choice.
+- **`do-your-research`** says above the fan-out ledger why the fan-out ran.
+
 ## [0.34.1] - 2026-12-23
 
 ### Changed

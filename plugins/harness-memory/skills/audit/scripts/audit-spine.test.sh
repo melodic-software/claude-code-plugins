@@ -166,4 +166,19 @@ assert_handoff_valid "--json with an unreadable index is a valid envelope" "$OUT
 assert_eq "--json with an unreadable index reports N1 as a gap, not a clean pass" "partial nested-agents-check.sh" \
   "$(jq -r '"\(.status) \([.gaps[].surface] | map(select(. == "nested-agents-check.sh")) | join(" "))"' <<<"$OUT")"
 
+OUT=$(CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_PROJECT_DIR_NAME=proj bash "$SCRIPT" --repo "$FIND" --summary)
+assert_eq "--summary carries every check's count" "1 1 2 2" \
+  "$(printf '%s\n' "$OUT" | sed -nE 's/.*\((N1|RD1|M2|RF1, RF2)\): //p' | tr '\n' ' ' | sed 's/ $//')"
+OUT=$(GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_PROJECT_DIR_NAME=empty bash "$SCRIPT" --repo "$NOREPO" --summary)
+assert_contains "--summary shows a check that cannot run as ?" "$OUT" "Nested AGENTS.md unwired (N1): ?"
+
+DOTCLAUDE="$TEST_TMPDIR/dot-claude-repo"
+make_repo "$DOTCLAUDE"
+mkdir -p "$DOTCLAUDE/.claude"
+printf '# Root\n\nline a\n' >"$DOTCLAUDE/.claude/CLAUDE.md"
+printf 'displaced\n' >"$DOTCLAUDE/AGENTS.md"
+OUT=$(cd "$DOTCLAUDE" && bash "$SCRIPT" --summary)
+assert_contains "header names a lone .claude/CLAUDE.md" "$OUT" "Project root file: .claude/CLAUDE.md"
+assert_contains "header counts the .claude/CLAUDE.md lines" "$OUT" "Root file loaded lines, @imports expanded (200 target): 2"
+
 report_and_exit

@@ -34,9 +34,6 @@ if str(_LIB_DIR) not in sys.path:
 import install_authority  # noqa: E402  (path set above; plugin-bundled module)
 import killswitch_config  # noqa: E402  (path set above; plugin-bundled module)
 
-default_settings_path = killswitch_config.default_settings_path
-probe = killswitch_config.probe
-
 
 def report(settings_path: Path) -> dict[str, object]:
     plugin_root = str(_PLUGIN_ROOT)
@@ -60,7 +57,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     settings_path = (
-        Path(args.settings_file) if args.settings_file else default_settings_path()
+        Path(args.settings_file)
+        if args.settings_file
+        else killswitch_config.default_settings_path()
     )
     print(json.dumps(report(settings_path)))
     return 0

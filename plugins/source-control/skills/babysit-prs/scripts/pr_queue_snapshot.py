@@ -41,7 +41,7 @@ import babysit_review_trigger as trigger
 import babysit_state as state_store
 from babysit_feedback import FeedbackConfig
 from babysit_review_trigger import ReviewTriggerConfig
-from babysit_util import configure_stdio, json_object
+from babysit_util import configure_stdio, json_object, parse_csv_set, split_owner
 
 
 def _csv_list(value: str | None) -> list[str]:
@@ -49,7 +49,7 @@ def _csv_list(value: str | None) -> list[str]:
 
 
 def _csv(value: str | None) -> frozenset[str]:
-    return frozenset(_csv_list(value))
+    return frozenset(parse_csv_set(value))
 
 
 def build_config(args: argparse.Namespace) -> delta.ClassifyConfig:
@@ -152,7 +152,7 @@ def resolve_scope_repos(
     repos = leases.normalize_scope_repos(repo_arg)
     allowed_owner_set = {owner.casefold() for owner in owners}
     for repo in repos:
-        owner = repo.split("/", 1)[0]
+        owner = split_owner(repo)
         if owner not in allowed_owner_set:
             raise ValueError(
                 f"--repo {repo} is outside the watched owner allowlist "

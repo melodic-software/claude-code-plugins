@@ -120,9 +120,8 @@ function frontmatter_end(p,   line, n) {
   close(p)
   return n
 }
-BEGIN { nfam = split(ids, id, " "); total = 0 }
 substr($0, 1, 1) == "\002" { order[++nfiles] = substr($0, 2); next }
-substr($0, 1, 1) == "\001" { fam = substr($0, 2) + 0; next }
+substr($0, 1, 1) == "\001" { fam = substr($0, 2); fams[++nfam] = fam; next }
 {
   z = index($0, "\003")
   if (z) { path = substr($0, 1, z - 1); hit = substr($0, z + 1) }
@@ -130,7 +129,7 @@ substr($0, 1, 1) == "\001" { fam = substr($0, 2) + 0; next }
   else next
   c = index(hit, ":")
   if (c) { lineno = substr(hit, 1, c - 1); text = substr(hit, c + 1) } else { lineno = hit; text = hit }
-  if (id[fam] == "I27" && tolower(text) !~ brevity) next
+  if (fam == "I27" && tolower(text) !~ brevity) next
   key = path SUBSEP fam
   if ((key SUBSEP lineno) in seen) next
   seen[key SUBSEP lineno] = 1
@@ -139,20 +138,22 @@ substr($0, 1, 1) == "\001" { fam = substr($0, 2) + 0; next }
 END {
   for (i = 1; i <= nfiles; i++) {
     p = order[i]
-    if (mode == "merge") { print "@FILE"; print p }
     for (f = 1; f <= nfam; f++) {
-      key = p SUBSEP f
+      fam = fams[f]
+      key = p SUBSEP fam
       if (!(key in hits)) continue
-      if (body_only && !(p in fm)) fm[p] = frontmatter_end(p)
+      filtered = (body_only && fam != "I6")
+      if (filtered && !(p in fm)) fm[p] = frontmatter_end(p)
       n = split(substr(hits[key], 2), ls, "\n")
       for (j = 1; j <= n; j++) {
-        if (body_only && ls[j] ~ /^[0-9]+$/ && ls[j] + 0 <= fm[p]) continue
+        if (filtered && ls[j] ~ /^[0-9]+$/ && ls[j] + 0 <= fm[p]) continue
         total++
-        if (mode != "count") print p ":" ls[j] ":" id[f]
+        if (mode != "count") print p ":" ls[j] ":" fam
       }
     }
   }
-  if (mode == "count") print total
+  if (mode == "count") print total + 0
+  else if (!total) print "No instruction candidates found."
 }'
 
 files=()
@@ -183,16 +184,16 @@ if ((len > 0)); then
 fi
 
 run_family() {
-  local idx="$1" flags="$2" ere="$3" c
-  printf '\001%s\n' "$idx"
+  local id="$1" flags="$2" ere="$3" c
+  printf '\001%s\n' "$id"
   for ((c = 0; c < ${#chunk_start[@]}; c++)); do
     grep "$flags" --null -e "$ere" -- "${files[@]:chunk_start[c]:chunk_len[c]}" 2>/dev/null
   done
 }
 
 run_i40() {
-  local idx="$1" c f agents
-  printf '\001%s\n' "$idx"
+  local c f agents
+  printf '\001I40\n'
   for ((c = 0; c < ${#chunk_start[@]}; c++)); do
     agents=()
     for f in "${files[@]:chunk_start[c]:chunk_len[c]}"; do
@@ -271,9 +272,8 @@ run_i40() {
 
 run_i6() {
   local file
-  : >"$i6_tmp"
+  printf '\001I6\n'
   for file in "${files[@]}"; do
-    printf '@FILE\n%s\n' "$file" >>"$i6_tmp"
     LC_ALL=C awk \
       -v cue="^(${I6_CUE_ALT})_*([^[:alnum:]_]|\$)" \
       -v anycue="${WB_L}(${I6_CUE_ALT})${WB_R}" \
@@ -356,8 +356,7 @@ run_i6() {
       # One row per line, however many prohibition sentences open on it.
       if (line in emitted) return
       emitted[line] = 1
-      print "@HIT"
-      print line
+      printf "%s\003%s:\n", FILENAME, line
     }
     {
       text = $0
@@ -398,68 +397,18 @@ run_i6() {
       if (n == 0) { para = text; first = text; n = 1; starts[1] = 1; lines[1] = NR }
       else { para = para " "; n++; starts[n] = length(para) + 1; lines[n] = NR; para = para text }
     }
-    END { flush(); print "@RAW"; print (raw + 0) }
-  ' "$file" >>"$i6_tmp"
+    END { flush(); printf "\004%d\n", raw }
+  ' "$file"
   done
 }
 
 i6_summary() {
   awk '
-    $0 == "@HIT" { surv++; next }
-    $0 == "@RAW" { getline; raw += $0; next }
+    substr($0, 1, 1) == "\004" { raw += substr($0, 2); next }
+    index($0, "\003") { surv++ }
     END { printf "I6 raw=%d surviving=%d\n", raw + 0, surv + 0 }
-  ' "$i6_tmp"
-}
-
-merge_report() {
-  awk '
-    $0 == "@SIDE" { getline; side = $0; next }
-    side == "i6" && $0 == "@FILE" {
-      getline
-      i6_path[++i6n] = $0
-      i6_count[i6n] = 0
-      next
-    }
-    side == "i6" && $0 == "@HIT" {
-      getline
-      i6_hit[i6n, ++i6_count[i6n]] = $0
-      next
-    }
-    side == "i6" && $0 == "@RAW" { getline; raw += $0; next }
-    side == "other" && $0 == "@FILE" {
-      getline
-      o_path[++on] = $0
-      o_count[on] = 0
-      next
-    }
-    side == "other" {
-      o_row[on, ++o_count[on]] = $0
-      next
-    }
-    END {
-      if (i6n != on) {
-        print "instruction-scan: I6 and family groups diverged" > "/dev/stderr"
-        exit 2
-      }
-      total = 0
-      for (g = 1; g <= i6n; g++) {
-        for (j = 1; j <= i6_count[g]; j++) {
-          print i6_path[g] ":" i6_hit[g, j] ":I6"
-          total++
-        }
-        for (j = 1; j <= o_count[g]; j++) {
-          print o_row[g, j]
-          total++
-        }
-      }
-      if (total == 0) print "No instruction candidates found."
-    }
   '
 }
-
-i6_tmp=$(mktemp)
-other_tmp=$(mktemp)
-trap 'rm -f "$i6_tmp" "$other_tmp"' EXIT
 
 if [[ ${#files[@]} -eq 0 ]]; then
   case "$mode" in
@@ -470,48 +419,27 @@ if [[ ${#files[@]} -eq 0 ]]; then
   exit 0
 fi
 
-run_i6
-
 if [[ "$mode" == "i6-counts" ]]; then
-  i6_summary
+  run_i6 | i6_summary
   exit 0
 fi
 
-if [[ "$mode" == "count" ]]; then
-  inner_mode=count
-else
-  inner_mode=merge
-fi
 {
   printf '\002%s\n' "${files[@]}"
-  run_family 1 -nHiE "$I10_ERE"
-  run_family 2 -nHiE "$I23_ERE"
-  run_family 3 -nHiE "$I8_A_ERE"
-  run_family 4 -nHiE "$I8_B_ERE"
-  run_family 5 -nHiE "$I8_C_ERE"
-  run_family 6 -nHiE "$I8_F_ERE"
-  run_family 7 -nHiE "$I8_G_ERE"
-  run_family 8 -nHiE "$I27_EFFORT_ERE"
-  run_family 9 -nHE "$I28_A_ERE"
-  run_family 10 -nHiE "$I28_B_ERE"
-  run_family 11 -nHiE "$I25_ERE"
-  run_family 12 -nHiE "$I38_ERE"
-  run_i40 13
-} | tr '\000' '\003' | awk -v mode="$inner_mode" -v body_only="$body_only" \
-  -v ids="I10 I23 I8-a I8-b I8-c I8-f I8-g I27 I28-a I28-b I25 I38 I40" \
-  -v brevity="$I27_BREVITY_ERE" "$SCAN_AWK" >"$other_tmp"
-
-if [[ "$mode" == "count" ]]; then
-  other=$(cat "$other_tmp")
-  surv=$(awk '$0 == "@HIT" { n++ } END { print n + 0 }' "$i6_tmp")
-  printf '%s\n' "$((${other:-0} + surv))"
-  exit 0
-fi
-
-{
-  printf '@SIDE\ni6\n'
-  cat "$i6_tmp"
-  printf '@SIDE\nother\n'
-  cat "$other_tmp"
-} | merge_report
+  run_i6
+  run_family I10 -nHiE "$I10_ERE"
+  run_family I23 -nHiE "$I23_ERE"
+  run_family I8-a -nHiE "$I8_A_ERE"
+  run_family I8-b -nHiE "$I8_B_ERE"
+  run_family I8-c -nHiE "$I8_C_ERE"
+  run_family I8-f -nHiE "$I8_F_ERE"
+  run_family I8-g -nHiE "$I8_G_ERE"
+  run_family I27 -nHiE "$I27_EFFORT_ERE"
+  run_family I28-a -nHE "$I28_A_ERE"
+  run_family I28-b -nHiE "$I28_B_ERE"
+  run_family I25 -nHiE "$I25_ERE"
+  run_family I38 -nHiE "$I38_ERE"
+  run_i40
+} | tr '\000' '\003' | awk -v mode="$mode" -v body_only="$body_only" \
+  -v brevity="$I27_BREVITY_ERE" "$SCAN_AWK"
 exit 0

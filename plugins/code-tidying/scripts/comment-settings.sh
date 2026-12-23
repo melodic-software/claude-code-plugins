@@ -11,6 +11,9 @@ LIST_KEYS=" comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
 POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint comment_adr_dir comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
 TIGHTEN_KEYS=" comment_lint comment_posture "
 ORG_FILE=comment-policy.org.yaml
+SHIPPED_ORG="components/comment-policy/$ORG_FILE"
+OPT_IN_FILE=source-control.yaml
+OPT_IN_RE="^("$'\xef\xbb\xbf'")?[\"']?standards_repository[\"']?[[:space:]]*:[[:space:]]*[\"']?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[\"']?([[:space:]]+#.*|[[:space:]]*)\$"
 POLICY_FILE=comment-policy.yaml
 POLICY_PERSONAL_FILE=comment-policy.local.yaml
 TEAM_FILE=code-tidying.yaml
@@ -38,6 +41,14 @@ the org items, then the team items, each item once. The team layer may tighten
 comment_lint (off < report < block) and comment_posture (explanatory < necessary <
 none) from the org value, never loosen it: a looser team value is named on stderr
 and the org value stands. For the other policy keys the team value wins.
+
+A repository without <home>/comment-policy.org.yaml whose <home>/source-control.yaml sets
+standards_repository: <owner>/<repo> takes the org baseline from a checkout of that repository,
+components/comment-policy/comment-policy.org.yaml in $STANDARDS_DIR, else in the checkout
+lefthook keeps in the clone (<git common dir>/info/lefthook-remotes/<repo>-main). It is
+never fetched here: with no checkout, comment_lint and comment_posture get an invalid line
+that says so.
+
 The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
@@ -58,7 +69,7 @@ Usage: comment-settings.sh [<dir>]
                line, each once; a file that does not parse is named on stderr and
                adds nothing; nothing when the layers do not apply.
   --files      print the names, relative to <home>, of the files a policy key is
-               read from, in read order, one per line.
+               read from, in read order, one per line, after source-control.yaml.
 
 Prints one line per key, tab-separated, and exits 0:
   <key><TAB><value><TAB><file>        the file that supplied the value
@@ -99,7 +110,7 @@ case "${1:-}" in
     ;;
   --files)
     (($# == 1)) || usage
-    printf '%s\n' "$ORG_FILE" "$POLICY_FILE" "$TEAM_FILE" "$POLICY_PERSONAL_FILE" "$PERSONAL_FILE"
+    printf '%s\n' "$OPT_IN_FILE" "$ORG_FILE" "$POLICY_FILE" "$TEAM_FILE" "$POLICY_PERSONAL_FILE" "$PERSONAL_FILE"
     exit 0
     ;;
   *) ;;
@@ -181,8 +192,32 @@ FILE_NAMES=()
 FILE_STATE=()
 FILE_ROOT_KEY_LINES=()
 FILE_RECORDS=()
+ORG_PATH="$root/$ORG"
+ORG_MISSING=""
+read_standards() {
+  local line repo="" dir
+  [[ ! -f "$ORG_PATH" && -f "$root/$conventions/$OPT_IN_FILE" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ $OPT_IN_RE ]] || continue
+    repo="${BASH_REMATCH[2]}"
+    break
+  done <"$root/$conventions/$OPT_IN_FILE"
+  [[ -n "$repo" ]] || return 0
+  dir="${STANDARDS_DIR:-}"
+  if [[ -z "$dir" ]]; then
+    dir="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+    dir="${dir%$'\r'}/info/lefthook-remotes/${repo#*/}-main"
+  fi
+  ORG="$repo:$SHIPPED_ORG"
+  ORG_PATH="$dir/$SHIPPED_ORG"
+  [[ -d "$dir" ]] ||
+    ORG_MISSING="not read, since this clone has no checkout of $repo; run \`lefthook install\`, which fetches it, or set STANDARDS_DIR to a checkout"
+}
+read_standards
+
 load() {
-  local i line indent="" first=1 keys="" records
+  local i line indent="" first=1 keys="" records path="$root/$1"
+  [[ "$1" != "$ORG" ]] || path="$ORG_PATH"
   for i in "${!FILE_NAMES[@]}"; do
     if [[ "${FILE_NAMES[i]}" == "$1" ]]; then
       slot=$i
@@ -194,7 +229,7 @@ load() {
   FILE_STATE[slot]=absent
   FILE_ROOT_KEY_LINES[slot]=""
   FILE_RECORDS[slot]=""
-  [[ -f "$root/$1" ]] || return 0
+  [[ -f "$path" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
     if ((first)); then
       [[ "$line" =~ $SKIP_RE ]] && continue
@@ -202,9 +237,9 @@ load() {
       first=0
     fi
     [[ "$line" =~ ^$indent$KEY_RE ]] && keys+="<${BASH_REMATCH[1]}>"
-  done <"$root/$1"
+  done <"$path"
   FILE_ROOT_KEY_LINES[slot]="$keys"
-  if records="$(LC_ALL=C awk -f "$PARSER" "$root/$1" 2>/dev/null)"; then
+  if records="$(LC_ALL=C awk -f "$PARSER" "$path" 2>/dev/null)"; then
     FILE_STATE[slot]=parsed
     FILE_RECORDS[slot]="$records"
   else
@@ -242,7 +277,11 @@ list_items() {
   for file in "$ORG" "$layer"; do
     load "$file"
     case "${FILE_STATE[slot]}" in
-      absent) continue ;;
+      absent)
+        [[ -z "$ORG_MISSING" || "$file" != "$ORG" || "$1" != comment_lint_allow ]] ||
+          printf 'comment-settings: %s %s; its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply\n' "$ORG" "$ORG_MISSING" >&2
+        continue
+        ;;
       unparsed)
         printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$1" >&2
         continue
@@ -291,6 +330,10 @@ read_layer() {
   local records value
   val=""
   bad=""
+  if [[ -n "$ORG_MISSING" && "$1" == "$ORG" && "$TIGHTEN_KEYS" == *" $2 "* ]]; then
+    bad="$ORG_MISSING"
+    return 0
+  fi
   load "$1"
   [[ "${FILE_STATE[slot]}" != absent ]] || return 0
   key_count "$slot" "$2"

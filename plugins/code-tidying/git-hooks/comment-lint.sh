@@ -31,7 +31,9 @@ A key a comment-policy file does not set is read from the same layer's
 code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
 join the team's, and the team file may tighten its comment_lint and comment_posture,
-never loosen them (a looser team value is named on stderr).
+never loosen them (a looser team value is named on stderr). A repository without that file
+whose <home>/source-control.yaml sets standards_repository reads it from a checkout of that
+repository; with no checkout, stderr says so and only the repository's own files apply.
 explanatory (and strict, balanced, conservative) runs nothing; auto and aggressive
 read as necessary.
 
@@ -161,8 +163,9 @@ while IFS= read -r g; do
 done <"$CHECKS_TMP/comment_lint_exclude"
 excluded_by() {
   local i
+  glob=''
   for i in "${!exclude_res[@]}"; do
-    [[ "$1" =~ ${exclude_res[i]} ]] && printf '%s' "${excludes[i]}" && return 0
+    [[ "$1" =~ ${exclude_res[i]} ]] && glob="${excludes[i]}" && return 0
   done
   return 1
 }
@@ -187,7 +190,7 @@ while IFS= read -r -d '' f; do
   made="$dir"
   checks_file_text "$f" >"$texts/$f" || continue
   code_ext "${f##*/}" || script "$f" || continue
-  if glob="$(excluded_by "$f")"; then
+  if excluded_by "$f"; then
     printf 'code-tidying: comment lint skipped %s (comment_lint_exclude: %s)\n' "$f" "$glob" >&2
     continue
   fi

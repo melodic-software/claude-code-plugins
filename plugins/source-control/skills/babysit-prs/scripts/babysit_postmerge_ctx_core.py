@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib
+import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -54,7 +56,6 @@ class _ContextCore:
     full_runs_cache: dict[str, list[Run]] = field(default_factory=dict)
     held_full_runs: dict[int, tuple[str, Run]] = field(default_factory=dict)
     judged_runs: dict[int, str] | None = None
-    dispatch_listing: tuple[datetime, list[Run]] | None = None
     settle_compares_left: int = SETTLE_COMPARE_BUDGET
     compare_reads: int = 0
     check_jobs: dict[tuple[int, int], dict[str, dict[str, Any]]] = field(
@@ -71,6 +72,7 @@ class _ContextCore:
     excuses_expire_at: datetime | None = None
     dispatch_at_cache: dict[str, dict[int, Run]] = field(default_factory=dict)
     replaced_cache: dict[int, bool] = field(default_factory=dict)
+    canary_removed_cache: bool | None = None
     attempts_path: str | None = field(
         default_factory=lambda: _pm().os.environ.get(ATTEMPTS_ENV) or None
     )
@@ -78,6 +80,20 @@ class _ContextCore:
     attempts_used: dict[str, dict[str, Any]] = field(default_factory=dict)
     attempt_jobs_carried: dict[str, dict[str, Any]] | None = None
     attempt_jobs_new: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def _load_carried(
+        self, label: str, load: Callable[[str, str], dict[str, dict[str, Any]]]
+    ) -> dict[str, dict[str, Any]]:
+        """What `load(path, repo)` reads from the attempts file, or {} when
+        there is none. Best effort: a failure is logged as `label`."""
+        path = self.attempts_path
+        if path and Path(path).exists():
+            try:
+                return load(path, f"{self.owner}/{self.name}")
+            except Exception as exc:
+                text = re.sub(r"[\r\n%]", " ", f"{type(exc).__name__}: {exc}")
+                print(f"{label} not used: {text[:300]}", file=sys.stderr)
+        return {}
 
     def on_branch(self, run: Run) -> bool:
         """Whether `run`'s head commit is on the branch as `refs/heads/`

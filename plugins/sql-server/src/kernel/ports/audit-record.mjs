@@ -29,6 +29,7 @@ export function statementShape(text) {
 }
 
 const isString = (value) => typeof value === 'string';
+const matches = (pattern) => (value) => isString(value) && pattern.test(value);
 const isNonEmptyString = (value) => isString(value) && value !== '';
 const isCount = (value) => Number.isInteger(value) && value >= 0;
 const isBoolean = (value) => typeof value === 'boolean';
@@ -55,8 +56,8 @@ const PENDING_FIELDS = {
   callId: { test: isNonEmptyString, required: true },
   environment: { test: isString, required: true },
   database: { test: isString, required: true },
-  tool: { test: (value) => isString(value) && LOWER_NAME.test(value), required: true },
-  statementKind: { test: (value) => isString(value) && UPPER_WORD.test(value), required: true },
+  tool: { test: matches(LOWER_NAME), required: true },
+  statementKind: { test: matches(UPPER_WORD), required: true },
   statementText: { test: isString, required: true },
   keepText: { test: isBoolean, fallback: false },
   expectedRows: { test: isCount },
@@ -66,7 +67,7 @@ const PENDING_FIELDS = {
 
 const OUTCOME_FIELDS = {
   pendingId: { test: isNonEmptyString, required: true },
-  outcome: { test: (value) => isString(value) && KEBAB.test(value), required: true },
+  outcome: { test: matches(KEBAB), required: true },
   actualRows: { test: isCount },
   sqlError: { test: isSqlError },
   cancelled: { test: isBoolean, fallback: false },
@@ -82,7 +83,7 @@ const isRowMatrix = (value) => Array.isArray(value) && value.every(Array.isArray
 const isActionList = (value) => Array.isArray(value) && value.every((action) => BEFORE_IMAGE_ACTIONS.has(action));
 
 const BEFORE_IMAGE_FIELDS = {
-  pendingId: { test: (value) => isNonEmptyString(value) && SAFE_ID.test(value), required: true },
+  pendingId: { test: matches(SAFE_ID), required: true },
   callId: { test: isNonEmptyString, required: true },
   environment: { test: isString, required: true },
   database: { test: isString, required: true },
@@ -129,7 +130,7 @@ export function beforeImageRecord(fields) {
 const TEXT_DROPPED_FIELDS = {
   environment: { test: isString, required: true },
   flag: { test: (value) => value === 'keepText' || value === 'scripts.keepText', required: true },
-  configFingerprint: { test: (value) => isString(value) && /^sha256:[0-9a-f]{64}$/u.test(value), required: true },
+  configFingerprint: { test: matches(/^sha256:[0-9a-f]{64}$/u), required: true },
 };
 
 /** A config change in force that turned one of an environment's audit text flags off. */

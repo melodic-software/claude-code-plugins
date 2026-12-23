@@ -16,7 +16,7 @@ import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 import { login as clerkLogin } from "../lib/auth/clerk.js";
 import { loginOrPromptManual } from "../lib/auth/manual-login.js";
 import { fetchMetaTags } from "../lib/meta-tags.js";
-import { hasPlayerElement, resolvePlayerSelector } from "../lib/player-presence.js";
+import { openAndCheckPlayer } from "../lib/player-presence.js";
 import { getHlsUrl } from "../lib/players/mux.js";
 import {
   DESCRIPTION_META_SELECTOR,
@@ -55,9 +55,7 @@ export const defaults = {
 };
 
 function resolveVideoPlayerSelector(platformCfg) {
-  return resolvePlayerSelector(platformCfg, defaults.videoPlayerSelector, {
-    optionalConfig: false,
-  });
+  return platformCfg.videoPlayerSelector ?? defaults.videoPlayerSelector;
 }
 
 /**
@@ -313,18 +311,12 @@ export async function extractMetadata(page, courseUrl, platformCfg) {
  * @param {import('./auth-session.js').AuthSessionInput} input
  */
 export async function authenticate({ context, page, course, storageStatePath, platformCfg }) {
-  const baseUrl = courseBaseUrl(course.url);
   const firstLesson = course.modules[0].lessons[0];
   const videoSelector = resolveVideoPlayerSelector(platformCfg);
   const envPrefix = platformCfg.authEnvPrefix ?? "COURSE";
 
-  await page
-    .goto(`${baseUrl}${firstLesson.slug}/`, { waitUntil: "domcontentloaded", timeout: 15000 })
-    .catch(() => {});
-  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(2000);
-
-  if (await hasPlayerElement(page, videoSelector)) {
+  const lessonUrl = buildLessonUrl(course, firstLesson, platformCfg);
+  if (await openAndCheckPlayer(page, lessonUrl, videoSelector)) {
     writeStdout("  Already authenticated.\n");
   } else {
     await loginOrPromptManual({
@@ -336,5 +328,4 @@ export async function authenticate({ context, page, course, storageStatePath, pl
       login: clerkLogin,
     });
   }
-  return { baseUrl };
 }

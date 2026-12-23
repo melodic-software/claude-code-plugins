@@ -1,5 +1,28 @@
 # Changelog: evals
 
+## [0.39.0] - 2026-12-23
+
+### Removed
+
+- `plugin-eval`: `recalibrate-judge.py` and `judge-promotion-hook.sh`, which nothing ran. To check a new judge model, calibrate it with `calibrate-judge.py` on the suite's labeled samples.
+
+## [0.38.0] - 2026-12-23
+
+### Added
+
+- `select-cases.py` prints an `added-text` line for each plugin whose change adds instruction text, since added text selects no case: link the observed failure behind the rule, or add a case that fails without it.
+
+### Changed
+
+- `select-cases.py` no longer selects cases for a change that only alters letter case or `*` emphasis in plain text. Code, quoted text, flags and names still count as a change.
+
+### Fixed
+
+- `select-cases.py` no longer lists a renamed reference file as `added-text` when it gains no words. A rule added to a renamed skill, agent or reference file is now listed.
+- `select-cases.py` now treats text in curly double quotes as quoted text, so a letter-case edit inside it selects cases, as with straight quotes.
+
+- `select-cases.py` lists a file moved into a skill from a place no skill loads, such as `docs/`, as `added-text`. All of its text is new to the skill.
+
 ## [0.37.13] - 2026-12-22
 
 ### Changed

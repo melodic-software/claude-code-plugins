@@ -23,11 +23,12 @@ below are not that: they are three genuinely different *assertion-primitive* sha
 [The telemetry-sink helper](#the-telemetry-sink-helper).
 
 - **Hook-contract shape** (`ok`/`bad`, `PASS`/`FAIL` counters, and a `make_sink` outside the
-  vendored sink helper):
+  vendored sink helper; guardrails' takes a stub body, the other a capture file):
   [`guardrails/hooks/guardrails-test-helpers.sh`](../../../plugins/guardrails/hooks/guardrails-test-helpers.sh),
   and [`lib/hook-test-helpers.sh`](../../../lib/hook-test-helpers.sh), which
   `scripts/sync-shared-copies.sh` generates into
-  `plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh`.
+  `plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh`. Its contract suite is
+  [`lib/hook-test-helpers.test.sh`](../../../lib/hook-test-helpers.test.sh).
 - **Skill-script shape** (`pass`/`fail`, `FAILED`/`CASE_NUM` counters, file-existence assertions):
   [`source-control/scripts/test-helpers.sh`](../../../plugins/source-control/scripts/test-helpers.sh),
   and `/repo-hygiene:clean`'s bundled test-helper copy, named rather than linked because it sits
@@ -81,15 +82,6 @@ the canonical through [`scripts/shared-copies.txt`](../../../scripts/shared-copi
 `--check` fails on a copy that differs from what it generates. The contract suite is
 [`lib/hook-test-sink.test.sh`](../../../lib/hook-test-sink.test.sh).
 
-- `guardrails`' test helper and `lib/hook-test-helpers.sh` each define a `make_sink` outside the
-  vendored sink helper: guardrails' takes a stub body, the other takes a capture file.
-- The `ok` / `bad` counters are vendored only for plugin-diagnostics, through
-  `lib/hook-test-helpers.sh` and its contract suite
-  [`lib/hook-test-helpers.test.sh`](../../../lib/hook-test-helpers.test.sh); every other plugin keeps
-  its own.
-- `scripts/lib/test-harness.sh` remains the repo-tooling-layer precedent and does not change the
-  per-plugin rule.
-
 ## Probe awk-sensitive suites under two awks
 
 Run this on a changed `*.test.sh` that passes a regex or other backslash-bearing value through
@@ -120,8 +112,7 @@ unified API across all plugins.
 
 ## Conformance
 
-Each hand-kept assertion helper above (guardrails, source-control, repo-hygiene and
-work-item-tracker) carries a one-line pointer back to this doc. The vendored copies (the sink helper,
+The vendored copies (the sink helper,
 and the plugin-diagnostics hook-contract helper) are generated from their
 canonical files and governed by `scripts/sync-shared-copies.sh --check`. A new plugin adding
 its own `*.test.sh` assertion helper is not required to register anything here. Duplication of this
@@ -130,5 +121,4 @@ shape is the accepted default, not an opt-in.
 A whole-tree `/code-metrics:audit-duplication --all` run with this repo's registry reports these
 helpers, counters, and result footers as its largest surviving clone classes, because no sync
 script declares them and a registry cluster line has to mirror one. Those rows are this decision
-made visible, not debt to fix; [`docs/conventions/code-metrics.yaml`](../../conventions/code-metrics.yaml)
-carries the same note beside the registry setting.
+made visible, not debt to fix.

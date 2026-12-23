@@ -452,6 +452,22 @@ describe("models", () => {
     assert.ok(!existsSync(join(w.dataDir, "cli-facts")));
   });
 
+  test("models and usage name a missing CLI with the same reason, exit 4", async () => {
+    const w = world();
+    const empty = join(w.opts.cwd, "empty-path");
+    mkdirSync(empty);
+    for (const command of [models, usage]) {
+      const got = await command({ ...w.opts, binary: undefined, env: { PATH: empty, PATHEXT: ".EXE" } });
+      assert.equal(got.code, 4);
+      assert.equal(JSON.parse(got.stdout).reason, "codex not found (tried PATH (codex)); install it, or set codex.binary_path");
+    }
+  });
+
+  test("an unknown product is refused, exit 2, by update, models and usage", async () => {
+    const w = world();
+    for (const command of [update, models, usage]) assert.equal((await command({ ...w.opts, product: "nobody" })).code, 2);
+  });
+
   test("a model list the record cannot read is failed, exit 1, naming the command", async () => {
     const got = await models(world({ answers: { "debug models": { stdout: "not json" } } }).opts);
     assert.equal(got.code, 1);

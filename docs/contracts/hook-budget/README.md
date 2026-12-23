@@ -61,14 +61,15 @@ A new always-on hook adds itself to one of the two.
 
 Neither list above counts a mod's hooks, so mods get their own form. A mod hook on `tool.call` or
 `prompt.submit` is always-on. Its budget is k = 0 on the steady path: a fire that writes nothing
-spawns no process. A fire that writes a contract file costs one process, the snapshot helper that renames it into
-place. When the consumer sets `HOOK_TELEMETRY_SINK`, context-usage's mod also starts that sink,
-fire-and-forget, once per fire that acts: lines sent to Claude, an operator-mode suggestion shown,
-or a gated call denied. A fire that changes nothing starts no sink. The plugin's own
+spawns no process. In rate-limits's mod, a fire that writes a contract file costs one process, the
+snapshot helper that renames it into place; context-usage's mod writes its snapshot in-process and
+starts none. When the consumer sets `HOOK_TELEMETRY_SINK`, context-usage's mod also starts that sink,
+fire-and-forget, once per fire that acts: lines sent to Claude or an operator-mode suggestion
+shown. A fire that changes nothing starts no sink. The plugin's own
 `claude plugin test` cases enforce both by stubbing `$.process.run` and
 counting the calls per scenario: context-usage's
-`hooks/context-usage.test.ts` ("budget: no process on calls that write nothing, one per write,
-none for the gate") and rate-limits's `hooks/rate-limits.test.ts` ("budget: no
+`hooks/context-usage.test.ts` ("budget: zero child processes on snapshot writes and on
+calls that write nothing") and rate-limits's `hooks/rate-limits.test.ts` ("budget: no
 process on events that write nothing, one per write"). A new always-on mod hook adds such a case.
 
 - **Pointer**: when checking how a mod hook runs or what happens to one that runs past its time
@@ -430,7 +431,10 @@ unless its output is a person-facing safety alert:
 - **Background:** plugin-diagnostics' hook-failure audit and toolchain's `advisory` result gate
   run with `async: true`.
 - **Synchronous:** autonomy's lane-stop gate (a lane's Stop decision must block), toolchain's
-  `enforce` result gate (it blocks once on a recorded `FAIL`), session-flow's step-away row, and
+  `enforce` result gate (it blocks once on a recorded `FAIL`), source-control's
+  `worktree-claim-gate.mjs` (it blocks once when a reply claims something about a whole set of
+  worktrees and the turn ran no worktree-audit; a plain `node` row with no launcher gate, on by
+  default), session-flow's step-away row, and
   disk-hygiene's guard-launch monitor: its `systemMessage` tells the person that the destructive
   guard failed to run (`plugins/disk-hygiene/skills/clean/reference/safety-enforcement.md`), and an
   async hook's `systemMessage` reaches only Claude and is lost in `-p` mode, so moving it off the
@@ -438,7 +442,7 @@ unless its output is a person-facing safety alert:
 
 A synchronous Stop row whose gate is closed sits at its shape's floor, k = 1: `node` starts, finds
 the gate closed and exits 0 before it starts anything else. One process is the fewest such a row
-can cost, so it has no overage for Rule 2 to hold against it. Three gate shapes cover these rows:
+can cost, so it has no overage for Rule 2 to hold against it. Three gate shapes cover the gated rows:
 
 - autonomy's lane-stop gate (`--run-if-any-set` or `--run-if-settings-mention`, one any-of gate);
 - toolchain's `enforce` row: `result-gate.mjs enforce` reads `turn_end_result_gate` from user or
@@ -476,8 +480,8 @@ registers its own `hooks.json`.
   contention. The run captured no S, so these figures have no S conversion. The same run's 125
   Stops measured the wall at p50 576 ms and p95 2,072 ms. The run attributes the p95 to two rows
   that did real work, disk-hygiene's destructive-guard audit
-  ([#8771](https://github.com/melodic-software/claude-code-plugins/issues/8771)) and harness-ops'
-  hook-failure audit, which has run with `async: true` since
+  ([#8771](https://github.com/melodic-software/claude-code-plugins/issues/8771)) and the
+  hook-failure audit (then in harness-ops, now in plugin-diagnostics), which has run with `async: true` since
   [#8772](https://github.com/melodic-software/claude-code-plugins/issues/8772). It recorded no
   per-Stop breakdown, so a gated row's tail may still set the wall on some Stops. That tail is the
   shared cost of concurrent node cold starts on a loaded host, which no change to one row below

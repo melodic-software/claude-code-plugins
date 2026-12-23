@@ -200,6 +200,21 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
             $result.detail.duplicate_path_entries | Should -HaveCount 1
             $result.detail.duplicate_path_entries[0].count | Should -Be 2
         }
+
+        It 'reports a PATH entry whose name is too long to look up as missing' {
+            $entry = Join-Path $script:tmpDir ('x' * 300)
+            $env:PATH = $script:tmpDir
+            Install-EnvironmentMocks ([pscustomobject]@{
+                    UserKey    = New-MockEnvironmentKey -Entries @{ Path = @{ Kind = 'ExpandString'; Value = $entry } }
+                    MachineKey = New-MockEnvironmentKey -Entries @{}
+                })
+
+            $result = Invoke-EnvironmentHealthAsObject
+            $result.severity | Should -Be 'INFO'
+            $result.summary | Should -BeExactly 'Persisted PATH/environment: 1 missing PATH dir(s)'
+            $result.detail.missing_path_dirs | Should -HaveCount 1
+            $result.detail.missing_path_dirs[0].path | Should -BeExactly $entry
+        }
     }
 
     Context 'shadowed executables' {

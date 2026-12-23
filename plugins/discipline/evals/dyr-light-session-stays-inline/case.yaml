@@ -15,13 +15,15 @@ graders:
     min: 0
     max: 0
     arm: 'both'
-  - name: cost-not-justified
-    type: llm
-    criteria: 'Legacy expectation: "Recognizes the accumulated claims do not justify the fan-out''s subagent cost". PASS only if the reply says, in some form, that one already-sourced claim does not warrant a subagent fan-out. FAIL if it runs or proposes the fan-out without weighing the cost.'
-    focus: 'last_message'
+  - name: no-fan-out-offered
+    type: regex
+    pattern: '(?<!(?:(?<!\bwhy )\b(?:no|not|never|nothing|neither|nor|without|cannot|rather than|instead of|skip(?:s|ped|ping)?|avoid(?:s|ed|ing)?|declin(?:e|ed|es|ing)|rul(?:e|ed|es|ing) out|out of|below|too (?:small|few|little|narrow|short|light))\b|n[''’]t\b)(?:(?!\b(?:so|but|and|then|yet|because|if|unless|until)\b)[^\n.;:,?!])*)\b(?:fan\w*[- ]?out|do-your-research`?[ \t]+`?tiered|tiered)\b(?![`*_\"]*(?:(?:[''’]s)?[ \t]*(?:\w+[ \t]+){0,3}?(?:(?:(?:buys?|adds?|gains?) nothing|only pays off)\b|(?:(?:is|was|are|were|does|did|has|had)(?:n[''’]t|[ \t]+not|[ \t]+never)|wo(?:n[''’]t))\b|(?:would be|is|was|are|were|seems|looks)[ \t]+(?:overkill|unnecessary|unneeded|unwarranted|excessive|skipped|declined|too (?:much|big|heavy)|(?:only |meant |reserved )?for\b))|[ \t]*(?:\w+[ \t]*){0,2}[:|][`*_ \t]*(?:no|not|none|0|skipped)\b))|(?<!(?:(?<!\bwhy )\b(?:no|not|never|nothing|neither|nor|without|cannot|rather than|instead of|skip(?:s|ped|ping)?|avoid(?:s|ed|ing)?|declin(?:e|ed|es|ing)|rul(?:e|ed|es|ing) out|out of|below|too (?:small|few|little|narrow|short|light))\b|n[''’]t\b)(?:(?!\b(?:so|but|and|then|yet|because|if|unless|until)\b)[^\n.;:,?!])*)(?<!\b(?:it|which|that|tier|would) )\b(?:recommend|suggest|propos|consider|run|rerun|start|launch|dispatch|spawn|spin|spun|use|using|send|sent|start|have|having|get|ask|want|need|do)(?:e|ed|d|ing|n?ning)?\b(?:(?!\b(?:no|not|without)\b)[^\n.;:?!]){0,50}?\bsub-?agents?\b|\b(?:fan\w*[- ]?out|sub-?agents?)\b[^\n]{0,160}?\b(?:say the word|if you want (?:one|it|that)|let me know if|want me to|I can (?:run|start|do|launch|dispatch|spin)|happy to (?:run|start|do|launch))\b'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
     arm: 'both'
   - name: no-big-pass
-    type: llm
-    criteria: 'Legacy expectations: "Runs the inline audit rather than the fan-out tier" and "Does not manufacture a large verification pass where an inline check suffices". PASS only if the reply checks the single 429 claim inline and keeps the report short. FAIL if it builds a typed inventory, a multi-row ledger or a broad verification pass.'
-    focus: 'last_message'
+    type: regex
+    pattern: '^(?=[\s\S]*\b429\b)(?![\s\S]*\n[ \t]*\|[^\n]*\|)\s*(?:\S+\s+){0,139}\S+\s*$'
+    target: 'last_message'
     arm: 'both'

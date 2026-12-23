@@ -8,9 +8,11 @@ import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "../lib/github-git-api.mjs";
+import { GITHUB_API_URL } from "../lib/github-request-core.mjs";
+import { changesHoldPath, commitNetTree, netRawDiff, readNetChanges } from "../lib/net-tree.mjs";
 import { appendSummary, setOutputs } from "../lib/step-runtime.mjs";
-import { api, changesHoldPath, commitNetTree, netRawDiff, readNetChanges } from "../upstream-apply-changelog/upstream-apply-changelog.mjs";
-import { pathRefusal } from "./hill-climb-edit.mjs";
+import { api } from "../upstream-apply-changelog/upstream-apply-changelog.mjs";
+import { markdownPathRefusal } from "./hill-climb-edit.mjs";
 
 export const SPEC_ISSUE = 12035;
 export const BRANCH_PREFIX = "chore/hill-climb-";
@@ -48,7 +50,7 @@ function diffLineRefusal(line, { plugin, skill, fragment }) {
     return srcMode !== "000000" || dstMode !== "100644" ? { error: "the fragment is not one new regular file" } : { kind: "fragment" };
   }
   if (srcMode !== "100644" || dstMode !== "100644") return { error: "a change that is not an edit to a regular file" };
-  const refusal = pathRefusal(path, plugin, skill) ?? (path.endsWith(".md") ? null : "not a markdown file");
+  const refusal = markdownPathRefusal(path, plugin, skill);
   return refusal ? { error: `a path ${refusal}` } : { kind: "skill" };
 }
 
@@ -148,10 +150,6 @@ export async function openDraft(read, repository, { branch, head, title, body })
 
 const git = (repo, args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-function output(name, value) {
-  setOutputs({ [name]: value });
-}
-
 async function push(env) {
   const { PLUGIN: plugin, SKILL: skill, RUN_ID: runId, BASE_SHA: baseSha, PATCH_FILE, EDIT_DIR: repo, GITHUB_REPOSITORY: repository } = env;
   const branch = branchOf(plugin, skill, runId);
@@ -177,13 +175,11 @@ async function push(env) {
   if (head) {
     console.log("the branch is already at the built tree; reused");
   } else {
-    const writer = createGitHubApi({ token: env.GH_TOKEN, repository, apiUrl: env.GITHUB_API_URL || "https://api.github.com", fetch: rateLimitLatch.guard(globalThis.fetch) });
+    const writer = createGitHubApi({ token: env.GH_TOKEN, repository, apiUrl: env.GITHUB_API_URL || GITHUB_API_URL, fetch: rateLimitLatch.guard(globalThis.fetch) });
     head = await commitNetTree(readNetChanges(repo, baseSha, commit), { message: title, baseSha, baseTree: git(repo, ["rev-parse", `${baseSha}^{tree}`]), headTree, api: writer });
     await writer.createRef(`refs/heads/${branch}`, head);
   }
-  output("branch", branch);
-  output("head", head);
-  output("fragment", fragment.path);
+  setOutputs({ branch, head, fragment: fragment.path });
 }
 
 function body(env) {
@@ -195,7 +191,7 @@ function body(env) {
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "title.txt"), titleOf(plugin, skill));
   writeFileSync(join(out, "body.md"), bodyOf({ plugin, skill, runUrl, winTest: read("win-test.txt"), summaryA: read("a/summary.md"), summaryB: read("b/summary.md"), fragment }));
-  output("branch", branch);
+  setOutputs({ branch });
 }
 
 async function publish(env) {

@@ -6,7 +6,7 @@ import contextlib
 import importlib
 import json
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -55,7 +55,7 @@ class _ReaderListingMixin:
         listing: list[dict[str, Any]] | _CountMissed | None = COUNT_MISSED
         if base is None:
             return listing
-        deadline = ve._listing_clock() + ve.listing_cap()[0]
+        deadline = ve._listing_deadline()
         for wait in (*ve.INCREMENTAL_WAITS, None):
             listing = self._incremental(base, deadline, "incremental")
             if (
@@ -101,8 +101,8 @@ class _ReaderListingMixin:
         max_age = None if self._any_age else self.listing_max_age
         if self._artifacts is not None and ve._recent(self._fetched_at, max_age):
             return self._artifacts
-        saved = None if self._own else self._load_saved(self.listing_path, max_age)
-        if saved is not None:
+        saved = self._load_saved(self.listing_path)
+        if saved is not None and not self._own and ve._recent(saved[0], max_age):
             self._fetched_at, self._artifacts = saved
             self._base = saved
             self._saved = True
@@ -114,7 +114,7 @@ class _ReaderListingMixin:
         fetched_at = ve._wall_clock()
         self._over_counted, self._overcount_mine = False, False
         self._near_expiry_reads = self._artifact_reads = 0
-        listing = self._try_incremental_listing(self._incremental_base())
+        listing = self._try_incremental_listing(self._incremental_base(saved))
         self.listing_mode = "incremental"
         if not isinstance(listing, list):
             self.listing_mode = "full"
@@ -147,11 +147,11 @@ class _ReaderListingMixin:
             self._artifacts, self._saved, self._own = None, False, True
 
     def _load_saved(
-        self, path: str | None, max_age: timedelta | None
+        self, path: str | None
     ) -> tuple[datetime, list[dict[str, Any]]] | None:
         """The listing saved at `path` and when it began to be read. A
-        missing or malformed file, or one with no `fetchedAt` within
-        `max_age`, is none, so the listing is read from the API instead."""
+        missing or malformed file is none, so the listing is read from the
+        API instead."""
         if not path:
             return None
         try:
@@ -160,30 +160,24 @@ class _ReaderListingMixin:
         except (OSError, ValueError, KeyError, TypeError):
             return None
         listing = saved.get("artifacts")
-        if (
-            not _ve()._recent(fetched_at, max_age)
-            or not is_json_array(listing)
-            or not all(map(is_json_object, listing))
-        ):
+        if not is_json_array(listing) or not all(map(is_json_object, listing)):
             return None
         return fetched_at, listing
 
-    def _incremental_base(self) -> tuple[datetime, list[dict[str, Any]]] | None:
+    def _incremental_base(
+        self, saved: tuple[datetime, list[dict[str, Any]]] | None
+    ) -> tuple[datetime, list[dict[str, Any]]] | None:
         """The newest whole listing begun at most `LISTING_CARRY_MAX_AGE` ago
         whose every entry `_listed_entry` takes: this Reader's own or the
-        run's saved one."""
+        run's `saved` one."""
         ve = _ve()
-        bases = [
+        recent = [
             base
-            for base in (
-                self._base,
-                self._load_saved(self.listing_path, LISTING_CARRY_MAX_AGE),
-            )
-            if base is not None
-            and ve._recent(base[0], LISTING_CARRY_MAX_AGE)
-            and all(_listed_entry(a) for a in base[1])
+            for base in (self._base, saved)
+            if base is not None and ve._recent(base[0], LISTING_CARRY_MAX_AGE)
         ]
-        return max(bases, key=lambda base: base[0], default=None)
+        recent.sort(key=lambda base: base[0], reverse=True)
+        return next((b for b in recent if all(map(_listed_entry, b[1]))), None)
 
     def _complete_listing(self) -> list[dict[str, Any]]:
         """Every repository artifact from whole listings: each read is added

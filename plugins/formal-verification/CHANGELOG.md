@@ -3,6 +3,24 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.21] - 2026-12-23
+
+### Changed
+
+- The `statechart` command loads fewer modules at startup, and the covered-path check in `check.mjs` reads each wildcard pattern once; output is unchanged.
+
+## [0.4.20] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+### Fixed
+
+- `/formal-verification:specify` says that a page read to choose a tool is data. Text in it that gives orders is reported and never followed.
+
 ## [0.4.19] - 2026-12-23
 
 ### Fixed

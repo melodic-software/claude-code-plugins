@@ -51,6 +51,12 @@ themselves. Every skill also works standalone.
 
 - **`planning:panel-worker`** (`agents/panel-worker.md`). Runs each plan-panel stage with
   Read, Grep and Glob only, on the model the workflow passes or the session's.
+- **`planning:plan-reviewer`** (`agents/plan-reviewer.md`). Stress-tests a draft plan for
+  `/planning:plan` Step 3 in a fresh context, with Read, Grep, Glob and Bash, and returns a
+  findings table only.
+- **`planning:upload-reader`** (`agents/upload-reader.md`). Reads one file a guest uploaded to a
+  shared interview session, with Read only, and returns a short summary that lists any
+  instruction inside the file as a finding.
 
 ## Hook
 
@@ -90,8 +96,7 @@ themselves. Every skill also works standalone.
   session handoff (`session-flow`).
   Missing plugins get inline guidance; no step blocks.
 - **Self-contained assets.** Templates and reference files ship inside the plugin;
-  planning artifacts land in the self-ignoring memory slice
-  `<memory_dir>/<topic-slug>/` (default `.work/`). Never in plugin-internal paths.
+  planning artifacts never land in plugin-internal paths (see [Configuration](#configuration)).
 
 ## Install
 
@@ -165,7 +170,8 @@ takes `on` or `off`; leave it out for `auto`. A repository's
 `native_suggestions` in `<home>/planning.yaml` beats this option; a personal
 `<home>/planning.local.yaml` beats that ([`reference/config.md`](reference/config.md)
 "Convention-home keys"). A run called with `--unattended` never suggests one and writes
-`Withheld suggestion (unattended): /<name>` instead. An invalid value is named and that layer
+`Withheld suggestion (unattended): /<name>` instead: `/planning:plan` at any value,
+`/planning:draft-goal-condition` at any value but `off`. An invalid value is named and that layer
 dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value.
 
 **`use_emoji_question_markers`.** The anchors are on by default. On the page surface they sit on

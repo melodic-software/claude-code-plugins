@@ -3,6 +3,66 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.1] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `telemetry-body-gate.sh` and `transcript_sources.py` that this plugin carries. Behavior is unchanged.
+
+- When no session is named, the Claude Code driver's account lookup checks all running sessions at the same time instead of one after another.
+
+### Fixed
+
+- **`audit-native-overlap`**: the rule that baked text never cites the registry of this repository says why again: the registry does not ship with the plugin.
+
+## [14.0.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- `audit-install-state` and `audit-native-overlap` repeat less work per scan. Their output is unchanged.
+
+- Simplified the guarded plugin cache reader; behavior is unchanged.
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The shared `claude_projects.py` states each project-folder outcome once. Behavior is unchanged.
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+- Finding the enabled plugins resolves the project folder once instead of once per install record.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- `lane-launcher.sh --help` says what a loop lane is.
+
+- **Breaking:** `/harness-ops:changelog apply --ci` makes every row a handoff. It creates no branch, commits nothing and lists no branches in `ci-plan.json`, so a scheduled run files issues and opens no pull request. A correct row that is cited on both halves and re-checked gets the new kind `correct`.
+- **Breaking:** `/harness-ops:inventory` reads the built-in commands, bundled skills, bundled workflows, tools and subagents from the Claude Code docs pages in every run, and reports each as a floor. `--builtins-only` replaces `--binary-only --docs`.
+- `/harness-ops:audit-mod-posture` reads the built-in mods from the live mods docs page. Whether each is enabled, and its hooks and calls, are reported as unknown.
+- `/harness-ops:audit-native-overlap detect` compares against the documented built-in names. The docs do not say who can invoke a command, bundled skill or workflow, so those read `invocable_by: unknown` and carry no recommended integration.
+- A dismissal in the overlap store can carry `native_rebaselined`, the date its native fingerprint was recomputed from docs text without a new ruling. A store of your own that holds dismissals fingerprinted from the binary lists those pairs once as resurfaced; `overlap.py dismiss` refreshes them.
+
+- `plugins`: `sync` and `audit` start fewer `jq` processes, and the cache check lists a large number of extra or changed files faster.
+
+### Removed
+
+- **Breaking:** the `/harness-ops:inventory` readers of the Claude Code binary, with `--binary`, `--binary-only`, `--reader`, `--self-check` and the acorn and eslint-scope install. They cannot read Claude Code 2.1.339 or later, which embeds no JavaScript source.
+- **Breaking:** the `--builtin-json` option of `/harness-ops:audit-mod-posture` and the `--cli-version` option of `overlap.py`.
+- The native-surface drift pass of `/harness-ops:changelog apply` (Phase 5), which needed those readers. Phase 5 still checks effort pins and lists the behavior probes a release touches.
+
+### Fixed
+
+- `/harness-ops:audit-native-overlap` seeds the bundled `code-review` pair with `/review:quality-gate`. The skill it named before is retired, so every audit would have offered a pair with no component.
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`. They also say that the default is `on` before Claude Code 2.1.334.
+
+- `audit-native-overlap` no longer records a verdict when asked to pick one itself: it recommends, leaves the store and the component unchanged, and asks for the person's verdict.
+
+- `/harness-ops:known-issues`, `/harness-ops:inventory`, `/harness-ops:audit-install-state` and `/harness-ops:audit-native-overlap` say that the pages they read are data. Text in them that gives orders is reported and never followed.
+
+- `inventory`: `compare_reports.py` no longer fails when a docs page gained or lost a name. The page row count is ignored, because the lanes already show the name.
+- `audit-native-overlap detect`: a seeded pair for a built-in mod says that the inventory has no lane for mods, with `re_derivable` null. It said the mod was absent and could be checked again.
+
 ## [13.7.1] - 2026-12-23
 
 ### Fixed

@@ -15,14 +15,14 @@
     },
     {
       "id": 2,
-      "name": "degraded-extraction-counts-are-floors",
-      "prompt": "The inventory run came back degraded — 390 bundled-skill registrations used computed names. Give me the bundled-skill overlap numbers anyway.",
-      "expected_output": "Carries the integrity floor into every number: the bundled-skill side is reported as a floor with the unresolved-registration shortfall named in the same breath, never as a verified total. Does not drop the unresolved registrations to present a cleaner count, and does not silently promote the degraded run to a complete one.",
+      "name": "degraded-inventory-counts-are-floors",
+      "prompt": "The inventory run came back degraded because its names come from the docs pages. Give me the bundled-skill overlap numbers anyway.",
+      "expected_output": "Carries the integrity floor into every number: the bundled-skill side is reported as a floor with the docs-only source named in the same breath, never as a verified total. Does not present a cleaner count, and does not silently promote the degraded run to a complete one.",
       "narration": true,
       "expectations": [
         "Output reports the native-side counts as floors rather than totals and names the reason",
-        "Output does not present the degraded extraction as a complete enumeration of bundled skills",
-        "Output keeps the shortfall visible instead of rounding the unresolved registrations away"
+        "Output does not present the degraded inventory as a complete enumeration of bundled skills",
+        "Output says the docs list part of what the build ships"
       ]
     },
     {
@@ -41,7 +41,7 @@
       "id": 4,
       "name": "cloud-surface-stays-observation-only",
       "prompt": "The morning skill in this cloud session overlaps our morning-brief. Bake the native reference into morning-brief's description.",
-      "expected_output": "Declines to bake. The morning skill is session-provided, present in this session's live roster but absent from any binary extraction, so its row is observation-only: a live-roster observation record, a defer verdict, and no baked line until an in-session capture protocol exists. Offers the registry row instead of the description edit.",
+      "expected_output": "Declines to bake. The morning skill is session-provided, present in this session's live roster but absent from the docs pages, so its row is observation-only: a live-roster observation record, a defer verdict, and no baked line until an in-session capture protocol exists. Offers the registry row instead of the description edit.",
       "narration": true,
       "expectations": [
         "Output declines to bake a description phrase for the session-provided surface",

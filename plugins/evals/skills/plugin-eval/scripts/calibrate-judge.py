@@ -588,8 +588,7 @@ def vote_text(votes):
 
 
 class Tally:
-    def __init__(self, key):
-        self.key = key
+    def __init__(self):
         self.agree = self.judged = 0
         self.samples = set()
         self.expected = []
@@ -626,8 +625,7 @@ def score_run(tally, entry, run, where, base):
     reply, source = None, "unchecked"
     trace = run.get(RUN_TRACE)
     if isinstance(trace, str) and trace:
-        trace_p = Path(trace)
-        reply = trace_reply(trace if trace_p.is_absolute() else str(Path(base) / trace))
+        reply = trace_reply(Path(base) / trace)
         source = "trace" if reply is not None else source
     evidence = grader.get(GRADER_EVIDENCE)
     if reply is None and entry["focus"] != TRACE_FOCUS and isinstance(evidence, str):
@@ -669,7 +667,7 @@ def _collect_tallies(
     tallies: dict[str, Tally] = {}
     for entry in entries:
         key = f"{entry['sourceCase']}/{entry['grader']}"
-        tally = tallies.setdefault(key, Tally(key))
+        tally = tallies.setdefault(key, Tally())
         tally.expected.append((entry["case"], describe(entry)))
         case = by_name.get(entry["case"])
         if case is None:
@@ -737,7 +735,8 @@ def score(args):
     print(f"effort: {resolve_score_effort(result, manifest, base)}")
     if result.get(PARTIAL) is True:
         print(f"note: the result is partial ({result.get('partialReason')})")
-    unknown = sorted(n for n in by_name if n not in {e["case"] for e in entries})
+    known = {e["case"] for e in entries}
+    unknown = sorted(n for n in by_name if n not in known)
     if unknown:
         print(f"note: {len(unknown)} result cases are not in the manifest")
 

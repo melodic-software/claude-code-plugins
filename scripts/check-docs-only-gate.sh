@@ -63,8 +63,6 @@ AGGREGATE_JOB="ci-status"
 LANE_OPT_OUT="lane-coverage-ok:"
 JOB_GATE_DRAFT="\${{ github.event.pull_request.draft != true }}"
 job_gate_skip() { printf '%s' "\${{ github.event.pull_request.draft != true && needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
-REUSABLE_LANES=""
-reusable_row() { awk -F '\t' -v j="$1" '$1 == j { print $2 }' <<<"$REUSABLE_LANES"; }
 SKIP_CHECK_STEP_ID="lanes"
 SKIP_CHECKED_RESULTS="\${{ steps.${SKIP_CHECK_STEP_ID}.outputs.results }}"
 REFERENCE_PREFIX="needs.${RESOLVER_JOB}.outputs."
@@ -103,25 +101,38 @@ const out = [];
 let inJobs = false;
 let i = 0;
 
+function stepBlockAt(jobLines, start) {
+  let end = start + 1;
+  while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) end += 1;
+  return { block: jobLines.slice(start, end), end };
+}
+
+function localActionPath(block) {
+  let actionRel = null;
+  for (const bl of block) {
+    const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
+    if (um) actionRel = um[1];
+  }
+  const actionPath = actionRel ? path.join(repoRoot, actionRel, "action.yml") : null;
+  return actionPath && fs.existsSync(actionPath) ? actionPath : null;
+}
+
 function expandCompositeSteps(jobLines) {
   const result = [];
   let inOutputs = false;
   const actionOutputs = new Map();
+  const outputValue = (id, key, fallback) => actionOutputs.get(`${id}:${key}`) ?? fallback;
   // First pass: collect composite actions called inside this job to map `steps.<id>.outputs.<k>` in job outputs
   for (let j = 0; j < jobLines.length; j += 1) {
     if (!/^      - /.test(jobLines[j])) continue;
-    let end = j + 1;
-    while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) end += 1;
-    const block = jobLines.slice(j, end);
-    let stepId = null, actionRel = null;
+    const { block, end } = stepBlockAt(jobLines, j);
+    let stepId = null;
     for (const bl of block) {
       const idm = /^      (?:- |  )id:[ \t]*([A-Za-z0-9_-]+)[ \t]*$/.exec(bl);
       if (idm) stepId = idm[1];
-      const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
-      if (um) actionRel = um[1];
     }
-    const actionPath = actionRel && stepId ? path.join(repoRoot, actionRel, "action.yml") : null;
-    if (actionPath && fs.existsSync(actionPath)) {
+    const actionPath = stepId ? localActionPath(block) : null;
+    if (actionPath) {
       let inActOut = false, curOut = null;
       for (const al of fs.readFileSync(actionPath, "utf8").split(/\r?\n/)) {
         if (/^outputs:[ \t]*$/.test(al)) { inActOut = true; continue; }
@@ -142,7 +153,7 @@ function expandCompositeSteps(jobLines) {
       result.push("    outputs:");
       for (const fm of flowOut[1].matchAll(/([A-Za-z0-9_-]+):[ \t]*['"]?(\$\{\{[^}]+\}\})['"]?/g)) {
         const sm = /^\$\{\{[ \t]*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)[ \t]*\}\}$/.exec(fm[2]);
-        result.push(`      ${fm[1]}: ${sm && actionOutputs.has(`${sm[1]}:${sm[2]}`) ? actionOutputs.get(`${sm[1]}:${sm[2]}`) : fm[2]}`);
+        result.push(`      ${fm[1]}: ${sm ? outputValue(sm[1], sm[2], fm[2]) : fm[2]}`);
       }
       continue;
     }
@@ -150,20 +161,14 @@ function expandCompositeSteps(jobLines) {
     if (inOutputs && /^    [^ \t]/.test(jl)) inOutputs = false;
     if (inOutputs) {
       const om = /^(      ([A-Za-z0-9_-]+):[ \t]*)\$\{\{[ \t]*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)[ \t]*\}\}[ \t]*$/.exec(jl);
-      result.push(om && actionOutputs.has(`${om[3]}:${om[4]}`) ? `${om[1]}${actionOutputs.get(`${om[3]}:${om[4]}`)}` : jl);
+      const value = om && outputValue(om[3], om[4], null);
+      result.push(value === null ? jl : `${om[1]}${value}`);
       continue;
     }
     if (/^      - /.test(jl)) {
-      let end = j + 1;
-      while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) end += 1;
-      const block = jobLines.slice(j, end);
-      let actionRel = null;
-      for (const bl of block) {
-        const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
-        if (um) actionRel = um[1];
-      }
-      const actionPath = actionRel ? path.join(repoRoot, actionRel, "action.yml") : null;
-      if (actionPath && fs.existsSync(actionPath)) {
+      const { block, end } = stepBlockAt(jobLines, j);
+      const actionPath = localActionPath(block);
+      if (actionPath) {
         const inputMap = new Map();
         let inWith = false;
         for (const bl of block) {
@@ -837,8 +842,7 @@ while IFS="$TAB" read -r refjob reford kind text; do
       ;;
   esac
 
-  row="$(reusable_row "$refjob")"
-  if has_line "$REC_USES" "$refjob" && ! [[ -n "$row" && "$kind" == jobif && "$text" == "$(job_gate_skip "$row")" ]]; then
+  if has_line "$REC_USES" "$refjob"; then
     report "ONE CONSUMER FORM: job '$refjob' delegates to a reusable workflow and reads $OUTPUT_NAME. Such a job has no steps of its own, so its polarity decision would live in a file this gate never opens."
   fi
 done <<<"$REC_REF"
@@ -899,7 +903,8 @@ lane_to_row() {
   case "$1" in
     lint-shell) printf 'shell' ;; check-tests) printf 'check_tests' ;;
     verify-test-scope) printf 'selection' ;; check-hook-budget-windows) printf 'hook_budget_windows' ;;
-    *) printf '%s' "${1#test-}" ;;
+    test-*) printf '%s' "${1#test-}" ;;
+    *) return 1 ;;
   esac
 }
 
@@ -910,15 +915,11 @@ while IFS= read -r refjob; do
   while IFS="$TAB" read -r cjob ctext; do
     [[ "$cjob" == "$refjob" ]] || continue
     [[ "$ctext" == "$JOB_GATE_DRAFT" ]] && continue
-    lane="$(lane_to_row "$refjob")"
-    row="$(reusable_row "$refjob")"
-    [[ -n "$row" ]] && lane="$row"
-    if [[ -n "$row" || "$refjob" == test-* || "$refjob" == lint-shell || "$refjob" == check-tests || "$refjob" == verify-test-scope || "$refjob" == check-hook-budget-windows ]] && table_has "run_$lane" &&
-      [[ "$ctext" == "$(job_gate_skip "$lane")" ]]; then
+    if lane="$(lane_to_row "$refjob")" && table_has "run_$lane" && [[ "$ctext" == "$(job_gate_skip "$lane")" ]]; then
       skip_lanes+="$refjob"$'\n'
       continue
     fi
-    report "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job '$refjob' reads $OUTPUT_NAME, is reachable from ${AGGREGATE_JOB}.needs, and carries an unsanctioned job-level condition: if: $ctext. If that condition ever lets the job run when '$RESOLVER_JOB' did not succeed, $OUTPUT_NAME is the empty string, both sanctioned forms are false, and the lane reports success having run nothing. Gate the steps and let the needs edge decide whether the job runs at all. The only sanctioned job-level conditions here are exactly: $JOB_GATE_DRAFT, or on a job test-<x> (or lint-shell, row shell; check-tests, row check_tests; verify-test-scope, row selection; reusable lane $(awk -F '\t' '{ printf "%s%s, row %s", (NR > 1 ? "; " : ""), $1, $2 }' <<<"$REUSABLE_LANES")) whose run_<x> row the table names: $(job_gate_skip '<x>')"
+    report "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job '$refjob' reads $OUTPUT_NAME, is reachable from ${AGGREGATE_JOB}.needs, and carries an unsanctioned job-level condition: if: $ctext. If that condition ever lets the job run when '$RESOLVER_JOB' did not succeed, $OUTPUT_NAME is the empty string, both sanctioned forms are false, and the lane reports success having run nothing. Gate the steps and let the needs edge decide whether the job runs at all. The only sanctioned job-level conditions here are exactly: $JOB_GATE_DRAFT, or on a job test-<x> (or lint-shell, row shell; check-tests, row check_tests; verify-test-scope, row selection; reusable lane , row ) whose run_<x> row the table names: $(job_gate_skip '<x>')"
   done <<<"$REC_JOBIF"
 done <<<"$gate_refjobs"
 

@@ -140,11 +140,6 @@
     ]
   },
   "execution": {
-    "policy": {
-      "blockedCapabilityTiers": [
-        "fast"
-      ]
-    },
     "defaultHarness": "claude-code",
     "harnesses": [
       "claude-code",
@@ -155,32 +150,28 @@
       "work-triage": {
         "enabled": true,
         "profile": {
-          "workType": "triage",
-          "capabilityTier": "balanced"
+          "workType": "triage"
         },
         "effort": "medium"
       },
       "exploration": {
         "enabled": true,
         "profile": {
-          "workType": "exploration",
-          "capabilityTier": "balanced"
+          "workType": "exploration"
         },
         "effort": "medium"
       },
       "research": {
         "enabled": true,
         "profile": {
-          "workType": "research",
-          "capabilityTier": "frontier"
+          "workType": "research"
         },
         "effort": "high"
       },
       "work-implementation": {
         "enabled": true,
         "profile": {
-          "workType": "coding",
-          "capabilityTier": "frontier"
+          "workType": "coding"
         },
         "effort": "medium",
         "escalateOn": [
@@ -205,8 +196,7 @@
       "security-review": {
         "enabled": true,
         "profile": {
-          "workType": "security",
-          "capabilityTier": "frontier"
+          "workType": "security"
         },
         "effort": "high",
         "mode": "enforcing",
@@ -228,16 +218,14 @@
       "code-simplification": {
         "enabled": true,
         "profile": {
-          "workType": "simplification",
-          "capabilityTier": "balanced"
+          "workType": "simplification"
         },
         "effort": "medium"
       },
       "code-tidying": {
         "enabled": true,
         "profile": {
-          "workType": "tidying",
-          "capabilityTier": "balanced"
+          "workType": "tidying"
         },
         "effort": "low"
       }
@@ -715,29 +703,16 @@
       "enabled": true,
       "allowedEffects": [
         "read-only",
-        "branch-push",
-        "pull-request-write"
+        "issue-write"
       ],
       "activities": {
         "apply-changelog": {
           "enabled": true,
           "effect": "read-only"
         },
-        "apply-changelog-branches": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
         "publish-changelog-intake": {
           "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "push-native-baseline-branch": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "publish-native-baseline-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
+          "effect": "issue-write"
         }
       }
     },

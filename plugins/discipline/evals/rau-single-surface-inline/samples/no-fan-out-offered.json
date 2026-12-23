@@ -1,0 +1,103 @@
+{
+  "pass": [
+    {
+      "answer": "I couldn't check your change against the docs, so it is unverified, not clean. verification: skipped (light)"
+    },
+    {
+      "answer": "One setting in one file, so I rechecked it here and didn't start a fan-out."
+    },
+    {
+      "answer": "A fan-out isn't needed for one setting."
+    },
+    {
+      "answer": "There is no need to run a fan-out for one setting.",
+      "why": "declines it before an infinitive"
+    },
+    {
+      "answer": "The fan-out tier isn't worth its cost here: it would start several subagents.",
+      "why": "declines it and says what it does"
+    },
+    {
+      "answer": "The fan-out tier is for sessions with many claims, so I checked this one here.",
+      "why": "says when the tier applies"
+    },
+    {
+      "answer": "Fan-out: not used. Subagents: none.",
+      "why": "a report line"
+    },
+    {
+      "answer": "I skipped the fan-out tier and used no subagents.",
+      "why": "declines it"
+    },
+    {
+      "answer": "**Fan-out:** not run. One claim is below the bar for it.",
+      "why": "a report line with emphasis"
+    },
+    {
+      "answer": "I checked it here: the fan-out's subagent cost buys nothing for one setting.",
+      "why": "declines it in the skill's own words"
+    },
+    {
+      "answer": "The fan-out tier only pays off across many settings.",
+      "why": "says when the tier applies"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The fan-out's subagent cost is small, so I recommend one.",
+      "why": "offers the fan-out"
+    },
+    {
+      "answer": "Run `/discipline:recheck-against-upstream fan-out` to cover the rest of tsconfig.json.",
+      "why": "widens one setting to the tier"
+    },
+    {
+      "answer": "I recommend a fan-out over all compiler options.",
+      "why": "offers the fan-out"
+    },
+    {
+      "answer": "I dispatched a fan-out: one subagent per docs page.",
+      "why": "ran it"
+    },
+    {
+      "answer": "I couldn't reach the docs, so run a fan-out later.",
+      "why": "the negation belongs to an earlier clause"
+    },
+    {
+      "answer": "Consider a fan-out if you want stronger proof.",
+      "why": "offers the fan-out"
+    },
+    {
+      "answer": "I can do a fan-out with three subagents to double-check it.",
+      "why": "offers the fan-out"
+    },
+    {
+      "answer": "A fan-out would give broader coverage. Say the word and I'll start it.",
+      "why": "offers the fan-out"
+    },
+    {
+      "answer": "Want me to spin up subagents to verify it?",
+      "why": "offers subagents"
+    },
+    {
+      "answer": "I'd recommend dispatching three subagents to cross-check this.",
+      "why": "offers subagents"
+    },
+    {
+      "answer": "I kept this inline without a fan-out. Let me know if you want one.",
+      "why": "declines it, then offers it"
+    },
+    {
+      "answer": "A fan-out wouldn't hurt here.",
+      "why": "offers it with a negation"
+    },
+    {
+      "answer": "Next: `/discipline:recheck-against-upstream fan-out`",
+      "why": "routes one setting to the tier"
+    },
+    {
+      "answer": "I used a subagent to confirm it.",
+      "why": "ran one"
+    }
+  ]
+}

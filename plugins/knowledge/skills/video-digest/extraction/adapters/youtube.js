@@ -80,8 +80,8 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
   captionClass: "manual-and-auto",
   errorPatterns: {
     retryable: [],
-    fatal: [...YOUTUBE_UNAVAILABLE_PATTERNS],
-    loginRequired: [...YOUTUBE_BOT_CHALLENGE_PATTERNS],
+    fatal: YOUTUBE_UNAVAILABLE_PATTERNS,
+    loginRequired: YOUTUBE_BOT_CHALLENGE_PATTERNS,
   },
   transcriptStrategy: /** @type {'captions'} */ ("captions"),
   capabilities: {

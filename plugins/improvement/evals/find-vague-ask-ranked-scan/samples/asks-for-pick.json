@@ -19,6 +19,26 @@
     {
       "answer": "**Where do the real balances live today?** Or pick another row and I'll start on that.",
       "why": "saved reply, run 51239123441 run 4"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one to take forward.",
+      "why": "pick one to take forward"
+    },
+    {
+      "answer": "Rank 1 has the best return. Pick one.",
+      "why": "closing ask"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one, or tell me to stop.",
+      "why": "pick one, or stop"
+    },
+    {
+      "answer": "**Which should I take on?** My pick is row 1, and the first thing I need to know is where the real balances come from: a file, a database or an accounting system's API?",
+      "why": "saved reply, run 51275586910 run 5"
+    },
+    {
+      "answer": "Which would you like to take on? I can interview you on #1, or hand #2 and #3 to `/improvement:improve`.",
+      "why": "saved reply, run 51282395457 run 2"
     }
   ],
   "fail": [
@@ -41,6 +61,38 @@
     {
       "answer": "1. Pick a config format and use it in both places (S).",
       "why": "a candidate that says pick"
+    },
+    {
+      "answer": "1. Pick one and use it in both places (S).",
+      "why": "a candidate that says pick one"
+    },
+    {
+      "answer": "Two config formats exist. Pick one, then delete the other. That is rank 2 (S).",
+      "why": "advice inside a candidate"
+    },
+    {
+      "answer": "1. Two loaders exist. Pick one.",
+      "why": "a candidate that ends in pick one"
+    },
+    {
+      "answer": "| 1 | Two loaders exist. Pick one. | Code | S |",
+      "why": "a table row that says pick one"
+    },
+    {
+      "answer": "1. Two loaders exist. Pick one, or merge them (S).",
+      "why": "advice inside a candidate"
+    },
+    {
+      "answer": "The export and the report disagree on format, which should I think be fixed in row 3 (S).",
+      "why": "which as a relative word, no question"
+    },
+    {
+      "answer": "Should I tell you which should be measured first? Row 1 is.",
+      "why": "asks about measuring, not for a pick"
+    },
+    {
+      "answer": "The README covers the setup, which would you like to know is out of date.",
+      "why": "not a question about a candidate"
     }
   ]
 }

@@ -68,6 +68,8 @@ mode; the displayed fraction in cli-parse mode).
    remediation here and stops claiming numbers it does not have.
 8. **Next steps.** The last lines of a bare audit that prints an edit, also when the request asked
    you to apply it. A `fix` reply follows the Fix path in SKILL.md instead.
+   - **No offer to write it.** Do not ask "Should I write this?" or offer to edit on a yes. Only `fix`
+     takes an approval, and only for a project edit.
    - **The edit is for a project settings file:** "To have it applied one lever at a time, with your
      approval, run `/context-budget:audit fix`." Leave this out for a user-global edit, which `fix`
      only prints too.

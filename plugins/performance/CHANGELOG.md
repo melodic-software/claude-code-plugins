@@ -3,6 +3,28 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.9] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `transcript_reader.py` and `transcript_sources.py` that this plugin carries. Behavior is unchanged.
+
+## [0.18.8] - 2026-12-23
+
+### Removed
+
+- The performance glossary. The technique catalog now says itself what a cold start, a fresh load and a warm navigation are.
+
+## [0.18.7] - 2026-12-23
+
+### Changed
+
+- Simplify the performance harness scripts by sharing their percentile, path-reporting and tool-tally code; a concurrent `ab.sh` run now starts one process fewer per throttle check.
+
+- Simplified the ceilings file validation in `ratchet.py`; behavior is unchanged.
+
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
 ## [0.18.6] - 2026-12-23
 
 ### Changed

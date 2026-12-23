@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from typing import Any
 
 from session_lib.constants import (
     DEVICES,
@@ -31,6 +32,25 @@ class CardsMixin:
     def _cards(self, qid):
         return self.state["cards"].setdefault(qid, [])
 
+    def _card_of(self, qid: str, pid: str, device: str | None) -> dict[str, Any] | None:
+        """Return pid's own card for device on qid, or None."""
+        cards: list[dict[str, Any]] = self._cards(qid)
+        return next(
+            (
+                c
+                for c in cards
+                if c["kind"] == "person"
+                and c["pid"] == pid
+                and c.get("device") == device
+            ),
+            None,
+        )
+
+    def _shown_people_cards(self, qid: str) -> list[dict[str, Any]]:
+        """Return the person cards on qid that everyone sees."""
+        cards: list[dict[str, Any]] = self.state["cards"].get(qid, [])
+        return [c for c in cards if c["kind"] == "person" and self._shown(c)]
+
     def _shown(self, c):
         """Return True when everyone sees card c (non-person, or active and not hidden)."""
         return c["kind"] != "person" or (self._active(c["pid"]) and "hidden" not in c)
@@ -44,15 +64,26 @@ class CardsMixin:
                 return c
         raise DomainError(404, "no-such-card", "No such answer on this question.")
 
+    def _find_person_card(self, qid: str, ref: str) -> dict[str, Any] | None:
+        """Return the active author's card matching ref on qid, or None."""
+        cards: list[dict[str, Any]] = self.state["cards"].get(qid, [])
+        return next(
+            (
+                c
+                for c in cards
+                if c["kind"] == "person"
+                and card_ref(c) == ref
+                and self._active(c["pid"])
+            ),
+            None,
+        )
+
     def _person_card(self, body):
         """Return (question, card) for owner hide/edit on an active author's card."""
         q = self._question(_body(body).get("qid"))
         ref = _ident(body, "card")
-        card = next(
-            (c for c in self.state["cards"].get(q["id"], []) if card_ref(c) == ref),
-            None,
-        )
-        if card is None or card["kind"] != "person" or not self._active(card["pid"]):
+        card = self._find_person_card(q["id"], ref)
+        if card is None:
             raise DomainError(404, "no-such-card", "No such answer on this question.")
         return q, card
 
@@ -134,16 +165,7 @@ class CardsMixin:
             self._owner(pid)
             q = self._question(_body(body).get("qid"))
             ref = _ident(body, "card")
-            card = next(
-                (
-                    c
-                    for c in self.state["cards"].get(q["id"], [])
-                    if c["kind"] == "person"
-                    and card_ref(c) == ref
-                    and self._active(c["pid"])
-                ),
-                None,
-            )
+            card = self._find_person_card(q["id"], ref)
             if card is not None:
                 return {"card": ref, "history": copy.deepcopy(card.get("history", []))}
             t = next(

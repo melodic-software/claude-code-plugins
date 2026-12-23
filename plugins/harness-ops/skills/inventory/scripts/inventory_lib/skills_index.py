@@ -12,18 +12,17 @@ from inventory_lib.disk_instructions import (
 )
 from inventory_lib.disk_plugins import (
     _cache_marketplaces,
-    _load_json,
     _manifest_paths,
+    load_object,
 )
-from inventory_lib.js_object_walk import _frontmatter
+from inventory_lib.frontmatter import frontmatter
 
 
 def _skill_overrides(scopes: dict[str, Path]) -> dict[str, Any]:
     """Merge `skillOverrides` key-by-key, local over project over user."""
     merged: dict[str, Any] = {}
     for scope in reversed(_SETTINGS_PRECEDENCE):
-        data = _load_json(scopes[scope])
-        found = data.get("skillOverrides") if isinstance(data, dict) else None
+        found = load_object(scopes[scope]).get("skillOverrides")
         if isinstance(found, dict):
             merged.update(found)
     return merged
@@ -72,7 +71,7 @@ def _index_record(
         text = skill_md.read_text(encoding="utf-8", errors="replace")
     except OSError:
         text = ""
-    fm = _frontmatter(text)
+    fm = frontmatter(text)
     skill = root_skill or skill_md.parent.name
     return {
         "plugin": plugin,
@@ -108,8 +107,7 @@ def _plugin_records(
     enabled: dict[str, dict[str, Any]] | None,
     entry: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    manifest = _load_json(root / ".claude-plugin" / "plugin.json")
-    manifest = manifest if isinstance(manifest, dict) else {}
+    manifest = load_object(root / ".claude-plugin" / "plugin.json")
     state = (
         "not-installed"
         if enabled is None
@@ -141,15 +139,15 @@ def _marketplace_skill_records(
 ) -> tuple[list[dict[str, Any]], set[tuple[str, str]]]:
     records: list[dict[str, Any]] = []
     catalogued: set[tuple[str, str]] = set()
-    known = _load_json(root / "plugins" / "known_marketplaces.json")
-    for market, meta in sorted((known if isinstance(known, dict) else {}).items()):
+    known = load_object(root / "plugins" / "known_marketplaces.json")
+    for market, meta in sorted(known.items()):
         loc = meta.get("installLocation") if isinstance(meta, dict) else None
         catalog = (
-            _load_json(Path(loc) / ".claude-plugin" / "marketplace.json")
+            load_object(Path(loc) / ".claude-plugin" / "marketplace.json")
             if isinstance(loc, str)
-            else None
+            else {}
         )
-        entries = catalog.get("plugins") if isinstance(catalog, dict) else None
+        entries = catalog.get("plugins")
         for entry in entries if isinstance(entries, list) else []:
             name = entry.get("name") if isinstance(entry, dict) else None
             if not isinstance(name, str) or not name:
@@ -224,7 +222,7 @@ def _config_scope_skill_records(
 def skills_index(root: Path, project_root: Path) -> list[dict[str, Any]]:
     """Build one record per skill from caches, marketplaces, and config scopes."""
     scopes = _settings_scopes(root, project_root)
-    enabled, _ = _enabled_plugin_maps(scopes)
+    enabled = _enabled_plugin_maps(scopes)
     cache = root / "plugins" / "cache"
     records, catalogued = _marketplace_skill_records(root, cache, enabled)
     records.extend(_uncataloged_cache_records(cache, catalogued, enabled))

@@ -9,7 +9,6 @@ case "$mode" in
     ;;
   --loglevel-http)
     npm ci --loglevel http
-    bash "${BASH_SOURCE[0]%/*}/install-latest-claude.sh"
     echo "${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is required}/node_modules/.bin" >>"${GITHUB_PATH:?GITHUB_PATH is required}"
     ;;
   --ci-deps)

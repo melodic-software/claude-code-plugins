@@ -99,7 +99,7 @@ const noop = () => {};
  */
 export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = noop, clock, skills = NO_SKILLS, stats, fence, serverCopy }) {
 
-  const generations = typeof state.current === 'function' ? state : undefined;
+  const source = typeof state.current === 'function' ? state : { current: () => state, notes: () => ({}) };
   /** The name a 2025-11-25 client gave in initialize; a 2026-07-28 request carries its own. */
   let initializedClient;
 
@@ -177,16 +177,15 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
           throw new RpcError(ERROR_CODES.invalidParams, `Unknown tool: ${String(name)}`);
         }
         const startedAt = clock?.monotonic();
-        const served = generations === undefined ? state : generations.current();
-        const notes = () => (generations === undefined ? {} : generations.notes());
+        const served = source.current();
         try {
           const client = modern ? clientName(meta[META_CLIENT_INFO]) : initializedClient;
           const record = stats === undefined ? undefined : (fields) => stats.record(fields);
           const data = await registry.call(served, name, params.arguments, { signal, startedAt, client, clock, stats: record, fence, serverCopy });
-          return complete(toolResult(withNotes(data, notes())));
+          return complete(toolResult(withNotes(data, source.notes())));
         } catch (error) {
           if (error?.cancelled) throw error;
-          return complete(failure(name, error, notes()));
+          return complete(failure(name, error, source.notes()));
         }
       }
       default:
@@ -247,9 +246,19 @@ function scrubStrings(value, redactor) {
   if (typeof value === 'string') return redactor.redact(value);
   if (Array.isArray(value)) return value.map((item) => scrubStrings(item, redactor));
   if (!isObject(value)) return value;
-  const scrubbed = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, scrubStrings(item, redactor)]));
+  const scrubbed = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'content' ? undefined : scrubStrings(item, redactor)]));
+  if (Object.hasOwn(value, 'content')) scrubbed.content = scrubContent(value, scrubbed, redactor);
+  return scrubbed;
+}
+
+/** The scrubbed content; text that scrubbedResultText rebuilds is not redacted a second time. */
+function scrubContent(value, scrubbed, redactor) {
   const text = scrubbedResultText(value, scrubbed, redactor);
-  return text === undefined ? scrubbed : { ...scrubbed, content: [{ ...scrubbed.content[0], text }, ...scrubbed.content.slice(1)] };
+  if (text === undefined) return scrubStrings(value.content, redactor);
+  const [first, ...rest] = value.content;
+  const content = scrubStrings([{ ...first, text: '' }, ...rest], redactor);
+  content[0].text = text;
+  return content;
 }
 
 /** The scrubbed text of a toolResult or toolError result, or undefined for any other value. */

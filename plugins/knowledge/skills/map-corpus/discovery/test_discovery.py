@@ -358,6 +358,51 @@ class TestLinkMapGate(LinkMapHarness):
         proc = self.run_gate(path, [self.d_llms], expect_code=2)
         self.assertIn(b"not parseable JSON", proc.stderr)
 
+    def test_unparsable_linkmap_message(self):
+        path = write(self.dir, "map-broken-text.json", "{")
+        proc = self.run_gate(path, [self.d_llms], expect_code=2)
+        self.assertEqual(
+            proc.stderr.decode("utf-8").splitlines(),
+            [
+                f"check_linkmap: ERROR: link map {path!r} is not parseable JSON: "
+                "Expecting property name enclosed in double quotes: "
+                "line 1 column 2 (char 1)."
+            ],
+        )
+
+    def test_unreadable_linkmap_message(self):
+        path = str(Path(self.dir) / "absent.json")
+        proc = self.run_gate(path, [self.d_llms], expect_code=2)
+        self.assertTrue(
+            proc.stderr.decode("utf-8").startswith(
+                f"check_linkmap: ERROR: cannot read link map {path!r}: "
+            )
+        )
+
+    def test_unwritable_output_fails(self):
+        snap = write(self.dir, "unwritable.txt", "- [A](https://agent-plugins.org/a)")
+        out = str(Path(self.dir) / "absent-dir" / "out.json")
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+            [
+                sys.executable,
+                PARSER,
+                snap,
+                "--rung",
+                "llms-txt",
+                "--base-url",
+                "https://agent-plugins.org/",
+                "--out",
+                out,
+            ],
+            capture_output=True,
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertTrue(
+            proc.stderr.decode("utf-8").startswith(
+                f"parse_discovery: ERROR: cannot write output {out!r}: "
+            )
+        )
+
     def test_duplicate_json_key_fails(self):
         raw = json.dumps(self.linkmap)
         raw = raw[:-1] + ', "schema": "link-map/v1"}'

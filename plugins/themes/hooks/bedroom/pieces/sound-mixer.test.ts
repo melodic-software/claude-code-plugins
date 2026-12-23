@@ -328,6 +328,23 @@ if (BUILT.includes('sound')) {
     await quiet(s)
   })
 
+  test('after a window goes and another attaches, the bed again follows a change no hook hears', async () => {
+    const on = soundHooks()
+    const s = await stand()
+    onWindows(s)
+    Object.assign(sky, { sun: 0, weather: 0 })
+    await engineCommand(s.$, await s.ctx(), 'sound', ['on'])
+    await s.settle()
+    on.get('session.detach')!(s.$, { surface: 'desktop', clientId: 'c1', reason: 'closed' }, e => e)
+    await s.advance(10 * WATCH_MS)
+    on.get('session.attach')!(s.$, { surface: 'desktop', clientId: 'c2' }, e => e)
+    await s.advance(10 * WATCH_MS)
+    Object.assign(sky, { sun: 0, weather: 2 })
+    await s.advance(2 * WATCH_MS)
+    expect(ranBy(s).at(-1)).toMatch(/^bed rain\//)
+    await quiet(s)
+  })
+
   test('pings keep a quiet morning\'s mixer alive, and a mixer silent past its limit with no exit seen is replaced and sent the bed', async () => {
     const s = await stand()
     onWindows(s)

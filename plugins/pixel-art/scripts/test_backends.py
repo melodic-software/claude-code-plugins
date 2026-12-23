@@ -134,6 +134,15 @@ class BackendTest(unittest.TestCase):
         scaled = image_pipeline.cell_downscale(rows, 2, 2)
         self.assertEqual(scaled, [[red, black], [black, red]])
 
+    def test_downscale_integer_steps_sample_the_same_offset_in_every_cell(self):
+        for target, step in ((1, 1), (3, 5), (7, 3), (5, 8), (48, 21)):
+            rows = [[(y, x) for x in range(target * step)] for y in range(2 * step)]
+            centers = [i * step + step // 2 for i in range(max(target, 2))]
+            self.assertEqual(
+                image_pipeline.cell_downscale(rows, target, 2),
+                [[(y, x) for x in centers[:target]] for y in centers[:2]],
+            )
+
     def test_partial_alpha_becomes_transparent(self):
         rows = [[(255, 0, 0, 10), (255, 0, 0, 255)]]
         frame = image_pipeline.frame_from_rgba(rows, SPEC["palette"], 2, 1)
@@ -363,6 +372,21 @@ class BackendTest(unittest.TestCase):
                 )
             self.assertFalse((out / "blink.gif").exists())
             self.assertTrue((out / "wink.gif").is_file())
+
+    def test_aseprite_tolerates_a_corrupt_previous_sheet_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            fake, _log = write_fake_aseprite(root)
+            out = root / "out"
+            out.mkdir()
+            env = quiet_env(ASEPRITE=str(fake), PATH=tmp)
+            options = backends.RunOptions(backend="aseprite", scale=2, env=env)
+            for previous in ("{", '{"meta": {"frameTags": ["blink", null]}}'):
+                (out / "sheet.json").write_text(previous)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    backends.run(SPEC, out, options)
+                sheet = json.loads((out / "sheet.json").read_text())
+                self.assertEqual(list(sheet["frames"]), list(SPEC["frames"]))
 
     def test_cli_ingest(self):
         with tempfile.TemporaryDirectory() as tmp:

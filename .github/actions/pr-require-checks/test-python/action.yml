@@ -35,7 +35,7 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Set up Python
     uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -61,6 +61,8 @@ runs:
     with:
       path: ~/.cache/ms-playwright
       key: ${{ env.BROWSER_CACHE_KEY }}-${{ runner.arch }}
+  - name: Install Claude Code
+    uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
   - name: Install locked plugin test toolchains
     id: toolchains
     env:
@@ -98,7 +100,6 @@ runs:
       EXPLAINER_VIDEO_REQUIRE_DEPS: '1'
       SPEECH_REQUIRE_DEPS: '1'
       DEMO_VIDEO_REQUIRE_DEPS: '1'
-      INVENTORY_REQUIRE_ACORN: '1'
       CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
       PLUGIN_TEST_REQUIRE_NODE: '1'
     shell: bash

@@ -21,14 +21,12 @@ Stdlib only. Python 3.9+.
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from gate_common import Failures, is_int, reject_duplicate_keys
+from gate_common import Failures, is_int, load_json, run_gate, sha256_hex
 
 MANIFEST_SCHEMA = "node-manifest/v1"
 INVENTORY_SCHEMA = "node-inventory/v1"
@@ -44,24 +42,10 @@ def fail(code: int, message: str) -> NoReturn:
     sys.exit(code)
 
 
-def sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def load_json(path: str, what: str):
-    try:
-        with Path(path).open("rb") as fh:
-            raw = fh.read()
-    except OSError as exc:
-        fail(2, f"cannot read {what} {path!r}: {exc}")
-    try:
-        return json.loads(raw, object_pairs_hook=reject_duplicate_keys)
-    except ValueError as exc:
-        fail(
-            2,
-            f"{what} {path!r} is not parseable JSON: {exc}. "
-            f"An unparsable {what} is a failed run, not a clean one.",
-        )
+def load_input(path: str, what: str) -> Any:
+    return load_json(
+        path, what, fail, f" An unparsable {what} is a failed run, not a clean one."
+    )
 
 
 def _verify_manifest_nodes(
@@ -228,14 +212,7 @@ def _check_evidence(
 
 
 def check_row(index: int, row, node, data: bytes, failures: Failures) -> bool:
-    label = f"row[{index}]" + (
-        f" (node_id {row.get('node_id')!r})"
-        if isinstance(row, dict) and "node_id" in row
-        else ""
-    )
-    if not isinstance(row, dict):
-        failures.add(f"{label}: not a JSON object.")
-        return False
+    label = f"row[{index}] (node_id {row['node_id']!r})"
     unknown = set(row) - ROW_KEYS
     if unknown:
         failures.add(f"{label}: unknown keys {sorted(unknown)}.")
@@ -315,8 +292,8 @@ def main(argv=None) -> int:
     if not data:
         fail(2, f"snapshot {args.snapshot!r} is empty (0 bytes).")
 
-    manifest = load_json(args.manifest, "manifest")
-    inventory = load_json(args.inventory, "inventory")
+    manifest = load_input(args.manifest, "manifest")
+    inventory = load_input(args.inventory, "inventory")
 
     failures = Failures("check_inventory")
     nodes_by_id = check_manifest(manifest, data, failures)
@@ -362,12 +339,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception as exc:
-        sys.stderr.write(
-            f"check_inventory: ERROR: internal failure "
-            f"{type(exc).__name__}: {exc}. This is a gate bug; the run is "
-            f"NOT clean.\n"
-        )
-        sys.exit(3)
+    run_gate("check_inventory", main)

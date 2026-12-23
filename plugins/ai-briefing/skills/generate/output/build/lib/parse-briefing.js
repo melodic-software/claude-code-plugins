@@ -140,7 +140,7 @@ function extractDate(body, headline) {
 
 const ISO_DATE = /(?<![\w-])(\d{4})-(\d{2})-(\d{2})(?![\w-])/;
 
-function ymdMatchToMs(match) {
+export function ymdMatchToMs(match) {
   return Date.UTC(parseInt(match[1], 10), parseInt(match[2], 10) - 1, parseInt(match[3], 10));
 }
 

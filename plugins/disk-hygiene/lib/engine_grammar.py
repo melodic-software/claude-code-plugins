@@ -58,7 +58,7 @@ run-marker lock is taken) and builds its tables once at import.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -96,21 +96,18 @@ class Flag:
     """One command-line flag, as the parser declares it and the guard admits it."""
 
     name: str
-    takes_value: bool = field(default=True, kw_only=True)
-    required: bool = field(default=False, kw_only=True)
-    repeatable: bool = field(default=False, kw_only=True)
-    choices: frozenset[str] | None = field(default=None, kw_only=True)
-    pattern: re.Pattern[str] | None = field(default=None, kw_only=True)
-    external_check: str | None = field(default=None, kw_only=True)
-    requires: str | None = field(default=None, kw_only=True)
-    value_type: str | None = field(default=None, kw_only=True)
-    metavar: str | None = field(default=None, kw_only=True)
-    example: str | None = field(default=None, kw_only=True)
-    help: str | None = field(default=None, kw_only=True)
-
-    def __post_init__(self) -> None:
-        if isinstance(self.pattern, str):
-            self.pattern = re.compile(self.pattern)
+    _: KW_ONLY
+    takes_value: bool = True
+    required: bool = False
+    repeatable: bool = False
+    choices: frozenset[str] | None = None
+    pattern: re.Pattern[str] | None = None
+    external_check: str | None = None
+    requires: str | None = None
+    value_type: str | None = None
+    metavar: str | None = None
+    example: str | None = None
+    help: str | None = None
 
     @property
     def dest(self) -> str:
@@ -161,6 +158,18 @@ def _file_flag(name: str, **options: Any) -> Flag:
     return Flag(name, external_check=AUTHORIZED_DATA_ROOT_FILE, **options)
 
 
+def _policy_flags() -> tuple[Flag, ...]:
+    return (
+        Flag("--policy", example="policy.json"),
+        Flag(
+            "--user-policy",
+            example="policy.json",
+            help="the file the policy_file userConfig option names",
+        ),
+        Flag("--project-dir", example="project-dir"),
+    )
+
+
 _IMMEDIATE_BASENAME = r"(?!\.\.?$)[^/\\]+"
 
 SUBCOMMANDS: tuple[Subcommand, ...] = (
@@ -169,13 +178,7 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
         (
             Flag("--target", required=True, example="target-dir"),
             _file_flag("--output", required=True),
-            Flag("--policy", example="policy.json"),
-            Flag(
-                "--user-policy",
-                example="policy.json",
-                help="the file the policy_file userConfig option names",
-            ),
-            Flag("--project-dir", example="project-dir"),
+            *_policy_flags(),
             Flag(
                 "--in-flight-refs",
                 example="in-flight-refs.json",
@@ -243,13 +246,7 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
         (
             Flag("--target", required=True, example="target-dir"),
             _data_root_flag(),
-            Flag("--policy", example="policy.json"),
-            Flag(
-                "--user-policy",
-                example="policy.json",
-                help="the file the policy_file userConfig option names",
-            ),
-            Flag("--project-dir", example="project-dir"),
+            *_policy_flags(),
             Flag(
                 "--deep",
                 takes_value=False,
@@ -394,13 +391,19 @@ def is_argument(value: str) -> bool:
     return bool(value) and not value.startswith("-")
 
 
+def _literal_rule(flag: Flag, value: str) -> str | None:
+    if not is_argument(value):
+        return "must be a literal, not empty or starting with '-'"
+    if flag.choices is not None and value not in flag.choices:
+        return f"must be one of: {', '.join(sorted(flag.choices))}"
+    if flag.pattern is not None and flag.pattern.fullmatch(value) is None:
+        return f"must match {flag.pattern.pattern}"
+    return None
+
+
 def literal_value_ok(flag: Flag, value: str) -> bool:
     """Everything about a value this declaration can judge without context."""
-    if not is_argument(value):
-        return False
-    if flag.choices is not None and value not in flag.choices:
-        return False
-    return flag.pattern is None or flag.pattern.fullmatch(value) is not None
+    return _literal_rule(flag, value) is None
 
 
 def match_invocation(
@@ -441,19 +444,12 @@ def _order_rule(spec: Subcommand) -> str:
 
 
 def _value_problem(flag: Flag, value: str, checks: dict[str, object]) -> str | None:
-    if not is_argument(value):
-        rule = "must be a literal, not empty or starting with '-'"
-    elif flag.choices is not None and value not in flag.choices:
-        rule = f"must be one of: {', '.join(sorted(flag.choices))}"
-    elif flag.pattern is not None and flag.pattern.fullmatch(value) is None:
-        rule = f"must match {flag.pattern.pattern}"
-    elif flag.external_check is not None:
+    rule = _literal_rule(flag, value)
+    if rule is None and flag.external_check is not None:
         check = checks.get(flag.external_check)
         if not (callable(check) and bool(check(value))):
             rule = f"is not the {flag.external_check}"
-        else:
-            return None
-    else:
+    if rule is None:
         return None
     return f"{flag.name} value {clip_token(value)} {rule}."
 

@@ -24,7 +24,6 @@ function run(cmd: string, args: readonly string[]): void {
 
 export function installToolchains(): void {
   run("npm", ["ci"]);
-  run("bash", [".github/scripts/pr-require-checks/install-latest-claude.sh"]);
   run("npm", ["ci", "--prefix", "scripts/ci-deps"]);
   run("python", [
     "-m",
@@ -37,10 +36,6 @@ export function installToolchains(): void {
     ".github/requirements-ci.txt",
     "--requirement",
     "plugins/animation/requirements.txt",
-  ]);
-  run("python", [
-    "plugins/harness-ops/skills/inventory/scripts/parser_reader.py",
-    "--install",
   ]);
   run("node", [
     "node_modules/playwright/cli.js",

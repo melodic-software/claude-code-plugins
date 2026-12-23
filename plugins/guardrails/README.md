@@ -2,7 +2,7 @@
 
 A Claude Code plugin bundling 23 toggleable **safety guards** that catch risky agent
 actions the moment they happen, before a write lands or a bash command runs, and
-four git-hook checks that cover every commit and push. Each guard has its own kill
+three git-hook checks that cover every commit and push. Each guard has its own kill
 switch, listed under [Per-hook kill switches](#per-hook-kill-switches).
 
 ## Contents
@@ -28,18 +28,20 @@ switch, listed under [Per-hook kill switches](#per-hook-kill-switches).
 
 Since **0.31.0** the always-on guards are registered through one dispatcher per event,
 `hooks/run-guards.sh`, which reads the payload once, extracts its fields with one `jq`
-process, and sources each guard in turn inside that one bash process. Since **0.41.3**
-those rows are exec form: `"command": "node"` with `hooks/exec-bash.mjs` and the
-dispatcher script in `args`. Each fire starts two processes: node, which finds bash
+process, and sources each guard in turn inside that one bash process. The
+`Bash|PowerShell`, `Bash|Monitor` and `PreSkillShellCommand` rows are shell form with
+`"shell": "bash"` and start no node. The Write/Edit, MCP and `Monitor` dispatcher rows are
+exec form: `"command": "node"` with `hooks/exec-bash.mjs` and the dispatcher script in
+`args`. Each fire of those starts two processes: node, which finds bash
 (the candidate order is in [the launcher's contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-budget/README.md#the-exec-bashmjs-launcher); on Windows it is Git Bash,
 never the WSL relay) and spawns it, then that bash, which sources every guard in one
 process. The table below
 still names every guard, and every guard still ships as its own script with its own
-contract test, kill switch, and telemetry envelope, deciding exactly as it did as a
+contract test and kill switch, deciding exactly as it did as a
 standalone hook. `hooks/hooks.json` lists each guard by file name as an argument of the
 dispatcher for its event, so the registration stays readable per guard. What the
 dispatcher owns: the spawn shape (one bash process per Bash/PowerShell call where there
-were eight, one per Write/Edit PreToolUse where there were three, each started by
+were eight, one per Write/Edit PreToolUse where there were three, the latter started by
 the node entry), the exit code (2 if any guard blocks, and every
 guard still runs so a command that trips two guards shows both reasons; that
 is deliberate, not leftover work, so a dual-blocked PowerShell sink prints both
@@ -104,7 +106,7 @@ In a session that loads a mod, don't rely on this plugin's `PreToolUse` hooks al
 | **secret-pattern-detection** | PreToolUse · Write \| Edit \| NotebookEdit **and** `mcp__github__push_files` \| `mcp__github__create_or_update_file` (also `mcp__plugin_<plugin>_github__<tool>`, see Scope notes) | **Blocks** (exit 2) | High-confidence secret/credential patterns (AWS/GitHub/GitLab/Slack/Stripe/OpenAI keys, PEM private keys) in new file content. Since **0.32.0** also in content bound for a GitHub repository through an MCP write, where there is no local file to fix afterwards and no pre-commit hook on the path. |
 | **hardcoded-path-check** | PreToolUse · Write \| Edit \| NotebookEdit **and** `mcp__github__push_files` \| `mcp__github__create_or_update_file` (also `mcp__plugin_<plugin>_github__<tool>`, see Scope notes) | **Blocks** (exit 2) | Hardcoded machine-specific paths: Windows drive-letter homes, macOS/Linux user homes, machine-specific repo checkout roots. Since **0.32.0** also on the GitHub MCP write lane, which catches the session's own checkout path leaking into pushed content. |
 | **block-no-verify** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | Git hook-bypass attempts on `git commit` / `git push`: `--no-verify` / `-n`, `core.hooksPath=` assignment, and hook-manager disable env vars, a configurable prefix set defaulting to `lefthook`, `husky`, `pre_commit`, `simple_git_hooks` (e.g. `LEFTHOOK=0`, `HUSKY=0`, `PRE_COMMIT_*=false`), tunable via `block_no_verify_hook_manager_prefixes`, including inside compound `cd … && …` commands. Also a persistent `git config core.hooksPath <dir>` in any scope, unless `<dir>` is exactly `.githooks`, the directory plain shared git hooks live in, set at local scope while `.githooks/` holds the guardrails dispatcher: a real directory whose `pre-commit`, `pre-push` or `commit-msg` is a regular file, not a symlink, with the line `# checks-dispatcher v1`. The marker is trusted as is, since `.githooks` only runs content a merged change controls; it keeps the guard from approving the key where guardrails is not installed. Known residual: the check reads the working directory, not a `cd other &&` target, so that compound sets the key in a clone whose `.githooks/` it never checked, whose commits then run whatever that directory holds, or no hooks if it is missing. `git -c checks.skipmissing=<tool>`, the check-placement skip key a git-hook check honors only for a missing tool, is allowed. Hook installs through Bash are blocked too: `-c core.hooksPath` on any subcommand (`-c core.hooksPath=/dev/null` passes only on a read or checkout subcommand on a fixed list, such as `rev-parse`, `worktree` or `checkout`, so an alias or `submodule foreach` cannot reach a commit with hooks off); `-c` or `git config` writes of [`hook.<name>.*`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-hookltfriendly-namegtcommand), `include.path`, `includeIf.*.path`, `init.templateDir`, a non-boolean `core.fsmonitor`, and every [git-config](https://git-scm.com/docs/git-config) key whose value git runs as a command (`core.sshCommand`, `core.pager`, `core.editor`, `core.askPass`, `core.gitProxy`, `core.alternateRefsCommand`, `sequence.editor`, `diff.external`, `diff.<driver>.textconv` and `.command`, `merge.<driver>.driver`, `filter.<driver>.clean`, `.smudge` and `.process`, `credential.helper` and `credential.<url>.helper`, `gpg.program`, `gpg.<format>.program` and `gpg.ssh.defaultKeyCommand`, `pager.<cmd>`, `alias.<name>` and `submodule.<name>.update` starting with `!`, `remote.<name>.uploadpack`, `.receivepack` and `.vcs`, `uploadpack.packObjectsHook`, `gc.recentObjectsHook`, `trailer.<token>.cmd` and `.command`, `mergetool.<tool>.cmd`/`.path`, `difftool.<tool>.cmd`/`.path`, `browser.<tool>.cmd`/`.path`, `man.<tool>.cmd`/`.path`, `guitool.<name>.cmd`, `interactive.diffFilter`, `imap.tunnel`, `instaweb.browser` and `.httpd`, `help.browser`, `web.browser`, `sendemail.toCmd`, `.ccCmd`, `.headerCmd` and `.sendmailCmd` (identity forms included) and `sendemail.smtpServer` naming a program, `url.ext::….insteadOf`, `protocol.allow=always`, and `protocol.ext.allow` other than `never`) unless the value runs nothing of the agent's choosing (empty, a boolean, `:` or `cat`); plus `git config --edit`, whose editor can write any key, `git config --rename-section` into those sections, a key named through an expansion, `git init`/`git clone --template`, and `git clone -c`/`--config` of those keys. Setting these keys is owner work, including the common `core.editor`, `core.pager` and `gpg.program`. Also blocked: `GIT_CONFIG_KEY_<n>` naming those keys or built from a variable, `GIT_CONFIG_PARAMETERS` naming them, `GIT_TEMPLATE_DIR`, `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_SYSTEM` at anything but `/dev/null`, and `HOME` or `XDG_CONFIG_HOME` repointed in a command that runs git. Shell writes into a hooks directory (`.git/hooks`, `.githooks`, `.husky`, the repository's own `core.hooksPath`, or a path whose hooks or config parent is a variable) or a git config file are blocked: redirects including `>&file`, `tee`, `cp`, `mv`, `install`, `ln` and a link to a hooks directory or config file, `rsync`, `chmod`, `dd of=`, `sed -i`, `curl -o`/`--output-dir`/`-O`, `wget -O`/`-P`, `tar -C`, `unzip -d`, bundled short flags and a `timeout` prefix included, resolving relative paths through earlier `cd` and `pushd`, a directory destination through the names copied into it, and failing closed on a glob or brace target near `git` or `hook`. An interpreter (`python`, `node`, `ruby`, `perl`, `awk`, `php`, `pwsh`), `xargs` or `find -exec` fails closed when the command names a hooks directory or git config file. PowerShell `Set-Content`, `Add-Content`, `Out-File`, `Tee-Object`, `Copy-Item`, `Move-Item`, `New-Item` (symbolic links included) and `>` are judged the same way. Reading hooks and `lefthook install` pass. |
-| **block-lefthook-content-skip** | PreToolUse · Write \| Edit | **Blocks** (exit 2). Shares `block_no_verify_enabled` | A Write or Edit of a `lefthook-local` config (`lefthook-local.{yml,yaml,json,jsonc,toml}`, dotted or under `.config/`) that names `guardrails-remote-pre-commit-content` or `guardrails-remote-pre-push-content`, the secret and machine-path scans, which have no per-clone skip. An Edit elsewhere in a file that already names one is blocked too; an Edit whose `old_string` names the scan and whose `new_string` does not, which deletes the entry, passes. `block-no-verify` refuses the same skip from Bash and PowerShell, and a `LEFTHOOK_EXCLUDE` that names a scan or takes its value from an expansion it cannot read. Other `lefthook-local` edits and `LEFTHOOK_EXCLUDE` values pass. |
+| **block-lefthook-content-skip** | PreToolUse · Write \| Edit | **Blocks** (exit 2). Shares `block_no_verify_enabled` | A Write or Edit of a `lefthook-local` config (`lefthook-local.{yml,yaml,json,jsonc,toml}`, dotted or under `.config/`) that would skip a content scan, the secret and machine-path checks, which have no per-clone skip: one that names a scan job, lists a scan tag in `exclude_tags`, or puts `skip` or `only` on all of `pre-commit` or `pre-push`. The jobs (such as `guardrails-remote-pre-commit-content` and `standards-gitleaks`) and the tags (such as `security`) are the lists in [`lefthook-content-skip.sh`](hooks/lefthook-content-skip.sh). An Edit is judged by the text it leaves in the file, so one that removes every such entry passes. `block-no-verify` refuses the same skip from Bash and PowerShell, and a `LEFTHOOK_EXCLUDE` that names a scan job or tag or takes its value from an expansion it cannot read. Other `lefthook-local` edits and `LEFTHOOK_EXCLUDE` values pass. |
 | **block-dangerous-git** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2), handing the owner the command to run themselves (see [Owner-run commands](#owner-run-commands)) | Irreversible git operations: `push --force`/`-f` plus the equivalent leading-`+` refspec and `--mirror` forms, a refspec with an empty source (`:<ref>`, which deletes that ref on the remote; a lone `:` passes), and the unsafe `--force-with-lease` spellings, in the two kinds git itself treats differently. **No expected value** (bare `--force-with-lease` or `=<refname>`) leases against the remote-tracking ref, which git documents as "trivially defeated" by a background fetch, blocked unless `--force-if-includes` is present, which git documents as the mitigation for exactly this form. **A movable `=<refname>:<expect>`**, such as `origin/main`, `HEAD`, a tag, an *abbreviated* object id, or hex of the wrong width for this repository's hash format, all of which git resolves at push time, and gitrevisions resolves a short hex word as a ref before trying it as an object-id prefix, is blocked unconditionally, because git declares `--force-if-includes` a no-op alongside an explicit `:<expect>`. A lease passes only when `<expect>` is immutable: a **literal** object id of the pushed repository's own hash width (detection never evaluates substitutions, so resolve it with `git rev-parse` as a separate step and pass the result) (40 hex under SHA-1, 64 under SHA-256, read from `git rev-parse --show-object-format` with the command's own `-C`/`--git-dir`/`--work-tree`/`--namespace` replayed onto it; undeterminable fails closed) or the empty string asserting the ref must not exist. A lease that pins no full object id (no expected value with `--force-if-includes`, or the empty string) passes by default and is blocked when the `block_dangerous_git_unpinned_lease` option or the repository's `unpinned_lease` team key is `block` (see [Option details](#option-details)); every force-push block message names `--force-with-lease=<ref>:<full-sha>`, the one form that passes under both values. The other width is a ref name there, not an object id. git ignores a ref whose name is full-width hex for its own format, but resolves one of the other width like any name. git scopes a pin to its own ref, so a bare fallback alongside a pinned entry still governs every other ref being updated; where the same ref carries several lease entries, git consults the first, and so does this guard. A trailing `--no-force-with-lease` cancels every previous lease, and a push dry-run disarms the check. Also blocked: `reset --hard`, `clean` with a force flag (any dry-run flag disarms; on the Bash tool, a plain `git reset --hard` or `git clean -f` passes when git places both the work tree's top level and the common git directory under the system temp directory (`$TMPDIR`, `$TMP`, `$TEMP` or `/tmp`; `/var/tmp` persists across reboots, so it counts only when one of those variables names it) and `HOME` is not under it, and the command is that one git invocation alone, with no `-c` global, wrapper, alias, separator, quote, escape, expansion, redirection or glob), worktree-wide `checkout`/`restore` pathspecs (`.`, `:/`, `:(top…)`; path-scoped forms and `restore --staged .` pass), and forced `checkout -f` / `switch --discard-changes`. Also blocked: a `clone`, `fetch` or `pull` whose source is a local repository (a path or `file://` URL, with `file://localhost/...` and percent-encoded `file://` paths decoded; for `fetch` and `pull`, the named remote's URL from `git ls-remote --get-url`, the default remote's when none is named, `remotes.<group>` remote groups on `fetch`, or every remote under `--all` or `fetch.all=true`, capped at 32 unique remotes before refusing with the `local-partial-source` token; relative fetch/pull paths and remote URLs are resolved against the worktree top level, or git dir if bare) that is shallow (`rev-parse --is-shallow-repository`) or a partial clone (`extensions.partialClone`, or a `remote.*.promisor` set true), since a clone or fetch served from one nests on-demand fetches that can run for hours; a full local repository, the invoking repository's own object store (`git pull . main`), a UNC path and any forge URL (`https://`, `ssh://`, `host:path`) pass. Accepted unique-prefix abbreviations of the blocked long options and transfer value options (`--dep 1`, `--al`, `--mu`, `-m`, `--str`, etc.) match too. `branch -D` is deliberately not blocked (reflog-recoverable; sanctioned skill flows issue it). Per-repo/per-user allow-list via the `block_dangerous_git_allow` userConfig option (comma list, any subset of `push-force,push-lease-unsafe,push-delete,reset-hard,clean-force,checkout-dot,restore-dot,checkout-force,local-partial-source`). |
 | **block-windows-drive-tmp** | PreToolUse · Bash \| PowerShell **and** Write \| Edit \| NotebookEdit | **Blocks** (exit 2) | Windows-only: write targets that are a drive-root temp path: POSIX `/tmp`, MSYS `/c/tmp`, `C:\tmp`, or drive-root `\tmp`, which resolve to `<drive>:\tmp` instead of `%TEMP%` and accumulate at the volume root. On a stock Git for Windows install the Bash-tool POSIX `/tmp` is a `usertemp` mount of `%TEMP%` itself, so that spelling is not blocked there; `/c/tmp`, `C:\tmp`, `\tmp`, PowerShell `/tmp`, and the file-path lane still are. The guard reads that from the `/tmp` line of `/proc/mounts` (the `usertemp` option, or a source equal to `%TEMP%`) and runs `cygpath` and `mount` only when that file is unreadable or has no `/tmp` line. On the **command lane** each `;`, `\|` or `&` segment is checked, and a second pass also checks each line, subshell, unquoted `$(...)` and backtick body (heredoc bodies and `#` comments are left to the first pass); a `cp`/`mv`/`install` destination is also read with redirections and a `find -exec ... \;` terminator set aside, so `cp a C:/tmp/x 2>&1` blocks. On that lane redirects and write utilities (`mkdir`/`mktemp`/`tee`/`cp`/`curl -o`/`--output-dir` (bare or bundled, as in `-sSLo`)/`wget -O`/`Set-Content`/`Out-File`/…) are blocked; on the **file-path lane** (since **0.30.0**) the tool's own `file_path` / `notebook_path` is matched directly, because on a Write the path *is* the write target. Both lanes call one matcher, so the same spellings block and the same ones pass. Does not fire on non-Windows hosts; leaves `%TEMP%` / `$TEMP` / `$TMPDIR` / `$env:TEMP` / `/var/tmp`, relative `./tmp`, `foo/tmp`, `/tmpdir`, `C:/tmp2` and UNC `\\server\tmp` alone. Covers the `tmp` spellings only: `C:\Temp` and other `Temp` directories are not matched. Inline python `open (` and `getattr(__builtins__,'open')(` count as writes, except a provable read: a bare one-argument `open(` (optional read-only mode `r`/`b`/`t`, optional literal `encoding=`/`errors=`/`newline=`) followed by `.read(`/`.readline(`/`.readlines(` or wrapped whole in `json.load(`, e.g. `json.load(open('/tmp/x.json'))`. That exemption is judged over the whole unsplit command, never per segment, and applies only when that command is one plain python run (`python`, `python3` or `py` with plain flags) whose code is its `-c` string or a heredoc on stdin, with no pipe, `;`, `&&`, redirect, argument, wrapper, second command or later line, so a pipeline cannot lift the path out of the text and write it (`echo "open('/c/tmp/x').read()" \| cut -d "'" -f2 \| xargs tee`): every `open` in the command must be such a read and no drive-root temp path may remain outside those calls, so a decoy read beside a write (`os.system`, `shutil.copy`, a second `open(..., 'w')`, a heredoc body) still blocks. Fail-closed: the method form (`Path(...).open()`), a variable or non-read mode, an argument that is not a plain path (a leading pipe that Ruby's `open` runs as a subprocess, `%x[...]`, `#{...}`), an argv operand, any `\`, `$` or backtick in the command, and indirection (`exec`, `eval`, `getattr`, `subprocess`, `os.popen`, ...) keep the block. Quoted `open(` / `write_text(` text counts as data only when the whole command, with every quoted string replaced by one placeholder word, is exactly one of `gh issue` or `gh pr` with `create`, `comment` or `edit`, `git commit`, `git tag`, `echo` or `printf`, with plain flag words, on the Bash tool and with no `\`, `$`, backtick, operator, newline, glob or redirect, so `gh issue create --body "...open('/tmp/x','w')..."` passes while any other command, including an interpreter this guard does not know, blocks. The read exemption also keeps the block when the token `tmp` remains outside the read calls. A deterrent over one command string, not a sandbox: concatenated or computed paths pass. |
 | **block-exported-msys-pathconv** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | Windows-only: an **exported** `MSYS_NO_PATHCONV` / `MSYS2_ARG_CONV_EXCL` (also the `declare -x` / `typeset -x` spellings), which switches off MSYS argv rewriting for every *later* command in the same command string. A later path argument then reaches a Windows-native program unconverted and git resolves its leading `/` against the current drive, so `git worktree add /d/worktrees/x` creates `<current-drive>:\d\worktrees\x` (#2870). Deliberately keys on the environment, not on a path shape: the incident command's path argument was identical to one that had already worked. A prefix whose command word is a **shell** (`MSYS_NO_PATHCONV=1 bash -c '…'`, `env … sh -c '…'`) blocks too: the prefix scopes to one *process*, and when that process is an interpreter, one process is every command inside it. A prefix on a **non-shell** command word (`MSYS_NO_PATHCONV=1 git show …`) and a bare assignment are not matched. The first scopes to exactly that command, and the second has no effect at all because the MSYS runtime reads the environment. Does not fire on non-Windows hosts. |
@@ -118,14 +120,14 @@ In a session that loads a mod, don't rely on this plugin's `PreToolUse` hooks al
 | **block-cross-domain** | PreToolUse · Bash \| PowerShell | **Blocks** (a `deny` decision on stdout, exit 0); a malformed map is reported to the user once per session | From a session whose `cwd` is in one identity domain, a command that names another domain's path, a read as much as a write, or puts another domain's identity marker in an identity position. From every session, in a domain, neutral or on a host with no map, a command that writes the machine's git identity: a `git config` with `--global`, `--system` or `--file <identity file>` that sets, adds, replaces or unsets `user.email`, `user.signingkey`, `user.useConfigOnly`, `credential.helper` (also `credential.<url>.helper`), `core.sshCommand`, `core.hooksPath`, `include.path` or an `includeIf` key, renames or removes the section holding one, or opens `--edit`; and a shell write to an identity file (a redirection, `tee`, `touch`, `truncate`, `rm`, `unlink`, `shred`, `mv`, the destination of `cp`, `install`, `ln`, `rsync` or `scp`, `sed -i`, `perl -i`, `dd of=`, and the PowerShell writers such as `Set-Content`, `Out-File`, `Remove-Item` and `Copy-Item -Destination`). An identity file is `~/.gitconfig*`, any `*.gitconfig`, and each path in the map's `identity_files` with every path below it. Reads pass: `--get` and the other `--get-*` forms, `--list`, `git config get` and `list`, the old form with a key and no value, and a command that only reads the file. The domains come from a machine-local map, `${CLAUDE_PLUGIN_DATA}/identity-domains.json`. Config shape: `domains.<name>` holding `roots` (absolute roots per OS, keyed `linux`, `macos` and `windows`), `owners`, `identity_markers` and optional `gh_config_dir` and `az_config_dir`, then top-level `owner_roots` (absolute directories per OS, each holding one directory per owner or flat `<owner>-<repo>-<slug>` trees), `identity_files`, `shared_exceptions` (entries `{"path": <dir>, "from": [<domain>], "to": <domain>}`) and `messages`. Only `domains` and each domain's `roots` are required, and an unknown key makes the map malformed. `/guardrails:setup apply identity-domains` writes it from the identity domains `/harness-ops:machine-profile` recorded, after you confirm, and asks for the owners, markers, `az_config_dir` and shared exceptions the profile lacks; you can also write it by hand. Keep it out of every tracked file. With no map the guard checks identity writes alone, and parses only a command whose text holds both `git` and `config`. With one, it compiles the map with `jq` into `identity-domains.cache` beside it once per change of the map or of `HOME`, classifies the session `cwd` into the domain whose path holds it (the longest path wins) or neutral, and tests the command text, quotes dropped, for each path and marker; only a command that names one is parsed. A domain's paths are its roots and, for each owner, `<owner root>/<owner>` for each of this host's `owner_roots`, or `~/src/github.com/<owner>` and `~/worktrees/github.com/<owner>` when the map gives this host none, plus any name there that starts with the owner and a `-` (of two listed owners the longest that fits holds it, an owner no domain lists reads as the listed one it starts with, a root above such a name is named as well, and a `cwd` such a name holds stays with any root or owner directory that holds it; the `-` only adds names, and so denies), matched in any case and spelled as written, as a Windows drive path with either slash or escaped backslashes, in the MSYS (`/c/...`), Cygwin (`/cygdrive/c/...`) and WSL (`/mnt/c/...`) forms of a drive path, or, below `HOME`, after `~`, `$HOME` or `%USERPROFILE%`. The deny reason names the session's domain and the others. A marker in a path's place never denies; from a `cwd` in a domain, a command is denied that puts another domain's `identity_markers` entry in an identity position: the URL or name of `git remote add` or `set-url`, the value of `git config` or `git -c` for `user.email`, `user.name`, the `author.*` and `committer.*` keys or `remote.<name>.url`, `git commit --author`, and an assignment to `GH_CONFIG_DIR`, `AZURE_CONFIG_DIR` or a `GIT_AUTHOR_*` or `GIT_COMMITTER_*` variable (`NAME=value`, `export`, `env`, PowerShell's `$env:NAME =`). That deny's reason names the identity position. Only `identity_markers` entries are matched there. Setup fills `gh_config_dir` from the profile but adds a marker only for each `--marker` you give it. The same marker anywhere else, a commit message or an `echo`, is allowed, and a marker the session's own domain also lists never denies. A domain's `gh_config_dir` and `az_config_dir` are matched against the directory each `gh` and `az` call runs with: the `GH_CONFIG_DIR` or `AZURE_CONFIG_DIR` the command sets for it (`NAME=value` before it or after `env`, an earlier `export`, `unset` or PowerShell `$env:NAME =`), else the one in the hook's own environment. From a `cwd` in a domain with a `gh_config_dir`, a `gh` call that does not run with it is denied; from a domain with none, which uses the default, a `gh` call that runs with another domain's is denied; `az` likewise. `gh --version` and `az --version` are exempt, and a directory compares in any case, with `~` or `$HOME` read as `HOME`. From a `cwd` in a domain with a `gh_config_dir`, a command that switches gh's account or removes `GH_TOKEN` is denied whatever `GH_CONFIG_DIR` it runs with: `gh auth switch`, `gh auth login` and `gh auth logout`, `unset GH_TOKEN`, `export -n GH_TOKEN`, `env -u GH_TOKEN` (also `-uGH_TOKEN` and `--unset=GH_TOKEN`), an assignment that empties it (`GH_TOKEN=`, PowerShell's `$env:GH_TOKEN = ''` or `= $null`), and PowerShell's `Remove-Item Env:GH_TOKEN`; a plain `gh` call, `gh auth status` included, is judged by the config-directory rule alone. From a neutral `cwd` nothing but an identity write is denied. A shared exception opens one directory of its `to` domain to sessions in its `from` domains, one way: from a `from` domain, a command that names the directory or a path below it is allowed when every other domain's path it names is inside the directory too and its text holds no `..`; any character right after the directory's name other than `/`, whitespace or a word-ending operator (`;&\|<>()`), such as a glob, brace or expansion (`shared*`, `shared{,-x}`) or one that continues a sibling's name (`shared+x`, `shared~x`), denies it too. A session in `to`, or in a domain `from` does not list, gets nothing from it. The `path` must be a path of `to` on this host, outside every domain nested there; one that is not, or an entry left as a plain string from the earlier shape, grants nothing, leaves the map well formed, and is named in a once-per-session notice that says to re-run setup. The telemetry envelope records `cwd` (`domain` or `neutral`), `form` (`prefilter-miss`, `not-named`, `own-domain`, `other-domain`, `identity-deny`, `config-deny`, `auth-deny`, `identity-write-deny` or `map-malformed`) and status `blocked` for a denied call, never a domain name; its `subject` is the command word, as in every guard's envelope. Declared gaps: a tree in a flat owner root whose name does not start with its owner, and a shared exception inside a flat tree, which grants nothing; and it reads command text, a deterrent and not a sandbox, so it does not see a computed path (a variable, a substitution, a path spelled in pieces), a script run by name, a heredoc body (even one a shell runs), a path relative to the cwd or a symlink into a root, nor an identity position, an identity write or a `gh` or `az` call inside a `bash -c` or `sh -c` operand. A malformed map, or no `jq` on the hook `PATH`, turns the whole guard off, the identity-write rule included. Kill switch: `block_cross_domain_enabled`. |
 | **merge-guard** | PreToolUse · Bash \| PowerShell **and** `mcp__<server>__merge_pull_request` \| `mcp__<server>__enable_pr_auto_merge` | **Blocks** (exit 2) | A pull-request merge, auto-merge and merge-queue requests included, while the PR carries a hold label (`do-not-merge`, `pr-verify-failed`, `security: outside-actor` or one the tracker binding's `merge_hold_labels` adds, matched without case, refused as soon as the PR is read), any merge while that setting on the default branch is not a list of labels or its file, `docs/conventions/work-items.yaml`, does not parse, and a merge while it has an unresolved review thread (outdated ones included), a reviewer whose latest decisive review requests changes, or a failed check run or commit status on its head commit (only the newest run of each check by creation order counts, so a run a later run of the same check superseded does not block; a skipped or neutral run never supersedes a completed run with a real conclusion, though it does supersede a pending or cancelled one; a cancelled run is also superseded by a newer successful run of the same app, in another check suite, named `<name> (...)` (a skipped, neutral or failed leg does not clear it), since a matrix job cancelled before it expanded reports under its bare name, and an unrelated workflow's `<name> (...)` job in another suite clears it too, which the check-runs payload cannot tell apart; a check listed in `merge_guard_ignored_checks` as `<app slug>:<name>`, by default `github-actions:Merge,github-actions:merge`, the pr-merge lane's own job, is never judged, and one listed as `<app slug>:<name>@<owner>/<repo>:<base branch>` is not judged on a PR into that base of that repository only (the repository matched without case, the branch with case), and since a check run does not name its workflow, every GitHub Actions job named `Merge` or `merge` is ignored by that default; a failed run whose failure annotation says it was `superseded by full run <url>/actions/runs/<id> in flight on <head sha>`, as the contract-only ci-status does, does not count: that full run's run of the same check decides, and the check is pending until it exists; a failed `CI Status` whose only failure annotations are one `Process completed with exit code N.` line and its pr-verify hold line for this PR and head (`#<n>: pr-verify has no verdict on <sha> yet; ...` or `#<n>: pr-verify's status on <sha> is <state>; ...`, the state error, failure or pending), with no other check, thread or change request blocking, is the pr-verify wait below instead: `no-verify-pass`, or `verify-fail` on an unlifted FAIL, and once pr-verify has passed the head, or a trusted approval lifts its FAIL, `no-verify-pass` until `CI Status` re-runs on that; past the wait's 30 minutes it blocks as that failing check, as it does when a pr-verify read on that path fails); a pending check blocks an immediate merge but not an auto-merge or merge-queue request, which waits for checks by design. When nothing else blocks, a merge, auto-merge or merge-queue request of a PR pr-verify judges is blocked until a PASS or PASS-NOTES verdict exists at the PR's head or 30 minutes have passed since the head's last check finished (then it runs, with a notice that no verdict was read), read as `/source-control:pull-request merge` reads it (the `pr-verify-<pr>-<head>-pass` and `-pass-notes` artifact names, each also with the head-branch digest, from a successful pr-verify run on the default branch); the refusal names the head and says to wait for the verdict and retry. pr-verify judges a PR when the base branch has `.github/workflows/pr-verify.yml` and `merge.verify-authors` in its `docs/conventions/pr-pipeline.yaml` covers the author (`lane-or-owner` reads the base branch's trusted-actor list, or, when the base branch's `docs/conventions/source-control.yaml` sets `trusted_actors_source: standards`, `components/trusted-actors/trusted-actors.json` in the `<owner>/<repo>` its `standards_repository` names, at that repository's main commit; with no valid `standards_repository` the merge runs unchecked); a fork, a non-default base and a dependency-manager bot's PR are never judged and cost no read. A command that removes the `pr-verify-failed` label (`gh pr edit` or `gh issue edit --remove-label`, a REST `DELETE issues/{n}/labels/pr-verify-failed`, `gh label delete` or `gh label edit` of it, a REST `PATCH`, `POST` or `DELETE` of `labels/pr-verify-failed`, a GraphQL `removeLabelsFromLabelable`, `deleteLabel` or `updateLabel` naming it, or one whose label ids are not literal `LA_` ids) is blocked too: only a PASS at a newer head clears that label. A command that removes another hold label (the other labels in `hooks/merge-hold-labels.json`, plus `needs-human` and `needs-session`, matched without case; the tracker binding's `merge_hold_labels` is not read here) is blocked unless the whole Bash command is one lift of `do-not-merge`, `needs-human` or `needs-session` after its checks guard: `gh pr checks <N> [-R <repo>] --json name,bucket --jq 'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status")' \| grep -qx true && gh pr edit <N> [-R <repo>] --remove-label <label>` (either check-name order, or either check name alone, is accepted too), or `gh api -X DELETE repos/<owner>/<repo>/issues/<N>/labels/<label>` as the lift with `-R <owner>/<repo>` on the check; a `do-not-merge` lift may instead first pass `gh pr view <M> [-R <repo>] --json state --jq '.state=="MERGED"'` (or `'.state=="MERGED" or .state=="CLOSED"'`), for the pull request the hold waited on. Any other hold label, a label named by an expansion beside a hold name, `gh label delete` or `gh label edit` of a hold, the same through the API (a REST `PATCH`, `POST` or `DELETE` of `repos/<owner>/<repo>/labels/<label>`, or a GraphQL `deleteLabel` or `updateLabel` whose `LA_` ids are read as for `removeLabelsFromLabelable`), a GraphQL or `curl` removal of a pull request's hold, a second removal in the command, and a PowerShell removal are blocked. Removing `needs-human` or `needs-session` from an issue passes: a `gh issue edit`, REST or `curl` removal of one reads `issues/<N>` once for each number it names to tell an issue from a pull request, in the repository and on the host `gh` would use. A `-R` value is read as `gh` reads it: `OWNER/REPO`, `HOST/OWNER/REPO`, or an `https:`, `http:`, `git:`, `ssh:`, `git+ssh:` or `git+https:` URL or a `git@<host>:` address, whose host loses a port, user info and a leading `www.` and whose path loses a leading or trailing `/` and a trailing `.git`, written apart from `-R` or joined to it (`-R=o/r`, `-Ro/r`, `--repo=o/r`). A value an expansion builds (`-R "$R"`, `-R $(cat r)`) is blocked, and so is one `gh` would not read as a repository, or whose owner or name holds anything but letters, digits, `.`, `_` and `-`. A github.com `issues/<N>` URL given to `gh issue edit` is read as that number in the URL's repository, and a `pull/<N>` URL is refused as the pull request it names; any other URL is refused. An issue removal that names no repository (no `-R` or URL, or `{owner}/{repo}` in a REST path), in a command that also runs `cd`, `pushd` or `popd` or names `GH_REPO` or `GH_HOST`, is blocked, since the read could go to another repository. So is a removal whose repository names no host, in a command that names `GH_HOST` or `--hostname`, since the removal could go to another host. When that read fails, a removal that names its repository, a REST or `curl` removal, and any removal under a GitHub rate limit are blocked; a `gh issue edit` removal that names no repository runs unchecked with a notice. A REST `DELETE` whose path or URL an expansion builds, and such a `PATCH` or `POST` whose path names labels or is an expansion alone, is blocked in a command that names a hold label. The `api.github.com` host of a REST URL is matched without case, with or without a port such as `:443`, a `#` fragment is dropped from the path, and `repositories/<id>/...` is read as the repository with that id (one extra read). In a `curl` call every word that names that host is judged, a header value included, and a call whose words name two different merges is blocked. A path with an empty, `.` or `..` segment (`//`, `/../`) that leads to a hold label, a whole label set or a merge route is blocked. A command that clears or replaces the whole label set is blocked too, since it lifts every hold without naming one: REST `DELETE` or `PUT` on `issues/{n}/labels`, a `PATCH` or `POST` of `issues/{n}` with a `labels` field (GitHub takes `POST` in place of `PATCH`, and `gh api` with a field, or `curl` with data and no `-G`, sends `POST` when no `-X` is given; a `-f`, `-F`, `--field` or `--raw-field` joined to its value counts), GraphQL `clearLabelsFromLabelable`, and `updatePullRequest` or `updateIssue` with `labelIds`, including one held in a variable, and a REST `PATCH`, `PUT` or `POST` with a `labels` field whose path an expansion builds (a `POST` to a path ending in `/labels` or `/issues`, which adds labels or opens an issue, passes). Not covered: a `PATCH` or `POST` whose body comes from `--input` or a file, and the GitHub MCP server's issue label edits. A `gh pr merge --admin` (or `--admin=<value>` other than a literal false) into a base branch that uses a merge queue is blocked, and an `--admin` value from an expansion is blocked, since it merges around the queue; the refusal says to arm auto-merge instead. The guard reads `isMergeQueueEnabled` over GraphQL, or, where GraphQL is refused or fails, a `merge_queue` rule in `rules/branches/<base>` over REST; that read sees a ruleset's queue but not one branch protection requires, so a REST answer with no `merge_queue` rule runs the `--admin` merge with a notice, as when neither read answers (a rate limit blocks it). Merge paths: `gh pr merge` with any flags (`--admin` and `--auto` included), a `PUT` to `repos/{owner}/{repo}/pulls/{n}/merge` or to the Claude Code cloud route `pulls/{n}/ccr/auto_merge` through `gh api` or `curl`, the `mergePullRequest`, `enablePullRequestAutoMerge` and `enqueuePullRequest` GraphQL mutations through `gh api graphql` (the endpoint also as a full `https://api.github.com/graphql` URL) or `curl`, and the GitHub MCP server's merge tools under any server prefix. PR state is read over REST; review-thread resolution, which REST does not expose, comes from GraphQL, every page, where it is served and from the cloud route `pulls/{n}/ccr/review_threads` where GraphQL is refused (Claude Code on the web). Fails open with a notice to both the user and Claude when `gh` is missing or unauthenticated, a read fails, or its 35 s read budget runs out (kept under the row's 60 s timeout). An unresolvable target fails closed: a `gh pr merge` or REST merge whose repo or PR number comes from a shell variable, `$(...)` or backticks, or a bare `gh pr merge` whose current branch cannot be read or has no open PR, is blocked with the fix of writing `gh pr merge <number> -R owner/repo` literally. So is a merge whose repository is not a plain `owner/repo` name, whose host `gh` is not signed in to (neither in its `hosts.yml` nor the session's `GH_HOST`; the guard sends that host nothing), or whose host only `GH_HOST` or `--hostname` in the command names. So is, on the Bash tool, a command whose text is merge-shaped (`pr merge` after a word that is `gh` or cannot be read, such as `g""h` or `$GH`, a `pulls/.../merge` route, a merge mutation name; prose such as "Gated PR Merge" is not) and holds a backtick bash would run (read from the parse tree; once a shell reads program text, such as `bash -c` or `eval`, or a here-doc body is kept, any backtick counts), unless that merge text sits only in fully quoted words (no `$`, backslash or backtick in double quotes) that a top-level `printf` or `echo` prints, or that the `--body` or `-b` of one `gh pr` or `gh issue` `comment`, `create`, `edit` or `review` posts, and every other command in the call, substitutions included, is a literal `echo`, `printf` or `cat` (each only writes to standard output, `printf` with the format limits below), `date` (prints the time), `true` (does nothing) or `cd` (changes directory); any other program, path or wrapper, an assignment, a redirect, a `$name`, `$((...))` or `$'...'`, a function, a loop or `if`, a `printf` whose first argument is not one literal word, could be an option such as `-v`, or holds a conversion other than `%s`, `%b` and `%%`, or a `\u` or `\U` escape (zsh evaluates the argument of a numeric conversion or a `*` width as arithmetic, which runs a substitution in it), and a `gh` word that is not plain text or is any flag but `--body`, `--title`, `--repo`, `--comment`, `-b`, `-t` or `-R` keeps it refused, and text inside `$(...)` or backticks or in a pipe always counts, a `pr merge` or REST merge route continued with a backslash-newline (write the merge on one line; the command is never rewritten), and a command holding more than one merge (run each merge as its own command). The merge-text test resumes its search right after each `pr` it finds, so a match that starts in printed text cannot hide a merge inside it, and past 128 matches it counts the text as merge-shaped. The backtick and backslash-newline tests skip the body of a quoted heredoc (`<<'EOF'`) fed to a program that is not a shell, such as `python3 - <<'EOF'` or `git commit -F - <<'MSG'`. A reply or comment whose double-quoted body holds an unescaped backtick around a merge command, such as `` --body "run `gh pr merge 42`" ``, runs that command and is refused the same way, in an inline `--body`, a `-f body=...` value or a `gh api graphql` query string alike; single-quote the body, or post it from a file with `--body-file <file>`, or `-F body=@<file>` for `gh api` (a GraphQL variable included), because the guard reads only the command line, never a body file's contents. The guard finds the `gh` group and subcommand the way `gh` does, past any flags written before them (`gh -R o/r pr merge 42`, `gh pr --body x merge 42`, `gh issue --remove-label <label> edit 42`), so those forms are judged as the plain form is; a leading flag whose arity it does not know is read both with and without a value, and either reading can refuse. So is a `gh` word before the group from an expansion when a later word is a literal `merge` or the command's text holds `pr merge`, a merge route or a merge mutation name (a group that a literal `for` list binds, as in `for k in issue pr; do gh "$k" ...; done`, is judged as each value, and one that stays unresolved still blocks an `edit` or `delete` of a hold label, with the words after it also judged as a `gh api` call, so `gh "$K" -X DELETE repos/o/r/labels/needs-human` is blocked), and a `gh pr` subcommand, a flag before one, or a `-X` method taken from an expansion on a merge route (`gh "$F" pr merge`, `gh pr $VERB`, `gh pr --body="$B" merge`, `-X "$M"`), a `gh api` or `curl` call whose endpoint, URL or a field comes from an expansion in a command whose text also holds a `pulls/.../merge` route (with a `PUT` or a method from an expansion) or a merge mutation name (`X='repos/o/r/pulls/5/merge'; gh api -X PUT "$X"`, `gh api graphql -f query="$Q"`), and a `gh pr merge` with no `-R` or URL in a command that also runs `cd`, `pushd` or `popd` or names `GH_REPO`, since it then merges outside the session's repository. A `-R HOST/OWNER/REPO` is read without its host (a host other than github.com goes to `gh api --hostname`), a quote-split `gh pr mer"ge"` is parsed, a branch name is percent-encoded into the lookup, and a 404 on a repo the command wrote is blocked instead of run unchecked. So is a GraphQL merge mutation whose PR cannot be resolved (an id from a variable or `$(...)`, or more than one id bound to `pullRequestId`), with the fix of passing a literal `PR_...` id. Only the id bound to `pullRequestId` is checked, never a `PR_...` in another field. In a Claude Code cloud session GraphQL is refused, so every GraphQL merge mutation is blocked there; use `gh pr merge <number>`. A `curl -T` / `--upload-file` to the merge route counts as a `PUT`. `gh pr merge --help` and `--disable-auto` are not merges. Not covered: a merge from a script (Python, Node) or the web UI, a merge run through a launcher (`env`, `timeout`, `nice`, `xargs`, `sudo`), a child shell (`bash -c`) or `eval` with no backtick, a command word from an expansion (`$G pr merge`), a `gh` group and subcommand that both come from expansions (`gh "$A" "$B" 42`, `X='label delete needs-human'; gh $X --yes`), a `gh label` subcommand from an expansion (`gh label "$E" needs-human`), a `gh api` method that comes with the group in one variable (`K='api -X DELETE'; gh $K repos/o/r/labels/needs-human`), a REST `DELETE` of a whole label set whose repository one expansion builds (`repos/$R/issues/42/labels`) or whose full URL or path is in a variable, a percent-encoded digit in a merge route's pull request number, a URL with user info given to `gh api` (`https://x@api.github.com/...`), a GraphQL endpoint reached through a `..` segment, a `curl` call that names a literal `api.github.com` URL and takes a second URL from an expansion, a `curl` call whose merge or label request is followed by `--next` and another method, a `curl` URL that uses curl's own `[...]` or `{...}` globbing, and arithmetic that re-evaluates printed text ([#22041](https://github.com/melodic-software/claude-code-plugins/issues/22041)); the org ruleset requiring conversation resolution is the server-side backstop. A merge pays five REST calls, plus one per failed check run (three at most) to read its annotations, measured at 3.0 to 3.6 s in a Claude Code cloud session, and, when nothing else blocks, one scope read (up to four more over REST where GraphQL is refused, and two standards reads when the repository opts in) and for a judged PR up to four artifact reads plus one per matching run; any other command pays one string test. Every readiness condition above lives in `hooks/merge-readiness.sh`, a copy of the script `/source-control:pull-request merge` runs before it merges, so the guard and the skill cannot disagree; a refusal points at that skill. A failed check clears only by passing or through `merge_guard_ignored_checks`. Escape: `merge_guard_enabled` (off switch; a saved value of the former `block_unresolved_pr_merge_enabled` key is not read, so the guard comes back on); `merge_guard_ignored_checks` (comma list of `<app slug>:<name>` checks never judged, or `<app slug>:<name>@<owner>/<repo>:<base branch>` for one base only; empty judges all). |
 | **block-lane-pr-disable-auto** | PreToolUse · Bash | **Blocks** (exit 2) | Turning off auto-merge on a pull request the lanes App named by `block_lane_pr_disable_auto_app` opened (unset, a disable on any pull request a GitHub App opened is blocked, and one a person opened passes): `gh pr merge <n> -R <owner>/<repo> --disable-auto`, and the `disablePullRequestAutoMerge` mutation through `gh api graphql`. The pr-merge lane reads a disable by a `User` as the owner's veto and never arms that PR again, and a session runs under the owner's login. The block says to hold the PR with the `do-not-merge` label, which the lane disarms on and re-arms after by itself. The author is read with one `gh pr view <n> -R <owner>/<repo> --json author` call (a GraphQL `node` query for the mutation's `PR_...` id); a PR by any other author passes. A target it cannot read is blocked: a PR number, repo or node id from a shell variable, `$(...)` or backticks, a disable with no PR number or URL, one with no `-R` in a command that changes directory or names `GH_REPO` or `GH_HOST`, a mutation without exactly one literal `PR_...` id, and an author read that fails. Not matched: the PowerShell tool, a mutation read from a file, a command word from an expansion (`$GH pr merge`), a disable inside `bash -c`, `eval` or a wrapper such as `sudo`, and the web UI. With `gh` not on the hook's `PATH`, a target the guard can read passes unchecked. Escape: `block_lane_pr_disable_auto_enabled`. |
-| **block-fix-request-post** | PreToolUse · Bash \| PowerShell **and** the GitHub MCP comment, review, issue and pull-request write tools (`mcp__github__add_issue_comment`, `pull_request_review_write`, and the rest named in `hooks/hooks.json`) | **Blocks** (exit 2) | An agent posting the PR-fix lane fix request: a line starting `PR-fix lane: please fix this finding`, any case, which the address-feedback lane (`FIX_REQUEST` in `.github/scripts/pr-unblock/address-feedback.mjs`) acts on with push credentials when someone with write access posts it. A local session posts with the owner's token, so only the owner posts it, typed in the GitHub UI ([#8438](https://github.com/melodic-software/claude-code-plugins/issues/8438)). Covers `gh pr\|issue comment\|review\|create\|edit`, a writing `gh api` (GraphQL only for a mutation), and `curl` with a body to a GitHub API route; the body is read inline, from heredocs, and from every `--body-file`, `-F k=@file`, `--input`, `-d @file`, `cat` or `<` file. A line after `>`, inside a fence, or a mention later in a line passes, as does a command that only reads or greps the phrase. Escape: `block_fix_request_post_enabled`; for sessions working in a repository, `fix_request_post: allow` (default `block`) in its `docs/conventions/guardrails.yaml` at the local `origin/HEAD`, which then applies to posts to any repository. |
+| **block-fix-request-post** | PreToolUse · Bash \| PowerShell **and** the GitHub MCP comment, review, issue and pull-request write tools (`mcp__github__add_issue_comment`, `pull_request_review_write`, and the rest named in `hooks/hooks.json`) | **Blocks** (exit 2) | An agent posting the PR-fix lane fix request: a line starting `PR-fix lane: please fix this finding`, any case, which the address-feedback lane acts on with push credentials when someone with write access posts it. A local session posts with the owner's token, so only the owner posts it, typed in the GitHub UI ([#8438](https://github.com/melodic-software/claude-code-plugins/issues/8438)). Covers `gh pr\|issue comment\|review\|create\|edit`, a writing `gh api` (GraphQL only for a mutation), and `curl` with a body to a GitHub API route; the body is read inline, from heredocs, and from every `--body-file`, `-F k=@file`, `--input`, `-d @file`, `cat` or `<` file. A line after `>`, inside a fence, or a mention later in a line passes, as does a command that only reads or greps the phrase. Escape: `block_fix_request_post_enabled`; for sessions working in a repository, `fix_request_post: allow` (default `block`) in its `docs/conventions/guardrails.yaml` at the local `origin/HEAD`, which then applies to posts to any repository. |
 | **block-github-post-content** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | A command that posts a secret or a hardcoded machine-specific path to GitHub: `gh pr\|issue comment\|review\|create\|edit`, a writing `gh api`, or `curl` with a body to a GitHub API route, bare or inside `bash -c`, `eval`, or a script wrapper's command after `--` (split on `+++`). Reads the same bodies as block-fix-request-post, through `lib/github-post/github-post-body.sh`, and runs the secret-pattern-detection and hardcoded-path-check pattern sets over them. A secret block names the pattern class, never the value. The path scan skips the whole command and the file paths it names, so a wrapper path or a `--body-file` operand is not judged. Under the Bash tool, an `--attach` operand is judged for paths by what gh can post from it (the text after its first `#` and its base name), so its source directory is exempt, except one whose alt text holds `/` or `\`, one the shell would expand, one that follows a dash flag without `=`, and a joined `--attach=<v>` whose preceding word the shell would expand, which are judged whole. Under PowerShell every `--attach` operand is judged whole, because PowerShell's argument passing to native commands can change what gh receives. A command that posts nothing passes. Escape: `block_github_post_content_enabled`; `secret_pattern_detection_enabled` and `hardcoded_path_check_enabled` turn off their half. |
 | **block-body-format-violation** | PreToolUse · Bash **and** the GitHub MCP pull request and issue write tools (`create_pull_request`, `update_pull_request`, `create_issue`, `issue_write` with `method: create`) | **Blocks** (exit 2) | A `gh pr create`, a `gh pr edit` with a body, a `gh issue create`, or an MCP pull request create or update or issue create whose body breaks the format the target repository declares, naming what is missing or empty and the line to add. The format comes only from that repository, never from this plugin. Pull requests: the sections from `pr_body_required_sections` (a list, or the `briefing` or `summary-test-plan` preset; `none` requires no section), and the opener rule (the first non-blank line is a closing keyword such as `Closes #<issue>`, `Refs: #<issue>` or `Relates to: #<issue>`, or `No related issue: <reason>`) only where its `linkage_gate_uses_pattern` matches one of its `.github/workflows/*.yml` or `*.yaml` files. Issues: `issue_body_required_sections` maps each issue kind to its required headings, and the body must complete one kind: each required `##` or `###` heading present with an answer other than `_No response_`, where the answer runs to the next heading at its level or shallower, or the next heading the kind requires, and a deeper heading's own line is not an answer (its content is). An empty body completes no kind. A kind id must be a lowercase id (`^[a-z0-9][a-z0-9-]*$`); any other is skipped. The refusal names the closest kind. These keys and the switches `pr_body_format_gate` and `issue_body_format_gate` are read from the session checkout's tracked `docs/conventions/source-control.yaml` and its git-ignored `source-control.local.yaml`, which wins per key ([config-resolution](../source-control/reference/config-resolution.md)). A repository that declares no format for the post's kind is not judged. The checkout must be the target: a `-R`/`--repo`, a PR URL argument or an MCP `owner`/`repo` naming another repository, a command holding a `cd`, `pushd` or `popd`, a directory outside a git repository, the home directory, and a checkout with no `origin` remote are not judged. The body is read through `lib/github-post/github-post-body.sh`: `--body`/`-b`, `--body-file`/`-F`, a quoted `$(cat <<EOF ...)` or `$(cat file)`, and `--body-file -` fed by one here-doc. These pass unjudged: an inline body holding any other `$` or a backtick, a body-file path holding one, a body file that is missing or unreadable or named in a command that also writes a file (a redirect, `cp`, `mv`, `ln`, `install`, `rsync` or `tee`), a command over 16384 characters, PowerShell, `gh issue edit`, and an MCP issue update. Escape: `block_body_format_violation_enabled`; per repository, or per person in the git-ignored file, `pr_body_format_gate: false` or `issue_body_format_gate: false`. |
 | **settings-write-ask** | PreToolUse · Write \| Edit \| NotebookEdit | **Denies** (a `deny` decision on stdout, exit 0), in every session (see [Owner-run commands](#owner-run-commands)) | A file-editing tool call aimed at a settings file Claude Code reads, in every permission mode; the reason tells the agent to hand the owner the change. Shell writes and files rendered into place are not seen. [Settings-write ask](#settings-write-ask) lists the files and the limits. Kill switch: `settings_write_ask_enabled`. |
 | **connected-page-gate** | PreToolUse · Artifact | **Blocks** (a `deny` decision on stdout, exit 0) | An Artifact publish of an HTML page whose content security policy names a loopback `connect-src`: a connected page (built with `--connect`) works only on this machine and stays a local file. It reads the file content, so a connected page from any builder is caught, in `file_path` or in `files`. Every other Artifact call passes, as does a file it cannot read. It is not the approval-marker publish gate (#7956), and it does not cover `/visualization:present`'s `--argument artifact` flag. Kill switch: `connected_page_guard_enabled`. |
 | **cli-flag-verify** | pre-PR check, `reference-verify` script, on `.md`, `.sh`, `.bash`, `.ps1`, `.psm1` | **Fails the check** (exit 1) | Hallucinated CLI flags: a `--flag` written as a command, on a line the branch adds, that does not exist in the binary's actual `--help` output. |
 | **block-noncanonical-commit** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | `git commit -m` whose message holds a `$` or a backtick the shell expands before git sees it: double-quoted or unquoted in Bash (`$x`, `$(...)`, backticks), double-quoted in PowerShell (`$x`, and a backtick escape such as `` `f ``), and a PowerShell `@"` here-string. A newline alone is no hazard, so a plain message passes, multi-line included, and so do single quotes, fully escaped double quotes, Bash `"$(cat <<'EOF' ... EOF)"` and a PowerShell `@'` here-string; `-F -` / `--file -` is always safe. Exempt: `--amend`, `-C`/`-c`/`--reuse-message`/`--reedit-message`, `--fixup`/`--squash`, `-F <path>`, and any commit taken while a merge/rebase/cherry-pick/revert is in progress. Resolves `bash -lc` wrappers and git aliases (inline `-c` and persisted config alike). |
-| **block-convention-violation** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | A commit subject or `gh pr create --title` that violates the team-tracked convention pattern declared in `docs/conventions/source-control.yaml`, else the folder-form `docs/conventions/source-control/commit-convention.yml`. Where the team tracks no `subject_pattern`, commit subjects are checked against the operator's own in a git-ignored `docs/conventions/source-control.local.yaml`, never merged with a team pattern; PR titles never read it. No tracked or personal pattern means no enforcement. Same exemptions as `block-noncanonical-commit`, plus a subject that opens the way git writes one: `Merge`, `fixup!`, `squash!` or `amend!` and a space, or `Revert "` or `Reapply "`, the prefixes the `commit-msg-convention.sh` git hook skips, when the command holds a single heredoc. |
+| **block-convention-violation** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | A commit subject or `gh pr create --title` that violates the team-tracked convention pattern declared in `docs/conventions/source-control.yaml`, else the folder-form `docs/conventions/source-control/commit-convention.yml`, else the `components/commit-convention/commit-convention.yml` of the repository `standards_repository` names there, read from `STANDARDS_DIR` or the checkout lefthook keeps in the clone; with no checkout a once-a-session notice says so and nothing is blocked. Where none of these sets a `subject_pattern`, commit subjects are checked against the operator's own in a git-ignored `docs/conventions/source-control.local.yaml`, never merged with a team pattern; PR titles never read it. No tracked or personal pattern means no enforcement. Same exemptions as `block-noncanonical-commit`, plus a subject that opens the way git writes one: `Merge`, `fixup!`, `squash!` or `amend!` and a space, or `Revert "` or `Reapply "`, the prefixes the `commit-msg-convention.sh` git hook skips, when the command holds a single heredoc. |
 | **warn-plugin-cache-walk** | PreToolUse · Bash \| PowerShell; PreSkillShellCommand | **Advisory** (exit 0, `additionalContext`, no permission decision) | A recursive search that walks the whole plugin cache: `grep`, `egrep` or `fgrep` with `-r`, `-R` or `--recursive`, `rg`, `find`, or `du`, as the command word (after `timeout`, `nice`, `env` and similar wrappers), with a path operand (for `grep` and `rg` not the pattern, for `find` only a start point) that is the `.claude/plugins` directory, its `cache`, or a marketplace or plugin directory in the cache, rather than a `<marketplace>/<plugin>/<version>` directory (a glob in one of those three places counts as unscoped). The path also matches as `$CLAUDE_CONFIG_DIR/plugins`, with backslashes, and in any case. A `find` with `-maxdepth` 4 or less passes. The warning points at the Grep or Glob tool rooted at the plugin's `installPath` and at `timeout` on shell walks: an audit's subagents running such walks left grep processes with no parent on a Windows host when the Bash tool timed out. The cache layout is internal and undocumented, so the match is loose, and the warning says so. Pure bash string tests, no process started. Not matched: a walk after `cd` into the cache, a path built in a variable, and a walker behind a launcher it does not know. Kill switch: `warn_plugin_cache_walk_enabled`, on by default. |
 | **skill-reference-verify** | pre-PR check, `reference-verify` script, on `.md` | **Fails the check** (exit 1) | A `` `/plugin:skill` `` reference in markdown that does not resolve. Only fires inside a marketplace repo (a `plugins/*/` holding a `.claude-plugin/`, `.codex-plugin/` or `.cursor-plugin/` manifest), and only for a plugin that repo's own manifests own. A reference to another marketplace is left alone. Resolves through manifest and frontmatter `name`, so a renamed directory still matches. |
 | **stale-path-verify** | pre-PR check, `reference-verify` script, on `.md` | **Advisory**: printed, the check passes (exit 0), since a citation can be correct as written (a deletion record) | A repo-relative path cited in a markdown inline code span that this repo's own history shows was **deleted** and that is gone from the branch tip's tree. The gate is provenance, not absence: the exact path must appear in `git log HEAD --no-renames --diff-filter=D --name-only`, so a path belonging to a consuming project's tree, an example, or a plan is never adjudicated. Names the surviving file when exactly one tracked path now carries that basename. Link destinations are out of scope. |
@@ -144,7 +146,7 @@ notice). `connected-page-gate` and `settings-write-ask` deny the same way.
 
 Three checks run as git hooks, so they cover every commit and push in the
 repository, from Claude, a person, an IDE or another agent, and report at commit or
-push time rather than after each edit. `/guardrails:setup apply install-git-hooks [scope=local|shared]`
+push time rather than after each edit. `/guardrails:setup apply install-git-hooks [scope=local|shared|user]`
 registers them with the repository's hook manager (lefthook, husky or plain git
 hooks) under the check-placement convention's contract
 (`docs/contracts/check-placement/README.md` in the marketplace repository): local
@@ -153,7 +155,8 @@ committed `lefthook.yml`, so every clone runs the hooks from this marketplace re
 `main` branch (`git-hooks/lefthook-remote.yml`), refetched hourly, so whoever can merge to that
 `main` runs code in every such clone within an hour, with its user's privileges and git
 credentials. With husky or plain hooks it commits copies under
-`.githooks/guardrails/`. A clone whose fetched remote no longer parses (every commit and
+`.githooks/guardrails/`. User scope installs only `commit-msg-convention`, once for every
+repository an `includeIf` condition matches. A clone whose fetched remote no longer parses (every commit and
 `lefthook install` then fail with a YAML error) recovers, once the fix is on `main`, with
 `rm -rf "$(git rev-parse --git-path info)"/lefthook-remotes/claude-code-plugins-* && lefthook install`.
 Each entry blocks only on what the commit or push adds. A clone that does not want an
@@ -165,7 +168,7 @@ bash beside git's sh.
 
 | Entry | Event | What it checks |
 |-------|-------|----------------|
-| `commit-msg-convention` | commit-msg | The subject against the team-tracked `subject_pattern` in `docs/conventions/source-control.yaml`, else the folder-form `docs/conventions/source-control/commit-convention.yml`, the pattern `block-convention-violation` reads; where the team tracks none, the operator's own in a git-ignored `docs/conventions/source-control.local.yaml`. No tracked or personal pattern, no enforcement. |
+| `commit-msg-convention` | commit-msg | The subject against the team-tracked `subject_pattern` in `docs/conventions/source-control.yaml`, else the folder-form `docs/conventions/source-control/commit-convention.yml`, else the file of the repository `standards_repository` names, the pattern `block-convention-violation` reads; where none of these sets one, the operator's own in a git-ignored `docs/conventions/source-control.local.yaml`. No tracked or personal pattern, no enforcement. |
 | `pre-commit-content` | pre-commit | Secrets and machine-specific paths on the lines the commit adds (for a merge, the lines its conflict resolution adds against every parent), with the same pattern libraries and path exemptions as `secret-pattern-detection` and `hardcoded-path-check`, so a file a shell command or script wrote meets the same checks as a Write. It also skips path findings, never secrets, in each path listed in the repository's `docs/conventions/guardrails-content-exempt.tsv` as read from the default branch (`origin/HEAD`), never the index or work tree, so a change cannot exempt its own lines: one `path<TAB>reason` row per file, or per directory with a trailing `/`, `#` starting a comment. No `origin/HEAD` or no file exempts nothing. A file over 1 MiB is not read: the check names it on stderr, asks you to check it by hand, and passes. |
 | `pre-push-content` | pre-push | The same scan as `pre-commit-content` (it shares that entry's `git-hooks/content-scan.sh`), on every pushed ref, for commits that check never judged: made before the hooks were installed, by a tool or clone without them, or rebased or cherry-picked in. Each pushed commit is judged on the lines it adds to its parent, so a secret one commit adds and a later commit removes still fails the push, which would publish it in history; a merge is judged on what it adds against every parent. A new branch starts from its merge-base with the default branch, and commits a remote-tracking ref already holds are not judged again. Each finding names its commit, and the fix is to rewrite that commit. |
 
@@ -282,7 +285,8 @@ because globbing a plugins tree is exact only inside a marketplace repo that own
 the referenced plugin; and `stale-path-verify`, because a path may be cited
 deliberately as a deletion or completion record and be correct exactly as
 written. `cli-flag-verify` is deterministic in its oracle, and because a written
-claim can be deliberately forward-looking, its push failure names the way out: decline the entry.
+claim can be deliberately forward-looking, its check failure names the way out: the
+`checks.guardrails.reference-verify.declined` key under [Git hooks](#git-hooks).
 
 `stale-path-verify` detects **staleness, not hallucination**. An invented path was
 never in the repository, so it never enters the deleted-path set and the guard
@@ -294,18 +298,10 @@ out of scope until such a signal exists.
 
 ### Scope notes
 
-- **Hook-manager coverage.** `block-no-verify` recognizes the disable env-var
-  prefixes of a configurable manager set: `lefthook`, `husky`, `pre_commit`,
-  and `simple_git_hooks` by default (`LEFTHOOK=0`, `HUSKY=0`, `PRE_COMMIT_*=false`,
-  `SIMPLE_GIT_HOOKS=0`, …). Extend or narrow it with the
-  `block_no_verify_hook_manager_prefixes` userConfig option (see Consumer seams).
-  Independent of that set, the manager-agnostic `--no-verify` / `-n` and
-  `core.hooksPath=` checks catch bypasses regardless of which manager runs the
-  hooks.
 - **PowerShell env assignment and same-command alias.** On the PowerShell
   lane, `$env:LEFTHOOK=0`, `Set-Item env:HUSKY 0` and `si env:HUSKY 0` block when
-  the same command also runs `git commit` or `git push`, over the same prefix
-  set, with `-Path`/`-Value` in any order. In either lane,
+  the same command also runs `git commit` or `git push`, over the
+  configured [hook-manager prefixes](#consumer-seams), with `-Path`/`-Value` in any order. In either lane,
   `git config alias.NAME '<value with --no-verify / -n>'` followed by
   `git NAME`, or `git -c alias.NAME='<value>' NAME`, in the same command
   blocks. A `--config-env` alias blocks. Known residuals: an alias
@@ -474,8 +470,9 @@ out of scope until such a signal exists.
   tokenizer is linear in the command's length, one parse serves every guard,
   and a command over `MAX_COMMAND_LEN` is refused by the first guard that
   carries the ceiling before anything tokenizes it (#4528).
-- **A dispatcher that ends without a verdict denies the call.** Every guard
-  row passes `hooks/exec-bash.mjs --fail-closed --require-verdict` (#7681).
+- **A dispatcher that ends without a verdict denies the call.** The
+  exec-form rows (Write/Edit/NotebookEdit, MCP and `Monitor`) pass
+  `hooks/exec-bash.mjs --fail-closed --require-verdict` (#7681).
   `--fail-closed` denies a signal or any exit other than 0 and 2. Under
   `--require-verdict` the launcher names a marker file in
   `EXEC_BASH_VERDICT_FILE`, `run-guards.sh` writes it as its last action at
@@ -484,7 +481,8 @@ out of scope until such a signal exists.
   empty output, which without the marker would read as an allow. An abort in the dispatcher's
   own code writes no marker either, so it is denied too. A guard's own crash
   still settles through the boundary above, and the chain finishes with its
-  verdict.
+  verdict. The `Bash|PowerShell` rows source `run-guards.sh --closed` instead and
+  exit 2 unless it set `RUN_GUARDS_VERDICT=1`.
 - **The content guards cover the GitHub MCP write lane; the scope is exactly two
   tools.** `secret-pattern-detection` and `hardcoded-path-check` inspect
   `mcp__github__push_files` (every entry of its `files` array, not just the
@@ -658,14 +656,21 @@ answers with `realpath` and `cygpath` there. That lane is informational, not a r
 (`.github/workflows/pr-test-platforms.yml`), so a later change that alters a Windows answer shows
 there and does not block a merge.
 
-**block-root-delete-target shells and launchers from Bash (#9768).** The arm starts no process of its
-own, so its k (the number of processes a call spawns) is 0: the text `eval` joins, `watch` runs, `wsl` hands its shell, `cmd /c` runs and a
+**What the block-root-delete-target arms from #9756 to #9768 share.** No arm starts a process of its
+own: each reads what it needs from the parse the guard already makes, or on the PowerShell tool from
+the statement walk. Each target an arm judges takes the path a recursive `rm` operand takes, through
+the same one `realpath` (and, on Windows, the one `cygpath`), so with a payload cwd a judged call had
+the k (the number of processes a call spawns) of a recursive `rm`: 4 in the #9752 census (`git`,
+`realpath` and two `timeout`), and fewer since #13276. A call with no target to judge keeps its k. What
+a judged call adds is overage against the row's k × S, held as guardrails spawn-reduction work under
+the hook-budget contract's Rule 2 (the budget does not relax to absorb it). The #9756 to #9765
+figures are from the #9767 entry's run, where the common call shows no change outside noise and the
+`rm -rf ./build` control ended at 533.7 ms.
+
+**block-root-delete-target shells and launchers from Bash (#9768).** The text `eval` joins, `watch` runs, `wsl` hands its shell, `cmd /c` runs and a
 stdin shell reads (a heredoc, a here-string, or what `echo`, `printf` or `cat` pipes into it) is
 parsed in-process as a `bash -c` operand is, and an `echo`'s escapes and a `printf`'s output are
-expanded by the `printf -v` builtin. Each target it then judges takes the path a recursive `rm`
-operand takes, so with a payload cwd the call has the k a recursive `rm` has (4 in the #9752 census:
-`git`, `realpath` and two `timeout`), and a call whose nested text judges no target keeps its k. The
-Bash prefilter now also passes a command whose text holds `cmd` followed by `rd` (as do the
+expanded by the `printf -v` builtin. The Bash prefilter now also passes a command whose text holds `cmd` followed by `rd` (as do the
 in-process checks on a substitution body, interpreter code and a `parallel` item), so such a call
 pays the tokenizer parse. Measured on melo-lap-001 (Windows on AC, Git Bash 5.3.15, Node 24.21.0) with
 the method of the #9754 entry, guardrails at `772577404a` against its parent, with one `Bash|PowerShell`
@@ -678,19 +683,12 @@ blocks), the `rm -rf ./build` control, which this arm does not change, went from
 −107 ms, the size of this run's noise. `watch rm -rf build/x` went from 295.2 to 654.5 ms,
 `cmd //c rd //s //q build` from 250.8 to 679.1, `echo 'rm -rf build/x' | sh` from 279.6 to 658.4, and a
 `bash` heredoc from 257.4 to 648.1: +359 to +428 ms, about 11 to 13 S at the harness's median, roughly
-what a recursive `rm` pays. That is overage against the row's k × S, held as guardrails spawn-reduction
-work under the hook-budget contract's Rule 2. `eval` and `wsl`, which the earlier arm already judged,
+what a recursive `rm` pays. `eval` and `wsl`, which the earlier arm already judged,
 went from 808.4 to 729.0 and from 787.0 to 634.4 ms, within this run's noise or close to it. #9770
 added no judged shape, since it left an unresolved expansion alone, so it has no entry here.
 
-**block-root-delete-target moves and content destroyers (#9767).** The arm starts no process of its
-own: it reads the argv of `mv`, `truncate`, `shred` and `dd` from the parse the guard already makes,
-and the paths of `Move-Item`, `Clear-Content` and `Set-Content` from the statement walk, and each
-judged source or file takes the path a recursive `rm` operand takes, through the same one `realpath`
-(and, on Windows, the one `cygpath`). So a call with none of them keeps its k, and a move or content
-destroyer with a payload cwd has the k a recursive `rm` has (4 in the #9752 census: `git`, `realpath`
-and two `timeout`); a `Set-Content` of one file, or a `dd` with no `of=` or one naming `/dev/null`,
-has nothing to judge and keeps its k. The Bash prefilter now also passes a command whose text holds
+**block-root-delete-target moves and content destroyers (#9767).** A `Set-Content` of one file,
+or a `dd` with no `of=` or one naming `/dev/null`, has nothing to judge. The Bash prefilter now also passes a command whose text holds
 `mv`, `truncate`, `shred` or `of=` (as do the in-process checks on a substitution body, interpreter
 code and a `parallel` item), and the PowerShell prefilter one holding `move`, `mv`,
 `Clear-Content` or `Set-Content`, or `mi` or `clc` as a word, so such a call pays the tokenizer parse
@@ -707,87 +705,53 @@ for the conversions below: the `Bash` row's paired median moved +17 ms and the `
 inside the +1 and +18 ms the untouched `Write` and `Edit` rows moved, so the common call shows no
 change outside noise and keeps its k. With `hyperfine -N` (300 runs per arm per payload in five
 alternating blocks), the `rm -rf ./build` control went from 558.1 to 533.7 ms and `mv ./a ./b` from
-213.4 to 529.1 ms: +316 ms, about 16 S, which is what a recursive `rm` pays. That is overage against
-the row's k × S, held as guardrails spawn-reduction work under the hook-budget contract's Rule 2
-(the budget does not relax to absorb it).
+213.4 to 529.1 ms: +316 ms, about 16 S, which is what a recursive `rm` pays.
 
-**block-root-delete-target PowerShell indirection and pipelines (#9765).** The arm starts no process
-of its own: the text `Invoke-Expression`, `pwsh -Command` or `Start-Process` runs goes through the
+**block-root-delete-target PowerShell indirection and pipelines (#9765).** The text `Invoke-Expression`, `pwsh -Command` or `Start-Process` runs goes through the
 same in-process statement walk, an `-EncodedCommand` is decoded with bash builtins, and a pipeline's
-listing and a .NET delete's path argument are read from words that walk already makes. Each path it
-judges takes the path a recursive `Remove-Item` operand takes, so with a payload cwd the call has the
-k a recursive `rm` has (4 in the #9752 census: `git`, `realpath` and two `timeout`), and a refusal
+listing and a .NET delete's path argument are read from words that walk already makes. A refusal
 that names no target (an `-EncodedCommand` it cannot decode, a removal fed by no listing) starts no
 process. The PowerShell prefilter now also passes a command whose text holds `pwsh` or `powershell`,
-so such a call pays the statement walk; one with no delete ends there with no target to judge, and
-every other call keeps its k. In the #9767 entry's run, the common call shows no change outside
-noise, and `[IO.Directory]::Delete('build', $true)` went from 236.4 to 509.7 ms: +273 ms, about
-14 S, the cost of the recursive-`rm` judgment (control 533.7 ms).
+so such a call pays the statement walk. `[IO.Directory]::Delete('build', $true)` went from 236.4 to 509.7 ms: +273 ms, about
+14 S, the cost of the recursive-`rm` judgment.
 `Get-ChildItem ./build | Remove-Item -Recurse -Force`, which the earlier arm refused without judging
-a target, now passes at 477.9 ms against that refusal's 198.4 ms. That is overage against the row's k × S, held as
-spawn-reduction work under Rule 2.
+a target, now passes at 477.9 ms against that refusal's 198.4 ms.
 
-**block-root-delete-target decoder sinks (#9763).** The arm starts no process of its own: it reads
-each command's argv and redirections from the parse the guard already makes, and a program an
+**block-root-delete-target decoder sinks (#9763).** A program an
 `eval`, a `-c` operand or a here-string hands a shell is parsed in-process as a `bash -c` operand is.
 A decoder sink is refused before any target is judged, so its refusal adds no process to the row's k
 (no `git`, `realpath` or `timeout`). The Bash prefilter now also passes a command whose text holds `base64`, `base32`, `basenc` or
 `xxd`, and the PowerShell prefilter one whose text holds `FromBase64`, so such a call pays the
-tokenizer parse (Bash) or the statement walk (PowerShell); one with no decoder sink and no delete ends
-there with no target to judge, and every other call keeps its k. In the #9767 entry's run, the common
-call shows no change outside noise, and `echo cm0gLXJmIC8= | base64 -d > build/rdt-x.sh` (a decoder
+tokenizer parse (Bash) or the statement walk (PowerShell). `echo cm0gLXJmIC8= | base64 -d > build/rdt-x.sh` (a decoder
 that passes the prefilter and is judged, with no sink) went from 188.2 to 188.1 ms: the decoder arm
 adds no measurable cost.
 
-**block-root-delete-target interpreter deletes (#9762).** The arm starts no process of its own: it
-reads the interpreter's argv from the parse the guard already makes, lexes the program and finds its
-deleter and command calls with bash builtins, and cuts a heredoc body out of the command by the byte
-offsets the parse already reports. Each literal path it judges takes the path a recursive `rm`
-operand takes, through the same one `realpath` (and, on Windows, the one `cygpath`), and a command the
-code runs is parsed in-process as a `bash -c` operand is. So a call with no interpreter delete keeps
-its k, an interpreter delete with a literal path has the k a recursive `rm` has (4 in the #9752
-census: `git`, `realpath` and two `timeout`), and one refused because its path cannot be placed starts
-no process. The Bash prefilter now also passes a command whose text holds `remove` or `.delete`, so
-such a call pays the tokenizer parse; one with no interpreter delete ends there with no target to judge. Every
-PowerShell call takes the same path as before. In the #9767 entry's run, the common call shows no
-change outside noise, and `python3 -c "import shutil; shutil.rmtree('./build')"` went from 190.9 to
-487.9 ms: +297 ms, about 15 S, the cost of the recursive-`rm` judgment (control 533.7 ms). That is
-overage against the row's k × S, held as spawn-reduction work under Rule 2.
+**block-root-delete-target interpreter deletes (#9762).** The arm lexes the program
+and finds its deleter and command calls with bash builtins, and cuts a heredoc body out of the command
+by the byte offsets the parse already reports. A command the code runs is parsed in-process as a
+`bash -c` operand is, and a delete refused because its path cannot be placed starts no process. The Bash prefilter now also passes a command whose text holds `remove` or `.delete`, so
+such a call pays the tokenizer parse. Every
+PowerShell call takes the same path as before. `python3 -c "import shutil; shutil.rmtree('./build')"` went from 190.9 to
+487.9 ms: +297 ms, about 15 S, the cost of the recursive-`rm` judgment.
 
-**block-root-delete-target git worktree remove (#9760).** The arm starts no process of its own: it
-reads git's argv from the parse the guard already makes, matches the operand against the worktree
-registry the protected-tree arm already reads with bash builtins, and each judged worktree takes the
-path a recursive `rm` operand takes, through the same one `realpath` (and, on Windows, the one
-`cygpath`). So a call with no forced `git worktree remove` keeps its k, and a forced one has the k a
-recursive `rm` has (4 in the #9752 census: `git`, `realpath` and two `timeout`). The Bash prefilter
-now also passes a command whose text holds `worktree`, so such a call pays the tokenizer parse; one
-that is not a forced `git worktree remove` ends there with no target to judge. Every PowerShell call
-takes the same path as before. In the #9767 entry's run, the common call shows no change outside
-noise, and `git worktree remove --force ./wt` went from 202.8 to 465.9 ms: +263 ms, about 13 S, the
-cost of the recursive-`rm` judgment (control 533.7 ms). That is overage against the row's k × S, held
-as spawn-reduction work under Rule 2.
+**block-root-delete-target git worktree remove (#9760).** The arm matches the operand
+against the worktree registry the protected-tree arm already reads with bash builtins. The Bash prefilter
+now also passes a command whose text holds `worktree`, so such a call pays the tokenizer parse. Every PowerShell call
+takes the same path as before. `git worktree remove --force ./wt` went from 202.8 to 465.9 ms: +263 ms, about 13 S, the
+cost of the recursive-`rm` judgment.
 
-**block-root-delete-target robocopy deletes (#9758).** The arm starts no process of its own: it
-reads robocopy's argv from the parse the guard already makes, and each judged destination or source
-takes the path a recursive `rm` operand takes, through the same one `realpath` (and, on Windows, the
-one `cygpath`). So a call with no robocopy delete keeps its k, and a robocopy delete has the k a
-recursive `rm` has (4 in the #9752 census: `git`, `realpath` and two `timeout`). Both prefilters now
+**block-root-delete-target robocopy deletes (#9758).** Both prefilters now
 also pass a command whose text holds `robocopy`, so a robocopy call pays the tokenizer parse (Bash)
 or the statement walk (PowerShell); one without `/MIR`, `/PURGE`, `/MOVE` or `/MOV` ends there with
-no target to judge. In the #9767 entry's run, the common call shows no change outside noise, and
+no target to judge.
 `robocopy src build /MIR` from the PowerShell tool went from 187.1 to 503.6 ms: +316 ms, about 16 S,
-the cost of the recursive-`rm` judgment (control 533.7 ms). That is overage against the row's k × S,
-held as spawn-reduction work under Rule 2.
+the cost of the recursive-`rm` judgment.
 
-**block-root-delete-target rsync deletes (#9756).** The arm starts no process of its own: it reads
-rsync's argv from the parse the guard already makes, and each judged destination or source takes
-the path a recursive `rm` operand takes, through the same one `realpath` (and, on Windows, the one
-`cygpath`). The Bash prefilter now also passes a command whose text holds `rsync`, so an rsync
+**block-root-delete-target rsync deletes (#9756).** The Bash prefilter now also passes a command whose text holds `rsync`, so an rsync
 call pays the tokenizer parse; one without a deleting option ends there with no target to judge.
-Every other Bash call, and every PowerShell call, takes the same path as before. In the #9767 entry's
-run, the common call shows no change outside noise, and `rsync -a --delete ./src/ ./build/` went
-from 231.9 to 508.3 ms: +276 ms, about 14 S, the cost of the recursive-`rm` judgment (control
-533.7 ms). That is overage against the row's k × S, held as spawn-reduction work under Rule 2.
+Every other Bash call, and every PowerShell call, takes the same path as before.
+`rsync -a --delete ./src/ ./build/` went
+from 231.9 to 508.3 ms: +276 ms, about 14 S, the cost of the recursive-`rm` judgment.
 
 **block-root-delete-target pipeline-fed deletes (#9754).** The arm starts no process of its own,
 and the prefilter is unchanged, because every `xargs` or `parallel` delete it judges holds `rm`,
@@ -1045,12 +1009,8 @@ standalone and dispatched, plus 13 payloads under a `PATH` with no `git`)
 agree on exit code, stdout and stderr, 11 telemetry envelopes agree on
 subject and form, and the contract suite passes.
 
-*Method.* Kernel census, `strace -f -e trace=clone,clone3,fork,vfork,execve`,
-on the dispatched path (`run-guards.sh block-noncanonical-commit.sh`), this
-repository as cwd, `HOOK_TELEMETRY_SINK` unset, `CLAUDE_PROJECT_DIR` empty.
-The guard's share is the count minus a no-op guard dispatched the same way.
-Creations are clone-family returns; execve is counted separately so an exec
-cannot pass for a removed fork. Three repeats, identical each time. Wall
+*Method.* Kernel census as in the 0.32.20 entry, on
+`run-guards.sh block-noncanonical-commit.sh`. Wall
 clock is p50/p95 of 20 samples after 2 warmup, sides interleaved, on a host
 whose `bash -c :` floor is about 1 ms; the milliseconds are context, the
 durable figure is the process count, and none of this was measured on a
@@ -1132,13 +1092,7 @@ Slice, notice, and fused stdin `jq` counts are unchanged. Isolation
 `$(source …)` forks are unchanged (#3685). Tokenizer argv is
 byte-identical.
 
-*Method.* Kernel trace as above; PATH shim cannot see a builtin-only
-fork. GNU Bash runs command substitution in a subshell even for builtins
-(Command Substitution, Bash Reference Manual;
-https://mywiki.wooledge.org/CommandSubstitution). Cygwin's fork is a
-non-copy-on-write Win32 CreateProcess (Cygwin User's Guide, Process
-Creation). No wall-clock claim: this host's spawn floor is sub-millisecond
-and says nothing about the Windows spawn tax the budget binds to.
+*Method.* As in the 0.32.14 entry.
 
 **0.32.12, leftover stdin and notice forks.** 2026-09-06, Linux CI host
 characterized measurable by `spawn_probe` (min 0.6 ms, spread 1.32×).
@@ -1160,13 +1114,7 @@ fractional `read -t`); it creates no TMPDIR file. PATH-visible `jq`
 execs on a benign Bash call stay at 1. Notices and skip-notice JSON
 are byte-identical.
 
-*Method.* Kernel trace as above; PATH shim cannot see a builtin-only
-fork. GNU Bash runs command substitution in a subshell even for builtins
-(Command Substitution, Bash Reference Manual;
-https://mywiki.wooledge.org/CommandSubstitution). Cygwin's fork is a
-non-copy-on-write Win32 CreateProcess (Cygwin User's Guide, Process
-Creation). No wall-clock claim: this host's spawn floor is sub-millisecond
-and says nothing about the Windows spawn tax the budget binds to.
+*Method.* As in the 0.32.14 entry.
 
 **0.32.11, fused stdin completeness and field extract.** 2026-09-06,
 Linux CI host. The 0.32.10 table still carries two PATH-visible `jq`
@@ -1253,9 +1201,6 @@ warmup on a host `spawn_probe` characterized as measurable (min 0.5 ms, spread
 | `source …/ps-command.sh` (`bash -x`) | 5 | 0 |
 | Wall p50 / p95 (n=20) | 51.9 / 53.8 ms | 46.8 / 48.1 ms |
 
-The remaining five execs are still the primed `jq` payload parse and the git
-probes the classification guards run on a `git` command.
-
 **0.32.6, remaining `dirname`/`sed` execs on the Bash dispatcher.** 2026-09-05,
 Linux CI host. The 0.31.1 paired table still carries the pre-cut figures for the
 whole Bash dispatcher (52.6 spawn-equivalents); this entry supersedes that
@@ -1286,15 +1231,14 @@ measured and deliberately not folded earlier (0.31.1).
 PostToolUse verifiers accept five extensions between them (`cli-flag-verify` scans
 `.md`, `.sh`, `.bash`, `.ps1` and `.psm1`; the other two scan `.md`), and every
 other Write or Edit paid the dispatcher's spawn, library load and payload parse only
-to early-exit inside each guard. The `Write|Edit` row now carries one handler per
+to early-exit inside each guard. The `Write|Edit` row then carried one handler per
 extension, each with an `if` predicate (`Edit(*.md)` and so on; the field holds one
-rule, so one row per extension is the documented shape), and Claude Code evaluates
+rule, so one row per extension is the documented shape), and Claude Code evaluated
 the predicate before spawning: "The hook command only runs if the tool call matches
 the pattern" (hooks reference, `if` field, raw `hooks.md` fetched 2026-09-05). Recheck when the
 hooks reference changes how the `if` field is evaluated or lets one handler hold several rules.
-`run-guards.test.sh` pins the predicate set to the union of the verifiers' own
-`case "$FILE"` gates, so an extension added to a gate without an `if` row fails the
-suite rather than silently never firing.
+The verifiers have since moved to `git-hooks/reference-verify.sh`, run in the pre-PR
+check and CI, and the plugin registers no PostToolUse row.
 
 *Method.* Mean wall time of 15 dispatcher runs per row on an otherwise idle host,
 `HOOK_TELEMETRY_SINK` unset, `bash -c :` spawn floor S = 3.2 ms interleaved, real file
@@ -1426,34 +1370,10 @@ reaches the change. The other two rows do reproduce: the second pass put PostToo
 `Write` at 307.5 and 341.9 against the 289.1 above, and PreToolUse `Bash` at 10.1 and
 11.5 against 20.2, the pair in each case being the sink unset and the sink set.
 
-**What remains, and why it is not reachable inside this plugin.** PreToolUse `Bash`
-is still 52.6 spawn-equivalents against the fleet target of 8. Three things account
-for nearly all of it, and none is a guardrails guard:
-
-- **Telemetry still costs a sink dispatch, but only on the string-field guards.**
-  `HOOK_TELEMETRY_SINK` is opt-in. The seven always-on Bash guards that emit
-  `{tool,subject,form}` now build that object with `hook::json_str_object_to`
-  (0 jq; byte-identical to `jq -nc --arg …` on this host). The envelope was
-  already builtin (#3678). What remains on a wired sink is the fire-and-forget
-  sink process itself, plus `jq` in the advisory guards that still pass
-  `--argjson` findings arrays. The unwired default path is still zero
-  telemetry spawns. The 0.31.1 paired figures above were taken before this
-  cut and are not re-stated as current.
-- **One subshell fork per guard.** Each guard runs in a `$(source ...)` subshell so
-  its `exit` and `trap` behave as they do standalone. A guard that does nothing at
-  all measures 0.6 to 0.9 spawn-equivalents, which is that fork. Eight guards on the
-  Bash path is an irreducible floor of roughly 7 while the dispatcher keeps that
-  isolation.
-- **Per-guard classification work.** `block-dangerous-git` and `block-no-verify`
-  parse the command text; that is the check itself, not overhead.
-
-Three further cuts were measured and deliberately not made, because each costs more
-in risk or churn than it returns: priming `hook::repo_root` in the dispatcher (worth
-about 1 spawn-equivalent per calling guard, against 4 for telemetry on the same
-path); replacing the `$(dirname ...)` in every guard's `source` line (the dispatcher
-already makes `dirname` a shell function, so what remains is a fork under the noise
-floor); and merging `hardcoded-path-check`'s two `git rev-parse` probes, which would
-rework a security guard's scope logic to save one process.
+Three further cuts were measured and declined, as costing more in risk or churn than they returned:
+priming `hook::repo_root` (about 1 spawn-equivalent per calling guard), replacing each guard's
+`$(dirname ...)` (under the noise floor) and merging the two `git rev-parse` probes in
+`hardcoded-path-check` (a scope rework to save one process). 0.34.0 removed the per-guard subshell.
 
 **0.31.0, the dispatcher.** Measured with the fleet's hook fan-out harness
 (`dotfiles/common/measure-claude-hook-fanout.sh`, one hook process per line, median of
@@ -1462,8 +1382,8 @@ under concurrent agent load). Before: the eight per-Bash-call guards were eight 
 processes summing to **≈ 2,450 ms** (412 / 403 / 362 / 350 / 336 / 311 / 198 / 78 ms).
 After: one hook process; `RUN_GUARDS_PROFILE=1` reports the per-guard slices inside it
 as ≈ 167 / 163 / 197 / 18 / 233 / 253 / 156 / 37 ms, **≈ 1,220 ms** in total, the
-remainder being fork cost, since each guard still runs in its own subshell so that its
-`exit` and `trap` behave as they do standalone. That is a halving of the per-Bash-call
+remainder being fork cost, since each guard then ran in its own subshell so that its
+`exit` and `trap` behaved as they do standalone. That is a halving of the per-Bash-call
 CPU cost and a drop from eight process spawns to one; that total was still above the
 convention's ≤ 1 s typical ceiling on a loaded host, and the remaining remediation is
 the guards' own per-call work (the subshell fork itself, and the external programs a
@@ -1518,9 +1438,9 @@ the way to replace this bound with a number, and is the follow-up to do.
 **Share of the budget, and the overage.** The convention's ceiling was then
 ≤ 1 s typical / ≤ 2 s worst-case **per tool call, counting `PreToolUse` and
 `PostToolUse` together for one matcher**, so the set of hooks sharing that budget
-is larger than the table above measures: guardrails also runs three `PostToolUse`
+is larger than the table above measures: guardrails then ran three `PostToolUse`
 verifiers on `Write|Edit`, and the fleet's binding accounting for the whole
-per-`Write` set is **≈ 1.9 s** (two formatters plus three guardrails verifiers),
+per-`Write` set was **≈ 1.9 s** (two formatters plus three guardrails verifiers),
 already over the typical ceiling before this change and deeper into overage than
 the PreToolUse-only slice measured here suggests. Against that set the
 guard's own **≈ 505 ms is ≈ 25% of the ≤ 2 s worst-case ceiling as an upper
@@ -1538,7 +1458,7 @@ cannot afford the addition have the per-hook kill switch below.
 Each guard is toggled by its own `userConfig` boolean, default **on**, except
 `block-credential-read`, default
 **off** because its measured precision is below the bar
-([guard precision](../../docs/contracts/hook-precision/guard-precision.md)), and
+([guard precision](../../docs/contracts/hook-precision/guard-precision.md)), `block-cd-prefix`, and
 `block-main-checkout-edit`, default **off** because a person who works on the default branch of a
 solo repository would have every edit denied. Set a switch to `true` to opt in, or to `false`
 for a clean no-op. Each per-hook switch
@@ -1679,7 +1599,10 @@ repo-specific policy of their own:
 
 ## Telemetry (opt-in)
 
-Every guard emits one structured [hook-telemetry](../../docs/contracts/hook-telemetry/README.md)
+These guards emit no telemetry: `block-cd-prefix`, `block-credential-read`, `block-foreground-wait`,
+`block-lane-pr-disable-auto`, `block-lefthook-content-skip`, `block-main-checkout-edit`,
+`block-pr-poller`, `connected-page-gate`, `settings-write-ask`, `subagent-shell-context` and
+`warn-plugin-cache-walk`. Every other guard emits one structured [hook-telemetry](../../docs/contracts/hook-telemetry/README.md)
 envelope per run to whatever `HOOK_TELEMETRY_SINK` names, carrying `status`
 (`blocked` on a guard block, `ok` otherwise), `duration_ms`, and a privacy-safe
 `data` payload (category **labels** only, never a secret value, matched path,
@@ -1708,11 +1631,13 @@ guards behave exactly as before.
   block irreversible operations deny every Bash and PowerShell call, with one
   line naming jq per call, and the other guards skip their work after one
   notice per session, never a silent disable.
-- **Node.js** on `PATH`. Every guard row starts through `hooks/exec-bash.mjs`, which finds bash
-  and runs the guard; the script declares no minimum Node version. The exec-form row needs `node`
+- **Node.js** on `PATH`. Node starts the Write/Edit, MCP, `Monitor`, `Artifact` and
+  `SubagentStart` rows; the dispatcher rows among them go through `hooks/exec-bash.mjs`, which finds bash
+  and runs the guards. That script declares no minimum Node version. An exec-form row needs `node`
   resolvable on `PATH`. Every `PreToolUse` dispatcher row except the two that also match `Monitor` sets `"onFailure": "block"`,
   so on Claude Code 2.1.295 or later a row that cannot start, because `node` or bash is missing, or
-  that times out, denies the call. An older client ignores the key, and such a row enforces nothing
+  that times out, denies the call. A missing `node` denies Write, Edit and the matched MCP calls, not Bash or
+  PowerShell calls, whose row starts in bash; a missing bash or a timeout denies those too. An older client ignores the key, and such a row enforces nothing
   ([hook budget](../../docs/contracts/hook-budget/README.md#which-rows-set-onfailure-block)).
   `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports a missing `node` or `jq`. With `jq` missing the guards deny
   that Bash call too, and the denial names `jq`; `/guardrails:setup check` still reports it from its
@@ -1738,7 +1663,7 @@ guards behave exactly as before.
 Then verify the runtime prerequisites with
 `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"`, and the active guards with
 `/guardrails:setup check`; `/guardrails:setup apply` resolves anything those report with guidance. `/guardrails:setup apply install-git-hooks` registers the
-[git hooks](#git-hooks) (commit convention, secrets and paths, flags and references) for this
+[git hooks](#git-hooks) (commit convention, secrets and paths) for this
 clone or, with `scope=shared`, for every clone.
 
 ## Configuration
@@ -1864,22 +1789,11 @@ git-ignored in a main checkout on its default branch, set this option to `true` 
 There is no per-repository opt-out. A repository with no `origin/HEAD` is never denied; run
 `git remote set-head origin --auto` in it to turn the guard on there.
 
-**`block_root_delete_target_enabled`.** Blocks a Bash recursive `rm` whose target normalizes to a
-filesystem root: `/` and `/*`, the MSYS-translated bare backslash (`rm -rf "\\"` and a dangling
-`rm -rf \`, the shape that cost a whole volume in anthropics/claude-code#92593), `~`, a literal
-`$HOME` / `${HOME}`, a drive root (`C:\`, `c:/`, `C:`), an MSYS, WSL or cygdrive drive root (`/c`,
-`/mnt/c`, `/cygdrive/c`), and a UNC share root (`//server/share`). A recursive `rm` carrying
-`--no-preserve-root` is refused whatever it targets, and long options are matched on any
-unambiguous prefix as coreutils reads them. The command word is resolved through a launcher and its
-operand-taking options (`sudo -u bob rm`), and a child shell's operand is re-parsed
-(`bash -c '...'`). Quoted prose that merely names such a command is not matched, because the
-command word of that segment is not `rm`. It also refuses an empty operand (`rm -rf ""`), a bare
-variable operand (`$X`, `"$X/"`, `"$X"/*`, `$X$Y`, any `${...}` form, `"${X:?}/"` included), and, when the
-payload carries a cwd, a target that resolves outside the payload cwd's git toplevel and is not
-strictly under a temp root, the session scratchpad, a background session's `$CLAUDE_JOB_DIR/tmp`
-(when the hook's own environment names it, as below) or a root you list in
-`block_root_delete_target_allowed_roots` (`rm -rf ../../..`, `rm -rf ~/Documents/x`,
-`cd / && rm -rf *`, `rm -rf /c/Users/*/.claude`, a `link/` that points outside). Braces are
+**`block_root_delete_target_enabled`.** The block-root-delete-target row under
+[The guards](#the-guards) lists the commands it reads, the targets it refuses and the trees it
+protects. This entry holds what the row leaves out. Long options are matched on any unambiguous prefix
+as coreutils reads them. Quoted prose that merely names such a command is not matched, because the
+command word of that segment is not `rm`. Braces are
 expanded and each alternative judged (`rm -rf {/c,x}`), a glob before the last component is
 expanded and each match judged as a literal path, and a relative path after a cd it can read but
 not follow (a relative cd while CDPATH is set, a glob target with no match or several) is refused.
@@ -1893,38 +1807,18 @@ assigned substituted, was inside an allowed root. A blocking check ships with ze
 ([enforcement ladder](../../docs/contracts/enforcement-ladder/README.md)),
 so the guard does not refuse it. The suite replays every decision case of the retired user-level
 destructive-removal engine; where a row's expected exit differs from the engine verdict its label
-names, the difference is deliberate. With the same payload cwd, a protected tree is refused ahead of
-every root above, the working tree included: a `.git`, and a directory holding one, so a throwaway clone under temp
-too; the git toplevel itself; every worktree root git has registered for that repository (the
-first 256, read from its `worktrees/*/gitdir` files); anything under `~/.claude`, so every delete
-in a working tree there, except a path strictly under the `tmp` of a background session's own job
-directory: when the hook's own environment carries `CLAUDE_JOB_DIR` as an absolute path with no
-glob character or `.`/`..` component, naming a job directory that is not a symlink, resolves to a
-direct child of `~/.claude/jobs`, is owned by the current user and holds a regular `state.json`
-whose top-level `resumeSessionId` (the job's current session, which a `/clear` moves on while
-`sessionId` keeps the first) equals the payload's `session_id`, and whose `tmp` resolves to its own
-`tmp` and not another job's, that `tmp` is judged like the session scratchpad (the directory itself
-and its glob stay refused), and without the variable, or with a job another session runs, nothing
-there is allowed (a settings `env` block naming another of the same user's jobs grants nothing); a
-checkout's `.work/reaped`, the source-control worktree reaper's recovery store (a `.work/reaped`
-beside a `.git` file or directory), anything in it, the `.work` holding it, a glob in that `.work`
-whose matches reach the store, and a glob in the checkout whose matches reach that `.work`
-(`rm -rf .w*`); Claude Code's
-temp tree, `<temp>/claude-<uid>` (`%TEMP%\claude` on Windows) or the base the payload scratchpad
-sits in, where the base, a project or session directory and another session's scratchpad are
-refused and this session's own scratchpad is judged as before (inside a temp root that lies in
-that tree, only another session's scratchpad is refused); and the trees in
-`block_root_delete_target_protected_trees`. A directory holding any of them, or a glob whose matches
-do, is refused too. A glob is read as bash reads it with dotglob off, unless the command names
+names, the difference is deliberate. A protected tree is refused ahead of
+every allowed root, so a throwaway clone under temp is refused too, as a directory holding a `.git`.
+The registered worktree roots are the first 256, read from the repository's `worktrees/*/gitdir`
+files. Anything in `.work/reaped` is refused, as is a glob in its `.work` whose matches reach it.
+Claude Code's temp tree is `<temp>/claude-<uid>` (`%TEMP%\claude` on Windows) or the base the payload
+scratchpad sits in; inside a temp root that lies in that tree, only another session's scratchpad is
+refused. A glob whose matches hold a protected tree is refused like a directory holding one. A glob
+is read as bash reads it with dotglob off, unless the command names
 `dotglob`, `GLOBIGNORE` or `globdots`, and on the PowerShell tool, whose `*` matches dot names.
-`.git` is matched in any case, and on Windows with a trailing dot or space. A path named under a
-`.git`, the toplevel or a worktree root is not refused, and neither is the toplevel's bash glob,
-which leaves its `.git` in place. Not seen: a repository nested below the target other than those, a
+`.git` is matched in any case, and on Windows with a trailing dot or space. Not seen: a repository nested below the target other than the toplevel or a registered worktree, a
 directory holding a `.git` that a glob in the last component matches, and a glob option the shell
-had on before the command (a shell snapshot's `dotglob`). On the PowerShell tool the same target
-classes are refused for `Remove-Item -Recurse` (and aliases `ri`/`rm`/`rd`/`rmdir`, with `-r`/`-rec`
-as unambiguous prefixes) and for `cmd /c rd /s` / `rmdir /s` / `del /s`, without loading the shared
-PowerShell classifier.
+had on before the command (a shell snapshot's `dotglob`).
 
 **`block_root_delete_target_allowed_roots`.** The list ADDS TO the temp roots and the session
 scratchpad the guard already allows. Only you set it, because it is read from the hook's own environment,
@@ -2012,7 +1906,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `block_root_delete_target_protected_trees` | string | *(none)* | Comma-separated absolute directories a recursive delete never removes, even under the repo or an allowed root: the directory, anything under it, and a directory holding it are refused. Empty by default; adds to the built-in protected trees. Limits: README Option details. |
 | `block_noncanonical_commit_enabled` | boolean | `true` | Blocks git commit -m when the message holds a \$ or a backtick the shell would expand (single-quote it, or pipe it via -F -); a plain message passes, multi-line included. On by default. Exempt: --amend, -C/-c, --fixup/--squash, -F `<path>`, and an in-progress merge or rebase. |
 | `block_noncanonical_commit_allow` | string | *(none)* | Comma-separated form tokens block-noncanonical-commit permits. The only token today is message-flag, which permits a -m message the shell would expand. Empty, the default, permits none. |
-| `block_convention_gate_enabled` | boolean | `true` | Blocks a commit subject or gh pr create --title off the team-tracked pattern in docs/conventions/source-control.yaml, else docs/conventions/source-control/commit-convention.yml. On by default; with no tracked or personal pattern nothing is enforced. Same exemptions as block-noncanonical-commit. |
+| `block_convention_gate_enabled` | boolean | `true` | Blocks a commit subject or gh pr create --title off the team pattern in docs/conventions/source-control.yaml, else source-control/commit-convention.yml, else the standards repository it names. On by default; with no pattern nothing is enforced. Same exemptions as block-noncanonical-commit. |
 | `git_hooks_notice_enabled` | boolean | `true` | At session start, names /guardrails:setup apply install-git-hooks once when this clone lacks a guardrails git-hook entry or holds a drifted one; a declined entry stays quiet. Turning it off also silences the session-start notice that jq is missing. On by default. |
 | `warn_plugin_cache_walk_enabled` | boolean | `true` | Warns, never blocks, when a Bash or PowerShell grep -r, rg, find or du walks the whole plugin cache (the plugins directory, its cache, or a marketplace or plugin directory in it) instead of one installed version, pointing at Grep or Glob rooted there. On by default. |
 | `settings_write_ask_enabled` | boolean | `true` | Runs the PreToolUse hook that denies Write, Edit, and NotebookEdit calls aimed at a Claude Code settings file, so the owner makes the change. On by default. Shell writes and files rendered into place are outside its matcher. |

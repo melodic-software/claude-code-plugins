@@ -580,11 +580,8 @@ approval) and appear as standard tools. The connect cost differs by transport: a
 costs a **local process spawn on every session that enables the plugin**, used or not; an **HTTP/SSE/WS**
 server spawns no local process but still auto-connects (its trust prompt + tool-schema context cost).
 Tool-search deferral hides the tool *schema* from context until first use but does **not** defer the
-stdio spawn or the connect. That auto-start cost is why the default is **not** to ship MCP: two
-marketplace plugins ship one, each a dedicated server plugin under rule 2 below (`miro`, the
-Miro board capability; and `suno`, Suno's vendor-hosted server, shipped as its own plugin so users
-have an install path a plugin manages instead of adding the server by hand; see
-[its review record](plugin-acceptance-security-reviews.md#review-record-suno-third-party-remote-mcp-server)),
+stdio spawn or the connect. That auto-start cost is why the default is **not** to ship MCP: exactly
+one marketplace plugin ships one (`miro`, the dedicated Miro board capability),
 and the discriminator below keeps it rare, reserved for a plugin genuinely useless without its server. A
 credentialed SHIP additionally ships `defaultEnabled: false`, so its server does not auto-start for
 consumers who never opt in.
@@ -604,20 +601,14 @@ consumers who never opt in.
    plugin (its entire capability *is* the server); a plugin that runs in a reduced mode without the
    server is *degraded-but-functional* (rule 3), not a SHIP. A stdio SHIP owns its spawn: an `npx`
    command needs a `cmd /c` wrapper on Windows (#58510 below), so prefer invoking a bundled
-   `node <server>`, which sidesteps #58510 entirely. Two bundling mechanisms, ratified by the `miro`
-   SHIP (the first instance):
-   - **Single self-contained bundle (preferred).** An [esbuild](https://esbuild.github.io/) bundle
-     of the TypeScript source and every runtime dependency into one `dist/index.min.js`, with no shipped
-     `node_modules`, so no `NODE_PATH`. The source is the source of truth; the `.min.js` is committed
-     generated output (plugin install runs no build step), and a CI lane rebuilds it from source with
-     the pinned toolchain, fails on drift, and runs the artifact over stdio so a bundle that compiles
-     but cannot serve MCP is caught in CI. `.min.` keeps the generated bundle out of the
-     text-quality lanes (typos, editorconfig).
-   - **Committed `node_modules` under `${CLAUDE_PLUGIN_DATA}` (fallback).** For a server that cannot
-     be single-file bundled, ship its `node_modules` and set
-     `env.NODE_PATH: "${CLAUDE_PLUGIN_DATA}/node_modules"` (the persist-deps example in
-     [Install dependencies into the data directory](https://code.claude.com/docs/en/plugins/components#install-dependencies-into-the-data-directory)) or it fails at startup
-     with `MODULE_NOT_FOUND`.
+   `node <server>`, which sidesteps #58510 entirely. The plugin ships the server's own source with
+   its `package.json` and `package-lock.json`, and the server installs its third-party packages on
+   first launch, as [on-demand dependencies](contracts/on-demand-dependencies/README.md) requires.
+   Commit no `node_modules` and no bundle of third-party code. `miro` is the reference:
+   `node server/src/launch.ts` runs `npm ci --omit=dev --ignore-scripts` into a directory under
+   `${CLAUDE_PLUGIN_DATA}` keyed by the lockfile, and starts the server from there. When the install
+   fails it exits with the cause and the repair command on stderr. CI starts the server over stdio
+   twice and checks that it lists its tools and that the second start reuses the install.
 
    A SHIP that connects to a **credentialed external service** ships `defaultEnabled: false`. It
    installs disabled and the consumer opts in, so enabling the marketplace does not auto-start a
@@ -627,13 +618,13 @@ consumers who never opt in.
    gracefully or loads the tool via `ToolSearch` when present. This is the extensibility model's
    "swap the MCP server, not a pluggable abstraction": declare the dependency, don't fork.
 
-   Do not work around this rule. `songwriting` runs without Suno, so Suno's server has its own plugin
-   (rule 2). These were rejected because by default each still connects the server in sessions that
-   never use it: shipping the server in the `songwriting` plugin's own `.mcp.json` (an update would
-   also add it to existing installs), listing `suno` in `songwriting`'s `dependencies`
-   (`songwriting` does not load unless `suno` is enabled), and exempting vendor-hosted OAuth servers
-   or one named plugin. Look at the rule again if Claude Code by default connects a plugin's server
-   only when it is used. Today the
+   Do not work around this rule. `songwriting` runs without Suno, so users register Suno's remote
+   HTTP server directly (`https://api.suno.com/mcp`) rather than receiving it through a plugin.
+   These were rejected because by default each still connects the server in sessions that never use
+   it: shipping the server in the `songwriting` plugin's own `.mcp.json` (an update would also add
+   it to existing installs), and exempting vendor-hosted OAuth servers or one named plugin. Look at
+   the rule again if Claude Code by default connects a plugin's server only when it is used. Today
+   the
    [discovery cache](https://code.claude.com/docs/en/mcp#server-status-detail) does this for some
    remote servers, and it is off by default.
 4. **Repo-/infra-bound server (no general-purpose plugin, or repo-coupled identity) → STAY
@@ -654,7 +645,7 @@ and its total size is limited ([user configuration](https://code.claude.com/docs
 `npx` servers through `fnm exec` solves two problems that generalize differently:
 
 - **GUI-host Node PATH via `.nvmrc` pinning, repo-local.** A plugin does not need it; bundle
-  assets via `${CLAUDE_PLUGIN_ROOT}` (+ `${CLAUDE_PLUGIN_DATA}` for a built server's `node_modules`).
+  assets via `${CLAUDE_PLUGIN_ROOT}` (+ `${CLAUDE_PLUGIN_DATA}` for a server's installed `node_modules`).
 - **Windows bare-`npx` `spawn ENOENT`, a general plugin problem.** Plugin-shipped stdio
   MCPs that spawn `npx` fail on native Windows until wrapped with `cmd /c`
   ([anthropics/claude-code#58510](https://github.com/anthropics/claude-code/issues/58510); read its
@@ -822,10 +813,7 @@ interpolation, or what a plugin may bundle.
 2. **MCP servers: `.mcp.json` / inline in `plugin.json`.** `miro` is the only plugin that ships a
    **local** `stdio`, bundled server (its record in
    [the review log](plugin-acceptance-security-reviews.md#review-record-miro-first-party-mcp-server-accept-2026-07-12));
-   `suno` is the only plugin that ships a **remote** server, Suno's vendor-hosted `https://api.suno.com/mcp`
-   (its record in
-   [the review log](plugin-acceptance-security-reviews.md#review-record-suno-third-party-remote-mcp-server)).
-   A remote server remains the higher-scrutiny case. A plugin's MCP server **starts automatically when the plugin is enabled**
+   no plugin ships a **remote** server, which remains the higher-scrutiny case. A plugin's MCP server **starts automatically when the plugin is enabled**
    (subject to per-server approval), unless it ships `defaultEnabled: false`. Check: the server host/URL and who runs it (first-party vs a third party you're delegating trust
    to); transport (local `stdio` vs remote `http`/`sse`/`ws`); **what data leaves the machine**, since a remote
    server receives whatever Claude sends and, if it returns external content, is a prompt-injection vector

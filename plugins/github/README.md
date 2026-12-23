@@ -65,10 +65,12 @@ suppresses the offer when `false`. That is an advisory gate honored by the skill
 kill-switch; the hard gate is the per-action user confirm. Guided manual steps with a deep link
 remain the always-available fallback.
 
-A second setting, `native_suggestions` (`off` or `on`, default `off`), controls whether `/github:advise`
+A second setting, `native_suggestions` (`off` or `on`, default `off`, or `on` before Claude Code
+2.1.334), controls whether `/github:advise`
 suggests `/install-github-app`, a Claude Code command only you can run. It is a plugin option only:
-this plugin has no team yaml. A run called with `--unattended` never suggests it and writes
-`Withheld suggestion (unattended): /install-github-app` instead.
+this plugin has no team yaml. A run called with `--unattended` never suggests it and, with
+the value `on`, writes `Withheld suggestion (unattended): /install-github-app` instead; with `off` it
+writes neither.
 
 `/github:setup` writes both files interactively and recommends the one-line recursive personal
 override gitignore (`.claude/**/*.local.*`); it never edits your `.gitignore`.

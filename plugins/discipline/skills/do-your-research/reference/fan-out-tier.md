@@ -12,8 +12,6 @@ Resolve trivial and non-load-bearing inventory items inline and cheaply (a quick
 context, or an already-cited source), and fan fresh-context subagents out only over the
 load-bearing items: it spends the subagent budget where drift actually matters.
 
-Report why the tier ran (strict verification level / argument / the request / your own judgment).
-
 ## The fan-out
 
 1. **Enumerate a typed full inventory.** List every claim the session rests on, as a checklist,
@@ -45,8 +43,9 @@ Report why the tier ran (strict verification level / argument / the request / yo
    every row name a URL.
 4. **Merge and correct.** Fold the returns together, correct every falsified or unbacked item
    this turn, and surface anything that stays unverifiable rather than smoothing over it.
-5. **Report a per-item ledger. 100% of the inventory.** One row per checklist item (no silent
-   drops), keyed by claim, each carrying:
+5. **Report a per-item ledger. 100% of the inventory.** Above it, say in one sentence why the tier
+   ran: strict verification level, argument, the request, or your own judgment. One row per
+   checklist item (no silent drops), keyed by claim, each carrying:
    - **verdict**. Verified / corrected / unverifiable, plus withheld for a recommendation row
      only;
    - **source**. What resolved it: a fetched primary source, the live environment, or

@@ -53,6 +53,7 @@ it for delegation-heavy tasks.
   - [recommend-skills](#recommend-skills)
   - [step-away](#step-away)
   - [go-with-recommendations](#go-with-recommendations)
+  - [tidy-work](#tidy-work)
   - [setup](#setup)
 - [Consumer conventions](#consumer-conventions)
 - [Install](#install)
@@ -561,7 +562,7 @@ The skills adapt to the consuming repo rather than imposing structure:
 
 ## Requirements
 
-- Node.js on PATH: every hook launches through `node hooks/exec-bash.mjs`, so without it the hooks do not run.
+- Node.js on PATH: every hook launches through `node`, so without it the hooks do not run.
 - The observer's catch-up only: Python 3.10+, `jq`, and `claude` on PATH. `/session-flow:setup` checks each.
 - `/session-flow:find-handoff` uses Python 3.10+ when present to tell which transcript directories
   belong to this repository; without it, it lists only directories whose name matches a worktree
@@ -626,12 +627,6 @@ from the pushed branch, but the skill itself performs no egress.
 
 ### Option details
 
-**`observer_analysis_enabled`.** Off, no catch-up runs, so ended sessions without live checks get
-no ledger and no catch-up spend.
-
-**`observer_analysis_bare`.** Turn it on only where auth is an env-var API key that survives
-`--bare`.
-
 **`worker_continuation`.** Read by `/session-flow:orchestrate` when it primes a session: `resume`
 (default) keeps a worker across related units, `respawn` starts each new unit in a fresh worker
 with consolidated scope. A repository sets it for everyone with `worker_continuation: respawn` in
@@ -674,8 +669,8 @@ implementation_route=automation` writes it.
 `/session-flow:orient` and `/session-flow:retro` suggest a Claude Code command only you can run
 (`/export`, `/insights`, `/background`, `/fork`, `/subtask`, `/recap`). It resolves like
 `worker_continuation`, from the same `docs/conventions/session-flow.yaml`, and no personal override
-sets it. A run called with `--unattended` never suggests one and writes `Withheld suggestion
-(unattended): /<name>` instead.
+sets it. A run called with `--unattended` never suggests one and, with the value `on`,
+writes `Withheld suggestion (unattended): /<name>` instead; with `off` it writes neither.
 
 **`transcript_scope`.** Read by `/session-flow:find-handoff` and `/session-flow:recall` for their transcript scans. `worktree`
 (default) scans this worktree's sessions, then the repository's other worktrees, and asks before

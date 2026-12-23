@@ -310,11 +310,10 @@ def user_file(raw: str | None, home: str, warnings: list[str]) -> str | None:
 def surface_layer_paths(
     home: str,
     root: str,
-    warnings: list[str] | None = None,
-    user_option: str | None = None,
+    warnings: list[str],
+    user_option: str | None,
 ) -> list[tuple[str, str]]:
     """The plugin's canonical file layers: userConfig option, team YAML, personal override."""
-    warnings = [] if warnings is None else warnings
     conventions = Path(root) / "docs" / "conventions"
     user = user_file(user_option, home, warnings)
     layers: list[tuple[str, str]] = []
@@ -520,7 +519,7 @@ def dispatch_args(config: dict[str, Any]) -> list[str]:
     for language in sorted(set(languages) | set(ecosystems)):
         eco = ecosystems.get(language) or {}
         plugin_enabled = (languages.get(language) or {}).get("enabled", True)
-        enabled = eco.get("enabled", True) if eco else True
+        enabled = eco.get("enabled", True)
         name = _field(config, "languages.<language>", language)
         if plugin_enabled is False or enabled is False:
             lines.append(f"--disable-language {name}")
@@ -553,17 +552,22 @@ def ladder_overrides(config: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _require_list(config: dict[str, Any], key: str, value: Any, noun: str) -> None:
+    if value is None or isinstance(value, list):
+        return
+    layer = (config.get("_layers") or {}).get(key, "bundled default")
+    raise ConfigTypeError(
+        f"{key} (layer {layer}) must be a list of {noun} or null, "
+        f"got {type(value).__name__} {value!r}"
+    )
+
+
 def excludes(config: dict[str, Any]) -> list[str]:
     patterns = (config.get("scope") or {}).get("exclude")
-    if patterns is None:
-        patterns = []
-    if not isinstance(patterns, list):
-        layer = (config.get("_layers") or {}).get("scope.exclude", "bundled default")
-        raise ConfigTypeError(
-            f"scope.exclude (layer {layer}) must be a list of globs or null, "
-            f"got {type(patterns).__name__} {patterns!r}"
-        )
-    return [_field(config, "scope.exclude", p) for p in patterns if str(p).strip()]
+    _require_list(config, "scope.exclude", patterns, "globs")
+    return [
+        _field(config, "scope.exclude", p) for p in patterns or [] if str(p).strip()
+    ]
 
 
 def registries(config: dict[str, Any]) -> list[str]:
@@ -580,12 +584,7 @@ def registries(config: dict[str, Any]) -> list[str]:
         ("scope.registries", scope_list),
         ("duplication.registries", dup_list),
     ):
-        if value is not None and not isinstance(value, list):
-            layer = (config.get("_layers") or {}).get(key, "bundled default")
-            raise ConfigTypeError(
-                f"{key} (layer {layer}) must be a list of registry paths or null, "
-                f"got {type(value).__name__} {value!r}"
-            )
+        _require_list(config, key, value, "registry paths")
     chosen, key = (scope_list, "scope.registries")
     if not chosen:
         chosen, key = (dup_list or [], "duplication.registries")

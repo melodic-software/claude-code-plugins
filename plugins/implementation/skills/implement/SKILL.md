@@ -81,6 +81,7 @@ Validate after each logical block, building dependencies before dependents:
 - **Unexpected test failure:** check for a flawed approach.
 - **Scope creep:** stop and invoke `/planning:plan review` (if enabled).
 - **Technical question mid-implementation:** invoke `/discovery:research` (if enabled) via Skill tool (else disciplined multi-source research).
+  Before any web page, read [this](context/web-pages.md).
 - **Too-big-and-foggy:** stop and tell the user to run `/planning:interview` (if enabled) (escalates to `/planning:wayfind` (if enabled) when direction is undecided; else list open questions, noting `planning` would interview them); never auto-switch.
 
 ### Commit discipline
@@ -126,7 +127,7 @@ At every phase boundary (including a 1-phase plan) and mid-phase pause, read and
 
 ## Next
 
-- Coverage not yet planned: `/testing:plan`.
+- Coverage unplanned: `/testing:plan`.
 - New tests unchecked: `/testing:audit`.
 - Mutation survivors persisted: `/testing:write`.
 - Runtime-affecting change: `/testing:run-e2e`.
@@ -134,8 +135,8 @@ At every phase boundary (including a 1-phase plan) and mid-phase pause, read and
 
 ## Related
 
-- Orchestrated worker execution: `/implementation:implement-dispatch`.
-- Major divergence / replan: `/planning:plan`.
+- Orchestrated execution: `/implementation:implement-dispatch`.
+- Replan: `/planning:plan`.
 - Build/test checks: `/toolchain:check`.
 - TDD guidance: `/tdd:principles`.
 - Outcome verification: `/verification:confirm`.

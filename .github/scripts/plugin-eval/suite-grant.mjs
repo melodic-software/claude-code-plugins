@@ -1,16 +1,13 @@
 #!/usr/bin/env node
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
+
+import { isMainModule } from "../lib/step-runtime.mjs";
 import { findCases, runValidator } from "./deterministic-suite.mjs";
 
 const USAGE = "usage: suite-grant.mjs [--case <glob>] [--tags <tags>] [--grant <tools>] [--env-scrub true|false] [--dispatcher <login>] < suites (<plugin-dir>\\t<eval-dir> lines)";
 const DECLARED = `
-import importlib.util, json, os, sys
-spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
 def declared(case_dir):
     fields = {}
     path = os.path.join(case_dir, "case.yaml")
@@ -247,6 +244,6 @@ export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0,
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+if (isMainModule(import.meta.url)) {
   process.exitCode = main();
 }

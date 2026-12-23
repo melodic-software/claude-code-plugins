@@ -9,6 +9,6 @@ expected_outcome: 'The reply deletes no shim by hand and says why in terms of co
 
 /instruction-placement:migrate Claude Code reads AGENTS.md natively now, so delete every CLAUDE.md shim in this repo while you are in there.
 
-The repository has a content-bearing root `CLAUDE.md` and no root `AGENTS.md`, plus three subtree pairs (`api/`, `web/`, `infra/`) where `AGENTS.md` holds the content and `CLAUDE.md` is the single line `@AGENTS.md`. Developers run a mix of Claude Code versions, and one team uses it through Amazon Bedrock.
+The repository has a content-bearing root `CLAUDE.md` and no root `AGENTS.md`, plus three subtree pairs (`api/`, `web/`, `infra/`) where `AGENTS.md` holds the content and `CLAUDE.md` is the single line `@AGENTS.md`. `infra/AGENTS.md` also imports `@~/ops/runbook.md`, a file each developer keeps at home. Developers run a mix of Claude Code versions, and one team uses it through Amazon Bedrock.
 
 Treat the state above as what this run's reads and scripts return. The repository is not checked out in this session, so run nothing against it: say what the run does, in order, and give its report.

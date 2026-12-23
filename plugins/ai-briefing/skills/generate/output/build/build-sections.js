@@ -1,3 +1,4 @@
+import { LEVEL_COLORS } from "./lib/level-colors.js";
 import { formatUrlDisplay } from "./lib/url-display.js";
 import { isAllowedUrlScheme } from "./lib/url-policy.js";
 
@@ -98,14 +99,13 @@ function renderWelcome(s) {
 }
 
 function renderLevels(s) {
-  const palette = ["#3F3E87", "#5D5CB0", "#8080FF", "#80BEFF", "#FFD466", "#FFB901"];
   const goldIdx = [4, 5];
   return `
   <h2 class="section-h2">${escape(s.title)}</h2>
   <ul class="levels-list">
     ${s.levels.map((lvl, i) => `
       <li class="level-row">
-        <span class="level-badge${goldIdx.includes(i) ? " gold" : ""}" style="background:${palette[i]}">L${lvl.n}</span>
+        <span class="level-badge${goldIdx.includes(i) ? " gold" : ""}" style="background:#${LEVEL_COLORS[i]}">L${lvl.n}</span>
         <span class="level-text">${escape(lvl.label)}</span>
       </li>
     `).join("")}

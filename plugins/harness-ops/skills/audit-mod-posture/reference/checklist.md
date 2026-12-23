@@ -11,8 +11,9 @@ say: each criterion's Details cell links its source record below instead of rest
 - **PASS**. Criterion met.
 - **n/a**. The row has nothing to judge (for example M2 on a mod with no hooks).
 
-Rows with `enabled = off` get no M2 to M4, M7 or M8 findings. Built-in rows are scored at most
-info; the action for one is turning it off where `can_disable` is `yes`.
+Rows with `enabled = off` get no M2 to M4, M7 or M8 findings. Built-in rows carry names only, so
+they get no per-row findings: one info line for the whole tier says their state, hooks and calls
+were not read. A built-in is turned off where `can_disable` is `yes`.
 
 ## M1 Guard not seated
 
@@ -29,8 +30,8 @@ Reads the `# guard:` footer, once per run.
 ## M2 Hooks tool.check or tool.call
 
 Reads `hooks`. A row listing `tool.check` or `tool.call`, with or without a `{...}` filter: WARN
-for an installed mod, info for a built-in; link the review record. PASS otherwise; `unknown` hooks,
-or a `redacted` entry, read WARN, labeled unverified.
+for an installed mod; link the review record. PASS otherwise; `unknown` hooks, or a `redacted`
+entry, read WARN, labeled unverified.
 
 ## M3 Hooks prompt.submit or session.append
 
@@ -41,7 +42,7 @@ M2.
 
 Reads `calls`. A row listing any `$.fs.` or `$.process.` method: info, whatever the `# guard:`
 footer says, naming the methods and linking the defaults record for what deny rules and managed
-hooks cover. `unknown` (every built-in row) or a `redacted` entry reads info, "calls not read".
+hooks cover. `unknown` or a `redacted` entry reads info, "calls not read".
 
 ## M5 Inventory
 
@@ -70,8 +71,8 @@ says, naming the methods and linking the defaults record for which checks those 
 
 Reads `nouns`: each entry is `add:`, `withhold:` or `replace:` and a `$` namespace the mod's
 `engine.create` hook changes. `add:` entries: info, naming the namespaces. Any `withhold:` or
-`replace:` entry: WARN, naming each namespace; link the engine record. `-` is n/a. `unknown` (every
-built-in row) or a `redacted` entry reads info, "nouns not read".
+`replace:` entry: WARN, naming each namespace; link the engine record. `-` is n/a. `unknown` or a
+`redacted` entry reads info, "nouns not read".
 
 ## Source records
 

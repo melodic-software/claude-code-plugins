@@ -183,18 +183,30 @@ std_cached_cli() {
   [[ -n "$dir" && -f "$dir/$rel" ]] && printf '%s\n' "$dir/$rel"
 }
 
-std_config() {
-  local org
-  if [[ -f "$tools/$1" ]]; then
-    printf '%s\n' "$tools/$1"
-  elif org="$(bash "$tools/lib/org-standards.sh" dir --root "$tools" 2>/dev/null)" && [[ -f "$org/$1" ]]; then
-    printf '%s\n' "$org/$1"
+node_cli=""
+node_cli_gate() {
+  node_cli=""
+  if (($1)) && command -v node >/dev/null 2>&1; then
+    node_cli="$(std_cached_cli "$2")"
   fi
+  parity_gate "$((${#node_cli} > 0))" "" "$3" "$4"
+}
+
+stage_blob() {
+  mkdir -p "$3/$(dirname "$2")" && git show "$1:$2" >"$3/$2"
 }
 
 org_config() {
   local org
-  org="$(bash "$tools/lib/org-standards.sh" dir --root "$tools" 2>/dev/null)" && [[ -f "$org/$1" ]] && printf '%s\n' "$org/$1"
+  org="$(bash "$tools/lib/org-standards.sh" dir --root "${2:-$tools}" 2>/dev/null)" && [[ -f "$org/$1" ]] && printf '%s\n' "$org/$1"
+}
+
+std_config() {
+  if [[ -f "$tools/$1" ]]; then
+    printf '%s\n' "$tools/$1"
+  else
+    org_config "$1"
+  fi
 }
 
 std_unread() {
@@ -373,7 +385,7 @@ elif ((foreign)); then
       fi
     done
     for f in "${md[@]}"; do
-      mkdir -p "$stage/$(dirname "$f")" && git show "HEAD:$f" >"$stage/$f" || rc=2
+      stage_blob HEAD "$f" "$stage" || rc=2
     done
     ((rc)) || (cd "$stage" && markdownlint-cli2 --config org.markdownlint-cli2.jsonc "${md[@]}") || rc=$?
     rm -rf "$stage"
@@ -473,10 +485,7 @@ typos_rel=_typos.toml
 [[ -f "$hygiene_workflow" ]] && typos_rel=$(step_input typos config | head -n 1)
 typos_rel=${typos_rel:-_typos.toml}
 typos_org=1
-if [[ "$typos_rel" == _typos.toml ]] && org="$(bash "$tools/lib/org-standards.sh" dir --root "$tools" 2>/dev/null)" &&
-  [[ -f "$org/_typos.toml" ]]; then
-  typos_config="$org/_typos.toml"
-else
+if [[ "$typos_rel" != _typos.toml ]] || ! typos_config="$(org_config _typos.toml)"; then
   [[ "$typos_rel" != _typos.toml ]] || typos_org=0
   typos_config="$tools/$typos_rel"
   [[ -f "$typos_config" ]] || typos_config="$PWD/$typos_rel"
@@ -501,27 +510,6 @@ else
 fi
 
 comment_lint=plugins/code-tidying/git-hooks/comment-lint.sh
-comment_lint_merge_base_diff() {
-  local d="$out.cl" f files home head
-  head="$(git rev-parse HEAD)" &&
-    git -c init.defaultBranch=lint init --quiet --template= "$d" &&
-    printf '%s\n' "$(cd "$(git rev-parse --git-common-dir)/objects" && pwd -P)" >"$d/.git/objects/info/alternates" &&
-    git -C "$d" update-ref --no-deref HEAD "$merge_base" &&
-    git -C "$d" read-tree "$head" || return 2
-  copy_from_merge_base() {
-    if git cat-file -e "$merge_base:$1" 2>/dev/null; then
-      mkdir -p "$d/$(dirname "$1")" && git show "$merge_base:$1" >"$d/$1"
-    fi
-  }
-  copy_from_merge_base AGENTS.md && copy_from_merge_base CLAUDE.md || return 2
-  home="$(bash "$tools/plugins/code-tidying/lib/resolve-convention-home.sh" --root "$d" --ref "$merge_base" 2>/dev/null)" || home=""
-  [[ -n "$home" && "$home" != /* && "$home" != *..* ]] || home=docs/conventions
-  files="$(bash "$tools/plugins/code-tidying/scripts/comment-settings.sh" --files)" || return 2
-  while IFS= read -r f; do
-    copy_from_merge_base "${home%/}/$f" || return 2
-  done <<<"$files"
-  (cd "$d" && AI_AGENT=ci sh "$tools/$comment_lint")
-}
 if ((${#changed[@]} == 0)); then
   skip comment-lint "no changed files"
 elif [[ ! -f "$tools/$comment_lint" ]]; then
@@ -529,6 +517,8 @@ elif [[ ! -f "$tools/$comment_lint" ]]; then
 elif ! python3 -c 'import pygments' >/dev/null 2>&1; then
   skip comment-lint "python3 with pygments not installed"
 else
+  # shellcheck source=lib/comment-lint-merge-base.sh
+  . "$tools/scripts/lib/comment-lint-merge-base.sh" || exit 2
   run_check comment-lint \
     "AI_AGENT=ci sh $comment_lint --worktree for uncommitted edits, else bash plugins/code-tidying/git-hooks/comment-lint-ci.sh HEAD $merge_base" \
     comment_lint_merge_base_diff
@@ -537,8 +527,14 @@ fi
 vocabulary=scripts/check-vocabulary.py
 vocabulary_senses=scripts/vocabulary-senses.json
 declare -a vocabulary_files=() vocabulary_links=()
+declare -A head_mode=()
+if ((${#changed[@]})); then
+  while IFS= read -r -d '' entry; do
+    head_mode["${entry#*$'\t'}"]="${entry%% *}"
+  done < <(git ls-tree -z HEAD -- "${changed[@]}")
+fi
 for f in ${changed[@]+"${changed[@]}"}; do
-  case "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" in
+  case "${head_mode[$f]:-}" in
     100644 | 100755) vocabulary_files+=("$f") ;;
     120000) vocabulary_links+=("$f") ;;
     *) ;;
@@ -547,7 +543,7 @@ done
 vocabulary_staged() {
   local d="$out.voc" f
   for f in "${vocabulary_files[@]}"; do
-    mkdir -p "$d/$(dirname "$f")" && git show "HEAD:$f" >"$d/$f" || return 2
+    stage_blob HEAD "$f" "$d" || return 2
   done
   mkdir -p "$d/scripts" && cp "$tools/$vocabulary" "$tools/$vocabulary_senses" "$d/scripts/" || return 2
   (cd "$d" && python3 -I "$vocabulary" -- "${vocabulary_files[@]}")
@@ -696,37 +692,20 @@ run_check token-literals "scripts/check-token-literals.sh --base $merge_base" \
   "$tools/scripts/check-token-literals.sh" --base "$merge_base"
 
 rv=plugins/guardrails/git-hooks/reference-verify.sh
-if [[ -f "$tools/$rv" ]]; then
+parity_gate 1 "$tools/$rv" reference-verify "no $rv in this repository" &&
   run_check reference-verify "sh $rv --base $base" sh "$tools/$rv" --base "$base"
-else
-  skip reference-verify "no $rv in this repository"
-fi
 rg=plugins/instruction-placement/scripts/check-rule-globs.sh
-if [[ -f "$tools/$rg" ]]; then
+parity_gate 1 "$tools/$rg" rule-globs "no $rg in this repository" &&
   run_check rule-globs "bash $rg --base $base" bash "$tools/$rg" --base "$base"
-else
-  skip rule-globs "no $rg in this repository"
-fi
 lf=plugins/bash-format/git-hooks/lint-full.sh
-if [[ -f "$tools/$lf" ]]; then
+parity_gate 1 "$tools/$lf" lint-full "no $lf in this repository" &&
   run_check lint-full "sh $lf --base $base" sh "$tools/$lf" --base "$base"
-else
-  skip lint-full "no $lf in this repository"
-fi
 
-if ((drift_touched)); then
-  run_check cross-plugin-source-drift "scripts/check-cross-plugin-source-drift.sh --check" \
-    "$tools/scripts/check-cross-plugin-source-drift.sh" --check
-else
-  skip cross-plugin-source-drift "no plugin file, drift script or registry changed"
-fi
+parity_gate "$drift_touched" "" cross-plugin-source-drift "no plugin file, drift script or registry changed" &&
+  run_check cross-plugin-source-drift "scripts/check-cross-plugin-source-drift.sh --check" "$tools/scripts/check-cross-plugin-source-drift.sh" --check
 
-if ((org_tokens_touched)); then
-  run_check org-repo-tokens "scripts/check-org-repo-tokens.sh --check" \
-    "$tools/scripts/check-org-repo-tokens.sh" --check
-else
-  skip org-repo-tokens "no plugin file, org-repo-tokens script or allow file changed"
-fi
+parity_gate "$org_tokens_touched" "" org-repo-tokens "no plugin file, org-repo-tokens script or allow file changed" &&
+  run_check org-repo-tokens "scripts/check-org-repo-tokens.sh --check" "$tools/scripts/check-org-repo-tokens.sh" --check
 
 run_check plugin-imports "scripts/check-plugin-imports.sh" \
   "$tools/scripts/check-plugin-imports.sh"
@@ -749,11 +728,9 @@ run_check changelog-parity \
   "scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $base; scripts/check-changelog-parity.sh --check-preserved $base; scripts/check-changelog-parity.sh --check-order" \
   parity
 
-pr_cli="$(std_cached_cli components/policy-ratchets/check-policy-ratchets.mjs)"
-parity_gate "$((${#changed[@]} > 0 && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#pr_cli} > 0))" "" policy-ratchets "no changed files or cached standards policy-ratchets CLI unavailable" &&
-  run_check policy-ratchets "node $pr_cli --root . --base-ref $merge_base --files ${changed[*]}" node "$pr_cli" --root "$top" --base-ref "$merge_base" --files "${changed[@]}"
+node_cli_gate "$((${#changed[@]} > 0))" components/policy-ratchets/check-policy-ratchets.mjs policy-ratchets "no changed files or cached standards policy-ratchets CLI unavailable" &&
+  run_check policy-ratchets "node $node_cli --root . --base-ref $merge_base --files ${changed[*]}" node "$node_cli" --root "$top" --base-ref "$merge_base" --files "${changed[@]}"
 
-mfl_cli="$(std_cached_cli components/max-file-lines/check-max-file-lines.mjs)"
 mfl_need=0
 if ((max_lines_cfg_touched)) || { ((${#changed[@]} > 0)) && awk 'FNR >= 1000 { f = 1; exit 0 } END { exit !f }' "${changed[@]}" 2>/dev/null; }; then mfl_need=1; fi
 mfl_cfg="$top/.github/max-file-lines.json"
@@ -761,8 +738,8 @@ mfl_mode="advisory"
 if [[ -f "$mfl_cfg" ]] || git -C "$top" cat-file -e "$merge_base:.github/max-file-lines.json" 2>/dev/null; then mfl_mode="enforcing"; fi
 mfl_args=(--root "$top" --mode "$mfl_mode" --base-ref "$merge_base")
 [[ -f "$mfl_cfg" ]] && mfl_args+=(--config "$mfl_cfg")
-parity_gate "$((mfl_need && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#mfl_cli} > 0))" "" max-file-lines "no changed file reaches 1000 physical lines or CLI unavailable" &&
-  run_check max-file-lines "node $mfl_cli --root . --mode $mfl_mode --config .github/max-file-lines.json --base-ref $merge_base" node "$mfl_cli" "${mfl_args[@]}"
+node_cli_gate "$mfl_need" components/max-file-lines/check-max-file-lines.mjs max-file-lines "no changed file reaches 1000 physical lines or CLI unavailable" &&
+  run_check max-file-lines "node $node_cli --root . --mode $mfl_mode --config .github/max-file-lines.json --base-ref $merge_base" node "$node_cli" "${mfl_args[@]}"
 
 parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-cant-fail-scan.sh" cant-fail-scan "no changed test file or checker absent" &&
   run_check cant-fail-scan "scripts/check-cant-fail-scan.sh $merge_base" "$tools/scripts/check-cant-fail-scan.sh" "$merge_base"
@@ -809,18 +786,16 @@ local_parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-silent-skip
 local_parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-discriminating-test-skips.sh" discriminating-test-skips "no changed test file or checker absent" &&
   run_check discriminating-test-skips "scripts/check-discriminating-test-skips.sh" "$tools/scripts/check-discriminating-test-skips.sh"
 
-bidi_cli="$(std_cached_cli components/bidi-unicode/check-bidi-unicode.mjs)"
 bidi_check() {
   local -a bf=()
   mapfile -d '' -t bf < <(git ls-files -z -- .github/workflows .github/actions .claude scripts/skills AGENTS.md CLAUDE.md docs 2>/dev/null)
-  ((${#bf[@]} == 0)) || node "$bidi_cli" --root "$top" "${bf[@]}"
+  ((${#bf[@]} == 0)) || node "$node_cli" --root "$top" "${bf[@]}"
 }
-parity_gate "$((bidi_touched && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#bidi_cli} > 0))" "" bidi-unicode "no guarded file changed or cached standards CLI unavailable" &&
-  run_check bidi-unicode "node $bidi_cli --root . ..." bidi_check
+node_cli_gate "$bidi_touched" components/bidi-unicode/check-bidi-unicode.mjs bidi-unicode "no guarded file changed or cached standards CLI unavailable" &&
+  run_check bidi-unicode "node $node_cli --root . ..." bidi_check
 
-ctx_cli="$(std_cached_cli components/context-budget/check-context-budget.mjs)"
-parity_gate "$((ctx_budget_touched && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#ctx_cli} > 0))" "" context-budget "no context-budget input changed or cached standards CLI unavailable" &&
-  run_check context-budget "node $ctx_cli --root ." node "$ctx_cli" --root "$top"
+node_cli_gate "$ctx_budget_touched" components/context-budget/check-context-budget.mjs context-budget "no context-budget input changed or cached standards CLI unavailable" &&
+  run_check context-budget "node $node_cli --root ." node "$node_cli" --root "$top"
 
 halt=${#failed[@]}
 halt_why="a static check failed above"
@@ -833,7 +808,7 @@ elif ! command -v claude >/dev/null 2>&1; then
   skip validate-plugins "claude CLI not installed"
 else
   contracts_skip=
-  if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|sync-shared-plugin-options\.mjs|lib/sharded-baseline\.mjs)' <<<"$all_raw"; then
+  if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|plugin-contracts/[^/]+\.mjs|sync-shared-plugin-options\.mjs|lib/sharded-baseline\.mjs)' <<<"$all_raw"; then
     contracts_skip="the branch changes the validator; CI runs the branch's copy"
   fi
   run_check validate-plugins "CHECK_AFFECTED_JOBS=$jobs scripts/validate-plugins.sh --only \"${plugins[*]}\"" \
