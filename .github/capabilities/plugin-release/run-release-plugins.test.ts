@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/plugin-release/run-release-plugins.ts .github/scripts/lib/step-runtime.mjs
+// test-scope: .github/capabilities/plugin-release/run-release-plugins.ts .github/capabilities/plugin-release/dist-release-pipeline.ts .github/capabilities/plugin-release/dist-git-adapter.ts .github/capabilities/plugin-release/dist-publisher.ts .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/plugin-release/release-planner.ts .github/scripts/lib/step-runtime.mjs scripts/plugin-bundles/package.json scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/tree-digest.ts scripts/plugin-bundles/ports.ts
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -68,4 +68,74 @@ test("runReleasePlugins emits notice when nothing released and nothing skipped, 
   );
   assert.equal(failRc, 2);
   assert.match(fs.readFileSync(failSummary, "utf8"), /exited 2/u);
+});
+
+test("runReleasePlugins falls back to runner when origin/dist is absent and emits dist-sha on bootstrap or dist release", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "release-plugins-dist-"));
+  const ghOut = path.join(temp, "github-output.txt");
+  const summaryPath = path.join(temp, "summary.md");
+  const outChunks: string[] = [];
+  let runnerCalls = 0;
+
+  const fallbackRc = runReleasePlugins(
+    {
+      RUNNER_TEMP: temp,
+      GITHUB_OUTPUT: ghOut,
+      GITHUB_STEP_SUMMARY: summaryPath,
+      DIST_PUBLISH: "true",
+    },
+    () => {
+      runnerCalls += 1;
+      return {
+        status: 0,
+        stdout: "alpha: 1.0.0 -> 1.0.1 (patch) from 1 fragment(s): .changes/alpha/fix.md\n",
+        stderr: "",
+      };
+    },
+    {
+      writeStdout: (chunk) => outChunks.push(chunk),
+      writeStderr: () => {},
+      runDistPipeline: () => ({
+        mode: "fallback-no-dist",
+        distSha: null,
+        releasedCount: 0,
+        stdout: "",
+        stderr: "",
+      }),
+    },
+  );
+  assert.equal(fallbackRc, 0);
+  assert.equal(runnerCalls, 1);
+  assert.match(outChunks.join(""), /falling back to fragment-only release/u);
+
+  const distSha = "3333333333333333333333333333333333333333";
+  const distOut = path.join(temp, "github-output-dist.txt");
+  const distSummary = path.join(temp, "summary-dist.md");
+  const bootRc = runReleasePlugins(
+    {
+      RUNNER_TEMP: temp,
+      GITHUB_OUTPUT: distOut,
+      GITHUB_STEP_SUMMARY: distSummary,
+      BOOTSTRAP_DIST: "true",
+    },
+    () => {
+      throw new Error("legacy runner should not run during bootstrap");
+    },
+    {
+      writeStdout: () => {},
+      writeStderr: () => {},
+      runDistPipeline: () => ({
+        mode: "bootstrapped",
+        distSha,
+        releasedCount: 0,
+        stdout: `Bootstrapped refs/heads/dist at ${distSha} (96 plugins).\n`,
+        stderr: "",
+      }),
+    },
+  );
+  assert.equal(bootRc, 0);
+  const emitted = fs.readFileSync(distOut, "utf8");
+  assert.match(emitted, /^released=0$/mu);
+  assert.match(emitted, new RegExp(`^dist-sha=${distSha}$`, "mu"));
+  assert.match(fs.readFileSync(distSummary, "utf8"), /refs\/heads\/dist/u);
 });

@@ -1,3 +1,6 @@
+export const DEFAULT_DIST_AUTHOR_NAME = "melodic-release[bot]";
+export const DEFAULT_DIST_AUTHOR_EMAIL = "337859524+melodic-release[bot]@users.noreply.github.com";
+
 const SHA_40_HEX_RE = /^[0-9a-f]{40}$/u;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
 const SEMVER_RE = /^\d+\.\d+\.\d+$/u;
@@ -227,7 +230,7 @@ const validatePublishOptions = (
   if (distDir.length === 0) {
     throw new Error("distDir must not be empty");
   }
-  if (options.releases.length === 0) {
+  if (options.releases.length === 0 && !options.allowBootstrap) {
     throw new Error("publishDistRelease requires at least one plugin release");
   }
   if (!DATE_RE.test(options.date)) {
@@ -250,6 +253,11 @@ export const publishDistRelease = (
 ): PublishDistResult => {
   const { distDir, remote, branch } = validatePublishOptions(options);
   const priorDistSha = resolvePriorDistSha(port, remote, branch, options.allowBootstrap ?? false);
+  if (options.releases.length === 0 && priorDistSha !== null) {
+    throw new Error(
+      `Refusing empty dist publish: ${remote}/${branch} already exists at ${priorDistSha}`,
+    );
+  }
   const pendingWrites = options.releases.map((spec) =>
     prepareStampedPlugin(port, distDir, spec, options.date),
   );
@@ -260,17 +268,19 @@ export const publishDistRelease = (
   }
 
   const stampedPlugins = pendingWrites.map((w) => w.plugin);
-  const message =
-    options.commitMessage ??
-    `chore(dist): assemble ${stampedPlugins.length} plugin(s) (${options.date})`;
+  const defaultMessage =
+    stampedPlugins.length === 0
+      ? `chore(dist): bootstrap assembled plugins (${options.date})`
+      : `chore(dist): assemble ${stampedPlugins.length} plugin(s) (${options.date})`;
+  const message = options.commitMessage ?? defaultMessage;
 
   const distSha = port.commitDistTree({
     sourceDir: distDir,
     branch,
     parentSha: priorDistSha,
     message,
-    authorName: options.authorName ?? "melodic-plugin-release[bot]",
-    authorEmail: options.authorEmail ?? "melodic-plugin-release[bot]@users.noreply.github.com",
+    authorName: options.authorName ?? DEFAULT_DIST_AUTHOR_NAME,
+    authorEmail: options.authorEmail ?? DEFAULT_DIST_AUTHOR_EMAIL,
   });
 
   const pushArgs = buildAppendOnlyPushArgs(remote, distSha);

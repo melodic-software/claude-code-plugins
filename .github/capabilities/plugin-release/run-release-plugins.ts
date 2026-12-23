@@ -3,28 +3,50 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { createNodeFsPort, createNodeGitPort } from "../../../scripts/plugin-bundles/adapters.ts";
 import { appendSummary, runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import { createDistGitPublishPort, fetchDistCommit } from "./dist-git-adapter.ts";
+import {
+  DEFAULT_DIST_AUTHOR_EMAIL,
+  DEFAULT_DIST_AUTHOR_NAME,
+} from "./dist-publisher.ts";
+import type { DistReleasePipelineResult } from "./dist-release-pipeline.ts";
+import { createRepoFileDeleter, runDistReleasePipeline } from "./dist-release-pipeline.ts";
 
 export interface ReleasePluginsEnv {
   readonly RUNNER_TEMP?: string | undefined;
   readonly GITHUB_OUTPUT?: string | undefined;
   readonly GITHUB_STEP_SUMMARY?: string | undefined;
+  readonly GH_TOKEN?: string | undefined;
+  readonly GITHUB_REPOSITORY?: string | undefined;
+  readonly MAIN_SHA?: string | undefined;
+  readonly BOOTSTRAP_DIST?: string | undefined;
+  readonly DIST_PUBLISH?: string | undefined;
+  readonly RELEASE_DATE?: string | undefined;
 }
 
 export interface ReleaseCommandResult {
   readonly status: number;
   readonly stdout: string;
   readonly stderr: string;
+  readonly distSha?: string | null | undefined;
+}
+
+export interface ReleasePluginsIo {
+  readonly writeStdout?: ((text: string) => void) | undefined;
+  readonly writeStderr?: ((text: string) => void) | undefined;
+  readonly runDistPipeline?: ((env: ReleasePluginsEnv) => DistReleasePipelineResult) | undefined;
 }
 
 const RELEASED_LINE_RE = /^([^:]+): ([^ ]+) -> ([^ ]+)(?: \(([a-z]+)\))?/u;
 const BUMP_NONE_LINE_RE = /^([^:]+): no release; deleted \d+ bump: none fragment\(s\):/u;
 
-function renderReleaseStepSummary(
+const renderReleaseStepSummary = (
   stdout: string,
   skippedNames: readonly string[],
   status: number,
-): string {
+  distSha?: string | null,
+): string => {
   const lines = ["### Release Publish Plugins: Build", ""];
   if (status !== 0) {
     lines.push(`- **Outcome:** Failed (\`scripts/release-plugins.sh\` exited ${status}).`);
@@ -52,10 +74,15 @@ function renderReleaseStepSummary(
       "|---|---|---|---|",
       ...released.map((r) => `| \`${r.plugin}\` | ${r.oldVer} | ${r.newVer} | ${r.bump} |`),
     );
+  } else if (distSha) {
+    lines.push(`- **Outcome:** \`refs/heads/dist\` synchronized at \`${distSha.slice(0, 12)}\`.`);
   } else if (skippedNames.length === 0) {
     lines.push("- **Outcome:** No actionable fragments pending on `main` (0 plugins released).");
   } else {
     lines.push("- **Outcome:** 0 plugins released; all pending fragments failed validation.");
+  }
+  if (distSha && released.length > 0) {
+    lines.push(`- **Published \`dist\` SHA:** \`${distSha}\``);
   }
   if (bumpNone.length > 0) {
     lines.push(
@@ -68,20 +95,67 @@ function renderReleaseStepSummary(
     );
   }
   return lines.join("\n");
-}
+};
 
-function defaultRunRelease(): ReleaseCommandResult {
-  return runScript("scripts/release-plugins.sh");
-}
+const defaultRunRelease = (): ReleaseCommandResult => runScript("scripts/release-plugins.sh");
 
-export function runReleasePlugins(
+const defaultDistPipeline = (env: ReleasePluginsEnv): DistReleasePipelineResult => {
+  const repoRoot = process.cwd();
+  const date = env.RELEASE_DATE ?? new Date().toISOString().slice(0, 10);
+  const adapterOptions = {
+    repoRoot,
+    token: env.GH_TOKEN,
+    repository: env.GITHUB_REPOSITORY,
+  };
+  return runDistReleasePipeline(
+    {
+      fsPort: createNodeFsPort(repoRoot),
+      gitPort: createNodeGitPort(repoRoot),
+      publishPort: createDistGitPublishPort(adapterOptions),
+      deleteFile: createRepoFileDeleter(repoRoot),
+      ensureRefFetched: (remote, sha) => fetchDistCommit(adapterOptions, remote, sha),
+    },
+    {
+      distDir: ".dist",
+      date,
+      bootstrapDist: env.BOOTSTRAP_DIST === "true",
+      authorName: DEFAULT_DIST_AUTHOR_NAME,
+      authorEmail: DEFAULT_DIST_AUTHOR_EMAIL,
+    },
+  );
+};
+
+const executeReleaseStrategy = (
+  env: ReleasePluginsEnv,
+  runner: () => ReleaseCommandResult,
+  io: ReleasePluginsIo,
+  writeOut: (text: string) => void,
+): ReleaseCommandResult => {
+  const distRequested = env.DIST_PUBLISH === "true" || env.BOOTSTRAP_DIST === "true";
+  if (!distRequested) {
+    return runner();
+  }
+  const distRunner = io.runDistPipeline ?? defaultDistPipeline;
+  const distResult = distRunner(env);
+  if (distResult.mode === "fallback-no-dist") {
+    writeOut(
+      "::notice::Remote origin/dist does not exist yet; falling back to fragment-only release until bootstrap-dist runs.\n",
+    );
+    return runner();
+  }
+  return {
+    status: 0,
+    stdout: distResult.stdout,
+    stderr: distResult.stderr,
+    distSha: distResult.distSha,
+  };
+};
+
+export const runReleasePlugins = (
   env: ReleasePluginsEnv = process.env,
   runner: () => ReleaseCommandResult = defaultRunRelease,
-  io: {
-    readonly writeStdout?: (text: string) => void;
-    readonly writeStderr?: (text: string) => void;
-  } = {},
-): number {
+  io: ReleasePluginsIo = {},
+): number => {
   const writeOut = io.writeStdout ?? ((t) => process.stdout.write(t));
   const writeErr = io.writeStderr ?? ((t) => process.stderr.write(t));
   const tempDir = env.RUNNER_TEMP || "/tmp";
@@ -89,7 +163,7 @@ export function runReleasePlugins(
   const reportFile = path.join(tempDir, "release-report.txt");
   const errorsFile = path.join(tempDir, "release-errors.txt");
 
-  const { status, stdout, stderr } = runner();
+  const { status, stdout, stderr, distSha } = executeReleaseStrategy(env, runner, io, writeOut);
   fs.writeFileSync(reportFile, stdout, "utf8");
   fs.writeFileSync(errorsFile, stderr, "utf8");
   if (stdout) writeOut(stdout);
@@ -120,19 +194,23 @@ export function runReleasePlugins(
       released: releasedCount,
       report: reportFile,
       skipped: skippedJoined,
+      ...(distSha ? { "dist-sha": distSha } : {}),
     },
     env.GITHUB_OUTPUT,
   );
 
-  if (releasedCount === 0 && skippedJoined === "") {
+  if (releasedCount === 0 && skippedJoined === "" && !distSha) {
     writeOut(
       "::notice::No fragment on main asks for a release; nothing to write. A bump: none fragment waits for the next release.\n",
     );
   }
 
-  appendSummary(renderReleaseStepSummary(stdout, skippedNames, 0), env.GITHUB_STEP_SUMMARY);
+  appendSummary(
+    renderReleaseStepSummary(stdout, skippedNames, 0, distSha),
+    env.GITHUB_STEP_SUMMARY,
+  );
   return 0;
-}
+};
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.exitCode = runReleasePlugins();
