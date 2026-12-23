@@ -1,14 +1,5 @@
 import { execFileSync } from "node:child_process";
-import {
-  appendFileSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import os from "node:os";
+import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -28,23 +19,9 @@ function defaultReadYamlJson(filePath, expr = ".") {
   return out.trim();
 }
 
-function defaultReadSwitches(mergeHoldsPath, pipelineJsonText) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "queue-hold-switches-"));
-  try {
-    const tmpFile = path.join(dir, "pr-pipeline.json");
-    writeFileSync(tmpFile, pipelineJsonText, "utf8");
-    const out = execFileSync(
-      process.execPath,
-      [mergeHoldsPath, "switches", tmpFile],
-      {
-        encoding: "utf8",
-        maxBuffer: 4 * 1024 * 1024,
-      },
-    );
-    return JSON.parse(out);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+async function defaultReadSwitches(mergeHoldsPath, pipelineJsonText) {
+  const { holdSwitches } = await import(pathToFileURL(mergeHoldsPath).href);
+  return holdSwitches(JSON.parse(pipelineJsonText));
 }
 
 function validateTrustedActorsFile(standardsDir) {
@@ -105,7 +82,7 @@ function readTrackerConfig(baseConfig, baseSha, readYamlJson) {
   }
 }
 
-function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, readSwitches) {
+async function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, readSwitches) {
   const pipelinePath = path.join(
     baseConfig,
     "docs",
@@ -129,7 +106,7 @@ function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, readSwit
     return { baselineFile: "", blockBotUntrustedRemoval: true };
   }
   try {
-    const switches = readSwitches(mergeHoldsPath, pipelineJsonText);
+    const switches = await readSwitches(mergeHoldsPath, pipelineJsonText);
     if (
       isPlainObject(switches) &&
       Object.is(switches["merge.untrusted-removal-bot-hold"], false)
@@ -233,7 +210,7 @@ export async function resolveQueueHoldOptions(env = process.env, deps = {}) {
     baseSha,
     tracker,
   );
-  const { baselineFile, blockBotUntrustedRemoval } = readPipelineSettings(
+  const { baselineFile, blockBotUntrustedRemoval } = await readPipelineSettings(
     baseConfig,
     mergeHoldsPath,
     readYamlJson,

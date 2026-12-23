@@ -8,11 +8,16 @@ PLAN_FILE="${RUN_PLATFORM_LANE_PLAN_FILE:-scripts/test-windows-plan.txt}"
 
 selected_lines="$(jq -r '.[]' <<<"$STEPS_JSON" | tr -d '\r')"
 
+print_dry_run() {
+  printf '%s' "$1"
+  shift
+  printf ' %q' "$@"
+  printf '\n'
+}
+
 run_cmd() {
   if [[ "$DRY_RUN" == "1" ]]; then
-    printf 'DRY_RUN:'
-    printf ' %q' "$@"
-    printf '\n'
+    print_dry_run 'DRY_RUN:' "$@"
     return 0
   fi
   "$@"
@@ -22,22 +27,17 @@ run_with_timeout() {
   local secs="$1" label="$2"
   shift 2
   if [[ "$DRY_RUN" == "1" ]]; then
-    printf 'DRY_RUN(timeout=%ss):' "$secs"
-    printf ' %q' "$@"
-    printf '\n'
+    print_dry_run "DRY_RUN(timeout=${secs}s):" "$@"
     return 0
   fi
   local rc=0
   if command -v timeout >/dev/null 2>&1; then
     timeout "$secs" "$@" || rc=$?
-    if [[ "$rc" -eq 124 ]]; then
-      echo "::error::run-platform-lane: ${label} timed out after ${secs}s"
-    fi
   else
     perl -e 'my $t = shift; $SIG{ALRM} = sub { kill 15, $pid if $pid; exit 124 }; $pid = fork(); die $! unless defined $pid; if ($pid == 0) { exec @ARGV or exit 127 } alarm $t; waitpid($pid, 0); exit($? >> 8);' "$secs" "$@" || rc=$?
-    if [[ "$rc" -eq 124 ]]; then
-      echo "::error::run-platform-lane: ${label} timed out after ${secs}s"
-    fi
+  fi
+  if [[ "$rc" -eq 124 ]]; then
+    echo "::error::run-platform-lane: ${label} timed out after ${secs}s"
   fi
   return "$rc"
 }
@@ -46,9 +46,7 @@ run_in_dir() {
   local dir="$1"
   shift
   if [[ "$DRY_RUN" == "1" ]]; then
-    printf 'DRY_RUN(dir=%s):' "$dir"
-    printf ' %q' "$@"
-    printf '\n'
+    print_dry_run "DRY_RUN(dir=${dir}):" "$@"
     return 0
   fi
   (cd "$dir" && "$@")

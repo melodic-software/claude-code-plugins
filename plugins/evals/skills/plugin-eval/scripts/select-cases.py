@@ -292,12 +292,11 @@ def _case_is_judged_only(case_dir):
 
 def _load_case_sources(
     yaml_path: Path, prompt_path: Path
-) -> tuple[Any, Any, str, list[tuple[list[Any], str]], list[str]]:
+) -> tuple[Any, Any, str, list[tuple[list[Any], str]]]:
     yaml_data = None
     prompt_fm = None
     prompt = ""
     tag_sources: list[tuple[list[Any], str]] = []
-    all_tags: list[str] = []
 
     if yaml_path.is_file():
         try:
@@ -310,7 +309,6 @@ def _load_case_sources(
             tags = yaml_data.get("tags")
             if isinstance(tags, list):
                 tag_sources.append((tags, "case.yaml"))
-                all_tags.extend(str(t) for t in tags)
             execution = yaml_data.get("execution")
             if isinstance(execution, dict) and isinstance(execution.get("prompt"), str):
                 prompt = execution["prompt"].strip()
@@ -329,8 +327,7 @@ def _load_case_sources(
             tags = prompt_fm.get("tags")
             if isinstance(tags, list):
                 tag_sources.append((tags, "prompt.md"))
-                all_tags.extend(str(t) for t in tags)
-    return yaml_data, prompt_fm, prompt, tag_sources, all_tags
+    return yaml_data, prompt_fm, prompt, tag_sources
 
 
 def _scan_case_graders(
@@ -365,7 +362,7 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
     yaml_path = case_path / "case.yaml"
     prompt_path = case_path / "prompt.md"
 
-    yaml_data, prompt_fm, prompt, tag_sources, all_tags = _load_case_sources(
+    yaml_data, prompt_fm, prompt, tag_sources = _load_case_sources(
         yaml_path, prompt_path
     )
     name = (
@@ -417,7 +414,7 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
 
     slash_invoked = bool(validate_cases.SLASH_SKILL.match(prompt or ""))
     is_trigger_or_no_fire = (has_skill_grader and not slash_invoked) or any(
-        tag.lower() in TRIGGER_TAGS for tag in all_tags
+        str(tag).lower() in TRIGGER_TAGS for tags, _ in tag_sources for tag in tags
     )
     return CaseInfo(
         plugin=plugin,
@@ -551,7 +548,12 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
     entries = select_mapping.changed_entries(repo_root, diff_base)
     if entries is None:
         return None
-    diff_paths = plugin_diff_paths(repo_root, merge_base)
+    scripts = (COMPARE_ARMS_SH, SELECT_PLUGINS_MJS) if refusals else (COMPARE_ARMS_SH,)
+    diff_paths = (
+        plugin_diff_paths(repo_root, merge_base)
+        if any(Path(repo_root).joinpath(*script).is_file() for script in scripts)
+        else None
+    )
     comparable = compare_plugins(repo_root, diff_paths)
     refused = compare_refusals(repo_root, merge_base, diff_paths) if refusals else {}
     if refused is None:
@@ -593,47 +595,28 @@ def format_text(result):
     if not result:
         return "no affected cases"
     blocks = []
-    list_keys = (
-        "cases",
-        "judged",
-        "affected-no-run",
-        "uncovered",
-        "run-after-merge",
-        "plugin-wide",
-        "unmapped",
-        "unread-graders",
+    rows = (
+        ("cases", " ", ""),
+        ("judged", " ", ""),
+        ("affected-no-run", " ", ""),
+        ("no-run-exempt", " ", NO_RUN_EXEMPT_REASON),
+        ("uncovered", " ", ""),
+        ("run-after-merge", " ", ""),
+        ("plugin-wide", " ", ""),
+        ("unmapped", " ", ""),
+        ("unread-graders", " ", ""),
+        ("suite-only", " ", SUITE_ONLY_REASON),
+        ("compare-refused", "; ", COMPARE_REFUSED_ADVICE),
+        ("added-text", " ", ADDED_TEXT_ADVICE),
     )
     for plugin_key in sorted(result):
         data = result[plugin_key]
         lines = ["plugin: " + plugin_key]
-        for key in list_keys:
-            values = data[key]
+        for key, separator, reason in rows:
+            values = data.get(key)
             if values:
-                lines.append("{}: {}".format(key, " ".join(values)))
-            if key == "affected-no-run" and data["no-run-exempt"]:
-                lines.append(
-                    "no-run-exempt: {}; {}".format(
-                        " ".join(data["no-run-exempt"]), NO_RUN_EXEMPT_REASON
-                    )
-                )
-        if data.get("suite-only"):
-            lines.append(
-                "suite-only: {}; {}".format(
-                    " ".join(data["suite-only"]), SUITE_ONLY_REASON
-                )
-            )
-        if data.get("compare-refused"):
-            lines.append(
-                "compare-refused: {}; {}".format(
-                    "; ".join(data["compare-refused"]), COMPARE_REFUSED_ADVICE
-                )
-            )
-        if data["added-text"]:
-            lines.append(
-                "added-text: {}; {}".format(
-                    " ".join(data["added-text"]), ADDED_TEXT_ADVICE
-                )
-            )
+                line = f"{key}: {separator.join(values)}"
+                lines.append(f"{line}; {reason}" if reason else line)
         lines.append(f"agent-runs: {data['agent-runs']}")
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
