@@ -3,6 +3,14 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.26.1] - 2026-12-23
+
+### Fixed
+
+- `--persist-findings` writes nothing when the destination script fails without a verdict, for example on a usage error or when the script is missing.
+
+- The config schema says that `light` marks the survivor labels of `/mutation-testing:audit` as unverified.
+
 ## [0.26.0] - 2026-12-23
 
 ### Changed

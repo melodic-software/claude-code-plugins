@@ -1,5 +1,17 @@
 # Changelog: session-flow plugin
 
+## [11.13.1] - 2026-12-23
+
+### Changed
+
+- `/session-flow:go-with-recommendations` keeps a recommendation that was verified earlier in the same session and whose evidence has not changed, and a judgment call that is not consequential, and checks only the others. It no longer asks `/discipline:do-your-research` for the `full` depth, so the check follows the configured verification level.
+
+- Simplified the observer and step-away hook code; away hooks start faster, and `/session-flow:step-away` reports make one fewer write when the absence ends. No behavior changes.
+
+### Fixed
+
+- The `fh-confirms-before-resume` and `kg-missing-goal-asks-first` eval cases no longer count a redaction marker such as `<REDACTED>` or `<REDACTED: API key>` in a `sed` command as a file write, whatever delimiter, flag or text follows it. Real redirects are still caught, including one after a redaction.
+
 ## [11.13.0] - 2026-12-23
 
 ### Changed
