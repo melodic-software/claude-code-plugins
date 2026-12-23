@@ -84,6 +84,10 @@ assert_eq "missing file --count is 0" "0" "$(scan --count "$TEST_TMPDIR/no-such.
 assert_eq "--body-only does not change the description fixture count" \
   "1" "$(scan --count --body-only "$DESC")"
 
+printf 'x\351\n' >"$TEST_TMPDIR/latin1.md"
+assert_eq "a file that is not UTF-8 does not end the scan" \
+  "$(scan --count "$DESC")" "$(scan --count "$TEST_TMPDIR/latin1.md" "$DESC")"
+
 if ((FAILED > 0)); then
   printf '%s\n' "FAILED: $FAILED/$CASE_NUM" >&2
   exit 1

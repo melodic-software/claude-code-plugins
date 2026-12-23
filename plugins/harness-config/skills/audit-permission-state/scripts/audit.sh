@@ -243,8 +243,9 @@ for line in records_txt.splitlines():
     parts = line.split(None, 3)
     if len(parts) >= 4 and parts[0] in ("managed", "user", "project", "local", "startdir-local"):
         scope, surface, status, path_str = parts[0], parts[1], parts[2], parts[3]
-        if scope not in scope_paths and status == "present":
-            scope_paths[scope] = rel_path_or_dot(path_str)
+        if status == "present":
+            scope_paths.setdefault(scope, rel_path_or_dot(path_str))
+            scope_paths.setdefault(f"{scope}:{surface}", rel_path_or_dot(path_str))
         if status in ("unreadable", "invalid-json", "skipped"):
             gaps.append({
                 "code": f"scope-{status}",
@@ -432,7 +433,7 @@ section "Scopes and surfaces"
 printf '%s\n' "$records"
 
 if [[ "$want_scopes" -eq 1 ]]; then
-  exit 0
+  want_entry=0 want_lint=0 want_managed=0
 fi
 
 if [[ "$want_entry" -eq 1 ]]; then

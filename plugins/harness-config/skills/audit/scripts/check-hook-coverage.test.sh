@@ -145,6 +145,21 @@ out=$(run "$m" 2>&1) || rc=$?
 assert_exit "case 6: exit 0" 0 "$rc"
 assert_contains "case 6: custom-path hook enumerated" "$out" "custom-path-hook.sh"
 
+printf '%s\n' '{"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"bare-map.sh"}]}]}' \
+  >"$m/plugins/custom/config/hooks.json"
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 6: a hooks file without its hooks key is partial" 1 "$rc"
+assert_contains "case 6: and is named" "$out" "config/hooks.json has no top-level hooks key"
+rm "$m/plugins/custom/.claude-plugin/plugin.json"
+mkdir -p "$m/plugins/custom/hooks"
+cp "$m/plugins/custom/config/hooks.json" "$m/plugins/custom/hooks/hooks.json"
+assert_not_contains "case 6: the default file gets the same reading" "$(run "$m" 2>&1)" "bare-map.sh"
+printf '%s\n' '{"description":"a mod","modules":["./mod.js"]}' >"$m/plugins/custom/hooks/hooks.json"
+rc=0
+run "$m" >/dev/null 2>&1 || rc=$?
+assert_exit "case 6: a hooks file that only loads modules is complete" 0 "$rc"
+
 m="$(make_machine missing-path)"
 printf '{"enabledPlugins":{"broken@mkt":true}}\n' >"$m/project/.claude/settings.json"
 mkdir -p "$m/plugins/broken/.claude-plugin"

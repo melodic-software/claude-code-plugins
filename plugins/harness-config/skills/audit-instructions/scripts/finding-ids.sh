@@ -190,7 +190,13 @@ line_context() {
     # heading-shaped line inside one never enters the path.
     incomment { if (/-->/) incomment = 0; next }
     !infence && /^[ \t]*<!--/ && !/-->/ { incomment = 1; next }
-    /^[ \t]*(```|~~~)/ { infence = !infence; next }
+    match($0, /^[ \t]*(````*|~~~~*)/) && (infence || /^[ \t]*~/ || substr($0, RLENGTH + 1) !~ /`/) {
+      run = substr($0, 1, RLENGTH)
+      gsub(/[ \t]/, "", run)
+      if (!infence) { infence = 1; fence = run }
+      else if (index(run, fence) == 1 && substr($0, RLENGTH + 1) ~ /^[ \t]*$/) infence = 0
+      next
+    }
     !infence && /^#{1,6}[ \t]/ {
       level = match($0, /[^#]/) - 1
       for (i = level; i <= 6; i++) delete stack[i]
@@ -233,6 +239,10 @@ site_of() {
   esac
   if [[ "$surface" == *"="* ]]; then
     printf '!surface-contains-equals-sign'
+    return
+  fi
+  if [[ "$surface" == *[[:cntrl:]]* ]]; then
+    printf '!surface-contains-control-character'
     return
   fi
   ctx="$(line_context "$path" "$lno")"

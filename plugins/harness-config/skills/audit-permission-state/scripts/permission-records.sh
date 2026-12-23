@@ -13,6 +13,11 @@ function text_of(start,   i, s) {
 # whole-tool rules reach every call of that tool, which is decidable here with
 # no pattern matcher.
 function tool_of(t,   p) { p = index(t, "("); return p ? substr(t, 1, p - 1) : t }
+
+function managed_lock(on) {
+  if ($2 == "managed" && $4 == "allowManagedPermissionRulesOnly" && ($5 == "true" || $3 != "registry")) return $5 == "true"
+  return on
+}
 '
 
 read_records() {

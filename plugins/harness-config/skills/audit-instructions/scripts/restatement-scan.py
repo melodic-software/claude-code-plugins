@@ -300,7 +300,7 @@ def section_wholly_recoverable(section: Section, source: str) -> bool:
 
 def scan_file(path: Path) -> list[str]:
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
     lines = text.splitlines()

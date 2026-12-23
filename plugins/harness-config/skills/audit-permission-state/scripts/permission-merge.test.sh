@@ -405,6 +405,10 @@ assert_contains "the user allow is ignored" "$OUT" "ignored_by=allowManagedPermi
 assert_contains "a user whole-tool deny is ignored too" "$OUT" "ignored_by=allowManagedPermissionRulesOnly Bash"
 assert_not_contains "a user whole-tool deny does not remove the tool" "$OUT" "removes Bash from the model context"
 
+OUT=$(merge "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly false")
+assert_not_contains "a later drop-in that turns the lock off is followed" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
+
 if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   on_terminal() {
     local cmd

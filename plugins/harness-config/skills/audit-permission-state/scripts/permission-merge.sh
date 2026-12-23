@@ -124,8 +124,7 @@ $1 == "rule" {
 # diff), not rules and not surfaces — pass through, merge nothing, except the
 # managed permission-rule lock, which changes which file rules are in effect.
 $1 == "conf" {
-  if ($2 == "managed" && $4 == "allowManagedPermissionRulesOnly" && $5 == "true")
-    managed_rules_only = 1
+  managed_rules_only = managed_lock(managed_rules_only)
   # The managed guard options: a prependPlugins list that leaves the guard out
   # keeps it from loading unless another managed list names it, and the deny
   # override lets a user mod approve what a deny rule refuses.

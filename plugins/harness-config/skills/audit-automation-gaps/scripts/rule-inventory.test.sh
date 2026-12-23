@@ -343,6 +343,12 @@ out="$(bash "$GEN" --root "$H")"
 assert_no "home not applicable: file not read" "$(bash "$GEN" --root "$H" --rows)" "stale default-home rule"
 assert_line "home not applicable: named" "$out" "- declared: not read, so no declared rows: no convention home applies to this root (docs/conventions/harness-config.yaml is present and not read)"
 
+M="$TMP/empty-matcher"
+mkdir -p "$M/.claude"
+printf '{"hooks":{"PreToolUse":[{"matcher":"","hooks":[{"type":"command","command":"x","if":"Bash(rm *)"}]}]}}\n' >"$M/.claude/settings.json"
+assert_line "empty matcher: printed as *, with its condition apart" "$(bash "$GEN" --root "$M" --rows)" \
+  "$(printf 'PreToolUse * if Bash(rm *)\t.claude/settings.json hooks\taction-guard\t2')"
+
 bash "$GEN" --bogus >/dev/null 2>&1
 assert_eq "unknown argument exits 2" 2 "$?"
 bash "$GEN" --root "$TMP/missing" >/dev/null 2>&1

@@ -255,7 +255,7 @@ cmd_digest() {
   [[ ${#files[@]} -gt 0 ]] || die "digest needs at least one file after --"
 
   local key p keys=" " missing=""
-  for p in "${params[@]}"; do
+  for p in ${params[@]+"${params[@]}"}; do
     keys+="${p%%=*} "
   done
   for key in $REQUIRED_PARAMS; do
@@ -276,6 +276,8 @@ cmd_digest() {
 is_memory_surface() {
   case "$1" in
     CLAUDE.md | CLAUDE.local.md | AGENTS.md | */CLAUDE.md | */CLAUDE.local.md | */AGENTS.md | .claude/rules/* | */.claude/rules/*) return 0 ;;
+    skills/* | */skills/* | agents/* | */agents/*) return 1 ;;
+    rules/*.md | */rules/*.md) return 0 ;;
     *) return 1 ;;
   esac
 }

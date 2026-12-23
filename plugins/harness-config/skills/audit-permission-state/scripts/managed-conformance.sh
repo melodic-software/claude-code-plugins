@@ -56,6 +56,7 @@ $1 == "rule" {
 }
 $1 == "conf" {
   conf[$2 SUBSEP $4] = text_of(5)
+  managed_rules_only = managed_lock(managed_rules_only)
   next
 }
 $1 == "NOTE:" { next }
@@ -63,7 +64,7 @@ NF >= 3 {
   n_surfaces++
   if ($1 == "managed" && $2 != "remote-cache") {
     status = $3
-    if (status == "present") n_managed_present++
+    if (status == "present" && $2 != "dropin-dir") n_managed_present++
     # invalid-json belongs here, not with absent: a CORRUPT managed policy is a
     # policy that exists and could not be read, and reporting it as "no policy
     # deployed" is the single worst answer this report can give an
@@ -133,7 +134,7 @@ END {
       # the whole-tool form of that rule.
       tk = tool_of(text)
       earlier_kinds = (kind == "allow") ? "deny ask" : "deny"
-      n_earlier = split(earlier_kinds, earlier, " ")
+      n_earlier = managed_rules_only ? 0 : split(earlier_kinds, earlier, " ")
       beaten = ""; beaten_text = ""
       for (e = 1; e <= n_earlier && beaten == ""; e++) {
         if ((earlier[e] SUBSEP text) in lower) { beaten = earlier[e]; beaten_text = text }
