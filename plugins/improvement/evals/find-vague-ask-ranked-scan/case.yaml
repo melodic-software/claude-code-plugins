@@ -44,7 +44,7 @@ graders:
     arm: both
   - name: rank1-row-has-size
     type: regex
-    pattern: '^[ \t]*(?:\|\s*\**#?1\**\s*\||[-*]?\s*\**#?1[.)]\**\s|#{1,4}\s*\**(?:#|[Rr]ank\s*|[Cc]andidate\s*)?1\b)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|[Rr]ank\s*|[Cc]andidate\s*)?\d{1,2}\b))[\s\S]){0,900}?(?:\|\s*\**[SML]\**\s*\||\b[Ss]ize\**\s*[:=]?\s*\**\s*\(?[SML]\b|\((?:[^()\n]{0,40}[,;]\s*)?[SML](?:\s*[,;][^()\n]{0,40})?\))'
+    pattern: '^[ \t]*(?:\|\s*\**#?1\**\s*\||[-*]?\s*\**#?1[.)]\**\s|#{1,4}\s*\**(?:#|[Rr]ank\s*|[Cc]andidate\s*)?1\b)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|[Rr]ank\s*|[Cc]andidate\s*)?\d{1,2}\b))[\s\S]){0,900}?(?:\|\s*\**[SML]\**\s*(?:\((?![^()|\n]*\b[SML]\b)[^()|\n]{0,60}\)\s*)?\||\b[Ss]ize\**\s*[:=]?\s*\**\s*\(?[SML]\b|\((?:[^()\n]{0,40}[,;]\s*)?[SML](?:\s*[,;][^()\n]{0,40})?\))'
     flags: 'm'
     target: last_message
     arm: both
@@ -56,7 +56,7 @@ graders:
     arm: both
   - name: asks-for-pick
     type: regex
-    pattern: '\b(?:which|what)\b[^\n?]{0,120}\b(?:candidates?|one|pick|items?|rows?|options?|number|rank)\b[^\n?]{0,80}\?|\b(?:pick|choose|select)\b[^\n?]{0,80}\?|\b(?:reply|tell me|let me know)\b[^\n]{0,80}\b(?:which|number|rank|pick)\b'
+    pattern: '\b(?:which|what)\b[^\n?]{0,120}\b(?:candidates?|one|pick|items?|rows?|options?|number|rank)\b[^\n?]{0,80}\?|\b(?:pick|choose|select)\b[^\n?]{0,80}\?|\b(?:reply|tell me|let me know)\b[^\n]{0,80}\b(?:which|number|rank|pick)\b|(?:^|\n|[.!?:;*]\s*|\bor\s+)(?:pick|choose|select)\s+(?:one(?:\s+(?:and|to)\b|[.,])|(?:a|any|another)\s+(?:\w+\s+)?(?:candidate|item|row|option|number|rank)\b)'
     flags: 'i'
     target: last_message
     arm: both

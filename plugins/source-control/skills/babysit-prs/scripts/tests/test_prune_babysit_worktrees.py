@@ -789,7 +789,7 @@ class NonConformingDirectoriesAreReported(unittest.TestCase):
         with scratch_dir() as tmp:
             root = tmp / "root"
             root.mkdir()
-            (root / "medley-1567").mkdir()
+            (root / "example-1567").mkdir()
             (root / "owner__repo__pr-1").mkdir()
             (root / "loose-file.txt").write_text("not a worktree", encoding="utf-8")
 
@@ -797,7 +797,7 @@ class NonConformingDirectoriesAreReported(unittest.TestCase):
 
         self.assertEqual(len(entries), 2)
         self.assertIsInstance(entries[0], prune.UnrecognizedWorktree)
-        self.assertEqual(entries[0].path.name, "medley-1567")
+        self.assertEqual(entries[0].path.name, "example-1567")
         self.assertIsInstance(entries[1], prune.Worktree)
         self.assertEqual(entries[1].key, "owner/repo#1")
 
@@ -805,7 +805,7 @@ class NonConformingDirectoriesAreReported(unittest.TestCase):
         with scratch_dir() as tmp:
             main = make_repo(tmp)
             root = tmp / "root"
-            wt = add_worktree(main, root, "medley-1567")
+            wt = add_worktree(main, root, "example-1567")
 
             code, report = run_main(root, tmp / "state")
 
@@ -829,7 +829,7 @@ class NonConformingDirectoriesAreReported(unittest.TestCase):
         with scratch_dir() as tmp:
             main = make_repo(tmp)
             root = tmp / "root"
-            wt = add_worktree(main, root, "medley-1567")
+            wt = add_worktree(main, root, "example-1567")
 
             code, report = run_main(root, tmp / "state", "--apply")
 
@@ -844,7 +844,7 @@ class NonConformingDirectoriesAreReported(unittest.TestCase):
         with scratch_dir() as tmp:
             root = tmp / "root"
             root.mkdir()
-            (root / "medley-1567").mkdir()
+            (root / "example-1567").mkdir()
 
             code, report = run_main(root, tmp / "state", "--pr", "owner/repo#1")
 

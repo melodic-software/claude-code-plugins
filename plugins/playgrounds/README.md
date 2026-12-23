@@ -9,7 +9,7 @@ sessions without a local browser. It generates nothing itself.
 
 | Skill | What it does |
 |---|---|
-| `/playgrounds:use` | Verify the upstream plugin is installed (by install record, not wording), invoke its skill with your brief, or emit the exact install commands; then guide delivery in cloud and remote sessions and supply field-tested prompt recipes |
+| `/playgrounds:use` | Invoke the upstream skill with your brief, or print the install command when it is missing; then get the page to you, also in cloud and remote sessions |
 
 ## What the wrapper adds
 
@@ -19,8 +19,6 @@ sessions without a local browser. It generates nothing itself.
 - Delivery guidance for sessions without a local browser, where the upstream flow's
   `open <file>.html` cannot work: publish as an Artifact, send the file, or report
   the path, each offered only when the session actually supports it.
-- Field-tested prompt recipes (the plugin author's five published examples plus a
-  repo-native SKILL.md-review recipe).
 - Consumer cautions for the generated pages, commit-stamped, in
   [`skills/use/context/consumer-notes.md`](skills/use/context/consumer-notes.md).
 
@@ -52,8 +50,8 @@ wrapper is MIT-licensed and copies no upstream content.
 ```
 
 Installing this plugin declares a dependency on `playground@claude-plugins-official`;
-where dependency resolution does not run, `/playgrounds:use` emits the install
-commands itself. No hooks, no persistent state, and no network calls of its own.
+where dependency resolution does not run, `/playgrounds:use` prints the install
+command itself. No hooks, no persistent state, and no network calls of its own.
 
 ## Configuration
 

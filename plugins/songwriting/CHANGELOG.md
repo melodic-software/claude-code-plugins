@@ -3,6 +3,13 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.0] - 2026-12-23
+
+### Changed
+
+- `object-writing generate`: the agent file sets the model and effort. The skill asks before changing them and says when a subagent-model setting overrides them, instead of fetching docs and asking for a fleet level on every run.
+- `co-write`: the brainstorm output format is stated once, in the template, and a section brainstorm now loads it.
+
 ## [3.2.6] - 2026-12-21
 
 ### Changed

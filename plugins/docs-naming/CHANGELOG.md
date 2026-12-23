@@ -3,6 +3,12 @@
 All notable changes to the `docs-naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.7] - 2026-12-22
+
+### Changed
+
+- The historical tier still leaves decision-record prose alone, and now gives the reason as ADR changes going through `/architecture:adr`.
+
 ## [0.11.6] - 2026-12-21
 
 ### Changed

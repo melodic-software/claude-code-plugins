@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "1.4.6",
+  "version": "1.4.7",
   "license": "MIT",
   "keywords": [
     "implementation",
@@ -31,7 +31,7 @@
     "verify_mechanical_phases": {
       "type": "boolean",
       "title": "Verifier on every phase",
-      "description": "When on, /implementation:implement and /implementation:implement-dispatch verify every phase, mechanical ones included, with a fresh-context verifier at its boundary. Off (default): one verifier checks the run at completion. True here or in a repository's docs/conventions/implementation.yaml wins.",
+      "description": "When on, implement and implement-dispatch check every phase, mechanical ones included, with a fresh-context verifier. Off (default): the verification level decides (standard: one at completion; light, the default: none). True here or in a repository's docs/conventions/implementation.yaml wins.",
       "default": false
     },
     "drain_cadence": {

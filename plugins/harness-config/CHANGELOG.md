@@ -5,6 +5,42 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.11.1] - 2026-12-23
+
+### Fixed
+
+- `/harness-config:audit-pass` checks that its target is a git repository before anything else, and stops with the reason and what refusing costs when it is not.
+
+## [7.11.0] - 2026-12-23
+
+### Changed
+
+- `/harness-config:audit-automation-gaps` gives a verdict at the default verification level: the same context applies the gate table and the report says so. It lists the gaps it can evidence, with no target count.
+- `/harness-config:audit-pass` lists the `/doctor` handoff as a follow-up instead of an open lane, so nobody resumes a run, and re-runs its lanes, to file that output.
+- `/harness-config:audit-instructions` and `/harness-config:unhobble` accept a before/after eval that shows no loss, as well as a closed watch, before a rule that governs a situation is deleted.
+- `/harness-config:unhobble decide` presents one memo with a recommendation per decision and asks you, instead of running two blind agents on it.
+- `/harness-config:audit-instructions` no longer loads the record of which models each check was considered for and declined; it moved to `reference/criteria-history.md` for whoever edits the catalog.
+
+## [7.10.9] - 2026-12-23
+
+### Changed
+
+- `/harness-config:audit-permission-state` says why it never writes a settings file: editing one would make a permission decision for you, so a `--fix` request does not change that.
+
+## [7.10.8] - 2026-12-23
+
+### Changed
+
+- `audit-instructions` checks I31 and I40, and the `audit-permission-state` provenance finding, send history to the CHANGELOG or git, no longer to an ADR.
+
+- `--persist-findings` steps now name the sections of the bundled producer contract to read, so a run reads about 7 KB of it instead of the whole 157 KB file.
+
+## [7.10.7] - 2026-12-22
+
+### Changed
+
+- `audit-instructions` still skips dated stamps in ADRs, and now gives the reason as ADR changes going through `/architecture:adr` instead of calling them history.
+
 ## [7.10.6] - 2026-12-22
 
 ### Fixed

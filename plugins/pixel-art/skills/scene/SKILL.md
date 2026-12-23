@@ -63,6 +63,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/embed.py" <template.html> <out-dir>/<name
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/gallery.py" <out-dir>
 ```
 
+`<out-dir>`, first match wins: an explicit path in the request; an assets location the project declares
+in its `CLAUDE.md` or rules; `${user_config.output_dir}` (empty or unexpanded means unset); otherwise
+ask before rendering.
+
 ## 3. Review loop
 
 Run one command. It serves a copy of the self-contained scene (nothing beside it) and, when a browser is on `PATH`, seeks the

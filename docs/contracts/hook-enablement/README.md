@@ -5,8 +5,8 @@ Claude Code hook in `hooks/hooks.json` or a git hook in `git-hooks/`, has its ow
 `hook-*` family splits the rest: [hook-config-delivery](../hook-config-delivery/README.md) owns the
 channel that carries a `userConfig` value into a hook process, [config-cascade](../config-cascade/README.md)
 owns how layers resolve, and [plugin-option-naming](../plugin-option-naming/README.md) owns an
-option's title and description text. The decision is
-[ADR 0131](../../adr/0131-give-every-hook-its-own-on-off-setting-at-the-user-and-repository-layers.md).
+option's title and description text. One setting per
+plugin would not do: one noisy hook would then cost the operator the plugin's other hooks.
 
 ## Three levels
 
@@ -125,7 +125,7 @@ plugin:
 1. Registers a copy in `scripts/shared-copies.txt`, for example
    `lib/hook-enabled.sh plugins/<plugin>/hooks/hook-enabled.sh` (or
    `lib/hook-enabled.mjs plugins/<plugin>/lib/hook-enabled.mjs` for Node.js hooks), and runs
-   `scripts/sync-shared-copies.sh` ([ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6).
+   `scripts/sync-shared-copies.sh` ([ADR 0154](../../adr/0154-share-code-between-plugins-as-generated-copies-of-one-source.md)).
    Edits go to the canonical copy in `lib/`.
 2. Resolves enablement before any work, passing the option's manifest `default`:
    - **Shell:** source the copy, call `hook_enabled::resolve <plugin> <key> <default>`, and exit 0

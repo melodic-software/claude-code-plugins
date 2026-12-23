@@ -1,4 +1,5 @@
 import { cap, type Finding, type Fix, isKnown, localClock, type Route, ruleKey } from './observer-live.js'
+import { words } from './observer-peers.js'
 
 export type HarnessOptions = {
   harnessCheck: boolean
@@ -16,6 +17,17 @@ export type Platform = 'macos' | 'windows' | 'wsl' | 'linux' | 'unknown'
 export type Where = { repo: string; platform: Platform }
 
 export type HarnessCheck = 'hook-latency' | 'cache-miss' | 'slow-tool' | 'loop' | 'context' | 'rate-limit' | 'codify' | 'collision'
+
+export const DEDUPE: Readonly<Record<HarnessCheck, 'session' | 'machine'>> = {
+  'hook-latency': 'machine',
+  'cache-miss': 'machine',
+  'slow-tool': 'machine',
+  loop: 'session',
+  context: 'session',
+  'rate-limit': 'session',
+  codify: 'machine',
+  collision: 'session',
+}
 
 type Usage = { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; ephemeral_1h_input_tokens?: number; model?: string }
 export type RateLimit = { kind: string; percentUsed: number; resetsAt?: string }
@@ -112,13 +124,16 @@ const finding = (check: HarnessCheck, text: string, rule: string, evidence: stri
 
 export const commandKey = (tool: string, command?: string) => {
   if (tool !== 'Bash' || command === undefined) return tool
-  const words = command.trim().split(/\s+/).filter(w => !/^\w+=/.test(w))
-  return `Bash: ${words.slice(0, 2).join(' ')}`.trim()
+  return `Bash: ${words(command).slice(0, 2).join(' ')}`.trim()
 }
 
 const hookRuns = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'hook-runs' }>, o: HarnessOptions, where: Where): HarnessResult => {
   const byHook = new Map<string, number[]>()
-  for (const r of e.runs) byHook.set(r.hook, [...(byHook.get(r.hook) ?? []), r.ms])
+  for (const r of e.runs) {
+    const ms = byHook.get(r.hook)
+    if (ms) ms.push(r.ms)
+    else byHook.set(r.hook, [r.ms])
+  }
   const findings: HarnessFinding[] = []
   const hooks = [...s.hooks]
   for (const [hook, ms] of byHook) {
@@ -153,12 +168,12 @@ const MUTED: readonly string[] = ['compaction', 'idle', 'account-switch']
 const settle = (s: HarnessState, tokens: number | undefined, o: HarnessOptions, where: Where): HarnessResult => {
   const p = s.pending
   if (p === undefined || tokens === undefined) return { state: { ...s, context: tokens ?? s.context }, findings: [], rows: [] }
-  const next: HarnessState = { ...s, pending: undefined, compacted: false, accountSwitched: false, context: tokens ?? s.context, turns: s.turns + 1 }
+  const next: HarnessState = { ...s, pending: undefined, compacted: false, accountSwitched: false, context: tokens, turns: s.turns + 1 }
   const usage = p.usage
   next.model = usage.model ?? s.model
   next.ttlMinutes = (usage.ephemeral_1h_input_tokens ?? 0) > 0 ? 60 : s.ttlMinutes
   const written = usage.cache_creation_input_tokens ?? 0
-  const growth = tokens !== undefined && p.from !== undefined ? Math.max(0, tokens - p.from) : written
+  const growth = p.from !== undefined ? Math.max(0, tokens - p.from) : written
   const rewritten = written - growth
   if (s.turns === 0 || rewritten < o.cacheMissTokens) return { state: next, findings: [], rows: [] }
   const cause = missCause(s, usage, p.idleMinutes)

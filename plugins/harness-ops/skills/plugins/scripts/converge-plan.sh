@@ -39,7 +39,8 @@ Classes: actionable, worktree, blocked-absent, blocked-home, blocked-catalog.
 Exit: 0 plan emitted; 1 marketplace could not be resolved; 2 usage error, jq
 missing, or an unusable report.
 
-The output shape and the rules are in context/script-contracts.md and context/converge.md.
+The output shape is in context/script-contracts.md, and the rules behind a row are in
+context/converge-rules.md.
 EOF
   printf '%s\n' "$text"
 }

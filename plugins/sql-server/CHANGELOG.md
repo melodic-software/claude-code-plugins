@@ -3,6 +3,13 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.4] - 2026-12-23
+
+### Changed
+
+- The README says what the approval prompt depends on: a client that ignores the flag shows no prompt, and a host that approves every prompt also approves writes.
+- The read-safety measurement page states its own purpose instead of citing sections of a decision record.
+
 ## [0.17.3] - 2026-12-21
 
 ### Changed

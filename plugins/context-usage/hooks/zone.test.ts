@@ -25,7 +25,7 @@ for (const c of cases) {
     const files: Record<string, string> = {}
     if (c.snapshot !== null) {
       const raw = c.snapshot as { raw?: string }
-      files[`${HOME}/.claude/${c.dir ?? 'context-usage'}/context/${c.sid}.json`] = typeof raw.raw === 'string' ? raw.raw : JSON.stringify(c.snapshot)
+      files[`${HOME}/.claude/context-usage/context/${c.sid}.json`] = typeof raw.raw === 'string' ? raw.raw : JSON.stringify(c.snapshot)
     }
     for (const [rel, planted] of Object.entries(c.plant ?? {})) files[`${HOME}/.claude/${rel}`] = JSON.stringify(planted)
     const got = await readZone(fakeEngine(files), c.sid, c.now * 1000)

@@ -3,6 +3,12 @@
 All notable changes to the `tdd` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.16] - 2026-12-23
+
+### Changed
+
+- The evident-data advice now tells a test to assert the literal result and show the calculation beside it. Repeating the calculation in the assertion contradicted the independent-oracle rule.
+
 ## [0.6.15] - 2026-12-08
 
 ### Fixed

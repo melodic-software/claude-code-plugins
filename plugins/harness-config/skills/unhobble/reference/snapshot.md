@@ -51,7 +51,7 @@
    then shows as a gate failure to log. **Advisory oracle remains** (a linter warning or report that
    blocks nothing): default kept, since a violation passes and a silent ledger says nothing; strip
    only on the operator's explicit call, recorded in the manifest. **No oracle:** default kept, and
-   removal is permanent only through a closed Deletion watch. A unit matching a register class is
+   removal is permanent only through a closed Deletion watch or a no-loss eval of that situation. A unit matching a register class is
    kept whatever the test says.
 
    **Product surfaces.** Record any unit under `plugins/<name>/` (a skill, agent, hook, command, or

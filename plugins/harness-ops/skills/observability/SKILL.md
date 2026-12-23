@@ -91,8 +91,8 @@ Write stdout to an untracked path (never stage). Do not hand-write the HTML, pre
 
 - **Ad-hoc**: [context/read-routing.md](context/read-routing.md) -> [context/otel-queries.md](context/otel-queries.md) or [context/data-sources.md](context/data-sources.md) -> redact per [context/privacy.md](context/privacy.md).
 - **Dispatch**: actions (`clean`, `latency`, `compare`, `items`, `hooks`) shift and `exec bash "${CLAUDE_PLUGIN_ROOT}/skills/observability/scripts/<script>.sh" "$@"`. Else validate `SCOPE` (`session|session:*|day|week|month|since:*|all`; default `week`, exit 1 on unknown).
-- **Sources** ([context/data-sources.md](context/data-sources.md)): `ccusage` (tokens, cost USD, billing blocks), OTEL store (`$CC_OTEL_STORE/*.json` -> DuckDB), transcripts (`<config dir>/projects/*/<session_id>.jsonl`), auto-memory (`feedback_*.md`), git/gh.
-- **Render**: compute per [context/data-sources.md](context/data-sources.md), redact per [context/privacy.md](context/privacy.md), render per [context/output-format.md](context/output-format.md). End with `OTEL store` lines; when OTEL is absent, name which source fed each section.
+- **Sources** ([context/data-sources.md](context/data-sources.md)): OTEL store (DuckDB; tokens and cost: `scripts/usage-tables.sh`), `ccusage` (5-hour blocks; tokens and cost if that script exits 2 or 3), transcripts (`<config dir>/projects/*/<session_id>.jsonl`), auto-memory (`feedback_*.md`), git/gh.
+- **Render**: compute per [context/data-sources.md](context/data-sources.md), render per [context/output-format.md](context/output-format.md). Pipe it through `scripts/redact.sh`. End with `OTEL store` lines; when OTEL is absent, name which source fed each section.
 
 ## Boundary, the bundled `explain-usage` skill
 

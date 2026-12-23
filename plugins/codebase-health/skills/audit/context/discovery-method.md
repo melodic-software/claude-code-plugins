@@ -57,7 +57,8 @@ git op.
    when the same path also appears as another dimension's primary-source. Forbidden = every other
    primary-source file (except those doubling as verification-sources, per the read-only exception),
    any write, any git op. Each agent applies the claim-extraction method above to its file and
-   returns findings + a verified-count. The brief carries what the agent cannot see: the
+   returns findings + a verified-count. Each verified claim is listed with the file read or command
+   run behind it. The brief carries what the agent cannot see: the
    claim-extraction method and 'Verify all claims' rule above, the repo conventions Phase 0 loaded
    (their text or a digest of the rules that bear on the file, not paths outside the agent's allowed
    surface), the dimension's `example-claims`, its allowed and forbidden paths, and the 'What to
@@ -76,7 +77,8 @@ a file outside its allowed surface. Use repo-relative paths only (never absolute
    `primary-sources`, and the read-only exception covers that overlap. If a cross-file dimension's
    `verification-sources` omit the peer files its claims reference, those findings are
    systematically missed. The setup skill wires this in by default.
-4. **Collect**: aggregate per-file findings + verified counts into the Phase 2 input.
+4. **Collect**: aggregate per-file findings + verified counts into the Phase 2 input. Keep the
+   evidence with each verified claim.
 
 Fanned out, each agent owns one file, so there is no shared context to thin out and dimension order
 does not matter.

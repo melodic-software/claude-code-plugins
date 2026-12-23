@@ -3,6 +3,18 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.61] - 2026-12-23
+
+### Fixed
+
+- `audit`: a request to clean up branches or worktrees across repositories now gets the report and a pointer to `/repo-fleet-hygiene:apply`, instead of deletions run by hand after the report. Branches the plan leaves out for lack of GitHub evidence are named as not verified.
+
+## [0.28.60] - 2026-12-23
+
+### Changed
+
+- `/repo-fleet-hygiene:audit` is half its former length. It keeps every safety stop and drops repeated explanations; the branch-family table moved to `reference/official-sources.md`.
+
 ## [0.28.59] - 2026-12-22
 
 ### Fixed

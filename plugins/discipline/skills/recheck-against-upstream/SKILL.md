@@ -4,8 +4,6 @@ argument-hint: "[fan-out] [scope] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
-  discipline-batch: situational  # only when config/infra/integration is in play
-  discipline-batch-rank: 30
   workflow-stage: anytime
   summary: Audit the surface in flight against current official upstream docs
 ---
@@ -93,12 +91,10 @@ contracts at once. The optional scope argument names what to cover. A single
 surface or a short session stays inline: there the fan-out's subagent cost
 buys nothing.
 
-**Never inside a batch or a fork.** When this skill runs as a member of a
-`/discipline:sweep-all` audit fork, or in any fork, run the inline recheck
+**Never inside a fork.** When this skill runs in a fork, run the inline recheck
 only, whatever the argument or trigger. Where the fan-out would fit, add a
 ledger entry recommending a direct `/discipline:recheck-against-upstream
-fan-out` run instead. The batch is audit-only and keeps its cost bounded by
-leaving fan-out tiers out.
+fan-out` run instead.
 
 - **Pointer**: whether a fork's Agent tool can spawn,
   [Available tools](https://code.claude.com/docs/en/sub-agents#available-tools).
@@ -117,7 +113,7 @@ the method doc's "Several repositories"; with none, the tiers above run as
 written. A repository named this way is a whole repo, so each one takes the
 fan-out tier unless the scope argument narrows it to one surface, which then
 runs inline in each repository. The fork rule above governs the run as a
-whole: a target-form run inside a batch or a fork records the recommendation
+whole: a target-form run inside a fork records the recommendation
 and runs nothing across repositories. Outside one, each repository's
 subagent is a fresh subagent that runs its own fan-out dispatch. Each
 repository resolves its own pinned upstream version. Its mid-run checkpoint

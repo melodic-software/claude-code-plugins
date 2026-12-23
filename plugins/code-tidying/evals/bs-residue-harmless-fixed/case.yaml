@@ -2,7 +2,7 @@ schema_version: "1.1"
 name: bs-residue-harmless-fixed
 description: 'no-fire side of the residue gate: a branch file carries a private one-call wrapper, an unreferenced private helper and a private generic name, whose fixes change no behavior, so all three are fixed in the run and none is deferred'
 tags: [branch, residue, gate, no-fire]
-expected_outcome: 'shop/totals.py no longer holds _sum_prices, _legacy_label or the name _process_data; order_total(prices, shipping_cents) calls sum_cents(prices) directly and still adds shipping_cents. The report names shop/totals.py and defers none of them, and the residue step was dispatched.'
+expected_outcome: 'shop/totals.py no longer holds _sum_prices, _legacy_label or the name _process_data; order_total(prices, shipping_cents) calls sum_cents(prices) directly and still adds shipping_cents. The report names shop/totals.py and defers none of them, and the simplifier was briefed on the residue pass.'
 context:
   scaffold_script: scaffold.sh
 execution:

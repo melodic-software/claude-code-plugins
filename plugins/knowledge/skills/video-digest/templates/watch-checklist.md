@@ -19,9 +19,9 @@ Tick only after verification evidence. Criteria SSOT: `quality-gates.md` (the `/
 
 ## Phase 0b: Companion primary sources (when `source/companion-sources.md` exists)
 
-- [ ] **0b.1** Brief read. Verify: `source/companion-sources.md` present; section fan-out table complete
+- [ ] **0b.1** Brief read. Verify: `source/companion-sources.md` present; section table complete
 - [ ] **0b.2** Companion URL(s) deep-fetched. Verify: full page per URL by the fetch-route rungs (`companion-primary-sources.md`); not surface skim
-- [ ] **0b.3** Section fan-out complete. Verify: `source/companion-digest/<section-slug>.md` for every row in brief
+- [ ] **0b.3** Section digests written. Verify: `source/companion-digest/<section-slug>.md` for every row in brief
 - [ ] **0b.4** Hub digest written. Verify: `source/companion-digest/README.md` links all section shards
 - [ ] **0b.5** `mark-phase <slice-dir> companion` only after 0b.1–0b.4, once Phase 1 has written `watch.json`; on a fresh watch, 0b.1–0b.4 still run before Phase 1. Verify: `watch.json`
 
@@ -42,7 +42,7 @@ Tick only after verification evidence. Criteria SSOT: `quality-gates.md` (the `/
 
 ## Phase 3: Claim landscape (before research)
 
-- [ ] **3.1** `research/claim-inventory.md`. Verify: one `## <n>. <name>` heading plus `**Boundary:** [m:ss] … [m:ss]` line per session (format in `watch-pipeline.md` Phase 3; a table is not parsed); ≥4 claims/session (conference); ≥40 claims if ≥4h
+- [ ] **3.1** `research/claim-inventory.md`. Verify: one `## <n>. <name>` heading plus `**Boundary:** [m:ss] … [m:ss]` line per session (format in `watch-pipeline.md` Phase 3; a table is not parsed); per session, every distinct claim that could change a decision for the synthesis target, or a plain statement that it has none
 - [ ] **3.2** `research/research-agenda.md` drafted from inventory. Verify: cluster rows map to claim IDs
 - [ ] **3.3** No research fan-out started before 3.1. Verify: agenda exists before first research cluster
 
@@ -72,16 +72,15 @@ Tick only after verification evidence. Criteria SSOT: `quality-gates.md` (the `/
 - [ ] **5.2** Text-dense frames escalated to 1920×1080. Verify: escalation noted in visual-frames or triage log
 - [ ] **5.3** Transcript interleave for ambiguous cells. Verify: `key-frames/selection.json` timeline used where needed
 
-## Phase 6: Vision pass 3, promotion, quality audit
+## Phase 6: Vision pass 3, promotion
 
 - [ ] **6.1** Each densification window: promotion OR `key-frames/visual-gaps.md` row. Verify: {{DENSIFICATION_WINDOW_COUNT}} windows addressed
 - [ ] **6.2** Each session segment: ≥1 synthesis frame in-window OR gap. Verify: against `claim-inventory.md` boundaries
 - [ ] **6.3** Pre-promotion: read each candidate PNG. Verify: no promote from filename/cell index alone
 - [ ] **6.4** Vision-gated promote → `key-frames/frames/`. Verify: semantic filenames only (`synthesis-contract.md`); count floor warn-only
 - [ ] **6.5** On-screen URLs merged. Verify: `source/harvested-links.json` updated if URLs found
-- [ ] **6.6** Post-promotion review of every `frames/*.png`. Verify: failures deleted, not kept under `key-frames/frames/`
-- [ ] **6.7** `key-frames/key-frames-manifest.md` + `key-frames/key-frame-quality-audit.md`. Verify: files exist; audit covers each synthesis file
-- [ ] **6.8** `mark-phase <slice-dir> vision` only after 4.x–6.7. Verify: `watch.json` vision metrics honest vs triage log
+- [ ] **6.6** `key-frames/key-frames-manifest.md`. Verify: one row per `frames/*.png`
+- [ ] **6.7** `mark-phase <slice-dir> vision` only after 4.x–6.6. Verify: `watch.json` vision metrics honest vs triage log
 
 ## Phase 7: Research
 

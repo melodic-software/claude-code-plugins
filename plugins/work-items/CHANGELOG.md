@@ -3,6 +3,38 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.4.0] - 2026-12-23
+
+### Changed
+
+- The `/work-items:work` session may watch its pull request and fix it itself, in the item's worktree. It still hands the work to a strong-tier agent when it runs below that tier, and may do so when other items wait on it or a fresh context helps. Every check, review and push rule stays.
+- The fix step of `/work-items:work` now points to the rule in `reference/tracker-seam.md` that decides which pull request an unrelated fix goes in.
+
+## [22.3.0] - 2026-12-23
+
+### Changed
+
+- `/work-items:triage` states the lines of its triage comment itself: size, complexity, uncertainty, flags, blockers, cost and the claims it checked.
+- `/work-items:morning-brief` keeps the script's internals in `reference/section-sources.md`, so a normal run reads about 6 KB less.
+
+- The header of the shared `gh-reads.sh` describes the cool-down file format itself, so a copy that updates separately keeps it readable. Behavior is unchanged.
+
+### Removed
+
+- The `--issue <n> --ci` mode of `/work-items:work` and `/work-items:triage`, with `check-ci-verdict.mjs` and its schema. The CI lanes that used it were deleted; the lanes that replaced them have their own prompts.
+
+## [22.2.6] - 2026-12-23
+
+### Changed
+
+- **The appended prompt for unattended runs applies to Opus and Sonnet 5.5 and later too.** They get the "take reversible steps without asking" and "do not end on a promise" paragraphs that only Fable 5 and 5.1 followed. A run with no problem file lists problems in its final report.
+
+## [22.2.5] - 2026-12-22
+
+### Added
+
+- `attend-queue` lists the harness problems that unattended lanes recorded in `.claude/lane-problems/`, which nothing read before.
+
 ## [22.2.4] - 2026-12-22
 
 ### Changed

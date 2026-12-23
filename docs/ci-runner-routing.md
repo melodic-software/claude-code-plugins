@@ -3,7 +3,7 @@
 This repository is public, so every lane runs on GitHub-hosted runners, free for
 public repositories: `ubuntu-24.04` for all of them except three. The
 `check-hook-budget-windows` job in `.github/workflows/pr-require-checks.yml`
-times the git hooks in Git Bash on `windows-2025` and gates `ci-status` (ADR 0072).
+times the git hooks in Git Bash on `windows-2025` and gates `ci-status`.
 The informational Windows lane `test-windows` runs `windows-2025` in its own
 workflow, `.github/workflows/pr-test-platforms.yml`, and that workflow's
 informational `test-macos-planning-shared` job runs `macos-26`. The organization's

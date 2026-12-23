@@ -184,7 +184,7 @@ END {
     arrow = (sync[i] == "asynchronous" ? "-->>" : "->>")
     label = call[i] " " file[i] ":" line[i] " " res[i]
     if (mech[i] != "") label = label " " mech[i]
-    if (hand[i] == "yes") label = label " handoff /architecture:map-events"
+    if (hand[i] == "yes") label = label " handoff"
     if (count[k] > 1) label = label " (" count[k] " hops collapsed)"
     emit("  " from[i] arrow to[i] ": " q(label))
   }

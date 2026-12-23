@@ -83,7 +83,9 @@ passed.
 6. **Meaning diff (step 5).** Run `/docs-hygiene:compress compare` with two independent labelers
    and take the union of their losses, since one labeler can miss a loss the other catches.
 7. **Decide (step 6).** Decide each skill's description and body separately. An unmeasurable part
-   (step 4's negative control) ships its before text, whatever its own pass shows. Put the
+   (step 4's negative control) ships its before text, whatever its own pass shows. Generic advice the
+   owner approves removing is the one exception ([skill-criteria.md](skill-criteria.md), "Cutting
+   text"). Put the
    per-skill decision table in the pull request body, with the numbers behind each row and each
    control's before and degraded scores.
 8. **Ship (step 7).** Commit the skills, cases, fixtures and probe files, plus the plugin's version

@@ -13,7 +13,7 @@ replaces an earlier one.
 
 ## Step 1: detect
 
-`<plugin-root>/scripts/detect.mjs --project <root> --config --user-config <file>` prints JSON. The
+`<plugin-root>/scripts/detect.mjs --project <root> --config --signals-only --user-config <file>` prints JSON. The
 keys this skill reads:
 
 | Key | What it tells you |

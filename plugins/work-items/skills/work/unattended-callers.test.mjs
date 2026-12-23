@@ -9,7 +9,6 @@ const ROOT = REPO_ROOT_URL;
 const read = (path) => readFileSync(new URL(path, ROOT), "utf8");
 
 const WORK = "plugins/work-items/skills/work/SKILL.md";
-const CI_MODE = "plugins/work-items/skills/work/reference/ci-mode.md";
 const LOOP = "plugins/source-control/skills/babysit-loop/SKILL.md";
 const CYCLE = "plugins/source-control/skills/babysit-loop/reference/cycle-shape.md";
 
@@ -47,19 +46,6 @@ const assertUnattended = (where, text, expected, { exempt = [] } = {}) => {
     assert.ok(called.has(skill), `${where}: no call of /${skill} with --unattended`);
   }
 };
-
-test("work --ci: the CI-mode prompt passes --unattended to each skill it calls that takes it", () => {
-  assertUnattended(
-    CI_MODE,
-    between(CI_MODE, "# CI mode", "## "),
-    ["debugging:debug", "discovery:research"],
-    { exempt: ["source-control:pull-request"] },
-  );
-});
-
-test("work --ci: the skill body sends CI mode to the file the check above reads", () => {
-  assert.ok(between(WORK, "## CI mode", "## ").includes("skills/work/reference/ci-mode.md"));
-});
 
 test("work: an autonomous invocation passes --unattended to each later skill that takes it", () => {
   assertUnattended(

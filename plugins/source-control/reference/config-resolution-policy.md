@@ -24,8 +24,9 @@ user-settings-scoped `babysit_*` `userConfig` keys cannot express. Both surfaces
 owners, self logins, engine thresholds); this surface holds the lane policy a team reviews and
 tracks. Because `pluginConfigs` is read from user settings, each `babysit_*` `userConfig` key has one
 value per machine: an operator with several identity domains leaves those keys unset or launches the
-lane with a per-domain `--settings` file. Which keys stay in
-`userConfig` and which move to this surface is recorded in
+lane with a per-domain `--settings` file. The table under
+[babysit-prs repository-policy keys](#babysit-prs-repository-policy-keys) lists the keys a repository
+sets; why the identity and trust keys stay in `userConfig` is in
 [0039-keep-babysit-identity-keys-in-userconfig-and-move-repository-keys-to-the-cascade.md](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0039-keep-babysit-identity-keys-in-userconfig-and-move-repository-keys-to-the-cascade.md). Loop keys carry the `babysit_loop_` prefix so the two key
 families sharing one file stay distinguishable.
 

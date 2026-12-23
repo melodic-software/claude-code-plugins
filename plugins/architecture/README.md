@@ -132,11 +132,6 @@ reads no dialect key.
 that graph. When `dependency-graph.json` is already present it renders that file.
 Otherwise it runs `dependency-graph.sh`. The picture is `diagram_dialect.system`.
 
-`/architecture:map-events` charts who publishes which message and who consumes it.
-The shipped adapter is C# in the MassTransit shape. Orphan publishers and
-consumers are findings. The picture is a mermaid flowchart and reads no dialect
-key.
-
 `/architecture:map-flow` traces one C# route, `Type.Method` or method name. Every
 hop cites a tracked call site, and a call is followed only through its receiver's
 declared type. An interface, service locator, reflection, or outside-the-tree call
@@ -183,17 +178,21 @@ report goes, comes from the shared medium resolver, which reads the plugin's `me
 already uses (the directory, the numbering scheme, and the record shape) and
 writes one record that follows it, reporting what it found before it writes.
 Where nothing is declared and nothing exists, it names the rungs it searched,
-recommends its short default template (title, status, context, decision and why,
+recommends its short default template (title, context, decision and why,
 considered options, optional consequences) beside one or two other shapes, and
 writes nothing at all until you pick one: this plugin never imposes a convention
-on a repository that has none. When a new decision reverses an existing record,
-it retires the old one after your yes: deleted (the default), marked superseded,
-or archived, per `adr_retirement`, and in the same change repoints or drops
-each line that cites the old record, listed by `file:line`. After writing a
+on a repository that has none. When a new decision replaces an existing record,
+in whole or in part, one new record states the whole decision and the old one is
+retired after your yes: deleted (the default), marked superseded, or archived,
+per `adr_retirement`. The same change repoints or drops each line that cites the
+old record, listed by `file:line`, and moves a reason found nowhere else to a
+live file; citations in your other repositories are listed for changes there. A
+decision that stands but whose text is stale is rewritten in place. After writing a
 record it offers one pointer comment at the code the decision governs, added
 only on your yes. `audit` lists records the code or a later decision no longer
-backs, with the lines citing each, and changes nothing; `prune` retires the
-ones you accept, one group at a time. A team can set its own template,
+backs, those already marked superseded, and those whose text is stale, with the
+lines citing each, and changes nothing; `prune` retires or rewrites the ones you
+accept, one group at a time. A team can set its own template,
 extra admission triggers and retirement mode in `architecture.yaml`
 (`reference/config.md`, "Decision-record keys"). The
 upstream template catalog is cited by URL for you to read, under its own
@@ -236,7 +235,6 @@ at the plan. With no rule recorded it writes nothing and points at the
 /architecture:map-landscape --root /path/to/code-root
 /architecture:map-dependencies
 /architecture:map-components
-/architecture:map-events
 /architecture:map-flow <entry>
 /architecture:map-containers
 /architecture:map-context
@@ -254,7 +252,7 @@ conventions", "do files that change together live together", "co-change layout",
 "map our
 landscape", "system landscape", "what systems do we have", "application
 portfolio", "who owns which repo", "map
-dependencies", "component diagram", "map events", "trace this route", "map
+dependencies", "component diagram", "trace this route", "map
 containers", "system context", "entity relationship", "deployment diagram".
 
 ## Consumer configuration
@@ -265,7 +263,7 @@ topic doc at your repository's convention home, `<home>/architecture/README.md`.
 landscape picture alone. The components, context, containers, and deployment
 views read `diagram_dialect.system` (`likec4` or `c4-plantuml`, no default: unset
 draws no C4 view) and `map-data` reads `diagram_dialect.data`, both from the
-authoring-formats topic doc. Flow, events, and dependencies are mermaid
+authoring-formats topic doc. Flow and dependencies are mermaid
 and read no dialect key.
 Optional `component_layers` is the outside-to-inside list
 `/architecture:map-components --group-by layer` reads. The contract, including
@@ -310,7 +308,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `medium` | string | `"auto"` | Where the map-* views and the improve report go. auto (default): a local file; terminal: no page; file: a local file; artifact: a private Artifact (the improve report stays a local file); hosted is read as artifact. A team rendered-views file never publishes. |
 | `adr_template` | string | *(none)* | Absolute or ~/ path to your own ADR template, used by /architecture:adr when a repository has no ADR convention. Empty: the bundled template. A repository's team or personal architecture.yaml overrides it, and a repository's own ADR convention always wins. |
-| `adr_retirement` | string | `"delete"` | How /architecture:adr retires a record a new decision reverses, after your yes. delete (default): remove the file; its number is never reused. supersede: mark it superseded. archive: move it to the ADR folder's archive folder. A repository's team or personal architecture.yaml overrides it. |
+| `adr_retirement` | string | `"delete"` | How /architecture:adr retires a record its life cycle says to retire, after your yes. delete (default): remove the file; its number is never reused. supersede: mark it superseded. archive: move it to the ADR folder's archive folder. A repository's team or personal architecture.yaml overrides it. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 
 ### How to set these

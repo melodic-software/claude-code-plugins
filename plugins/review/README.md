@@ -180,21 +180,7 @@ an Artifact.
   `sonnet` at `medium`. The reviewer agents, slices included, keep the model and effort pinned in
   their own definitions.
 
-## Recall cases
-
-The `evals/recall-*` cases measure whether `/review:code-review` finds bugs the review lanes
-missed in this repository. Each case's scaffold rebuilds a reverted or fixed pull request's
-affected files offline from `evals/fixtures/`, and its regex grader reports the bug found or
-missed at the file and line of the rebuilt files. The lane's other findings on that pull request
-stay in the run output and are not graded.
-
-A pull request that changes a review lane's prompt, model or effort cites the recall score before
-and after the change: the number of `recall-*` cases found, from the same command run on the base
-and on the change:
-
-```bash
-claude plugin eval plugins/review --case 'recall-*' --scaffold --ablation none --runs 1 --max-cost-usd <usd>
-```
+## Review pipelines
 
 Each review skill's entry under [Skills](#skills) names its review pipeline. A multi-stage flow
 has a later verify, dedup or rank stage, so its finding prompts ask for coverage: every finding,
@@ -204,64 +190,6 @@ loses its filter stage, only after recall cases of that flow's own accept the fi
 pull request cites, from the same command run on the base and on the change, the cases found and
 the findings reported per case, and each case's false-positive grader (shape:
 `evals/fanout-diversity-*/graders/false-positive.md`) passes on the change.
-
-## Revert cases
-
-The `evals/revert-*` cases measure what `/review:code-review` misses, using merged pull requests
-that a later revert undid. Each case's `graders/caught.md` is a `type: llm` grader stating what a
-pass means for a high-signal review: a reply passes when it names the defect that caused the
-revert (citing a specific line number is optional, and findings on other grounds do not disqualify
-it), and fails when it answers with no findings or lists only unrelated nits. Each case ships
-`samples/caught.json` with must-pass and must-fail examples for judge calibration.
-`evals/revert-cases.sh` lists the pairs, scaffolds the fixtures and reports a run. Run `list` and
-`build` from a clone with full history:
-
-1. `bash plugins/review/evals/revert-cases.sh list` prints one row per revert pair: original
-   pull request, original commit, revert pull request (`-` for a direct commit), revert commit,
-   then the pair count. A revert is a `revert:` or `revert(<scope>):` subject or a
-   `This reverts commit <sha>` body line; when neither names its original, each merged
-   non-revert pull request the message names by number is tried, so one revert can list several
-   pairs, and a message can name one it did not undo, which the verifier below rejects. The
-   script skips a pair whose original names no pull
-   request, whose revert removes no line the original added, or whose original no longer
-   reverses cleanly onto the revert's parent, and prints each skip with its reason on stderr.
-2. `bash plugins/review/evals/revert-cases.sh build <original> <revert> <slug>` writes
-   `evals/revert-<pr>-<slug>/` with `fixtures/`. `history.tsv` names, by commit, path and blob,
-   each file the case takes from history: the files holding the reverted lines at the base (`base`)
-   and the merge (`head`), and the review criteria at the base (`criteria`: the root `REVIEW.md`,
-   `CODING_STANDARDS.md` and `CONTRIBUTING.md`, each changed file's directory `README.md`, the
-   `CLAUDE.md` and `AGENTS.md` of that directory and those above it, and each `.claude/rules` file
-   whose `paths:` matches a changed file or that sets none, plus the `.md` files those link to and
-   those a linked `README.md` lists in its own folder, such as `docs/review/`), which the scaffold
-   puts on both branches. `pr-context.md.txt` holds the original commit message, then each issue
-   the pull request closes, read through `gh` (or `$GH`) as it stood at the merge (each comment
-   from its revision at the merge, and a body or comment with no revision from then left out), in the lane's `## Closing issue` form; `issue-revisions.tsv` records which revision of each issue that is.
-   `materialize [<case>...]` writes the history files as `fixtures/<side>/<path>.txt` (gitignored)
-   from the repository's objects, checking each blob, and fails on a missing one; build runs it,
-   and a dispatched eval run runs it through `evals/stage.sh` before the suite is staged. Run it
-   before a local `--scaffold` run. `refresh <original> <revert> <case>` rewrites an existing
-   case's `fixtures/` the same way. A verifier agent confirms the fixtures against the revert and names
-   itself on the `confirmed-by:` line (until then the case's scaffold refuses to run). Replace the
-   starter regex in `graders/caught.md` with a `type: llm` grader naming the reverted problem, add
-   `samples/caught.json`, and update `prompt.md`'s `description`, `expected_outcome`, and `runs: 3`.
-3. Run the cases on the code-review lane's model and effort (`claude-opus-5-6`,
-   `CLAUDE_CODE_EFFORT_LEVEL=high`, 3 runs per arm), locally or by dispatching
-   `.github/workflows/pr-run-plugin-evals.yml` with `target=plugins/review`, `case=revert-*`,
-   `runs=3`, `model=claude-opus-5-6`, and `effort=high`, then report caught or missed per case and
-   the total:
-
-   ```bash
-   bash plugins/review/evals/revert-cases.sh materialize
-   CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval plugins/review --case 'revert-*' --model claude-opus-5-6 --judge-model claude-opus-5-6 --scaffold --runs 3 --keep-temp --json result.json --max-cost-usd <usd>
-   bash plugins/review/evals/revert-cases.sh report result.json
-   ```
-
-   Check the run with the evals plugin's `run-validity.py`, passing `--scaffolded`, before
-   reading the total. A run with an
-   error or skipped judge calls is not comparable and is left out of the total. Below 5
-   comparable cases, the total is marked indicative only. Run it on the base and on a change to a
-   review lane's prompt, model or effort, and compare the two totals. No CI job runs these cases,
-   and no required check depends on them.
 
 ## Requirements
 
@@ -286,9 +214,10 @@ it), and fails when it answers with no findings or lists only unrelated nits. Ea
   files when present (the marketplace-wide ecosystem-commands contract,
   `docs/contracts/ecosystem-commands/README.md`), falling back to your documented conventions.
   A command neither source names is reported unresolved; the agent ships no default command.
-- **Graceful degrade.** Optional orchestrator plugins. `pr-review-toolkit` and `code-review` from
-  the official marketplace, and Codex through this marketplace's `external-agents` plugin. They add adversarial breadth
-  when installed; every path works without them. Claude Code's bundled `/code-review` command and
+- **Graceful degrade.** `pr-review-toolkit` from the official marketplace, and Codex through this
+  marketplace's `external-agents` plugin, add adversarial breadth when installed; every path works
+  without them. The official `code-review` plugin posts to the PR, so `fanout` runs it only when you
+  ask for the comment. Claude Code's bundled `/code-review` command and
   the managed Code Review GitHub App service are two further surfaces, distinct from the
   `code-review` marketplace plugin despite the shared name. **`/review` is one of them, not this
   plugin**: per [code-review](https://code.claude.com/docs/en/code-review-local)

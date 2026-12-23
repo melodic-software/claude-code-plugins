@@ -28,7 +28,7 @@ The plugin ships no rules of its own.
     matching edit. The `//**/` prefix matches the file at any path, inside or outside the working
     directory.
   - Parallel edits to one file in a single batch can see a rewrite between them; see
-    [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
+    [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **Format is opt-in.** shfmt runs **only when an `.editorconfig` section names shell files**: a
@@ -141,12 +141,12 @@ marketplace repository.
   `/bash-format:setup check`. [Install Node.js](https://nodejs.org/en/download).
 - **jq** on `PATH`. Reads the file path from the `PostToolUse` payload and the syntax tree for
   the subscript guard. Absent: the session hook does nothing, the `format` entry skips its rewrite,
-  and the SessionStart probe reports it. [Install jq](https://jqlang.org/download/).
+  and the SessionStart probe below reports it. [Install jq](https://jqlang.org/download/).
 - **ShellCheck** on `PATH` for the `lint` entry.
 - **shfmt** on `PATH` for formatting (and an `.editorconfig` section naming shell files in your
   repo to opt in). Without the opt-in, shfmt is never needed. The repo chose not to format.
 
-A SessionStart probe reports a missing `shfmt` or `shellcheck` once per session, from
+With plugin-diagnostics enabled, a SessionStart probe reports a missing `shfmt` or `shellcheck` once per session, from
 `prerequisites.json` (`shfmt` only where an `.editorconfig` with a shell section sits in the
 project directory or above it or is tracked anywhere in its repository), and a drifted git-hook
 entry. Run `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"`

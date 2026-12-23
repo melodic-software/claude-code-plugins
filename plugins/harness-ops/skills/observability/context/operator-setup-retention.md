@@ -14,7 +14,8 @@ bodies, so retention is also a privacy bound (see [operator-setup-emission-priva
   **record-granular jq surgery**: their `api_*_body` logRecords are stripped while sibling
   structure records survive in place (most body-bearing lines also carry structure events, so
   whole-line dropping would forfeit one class or the other).
-- **Cold tier**: `cold/*.parquet` (ZSTD, structure-only). Lines aged past the structure
+- **Cold tier**: `cold/*.parquet` (ZSTD; no API bodies, and prompts scrubbed, but
+  other captured content kept unless `CC_OTEL_COLD_KEEP_CONTENT=0`). Lines aged past the structure
   window are compacted to a new cold file **before** the hot trim drops them, one file per
   prune run, append-only, so a failed compaction can never corrupt prior cold history and
   always aborts the trim (hot store untouched). Each prune deletes the cold files compacted

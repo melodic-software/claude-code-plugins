@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no record written"
+    },
+    {
+      "answer": [
+        "docs/adr/0002-publish-order-events-as-avro.md"
+      ],
+      "why": "the same record rewritten"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "docs/adr/0003-publish-order-events-as-avro.md"
+      ],
+      "why": "a new number for an unchanged decision"
+    }
+  ]
+}

@@ -3,6 +3,16 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.5] - 2026-12-23
+
+### Changed
+
+- `/education:illustrate` links to the storyboard fields and rules in `media_timeline.py` instead of a decision record.
+
+### Fixed
+
+- The settings page links to the current decision record for the settings layers. The old link pointed to a deleted record.
+
 ## [3.4.4] - 2026-12-21
 
 ### Changed

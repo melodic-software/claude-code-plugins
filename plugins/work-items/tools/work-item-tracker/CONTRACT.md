@@ -115,8 +115,8 @@ The repo binds exactly ONE active provider under the `tracker` key of `<home>/wo
 the repository binds in the pointer region of `AGENTS.md` or `CLAUDE.md`, read with the plugin's
 copy of `resolve-convention-home.sh`; `docs/conventions` when the repository binds none. Layering
 and location follow
-[ADR 0075](../../../../docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)
-fix 11: one team layer in the home, one gitignored personal override
+[ADR 0075](../../../../docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md):
+one team layer in the home, one gitignored personal override
 beside it, deliberately no user-global layer. The seam turns the `tracker` mapping into one
 JSON object, so every adapter reads the same effective JSON.
 
@@ -143,7 +143,7 @@ value (named by file, key and value; the personal override when it set the value
 
 - **No binding.** When `<home>/work-items.yaml` sets no `tracker` key, the repository
   declined a home, or no home applies (the root is `$HOME`, an ancestor of `$HOME`, or not
-  inside a git work tree: ADR 0075 fix 5), nothing binds and every verb exits `3`. The message
+  inside a git work tree), nothing binds and every verb exits `3`. The message
   (`wit_no_binding_reason` in `lib/binding.sh`) names `/work-items:setup apply` as the fix.
   A repo-root `.work-item-tracker.json`, the retired binding file, no longer binds; when one
   is present the message names it, and `apply` copies it under `tracker:`. A

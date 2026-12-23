@@ -399,16 +399,18 @@ if listed["rules"]:
 else:
     print("Correctness rules: none listed (`suppressions.correctness_rules`).\n")
 rows = sorted(doc["suppressions"], key=lambda r: (not r.get("correctness"), r["justified"], r["file"], r["line"]))
+limit = min(sum(1 for r in rows if r.get("correctness") or not r["justified"]) + 20, CAP)
 if rows:
     print("| File | Line | Tool | Rules | Justified | Correctness | Reason |")
     print("|---|---|---|---|---|---|---|")
-    for r in rows[:CAP]:
+    for r in rows[:limit]:
         print("| %s | %d | %s | %s | %s | %s | %s |" % (
             cell(r["file"]), r["line"], r["tool"], cell(", ".join(r["rules"]) or "-"),
             "yes" if r["justified"] else "no", "yes" if r.get("correctness") else "no",
             cell(r["reason"] or "-")))
-    if len(rows) > CAP:
-        print("\n%d more rows are in the document." % (len(rows) - CAP))
+    if len(rows) > limit:
+        print("\n%d more rows, each with a reason, are in the document." % (len(rows) - limit)
+              if limit < CAP else "\n%d more rows are in the document." % (len(rows) - limit))
 cfg_rows = doc.get("config_exclusions")
 if cfg_rows is not None:
     print("\n## Config exclusions (%d total, %d without a reason)\n" % (
@@ -429,7 +431,7 @@ if unread:
     print("\nNot read (the scanner has no file kind for them): %d files: %s%s." % (len(unread), names, more))
 if kept:
     print("\nDocument: %s" % kept)
-elif len(rows) > CAP:
+elif len(rows) > limit:
     print("\nRe-run with --json for every row.")
 ' "$WORK/report.json" "$KEPT" || exit 2
 

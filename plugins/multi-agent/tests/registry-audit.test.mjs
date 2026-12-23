@@ -107,7 +107,7 @@ test('cage: dispatches only registry-fetcher (Bash) and registry-judge (TodoWrit
   assert.equal(by(calls, 'judge:').length, 3)
   for (const c of by(calls, 'fetch:')) {
     assert.equal(c.opts.agentType, 'multi-agent:registry-fetcher')
-    assert.equal(c.opts.model, 'opus')
+    assert.equal(c.opts.model, 'sonnet')
     assert.equal(c.opts.effort, 'medium')
     assert.ok(!c.prompt.includes('Terminal-Bench'), 'fetcher receives only URL, never row metadata')
   }

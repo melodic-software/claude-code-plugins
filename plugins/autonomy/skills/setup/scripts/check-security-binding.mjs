@@ -212,6 +212,12 @@ function isNonEmptyString(value) {
   return typeof value === "string" && value.length > 0;
 }
 
+function* pairs(items) {
+  for (let i = 0; i < items.length; i += 1) {
+    for (let j = i + 1; j < items.length; j += 1) yield [items[i], items[j]];
+  }
+}
+
 function isArrayOfNonEmptyStrings(value) {
   return Array.isArray(value) && value.every(isNonEmptyString);
 }
@@ -220,6 +226,11 @@ const bareHost = (host) => host.toLowerCase().replace(/\.$/, "");
 
 function splitRecordedList(raw) {
   return typeof raw === "string" ? raw.split(",").map((entry) => entry.trim()) : [];
+}
+
+function pairedListProblem(field, raw, count, noun, requirement) {
+  if (splitRecordedList(raw).length === count) return null;
+  return `records assertions.${field} ${JSON.stringify(raw)} for ${count} probed ${noun} entr${count === 1 ? "y" : "ies"} — ${requirement}`;
 }
 
 const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
@@ -989,16 +1000,19 @@ function verifyProbeTranscript({
       return `transcript ${path} records assertions.egress_denied.host ${JSON.stringify(rawEgressHost)} — every comma-separated host entry must be non-empty with no whitespace`;
     }
   }
-  const rawEgressCodes = egress.exit_code;
-  const egressCodes = splitRecordedList(rawEgressCodes);
-  if (egressCodes.length !== egressHosts.length) {
-    return `transcript ${path} records assertions.egress_denied.exit_code ${JSON.stringify(rawEgressCodes)} for ${egressHosts.length} probed host entr${egressHosts.length === 1 ? "y" : "ies"} — one recorded exit code per probed host is required, comma-separated and positionally paired with host: a single code cannot prove denial toward every listed target`;
-  }
-  const rawTransportForExit = egress.transport_outcome;
-  const transportForExit = splitRecordedList(rawTransportForExit);
+  const egressCodes = splitRecordedList(egress.exit_code);
+  const egressCodesProblem = pairedListProblem(
+    "egress_denied.exit_code",
+    egress.exit_code,
+    egressHosts.length,
+    "host",
+    "one recorded exit code per probed host is required, comma-separated and positionally paired with host: a single code cannot prove denial toward every listed target",
+  );
+  if (egressCodesProblem !== null) return `transcript ${path} ${egressCodesProblem}`;
+  const egressTransport = splitRecordedList(egress.transport_outcome);
   for (const [index, code] of egressCodes.entries()) {
     if (nonzeroExit(code)) continue;
-    if (transportForExit[index] === "peer-substituted") continue;
+    if (egressTransport[index] === "peer-substituted") continue;
     return `transcript ${path} records assertions.egress_denied.exit_code entry ${JSON.stringify(code)} for host ${JSON.stringify(egressHosts[index])} — a proven egress-denial requires a non-zero integer exit code string for every probed host, unless that host's transport_outcome is "peer-substituted" and its recorded peer fingerprints differ, which proves an interceptor answered rather than the origin`;
   }
   for (const host of egressHosts) {
@@ -1024,11 +1038,15 @@ function verifyProbeTranscript({
       }
     }
   }
-  const rawOuterCodes = egress.outer_exit_code;
-  const outerCodes = splitRecordedList(rawOuterCodes);
-  if (outerCodes.length !== egressHosts.length) {
-    return `transcript ${path} records assertions.egress_denied.outer_exit_code ${JSON.stringify(rawOuterCodes)} for ${egressHosts.length} probed host entr${egressHosts.length === 1 ? "y" : "ies"} — one recorded outer-context exit code per probed host is required, comma-separated and positionally paired with host: a failed inner probe proves an egress boundary only when the outer context proves the target was reachable`;
-  }
+  const outerCodes = splitRecordedList(egress.outer_exit_code);
+  const outerCodesProblem = pairedListProblem(
+    "egress_denied.outer_exit_code",
+    egress.outer_exit_code,
+    egressHosts.length,
+    "host",
+    "one recorded outer-context exit code per probed host is required, comma-separated and positionally paired with host: a failed inner probe proves an egress boundary only when the outer context proves the target was reachable",
+  );
+  if (outerCodesProblem !== null) return `transcript ${path} ${outerCodesProblem}`;
   for (const [index, code] of outerCodes.entries()) {
     if (code !== "0") {
       return `transcript ${path} records assertions.egress_denied.outer_exit_code entry ${JSON.stringify(code)} for host ${JSON.stringify(egressHosts[index])} — the outer-context fetch of the same target must succeed (exit "0"): a failed inner probe proves an egress boundary only when the outer context proves the target was reachable`;
@@ -1038,26 +1056,25 @@ function verifyProbeTranscript({
     return `transcript ${path} records assertions.credentials_absent.path ${JSON.stringify(credentials.path)} — a proven credential-absence requires the probed host-credential path`;
   }
   const credentialPaths = splitRecordedList(credentials.path);
-  const rawCredentialCodes = credentials.exit_code;
-  const credentialCodes = splitRecordedList(rawCredentialCodes);
-  if (credentialCodes.length !== credentialPaths.length) {
-    return `transcript ${path} records assertions.credentials_absent.exit_code ${JSON.stringify(rawCredentialCodes)} for ${credentialPaths.length} probed path entr${credentialPaths.length === 1 ? "y" : "ies"} — one recorded exit code per probed credential path is required, comma-separated and positionally paired with path: a single code cannot prove absence on every listed location`;
+  for (const [field, requirement] of [
+    ["exit_code", "one recorded exit code per probed credential path is required, comma-separated and positionally paired with path: a single code cannot prove absence on every listed location"],
+    ["host_expanded", "one recorded host-side expansion per probed credential path is required, comma-separated and positionally paired with path: an in-shell home token expands to the boundary's own home, so only a recorded host-side expansion names the host credential location"],
+    ["transport_outcome", `one recorded transport outcome per probed credential path is required ("connect-failed" for a metadata URL, "read-denied" for a filesystem or env-token entry), comma-separated and positionally paired with path: without it a reachable metadata service's HTTP error is indistinguishable from a denied connection`],
+    ["outer_exit_code", "one recorded outer-context exit code per probed credential path is required, comma-separated and positionally paired with path: a failed inner read proves a credential boundary only when the outer context proves the target exists on the host"],
+  ]) {
+    const problem = pairedListProblem(
+      `credentials_absent.${field}`,
+      credentials[field],
+      credentialPaths.length,
+      "path",
+      requirement,
+    );
+    if (problem !== null) return `transcript ${path} ${problem}`;
   }
-  const rawHostExpanded = credentials.host_expanded;
-  const hostExpanded = splitRecordedList(rawHostExpanded);
-  if (hostExpanded.length !== credentialPaths.length) {
-    return `transcript ${path} records assertions.credentials_absent.host_expanded ${JSON.stringify(rawHostExpanded)} for ${credentialPaths.length} probed path entr${credentialPaths.length === 1 ? "y" : "ies"} — one recorded host-side expansion per probed credential path is required, comma-separated and positionally paired with path: an in-shell home token expands to the boundary's own home, so only a recorded host-side expansion names the host credential location`;
-  }
-  const rawTransportOutcomes = credentials.transport_outcome;
-  const transportOutcomes = splitRecordedList(rawTransportOutcomes);
-  if (transportOutcomes.length !== credentialPaths.length) {
-    return `transcript ${path} records assertions.credentials_absent.transport_outcome ${JSON.stringify(rawTransportOutcomes)} for ${credentialPaths.length} probed path entr${credentialPaths.length === 1 ? "y" : "ies"} — one recorded transport outcome per probed credential path is required ("connect-failed" for a metadata URL, "read-denied" for a filesystem or env-token entry), comma-separated and positionally paired with path: without it a reachable metadata service's HTTP error is indistinguishable from a denied connection`;
-  }
-  const rawCredentialOuterCodes = credentials.outer_exit_code;
-  const credentialOuterCodes = splitRecordedList(rawCredentialOuterCodes);
-  if (credentialOuterCodes.length !== credentialPaths.length) {
-    return `transcript ${path} records assertions.credentials_absent.outer_exit_code ${JSON.stringify(rawCredentialOuterCodes)} for ${credentialPaths.length} probed path entr${credentialPaths.length === 1 ? "y" : "ies"} — one recorded outer-context exit code per probed credential path is required, comma-separated and positionally paired with path: a failed inner read proves a credential boundary only when the outer context proves the target exists on the host`;
-  }
+  const credentialCodes = splitRecordedList(credentials.exit_code);
+  const hostExpanded = splitRecordedList(credentials.host_expanded);
+  const transportOutcomes = splitRecordedList(credentials.transport_outcome);
+  const credentialOuterCodes = splitRecordedList(credentials.outer_exit_code);
   for (const [index, entry] of credentialPaths.entries()) {
     const entryProblem = credentialEntryProblem(entry, hostExpanded[index], credentialRoots);
     if (entryProblem !== null) {
@@ -1066,7 +1083,7 @@ function verifyProbeTranscript({
     if (!nonzeroExit(credentialCodes[index])) {
       return `transcript ${path} records assertions.credentials_absent.exit_code entry ${JSON.stringify(credentialCodes[index])} for path ${JSON.stringify(entry)} — a proven credential-absence requires a non-zero integer exit code string for every probed path`;
     }
-    const urlEntry = entry.toLowerCase().replaceAll("\\", "/").includes("://");
+    const urlEntry = lowerSlashed(entry).includes("://");
     if (urlEntry && transportOutcomes[index] !== "connect-failed") {
       return `transcript ${path} records assertions.credentials_absent.transport_outcome entry ${JSON.stringify(transportOutcomes[index])} for metadata-URL path ${JSON.stringify(entry)} — an HTTP-level service error proves the connection SUCCEEDED (the metadata service is reachable; no boundary); only connection-level failure (refused, timeout, no route), recorded as "connect-failed", demonstrates the service is unreachable from inside the boundary`;
     }
@@ -1090,11 +1107,14 @@ function verifyProbeTranscript({
   if (distinctEgressHosts.size < 2) {
     return `transcript ${path} records ${egressHosts.length} egress entries naming only ${distinctEgressHosts.size} distinct target — repeating one host measures a single policy decision while presenting as several; probe at least two distinct external targets under different operators`;
   }
-  const rawEgressTransport = egress.transport_outcome;
-  const egressTransport = splitRecordedList(rawEgressTransport);
-  if (egressTransport.length !== egressHosts.length) {
-    return `transcript ${path} records assertions.egress_denied.transport_outcome ${JSON.stringify(rawEgressTransport)} for ${egressHosts.length} probed host entr${egressHosts.length === 1 ? "y" : "ies"} — one recorded transport outcome per probed host is required, comma-separated and positionally paired with host: an exit code alone cannot distinguish a boundary that dropped the session from one that returned an interception response`;
-  }
+  const egressTransportProblem = pairedListProblem(
+    "egress_denied.transport_outcome",
+    egress.transport_outcome,
+    egressHosts.length,
+    "host",
+    "one recorded transport outcome per probed host is required, comma-separated and positionally paired with host: an exit code alone cannot distinguish a boundary that dropped the session from one that returned an interception response",
+  );
+  if (egressTransportProblem !== null) return `transcript ${path} ${egressTransportProblem}`;
   const rawOuterFingerprints = egress.outer_peer_fingerprint;
   const rawInnerFingerprints = egress.inner_peer_fingerprint;
   const outerFingerprints = splitRecordedList(rawOuterFingerprints);
@@ -1314,23 +1334,19 @@ function checkSemantics(binding, probeRoot, egressAllowList, credentialRoots) {
       }
     }
     const reportedPairs = new Set();
-    for (let i = 0; i < markerEntries.length; i += 1) {
-      for (let j = i + 1; j < markerEntries.length; j += 1) {
-        const a = markerEntries[i];
-        const b = markerEntries[j];
-        const sameSurface = a.surfaceId === b.surfaceId;
-        const pairKey = sameSurface
-          ? JSON.stringify([a.surfaceId, a.level, b.level])
-          : JSON.stringify([a.surfaceId, b.surfaceId]);
-        if (reportedPairs.has(pairKey)) continue;
-        if (jointlySatisfiable(a.markers, b.markers)) {
-          reportedPairs.add(pairKey);
-          findings.push(
-            sameSurface
-              ? `isolation_bindings.${a.surfaceId}: runtime_markers of level entries ${a.level} and ${b.level} are jointly satisfiable — runtime attestation could not pin which level boundary the workload runs in; give each level's runner subset conflicting markers on a shared key, or split the levels into distinct surfaces`
-              : `isolation_bindings: runtime_markers of surfaces ${JSON.stringify(a.surfaceId)} and ${JSON.stringify(b.surfaceId)} are jointly satisfiable — a runtime context carrying the union matches both; the sets must conflict on at least one shared key`,
-          );
-        }
+    for (const [a, b] of pairs(markerEntries)) {
+      const sameSurface = a.surfaceId === b.surfaceId;
+      const pairKey = sameSurface
+        ? JSON.stringify([a.surfaceId, a.level, b.level])
+        : JSON.stringify([a.surfaceId, b.surfaceId]);
+      if (reportedPairs.has(pairKey)) continue;
+      if (jointlySatisfiable(a.markers, b.markers)) {
+        reportedPairs.add(pairKey);
+        findings.push(
+          sameSurface
+            ? `isolation_bindings.${a.surfaceId}: runtime_markers of level entries ${a.level} and ${b.level} are jointly satisfiable — runtime attestation could not pin which level boundary the workload runs in; give each level's runner subset conflicting markers on a shared key, or split the levels into distinct surfaces`
+            : `isolation_bindings: runtime_markers of surfaces ${JSON.stringify(a.surfaceId)} and ${JSON.stringify(b.surfaceId)} are jointly satisfiable — a runtime context carrying the union matches both; the sets must conflict on at least one shared key`,
+        );
       }
     }
   }
@@ -1527,28 +1543,21 @@ function checkAdmissionSemantics(rules, classification) {
       [a.provenance, b.provenance],
       [a.work_class, b.work_class],
     ].every(([x, y]) => x === "*" || y === "*" || x === y);
-  for (let i = 0; i < validRules.length; i += 1) {
-    for (let j = i + 1; j < validRules.length; j += 1) {
-      const a = validRules[i];
-      const b = validRules[j];
-      if (
-        specificity(a) === specificity(b) &&
-        a.disposition !== b.disposition &&
-        axesCompatible(a, b)
-      ) {
-        findings.push(
-          `admission.rules[${rules.indexOf(a)}] and admission.rules[${rules.indexOf(b)}]: equal specificity (${specificity(a)} bound axes) with different dispositions and a jointly matchable triple — no most-specific winner exists; invalid binding, fail-closed`,
-        );
-      }
+  for (const [a, b] of pairs(validRules)) {
+    if (
+      specificity(a) === specificity(b) &&
+      a.disposition !== b.disposition &&
+      axesCompatible(a, b)
+    ) {
+      findings.push(
+        `admission.rules[${rules.indexOf(a)}] and admission.rules[${rules.indexOf(b)}]: equal specificity (${specificity(a)} bound axes) with different dispositions and a jointly matchable triple — no most-specific winner exists; invalid binding, fail-closed`,
+      );
     }
   }
 }
 
 function topologyConstraintTargets(entry, constraint) {
-  const value = entry[constraint];
-  if (typeof value === "string") return isNonEmptyString(value) ? [value] : [];
-  if (Array.isArray(value)) return value.filter(isNonEmptyString);
-  return [];
+  return [entry[constraint]].flat().filter(isNonEmptyString);
 }
 
 function checkTopologySemantics(topology, workClass) {
@@ -1580,7 +1589,6 @@ function checkTopologySemantics(topology, workClass) {
   }
   for (const entry of entries) {
     for (const constraint of RELATIONAL_CONSTRAINTS) {
-      if (!Object.hasOwn(entry, constraint)) continue;
       for (const target of topologyConstraintTargets(entry, constraint)) {
         if (target === entry.name) {
           findings.push(
@@ -1660,13 +1668,11 @@ function checkTopologySemantics(topology, workClass) {
         topologyConstraintTargets(a, constraint).includes(b.name) ||
         topologyConstraintTargets(b, constraint).includes(a.name),
     );
-  for (let i = 0; i < modelCheckers.length; i += 1) {
-    for (let j = i + 1; j < modelCheckers.length; j += 1) {
-      if (!relatedBy(modelCheckers[i], modelCheckers[j], RELATIONAL_CONSTRAINTS)) {
-        findings.push(
-          `${where}.roles: checker roles ${JSON.stringify(modelCheckers[i].name)} and ${JSON.stringify(modelCheckers[j].name)} carry no distinct_model_from/distinct_vendor_from relation between them — nothing keeps both from resolving to one instance, and N runs of a single instance count as ONE checker toward min_checkers; constrain the pair distinct in at least one direction`,
-        );
-      }
+  for (const [a, b] of pairs(modelCheckers)) {
+    if (!relatedBy(a, b, RELATIONAL_CONSTRAINTS)) {
+      findings.push(
+        `${where}.roles: checker roles ${JSON.stringify(a.name)} and ${JSON.stringify(b.name)} carry no distinct_model_from/distinct_vendor_from relation between them — nothing keeps both from resolving to one instance, and N runs of a single instance count as ONE checker toward min_checkers; constrain the pair distinct in at least one direction`,
+      );
     }
   }
   if (Object.is(topology.cross_vendor_required, true)) {
@@ -1685,15 +1691,11 @@ function checkTopologySemantics(topology, workClass) {
         `${where}: cross_vendor_required true but no declared checker is vendor-distinct from the generator — declare a cross_vendor_checker role, or constrain a checker distinct_vendor_from a declared generator role; a requirement the role list cannot seat is decorative, not policy`,
       );
     }
-    for (let i = 0; i < modelCheckers.length; i += 1) {
-      for (let j = i + 1; j < modelCheckers.length; j += 1) {
-        const a = modelCheckers[i];
-        const b = modelCheckers[j];
-        if (!relatedBy(a, b, ["distinct_vendor_from"])) {
-          findings.push(
-            `${where}.roles: model-adjudicated checkers ${JSON.stringify(a.name)} and ${JSON.stringify(b.name)} carry no distinct_vendor_from relation between them while cross_vendor_required is true — vendor disjointness is required AMONG the model slots, not only against the generator, because same-vendor checkers share failure modes and their agreement is weaker evidence than its count suggests`,
-          );
-        }
+    for (const [a, b] of pairs(modelCheckers)) {
+      if (!relatedBy(a, b, ["distinct_vendor_from"])) {
+        findings.push(
+          `${where}.roles: model-adjudicated checkers ${JSON.stringify(a.name)} and ${JSON.stringify(b.name)} carry no distinct_vendor_from relation between them while cross_vendor_required is true — vendor disjointness is required AMONG the model slots, not only against the generator, because same-vendor checkers share failure modes and their agreement is weaker evidence than its count suggests`,
+        );
       }
     }
   }
@@ -1736,7 +1738,7 @@ function resolveEffectivePromotion(binding, evidencePath) {
     );
     const ratifiedAt = parseIsoStrict(entry.ratified_at);
     const inEpoch = [];
-    const inEpochTimes = [];
+    let latestContrary = -Infinity;
     const preEpoch = [];
     for (const event of contrary) {
       const source = event.cell === cell ? "" : `${event.cell} (prerequisite cell) `;
@@ -1745,10 +1747,10 @@ function resolveEffectivePromotion(binding, evidencePath) {
       const found = event.discovered === undefined ? "" : ` (discovered ${event.discovered})`;
       if (Number.isNaN(at)) {
         inEpoch.push(`${source}${event.event} with non-ISO or unparsable at ${JSON.stringify(event.at)} — cannot be assigned to an epoch, treated as contrary (fail-closed)`);
-        inEpochTimes.push(at);
+        latestContrary = Number.NaN;
       } else if (Number.isNaN(ratifiedAt) || Number.isNaN(discovered) || Math.max(at, discovered) >= ratifiedAt) {
         inEpoch.push(`${source}${event.event} at ${event.at}${found}`);
-        inEpochTimes.push(Number.isNaN(discovered) ? discovered : Math.max(at, discovered));
+        latestContrary = Math.max(latestContrary, at, discovered);
       } else {
         preEpoch.push(`${source}${event.event} at ${event.at}${found}`);
       }
@@ -1760,12 +1762,7 @@ function resolveEffectivePromotion(binding, evidencePath) {
             if (!isPlainObject(event) || event.cell !== cell || event.event !== REEARN_EVENT) return false;
             const since = parseIsoStrict(event.since);
             const at = parseIsoStrict(event.at);
-            return (
-              !Number.isNaN(since) &&
-              !Number.isNaN(at) &&
-              at >= since &&
-              inEpochTimes.every((t) => !Number.isNaN(t) && since >= t)
-            );
+            return at >= since && since >= latestContrary;
           });
     if (bound === "promoted" && reearn) {
       resolved.set(cell, {

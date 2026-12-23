@@ -108,6 +108,9 @@ entry): the entry runs at commit outside Claude Code and reads no toggle.
 5. **Probe toggle.** Report the effective `actionlint_enabled` value:
    `${user_config.actionlint_enabled}` (unexpanded or empty means default `true`; any value
    other than `true` turns the session-start probe off).
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`). The session-start probe belongs to the `plugin-diagnostics` plugin: without
+   that plugin enabled there is no session-start notice, for a missing tool or a stale git-hook copy.
 6. **Plugin registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 7. **Git pre-commit entry.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`

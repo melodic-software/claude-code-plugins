@@ -28,7 +28,6 @@ declare -A GUARD_FIELDS=(
   ["block-root-delete-target"]='.tool_input.command .tool_name .cwd'
   ["merge-guard"]='.tool_input.command .tool_name .cwd'
   ["block-windows-drive-tmp"]='.tool_input.command .tool_name .tool_input.file_path .tool_input.notebook_path'
-  ["flag-commit-pr-skill-bypass"]='.tool_input.command .tool_name'
   ["cli-flag-verify"]='.tool_name .tool_input.new_string .tool_input.content'
   ["hardcoded-path-check"]='.tool_name .tool_input.file_path .tool_input.content .tool_input.new_string .tool_input.new_source .tool_input.path .tool_input.notebook_path'
   ["secret-pattern-detection"]='.tool_name .tool_input.file_path .tool_input.content .tool_input.new_string .tool_input.new_source .tool_input.path .tool_input.notebook_path'
@@ -58,7 +57,6 @@ declare -A GUARD_LIBS=(
   ["block-no-verify"]='lib/powershell/ps-command.sh'
   ["block-noncanonical-commit"]='lib/powershell/ps-command.sh'
   ["merge-guard"]='lib/powershell/ps-command.sh'
-  ["flag-commit-pr-skill-bypass"]='lib/powershell/ps-command.sh'
 )
 
 guard::require_libs() {

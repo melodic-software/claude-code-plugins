@@ -24,7 +24,6 @@
 - [Fresh-consumer onboarding](#fresh-consumer-onboarding)
 - [Reintegration: a consumer adopts the published plugin](#reintegration-a-consumer-adopts-the-published-plugin)
 - [What to wait on / avoid for now](#what-to-wait-on--avoid-for-now)
-- [Decision records](#decision-records)
 
 How skills, hooks, and agents become reusable plugins in this marketplace. One plugin is migrated at a
 time: lift it out, make it work in plugin form and in any repo, build in configuration and extensibility,
@@ -205,7 +204,7 @@ one increment past the precedent). Behavioral gaps the docs leave open are resol
      cannot grow a profile without a file→folder reorg. Distinct from the concern-named folder above: that
      splits config across *plugins* (concern axis); this splits it across *audiences* within one plugin
      (profile axis), and the two compose (`.claude/<concern>/<profile-name>/`). Reference adopter:
-     [`ai-briefing`](adr/0094-split-ai-briefing-into-an-engine-plugin-and-named-profiles.md).
+     [`ai-briefing`](../plugins/ai-briefing/README.md).
    - **Resolution + override semantics, personal override naming, and the recommended consumer `.gitignore`
      line** are owned by [`docs/contracts/config-cascade/`](contracts/config-cascade/README.md).
      The layering axis is cross-cutting, so it is contracted once there rather than restated per
@@ -262,7 +261,7 @@ cleanup is per-record and operator-gated in `apply`; judgment-bearing `migrate` 
 the model per the record's `successor` prose. No new setup verb. The owner doc
 `docs/contracts/retired-conventions/README.md` carries the schema, the helper contract, and the
 two fixed setup lines; this playbook only names the mechanism. Schema is repository-scope only:
-machine-scope files under `~/.claude/` stay outside it (ADR 0018).
+machine-scope files under `~/.claude/` stay outside it.
 
 This ladder is the runtime application of the durable convention posture owned by
 [plugin-philosophy.md § Two-lane convention posture](plugin-philosophy.md): a pre-prescribed
@@ -362,7 +361,7 @@ different layout**: a plugin's `evals/` tree of `<case>/prompt.md` plus `graders
 **What is adopted.** This marketplace uses `claude plugin eval` (version floor: [plugin evals § Requirements](https://code.claude.com/docs/en/plugin-evals#requirements)).
 The adopted surface is the `evals` plugin, whose `/evals:plugin-eval` guides a run of the command
 and whose `/evals:validate` checks case files with no model call, over the pilot suite at
-`plugins/evals/evals/`. `melodic-software/medley#1418` stays open on its own terms; this record does not close it.
+`plugins/evals/evals/`.
 
 **The suite format is the default for new cases.** The per-skill `evals/evals.json` corpus is
 legacy: `scripts/check-changed-skills.sh` still accepts it in place of a tagging suite case,
@@ -451,6 +450,10 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   `scripts/new-changelog-fragment.sh --stdin --carriers-of lib/<file> patch` writes the same body
   into a fragment for every carrier in fragment mode. A plugin not yet on the list still bumps its
   `version` and adds its `CHANGELOG.md` entry in the pull request.
+- **Fragment format.** Front matter holds one key, `bump: major`, `minor`, `patch` or `none`. The body
+  uses `###` sections named Added, Changed, Deprecated, Removed, Fixed or Security, each with text and
+  with no `#` or `##` heading. A `bump: none` fragment needs only a line saying why no release is
+  needed. Until a release consumes a fragment, a later pull request may edit or delete it.
 - **Consumers update deliberately** with `/plugin marketplace update <marketplace>`, which refetches
   the marketplace. Auto-update is off by default for a third-party marketplace such as this one, so
   a consumer gets no change they did not ask for unless they turned `autoUpdate` on
@@ -476,7 +479,9 @@ name. Plugin splits and file moves are not renames.
 A rename or retirement migrates every consumer in this repository in the same change, with no
 deprecation shim, alias, or pointer to the old name: no stub catalog entry, no redirecting skill,
 no second spelling a consumer can keep using. Consumers outside this repository (the fleet list,
-dotfiles, user-scope `enabledPlugins`) migrate from their own repositories.
+dotfiles, user-scope `enabledPlugins`) migrate from their own repositories. A name held in saved
+files or posted comments changes only with a migration of that data, or stays. A lock path also
+stays, unless the new version takes both locks: an old version may still be running.
 
 ### Same-version commit drift (copied installs)
 
@@ -577,9 +582,8 @@ server spawns no local process but still auto-connects (its trust prompt + tool-
 Tool-search deferral hides the tool *schema* from context until first use but does **not** defer the
 stdio spawn or the connect. That auto-start cost is why the default is **not** to ship MCP: two
 marketplace plugins ship one, each a dedicated server plugin under rule 2 below (`miro`, the
-Miro board capability, per [ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md); and
-`suno`, Suno's vendor-hosted server, per
-[ADR 0151](adr/0151-ship-suno-s-official-mcp-server-in-a-dedicated-suno-plugin.md) and
+Miro board capability; and `suno`, Suno's vendor-hosted server, shipped as its own plugin so users
+have an install path a plugin manages instead of adding the server by hand; see
 [its review record](plugin-acceptance-security-reviews.md#review-record-suno-third-party-remote-mcp-server)),
 and the discriminator below keeps it rare, reserved for a plugin genuinely useless without its server. A
 credentialed SHIP additionally ships `defaultEnabled: false`, so its server does not auto-start for
@@ -622,7 +626,17 @@ consumers who never opt in.
    dependency and the consumer provides the server in their own `.mcp.json`; the skill degrades
    gracefully or loads the tool via `ToolSearch` when present. This is the extensibility model's
    "swap the MCP server, not a pluggable abstraction": declare the dependency, don't fork.
-4. **Medley-/infra-bound server (no general-purpose plugin, or repo-coupled identity) → STAY
+
+   Do not work around this rule. `songwriting` runs without Suno, so Suno's server has its own plugin
+   (rule 2). These were rejected because by default each still connects the server in sessions that
+   never use it: shipping the server in the `songwriting` plugin's own `.mcp.json` (an update would
+   also add it to existing installs), listing `suno` in `songwriting`'s `dependencies`
+   (`songwriting` does not load unless `suno` is enabled), and exempting vendor-hosted OAuth servers
+   or one named plugin. Look at the rule again if Claude Code by default connects a plugin's server
+   only when it is used. Today the
+   [discovery cache](https://code.claude.com/docs/en/mcp#server-status-detail) does this for some
+   remote servers, and it is off by default.
+4. **Repo-/infra-bound server (no general-purpose plugin, or repo-coupled identity) → STAY
    repo-level.** Not a plugin concern.
 
 **Secrets go through `userConfig` `sensitive`.** A SHIP declares each secret as a `userConfig` entry with
@@ -631,15 +645,15 @@ consumers who never opt in.
 and substitutes it as `${user_config.KEY}`.
 But **where** it goes depends on transport: a **stdio** server takes it in `.mcp.json` `env`, while
 a **remote HTTP/SSE/WS** server takes it in `headers` / `headersHelper` (`env` only reaches a spawned
-stdio process, so an HTTP key placed in `env` never authenticates). medley's own config shows the
-split: `context7`/`ref` are HTTP and pass their key via `headers` (`x-api-key` / `x-ref-api-key`),
+stdio process, so an HTTP key placed in `env` never authenticates). For
+example, `context7`/`ref` are HTTP and pass their key via `headers` (`x-api-key` / `x-ref-api-key`),
 whereas a stdio server like `perplexity` uses `env`. Keychain storage is shared with OAuth tokens
 and its total size is limited ([user configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)), so keep values small.
 
-**The medley launcher stack: only its Node-pinning layer is medley-local.** medley's
-`fnm exec + tools/mcp-launcher/launcher.js` stack solves two problems that generalize differently:
+**A repo-level launcher stack: only its Node-pinning layer is repo-local.** A launcher that runs
+`npx` servers through `fnm exec` solves two problems that generalize differently:
 
-- **GUI-host Node PATH via `.nvmrc` pinning, medley-local.** A plugin does not need it; bundle
+- **GUI-host Node PATH via `.nvmrc` pinning, repo-local.** A plugin does not need it; bundle
   assets via `${CLAUDE_PLUGIN_ROOT}` (+ `${CLAUDE_PLUGIN_DATA}` for a built server's `node_modules`).
 - **Windows bare-`npx` `spawn ENOENT`, a general plugin problem.** Plugin-shipped stdio
   MCPs that spawn `npx` fail on native Windows until wrapped with `cmd /c`
@@ -649,12 +663,8 @@ and its total size is limited ([user configuration](https://code.claude.com/docs
   `npx` for you: a SHIP that runs `npx` must ship its own `cmd /c` wrapper, while a SHIP that runs a
   bundled `node <server>` sidesteps the bug entirely.
 
-So the `.nvmrc`/fnm layer stays medley-bound, but the Windows-`npx` concern travels with any
+So the `.nvmrc`/fnm layer stays repo-bound, but the Windows-`npx` concern travels with any
 `npx`-spawning SHIP.
-
-The verdicts for medley's 14 servers, audited 2026-07-12 against this discriminator, and the
-miro SHIP reasoning are
-[ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md).
 
 **Consuming a sibling plugin's MCP tools (first instance: `event-storming` → `miro`).** When plugin A's
 skill drives plugin B's bundled MCP server, three rules hold:
@@ -743,8 +753,8 @@ For each skill/hook/agent being migrated:
 
 **Foundations first** (Fowler's Branch by Abstraction). Establish the shared foundations, meaning the
 conventions in this playbook, the shared `lib/` source of truth
-(`scripts/shared-copies.txt`, transitioning to `@melodic-software/automation-core` under
-[ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md)), and
+(`scripts/shared-copies.txt`,
+[ADR 0154](adr/0154-share-code-between-plugins-as-generated-copies-of-one-source.md)), and
 the persistence/config pattern above, in one small sequential PR *before* fanning out. Everything
 downstream builds on those conventions.
 
@@ -1094,26 +1104,10 @@ in-repo server**, picking one:
 
 - Don't pre-build cross-plugin `dependencies` graphs until two plugins genuinely share a need.
 - Don't abstract a shared library before a second consumer exists (Rule of Three); at the threshold,
-  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers or `@melodic-software/automation-core` for
-  automation code ([ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md)) rather
+  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers
+  ([ADR 0154](adr/0154-share-code-between-plugins-as-generated-copies-of-one-source.md)) or `@melodic-software/automation-core` for
+  automation code ([ci-workflows ADR 0003](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0003-run-shared-automation-from-this-repository-as-capability-workflows.md)) rather
   than adding unmaintained copies.
 - Don't rely on any mechanism not confirmed from current docs this session. If a customization need has
   no proven native path yet, record it here as a gap and keep the workaround in the consumer's repo until
   the native mechanism is verified.
-
-## Decision records
-
-Decisions that shaped this playbook live in [`adr/`](adr/), one file each, and are not restated
-here. Read the record when you are about to reopen the decision it settled, not while following the
-playbook:
-
-- [ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md), composable
-  `ci-workflows` automation architecture (retiring ADR 0019's vendored-copy model).
-- [ADR 0022](adr/0022-consume-the-knowledge-corpus-from-a-separate-repository.md), knowledge-corpus
-  consuming repo and integration flow (2026-07-13).
-- [ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md), the MCP carry verdicts for
-  medley's servers (2026-07-12).
-- [ADR 0151](adr/0151-ship-suno-s-official-mcp-server-in-a-dedicated-suno-plugin.md), Suno's official
-  MCP server shipped in a dedicated `suno` plugin, a second rule-2 SHIP (2026-12-13).
-- [ADR 0101](adr/0101-resolve-ecosystem-specifics-from-the-consumer-repository.md), ecosystem
-  specifics resolved from the consumer repository (2026-11-13).

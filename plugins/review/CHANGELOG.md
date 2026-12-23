@@ -3,6 +3,43 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.12.1] - 2026-12-23
+
+### Fixed
+
+- `/review:fanout run-everything` tells every reviewer not to run tests, scripts or other code from the branch under review. The documentation reviewer had no such rule, and in two of five recorded reviews it reported running the branch's own tests.
+- The `/review:fanout` report again names where each setting came from, for example `fanout_diversity: lens (default)`.
+
+## [13.12.0] - 2026-12-23
+
+### Added
+
+- `scripts/review-settings.mjs` resolves `fanout_diversity`, `fanout_act_on_cap`, `reproduce_findings` and `reproduce_findings_floor`, and prints each value with the layer that set it. `/review:fanout` runs it instead of resolving the layers by hand. It finds `review.yaml` in the convention home the repository binds, and skips it when the reviewed change edits that file, changes how git checks it out, or moves the home.
+
+### Changed
+
+- `/review:fanout fix` uses the output of `fix-pass-merge-set.mjs` as printed; the hand-applied rules moved to a file read only when the script cannot run or its output looks wrong.
+- `/review:fanout` keeps the official `code-review` plugin's comment path in its own file, read only when you ask to post the comment.
+
+## [13.11.11] - 2026-12-23
+
+### Changed
+
+- The settings page says why `council_lanes` has no user option and that no council key holds a command to run.
+- `/review:reviewer-media` links to the storyboard fields and rules in `media_timeline.py` instead of a decision record.
+
+## [13.11.10] - 2026-12-23
+
+### Changed
+
+- The fan-out sweep workflow's model leaves fall back to `medium` effort, as `/multi-agent:route` routes the verifier role.
+
+## [13.11.9] - 2026-12-22
+
+### Removed
+
+- Removed the unused `startedAt`, `deadlineAt` and `timeBudgetMinutes` workflow inputs. No skill passed them and nothing enforced them.
+
 ## [13.11.8] - 2026-12-22
 
 ### Changed

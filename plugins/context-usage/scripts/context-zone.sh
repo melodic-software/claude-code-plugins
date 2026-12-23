@@ -13,9 +13,7 @@ sid="${1:-}"
 command -v jq >/dev/null 2>&1 || unknown
 [[ -n "${HOME:-}" ]] || unknown
 
-dir="$HOME/.claude/context-usage"
-[[ -r "$dir/context/$sid.json" ]] || dir="$HOME/.claude/context-guard"
-snap="$dir/context/$sid.json"
+snap="$HOME/.claude/context-usage/context/$sid.json"
 [[ -r "$snap" ]] || unknown
 
 # printf %(fmt)T needs bash 4.2; on 3.2 printf fails and the clock falls back to date:

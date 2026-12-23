@@ -21,12 +21,13 @@ verification_skills:
 | Level | What an adopting skill does |
 |---|---|
 | `off` | everything `light` does, and also skips the skill's own real-check steps that its text names as `off`-skippable |
-| `light` | the default: skips the verifier dispatch and writes `verification: skipped (light)` where the verdict would go; it never checks inline in its place |
+| `light` | the default: skips the verifier dispatch and writes `verification: skipped (light)` where the verdict would go; it checks inline in its place only where the table below says so |
 | `standard` | runs the verifier dispatches the skill's text describes, its optional passes left optional |
 | `strict` | always runs the verifier passes that `standard` leaves optional, such as a carve-out for mechanical, behavior-preserving changes |
 
 Where the verifier is the product (a scan whose findings are the verifier's output), `light`
-emits the results labeled unverified instead of skipping them.
+emits the results labeled unverified instead of skipping them. Where the table below says so, the main
+session judges them instead, and the report says that the context that produced them judged them.
 
 ## Resolution
 
@@ -89,42 +90,42 @@ deliverable is not governed. These skills do not read the level: `/planning:audi
 ask.
 
 `/coupling:reduce` and the conventions lens of `/architecture:improve` do not read it either:
-reproducing a scan finding produces the finding they apply or propose for recording, so it runs on
-every run.
+reproducing a scan agent's finding produces the finding they apply or propose for recording, so it
+runs at every level.
 
 ## Adopters
 
 | Skill | Steps the level governs |
 |---|---|
-| `/verification:confirm` | the fresh-context verifier for the Stage 2 verdict ("Independence of the verdict") |
+| `/verification:confirm` | the fresh-context verifier for the Stage 2 verdict ("Independence of the verdict"); under `light` a person's own request still dispatches it |
 | `/implementation:implement-dispatch` | the phase verifier and the post-phase source commit verifier (Gates, Phase boundaries) |
-| `/discovery:research`, `/discovery:explore`, `/discovery:trace-intent` | the sibling verifier (parent contract, "The sibling verifier, stated once"); `strict` widens research's grading to every row and claim |
-| every `/discipline` corrector on the shared method but `/discipline:scrutinize-dont-coast`, and `/discipline:sweep-all` | the fresh-context confirmation of a clean audit on critical work (shared method, step 2), the fresh-context re-derivation (step 3) and the fan-out tiers' dispatch; `strict` takes do-your-research's fan-out tier at `full` depth |
+| `/discovery:research`, `/discovery:explore`, `/discovery:trace-intent` | the sibling verifier (parent contract, "The sibling verifier, stated once"); `strict` widens research's grading to every row and claim, and turns off the direct answer that research and trace-intent give to a question about one documented fact or reason; the deep tier's skeptic panel (`research-sweep`) is not governed |
+| every `/discipline` corrector on the shared method but `/discipline:scrutinize-dont-coast` | the fresh-context confirmation of a clean audit on critical work (shared method, step 2), the fresh-context re-derivation (step 3) and the fan-out tiers' dispatch; `strict` takes do-your-research's fan-out tier on every run |
 | `/education:quiz-me` | the fresh-context answer-key pass |
 | `/planning:plan` | the plan-reviewer dispatch in Step 3; `strict` dispatches it for every plan, which `plan_stress_test`'s `auto` otherwise skips on LOW plans; under `light` and `off` the user's own request for a plan review or stress-test still dispatches it |
 | `/session-flow:orchestrate`, `/session-flow:workflow`, `/session-flow:retro` | imperative 3's completion check in a primed session; pre-PR step 7's fresh-context completion check (defects and outcome on the final diff), with `strict` adding step 2's fresh-context reviewer, without which Stage 10 is not done under `strict`; retro's single-pass analysis and scoring under `retro_lenses: 1` |
-| `/harness-config:audit-automation-gaps` | the fresh-context refusal gate (2.3), whose verdicts `light` lists as `unverified`, and the Phase 4 step 5 reviewer |
+| `/harness-config:audit-automation-gaps` | where the refusal gate (2.3), the product, runs: a fresh context under `standard` and `strict`, the main session under `light`, which says so in the report; and the Phase 4 step 5 reviewer |
 | `/harness-config:audit-instructions` | the Phase C verifiers (per lane, B2 and I33) |
 | `/harness-config:audit-pass` | the Phase 5 apply-verify dispatch and the Phase 6 main-session verification |
 | `/harness-config:audit-prompting-postures` | the Phase D verifier, on proposals and on verdicts |
 | `/bugs:scan` | the Step 4 gate, the product: `light` reports candidates as `unverified` |
-| `/mutation-testing:audit` | the Phase 4 survivor classification, the product: `light` reports survivors as unclassified |
+| `/mutation-testing:audit` | the Phase 4 survivor classification, the product: `light` sorts the survivors in the main session and labels each one `unverified`; one it would call equivalent or arid stays unclassified |
 | `/testing:cleanup` | the Cannot-fail-only mode's step 2 skeptic: `light` clears no row, so that mode deletes nothing |
 | `/testing:fix-failing` | the `fix-until-green` workflow's final command re-run (`finalVerify`): `light` skips it; the cumulative-diff weakening review and the base re-run run at every level |
 | `/debugging:debug` | the fresh-context outcome verifier when no outcome-verification capability is used |
-| `/implementation:implement` | the fresh-context verifier at each phase boundary (item 1 of the ritual) |
+| `/implementation:implement` | the one fresh-context verifier at completion, or per phase when opted in (item 1 of the ritual) |
 | `/docs-hygiene:compress` | the semantic-diff subagent and its revert pass (Hard rules); `compare` is not governed |
 | `/docs-hygiene:audit-derivability` | the empirical spot-test and the keep-sample (Classification method) |
 | `/docs-hygiene:audit-noise` | the fresh-context verification pass over the merged verdicts |
 | `/docs-hygiene:extract-ssot` | the adversarial-review round for a `WARN-borderline` cluster |
 | `/code-tidying:batch-simplify` | the per-group refutation verifier (Phase 6, "The verification level") |
-| `/code-tidying:tidy` | the Phase G step 3 fresh-context reviewer for scope creep and unlinted conventions; `strict` adds accidental behavior change; the Phase F build, test and lint gate runs at every level |
+| `/code-tidying:tidy` | the Phase G step 2 fresh-context reviewer for scope creep and unlinted conventions; `strict` adds accidental behavior change; the Phase F build, test and lint gate runs at every level |
 | `/ai-slop:audit` | the fix flow's semantic-diff subagent |
 | `/attribution:audit` | the review pass, the refutation pass, and the fix flow's semantic-diff subagent; not the judges |
 | `/explainer-video:produce` | the fresh-context frame judge on the delivery render: `light` reports the frames as not independently judged |
 | `/animation:produce` | the step 9 fresh-context film reviewer and its SHIP gate: `light` delivers the film reported as not independently judged; the pack check and the builder's 1:1 read run at every level |
 | `/knowledge:video-digest` | the 9.4 vision fidelity spot-check: `light` reports the slice structural complete only |
-| `/knowledge:docpage-digest` | the Phase 4 verifier arms on the single-page path, the product: `light` labels the slice unverified; the batch workflow runs both arms at every level |
+| `/knowledge:docpage-digest` | the Phase 4 verifier arms, the product: `light` labels the slice unverified; the batch workflow has only verifier A and takes the level as its `verification` argument |
 | `/event-storming:simulation` | the fresh-context rubric scorer ("How to Run an Evaluation", step 3), the product: `light` leaves every criterion `unscored` |
 | `/architecture:improve` | the deepening lens's Phase 1.5 reproduction, the product: `light` presents those claims `unverified`; the conventions lens is not governed |
 | `/multi-agent:audit-defaults` | the `drift-audit` workflow's skeptic panel, the product: `light` reports every finding `unverified` and proposes no diff |

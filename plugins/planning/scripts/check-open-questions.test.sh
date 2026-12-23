@@ -1155,7 +1155,7 @@ sweep_ledger() {
     printf '# /interview Checklist\n\n## Steps\n\n- [x] Step 2: rounds\n%s\n\n## Open-question register\n\n' "$1"
     printf '%s\n' '- Q1 | answered | round 1 | Who writes? | admin' '- Q2 | answered | round 2 | Who sets the size? | the triage lane' '- Q3 | answered | round 2 | Q1 or Q2? | both hold'
     printf '\n## Self-answered facts\n\n'
-    printf '%s\n' '- F1 | answered-from-codebase | Which queue library? | BullMQ 5 | package.json:14 "bullmq": "^5.1.0"' '- F2 | answered-from-history | Who sets the size? | the triage lane | decided 2026-10-17'
+    printf '%s\n' '- F1 | answered-from-codebase | Which queue library? | BullMQ 5 | https://example.com/package.json "bullmq": "^5.1.0"' '- F2 | answered-from-history | Who sets the size? | the triage lane | decided 2026-10-17'
     if [[ -n "$2" ]]; then printf '\n## Assumption sweep\n\n%s\n' "$2"; fi
   } >"$path"
   printf '%s' "$path"

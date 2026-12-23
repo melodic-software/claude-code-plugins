@@ -40,7 +40,9 @@ for p in \
   plugins/alpha/hooks/hooks.json \
   plugins/alpha/skills/s/SKILL.md \
   scripts/check-shell-portability.sh \
+  scripts/release-notes \
   lib/x.sh \
+  .github/scripts/alpha/run-gate \
   .github/scripts/alpha/alpha.test.mjs \
   .github/workflows/pr-require-checks.yml; do
   if matches "$p"; then ok "starts lint-shell: $p"; else fail "should start lint-shell: $p"; fi
@@ -50,9 +52,7 @@ for p in \
   docs/plugin-philosophy.md \
   README.md \
   .github/actionlint.yaml \
-  src/App.cs \
-  .github/scripts/alpha/alpha.mjs \
-  scripts/suite-seconds.txt; do
+  src/App.cs; do
   if matches "$p"; then fail "should not start lint-shell: $p"; else ok "does not start lint-shell: $p"; fi
 done
 
@@ -72,7 +72,7 @@ fi
 for want in \
   'STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}' \
   'uses: melodic-software/ci-workflows/.github/actions/download-standards@main' \
-  '"standards-ref":{1}}}'\'', toJSON(steps.changed_shell.outputs.files), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || '\''main'\'')' \
+  '"standards-ref":{1}}}'\'', toJSON(steps.changed_shell.outputs.files-from), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || '\''main'\'')' \
   'STANDARDS_DIR: ${{ steps.standards.outputs.path }}'; do
   if [[ "$lint_shell_caller" == *"$want"* || "$lint_shell_job" == *"$want"* ]]; then
     ok "lint-shell carries: $want"

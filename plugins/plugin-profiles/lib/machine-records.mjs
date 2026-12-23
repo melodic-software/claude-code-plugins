@@ -22,6 +22,11 @@ const filesIn = (dir) => {
   }
 };
 
+/**
+ * One pointer file per repository, not one shared index: applies running in several terminals would
+ * race on a shared file. The folders in ~/.claude.json are not enough alone, since they miss an
+ * apply run from a plain terminal in a folder Claude Code never opened.
+ */
 export function writePointer(configDir, home) {
   const file = join(pointersDir(configDir), `${createHash("sha256").update(realPath(home)).digest("hex")}.json`);
   const text = `${JSON.stringify({ home }, null, 2)}\n`;
@@ -82,6 +87,10 @@ function entriesOf(file) {
   }
 }
 
+/**
+ * A record whose folder is missing is kept until a person restores its moved file: a moved
+ * repository and a deleted one look the same here, and the record is the only way back.
+ */
 const isMissing = (settingsFile) => !existsSync(dirname(dirname(settingsFile)));
 
 /**

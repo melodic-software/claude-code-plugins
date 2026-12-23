@@ -7,6 +7,8 @@ cd "${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}" || exit 2
 . "$SCRIPT_DIR/lib/changed-files.sh" || exit 2
 # shellcheck source=lib/gate-entry.sh
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
+# shellcheck source=lib/shell-portability-scope.sh
+. "$SCRIPT_DIR/lib/shell-portability-scope.sh" || exit 2
 # shellcheck source=lib/token-scan.sh
 . "$SCRIPT_DIR/lib/token-scan.sh" || exit 2
 # shellcheck source=lib/read-list.sh
@@ -42,33 +44,6 @@ usage() {
   exit 2
 }
 
-sync_copies=()
-if [[ -r scripts/cross-plugin-source-registry.txt ]]; then
-  while IFS= read -r line; do
-    case "$line" in '' | \#*) continue ;; *) ;; esac
-    sync_copies+=("$line")
-  done <scripts/cross-plugin-source-registry.txt
-fi
-is_scannable() {
-  local f="$1"
-  case "$f" in
-    */vendor/* | */evals/*) return 1 ;;
-    *.sh) ;;
-    plugins/*/skills/*.md) ;;
-    plugins/*/reference/*.md) ;;
-    *) return 1 ;;
-  esac
-  local rel copy
-  if [[ "$f" == plugins/*/* ]]; then
-    rel="${f#plugins/}"
-    rel="${rel#*/}"
-    for copy in ${sync_copies[@]+"${sync_copies[@]}"}; do
-      [[ "$rel" == "$copy" ]] && return 1
-    done
-  fi
-  return 0
-}
-
 baseline_entries=()
 if [[ -f "$BASELINE" ]]; then
   read_list::into baseline_entries "$BASELINE" --comments inline || exit 2
@@ -92,10 +67,10 @@ case "$GE_MODE" in
   all)
     apply_baseline=1
     while IFS= read -r f; do
-      is_scannable "$f" && files+=("$f")
+      shell_portability_scope::includes "$f" && files+=("$f")
     done < <(
       {
-        find . -type f -name '*.sh' -not -path '*/node_modules/*' -not -path '*/.git/*'
+        find . -type f \( -name '*.sh' -o -not -name '*.*' \) -not -path '*/node_modules/*' -not -path '*/.git/*'
         find plugins -type f \( -path 'plugins/*/skills/*' -o -path 'plugins/*/reference/*' \) -name '*.md' -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null
       } | sed 's|^\./||' | sort -u
     )
@@ -107,9 +82,9 @@ case "$GE_MODE" in
     apply_baseline=1
     base="$GE_REF"
     changed=()
-    gate_entry::collect_changed changed "$base" -- '*.sh' 'plugins/'
+    gate_entry::collect_changed changed "$base"
     for f in ${changed[@]+"${changed[@]}"}; do
-      is_scannable "$f" || continue
+      shell_portability_scope::includes "$f" || continue
       [[ -f "$f" ]] || continue
       files+=("$f")
     done
@@ -172,7 +147,7 @@ if ((apply_baseline)) && ((${#baseline_entries[@]} > 0)); then
         continue
       fi
       if [[ -z "${baseline_still_hot[$entry]:-}" ]]; then
-        if is_scannable "$entry"; then
+        if shell_portability_scope::includes "$entry"; then
           echo "STALE BASELINE: $BASELINE: '$entry' no longer has unexcused hits — remove it" >&2
         else
           echo "STALE BASELINE: $BASELINE: '$entry' is outside the scannable skill-md set — remove it" >&2
@@ -186,12 +161,14 @@ fi
 if ((violations > 0)); then
   {
     echo
-    echo "A GNU-only construct in a shell script is silently incompatible with"
-    echo "BSD userland (macOS system grep/sed/date/stat/mktemp/sort) — no CI"
-    echo "runner in this repo covers that platform, so a regression here ships"
-    echo "undetected. Resolve the construct with a POSIX-portable form, or —"
-    echo "when the use is legitimate and reviewed — add a"
-    echo "'portability-ok: <reason>' comment at the site."
+    echo "Each PORTABILITY line gives the file, the line and the rule it breaks: a construct"
+    echo "that GNU tools accept and macOS (BSD) tools reject or read differently. No shell"
+    echo "suite here runs on macOS, so nothing else reports it."
+    echo "Fix: rewrite the line in a form both accept. The comments in $TOKENS_SRC"
+    echo "explain each rule. When macOS does accept the line as written, put"
+    echo "'portability-ok: <why it works there>' in a comment on it."
+    echo "Not a fix: that comment on a line macOS rejects, a new entry in"
+    echo "$BASELINE, or the same code in a file this scan skips."
   } >&2
   if ((amp_violation > 0)); then
     {

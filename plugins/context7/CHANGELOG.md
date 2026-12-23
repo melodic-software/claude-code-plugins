@@ -3,6 +3,31 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.3] - 2026-12-23
+
+### Fixed
+
+- `lookup`: when two results fit the question about equally, it queries the docs of both before it asks which one you mean. The rule is now in the skill's main file as well as in `context/lookup.md`.
+
+## [1.2.2] - 2026-12-23
+
+### Fixed
+
+- `lookup`: when it falls back to `npx`, it tells the user that `npx` downloads the CLI.
+- `setup`: when neither the CLI nor the MCP server is present, the check says lookups can still run through `npx`, which is slower.
+
+## [1.2.1] - 2026-12-23
+
+### Fixed
+
+- `lookup`: with no global `ctx7` and no MCP server, it runs each command through `npx ctx7@latest` instead of skipping Context7, and it tells the user when it left a credential out of a query.
+
+## [1.2.0] - 2026-12-23
+
+### Changed
+
+- `lookup`: when Context7 does not cover a question or its quota is used up, it reads the library's official docs or source and cites them before it falls back to training knowledge.
+
 ## [1.1.17] - 2026-12-21
 
 ### Changed

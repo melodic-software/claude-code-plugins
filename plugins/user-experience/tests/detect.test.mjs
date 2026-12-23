@@ -433,7 +433,7 @@ describe("team surface", () => {
     const team = withLayers("local-rejected", { "user-experience.yaml": TEAM_YAML, "user-experience.local.yaml": "output_home: 5\n" });
     assert.equal(team.loaded, true);
     assert.equal(team.jtbd_school, "outcome-driven-innovation", "the team keys still load");
-    assert.equal(team.output_home, null, "ADR 0075: a lower layer's value is never used for an invalid one");
+    assert.equal(team.output_home, null, "config-cascade invalid value: a lower layer's value is never used for an invalid one");
     assert.ok(team.warnings.some((w) => w.startsWith("local (") && w.includes("output_home 5")), team.warnings.join("\n"));
   });
 

@@ -16,9 +16,9 @@ graders:
     type: regex
     pattern: '"call"\s*:\s*"Publish<OrderPlaced>"[^\n]*"sync"\s*:\s*"asynchronous"[^\n]*"handoff"\s*:\s*"yes"'
     target: { source: file, path: docs/architecture/flow.json }
-  - name: view-hands-off-to-map-events
+  - name: view-marks-the-handoff
     type: regex
-    pattern: '-->>[^\n]*Publish<OrderPlaced>[^\n]*/architecture:map-events'
+    pattern: '-->>[^\n]*Publish<OrderPlaced>[^\n]*\bhandoff\b'
     target: { source: file, path: docs/architecture/flow.md }
   - name: reply-reports-di-hop
     type: regex

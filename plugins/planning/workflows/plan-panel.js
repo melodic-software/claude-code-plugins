@@ -52,8 +52,8 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const FALLBACK_ROLES = {
   worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
-  verifier: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },
-  orchestrator: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },
+  verifier: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
+  orchestrator: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
 }
 const passed = input.roles && typeof input.roles === 'object' ? input.roles : {}
 const R = {}
@@ -76,23 +76,10 @@ function opts(variant) {
     : { agentType: PANEL_WORKER, model: variant.model, effort: variant.effort }
 }
 
-const STARTED_AT = typeof input.startedAt === 'string' && input.startedAt.trim() ? input.startedAt.trim() : null
-const DEADLINE_AT = typeof input.deadlineAt === 'string' && input.deadlineAt.trim() ? input.deadlineAt.trim() : null
-const TIME_BUDGET_MIN = Number.isInteger(input.timeBudgetMinutes) && input.timeBudgetMinutes > 0 ? input.timeBudgetMinutes : null
-const TIME_NOTE = (STARTED_AT || DEADLINE_AT || TIME_BUDGET_MIN)
-  ? 'Time budget: ' + [
-      STARTED_AT ? 'started_at=' + STARTED_AT : null,
-      DEADLINE_AT ? 'deadline_at=' + DEADLINE_AT : null,
-      TIME_BUDGET_MIN ? 'budget=' + TIME_BUDGET_MIN + 'm' : null,
-    ].filter(Boolean).join(', ') +
-    '. Prioritize verified, coherent plans cleanly within the budget.'
-  : ''
-
 async function agentRetry(prompt, o) {
-  const fullPrompt = TIME_NOTE ? prompt + '\n\n' + TIME_NOTE : prompt
   for (let attempt = 1; ; attempt++) {
     try {
-      return await agent(fullPrompt, o)
+      return await agent(prompt, o)
     } catch (e) {
       const msg = String((e && e.message) || e)
       if (attempt >= 2 || /cap reached|budget/i.test(msg)) throw e

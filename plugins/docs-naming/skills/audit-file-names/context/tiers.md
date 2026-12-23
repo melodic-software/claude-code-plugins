@@ -23,9 +23,10 @@ repository with no historical record to protect.
 
 ## Why a historical tier keeps its links
 
-A decision record, a specification, or an upstream note is evidence of what was
-decided and when. Rewriting its prose edits the record. Leaving its links broken
-makes the record unusable. `links-and-paths` is the split that keeps both: the
+A specification or an upstream note is evidence of what was said and when, so
+rewriting its prose edits the record. A decision record's prose stays out of a
+rename too: ADR changes go through `/architecture:adr` (if enabled). Leaving its
+links broken makes either unusable. `links-and-paths` is the split that keeps both: the
 sentence stays as written, and the link it carries still resolves.
 
 ## Why a released tier is frozen by default

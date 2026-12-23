@@ -2,7 +2,7 @@
 
 The `audit` skill's team configuration surface: a natural-language **topic doc at the consumer's
 convention home**, bound by the pointer line the consuming marketplace's config-cascade expression
-doctrine (ADR 0018 in the consuming marketplace) defines. Zero config is a fully working state
+doctrine defines. Zero config is a fully working state
 (moderate dispatch, inference-or-ask sink).
 
 ## Where the config lives

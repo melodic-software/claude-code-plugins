@@ -14,7 +14,7 @@ meaning hundreds to thousands of tracked markdown files and dozens of
 candidate clusters, where identify/verify/execute becomes a multi-agent
 batch rather than a handful of inline actions. Loaded by the confirm-scope
 gate (SKILL.md "Bare invocation: confirm scope first") when the user
-opts into a whole-repo run, and by `actions/batch.md` Step 6 when
+opts into a whole-repo run, and by `actions/batch.md` Step 5 when
 sizing dispatches.
 
 Private surface. External consumers invoke
@@ -162,11 +162,18 @@ a caller such as an orchestrator that wants one commit per step on its own branc
 Under `single` and `none` a mid-run abort leaves every completed wave uncommitted,
 so the abort report lists which waves' edits are in the tree.
 
+## Replaying a reviewed batch onto a moved base
+
+Take only the canonical text from the earlier batch. Re-derive each cluster's site list from the current
+base, compare pre-images hunk by hunk rather than by file hash, and check whether the earlier batch
+already saw and skipped a site before adding it. Re-run the refutation check in
+`context/execution-checklist.md` for each cluster.
+
 ## Cross-references
 
 - SKILL.md "Bare invocation: confirm scope first", the gate that
   routes a whole-repo opt-in here
 - `actions/identify.md`: the single-survey inventory this mode retains
-- `actions/batch.md`: wave grouping and dispatch policy (Step 6)
+- `actions/batch.md`: wave grouping and dispatch policy (Step 5)
 - `docs/contracts/loop-lane/README.md` §6 (marketplace repository)
   owns the inline-floor rule the block above follows

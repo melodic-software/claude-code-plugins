@@ -488,15 +488,6 @@ test('zones.json: custom edges move the crossings, and a later edit takes effect
   expect((await walk($, w, [20, 31])).flat()).toEqual([])
 })
 
-test('zones.json: bands left under the earlier plugin directory act until the new file exists', async ($, on) => {
-  const { w } = world(on)
-  const earlier = `${HOME}/.claude/context-guard/zones.json`
-  w.files[earlier] = { text: JSON.stringify({ light_max_used_percentage: 30, moderate_max_used_percentage: 60 }), mtimeMs: 1 }
-  expect((await walk($, w, [20, 31])).flat()).toEqual([crossing('moderate')])
-  zonesFile(w, { light_max_used_percentage: 10, moderate_max_used_percentage: 20 }, 2)
-  expect((await walk($, w, [31])).flat()).toEqual([crossing('heavy')])
-})
-
 test('zones.json: an action at the moderate zone appears at that crossing and not before', async ($, on) => {
   const { w } = world(on)
   zonesFile(w, { actions: { moderate: { action: 'handoff' } } })
@@ -1013,13 +1004,6 @@ test('compaction: the settings hook marker alone is reported once, beside the zo
   const { w } = world(on)
   await walk($, w, [30])
   w.files[`${CTX}/sess-1.compacted`] = { text: '{}', mtimeMs: 1 }
-  expect((await walk($, w, [10, 12])).flat()).toEqual([restated('lightCompacted')])
-})
-
-test('compaction: a marker left under the earlier plugin directory is reported once', async ($, on) => {
-  const { w } = world(on)
-  await walk($, w, [30])
-  w.files[`${HOME}/.claude/context-guard/context/sess-1.compacted`] = { text: '{}', mtimeMs: 1 }
   expect((await walk($, w, [10, 12])).flat()).toEqual([restated('lightCompacted')])
 })
 

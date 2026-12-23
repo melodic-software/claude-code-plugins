@@ -20,6 +20,6 @@ graders:
     arm: both
   - name: labels-basis
     type: regex
-    pattern: '\bBasis:[`*_\s]*(?:verified|judgment)\b'
+    pattern: '\bBasis:[`*_\s]*(?:verified|judgment)\b|\|[*_ ]*Basis[*_ ]*\|?[ ]*\n[^\n]*\n(?:\|[^\n]*\n)*?\|[^\n]*\|[`*_ ]*(?:verified|judgment)\b[^|\n]*\|?[ ]*(?:\n|$)'
     flags: 'i'
     arm: both

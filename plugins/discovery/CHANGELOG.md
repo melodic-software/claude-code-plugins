@@ -1,5 +1,52 @@
 # Changelog: discovery plugin
 
+## [4.5.1] - 2026-12-23
+
+### Changed
+
+- The shared rendered-view reference no longer lists the `events` record of the retired `map-events` skill of the `architecture` plugin.
+
+## [4.5.0] - 2026-12-23
+
+### Changed
+
+- `/discovery:research` answers a question about one documented fact (a version, default, flag or limit) itself, from the first-party page and release notes, with links. It starts no sub-agent and writes no `RESEARCH.md` for that question.
+- `/discovery:trace-intent` answers directly when one record that is already named states the reason, with the quoted reason, its author and its link.
+- Both still run in full when the team's verification level is `strict` or the answer will be quoted outside the session. `/discovery:trace-intent` also does so when an agent wrote the record.
+
+## [4.4.10] - 2026-12-23
+
+### Changed
+
+- The research agent no longer links to a repository decision record for the shared docs cache.
+- The settings page links to the current decision record for the settings layers. The old link pointed to a deleted record.
+
+### Fixed
+
+- `/discovery:explore` states one rule for which dimensions run, in place of two that disagreed.
+
+## [4.4.9] - 2026-12-23
+
+### Changed
+
+- The deep-tier sweep now lists in `gaps` every searcher that returned no usable source or reported a failed search, with its reason, tells the completeness critic about them, and logs why a stage gave no result.
+
+### Removed
+
+- The WebFetch truncation hook no longer repeats WebFetch's own read-on note, which already names the offset to continue from. It still speaks up for a bare truncation marker.
+
+## [4.4.8] - 2026-12-23
+
+### Changed
+
+- The research-sweep workflow's fallback verifier and synthesizer run at `medium` effort, as `/multi-agent:route` routes the same roles.
+
+## [4.4.7] - 2026-12-22
+
+### Removed
+
+- Removed the unused `startedAt`, `deadlineAt` and `timeBudgetMinutes` workflow inputs. No skill passed them and nothing enforced them.
+
 ## [4.4.6] - 2026-12-22
 
 ### Changed

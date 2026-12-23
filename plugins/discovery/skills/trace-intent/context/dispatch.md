@@ -17,8 +17,8 @@ three reasons qualify:
 
 - **Tight turn-by-turn iteration**: you will redirect the search as findings land. Dispatch is a
   pre-run choice, and the steering loss is mid-run.
-- **Cost**: a dispatched run pays full depth every time, including for a question whose answering
-  review thread you can already name.
+- **Cost**: inline moves a run's cost into this context without reducing it. A reason that one
+  already named record states takes the direct answer instead (`SKILL.md`, "One documented reason?").
 - **The invoking context is already a subagent.** Dispatch-by-default is scoped to the
   main-conversation boundary, so a subagent invoking this skill runs it inline: the outer dispatch
   already supplied the fresh context. Hoisting, not nesting.

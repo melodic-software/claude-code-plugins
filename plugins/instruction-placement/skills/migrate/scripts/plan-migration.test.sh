@@ -402,15 +402,10 @@ printf '# Root\n' >"$CLAUDEDIR/AGENTS.md"
 printf '@AGENTS.md\n' >"$CLAUDEDIR/CLAUDE.md"
 # shellcheck disable=SC2016 # the fixture line is literal text; $root must not expand here
 printf 'if [[ -f "$root/CLAUDE.md" ]]; then echo found; fi\n' >"$CLAUDEDIR/.claude/hooks/guard.sh"
-# shellcheck disable=SC2016 # the fixture line is literal text; $root must not expand here
-printf 'a/b.sh\tif [[ -f "$root/CLAUDE.md" ]]; then echo found; fi\treviewed\n' \
-  >"$CLAUDEDIR/.claude/cutover-pathdet-ack.txt"
 commit_all "$CLAUDEDIR"
 
 OUT=$(bash "$SCRIPT" --root "$CLAUDEDIR" --home "$TMP/nohome")
 assert_contains "a detector under .claude/ is reported" "$OUT" "PATHDET	.claude/hooks/guard.sh:1"
-assert_not_contains "the acknowledgement list is not its own detector" "$OUT" \
-  "PATHDET	.claude/cutover-pathdet-ack.txt"
 
 DUPE="$TMP/dupeimport"
 make_repo "$DUPE"

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Repair synthesis promotions: semantic renames, session fixes, pipeline-junk rejects, audit notes.
+ * Repair synthesis promotions: semantic renames, session fixes, pipeline-junk rejects.
  *
  * Content rejection (low-value frames, mislabels, etc.) is agent vision work — not encoded here.
  *
@@ -25,7 +25,6 @@ import { readJsonFile, writeJsonFile } from "../lib/watch-frame-index.js";
 import { parseSessionsFromClaimInventory } from "../lib/watch-slice-sessions.js";
 import { slugifyTitle } from "../transcript/derive-video-slug.js";
 import { renderKeyFramesManifest } from "./render-key-frames-manifest.js";
-import { renderQualityAudit } from "./render-quality-audit.js";
 
 /**
  * @typedef {{ selectedFrames: { file: string, timestampSec?: number }[], sessions: ReturnType<typeof parseSessionsFromClaimInventory> }} SessionIndex
@@ -175,17 +174,10 @@ function writePromotionArtifacts(absSlice, doc) {
   }
 
   writeJsonFile(lanePath(absSlice, LANES.keyFrames, "promotion-map.json"), promotionMap);
-  writeJsonFile(lanePath(absSlice, LANES.keyFrames, "key-frame-quality-audit.json"), {
-    reviewedAt: new Date().toISOString(),
-    model: "repair-synthesis-promotions",
-    files: promotes.map((row) => ({
-      name: normalizeSynthesisDestName(row.destName),
-      pass: true,
-      note: (row.gapNote ?? "vision-gated promotion").slice(0, 120),
-    })),
-  });
+  for (const staleAudit of ["key-frame-quality-audit.json", "key-frame-quality-audit.md"]) {
+    fs.rmSync(lanePath(absSlice, LANES.keyFrames, staleAudit), { force: true });
+  }
   renderKeyFramesManifest(absSlice);
-  renderQualityAudit(absSlice);
 }
 
 /**

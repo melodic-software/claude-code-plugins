@@ -11,7 +11,7 @@ Failure patterns from real sessions. Loaded on demand from the handoff SKILL.md.
   re-deriving it, and write completion criteria as the goal-states they establish. A criterion that
   can be satisfied while the goal is no closer is a process milestone under the wrong heading.
 - **The file written, the prompt never emitted.** Observed at high context occupancy: the handoff
-  file lands on disk with correct content, the checklist reports success, and the turn ends without
+  file lands on disk with correct content, the reply reports success, and the turn ends without
   the rails prompt ever reaching the screen. The operator is left holding a `/clear` they cannot
   resume from, which is worse than never running the skill, because the skill claimed to have run. The
   inversion is what makes it easy: the engine's optional half (the file) gets delivered and its

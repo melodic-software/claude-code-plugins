@@ -49,7 +49,7 @@ END {
     OFS = "\t"
     for (i = 1; i <= n; i++) {
       if (fleet_audit == 1 && v[i, "fleet-audit"] != "true") continue
-      print ids[i], ph[i], v[i, "skill"], v[i, "args"], v[i, "checked"], v[i, "issue"], v[i, "applies-when"], v[i, "prime"]
+      print ids[i], ph[i], v[i, "skill"], v[i, "args"], v[i, "checked"], v[i, "issue"], v[i, "applies-when"]
     }
     exit 0
   }

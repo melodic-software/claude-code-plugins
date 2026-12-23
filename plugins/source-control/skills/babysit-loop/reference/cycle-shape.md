@@ -43,6 +43,7 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    reports the path unignored, append `/.claude/lane-escalations/` to the clone's untracked
    `$(git rev-parse --git-common-dir)/info/exclude`. Skipped outside a git checkout, which the
    neutral-directory launch mode allows.
+   Do the same for `/.claude/lane-problems/`, where harness problem records go.
    **Bootstrap check (once per lane, report-only).** Skipped at `human-only`. When the resolved
    rung is merge-capable, read the options `promotion_evidence_binding`,
    `promotion_evidence_root`, `promotion_evidence_source`, and `promotion_evidence_checker` from the

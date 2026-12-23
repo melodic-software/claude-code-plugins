@@ -7,7 +7,6 @@ plugins/coupling/skills/reduce/SKILL.md 1
 plugins/education/skills/quiz-me/SKILL.md 1
 plugins/instruction-placement/skills/establish-hub/SKILL.md 1
 plugins/knowledge/skills/video-digest/SKILL.md 1
-plugins/multi-agent/skills/route/SKILL.md 1
 plugins/performance/skills/go-faster/SKILL.md 1
 plugins/planning/skills/audit-answers/SKILL.md 1
 plugins/planning/skills/wayfind/SKILL.md 1

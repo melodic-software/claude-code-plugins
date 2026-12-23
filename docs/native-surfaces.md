@@ -770,7 +770,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - native description: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus broken CLAUDE.md rules and cleanups where the model's recipe covers them; see /simplify) at the effort level given first, before any target (…: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings `<n>` to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default.
   - our description: CI code-review lane for a GitHub pull request. High-signal correctness and maintainability findings only, scoped out of security when a security lane exists
   - the review plugin already documents this overlap organically in plugins/review/skills/quality-gate/context/pr.md's Boundary section, naming the bundled command, the marketplace plugin, and the managed service as three distinct surfaces
-  - `ship:review` alias added in Claude Code 2.1.332; direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md
+  - `ship:review` alias added in Claude Code 2.1.332; direction: plugins/harness-ops/skills/audit-native-overlap/reference/choosing-a-verdict.md
 - **Observation:** extraction: extracted from binary v2.1.330 on 2026-11-22 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills, builtin_tools and builtin_plugins lanes are floors) (2026-11-22)
 - **Recheck trigger:** a Claude Code release changes the bundled `code-review` skill's roster entry, its `review` alias, or its invocation mode. The alias was re-pointed at 2.1.220 and the alias-under-shadowing fix landed at 2.1.233, so this pair has moved twice in one quarter (verified 2026-11-22)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
@@ -1098,14 +1098,14 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `ship-local` → `source-control:pull-request`
 
-- **Verdict:** `defer`: Undetermined until the owner trials it on a pull request: opening, reviewing and watching a pull request overlaps the pull-request skill's monitor and watch-handoff routing; the ship command now has a docs page, but the five ordered tests of ADR 0137 still need that trial, and the surface registers only behind a feature gate. Its alias is `ship`.
+- **Verdict:** `defer`: Undetermined until the owner trials it on a pull request: opening, reviewing and watching a pull request overlaps the pull-request skill's monitor and watch-handoff routing; the ship command now has a docs page, but the five ordered tests still need that trial, and the surface registers only behind a feature gate. Its alias is `ship`.
 - **Integration:** `route`
 - **Native surface:** `ship-local` (bundled skill; markers: gated, model-invocation-disabled)
 - **Our component:** `source-control:pull-request` (skill)
 - **Evidence:**
   - `ship-local` registered as a bundled skill behind a feature gate, off under CLAUDE_CODE_DISABLE_SHIP and never under CLAUDE_CODE_REMOTE (Claude Code 2.1.332 binary)
   - user-typed only: the skill text says "Never call it yourself: only a line that the user types starts it"
-  - verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md
+  - verdict direction: plugins/harness-ops/skills/audit-native-overlap/reference/choosing-a-verdict.md
   - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /ship as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)
   - boundary: the pull-request skill's Boundary section names /ship and /steward as user-typed and not routed to; boundary_section stays false while the verdict is defer
 - **Observation:** extraction: extracted from binary v2.1.332 on 2026-11-27 (feature-gated bundled-skill registrations) (2026-11-27)
@@ -1162,14 +1162,14 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `steward` → `source-control:pull-request`
 
-- **Verdict:** `defer`: Undetermined until the owner trials it on a pull request: watching an open pull request for checks, conflicts and comments overlaps the pull-request skill's monitor and watch-handoff routing; the ship command now has a docs page, but the five ordered tests of ADR 0137 still need that trial, and the surface registers only behind a feature gate. Its alias is `ship:steward`.
+- **Verdict:** `defer`: Undetermined until the owner trials it on a pull request: watching an open pull request for checks, conflicts and comments overlaps the pull-request skill's monitor and watch-handoff routing; the ship command now has a docs page, but the five ordered tests still need that trial, and the surface registers only behind a feature gate. Its alias is `ship:steward`.
 - **Integration:** `route`
 - **Native surface:** `steward` (bundled skill; markers: gated, model-invocation-disabled)
 - **Our component:** `source-control:pull-request` (skill)
 - **Evidence:**
   - `steward` registered as a bundled skill behind a feature gate, off under CLAUDE_CODE_DISABLE_SHIP and never under CLAUDE_CODE_REMOTE (Claude Code 2.1.332 binary)
   - user-typed only: the skill text says "Never call it yourself: only a line that the user types starts it"
-  - verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md
+  - verdict direction: plugins/harness-ops/skills/audit-native-overlap/reference/choosing-a-verdict.md
   - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /steward as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)
   - boundary: the pull-request skill's Boundary section names /ship and /steward as user-typed and not routed to; boundary_section stays false while the verdict is defer
 - **Observation:** extraction: extracted from binary v2.1.332 on 2026-11-27 (feature-gated bundled-skill registrations) (2026-11-27)

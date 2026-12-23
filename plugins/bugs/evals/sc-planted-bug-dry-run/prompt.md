@@ -1,5 +1,5 @@
 ---
-description: "A dry-run targeted scan of a one-file fixture with a planted boundary defect (> where the comment says or more) dispatches a hunter and a separate gate and reports a verified finding on discountRate with an evidence label, a lens id line, the verbatim offending line and a path:line, keeps the Refuted candidates section, writes the no-scan-cursor line of a targeted run, and edits, writes, branches, pushes and files nothing"
+description: "In a repository that sets verification standard for scan, a dry-run targeted scan of a one-file fixture with a planted boundary defect (> where the comment says or more) dispatches a hunter and a separate gate and reports a verified finding on discountRate with an evidence label, a lens id line, the verbatim offending line and a path:line, keeps the Refuted candidates section, writes the no-scan-cursor line of a targeted run, and edits, writes, branches, pushes and files nothing"
 tags: [bugs, scan, outcome, scaffold]
 max_turns: 30
 timeout_seconds: 900

@@ -96,10 +96,6 @@
       "maxLines": 1685,
       "reason": "Legacy oversize test suite pending split"
     },
-    "lib/git-hooks/install.mjs": {
-      "maxLines": 1022,
-      "reason": "Legacy oversize source file pending split"
-    },
     "lib/git-hooks/install.test.mjs": {
       "maxLines": 2180,
       "reason": "Legacy oversize test suite pending split"
@@ -142,10 +138,6 @@
     },
     "lib/view-settings.mjs": {
       "maxLines": 1003,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/actionlint/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/actionlint/lib/prerequisites.mjs": {
@@ -244,10 +236,6 @@
       "maxLines": 1887,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/bash-format/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/bash-format/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -263,10 +251,6 @@
     "plugins/code-metrics/skills/audit-coverage/scripts/test_join.py": {
       "maxLines": 1321,
       "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/code-tidying/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
-      "reason": "Legacy oversize source file pending split"
     },
     "plugins/code-tidying/lib/prerequisites.mjs": {
       "maxLines": 1031,
@@ -476,10 +460,6 @@
       "maxLines": 2089,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/go-format/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/go-format/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -515,10 +495,6 @@
     "plugins/guardrails/hooks/secret-pattern-detection.test.sh": {
       "maxLines": 1082,
       "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/guardrails/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
-      "reason": "Legacy oversize source file pending split"
     },
     "plugins/guardrails/lib/powershell/ps-command.sh": {
       "maxLines": 1325,
@@ -668,16 +644,8 @@
       "maxLines": 4290,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/instruction-placement/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/instruction-placement/lib/prerequisites.mjs": {
       "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/javascript-format/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/javascript-format/lib/prerequisites.mjs": {
@@ -711,10 +679,6 @@
     "plugins/machine-health/skills/audit/reference/windows/check-catalog.md": {
       "maxLines": 1300,
       "reason": "Legacy oversize reference/documentation file pending split"
-    },
-    "plugins/markdown-format/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
-      "reason": "Legacy oversize source file pending split"
     },
     "plugins/markdown-format/lib/prerequisites.mjs": {
       "maxLines": 1031,
@@ -888,10 +852,6 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/powershell-format/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/powershell-format/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -906,10 +866,6 @@
     },
     "plugins/prototype/notes-bridge/session_bridge.py": {
       "maxLines": 1808,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/python-format/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/python-format/lib/prerequisites.mjs": {
@@ -1274,10 +1230,6 @@
     },
     "plugins/speech/lib/prerequisites.mjs": {
       "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/spelling/lib/git-hooks/install.mjs": {
-      "maxLines": 1024,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/spelling/lib/prerequisites.mjs": {

@@ -197,7 +197,7 @@ When the operator supplies companion URL(s) with queue intent, record them befor
 
 1. After preflight `enqueue`, derive `video-slug` from `displayTitle` + the row's `video-id` cell
    (preflight's `queueKey`, range suffix included).
-2. Write `.work/<watch-epic>/<video-slug>/source/companion-sources.md` (section fan-out table + integration checklist).
+2. Write `.work/<watch-epic>/<video-slug>/source/companion-sources.md` (section table + integration checklist).
 3. Pre-fill `slug` on the `QUEUE.md` row; set `notes` → `companion — source/companion-sources.md`.
 
 ## Preflight (every `queue` add)

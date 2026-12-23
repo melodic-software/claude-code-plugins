@@ -36,7 +36,7 @@ check_contains() {
 }
 
 check_budget "plugins/harness-config/skills/audit-instructions/SKILL.md" 20300
-check_budget "plugins/harness-config/skills/audit-pass/SKILL.md" 19200
+check_budget "plugins/harness-config/skills/audit-pass/SKILL.md" 19600
 check_budget "plugins/harness-config/skills/audit-prompting-postures/SKILL.md" 10900
 
 check_contains "plugins/harness-config/skills/audit-instructions/SKILL.md" 'Withheld suggestion (unattended): /doctor' "unattended /doctor withheld line"
@@ -49,6 +49,7 @@ check_contains "plugins/harness-config/skills/audit-instructions/SKILL.md" '--wi
 check_contains "plugins/harness-config/skills/audit-instructions/SKILL.md" 'RESIDENCY-UNRESOLVED' "unresolved residency token"
 check_contains "plugins/harness-config/skills/audit-instructions/SKILL.md" 'verification: skipped (<level>)' "verification skip marker"
 
+check_contains "plugins/harness-config/skills/audit-pass/SKILL.md" 'If it fails, the run ends there: take no lease, dispatch no lane, write nothing.' "non-git stop in Phase 0"
 check_contains "plugins/harness-config/skills/audit-pass/SKILL.md" 'scripts/run-state.sh' "run-state script"
 check_contains "plugins/harness-config/skills/audit-pass/SKILL.md" 'scripts/state-digest.sh' "state-digest script"
 check_contains "plugins/harness-config/skills/audit-pass/SKILL.md" 'scripts/finding-identity.sh' "finding-identity script"

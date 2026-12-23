@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/session-flow/schemas/session-flow.schema.json",
   "title": "session-flow team config",
-  "description": "Schema for a repository's docs/conventions/session-flow.yaml: the team layer of the session-flow plugin's settings. Each key here wins over the plugin's userConfig option of the same name. Resolution and the root rule: plugins/session-flow/reference/config.md. Contract: docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md.",
+  "description": "Schema for a repository's docs/conventions/session-flow.yaml: the team layer of the session-flow plugin's settings. Each key here wins over the plugin's userConfig option of the same name. Resolution and the root rule: plugins/session-flow/reference/config.md. Contract: docs/contracts/config-cascade/README.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -38,8 +38,8 @@
     },
     "agent_brief_check_enabled": {
       "type": "boolean",
-      "default": true,
-      "description": "Whether the agent brief-check hook adds an advisory note before each Agent spawn naming the brief parts /session-flow:orchestrate imperative 2 (SPEC EVERY SPAWN) asks for that the prompt lacks. It never denies a spawn. Unlike the other keys, a user option the user set wins over this value; this file decides only while the user option is unset. A quoted \"false\" is a string, not a boolean, so it is invalid."
+      "default": false,
+      "description": "Whether the agent brief-check hook adds an advisory note before each Agent spawn naming the brief parts /session-flow:orchestrate imperative 2 (SPEC EVERY SPAWN) asks for that the prompt lacks. It never denies a spawn and skips forks. Unlike the other keys, a user option the user set wins over this value; this file decides only while the user option is unset. A quoted \"false\" is a string, not a boolean, so it is invalid."
     },
     "transcript_scope": {
       "enum": ["worktree", "repo", "all"],

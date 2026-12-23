@@ -62,7 +62,8 @@ flag any regression prominently.
 
 - No parser run (no Phase 1), no full 5-dimension analysis
 - No skill/follow-up candidate generation (unless something jumps out)
-- No interactive Phase 4 approval gate. Present recommendations and execute approved items
-  directly
+- No separate interactive Phase 4 approval gate. Present recommendations in one message, ask which
+  ones to apply, and execute approved items directly once the user answers. An unattended run lists
+  them and applies nothing
 
 It's fast: scan, flag, score, move on.

@@ -39,6 +39,8 @@ Start from the assertion and work backward. This forces you to answer "what's th
 
 Make the relationship between inputs and expected outputs visible in the test itself: write the expected value as the calculation from the inputs (converting an amount of 100 at a rate of 2 with a 0.015 commission: 100 / 2 × (1 − 0.015)), not as the precomputed result (49.25).
 
+That is Beck's advice, and this skill does not follow it: a test that repeats the calculation shares its mistakes ([anti-patterns-khorikov.md](anti-patterns-khorikov.md#3-leaking-domain-knowledge-to-tests)). Assert the literal result (49.25), and show the calculation in a comment or in the test name.
+
 "I can read this test and see the connection between the numbers used in the input and the numbers used to calculate the expected result."
 
 ### Child Test (Ch 27)

@@ -108,7 +108,7 @@ as the missing prerequisite (offer `--process-model` first).
 
 1. `@./reference/agentic-simulation.md` (personas, corrections, Steps 1-5), `@./reference/board-orchestration.md` (Big Picture rounds, setup, lifecycle), `@./reference/simulation-formats-and-modes.md` (PM/DL, BDUF gate, placement, modes)
 2. `@./reference/simulation-evaluation.md` (rubric, chapter index, pre-flight checklist)
-3. `@./reference/iteration-workflow.md` (evaluation meta-process)
+3. For `--evaluate`: `@./reference/iteration-workflow.md` (evaluation meta-process)
 4. `${CLAUDE_PLUGIN_DATA}/` ("Cross-run state": prior metrics, if any)
 
 **Flow:**
@@ -203,9 +203,9 @@ Load based on mode:
 
 ## Next
 
-- Bounded contexts are settled and their canonical terms need curating:
+- Bounded contexts are settled and their terms need curating:
   `/domain-driven-design:ubiquitous-language curate`.
-- A context is ready to design against: `/planning:design`.
+- A context is ready to design: `/planning:design`.
 
 ## Cross-run state
 

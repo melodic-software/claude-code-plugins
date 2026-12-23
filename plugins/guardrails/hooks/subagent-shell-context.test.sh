@@ -16,7 +16,7 @@ fi
 
 run() { env "${@:2}" node "$HOOK" <<<"$1"; }
 
-out=$(run '{"hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"general-purpose"}')
+out=$(run '{"hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"general-purpose"}' CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=true)
 assert_eq "SubagentStart output names its event" "SubagentStart" \
   "$(jq -r '.hookSpecificOutput.hookEventName' <<<"$out")"
 context=$(jq -r '.hookSpecificOutput.additionalContext' <<<"$out")
@@ -54,7 +54,7 @@ assert_eq "any non-true value keeps the decoupled context" "$off_context" \
   "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$zero_out")"
 
 empty_out=$(run '{"hook_event_name":"SubagentStart"}' CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=)
-assert_eq "an empty value keeps the cd-prefix clause on, as in the guard" "$context" \
+assert_eq "an empty value leaves the cd-prefix clause off, as in the guard" "$off_context" \
   "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$empty_out")"
 
 jq -e '.hooks.SubagentStart[].hooks[] | select((.args // []) | any(endswith("/hooks/subagent-shell-context.mjs")))' \

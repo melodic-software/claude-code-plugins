@@ -56,9 +56,9 @@ C4Context
   Rel(melodic_software_claude_code_plugins, melodic_software_miro_mcp, "cites (5)")
   Rel(melodic_software_claude_code_plugins, melodic_software_pr_pipeline_sandbox, "cites (17)")
   Rel(melodic_software_claude_code_plugins, melodic_software_provisioning, "cites (8)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (212)")
-  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (111)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (227)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (214)")
+  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (83)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (186)")
 ```
 
 209 external repositories are referenced but not drawn; the record carries
@@ -76,7 +76,6 @@ freely; the renderer appends it and never overwrites it.
 | `ci-workflows` | The reusable workflows and composite actions every lane here calls. |
 | `standards` | The engineering conventions this repository restates and defers to. |
 | `github-iac` | GitHub organization and repository configuration as code. |
-| `medley` | An application repository that consumes these plugins. |
 | `provisioning` | Machine provisioning. |
 | `dotfiles` | Developer environment setup. |
 | `knowledge-corpus` | Source material the writing and research skills draw on. |

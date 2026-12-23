@@ -19,7 +19,7 @@ orchestrator root's model:
 |---|---|
 | `implementation:implementer` | Scope-fenced worker dispatched per phase; executes exactly one brief in its assigned or self-provisioned worktree, leaving staging, committing, and pushing to the orchestrator when the brief declares commit authority `orchestrator`. Frontmatter binds the strong tier's current alias; it takes every unrouted or complex phase. |
 | `implementation:scoped-implementer` | The same worker contract, copied inline and kept identical by `scripts/agent-contract-sync.test.sh`, for a phase the plan's routing table marks `sonnet`: a closed scope fence, binary acceptance criteria, no open design decision, no cross-module contract change. Frontmatter binds `sonnet` at `effort: medium`, and `implement-dispatch` passes `model: sonnet` explicitly. |
-| `implementation:phase-verifier` | Fresh-context acceptance verifier dispatched once at completion over the run's diff, post-phase source commits included, and at phase boundaries where per-phase verification is on, with the orchestrator's rationale withheld; its tool cage bars Edit/Write and agent spawning (Bash and PowerShell remain for inspection; to narrow Bash, see Narrowing the phase-verifier's Bash), and it is bound never weaker than the implementer it checks. |
+| `implementation:phase-verifier` | Fresh-context acceptance verifier. At `verification: standard` it is dispatched once at completion over the run's diff, post-phase source commits included, and at phase boundaries where per-phase verification is on, with the orchestrator's rationale withheld; its tool cage bars Edit/Write and agent spawning (Bash and PowerShell remain for inspection; to narrow Bash, see Narrowing the phase-verifier's Bash), and it is bound never weaker than the implementer it checks. |
 
 ## Companion stages (separate plugins)
 
@@ -150,9 +150,10 @@ caller that passes `--wave-cap` is, for example, `/work-items:work` threading it
 `work_dispatch_concurrency_cap`. This key declares no default, so an unset value stays
 distinguishable from a configured one.
 
-**`verify_mechanical_phases`.** By default each phase passes the build/test gate and one
-fresh-context verifier checks the whole run at completion; a plan line `Verify: per-phase` (on a
-phase or the whole plan) or `verification: strict` adds a verifier at a phase's boundary. `true`
+**`verify_mechanical_phases`.** Each phase passes the build/test gate. At `verification: light`,
+the default, no verifier runs. At `standard` one fresh-context verifier checks the whole run at
+completion; a plan line `Verify: per-phase` (on a phase or the whole plan) or `verification: strict`
+adds a verifier at a phase's boundary. `true`
 sends every phase, mechanical ones included, to the verifier at its boundary. A repository sets it
 for everyone with `verify_mechanical_phases: true` in `docs/conventions/implementation.yaml`
 (schema: `schemas/implementation.schema.json`). `true` in either layer wins, so neither layer can
@@ -182,7 +183,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `implement_dispatch_wave_cap` | number, *min 1* | *(none)* | Maximum worker rows /implementation:implement-dispatch runs at once in one wave, counting rows from every plan phase in it. Leave unset to keep the internal 3-5 wave default. A fractional value is floored. A --wave-cap argument from a chaining caller takes precedence for that invocation. |
-| `verify_mechanical_phases` | boolean | `false` | When on, /implementation:implement and /implementation:implement-dispatch verify every phase, mechanical ones included, with a fresh-context verifier at its boundary. Off (default): one verifier checks the run at completion. True here or in a repository's docs/conventions/implementation.yaml wins. |
+| `verify_mechanical_phases` | boolean | `false` | When on, implement and implement-dispatch check every phase, mechanical ones included, with a fresh-context verifier. Off (default): the verification level decides (standard: one at completion; light, the default: none). True here or in a repository's docs/conventions/implementation.yaml wins. |
 | `drain_cadence` | string | `"on-arrival"` | When /implementation:implement-dispatch reads worker returns. on-arrival (default): each return as it comes in. batched: held until the orchestrator step in progress finishes, for long multi-wave runs. A repository's docs/conventions/implementation.yaml drain_cadence key overrides this value. |
 | `code_writing` | string | `"inline"` | Who writes the code in /implementation:implement. inline (default): this session edits, unless the plan routes phases to workers. dispatch: implement-dispatch workers write every plan phase. A repository's docs/conventions/implementation.yaml code_writing key overrides it. |
 | `per_unit_check` | string | `"pilot"` | How /implementation:implement checks a change applied at three or more sites. pilot (default): apply it to a few units, check them, then apply the rest with one check at the end. every: check after each unit. A repository's docs/conventions/implementation.yaml per_unit_check key overrides it. |

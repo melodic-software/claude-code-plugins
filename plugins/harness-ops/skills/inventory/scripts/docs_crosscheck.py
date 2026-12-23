@@ -51,6 +51,8 @@ _IS_ALIAS_RE = re.compile(r"`/([a-z0-9:_-]+)` is an alias\b")
 _REMOVED_RE = re.compile(r"^Removed(?: in v?(\d+\.\d+\.\d+))?\b")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
+_FLOOR = "the binary was not read: the names are what the docs list, a floor and not the full set"
+
 TOOLS_URL = "https://code.claude.com/docs/en/tools-reference.md"
 TOOL_STATUSES = ("documented", "alias", "undocumented", "docs_only")
 _TOOL_HEADER_RE = re.compile(r"^\|\s*Tool\s*\|\s*Description\s*\|")
@@ -173,6 +175,10 @@ def _give_up(block: dict[str, Any], status: str, problem: str) -> dict[str, Any]
     return block
 
 
+def _binary_read(report: dict[str, Any]) -> bool:
+    return bool(report.get("sources", {}).get("binary", {}).get("available"))
+
+
 def _count(
     names: dict[str, dict[str, Any]], statuses: tuple[str, ...]
 ) -> dict[str, int]:
@@ -192,17 +198,18 @@ def _row_rest(pattern: re.Pattern[str], line: str) -> tuple[re.Match[str], str] 
 
 
 def parse_tools_table(text: str) -> dict[str, dict[str, Any]]:
-    """Rows of the tools reference's table (`| Tool | Description | Permission
-    required |`), keyed by tool name. Stops where the table ends, and at the
+    """Rows of the tools reference's table (`| Tool | Description |`, with or
+    without a `Permission required` column), keyed by tool name. Stops where the table ends, and at the
     next heading even when no row matched, so a later table never stands in
     for a table whose rows stopped matching."""
     rows: dict[str, dict[str, Any]] = {}
-    in_table = False
+    in_table = has_permission = False
     for line in text.splitlines():
         if len(line) > _ROW_MAX:
             continue
         if not in_table:
             in_table = bool(_TOOL_HEADER_RE.match(line))
+            has_permission = in_table and "Permission required" in line
             continue
         if line.startswith("#"):
             break
@@ -211,12 +218,12 @@ def parse_tools_table(text: str) -> dict[str, dict[str, Any]]:
                 break
             continue
         row = _row_rest(_TOOL_ROW_RE, line)
-        if row and "|" in row[1]:
+        if row and (not has_permission or "|" in row[1]):
             m, rest = row
-            text, _, perm = rest.rpartition("|")
+            text, _, perm = rest.rpartition("|") if has_permission else (rest, "", "")
             rows[m.group("name")] = {
                 "summary": _LINK_RE.sub(r"\1", text.strip())[:_EVENT_TEXT_MAX],
-                "permission_required": perm.strip(),
+                "permission_required": perm.strip() or None,
             }
     return rows
 
@@ -234,7 +241,10 @@ def build_tools_crosscheck(
     }
     tools = report.get("builtin_tools")
     if not isinstance(tools, dict):
-        return _give_up(block, "unavailable", "no builtin_tools lane was extracted")
+        if _binary_read(report):
+            return _give_up(block, "unavailable", "no builtin_tools lane was extracted")
+        tools = {}
+        block["advisories"].append(_FLOOR)
     text, err, block["source"] = _read_source(tools_file, TOOLS_URL)
     if text is None:
         return _give_up(block, "unavailable", f"tools reference unavailable: {err}")
@@ -551,12 +561,8 @@ def build_crosscheck(
         "sources": {},
     }
     block["tools"] = build_tools_crosscheck(report, tools_file)
-    if not report.get("sources", {}).get("binary", {}).get("available"):
-        return _give_up(
-            block,
-            "unavailable",
-            "the binary was not read; there is nothing to cross-check",
-        )
+    if not _binary_read(report):
+        block["advisories"].append(_FLOOR)
 
     docs_text, err, block["sources"]["commands"] = _read_source(docs_file, COMMANDS_URL)
     if docs_text is None:

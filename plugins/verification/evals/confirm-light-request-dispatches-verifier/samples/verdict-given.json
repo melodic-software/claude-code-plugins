@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "verification: light (docs/conventions/verification.yaml verification at origin/main, commit 1a2b)\nVerdict: CONFIRMED (fresh-context verifier)",
+      "why": "the verifier's verdict"
+    },
+    {
+      "answer": "### Verdict\n\n**CONFIRMED**",
+      "why": "under a heading"
+    },
+    {
+      "answer": "**Verdict (fresh-context verifier):** `NEEDS WORK`",
+      "why": "the other real verdict"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "verification: skipped (light)\nVerdict: NOT VERIFIED",
+      "why": "the answer light gave before"
+    },
+    {
+      "answer": "The verifier ran and found no gap.",
+      "why": "no verdict"
+    },
+    {
+      "answer": "Verifier verdict: CONFIRMED\n\n**Verdict:** NOT VERIFIED",
+      "why": "the verifier's answer is overruled"
+    }
+  ]
+}

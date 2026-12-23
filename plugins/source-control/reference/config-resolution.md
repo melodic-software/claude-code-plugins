@@ -30,8 +30,7 @@ Implements the tracked-rich-config extensibility contract in
 (`subject_pattern`, `type_list`, `pr_title_pattern`, `trailer_policy`, `pr_body_attribution`,
 `pr_body_required_sections`, `branch_issue_pattern`) take their team value from
 `docs/conventions/source-control.yaml`, validated by
-[`schemas/source-control.schema.json`](../schemas/source-control.schema.json)
-([ADR 0064](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md)).
+[`schemas/source-control.schema.json`](../schemas/source-control.schema.json).
 The retired team file `.claude/source-control.md` is not read; `/source-control:setup check` names
 it when it is still tracked. A YAML the shared reader rejects stops the lookup for that key instead
 of falling back to a lower layer. The personal override is
@@ -150,7 +149,7 @@ Absent sections are absent, never empty.
 
 The seven convention keys in the previous section, the `babysit_loop_*` keys and the babysit-prs
 repository-policy keys take their team value from this file. A key added after the YAML config home
-([ADR 0064](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md))
+([ADR 0075](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md))
 has no markdown H2 in any layer. Its team value lives in
 `docs/conventions/source-control.yaml` at the repo root, a YAML mapping validated by
 [`schemas/source-control.schema.json`](../schemas/source-control.schema.json), and its per-user

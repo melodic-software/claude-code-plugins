@@ -1,6 +1,6 @@
 ---
-version: 1.37.0
-last-updated: 2026-12-21
+version: 1.38.0
+last-updated: 2026-12-22
 ---
 
 # Instruction-Audit Criteria
@@ -140,8 +140,10 @@ Opus and Sonnet models; Opus 5.5 and Sonnet 5.5 stay as fallback targets on `cry
 `frontier_llm`, and `bio`). The newest Fable model is Fable 5.2 (`fable-5-2`), but `fable-5`
 and `fable-5-1` stay too: Claude Code still selects Fable 5 and Fable 5.1 by model ID, and its
 `fable` alias resolves to Fable 5 in Claude apps gateway sessions. Each row scoped to a fallback
-token, or to `fable-5` or `fable-5-1`, carries a "Re-justified" line saying why its scope neither
-drops nor widens to another current model.
+token, or to `fable-5` or `fable-5-1`, has a "Re-justified" entry in
+[criteria-history.md](criteria-history.md) saying why its scope neither drops nor widens to another
+current model. That file also holds each model a check was considered for and declined; it is for
+whoever edits this catalog, and an audit does not read it.
 
 - **Pointer**: for the fallback targets, see
   [model configuration: automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback);
@@ -317,9 +319,11 @@ The operational form is `/harness-config:unhobble watch`.
   read, hold a candidate that may match a class by consequence and say the register was unread.
 - **Consequential.** A rule that governs a situation, outside the register, with no check that
   meets the Enforced bar: no check at all, or one that only warns or reaches less than the prose
-  (the uncovered part). Do not present the deletion as applicable. Propose opening a watch for that rule. The cut becomes applicable
-  only when a closed watch is cited: its qualifying-session count met and zero attributed rows.
-  The recommended commit cites that watch. That citation is what clears this tier.
+  (the uncovered part). Do not present the deletion as applicable until one of these is cited, and
+  the recommended commit cites it: a before/after eval of the governed behavior that shows no loss, or
+  a closed watch (its qualifying-session count met and zero attributed rows). Where an eval can
+  exercise the situation, propose the eval; otherwise propose opening a watch. An owner's approval alone does not
+  clear this tier.
 
 ### I1: Line-necessity bar
 
@@ -328,8 +332,8 @@ Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
 - **Detect:** a line whose removal would not change behavior: it restates a default, a truism, or
   something the model already does correctly.
 - **Remediate:** cut it. This check's cut is editorial (Deletion tiers) and does not require a
-  watch. If the line enforces a governed situation, it is consequential: convert per I5 or open a
-  watch, and do not cut it on this check alone. If a deterministic check already enforces it,
+  watch. If the line enforces a governed situation, it is consequential: convert per I5 or name the
+  eval or watch the cut needs, and do not cut it on this check alone. If a deterministic check already enforces it,
   flag it for deletion under I5 with the check named.
 - **Hold instead of delete** when the candidate matches a protected class in the
   [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md),
@@ -411,8 +415,8 @@ Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
   knows, inlined API docs that should be a link, or self-evident practices.
 - **Remediate:** delete; link to the source of truth instead of inlining it. This cut is
   editorial (Deletion tiers) unless the line governs a situation, in which case it is
-  enforced when a located check already enforces it (I5), else consequential and needs a closed
-  watch before the deletion is applicable.
+  enforced when a located check already enforces it (I5), else consequential and needs an
+  eval or a closed watch before the deletion is applicable.
 - **Hold instead of delete** when the candidate matches a protected class in the
   [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md)
   (the Gate 0 consequence classes, adopted there by reference for the deletion operation). Report
@@ -444,8 +448,8 @@ Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `info` · Surfaces: 
   Once a check that meets the Enforced bar exists, the prose goes in the same change, named
   against that check. An already-followed rule that does not govern a situation is an editorial
   deletion. Any other rule that governs a situation,
-  including the part a warning-only or narrower check leaves uncovered, is consequential: open a
-  watch, and propose the deletion only when a closed watch is cited.
+  including the part a warning-only or narrower check leaves uncovered, is consequential: propose
+  the deletion only when an eval or a closed watch is cited.
 - **Hold instead of delete** when the candidate matches a protected class in the
   [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md).
   "The model already does this" is the weakest possible evidence against a rail whose absence is
@@ -523,7 +527,7 @@ disagrees with it.
   shared mutable state each justify a bound on their own terms, and that justification is the
   surface's to make, not this row's to override.
 - **Remediate:** propose removal or a briefer instruction; verify per Deletion tiers (a
-  consequential removal needs a closed watch, an editorial one does not) that default performance
+  consequential removal needs an eval or a closed watch, an editorial one does not) that default performance
   holds or improves. When a cull keeps the hard constraints, a step a deterministic check already
   enforces is not one of them: flag it for deletion with the check named, per I5 (on
   memory-layer surfaces, the harness-memory audit's C8). A step matching a protected class in the
@@ -591,7 +595,7 @@ disagrees with it.
   that executes the change and makes the done claim rest on it. P13 carries no model condition, so
   it holds on this row's targets too; the finding here is a further pass over work that check
   already covers.
-- **Remediate:** propose removal; verify per Deletion tiers (a consequential removal needs a closed
+- **Remediate:** propose removal; verify per Deletion tiers (a consequential removal needs an eval or a closed
   watch, an editorial one does not).
 - **Bounded by:** the **Stopping condition** below.
 - **Source:** Opus 5 guide, "Task scope and over-verification" and "Self-correction".
@@ -622,25 +626,6 @@ disagrees with it.
   stating this row's *detection* claim, that verification instructions cause over-verification,
   and the Fable 5 guide states no such thing. The scope annotation stands; only the carve-out gains
   a second source.
-- **Re-justified 2026-12-19 against the current models:** the `opus-5` token stays (see "Tokens of
-  models that are no longer current"), and `opus-5-5` and `fable-5-2` join it on the ground above.
-  The decision did not consider `fable-5` or `fable-5-1`, so they stay out; our probe of the
-  Fable 5.1 guide on 2026-10-01 (read whole as raw markdown; no artifact stored) found no
-  statement of the detection claim. We do not widen to `sonnet-5-5`: its guide speaks to
-  verification instructions, and on our reading the section below backs the lines this row would
-  remove. Pointer: [Sonnet 5.5 guide, verification on coding
-  tasks](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#verification-on-coding-tasks);
-  the probe covered the whole of [Prompting Claude Fable
-  5.1](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1),
-  so it names no section. Recheck trigger: a current model's guide stating that
-  verification instructions cause over-verification.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined**, on the same ground as `sonnet-5-5`:
-  on our reading the section below backs the verification lines this row would remove, so the row
-  stays inert on a `haiku-5-5` target. Pointer: [Haiku 5.5 guide, tell coding
-  agents to verify their
-  changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#tell-coding-agents-to-verify-their-changes).
-  Recheck trigger: the Haiku 5.5 guide stating that verification instructions
-  cause over-verification.
 - **Widened to `opus-5-6` and declined for `sonnet-5-6` on 2026-12-21:** `opus-5-6` joins on the
   same inherited carry-forward as `opus-5-5`: the Opus 5.6 guide opens by keeping Opus 5.5 prompts
   as its starting point, states no verification-ritual addition, and makes effort its depth
@@ -759,24 +744,11 @@ choice, on the same reasoning I10 applies to a declined widening.
   effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#calibrate-effort).
   Recheck trigger: either section stops prescribing the removal, or narrows the
   effort levels where such a line fails to stop thinking.
-- **Considered for `sonnet-5-5` on 2026-10-01 and declined.** We read the Sonnet 5.5 guide as
-  covering this directive only under the `between_tools` thinking setting (pointer below), and no
-  Claude Code surface exposes that setting, so a session reading a Claude Code surface never runs
-  under it. On a `sonnet-5-5` target the row stays inert. Ownership of `between_tools` text is
-  split once, the same way in this row and in I17's third arm: a prompt in application source that
-  sends `between_tools` is the bundled `claude-api` skill's (SKILL.md, "Boundary"); instruction
-  text that prescribes a `between_tools` request is in this catalog only through I17's third arm,
-  which flags the refused pairings and not this directive.
-  Pointer: [Sonnet 5.5 guide, running without up-front
-  thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#running-without-up-front-thinking).
-  For the Claude Code negative, our probe read [model
-  configuration](https://code.claude.com/docs/en/model-config),
-  [settings](https://code.claude.com/docs/en/settings), [settings
-  reference](https://code.claude.com/docs/en/settings-reference) and [environment
-  variables](https://code.claude.com/docs/en/env-vars#variables) whole as raw markdown and found
-  no control for that setting (no artifact stored). Recheck trigger: Claude
-  Code gains a `between_tools` control, or the Sonnet 5.5 guide states the claim outside
-  `between_tools`.
+- **Ownership of `between_tools` text** is split once, the same way in this row and in I17's third
+  arm: a prompt in application source that sends `between_tools` is the bundled `claude-api`
+  skill's (SKILL.md, "Boundary"); instruction text that prescribes a `between_tools` request is in
+  this catalog only through I17's third arm, which flags the refused pairings and not this
+  directive.
 - **Widened to `opus-5-6` on 2026-12-21**, on the same footing as `opus-5-5`: the Opus 5.6 guide
   keeps Opus 5.5 prompts as its starting point, thinking cannot be disabled on Opus 5.6, and effort
   is the main control for how much the model thinks. On `opus-5-6` the Detect clause's leakage
@@ -788,33 +760,6 @@ choice, on the same reasoning I10 applies to a declined widening.
   disabled](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#thinking-cant-be-disabled).
   As of: 2026-12-21. Recheck trigger: the Opus 5.6 guide stops pointing at Opus 5.5 prompts or
   starts recommending a think-less prompt.
-- **Considered for `sonnet-5-6` on 2026-12-21 and declined.** Although thinking cannot be disabled
-  on Sonnet 5.6 (`between_tools` is removed), the Sonnet 5.6 guide explicitly provides a
-  minimal-thinking prompt to reduce thinking on latency-critical migrations off thinking-off (and
-  the model-agnostic best-practices page contrasts Sonnet 5.6 with Fable 5.2 on this exact point).
-  Do not fold `sonnet-5-6` into this row: firing here would flag the vendor-recommended
-  `#reduce-thinking` pattern. Pointer: [Sonnet 5.6 guide, reduce
-  thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#reduce-thinking),
-  [Sonnet 5.6 guide, migrate from thinking
-  off](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#migrate-from-thinking-off),
-  and [What's new in Claude Sonnet 5.6, thinking can't be
-  disabled](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#thinking-cant-be-disabled).
-  As of: 2026-12-21. Recheck trigger: the Sonnet 5.6 guide withdraws its minimal-thinking prompt
-  or prescribes removing think-less lines.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined.** Our read of the Haiku 5.5 guide that
-  day found neither this row's leakage premise nor its removal of a don't-think directive, so the
-  row stays inert on a `haiku-5-5` target. Pointer, the section nearest the topic: [Haiku 5.5
-  guide, use effort to control
-  thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#use-effort-to-control-thinking).
-  Recheck trigger: that guide states the leakage claim, or prescribes removing a
-  don't-think directive.
-- **Re-justified 2026-10-01 against the current models:** `opus-5` stays (see "Tokens of models
-  that are no longer current"), and both sections the trigger above watches still name Claude Opus
-  5 alone. Pointer: [Opus 5 guide, running with thinking
-  disabled](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5#running-with-thinking-disabled)
-  and [turn off thinking troubleshooting: tool calls or XML tags show in the
-  text](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off/troubleshooting#tool-calls-or-xml-tags-show-in-the-text). Recheck trigger: the
-  same as this row's trigger above.
 
 **Row I8-d: short-turn assumptions** · Tier `behavioral` · Model scope: `fable-5, fable-5-1`.
 
@@ -832,7 +777,7 @@ choice, on the same reasoning I10 applies to a declined widening.
 - **Remediate:** name the constraint the brevity or rhythm was protecting, whether a latency
   requirement, an external contract, or a human process, and where one exists, state that
   constraint instead of the turn-length assumption; where none exists, remove the directive and let
-  turn length follow the work. Verify per Deletion tiers (a consequential removal needs a closed
+  turn length follow the work. Verify per Deletion tiers (a consequential removal needs an eval or a closed
   watch, an editorial one does not).
 - **Bounded by:** the **Stopping condition** below, which is enabled by default.
 - **Must NOT flag: an output-length instruction.** Brevity of the *reply* is a different subject and
@@ -858,36 +803,6 @@ choice, on the same reasoning I10 applies to a declined widening.
   the text above its first heading, which carries no heading id on the rendered page, so the link
   is to the page. Recheck trigger: the Fable 5.1 guide naming a turn-length
   difference from Fable 5, or its opening changing what it says about Fable 5 prompts.
-- **Re-justified 2026-11-09 against the current models:** `fable-5` and `fable-5-1` stay while
-  Claude Code can still put a session on either model (see "Tokens of models that are no longer
-  current"). Our probe of the Opus 5.5 and Sonnet 5.5 guides on 2026-10-01 (each
-  read whole as raw markdown; no artifact stored) found no statement of the short-turn claim, so
-  the row does not widen to them. Pointer: [Prompting Claude Opus
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5)
-  and [Prompting Claude Sonnet
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5),
-  whole pages, since the probe is a negative over every section. Recheck trigger: either guide
-  gains a section on turn length.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined.** Our read of the Haiku 5.5 guide that
-  day (whole page, raw markdown; no artifact stored) found no statement of the short-turn claim.
-  Pointer: [Prompting Claude Haiku
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5),
-  the whole page, since the probe is a negative over every section. Recheck trigger: that guide
-  gains a section on turn length.
-- **Considered for `fable-5-2` on 2026-11-09 and declined.** Our read of both Fable 5.2 pages that
-  day (whole pages) found no advice to remove short-turn assumptions and no statement that Fable 5
-  or Fable 5.1 guidance carries over, which is the ground the `fable-5-1` widening rested on. The
-  guide's effort section notes that turns take longer at the higher levels but prescribes nothing
-  about short-turn instructions, and its progress-update section asks for brief updates every few
-  tool calls where a person watches the work, which is I8-e's subject, not this row's. Pointer:
-  [Fable 5.2 guide, calibrate
-  effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#calibrate-effort),
-  [keep users informed during long
-  turns](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#keep-users-informed-during-long-turns)
-  and [What's new in Claude Fable 5.2, behavior
-  differences](https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2#behavior-differences).
-  Recheck trigger: either page advises removing short-turn assumptions, or says that earlier Fable
-  guidance carries over.
 
 **Row I8-e: forced interim-status cadence** · Tier `behavioral`. Unscoped. Promotion gate MET:
 two model guides state the claim (see Source).
@@ -908,7 +823,7 @@ report one finding per line rather than two.
   miscalibrated rather than absent, describe what a good update contains and give examples; that
   remediation comes from the Sonnet 5 guide and does not reintroduce a cadence. Verify per
   Deletion tiers (a
-  consequential removal needs a closed watch, an editorial one does not).
+  consequential removal needs an eval or a closed watch, an editorial one does not).
 - **Bounded by:** the **Stopping condition** below, which is enabled by default.
 - **Must NOT flag: a cadence carrying its own explicit observability or interruptibility
   rationale.** A rhythm the surface states exists so a long autonomous run stays visible or
@@ -993,12 +908,6 @@ contradict it.
   effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#calibrate-effort).
   As of: 2026-12-21. Recheck trigger: the Opus 5.6 guide stops carrying forward Opus 5.5 prompts,
   or the Sonnet 5.6 guide takes a position on think-carefully lines.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined.** Our read of the Haiku 5.5 guide that
-  day found no position on a standing think-carefully line, so the row stays inert on a
-  `haiku-5-5` target. Pointer, the section nearest the topic: [Haiku 5.5 guide, use effort to control
-  thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#use-effort-to-control-thinking).
-  Recheck trigger: that section takes a position on think-carefully
-  instructions.
 
 **Row I8-g: standing keep-going exhortation** · Tier `behavioral`. Unscoped. Promotion gate MET:
 the model-agnostic best-practices page states the claim for current models (see Source), and the
@@ -1012,7 +921,7 @@ the cases to stop for, which is the shape this row's first fence keeps.
 - **Remediate:** delete the line. Where runs do stop short, give the model a check to pass in the
   instruction ("keep going until the auth tests pass"); for unattended runs, enforce it with `/goal`
   or a `Stop` hook rather than an exhortation. Verify per Deletion tiers (a consequential removal
-  needs a closed watch, an editorial one does not).
+  needs an eval or a closed watch, an editorial one does not).
 - **Bounded by:** the **Stopping condition** below, which is enabled by default.
 - **Must NOT flag: the finish-line and carry-on statement an autonomous component owes under the
   posture catalog's P6** (`audit-prompting-postures`, "Autonomy or checkpoint posture"): a line that
@@ -1065,7 +974,7 @@ conditional form.
   document *about* the pattern is not a finding, on the audience test I8-b applies.
 - **Remediate:** replace the requirement with an offer: name the cases where a handoff pays and what
   it costs, and leave the choice to the model. On arm 2, test before cutting. Verify per Deletion
-  tiers (a consequential removal needs a closed watch, an editorial one does not).
+  tiers (a consequential removal needs an eval or a closed watch, an editorial one does not).
 - **Bounded by:** the **Stopping condition** below, which is enabled by default.
 - **Source:** arm 1, Claude Code best practices, "What you can stop doing" (its row on delegating
   for a better answer, which also separates a fresh reviewer from delegation) and "Know what
@@ -1214,9 +1123,6 @@ refusal category is documented per model; promotion gate unmet, see "Unscoping c
   response](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#refusal-response).
   Recheck trigger: a model-agnostic page stating that every current model
   declines reasoning extraction.
-- **Re-justified 2026-11-09 against the current models:** `fable-5` and `fable-5-1` stay while
-  Claude Code can still put a session on either model (see "Tokens of models that are no longer
-  current").
 - **Scratchpad form added 2026-10-04.** The vendor post on what a task costs on Opus 5.5 names a
   removed "scratchpad rule" without defining it; mapping it to this row is our judgment. On
   `opus-5-5` the guide section that covers reasoning written into the response as a stand-in for
@@ -1560,7 +1466,7 @@ since each prescribes a request the model refuses.
   effort, or together with a per-message effort change. This arm stays `sonnet-5-5` only: Claude
   Sonnet 5.6 rejects `between_tools` unconditionally with HTTP 400 at every effort level (covered
   by the second arm above). No Claude Code surface sets
-  `between_tools` (see I8-c's declined `sonnet-5-5` widening), so this arm reaches only instruction
+  `between_tools` (see I8-c, "Ownership of `between_tools` text"), so this arm reaches only instruction
   surfaces that prescribe Messages API requests, such as a skill or reference doc that tells the
   reader what to send. A prompt in application source that sends `between_tools` is not this
   catalog's: it belongs to the bundled `claude-api` skill (SKILL.md, "Boundary"), the same split
@@ -1837,24 +1743,6 @@ Severity `warning` · Model scope: `sonnet-5`.
   bytes, MD5 `6b9db5b784ad6a7b2e6307c1481b8be9`, both read as raw markdown). **Recheck
   trigger:** a second model guide stating the thinking-off tool-reach coupling, which would meet the
   promotion gate and unscope this row.
-- **Re-justified 2026-10-01 against the current models:** `sonnet-5` stays (see "Tokens of models
-  that are no longer current"). The row does not widen to `sonnet-5-5`: that model is in I17-a's
-  no-effect set, so half (a) of Detect cannot hold there, and our probe of its guide that day (read
-  whole as raw markdown; no artifact stored) found no thinking-off coupling. Tool-discouraging text
-  on that target is I36's. Pointer: [model configuration: extended
-  thinking](https://code.claude.com/docs/en/model-config#extended-thinking) for the no-effect set;
-  [Prompting Claude Sonnet
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5),
-  the whole page, for the negative. Recheck trigger: Sonnet 5.5 leaves the
-  no-effect set, or its guide states a thinking-off tool-reach coupling.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined.** On our reading the section below is
-  narrower than half (b) of Detect, so widening would flag tool-reliant surfaces it does not speak
-  to, and it does not state this row's claim, so the promotion gate stays unmet. Pointer: [Haiku
-  5.5 guide, use adaptive thinking with JSON output and
-  your own
-  tools](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#json-output-with-your-own-tools).
-  Recheck trigger: that guide states a thinking-off tool-reach coupling with no
-  output-format condition.
 
 ### I18: Thinking blocks altered on the way back to the model
 
@@ -2328,34 +2216,6 @@ confident removals.
   the text above its first heading, which carries no heading id on the rendered page, so the link
   is to the page. Recheck trigger: the Fable 5.1 guide naming a context-budget
   difference from Fable 5, or its opening changing what it says about Fable 5 prompts.
-- **Re-justified 2026-11-09 against the current models:** `fable-5` and `fable-5-1` stay while
-  Claude Code can still put a session on either model (see "Tokens of models that are no longer
-  current"). The row does not widen to
-  `sonnet-5-5`: a countdown after tool
-  results on that target is I37's subject, and our probe of the Opus 5.5 and Sonnet 5.5 guides on
-  2026-10-01 (each read whole as raw markdown; no artifact stored) found no statement of this row's
-  claim.
-  Pointer: [Prompting Claude Opus
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5)
-  and [Prompting Claude Sonnet
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5),
-  whole pages, since the probe is a negative over every section. Recheck trigger: either guide
-  states this row's claim, which meets the promotion gate.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined.** Our read of the Haiku 5.5 guide that
-  day (whole page, raw markdown; no artifact stored) found no statement of this row's claim.
-  Pointer: [Prompting Claude Haiku
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5),
-  the whole page, since the probe is a negative over every section. Recheck trigger: that guide
-  states this row's claim, which meets the promotion gate.
-- **Considered for `fable-5-2` on 2026-11-09 and declined.** The Fable 5.2 guide's nearest item is
-  a token budget a harness writes into the prompt: it reports that the budget's size changes how
-  much the model spends and asks for a test without it. It does not say the model stops,
-  summarizes or hands off on a remaining-context count, which is this row's claim, so the row
-  stays inert on a `fable-5-2` target. Pointer: [Fable 5.2 guide, review instructions written for
-  earlier
-  models](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#review-instructions-written-for-earlier-models).
-  Recheck trigger: that guide states that a remaining-context count leads the
-  model to stop, summarize or hand off.
 
 ### I24: Instruction relying on silent generalization
 
@@ -2526,23 +2386,6 @@ gate is unmet).
   effort page's Opus 5 section, both fetched that day. **Recheck trigger:** either page restating
   the property model-agnostically or a second model guide stating it (gate met → unscope), or
   either statement disappearing from its page.
-- **Re-justified 2026-10-01 against the current models:** `opus-5` stays (see "Tokens of models
-  that are no longer current"). We do not widen it. A model joins this row's scope only when its
-  guide states that effort does not reliably shorten the response. On 2026-10-01 neither the Opus
-  5.5 nor the Sonnet 5.5 effort section stated that. We read both as tying higher effort to longer
-  output, which runs against this row's premise rather than with it, so widening to either model
-  would flag a line its guide supports. Pointer: [Opus
-  5.5 guide, calibrate
-  effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#calibrate-effort)
-  and [Sonnet 5.5 guide, calibrate
-  effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#calibrate-effort).
-  Recheck trigger: either section starts stating that effort does not reliably
-  shorten the response, or stops tying higher effort to longer output.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined**, on the same ground: on our reading
-  the section below supports the line this row would flag. Pointer: [Haiku 5.5 guide, use effort to control
-  thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#use-effort-to-control-thinking).
-  Recheck trigger: that section starts stating that effort does not reliably
-  shorten the response, or stops tying higher effort to longer output.
 
 ### I28: Over-aggressive trigger emphasis and blanket tool defaults
 
@@ -2581,8 +2424,8 @@ wording as a nudge within the effort setting rather than a defect.
   applies. This row is the canonical instance.
 - **Remediate:** for arm 1, normal conditional phrasing: "Use this tool when …". For arm 2, replace
   the blanket default with the condition it was standing in for: "Use [tool] when `<the condition
-  the default stood in for>`." Verify per Deletion tiers (a consequential removal needs a
-  closed watch, an editorial one does not); watch for overtriggering receding, not just continued
+  the default stood in for>`." Verify per Deletion tiers (a consequential removal needs an
+  eval or a closed watch, an editorial one does not); watch for overtriggering receding, not just continued
   triggering. For arm 3, recommend the effort level as the control (the session's, or the
   skill's or agent's `effort` field) and leave the line in place as a nudge; cutting it is I1's or
   I4's call once effort carries the intent, never this arm's.
@@ -2707,8 +2550,8 @@ measurement.
   measured from upstream, carries an as-of date and a recheck trigger beside it; a dated stamp
   that lacks the trigger is the finding, whether or not its pointer is present.
 - **Must NOT flag:** a dated stamp whose trigger lives in a named owner record the site points at
-  ("recheck per `reference/parent-contract.md`"); a CHANGELOG entry or ADR, which are history by
-  design; a date that is data (a release date in a table) rather than a verification stamp.
+  ("recheck per `reference/parent-contract.md`"); a CHANGELOG entry, which is history by
+  design; an ADR, since ADR changes go through `/architecture:adr` (if enabled); a date that is data (a release date in a table) rather than a verification stamp.
 - **Must NOT flag: a moving ref or an undated version literal** (`main`, a branch name, "requires
   2.1.200"). With no as-of date there is no stamp for this row to judge. When the evidence in hand
   shows the literal is stale, report it under [Out-of-catalog defects](#out-of-catalog-defects).
@@ -2734,7 +2577,7 @@ phrasing costs the same wherever it sits.
   calls rather than pre-compute lines" names two present mechanisms); a CHANGELOG or ADR; a dated
   record (pointer, as-of date, recheck trigger) whose trigger legitimately names the prior state.
 - **Remediate:** state the current rule and its reason in the present tense; move the history to
-  the CHANGELOG or an ADR.
+  the CHANGELOG.
 
 ---
 
@@ -2847,13 +2690,6 @@ do not converge; promotion gate unmet, see the `fable-5-2` widening below).
   prompts](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#thinking-instructions-in-chat-system-prompts).
   Recheck trigger: either section drops the cost, the Fable 5.2 section starts
   recommending the line on a surface, or a third model guide states the cost.
-- **Considered for `opus-5-6` and `sonnet-5-6` on 2026-12-21 and declined.** Neither 5.6 prompting
-  guide states a settled-answers section or new self-correction cost, so the row stays scoped to
-  `opus-5-5` (fallback-retained) and `fable-5-2`. Pointer: [Opus 5.6 guide, where to
-  start](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#where-to-start)
-  and [Sonnet 5.6 guide, where to
-  start](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#where-to-start).
-  As of: 2026-12-21. Recheck trigger: either 5.6 guide adds settled-answers guidance.
 
 ### I36: Tool-discouraging language
 
@@ -2879,21 +2715,6 @@ Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
   work](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#tool-use-in-chat-and-knowledge-work).
   Recheck trigger: a second model guide stating the claim, which meets the
   promotion gate and unscopes the row, or the section dropping it.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined.** On our reading the section below
-  does not state this row's claim, so it neither widens nor unscopes the row. Pointer: [Haiku 5.5
-  guide, accurate search
-  results](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#accurate-search-results).
-  Recheck trigger: that section asks for tool-discouraging language to be
-  removed.
-- **Considered for `opus-5-6` and `sonnet-5-6` on 2026-12-21 and declined.** Neither 5.6 prompting
-  guide states I36's tool-discouraging-language claim (their search sections instead address
-  over-reading and runaway web searches in specific research tasks), so `sonnet-5-5` stays as a
-  fallback-retained scope and the row does not widen. Pointer: [Opus 5.6 guide, keep research
-  focused](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#keep-research-focused)
-  and [Sonnet 5.6 guide, limit long web
-  research](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#long-web-research).
-  As of: 2026-12-21. Recheck trigger: either 5.6 guide asks for tool-discouraging language to be
-  removed.
 
 ### I37: Harness text after every tool result
 
@@ -2928,28 +2749,6 @@ states the claim; promotion gate unmet).
   Recheck trigger: a second model guide covering the same topic, which meets
   the promotion gate and unscopes the row, or that section changing which kinds of per-step text
   it covers.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined.** The trigger above fired on the
-  same-titled section below; on re-read it does not cover this row's topic, text added after every
-  tool result, so the gate stays unmet and the row neither widens nor unscopes. Pointer: [Haiku 5.5 guide, mid-turn user
-  messages](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#mid-turn-user-messages).
-  Recheck trigger: that section covers per-step text added after tool results.
-- **Considered for `fable-5-2` on 2026-11-09 and declined.** The Fable 5.2 guide asks a harness to
-  append a reminder only after several tool-calling steps in a row gave the user nothing to read.
-  That is text gated on a condition, which this row's Must NOT flag already admits, and the guide
-  says nothing against text added after every tool result, so the gate stays unmet and the row
-  neither widens nor unscopes. Pointer: [Fable 5.2 guide, keep users informed during long
-  turns](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#keep-users-informed-during-long-turns).
-  Recheck trigger: that section covers text added after every tool result.
-- **Considered for `opus-5-6` and `sonnet-5-6` on 2026-12-21 and declined.** Neither 5.6 prompting
-  guide warns against unconditional text after every tool result: the Opus 5.6 slow-command
-  reminder is conditional on a slow command (which this row's Must NOT flag already admits), and
-  the Sonnet 5.6 guide is silent on per-step tool-result text, so `sonnet-5-5` stays as a
-  fallback-retained scope. Pointer: [Opus 5.6 guide, speed up slow
-  commands](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#slow-commands)
-  and [Sonnet 5.6 guide, where to
-  start](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#where-to-start).
-  As of: 2026-12-21. Recheck trigger: either 5.6 guide covers unconditional text added after every
-  tool result.
 
 ### I38: Progress-update suppressor
 
@@ -2963,7 +2762,7 @@ Promotion gate MET: two model guides state the claim (see Source).
 - **Remediate:** remove the line first, then re-test. Where more updates are still wanted, say when
   user-facing text is wanted and what each update holds (a line before the first tool call, a
   short recap at the end), rather than restoring a blanket rule. Verify per Deletion tiers (a
-  consequential removal needs a closed watch, an editorial one does not).
+  consequential removal needs an eval or a closed watch, an editorial one does not).
 - **Must NOT flag:** a contract for the shape of the final message, such as a return block with
   no preamble or a report that leads with what the human owes; it says nothing about text between
   tool calls, and the posture catalog's P11 covers the end-of-run report. A component whose
@@ -3035,8 +2834,8 @@ is `/skill-quality:check`'s; this row covers the agents it does not read.
   surface.
 - **Pre-scan:** `instruction-scan.sh` seeds the number forms as `I40` rows on `agents/*.md` paths
   only, with the exemptions above; incident narratives are lane-only.
-- **Remediate:** state the rule in the present tense and move the history to the CHANGELOG, an ADR,
-  or the commit message. An upstream bug the line works around becomes a pointer record.
+- **Remediate:** state the rule in the present tense and move the history to the CHANGELOG or
+  the commit message. An upstream bug the line works around becomes a pointer record.
 - **Source:** `/playbooks:skill-authoring` `## Agents`, which applies its history rule to agent
   definitions; skill authoring best practices, "Avoid time-sensitive information". Pointer:
   [avoid time-sensitive
@@ -3062,7 +2861,7 @@ Unscoped.
   this row. I29 covers body text that restates the description.
 - **Remediate:** cut it. The cut is editorial (Deletion tiers) unless the line governs a situation,
   in which case it is enforced when a located check already enforces it (I5), else consequential
-  and needs a closed watch.
+  and needs an eval or a closed watch.
 - **Source:** `/playbooks:skill-authoring` `## Agents`; skill authoring best practices, "Concise is
   key". Correlate: the vendor `prompt-audit` procedure's Step 3 deletion rule, read at the commit
   [bundled-claude-api.md](bundled-claude-api.md) pins. Pointer: [concise is
@@ -3168,8 +2967,7 @@ findings table, and never relayed by `--persist-findings`.
   > `<path>` holds project instructions that could live in `AGENTS.md`, where other coding agents
   > read them too. Plan the move with `/instruction-placement:migrate plan`. Keep the `CLAUDE.md`
   > as the one-line `@AGENTS.md` shim: it is what loads `AGENTS.md` wherever a `CLAUDE.md` is read
-  > instead, and in sessions that read no `AGENTS.md` at all. Migrate's `cutover-check` decides when
-  > shims can come out; this audit never does. Claude-specific text goes to
+  > instead, and in sessions that read no `AGENTS.md` at all. Claude-specific text goes to
   > `.claude/rules/<topic>.md` with a `paths:` glob, per migrate's routing.
 
 - **Presence gate.** Name `/instruction-placement:migrate plan` when the `instruction-placement`

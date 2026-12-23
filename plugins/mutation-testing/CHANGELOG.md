@@ -3,6 +3,36 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.26.1] - 2026-12-23
+
+### Fixed
+
+- `--persist-findings` writes nothing when the destination script fails without a verdict, for example on a usage error or when the script is missing.
+
+- The config schema says that `light` marks the survivor labels of `/mutation-testing:audit` as unverified.
+
+## [0.26.0] - 2026-12-23
+
+### Changed
+
+- `/mutation-testing:audit` sorts surviving mutants itself under `verification: light` and `off`, and marks each label `unverified (<level>)`. Only `productive` and its cause take effect: a mutant it would call equivalent or arid stays unclassified in the report, the findings file and the replay gate. It listed every survivor unclassified before. The owner approved this on 2026-12-22 in place of the #13702 rule.
+
+## [0.25.22] - 2026-12-23
+
+### Changed
+
+- `--persist-findings` proves its destination with `scripts/findings-destination.sh` instead of git commands the agent ran by hand.
+
+## [0.25.21] - 2026-12-23
+
+### Added
+
+- `scripts/findings-destination.sh` proves that git ignores a findings file before anything writes it: it finds the checkouts that govern the memory root, refuses a root holding tracked files or source, writes the self-ignore guard, and picks a free file name.
+
+### Changed
+
+- `--persist-findings` steps now name the sections of the bundled producer contract to read, so a run reads about 7 KB of it instead of the whole 157 KB file.
+
 ## [0.25.20] - 2026-12-20
 
 ### Changed

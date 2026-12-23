@@ -44,7 +44,8 @@ Fork PRs, external contributions, unvetted repositories, and items carrying the
 `provenance: signal` label. The input provenance itself is untrusted, and it dominates every
 other property. The class's min-isolation cell, `L3`, is
 the floor the runner design pack's `C5`-dispatch gate cites: no `C5` item is dispatched onto
-any execution surface below `L3`, and the class's merge policy never promotes.
+any execution surface below `L3`, and the class's merge policy never promotes. More checkers cannot earn
+it: the risk is who wrote the change, and more checkers reading the same text do not reduce that.
 
 #### Executable provenance tests
 

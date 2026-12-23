@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-const CD_PREFIX_ENABLED =
-  (process.env.CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED || "true") === "true";
+const CD_PREFIX_ENABLED = process.env.CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED === "true";
 
 const CLAUSES = [
   CD_PREFIX_ENABLED

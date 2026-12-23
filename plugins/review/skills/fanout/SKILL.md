@@ -3,7 +3,7 @@ description: "Breadth review: fans a change to many reviewers (agents, criteria 
 argument-hint: "[run-everything|fix] [--yes] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
-allowed-tools: ["Workflow(review:fanout-sweep)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs\" --check:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/loosened-check-settings.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs --check:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/council/scripts/council-plan.mjs\" member:*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/council/scripts/council-plan.mjs member:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/fanout/scripts/fix-pass-merge-set.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/fanout/scripts/fix-pass-merge-set.mjs:*)", "Bash(external-agents review codex:*)"]
+allowed-tools: ["Workflow(review:fanout-sweep)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/review-settings.mjs\":*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/loosened-check-settings.mjs\":*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/council/scripts/council-plan.mjs\" member:*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/council/scripts/council-plan.mjs member:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/fanout/scripts/fix-pass-merge-set.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/fanout/scripts/fix-pass-merge-set.mjs:*)", "Bash(external-agents review codex:*)"]
 shell: bash
 metadata:
   workflow-stage: review
@@ -64,21 +64,31 @@ flag does not change them.
 
 `--yes` applies only to the tree-mutating `fix` action; it is inert for the report-only review modes, which mutate nothing to gate. For `fix` it is the explicit headless opt-in: in a non-interactive session `fix` applies only with this flag; without it, `fix` emits its classification plan and stops ([context/fix-pass-mode.md](context/fix-pass-mode.md) "Step 3: Plan + confirmation gate").
 
-**`fanout_diversity` (run-everything and its fallback only).** It sets how the leaf fan-out
-spreads: `lens` runs one reviewer agent per concern, `model` sends one review prompt to each
-distinct fan-out model, and `codex` runs the `lens` roster with the Codex reviewer as the
-model-diversity panel in place of those fan-out models
-([context/run-everything-mode.md](context/run-everything-mode.md) steps 3 and 5). The default
-mode does not read it. Resolve it before step 5, lowest layer first: the
-default `lens`; the user option `${user_config.fanout_diversity}` (a literal, unexpanded
-placeholder means unset); the `PASS fanout_diversity:` line of
-`node "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs" --check`, run from the project
-root, for the repository's `docs/conventions/review.yaml` (`(unset)` means no value there). When
-the reviewed change set edits `docs/conventions/review.yaml`, skip that layer and say so, so the
-change cannot pick how it is reviewed; without node, skip it and say so. Invalid values, WARN
-lines and when the repository file is read at all: "Resolution" and "Root rule" in
-[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md). Report one line,
-`fanout_diversity: <value> (<layer>)`, for example `fanout_diversity: lens (default)`.
+**Fanout settings (both review modes).** Before dispatch, from the project root, run:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/review-settings.mjs" --base <review diff base> \
+  --option fanout_act_on_cap='${user_config.fanout_act_on_cap}' \
+  --option reproduce_findings='${user_config.reproduce_findings}' \
+  --option reproduce_findings_floor='${user_config.reproduce_findings_floor}' \
+  --option fanout_diversity='${user_config.fanout_diversity}'
+```
+
+It applies the layers and skip rules of
+[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Resolution" and "Root
+rule". Use those values, and copy each line it prints into the report whole, with the layer in
+brackets, for example `fanout_diversity: lens (default)`. The default mode drops the
+`fanout_diversity` option, which it does not read. Without node, use the default and the user
+option of each key, and say the repository file was not read.
+
+- `fanout_diversity`: how the run-everything leaf fan-out spreads. `lens` runs one reviewer agent
+  per concern, `model` sends one review prompt to each distinct fan-out model, and `codex` runs the
+  `lens` roster with the Codex reviewer as the model-diversity panel in place of those models
+  ([context/run-everything-mode.md](context/run-everything-mode.md) steps 3 and 5).
+- `fanout_act_on_cap`: how many rows under each `## By axis` heading Step 2 marks act on.
+- `reproduce_findings` and `reproduce_findings_floor`: whether Step 2 runs the proof stage, and
+  from which tier. `every row attempted` means Stage 5 sends every row to the gate. No value makes
+  reviewed code run without a person's yes to that exact command.
 
 **Loosened-check settings (both review modes).** Run-everything
 ([context/run-everything-mode.md](context/run-everything-mode.md) step 5) and the default mode
@@ -98,27 +108,6 @@ value lines.
 When the run fails and the patterns option is not empty, run it once more without
 `--patterns-file` so the repository's entries still apply, and say the user's entries were
 dropped.
-
-**`fanout_act_on_cap` (both review modes).** How many rows under each `## By axis` heading
-Step 2 marks act on. Resolve it before Step 2 from the same layers and with the same skip rules as
-`fanout_diversity`: the default `2`; the user option `${user_config.fanout_act_on_cap}` (a
-literal, unexpanded placeholder means unset; a value that is not a whole number of at least 1 is
-invalid: name it and drop that layer); the `PASS fanout_act_on_cap:` line of the `--check` run
-above, which the default mode runs for this key and the two `reproduce_findings` keys alone. Report one line, `fanout_act_on_cap: <value> (<layer>)`, for example
-`fanout_act_on_cap: 2 (default)`.
-
-**`reproduce_findings` and `reproduce_findings_floor` (both review modes).** Whether Step 2 runs
-the proof stage, and from which tier. Resolve both before Step 2 from the same layers and with the
-same skip rules as `fanout_diversity`: the defaults `off` and `IMPORTANT`; the user options
-`${user_config.reproduce_findings}` and `${user_config.reproduce_findings_floor}` (a literal,
-unexpanded placeholder means unset); the `PASS reproduce_findings:` and
-`PASS reproduce_findings_floor:` lines of the `--check` run above. Report one line each, for
-example `reproduce_findings: label (docs/conventions/review.yaml)` and
-`reproduce_findings_floor: IMPORTANT (default)`. A floor layer whose value is not a tier (a
-`WARN` line for the key, or a user option outside the three tiers) is not dropped silently: report
-`reproduce_findings_floor: <value> is not a tier (<layer>); every row attempted`, and unless a later
-layer sets a valid tier, Stage 5 sends every row to the gate ([config.md](../../reference/config.md)).
-No value makes reviewed code run without a person's yes to that exact command.
 
 ## Step 0: Mode
 
@@ -225,15 +214,16 @@ Run the self-ignore guard ("Shared inputs"), then write the ranked report into t
 
 ## Orchestrator plugins
 
-Three optional orchestrator plugins add adversarial breadth. Two same-vendor Claude plugins from the `claude-plugins-official` marketplace, plus OpenAI Codex through this marketplace's `external-agents` plugin as a different-model surface. All run on the main thread: they fan out their own agents, and how deep a subagent may nest is a user setting outside this skill's control. Pointer: for the nesting default, how to change it, and what happens at the limit, fetch [sub-agents: let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents) live. Each is a graceful enhancement, not a hard dependency:
+Two optional orchestrators add adversarial breadth: the same-vendor `pr-review-toolkit` plugin from the `claude-plugins-official` marketplace, and OpenAI Codex through this marketplace's `external-agents` plugin as a different-model surface. Both run on the main thread: they fan out their own agents, and how deep a subagent may nest is a user setting outside this skill's control. Pointer: for the nesting default, how to change it, and what happens at the limit, fetch [sub-agents: let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents) live. Each is a graceful enhancement, not a hard dependency:
 
 - **`pr-review-toolkit`**. `/pr-review-toolkit:review-pr`: aspect-scoped agent fan-out. Absent → this plugin's leaf agents cover most of the same dimensions; note that orchestrator breadth was skipped.
-- **`code-review`**. `/code-review:code-review`: parallel reviewers plus validation subagents, for an existing PR. Distinct from the bundled `/code-review` command and the managed service covered under "Boundary" below, despite the shared name. **Applicability gate:** a PR is its only target, so it is dispatchable only when the branch has an open PR. On a branch with none, the ordinary local-branch review, skip it and name the skip in `## Surfaces` rather than dispatching a surface that cannot produce findings. **PR-mutation gate:** where it does apply, its `--comment` form posts the findings to the PR, which violates the review modes' report-only contract. Its default run has no parse contract here, so this skill never dispatches it as a surface. Pointer: for where the default run's findings go, fetch [code-review plugin: Commands](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review#commands) and the command file, [`commands/code-review.md`](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/code-review/commands/code-review.md), live. Recheck trigger: the command gains a documented output schema a parse contract could rest on. Dispatch it only on explicit user opt-in ("post the review comment"), and then pass `--comment`, since the fetch-back below needs a posted comment; otherwise skip it and name the skip. **Its raw text comes from the PR, not the dispatch:** having posted rather than returned its findings, an opted-in run is followed by fetching that comment back ([findings-normalization.md](../../reference/findings-normalization.md)) so the normalization step has an input at all. That fetch identifies the comment by which IDs are new, so the snapshot has to be taken here. Step 2 opens findings-normalization.md only after this step has already dispatched, too late to observe a pre-dispatch state. Before dispatching, run `gh pr view <n> --json comments --jq '[.comments[].id]'` and record the printed array verbatim, then carry that literal into the retrieval. Carry it as a value, not a shell variable: the retrieval runs in a later invocation with a fresh shell. Absent → note the skip; a repository's own CI review bot (when present) still provides PR coverage.
 - **`codex`** (OpenAI Codex). Its review runs in Codex's read-only sandbox, so it keeps the review modes report-only with no PR-mutation gate; a second, briefed run red-teams the diff, fitting the intentional adversarial-breadth intent. The first surface backed by a **different model**. Its blind spots are uncorrelated with the same-vendor leaf agents and Claude orchestrators, so a finding only Codex raises is signal the rest structurally cannot see. Run, from the repository root, the bare command `external-agents review codex --base <review-base>`, which the `external-agents` plugin puts on the Bash `PATH` while it is enabled, then the adversarial run `external-agents review codex --base <review-base> --brief-file "${CLAUDE_PLUGIN_ROOT}/skills/fanout/context/codex-adversarial-brief.md"`; never look up a plugin's install path. A review can run until `codex.timeout_seconds` in the external-agents config, longer than a foreground Bash call may wait ([Timeout and output limits](https://code.claude.com/docs/en/tools-reference#timeout-and-output-limits)), so start each run with the Bash tool's `run_in_background`, the adversarial run only after the first has ended, never two Codex runs at once. In a session with a background time limit, pass a `timeout` that covers `codex.timeout_seconds` ([Time limit for background commands](https://code.claude.com/docs/en/tools-reference#time-limit-for-background-commands)). When a run ends, read its status and findings from its output file with `node "${CLAUDE_PLUGIN_ROOT}/skills/council/scripts/council-plan.mjs" member --product codex --output <its output file> --exit <its exit code>`, the parse council's Codex members use; start Step 2 only after both runs have ended. With `--base`, Codex reviews committed history from the base only: on a branch that also carries uncommitted tracked edits, the other surfaces cover those edits and Codex does not, so name that gap in `## Surfaces`. `--base` carries this skill's resolved review diff base ("Shared inputs"), so Codex diffs the same change set as every other dispatched surface. `status: ran` puts its `findings` into normalization as Codex's raw output; Codex is listed under `Ran` when either run ran. `skipped (<reason>)` means Codex never started (CLI or login absent, or `skipped (external-agents not enabled)` when the shell found no command): never list it under `Ran`; end the `## Surfaces` line with `codex: skipped (<reason>)`. `failed (<reason>)` lists it under `Returned no result` with the reason, and so does a run Claude Code stopped at its background time limit, as `codex (timed out)`. When the Bash call itself is denied, end the line with `codex: skipped (permission denied)`. Skipped → the same-vendor surfaces still cover most dimensions.
+
+The `code-review` plugin from `claude-plugins-official` posts to the PR, so no review mode runs it. Only when the user asks to post the review comment and the branch has an open PR, read [context/code-review-comment.md](context/code-review-comment.md) before dispatching: it takes the comment-ID snapshot first.
 
 ## Boundary, the bundled command and the managed service
 
-Two further Claude Code surfaces overlap this skill's job on an open PR: the **bundled `/code-review` command** and the **managed Code Review GitHub App service**. Neither is a marketplace plugin, which is what separates them from the `code-review` orchestrator plugin dispatched above. [`${CLAUDE_PLUGIN_ROOT}/skills/quality-gate/context/pr.md`](../quality-gate/context/pr.md)'s "Boundary" section describes all three surfaces and what each one mutates; that description is not repeated here. What is specific to this skill:
+Two further Claude Code surfaces overlap this skill's job on an open PR: the **bundled `/code-review` command** and the **managed Code Review GitHub App service**. Neither is a marketplace plugin, which is what separates them from the `code-review` plugin above. [`${CLAUDE_PLUGIN_ROOT}/skills/quality-gate/context/pr.md`](../quality-gate/context/pr.md)'s "Boundary" section describes all three surfaces and what each one mutates; that description is not repeated here. What is specific to this skill:
 
 Neither is dispatched as a normalized fan-out surface and [findings-normalization.md](../../reference/findings-normalization.md) carries no parse contract for either, but for different reasons. The managed service posts its findings to the PR instead of returning them to this skill. A bare `/code-review` run is left out because it is a second review of the same diff, overlapping this skill's own leaf reviewers, and this skill has no parse contract for its output. Run it directly when you want that second review. Pointer: for what a bare run writes and where its findings appear, fetch [code-review: what the review reads and edits](https://code.claude.com/docs/en/code-review-local#what-the-review-reads-and-edits) and [code-review: how findings are reported](https://code.claude.com/docs/en/code-review-local#how-findings-are-reported) live. Recheck trigger: a bare run starts editing or posting, or its findings gain a documented schema a parse contract could rest on. This skill names the overlap in `## Surfaces` rather than dispatching it. **PR-mutation gate:** `/code-review --comment` and triggering the managed service both post to the PR, which violates the review modes' report-only contract; when the branch has an open PR, invoke either only on explicit user opt-in ("post the review comment"), otherwise note the overlap in `## Surfaces` without invoking it. Not enabled/available → note the skip; a repository's own CI review bot (e.g. the managed service, when enabled) still provides PR coverage independently.
 

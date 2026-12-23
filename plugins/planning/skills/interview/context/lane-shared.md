@@ -404,6 +404,9 @@ Guests never reach Claude directly: the work runs on the owner's own account, wh
 owner's alone. For the account and plan terms behind that, read section 2 of the
 [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) and the
 [Claude Code usage policy](https://code.claude.com/docs/en/legal-and-compliance#usage-policy).
+So no guest request runs on its own, and no guest gets a private chat on the owner's plan: either
+would make the owner's account available to someone else. A guest who wants their own Claude
+connects it, on their own account.
 
 **A prototype, for a request or a question of your own.** A prototype nobody asked for waits for
 the owner's yes in the terminal. Invoke `/prototype:explore-directions` with the shared-interview

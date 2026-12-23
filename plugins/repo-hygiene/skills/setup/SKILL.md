@@ -110,6 +110,13 @@ Install nothing, and run no mutating tier.
        and [settings § change a setting for one session](https://code.claude.com/docs/en/settings#change-a-setting-for-one-session)
        live.
 
+6. **`shfmt`, `jq` and `gh`**. Run
+   `node "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs" check "${CLAUDE_PLUGIN_ROOT}"` and copy these
+   tools' rows, each with its consequence and install line. A missing or too old `shfmt` is FAIL:
+   without it the destructive guard denies the commands it reads. A missing `jq` or `gh` is INFO. When
+   `node` is absent, run `sh "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.sh" check "${CLAUDE_PLUGIN_ROOT}"`
+   instead.
+
 ## Remediation guidance (printed by `check`; the operator applies it)
 
 The prerequisites are system tools and the one option lives in Claude Code's native
@@ -123,6 +130,7 @@ after everything passes changes nothing and reports "already configured":
   keep using `--repo` / `--repos-from` and say so. This is a convenience, not a blocker.
 - **Missing `node`:** install Node.js (<https://nodejs.org/en/download>) and put it on `PATH`. Until
   then the destructive guard is not enforced.
+- **Missing `shfmt`, `jq` or `gh`:** the install line the checker printed.
 - **Missing Git Bash on Windows:** install Git for Windows; nothing in this plugin runs without it.
 - **Toggle off (or on):** set `clean_destructive_guard_enabled` to `true` or `false` through
   Claude Code's native flow, interactively with `/plugin configure repo-hygiene@<marketplace>` or

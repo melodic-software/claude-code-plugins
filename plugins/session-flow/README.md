@@ -350,8 +350,7 @@ Topic history: what past sessions tried on one topic, and how each attempt ended
 transcript directories `transcript_scope` allows through `scripts/transcript_dirs.sh` (this
 worktree first, then the repository's other worktrees, asking before any other project), scans
 them with `skills/recall/scripts/recall_scan.py`, which matches literal terms and redacts every
-snippet before printing it, and has subagents condense each matching session from those redacted
-lines. It adds reverted commits from git, closed unmerged pull requests through `gh`, open and
+snippet before printing it, and condenses each matching session from those redacted lines. It adds reverted commits from git, closed unmerged pull requests through `gh`, open and
 closed tracker items when `/work-items:track` is available, and postmortems from the
 `recall_doc_paths` pathspecs, then reports Tried, Kept, Dropped or reverted, Still reported, and
 Still open in chat, opening with the scope it searched. Still reported lists items of a
@@ -376,13 +375,13 @@ paste-ready, tool-agnostic brief for a spawned worker or fresh session.
 /session-flow:orchestrate handoff compact # headline-only fresh-session brief
 ```
 
-A `PreToolUse` hook on `Agent` (`hooks/agent-brief-check.mjs`) checks each spawn's prompt for the
+An opt-in `PreToolUse` hook on `Agent` (`hooks/agent-brief-check.mjs`, off unless
+`agent_brief_check_enabled` is `true`; [config.md](reference/config.md)) checks each spawn's prompt for the
 brief parts imperative 2 asks for, with keyword cues, and when parts are missing adds one advisory
-note naming them; it never denies a spawn. It adds no note to a labeled envelope sent to a plugin
+note naming them; it never denies a spawn. It skips a fork, which inherits the conversation. It adds no note to a labeled envelope sent to a plugin
 agent (`<plugin>:<agent>`): every non-blank line a `Label: value` field, at least three. It treats
 such a prompt as a contract dispatch whose agent definition carries the outcome gate, stop rules and
-return shape, as discovery's dispatch envelopes do.
-`agent_brief_check_enabled` turns it off ([config.md](reference/config.md)). Hook cost ([hook
+return shape, as discovery's dispatch envelopes do. Hook cost ([hook
 budget](../../docs/contracts/hook-budget/README.md)): exec form, k = 1 (`node`, no other process; a
 configured `HOOK_TELEMETRY_SINK` adds one detached sink start). Measured 2026-12-08 on Linux (WSL2)
 with `hyperfine`, 40 runs: S = 0.89 ms, the hook 29.1 ms (about 33 S), of which a bare `node -e 0`
@@ -484,8 +483,9 @@ lasts through compaction. The settings are the six `away_*` options in "Options 
 ### go-with-recommendations
 
 The return counterpart to `step-away`. Accepts the recommendations in the agent's latest message,
-plus any exceptions you state in plain words, after a full evidence check (through
-`/discipline:do-your-research full` when that plugin is on, otherwise an inline audit of the
+plus any exceptions you state in plain words. It keeps a recommendation verified earlier in the
+session whose evidence has not changed, and a judgment call that is not consequential, and checks the
+rest (through `/discipline:do-your-research` when that plugin is on, otherwise an inline audit of the
 pending recommendations). A recommendation that changed or cannot be confirmed comes back with
 the old value, the new value and why, instead of being carried out. During an absence it accepts
 recommendations parked in the report, never a refused action, which waits for your return. A bare
@@ -769,7 +769,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `away_watched_folders` | string | *(none)* | Comma-separated folders /session-flow:step-away scans for files written while you are away; empty (default) scans the home folder. Dot folders and git work trees are skipped. |
 | `compact_focus_enabled` | boolean | `true` | Records a typed /goal, a resumed handoff file and a step-away task file and posture in this session's focus file, and prints that file before each compaction so the summary keeps them. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
 | `resume_context_enabled` | boolean | `true` | When a pasted resume prompt starts with its handoff directive, adds the resume procedure to that turn once per session: raise due reminders, reconcile recorded off-thread work, re-arm loops, cron tasks and monitors. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
-| `agent_brief_check_enabled` | boolean | `true` | Before each Agent spawn, adds an advisory note naming the brief parts /session-flow:orchestrate imperative 2 (SPEC EVERY SPAWN) asks for that the prompt lacks. Never blocks a spawn. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
+| `agent_brief_check_enabled` | boolean | `false` | Before each Agent spawn, adds an advisory note naming the brief parts /session-flow:orchestrate imperative 2 (SPEC EVERY SPAWN) asks for that the prompt lacks. Never blocks a spawn and skips forks. Off by default. Your own value wins over docs/conventions/session-flow.yaml. |
 | `away_orchestrate` | boolean | `false` | When on, /session-flow:step-away runs every absence as an orchestrator: the main session delegates work and keeps only briefs, verdicts and state in its context, so it rides compaction through a long run. Off by default. Words in the launch line can turn it on or off for one run. |
 
 ### How to set these
