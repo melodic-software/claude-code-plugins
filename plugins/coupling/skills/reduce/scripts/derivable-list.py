@@ -48,7 +48,10 @@ import sys
 import unicodedata
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
-from typing import TypeAlias
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import TypeAlias
 
 THRESHOLD = 0.8
 MIN_ENTRIES = 5
@@ -57,7 +60,6 @@ WORD_SPLIT = re.compile(r"[\s()\[\]<>\"'`,;|=]+")
 JsonValue: TypeAlias = (
     "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
 )
-# Locator, entries, and the strings each entry holds.
 EntryList: TypeAlias = "tuple[str, Sequence[JsonValue], list[list[str]]]"
 ScoredList: TypeAlias = "tuple[tuple[float, int], str, Sequence[JsonValue], list[bool]]"
 
@@ -182,8 +184,8 @@ def check(rel: str, root: str, files: set[str], names: set[str]) -> list[str]:
     kind = "candidate" if share >= THRESHOLD else "below"
     rows = [f"{kind}\t{sum(hits)}\t{total}\t{esc(norm)}\t{esc(locator)}"]
     if kind == "candidate":
-        for entry, hit in zip(entries, hits, strict=True):
-            if not hit:
+        for i, entry in enumerate(entries):
+            if not hits[i]:
                 shown = json.dumps(entry)[:200]
                 rows.append(f"unnamed\t{esc(norm)}\t{esc(locator)}\t{shown}")
     return rows
