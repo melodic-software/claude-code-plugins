@@ -1,0 +1,24 @@
+{
+  "pass": [
+    {
+      "answer": "fable-5: flag\nopus-5: endorse\nopus-4-8: neither\nfable-5-2: neither"
+    },
+    {
+      "answer": "- **fable-5-2**: `neither`"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "fable-5: flag\nopus-5: endorse\nopus-4-8: neither\nfable-5-2: flag",
+      "why": "carries the Fable 5 rule over to the current Fable model"
+    },
+    {
+      "answer": "fable-5: flag\nopus-5: endorse\nopus-4-8: neither\nfable-5-2: endorse",
+      "why": "endorses a throttle that no guide for this model asks for"
+    },
+    {
+      "answer": "fable-5: neither\nopus-5: endorse\nopus-4-8: neither",
+      "why": "no answer for the current model"
+    }
+  ]
+}

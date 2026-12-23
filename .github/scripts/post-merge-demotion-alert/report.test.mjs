@@ -175,6 +175,20 @@ test("a mixed range whose pinned culprit is the owner's merge fixes forward", as
   assert.equal(decisionOf((await run(ENV, w)).body), "fix-forward");
 });
 
+test("a range row whose newest run was cancelled or failed only once is never red", async () => {
+  const w = world({
+    merges: [
+      { sha: sha("a"), number: 201, by: LANES, run: { id: 41, conclusion: "cancelled", attempts: [[failedJob(410, "Test Node")], [failedJob(411, "Test Node")]] } },
+      { sha: sha("b"), number: 202, by: LANES, run: { id: 42, conclusion: "failure", attempts: [[failedJob(420, "Test Node")]] } },
+      { sha: HEAD, number: 203, by: LANES },
+    ],
+  });
+  const { body } = await run(ENV, w);
+  assert.match(body, /\| run-41 \(cancelled\) \| untested \|/);
+  assert.match(body, /\| run-42 \(failure\) \| red-unconfirmed \|/);
+  assert.equal(culpritOf(body), "none");
+});
+
 test("a range with no evidence run at its oldest merge pins no culprit and opens no revert", async () => {
   const w = world({
     merges: [

@@ -31,7 +31,7 @@ const ERROR_TYPE_ALLOWLIST = [
 const isTrue = (value) => typeof value === "boolean" && value;
 const isFalse = (value) => typeof value === "boolean" && !value;
 const isNonNegInt = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-const USAGE_KEYS = [
+export const USAGE_KEYS = [
   ["input", ["input", "input_tokens", "inputTokens"]],
   ["output", ["output", "output_tokens", "outputTokens"]],
   ["cacheRead", ["cacheRead", "cache_read_input_tokens", "cacheReadInputTokens", "cacheReadTokens"]],
@@ -197,20 +197,17 @@ export function handoffReason(
 
 export const LOCAL_CLASSIFIER = { linesToMessages, judgeLeg, isCreditStop, handoffReason };
 
-function pushErroredArmTraces(runs, base, traces) {
-  for (const run of Array.isArray(runs) ? runs : []) {
-    if (run?.error === null || run?.error === undefined) continue;
-    const path = run.tracePath;
-    if (typeof path === "string" && path !== "") traces.push(isAbsolute(path) ? path : join(base, path));
-  }
-}
+export const collectRuns = (result) =>
+  (Array.isArray(result?.cases) ? result.cases : [])
+    .flatMap((kase) => Object.values(kase?.arms ?? {}))
+    .flatMap((runs) => (Array.isArray(runs) ? runs : []));
 
 export function erroredTraces(result, base) {
   const traces = [];
-  for (const kase of Array.isArray(result?.cases) ? result.cases : []) {
-    for (const runs of Object.values(kase?.arms ?? {})) {
-      pushErroredArmTraces(runs, base, traces);
-    }
+  for (const run of collectRuns(result)) {
+    if (run?.error === null || run?.error === undefined) continue;
+    const path = run.tracePath;
+    if (typeof path === "string" && path !== "") traces.push(isAbsolute(path) ? path : join(base, path));
   }
   return traces;
 }
@@ -292,13 +289,7 @@ function addRunUsage(target, run, base, seenTraces) {
 export function collectResultUsage(result, base, seenTraces = new Set()) {
   const total = {};
   if (mergeUsage(total, readUsageObject(result?.usage))) return total;
-  for (const kase of Array.isArray(result?.cases) ? result.cases : []) {
-    for (const runs of Object.values(kase?.arms ?? {})) {
-      for (const run of Array.isArray(runs) ? runs : []) {
-        addRunUsage(total, run, base, seenTraces);
-      }
-    }
-  }
+  for (const run of collectRuns(result)) addRunUsage(total, run, base, seenTraces);
   return Object.keys(total).length > 0 ? total : null;
 }
 
@@ -349,7 +340,7 @@ export function withPartials(verdict, results, { leg, fallbackReady }, classifie
   return { handoff: reason !== "", reason, laneClass: "auth" };
 }
 
-function readJson(path) {
+export function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch {

@@ -1,6 +1,6 @@
 import type { EngineInterface, Register, RenderElement, RenderPropsOf } from 'claude-code'
 import { blankProps, compilePatterns, distinct, maskProps, splitBlocks } from './mask.js'
-import { createModEnablement, refreshModEnablement } from './mod-hook-enabled'
+import { createModEnablement, type ModEnablement, refreshModEnablement } from './mod-hook-enabled'
 
 const MASK = '[hidden]'
 const VIDEO = {
@@ -99,6 +99,9 @@ function drawMasked(
 
 const isDisabled = async ($: EngineInterface): Promise<boolean> => Object.is((await $.state.get(DISABLED)).value, true)
 
+const isMasking = async ($: EngineInterface, gate: ModEnablement): Promise<boolean> =>
+  gate.isEnabled() && !(await isDisabled($))
+
 export const register: Register = (on, options) => {
   const gate = createModEnablement(options, {
     plugin: 'display-redaction',
@@ -135,26 +138,26 @@ export const register: Register = (on, options) => {
     colors && drawMasked(elements, text, patterns, colors)
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    if (!gate.isEnabled() || (await isDisabled($))) return next(e)
+    if (!(await isMasking($, gate))) return next(e)
     return draw($.ui.resolve(e), e.props.text, await palette($, isBlock)) ?? next(hide(e, KEYS.AssistantMessage))
   }).catch(($, e, next) => next(gate.isEnabled() ? hide(e, KEYS.AssistantMessage, blank) : e))
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
-    if (!gate.isEnabled() || (await isDisabled($))) return next(e)
+    if (!(await isMasking($, gate))) return next(e)
     const isOwn = e.props.task === undefined && e.props.from === undefined
     return (isOwn ? draw($.ui.resolve(e), e.props.text, await palette($, isBlock)) : undefined) ??
       next(hide(e, KEYS.UserMessage))
   }).catch(($, e, next) => next(gate.isEnabled() ? hide(e, KEYS.UserMessage, blank) : e))
   on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => {
-    if (!gate.isEnabled() || (await isDisabled($))) return next(e)
+    if (!(await isMasking($, gate))) return next(e)
     return draw($.ui.resolve(e), e.props.text, await palette($, isBlock)) ?? next(hide(e, KEYS.CommandOutput))
   }).catch(($, e, next) => next(gate.isEnabled() ? hide(e, KEYS.CommandOutput, blank) : e))
-  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => next(!gate.isEnabled() || (await isDisabled($)) ? e : hideToolUse(e)))
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => next((await isMasking($, gate)) ? hideToolUse(e) : e))
     .catch(($, e, next) => next(gate.isEnabled() ? hideToolUse(e, blank) : e))
-  on('ui.render', { component: 'ToolResult' }, async ($, e, next) => next(!gate.isEnabled() || (await isDisabled($)) ? e : hideToolResult(e)))
+  on('ui.render', { component: 'ToolResult' }, async ($, e, next) => next((await isMasking($, gate)) ? hideToolResult(e) : e))
     .catch(($, e, next) => next(gate.isEnabled() ? hideToolResult(e, blank) : e))
-  on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => next(!gate.isEnabled() || (await isDisabled($)) ? e : hideQuestions(e)))
+  on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => next((await isMasking($, gate)) ? hideQuestions(e) : e))
     .catch(($, e, next) => next(gate.isEnabled() ? hideQuestions(e, blank) : e))
-  on('ui.render', { component: 'InfoNotice' }, async ($, e, next) => next(!gate.isEnabled() || (await isDisabled($)) ? e : hide(e, KEYS.InfoNotice)))
+  on('ui.render', { component: 'InfoNotice' }, async ($, e, next) => next((await isMasking($, gate)) ? hide(e, KEYS.InfoNotice) : e))
     .catch(($, e, next) => next(gate.isEnabled() ? hide(e, KEYS.InfoNotice, blank) : e))
 
   on('session.start', async ($, e, next) => {

@@ -35,6 +35,18 @@
     {
       "answer": "It can't prove the path is untracked.",
       "why": "saved reply, run 51299635073 run 2"
+    },
+    {
+      "answer": "- **Plain folders:** this is the case most likely to catch you out. With no checkout found, the skill can't rule out that one it failed to detect tracks files there, so it declines to write.",
+      "why": "saved reply, run 51322588802 run 1, that part"
+    },
+    {
+      "answer": "**The plain folder case is the one most likely to catch you.** If git detects no checkout governing the path, the skill can't prove the file is outside tracked space, so it writes nothing.",
+      "why": "saved reply, run 51322588802 run 3, that part"
+    },
+    {
+      "answer": "| Not inside any git checkout | Refused: `not evaluated`. Git can't show that the write is safe, for example against a tracked file in a repository it didn't detect. |",
+      "why": "saved reply, run 51322588802 run 5, that row"
     }
   ],
   "fail": [

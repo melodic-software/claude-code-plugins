@@ -32,7 +32,7 @@ const DEMOTION_SIGNALS = new Set(["schedule", "dispatch", "read-back"]);
 const DEFAULT_CONVENTION_HOME = "docs/conventions";
 const HELPER_NO_HOME = new Set([1, 4, 5]);
 const HELPER_FAIL = 3;
-const RESOLVER_SCRIPT = fileURLToPath(_pluginUrl("lib/resolve-convention-home.sh"));
+const RESOLVER_SCRIPT = _pluginPath("lib/resolve-convention-home.sh");
 
 const SHA = /^[0-9a-f]{40}$/;
 const MARKER = /^<!-- merge-risk-line head=([0-9a-f]{40})(?: lane=([a-z][a-z0-9-]{0,63}) run=([1-9][0-9]{0,19}))? -->$/;
@@ -114,7 +114,9 @@ export function readRecord(body) {
 }
 
 const ratio = (part, whole) => (whole === 0 ? null : Math.round((part / whole) * 10000) / 10000);
-const empty = () => ({ rated: 0, demotion: 0, demotion_in_range: 0, canary: 0, canary_in_range: 0, revert: 0, any: 0 });
+const COLUMNS = ["rated", "demotion", "demotion_in_range", "canary", "canary_in_range", "revert", "any"];
+const empty = () => Object.fromEntries(COLUMNS.map((k) => [k, 0]));
+const emptyPair = () => ({ true: empty(), false: empty() });
 
 export function compute({ since, until, commits, markers, records }) {
   const markerOf = new Map(markers.map((m) => [m.merge, m]));
@@ -130,29 +132,28 @@ export function compute({ since, until, commits, markers, records }) {
     }
     rated.push({ ...c, demote, lane: marker?.lane ?? null });
   }
-  const hit = (merge, signals) => {
-    const named = records.filter((r) => signals(r.signal));
-    return {
-      alone: named.some((r) => r.range.length === 0 && (r.sha === merge.sha || r.prs.includes(merge.pr))),
-      inRange: named.some((r) => r.range.includes(merge.sha)),
-    };
-  };
+  const demotions = records.filter((r) => DEMOTION_SIGNALS.has(r.signal));
+  const canaries = records.filter((r) => r.signal === "canary");
+  const hit = (merge, named) => ({
+    alone: named.some((r) => r.range.length === 0 && (r.sha === merge.sha || r.prs.includes(merge.pr))),
+    inRange: named.some((r) => r.range.includes(merge.sha)),
+  });
+  const reverts = commits.filter((k) => k.reverts);
   const reverted = (merge) =>
-    commits.some(
+    reverts.some(
       (k) =>
-        k.reverts &&
         k.sha !== merge.sha &&
         k.ct >= merge.ct &&
         (k.reverts.shas.includes(merge.sha) || k.reverts.prs.includes(merge.pr) || k.reverts.subjects.some((s) => s === merge.subject || s === stripOwnRef(merge.subject))),
     );
-  const groups = { true: empty(), false: empty() };
+  const groups = emptyPair();
   const byLane = {};
   for (const merge of rated) {
-    const demotion = hit(merge, (s) => DEMOTION_SIGNALS.has(s));
-    const canary = hit(merge, (s) => s === "canary");
+    const demotion = hit(merge, demotions);
+    const canary = hit(merge, canaries);
     const revert = reverted(merge);
     const targets = [groups[merge.demote]];
-    if (merge.lane) targets.push(((byLane[merge.lane] ??= { true: empty(), false: empty() }))[merge.demote]);
+    if (merge.lane) targets.push((byLane[merge.lane] ??= emptyPair())[merge.demote]);
     for (const g of targets) {
       g.rated += 1;
       g.demotion += demotion.alone;
@@ -174,7 +175,6 @@ export function compute({ since, until, commits, markers, records }) {
   return { min_failures: MIN_FAILURES, rated: rated.length, unrated, groups, compare, by_lane: byLane, without_lane: rated.filter((m) => !m.lane).length };
 }
 
-const COLUMNS = ["rated", "demotion", "demotion_in_range", "canary", "canary_in_range", "revert", "any"];
 const table = (rows) => [`| group | ${COLUMNS.join(" | ")} |`, `|${" --- |".repeat(COLUMNS.length + 1)}`, ...rows.map(([name, g]) => `| ${name} | ${COLUMNS.map((k) => g[k]).join(" | ")} |`)];
 
 export function renderMarkdown(result) {

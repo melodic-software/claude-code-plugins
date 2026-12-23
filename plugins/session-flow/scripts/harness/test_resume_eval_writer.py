@@ -63,6 +63,8 @@ def _write(tmp_path: Path, arm: str, cli: _Cli) -> dict[str, Any]:
         root=tmp_path / "root",
         tmpdir=str(tmp_path),
         copies={arm: "/plugin"},
+        model="m",
+        judge_model="m",
         codex_model="m",
         call=cli,
     )

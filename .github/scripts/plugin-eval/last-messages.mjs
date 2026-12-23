@@ -18,7 +18,7 @@ const objects = (text) =>
   });
 
 /** The content blocks of one parsed trace line, when an assistant said it. */
-const blocks = (line) => (line.type === "assistant" && Array.isArray(line.message?.content) ? line.message.content : []);
+export const blocks = (line) => (line.type === "assistant" && Array.isArray(line.message?.content) ? line.message.content : []);
 
 /** The final reply in a trace's parsed lines, or null, as run-validity.py's last_message reads it. */
 export function lastMessage(lines) {
@@ -43,7 +43,7 @@ export function toolCalls(lines) {
 }
 
 /** A run's parsed trace lines, or null when it names no trace or the trace cannot be read. */
-function traceLines(run, base) {
+export function traceLines(run, base) {
   if (typeof run?.tracePath !== "string" || !run.tracePath) return null;
   try {
     return objects(readFileSync(resolve(base, run.tracePath), "utf8"));

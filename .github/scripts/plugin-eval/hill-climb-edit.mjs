@@ -25,6 +25,9 @@ export function pathRefusal(path, plugin, skill) {
   return null;
 }
 
+export const markdownPathRefusal = (path, plugin, skill) =>
+  pathRefusal(path, plugin, skill) ?? (path.endsWith(".md") ? null : "not a markdown file");
+
 export function check(paths, plugin, skill) {
   if (paths.length === 0) {
     return ["(none): no edit"];
@@ -41,7 +44,7 @@ export function applyProposal(root, plugin, skill, proposal) {
     throw new Error("the proposal needs a file, a non-empty old_string and a different new_string");
   }
   const path = `plugins/${plugin}/skills/${skill}/${file}`;
-  const reason = pathRefusal(path, plugin, skill) ?? (path.endsWith(".md") ? null : "not a markdown file");
+  const reason = markdownPathRefusal(path, plugin, skill);
   if (reason) {
     throw new Error(`${path}: ${reason}`);
   }
