@@ -27,7 +27,7 @@ import type {
   ReleaseEjectionRecord,
   ReleasePrCircuitSnapshot,
 } from "./circuit-breaker.ts";
-import { actionableEjectionsOnHead, evaluateReleaseCircuitBreaker } from "./circuit-breaker.ts";
+import { evaluateReleaseCircuitBreaker } from "./circuit-breaker.ts";
 
 export const RELEASE_BLOCKER_DEDUPE_KEY = "release-circuit-breaker:release/plugins";
 export const STALE_RELEASE_PR_DEDUPE_KEY = "stale-release-pr:release/plugins";
@@ -374,11 +374,15 @@ function evaluateQueueHeadGuard(
       threshold,
     });
   }
-  const actionableCount = actionableEjectionsOnHead(
-    input.ejectionsOnHead,
-    input.headSha,
-    policy,
-  ).length;
+  const actionableReasons = actionableReasonSet(policy);
+  const normalizedHead = input.headSha.trim().toLowerCase();
+  const actionableCount = input.ejectionsOnHead.filter((record) => {
+    const matchesHead =
+      record.beforeCommitOid === null ||
+      Boolean(record.onCurrentHead) ||
+      record.beforeCommitOid.trim().toLowerCase() === normalizedHead;
+    return matchesHead && actionableReasons.has(record.reason.trim().toLowerCase());
+  }).length;
   if (actionableCount >= threshold) {
     return Object.freeze({
       allow: false,

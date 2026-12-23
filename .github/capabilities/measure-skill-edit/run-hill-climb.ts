@@ -250,26 +250,33 @@ export function collectProposal(env: NodeJS.ProcessEnv): number {
   return 0;
 }
 
-const WIN_FILES = [
-  "./a/results.json",
-  "./a/summary.md",
-  "./a/validity.txt",
-  "./b/results.json",
-  "./b/summary.md",
-  "./b/validity.txt",
-  "./edit.patch",
-  "./win-test.txt",
-] as const;
-
 export function stageWin(env: NodeJS.ProcessEnv): number {
   const winDir = env.WIN ?? "";
   const outDir = env.OUT ?? "";
   fs.mkdirSync(path.join(outDir, "a"), { recursive: true });
   fs.mkdirSync(path.join(outDir, "b"), { recursive: true });
-  for (const rel of WIN_FILES) {
-    fs.copyFileSync(path.join(winDir, rel), path.join(outDir, rel));
+  for (const file of ["edit.patch", "win-test.txt"]) {
+    fs.copyFileSync(path.join(winDir, file), path.join(outDir, file));
   }
-  const manifestLines = WIN_FILES.map(
+  for (const passName of ["a", "b"]) {
+    for (const file of ["results.json", "summary.md", "validity.txt"]) {
+      fs.copyFileSync(
+        path.join(winDir, passName, file),
+        path.join(outDir, passName, file),
+      );
+    }
+  }
+  const relFiles = [
+    "./a/results.json",
+    "./a/summary.md",
+    "./a/validity.txt",
+    "./b/results.json",
+    "./b/summary.md",
+    "./b/validity.txt",
+    "./edit.patch",
+    "./win-test.txt",
+  ].sort((a, b) => a.localeCompare(b));
+  const manifestLines = relFiles.map(
     (rel) => `${sha256File(path.join(outDir, rel))}  ${rel}`,
   );
   const manifestPath = path.join(outDir, "manifest.sha256");
