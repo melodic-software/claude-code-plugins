@@ -61,7 +61,8 @@ Public interface:
 - `iter_subagents(main_path)` yields a `Subagent(path, meta)` for each
   `<session>/subagents/agent-*.jsonl` beside `<session>.jsonl`, in name order; `meta` is the
   parsed `agent-*.meta.json` object, or None when it is missing, unreadable or not an object.
-  Stream each `path` through `iter_records`.
+  Stream each `path` through `iter_records`. `subagent_paths(main_path)` lists those paths without
+  reading a file, and `read_subagent(path)` loads one.
 - `iter_workflow_agents(main_path)` yields a `WorkflowAgent(workflow, path)` for each agent the
   Workflow tool started, `<session>/subagents/workflows/wf_*/agent-*.jsonl`, in path order;
   `workflow` is the `wf_*` directory name. Each workflow directory also holds a `journal.jsonl`,
@@ -184,6 +185,12 @@ def _init_stats(stats: dict[str, int] | None) -> dict[str, int]:
     return counts
 
 
+def _count_record(record: dict, counts: dict[str, int]) -> None:
+    counts["records"] += 1
+    if record_kind(record) == "unknown":
+        counts["unknown"] += 1
+
+
 def decode_line(line: str, stats: dict[str, int] | None = None) -> dict | None:
     counts = _init_stats(stats)
     if not line.strip():
@@ -195,9 +202,7 @@ def decode_line(line: str, stats: dict[str, int] | None = None) -> dict | None:
     if not isinstance(record, dict):
         counts["bad_lines" if line.endswith("\n") else "incomplete"] += 1
         return None
-    counts["records"] += 1
-    if record_kind(record) == "unknown":
-        counts["unknown"] += 1
+    _count_record(record, counts)
     return record
 
 
@@ -222,9 +227,7 @@ def _stream_array(path: Path, gzipped: bool, counts: dict[str, int]) -> Iterator
         if not isinstance(message, dict):
             counts["bad_lines"] += 1
             continue
-        counts["records"] += 1
-        if record_kind(message) == "unknown":
-            counts["unknown"] += 1
+        _count_record(message, counts)
         yield stream_record(message)
 
 
@@ -283,19 +286,22 @@ class Subagent(NamedTuple):
     meta: dict | None
 
 
+def subagent_paths(main_path: Path) -> list[Path]:
+    return sorted((Path(main_path).with_suffix("") / "subagents").glob("agent-*.jsonl"))
+
+
+def read_subagent(path: Path) -> Subagent:
+    try:
+        meta = json.loads(
+            path.with_suffix(".meta.json").read_text(encoding="utf-8", errors="replace")
+        )
+    except (OSError, ValueError):
+        meta = None
+    return Subagent(path, meta if isinstance(meta, dict) else None)
+
+
 def iter_subagents(main_path: Path) -> Iterator[Subagent]:
-    for path in sorted(
-        (Path(main_path).with_suffix("") / "subagents").glob("agent-*.jsonl")
-    ):
-        try:
-            meta = json.loads(
-                path.with_suffix(".meta.json").read_text(
-                    encoding="utf-8", errors="replace"
-                )
-            )
-        except (OSError, ValueError):
-            meta = None
-        yield Subagent(path, meta if isinstance(meta, dict) else None)
+    yield from map(read_subagent, subagent_paths(main_path))
 
 
 class WorkflowAgent(NamedTuple):
@@ -403,34 +409,30 @@ def is_typed_turn(record: dict) -> bool:
     return typed_text(record) is not None
 
 
+def _tool_results(record: dict) -> Iterator[dict]:
+    content = _obj(record.get("message")).get("content")
+    for block in content if isinstance(content, list) else ():
+        if isinstance(block, dict) and block.get("type") == "tool_result":
+            yield block
+
+
 def tool_result_text(record: dict) -> str:
     result = record.get("toolUseResult")
     if isinstance(result, str):
         return result
-    content = _obj(record.get("message")).get("content")
-    for block in content if isinstance(content, list) else ():
-        if isinstance(block, dict) and block.get("type") == "tool_result":
-            inner = block.get("content")
-            if isinstance(inner, list):
-                inner = "\n".join(
-                    b.get("text", "")
-                    for b in inner
-                    if isinstance(b, dict) and isinstance(b.get("text"), str)
-                )
-            return inner if isinstance(inner, str) else ""
-    return ""
+    inner = next(_tool_results(record), {}).get("content")
+    if isinstance(inner, list):
+        inner = "\n".join(
+            b.get("text", "")
+            for b in inner
+            if isinstance(b, dict) and isinstance(b.get("text"), str)
+        )
+    return inner if isinstance(inner, str) else ""
 
 
 def tool_result_id(record: dict) -> str | None:
-    content = _obj(record.get("message")).get("content")
-    for block in content if isinstance(content, list) else ():
-        if (
-            isinstance(block, dict)
-            and block.get("type") == "tool_result"
-            and isinstance(block.get("tool_use_id"), str)
-        ):
-            return block["tool_use_id"]
-    return None
+    ids = (block.get("tool_use_id") for block in _tool_results(record))
+    return next((i for i in ids if isinstance(i, str)), None)
 
 
 def _hook_cause(text: str) -> tuple[str, str]:

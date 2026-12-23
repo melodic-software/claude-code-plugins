@@ -115,6 +115,8 @@ checkw "a write to a recorded default the caller cannot push to is refused" "$UN
   "" 1 "you cannot push to beta/lib" STUB_VIEW_OUT=beta/lib STUB_NOPUSH=beta/lib
 checkw "a write to a pushable repository resolves" "$SINGLE" \
   "acme/tool" 0 "target repository: acme/tool" "STUB_VIEW_ERR=$NO_DEFAULT"
+checkw "a write from a fork the caller can push to resolves to the fork" "$FORK" \
+  "me/tool" 0 "target repository: me/tool" "STUB_VIEW_ERR=$NO_DEFAULT" STUB_PARENTS=me/tool=acme/tool
 checkw "a write passes when GitHub returns no permissions field" "$SINGLE" \
   "acme/tool" 0 "target repository: acme/tool" "STUB_VIEW_ERR=$NO_DEFAULT" STUB_NOPERMS=acme/tool
 checkw "a write stops when the permission read fails" "$SINGLE" \
