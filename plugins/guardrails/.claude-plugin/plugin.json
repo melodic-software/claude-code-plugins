@@ -79,7 +79,7 @@
     "block_semicolon_chain_enabled": {
       "type": "boolean",
       "title": "Block-semicolon-chain guard",
-      "description": "Blocks unconditional semicolon chaining before git commit, git push, or gh pr so a failed build, lint, test, or amend never commits or pushes anyway; use && instead. Allows semicolons inside quotes, loops, and awk, sed, or jq scripts. On by default.",
+      "description": "Blocks unconditional semicolon chaining before git commit, git push, or gh pr so a failed build, lint, test, or amend does not commit or push anyway; use && instead. Allows semicolons inside quotes, loops, and awk, sed, or jq scripts. On by default.",
       "default": true
     },
     "block_remote_exec_enabled": {
@@ -87,6 +87,12 @@
       "title": "Block-remote-exec guard",
       "description": "Blocks remote execution: any npx package run without --no-install or --no (except --version and --help) and curl or wget piped directly into a stdin-reading shell (sh, bash, zsh, dash, ksh, or pwsh). On by default.",
       "default": true
+    },
+    "block_remote_exec_npx_allow": {
+      "type": "string",
+      "title": "Remote-exec npx allow-list",
+      "description": "Comma-separated npm packages block-remote-exec lets npx download and run: a name such as ctx7 permits any version, name@version only that one. Does not apply with a registry override, --call or another unlisted flag. Empty, the default, permits none.",
+      "default": ""
     },
     "block_credential_read_enabled": {
       "type": "boolean",

@@ -121,6 +121,24 @@ run_case "PowerShell && chain with call-operator & git push" 'dotnet test && & g
 ps_err=$(bash "$HOOK" <<<"$(pwsh_command_json 'dotnet test; git push')" 2>&1 || true)
 assert_contains "PowerShell refusal includes PS 5.1 fallback hint" "$ps_err" 'if ($?)'
 
+run_case "git add between semicolon and && git commit" 'npm test; git add -A && git commit -m x' 2
+run_case "cd and git -C add between semicolon and && git push" 'npm test; cd pkg && git -C . add x && git push' 2
+run_case "producer piped into git commit after semicolon" 'npm test; echo msg | git commit -F -' 2
+run_case "any producer piped into git commit after semicolon" 'npm test; make-msg | git commit -F -' 2
+run_case "setup then subshell after semicolon" 'npm test; (git add -A && git commit -m x)' 2
+run_case "real check between semicolon and && git push allowed" 'rm -f x; npm test && git push' 0
+run_case "setup then real check then && git push allowed" 'rm -f x; cd pkg && npm test && git push' 0
+run_case "check piped to a log then && git push allowed" 'rm -f x; npm test | cat && git push' 0
+run_case "setup then || git push allowed" 'npm test; echo x || git push' 0
+run_case "then-branch setup && git commit allowed" 'if test -f x; then git add -A && git commit -m x; fi' 0
+run_case "loop-body setup && git commit allowed" 'for f in a b; do git add "$f" && git commit -m "$f"; done' 0
+run_case "newline after semicolon setup ends the carry" $'npm test; git add -A\ngit commit -m x' 0
+run_case "semicolon in a double-quoted substitution" 'out="$(npm test; git push)"' 2
+run_case "semicolon in quoted backticks" 'out="`npm test; git push`"' 2
+run_case "semicolon in bare backticks" 'out=`npm test; git push`' 2
+run_case "&& in a double-quoted substitution allowed" 'out="$(npm test && git push)"; echo "$out"' 0
+run_case "escaped backticks in a commit message allowed" 'git commit -m "docs: \`npm test; git push\` is refused"' 0
+
 run_case "kill switch false disables the guard" 'npm test; git push' 0 Bash \
   CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED=false
 

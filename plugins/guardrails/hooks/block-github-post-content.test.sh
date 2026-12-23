@@ -283,6 +283,27 @@ GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   deny "env var still blocks private repo URL inside --body" \
   "gh pr comment 12 --body 'https://github.com/org/my-private-repo/pull/12'" term
+export GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo"
+PRIV_URL=https://github.com/org/my-private-repo/pull/12
+deny "gh pr create -d is --draft, so --body keeps its value" "gh pr create -d --body '$PRIV_URL'" term
+deny "gh pr create -f is --fill, so --body keeps its value" "gh pr create -f --body '$PRIV_URL'" term
+quiet "gh pr create -d before -R" "gh pr create -d -R org/my-private-repo --title x --body ok"
+quiet "gh pr create -f before -R" "gh pr create -f -R org/my-private-repo --title x --body ok"
+quiet "gh pr create -d before --repo=" "gh pr create -d --repo=org/my-private-repo --title x --body ok"
+deny "gh api -f value that looks like an endpoint" "gh api repos/o/r/issues/1/comments -f repos/org/my-private-repo/x" term
+deny "curl -R is --remote-time, so -d keeps its value" "curl -R -d '$PRIV_URL' https://api.github.com/repos/o/r/issues/1/comments" term
+deny "a second URL operand is not the target" "gh pr comment $PRIV_URL --body-file clean.md $PRIV_URL" term
+deny "a body holding the text :-R is still scanned" "gh pr comment 12 --body='x:-R my-private-repo'" term
+deny "echo piped into --body-file -" "echo 'see my-private-repo' | gh pr comment 12 --body-file -" term
+deny "printf through a filter into -F -" "printf 'see my-private-repo' | sed s/a/b/ | gh pr comment 12 -F -" term
+deny "grouped echos piped into --body-file -" "{ echo 'see my-private-repo'; echo ok; } | gh pr comment 12 --body-file -" term
+deny "echo piped into gh api --input -" "echo '{\"body\":\"my-private-repo\"}' | gh api repos/o/r/issues/1/comments --input -" term
+deny "echo piped into curl -d @-" "echo '{\"body\":\"my-private-repo\"}' | curl -d @- https://api.github.com/repos/o/r/issues/1/comments" term
+deny "triage heading piped into --body-file -" "printf '## suspectedBugs\\n- x' | gh pr comment 12 --body-file -" triage
+quiet "piped clean body with a private target" "echo ok | gh pr comment 12 -R org/my-private-repo --body-file -"
+quiet "echo that feeds no post" "echo my-private-repo && gh pr comment 12 --body ok"
+quiet "echo before an unrelated command" "echo my-private-repo; git status; echo ok | gh pr comment 12 --body-file -"
+unset GUARDRAILS_PRIVATE_REPO_NAMES
 quiet "unconfigured blocked terms allows arbitrary repo name" "gh pr comment 12 --body 'See my-private-repo for details'"
 
 rc=0

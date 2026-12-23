@@ -256,6 +256,28 @@ bsc::target_of() {
   return 1
 }
 
+# A setup command tests nothing, so its success says nothing about the step before the `;`.
+bsc::is_setup() {
+  local -a _bsc_out=()
+  bsc::unwrap_cmd "$@"
+  ((${#_bsc_out[@]} > 0)) || return 1
+  local cmd="${_bsc_out[0]##*/}" i=1
+  cmd="${cmd##*\\}"
+  cmd="${cmd,,}"
+  case "${cmd%.exe}" in
+    cd | pushd | popd | echo | printf | cat | true | :) return 0 ;;
+    git) ;;
+    *) return 1 ;;
+  esac
+  while [[ "${_bsc_out[i]-}" == -* ]]; do
+    case "${_bsc_out[i]}" in
+      -C | -c | --git-dir | --work-tree | --namespace) ((i += 2)) ;;
+      *) ((i++)) ;;
+    esac
+  done
+  [[ "${_bsc_out[i]-}" == add ]]
+}
+
 bsc::shell_c_of() {
   _bsc_nested=""
   local -a _bsc_out=()
@@ -319,8 +341,8 @@ bsc::shell_c_of() {
 }
 
 bsc::check_stmt() {
-  local sep="$1" prev_ok="$2" depth="$3"
-  shift 3
+  local under="$1" depth="$2"
+  shift 2
   (($# > 0)) || return 0
   if ((depth < 2)); then
     local _bsc_nested=""
@@ -328,9 +350,7 @@ bsc::check_stmt() {
       [[ "$_bsc_nested" == *';'* ]] && bsc::scan "$_bsc_nested" $((depth + 1))
     fi
   fi
-  [[ "$sep" == ";" ]] || return 0
-  ((prev_ok)) || return 0
-  bsc::is_control_lead "$1" && return 0
+  ((under)) || return 0
   local _bsc_target=""
   if bsc::target_of "$@"; then
     bsc::block "$_bsc_target"
@@ -342,7 +362,7 @@ bsc::scan() {
   local n=${#s} i=0 ch next
   local nl=$'\n' tab=$'\t'
   local -a cur=() cur_q=() prev=() prev_q=()
-  local tok="" has_tok=0 tok_q=0 sep="" prev_ok=0
+  local tok="" has_tok=0 tok_q=0 sep="" prev_ok=0 carry=0 pipe_setup=1 under
   local hd_delim="" hd_strip=0
   local re_hd='^<<(-?)[[:space:]]*('\''([A-Za-z0-9_.-]+)'\''|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+)|([A-Za-z0-9_.-]+))'
 
@@ -356,10 +376,16 @@ bsc::scan() {
     fi
   }
 
+  bsc::_scan_nested() {
+    [[ "$1" == *';'* ]] && ((depth < 2)) && bsc::scan "$1" $((depth + 1))
+    return 0
+  }
+
   bsc::_skip_cmdsubst() {
-    local sub_depth=1 sub_hd="" sub_strip=0 c2 n2 rest2 inner2 line2 cmp2
+    local sub_depth=1 sub_hd="" sub_strip=0 c2 n2 rest2 inner2 line2 cmp2 sub_from
     tok+="\$("
     ((i += 2))
+    sub_from=$i
     while ((i < n && sub_depth > 0)); do
       c2="${s:i:1}"
       n2="${s:i+1:1}"
@@ -465,13 +491,49 @@ bsc::scan() {
           ;;
       esac
     done
+    bsc::_scan_nested "${s:sub_from:i-sub_from-(sub_depth == 0)}"
+  }
+
+  # An unquoted or double-quoted `...` runs as a command: append it to the token and scan its body.
+  bsc::_skip_backtick() {
+    local body="" c2
+    tok+='`'
+    has_tok=1
+    ((i++))
+    while ((i < n)); do
+      c2="${s:i:1}"
+      if [[ "$c2" == '`' ]]; then
+        ((i++))
+        break
+      elif [[ "$c2" == "\\" && "${s:i+1:1}" == [\`\\\$] ]]; then
+        body+="${s:i+1:1}"
+        ((i += 2))
+      else
+        body+="$c2"
+        ((i++))
+      fi
+    done
+    tok+="$body\`"
+    bsc::_scan_nested "$body"
   }
 
   bsc::_flush_stmt() {
     local next_sep="$1"
     bsc::_flush_tok
     if ((${#cur[@]} > 0)); then
-      bsc::check_stmt "$sep" "$prev_ok" "$depth" "${cur[@]}"
+      # under: this statement runs whatever the step before the `;` returned. A pipe passes that to every
+      # later stage; `&&` passes it on only when the whole pipeline is setup.
+      under=$carry
+      [[ "$sep" == ";" && "$prev_ok" -eq 1 ]] && under=1
+      bsc::is_control_lead "${cur[0]}" && under=0
+      bsc::check_stmt "$under" "$depth" "${cur[@]}"
+      carry=0
+      if ((under)); then
+        [[ "$sep" == "|" ]] || pipe_setup=1
+        bsc::is_setup "${cur[@]}" || pipe_setup=0
+        [[ "$next_sep" == "|" ]] && carry=1
+        [[ "$next_sep" == "&&" ]] && carry=$pipe_setup
+      fi
       prev=("${cur[@]}")
       prev_q=("${cur_q[@]}")
       if bsc::is_ps_pure_assign "${prev[@]}"; then
@@ -582,6 +644,8 @@ bsc::scan() {
             break
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == '$' && "${s:i+1:1}" == '(' ]]; then
             bsc::_skip_cmdsubst
+          elif [[ "$TOOL_NAME" != PowerShell && "$c" == '`' ]]; then
+            bsc::_skip_backtick
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == "\\" && $((i + 1)) -lt n ]]; then
             tok+="${s:i+1:1}"
             ((i += 2))
@@ -593,6 +657,15 @@ bsc::scan() {
             ((i++))
           fi
         done
+        ;;
+      '`')
+        if [[ "$TOOL_NAME" == PowerShell ]]; then
+          tok+="$ch"
+          has_tok=1
+          ((i++))
+        else
+          bsc::_skip_backtick
+        fi
         ;;
       '$')
         if [[ "$TOOL_NAME" != PowerShell && "$next" == "'" ]]; then

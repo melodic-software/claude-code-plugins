@@ -148,6 +148,50 @@ rex::unwrap_cmd() {
   _rex_out=("${w[@]:i}")
 }
 
+_rex_npx_allow=",${CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_NPX_ALLOW:-},"
+_rex_npx_allow="${_rex_npx_allow//[[:space:]]/}"
+
+# An entry is a package name (any version) or an exact name@version. A version holding `:` or `/`
+# (npm:, git, URL, path) fetches some other package, so only the plain form reduces to the name.
+rex::npx_pkg_allowed() {
+  local spec="$1" re='^(@?[A-Za-z0-9._/-]+)@[A-Za-z0-9._^~+-]+$'
+  [[ -n "$spec" && "$spec" != *,* ]] || return 1
+  [[ "$_rex_npx_allow" == *,"$spec",* ]] && return 0
+  [[ "$spec" =~ $re && "$_rex_npx_allow" == *,"${BASH_REMATCH[1]}",* ]]
+}
+
+# True when every package this npx call can download is listed. Any flag not named here fails: it could
+# change the registry, run a shell string, or take the next word as its value.
+rex::npx_allowed() {
+  local i=1 seen=0 a
+  [[ "$_rex_npx_allow" != ,, ]] || return 1
+  local -a args=("$@")
+  while ((i < ${#args[@]})); do
+    a="${args[i]}"
+    case "$a" in
+      -y | --yes | -q | --quiet) ((i++)) ;;
+      -p | --package)
+        rex::npx_pkg_allowed "${args[i + 1]-}" || return 1
+        seen=1
+        ((i += 2))
+        ;;
+      --package=*)
+        rex::npx_pkg_allowed "${a#--package=}" || return 1
+        seen=1
+        ((i++))
+        ;;
+      --)
+        ((i++))
+        break
+        ;;
+      -*) return 1 ;;
+      *) break ;;
+    esac
+  done
+  ((seen)) && return 0
+  rex::npx_pkg_allowed "${args[i]-}"
+}
+
 rex::check_npx() {
   local -a args=("$@")
   local i=1 n=${#args[@]} has_no_install=0 has_pkg=0 a
@@ -188,9 +232,10 @@ rex::check_npx() {
     esac
   done
   if ((has_pkg && ! has_no_install)); then
+    ((_rex_npm_env)) || ! rex::npx_allowed "${args[@]}" || return 0
     # shellcheck disable=SC2016  # literal backticks in refusal text; single-quoted so prerequisite scanner does not see a command
     rex::block "npx-auto-install" \
-      'BLOCKED: `npx` without `--no-install` (or `--no`) downloads and executes remote packages on the fly. Pass `npx --no-install <cmd>` or `npx --no <cmd>` to run only a locally installed binary, or install a pinned dependency first.'
+      'BLOCKED: `npx` without `--no-install` (or `--no`) downloads and executes remote packages on the fly. Pass `npx --no-install <cmd>` or `npx --no <cmd>` to run only a locally installed binary, or install a pinned dependency first. Only the user can allow a package (its name in block_remote_exec_npx_allow).'
   fi
 }
 
@@ -380,7 +425,7 @@ rex::scan() {
   local n=${#s} i=0 ch next
   local nl=$'\n' tab=$'\t'
   local -a cur=()
-  local tok="" has_tok=0 pipe_has_dl="" last_dl=""
+  local tok="" has_tok=0 pipe_has_dl="" last_dl="" last_sep=""
   local hd_delim="" hd_strip=0
   local re_hd='^<<(-?)[[:space:]]*('\''([A-Za-z0-9_.-]+)'\''|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+)|([A-Za-z0-9_.-]+))'
 
@@ -392,10 +437,16 @@ rex::scan() {
     fi
   }
 
+  rex::_scan_nested() {
+    ((depth < 2)) && rex::scan "$1" $((depth + 1))
+    return 0
+  }
+
   rex::_skip_cmdsubst() {
-    local sub_depth=1 sub_hd="" sub_strip=0 c2 n2 rest2 inner2 line2 cmp2
+    local sub_depth=1 sub_hd="" sub_strip=0 c2 n2 rest2 inner2 line2 cmp2 sub_from
     tok+="\$("
     ((i += 2))
+    sub_from=$i
     while ((i < n && sub_depth > 0)); do
       c2="${s:i:1}"
       n2="${s:i+1:1}"
@@ -501,6 +552,30 @@ rex::scan() {
           ;;
       esac
     done
+    rex::_scan_nested "${s:sub_from:i-sub_from-(sub_depth == 0)}"
+  }
+
+  # An unquoted or double-quoted `...` runs as a command: append it to the token and scan its body.
+  rex::_skip_backtick() {
+    local body="" c2
+    tok+='`'
+    has_tok=1
+    ((i++))
+    while ((i < n)); do
+      c2="${s:i:1}"
+      if [[ "$c2" == '`' ]]; then
+        ((i++))
+        break
+      elif [[ "$c2" == "\\" && "${s:i+1:1}" == [\`\\\$] ]]; then
+        body+="${s:i+1:1}"
+        ((i += 2))
+      else
+        body+="$c2"
+        ((i++))
+      fi
+    done
+    tok+="$body\`"
+    rex::_scan_nested "$body"
   }
 
   rex::_flush_stage() {
@@ -513,6 +588,10 @@ rex::scan() {
         local _rex_cmd=""
         rex::basename_cmd "${_rex_out[0]}"
         if [[ "$_rex_cmd" == npx ]]; then
+          local _rex_npm_env=0 _rex_w
+          for _rex_w in "${cur[@]:0:${#cur[@]}-${#_rex_out[@]}}"; do
+            [[ "${_rex_w,,}" == npm_config_*=* ]] && _rex_npm_env=1
+          done
           rex::check_npx "${_rex_out[@]}"
         fi
         if [[ -n "$pipe_has_dl" ]] && rex::is_shell_sink "$_rex_cmd" && rex::shell_reads_stdin "$_rex_cmd" "${_rex_out[@]:1}"; then
@@ -533,6 +612,7 @@ rex::scan() {
         fi
       fi
       cur=()
+      last_sep="$mode"
       case "$mode" in
         pipe) ;;
         rparen) ;;
@@ -545,8 +625,17 @@ rex::scan() {
       case "$mode" in
         pipe)
           [[ -z "$pipe_has_dl" && -n "$last_dl" ]] && pipe_has_dl="$last_dl"
+          last_sep=pipe
           ;;
-        nl | lparen | rparen) ;;
+        nl)
+          # A blank stage continues the pipeline only right after `|`; otherwise the newline ends it.
+          if [[ "$last_sep" != pipe ]]; then
+            pipe_has_dl=""
+            last_dl=""
+          fi
+          ;;
+        lparen) ;;
+        rparen) last_sep=rparen ;;
         *)
           pipe_has_dl=""
           last_dl=""
@@ -643,6 +732,8 @@ rex::scan() {
             break
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == '$' && "${s:i+1:1}" == '(' ]]; then
             rex::_skip_cmdsubst
+          elif [[ "$TOOL_NAME" != PowerShell && "$c" == '`' ]]; then
+            rex::_skip_backtick
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == "\\" && $((i + 1)) -lt n ]]; then
             tok+="${s:i+1:1}"
             ((i += 2))
@@ -654,6 +745,15 @@ rex::scan() {
             ((i++))
           fi
         done
+        ;;
+      '`')
+        if [[ "$TOOL_NAME" == PowerShell ]]; then
+          tok+="$ch"
+          has_tok=1
+          ((i++))
+        else
+          rex::_skip_backtick
+        fi
         ;;
       '$')
         if [[ "$TOOL_NAME" != PowerShell && "$next" == "'" ]]; then

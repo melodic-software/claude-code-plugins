@@ -28,6 +28,8 @@ ghpost::reset() {
   GHPOST_ATTACH=()
   GHPOST_FILES=()
   GHPOST_STDIN=0
+  GHPOST_PRODUCED=()
+  GHPOST_STDIN_TEXTS=()
   GHPOST_SUBST=0
   GHPOST_WRITES=0
   GHPOST_WTARGETS=()
@@ -390,6 +392,12 @@ ghpost::segment() {
   fi
   ghpost::_cmd_name_to cmd "$1"
   shift
+  # GHPOST_PRODUCED: text the echo or printf segments just before this one wrote; a filter keeps it.
+  case "$cmd" in
+    echo | printf | write-output) GHPOST_PRODUCED+=("$*") ;;
+    cat | tee | sed | tr | envsubst | eval | gh | curl | gh_pr_artifact_publish | gh_issue_artifact_publish) ;;
+    *) GHPOST_PRODUCED=() ;;
+  esac
   case "$cmd" in
     eval)
       GHPOST_DEPTH=$((GHPOST_DEPTH + 1))
@@ -461,6 +469,8 @@ ghpost::segment() {
     curl) ghpost::curl "$@" && form="curl" ;;
     *) ;;
   esac
+  local -a produced=(${GHPOST_PRODUCED[@]+"${GHPOST_PRODUCED[@]}"})
+  [[ "$cmd" == @(echo|printf|write-output|sed|tr|envsubst) ]] || GHPOST_PRODUCED=()
   [[ -n "$form" ]] || return 0
   [[ -n "$GHPOST_POST" ]] || GHPOST_POST="$form"
   local w rest skip=0 attach=0 prev="" before cap=0 seg_start=${#GHPOST_TEXTS[@]}
@@ -471,6 +481,10 @@ ghpost::segment() {
     before="$prev"
     prev="$w"
     [[ "$w" == *'$'* ]] && GHPOST_SUBST=1
+    if [[ "$w" =~ (^|[=@]|^-F)(-|/dev/stdin|/dev/fd/0)$ ]]; then
+      GHPOST_STDIN_TEXTS+=(${produced[@]+"${produced[@]}"})
+      produced=()
+    fi
     rest="$w"
     while [[ "$rest" =~ $re_sub ]]; do
       rest="${rest#*"${BASH_REMATCH[0]}"}"
