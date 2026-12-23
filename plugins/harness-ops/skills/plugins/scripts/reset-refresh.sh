@@ -347,15 +347,15 @@ done
 # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 for id in ${IDS[@]+"${IDS[@]}"}; do
   was=$(jqr -r --arg id "$id" 'if has($id) then .[$id] | tostring else "" end' "$RUN_DIR/before.enabled.json")
+  case "$was" in
+    true) verb=enable ;;
+    false) verb=disable ;;
+    *) continue ;;
+  esac
   now=""
   [[ -f "$USER_SETTINGS" ]] &&
     now=$(jqr -r --arg id "$id" '.enabledPlugins // {} | if has($id) then .[$id] | tostring else "" end' "$USER_SETTINGS")
-  [[ "$was" == "$now" ]] && continue
-  case "$was" in
-    true) cli_or_count plugin enable "$id" --scope user ;;
-    false) cli_or_count plugin disable "$id" --scope user ;;
-    *) ;;
-  esac
+  [[ "$was" == "$now" ]] || cli_or_count plugin "$verb" "$id" --scope user
 done
 
 DIFFS=0

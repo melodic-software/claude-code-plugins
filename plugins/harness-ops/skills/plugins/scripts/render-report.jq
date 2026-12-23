@@ -97,8 +97,8 @@ def block_rows($d; $v):
   . as $b
   | ($d.mode == "audit") as $audit
   | ($d.home // "") as $home
-  | (.in_repo.updated + .user_sweep.updated) as $updated
-  | (.in_repo.would_update + (.user_sweep.would_update | map(. + {scope: "user"}))) as $would
+  | updated_rows as $updated
+  | would_update_rows as $would
   | .user_sweep.withheld_downgrades as $withheld
   | .other_paths as $op
   | (.normalize // {}) as $norm

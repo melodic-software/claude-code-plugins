@@ -22,6 +22,8 @@ def scoped: "\(.id) (\(.scope))";
 def listed($head; $items):
   if ($items | length) <= 3 then ["\($head): \($items | join(", "))"]
   else ["\($head):"] + ($items | map("- \(.)")) end;
+def updated_rows: .in_repo.updated + .user_sweep.updated;
+def would_update_rows: .in_repo.would_update + (.user_sweep.would_update | map(. + {scope: "user"}));
 def item($kind): {kind: $kind, lines: .};
 # Catalog plugins not installed: a whole catalog can be thousands of ids, so
 # past three the item is one count line and a pointer to the digest field that
@@ -46,8 +48,8 @@ def cli_version_ge($min):
 # and enable outcomes, and every `Action needed` item as {kind, lines}.
 def classify_block($d):
   ($d.mode == "audit") as $audit
-  | (.in_repo.updated + .user_sweep.updated) as $updated
-  | (.in_repo.would_update + (.user_sweep.would_update | map(. + {scope: "user"}))) as $would
+  | updated_rows as $updated
+  | would_update_rows as $would
   # A sweep row without a scope is a user-scope call; a rollback row carries its own.
   | (.in_repo.failed + (.user_sweep.failed | map({scope: "user"} + .))) as $failed
   | .user_sweep.withheld_downgrades as $withheld

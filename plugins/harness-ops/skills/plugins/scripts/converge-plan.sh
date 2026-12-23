@@ -175,13 +175,9 @@ committed="{$committed_body}"
 PLAN_PROGRAM="$ROWS_PROGRAM"'
   def classify:
     . as $r
-    | (if $r.scope == "project" and $r.needsCheck
-       then (($committed[$r.projectPath] // "unknown") as $t
-             | if $t == "untracked" then false
-               elif $t == "tracked" then ($r.entry != "absent")
-               else true end)
-       else false end) as $committed_enable
-    | ($committed_enable and $r.needsCheck and $committed[$r.projectPath] == "tracked") as $restorable
+    | (if $r.needsCheck then $committed[$r.projectPath] // "unknown" else null end) as $tracking
+    | ($tracking == "unknown" or ($tracking == "tracked" and $r.entry != "absent")) as $committed_enable
+    | ($committed_enable and $tracking == "tracked") as $restorable
     | (if $r.worktree then (if $r.userHolds then "uninstall" else "none" end)
        elif $r.scope == "user" then "update"
        elif $r.userHolds and ($r.scope == "local" or ($committed_enable | not)) then "uninstall"
@@ -213,7 +209,7 @@ PLAN_PROGRAM="$ROWS_PROGRAM"'
        class: $class, strategy: $strategy,
        command: (if $class == "actionable" or ($class == "worktree" and $strategy == "uninstall") then $cmd else null end),
        default: ($class == "actionable" or ($class == "worktree" and ($committed_enable | not) and $strategy == "uninstall")),
-       warning: (if $strategy == "uninstall" and $committed_enable and $r.scope == "project"
+       warning: (if $strategy == "uninstall" and $committed_enable
                  then $entry_warning else null end),
        alternative: $alt,
        why: (if $class == "blocked-home" then "projectPath is a user home directory; its .claude/settings.json is user settings"
