@@ -36,7 +36,9 @@ export const smooth = () => (matchMedia("(prefers-reduced-motion: reduce)").matc
 export const isSentStatus = s => s === "sent" || s === "working";
 export const domainOf = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 export const assetUrl = id => "/assets/" + encodeURIComponent(id);
-export const answerLine = a => a?.text || (a?.att?.length ? `${a.att.length} file${a.att.length === 1 ? "" : "s"}` : "");
+export const clipWords = (t, n) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t);
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const answerLine = a => a?.text || (a?.att?.length ? plural(a.att.length, "file") : "");
 export const mark = m => (m ? { id: m.id, ts: m.ts } : { id: "", ts: 0 });
 export function after(msgs, at) {
   if (!at) return [];

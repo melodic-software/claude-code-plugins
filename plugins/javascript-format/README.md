@@ -136,12 +136,8 @@ Then verify prerequisites with `/javascript-format:setup check` or
 The formatting rules come from the `biome.json` already in your repository, which
 the plugin reads automatically. To change the rules, edit that file.
 
-Two `userConfig` options tune the hooks themselves:
-
-| Option | Default | Effect |
-|--------|---------|--------|
-| `javascript_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
-| `javascript_format_lint_gitignored` | `false` | Set `true` to rewrite a file the repository gitignores. Off by default. |
+The Options reference below lists every option. Set `javascript_format_enabled` to `false` to switch the
+session hook off.
 
 Set them interactively with `/plugin configure javascript-format@<marketplace>`, or headless on the
 install command:

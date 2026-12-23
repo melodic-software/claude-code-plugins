@@ -43,21 +43,18 @@ $FailureSummary = 'Startup items check failed.'
 $PassThru = $false
 $CheckBody = {
     $items = [System.Collections.Generic.List[pscustomobject]]::new()
-    $readStates = [System.Collections.Generic.List[string]]::new()
     $unreadable = [System.Collections.Generic.List[string]]::new()
 
     foreach ($location in $locations) {
         $source = [ordered]@{ Scope = $location.Scope }
         if ($location.ContainsKey('Key')) { $source['Key'] = $location.Key }
         $read = Get-RunKeyEntry @source
-        $readStates.Add($read.ReadState)
         if (-not (Test-ReadStateUsable $read.ReadState)) { $unreadable.Add("$($source.Values -join ' '): $($read.ReadState)") }
         if (@($read.Entries).Count -eq 0) { continue }
 
         $approved = @{}
         if ($location.Approved) {
             $approvedRead = Read-StartupApproved -Scope $location.Scope
-            $readStates.Add($approvedRead.ReadState)
             if (-not (Test-ReadStateUsable $approvedRead.ReadState)) {
                 $unreadable.Add("$($location.Scope) StartupApproved: $($approvedRead.ReadState)")
             }
@@ -82,7 +79,6 @@ $CheckBody = {
     }
 
     $tasks = Get-LogonTaskInventory
-    $readStates.Add($tasks.ReadState)
     if (-not (Test-ReadStateUsable $tasks.ReadState)) { $unreadable.Add("logon tasks: $($tasks.ReadState)") }
     foreach ($task in $tasks.Tasks) {
         $items.Add((New-FindingItem -Kind 'task' -Identity @($task.TaskPath, $task.TaskName) -MutedKeys $MutedKeys `
@@ -104,7 +100,7 @@ $CheckBody = {
     $taskCount = @($tasks.Tasks).Count
     $mutedCount = @($items | Where-Object { $_.muted }).Count
 
-    $severity = Get-UnmutedSeverity -Items $items.ToArray() -ReadState $readStates.ToArray()
+    $severity = Get-UnmutedSeverity -Items $items.ToArray()
     if ($unreadable.Count -gt 0) { $severity = 'UNKNOWN' }
     $summary = ("$($items.Count) startup item(s): $enabledCount start at logon, $disabledCount disabled, " +
         "$unknownCount in an unrecognized state; $taskCount logon task(s).")

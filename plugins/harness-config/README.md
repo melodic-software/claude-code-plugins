@@ -16,11 +16,6 @@ different question about the same surface:
 | `/harness-config:audit-prompting-postures` | What posture guidance does an instruction component LACK that the official prompting guide says its purpose needs (delegation, guardrails, stop rules, destructive-action confirmation)? |
 | `/harness-config:draft-auto-mode-rules` | What should and should not be auto-approved, written as a paste-ready `autoMode` classifier block (each entry in the shape the classifier reads well, every section keeping `$defaults`) drafted by interview and printed only, never written to a settings file? |
 
-The instruction/memory-layer *hygiene* question (is `CLAUDE.md` too long, well-placed, free of
-inferable content) is owned by the `audit` skill in the separate `harness-memory` plugin;
-`audit-instructions` here owns the distinct *capability* question (do these instructions still fit
-what current models need) and routes memory-layer hygiene findings to `harness-memory:audit`.
-
 Boundary: `harness-memory` owns the health of `CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md`,
 `.claude/rules/` and auto-memory (structure, size, placement, index integrity); `audit-instructions`
 here judges whether instruction text across those files and skills, agents and hooks still fits the
@@ -33,10 +28,10 @@ user approval. `audit-permission-grants` is report-only (its correct remediation
 
 ### audit
 
-Five phases: run the engine, validate the judgment rows of nine categories (schema, permissions,
+Five phases: run the engine, validate the judgment rows of eleven categories (schema, permissions,
 MCP servers, hooks, plugins, env vars, skill-listing budget, model and effort settings, deep-link
-registration), recheck against live official docs and known upstream issues, report severity-rated
-findings, and optionally fix. `scripts/audit-engine.sh` decides every deterministic row in one run
+registration, known-issue fix versions, suppression age), recheck against live official docs and
+known upstream issues, report severity-rated findings, and optionally fix. `scripts/audit-engine.sh` decides every deterministic row in one run
 and writes a findings document whose rows carry `audit-pass`'s identity tuple, so a later run can
 diff against it and `audit-pass` can append it unchanged; the model reads that document and does
 only what needs a reading. Plugin drift is detected against the `marketplace.json` of
@@ -118,7 +113,7 @@ it writes nothing in any scope, and managed policy is read-only by construction.
 
 Audits instruction *content* against current model capability, a different question from the
 sibling audits (config-file correctness) and from `skill-quality:check` (structural lint) or
-`docs-hygiene:compress` (token brevity). It sweeps the locally-owned surfaces (user + project
+`docs-hygiene:write-for-agents` (token brevity). It sweeps the locally-owned surfaces (user + project
 `CLAUDE.md`, a natively read `AGENTS.md`, `.claude/rules`, skill bodies, agent definitions, hook
 instruction text, output styles) against a check catalog cited to current official prompting and harness doctrine, running
 plugin-atomic, token-budgeted read-only lanes (see Lane sizing in `skills/audit-instructions/SKILL.md`), then a fresh-context verify pass that re-judges every removal

@@ -24,7 +24,7 @@ export const MEDIUM_MAX_FRAME_GAP_SEC = 6;
 export const LONG_MAX_FRAME_GAP_SEC = LONG_STRATIFIED_INTERVAL_SEC;
 export const LONG_GAP_FILL_FRAME_BUDGET = 80;
 
-const DEFAULT_CUE_ANCHOR_PATTERNS = [
+const CUE_ANCHOR_PATTERNS = [
   /\blook at\b/i,
   /\bon screen\b/i,
   /\bshow you\b/i,
@@ -251,9 +251,10 @@ export function densificationAnchorTimestamps(windows) {
  * Cue timestamps for high-signal transcript lines (screen/code/demo).
  *
  * @param {TranscriptCue[]} cues
- * @param {readonly RegExp[]} [patterns]
  * @returns {number[]}
  */
-export function cueAnchorTimestamps(cues, patterns = DEFAULT_CUE_ANCHOR_PATTERNS) {
-  return cues.filter((cue) => patterns.some((pattern) => pattern.test(cue.text))).map(midpointSec);
+export function cueAnchorTimestamps(cues) {
+  return cues
+    .filter((cue) => CUE_ANCHOR_PATTERNS.some((pattern) => pattern.test(cue.text)))
+    .map(midpointSec);
 }

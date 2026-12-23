@@ -16,6 +16,8 @@ many fields remain in latest.json.
 Neutrally named: cross-OS algorithm, no Windows-specific logic.
 #>
 
+. (Join-Path $PSScriptRoot 'ConvertTo-TopMetrics.ps1')
+
 function Format-MarkdownCell {
     <#
     .SYNOPSIS
@@ -45,18 +47,9 @@ function ConvertTo-DetailMarkdown {
 
     if ($null -eq $Detail) { return $null }
 
-    $pairs = [System.Collections.Generic.List[object]]::new()
-    if ($Detail -is [System.Collections.IDictionary]) {
-        foreach ($key in $Detail.Keys) { $pairs.Add([pscustomobject]@{ Key = "$key"; Value = $Detail[$key] }) }
-    } else {
-        foreach ($prop in $Detail.PSObject.Properties) {
-            $pairs.Add([pscustomobject]@{ Key = $prop.Name; Value = $prop.Value })
-        }
-    }
-
     $scalarRows = [System.Collections.Generic.List[string]]::new()
     $collectionRows = [System.Collections.Generic.List[string]]::new()
-    foreach ($p in $pairs) {
+    foreach ($p in (Get-DetailPair -Detail $Detail)) {
         $value = $p.Value
         if ($null -eq $value) { continue }
         $keyCell = '`' + $p.Key + '`'

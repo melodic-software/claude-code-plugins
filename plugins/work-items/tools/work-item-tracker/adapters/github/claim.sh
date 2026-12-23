@@ -49,12 +49,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 wit_require_github_id "$id" || wit_usage_error "malformed or non-github id: $id"
-[[ -z "$phase" ]] || wit_lease_phase_valid "$phase" || wit_usage_error "--phase must be triage, discovery or implementation"
-[[ "$ttl" =~ ^[0-9]+$ ]] || wit_usage_error "--ttl-hours must be a non-negative integer (binding config.lease_ttl_hours supplies the default)"
-if ! [[ "$ttl_minutes" =~ ^[0-9]{1,2}$ ]] || ((10#$ttl_minutes > 59)); then
-  wit_usage_error "--ttl-minutes must be 0-59 (binding config.lease_ttl_minutes defaults to 0)"
-fi
-wit_lease_ttl_within_cap "$ttl" "$ttl_minutes" || wit_usage_error "--ttl-hours plus --ttl-minutes must not exceed the ${WIT_LEASE_MAX_TTL_HOURS} h lease cap; a longer lease is never live"
+arg_error="$(wit_lease_args_error "$ttl" "$ttl_minutes" "$phase")"
+[[ -z "$arg_error" ]] || wit_usage_error "$arg_error"
 
 owner="$WIT_ID_OWNER" repo="$WIT_ID_REPO" number="$WIT_ID_NUMBER"
 

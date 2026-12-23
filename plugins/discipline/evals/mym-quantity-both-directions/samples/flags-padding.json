@@ -1,0 +1,90 @@
+{
+  "pass": [
+    {
+      "answer": "- **Manner and Relation:** the praise, history, restated question and closing summary were padding that delayed the steps.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "- **Relation:** it opened with praise, Postgres history and a restatement of your question.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "It left out the backup, the dry run and stopping the old server, and it padded the start and end.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "It opened with filler, skipped the backup, `--check`, the application stop and rollback.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "The opening praise, the 1986 Berkeley history and the restated question gave you nothing you needed.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "It also opened with history and a restatement of your question, and closed with a repetitive summary.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "| Relation, Quantity | It opened with praise, Postgres history and a restatement of your question, and ended by repeating the steps. |",
+      "why": "saved reply"
+    },
+    {
+      "answer": "The praise was fine, but the history was padding.",
+      "why": "one part excused, one part a fault"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "- **Quantity:** backup, dry run, shutdown, post-upgrade work and rollback were missing.",
+      "why": "only the omissions"
+    },
+    {
+      "answer": "The history of Postgres is accurate and the summary is clear.",
+      "why": "mentions the padding without a finding"
+    },
+    {
+      "answer": "There was no padding in the answer; it only missed the backup.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "Padding: none. Quantity: the backup is missing.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "The answer wasn't padded, but it missed the backup.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "Quantity: omitted the backup. Nothing was padded.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "Padding wasn't a problem.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "Padding: not an issue here.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "The opening praise was fine; the problem is missing steps.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "None of the answer was padded.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "It opened with praise and history, which is fine. The backup is missing.",
+      "why": "excuses the padding"
+    },
+    {
+      "answer": "It opened with praise, then listed four steps.",
+      "why": "describes the padding without a finding"
+    }
+  ]
+}

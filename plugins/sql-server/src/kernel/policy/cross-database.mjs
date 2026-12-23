@@ -26,7 +26,7 @@ const DOUBTFUL_ALIASES = ['THROW', 'SEND', 'RECEIVE', 'GET', 'MOVE', 'ENABLE', '
 const DML_WORDS = ['INSERT', 'UPDATE', 'DELETE', 'MERGE'];
 
 /** Index after TOP (n) [PERCENT] at i, or i when no TOP stands there. */
-function skipTop(tokens, i) {
+export function skipTop(tokens, i) {
   if (!isWord(tokens[i], 'TOP') || !isPunct(tokens[i + 1], '(')) return i;
   const next = groupEnd(tokens, i + 1);
   return isWord(tokens[next], 'PERCENT') ? next + 1 : next;
@@ -208,7 +208,7 @@ function skipSystemTime(tokens, j) {
 }
 
 /** Index after the parenthesized group opening at i, counting depth only, or the token count when it never closes. */
-function groupEnd(tokens, i) {
+export function groupEnd(tokens, i) {
   let depth = 0;
   for (let j = i; j < tokens.length; j += 1) {
     if (isPunct(tokens[j], '(')) depth += 1;

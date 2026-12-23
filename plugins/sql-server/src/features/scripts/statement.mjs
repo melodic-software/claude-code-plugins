@@ -219,9 +219,8 @@ export function splitScript(text, { maxBytes } = {}) {
           continue;
         }
         if (c === '$' && next === '(') return refuseScript('sqlcmd-variable', where);
-        const close = c === "'" ? "'" : c === '[' ? ']' : c === '"' ? '"' : undefined;
-        if (close !== undefined) {
-          mode = close;
+        if (c === "'" || c === '[' || c === '"') {
+          mode = c === '[' ? ']' : c;
           openedAt = lineNo;
         }
       } else if (c === mode) {
@@ -233,17 +232,13 @@ export function splitScript(text, { maxBytes } = {}) {
         }
       }
       residue += c;
-      if (!/\s/u.test(c)) lineHasContent = true;
+      if (!lineHasContent && !/\s/u.test(c)) lineHasContent = true;
     }
 
     const words = residue.trim();
-    let separator = false;
     if (startedInCode && /^go(?![\p{L}\p{N}_@#$])/iu.test(words)) {
       if (/^go\s+[0-9]/iu.test(words)) return refuseScript('go-count', where);
       if (words.length > 2 || mode !== 'code') return refuseScript('go-line', where);
-      separator = true;
-    }
-    if (separator) {
       if (batchHasContent) batches.push({ text: text.slice(batchStart, lineStart), line: batchLine });
       batchStart = lineEnd + 1;
       batchLine = lineNo + 1;
@@ -320,13 +315,12 @@ const tokenName = (t) => (t.kind === 'word' && NAMED_WORDS.includes(t.value) ? t
  * @returns {Token | undefined}
  */
 function afterEndRefusal(tokens, start) {
-  const starts = [...AFTER_END, ...AFTER_END_WIDENINGS];
   const widened = (t, ...words) => isWord(t, ...words.filter((word) => AFTER_END_WIDENINGS.includes(word)));
   let i = start;
   while (i < tokens.length) {
     const t = tokens[i];
     /** @type {{ next: number } | { bad: Token }} */
-    let step = { next: i + 1 };
+    let step;
     if (isPunct(t, ';') || widened(t, 'ELSE')) {
       step = { next: i + 1 };
     } else if (isWord(t, ...TRANSACTION_END)) {
@@ -335,7 +329,7 @@ function afterEndRefusal(tokens, start) {
       else if (isWord(tokens[j], ...TRAN)) {
         j += 1;
         const name = tokens[j];
-        if (name?.kind === 'ident' || (name?.kind === 'word' && !starts.includes(name.value) && !NAMED_WORDS.includes(name.value))) j += 1;
+        if (name?.kind === 'ident' || (name?.kind === 'word' && !NAMED_WORDS.includes(name.value))) j += 1;
       }
       step = t.value === 'COMMIT' && isWord(tokens[j], 'WITH') && isPunct(tokens[j + 1], '(') ? skipGroup(tokens, j + 1) : { next: j };
     } else if (isWord(t, 'RAISERROR')) {
@@ -399,6 +393,18 @@ function bodyStart(tokens) {
   const as = tokens.findIndex((t, j) => j > i && isWord(t, 'AS'));
   return as === -1 ? tokens.length : as + 1;
 }
+
+/** The COMMIT, ROLLBACK, BEGIN TRAN, BEGIN DISTRIBUTED or SAVE TRAN that starts at i, or undefined. */
+function transactionControlAt(tokens, i) {
+  const [t, next] = [tokens[i], tokens[i + 1]];
+  if (isWord(t, ...TRANSACTION_END)) return t.value;
+  if (isWord(t, 'BEGIN') && isWord(next, ...TRAN, 'DISTRIBUTED')) return `BEGIN ${next.value}`;
+  if (isWord(t, 'SAVE') && isWord(next, ...TRAN)) return `SAVE ${next.value}`;
+  return undefined;
+}
+
+/** Index of what the EXEC or EXECUTE at i calls, past a return-code variable. */
+const callTargetAt = (tokens, i) => (isVariable(tokens[i + 1]) && isPunct(tokens[i + 2], '=') ? i + 3 : i + 1);
 
 /**
  * Per-batch rules in table order; each returns the matched keyword, true, or undefined.
@@ -479,12 +485,8 @@ const BATCH_RULES = [
   [
     'module-transaction-control',
     (tokens) => {
-      for (let i = bodyStart(tokens); i < tokens.length; i += 1) {
-        if (isWord(tokens[i], ...TRANSACTION_END)) return true;
-        if (isWord(tokens[i], 'BEGIN') && isWord(tokens[i + 1], ...TRAN, 'DISTRIBUTED')) return true;
-        if (isWord(tokens[i], 'SAVE') && isWord(tokens[i + 1], ...TRAN)) return true;
-      }
-      return undefined;
+      const start = bodyStart(tokens);
+      return tokens.some((_, i) => i >= start && transactionControlAt(tokens, i) !== undefined) ? true : undefined;
     },
   ],
   [
@@ -592,7 +594,7 @@ function callNames(tokens) {
   if (!isWord(tokens[firstStatement(tokens)], ...NAMED_WORDS)) calls.push(readName(tokens, firstStatement(tokens)));
   for (let i = 0; i < tokens.length; i += 1) {
     if (!isWord(tokens[i], 'EXEC', 'EXECUTE') || isWord(tokens[i + 1], 'AS')) continue;
-    calls.push(readName(tokens, isVariable(tokens[i + 1]) && isPunct(tokens[i + 2], '=') ? i + 3 : i + 1));
+    calls.push(readName(tokens, callTargetAt(tokens, i)));
   }
   return calls.filter((parts) => parts.length > 0 && parts.at(-1) !== '');
 }
@@ -652,21 +654,31 @@ export function commitCount(batches) {
  * @param {string} definition
  * @returns {string | undefined}
  */
-export function moduleTransactionControl(definition) {
-  if (typeof definition !== 'string' || definition.trim() === '') return 'a definition this login cannot read';
+export const moduleTransactionControl = (definition) => inspectModule(definition).control;
+
+/**
+ * What the module check reads from one definition: the transaction control
+ * moduleTransactionControl reports and, when there is none, the last part of each procedure name
+ * it calls, upper-cased.
+ * @param {string} definition
+ * @returns {{ control: string | undefined, calls: string[] }}
+ */
+export function inspectModule(definition) {
+  const holding = (control) => ({ control, calls: [] });
+  if (typeof definition !== 'string' || definition.trim() === '') return holding('a definition this login cannot read');
   const { tokens, refusal } = tokenizeOrRefuse(definition);
-  if (refusal) return 'an unreadable definition';
+  if (refusal) return holding('an unreadable definition');
   for (let i = 0; i < tokens.length; i += 1) {
-    if (isWord(tokens[i], ...TRANSACTION_END)) return tokens[i].value;
-    if (isWord(tokens[i], 'BEGIN') && isWord(tokens[i + 1], ...TRAN, 'DISTRIBUTED')) return `BEGIN ${tokens[i + 1].value}`;
-    if (isWord(tokens[i], 'SAVE') && isWord(tokens[i + 1], ...TRAN)) return `SAVE ${tokens[i + 1].value}`;
+    const control = transactionControlAt(tokens, i);
+    if (control !== undefined) return holding(control);
     if (isWord(tokens[i], 'EXEC', 'EXECUTE')) {
-      const target = isVariable(tokens[i + 1]) && isPunct(tokens[i + 2], '=') ? i + 3 : i + 1;
-      if (isPunct(tokens[target], '(') || isVariable(tokens[target])) return 'dynamic SQL';
+      const target = callTargetAt(tokens, i);
+      if (isPunct(tokens[target], '(') || isVariable(tokens[target])) return holding('dynamic SQL');
     }
   }
-  if (callNames(tokens).some((parts) => parts.length >= 3)) return 'a cross-database call';
-  return undefined;
+  const names = callNames(tokens);
+  if (names.some((parts) => parts.length >= 3)) return holding('a cross-database call');
+  return { control: undefined, calls: names.map((parts) => parts.at(-1)) };
 }
 
 /**
@@ -732,12 +744,6 @@ const PROC_TRIGGER_EVENTS = new Map([
   ['SP_RENAMEDB', ['ALTER_DATABASE']],
 ]);
 
-const DIRECT_DDL_EVENTS = new Map([
-  ['DATABASE', 'DATABASE'],
-  ['LOGIN', 'LOGIN'],
-  ['CREDENTIAL', 'CREDENTIAL'],
-]);
-
 function readDdlVerbs(tokens, i) {
   if (isWord(tokens[i], 'CREATE')) {
     if (isWord(tokens[i + 1], 'OR') && isWord(tokens[i + 2], 'ALTER')) return { verbs: ['CREATE', 'ALTER'], next: i + 3 };
@@ -770,8 +776,8 @@ function matchDdlAt(events, tokens, i) {
     addVerbEvents(events, verbs, 'CREDENTIAL');
     return;
   }
-  if (t0?.kind === 'word' && DIRECT_DDL_EVENTS.has(t0.value)) {
-    addVerbEvents(events, verbs, DIRECT_DDL_EVENTS.get(t0.value));
+  if (isWord(t0, 'DATABASE', 'LOGIN', 'CREDENTIAL')) {
+    addVerbEvents(events, verbs, t0.value);
     return;
   }
   if (isWord(t0, 'SERVER') && isWord(t1, 'ROLE')) {

@@ -46,11 +46,10 @@ export function isInTextDenseWindow(timestampSec, windows) {
  *
  * @param {number|null|undefined} timestampSec
  * @param {DensificationWindow[]} windows
- * @param {boolean} [forceTextDense=false]
  * @returns {'1280x720'|'1920x1080'}
  */
-export function resolveReadResolution(timestampSec, windows, forceTextDense = false) {
-  if (forceTextDense || isInTextDenseWindow(timestampSec, windows)) {
+export function resolveReadResolution(timestampSec, windows) {
+  if (isInTextDenseWindow(timestampSec, windows)) {
     return NATIVE_ESCALATION_RESOLUTION;
   }
   return DEFAULT_DETAIL_RESOLUTION;
@@ -65,9 +64,6 @@ export function resolveReadResolution(timestampSec, windows, forceTextDense = fa
  * @returns {SelectedFrame}
  */
 export function toSelectedFrame(frame, priorityScore, windows) {
-  const textDense = isInTextDenseWindow(frame.timestampSec, windows);
-  const readResolution = textDense ? NATIVE_ESCALATION_RESOLUTION : DEFAULT_DETAIL_RESOLUTION;
-
   return {
     path: frame.path,
     file: frame.file,
@@ -76,8 +72,8 @@ export function toSelectedFrame(frame, priorityScore, windows) {
     timestampMethod: frame.timestampMethod,
     timestampErrorSec: frame.timestampErrorSec,
     priorityScore,
-    textDense,
-    readResolution,
+    textDense: isInTextDenseWindow(frame.timestampSec, windows),
+    readResolution: resolveReadResolution(frame.timestampSec, windows),
     likelyDuplicate: frame.likelyDuplicate,
     isInterval: frame.isInterval,
   };

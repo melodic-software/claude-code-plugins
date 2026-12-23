@@ -49,10 +49,7 @@ that open in any browser.
 
 ## Settings
 
-| Setting | Default | Purpose |
-|---|---|---|
-| `output_dir` | unset (ask) | Where outputs go when the request and the project name no location |
-| `backend` | `native` | `native` or `aseprite` |
+The Options reference below lists the options.
 
 A project can name its own assets folder in its `CLAUDE.md`; that wins over `output_dir`.
 

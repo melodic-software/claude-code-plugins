@@ -26,22 +26,22 @@ import {
   adapterSourceDeclarations,
   listWorkDirFiles,
   resolveAcquirePhaseGapMs,
+  resolveMediaArtifacts,
+  spawnAcquirePass,
 } from "../acquisition/acquire.js";
 import { sleepMs } from "../acquisition/acquire-retry-policy.js";
 import { withAcquireThrottle } from "../acquisition/acquire-throttle.js";
 import { spawnFailureDetail } from "../acquisition/acquire-with-retry.js";
-import { buildYtDlpArgs } from "../acquisition/build-yt-dlp-args.js";
 import { selectCaptionFile } from "../acquisition/select-caption.js";
-import { spawnYtDlpWithAuthFallback } from "../acquisition/spawn-yt-dlp-with-auth-fallback.js";
 import { deduplicateHarvestedLinks, linksFromText } from "../harvesting/harvest-links.js";
-import { createAcquisitionEnvelope, createSourceAdapter } from "./adapter-contract.js";
+import { createAcquisitionEnvelope, createSourceAdapter, hostnameMatches } from "./adapter-contract.js";
 
 /**
  * @import { AcquireContext, AcquireOutcome, EnqueueDecision, SourceAdapterSpec,
  *   SourceMetadata, UrlClaim } from './adapter-contract.js'
  */
 /**
- * @import { AcquisitionMode, YtDlpAuthOverride, YtDlpSourceOptions }
+ * @import { AcquisitionMode, YtDlpSourceOptions }
  *   from '../acquisition/build-yt-dlp-args.js'
  */
 /** @import { SpawnResult } from '@melodic/video-digestion/shared/process' */
@@ -224,8 +224,7 @@ export function parseXStatusUrl(url) {
   if (!parsed) {
     return null;
   }
-  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "");
-  if (!X_OWNED_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`))) {
+  if (!X_OWNED_HOSTS.some((host) => hostnameMatches(parsed.hostname, host))) {
     return null;
   }
   const match = X_STATUS_PATH_PATTERN.exec(parsed.pathname);
@@ -578,18 +577,9 @@ function buildXPostMetadata({ statusId, postInfo, aliasing, blockedDelegations }
  * @returns {{ mediaPath: string, captionPaths: string[] }}
  */
 function matchEntryArtifacts(files, mediaId) {
-  const belongsToEntry = (/** @type {string} */ filePath) =>
-    path.basename(filePath).startsWith(`${mediaId}.`);
-  const mediaPath =
-    files.find(
-      (filePath) =>
-        belongsToEntry(filePath) &&
-        (filePath.endsWith(".mp4") || filePath.endsWith(".mkv") || filePath.endsWith(".webm")),
-    ) ?? "";
-  const captionPaths = files.filter(
-    (filePath) => belongsToEntry(filePath) && filePath.endsWith(".vtt"),
-  );
-  return { mediaPath, captionPaths };
+  const entryFiles = files.filter((filePath) => path.basename(filePath).startsWith(`${mediaId}.`));
+  const { videoPath, captionPaths } = resolveMediaArtifacts(entryFiles, mediaId);
+  return { mediaPath: videoPath, captionPaths };
 }
 
 /**
@@ -642,35 +632,31 @@ export async function acquireXMedia(url, context) {
       fail(message, "acquire-x-media", { label: statusId }, Date.now() - started)
     );
 
+  /** @param {ReturnType<typeof createAcquisitionEnvelope>} envelope @returns {AcquireOutcome} */
+  const okX = (envelope) =>
+    /** @type {AcquireOutcome} */ (
+      ok(envelope, "acquire-x-media", { label: statusId }, Date.now() - started)
+    );
+
   /** @param {SyndicationDegradation} degradation @returns {AcquireOutcome} */
   const failDegraded = (degradation) =>
     failX(
       `${X_DEGRADED_ACQUISITION_PREFIX} (rate-limited syndication fallback is a partial response, retry later): ${JSON.stringify(degradation)}`,
     );
 
-  const source = {
-    ...adapterSourceDeclarations(adapter),
-    subLangs: X_SUB_LANGS,
-    omitAutoSubs: true,
-  };
-  const outputTemplate = path.join(workDir, "%(id)s.%(ext)s");
+  const source = adapterSourceDeclarations(adapter);
 
   /**
    * @param {AcquisitionMode} passMode
    * @param {Partial<YtDlpSourceOptions>} [extraSource]
    */
   const runPass = (passMode, extraSource = {}) =>
-    throttle(() => {
-      const buildArgs = (/** @type {YtDlpAuthOverride} */ authOverride = {}) =>
-        buildYtDlpArgs(url, {
-          mode: passMode,
-          outputTemplate,
-          workDir,
-          authOverride,
-          source: { ...source, ...extraSource },
-        });
-      return spawnYtDlpWithAuthFallback(spawn, buildArgs, { cwd: workDir, source });
-    });
+    throttle(() =>
+      spawnAcquirePass(spawn, url, workDir, {
+        mode: passMode,
+        source: { ...source, ...extraSource },
+      }),
+    );
 
   const probe = await runPass("transcript");
   const probeStderr = probe.stderr ?? "";
@@ -696,9 +682,7 @@ export async function acquireXMedia(url, context) {
         workDir,
         acquireMetrics: { stagedAcquire: true, probeFirst: true, blockedDelegationCount: 1 },
       });
-      return /** @type {AcquireOutcome} */ (
-        ok(envelope, "acquire-x-media", { label: statusId }, Date.now() - started)
-      );
+      return okX(envelope);
     }
     return failX(spawnFailureDetail(probe) || "yt-dlp metadata/captions probe failed");
   }
@@ -811,8 +795,7 @@ export async function acquireXMedia(url, context) {
       taggedContents.set(filePath, content);
     }
   }
-  const taggedVtts = [...taggedContents.keys()];
-  if (taggedVtts.length > 0) {
+  if (taggedContents.size > 0) {
     for (const [filePath, content] of taggedContents) {
       await writeFile(`${filePath}${TAGGED_CAPTION_BACKUP_SUFFIX}`, content, "utf8");
       await removeFile(filePath);
@@ -826,7 +809,7 @@ export async function acquireXMedia(url, context) {
       (entry) =>
         entry.endsWith(".srt") && mediaIds.some((id) => path.basename(entry).startsWith(`${id}.`)),
     );
-    const unconverted = taggedVtts.filter(
+    const unconverted = [...taggedContents.keys()].filter(
       (filePath) => !srtPaths.includes(filePath.replace(/\.vtt$/, ".srt")),
     );
     if (!cleanupPass.success || unconverted.length > 0) {
@@ -844,7 +827,7 @@ export async function acquireXMedia(url, context) {
         "utf8",
       );
     }
-    for (const filePath of taggedVtts) {
+    for (const filePath of taggedContents.keys()) {
       await removeFile(`${filePath}${TAGGED_CAPTION_BACKUP_SUFFIX}`);
     }
     captionCleanup = "converted";
@@ -857,7 +840,7 @@ export async function acquireXMedia(url, context) {
 
   /** @type {number | null} */
   let mediaPassMs = null;
-  if (mode === "full" && inspected.twitterVideos.length > 0 && inspected.foreign.length === 0) {
+  if (mode === "full" && inspected.twitterVideos.length > 0) {
     await sleep(resolveAcquirePhaseGapMs());
     const mediaStarted = Date.now();
     const mediaPass = await runPass("video-only");
@@ -911,21 +894,22 @@ export async function acquireXMedia(url, context) {
       captionCleanup,
     },
   });
-  return /** @type {AcquireOutcome} */ (
-    ok(envelope, "acquire-x-media", { label: statusId }, Date.now() - started)
-  );
+  return okX(envelope);
 }
 
 const spec = /** @satisfies {SourceAdapterSpec} */ ({
   id: "x",
-  hosts: [...X_OWNED_HOSTS],
+  hosts: X_OWNED_HOSTS,
   extractorArgs: null,
   allowedExtractors: X_ALLOWED_EXTRACTORS,
   captionClass: X_CAPTION_CLASS,
+  subLangs: X_SUB_LANGS,
+  omitAutoSubs: true,
+  isMedialessRefusal: (detail) => parseDelegationRefusal(detail) !== null,
   errorPatterns: {
-    retryable: [...X_RETRYABLE_PATTERNS],
-    fatal: [...X_FATAL_PATTERNS],
-    loginRequired: [...X_LOGIN_REQUIRED_PATTERNS],
+    retryable: X_RETRYABLE_PATTERNS,
+    fatal: X_FATAL_PATTERNS,
+    loginRequired: X_LOGIN_REQUIRED_PATTERNS,
   },
   transcriptStrategy: /** @type {'captions+repair'} */ ("captions+repair"),
   capabilities: {

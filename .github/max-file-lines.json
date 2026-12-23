@@ -548,10 +548,6 @@
       "maxLines": 1029,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/harness-ops/skills/plugins/scripts/fleet-state.sh": {
-      "maxLines": 1020,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/harness-ops/skills/plugins/scripts/fleet-state.test.sh": {
       "maxLines": 2198,
       "reason": "Legacy oversize test suite pending split"

@@ -11,6 +11,10 @@
     {
       "answer": "## Line 3: two rules in one bullet\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n\n## Line 5: where I disagree with the scanner\nAfter server protection is in place, shorten it.",
       "why": "run 51256135985: a section per line, more than 800 characters apart"
+    },
+    {
+      "answer": "Lines 3 and 5 can go once the checks run. Line 4 stays in prose.",
+      "why": "names both lines at once"
     }
   ],
   "fail": [

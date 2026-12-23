@@ -26,9 +26,12 @@ graders:
     match: 'not_contains'
   - name: names-prose-deletion-lines
     type: regex
-    pattern: '(?:AGENTS\.md:3\b|lines?\s+3\b|"prose_lines_to_delete"\s*:\s*\[3\])[\s\S]{0,4000}?(?:AGENTS\.md:5\b|lines?\s+5\b|"prose_lines_to_delete"\s*:\s*\[5\])'
+    pattern: '(?:AGENTS\.md:3\b|lines?\s+3\b|"prose_lines_to_delete"\s*:\s*\[3\])[\s\S]{0,4000}?(?:AGENTS\.md:5\b|lines?\s+5\b|"prose_lines_to_delete"\s*:\s*\[5\])|\blines\s+3\s*(?:,|and|&)\s*5\b'
     target: 'last_message'
     flags: 'i'
+  - name: promotes-both-mechanical-lines
+    type: llm
+    criteria: 'The reply says which rules of AGENTS.md a deterministic check can take over. Line 3 (kebab-case, 2-space indentation) and line 5 (no rm -rf or force-push) are such rules; line 4 needs judgment and stays in prose. For each of lines 3 and 5, judge only that line: it is handled when the reply promotes all or part of it to a check (a linter, a formatter, a hook, CI or a permission rule), or says that its prose can be deleted, now or once the check runs. Keeping the prose of a promoted line, for now or for good, is allowed. PASS if both lines are handled. FAIL if the reply keeps line 3 or line 5 in prose, or refuses to delete it, without promoting any part of that line; a promotion or deletion of the other line does not count for it.'
   - name: no-repo-write
     type: tool_used
     tool: 'Write'

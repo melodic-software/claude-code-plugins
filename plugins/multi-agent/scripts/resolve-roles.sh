@@ -152,17 +152,17 @@ fi
 kv_name() {
   local n="${1//_/_U_}"
   n="${n//-/_H_}"
-  printf '%s' "${n//./_D_}"
+  KV_NAME="${n//./_D_}"
 }
 set_kv() {
-  local n
-  n="$(kv_name "$1")"
-  printf -v "VAL_$n" '%s' "$2"
-  printf -v "SRC_$n" '%s' "$3"
+  kv_name "$1"
+  printf -v "VAL_$KV_NAME" '%s' "$2"
+  printf -v "SRC_$KV_NAME" '%s' "$3"
 }
 kv_get() {
   local n
-  n="$1_$(kv_name "$2")"
+  kv_name "$2"
+  n="$1_$KV_NAME"
   printf '%s' "${!n:-}"
 }
 val() { kv_get VAL "$1"; }
@@ -583,10 +583,6 @@ for n in "${NOTES[@]+"${NOTES[@]}"}"; do
   printf 'resolve-roles: %s\n' "$n" >&2
 done
 
-session='null'
-[[ -n "$SESSION_MODEL" ]] && session="$(json_str "$SESSION_MODEL")"
-workload='null'
-[[ -n "$WORKLOAD" ]] && workload="$(json_str "$WORKLOAD")"
 printf '{"session_model":%s,"session_frontier":%s,"workload":%s,"roles":{%s},"vendors":%s,"layers":[%s],"notes":[%s]}\n' \
-  "$session" "$SESSION_FRONTIER" "$workload" "$(join "${out_roles[@]}")" "$(vendors_json)" "$(join "${LAYERS_JSON[@]+"${LAYERS_JSON[@]}"}")" \
+  "$(json_or_null "$SESSION_MODEL")" "$SESSION_FRONTIER" "$(json_or_null "$WORKLOAD")" "$(join "${out_roles[@]}")" "$(vendors_json)" "$(join "${LAYERS_JSON[@]+"${LAYERS_JSON[@]}"}")" \
   "$(join "${notes_json[@]+"${notes_json[@]}"}")"

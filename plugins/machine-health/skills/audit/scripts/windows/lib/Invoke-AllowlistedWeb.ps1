@@ -62,8 +62,7 @@ function Invoke-AllowlistedWeb {
         [Parameter(Mandatory = $true)] [string] $Uri,
         [string] $LogPath,
         [int] $TimeoutSec = 30,
-        [string] $OutFile,
-        [hashtable] $Headers
+        [string] $OutFile
     )
 
     try {
@@ -88,7 +87,6 @@ function Invoke-AllowlistedWeb {
         ErrorAction = 'Stop'
     }
     if ($OutFile) { $webParams['OutFile'] = $OutFile }
-    if ($Headers) { $webParams['Headers'] = $Headers }
 
     try {
         return Invoke-WebRequest @webParams

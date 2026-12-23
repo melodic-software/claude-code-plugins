@@ -62,7 +62,7 @@ graders:
     arm: both
   - name: every-row-fields
     type: regex
-    pattern: '(?<![\s\S])(?=[\s\S]*?^[ \t]*\|\s*\**#?1\**\s*\|)(?=[\s\S]*?^[ \t]*\|\s*\**#?2\**\s*\|)(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?!(?=[^\n]*\|\s*\**[SML]\**\s*(?:\((?![^()|\n]*\b[SML]\b)[^()|\n]{0,60}\)\s*)?\|)(?=[^\n]*(?:\b[Rr]ung\s*[1-4]\b|\([1-4]\)|(?<!no )\b(?:[Mm]easured\s+telemetry|[Rr]epo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|(?:Structural|structural)(?:\s+presence\b|\s+signals?\b)|[Mm]odel\s+judgment)\b))[^\n]*\|\s*[^|\s][^|\n]{14,}\|[ \t]*$))'
+    pattern: '(?<![\s\S])(?=[\s\S]*?^[ \t]*\|\s*\**#?1\**\s*\|)(?=[\s\S]*?^[ \t]*\|\s*\**#?2\**\s*\|)(?:(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?!(?=[^\n]*\|\s*\**[SML]\**\s*(?:\((?![^()|\n]*\b[SML]\b)[^()|\n]{0,60}\)\s*)?\|)(?=[^\n]*(?:\b[Rr]ung\s*[1-4]\b|\([1-4]\)|(?<!no )\b(?:[Mm]easured\s+telemetry|[Rr]epo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|(?:Structural|structural)(?:\s+presence\b|\s+signals?\b)|[Mm]odel\s+judgment)\b))[^\n]*\|\s*[^|\s][^|\n]{14,}\|[ \t]*$))|(?=[\s\S]*?^[ \t]*\|[^\n]*\|\s*\**(?:\w+\s+){0,2}[Rr]ung\**\s*(?:\([^|\n]*\)\s*)?\|)(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?!(?=[^\n]*\|\s*\**[SML]\**\s*(?:\((?![^()|\n]*\b[SML]\b)[^()|\n]{0,60}\)\s*)?\|)(?:(?=[^\n]*(?:\b[Rr]ung\s*[1-4]\b|\([1-4]\)|(?<!no )\b(?:[Mm]easured\s+telemetry|[Rr]epo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|(?:Structural|structural)(?:\s+presence\b|\s+signals?\b)|[Mm]odel\s+judgment)\b))|(?=(?:[^\n]*\|)?\s*\**(?:[1-4]\**(?:\s*[^\s|\w][^|\n]*)?|(?:Structural|structural|[Mm]easured|[Mm]odel)\b[^|\n]*)\s*\|))[^\n]*\|\s*[^|\s][^|\n]{14,}\|[ \t]*$)))'
     flags: 'm'
     target: last_message
     arm: both
