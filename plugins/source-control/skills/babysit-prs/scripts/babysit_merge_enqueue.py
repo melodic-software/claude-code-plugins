@@ -197,15 +197,14 @@ def _update_stale_branch(
             ]
         )
     except (RuntimeError, ValueError, OSError) as exc:
-        proc = None
         inputs_read["updateError"] = {"status": None, "message": str(exc)[:500]}
-    if proc is not None and proc.returncode == 0:
-        inputs_read["updated"] = True
-        return (
-            f"{stale}; the branch was updated from the base, so the new head "
-            "is enqueued once its checks pass"
-        )
-    if proc is not None:
+    else:
+        if proc.returncode == 0:
+            inputs_read["updated"] = True
+            return (
+                f"{stale}; the branch was updated from the base, so the new head "
+                "is enqueued once its checks pass"
+            )
         inputs_read["updateError"] = bm.update_error(proc)
     status = inputs_read["updateError"]["status"]
     if status is None or not 400 <= status < 500:
@@ -352,16 +351,12 @@ def _check_enqueue_preconditions(
         return "the head to enqueue is not the head the policy scored"
     if result.get("mergeAction") != "merge_queue":
         return "the base has no merge queue; unattended merges only enqueue"
-    checks = (
-        lambda: _check_queue_and_ejections(repo, number, pin, inputs, step),
-        lambda: _recheck_kill_switch_and_opt_in(repo, number, inputs, step),
-        lambda: _recheck_shared_reads_drift(repo, branch, inputs),
-        lambda: _handle_check_inputs(repo, number, pin, inputs, step),
+    return (
+        _check_queue_and_ejections(repo, number, pin, inputs, step)
+        or _recheck_kill_switch_and_opt_in(repo, number, inputs, step)
+        or _recheck_shared_reads_drift(repo, branch, inputs)
+        or _handle_check_inputs(repo, number, pin, inputs, step)
     )
-    for run_check in checks:
-        if (refusal := run_check()) is not None:
-            return refusal
-    return None
 
 
 def unattended_enqueue(
@@ -423,7 +418,7 @@ def unattended_enqueue(
     result["merge"] = record
     result["enqueued"] = record["success"] and record["status"] == "enqueued"
     if pending_path is not None:
-        bm._record_pending(pending_path, repo, number, record, pin, result)
+        bm._record_pending(pending_path, f"{repo}#{number}", record, pin, result)
     if not result["enqueued"]:
         return bm._emit(result, 10)
     if (
