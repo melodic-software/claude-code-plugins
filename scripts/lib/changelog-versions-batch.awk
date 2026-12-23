@@ -1,8 +1,18 @@
-function sort_key(v,   core, n, f) {
+function sort_key(v,   core, f) {
   core = v
   sub(/[+-].*$/, "", core)
-  n = split(core, f, ".")
-  return sprintf("%05d.%05d.%05d", f[1] + 0, (n >= 2 ? f[2] + 0 : 0), (n >= 3 ? f[3] + 0 : 0))
+  split(core, f, ".")
+  return sprintf("%05d.%05d.%05d", f[1] + 0, f[2] + 0, f[3] + 0)
+}
+
+function leaves_comment_open(rem,   q, r) {
+  while ((q = index(rem, "<!--")) > 0) {
+    rem = substr(rem, q + 4)
+    r = index(rem, "-->")
+    if (r == 0) return 1
+    rem = substr(rem, r + 3)
+  }
+  return 0
 }
 
 function finish_file() {
@@ -35,14 +45,7 @@ mode == "first" && got { next }
   if (!infence && inhtml) {
     p = index($0, "-->")
     if (p == 0) next
-    inhtml = 0
-    rem = substr($0, p + 3)
-    while ((q = index(rem, "<!--")) > 0) {
-      rem = substr(rem, q + 4)
-      r = index(rem, "-->")
-      if (r == 0) { inhtml = 1; break }
-      rem = substr(rem, r + 3)
-    }
+    inhtml = leaves_comment_open(substr($0, p + 3))
     next
   }
   if (match($0, /^ ? ? ?`+/) || match($0, /^ ? ? ?~+/)) {
@@ -63,34 +66,27 @@ mode == "first" && got { next }
   if (infence) next
   if (match($0, /^##[ \t]+\[?[0-9]+\.[0-9]+(\.[0-9]+)?([+-][0-9A-Za-z][0-9A-Za-z.-]*)?\]?(\(|$|[ \t\r])/)) {
     h = substr($0, RSTART, RLENGTH)
-    if (match(h, /[0-9]+\.[0-9]+(\.[0-9]+)?([+-][0-9A-Za-z][0-9A-Za-z.-]*)?/)) {
-      v = substr(h, RSTART, RLENGTH)
-      if (mode == "first") {
-        printf "%s\t%s\n", FILENAME, v
-        got = 1
-        next
-      }
-      if (v in seen) {
-        if (seen[v] == 1) dup_list = (dup_list == "" ? v : dup_list " " v)
-        seen[v]++
-      } else {
-        seen[v] = 1
-      }
-      k = (v in key_of) ? key_of[v] : (key_of[v] = sort_key(v))
-      if (ord_bad == "" && prev_key != "" && k > prev_key) {
-        ord_bad = v "\t" prev
-      }
-      prev = v
-      prev_key = k
+    match(h, /[0-9]+\.[0-9]+(\.[0-9]+)?([+-][0-9A-Za-z][0-9A-Za-z.-]*)?/)
+    v = substr(h, RSTART, RLENGTH)
+    if (mode == "first") {
+      printf "%s\t%s\n", FILENAME, v
+      got = 1
+      next
     }
+    if (v in seen) {
+      if (seen[v] == 1) dup_list = (dup_list == "" ? v : dup_list " " v)
+      seen[v]++
+    } else {
+      seen[v] = 1
+    }
+    k = (v in key_of) ? key_of[v] : (key_of[v] = sort_key(v))
+    if (ord_bad == "" && prev_key != "" && k > prev_key) {
+      ord_bad = v "\t" prev
+    }
+    prev = v
+    prev_key = k
   }
-  rem = $0
-  while ((q = index(rem, "<!--")) > 0) {
-    rem = substr(rem, q + 4)
-    r = index(rem, "-->")
-    if (r == 0) { inhtml = 1; break }
-    rem = substr(rem, r + 3)
-  }
+  inhtml = leaves_comment_open($0)
 }
 
 END { finish_file() }

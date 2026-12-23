@@ -121,41 +121,40 @@ standards_cache::glob_to_ere() {
   }'
 }
 
+standards_cache::_globs_to_res() {
+  local -n _sc_res_out="$1"
+  local _sc_glob
+  local -a _sc_globs=()
+  _sc_res_out=()
+  [[ -n "$2" ]] || return 0
+  IFS=$'\036' read -ra _sc_globs <<<"$2"
+  for _sc_glob in "${_sc_globs[@]}"; do
+    if [[ -n "$_sc_glob" ]]; then
+      _sc_res_out+=("$(standards_cache::glob_to_ere "$_sc_glob")")
+    fi
+  done
+}
+
+standards_cache::_matches_any() {
+  local path="$1" re
+  shift
+  for re in "$@"; do
+    [[ "$path" =~ $re ]] && return 0
+  done
+  return 1
+}
+
 standards_cache::filter_paths() {
-  local globs_csv="${1:-}" excludes_csv="${2:-}" p g matched excluded
-  local -a inc_res=() exc_res=() parts=()
-  if [[ -n "$globs_csv" ]]; then
-    IFS=$'\036' read -ra parts <<<"$globs_csv"
-    for g in "${parts[@]}"; do
-      [[ -n "$g" ]] && inc_res+=("$(standards_cache::glob_to_ere "$g")")
-    done
-  fi
-  if [[ -n "$excludes_csv" ]]; then
-    IFS=$'\036' read -ra parts <<<"$excludes_csv"
-    for g in "${parts[@]}"; do
-      [[ -n "$g" ]] && exc_res+=("$(standards_cache::glob_to_ere "$g")")
-    done
-  fi
+  local p
+  local -a inc_res exc_res
+  standards_cache::_globs_to_res inc_res "${1:-}"
+  standards_cache::_globs_to_res exc_res "${2:-}"
   while IFS= read -r p; do
     [[ -n "$p" ]] || continue
     if ((${#inc_res[@]} > 0)); then
-      matched=0
-      for g in "${inc_res[@]}"; do
-        if [[ "$p" =~ $g ]]; then
-          matched=1
-          break
-        fi
-      done
-      ((matched)) || continue
+      standards_cache::_matches_any "$p" "${inc_res[@]}" || continue
     fi
-    excluded=0
-    for g in "${exc_res[@]}"; do
-      if [[ "$p" =~ $g ]]; then
-        excluded=1
-        break
-      fi
-    done
-    ((excluded)) && continue
+    standards_cache::_matches_any "$p" "${exc_res[@]}" && continue
     printf '%s\n' "$p"
   done
 }
