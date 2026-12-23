@@ -212,7 +212,9 @@ fi
 visibility=UNKNOWN
 if [[ -n "$repo_path" ]] && { [[ "$host" == github.com ]] ||
   (unset GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN && gh auth status --hostname "$host" >/dev/null 2>&1); }; then
-  v=$(gh api --hostname "$host" "repos/$repo_path" --jq '.visibility' 2>/dev/null | tr -d '\r' | tr '[:lower:]' '[:upper:]')
+  v=$(jq -r --arg repo "$repo_path" '.base.repo | select(.full_name == $repo) | .visibility // empty' "$work/pull.json")
+  [[ -n "$v" ]] || v=$(gh api --hostname "$host" "repos/$repo_path" --jq '.visibility' 2>/dev/null)
+  v=$(tr -d '\r' <<<"$v" | tr '[:lower:]' '[:upper:]')
   [[ "$v" =~ ^(PUBLIC|PRIVATE|INTERNAL)$ ]] && visibility="$v"
 fi
 
