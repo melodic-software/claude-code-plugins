@@ -284,3 +284,40 @@ test("markerDir fallback never writes under os.tmpdir() and uses user-private XD
   const fromHome = markerDir({ HOME: fakeHome, TMPDIR: "/tmp" });
   assert.equal(fromHome, path.join(fakeHome, ".cache", "discipline", "sweep-all-audit"));
 });
+
+test("markerDir takes the first usable source in order and skips unexpanded placeholders", async (t) => {
+  const { markerDir } = await import("../scripts/sweep-audit-guard.mjs");
+  const base = scratch(t);
+  const at = (name) => path.join(base, name);
+  const env = {
+    CLAUDE_PLUGIN_DATA: at("plugin-data"),
+    XDG_STATE_HOME: at("state"),
+    XDG_CACHE_HOME: at("cache"),
+    LOCALAPPDATA: at("local"),
+    HOME: at("home"),
+  };
+  assert.equal(markerDir(env, at("override"), at("data")), at("override"));
+  assert.equal(markerDir(env, "", at("data")), path.join(at("data"), "sweep-all-audit"));
+  for (const [key, suffix] of [
+    ["CLAUDE_PLUGIN_DATA", []],
+    ["XDG_STATE_HOME", ["discipline"]],
+    ["XDG_CACHE_HOME", ["discipline"]],
+    ["LOCALAPPDATA", ["discipline"]],
+  ]) {
+    assert.equal(markerDir(env, "", "${CLAUDE_PLUGIN_DATA}"), path.join(env[key], ...suffix, "sweep-all-audit"), key);
+    env[key] = "${UNEXPANDED}";
+  }
+  assert.equal(markerDir(env), path.join(at("home"), ".cache", "discipline", "sweep-all-audit"));
+});
+
+test("a relative tool path is resolved against the payload cwd", async (t) => {
+  const { evaluateToolCall, normalizeCwd } = await import("../scripts/sweep-audit-guard.mjs");
+  const base = scratch(t);
+  const markers = [{ realCwd: normalizeCwd(path.join(base, "armed")) }];
+  const call = (cwd, filePath) =>
+    evaluateToolCall({ agent_id: "a", cwd, tool_name: "Write", tool_input: { file_path: filePath } }, markers);
+  assert.match(call(path.join(base, "other"), "../armed/x.md"), /Write is denied/);
+  assert.equal(call(path.join(base, "other"), "x.md"), null);
+  assert.equal(call("", "x.md"), null);
+  assert.match(call("", path.join(base, "armed", "x.md")), /Write is denied/);
+});

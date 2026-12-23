@@ -7,7 +7,6 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-const DATA_PLACEHOLDER = "${CLAUDE_PLUGIN_DATA}";
 export const DEFAULT_TTL_MS = 2 * 60 * 60 * 1000;
 const WRITE_TOOLS = new Set(["Write", "Edit", "NotebookEdit", "MultiEdit"]);
 const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
@@ -54,29 +53,17 @@ export function normalizeCwd(dir) {
 }
 
 function isUsablePath(value) {
-  return typeof value === "string" && value.length > 0 && value !== DATA_PLACEHOLDER && !value.includes("${");
+  return typeof value === "string" && value.length > 0 && !value.includes("${");
 }
 
 export function markerDir(env = process.env, override = "", dataDir = "") {
   if (isUsablePath(override)) return path.resolve(override);
-  if (isUsablePath(dataDir)) {
-    return path.join(path.resolve(dataDir), "sweep-all-audit");
-  }
-  const data = env.CLAUDE_PLUGIN_DATA ?? "";
-  if (isUsablePath(data)) {
-    return path.join(path.resolve(data), "sweep-all-audit");
-  }
-  if (isUsablePath(env.XDG_STATE_HOME)) {
-    return path.join(path.resolve(env.XDG_STATE_HOME), "discipline", "sweep-all-audit");
-  }
-  if (isUsablePath(env.XDG_CACHE_HOME)) {
-    return path.join(path.resolve(env.XDG_CACHE_HOME), "discipline", "sweep-all-audit");
-  }
-  if (isUsablePath(env.LOCALAPPDATA)) {
-    return path.join(path.resolve(env.LOCALAPPDATA), "discipline", "sweep-all-audit");
-  }
-  const home = env.HOME || env.USERPROFILE || homedir();
-  return path.join(path.resolve(home), ".cache", "discipline", "sweep-all-audit");
+  const data = [dataDir, env.CLAUDE_PLUGIN_DATA].find(isUsablePath);
+  if (data) return path.join(path.resolve(data), "sweep-all-audit");
+  const cache =
+    [env.XDG_STATE_HOME, env.XDG_CACHE_HOME, env.LOCALAPPDATA].find(isUsablePath) ??
+    path.join(path.resolve(env.HOME || env.USERPROFILE || homedir()), ".cache");
+  return path.join(path.resolve(cache), "discipline", "sweep-all-audit");
 }
 
 export function markerPathForCwd(dir, cwd) {
@@ -117,17 +104,21 @@ export function readLiveMarkers(dir, now = Date.now()) {
   return live;
 }
 
-function hashUntrackedFiles(hasher, repoRoot) {
-  let raw = "";
+function gitOutput(root, args) {
   try {
-    raw = execFileSync("git", ["-C", repoRoot, "ls-files", "--others", "--exclude-standard", "-z"], {
+    return execFileSync("git", ["-C", root, ...args], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       maxBuffer: 16 * 1024 * 1024,
     });
   } catch {
-    return;
+    return null;
   }
+}
+
+function hashUntrackedFiles(hasher, repoRoot) {
+  const raw = gitOutput(repoRoot, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  if (raw === null) return;
   const relPaths = raw.split("\0").filter(Boolean).sort();
   for (const rel of relPaths) {
     const full = path.join(repoRoot, rel);
@@ -160,23 +151,12 @@ function hashUntrackedFiles(hasher, repoRoot) {
 
 export function captureTreeDigest(cwd) {
   const realCwd = normalizeCwd(cwd);
-  const runGit = (args) => {
-    try {
-      return execFileSync("git", ["-C", realCwd, ...args], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        maxBuffer: 16 * 1024 * 1024,
-      });
-    } catch {
-      return null;
-    }
-  };
-  const status = runGit(["status", "--porcelain=v1", "-uall"]);
+  const status = gitOutput(realCwd, ["status", "--porcelain=v1", "-uall"]);
   if (status === null) return { git: false, sha256: null, status: "" };
-  const unstaged = runGit(["diff", "--no-ext-diff"]) ?? "";
-  const staged = runGit(["diff", "--cached", "--no-ext-diff"]) ?? "";
-  const head = (runGit(["rev-parse", "HEAD"]) ?? "").trim();
-  const topLevel = (runGit(["rev-parse", "--show-toplevel"]) ?? "").trim() || realCwd;
+  const unstaged = gitOutput(realCwd, ["diff", "--no-ext-diff"]) ?? "";
+  const staged = gitOutput(realCwd, ["diff", "--cached", "--no-ext-diff"]) ?? "";
+  const head = (gitOutput(realCwd, ["rev-parse", "HEAD"]) ?? "").trim();
+  const topLevel = (gitOutput(realCwd, ["rev-parse", "--show-toplevel"]) ?? "").trim() || realCwd;
   const hasher = createHash("sha256")
     .update(head)
     .update("\0")
@@ -211,12 +191,10 @@ export function verifyAndDisarmAuditGuard(cwd, dir) {
   const realCwd = normalizeCwd(cwd);
   const file = markerPathForCwd(dir, realCwd);
   let prior = null;
-  if (existsSync(file)) {
-    try {
-      prior = JSON.parse(readFileSync(file, "utf8"));
-    } catch {
-      prior = null;
-    }
+  try {
+    prior = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    prior = null;
   }
   rmSync(file, { force: true });
   if (!prior?.tree) return { ok: false, reason: "no armed sweep-all baseline found" };
@@ -275,14 +253,8 @@ function targetsArmedTree(payload, markers) {
   const cwd = typeof payload.cwd === "string" && payload.cwd ? payload.cwd : "";
   const filePath = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path ?? "";
   if (!cwd && !filePath) return true;
-  const resolvedTarget = filePath
-    ? path.isAbsolute(filePath)
-      ? filePath
-      : cwd
-        ? path.resolve(cwd, filePath)
-        : filePath
-    : "";
-  return markers.some((m) => (cwd && isWithinDir(cwd, m.realCwd)) || (resolvedTarget && isWithinDir(resolvedTarget, m.realCwd)));
+  const target = filePath && !path.isAbsolute(filePath) ? path.resolve(cwd, filePath) : filePath;
+  return markers.some((m) => isWithinDir(cwd, m.realCwd) || isWithinDir(target, m.realCwd));
 }
 
 export function evaluateToolCall(payload, markers) {

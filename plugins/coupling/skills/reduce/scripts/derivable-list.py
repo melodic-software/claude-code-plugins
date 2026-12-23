@@ -46,6 +46,7 @@ import shutil
 import subprocess
 import sys
 import unicodedata
+from collections.abc import Iterable
 from pathlib import Path
 
 THRESHOLD = 0.8
@@ -131,17 +132,14 @@ def line_list(text: str):
 
 
 def _best_list(
-    lists: object, base: str, names: set[str]
-) -> tuple[tuple[float, int], str, list[object], list[bool]] | None:
-    best: tuple[tuple[float, int], str, list[object], list[bool]] | None = None
-    for locator, entries, words in lists:  # type: ignore[union-attr]
-        if len(entries) < MIN_ENTRIES:
-            continue
-        hits = [any(names_path(w, base, names) for w in ws) for ws in words]
-        key = (sum(hits) / len(hits), len(hits))
-        if best is None or key > best[0]:
-            best = (key, locator, entries, hits)
-    return best
+    lists: Iterable[tuple[str, list, list[list[str]]]], base: str, names: set[str]
+) -> tuple[tuple[float, int], str, list, list[bool]] | None:
+    scored = []
+    for locator, entries, words in lists:
+        if len(entries) >= MIN_ENTRIES:
+            hits = [any(names_path(w, base, names) for w in ws) for ws in words]
+            scored.append(((sum(hits) / len(hits), len(hits)), locator, entries, hits))
+    return max(scored, key=lambda s: s[0], default=None)
 
 
 def check(rel: str, root: str, files: set[str], names: set[str]) -> list[str]:
