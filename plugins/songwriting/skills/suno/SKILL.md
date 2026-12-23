@@ -95,7 +95,7 @@ Our decisions; names, ranges and plan gating are read live.
   [pricing](https://suno.com/pricing) "Available models" row.
 - **Variety.** Keep-as-written end for any hand-built prompt; raise it only to explore. **Pointer**:
   [v6 FAQ](https://help.suno.com/en/articles/13924481) "What does the Variety slider do?"; correlate
-  with [suno.com/v6](https://suno.com/v6).
+  with [suno.com/v6.1](https://suno.com/v6.1).
 - **Max Mode.** For long songs, covers that must stay close, steady vocals or style transfer, weighed
   against credits; report the choice and why. **Pointer**: v6 FAQ "What is Max Mode?".
 - **Route.** The Lyrics-field view when we wrote lyrics and tags; Simple for multi-input or
