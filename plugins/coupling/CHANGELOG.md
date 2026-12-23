@@ -3,6 +3,12 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.10] - 2026-12-23
+
+### Changed
+
+- `/coupling:reduce` scans inline by default and reads the change-mode pattern list from `value-sites.py rules` instead of a copy in its reference file.
+
 ## [1.2.9] - 2026-12-23
 
 ### Changed

@@ -3,6 +3,17 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.12.6] - 2026-12-23
+
+### Changed
+
+- `/code-tidying:batch-simplify` has the simplifier agent hunt leftovers of generated code itself, and sends a separate agent for them only when the bundled `/simplify` did the work.
+- `batch-simplify` and `tidy` no longer require a research step or a progress checklist before editing.
+
+### Removed
+
+- The `batch-simplify` checklist template.
+
 ## [2.12.5] - 2026-12-23
 
 ### Changed

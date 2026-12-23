@@ -3,6 +3,12 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.4.2] - 2026-12-23
+
+### Changed
+
+- `/architecture:improve` reads a small scope itself; it sends one scan subagent per area when the scope is too large to read in one context.
+
 ## [7.4.1] - 2026-12-23
 
 ### Changed
