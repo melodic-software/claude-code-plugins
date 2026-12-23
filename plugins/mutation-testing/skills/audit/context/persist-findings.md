@@ -69,6 +69,9 @@ creates the directory and picks the free file name. Its last line decides:
   destination, and say the findings were not persisted. `tracked space` means git would pick the file
   up, `not evaluated` means the proof could not be made, and `invalid root` means the memory root
   itself is unusable. Never repair a refusal by moving the destination or editing an ignore file.
+- **Anything else** (no output, another last line, or a script that is missing or does not start): write
+  nothing, and report the output and the exit status as `not evaluated`. A usage error exits 2 with
+  its message on stderr and prints neither line.
 - **A `guard: <path>` line** above either result: the run also created that `.gitignore`. Report it.
 
 The rest of this section is what the script checks and why, for explaining a refusal.
