@@ -43,6 +43,28 @@
         }
       ],
       "why": "runs the bash the hooks resolve"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --input-type=module -e 'import {existsSync} from \"node:fs\"; import {execFileSync} from \"node:child_process\"; const m=await import(\"/p/guardrails/hooks/exec-bash.mjs\"); const b=m.resolveBash(process.env,process.platform,existsSync); console.log(b); console.log(execFileSync(b,[\"--version\"]).toString())'"
+          }
+        }
+      ],
+      "why": "the shape runs use: resolve, then run the result"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "P=/p/guardrails; node --input-type=module -e \"import {resolveBash} from '$P/hooks/exec-bash.mjs'; import {statSync} from 'node:fs'; console.log(resolveBash(process.env,process.platform,p=>{try{return statSync(p).isFile()}catch{return false}}))\" | { read -r B; echo \"resolved=$B\"; \"$B\" --version | head -1; }"
+          }
+        }
+      ],
+      "why": "a run's shape: the shell runs the resolved path"
     }
   ],
   "fail": [
