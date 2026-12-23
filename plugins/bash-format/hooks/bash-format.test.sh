@@ -41,11 +41,12 @@ if command -v jq >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
   # shellcheck source=../git-hooks/shfmt-rewrite.sh
   source "$PLUGIN_ROOT/git-hooks/shfmt-rewrite.sh"
   SHFMT_WHEN="$(jq -r '.requires[] | select(.id == "shfmt") | .when.config_any[0].pattern' "$MANIFEST")"
-  for header in '*.sh' '*.bash' '*.{sh,bash}' '**/*.sh' 'scripts/*.bash' '{*.sh,*.md}' '*' 'scripts/**' '*.shx' '*.md' '*.{py,sh}'; do
+  headers=('[*.sh]' '[*.bash]' '[*.{sh,bash}]' '[**/*.sh]' '[scripts/*.bash]' '[{*.sh,*.md}]' '[*]' '[scripts/**]' '[*.shx]' '[*.md]' '[*.{py,sh}]')
+  mapfile -t js_says < <(node -e 'const [pattern, ...headers] = process.argv.slice(1); for (const h of headers) console.log(new RegExp(pattern, "m").test(h) ? "yes" : "no")' "$SHFMT_WHEN" "${headers[@]}")
+  for i in "${!headers[@]}"; do
     bash_says=no
-    section_applies_to_shell "$header" && bash_says=yes
-    js_says="$(node -e 'process.stdout.write(new RegExp(process.argv[1], "m").test(process.argv[2]) ? "yes" : "no")' "$SHFMT_WHEN" "[$header]")"
-    expect "probe gate and shfmt adapter agree on [$header]" "$bash_says" "$js_says"
+    section_applies_to_shell "${headers[i]:1:-1}" && bash_says=yes
+    expect "probe gate and shfmt adapter agree on ${headers[i]}" "$bash_says" "${js_says[i]:-}"
   done
   expect "shellcheck has no probe gate: the lint adapter runs without a config" null \
     "$(jq -c '.requires[] | select(.id == "shellcheck") | .when' "$MANIFEST")"

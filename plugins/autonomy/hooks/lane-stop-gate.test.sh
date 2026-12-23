@@ -50,6 +50,10 @@ write_settings() {
     >"$SETTINGS"
 }
 
+BARE_ENV=(env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL
+  -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID
+  -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false)
+
 run() {
   local input="$1"
   shift
@@ -78,12 +82,7 @@ run() {
   ((ss)) && mirror+=(CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL="$sentinel")
   ((ms)) && mirror+=(CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER="$marker")
   (cd "$UNRELATED" && printf '%s' "$input" |
-    env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL \
-      -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER \
-      -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID \
-      -u CLAUDE_PLUGIN_DATA \
-      CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false \
-      "${mirror[@]}" \
+    "${BARE_ENV[@]}" "${mirror[@]}" \
       ${extra[@]+"${extra[@]}"} \
       bash "$HOOK" 2>/dev/null)
 }
@@ -92,14 +91,21 @@ run_bare() {
   local input="$1"
   shift
   rm -f "$SETTINGS"
-  (cd "$UNRELATED" && env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED \
-    -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL \
-    -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER \
-    -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID \
-    -u CLAUDE_PLUGIN_DATA \
-    CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false \
-    "$@" \
+  (cd "$UNRELATED" && "${BARE_ENV[@]}" "$@" \
     bash "$HOOK" < <(printf '%s' "$input") 2>/dev/null)
+}
+
+run_armed() { run_bare "$2" CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$1"; }
+
+arm() {
+  local id="$1"
+  shift
+  bash "$ARM" --id "$id" --cwd "$WORK" "$@" 2>/dev/null
+}
+
+edit_record() {
+  local rec="$1"
+  jq -c "$2" <"$rec" >"$rec.new" && mv -f "$rec.new" "$rec"
 }
 
 is_block() { printf '%s' "$1" | jq -e '.decision == "block"' >/dev/null 2>&1; }
@@ -218,25 +224,20 @@ else
   fail "telemetry on block: no envelope written"
 fi
 
-TEL="$WORK/tel-ok.jsonl"
-SINK="$(make_sink "cat >>\"$TEL\"")"
-OUT="$(run "$(build_input Stop "LANE-STOP-OK" false)" HOOK_TELEMETRY_SINK="$SINK" CLAUDE_PROJECT_DIR="$WORK")"
-if is_block "$OUT"; then fail "telemetry signaled case wrongly blocked: $OUT"; fi
-if wait_for_sink "$TEL" && jq -e '.status=="ok" and .data.outcome=="completion-signaled" and .data.signal=="sentinel"' "$TEL" >/dev/null 2>&1; then
-  ok "telemetry on signaled allow: ok/completion-signaled/sentinel"
-else
-  fail "telemetry on signaled allow: bad or missing envelope: $(cat "$TEL" 2>/dev/null)"
-fi
-
-TEL="$WORK/tel-nudge.jsonl"
-SINK="$(make_sink "cat >>\"$TEL\"")"
-OUT="$(run "$(build_input Stop "still no token" true)" HOOK_TELEMETRY_SINK="$SINK" CLAUDE_PROJECT_DIR="$WORK")"
-if is_block "$OUT"; then fail "telemetry post-nudge case wrongly blocked: $OUT"; fi
-if wait_for_sink "$TEL" && jq -e '.status=="ok" and .data.outcome=="stopped-after-nudge" and .data.signal=="none"' "$TEL" >/dev/null 2>&1; then
-  ok "telemetry on post-nudge allow: ok/stopped-after-nudge/none"
-else
-  fail "telemetry on post-nudge allow: bad or missing envelope: $(cat "$TEL" 2>/dev/null)"
-fi
+allow_telemetry() {
+  local name="$1" input="$2" outcome="$3" signal="$4" tel="$WORK/tel-$1.jsonl" sink out
+  sink="$(make_sink "cat >>\"$tel\"")"
+  out="$(run "$input" HOOK_TELEMETRY_SINK="$sink" CLAUDE_PROJECT_DIR="$WORK")"
+  if is_block "$out"; then fail "telemetry $name case wrongly blocked: $out"; fi
+  if wait_for_sink "$tel" && jq -e --arg o "$outcome" --arg s "$signal" \
+    '.status=="ok" and .data.outcome==$o and .data.signal==$s' "$tel" >/dev/null 2>&1; then
+    ok "telemetry on $name allow: ok/$outcome/$signal"
+  else
+    fail "telemetry on $name allow: bad or missing envelope: $(cat "$tel" 2>/dev/null)"
+  fi
+}
+allow_telemetry signaled "$(build_input Stop "LANE-STOP-OK" false)" completion-signaled sentinel
+allow_telemetry post-nudge "$(build_input Stop "still no token" true)" stopped-after-nudge none
 
 RMFAIL="$(mktemp -d "$WORK/rmfail.XXXXXX")"
 printf '#!/bin/sh\nexit 1\n' >"$RMFAIL/rm"
@@ -338,26 +339,22 @@ if [[ "$OUT" == *'"systemMessage"'* ]]; then ok "malformed settings + env claim 
 ARM_ID_1="cafe1234deadbeef"
 
 LANE_MARKER="$WORK/lane.marker"
-bash "$ARM" --id "$ARM_ID_1" --cwd "$WORK" --marker "$LANE_MARKER" 2>/dev/null ||
+arm "$ARM_ID_1" --marker "$LANE_MARKER" ||
   fail "arm helper refused a valid arming (precondition for cases 29-32)"
 if [[ -f "$DATA_DIR/lane-arms/$ARM_ID_1" ]]; then ok "arm record lands under the install-derived data directory"; else fail "arm record missing from $DATA_DIR/lane-arms"; fi
-OUT="$(run_bare "$(build_input Stop "no token" false)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_1")"
+OUT="$(run_armed "$ARM_ID_1" "$(build_input Stop "no token" false)")"
 if is_block "$OUT"; then ok "an armed session is gated (no settings entry needed)"; else fail "an armed session was not gated: $OUT"; fi
 
 : >"$LANE_MARKER"
-OUT="$(run_bare "$(build_input Stop "no token" false)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_1")"
+OUT="$(run_armed "$ARM_ID_1" "$(build_input Stop "no token" false)")"
 if is_block "$OUT"; then fail "record-configured marker did not authorize: $OUT"; else ok "record-configured marker authorizes the stop"; fi
 if [[ -f "$DATA_DIR/lane-arms/$ARM_ID_1" ]]; then ok "the arm record survives a completion-signaled stop (not consumed)"; else fail "arm record was consumed on a stop — a later /loop cycle would run ungated"; fi
 
 rm -f "$LANE_MARKER"
-OUT="$(run_bare "$(build_input Stop "no token this cycle" false)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_1")"
+OUT="$(run_armed "$ARM_ID_1" "$(build_input Stop "no token this cycle" false)")"
 if is_block "$OUT"; then ok "a later cycle of the same armed session is still gated (record persisted)"; else fail "a later cycle ran ungated after an earlier signaled stop: $OUT"; fi
 
-OUT="$(run_bare "$(build_input Stop "no token" false)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="deadbeefdeadbeef")"
+OUT="$(run_armed "deadbeefdeadbeef" "$(build_input Stop "no token" false)")"
 if is_block "$OUT"; then fail "a dangling arm id wrongly engaged the gate: $OUT"; else ok "a dangling arm id does not engage the gate"; fi
 if [[ "$OUT" == *'"systemMessage"'* && "$OUT" == *"no matching arm record"* ]]; then
   ok "a dangling arm id surfaces the arm-specific notice (not the env-attack notice)"
@@ -368,48 +365,42 @@ if [[ "$OUT" == *additionalContext* ]]; then fail "the stale-arm notice reached 
 if [[ "$OUT" == *"environment channel"* ]]; then fail "a dangling arm id wrongly blamed the env channel"; else ok "a dangling arm id does not blame the env channel"; fi
 
 ARM_ID_2="feedface00112233"
-bash "$ARM" --id "$ARM_ID_2" --cwd "$WORK" 2>/dev/null
-OUT="$(run_bare "$(build_input Stop "no token" false "" "sess-A")" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_2")"
+arm "$ARM_ID_2"
+OUT="$(run_armed "$ARM_ID_2" "$(build_input Stop "no token" false "" "sess-A")")"
 if is_block "$OUT"; then ok "arm id claimed by its first session (gated)"; else fail "first session with a fresh arm id not gated: $OUT"; fi
-OUT="$(run_bare "$(build_input Stop "no token" false "" "sess-B")" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_2")"
+OUT="$(run_armed "$ARM_ID_2" "$(build_input Stop "no token" false "" "sess-B")")"
 if is_block "$OUT"; then fail "a replayed arm id engaged the gate for a different session: $OUT"; else ok "a replayed arm id is refused for a different session"; fi
 
 ARM_ID_3="0123456789abcdef"
-bash "$ARM" --id "$ARM_ID_3" --cwd "$WORK" --sentinel "DONE-LANE-7" 2>/dev/null
-OUT="$(run_bare "$(build_input Stop "wrapping up
-DONE-LANE-7" false)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_3")"
+arm "$ARM_ID_3" --sentinel "DONE-LANE-7"
+OUT="$(run_armed "$ARM_ID_3" "$(build_input Stop "wrapping up
+DONE-LANE-7" false)")"
 if is_block "$OUT"; then fail "record-configured sentinel did not authorize: $OUT"; else ok "record-configured sentinel authorizes the stop"; fi
 
 ARM_ID_4="aaaabbbbccccdddd"
-bash "$ARM" --id "$ARM_ID_4" --cwd "$WORK" 2>/dev/null
+arm "$ARM_ID_4"
 REC_4="$DATA_DIR/lane-arms/$ARM_ID_4"
-jq -c '.armed_at = 1000' <"$REC_4" >"$REC_4.new" && mv -f "$REC_4.new" "$REC_4"
+edit_record "$REC_4" '.armed_at = 1000'
 printf 'sess-expired\n' >"$REC_4.claim"
-OUT="$(run_bare "$(build_input Stop "no token" false)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_4")"
+OUT="$(run_armed "$ARM_ID_4" "$(build_input Stop "no token" false)")"
 if is_block "$OUT"; then fail "an expired arm record wrongly engaged the gate: $OUT"; else ok "an expired arm record does not engage the gate (TTL)"; fi
 if [[ -f "$REC_4" ]]; then fail "an expired arm record was not dropped"; else ok "an expired arm record is dropped on sight"; fi
 if [[ -e "$REC_4.claim" ]]; then fail "an expired record's claim sidecar outlived it"; else ok "an expired record's claim sidecar is dropped with it"; fi
 
 NOW_EPOCH="$(date +%s)"
 ARM_ID_4B="aaaabbbbcccc0008"
-bash "$ARM" --id "$ARM_ID_4B" --cwd "$WORK" 2>/dev/null
+arm "$ARM_ID_4B"
 REC_4B="$DATA_DIR/lane-arms/$ARM_ID_4B"
-jq -c --argjson t "$((NOW_EPOCH - 8 * 86400))" '.armed_at = $t' <"$REC_4B" >"$REC_4B.new" && mv -f "$REC_4B.new" "$REC_4B"
-OUT="$(run_bare "$(build_input Stop "no token" false)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_4B")"
+edit_record "$REC_4B" ".armed_at = $((NOW_EPOCH - 8 * 86400))"
+OUT="$(run_armed "$ARM_ID_4B" "$(build_input Stop "no token" false)")"
 if is_block "$OUT"; then ok "an arm record aged 8 days still engages the gate (31-day TTL)"; else fail "an arm record aged 8 days wrongly expired: $OUT"; fi
 if [[ -f "$REC_4B" ]]; then ok "an arm record aged 8 days is kept"; else fail "an arm record aged 8 days was dropped"; fi
 
 ARM_ID_4C="aaaabbbbcccc0032"
-bash "$ARM" --id "$ARM_ID_4C" --cwd "$WORK" 2>/dev/null
+arm "$ARM_ID_4C"
 REC_4C="$DATA_DIR/lane-arms/$ARM_ID_4C"
-jq -c --argjson t "$((NOW_EPOCH - 32 * 86400))" '.armed_at = $t' <"$REC_4C" >"$REC_4C.new" && mv -f "$REC_4C.new" "$REC_4C"
-OUT="$(run_bare "$(build_input Stop "no token" false)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_4C")"
+edit_record "$REC_4C" ".armed_at = $((NOW_EPOCH - 32 * 86400))"
+OUT="$(run_armed "$ARM_ID_4C" "$(build_input Stop "no token" false)")"
 if is_block "$OUT"; then fail "an arm record aged 32 days wrongly engaged the gate: $OUT"; else ok "an arm record aged 32 days does not engage the gate (31-day TTL)"; fi
 if [[ -f "$REC_4C" ]]; then fail "an arm record aged 32 days was not dropped"; else ok "an arm record aged 32 days is dropped on sight"; fi
 
@@ -423,14 +414,13 @@ SWEEP_KEEP="$DATA_DIR/lane-arms/sweepkeep0008aaaa"
 SWEEP_GONE="$DATA_DIR/lane-arms/sweepgone0032aaaa"
 age_file_days "$SWEEP_KEEP" 8
 age_file_days "$SWEEP_GONE" 32
-bash "$ARM" --id "sweepfresh00aaaa" --cwd "$WORK" 2>/dev/null
+arm "sweepfresh00aaaa"
 if [[ -f "$SWEEP_KEEP" ]]; then ok "the arm helper's sweep keeps a file aged 8 days (31-day TTL)"; else fail "the arm helper's sweep dropped a file aged 8 days"; fi
 if [[ -e "$SWEEP_GONE" ]]; then fail "the arm helper's sweep kept a file aged 32 days"; else ok "the arm helper's sweep drops a file aged 32 days (31-day TTL)"; fi
 
 ARM_ID_5="1234abcd5678efab"
-bash "$ARM" --id "$ARM_ID_5" --cwd "$WORK" 2>/dev/null
-OUT="$(run_bare "$(build_input Stop "still no token" true)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_5")"
+arm "$ARM_ID_5"
+OUT="$(run_armed "$ARM_ID_5" "$(build_input Stop "still no token" true)")"
 if is_block "$OUT"; then fail "post-nudge armed stop wrongly blocked: $OUT"; else ok "post-nudge armed stop allowed"; fi
 if [[ -f "$DATA_DIR/lane-arms/$ARM_ID_5" ]]; then ok "the arm record survives a post-nudge stop (not consumed)"; else fail "arm record was consumed on the post-nudge stop"; fi
 
@@ -448,10 +438,9 @@ if (
 else
   fail "gate_arm_record_path did not enforce the id shape at the path boundary"
 fi
-OUT="$(run_bare "$(build_input Stop "no token" false)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$(printf '%0.s../' {1..3})etc/passwd")"
+OUT="$(run_armed "$(printf '%0.s../' {1..3})etc/passwd" "$(build_input Stop "no token" false)")"
 if is_block "$OUT"; then fail "a traversal-shaped arm id engaged the gate: $OUT"; else ok "a traversal-shaped arm id does not engage the gate (end to end)"; fi
-if bash "$ARM" --id "bad/../id" --cwd "$WORK" 2>/dev/null; then
+if arm "bad/../id"; then
   fail "the arm helper accepted a malformed id"
 else
   ok "the arm helper rejects a malformed id"
@@ -539,50 +528,41 @@ rc0() {
 }
 
 ARM_ID_6="beefbeef11223344"
-bash "$ARM" --id "$ARM_ID_6" --cwd "$WORK" 2>/dev/null
+arm "$ARM_ID_6"
 printf 'sess-owner\n' >"$DATA_DIR/lane-arms/$ARM_ID_6.claim"
-OUT="$(run_bare "$(build_input Stop "no token" false "" "sess-intruder")" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_6")"
+OUT="$(run_armed "$ARM_ID_6" "$(build_input Stop "no token" false "" "sess-intruder")")"
 rc0 $? "the non-owner refusal on a pre-claimed record"
 if is_block "$OUT"; then fail "a pre-claimed record was honored for a non-owner: $OUT"; else ok "a pre-claimed record is refused for a non-owner"; fi
-OUT="$(run_bare "$(build_input Stop "no token" false "" "sess-owner")" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_6")"
+OUT="$(run_armed "$ARM_ID_6" "$(build_input Stop "no token" false "" "sess-owner")")"
 rc0 $? "the persisted owner's honored stop"
 if is_block "$OUT"; then ok "a pre-claimed record is honored for its persisted owner"; else fail "the persisted owner was not honored: $OUT"; fi
 
-bash "$ARM" --id "$ARM_ID_6" --cwd "$WORK" 2>/dev/null
+arm "$ARM_ID_6"
 if [[ -e "$DATA_DIR/lane-arms/$ARM_ID_6.claim" ]]; then fail "re-arming left the previous lane's claim in place"; else ok "re-arming clears the previous lane's claim"; fi
-OUT="$(run_bare "$(build_input Stop "no token" false "" "sess-relaunched")" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_6")"
+OUT="$(run_armed "$ARM_ID_6" "$(build_input Stop "no token" false "" "sess-relaunched")")"
 rc0 $? "the relaunched lane's first claim"
 if is_block "$OUT"; then ok "a re-armed id is claimable by the relaunched lane"; else fail "a re-armed id stayed bound to the previous lane: $OUT"; fi
 
 ARM_ID_7="c0ffee1122334455"
-bash "$ARM" --id "$ARM_ID_7" --cwd "$WORK" 2>/dev/null
+arm "$ARM_ID_7"
 REC_7="$DATA_DIR/lane-arms/$ARM_ID_7"
-jq -c '.session_id = "legacy-owner"' <"$REC_7" >"$REC_7.new" && mv -f "$REC_7.new" "$REC_7"
-OUT="$(run_bare "$(build_input Stop "no token" false "" "sess-intruder")" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_7")"
+edit_record "$REC_7" '.session_id = "legacy-owner"'
+OUT="$(run_armed "$ARM_ID_7" "$(build_input Stop "no token" false "" "sess-intruder")")"
 rc0 $? "the non-owner refusal on a legacy-claimed record"
 if is_block "$OUT"; then fail "a legacy-claimed record was honored for a non-owner: $OUT"; else ok "a legacy-claimed record is refused for a non-owner"; fi
-OUT="$(run_bare "$(build_input Stop "no token" false "" "legacy-owner")" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_7")"
+OUT="$(run_armed "$ARM_ID_7" "$(build_input Stop "no token" false "" "legacy-owner")")"
 rc0 $? "the legacy owner's honored stop"
 if is_block "$OUT"; then ok "a legacy-claimed record is still honored for its owner"; else fail "a legacy-claimed record stopped gating its own session: $OUT"; fi
 
 ARM_ID_8="99887766aabbccdd"
-bash "$ARM" --id "$ARM_ID_8" --cwd "$WORK" 2>/dev/null
+arm "$ARM_ID_8"
 rm -f "$SETTINGS"
 RACE_DIR="$WORK/race"
 mkdir -p "$RACE_DIR"
 for i in 1 2 3 4 5 6; do
   (
     cd "$UNRELATED" && printf '%s' "$(build_input Stop "no token" false "" "race-$i")" |
-      env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED \
-        -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL \
-        -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER \
-        -u CLAUDE_PLUGIN_DATA \
-        CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false \
+      "${BARE_ENV[@]}" \
         CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_8" \
         bash "$HOOK" 2>/dev/null >"$RACE_DIR/$i"
     printf '%s\n' "$?" >"$RACE_DIR/$i.rc"
@@ -603,15 +583,14 @@ for i in 1 2 3 4 5 6; do rc0 "$(cat "$RACE_DIR/$i.rc" 2>/dev/null || echo 1)" "c
 if [[ -n "$RACE_WINNER" && "$RACE_CLAIMED" == "$RACE_WINNER" ]]; then ok "the persisted claim names the session that was honored"; else fail "persisted claim '$RACE_CLAIMED' does not name the honored session '$RACE_WINNER'"; fi
 
 ARM_ID_9="1234abcd5678ef90"
-bash "$ARM" --id "$ARM_ID_9" --cwd "$WORK" 2>/dev/null
+arm "$ARM_ID_9"
 : >"$DATA_DIR/lane-arms/$ARM_ID_9.claim"
-OUT="$(run_bare "$(build_input Stop "no token" false "" "sess-after-a-dead-writer")" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_9")"
+OUT="$(run_armed "$ARM_ID_9" "$(build_input Stop "no token" false "" "sess-after-a-dead-writer")")"
 rc0 $? "the stop that met an ownerless claim"
 if is_block "$OUT"; then ok "an ownerless claim still honors the arm (fail direction: gate ON)"; else fail "an ownerless claim left the lane ungated: $OUT"; fi
 
 ARM_ID_10="fedcba9876543210"
-bash "$ARM" --id "$ARM_ID_10" --cwd "$WORK" 2>/dev/null
+arm "$ARM_ID_10"
 rm -f "$SETTINGS"
 if ! mkfifo "$DATA_DIR/lane-arms/$ARM_ID_10.claim" 2>/dev/null; then
   ok "mkfifo unavailable; skip non-regular claim path hang case"
@@ -625,14 +604,10 @@ else
   # shellcheck disable=SC2016 # bash -c program is single-quoted; \$1..\$4 expand in the child
   if timeout 5 bash -c '
   cd "$1" && printf "%s" "$2" |
-    env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED \
-      -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL \
-      -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER \
-      -u CLAUDE_PLUGIN_DATA \
-      CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false \
+    "${@:5}" \
       CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$3" \
       bash "$4" 2>/dev/null
-' _ "$UNRELATED" "$FIFO_INPUT" "$ARM_ID_10" "$HOOK" >"$FIFO_OUT" 2>/dev/null; then
+' _ "$UNRELATED" "$FIFO_INPUT" "$ARM_ID_10" "$HOOK" "${BARE_ENV[@]}" >"$FIFO_OUT" 2>/dev/null; then
     FIFO_RC=0
   else
     FIFO_RC=$?
@@ -656,12 +631,7 @@ probe_run() {
   PROBE_LEFT=""
   {
     PROBE_OUT=$(cd "$UNRELATED" &&
-      env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED \
-        -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL \
-        -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER \
-        -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID \
-        -u CLAUDE_PLUGIN_DATA \
-        CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false \
+      "${BARE_ENV[@]}" \
         bash "$HOOK" 0<&3 2>/dev/null)
     PROBE_RC=$?
     PROBE_LEFT=$(cat <&3)
@@ -733,12 +703,7 @@ chmod 000 "$SETTINGS" 2>/dev/null || true
 if [[ -r "$SETTINGS" ]]; then
   ok "SKIP: chmod 000 does not deny for this user — unreadable-source stderr not asserted here"
 else
-  OUT="$(cd "$UNRELATED" && env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED \
-    -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL \
-    -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER \
-    -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID \
-    -u CLAUDE_PLUGIN_DATA \
-    CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false \
+  OUT="$(cd "$UNRELATED" && "${BARE_ENV[@]}" \
     bash "$HOOK" <"$PROBE_PAYLOAD" 2>"$UNREADABLE_ERR")"
   RC=$?
   UNREADABLE_STDERR="$(<"$UNREADABLE_ERR")"
@@ -821,7 +786,7 @@ else
     fail "unreadable lib file reads aborted the sourced helpers"
   fi
   ARM_ID_UNREAD="unreadarm0123456"
-  bash "$ARM" --id "$ARM_ID_UNREAD" --cwd "$WORK" 2>/dev/null
+  arm "$ARM_ID_UNREAD"
   REC_UNREAD="$DATA_DIR/lane-arms/$ARM_ID_UNREAD"
   chmod 000 "$REC_UNREAD" 2>/dev/null || true
   if [[ -r "$REC_UNREAD" ]]; then
@@ -830,11 +795,7 @@ else
     UNREAD_ARM_ERR="$WORK/unreadable-arm.err"
     rm -f "$SETTINGS"
     OUT="$(cd "$UNRELATED" && build_input Stop "no token" false |
-      env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED \
-        -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL \
-        -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER \
-        -u CLAUDE_PLUGIN_DATA \
-        CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false \
+      "${BARE_ENV[@]}" \
         CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$ARM_ID_UNREAD" \
         bash "$HOOK" 2>"$UNREAD_ARM_ERR")"
     RC=$?
@@ -916,10 +877,7 @@ fi
 
 write_settings true
 OUT="$(cd "$STAGED_DIR/.." && build_input Stop "no token" false |
-  env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED \
-    -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID \
-    -u CLAUDE_PLUGIN_DATA \
-    CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false \
+  "${BARE_ENV[@]}" \
     bash hooks/lane-stop-gate.sh 2>/dev/null)"
 if is_block "$OUT"; then ok "relative invocation: the pre-filter resolves the anchor and the lane blocks"; else fail "relative invocation lost the enabled lane's block: $OUT"; fi
 
@@ -935,10 +893,7 @@ else
   ln -s "C:/plugins/cache/melodic/autonomy/9.9.9" "$BS_CWD/C:\\plugins\\cache\\melodic\\autonomy\\9.9.9"
 fi
 OUT="$(cd "$BS_CWD" && build_input Stop "no token" false |
-  env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED \
-    -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID \
-    -u CLAUDE_PLUGIN_DATA \
-    CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false \
+  "${BARE_ENV[@]}" \
     bash "$BS_ROOT\\plugins\\cache\\melodic\\autonomy\\9.9.9/hooks/lane-stop-gate.sh" 2>/dev/null)"
 if is_block "$OUT"; then ok "backslashed drive root: the anchor resolves and the lane blocks"; else fail "backslashed drive root lost the enabled lane's block: $OUT"; fi
 if (cd "$BS_CWD" && bash "$BS_ROOT\\plugins\\cache\\melodic\\autonomy\\9.9.9/hooks/lane-stop-gate-arm.sh" \
@@ -956,12 +911,7 @@ for t in uname realpath readlink cygpath dirname basename jq grep sed tr cat awk
   chmod +x "$NOSPAWN/$t"
 done
 rm -f "$SETTINGS" "$NOSPAWN_MARK"
-NOSPAWN_OUT="$(cd "$UNRELATED" && env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED \
-  -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL \
-  -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER \
-  -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID \
-  -u CLAUDE_PLUGIN_DATA \
-  CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false HOOK_TELEMETRY_SINK="" \
+NOSPAWN_OUT="$(cd "$UNRELATED" && "${BARE_ENV[@]}" HOOK_TELEMETRY_SINK="" \
   PATH="$NOSPAWN" "$BASH" "$HOOK" <"$PROBE_PAYLOAD" 2>&1)"
 NOSPAWN_RC=$?
 if [[ $NOSPAWN_RC -eq 0 && -z "$NOSPAWN_OUT" ]]; then
@@ -975,7 +925,6 @@ else
   ok "PATH-shim: the default path launches no external command at all"
 fi
 
-write_settings true
 OUT="$(run "$(build_input Stop "no token" false)")"
 if is_block "$OUT"; then ok "an enabled lane still blocks after the pre-filter lost uname"; else fail "the pre-filter change lost the enabled lane's block: $OUT"; fi
 
@@ -983,12 +932,7 @@ if command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve 
   trace_hook() {
     local input="$1" log="$WORK/gate-strace.log"
     TRACE_OUT=$(cd "$UNRELATED" && printf '%s' "$input" |
-      env -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED \
-        -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL \
-        -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER \
-        -u CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID \
-        -u CLAUDE_PLUGIN_DATA \
-        CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=false HOOK_TELEMETRY_SINK="" \
+      "${BARE_ENV[@]}" HOOK_TELEMETRY_SINK="" \
         strace -f -qq -e trace=clone,clone3,fork,vfork,execve -o "$log" bash "$HOOK" 2>/dev/null)
     TRACE_CREATIONS=$(grep -cE '^[0-9]+ +(clone|clone3|fork|vfork)\(' "$log" 2>/dev/null | tr -cd '0-9')
     TRACE_PROGS=$(grep -E '^[0-9]+ +execve\(' "$log" 2>/dev/null | grep -v 'ENOENT' |

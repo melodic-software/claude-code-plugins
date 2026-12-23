@@ -25,6 +25,18 @@ layer() {
   printf '%s' "$body" >"$path"
 }
 
+sandbox() {
+  HOME="$FIXTURES/home-$1"
+  CLAUDE_PROJECT_DIR="$FIXTURES/repo-$1"
+  mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+}
+
+cascade() {
+  printf '### Consumer gotchas (cascade)\n'
+  # shellcheck disable=SC2016  # backticks are the literal markdown code span
+  printf '\n#### %s (`%s`)\n\n%s\n' "$@"
+}
+
 run_case() {
   local desc="$1" expected="$2"
   shift 2
@@ -52,9 +64,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 run_case "no layers prints (none)" $'(none)'
 
-HOME="${FIXTURES}/home-a"
-CLAUDE_PROJECT_DIR="${FIXTURES}/repo-a"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+sandbox a
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '# bugs config
 
 ```yaml
@@ -65,12 +75,9 @@ areas: []
 
 - Team focus area: skip the billing sandbox.
 '
-# shellcheck disable=SC2016  # backticks are the literal markdown code span in the expected fixture, not substitution
-run_case "team-only layer" "$(printf '### Consumer gotchas (cascade)\n\n#### team (`%s`)\n\n- Team focus area: skip the billing sandbox.\n' "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md")"
+run_case "team-only layer" "$(cascade team "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '- Team focus area: skip the billing sandbox.')"
 
-HOME="${FIXTURES}/home-k"
-CLAUDE_PROJECT_DIR="${FIXTURES}/repo-k"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+sandbox k
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '# bugs
 
 Why the focus areas are what they are.
@@ -79,12 +86,9 @@ Why the focus areas are what they are.
 
 - Team: the docs home holds the team gotchas.
 '
-# shellcheck disable=SC2016  # backticks are the literal markdown code span in the expected fixture, not substitution
-run_case "team layer from docs/conventions/bugs.md" "$(printf '### Consumer gotchas (cascade)\n\n#### team (`%s`)\n\n- Team: the docs home holds the team gotchas.\n' "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md")"
+run_case "team layer from docs/conventions/bugs.md" "$(cascade team "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '- Team: the docs home holds the team gotchas.')"
 
-HOME="${FIXTURES}/home-b"
-CLAUDE_PROJECT_DIR="${FIXTURES}/repo-b"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+sandbox b
 layer "$HOME/notes/bugs-gotchas.md" '## Gotchas
 
 - User: this machine has no GPU.
@@ -103,12 +107,12 @@ layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md" '## Gotchas
 
 - Personal override: my fork uses a different tracker.
 '
-# shellcheck disable=SC2016  # backticks are the literal markdown code spans in the expected fixture, not substitution
-run_case "new layers only concatenate in cascade order, no warning" "$(printf '### Consumer gotchas (cascade)\n\n#### userConfig (`%s`)\n\n- User: this machine has no GPU.\n\n#### team (`%s`)\n\n- Team: do not file from the sandbox.\n\n#### personal override (`%s`)\n\n- Personal override: my fork uses a different tracker.\n' "$HOME/notes/bugs-gotchas.md" "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md")" --user-file "$HOME/notes/bugs-gotchas.md"
+run_case "new layers only concatenate in cascade order, no warning" "$(cascade \
+  userConfig "$HOME/notes/bugs-gotchas.md" '- User: this machine has no GPU.' \
+  team "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '- Team: do not file from the sandbox.' \
+  "personal override" "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md" '- Personal override: my fork uses a different tracker.')" --user-file "$HOME/notes/bugs-gotchas.md"
 
-HOME="${FIXTURES}/home-l"
-CLAUDE_PROJECT_DIR="${FIXTURES}/repo-l"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+sandbox l
 layer "$HOME/.claude/bugs.md" '## Gotchas
 
 - Old user: ignored.
@@ -130,22 +134,18 @@ layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md" '## Gotchas
 
 - New personal: read.
 '
-# shellcheck disable=SC2016  # backticks are the literal markdown code spans in the expected fixture, not substitution
-run_case "new files beside retired old paths: only new files are read, no warning" "$(printf '### Consumer gotchas (cascade)\n\n#### userConfig (`%s`)\n\n- New user: read.\n\n#### personal override (`%s`)\n\n- New personal: read.\n' "$HOME/notes/bugs-gotchas.md" "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md")" --user-file "$HOME/notes/bugs-gotchas.md"
+run_case "new files beside retired old paths: only new files are read, no warning" "$(cascade \
+  userConfig "$HOME/notes/bugs-gotchas.md" '- New user: read.' \
+  "personal override" "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md" '- New personal: read.')" --user-file "$HOME/notes/bugs-gotchas.md"
 
-HOME="${FIXTURES}/home-m"
-CLAUDE_PROJECT_DIR="${FIXTURES}/repo-m"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+sandbox m
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Gotchas
 
 - Shared: read once, as the userConfig layer.
 '
-# shellcheck disable=SC2016  # backticks are literal markdown in the expected output
-run_case "team file named by the option is read once, as the userConfig layer" "$(printf '### Consumer gotchas (cascade)\n\n#### userConfig (`%s`)\n\n- Shared: read once, as the userConfig layer.\n' "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md")" --user-file "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md"
+run_case "team file named by the option is read once, as the userConfig layer" "$(cascade userConfig "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '- Shared: read once, as the userConfig layer.')" --user-file "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md"
 
-HOME="${FIXTURES}/home-c"
-CLAUDE_PROJECT_DIR="${FIXTURES}/repo-c"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR/.claude"
+sandbox c
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '# bugs
 
 ```markdown
@@ -162,12 +162,9 @@ layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '# bugs
 
 - Ignore this.
 '
-# shellcheck disable=SC2016  # backticks are the literal markdown code span in the expected fixture, not substitution
-run_case "heading inside a fence is ignored; next H2 ends the section" "$(printf '### Consumer gotchas (cascade)\n\n#### team (`%s`)\n\n- Real: respect the fence.\n' "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md")"
+run_case "heading inside a fence is ignored; next H2 ends the section" "$(cascade team "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '- Real: respect the fence.')"
 
-HOME="${FIXTURES}/home-d"
-CLAUDE_PROJECT_DIR="${FIXTURES}/repo-d"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR/.claude"
+sandbox d
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Gotchas
 
 ### Nested note
@@ -178,12 +175,9 @@ Keep the subsection.
 
 Stop here.
 '
-# shellcheck disable=SC2016  # backticks are the literal markdown code span in the expected fixture, not substitution
-run_case "deeper heading is section content" "$(printf '### Consumer gotchas (cascade)\n\n#### team (`%s`)\n\n### Nested note\n\nKeep the subsection.\n' "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md")"
+run_case "deeper heading is section content" "$(cascade team "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" $'### Nested note\n\nKeep the subsection.')"
 
-HOME="${FIXTURES}/home-e"
-CLAUDE_PROJECT_DIR="${FIXTURES}/repo-e"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR/.claude"
+sandbox e
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Keys
 
 focus areas.
@@ -192,18 +186,14 @@ focus areas.
 '
 run_case "empty Gotchas section is skipped" $'(none)'
 
-HOME="${FIXTURES}/home-f"
-CLAUDE_PROJECT_DIR="${FIXTURES}/repo-f"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+sandbox f
 layer "$HOME/bugs-gotchas.md" '# no gotchas heading
 
 areas: []
 '
 run_case "layer without Gotchas heading is skipped" $'(none)' --user-file "$HOME/bugs-gotchas.md"
 
-HOME="${FIXTURES}/home-g"
-CLAUDE_PROJECT_DIR="${FIXTURES}/repo-g"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+sandbox g
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Gotchas
 
 - Run the seed first:
@@ -215,8 +205,7 @@ make seed
 
 ## Next
 '
-# shellcheck disable=SC2016  # backticks are literal markdown in the expected output
-run_case "fenced block inside Gotchas is kept whole" "$(printf '### Consumer gotchas (cascade)\n\n#### team (`%s`)\n\n- Run the seed first:\n\n```bash\n## not a heading\nmake seed\n```\n' "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md")"
+run_case "fenced block inside Gotchas is kept whole" "$(cascade team "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" $'- Run the seed first:\n\n```bash\n## not a heading\nmake seed\n```')"
 
 HOME="${FIXTURES}/home-h"
 CLAUDE_PROJECT_DIR="$HOME"
@@ -229,12 +218,11 @@ layer "$HOME/docs/conventions/bugs.local.md" '## Gotchas
 
 - Personal override under home: not a layer here.
 '
-# shellcheck disable=SC2016  # backticks are literal markdown in the expected output
-run_case "home-rooted session reads the userConfig file once, no team layer or personal override" "$(printf '### Consumer gotchas (cascade)\n\n#### userConfig (`%s`)\n\n- User: read once.\n' "$HOME/docs/conventions/bugs.md")" --user-file "$HOME/docs/conventions/bugs.md"
+run_case "home-rooted session reads the userConfig file once, no team layer or personal override" "$(cascade userConfig "$HOME/docs/conventions/bugs.md" '- User: read once.')" --user-file "$HOME/docs/conventions/bugs.md"
 
 HOME="${FIXTURES}/home-i"
 CLAUDE_PROJECT_DIR="${FIXTURES}/not-a-repo"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR/.claude"
+mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Gotchas
 
 - Not a repository: skipped.
@@ -245,7 +233,7 @@ NO_GIT=0
 
 HOME="${FIXTURES}/home-j/user"
 CLAUDE_PROJECT_DIR="${FIXTURES}/home-j/USER"
-mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR/.claude"
+mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Gotchas
 
 - Home in another case: not a team layer.
