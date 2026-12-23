@@ -3,6 +3,16 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.15] - 2026-12-23
+
+### Changed
+
+- The reduce skill links the hardcoded-specifics rule by its full web address, so the link works outside this repository.
+
+### Fixed
+
+- `/coupling:reduce` applies a named constant for a repeated literal even when several files hold it, within the hard cap on files. Some runs read the cross-file rule as forbidding it and applied nothing. Moving a boundary across files still waits for you, and the README now says both.
+
 ## [1.2.14] - 2026-12-23
 
 ### Fixed

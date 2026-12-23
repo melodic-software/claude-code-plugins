@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.1] - 2026-12-23
+
+### Changed
+
+- The `implement-dispatch` command-evidence reference links to the file that holds the deviations-log evidence rule.
+
 ## [1.5.0] - 2026-12-23
 
 ### Changed

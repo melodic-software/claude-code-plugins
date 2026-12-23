@@ -3,6 +3,12 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.3] - 2026-12-23
+
+### Changed
+
+- Audits over many languages, files or functions start fewer processes and do less repeated work; the measured numbers and output text are unchanged.
+
 ## [3.4.2] - 2026-12-23
 
 ### Changed

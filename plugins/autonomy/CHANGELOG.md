@@ -3,6 +3,14 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.2] - 2026-12-23
+
+### Changed
+
+- The setup skill's Windows surface record names the current `sandbox.failIfUnavailable` documentation section in place of a warning the page no longer has.
+
+- Three pointers in the guardrail references now name the files that hold the merge-widening exception and the loop-lane permission modes.
+
 ## [7.0.1] - 2026-12-23
 
 ### Changed
