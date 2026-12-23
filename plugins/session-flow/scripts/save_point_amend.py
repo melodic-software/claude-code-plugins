@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import argparse
-import os
+import contextlib
 import sys
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+import plugin_paths
 from handoff_chain import fitted, hop_file_path, standing_rels
 from save_point_amend_ops import (
     AmendBuffers,
@@ -22,7 +22,7 @@ from save_point_amend_ops import (
     _load_amend_target,
     _not_tip,
 )
-from save_point_chain import _forked, _successor, _unstage, _write_atomic
+from save_point_chain import _forked, _roll_back, _successor
 from save_point_doc import (
     Doc,
     _die,
@@ -155,15 +155,10 @@ def _stage_and_commit_amend(
         for dest, payload, original in changed
         if payload != original
     ]
-    staged: list[tuple[Path, str]] = []
+    staged: list[tuple[Path, Path]] = []
     try:
         for dest, payload in writes:
-            handle, tmp = tempfile.mkstemp(
-                dir=dest.parent, prefix=".amend-", suffix=".tmp"
-            )
-            staged.append((dest, tmp))
-            with os.fdopen(handle, "wb") as stream:
-                stream.write(payload)
+            staged.append((dest, plugin_paths.stage_write(dest, payload)))
     except OSError as exc:
         _unstage(staged)
         return _die(2, f"cannot stage a write ({exc}); nothing written")
@@ -172,25 +167,20 @@ def _stage_and_commit_amend(
         _unstage(staged)
         return _not_tip(target.path, successor, json_arg)
     for index, (dest, tmp) in enumerate(staged):
-        exc = _replace_staged(tmp, dest)
+        exc = plugin_paths.replace_staged(tmp, dest)
         if exc is not None:
-            for written, _ in staged[:index]:
-                original = originals[written]
-                if original is not None:
-                    _write_atomic(written, original)
-                else:
-                    written.unlink(missing_ok=True)
-            _unstage(staged[index:])
-            return _die(2, f"cannot write {dest} ({exc}); nothing written")
+            _unstage(staged[index + 1 :])
+            result = _roll_back(
+                [(written, originals[written]) for written, _ in staged[:index]]
+            )
+            return _die(2, f"cannot write {dest} ({exc}); {result}")
     return None
 
 
-def _replace_staged(tmp: str, dest: Path) -> OSError | None:
-    try:
-        Path(tmp).replace(dest)
-    except OSError as exc:
-        return exc
-    return None
+def _unstage(staged: list[tuple[Path, Path]]) -> None:
+    for _, tmp in staged:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
 
 
 def _finalize_amend_outcome(
