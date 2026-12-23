@@ -19,6 +19,12 @@ on:
         type: choice
         options: [build, merge]
         default: build
+      bootstrap-dist:
+        description: >-
+          Assemble all plugins and publish the initial refs/heads/dist commit
+          when origin/dist does not exist yet (applies when action=build).
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -193,7 +199,14 @@ jobs:
         run: .github/scripts/release-publish-plugins/decide-rebuild.sh "$MAIN_SHA"
       - name: Release the pending fragments
         id: release
-        if: steps.decide.outputs.rebuild == 'true'
+        if: steps.decide.outputs.rebuild == 'true' || inputs['bootstrap-dist'] == true
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          MAIN_SHA: ${{ steps.tip.outputs.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          REBUILD: ${{ steps.decide.outputs.rebuild }}
+          BOOTSTRAP_DIST: ${{ inputs['bootstrap-dist'] || 'false' }}
+          DIST_PUBLISH: 'true'
         run: node .github/capabilities/plugin-release/run-release-plugins.ts
       - name: Write the release commit
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released != '0'

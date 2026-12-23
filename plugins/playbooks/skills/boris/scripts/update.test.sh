@@ -8,31 +8,7 @@ TEST_TMPDIR="$(mktemp -d)"
 # shellcheck source=plugins/playbooks/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-help_out=$(bash "$SCRIPT" --help 2>&1)
-help_exit=$?
-assert_exit "--help exits 0" 0 "$help_exit"
-if [[ -n "$help_out" ]]; then
-  pass "--help emits non-empty stdout"
-else
-  fail "--help emits non-empty stdout" "non-empty" "empty"
-fi
-assert_contains "--help mentions --check" "$help_out" "--check"
-assert_contains "--help mentions --apply" "$help_out" "--apply"
-assert_contains "--help mentions vendor" "$help_out" "vendor"
-
-help_out_short=$(bash "$SCRIPT" -h 2>&1)
-short_exit=$?
-assert_exit "-h exits 0" 0 "$short_exit"
-if [[ -n "$help_out_short" ]]; then
-  pass "-h emits non-empty stdout"
-else
-  fail "-h emits non-empty stdout" "non-empty" "empty"
-fi
-
-unknown_out=$(bash "$SCRIPT" --bogus-flag 2>&1)
-unknown_exit=$?
-assert_exit "unknown flag exits 2" 2 "$unknown_exit"
-assert_contains "unknown flag mentions expected modes" "$unknown_out" "expected"
+assert_update_cli "$SCRIPT"
 
 # shellcheck source=update.sh
 source "$SCRIPT" 2>/dev/null

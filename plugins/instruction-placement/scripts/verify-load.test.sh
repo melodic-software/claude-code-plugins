@@ -42,8 +42,7 @@ build_fixture() {
   printf '@AGENTS.md\n' >"$dir/CLAUDE.md"
   printf '# Project\n\nAlways run the tests.\n' >"$dir/AGENTS.md"
   git -C "$dir" init -q .
-  git -C "$dir" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
-  git -C "$dir" -c user.email=t@t -c user.name=t commit -qm t >/dev/null 2>&1
+  commit_all "$dir"
   printf '%s' "$dir"
 }
 
@@ -70,16 +69,11 @@ assert_eq "a missing --effort value exits 2" "2" "$?"
 
 repo="$(build_fixture)" || exit 2
 
-run --root "$repo" --trigger src/Invoice.cs --claude /nonexistent-cli-xyz >/dev/null 2>&1
-assert_eq "an absent CLI reports UNKNOWN, exit 3" "3" "$?"
 out="$(run --root "$repo" --trigger src/Invoice.cs --claude /nonexistent-cli-xyz)"
+assert_eq "an absent CLI reports UNKNOWN, exit 3" "3" "$?"
 assert_contains "the UNKNOWN verdict names the missing CLI" "$out" "UNKNOWN"
 assert_contains "it does not claim a pass" "$out" "not available"
-if [[ "$out" == *"VERDICT	PASS"* ]]; then
-  fail "an unmeasurable run never reports PASS" "no PASS verdict" "$out"
-else
-  pass "an unmeasurable run never reports PASS"
-fi
+assert_not_contains "an unmeasurable run never reports PASS" "$out" "VERDICT	PASS"
 
 stub_cli_firing_settings_hooks() {
   cat >"$1" <<'STUB'
@@ -112,11 +106,7 @@ if command -v jq >/dev/null 2>&1; then
   chmod +x "$failing_cli"
   out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$failing_cli")"
   assert_contains "a failing CLI is reported with its own exit status" "$out" "the CLI exited 7: boom"
-  if [[ "$out" == *"stderr cut"* ]]; then
-    fail "a short stderr excerpt carries no cut marker" "no cut marker" "$out"
-  else
-    pass "a short stderr excerpt carries no cut marker"
-  fi
+  assert_not_contains "a short stderr excerpt carries no cut marker" "$out" "stderr cut"
 
   noisy_cli="$SCRATCH/noisy-cli"
   printf '#!/usr/bin/env bash\nprintf "%%0300d" 0 >&2\nexit 7\n' >"$noisy_cli"
@@ -142,7 +132,7 @@ if command -v jq >/dev/null 2>&1; then
   assert_eq "an unmet expectation after a Read of the trigger exits 1" "1" "$rc"
   assert_contains "and is a FAIL" "$out" "$(printf 'VERDICT\tFAIL\t1 expected surface(s)')"
 
-  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)"
+  plain_out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)"
   assert_eq "a met expectation passes without a Read of the trigger" "0" "$?"
 
   result_json='{"type":"result","num_turns":2,"duration_ms":1500,"usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":30,"output_tokens":4},"modelUsage":{"claude-x":{}}}'
@@ -150,11 +140,7 @@ if command -v jq >/dev/null 2>&1; then
   assert_eq "a JSON result keeps the PASS exit" "0" "$?"
   assert_contains "the probe's usage prints as one USAGE row" "$out" \
     "$(printf 'USAGE\tclaude-x\t10\t20\t30\t4\t2\t1500')"
-  if [[ "$(run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)" == *USAGE* ]]; then
-    fail "output that is not JSON prints no USAGE row" "no USAGE row" "$out"
-  else
-    pass "output that is not JSON prints no USAGE row"
-  fi
+  assert_not_contains "output that is not JSON prints no USAGE row" "$plain_out" "USAGE"
 
   effort_stub="$SCRATCH/effort-stub"
   args_log="$SCRATCH/effort-args.log"
@@ -197,11 +183,7 @@ STUB
   out="$(CLAUDE_CODE_EFFORT_LEVEL=medium \
     run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md)"
   assert_eq "env effort invocation exits 0" "0" "$?"
-  if [[ "$(cat "$args_log")" == *"--effort"* ]]; then
-    fail "env effort invocation does not force --effort on claude -p argv" "no --effort flag" "$(cat "$args_log")"
-  else
-    pass "env effort invocation does not force --effort on claude -p argv"
-  fi
+  assert_not_contains "env effort invocation does not force --effort on claude -p argv" "$(cat "$args_log")" "--effort"
   assert_contains "env effort logs resolved CLAUDE_CODE_EFFORT_LEVEL" "$out" \
     "$(printf 'effort=medium\tcli_version=2.1.353')"
 
@@ -212,11 +194,7 @@ STUB
   )"
   assert_eq "explicit --effort high override exits 0" "0" "$?"
   assert_contains "explicit --effort high passes --effort high to claude -p" "$(cat "$args_log")" "--effort high"
-  if [[ "$(cat "$args_log")" == *"--effort low"* ]]; then
-    fail "explicit --effort high does not also pass --effort low" "no --effort low" "$(cat "$args_log")"
-  else
-    pass "explicit --effort high does not also pass --effort low"
-  fi
+  assert_not_contains "explicit --effort high does not also pass --effort low" "$(cat "$args_log")" "--effort low"
   assert_contains "explicit --effort high logs effort=high" "$out" \
     "$(printf 'effort=high\tcli_version=2.1.353')"
 
@@ -273,11 +251,7 @@ else
       "$(printf 'EXPECTED\tAGENTS.md\tMET')"
     assert_contains "the load reason is reported" "$out" "path_glob_match"
 
-    if [[ "$out" == *"typescript.md"* ]]; then
-      fail "a non-matching rule does NOT load" "no typescript.md in the load set" "$out"
-    else
-      pass "a non-matching rule does NOT load"
-    fi
+    assert_not_contains "a non-matching rule does NOT load" "$out" "typescript.md"
 
     out_fail="$(run --root "$repo" --trigger src/Invoice.cs --claude "$CLI" \
       --expect .claude/rules/typescript.md --timeout 300)"
@@ -294,7 +268,6 @@ fi
 
 if [[ -n "$CLI" ]]; then
   near="$(build_fixture)" || exit 2
-  mkdir -p "$near/.claude/rules"
   out="$(run --root "$near" --trigger src/Invoice.cs --claude "$CLI" \
     --expect old-rules/csharp.md --timeout 300)"
   if [[ "$out" == *"VERDICT	UNKNOWN"* ]]; then

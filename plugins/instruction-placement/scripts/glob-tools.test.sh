@@ -14,11 +14,6 @@ SCRIPT="$SCRIPT_DIR/glob-tools.sh"
 # shellcheck source=../lib/test-helpers.sh
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-commit_all() {
-  git -C "$1" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
-  git -C "$1" -c user.email=t@t -c user.name=t commit -qm "${2:-t}" >/dev/null 2>&1
-}
-
 fixture_repo() {
   local dir
   dir="$(mktemp -d "$TMP/x.XXXX")" || exit 2
@@ -65,6 +60,7 @@ repo="$(fixture_repo "a.ts" "src/b.ts" "src/deep/c.ts" "src/notes.md" "README.md
 
 out="$(run validate --root "$repo" --glob '**/*.ts')"
 assert_eq "**/*.ts matches root and nested TypeScript" "3" "$(row_field "$out" '**/*.ts' 5)"
+assert_eq "a brace-free pattern expands to exactly one" "1" "$(row_field "$out" '**/*.ts' 4)"
 
 out="$(run validate --root "$repo" --glob '*.md')"
 assert_eq "*.md matches at any depth under the base" "2" "$(row_field "$out" '*.md' 5)"
@@ -110,12 +106,9 @@ assert_eq "nested brace groups match only their cartesian product" "4" "$(row_fi
 
 bomb='{a,b}/{c,d}/{e,f}/{g,h}/{i,j}/{k,l}/{m,n}/{o,p}/{q,r}/{s,t}/*.ts'
 out="$(run validate --root "$repo" --glob "$bomb")"
+rc=$?
 assert_eq "a pattern past the brace budget is over-budget" "over-budget" "$(row_field "$out" "$bomb" 6)"
-run validate --root "$repo" --glob "$bomb" >/dev/null 2>&1
-assert_eq "over-budget exits 1" "1" "$?"
-
-out="$(run validate --root "$repo" --glob '**/*.ts')"
-assert_eq "a brace-free pattern expands to exactly one" "1" "$(row_field "$out" '**/*.ts' 4)"
+assert_eq "over-budget exits 1" "1" "$rc"
 
 repo_br="$(fixture_repo "a1.ts" "a2.ts" "a9.ts" "photos [2024/x.png")" || exit 2
 
@@ -126,9 +119,9 @@ out="$(run validate --root "$repo_br" --glob 'a[!12].ts')"
 assert_eq "a negated bracket expression excludes its set" "1" "$(row_field "$out" 'a[!12].ts' 5)"
 
 out="$(run validate --root "$repo_br" --glob 'photos [2024/**')"
+rc=$?
 assert_eq "an unclosed bracket expression is bad-bracket" "bad-bracket" "$(row_field "$out" 'photos [2024/**' 6)"
-run validate --root "$repo_br" --glob 'photos [2024/**' >/dev/null 2>&1
-assert_eq "bad-bracket exits 1" "1" "$?"
+assert_eq "bad-bracket exits 1" "1" "$rc"
 
 out="$(run validate --root "$repo_br" --glob 'photos \[2024/**')"
 assert_eq "an escaped bracket is treated as a literal" "1" "$(row_field "$out" 'photos \[2024/**' 5)"
@@ -143,14 +136,14 @@ else
 fi
 
 out="$(run validate --root "$repo" --glob 'nowhere/**/*.rs')"
+rc=$?
 assert_eq "a glob matching nothing is zero-match" "zero-match" "$(row_field "$out" 'nowhere/**/*.rs' 6)"
-run validate --root "$repo" --glob 'nowhere/**/*.rs' >/dev/null 2>&1
-assert_eq "zero-match exits 1" "1" "$?"
+assert_eq "zero-match exits 1" "1" "$rc"
 
 out="$(run validate --root "$repo" --glob '**/*')"
+rc=$?
 assert_eq "a glob matching the whole repo is over-broad" "over-broad" "$(row_field "$out" '**/*' 6)"
-run validate --root "$repo" --glob '**/*' >/dev/null 2>&1
-assert_eq "over-broad is a warning, not a failure — exits 0" "0" "$?"
+assert_eq "over-broad is a warning, not a failure — exits 0" "0" "$rc"
 
 out="$(run validate --root "$repo" --glob '**/*.ts' --breadth-max 10)"
 assert_eq "a low breadth ceiling reclassifies a narrow glob" "over-broad" "$(row_field "$out" '**/*.ts' 6)"
@@ -208,11 +201,7 @@ assert_contains "an unscoped rule contributes no pattern row" \
   "$(printf '%s\n' "$out" | awk -F'\t' '$1=="PATTERN"{print $2}' | sort -u | tr '\n' ' ')" \
   ".claude/rules/block.md"
 
-if grep -q 'unscoped.md' <<<"$out"; then
-  fail "an unscoped rule contributes no pattern row" "no unscoped.md row" "$out"
-else
-  pass "an unscoped rule contributes no pattern row"
-fi
+assert_not_contains "an unscoped rule contributes no pattern row" "$out" "unscoped.md"
 
 run rules --root "$rules_repo" >/dev/null 2>&1
 assert_eq "rules exits 1 when any rule glob is invalid" "1" "$?"
@@ -229,23 +218,23 @@ EOF
 commit_all "$flow_repo" flow
 
 out="$(run rules --root "$flow_repo")"
+rc=$?
 assert_eq "the flow entry stays ONE pattern" "1" \
   "$(printf '%s\n' "$out" | awk -F'\t' '$1=="PATTERN"' | grep -c .)"
 assert_eq "and it expands and matches correctly" "2" "$(row_field "$out" 'src/*.{ts,tsx}' 5)"
-run rules --root "$flow_repo" >/dev/null 2>&1
-assert_eq "a correct braced flow rule exits 0" "0" "$?"
+assert_eq "a correct braced flow rule exits 0" "0" "$rc"
 
 comma_repo="$(fixture_repo "src/a.ts" "src/b.tsx" "docs/x.md" "other/y.js")" || exit 2
 mkdir -p "$comma_repo/.claude/rules"
 printf -- '---\npaths: "src/*.{ts,tsx}, docs/**"\n---\n\n# Comma string\n' >"$comma_repo/.claude/rules/comma.md"
 commit_all "$comma_repo" comma
 out="$(run rules --root "$comma_repo")"
+rc=$?
 assert_eq "a comma-separated string yields one row per pattern" "2" \
   "$(printf '%s\n' "$out" | awk -F'\t' '$1=="PATTERN"' | grep -c .)"
 assert_eq "its braced pattern matches both files" "2" "$(row_field "$out" 'src/*.{ts,tsx}' 5)"
 assert_eq "and its second pattern matches on its own" "1" "$(row_field "$out" 'docs/**' 5)"
-run rules --root "$comma_repo" >/dev/null 2>&1
-assert_eq "a correct comma-separated rule exits 0" "0" "$?"
+assert_eq "a correct comma-separated rule exits 0" "0" "$rc"
 
 nested_rule_run() {
   local glob="$1" dir
@@ -336,9 +325,9 @@ assert_eq "a nonsense configured value falls back to the default" "ok" "$(row_fi
 
 clean_repo="$(fixture_repo "a.ts")" || exit 2
 out="$(run rules --root "$clean_repo")"
+rc=$?
 assert_contains "a repo with no rules tree summarizes zero patterns" "$out" "SUMMARY"
-run rules --root "$clean_repo" >/dev/null 2>&1
-assert_eq "a repo with no rules tree exits 0" "0" "$?"
+assert_eq "a repo with no rules tree exits 0" "0" "$rc"
 
 fx_repo="$(fixture_repo "src/a.ts")" || exit 2
 mkdir -p "$fx_repo/.claude/rules" "$fx_repo/plugins/demo/evals/fixtures/consumer/.claude/rules"
@@ -347,14 +336,10 @@ printf -- '---\npaths:\n  - "nowhere/**/*.cs"\n---\n\n# Fixture\n' \
   >"$fx_repo/plugins/demo/evals/fixtures/consumer/.claude/rules/one.md"
 commit_all "$fx_repo" fixture
 out="$(run rules --root "$fx_repo")"
-if [[ "$out" != *"evals/fixtures"* ]]; then
-  pass "a rule inside an evals/fixtures tree is not checked"
-else
-  fail "a rule inside an evals/fixtures tree is not checked" "no evals/fixtures row" "$out"
-fi
+rc=$?
+assert_not_contains "a rule inside an evals/fixtures tree is not checked" "$out" "evals/fixtures"
 assert_eq "the rule outside the fixture tree is still checked" "ok" "$(row_field "$out" 'src/**/*.ts' 6)"
-run rules --root "$fx_repo" >/dev/null 2>&1
-assert_eq "a zero-match glob inside an eval fixture does not fail the gate" "0" "$?"
+assert_eq "a zero-match glob inside an eval fixture does not fail the gate" "0" "$rc"
 
 fm_rule() {
   mkdir -p "$1/.claude/rules"
@@ -371,13 +356,13 @@ fm_rule "$fm_repo" trailcolon '---\ndescription: Use when:\npaths:\n  - "src/**/
 fm_rule "$fm_repo" hashquote '---\ndescription: "Rules for #tags"\npaths: **/*.ts\n---\n\n# G\n'
 commit_all "$fm_repo" fm
 out="$(run rules --root "$fm_repo")"
+rc=$?
 fm_count="$(printf '%s\n' "$out" | awk -F'\t' '$1=="FRONTMATTER" && $5=="unparsable"' | grep -c . || true)"
 assert_eq "each unparsable frontmatter is reported" "7" "$fm_count"
 assert_contains "the unquoted glob is named as an alias" "$out" "YAML alias"
 assert_contains "a glob after a quoted value holding # is still screened" "$out" \
   "$(printf 'FRONTMATTER\t.claude/rules/hashquote.md\t3\t')"
-run rules --root "$fm_repo" >/dev/null 2>&1
-assert_eq "unparsable frontmatter fails the gate" "1" "$?"
+assert_eq "unparsable frontmatter fails the gate" "1" "$rc"
 
 ok_repo="$(fixture_repo "src/a.ts")" || exit 2
 fm_rule "$ok_repo" quoted '---\npaths: ["src/*.{ts,tsx}"]\n---\n\n# A\n'
@@ -387,10 +372,10 @@ fm_rule "$ok_repo" multiline '---\ndescription: "Applies to TypeScript.\n  Examp
 fm_rule "$ok_repo" none '#No frontmatter: a colon: here and **/*.ts\n'
 commit_all "$ok_repo" ok
 out="$(run rules --root "$ok_repo")"
+rc=$?
 assert_eq "readable frontmatter raises no row" "0" \
   "$(printf '%s\n' "$out" | awk -F'\t' '$1=="FRONTMATTER"' | grep -c . || true)"
-run rules --root "$ok_repo" >/dev/null 2>&1
-assert_eq "readable frontmatter passes the gate" "0" "$?"
+assert_eq "readable frontmatter passes the gate" "0" "$rc"
 
 a="$(run rules --root "$rules_repo")"
 b="$(run rules --root "$rules_repo")"

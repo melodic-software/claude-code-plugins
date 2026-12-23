@@ -33,6 +33,7 @@ declare -A GUARD_FIELDS=(
   ["cli-flag-verify"]='.tool_name .tool_input.new_string .tool_input.content'
   ["hardcoded-path-check"]='.tool_name .tool_input.file_path .tool_input.content .tool_input.new_string .tool_input.new_source .tool_input.path .tool_input.notebook_path'
   ["secret-pattern-detection"]='.tool_name .tool_input.file_path .tool_input.content .tool_input.new_string .tool_input.new_source .tool_input.path .tool_input.notebook_path'
+  ["settings-write-ask"]='.tool_name .tool_input.file_path .tool_input.notebook_path .cwd'
   ["skill-reference-verify"]='.tool_name .tool_input.new_string .tool_input.content'
   ["stale-path-verify"]='.tool_name .tool_input.new_string .tool_input.content'
   ["warn-plugin-cache-walk"]='.tool_input.command'

@@ -172,10 +172,6 @@
       "maxLines": 1201,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/architecture/skills/map-dependencies/scripts/dependency-graph.test.sh": {
-      "maxLines": 1020,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/architecture/skills/map-deployment/scripts/collect-deployment.test.sh": {
       "maxLines": 2397,
       "reason": "Legacy oversize test suite pending split"
@@ -454,10 +450,6 @@
     },
     "plugins/harness-config/skills/audit/scripts/audit-engine.test.sh": {
       "maxLines": 1995,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/harness-config/skills/audit/scripts/check-plugin-drift.test.sh": {
-      "maxLines": 1059,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/harness-config/skills/audit/scripts/fix-plugin-drift.test.sh": {
