@@ -75,14 +75,19 @@ def argv_flag_value(argv: Sequence[str], flag: str) -> str | None:
     return None
 
 
+def _expanded(value: str | None, placeholder: str) -> str | None:
+    return value if value and value != placeholder else None
+
+
 def parse_plugin_root_arg(argv: Sequence[str]) -> str | None:
-    value = argv_flag_value(argv, PLUGIN_ROOT_FLAG)
-    return value if value and value != PLUGIN_ROOT_PLACEHOLDER else None
+    return _expanded(argv_flag_value(argv, PLUGIN_ROOT_FLAG), PLUGIN_ROOT_PLACEHOLDER)
 
 
 def parse_authorized_data_root_arg(argv: Sequence[str]) -> str | None:
-    value = argv_flag_value(argv, AUTHORIZED_DATA_ROOT_FLAG)
-    return value if value and value != AUTHORIZED_DATA_ROOT_PLACEHOLDER else None
+    return _expanded(
+        argv_flag_value(argv, AUTHORIZED_DATA_ROOT_FLAG),
+        AUTHORIZED_DATA_ROOT_PLACEHOLDER,
+    )
 
 
 def plugins_cache_index(parts: tuple[str, ...]) -> int | None:
@@ -205,10 +210,6 @@ def _strict_resolve(path: Path) -> Path | None:
         return None
 
 
-def _same_or_within(path: Path, directory: Path) -> bool:
-    return path.is_relative_to(directory)
-
-
 def _marketplace_entry_root(
     source: object, location: Path, plugin_base: object
 ) -> Path | None:
@@ -221,7 +222,7 @@ def _marketplace_entry_root(
     else:
         return None
     resolved = _strict_resolve(candidate)
-    if resolved is None or not _same_or_within(resolved, location):
+    if resolved is None or not resolved.is_relative_to(location):
         return None
     return resolved
 
@@ -243,7 +244,7 @@ def _matching_directory_marketplaces(
         ):
             continue
         resolved = _strict_resolve(Path(location))
-        if resolved is not None and _same_or_within(root, resolved):
+        if resolved is not None and root.is_relative_to(resolved):
             candidates.append((key, resolved))
     return candidates
 
@@ -312,15 +313,8 @@ def resolve_install_authority(
     directory_install_fn: Callable[[str], DirectoryInstall | None] | None = None,
 ) -> InstallAuthority:
     """Resolve data root, channel, user settings path, and plugin ID explicitly."""
-    clean_root = (
-        plugin_root if plugin_root and plugin_root != PLUGIN_ROOT_PLACEHOLDER else None
-    )
-    clean_direct = (
-        authorized_data_root
-        if authorized_data_root
-        and authorized_data_root != AUTHORIZED_DATA_ROOT_PLACEHOLDER
-        else None
-    )
+    clean_root = _expanded(plugin_root, PLUGIN_ROOT_PLACEHOLDER)
+    clean_direct = _expanded(authorized_data_root, AUTHORIZED_DATA_ROOT_PLACEHOLDER)
 
     plugin_id = plugin_id_from_root(clean_root) if clean_root else None
     cache_data_root = plugin_data_root_from_root(clean_root) if clean_root else None

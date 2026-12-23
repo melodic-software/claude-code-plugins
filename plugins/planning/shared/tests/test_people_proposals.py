@@ -503,3 +503,39 @@ class TestOldStates(ts.SessionCase):
                 self.proposal_state(kind="admit", pid="abc", names={"abc": "Jib"})
             )
         )
+
+
+class TestKeptContentAndText(ts.SessionCase):
+    def test_each_kind_of_content_keeps_an_absent_guest(self) -> None:
+        self.open_round(ts.text_q("Q1"))
+        pid = self.join("Ann")[0]
+        self.s._presence.clear()
+        self.assertFalse(self.s._holds_content(pid))
+        record = {"pid": pid}
+        person_card = {"kind": "person", "pid": pid}
+        cases: list[tuple[str, Any]] = [
+            *((k, [record]) for k in ("proposals", "chat", "requests")),
+            *((k, [record]) for k in ("annotations", "uploads")),
+            *((k, {"Q1": [record]}) for k in ("suggestions", "discussions")),
+            *((k, {"Q1": [record]}) for k in ("disagreements", "cleared")),
+            *((k, {"Q1": {pid: {}}}) for k in ("votes", "backs", "passes")),
+            ("cards", {"Q1": [{"kind": "claude", "key": "a"}, person_card]}),
+            ("questions", [{"for": [pid]}]),
+            ("reports", {"F1": {"by": pid}}),
+        ]
+        for key, value in cases:
+            with (
+                self.subTest(key=key),
+                ts.mock.patch.dict(self.s.state, {key: value}),
+            ):
+                self.assertTrue(self.s._holds_content(pid))
+
+    def test_ascii_text_loses_only_control_characters(self) -> None:
+        for o in range(128):
+            c = chr(o)
+            kept = {"\r": "\n", "\n": "\n", "\t": "\t"}.get(
+                c, c if 32 <= o < 127 else ""
+            )
+            with self.subTest(code=o):
+                self.assertEqual(session._visible(f"a{c}b"), f"a{kept}b")
+        self.assertEqual(session._visible("a\r\nb\r\rc"), "a\nb\n\nc")

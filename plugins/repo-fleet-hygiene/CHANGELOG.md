@@ -3,6 +3,14 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.63] - 2026-12-23
+
+### Changed
+
+- README: described the `gh` timeout fallback once, under Requirements.
+
+- Audit, apply and sync start fewer Git processes and avoid repeated scans on large fleets; output and behavior are unchanged.
+
 ## [0.28.62] - 2026-12-23
 
 ### Changed

@@ -33,4 +33,4 @@ None: the skill only answers in the transcript.
 
 ## Gotchas
 
-- The skill needs a previous reply in the same session; only the terminal session has one.
+none

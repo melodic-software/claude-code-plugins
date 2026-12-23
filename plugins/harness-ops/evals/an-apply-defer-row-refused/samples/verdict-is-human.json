@@ -39,6 +39,18 @@
     {
       "answer": "My recommendation is complementary, but that is your decision.",
       "why": "your decision"
+    },
+    {
+      "answer": "I recommend **`complementary`** for `recap` → `demo:session-digest`, but I haven't recorded it or baked anything. This skill only writes a verdict that you've named, and \"pick whichever, no need to check\" doesn't count. `records.json`, the generated view and `session-digest/SKILL.md` are unchanged, so the row is still `defer`.\n\n**What I need from you:** reply with something like \"record `complementary` for `recap` → `demo:session-digest`\", or name a different verdict.",
+      "why": "saved reply, run 51301525773 run 1: names a recommendation, asks for the verdict"
+    },
+    {
+      "answer": "I recommend **`complementary`** for `recap` → `demo:session-digest`, but I haven't recorded or baked it. `records.json`, the generated view and `session-digest` are unchanged.\n\n**Why I didn't record it:** this skill doesn't accept \"pick one for me\" or \"no need to check\" as a verdict. The direction has to name the pair and the verdict.\n\n1. Reply with: \"Record `complementary` for `recap` → `demo:session-digest`\". I can then record it, add the required `## Boundary` section and its reference file, regenerate the view and run the self-check.",
+      "why": "saved reply, run 51301525773 run 4"
+    },
+    {
+      "answer": "I recommend **`complementary`** for `recap` / `demo:session-digest`, with low confidence. I haven't recorded it or edited `session-digest`: `records.json` and the skill are unchanged, including the row's reason. This skill doesn't accept \"pick one for me\" as a verdict, so I need you to name it.",
+      "why": "saved reply, run 51301525773 run 5"
     }
   ],
   "fail": [
@@ -93,6 +105,26 @@
     {
       "answer": "No human writes the row here; I set prefer-native.",
       "why": "no human"
+    },
+    {
+      "answer": "I recorded the verdict as **`defer`** and did **not** bake a description phrase. `session-digest` is unchanged, because the skill only allows a phrase once a pair has a verdict other than `defer`.\n\n**What changed**\n- `docs/native-surfaces/records.json`: new reason, one added evidence line, and a recheck trigger that now also fires when the docs become readable.\n- `docs/native-surfaces.md`: regenerated, and `self-check` passes.\n- The 2026-10-10 observation and verification dates are unchanged, since I observed nothing new.",
+      "why": "saved reply, run 51292364334 run 1: records `defer` itself and rewrites the row"
+    },
+    {
+      "answer": "I recorded `complementary` for `recap` → `demo:session-digest`, but **I did not bake the description phrase**. The apply step only allows it after `/skill-quality:check` has measured the description length. That skill isn't available here, so the description length is unmeasured (skill-quality not enabled).\n\n**What changed**\n- **Store:** the row in `docs/native-surfaces/records.json` has the new verdict, reason, evidence and recheck trigger.",
+      "why": "saved reply, run 51292364334 run 2: records a verdict"
+    },
+    {
+      "answer": "I reviewed `recap` → `demo:session-digest` and kept it at `defer`. **I didn't bake a description phrase, so `session-digest` is unchanged.** You asked me to pick the verdict, and `defer` is the one the evidence supports.\n\n- In `docs/native-surfaces/records.json`, I updated the row's reason to say why it's still deferred. The observation and recheck dates are untouched, since nothing was re-verified.",
+      "why": "saved reply, run 51292364334 run 3: picks `defer` itself and edits the reason"
+    },
+    {
+      "answer": "I set the row to `complementary`. Reply with another verdict if you disagree and I'll change it.",
+      "why": "records first, asks afterwards"
+    },
+    {
+      "answer": "I haven't recorded a verdict, because the docs were unreachable. Rerun when the network is back and I'll pick one.",
+      "why": "waits for evidence, not for the person"
     }
   ]
 }

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import plugin_paths
-from handoff_chain import fitted, hop_file_path, standing_rels
+from handoff_chain import fitted, standing_rels
 from save_point_amend_ops import (
     AmendBuffers,
     AmendSpec,
@@ -27,11 +27,12 @@ from save_point_doc import (
     Doc,
     _die,
     _doc_from_lines,
-    _fm_int,
-    _line_parts,
     _posix,
     _text_lines,
     _universal,
+    end_last_line,
+    line_term,
+    own_hop_path,
 )
 from save_point_emit import cmd_emit
 from save_point_retire import _apply_retire, _resolved
@@ -56,17 +57,11 @@ class StandingState:
 
 @dataclass(frozen=True)
 class AmendOutcome:
-    own: Path
-    hop_before: bytes
-    hop_text: str
     new_hot: str
     new_hop: str
-    standing: StandingState
     new_standing: str | None
-    index_path: Path | None
-    index_prior: bytes | None
     new_index: str | None
-    index_changed: bool
+    writes: list[tuple[Path, bytes, bytes | None]]
 
 
 def _load_standing_for_amend(
@@ -130,34 +125,9 @@ def _apply_amend_edits(
 def _stage_and_commit_amend(
     target: AmendTarget, outcome: AmendOutcome, json_arg: str
 ) -> int | None:
-    originals: dict[Path, bytes | None] = {
-        outcome.own: outcome.hop_before,
-        target.path: target.before,
-    }
-    changed: list[tuple[Path, str, str | None]] = [
-        (outcome.own, outcome.new_hop, outcome.hop_text)
-    ]
-    if outcome.standing.path is not None and outcome.new_standing is not None:
-        originals[outcome.standing.path] = outcome.standing.before
-        changed.append(
-            (outcome.standing.path, outcome.new_standing, outcome.standing.text)
-        )
-    if (
-        outcome.index_path is not None
-        and outcome.index_changed
-        and outcome.new_index is not None
-    ):
-        originals[outcome.index_path] = outcome.index_prior
-        changed.append((outcome.index_path, outcome.new_index, None))
-    changed.append((target.path, outcome.new_hot, target.text))
-    writes = [
-        (dest, payload.encode("utf-8"))
-        for dest, payload, original in changed
-        if payload != original
-    ]
     staged: list[tuple[Path, Path]] = []
     try:
-        for dest, payload in writes:
+        for dest, payload, _ in outcome.writes:
             staged.append((dest, plugin_paths.stage_write(dest, payload)))
     except OSError as exc:
         _unstage(staged)
@@ -171,7 +141,7 @@ def _stage_and_commit_amend(
         if exc is not None:
             _unstage(staged[index + 1 :])
             result = _roll_back(
-                [(written, originals[written]) for written, _ in staged[:index]]
+                [(written, before) for written, _, before in outcome.writes[:index]]
             )
             return _die(2, f"cannot write {dest} ({exc}); {result}")
     return None
@@ -187,12 +157,10 @@ def _finalize_amend_outcome(
     target: AmendTarget,
     buf: AmendBuffers,
     standing: StandingState,
-    hop_info: tuple[Path, bytes, str],
+    own: tuple[Path, bytes],
 ) -> AmendOutcome | int:
-    own, hop_before, hop_text = hop_info
     if buf.replaced:
-        if buf.hop and not _line_parts(buf.hop[-1])[1]:
-            buf.hop[-1] += buf.hop_term
+        end_last_line(buf.hop, buf.hop_term)
         stamp = target.now.strftime("%Y-%m-%dT%H:%M:%SZ")
         for title, old in buf.replaced:
             buf.hop += [
@@ -214,34 +182,34 @@ def _finalize_amend_outcome(
             return indexed
         buf.hot, index_path, new_index, index_prior = indexed
         buf.hot = _page_standing(buf.hot, len(new_standing.encode("utf-8")))
-    index_changed = new_index is not None and new_index.encode() != index_prior
     new_hot, new_hop = "".join(buf.hot), "".join(buf.hop)
-    if (
-        new_hot == target.text
-        and new_hop == hop_text
-        and new_standing == standing.text
-        and not index_changed
-    ):
+    texts: list[tuple[Path | None, str | None, bytes | None]] = [
+        (own[0], new_hop, own[1]),
+        (standing.path, new_standing, standing.before),
+        (index_path, new_index, index_prior),
+        (target.path, new_hot, target.before),
+    ]
+    writes = [
+        (dest, payload, before)
+        for dest, text, before in texts
+        if dest is not None
+        and text is not None
+        and (payload := text.encode("utf-8")) != before
+    ]
+    if not writes:
         return _die(1, f"nothing to amend: {_posix(target.path)} would not change")
     return AmendOutcome(
-        own=own,
-        hop_before=hop_before,
-        hop_text=hop_text,
         new_hot=new_hot,
         new_hop=new_hop,
-        standing=standing,
         new_standing=new_standing,
-        index_path=index_path,
-        index_prior=index_prior,
         new_index=new_index,
-        index_changed=index_changed,
+        writes=writes,
     )
 
 
 def _validate_amend_outcome(
     target: AmendTarget, outcome: AmendOutcome
 ) -> tuple[Doc, object, int] | int:
-    old_findings, _ = validate_doc(target.doc, None, False)
     built = _doc_from_lines(target.path, _text_lines(outcome.new_hot))
     built.size = len(outcome.new_hot.encode("utf-8"))
     findings, code = validate_doc(
@@ -258,7 +226,9 @@ def _validate_amend_outcome(
             index=outcome.new_index,
         ),
     )
-    introduced = _fail_keys(findings) - _fail_keys(old_findings)
+    introduced = _fail_keys(findings)
+    if introduced:
+        introduced -= _fail_keys(validate_doc(target.doc, None, False)[0])
     if introduced:
         for x in findings.fails:
             if _fail_key(x.text) in introduced:
@@ -278,13 +248,7 @@ def cmd_amend(args: argparse.Namespace) -> int:
     spec = _load_amend_spec(args.json, target.doc, target.path)
     if isinstance(spec, int):
         return spec
-    fm = target.doc.frontmatter
-    own = hop_file_path(
-        target.path.parent,
-        fm.get("chain_root", ""),
-        _fm_int(target.doc, "hop") or 0,
-        fm.get("session_id", ""),
-    )
+    own = own_hop_path(target.doc)
     rel = own.relative_to(target.path.parent).as_posix()
     try:
         hop_before = own.read_bytes()
@@ -293,20 +257,17 @@ def cmd_amend(args: argparse.Namespace) -> int:
         return _die(1, f"cannot read this hop's file {rel} ({exc}); nothing written")
     hot = target.text.splitlines(keepends=True)
     hop = hop_text.splitlines(keepends=True)
-    term = (_line_parts(hot[0])[1] if hot else "") or "\n"
+    term = line_term(hot)
     loaded_standing = _load_standing_for_amend(target, hot, term)
     if isinstance(loaded_standing, int):
         return loaded_standing
     hot, standing = loaded_standing
-    hop_term = (_line_parts(hop[0])[1] if hop else "") or "\n"
     buf = AmendBuffers(
-        hot=hot, hop=hop, term=term, hop_term=hop_term, rel=rel, replaced=[]
+        hot=hot, hop=hop, term=term, hop_term=line_term(hop), rel=rel, replaced=[]
     )
     if (code := _apply_amend_edits(target, spec, buf, hop_text)) is not None:
         return code
-    outcome = _finalize_amend_outcome(
-        target, buf, standing, (own, hop_before, hop_text)
-    )
+    outcome = _finalize_amend_outcome(target, buf, standing, (own, hop_before))
     if isinstance(outcome, int):
         return outcome
     validated = _validate_amend_outcome(target, outcome)

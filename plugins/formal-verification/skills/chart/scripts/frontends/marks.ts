@@ -1,5 +1,5 @@
-import { EC, type Mark, memo, type Part, type TraceState, type Value } from "../ir.ts";
-import { actionOf, messageState } from "./messages.ts";
+import { isStrings, type Mark, memo, type Part, type TraceState, type Value } from "../ir.ts";
+import { traceStateOf } from "./messages.ts";
 import { BRACKET, isSpace, parseValue, tokenEnd, unreadable } from "./value.ts";
 
 const markTexts = (chunk: string, top: number[], inner: number[]) => {
@@ -19,15 +19,8 @@ const markTexts = (chunk: string, top: number[], inner: number[]) => {
   return { values: texts, rules: chunk.slice(b + 1, end) };
 };
 
-const ruleNames = (v: Value) => {
-  if (typeof v !== "object" || v.kind !== "set") return undefined;
-  const names: string[] = [];
-  for (const m of v.members) {
-    if (typeof m !== "string") return undefined;
-    names.push(m);
-  }
-  return names;
-};
+const ruleNames = (v: Value) =>
+  typeof v === "object" && v.kind === "set" && isStrings(v.members) ? v.members : undefined;
 
 export function* readMarks(messages: Iterable<Part>, tag: string): Generator<Mark> {
   const read = memo(parseValue);
@@ -81,13 +74,8 @@ export function readCounterexample(messages: Iterable<Part>) {
   const trace: TraceState[] = [];
   for (const m of messages) {
     if (typeof m === "string") continue;
-    const action = m.code === EC.TLC_STATE_PRINT2 ? actionOf(m) : undefined;
-    if (action !== undefined) trace.push({ action, vars: messageState(m) });
-    else if (
-      m.code === EC.TLC_INVARIANT_VIOLATED_INITIAL ||
-      m.code === EC.TLC_PROPERTY_VIOLATED_INITIAL
-    )
-      trace.push({ action: "", vars: messageState(m) });
+    const state = traceStateOf(m);
+    if (state) trace.push(state);
   }
   return trace;
 }

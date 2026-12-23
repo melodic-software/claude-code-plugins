@@ -37,7 +37,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple, TypeVar
+from typing import Any, NamedTuple, TypeVar, cast
 
 import babysit_lease as leases
 from babysit_gh import parse_repo_number
@@ -108,6 +108,13 @@ def begin_guarded_mutation(
         str(pr_state.get("head_sha") or ""), args.expected_head_sha
     )
     return GuardedMutation(repo, number, key, state, pr_state, head_sha)
+
+
+def ledger_entry_for(state: dict[str, Any], key: str) -> dict[str, Any]:
+    """The live mutation-ledger entry for ``key``, created in ``state`` if absent."""
+    return cast(
+        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
+    )
 
 
 def run_under_state_lock(

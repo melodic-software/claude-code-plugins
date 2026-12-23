@@ -89,17 +89,9 @@ cm_require_python audit-duplication.sh
 
 if [[ -n "$CM_REPO" ]]; then
   [[ -z "$CONFIG" ]] || CONFIG="$(cm_abs_path "$CONFIG")"
-  if [[ ${#REGISTRY_ARGS[@]} -gt 0 ]]; then
-    ABS_REGISTRIES=()
-    for r in "${REGISTRY_ARGS[@]}"; do
-      if [[ -f "$r" ]]; then
-        ABS_REGISTRIES+=("$(cm_abs_path "$r")")
-      else
-        ABS_REGISTRIES+=("$r")
-      fi
-    done
-    REGISTRY_ARGS=("${ABS_REGISTRIES[@]}")
-  fi
+  for i in "${!REGISTRY_ARGS[@]}"; do
+    [[ ! -f "${REGISTRY_ARGS[i]}" ]] || REGISTRY_ARGS[i]="$(cm_abs_path "${REGISTRY_ARGS[i]}")"
+  done
   cm_abs_forwarded_args "${PASS_ARGS[@]}"
   PASS_ARGS=("${CM_NORMALIZED_ARGS[@]}")
   cm_enter_repo "$CM_REPO"

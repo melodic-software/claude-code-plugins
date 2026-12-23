@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DEADLOCK_PRIORITY, ISOLATION_LEVEL, effectiveSettings, writeSettings } from '../config/defaults.mjs';
 import { OutcomeError } from '../policy/outcomes.mjs';
-import { CallCancelled, createPoolRegistry } from './pool-registry.mjs';
+import { CallCancelled, LOGIN_FAILED, createPoolRegistry } from './pool-registry.mjs';
 
 export const APP_NAME = 'sql-server-plugin (agent session)';
 
@@ -14,8 +14,6 @@ const EXPECT_MISMATCH = 51001;
 const LOCK_TIMEOUT = 1222;
 
 const DEADLOCK_PRIORITIES = /^(LOW|NORMAL|HIGH|-?(10|[0-9]))$/;
-
-const LOGIN_FAILED = 18456;
 
 /** Whether the server refused a request as a failed sign-in. */
 const refusedSignIn = (error) => error?.kind === 'login' || (error?.kind === 'server' && error.number === LOGIN_FAILED);
@@ -237,6 +235,27 @@ export function createSession(binding, { registry, driver, identity, clock, role
   /** Runs one request; an exception thrown before the driver returns its promise becomes a rejection. */
   const send = (connection, sql, options) => Promise.resolve().then(() => connection.runBatch(sql, options));
 
+  async function sendForValue(connection, sql) {
+    let value;
+    await send(connection, sql, {
+      onRow: (values) => {
+        value = values[0];
+      },
+    });
+    return value;
+  }
+
+  const sendGuard = (connection) =>
+    send(connection, guardBatch(settings.limits.lockTimeoutMs, { deadlockPriority: settings.limits.deadlockPriority, expect: binding.expect }));
+
+  function cancelRequest(connection, hash) {
+    try {
+      connection.cancel();
+    } catch (error) {
+      emit({ event: 'cancel-failed', environment, role, hash, error });
+    }
+  }
+
   /**
    * One call. When a reused connection refuses the call's first batch as a failed sign-in (a
    * rotated password, an expired token), that connection is discarded and the credential fetched
@@ -266,12 +285,10 @@ export function createSession(binding, { registry, driver, identity, clock, role
     const { connection } = lease;
     const state = { timedOut: false, cancelled: false, sent: false, capped: false };
     const timerMs = Math.max(0, Math.min(settings.limits.requestTimeoutMs, deadline - clock.monotonic()));
-    const cancel = () => {
-      try {
-        connection.cancel();
-      } catch (error) {
-        emit({ event: 'cancel-failed', environment, role, hash, error });
-      }
+    const cancel = () => cancelRequest(connection, hash);
+    const stopEarly = () => {
+      state.capped = true;
+      cancel();
     };
     const timer = clock.setTimeout(() => {
       if (state.capped) return;
@@ -292,18 +309,10 @@ export function createSession(binding, { registry, driver, identity, clock, role
     let reason = 'unclean';
     try {
       if (state.cancelled) throw new CallCancelled();
-      await send(connection, guardBatch(settings.limits.lockTimeoutMs, { deadlockPriority: settings.limits.deadlockPriority, expect: binding.expect }), {
-        onRow: (values) => {
-          lease.entry.engineEdition ??= values[0];
-        },
-      });
+      await sendGuard(connection);
       let cookie;
       if (impersonate !== undefined) {
-        await send(connection, impersonateBatch(impersonate), {
-          onRow: (values) => {
-            cookie = values[0];
-          },
-        });
+        cookie = await sendForValue(connection, impersonateBatch(impersonate));
         if (typeof cookie !== 'string' || !/^0x[0-9a-f]+$/i.test(cookie)) {
           throw new OutcomeError(`${environment}: the server returned no impersonation cookie`, { code: 'internal', environment });
         }
@@ -322,6 +331,10 @@ export function createSession(binding, { registry, driver, identity, clock, role
         let keeping = !multiSet || keepSet === undefined;
         let used = 0;
         let limit = Number.POSITIVE_INFINITY;
+        const truncate = (truncatedBy) => {
+          Object.assign(result, { truncated: true, truncatedBy });
+          stopEarly();
+        };
         if (trackSent) state.sent = true;
         state.statement = index;
         try {
@@ -347,26 +360,21 @@ export function createSession(binding, { registry, driver, identity, clock, role
                   `${environment}: the result's column names alone take more than limits.maxResultChars (${charBound.max}), so no row was read`,
                   { code: 'result-too-wide', phase: 'execute', environment, sent: true },
                 );
-                state.capped = true;
-                cancel();
+                stopEarly();
               }
             },
             onRow: (values) => {
               if (result.truncated || state.rowError) return;
-              if (multiSet && !keeping) return;
+              if (!keeping) return;
               if (result.rows.length >= rowLimit) {
-                Object.assign(result, { truncated: true, truncatedBy: 'rows' });
-                state.capped = true;
-                cancel();
+                truncate('rows');
                 return;
               }
               try {
                 const row = values.map(toJson);
                 const chars = JSON.stringify(row).length + (result.rows.length > 0 ? 1 : 0);
                 if (used + chars > limit) {
-                  Object.assign(result, { truncated: true, truncatedBy: 'chars' });
-                  state.capped = true;
-                  cancel();
+                  truncate('chars');
                   return;
                 }
                 used += chars;
@@ -380,8 +388,7 @@ export function createSession(binding, { registry, driver, identity, clock, role
                 result.rows.push(row);
               } catch (error) {
                 state.rowError = error;
-                state.capped = true;
-                cancel();
+                stopEarly();
               }
             },
           });
@@ -396,24 +403,14 @@ export function createSession(binding, { registry, driver, identity, clock, role
         }
       }
       if (cookie !== undefined) {
-        let reverted;
-        await send(connection, revertBatch(database, cookie), {
-          onRow: (values) => {
-            reverted = values[0];
-          },
-        });
+        const reverted = await sendForValue(connection, revertBatch(database, cookie));
         if (reverted !== 1) {
           reason = 'revert-failed';
           emit({ event: 'impersonation-not-reverted', environment, role, hash });
           return results;
         }
       }
-      let trancount;
-      await send(connection, TRANCOUNT_CHECK, {
-        onRow: (values) => {
-          trancount = values[0];
-        },
-      });
+      const trancount = await sendForValue(connection, TRANCOUNT_CHECK);
       reusable = trancount === 0 && !state.timedOut && !state.cancelled;
       if (!reusable) reason = trancount === 0 ? 'interrupted' : 'open-transaction';
       if (reusable && cookie !== undefined) {
@@ -466,13 +463,7 @@ export function createSession(binding, { registry, driver, identity, clock, role
       signal?.removeEventListener('abort', onAbort);
       return held.release({ reusable: false, reason: 'lease-ended' });
     };
-    const cancel = () => {
-      try {
-        connection.cancel();
-      } catch (error) {
-        emit({ event: 'cancel-failed', environment, role, error });
-      }
-    };
+    const cancel = () => cancelRequest(connection);
     const onAbort = () => {
       if (ended) return;
       cancel();
@@ -480,7 +471,7 @@ export function createSession(binding, { registry, driver, identity, clock, role
     };
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
-      await send(connection, guardBatch(settings.limits.lockTimeoutMs, { deadlockPriority: settings.limits.deadlockPriority, expect: binding.expect }));
+      await sendGuard(connection);
     } catch (error) {
       await end();
       throw classify(error, { timedOut: false, sent: false });

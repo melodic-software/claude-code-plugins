@@ -38,6 +38,7 @@ import {
   parseBashSegments,
   preTaintNonLinearVars,
   resolveGitInvocation,
+  resolveShfmt,
   shellCOperand,
 } from "./shell-parse.mjs";
 
@@ -63,6 +64,7 @@ function createEvalContext(input) {
       .map((t) => t.trim())
       .filter(Boolean),
   );
+  let shfmtPath = input.shfmtPath;
   return {
     command: String(input.command ?? ""),
     rawPayload: String(input.rawPayload ?? ""),
@@ -94,13 +96,10 @@ function createEvalContext(input) {
     remoteProbeCap: input.remoteProbeCap ?? REMOTE_PROBE_CAP,
     parseSegments:
       input.parseSegments ??
-      ((cmd) =>
-        parseBashSegments(cmd, {
-          env,
-          platform,
-          shfmtPath: input.shfmtPath,
-          run: input.spawnSync,
-        })),
+      ((cmd) => {
+        shfmtPath ??= resolveShfmt(env, platform) ?? undefined;
+        return parseBashSegments(cmd, { env, platform, shfmtPath, run: input.spawnSync });
+      }),
     oidWidthCache: new Map(),
     tempScratchCache: new Map(),
     unpinnedCache: null,
@@ -214,7 +213,6 @@ function checkDynamicGitArgs(ctx, inv) {
         `BLOCKED: git argument '${tok}' contains an unresolved shell expansion that cannot be verified statically.`,
         "Pass literal git subcommands and arguments instead",
       );
-      if (ctx.hardStop) return;
     }
   }
 }
@@ -232,7 +230,6 @@ function evaluateSegment(ctx, words, segMeta = null) {
   const inv = resolveGitInvocation(words, ctx.varState, ctx.platform, segMeta);
   if (!inv) return;
   checkDynamicGitArgs(ctx, inv);
-  if (ctx.hardStop) return;
   const locatingOpts = collectGitLocatingOpts({
     gi: inv.gi,
     subIdx: inv.subIdx,
@@ -295,6 +292,17 @@ function evaluateCommandText(ctx, commandText) {
   }
 }
 
+function structuralDeny(form, reason) {
+  return {
+    decision: "deny",
+    reason,
+    ruleId: form,
+    form,
+    findings: [{ form, ruleId: form, reason }],
+    warnings: [],
+  };
+}
+
 /**
  * Evaluate a shell command for irreversible git operations.
  * Pure, harness-agnostic entry point usable from any editor, agent harness, or CI script.
@@ -305,26 +313,16 @@ export function evaluateDangerousGitCommand(input) {
     return { decision: "allow", reason: "", ruleId: "", form: "", findings: [], warnings: [] };
   }
   if (command.includes("\0")) {
-    const reason = "BLOCKED: the payload carries a NUL byte. Reissue the call without it.";
-    return {
-      decision: "deny",
-      reason,
-      ruleId: "nul-byte",
-      form: "nul-byte",
-      findings: [{ form: "nul-byte", ruleId: "nul-byte", reason }],
-      warnings: [],
-    };
+    return structuralDeny(
+      "nul-byte",
+      "BLOCKED: the payload carries a NUL byte. Reissue the call without it.",
+    );
   }
   if (command.length > MAX_COMMAND_LEN) {
-    const reason = `BLOCKED: command over ${MAX_COMMAND_LEN} chars is too long to check. Split it into shorter commands.`;
-    return {
-      decision: "deny",
-      reason,
-      ruleId: "too-long",
-      form: "too-long",
-      findings: [{ form: "too-long", ruleId: "too-long", reason }],
-      warnings: [],
-    };
+    return structuralDeny(
+      "too-long",
+      `BLOCKED: command over ${MAX_COMMAND_LEN} chars is too long to check. Split it into shorter commands.`,
+    );
   }
   const ctx = createEvalContext(input);
   let textToParse = command;

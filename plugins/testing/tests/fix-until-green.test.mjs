@@ -438,6 +438,25 @@ test('a requested file the git check does not confirm as tracked stops the run',
   assert.deepEqual(result.changes[0].widened, [])
 })
 
+test('a file requested beside a real fix is judged by the re-run, not a git check', async () => {
+  const runs = [TWO_FILES[0], red(fail('b.test.js')), GREEN]
+  const ask = { status: 'out-of-scope', rootCause: 'r', filesChanged: [], outsideFile: 'src/b.js' }
+  const granted = await run({ command: 'x' }, makeReply(runs, { 'fix:1:2': ask }))
+  assert.equal(one(granted.calls, 'git:1'), undefined)
+  assert.deepEqual(requested(one(granted.calls, 'run:1').prompt), ['src/b.js'])
+  assert.deepEqual(granted.result.changes[0].widened, ['src/b.js'])
+  assert.deepEqual(allowed(one(granted.calls, 'fix:2:1').prompt), ['b.test.js', 'src/b.js'])
+  assert.deepEqual(granted.logs.filter(l => l.startsWith('round ')), ['round 1: next round adds src/b.js to the groups that asked'])
+  assert.equal(granted.result.green, true)
+
+  const untracked = { ...runs[1], tracked: [] }
+  const refused = await run({ command: 'x' }, makeReply(runs, { 'fix:1:2': ask, 'run:1': untracked }))
+  assert.equal(refused.result.stoppedBecause, 'out-of-scope')
+  assert.deepEqual(refused.result.changes[0].widened, [])
+  assert.deepEqual(refused.result.remaining.map(f => f.id), ['b.test.js#0'])
+  assert.deepEqual(refused.logs.filter(l => l.startsWith('round ')), [])
+})
+
 test('a re-run that leaves an outside file changed stops even with finalVerify off', async () => {
   const runs = [red(fail('a.test.js')), { ...GREEN, changedFiles: ['a.test.js', '__snapshots__/x.snap'] }]
   const { result, calls } = await run({ command: 'x', finalVerify: false }, makeReply(runs))

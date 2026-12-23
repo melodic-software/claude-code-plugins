@@ -228,8 +228,8 @@ git_test_config "$repo" commit -q -m "feat: add commands"
 printf '#!/bin/sh\n' >"$repo/plugins/demo/bin/new-demo"
 base_sha="$(git -C "$repo" rev-parse origin/main)"
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base=origin/main 2>&1)"
-if [[ "$out" == *"gate got base: $base_sha"* && "$out" == *"gate got: plugins/demo/bin/new-demo"* && "$out" != *"gate got: plugins/demo/bin/run-demo"* ]]; then
-  ok "a base run reads the portability baseline as CI does and adds only the untracked files"
+if [[ "$out" == *"gate got base: $base_sha"* && "$out" == *"gate got: plugins/demo/bin/new-demo"* && "$out" != *"gate got: plugins/demo/bin/run-demo"* && "$out" == *"fix: bash scripts/check-shell-portability.sh $base_sha && bash scripts/check-shell-portability.sh --paths plugins/demo/bin/new-demo"* ]]; then
+  ok "a base run reads the portability baseline as CI does and adds only the untracked files, in the fix hint too"
 else
   fail "base portability run unexpected: $out"
 fi

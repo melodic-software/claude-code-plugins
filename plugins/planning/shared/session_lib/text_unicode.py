@@ -97,11 +97,12 @@ def _hidden(c):
     )
 
 
-def _visible(v):
+def _visible(v: str) -> str:
+    v = v.replace("\r\n", "\n").replace("\r", "\n")
+    if v.isascii() and v.replace("\n", "").replace("\t", "").isprintable():
+        return v
     out, last = [], ""
-    for i, part in enumerate(
-        _RGI_FLAGS.split(v.replace("\r\n", "\n").replace("\r", "\n"))
-    ):
+    for i, part in enumerate(_RGI_FLAGS.split(v)):
         if i % 2:
             out.append(part)
             last = ""

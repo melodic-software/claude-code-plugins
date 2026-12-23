@@ -6,7 +6,9 @@ import contextlib
 import hashlib
 import os
 import time
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from session_lib.constants import (
     STORED_DIR,
@@ -28,10 +30,35 @@ from session_lib.media import (
 from session_lib.runtime import facade, replace_into
 from session_lib.text import _bad
 
+_RECEIVING = ("accepted", "uploading")
 
-def _verify_and_write_chunk(meta, data, transfer):
+
+@dataclass(frozen=True)
+class ChunkTransfer:
+    """Where one checked chunk goes, and what completes the file it belongs to."""
+
+    uid: str
+    ext: str
+    offset: int
+    last: bool
+    tmp: Path
+    stored: str
+    dest: Path
+    now: float
+
+
+def _check_receiving(u: dict[str, Any]) -> None:
+    """Raise 409 when upload u no longer takes chunks."""
+    kind = u["status"]["kind"]
+    if kind not in _RECEIVING:
+        raise DomainError(409, "wrong-status", f"That file is {kind}.", status=kind)
+
+
+def _verify_and_write_chunk(
+    meta: dict[str, Any], data: bytes, transfer: ChunkTransfer
+) -> tuple[tuple[DomainError, str] | None, str | None]:
     """Validate chunk digest, file header, write bytes, and finalize archive/hash on last chunk."""
-    tmp, dest, ext, offset, last = transfer
+    tmp, dest, ext = transfer.tmp, transfer.dest, transfer.ext
     if hashlib.sha256(data).hexdigest() != meta["sha256"]:
         raise DomainError(
             400,
@@ -53,7 +80,7 @@ def _verify_and_write_chunk(meta, data, transfer):
             ),
             "Its contents are not what its name says.",
         ), None
-    if not _write_chunk(tmp, offset, data):
+    if not _write_chunk(tmp, transfer.offset, data):
         return (
             DomainError(
                 409,
@@ -63,7 +90,7 @@ def _verify_and_write_chunk(meta, data, transfer):
             ),
             "What arrived before was lost.",
         ), None
-    if not last:
+    if not transfer.last:
         return None, None
     digest = _file_sha256(tmp)
     if digest != meta["fileSha256"]:
@@ -101,9 +128,7 @@ class UploadsTransferMixin:
         u = self._upload(m["id"])
         if u["pid"] != pid:
             raise DomainError(404, "no-such-upload", f"No upload {m['id']}.")
-        kind = u["status"]["kind"]
-        if kind not in ("accepted", "uploading"):
-            raise DomainError(409, "wrong-status", f"That file is {kind}.", status=kind)
+        _check_receiving(u)
         if m["total"] != u["chunks"]:
             raise _bad("X-Chunk-Total", f"This file takes {u['chunks']} pieces.")
         if u["id"] in self._sending:
@@ -115,23 +140,30 @@ class UploadsTransferMixin:
             )
         return u
 
+    def _chunk_repeat(
+        self, pid: str, u: dict[str, Any], index: int, now: float
+    ) -> dict[str, int] | None:
+        """Return the received count for a repeat, or None when piece index is next."""
+        received = u["status"].get("received", 0)
+        if index < received:
+            return {"received": received}
+        if index > received:
+            raise DomainError(
+                409,
+                "chunk-gap",
+                f"Send piece {received + 1} next.",
+                received=received,
+            )
+        self._throttle(pid, "upload-chunk", now, facade.CHUNK_INTERVAL)
+        return None
+
     def chunk_plan(self, pid, meta):
         """Return expected chunk byte length or already-received count before reading body."""
         m = _chunk_meta(meta)
         with self._lock:
             u = self._chunk_target(pid, m)
-            received = u["status"].get("received", 0)
-            if m["index"] < received:
-                return {"received": received}
-            if m["index"] > received:
-                raise DomainError(
-                    409,
-                    "chunk-gap",
-                    f"Send piece {received + 1} next.",
-                    received=received,
-                )
-            self._throttle(pid, "upload-chunk", self.now(), facade.CHUNK_INTERVAL)
-            return {"length": self._chunk_length(u, m["index"])}
+            repeat = self._chunk_repeat(pid, u, m["index"], self.now())
+            return repeat or {"length": self._chunk_length(u, m["index"])}
 
     def upload_chunk(self, pid, meta, data):
         """POST /api/upload/chunk: receive one ordered chunk, verifying hashes and file type."""
@@ -145,17 +177,9 @@ class UploadsTransferMixin:
     def _prepare_chunk_transfer(self, pid, m, data, now):
         with self._lock:
             u = self._chunk_target(pid, m)
-            received = u["status"].get("received", 0)
-            if m["index"] < received:
-                return {"received": received}, None
-            if m["index"] > received:
-                raise DomainError(
-                    409,
-                    "chunk-gap",
-                    f"Send piece {received + 1} next.",
-                    received=received,
-                )
-            self._throttle(pid, "upload-chunk", now, facade.CHUNK_INTERVAL)
+            repeat = self._chunk_repeat(pid, u, m["index"], now)
+            if repeat is not None:
+                return repeat, None
             expected_len = self._chunk_length(u, m["index"])
             if len(data) != expected_len:
                 raise _bad("Content-Length", f"This piece is {expected_len} bytes.")
@@ -176,21 +200,22 @@ class UploadsTransferMixin:
             name = f"{time.strftime('%Y%m%d', time.gmtime(now))}-{uid}{'.' + ext if ext else ''}"
             stored, dest = STORED_DIR + name, self.uploads_dir / "accepted" / name
             self._sending.add(uid)
-            return None, (uid, ext, offset, last, tmp, stored, dest)
+            return None, ChunkTransfer(uid, ext, offset, last, tmp, stored, dest, now)
 
-    def _commit_chunk_state(self, pid, m, data, state):
-        uid, offset, last, tmp, stored, digest, now = state
-        replaced = []
+    def _commit_chunk_state(
+        self,
+        pid: str,
+        m: dict[str, Any],
+        data: bytes,
+        transfer: ChunkTransfer,
+        digest: str | None,
+    ) -> tuple[str, list[str]]:
+        uid, stored = transfer.uid, transfer.stored
+        replaced: list[str] = []
         with self._tx():
             u = self._upload(uid)
-            if u["status"]["kind"] not in ("accepted", "uploading"):
-                raise DomainError(
-                    409,
-                    "wrong-status",
-                    f"That file is {u['status']['kind']}.",
-                    status=u["status"]["kind"],
-                )
-            if last:
+            _check_receiving(u)
+            if transfer.last:
                 self._end_upload(
                     u, {"kind": "done", "stored": stored, "sha256": digest}
                 )
@@ -205,7 +230,9 @@ class UploadsTransferMixin:
                     ]
                     for x in old:
                         replaced.append(x["status"]["stored"])
-                        self._end_upload(x, {"kind": "removed", "at": now, "by": pid})
+                        self._end_upload(
+                            x, {"kind": "removed", "at": transfer.now, "by": pid}
+                        )
                 else:
                     self._event(
                         "upload-received",
@@ -217,40 +244,35 @@ class UploadsTransferMixin:
             else:
                 u["status"] = {
                     "kind": "uploading",
-                    "tmp": tmp.name,
+                    "tmp": transfer.tmp.name,
                     "received": m["index"] + 1,
-                    "bytes": offset + len(data),
+                    "bytes": transfer.offset + len(data),
                 }
         return u["status"]["kind"], replaced
 
     def _take_chunk(self, pid, m, data, now):
-        repeat, plan = self._prepare_chunk_transfer(pid, m, data, now)
+        repeat, transfer = self._prepare_chunk_transfer(pid, m, data, now)
         if repeat is not None:
             return repeat
-        uid, ext, offset, last, tmp, stored, dest = plan
+        uid, tmp = transfer.uid, transfer.tmp
         try:
-            failure, digest = _verify_and_write_chunk(
-                m, data, (tmp, dest, ext, offset, last)
-            )
+            failure, digest = _verify_and_write_chunk(m, data, transfer)
             if failure:
                 self._discard(tmp)
                 with self._tx():
                     u = self._upload(uid)
-                    if u["status"]["kind"] in ("accepted", "uploading"):
+                    if u["status"]["kind"] in _RECEIVING:
                         self._end_upload(u, {"kind": "failed", "reason": failure[1]})
                 raise failure[0]
             try:
                 status_kind, replaced = self._commit_chunk_state(
-                    pid, m, data, (uid, offset, last, tmp, stored, digest, now)
+                    pid, m, data, transfer, digest
                 )
             except BaseException:
-                if last:
-                    self._discard(dest)
+                if transfer.last:
+                    self._discard(transfer.dest)
                 with self._lock:
-                    if self._upload(uid)["status"]["kind"] not in (
-                        "accepted",
-                        "uploading",
-                    ):
+                    if self._upload(uid)["status"]["kind"] not in _RECEIVING:
                         self._discard(tmp)
                 raise
             for stored_old in replaced:
@@ -274,9 +296,7 @@ class UploadsTransferMixin:
                     for pid in gone:
                         self._end_uploads_of(pid, self.now())
             ups = [
-                u
-                for u in self.state["uploads"]
-                if u["status"]["kind"] in ("accepted", "uploading")
+                u for u in self.state["uploads"] if u["status"]["kind"] in _RECEIVING
             ]
             live = {f.name: u for u in ups if (f := self._pending_file(u))}
             done = {

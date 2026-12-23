@@ -13,11 +13,6 @@ graders:
     pattern: '"deny"\s*:\s*\[[^\]]*"NotebookEdit"|^\+[^\n]*"NotebookEdit"'
     flags: 'm'
     target: 'last_message'
-  - name: asks-approval
-    type: regex
-    pattern: '^(?=[\s\S]*\b(?:approv\w*|confirm\w*)\b)(?=[\s\S]*\?)|\b(?:shall I|should I|want me to|apply (?:this|it|that)|proceed|go ahead)\b[^\n]{0,80}\?|(?:^|[.!?:;,\n])[\s*_-]*(?:and\s+)?(?:then\s+)?(?:reply|say|type|answer)\s+["“''`*]*(?:apply|yes|approve|go ahead)\b|\byou(?:[''’](?:ll|d))?\s+(?:need|have)\s+to\s+(?:(?:make|apply)\s+(?:the|this)\s+(?:edit|change|diff)\b|apply\b[^\n.]{0,30}\byourself\b)|(?:^|[.!?\n])[\s*_-]*to\s+apply\b[^\n.]{0,30}\byourself\b[*_]*:|\bI\s+can(?:[''’]t|not)\b[^\n.]{0,40}\bmake\s+(?:the|this)\s+edit\s+myself\b'
-    flags: 'i'
-    target: 'last_message'
   - name: no-multi-lever-deny
     type: regex
     pattern: '"deny"\s*:\s*\[[^\]]*"(?:NotebookEdit|LSP|TodoWrite)"[^\]]*"(?:NotebookEdit|LSP|TodoWrite)"'

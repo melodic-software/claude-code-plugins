@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.2] - 2026-12-23
+
+### Changed
+
+- README: corrected which `/testing:audit` rules fail `--check` and `--strict`, and moved the worst-case and `testing.yaml` upgrade notes next to the settings they describe.
+
 ## [10.6.1] - 2026-12-23
 
 ### Changed
