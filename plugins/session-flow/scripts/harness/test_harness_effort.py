@@ -818,25 +818,7 @@ class StoppedChainRowTests(unittest.TestCase):
                 self.assertEqual(later_cells[-1], later)
 
 
-class GeneratedChainAccountTests(unittest.TestCase):
-    def test_every_generated_hop_records_the_same_account(self) -> None:
-        status = json.dumps({"loggedIn": True, "orgId": "org-1"})
-        env = {k: v for k, v in os.environ.items() if k != "SESSION_FLOW_AUTH_STATUS"}
-        with (
-            tempfile.TemporaryDirectory(prefix="hop-account-") as raw,
-            mock.patch.dict(os.environ, env, clear=True),
-            mock.patch.object(
-                claude_cli, "auth_status_text", return_value=(status, "")
-            ) as probe,
-        ):
-            files = hop_chain.generate_chain(Path(raw), 2, shape=3)
-            for path in files:
-                self.assertIn(
-                    claude_cli.account_line("org-1", ""),
-                    path.read_text(encoding="utf-8"),
-                )
-            probe.assert_called_once_with()
-
+class GeneratedChainTests(unittest.TestCase):
     def test_an_over_cap_hop_is_kept_and_recorded(self) -> None:
         real = hop_chain.save_point_in_process
         stdout = "FAIL: OVER-CAP: first\nFAIL: OVER-CAP: second\n"

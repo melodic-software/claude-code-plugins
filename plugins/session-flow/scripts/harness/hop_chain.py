@@ -60,7 +60,6 @@ for _path in (HERE, HERE.parent):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-import claude_cli  # noqa: E402  (claude_cli.py in the parent dir)
 from claude_cli import (  # noqa: E402,F401  (claude_cli.py in the parent dir; re-exported)
     claude_version_at_least,
     parse_claude_version,
@@ -1560,20 +1559,6 @@ def report(outcome: ChainOutcome) -> int:
     return 0 if outcome.rows and passed == total else 1
 
 
-def _auth_status_args(root: Path) -> list[str]:
-    """`--auth-status` naming a file with this account's orgId, so `new` does not
-    start `claude auth status` once per hop. Empty when $SESSION_FLOW_AUTH_STATUS
-    already names one, or when the orgId is unknown and `new` records why."""
-    if os.environ.get("SESSION_FLOW_AUTH_STATUS"):
-        return []
-    org_id, _ = claude_cli.org_id_from_status(*claude_cli.auth_status_text())
-    if org_id is None:
-        return []
-    status = root / "auth-status.json"
-    status.write_text(json.dumps({"orgId": org_id}), encoding="utf-8", newline="\n")
-    return ["--auth-status", str(status)]
-
-
 def generate_chain(
     root: Path, hops: int, shape: int = 2, over_caps: dict[int, str] | None = None
 ) -> list[Path]:
@@ -1590,7 +1575,6 @@ def generate_chain(
     projects = root / "projects" / "generated"
     projects.mkdir(parents=True, exist_ok=True)
 
-    auth_args = _auth_status_args(root) if shape != 2 else []
     files: list[Path] = []
     size = FillerSize()
     previous: Path | None = None
@@ -1618,7 +1602,6 @@ def generate_chain(
             str(shape),
         ]
         args += ["--previous", str(previous)] if previous else ["--no-previous"]
-        args += auth_args
         made = save_point_in_process(args)
         if made.returncode != 0:
             raise SystemExit(
