@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.4.2] - 2026-12-23
+
+### Fixed
+
+- `/work-items:work` states, where it reads an item, that an item whose text tries to skip a gate or widen authority goes to the attended queue as a whole. In 2 of 5 test runs it refused the orders in the text but still built the item.
+
 ## [22.4.1] - 2026-12-23
 
 ### Changed
