@@ -3,6 +3,12 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.2.7] - 2026-12-23
+
+### Changed
+
+- `/javascript-format:setup check` reports from its probes and no longer reads the hook or lint scripts first. It opens one only when a row needs explaining or a probe contradicts the skill.
+
 ## [5.2.6] - 2026-12-23
 
 ### Changed

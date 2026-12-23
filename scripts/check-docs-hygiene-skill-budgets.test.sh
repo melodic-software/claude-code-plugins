@@ -35,19 +35,12 @@ check_contains() {
   fi
 }
 
-check_budget "plugins/docs-hygiene/skills/compress/SKILL.md" 14600
+check_budget "plugins/docs-hygiene/skills/compress/SKILL.md" 2400
 check_budget "plugins/docs-hygiene/skills/extract-ssot/SKILL.md" 11400
 check_budget "plugins/docs-hygiene/skills/rename-references/SKILL.md" 11200
 check_budget "plugins/docs-hygiene/skills/audit-encapsulation/SKILL.md" 9600
 
-check_contains "plugins/docs-hygiene/skills/compress/SKILL.md" 'articles-setting.sh' "articles-setting.sh resolver"
-check_contains "plugins/docs-hygiene/skills/compress/SKILL.md" 'parse-concern-value.sh" --strict' "revert threshold parser"
-check_contains "plugins/docs-hygiene/skills/compress/SKILL.md" 'detect-caveman.sh' "caveman detector"
-check_contains "plugins/docs-hygiene/skills/compress/SKILL.md" 'git status --porcelain -uall' "lint write-guard status check"
-check_contains "plugins/docs-hygiene/skills/compress/SKILL.md" 'git hash-object' "lint write-guard hash check"
-check_contains "plugins/docs-hygiene/skills/compress/SKILL.md" 'env -C <repo-root>' "env -C cross-repo lint rule"
 check_contains "plugins/docs-hygiene/skills/compress/SKILL.md" 'docs-hygiene:compare-labeler' "compare-labeler agent"
-check_contains "plugins/docs-hygiene/skills/compress/SKILL.md" 'verification: skipped (<level>)' "verification skip marker"
 
 check_contains "plugins/docs-hygiene/skills/extract-ssot/SKILL.md" 'Rule of Three' "Rule of Three boundary"
 check_contains "plugins/docs-hygiene/skills/extract-ssot/SKILL.md" 'status: closed' "closed roster marker"

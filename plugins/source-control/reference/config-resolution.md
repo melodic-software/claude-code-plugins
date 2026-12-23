@@ -204,7 +204,7 @@ reads the file itself, through a script where the key names one below.
   when git tracks the file, as `pr_body_required_sections` is. Neither is read at the home
   directory or outside a git working tree. An unknown value at a level is reported, naming the
   level, and the default applies.
-- `native_suggestions`: `on` or `off`, default `on`, whether `/source-control:pull-request` and
+- `native_suggestions`: `on` or `off`, default `off`, or before Claude Code 2.1.334 `on`, whether `/source-control:pull-request` and
   `/source-control:babysit-prs` suggest `/autofix-pr`, a command only the person can run. Resolution,
   lowest first: the default; the `native_suggestions` `userConfig` value (the skill body names it
   with `${user_config.native_suggestions}`); the key in `docs/conventions/source-control.yaml`; the

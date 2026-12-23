@@ -65,7 +65,7 @@ file:line with the loop output, and changes no code.
 
 Plugin option `medium` sets where the post-mortem view goes; the shared medium
 resolver reads it beside the repository's `rendered-views` files (options reference below).
-Plugin option `native_suggestions` (`on` or `off`, default `on`) sets whether the skill suggests
+Plugin option `native_suggestions` (`off` or `on`, default `off`) sets whether the skill suggests
 the Claude Code command `/debug`, which only you can run; a repository's `native_suggestions` in
 `debugging.yaml` beats it, and a personal `debugging.local.yaml` beats that.
 The options declare fixed lists of values, which needs Claude Code v2.1.271 or later.
@@ -78,7 +78,7 @@ to set these keys, checked against [`schemas/debugging.schema.json`](schemas/deb
 | Key | Values | Default | What it controls |
 |---|---|---|---|
 | `always_on_signal` | `when-instrumented`, `always`, `never` | `when-instrumented` | When `/debugging:debug` Phase 6 proposes one cheap, always-on signal that would have shown the deciding fact at first look: only after Phase 4 instrumentation ran, on every run, or never. |
-| `native_suggestions` | `on`, `off` | `on` | Whether `/debugging:debug` suggests `/debug`, a Claude Code command only you can run. Beats the `native_suggestions` option; a personal `debugging.local.yaml` beats it; an invalid value is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests it and writes `Withheld suggestion (unattended): /debug` instead. |
+| `native_suggestions` | `off`, `on` | `off` | Whether `/debugging:debug` suggests `/debug`, a Claude Code command only you can run. Beats the `native_suggestions` option; a personal `debugging.local.yaml` beats it; an invalid value is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests it and writes `Withheld suggestion (unattended): /debug` instead. |
 | `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/debugging:debug` dispatches its fresh-context outcome verifier: `light` and `off` skip it and record the outcome unverified. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
@@ -92,7 +92,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `medium` | string | `"auto"` | Where the post-mortem view goes. auto (default): a local file; terminal: no page; file: a local file; artifact: a private Artifact; hosted is read as artifact. A team rendered-views file never publishes. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /debug. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in debugging.yaml beats this option. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /debug. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in debugging.yaml beats this option. |
 
 ### How to set these
 

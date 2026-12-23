@@ -102,7 +102,7 @@ Read [context/plan-mode-and-boundaries.md](context/plan-mode-and-boundaries.md) 
 
 ### Native suggestions
 
-Resolved `native_suggestions` (a line naming a dropped layer is reported as is): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions --user '${user_config.native_suggestions}' || echo "native_suggestions unresolved (exit $?)"`
+Resolved `native_suggestions` (a line naming a dropped layer is reported as is): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions --user '${user_config.native_suggestions}' --default off || echo "native_suggestions unresolved (exit $?)"`
 
 Make the Step 2 plan-mode suggestion and the `/plan` offer below only when that line prints `on`; when it prints `off` or no value, skip both and write nothing in their place, not even a note that they were skipped or why; under `--unattended`, write only the Withheld line below.
 

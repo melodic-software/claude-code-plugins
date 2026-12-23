@@ -41,7 +41,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
@@ -115,9 +115,18 @@ CONTENT_READ_ALLOWLIST = (
 CONTENT_READ_GLOBS = ("plugins/cache/*/*/*/.orphaned_at",)
 
 
-def may_read_content(relpath: str) -> bool:
-    return relpath in CONTENT_READ_ALLOWLIST or any(
-        fnmatch.fnmatchcase(relpath, pat) for pat in CONTENT_READ_GLOBS
+def _content_reader(
+    root: Path,
+    *,
+    limit: int = DEFAULT_READ_LIMIT,
+    on_open: Callable[[str], None] | None = None,
+) -> AllowlistGuardedReader:
+    return AllowlistGuardedReader(
+        root,
+        allowlist=CONTENT_READ_ALLOWLIST,
+        globs=CONTENT_READ_GLOBS,
+        limit=limit,
+        on_open=on_open,
     )
 
 
@@ -127,13 +136,7 @@ def read_text_guarded(root: Path, relpath: str, limit: int = DEFAULT_READ_LIMIT)
     Delegates to ``AllowlistGuardedReader`` (NEVER_READ_GLOBS, explicit
     allowlist/globs, symlink refusal outside allowlist, and bounded read cap).
     """
-    reader = AllowlistGuardedReader(
-        root,
-        allowlist=CONTENT_READ_ALLOWLIST,
-        globs=CONTENT_READ_GLOBS,
-        limit=limit,
-    )
-    return reader.read_text(relpath, limit=limit)
+    return _content_reader(root, limit=limit).read_text(relpath, limit=limit)
 
 
 SWEEP_UNIT: dict[str, str] = {
@@ -192,22 +195,22 @@ UNKNOWN_MEANING = "unknown"
 
 @dataclasses.dataclass(frozen=True)
 class NameScheme:
-    pattern: str
+    pattern: re.Pattern[str]
     meaning: str
     note: str
 
     def matches(self, rel: str) -> bool:
-        return re.fullmatch(self.pattern, rel) is not None
+        return self.pattern.fullmatch(rel) is not None
 
 
 NAME_SCHEMES: tuple[NameScheme, ...] = (
     NameScheme(
-        r"sessions/\d+\.json",
+        re.compile(r"sessions/\d+\.json"),
         PID,
         "Genuine OS process id of a running Claude Code session. Liveness is valid here.",
     ),
     NameScheme(
-        r"plugins/cache/[^/]+/[^/]+/[^/]+/\.in_use/\d+",
+        re.compile(r"plugins/cache/[^/]+/[^/]+/[^/]+/\.in_use/\d+"),
         PID,
         "PID of the Claude Code process that loaded this plugin version. Basis: the Claude "
         "Code CHANGELOG (entry 2.1.169) calls these files `.in_use` PID lock files, and the "
@@ -217,49 +220,51 @@ NAME_SCHEMES: tuple[NameScheme, ...] = (
         "A `<pid>.tmp.<hash>` sibling is a staging temp, not a lock, and stays unknown.",
     ),
     NameScheme(
-        r"ide/\d+\.lock",
+        re.compile(r"ide/\d+\.lock"),
         TCP_PORT,
         "The number is a listening TCP port, not a PID. The real PID is inside the file body, "
         "which also carries an authToken -- this engine does not open it.",
     ),
     NameScheme(
-        r"rate-limits/.*\.tmp\.\d+",
+        re.compile(r"rate-limits/.*\.tmp\.\d+"),
         MSYS_SHELL_PID,
         "Git Bash / MSYS2 `$$`, a shell PID in its own namespace, not an OS PID. "
         "Judge by age and zero length instead.",
     ),
     NameScheme(
-        r"shell-snapshots/snapshot-[A-Za-z0-9_]+-\d{10,}-[0-9a-zA-Z]+(\.[A-Za-z0-9]+)?",
+        re.compile(
+            r"shell-snapshots/snapshot-[A-Za-z0-9_]+-\d{10,}-[0-9a-zA-Z]+(\.[A-Za-z0-9]+)?"
+        ),
         EPOCH_MS,
         "Epoch milliseconds plus a random suffix. No PID is present anywhere in the name.",
     ),
     NameScheme(
-        r"backups/\.claude\.json\.backup\.\d{10,}",
+        re.compile(r"backups/\.claude\.json\.backup\.\d{10,}"),
         EPOCH_MS,
         "Epoch milliseconds. Rotating buffer, retained at 5 by design.",
     ),
     NameScheme(
-        r"paste-cache/[0-9a-f]{8,}(\.[A-Za-z0-9]+)?",
+        re.compile(r"paste-cache/[0-9a-f]{8,}(\.[A-Za-z0-9]+)?"),
         CONTENT_HASH,
         "Hex content hash.",
     ),
     NameScheme(
-        r"session-env/[0-9a-fA-F-]{36}(/.*)?",
+        re.compile(r"session-env/[0-9a-fA-F-]{36}(/.*)?"),
         SESSION_UUID,
         "Session UUID directory.",
     ),
     NameScheme(
-        r"file-history/[0-9a-fA-F-]{36}(/.*)?",
+        re.compile(r"file-history/[0-9a-fA-F-]{36}(/.*)?"),
         SESSION_UUID,
         "Session UUID directory.",
     ),
     NameScheme(
-        r"tasks/[0-9a-fA-F-]{36}(\.[A-Za-z0-9]+)?",
+        re.compile(r"tasks/[0-9a-fA-F-]{36}(\.[A-Za-z0-9]+)?"),
         SESSION_UUID,
         "Session UUID.",
     ),
     NameScheme(
-        r"projects/[^/]+/[0-9a-fA-F-]{36}(\.jsonl|/.*)?",
+        re.compile(r"projects/[^/]+/[0-9a-fA-F-]{36}(\.jsonl|/.*)?"),
         SESSION_UUID,
         "Session UUID transcript or per-session directory.",
     ),
@@ -578,7 +583,6 @@ def _apply_retention_setting(result: dict[str, Any], data: object, field: str) -
 
 
 def _read_managed_retention(result: dict[str, Any]) -> None:
-    missing = object()
     for candidate in managed_settings_paths():
         entries = managed_settings.load_managed_settings(candidate)
         if not entries:
@@ -586,13 +590,13 @@ def _read_managed_retention(result: dict[str, Any]) -> None:
         result["managed_settings_path"] = str(entries[0].path)
         result["managed_settings_files"] = [str(e.path) for e in entries]
         unparsable_paths: list[str] = []
-        last_managed_raw: object = missing
+        last_data: object = None
         for entry in entries:
             if entry.error is not None:
                 unparsable_paths.append(str(entry.path))
                 continue
             if isinstance(entry.data, dict) and "cleanupPeriodDays" in entry.data:
-                last_managed_raw = entry.data["cleanupPeriodDays"]
+                last_data = entry.data
         if unparsable_paths:
             result["managed_setting_days"] = "unparsable"
             listed = ", ".join(unparsable_paths)
@@ -610,10 +614,8 @@ def _read_managed_retention(result: dict[str, Any]) -> None:
                     ),
                 }
             )
-        elif last_managed_raw is not missing:
-            _apply_retention_setting(
-                result, {"cleanupPeriodDays": last_managed_raw}, "managed_setting_days"
-            )
+        else:
+            _apply_retention_setting(result, last_data, "managed_setting_days")
         break
 
 
@@ -677,30 +679,26 @@ def read_retention(root: Path) -> dict[str, Any]:
         except (OSError, ValueError) as exc:
             settings_unparsable = True
             result["user_settings_parse"] = f"failed: {type(exc).__name__}"
-            result["findings"].append(
-                {
-                    "id": "settings-unparsable-pauses-sweep",
-                    "severity": "error",
-                    "evidence": MEASURED,
-                    "claim": (
-                        "settings.json does not parse. Upstream documents that Claude Code pauses "
-                        "the retention cleanup sweep and warns in /status until the file is fixed, "
-                        "unless managed settings supply cleanupPeriodDays. Every staleness reading "
-                        "in this report is therefore suspect: nothing is being swept."
-                    ),
-                }
-            )
     else:
         result["user_settings_parse"] = "absent"
 
     _read_managed_retention(result)
 
-    if settings_unparsable and isinstance(result["managed_setting_days"], int):
-        result["findings"] = [
-            f
-            for f in result["findings"]
-            if f["id"] != "settings-unparsable-pauses-sweep"
-        ]
+    if settings_unparsable and not isinstance(result["managed_setting_days"], int):
+        result["findings"].insert(
+            0,
+            {
+                "id": "settings-unparsable-pauses-sweep",
+                "severity": "error",
+                "evidence": MEASURED,
+                "claim": (
+                    "settings.json does not parse. Upstream documents that Claude Code pauses "
+                    "the retention cleanup sweep and warns in /status until the file is fixed, "
+                    "unless managed settings supply cleanupPeriodDays. Every staleness reading "
+                    "in this report is therefore suspect: nothing is being swept."
+                ),
+            },
+        )
 
     _read_cleanup_markers(root, result)
     return result
@@ -710,20 +708,29 @@ def managed_settings_paths() -> list[Path]:
     return [managed_settings.base_file()]
 
 
-def count_files(root: Path, exclude: set[str] | None = None) -> dict[str, int]:
+def _iter_files(
+    root: Path,
+    exclude: set[str] | None = None,
+    onerror: Callable[[OSError], object] | None = None,
+) -> Iterator[tuple[Path, str, str]]:
+    """Yield `(directory, name, relpath)` for every file in the scan set."""
     exclude = exclude or set()
-    counts: dict[str, int] = {}
-    for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
+    for dirpath, _dirnames, filenames in os.walk(
+        root, followlinks=False, onerror=onerror
+    ):
+        here = Path(dirpath)
+        rel_dir = here.relative_to(root).as_posix()
+        prefix = "" if rel_dir == "." else f"{rel_dir}/"
         for name in filenames:
-            try:
-                rel = (Path(dirpath) / name).relative_to(root).as_posix()
-            except ValueError:  # pragma: no cover - defensive
-                continue
-            if rel in exclude:
-                continue
-            head = top_level_name(rel)
-            counts[head] = counts.get(head, 0) + 1
-    return counts
+            rel = prefix + name
+            if rel not in exclude:
+                yield here, name, rel
+
+
+def count_files(root: Path, exclude: set[str] | None = None) -> dict[str, int]:
+    return dict(
+        Counter(top_level_name(rel) for _here, _name, rel in _iter_files(root, exclude))
+    )
 
 
 def count_by_entry(rows: list[FileRow]) -> dict[str, int]:
@@ -733,43 +740,32 @@ def count_by_entry(rows: list[FileRow]) -> dict[str, int]:
 def walk_tree(
     root: Path,
     denied: list[str],
-    probe=probe_pid,
+    probe: Callable[[int], tuple[str, str]] = probe_pid,
     exclude: set[str] | None = None,
-) -> tuple[list[FileRow], list[dict]]:
-    exclude = exclude or set()
+) -> tuple[list[FileRow], list[dict[str, Any]]]:
     rows: list[FileRow] = []
-    errors: list[dict] = []
-    for dirpath, _dirnames, filenames in os.walk(
-        root, followlinks=False, onerror=errors.append
-    ):
-        for name in filenames:
-            full = Path(dirpath) / name
-            try:
-                rel = full.relative_to(root).as_posix()
-            except ValueError:  # pragma: no cover - defensive
-                continue
-            if rel in exclude:
-                continue
-            try:
-                st = full.lstat()
-            except OSError as exc:
-                errors.append({"path": rel, "error": repr(exc)})
-                continue
-            surface = SECRET if is_never_read(rel) else classify_entry(rel)[0]
-            verdict = verdict_for(rel, probe=probe)
-            rows.append(
-                FileRow(
-                    relpath=rel,
-                    bytes=st.st_size,
-                    mtime=iso(st.st_mtime),
-                    surface=surface,
-                    number_meaning=verdict.number_meaning,
-                    liveness=verdict.liveness,
-                    liveness_reason=verdict.reason,
-                    deny_listed=under_deny(rel, denied),
-                    evidence=INFERRED if stat.S_ISLNK(st.st_mode) else MEASURED,
-                )
+    errors: list[Any] = []
+    for here, name, rel in _iter_files(root, exclude, onerror=errors.append):
+        try:
+            st = (here / name).lstat()
+        except OSError as exc:
+            errors.append({"path": rel, "error": repr(exc)})
+            continue
+        surface = SECRET if is_never_read(rel) else classify_entry(rel)[0]
+        verdict = verdict_for(rel, probe=probe)
+        rows.append(
+            FileRow(
+                relpath=rel,
+                bytes=st.st_size,
+                mtime=iso(st.st_mtime),
+                surface=surface,
+                number_meaning=verdict.number_meaning,
+                liveness=verdict.liveness,
+                liveness_reason=verdict.reason,
+                deny_listed=under_deny(rel, denied),
+                evidence=INFERRED if stat.S_ISLNK(st.st_mode) else MEASURED,
             )
+        )
     return rows, [e if isinstance(e, dict) else {"error": repr(e)} for e in errors]
 
 
@@ -1031,14 +1027,12 @@ def auditor_ancestry(
     return pids, method or WALK_PROC
 
 
-def auditor_pids() -> set[int]:
-    return auditor_ancestry()[0]
+NUMERIC_SAMPLE_CAP = 25
+NUMERIC_PATH_CAP = 10
 
 
 def summarize_numeric(
     rows: list[FileRow],
-    sample_cap: int = 25,
-    path_cap: int = 10,
     self_pids: set[int] | None = None,
     self_pids_walk: str | None = None,
 ) -> dict:
@@ -1067,7 +1061,7 @@ def summarize_numeric(
                 },
             )
             group["count"] += 1
-            if len(group["paths"]) < path_cap:
+            if len(group["paths"]) < NUMERIC_PATH_CAP:
                 group["paths"].append(row.relpath)
         elif row.number_meaning == UNKNOWN_MEANING:
             shape = name_shape(PurePosixPath(row.relpath).name)
@@ -1088,7 +1082,7 @@ def summarize_numeric(
             )
         pid_typed.append(group)
     sample = sorted(shapes.values(), key=lambda s: (-s["count"], s["shape"]))[
-        :sample_cap
+        :NUMERIC_SAMPLE_CAP
     ]
     walk = self_pids_walk or "supplied"
     return {
@@ -1145,10 +1139,9 @@ def home_root_state(root: Path) -> list[dict]:
     return out
 
 
-REMOTE_TREE_SIGNALS: tuple[tuple[str, str, str, str], ...] = (
+REMOTE_TREE_SIGNALS: tuple[tuple[str, str, str], ...] = (
     (
         "launcher-settings.json",
-        "named",
         OBSERVED_UNDOCUMENTED,
         "Present at the root of every observed Claude Code on the web container; no upstream "
         "row as of 2026-09-11 (claude-directory.md, env-vars.md, cloud-environments.md, "
@@ -1156,13 +1149,11 @@ REMOTE_TREE_SIGNALS: tuple[tuple[str, str, str, str], ...] = (
     ),
     (
         "environment-manager",
-        "named",
         OBSERVED_UNDOCUMENTED,
         "Same basis and recheck trigger as launcher-settings.json.",
     ),
     (
         "plugins/synced",
-        "named",
         DOCUMENTED,
         "plugins-reference.md documents plugins/synced/ as where a cloud session stores the "
         "skills the session provides. Verified 2026-09-11; recheck when that page changes it.",
@@ -1192,14 +1183,14 @@ def environment_state(
     env = dict(os.environ) if env is None else env
     remote_var = env.get("CLAUDE_CODE_REMOTE")
     signals: list[dict] = []
-    named_present = 0
-    for rel, kind, evidence, note in REMOTE_TREE_SIGNALS:
+    named_present = False
+    for rel, evidence, note in REMOTE_TREE_SIGNALS:
         present = (root / rel).exists()
-        named_present += int(present)
+        named_present = named_present or present
         signals.append(
             {
                 "path": rel,
-                "kind": kind,
+                "kind": "named",
                 "present": present,
                 "evidence": evidence,
                 "note": note,
@@ -1255,27 +1246,24 @@ def environment_state(
     }
 
 
-class SubtreeConfig(NamedTuple):
-    top_n: int = 10
-    min_depth: int = 2
-    max_depth: int = 6
-    passthrough: float = 0.95
+SUBTREE_TOP_N = 10
+SUBTREE_MIN_DEPTH = 2
+SUBTREE_MAX_DEPTH = 6
+SUBTREE_PASSTHROUGH = 0.95
 
 
 def largest_subtrees(
     rows: list[FileRow],
     entries: list[dict],
-    config: SubtreeConfig | None = None,
 ) -> list[dict]:
-    cfg = config or SubtreeConfig()
     rolled = {e["entry"] for e in entries if e.get("listing") == "rolled-up"}
     agg: dict[str, list[int]] = {}
     for row in rows:
         parts = row.relpath.split("/")
         if parts[0] not in rolled:
             continue
-        deepest = min(cfg.max_depth, len(parts) - 1)
-        for depth in range(cfg.min_depth, deepest + 1):
+        deepest = min(SUBTREE_MAX_DEPTH, len(parts) - 1)
+        for depth in range(SUBTREE_MIN_DEPTH, deepest + 1):
             key = "/".join(parts[:depth])
             bucket = agg.setdefault(key, [0, 0])
             bucket[0] += row.bytes
@@ -1290,10 +1278,10 @@ def largest_subtrees(
         if not (
             bucket[0]
             and key in largest_child
-            and largest_child[key] >= cfg.passthrough * bucket[0]
+            and largest_child[key] >= SUBTREE_PASSTHROUGH * bucket[0]
         )
     ]
-    ranked = sorted(kept, key=lambda kv: (-kv[1][0], kv[0]))[: cfg.top_n]
+    ranked = sorted(kept, key=lambda kv: (-kv[1][0], kv[0]))[:SUBTREE_TOP_N]
     return [
         {
             "path": key,
@@ -1393,13 +1381,7 @@ def unreferenced_versions(
     if not sizes:
         return [], None
 
-    reader = AllowlistGuardedReader(
-        root,
-        allowlist=CONTENT_READ_ALLOWLIST,
-        globs=CONTENT_READ_GLOBS,
-        on_open=opened.add,
-    )
-
+    reader = _content_reader(root, on_open=opened.add)
     registry = load_registry(reader, root)
     if registry.foreign:
         return (
@@ -1500,18 +1482,8 @@ def temp_git_clones(root: Path, rows: list[FileRow]) -> dict:
 
 def projects_audit(root: Path) -> dict:
     """Stat-only summary of ``projects/`` slugs using ``NullTranscriptCwdAdapter``."""
-    projects_dir = root / "projects"
-    if not projects_dir.is_dir():
-        return {
-            "total": 0,
-            "exists": 0,
-            "orphan_slugs": [],
-            "unknown_slugs": [],
-            "evidence": MEASURED,
-            "note": "Stat-only directory-tree check; no transcript files were opened.",
-        }
     resolver = ProjectSlugResolver(cwd_port=NullTranscriptCwdAdapter())
-    resolutions = resolver.resolve_all(projects_dir)
+    resolutions = resolver.resolve_all(root / "projects")
     return {
         "total": len(resolutions),
         "exists": sum(1 for r in resolutions if r.status in ("exists", "pinned")),

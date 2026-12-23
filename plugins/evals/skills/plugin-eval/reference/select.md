@@ -13,6 +13,13 @@ sections name other skills for the person and change no tool call. Neither does 
 heading (Boundaries, Scope boundary, Siblings, Routing, Handoff, Composition, Integration, Workflow
 position, What this skill does not do) to another of those names or to Next or Related.
 
+A letter-case or emphasis edit in a skill, agent or reference Markdown file runs nothing: a hunk
+whose words are the same once plain words are lowercased and `*` emphasis marks are dropped,
+re-wrapped or not. Frontmatter lines, fenced code, code spans, double-quoted text, link targets,
+`<placeholders>`, `$` references, paths, flags, `_` marks and identifiers must stay byte for byte,
+since a reader can copy or run them. A literal that wraps over lines protects each of its lines; an
+all-capitals or capitalized name in plain text reads as a word, so check that edit by eye. Case files under the plugin's eval directory keep the rules above.
+
 A decided-term swap or a comment-line deletion runs nothing anywhere: a hunk, frontmatter value,
 eval case file or renamed path whose only difference swaps a term for the word the repository
 glossary's "Rejected terms" table decided (`docs/glossary.md`, else `GLOSSARY.md`), or that word's
@@ -52,7 +59,7 @@ A `description` or `when_to_use` edit runs nothing when the old and new text are
 removals: each routing clause (a `Not for`, `Skip` or `prefer` clause that names a `plugin:skill`),
 a skill token's change of form (`plugin:skill` against `/plugin:skill`; a token is a skill when it
 has the slash or its plugin part names a repository plugin, so a different skill still counts),
-and each decided-term swap. Any other wording change keeps the rule above.
+and each decided-term swap. A letter-case or emphasis edit of either runs nothing too. Any other wording change keeps the rule above.
 
 A case that loads a sibling plugin (a `plugins` entry such as `../../../songwriting` that
 `/evals:validate` passes) has that plugin in its session as fully as its own, so the sibling's
@@ -86,12 +93,13 @@ A diff that affects nothing prints `no affected cases`. Otherwise one block per 
 | `judged:` | Run-requiring cases whose graders are all judged | Run them where a judge grades them, and check that judge against labeled samples first |
 | `run-after-merge:` | Triggering and no-fire cases of an additive-only `description` or `when_to_use` edit | Merge first, then run them on the default branch |
 | `affected-no-run:` | Cases the change touches that the policy runs nothing for (added body text, scripts, samples) | Nothing; they are listed so the author sees them |
-| `no-run-exempt:` | Skills whose `description` or `when_to_use` edit is routing-only or a decided-term swap, then the reason; their triggering and no-fire cases are in `affected-no-run:` | Nothing |
+| `no-run-exempt:` | Skills whose `description` or `when_to_use` edit is routing-only or a letter-case or emphasis edit or a decided-term swap, then the reason; their triggering and no-fire cases are in `affected-no-run:` | Nothing |
 | `uncovered:` | A changed skill or agent with no affected case, `plugin:skill(--flag,...)` for a flag-conditioned cut no case's prompt passes, or `plugin:skill(covers:...)` for a cut section no case's `covers.txt` reaches | Add a case with `/evals:design` |
 | `plugin-wide:` | Hooks, `.mcp.json`, `plugin.json` or settings changed | No automatic run; judge whether a case should run |
 | `unmapped:` | A changed file no rule maps to a case | Judge it by hand |
 | `unread-graders:` | A Skill or Agent grader whose `input_match` names no skill the shared rule can read | Rewrite the grader so it names its skill, or check it by hand |
 | `compare-refused:` | Each changed path of the plugin that the repository's `.github/scripts/plugin-eval/select-plugins.mjs` refuses, with its reason; printed only where that script exists and Node runs it | Dispatch no compare run; merge first, then run the cases in a suite run on the default branch |
+| `added-text:` | Markdown files of an existing skill, reference folder or agent that gain words outside a cut, frontmatter and the Next, Related and See also sections, then what they owe; a new skill or agent is left out, since it ships with its own case | For each new instruction rule, link the observed failure behind it in the pull request or add a case that fails without it; added facts, pointers and examples owe nothing |
 | `agent-runs:` | Each run-requiring case's runs times two arms, summed, `suite-only:` and `run-after-merge:` cases included | State it with the case list before dispatch |
 
 A triggering or no-fire case is one that leaves the choice of skill to the model (its prompt does

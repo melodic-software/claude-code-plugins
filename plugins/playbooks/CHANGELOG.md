@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.43.0] - 2026-12-23
+
+### Removed
+
+- `/playbooks:repo-sweep`: the hygiene catalog's `compress` step, because the action it ran is retired. The fleet audit runs five docs-hygiene steps. A sweep already under way whose checklist lists `compress` ticks it `not-applicable`.
+
 ## [0.42.0] - 2026-12-23
 
 ### Changed

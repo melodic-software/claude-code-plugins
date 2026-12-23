@@ -28,11 +28,11 @@ function repo({ team, personal, git = true, files = {} } = {}) {
 
 const pointer = (...lines) => `<!-- BEGIN GENERATED: convention-home -->\n${lines.join('\n')}\n<!-- END GENERATED: convention-home -->\n`
 
-function get(root, user = UNSET, key = 'native_suggestions', { projectDir, cwd } = {}) {
+function get(root, user = UNSET, key = 'native_suggestions', { projectDir, cwd, extra = [] } = {}) {
   const env = { ...process.env }
   delete env.CLAUDE_PROJECT_DIR
   if (projectDir) env.CLAUDE_PROJECT_DIR = projectDir
-  const args = [SCRIPT, 'get', key, '--user', user, ...(root ? ['--root', root] : [])]
+  const args = [SCRIPT, 'get', key, '--user', user, ...(root ? ['--root', root] : []), ...extra]
   const r = spawnSync(process.execPath, args, { encoding: 'utf8', env, cwd })
   return { status: r.status, lines: r.stdout.trim().split('\n'), stderr: r.stderr }
 }
@@ -75,6 +75,20 @@ test('an invalid user option is dropped and the default applies', () => {
 test('the user option off applies when no file sets the key', () => {
   assert.deepEqual(get(repo()).lines, ['native_suggestions=on (default)'])
   assert.deepEqual(get(repo(), 'off').lines, ['native_suggestions=off (user)'])
+})
+
+test('--default is the value when no layer sets the key, and every layer still beats it', () => {
+  const off = { extra: ['--default', 'off'] }
+  assert.deepEqual(get(repo(), UNSET, 'native_suggestions', off).lines, ['native_suggestions=off (default)'])
+  assert.deepEqual(get(repo(), 'auto', 'native_suggestions', off).lines, ['native_suggestions=off (default)'])
+  assert.deepEqual(get(repo(), 'auto').lines, ['native_suggestions=on (default)'])
+  assert.deepEqual(get(repo(), 'on', 'native_suggestions', off).lines, ['native_suggestions=on (user)'])
+  assert.deepEqual(get(repo({ team: 'native_suggestions: on\n' }), UNSET, 'native_suggestions', off).lines, ['native_suggestions=on (team)'])
+  const dropped = get(repo({ team: 'native_suggestions: maybe\n' }), UNSET, 'native_suggestions', off)
+  assert.equal(dropped.lines[0], 'native_suggestions=on (default)')
+  const bad = get(repo(), UNSET, 'native_suggestions', { extra: ['--default', 'nope'] })
+  assert.equal(bad.status, 2)
+  assert.match(bad.stderr, /--default "nope" is not a native_suggestions value \(on, off\)/)
 })
 
 test('an unexpanded user_config token is unset', () => {

@@ -163,8 +163,8 @@ constraints that are never traded for line count: clarity, tests, error handling
 observability. Prose terseness usually has no
 dedicated standards doc, so the skill flags that gap rather than inventing a
 rubric. Audits the work for avoidable verbosity and tightens only where the
-reduction is free; routes batch work to a compress capability (prose) and a
-simplify capability (code).
+reduction is free. It cuts batch prose file by file and compares each result with
+its original, and routes batch code work to a simplify capability.
 
 ```shell
 /discipline:tighten-your-output     # re-anchor + audit + correct

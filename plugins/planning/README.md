@@ -158,8 +158,10 @@ a `**Planned breakage:**` line. A repository sets it for everyone with `scaffold
 `docs/conventions/planning.yaml`, which wins over this option.
 `/planning:setup apply scaffold_stubs=true` writes it.
 
-**`native_suggestions`.** `on` (default) or `off`: whether `/planning:draft-goal-condition` and
-`/planning:plan` suggest `/goal` and `/plan`, Claude Code commands only you can run. A repository's
+**`native_suggestions`.** `auto` (default), `on` or `off`: whether `/planning:draft-goal-condition`
+and `/planning:plan` suggest `/goal` and `/plan`, Claude Code commands only you can run. `auto`
+suggests `/goal`, the command the drafted condition is for, and not `/plan`. The `planning.yaml` key
+takes `on` or `off`; leave it out for `auto`. A repository's
 `native_suggestions` in `<home>/planning.yaml` beats this option; a personal
 `<home>/planning.local.yaml` beats that ([`reference/config.md`](reference/config.md)
 "Convention-home keys"). A run called with `--unattended` never suggests one and writes
@@ -201,7 +203,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `medium` | string | `"auto"` | Where planning views go. auto (default): plan, brainstorm and design views go to a private Artifact, kept by the publish gate for a non-public repository or credential-shaped record; PRD and interview views stay local. terminal: no page; file: local; artifact: publish anyway; hosted = artifact. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 | `own_folder_gate_enabled` | boolean | `true` | Deny a Bash, Glob or Grep call aimed at this plugin's own folder and point the agent at Read; the plugin's scripts still run. Default true. A repository's docs/conventions/planning.yaml own_folder_gate_enabled key sets it for contributors who have not set their own. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /goal or /plan. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in planning.yaml beats this option. |
+| `native_suggestions` | string | `"auto"` | Whether skills suggest Claude Code commands only you can run. auto (default) suggests /goal in draft-goal-condition, whose condition is for it, and not /plan in plan; on suggests both in attended runs; off hides both. A repository's native_suggestions in planning.yaml beats this option. |
 
 ### How to set these
 
