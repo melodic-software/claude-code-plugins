@@ -350,8 +350,9 @@ without-run lost its judge to the ceiling: `scoreWithout` and `delta` were both 
   graders are still scored, as failures, so the arm is depressed rather than obviously broken.
 - `tracePath` points at a per-run temp directory the runner deletes unless the run passed
   `--keep-temp`. Decide on that flag before the run.
-- **No field records the model that ran the case.** Pin `--model` and `--judge-model` and record the
-  invocation yourself if a trend needs to know.
+- `suite.modelOverride` and `suite.judgeModel` hold the names that `--model` and `--judge-model` gave.
+  Without `--model`, `modelOverride` is missing or `null`. The model that answered is only in the
+  traces, and `run-validity.py` checks it against the name.
 
 ## Per-grader fields
 
@@ -424,7 +425,7 @@ be read or an argument was malformed.
 | `delta ...` and `verdict: the interval excludes 0` | Report the delta with its interval |
 | `<arm>-arm pass count ...` | Cases at or above the threshold, with the chosen interval. Only this line follows `--interval-method` |
 | `judge agreement: ...` | A grader with split runs needs its `explanation` and `evidence` read before its verdict is trusted |
-| `compare verdict: not comparable: ...` | The two results ran on different models or judges, so no comparison is computed. Run one side again on the other's model and judge |
+| `compare verdict: not comparable: ...` | The two results ran on different models or judges, or one does not name them, so no comparison is computed. Run both on one model and one judge, each pinned with a full ID |
 | `note: the Claude Code version differs ...` | A new version can change the tools and the default effort. Name it beside any change in score |
 | `the result file holds no judge votes ...` | Agreement is unknown, not perfect |
 

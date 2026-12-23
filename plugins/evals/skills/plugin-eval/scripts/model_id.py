@@ -45,18 +45,24 @@ def lead_models(trace: Iterable[object]) -> list[str]:
     return found
 
 
-def _ran_on(result: object, key: str) -> str:
-    """The recorded name. A family name means one model only within one Claude Code version."""
-    name = plain(_object(_object(result).get("suite")).get(key)) or "not named"
-    if is_full(name):
-        return name
-    return f"{name} on Claude Code {_object(result).get('claudeVersion')}"
+def _ran_on(result: object, key: str) -> str | None:
+    """The one model that the recorded name means, or None when the result cannot tell.
+    A family name means one model only within one Claude Code version."""
+    name = plain(_object(_object(result).get("suite")).get(key))
+    if not name or is_full(name):
+        return name or None
+    version = _object(result).get("claudeVersion")
+    return f"{name} on Claude Code {version}" if version else None
 
 
 def other_models(first: object, second: object) -> str | None:
     """Why the scores of two `claude plugin eval` results do not compare, or None."""
     for role, key in ROLES:
         ran = _ran_on(first, key), _ran_on(second, key)
+        if None in ran:
+            return (
+                f"a result does not say which {role} it ran on; pin it with a full ID"
+            )
         if ran[0] != ran[1]:
             return f"the results ran on different {role}s ({ran[0]}; {ran[1]})"
     return None

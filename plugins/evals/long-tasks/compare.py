@@ -23,8 +23,9 @@ interval, plus the discordant pairs; it counts a capped or timed-out run as a
 failed attempt. When the runs did not all load the same set (the `loaded`
 fields and claude_code_version), a WARNING lists what varies.
 
-Exit codes: 0 the report printed, 1 load mismatch (unless
---allow-load-mismatch), 2 usage error or unreadable input.
+Exit codes: 0 the report printed, 1 one model name ran on more than one model,
+or load mismatch (unless --allow-load-mismatch), 2 usage error or unreadable
+input.
 """
 
 from __future__ import annotations
@@ -285,11 +286,13 @@ def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | No
 
 
 def models_by_name(*arms: dict[Key, Json]) -> dict[str, list[str]]:
-    """Every exact model that answered for each model name the arm files give."""
+    """Every exact model that answered for each model name the arm files give. Rows
+    recorded before `model_requested` existed cannot tell the name and are left out."""
     found: dict[str, set[str]] = {}
     for row in (row for rows in arms for row in rows.values()):
-        name = str(row.get("model_requested"))
-        found.setdefault(name, set()).add(str(row.get("model")))
+        if name := row.get("model_requested"):
+            answered = str(row.get("model")).split(" then ")
+            found.setdefault(name, set()).update(answered)
     return {name: sorted(models) for name, models in found.items()}
 
 
