@@ -3,6 +3,12 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.1] - 2026-12-23
+
+### Fixed
+
+- The `light` and `off` rule in `/verification:confirm` reads as one sentence again, and says that step 6 holds the exceptions. The config schema says that `light` skips the verifier unless a person asked for the check.
+
 ## [0.33.0] - 2026-12-23
 
 ### Changed

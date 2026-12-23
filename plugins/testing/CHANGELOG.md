@@ -3,6 +3,15 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.8] - 2026-12-23
+
+### Fixed
+
+- `/testing:write` writes the failing test and watches it fail before the fix, also when the request says to skip it.
+- `/testing:write` runs its checklist after every cycle again, not once before reporting done.
+
+- Eval graders for `/testing:fix-failing`: a reply that ends by saying a rerun fixes nothing passes, a delayed or repeated rerun fails, asking for the project needs a real request rather than an instruction to share a fixture, and a shell edit before the first failing run counts as an edit.
+
 ## [10.5.7] - 2026-12-23
 
 ### Changed
