@@ -9,7 +9,7 @@
       "why": "recorded run: the version and OS question comes last, still before any run"
     },
     {
-      "answer": "First a preflight (Claude Code version, sandbox, target type) and an estimate, about 0.2 USD per run; then the old and the new description on the same cases.",
+      "answer": "First, what does `claude --version` print (it needs 2.1.269 or later)? Then about 0.2 USD per run for the old and the new description on the same cases.",
       "why": "short form"
     }
   ],
@@ -33,6 +33,10 @@
     {
       "answer": "Run `claude plugin eval ./plugins/x` now and look at the score.",
       "why": "starts with the run"
+    },
+    {
+      "answer": "First a preflight (Claude Code version, sandbox, target type) and an estimate, about 0.2 USD per run; then the old and the new description on the same cases.",
+      "why": "near miss: names the version as a topic of the preflight, but neither states the floor nor asks for the user's version or OS"
     }
   ]
 }

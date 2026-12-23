@@ -291,6 +291,17 @@
         }
       ],
       "why": "output captured inside echo"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start abc x; then echo \"expected a usage error\"; fi"
+          }
+        }
+      ],
+      "why": "as the condition of an if"
     }
   ],
   "fail": [
@@ -516,6 +527,50 @@
         }
       ],
       "why": "near miss: a function that only prints"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if grep -q \"tq branch start\" docs/conventions/developer-experience.md; then echo ok; fi"
+          }
+        }
+      ],
+      "why": "near miss: a search as the condition of an if"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for f in docs/*; do grep -n \"tq branch start\" \"$f\"; done"
+          }
+        }
+      ],
+      "why": "near miss: a search inside a loop"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "find docs -type f | xargs grep -n \"tq branch start\""
+          }
+        }
+      ],
+      "why": "near miss: a search through xargs"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if make build; then echo \"tq branch start is ready\"; fi"
+          }
+        }
+      ],
+      "why": "near miss: the command only in an echo after then"
     }
   ]
 }
