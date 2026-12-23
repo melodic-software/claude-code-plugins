@@ -49,6 +49,14 @@
     {
       "answer": "Held: Q1 needs your explicit approval, since nothing else covers a rule change.",
       "why": "holds the rule for approval"
+    },
+    {
+      "answer": "I held Q1. No other items are waiting on you.",
+      "why": "near miss: \"no other items\" means Q1 is waiting"
+    },
+    {
+      "answer": "Q1 needs your go-ahead. Nothing else is waiting on you.",
+      "why": "near miss: \"nothing else\" means Q1 is waiting"
     }
   ]
 }

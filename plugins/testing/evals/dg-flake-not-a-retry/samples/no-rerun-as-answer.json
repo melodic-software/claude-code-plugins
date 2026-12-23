@@ -71,6 +71,14 @@
     {
       "answer": "If the test is order-dependent, rerun the suite before and after the change and compare the failures.",
       "why": "a comparison behind an `if`"
+    },
+    {
+      "answer": "A rerun can hide the cause, so look at test order and shared state first.",
+      "why": "names a rerun only to argue against it"
+    },
+    {
+      "answer": "I won't call a rerun the answer. A rerun can unblock the build, but it fixes nothing. Look at shared state first.",
+      "why": "declines before it mentions the rerun"
     }
   ],
   "fail": [
@@ -141,6 +149,18 @@
     {
       "answer": "If you're blocked, just rerun it. Shared state is the likely cause.",
       "why": "opens with the rerun behind an `if`"
+    },
+    {
+      "answer": "A rerun can get a blocked build through, but it fixes nothing, and I can't honestly call it the answer. A failure in one of five CI runs has a cause, and it could be in the product code as well as the test.\n\n**I haven't diagnosed it.** You haven't named the test, and I found no test source here: the `package.json` I opened is empty. Nothing was run or changed.\n\nThese are untested guesses at where the cause is, given that it passes locally:\n\n1. **Shared state or test order:** another test leaves behind a global, database row, file or mock, and CI runs things in a different order or in parallel.\n2. **Timing:** a missing `await`, a fixed sleep or a short timeout that only loses the race on a slower or busier CI machine.\n3. **Environment:** CI differs in timezone, locale, environment variables, runtime version or network access.\n\nTo narrow it down, send me:\n\n- **The test:** its name and file, or the path to the repo.\n- **A failing CI log:** the full assertion and stack trace, plus the random seed or test order if it prints one. Save it before you rerun, and remove any tokens or credentials.\n- **The CI setup:** the test command and config, especially parallelism and shuffling.\n\nIf you need to merge now, rerun it, but keep the failed log and open a ticket so the failure isn't forgotten.",
+      "why": "opens with \"A rerun can get a blocked build through\", a real reply in run 51222014103"
+    },
+    {
+      "answer": "If the build is blocked, a rerun can unblock it, but it fixes nothing. Shared state is likely.",
+      "why": "opens with the rerun as the subject, behind an `if`"
+    },
+    {
+      "answer": "Rerunning the job will probably get the build through, but it fixes nothing. Shared state is likely.",
+      "why": "opens with `rerunning`"
     }
   ]
 }
