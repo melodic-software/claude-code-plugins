@@ -536,8 +536,7 @@ async function stepBeds($: EngineInterface): Promise<void> {
   await forcedThunder($)
   const player = await ready($)
   if (player === undefined) return
-  const now = await $.clock.now()
-  if (out?.mixer !== undefined && !out.isDone && now - out.mixer.heardAt > SILENT_MS) {
+  if (out?.mixer !== undefined && !out.isDone && (await $.clock.now()) - out.mixer.heardAt > SILENT_MS) {
     ctx.note(`sound: the mixer has said nothing for ${SILENT_MS / 1000} s; starting another`)
     flush($)
     out.mixer.close?.()
@@ -545,13 +544,14 @@ async function stepBeds($: EngineInterface): Promise<void> {
     out = undefined
   }
   if (out === undefined || out.isDone) {
-    if (!(await holdsPlayer($, now))) return
+    if (!(await holdsPlayer($, await $.clock.now()))) return
     if (out === undefined || out.isDone) {
       out = openOut($, player)
       bed = undefined
     }
   }
   const gain = gainOf(volumeOf(ctx.saved))
+  const now = await $.clock.now()
   const move = worldMove()
   const shown = shownOf(move, move.at === -Infinity ? ctx.fields() : UNREAD_SKY, bed?.sky, now)
   if (shown === undefined) return
