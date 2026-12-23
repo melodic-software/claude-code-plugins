@@ -5,18 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { changesHoldPath, commitNetTree, loadHoldPaths, netRawDiff, readNetChanges } from "./net-tree.mjs";
+import { changesHoldPath, commitNetTree, netRawDiff, readNetChanges } from "./net-tree.mjs";
 
 const BASE = "a".repeat(40);
 const SECURITY_SKILL = "plugins/review/skills/security-review/SKILL.md";
 const RISK_SCORER = "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py";
-
-test("the hold paths come from merge-holds HOLD_PATH_CLASSES and scrutiny paths", () => {
-  const globs = loadHoldPaths();
-  assert.ok(globs.includes("plugins/review/skills/security-review/**"));
-  assert.ok(globs.includes("plugins/review/evals/security-review-*/**"));
-  assert.ok(globs.includes(RISK_SCORER));
-});
 
 test("a diff touching the security review skill or the risk scorer changes a hold path; an ordinary plugin path does not", () => {
   const raw = (path) => `:100644 100644 1 2 M\t${path}`;

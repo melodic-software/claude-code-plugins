@@ -22,7 +22,7 @@ CLASS_OF_LANE = {lane: klass for klass, lane in LANE_OF_CLASS.items()}
 
 
 def lane_of(seen: dict[str, Any]) -> str | None:
-    return seen.get("lane") or LANE_OF_CLASS.get(seen.get("class"))
+    return seen.get("lane") or LANE_OF_CLASS.get(str(seen.get("class")))
 
 
 def is_builtin_mod(name: Any, klass: Any) -> bool:

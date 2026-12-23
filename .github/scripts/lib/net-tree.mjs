@@ -9,7 +9,7 @@ const SCRUTINY_HOLD_PATHS = Object.freeze([
   "plugins/review/evals/security-review-*/**",
 ]);
 let holdPaths;
-export const loadHoldPaths = () => (holdPaths ??= [...HOLD_PATH_CLASSES.map(([glob]) => glob), ...SCRUTINY_HOLD_PATHS]);
+const loadHoldPaths = () => (holdPaths ??= [...HOLD_PATH_CLASSES.map(([glob]) => glob), ...SCRUTINY_HOLD_PATHS]);
 
 export const changesHoldPath = (raw, globs = loadHoldPaths()) =>
   rawLines(raw).some((line) => line.split("\t").slice(1).some((p) => globs.some((g) => matchesHoldPath(p, g))));

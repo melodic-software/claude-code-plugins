@@ -27,7 +27,9 @@ class ShippedCanonicalPairs(unittest.TestCase):
         self.assertEqual(overlap.validate_pairs(self.payload), [])
 
     def test_a_builtin_mod_is_reported_as_unobservable_not_absent(self):
-        lanes = {lane: {} for lane in native_lanes.LANE_ORDER}
+        lanes: dict[str, dict[str, str]] = {
+            lane: {} for lane in native_lanes.LANE_ORDER
+        }
         with tempfile.TemporaryDirectory() as tmp:
             inventory, out = Path(tmp) / "inventory.json", Path(tmp) / "out.json"
             inventory.write_text(

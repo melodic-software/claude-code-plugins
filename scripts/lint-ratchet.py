@@ -521,11 +521,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def exit_on_signal(signum: int, _frame: FrameType | None) -> NoReturn:
+    """Unwind, so that a run lib/ratchet.py stops at its timeout still removes its
+    temporary Python environment. The default action of SIGTERM skips that."""
     raise SystemExit(128 + signum)
 
 
 if __name__ == "__main__":
-    # lib/ratchet.py stops a slow command with SIGTERM, whose default action skips
-    # the clean-up of the temporary Python environment.
     signal.signal(signal.SIGTERM, exit_on_signal)
     raise SystemExit(main())

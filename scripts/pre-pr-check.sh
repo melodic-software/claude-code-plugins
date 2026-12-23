@@ -727,7 +727,6 @@ run_one() {
       fi
       ;;
     shell-portability)
-      # The base form reads the baseline, as CI does, but not files git does not track yet.
       local -a port_paths=("${port_files[@]}")
       if [[ -n "$mb" ]]; then
         bash "$ROOT/scripts/check-shell-portability.sh" "$mb" >"$out" 2>&1 || rc=$?
