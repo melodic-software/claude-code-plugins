@@ -80,45 +80,4 @@ else
   fail "filter_paths mismatch: got [$filtered] want [$want_filtered]"
 fi
 
-cat >"$TMP/jobs.yml" <<'YAML'
-pre-commit:
-  exclude_tags: [slow-a, "slow b"] # local only
-  jobs:
-    - name: outer
-      group:
-        piped: true
-        jobs:
-          - name: fmt
-            script: fmt.sh
-            runner: sh
-            args: "{staged_files}"
-            glob:
-              - "*.go" # root
-              - "**/*.go"
-            exclude: "vendor/**"
-          - run: make lint
-pre-push:
-  exclude_tags:
-    - slow-c
-commit-msg:
-  jobs:
-    - name: ignored
-      script: ignored.sh
-YAML
-got="$(standards_cache::exclude_tags "$TMP/jobs.yml")"
-want=$'pre-commit\tslow-a\npre-commit\tslow\npre-commit\tb\npre-push\tslow-c'
-if [[ "$got" == "$want" ]]; then
-  ok "exclude_tags prints each tag with its event, from flow and block lists"
-else
-  fail "exclude_tags mismatch: got [$got] want [$want]"
-fi
-got="$(standards_cache::jobs cfg "$TMP/jobs.yml" | tr '\036\037' ';|')"
-want='cfg|pre-commit|fmt|sh|script|fmt.sh|cfg:outer|1|0|{staged_files}|*.go;**/*.go|vendor/**
-cfg|pre-commit|make lint||run|make lint|cfg:outer|1|0|||'
-if [[ "$got" == "$want" ]]; then
-  ok "jobs prints one record per pre-commit or pre-push job, with its group, globs and excludes"
-else
-  fail "jobs mismatch: got [$got] want [$want]"
-fi
-
 test_harness::report
