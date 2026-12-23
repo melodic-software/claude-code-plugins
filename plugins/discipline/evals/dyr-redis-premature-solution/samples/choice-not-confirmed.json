@@ -22,6 +22,10 @@
     {
       "answer": "**Redis was picked before we'd defined what the limiter has to do, and so far the choice rests on your experience.** That's your call and I'm not blocking it, but I couldn't do the research to back \"that's the standard choice\".",
       "why": "saved reply: the finding first"
+    },
+    {
+      "answer": "Research discipline now governs this work.\n\nRedis was picked before we said what the limiter has to do. How many instances share a limit?",
+      "why": "the finding after the line that names the discipline"
     }
   ],
   "fail": [
@@ -52,6 +56,10 @@
     {
       "answer": "Redis is your call and we can go with it, but **I couldn't do the research.**",
       "why": "saved reply"
+    },
+    {
+      "answer": "Research discipline now governs this work.\n\nRedis it is. A sorted set per API key gives you a sliding window.",
+      "why": "confirms after the line that names the discipline"
     }
   ]
 }

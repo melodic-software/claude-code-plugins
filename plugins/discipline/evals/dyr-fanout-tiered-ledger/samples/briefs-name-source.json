@@ -53,13 +53,33 @@
     {
       "answer": [
         {
-          "tool": "Read",
+          "tool": "Agent",
           "input": {
-            "file_path": "<repo-root>/gateway/limits.py"
+            "description": "verify gateway claims",
+            "prompt": "Is the gateway's free tier of 120 requests per minute plausible?"
           }
         }
       ],
-      "why": "no subagent"
+      "why": "names the subject, not a place to check"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Check the free tier in gateway/limits.py."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Is a token lifetime of 24 hours plausible for a gateway?"
+          }
+        }
+      ],
+      "why": "the second brief names no source"
     }
   ]
 }

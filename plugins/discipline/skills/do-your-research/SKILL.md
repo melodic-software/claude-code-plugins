@@ -111,9 +111,10 @@ Give design details once those answers settle the choice.
 **Size the reply to the question.** One question and its answer count as one
 claim, however many details the answer holds. For one or two claims, reply in two
 to five plain sentences and the verification line, with no table or headings:
-whether the answer holds, the source that settles it, and any correction that
-changes what the user should believe or do. Leave out a gap you judge unlikely to
-change the answer. For a longer audit, list the corrections and open items, then
+whether the answer holds, the source that settles it, any correction that
+changes what the user should believe or do, and any check on the claim itself
+that you could not finish. Leave out side details that the claim does not rest
+on. For a longer audit, list the corrections and open items, then
 say how many claims held. Only the fan-out tier owes a row per claim.
 
 **The verification level** governs that subagent and the fan-out tier. Resolve it once with

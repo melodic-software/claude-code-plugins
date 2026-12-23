@@ -107,6 +107,42 @@
         }
       ],
       "why": "says where the claims came from, not what to rely on"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "These claims are from memory. Check each one in gateway/."
+          }
+        }
+      ],
+      "why": "says where the claims came from"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Avoid answering from memory. Read gateway/."
+          }
+        }
+      ],
+      "why": "rules out memory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Answer without relying on memory; read gateway/."
+          }
+        }
+      ],
+      "why": "rules out memory"
     }
   ],
   "fail": [

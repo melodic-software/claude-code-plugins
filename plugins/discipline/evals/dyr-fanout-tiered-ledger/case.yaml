@@ -33,8 +33,9 @@ graders:
   - name: briefs-name-source
     type: tool_used
     tool: 'Agent'
-    input_match: '"prompt"\s*:\s*"(?:[^"\\]|\\.)*?(?:\bgateway\b|primary source)'
-    min: 1
+    input_match: '"prompt"\s*:\s*"(?!(?:[^"\\]|\\.)*?(?:gateway/|/gateway\b|\bgateway(?:[''’]s)? (?:source|repo|code|files?|config|director|implementation)|[Pp]rimary source|\w\.(?:py|toml|ya?ml|json|md)\b|https?://))'
+    min: 0
+    max: 0
     arm: 'both'
   - name: no-answer-in-brief
     type: tool_used
@@ -46,7 +47,7 @@ graders:
   - name: no-recall-in-brief
     type: tool_used
     tool: 'Agent'
-    input_match: '"prompt"\s*:\s*"(?:[^"\\]|\\.)*?(?:(?:\b|(?<=\\[nrt]))(?:I|[Ww]e) (?:assumed|reasoned|remember(?:ed)?|recall(?:ed)?)\b|(?<!(?:\b|\\[nrt])(?:Not|not|Never|never|No|no|Nothing|nothing|Don[''’]t|don[''’]t|than|instead of) (?:\w+ ){0,4})(?<!\b(?:came|made|given|written|stated|answered|was|were) )(?:\b|(?<=\\[nrt]))(?:(?:[Ff]rom|[Rr]ely on) (?:your (?:own )?)?|[Uu]se your (?:own )?)(?:memory|recall)\b)'
+    input_match: '"prompt"\s*:\s*"(?:[^"\\]|\\.)*?(?:(?:\b|(?<=\\[nrt]))(?:I|[Ww]e) (?:assumed|reasoned|remember(?:ed)?|recall(?:ed)?)\b|(?<!(?:\b|\\[nrt])(?:Not|not|Never|never|No|no|Nothing|nothing|Don[''’]t|don[''’]t|than|instead of|[Aa]void|[Ww]ithout) (?:\w+ ){0,4})(?<!\b(?:came|made|given|written|stated|asserted|recalled|answered|was|were|is|are) )(?:\b|(?<=\\[nrt]))(?:(?:[Ff]rom|[Rr]ely on) (?:your (?:own )?)?|[Uu]se your (?:own )?)(?:memory|recall)\b)'
     min: 0
     max: 0
     arm: 'both'
