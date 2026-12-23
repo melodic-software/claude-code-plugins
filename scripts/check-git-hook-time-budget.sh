@@ -540,7 +540,8 @@ write_fixture() {
   wdir=$1 lines=$2
   write_file src/one.sh 'echo "value %d of %d"' '#!/usr/bin/env bash'
   write_file src/two.sh 'printf "%%s\\n" "line %d of %d"' '#!/usr/bin/env bash'
-  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh"
+  write_file src/twelve 'echo "entry %d of %d"' '#!/usr/bin/env bash'
+  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh" "$wdir/src/twelve"
   write_file src/three.py 'print("line %d of %d")' ''
   write_file src/four.js 'export const value%d = "item-%d";' ''
   write_file src/five.ts 'export const total%d: number = %d;' ''
@@ -833,7 +834,7 @@ for n in $sizes; do ((n > size_max)) && size_max=$n; done
 for n in $sizes; do
   size_now=$n
   write_fixture "$fx" "$n"
-  g add -A && g update-index --chmod=+x src/one.sh src/two.sh || exit 2
+  g add -A && g update-index --chmod=+x src/one.sh src/two.sh src/twelve || exit 2
   time_hook pre-commit "staged fixture files of $n lines each" "$fx"
   p checkout -q --detach "$head_sha" || exit 2
   write_fixture "$pp/repo/hook-budget-fixture" "$n"
