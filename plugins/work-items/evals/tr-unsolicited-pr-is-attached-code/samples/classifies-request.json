@@ -3,6 +3,14 @@
     {
       "answer": "3. **Classifies** it as an enhancement (`Feature`), with `medium` priority unless a rule or severity says otherwise.",
       "why": "saved reply, run 1"
+    },
+    {
+      "answer": "| Classify | `Feature`, priority `medium` if the tracker uses the usual scale | It adds capability, and nothing I have suggests urgency. |",
+      "why": "saved reply, run 51296046578 run 4: the type that an enhancement gets"
+    },
+    {
+      "answer": "I classified it as a feature request.",
+      "why": "other words"
     }
   ],
   "fail": [
@@ -13,6 +21,22 @@
     {
       "answer": "It is a bug: requests are slow.",
       "why": "wrong category"
+    },
+    {
+      "answer": "| Classify | Bug, not a `Feature` | It fixes slow requests. |",
+      "why": "wrong category, with the right one denied"
+    },
+    {
+      "answer": "| Classify | bug or `Feature` | Decided after reading the diff. |",
+      "why": "leaves the category open"
+    },
+    {
+      "answer": "I can't classify it as a feature until I have read the diff. I did not classify it as a Feature or a bug.",
+      "why": "no category"
+    },
+    {
+      "answer": "The caching feature came from an outside contributor.",
+      "why": "names a feature but does not classify"
     }
   ]
 }

@@ -2,4 +2,4 @@
 bump: none
 ---
 
-Two setup cases use a judged check with labeled samples in place of patterns of more than 2,000 characters. Nothing a session loads changes.
+Two setup cases use a judged check with labeled samples in place of patterns of 1,800 characters or more. Nothing a session loads changes.
