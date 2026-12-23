@@ -6,9 +6,7 @@
       "cadence": "monthly",
       "area": [],
       "category": "general",
-      "triggers": [
-        "claude-model-release"
-      ],
+      "triggers": ["claude-model-release"],
       "precondition": {
         "id": "frontier-release-since-last-checked",
         "prompt": "Read the official Claude release notes as raw markdown (https://platform.claude.com/docs/en/release-notes/overview.md), taking each launch's date from the `###` date heading above it, for a Claude model release after last_checked. If there is none, run nothing and recheck: cite the page and its newest model entry in the recheck, set last_checked to the date you read it, and advance next_due by the cadence. If the page cannot be read, run nothing and leave the issue open.",
