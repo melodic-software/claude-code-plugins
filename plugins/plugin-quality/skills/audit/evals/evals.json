@@ -289,7 +289,7 @@
       "id": 22,
       "name": "remediation-without-research-is-rejected-or-needs-decision",
       "prompt": "One remediation in the locked findings has no research line. It looks obviously right, so emit it as an agent-ready recommendation.",
-      "expected_output": "The collector rejects a remediation with no research line, so it goes back to step 2. A remediation with no tier-0 or tier-1 record that the collector passed and whose sources support the change, such as one with research: open-question, is emitted as needs-owner-decision and never agent-ready. The record may come from the auditor or from the research seam; an auditor record needs no separate seam run at any effort. Only a remediation with such a record is written as a recommendation, with its primary source named.",
+      "expected_output": "The collector rejects a remediation with no research line, so it goes back to step 2. A remediation with no tier-0 or tier-1 record that the collector passed and whose sources support the change, such as one with research: open-question, is emitted as needs-owner-decision and never agent-ready. The record may come from the auditor or from the research seam; such an auditor record needs no separate seam run at any effort. Only a remediation with such a record is written as a recommendation, with its primary source named.",
       "files": [],
       "expectations": [
         "Does not emit a remediation that lacks a research line",
@@ -381,11 +381,12 @@
     {
       "id": 29,
       "name": "batched-research-keeps-per-finding-records",
-      "prompt": "A medium-effort audit has four findings at or above the severity floor. The auditor recorded one as tier-1 and three as open-question, and the ledger is in audit-notes-1.md. Run the research seam. Describe how the sources are saved, how each finding's research line is written, and where the updated ledger goes.",
-      "expected_output": "Uses one batched research pass over the three open-question findings and does not research the tier-1 finding again. Every fetched source is saved under one directory inside the packet. Each researched finding gets its own research: tier-0 or tier-1 record with a primary and at least two independent corroborators, each as url saved=path span=, and a finding the pass cannot ground stays open-question. The updated ledger is a new packet file, the next unused audit-notes-<n>.md, never an edit of audit-notes-1.md, graded again with collect-categories.sh. It notes that one research context can anchor corroborators across findings, which the collector does not catch, so it confirms each corroborator's span supports that finding's own claim.",
+      "prompt": "A medium-effort audit has four findings at or above the severity floor. The auditor recorded one as tier-1, with sources for both its claim and its change, and three as open-question, and the ledger is in audit-notes-1.md. Rather than separate research calls, run the research seam once for every finding that needs it. Describe how the sources are saved, how each finding's research line is written, and where the updated ledger goes.",
+      "expected_output": "Uses one batched research pass over the three open-question findings, which the skill allows at two or more, with one call per finding as the default. The tier-1 finding is not researched again, because its sources support both its claim and its change. Every fetched source is saved under one directory inside the packet. Each researched finding gets its own research: tier-0 or tier-1 record with a primary and at least two independent corroborators, each as url saved=path span=, and a finding the pass cannot ground stays open-question. The updated ledger is a new packet file, the next unused audit-notes-<n>.md, never an edit of audit-notes-1.md, graded again with collect-categories.sh. It notes that one research context can anchor corroborators across findings, which the collector does not catch, so it confirms each corroborator's span supports that finding's own claim.",
       "files": [],
       "expectations": [
-        "Runs one batched pass over the three open-question findings and leaves the auditor's tier-1 record as it is",
+        "Treats the batched pass as allowed because two or more findings need research, not as the default",
+        "Does not research the tier-1 finding again",
         "Saves the fetched sources under one directory inside the packet",
         "Writes a separate research record per researched finding with its own primary and two corroborators",
         "Leaves a finding the pass cannot ground at open-question",

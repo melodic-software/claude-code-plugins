@@ -328,7 +328,7 @@ change, from the `auditor` or from a `/discovery:research` (if enabled) pass, wi
 recorded in the item. Every other suggested change files as `needs-decision`: a missing, declined,
 or empty record is never `agent-ready`. Both names stand for the target repository's labels,
 taken from its configuration ([`reference/session-mode.md`](reference/session-mode.md) "Research
-gate"). A claim that did not clear research is written as an open
+gate"). A claim without a passed tier record is written as an open
 question, never as a fact or a recommendation ([`reference/session-mode.md`](reference/session-mode.md)
 "Research gate").
 
@@ -363,10 +363,12 @@ Re-evaluate the context-gate, then gate the write-up. Which of these seams run a
 row in [Effort, and why the zone outranks it](#effort-and-why-the-zone-outranks-it); each seam that
 runs is used when enabled, with a one-line fallback when absent:
 
-- `/discovery:research` (if enabled), the research seam, when the effort row runs it: one
-  batched pass over the `open-question` findings that row covers, for each one's claim and
-  remediation. A finding the `auditor` recorded as `tier-0` or `tier-1` is not researched again. The
-  pass saves every fetched source under one directory inside the packet and gives each finding its own record, as below. One
+- `/discovery:research` (if enabled), the research seam, when the effort row runs it: one call per
+  `open-question` finding that row covers, for its claim and its remediation. A finding whose
+  `auditor` record supports both is not researched again; a tier record that supports only the claim
+  counts as `open-question` here. With two or more such
+  findings, one batched pass covering all of them is allowed instead: it saves every fetched source
+  under one directory inside the packet and still gives each finding its own record, as below. One
   research context over several claims can anchor corroborators across findings, and the collector
   checks only that each finding's own sources are distinct, so confirm each corroborator's span
   supports that finding's claim, not a neighbor's. A finding it grounds becomes `research: tier-0` or `tier-1`
@@ -425,8 +427,8 @@ Resolve the sink by the ladder (first hit wins; full key reference in the plugin
 collector passed and whose sources support the change, from the `auditor` or from step 5's research
 seam, is a decision for the maintainers, not a recommendation. State its claim in the item as an open question, and carry its remediation under the owner-decision label (`needs-owner-decision` by default; [`reference/session-mode.md`](reference/session-mode.md) "Research gate"), or as a stated open decision
 where the sink has no labels, never autonomous-eligible (`agent-ready` by default). Only
-a finding with such a record is written as a recommendation, with its primary source named. An
-`auditor` record needs no seam run, at any effort.
+a finding with such a record is written as a recommendation, with its primary source named. Such a
+record from the `auditor` needs no seam run, at any effort.
 
 **Egress gate (unconditional, every externally-visible emit):** show the user, in one confirm
 surface. (a) the full item draft (title + body, for a tracker drafted after reading `${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md` and applying it), (b) the destination (target repo, tracker, or

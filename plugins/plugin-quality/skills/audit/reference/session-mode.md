@@ -76,8 +76,8 @@ Every load-bearing claim in the item carries a `research:` line in the ledger
 A suggested change (a remediation the item proposes, as opposed to a defect it reports) also
 carries a readiness label, decided at step 4:
 
-1. When the finding holds no `tier-0` or `tier-1` record whose sources support the change, run
-   `/discovery:research` on the change when the discovery plugin is enabled: the question is
+1. When the finding holds no `tier-0` or `tier-1` record whose sources support the change, the
+   step 5 research seam covers the change at the efforts that run it: the question is
    whether current authoritative sources support the change.
 2. Record the result in the item under `## Research`: each source with its tier as the `auditor` or
    the research pass recorded it, its URL, the fetch date, and whether it supports or dissents. Do not restate
