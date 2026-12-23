@@ -170,6 +170,7 @@ Personal per-key overrides go in `docs/conventions/ecosystems/<ecosystem>.local.
 user-global base at `~/.claude/ecosystems/<ecosystem>.yaml` is also honored. Layers resolve
 user-global → team → personal override, additively per key. Recommend the consumer add the recursive
 `docs/conventions/**/*.local.*` line to `.gitignore` if not already covered.
+An org file resolves between the user-global and the team file.
 
 ## Output
 

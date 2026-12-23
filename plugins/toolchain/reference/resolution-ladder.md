@@ -50,6 +50,7 @@ out comes from the org file.
   the keys that differ.
 - For `/toolchain:check --propose-records`, an org file alone does not stop a draft. Pass `write` no
   `--glob` then: the draft holds only the keys the org record leaves out.
+  An ecosystem whose `assumed:` lines all cite the org file needs no draft.
 
 ## Covered ecosystems
 
