@@ -316,7 +316,8 @@ PIPEF2="$CRLFREPO/already-pipe.md"
 # shellcheck disable=SC2016  # backticks and \| are fixture content, not a subshell
 printf 'CRITICAL: run `a \| b` before pushing.\n' >"$PIPEF2"
 printf '%s\n' "$PIPEF2:1:I28-a" >"$TEST_TMPDIR/already-pipe.txt"
-ALREADY_ROW=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/already-pipe-out.md" --from "$TEST_TMPDIR/already-pipe.txt" | LC_ALL=C grep -m1 '^| [0-9]')
+ALREADY_OUT=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/already-pipe-out.md" --from "$TEST_TMPDIR/already-pipe.txt")
+ALREADY_ROW=$(LC_ALL=C grep -m1 '^| [0-9]' <<<"$ALREADY_OUT")
 assert_not_contains "an already-escaped pipe is not double-escaped" "$ALREADY_ROW" '\\\|'
 assert_contains "and survives as a single-escaped literal" "$ALREADY_ROW" '\|'
 ALREADY_COLS=$(printf '%s\n' "$ALREADY_ROW" | sed 's/\\|//g' | awk -F'|' '{print NF}')
@@ -400,7 +401,8 @@ assert_contains "and the mixed-separator refusal is counted" \
 
 printf -- '# Body\n\nCRITICAL: You MUST always do this.\n' >"$RELREPO/p|q.md"
 printf '%s\n' 'p|q.md:3:I28-a' >"$TEST_TMPDIR/rellocpipe.txt"
-LOCPIPE_ROW=$(emit_in "$RELREPO" "$TEST_TMPDIR/rellocpipe-find.md" --from "$TEST_TMPDIR/rellocpipe.txt" | LC_ALL=C grep -m1 '^| [0-9]')
+LOCPIPE_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/rellocpipe-find.md" --from "$TEST_TMPDIR/rellocpipe.txt")
+LOCPIPE_ROW=$(LC_ALL=C grep -m1 '^| [0-9]' <<<"$LOCPIPE_OUT")
 assert_contains "a pipe in a relative Location is escaped" "$LOCPIPE_ROW" 'p\|q.md:3'
 LOCPIPE_COLS=$(printf '%s\n' "$LOCPIPE_ROW" | sed 's/\\|//g' | awk -F'|' '{print NF}')
 assert_eq "and the row still parses as one 7-column row" "9" "$LOCPIPE_COLS"
