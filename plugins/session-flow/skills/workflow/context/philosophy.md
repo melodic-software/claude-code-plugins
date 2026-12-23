@@ -32,7 +32,7 @@ save-point. In-memory tasks do not persist.
 ## Current information
 
 **Never operate on stale knowledge.** Exploration establishes what is; research establishes what
-should be. Together they are the knowledge-gathering prerequisite for every task.
+should be. Together they are the knowledge-gathering prerequisite for every non-trivial task.
 
 - **Look up a fact the work depends on unless you can confirm it is current.** A quick doc fetch is
   near-free; acting on outdated information is expensive
