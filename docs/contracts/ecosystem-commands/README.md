@@ -7,8 +7,7 @@ that needs to know "what command builds / tests / lints `<ecosystem>` in this re
 files instead of baking its own table.
 
 This directory is the source of truth: `ecosystem.schema.json` (a complete record),
-`ecosystem-override.schema.json` (a file layered over another one), `CHANGELOG.md` (version
-history), `examples/` (worked fixtures).
+`ecosystem-override.schema.json` (a file layered over another one), `examples/` (worked fixtures).
 
 ## Why this contract exists
 
@@ -334,7 +333,7 @@ change. The demotion path is designed in.
 
 ## Versioning
 
-The schema carries the contract version (`CHANGELOG.md`). Additive schema changes bump minor;
-breaking changes bump major, get a changelog entry with a migration note, and re-trigger the
+This contract is versioned in git history. Additive schema changes are minor; breaking changes are
+major, carry a migration note in their pull request, and re-trigger the
 consuming plugins' version bumps (the plugin `version` is the only update-delivery vehicle, per
 `docs/migration-playbook.md` "Version pinning and update delivery").
