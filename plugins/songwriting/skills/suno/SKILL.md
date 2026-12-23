@@ -181,7 +181,7 @@ could spend credits twice. When a control the prompt depends on has no listed pa
 unset and say in the report which form control the user would set. When no listed tool performs the
 requested action (such as trashing or deleting a song, emptying the trash, deleting a Custom Model,
 remastering, publishing an album or making a Persona public), say so,
-point at the suno.com page or help article for that step, and change nothing; never approximate it
+point at the suno.com page or help article for it, and change nothing; never approximate it
 with another tool.
 
 ### When to act
