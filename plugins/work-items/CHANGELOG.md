@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.4.1] - 2026-12-23
+
+### Changed
+
+- The work-item tracker starts fewer processes when it lists Linear and Jira items, and `set-status` reads the issue field options once instead of twice.
+
 ## [22.4.0] - 2026-12-23
 
 ### Changed

@@ -5,6 +5,13 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.12.0] - 2026-12-23
+
+### Changed
+
+- `/harness-config:audit` reports a missing `Bash(git push *)` ask rule as information instead of an error or warning. Missing force-push and hard-reset deny rules are still errors.
+- The `AGENTS.md` advisory in `/harness-config:audit-instructions` no longer names the removed `cutover-check` action.
+
 ## [7.11.1] - 2026-12-23
 
 ### Fixed

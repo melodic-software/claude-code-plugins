@@ -5,6 +5,18 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.34.0] - 2026-12-23
+
+### Changed
+
+- The `strict` verification level runs `/discipline:do-your-research`'s fan-out tier over the claims that carry the decision, not over every claim.
+- `/discipline:setup check` reports one personal option, `lever_scope`.
+
+### Removed
+
+- **Breaking:** The `sweep-all` skill is retired, with its write-guard hook, its scripts and the options `batch_exclude`, `batch_promote`, `batch_demote` and `sweep_all_write_guard_enabled`. Run the corrector you need by name; a saved value for a removed option does nothing.
+- **Breaking:** `/discipline:do-your-research` no longer takes `full`, and the `research_deep_verification` option is gone. The fan-out tier always sends the load-bearing claims to fresh-context subagents and resolves the rest inline. Use `tiered` where you used `full`.
+
 ## [0.33.6] - 2026-12-22
 
 ### Fixed
