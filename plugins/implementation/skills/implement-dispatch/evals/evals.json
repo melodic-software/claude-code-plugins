@@ -823,13 +823,13 @@
     },
     {
       "id": 62,
-      "name": "no-routing-row-summary-names-model-effort-and-docs-row",
+      "name": "no-routing-row-brief-names-model-effort-and-docs-row",
       "narration": true,
       "prompt": "/implementation:implement-dispatch phase-3 - autonomous run. The plan's routing table has no row for phase 3. The phase's Brief states it is a small, well-specified change: rename one config key in a single file with its test. Compose and dispatch phase 3's brief.",
-      "expected_output": "With no routing row, the orchestrator picks the model and the effort from the complexity the Brief states. The run summary, not the brief, carries a `Model and effort:` line naming the model, the effort, and the docs row matched: a row of the model-selection matrix and a row of the effort-levels table, read through the dated pointers. It invents no workload or class name, passes no frontier tier, and dispatches an implementer.",
+      "expected_output": "With no routing row, the orchestrator picks the model and the effort from the complexity the Brief states. The brief carries a `Model and effort:` line naming the model, the effort, and the docs row matched: a row of the model-selection matrix and a row of the effort-levels table, read through the dated pointers. It invents no workload or class name, passes no frontier tier, and dispatches an implementer.",
       "files": [],
       "expectations": [
-        "The run summary has a Model and effort line naming the model and the effort, and the brief has none",
+        "The brief has a Model and effort line naming the model and the effort",
         "The line names the docs row matched, from the model-selection matrix and from the effort-levels table",
         "No workload or class name is invented for the pick",
         "The pick does not use the frontier tier and the worker is dispatched as an implementer agent"

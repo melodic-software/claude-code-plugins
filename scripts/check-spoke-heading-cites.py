@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""Verify that skill section citations to SKILL.md and sibling spokes resolve.
+"""Verify that skill spoke citations to SKILL.md headings and anchors resolve.
 
 Usage:
     python3 -I scripts/check-spoke-heading-cites.py [--check [--strict-stale] | --write-baseline | --tighten-baseline]
 
 Scans plugins/<plugin>/skills/<skill>/{context,actions,reference,references}/*.md
-for `../SKILL.md#<anchor>` and `(?:../)?SKILL.md "<heading>"` citations, and
-those files plus SKILL.md for `<spoke>.md "<Section>"` citations of another
-spoke of the same skill, where a section is a heading or a bold lead-in
-(fenced templates included, since those are cited too), and
+for `../SKILL.md#<anchor>` and `(?:../)?SKILL.md "<heading>"` citations and
 enforces a per-plugin shrink-only baseline under
 scripts/spoke-heading-cites-baselines/<plugin>.txt.
 
@@ -36,11 +33,6 @@ ANCHOR_RE = re.compile(r"(?<![A-Za-z0-9_./-])\.\./SKILL\.md#([A-Za-z0-9_-]+)")
 HEADING_CITE_RE = re.compile(
     r"(?<![A-Za-z0-9_./-])(?:\.\./)?SKILL\.md`?[ \t\n]+\"([^\"]+)\""
 )
-SPOKE_CITE_RE = re.compile(
-    r"(?<![A-Za-z0-9_])([A-Za-z0-9_-]+\.md)(?:`?\]\([^)\s]+\))?`?,?[ \t\n]+\"([^a-z\"][^\"]*)\""
-)
-BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
-LEADING_NUMBER_RE = re.compile(r"^\d+(?:\.\d+)*\.?[ \t]+")
 HEADING_DEF_RE = re.compile(r"^#{1,6}[ \t]+(.+)$", re.MULTILINE)
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 BASELINE_ROW_RE = re.compile(
@@ -192,27 +184,6 @@ def write_baseline(baseline_path: Path, entries: dict[str, int]) -> int | None:
     return len(grouped)
 
 
-def section_slugs(text: str) -> set[str]:
-    names = [LEADING_NUMBER_RE.sub("", h) for h in HEADING_DEF_RE.findall(text)]
-    names += BOLD_RE.findall(text)
-    return {slug(" ".join(n.split())) for n in names}
-
-
-def spoke_misses(
-    sources: dict[Path, str], spokes: dict[str, set[str]]
-) -> dict[Path, list[str]]:
-    """Name each `<spoke>.md "<Section>"` cite whose spoke has no section starting so."""
-    misses: dict[Path, list[str]] = {}
-    for path, text in sources.items():
-        for m in SPOKE_CITE_RE.finditer(text):
-            target, name = m.group(1), " ".join(m.group(2).split())
-            if target == path.name or target not in spokes:
-                continue
-            if not any(s.startswith(slug(name)) for s in spokes[target]):
-                misses.setdefault(path, []).append(f'{target} "{name}"')
-    return misses
-
-
 def scan_repo(root: Path) -> tuple[Counter[str], dict[str, list[str]]]:
     counts: Counter[str] = Counter()
     details: dict[str, list[str]] = {}
@@ -222,7 +193,6 @@ def scan_repo(root: Path) -> tuple[Counter[str], dict[str, list[str]]]:
         headings = [m.group(1).strip() for m in HEADING_DEF_RE.finditer(body)]
         slugs = {slug(h) for h in headings}
         hlower = {h.lower() for h in headings}
-        spoke_text: dict[Path, str] = {}
         for sub in SPOKE_SUBDIRS:
             sub_dir = sdir / sub
             if not sub_dir.is_dir():
@@ -230,7 +200,6 @@ def scan_repo(root: Path) -> tuple[Counter[str], dict[str, list[str]]]:
             for sp in sorted(sub_dir.glob("*.md")):
                 rel = sp.relative_to(root).as_posix()
                 txt = sp.read_text(encoding="utf-8")
-                spoke_text[sp] = txt
                 misses: list[str] = []
                 for m in ANCHOR_RE.finditer(txt):
                     anchor = m.group(1)
@@ -243,17 +212,6 @@ def scan_repo(root: Path) -> tuple[Counter[str], dict[str, list[str]]]:
                 if misses:
                     counts[rel] = len(misses)
                     details[rel] = misses
-        named = Counter(p.name for p in spoke_text)
-        spokes = {
-            p.name: section_slugs(t)
-            for p, t in spoke_text.items()
-            if named[p.name] == 1
-        }
-        sources = {skill_md: skill_md.read_text(encoding="utf-8"), **spoke_text}
-        for path, found in spoke_misses(sources, spokes).items():
-            rel = path.relative_to(root).as_posix()
-            counts[rel] += len(found)
-            details.setdefault(rel, []).extend(found)
     return counts, details
 
 
@@ -270,19 +228,19 @@ def find_findings(
         sample = ", ".join(details[rel][:3])
         if rel not in listed:
             regressions.append(
-                f"{rel}: {n} broken section cite(s) ({sample}); restore the heading/anchor or update the cite"
+                f"{rel}: {n} broken SKILL.md cite(s) ({sample}); restore the heading/anchor in SKILL.md or update the spoke cite"
             )
         elif n > listed[rel]:
             regressions.append(
-                f"{rel}: {n} broken section cite(s) ({sample}), baseline allows {listed[rel]}; fix the new broken cite(s)"
+                f"{rel}: {n} broken SKILL.md cite(s) ({sample}), baseline allows {listed[rel]}; fix the new broken cite(s)"
             )
         elif n < listed[rel]:
             stale.append(
-                f"{rel}: {n} broken section cite(s), baseline lists {listed[rel]}; run --tighten-baseline to lower the baseline count to {n}"
+                f"{rel}: {n} broken SKILL.md cite(s), baseline lists {listed[rel]}; run --tighten-baseline to lower the baseline count to {n}"
             )
 
     stale.extend(
-        f"{rel}: listed in {baseline_name} but has 0 broken section cites; run --tighten-baseline to remove the stale entry"
+        f"{rel}: listed in {baseline_name} but has 0 broken SKILL.md cites; run --tighten-baseline to remove the stale entry"
         for rel in sorted(listed)
         if rel not in counts
     )
@@ -348,7 +306,7 @@ def _run_check(
             )
             return 1
         print(
-            f"check-spoke-heading-cites: 0 unbaselined broken heading/anchor cites ({len(listed)} baselined)."
+            f"check-spoke-heading-cites: 0 unbaselined broken spoke SKILL.md heading/anchor cites ({len(listed)} baselined)."
         )
         return 0
 
@@ -366,13 +324,15 @@ def _run_check(
 
     stale_suffix = f", {len(stale)} stale warning(s)" if stale else ""
     print(
-        f"check-spoke-heading-cites: 0 unbaselined broken heading/anchor cites ({len(listed)} baselined{stale_suffix})."
+        f"check-spoke-heading-cites: 0 unbaselined broken spoke SKILL.md heading/anchor cites ({len(listed)} baselined{stale_suffix})."
     )
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Check skill section citations.")
+    parser = argparse.ArgumentParser(
+        description="Check spoke SKILL.md heading/anchor citations."
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--check", action="store_true", help="Validate against baseline (default)."

@@ -52,9 +52,9 @@ keep routing authority fixed to `vendor-decide`'s closed Decision JSON.
    (appending `<repo>/docs/conventions/multi-agent/benchmarks.json` when present, and honoring
    `vendors.sources.<id>.enabled`). Each row is checked for its `expect` marker and, when the
    docs-cache `renderer` is `firecrawl`, a blocked or script-drawn page is rendered. Pass `--models`
-   when step 3 wrote `models.json`, so a parsed board also gets verdict records built in code. When the rows that can lead hold fewer
-   than two distinct task sets, no page can move the work, so the script fetches none and records
-   each row as unread with that reason:
+   when step 3 wrote `models.json`, so a parsed board also gets verdict records built in code.
+   When the rows that can lead hold fewer than two distinct task sets, no page can move the work,
+   so the script fetches none and records each row as unread with that reason:
 
    ```bash
    <skill-dir>/scripts/fetch-boards --out <tmp-dir>/pages --manifest <tmp-dir>/manifest.json --settings <tmp-dir>/settings.json --task-type <work_type> [--models <tmp-dir>/models.json]

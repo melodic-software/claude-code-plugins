@@ -166,47 +166,52 @@ the PR body or the rows lands in the comment, so step 5 scans it with the rest o
    `<dir>` is the scratchpad when one is listed, else the absolute path `mktemp -d` prints. Fill in
    every path and value literally: the Write tool's content reaches no shell, so a `$(...)` or
    backtick in the criterion or summary text stays text.
-5. **Leak scan.** Scan the file step 4 wrote, then the pixels of every capture to attach, with the
-   script below. It looks for the credential pattern (an email address, a bearer token, a key named
-   like `token` or `password` with its value, a private key header) and for the mask values: the
-   literal values the control skill hub's `## Mask` `values:` line resolves to (the hub
-   `report.json`'s `control_skill` names, or `affected.json`'s for `e2e-summary.json`; when that
-   file's `trusted_root` is set, the hub under that root, never the checkout's), held in memory and
-   never written to any file.
+5. **Leak scan.** Scan the file step 4 wrote, the text the comment would hold, as
+   `/app-control:drive`'s Mask post-check scans a capture; everything the scan needs is below, so
+   read no other plugin's files for it. First delete box-drawing characters (U+2500 to U+257F),
+   then join line wraps by deleting each line break with the whitespace around it. A hit is either:
+   - a mask value found in the text, ignoring case, whitespace and `|` in both: the literal values
+     the control skill hub's `## Mask` `values:` line resolves to (the hub `report.json`'s
+     `control_skill` names, or `affected.json`'s for `e2e-summary.json`; when that file's
+     `trusted_root` is set, the hub under that root, never the checkout's), held in memory and
+     never written to any file;
+   - the credential pattern, ignoring case: an email address; `Bearer`, a space, then 8 or more
+     characters with no whitespace; a key whose name holds `token`, `secret`, `password`,
+     `apikey` or `api_key`, then an optional quote, `=` or `:` and an optional quote, then a value
+     of 8 or more characters, none of them whitespace, `*` or `•`; or a PEM private key header
+     (`-----BEGIN`, then `PRIVATE KEY-----`).
 
    With no hub (a null `control_skill`, or no `affected.json`), or a hub with no `values:` line,
-   the pattern alone scans it. A hit posts nothing and the report names its kind, never the
-   matched text. A `values:` source that fails or yields no
+   the pattern alone scans it. A hit posts nothing and the report names its kind (a mask value or
+   the credential pattern), never the matched text. A `values:` source that fails or yields no
    value, or a scan that cannot run, posts nothing either. With `--before`, its file names a hub
    the same way, and the scan uses the values of both hubs when they differ.
 
-   The captures are the images and the videos steps 2 and 3 kept. Pass the mask values on stdin through a quoted heredoc, one per line, so
+   Then scan the pixels of every capture to attach, the images and the videos steps 2 and 3 kept,
+   with the same scan. Pass the mask values on stdin through a quoted heredoc, one per line, so
    the shell expands nothing in them. Quoting stops expansion but not termination: a value that
    is the delimiter line would end the heredoc early, and the shell would run every later value
    as a command. So pick a fresh delimiter for each run, `MASK_` and 16 random hex digits, and
    check it against every value before writing the command; pick again when any value equals it:
 
    ```bash
-   python3 "<skill-dir>/scripts/evidence-ocr.py" --mask-stdin --text "<dir>/evidence-comment.md" <<'MASK_<random hex>'
-   <mask value>
-   MASK_<random hex>
    python3 "<skill-dir>/scripts/evidence-ocr.py" --mask-stdin \
      --mpdecimate-hi <step 1's evidence_ocr_mpdecimate_hi> "<capture>"... <<'MASK_<random hex>'
    <mask value>
    MASK_<random hex>
    ```
 
-   With no mask value, drop `--mask-stdin` and the heredoc; with no capture to attach, skip the
-   second command. The second command reads each image, and each video frame ffmpeg's `mpdecimate` keeps, with
+   With no mask value, drop `--mask-stdin` and the heredoc; with no capture to attach, skip this
+   scan. The script reads each image, and each video frame ffmpeg's `mpdecimate` keeps, with
    tesseract on this machine, upscaled and inverted as well. It scans each reading for the
    credential pattern and for the mask values. It applies the pattern to each line as read, and
    allows the spaces OCR puts around `=` and `:`, or a line break between a key and its value,
    only when the value holds a digit: tesseract's sparse mode puts each block of screen text on
    its own line, so a label such as `Password:` beside a plain word is not a secret.
-   It alone needs tesseract and an ffmpeg that has `-fps_mode`. Report the line it prints, which states
+   It needs tesseract and an ffmpeg that has `-fps_mode`. Report the line it prints, which states
    the images read and the seconds taken. Any non-zero exit posts nothing and the report names its
-   refusal: 1 a file or tool failed, 2 a usage error, 5 a hit, 6 no text to
-   scan, 7 tesseract or ffmpeg not installed. Never leave the capture out to post the rest.
+   refusal: 1 ffmpeg or tesseract failed, 2 a usage error, 5 a hit, 6 a capture OCR read no text
+   from, 7 tesseract or ffmpeg not installed. Never leave the capture out to post the rest.
 6. **One comment per identity.** `gh pr comment --edit-last` edits the last comment of the
    account `gh` is logged in as, so that account must post nothing else on the PR. Read the login
    (`gh api user --jq .login`), then its comments on the PR in order, in step 1's repository

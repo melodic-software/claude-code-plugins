@@ -18,8 +18,8 @@ Arguments: `$ARGUMENTS`, parsed as the flags below.
 
 The seam, operation routing, label taxonomy, canonical-role remapping, recurring schedule, and
 memory-tier write rule that every work-items skill relies on live in
-[`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md).
-Read it at the start of an invocation. Item creation goes through the
+[`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md)
+(and the references it links). Read it at the start of an invocation. Item creation goes through the
 seam via the `/work-items:track add` path; the core inlines no provider commands.
 
 ## Purpose
@@ -55,7 +55,7 @@ If the consuming repo has its own comment-hygiene tooling (a shared pattern libr
 # -C roots the scan at the repo top — a bare git grep from a subdirectory searches only that subtree.
 # With --path <dir>, thread it in as a root-relative pathspec: ... -- '<dir>'
 # Thread the consuming repo's documented exclusion paths in the same way, as ':!<path>' pathspecs after --.
-git -C "<project root>" grep -nwE '(TODO|FIXME|HACK|XXX)' | tr -d '\r'
+git -C "<project root>" grep -nE '\b(TODO|FIXME|HACK|XXX)\b' | tr -d '\r'
 ```
 
 `<project root>` is the literal path [`tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) "Project root" resolves, in its own Bash call before this snippet.

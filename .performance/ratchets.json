@@ -303,8 +303,8 @@
         "work-items:setup": 13,
         "work-items:ship": 9,
         "work-items:track": 4,
-        "work-items:triage": 49,
-        "work-items:work": 30,
+        "work-items:triage": 36,
+        "work-items:work": 15,
         "work-items:work-loop": 35,
         "writing:be-concise": 3,
         "x:read": 19

@@ -5,9 +5,7 @@ bump: minor
 ### Changed
 
 - `/work-items:triage` states the lines of its triage comment itself: size, complexity, uncertainty, flags, blockers, cost and the claims it checked.
-- Skills no longer load every file the tracker reference links to before starting.
-- `/work-items:morning-brief` keeps the script's internals in `reference/section-sources.md`.
-- The two rate-limit rules that bind only a paused lane moved to `paused-wait.md`, read while paused.
+- `/work-items:morning-brief` keeps the script's internals in `reference/section-sources.md`, so a normal run reads about 6 KB less.
 
 ### Removed
 

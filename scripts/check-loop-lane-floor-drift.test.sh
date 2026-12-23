@@ -51,12 +51,6 @@ floor_block() {
 - **Staleness rule:** a snapshot older than **10 minutes** is stale. Treat the
   windows as **unknown**.
 - **Drain-then-pause:** on a trip, finish in-flight work and pause.
-EOF
-}
-
-paused_block() {
-  cat <<'EOF'
-- **Monitor while paused:** a paused consumer **must** arm a Monitor.
 - **Account switch:** while paused, **MUST** read `.oauthAccount.emailAddress` from `~/.claude.json`; a changed account below 90 drops the latch.
 EOF
 }
@@ -72,21 +66,10 @@ floor_block_quoted() {
 >   stale. Treat the windows as **unknown**.
 > - **Drain-then-pause:** on a trip, finish in-flight work and
 >   pause.
->
-> While paused:
->
-> - **Monitor while paused:** a paused consumer **must** arm a
->   Monitor.
 > - **Account switch:** while paused, **MUST** read
 >   `.oauthAccount.emailAddress` from `~/.claude.json`; a changed
 >   account below 90 drops the latch.
 EOF
-}
-
-source_blocks() {
-  floor_block
-  printf '\n'
-  paused_block
 }
 
 no_floor() {
@@ -116,8 +99,7 @@ write_file() {
 
 seed_tree() {
   rm -rf "${TMP:?}"/*
-  write_file "$SOURCE_REL" source_blocks
-  write_file lib/paused-wait.md paused_block
+  write_file "$SOURCE_REL" floor_block
   local c
   for c in "${EXACT_CONSUMERS[@]}"; do write_file "$c" floor_block; done
   for c in "${VALUES_CONSUMERS[@]}"; do write_file "$c" floor_block_quoted; done
@@ -214,18 +196,6 @@ if ((rc == 1)) && grep -q 'DRIFT (values): prompts/loops/parked-decisions-prompt
 else
   fail "values-mode value change should fail (rc=$rc): $out"
 fi
-
-for copy in lib/paused-wait.md prompts/loops/parked-decisions-prompt.md; do
-  seed_tree
-  mutate "$TMP/$copy" 's/below 90 drops/below 80 drops/'
-  out="$(run --check)"
-  rc=$?
-  if ((rc == 1)) && grep -q "DRIFT (paused-only rules): $copy" <<<"$out"; then
-    ok "a changed account-switch rule in $copy fails"
-  else
-    fail "paused-only drift in $copy should fail (rc=$rc): $out"
-  fi
-done
 
 seed_tree
 write_file "plugins/source-control/skills/babysit-loop/SKILL.md" no_floor
@@ -385,21 +355,31 @@ else
 fi
 
 seed_tree
-mutate "$TMP/lib/paused-wait.md" 's/\*\*MUST\*\*/**may**/'
+mutate "$TMP/plugins/source-control/skills/babysit-loop/SKILL.md" 's/\*\*MUST\*\*/**may**/'
 out="$(run --check)"
 rc=$?
-if ((rc == 1)) && grep -q 'DRIFT (paused-only rules): lib/paused-wait.md' <<<"$out" &&
+if ((rc == 1)) && grep -q 'DRIFT (exact): plugins/source-control/skills/babysit-loop/SKILL.md' <<<"$out" &&
   grep -q '1 drifted or unresolvable consumer(s)' <<<"$out"; then
-  ok "a weakened Account switch rule in the paused reference fails"
+  ok "a weakened Account switch bullet in one lane body fails as exact drift"
 else
-  fail "a weakened Account switch rule should fail exactly one copy (rc=$rc): $out"
+  fail "Account switch drift should fail exactly one consumer (rc=$rc): $out"
+fi
+
+seed_tree
+mutate "$TMP/prompts/loops/parked-decisions-prompt.md" 's/below 90 drops/below 80 drops/'
+out="$(run --check)"
+rc=$?
+if ((rc == 1)) && grep -q 'DRIFT (values): prompts/loops/parked-decisions-prompt.md' <<<"$out"; then
+  ok "a changed Account switch value in a values-mode consumer fails"
+else
+  fail "Account switch values drift should fail (rc=$rc): $out"
 fi
 
 seed_tree
 mutate "$TMP/$SOURCE_REL" '/\*\*Account switch:\*\*/d'
 out="$(run --check)"
 rc=$?
-if ((rc == 2)) && grep -q "missing the paused-only '\*\*Account switch:\*\*' rule" <<<"$out"; then
+if ((rc == 2)) && grep -q "missing the '\*\*Account switch:\*\*' bullet" <<<"$out"; then
   ok "a source block missing the Account switch bullet exits 2 rather than comparing"
 else
   fail "source without the Account switch bullet should exit 2 (rc=$rc): $out"

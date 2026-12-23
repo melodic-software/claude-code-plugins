@@ -6,9 +6,6 @@ what is already configured and discoverable in the consuming repo; never install
 formatter. If nothing is discoverable, skip silently rather than blocking a commit on tooling that does
 not exist.
 
-Skip any path the repository's own pre-commit hook already formats: read its hook config, since a hook
-can leave some file types out. When the hook covers every path, this check has nothing to do.
-
 Discovery order:
 
 - `package.json` `scripts.format` / `scripts.lint` (`npm run format`, `npm run lint`)

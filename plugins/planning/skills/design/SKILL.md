@@ -30,27 +30,27 @@ other code depends on; behavior is the interview's Brief, and files and symbols 
 
 Depth scales to the work:
 
-- Single-file fix (Tier C) → early-exit: write PLAN.md's `## Design` section as the one line
-  `No design needed: <reason>` (create PLAN.md holding that section alone when it does not exist),
-  then hand off to `/planning:plan`. No other file and no `/planning:design-handoff`
+- Single-file fix → early-exit: write `design-resolution.md` with `outcome: early-exit`, tier `C`,
+  and reason. Then invoke `/planning:design-handoff` via the Skill tool, which writes PLAN.md's
+  one-line `## Design` record and hands off to `/planning:plan`
 - New module → light-form (1-2 discussion rounds, basic type sketch)
 - Large library or system → full-form (multiple sessions, all phases, all artifact types)
 
-The stage always runs; early-exit is a valid outcome. **Gate artifact:** a Tier C early-exit's
-is that `## Design` line; a light Tier B early-exit must produce `design-resolution.md` in the topic's design slice
+The stage always runs; early-exit is a valid outcome. **Gate artifact:** Tier C and light Tier B
+early-exits must produce `design-resolution.md` in the topic's design slice
 (`<memory_dir>/<topic-slug>/design/`, default `.work/`) so `/planning:plan`'s prerequisite check
 can verify the gate without conversation memory.
 
-### design-resolution.md (Tier B early-exit artifact)
+### design-resolution.md (early-exit artifact)
 
 ```markdown
 ---
 outcome: early-exit
-tier: B
-reason: <one line, e.g. one new value type, localized contract tweak>
+tier: C
+reason: <one line, e.g. single-file bugfix, docs-only>
 ---
 
-Required: the type sketch, inline or as a link to type-inventory.md.
+Tier B (required): the type sketch, inline or as a link to type-inventory.md.
 /planning:design-handoff quotes it into PLAN.md's `### Contracts`.
 ```
 

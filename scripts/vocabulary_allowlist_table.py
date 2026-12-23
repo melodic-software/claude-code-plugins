@@ -516,6 +516,12 @@ ALLOWLIST = [
         r"\bone tier: Minor\b",
         "The response names one tier: Minor, Moderate or Major, which overrides.",
     ),
+    path(
+        "tier-precedence",
+        "plugins/work-items/reference/pipeline-shape.md",
+        "plugins/work-items/reference/pipeline-shape.md",
+        TIER_LINE,
+    ),
     phrase(
         "surface-config",
         r"\binterview surfaces?\b",

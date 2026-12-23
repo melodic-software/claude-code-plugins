@@ -102,37 +102,6 @@ printf 'txt' >"$CAPTURES/notes.txt"
 ocr "$CAPTURES/notes.txt" >/dev/null
 assert_exit "a file that is not an image or video is a usage error" 2 "$?"
 
-BODY="$TEST_TMPDIR/evidence-comment.md"
-body() { PATH="$TEST_TMPDIR/none" "$PYTHON" "$SCRIPT" "$@" --text "$BODY" >"$TEST_TMPDIR/stdout" 2>"$ERR"; }
-
-printf 'All 4 criteria passed\n' >"$BODY"
-body
-assert_exit "a clean body posts with no tesseract or ffmpeg" 0 "$?"
-planted=(
-  "a wrapped secret with no digit" $'\u2502 tok''en=\n\u2502 abcdefghij \u2502'
-  "a quoted secret" '{"api_''key":"abcdefghij"}'
-  "an email address" 'Signed in as someone@example.com'
-  "a bearer token" 'Authorization: Bear''er abcdefghij'
-  "a private key" $'-----BEGIN RSA\nPRIVATE KEY-----'
-)
-for ((i = 0; i < ${#planted[@]}; i += 2)); do
-  printf '%s\n' "${planted[i + 1]}" >"$BODY"
-  body
-  assert_exit "${planted[i]} in the body is refused" 5 "$?"
-done
-printf 'tok''en=********\n' >"$BODY"
-body
-assert_exit "a masked value in the body posts" 0 "$?"
-printf 'Card 4111 1111 |\n1111\n' >"$BODY"
-printf '411111111111\n' | body --mask-stdin
-assert_exit "a wrapped mask value in the body is refused" 5 "$?"
-assert_contains "the refusal names the kind only" "$(cat "$ERR")" "evidence-comment.md: mask value"
-: >"$BODY"
-body
-assert_exit "an empty body is refused" 6 "$?"
-PATH="$STUBS" "$PYTHON" "$SCRIPT" --text "$BODY" "$CAPTURES/shot.png" >/dev/null 2>&1
-assert_exit "text and captures together are a usage error" 2 "$?"
-
 if ! command -v tesseract >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1; then
   skip_case "real OCR: tesseract or ffmpeg not installed"
 else

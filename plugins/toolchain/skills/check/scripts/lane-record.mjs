@@ -412,24 +412,6 @@ function defaultBranchBase(root) {
   return null;
 }
 
-export function changedFiles(root) {
-  const status = runGit(root, ["status", "--porcelain", "-z", "--untracked-files=all"]);
-  if (status.status !== 0) throw new Error(`git status failed: ${(status.stderr ?? "").trim()}`);
-  const rows = status.stdout.split("\0");
-  const files = [];
-  for (let i = 0; i < rows.length; i += 1) {
-    if (!rows[i]) continue;
-    files.push(rows[i].slice(3));
-    if (/[RC]/.test(rows[i].slice(0, 2))) i += 1;
-  }
-  if (files.length) return { files, source: "working tree" };
-  const base = defaultBranchBase(root);
-  if (!base) return { files, source: "branch diff unavailable (could not detect default branch)" };
-  const diff = runGit(root, ["diff", "--name-only", "-z", `${base.ref}..HEAD`]);
-  if (diff.status !== 0) throw new Error(`git diff failed: ${(diff.stderr ?? "").trim()}`);
-  return { files: diff.stdout.split("\0").filter(Boolean), source: `branch diff since ${base.name}` };
-}
-
 function gitRoot(dir) {
   const root = realpathSync(dir);
   if (gitToplevel(root) !== root) throw new Error(`${root} is not the root of a git work tree, or git failed there`);
@@ -651,11 +633,8 @@ function outRefusal(repo, out) {
 }
 
 const USAGE = `Usage:
-  node lane-record.mjs changed [--repo <dir>]
   node lane-record.mjs write --ecosystem <id> --glob <pattern> [--glob <pattern>...] --out <file> [--base <ref>] [--repo <dir>] [--lines <file>]
   node lane-record.mjs verify --record <file> --base <ref> [--ecosystem <id>] [--repo <dir>] [--lines <file>]
-changed prints the changed files, one per line: the working tree's, or when it is clean those since the
-merge-base with the default branch. Standard error names which.
 The assumed: lines come from --lines, else standard input. --repo must be the root of a git work tree.
 Each cited file is read at --base <ref>; write mode defaults to the merge-base with the default branch.
 Exit 0: written or verified. Exit 1: refused, nothing written. Exit 2: usage or I/O error.
@@ -691,17 +670,7 @@ export async function main(args, stdinText) {
   } catch (error) {
     return usage(error.message);
   }
-  if (mode === "changed") {
-    try {
-      const { files, source } = changedFiles(gitRoot(opts.repo || gitToplevel(process.cwd()) || process.cwd()));
-      process.stderr.write(`changed files: ${source}\n`);
-      process.stdout.write(files.map((f) => `${f}\n`).join(""));
-      return 0;
-    } catch (error) {
-      return usage(error.message);
-    }
-  }
-  if (mode !== "write" && mode !== "verify") return usage("the mode is changed, write or verify");
+  if (mode !== "write" && mode !== "verify") return usage("the mode is write or verify");
   if (mode === "verify" && !opts.base) return usage("verify needs --base <ref>, the commit the cited lines must already hold");
   let repo;
   let src;

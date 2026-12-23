@@ -72,7 +72,7 @@ root cause:
   cloud sessions, which also subscribe to the PR's activity so reviews and
   failed checks wake them early. CI failures are read from complete logs via the
   bundled annotation/ZIP fetch scripts (`gh run view --log-failed`
-  truncates); every reviewer comment gets explore → validate → classify →
+  truncates); every reviewer comment gets explore → research → classify →
   react → reply → fix → verify-on-GitHub treatment.
 - **merge**. 6-Gate readiness re-verification, squash merge, worktree
   reuse/cleanup, post-merge CI health check. Merges or enqueues without

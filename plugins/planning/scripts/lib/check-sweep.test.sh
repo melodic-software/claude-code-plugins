@@ -44,6 +44,11 @@ check "a quote that crosses a line break" 0 "" "$TMP/package.json:3 \"\"^5.1.0\"
 check "a quote the file does not hold" 1 "$wrong" "$TMP/package.json:3 \"bullmq\": \"^9.0.0\""
 check "a quote far from the line it names" 1 "$wrong" "$TMP/package.json:90 \"bullmq\""
 check "a quote from a missing file" 1 "names a file that cannot be read" "$TMP/gone.json:3 \"bullmq\""
+printf 'listen on localhost:3000\n' >"$TMP/server.txt"
+check "a quote holding a colon and digits, before its citation" 0 "" "\"listen on localhost:3000\" ($TMP/server.txt:1)"
+check "a wrong quote before its citation" 1 "$wrong" "\"listen on localhost:4000\" ($TMP/server.txt:1)"
+check "two quotes, each at its own file and line" 0 "" "$TMP/package.json:3 \"bullmq\" and $TMP/server.txt:1 \"listen on\""
+check "a time beside a web quote is not a file" 0 "" 'https://example.com/a "bullmq", read at 10:30'
 check "a web quote is left to the quote-check agent" 0 "" 'https://example.com/a:8 "bullmq"'
 
 if [[ "$fails" -ne 0 ]]; then

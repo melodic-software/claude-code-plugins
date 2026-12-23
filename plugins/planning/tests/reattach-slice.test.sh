@@ -47,7 +47,6 @@ assert_gate 'ask one question'
 load_hub design
 assert_gate 'Never autonomously decide design.'
 assert_gate 'is withheld, recorded as a `deferred` thread'
-assert_gate 'No design needed: <reason>'
 assert_gate 'must produce `design-resolution.md`'
 assert_gate '## Handoff gate (`handoff` action)'
 assert_gate 'This skill carries no gate criteria of its own'
@@ -61,10 +60,10 @@ assert_gate 'Full rule: [`context/confirm.md`](context/confirm.md) "Register gat
 assert_gate '**The confirmation gate holds the contract until the user confirms.**'
 assert_gate '**The Brief is cross-checked once it exists.**'
 
-if grep -q '^## Execution-shape analysis$' "$PLUGIN_DIR/skills/plan/context/execution-shape.md"; then
-  ok 'step 4.5 analysis lives in the execution-shape spoke'
+if grep -q '^## Execution-shape analysis$' "$PLUGIN_DIR/skills/plan/context/plan-template.md"; then
+  ok 'step 4.5 analysis lives in the plan template'
 else
-  fail 'step 4.5 analysis lives in the execution-shape spoke'
+  fail 'step 4.5 analysis lives in the plan template'
 fi
 
 echo "PASS=$PASS FAIL=$FAIL"

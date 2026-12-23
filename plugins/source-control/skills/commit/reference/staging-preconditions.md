@@ -1,7 +1,7 @@
 # Why each staging precondition exists
 
-The hub's step 2 carries the rule and one `git status --porcelain -uall` read that shows all four
-conditions. This file carries the reasoning: what specifically goes wrong when a blanket `git add <path>` runs over a
+The hub's step 2 carries the rule and the detection command for each of the four conditions. This
+file carries the reasoning: what specifically goes wrong when a blanket `git add <path>` runs over a
 path already in that state. Read it when a precondition fires and the right action is not obvious,
 or when deciding whether a new condition belongs in the set.
 

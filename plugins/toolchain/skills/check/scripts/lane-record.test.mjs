@@ -518,26 +518,6 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
     assert.equal(Object.keys(parseRecord(readFileSync(given.out, "utf8")).values).length, 3);
   });
 
-  it("changed lists the working tree, then the branch diff once it is clean, else says it cannot", () => {
-    const changed = (root) => {
-      const r = spawnSync(process.execPath, [SCRIPT, "changed", "--repo", root], { encoding: "utf8" });
-      assert.equal(r.status, 0, r.stderr);
-      return [r.stdout.split("\n").filter(Boolean), r.stderr.trim()];
-    };
-    const root = fixture({ "a.txt": "one\ntwo\nthree\n", "b.txt": "b\n" });
-    commitAll(root);
-    assert.deepEqual(changed(root), [[], "changed files: branch diff unavailable (could not detect default branch)"]);
-    markDefaultBranch(root);
-    gitIn(root)("mv", "a.txt", "moved name.txt");
-    mkdirSync(join(root, "new"));
-    writeFileSync(join(root, "new", "é.txt"), "x\n");
-    assert.deepEqual(changed(root), [["moved name.txt", "new/é.txt"], "changed files: working tree"]);
-    commitAll(root, "checkpoint");
-    const [files, source] = changed(root);
-    assert.deepEqual(files, ["moved name.txt", "new/é.txt"]);
-    assert.equal(source, "changed files: branch diff since the merge-base with origin/main");
-  });
-
   it("in a repository with no default branch to compare with, exits 2 without suggesting a --base", () => {
     const root = fixture(BASE_FILES);
     commitAll(root);

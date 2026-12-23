@@ -257,27 +257,4 @@ else
   bad "single-file env override" "rc=$rc out=$out"
 fi
 
-r9="$TMP_ROOT/r9"
-make_repo "$r9"
-A9="$r9/plugins/demo/skills/alpha/context"
-# shellcheck disable=SC2016  # literal backticks
-printf '# Hub\n\n## 2. Survey first\n\n**Hold rule.** Keep it.\n\n```markdown\n## Template part\n```\n' >"$A9/hub.md"
-cat >"$A9/ok.md" <<'EOF'
-See [`hub.md`](hub.md) "Survey first", hub.md "Hold rule", `context/hub.md`
-"Template part", hub.md "a lowercase quotation", and other.md "Not a spoke".
-EOF
-out="$(run_check "$r9")" && rc=0 || rc=$?
-if ((rc == 0)); then ok "spoke cites resolve to a heading, a bold lead-in or a template heading"; else bad "valid spoke cites" "rc=$rc out=$out"; fi
-
-# shellcheck disable=SC2016  # literal backticks
-printf 'See [`hub.md`](hub.md) "Moved away".\n' >"$A9/bad.md"
-# shellcheck disable=SC2016  # literal backticks
-printf '\nRead `context/hub.md` "Gone too".\n' >>"$r9/plugins/demo/skills/alpha/SKILL.md"
-out="$(run_check "$r9")" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *'hub.md "Moved away"'* && "$out" == *'hub.md "Gone too"'* ]]; then
-  ok "a cite of a section its spoke does not hold fails, from a spoke and from SKILL.md"
-else
-  bad "broken spoke cite" "rc=$rc out=$out"
-fi
-
 test_harness::report

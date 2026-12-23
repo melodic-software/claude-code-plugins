@@ -153,7 +153,8 @@
         {"path": "plugins/repo-hygiene/skills/clean/**", "reason": "repo-hygiene's action tiers (scan, caches, build, git, all) are cleanup actions, not config scopes"},
         {"phrase": "\\btrust tiers?\\b", "reason": "source-trust tiers rank sources, not config scopes"},
         {"path": "plugins/performance/skills/target/SKILL.md", "reason": "performance target's evidence tiers rank candidates, not config scopes"},
-        {"phrase": "\\bone tier: Minor\\b", "reason": "plan's deviation tiers (Minor, Moderate, Major) rank deviations, not config scopes"}
+        {"phrase": "\\bone tier: Minor\\b", "reason": "plan's deviation tiers (Minor, Moderate, Major) rank deviations, not config scopes"},
+        {"path": "plugins/work-items/reference/pipeline-shape.md", "reason": "the pipeline's review-depth tiers (shallow, standard, deep), not config scopes"}
       ]
     },
     {

@@ -74,12 +74,17 @@ FAIL: no design evidence; route back by invoking `/planning:design` via the Skil
 
 After the verdict sentence (on a FAIL, before routing back), emit one table reporting
 coverage across the six dimensions a design answers: what, how, where, who, when, why. Emit it on
-PASS and on FAIL alike, but not on an early exit, which has no threads to cover. It never contributes to the pass/fail determination, it never blocks a
+PASS and on FAIL alike. It never contributes to the pass/fail determination, it never blocks a
 handoff, no flag makes it block, and the table is never written to disk.
 
-Read it over `design-threads.md`. A row is **covered** when a thread whose status is RESOLVED or directional
+Read it over `design-threads.md`, or over `design-resolution.md` when the early-exit artifact is
+what the gate read. A row is **covered** when a thread whose status is RESOLVED or directional
 records a decision about that dimension, and the row then names that thread and its status. A
 TAGGED-DEFERRED thread never covers a row.
+
+`design-resolution.md` has no threads and no statuses. There a row is covered when the artifact
+itself records a decision about that dimension; the `Covered by` cell names the recorded decision
+and the `Status` cell reads `recorded`.
 
 The artifact carries no dimension field (a thread is a name, options, a status, and a rationale), so coverage is a judgment read over the whole artifact.
 The reading rule per dimension is the table's second column:

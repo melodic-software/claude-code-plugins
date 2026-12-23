@@ -1,6 +1,6 @@
 # What the changelog-fragment step writes
 
-Detail behind checklist step 6 in [SKILL.md](../SKILL.md), which runs
+Detail behind Task step 7 in [SKILL.md](../SKILL.md), which runs
 `write-changelog-fragments.sh` with the drafted message.
 
 For each listed plugin the staged change touches, it writes the fragment in place of the hand

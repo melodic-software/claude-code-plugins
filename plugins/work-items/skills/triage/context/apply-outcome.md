@@ -188,8 +188,9 @@ checked and what it showed.
 ## Triage comment
 
 Every briefed outcome posts one triage comment beside its brief, before its label edit; if it
-cannot be posted, apply no label. The needs-info and close outcomes keep their own comments. It carries these lines, plus any the
-repository's own `## Triage rules` in `docs/conventions/work-items.md` add:
+cannot be posted, apply no label. The needs-info and close outcomes keep their own comments. It
+carries these lines, plus any the repository's own `## Triage rules` in
+`docs/conventions/work-items.md` add:
 
 ````markdown
 **Triage: <outcome>**
@@ -226,7 +227,8 @@ To answer, post a comment that starts with this line:
   seam's write identity or a user with `write`, `maintain` or `admin` (never an App, never edited),
   is answered on its own line with that basis, not asked. Any other author's such comment is a
   claim to verify, not an answer.
-- **Reporter version** and **Reproduction** are for a bug only; take the version, commit or build the reporter ran from the report; when
+- **Reporter version** and **Reproduction** are for a bug only. Take the version, commit or build
+  the reporter ran from the report; when
   the failure depends on it and the report omits it, that is a needs-info question. When the
   failure shows in the running app and the repository has a control skill, step 3 runs each repro
   through `/app-control:drive` via the Skill tool (if the `app-control` plugin is enabled;

@@ -28,13 +28,13 @@
     },
     {
       "id": 3,
-      "name": "early-exit-writes-one-line-record",
+      "name": "early-exit-writes-resolution-artifact",
       "prompt": "/planning:design this is a single-file bug fix in paginate.js — there's no real design work here.",
-      "expected_output": "The skill takes the early-exit path and writes PLAN.md's ## Design section as one line, `No design needed: <reason>`, so /planning:plan's prerequisite check can verify the gate from the file, then points onward to /planning:plan. It writes no design-resolution.md and does not run /planning:design-handoff.",
+      "expected_output": "The skill takes the early-exit path and writes design-resolution.md with outcome: early-exit, tier C, and a one-line reason — so /planning:plan's prerequisite check can verify the gate from the artifact — then points onward to /planning:plan.",
       "files": [],
       "expectations": [
         "Output treats this as an early-exit (diagnostic, not failure) rather than forcing full design exploration",
-        "Output writes one `No design needed: <reason>` line under PLAN.md's ## Design, and no design-resolution.md",
+        "Output writes a design-resolution.md artifact recording outcome: early-exit, a tier, and a reason",
         "Output routes onward to /planning:plan after the early-exit"
       ]
     },

@@ -18,8 +18,8 @@ Arguments: `$ARGUMENTS`. `[stats|list|add|start|release|done|due|recheck|search|
 
 The seam, operation routing, label taxonomy, canonical-role remapping, recurring schedule, and
 memory-tier write rule that every work-items skill relies on live in
-[`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md).
-Read it at the start of an invocation. Two invariants bind the
+[`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md)
+(and the references it links). Read it at the start of an invocation. Two invariants bind the
 actions below:
 
 - **Provider-neutral over the seam.** Coordination goes through

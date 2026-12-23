@@ -2,11 +2,6 @@
 bump: patch
 ---
 
-### Changed
+### Fixed
 
-- The documented default for phase verification now matches what `implement-dispatch` does.
-- `implement-dispatch` names the recipe its parallel workers share once, and records a skipped step in the run summary, not in a worker's brief.
-
-### Removed
-
-- `/implementation:implement` no longer carries a separate gotchas file; its rules were already in the steps it described.
+- The option description, schema and README say what the default `light` verification level does: no verifier runs. At `standard` one verifier checks the run at completion.

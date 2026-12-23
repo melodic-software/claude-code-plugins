@@ -308,8 +308,8 @@ request. With `investigate`, it stops after the root cause: it opens no branch,
 writes no fix and opens no pull request. Both modes keep one report comment on
 the item, edited in place: a status line, the outcome, the reproduction
 evidence, the ranked causes, a test-gap line, an instruction to the fixing
-agent, the access that was missing and the quoted report. The "Bug report" and "Investigate mode" sections of the work skill's
-`context/bug-path.md` say how it is read.
+agent, the access that was missing and the quoted report. The "Bug report" and
+"Investigate mode" sections of the work skill's `context/bug-path.md` say how it is read.
 
 ```yaml
 bug_path:

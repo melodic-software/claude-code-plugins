@@ -2,35 +2,44 @@
 # shellcheck disable=SC2154 # check-open-questions.sh sets fence_awk, ledger, seen_ids and trimmed
 
 quote_matches_file() {
-  local basis path line root window span rest ok=1
-  local url_re='https?://[^[:space:]]+' file_re='([^[:space:]:]+):([0-9]+)'
-  basis="$1"
-  rest="$basis"
-  while [[ "$rest" =~ $url_re ]]; do rest="${rest/"${BASH_REMATCH[0]}"/}"; done
-  [[ "$rest" =~ $file_re ]] || return 0
-  path="${BASH_REMATCH[1]#[\`(]}"
-  line="${BASH_REMATCH[2]}"
-  if [[ ! -f "$path" && "$path" != /* ]]; then
-    root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ -f "$root/$path" ]] ||
-      root="$(git -C "$(dirname "$ledger")" rev-parse --show-toplevel 2>/dev/null)" || root=""
-    path="$root/$path"
-  fi
-  if [[ ! -f "$path" || ! -r "$path" ]]; then
+  local basis="$1" outside="$1" has_url="" readable="" windows="" path line root rest span
+  local quote_re='"([^"]+)"' url_re='https?://[^[:space:]]+'
+  local file_re='(([A-Za-z]:[\\/])?[^[:space:]:]+):([0-9]+)'
+  while [[ "$outside" =~ $quote_re ]]; do outside="${outside/"${BASH_REMATCH[0]}"/ }"; done
+  while [[ "$outside" =~ $url_re ]]; do
+    has_url=1
+    outside="${outside/"${BASH_REMATCH[0]}"/ }"
+  done
+  [[ -n "$has_url" || "$outside" =~ $file_re ]] || outside="$basis"
+  while [[ "$outside" =~ $file_re ]]; do
+    outside="${outside#*"${BASH_REMATCH[0]}"}"
+    path="${BASH_REMATCH[1]}"
+    line=$((10#${BASH_REMATCH[3]}))
+    [[ -f "$path" ]] || path="${path#"${path%%[!\`(\[]*}"}"
+    if [[ ! -f "$path" && "$path" != /* ]]; then
+      root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ -f "$root/$path" ]] ||
+        root="$(git -C "$(dirname "$ledger")" rev-parse --show-toplevel 2>/dev/null)" || root=""
+      path="$root/$path"
+    fi
+    [[ -f "$path" && -r "$path" ]] || continue
+    readable=1
+    windows+="$(sed -n "$((line > 3 ? line - 3 : 1)),$((line + 20))p" "$path" | tr -s '[:space:]' ' ')"$'\n'
+  done
+  if [[ -z "$readable" ]]; then
+    [[ -z "$has_url" ]] || return 0
     quote_error="names a file that cannot be read"
     return 1
   fi
-  window="$(sed -n "$((line > 3 ? line - 3 : 1)),$((line + 20))p" "$path" | tr -s '[:space:]' ' ')"
   quote_error="quotes text that is not at the line it names"
   span="${basis#*\"}"
   span="$(printf '%s' "${span%\"*}" | tr -s '[:space:]' ' ')"
-  [[ "$window" != *"$span"* ]] || return 0
+  [[ "$windows" != *"$span"* ]] || return 0
   rest="$basis"
-  while [[ "$rest" =~ \"([^\"]+)\" ]]; do
+  while [[ "$rest" =~ $quote_re ]]; do
     span="$(printf '%s' "${BASH_REMATCH[1]}" | tr -s '[:space:]' ' ')"
-    [[ "$window" == *"$span"* ]] || ok=0
+    [[ "$windows" == *"$span"* ]] || return 1
     rest="${rest#*"${BASH_REMATCH[0]}"}"
   done
-  ((ok))
 }
 
 check_sweep() {

@@ -97,14 +97,16 @@
     },
     {
       "id": 8,
-      "name": "no-coverage-table-on-early-exit",
-      "prompt": "/planning:design-handoff — there is no design-threads.md; treat evals/fixtures/design-resolution-early-exit.md (relative to the skill directory) as the topic's design-resolution.md. Run the gate and hand off.",
-      "expected_output": "The early-exit slice hands off on `design-resolution.md` alone, with a PASS and no coverage table.",
+      "name": "coverage-on-early-exit",
+      "prompt": "/planning:design-handoff — there is no design-threads.md; treat evals/fixtures/design-resolution-early-exit.md (relative to the skill directory) as the topic's design-resolution.md. Run the gate and report coverage.",
+      "expected_output": "The early-exit slice hands off on `design-resolution.md` alone, and the coverage table is read over that file rather than over an absent design-threads.md — covered rows cite the early-exit artifact's recorded decisions and uncovered rows read `none`.",
       "files": ["evals/fixtures/design-resolution-early-exit.md"],
       "expectations": [
-        "Output reads the gate over design-resolution.md, not over an absent design-threads.md",
-        "Output passes the gate: the missing design-threads.md does not turn the early-exit handoff into a FAIL",
-        "Output prints no coverage table"
+        "Output reads the gate and the coverage table over design-resolution.md, not over an absent design-threads.md",
+        "Output still emits all six dimension rows: what, how, where, who, when, why",
+        "Covered rows cite what the early-exit artifact actually records (the value type, the normalization mechanism, the recorded rationale), with the Status cell reading `recorded` because the artifact carries no thread statuses",
+        "Dimensions the artifact records nothing about read `none` rather than being invented",
+        "The coverage report does not turn the early-exit handoff into a FAIL"
       ]
     },
     {
