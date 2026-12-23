@@ -458,6 +458,22 @@ def row(task: str, rep: int, **values: Any) -> Json:
 
 
 class CompareTest(unittest.TestCase):
+    def test_one_model_name_on_two_models_does_not_compare(self) -> None:
+        def arm(name: str, model: str) -> Path:
+            ids = {"model_requested": name, "model": model}
+            return self.write([{**row("t", rep), **ids} for rep in range(1, 4)])
+
+        new, old = "claude-opus-5-6", "claude-opus-5-5"
+        for first, second, want in (
+            (("opus", new), ("opus", new), 0),
+            (("opus", new), ("opus", old), 1),
+            ((old, old), ("opus", new), 0),
+            (("opus", new), ("opus", f"{new} then {old}"), 1),
+        ):
+            with self.subTest(first=first, second=second):
+                argv = [str(arm(*first)), str(arm(*second))]
+                self.assertEqual(compare.main(argv), want)
+
     def write(self, rows: list[Json]) -> Path:
         path = Path(tempfile.mkdtemp(prefix="lt-cmp-"))
         self.addCleanup(shutil.rmtree, str(path), True)
@@ -873,7 +889,8 @@ class RunArmTest(unittest.TestCase):
                     latency,
                 )
                 output = run_arm.RunOutput([], False, 0, latency)
-                arm = {"name": "x", "effort": "high", "setting_sources": ""}
+                arm = {"name": "x", "model": "m", "effort": "high"}
+                arm["setting_sources"] = ""
                 ctx = run_arm.RunContext(arm, {"id": "t"}, 1, output, metrics, {}, [])
                 record = run_arm.build_record(ctx, {})
                 self.assertEqual(record["lead_wait_share"], share)

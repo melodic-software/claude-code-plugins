@@ -424,6 +424,8 @@ be read or an argument was malformed.
 | `delta ...` and `verdict: the interval excludes 0` | Report the delta with its interval |
 | `<arm>-arm pass count ...` | Cases at or above the threshold, with the chosen interval. Only this line follows `--interval-method` |
 | `judge agreement: ...` | A grader with split runs needs its `explanation` and `evidence` read before its verdict is trusted |
+| `compare verdict: not comparable: ...` | The two results ran on different models or judges, so no comparison is computed. Run one side again on the other's model and judge |
+| `note: the Claude Code version differs ...` | A new version can change the tools and the default effort. Name it beside any change in score |
 | `the result file holds no judge votes ...` | Agreement is unknown, not perfect |
 
 Why score intervals stay normal while the pass count follows the setting:

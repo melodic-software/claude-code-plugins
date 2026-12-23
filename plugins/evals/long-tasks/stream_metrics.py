@@ -20,10 +20,26 @@ observed on Claude Code 2.1.347).
 
 from __future__ import annotations
 
+import importlib.util
 from dataclasses import dataclass, field
+from pathlib import Path
+from types import ModuleType
 from typing import Any, cast
 
 Json = dict[str, Any]
+
+
+def _model_id() -> ModuleType:
+    scripts = Path(__file__).resolve().parents[1] / "skills/plugin-eval/scripts"
+    spec = importlib.util.spec_from_file_location("model_id", scripts / "model_id.py")
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load model_id.py from {scripts}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+MODEL_ID = _model_id()
 
 AGENT_TOOLS = ("Agent", "Task")
 USAGE_FIELDS = (
@@ -347,6 +363,7 @@ def summarize(events: list[Json], latency_s: float | None = None) -> Json:
     tail = last or {}
     return {
         "init": summarize_init(tally.init),
+        "models": MODEL_ID.lead_models(event["msg"] for event in events),
         "result_count": len(results),
         "result_subtype": tail.get("subtype"),
         "is_error": bool(tail.get("is_error")),
