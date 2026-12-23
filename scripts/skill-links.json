@@ -544,8 +544,7 @@
         "When a claim needs a new multi-source research pass rather than a check of what the session already said."
       ],
       "related": [
-        "Ground local code and consumers for pending recommendations: /discovery:explore",
-        "Run all core discipline correctors together: /discipline:sweep-all"
+        "Ground local code and consumers for pending recommendations: /discovery:explore"
       ]
     },
     "discipline:follow-operating-procedures": {
@@ -631,12 +630,8 @@
     },
     "discipline:setup": {
       "next": [
-        "`/discipline:sweep-all` to run the posture batch with the reported override, or `/discipline:script-the-deterministic-work` to apply the lever rule."
+        "`/discipline:script-the-deterministic-work` to apply the lever rule."
       ],
-      "related": []
-    },
-    "discipline:sweep-all": {
-      "next": [],
       "related": []
     },
     "discipline:tighten-your-output": {
