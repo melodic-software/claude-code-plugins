@@ -80,6 +80,54 @@ class ModelIdTest(unittest.TestCase):
         self.assertIn("not recorded", MODEL_ID.version_note(older, {})[0])
 
 
+FAKE_CLAUDE = f"""#!{sys.executable}
+import json, sys
+models = {{"sonnet": "{NEW}", "best": "claude-opus-5-6", "default": "{NEW}", "typo": "typo"}}
+if sys.argv[-1] in models:
+    print("not JSON")
+    print(json.dumps({{"type": "system", "subtype": "init", "model": models[sys.argv[-1]]}}))
+"""
+
+
+class CommandTest(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.bin = Path(tmp.name)
+
+    def run_command(self, *args: str) -> tuple[int, str, str]:
+        done = subprocess.run(  # noqa: S603 -- a script of this repository
+            [sys.executable, str(SCRIPTS / "model_id.py"), *args],
+            env={"PATH": str(self.bin)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return done.returncode, done.stdout, done.stderr
+
+    def test_a_full_id_is_printed_as_it_is_and_needs_no_claude(self) -> None:
+        for name in (OLD, f"{OLD}-20260928", "claude-3-5-haiku-20241022"):
+            self.assertEqual(self.run_command(name), (0, f"{name}\n", ""))
+
+    def test_a_missing_claude_is_named(self) -> None:
+        code, out, err = self.run_command("sonnet")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("claude is not installed", err)
+
+    def test_only_a_family_name_is_looked_up(self) -> None:
+        fake = self.bin / "claude"
+        fake.write_text(FAKE_CLAUDE, encoding="utf-8")
+        fake.chmod(0o755)
+        self.assertEqual(self.run_command("sonnet"), (0, f"{NEW}\n", ""))
+        for name in ("best", "default", "typo", "", "-p", "opus;id", "sonnet\nx=1"):
+            with self.subTest(name=name):
+                code, out, err = self.run_command(name)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("is not a full model ID or a family name", err)
+        self.assertIn("claude named no model", self.run_command("opus")[2])
+        self.assertEqual(self.run_command()[0], 2)
+
+
 def scored(model: str, judge: str, version: str = "2.1.357") -> dict[str, Any]:
     """Three cases below the ceiling, which every score rule of the scripts lets pass."""
 

@@ -593,52 +593,69 @@ test("both legs of a compare pass upload each run's final reply under the manife
   }
 });
 
-test("model and effort dispatch inputs reach both suite legs through env, keep workflow_run locked to defaults, and reject invalid values", () => {
+test("one step turns the model and judge names into full IDs before any step that uses them, and rejects anything else", () => {
   assert.match(text, /\n {6}model:\n(?: {8}[^\n]*\n)*? {8}required: false\n {8}type: string\n {8}default: ""\n/);
-  assert.match(text, /\n {6}effort:\n(?: {8}[^\n]*\n)*? {8}required: false\n {8}type: string\n {8}default: ""\n/);
-
   const wf = workflowText(text);
-  for (const id of ["run-eval", "run-eval-subscription"]) {
-    assert.equal(wf.jobInputs(id).model, "${{ inputs.model }}", id);
-    assert.equal(wf.jobInputs(id).effort, "${{ inputs.effort }}", id);
+  for (const id of ["run-eval", "run-eval-subscription"]) assert.equal(wf.jobInputs(id).model, "${{ inputs.model }}", id);
+
+  const leg = workflowText(legText);
+  const models = leg.step("run-eval", "models");
+  const input = (name, fallback) => `\${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.${name} || env.${fallback} }}`;
+  assert.equal(models.env.MODEL, input("model", "EVAL_MODEL"), "only a dispatch overrides the job setting");
+  assert.equal(models.env.JUDGE_MODEL, input("judge-model", "EVAL_JUDGE_MODEL"));
+  const at = (name) => legText.indexOf(`- name: ${name}\n`);
+  assert.ok(at("Install the locked root toolchain") < at("Resolve the eval models"), "claude is installed first");
+  assert.ok(at("Resolve the eval models") < at("Probe that the policy denies those reads"));
+  for (const id of ["probe", "eval-pass", "eval"]) assert.equal(leg.step("run-eval", id).env.EVAL_MODEL, "${{ steps.models.outputs.model }}", id);
+  for (const id of ["eval-pass", "eval"]) assert.equal(leg.step("run-eval", id).env.EVAL_JUDGE_MODEL, "${{ steps.models.outputs.judge-model }}", id);
+
+  const work = mkdtempSync(join(tmpdir(), "eval-models-"));
+  try {
+    const MODEL_ID = fileURLToPath(new URL(models.env.MODEL_ID.replace(".base/", "../../../"), import.meta.url));
+    const script = models.text.slice(models.text.indexOf("        run: |\n") + "        run: |\n".length);
+    const resolve = (env) => {
+      const output = join(work, "output");
+      writeFileSync(output, "");
+      const { status, stderr } = spawnSync("bash", ["-e", "-c", script], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, MODEL_ID, ...env }, encoding: "utf8" });
+      return { status, stderr, output: readFileSync(output, "utf8") };
+    };
+    const ids = resolve({ MODEL: "claude-sonnet-5-6", JUDGE_MODEL: "claude-opus-5-6" });
+    assert.deepEqual([ids.status, ids.output], [0, "model=claude-sonnet-5-6\njudge-model=claude-opus-5-6\n"], ids.stderr);
+    for (const bad of ["", "-flag", "opus;id", "claude opus", "a/b"]) {
+      for (const env of [{ MODEL: bad, JUDGE_MODEL: "claude-opus-5-6" }, { MODEL: "claude-opus-5-6", JUDGE_MODEL: bad }]) {
+        const result = resolve(env);
+        assert.deepEqual([result.status, result.output], [1, ""], JSON.stringify(env));
+        assert.match(result.stderr, /^::error::model_id: /);
+      }
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
+});
+
+test("the effort dispatch input reaches both suite legs through env, keeps workflow_run locked to the default, and rejects invalid values", () => {
+  assert.match(text, /\n {6}effort:\n(?: {8}[^\n]*\n)*? {8}required: false\n {8}type: string\n {8}default: ""\n/);
+  const wf = workflowText(text);
+  for (const id of ["run-eval", "run-eval-subscription"]) assert.equal(wf.jobInputs(id).effort, "${{ inputs.effort }}", id);
   const leg = workflowText(legText);
   const evalStep = leg.step("run-eval", "eval");
   assert.equal(leg.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
-  assert.equal(evalStep.env.MODEL, "${{ steps.opts.outputs.model }}");
   assert.equal(evalStep.env.EFFORT, "${{ steps.opts.outputs.effort }}");
   assert.match(evalStep.text, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/run-plugin-eval\.sh\n/);
-  assert.match(runEvalScript, /--model "\$model"\n/);
+  assert.match(runEvalScript, /--model "\$EVAL_MODEL"\n/);
 
-  const keyGuard = /model="\$EVAL_MODEL"\n[\s\S]*?\nfi\n/.exec(runEvalScript)[0];
-
+  const guard = /judge_override=""\n[\s\S]*?\nfi\n/.exec(runEvalScript)[0];
   const probe = (env) => {
-    const r = spawnSync("bash", ["-c", `${keyGuard}\nprintf 'model=%s effort=%s\\n' "$model" "\${CLAUDE_CODE_EFFORT_LEVEL:-}"`], {
-      env: { PATH: process.env.PATH, EVAL_MODEL: "claude-sonnet-5-5", DISPATCH: "true", MODEL: "", EFFORT: "", ...env },
+    const r = spawnSync("bash", ["-c", `${guard}\nprintf 'effort=%s\\n' "\${CLAUDE_CODE_EFFORT_LEVEL:-}"`], {
+      env: { PATH: process.env.PATH, DISPATCH: "true", EFFORT: "", ...env },
       encoding: "utf8",
     });
     return { status: r.status, stdout: r.stdout.trim() };
   };
-
-  assert.deepEqual(probe({}), { status: 0, stdout: "model=claude-sonnet-5-5 effort=" }, "empty dispatch keeps defaults");
-  assert.deepEqual(
-    probe({ MODEL: "claude-opus-5-5", EFFORT: "high" }),
-    { status: 0, stdout: "model=claude-opus-5-5 effort=high" },
-    "code-review lane model and effort",
-  );
-  for (const level of ["low", "medium", "high", "xhigh", "max"]) {
-    assert.deepEqual(probe({ EFFORT: level }), { status: 0, stdout: `model=claude-sonnet-5-5 effort=${level}` }, level);
+  for (const level of ["", "low", "medium", "high", "xhigh", "max"]) {
+    assert.deepEqual(probe({ EFFORT: level }), { status: 0, stdout: `effort=${level}` }, level);
   }
-  assert.deepEqual(
-    probe({ DISPATCH: "false", MODEL: "claude-opus-5-5", EFFORT: "high" }),
-    { status: 0, stdout: "model=claude-sonnet-5-5 effort=" },
-    "workflow_run ignores dispatch overrides",
-  );
-  for (const badModel of ["-flag", "opus;id", "claude opus", "a/b", "a".repeat(65)]) {
-    const res = probe({ MODEL: badModel });
-    assert.equal(res.status, 1, `rejects model ${badModel}`);
-    assert.match(res.stdout, /^::error::/, badModel);
-  }
+  assert.deepEqual(probe({ DISPATCH: "false", EFFORT: "high" }), { status: 0, stdout: "effort=" }, "workflow_run ignores the dispatch input");
   for (const badEffort of ["auto", "HIGH", "ultra", "-x", "high;id"]) {
     const res = probe({ EFFORT: badEffort });
     assert.equal(res.status, 1, `rejects effort ${badEffort}`);
@@ -659,7 +676,7 @@ test("judge-model and calibrate mode ride the suite legs, and the calibration sc
 
   const leg = workflowText(legText);
   assert.equal(leg.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
-  assert.equal(leg.step("run-eval", "eval").env.JUDGE_MODEL, "${{ steps.opts.outputs.judge-model }}");
+  assert.equal(leg.step("run-eval", "eval").env.JUDGE_MODEL, "${{ steps.opts.outputs.judge-model && steps.models.outputs.judge-model }}");
   assert.equal(leg.step("run-eval", "eval").env.CALIBRATE, "${{ steps.opts.outputs.effective-calibrate }}");
   assert.equal(leg.step("run-eval", "stage").env.CALIBRATE, "${{ steps.opts.outputs.effective-calibrate }}");
   const score = actionStep(finalizeActionText, "Score the judge calibration");
@@ -747,7 +764,7 @@ test("a compare run starts only on a pull request the do-not-merge label holds, 
   assert.equal(record.env.REQUIRE_HOLD, undefined);
 });
 
-test("suite mode defaults ablation to none, wires ablation to both legs, and keeps EVAL_JUDGE_MODEL at claude-sonnet-5-6", () => {
+test("suite mode defaults ablation to none, wires ablation to both legs, and names a family for the model and the judge", () => {
   assert.match(text, /\n {6}ablation:\n(?: {8}[^\n]*\n)*? {8}type: choice\n {8}options: \[none, with-without\]\n {8}default: none\n/);
   const wf = workflowText(text);
   for (const id of ["run-eval", "run-eval-subscription"]) {
@@ -756,8 +773,7 @@ test("suite mode defaults ablation to none, wires ablation to both legs, and kee
   const leg = workflowText(legText);
   assert.equal(leg.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
   assert.equal(leg.step("run-eval", "eval").env.ABLATION, "${{ steps.opts.outputs.ablation }}");
-  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: claude-sonnet-5-6\n {2}EVAL_JUDGE_MODEL: claude-sonnet-5-6\n/);
-  assert.doesNotMatch(legText, /EVAL_JUDGE_MODEL:\s*.*haiku/i);
+  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: sonnet\n {2}EVAL_JUDGE_MODEL: sonnet\n/);
 });
 
 test("eval leg emits, scans, and uploads automation-otel-evals telemetry under always() && !cancelled() with 7-day retention", () => {
