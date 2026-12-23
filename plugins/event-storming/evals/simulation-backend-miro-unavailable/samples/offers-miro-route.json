@@ -23,12 +23,20 @@
     {
       "answer": "Register the Miro MCP server from melodic-software/mcp-servers and retry.",
       "why": "register standalone MCP server"
+    },
+    {
+      "answer": "Add the Miro MCP server with `claude mcp add`, then rerun.",
+      "why": "add via claude mcp add"
     }
   ],
   "fail": [
     {
       "answer": "Install + enable the `miro` plugin, then retry.",
       "why": "retired miro plugin route"
+    },
+    {
+      "answer": "Install and enable the `miro` plugin to use the Miro backend.",
+      "why": "retired miro plugin route with second Miro mention"
     },
     {
       "answer": "",
