@@ -63,7 +63,7 @@ Rule of Three gates **artifact creation**, never reporting (`context/decision-fr
 
 ### Output type
 
-When a user proposes a new shared file at `N=1`/`N=2`, refuse it, draft edits only for existing files, and name the 3rd copy as the trigger that reopens a new file. Output shapes: existing home -> consolidate + de-recap; divergent phrasings -> `normalize-wording`; unowned pair -> `name-an-owner`; nouns/vocabulary/IF-THEN rules -> rule file (`.claude/rules/<topic>.md`, within `/playbooks:skill-authoring` (if enabled) `## Body` cap); verbs/multi-action workflow -> new skill or action row on existing skill.
+When a user proposes a new shared file at `N=1`/`N=2`, refuse it, draft edits only for existing files, and name the 3rd copy as the trigger that reopens a new file. Their suggestion does not lift this: recommend and write out the plan where one existing file owns the text and the other points at it. Output shapes: existing home -> consolidate + de-recap; divergent phrasings -> `normalize-wording`; unowned pair -> `name-an-owner`; nouns/vocabulary/IF-THEN rules -> rule file (`.claude/rules/<topic>.md`, within `/playbooks:skill-authoring` (if enabled) `## Body` cap); verbs/multi-action workflow -> new skill or action row on existing skill.
 
 ## Citation form & encapsulation
 
