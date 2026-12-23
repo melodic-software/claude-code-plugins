@@ -38,7 +38,8 @@ configure it with `/context7:setup`:
 
 - **`ctx7` CLI** (`npm install -g ctx7@latest`) for the CLI path, or a
   Context7 MCP server configured in the consuming project for the MCP path.
-  Either alone is enough; the skill picks whichever is available.
+  Either alone is enough; the skill picks whichever is available. With neither, it runs
+  `npx ctx7@latest` for each command.
 - **`CONTEXT7_API_KEY`** (optional). Anonymous usage works at low rates; an
   API key raises limits. Set it as an environment variable; never commit it.
 
