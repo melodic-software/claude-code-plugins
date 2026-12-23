@@ -35,7 +35,7 @@ class _PersonalLayers(NamedTuple):
 
 def run(
     *args: str, env: dict | None = None, cwd: str | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     merged = dict(os.environ)
     if env:
         merged.update(env)
