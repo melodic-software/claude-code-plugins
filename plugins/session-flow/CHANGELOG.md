@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.14.3] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` and transcript modules that this plugin carries. Behavior is unchanged.
+
 ## [11.14.2] - 2026-12-23
 
 ### Changed

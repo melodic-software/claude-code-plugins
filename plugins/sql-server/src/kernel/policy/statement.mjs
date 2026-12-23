@@ -1,3 +1,5 @@
+import { isPunct, isWord } from './tokens.mjs';
+
 class TokenizeError extends Error {
   constructor(message) {
     super(message);
@@ -170,11 +172,10 @@ export const REMOTE_REFUSALS = ['OPENROWSET', 'OPENQUERY', 'OPENDATASOURCE'].map
   `${word} reaches outside the registered server`,
 ]);
 
-const SET_OPERATORS = new Set(['UNION', 'ALL', 'EXCEPT', 'INTERSECT']);
-export const isSetOperator = (t) => t?.kind === 'word' && SET_OPERATORS.has(t.value);
+export const isSetOperator = (t) => isWord(t, 'UNION', 'ALL', 'EXCEPT', 'INTERSECT');
 
 export const refuse = (reason) => ({ ok: false, reason });
-export const isSemicolon = (t) => t?.kind === 'punct' && t.value === ';';
+export const isSemicolon = (t) => isPunct(t, ';');
 export const BATCH_REFUSAL = 'only one statement is allowed; the text holds a batch of several';
 
 export function tokenizeOrRefuse(sql, options) {

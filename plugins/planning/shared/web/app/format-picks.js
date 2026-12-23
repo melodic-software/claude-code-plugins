@@ -1,5 +1,5 @@
 import { icon } from "./icons.js";
-import { RESULTS_HINT, resetList, sync } from "./dom-utils.js";
+import { RESULTS_HINT, resetFor, sync } from "./dom-utils.js";
 
 export function initFormatPicks(ctx) {
   const {
@@ -34,6 +34,7 @@ export function initFormatPicks(ctx) {
   const useBefore = {};
   const ownText = (q, rec = myRec(q.id)) => ui.otherText[q.id] ?? (rec?.other ? rec.text : "");
   const ownChanged = (q, rec) => (ui.otherText[q.id] ?? null) !== null && ui.otherText[q.id].trim() !== (rec?.other ? rec.text : "");
+  const rankDirty = (q, rec) => !sameList(draftOf(q, rec), rec?.order) || ownChanged(q, rec);
   function openOther(qid) {
     const q = qById(qid);
     if (!q || readOnly(q) || Core.lockOf(qid) || !otherOf(q)) return;
@@ -128,7 +129,7 @@ export function initFormatPicks(ctx) {
     const held = what => (lk ? (q.purpose === "poll" ? "The poll is closed." : `Locked. The ${what} is decided.`) : ro ? "Read-only now." : "");
     if (q.format === "multi") {
       const cur = draftOf(q, rec);
-      if (multiList._q !== q.id) { resetList(multiList); multiList._q = q.id; }
+      resetFor(multiList, q.id);
       sync(multiList, optionsOf(q), o => o.id, () => {
         const li = E("li", "vf-check-row"), lab = E("label", "vf-check"), box = E("input", "vf-check-box"); box.type = "checkbox";
         lab.append(box, E("span", "vf-check-l"));
@@ -150,7 +151,7 @@ export function initFormatPicks(ctx) {
       const v = draftOf(q, rec), labels = q.labels || {}, mid = (q.min + q.max) % 2 === 0 ? (q.min + q.max) / 2 : null;
       const named = n => (n === q.min ? labels.min : n === q.max ? labels.max : n === mid ? labels.mid : "") || "";
       scaleRow.setAttribute("aria-label", `Your rating, ${q.min} (${labels.min}) to ${q.max} (${labels.max})`);
-      if (scaleRow._q !== q.id) { resetList(scaleRow); scaleRow._q = q.id; }
+      resetFor(scaleRow, q.id);
       sync(scaleRow, optionsOf(q), o => o.id, () => {
         const b = btn("vf-scale-btn"); b.setAttribute("role", "radio");
         b.onclick = () => pickScale(+b._o.id, true);
@@ -170,7 +171,7 @@ export function initFormatPicks(ctx) {
         || (rec?.value != null ? `You chose ${rec.value}. Add a comment below if you like.` : hideResults ? RESULTS_HINT : "");
     } else {
       const order = draftOf(q, rec), n = order.length;
-      if (rankList._q !== q.id) { resetList(rankList); rankList._q = q.id; }
+      resetFor(rankList, q.id);
       sync(rankList, order, id => id, buildRankItem, (li, id) => {
         const k = li._k, i = order.indexOf(id), own = id === OTHER;
         const label = own ? ownText(q, rec) || "Your own option" : optionsOf(q).find(o => o.id === id)?.label || id;
@@ -185,7 +186,7 @@ export function initFormatPicks(ctx) {
       });
       rankList.classList.toggle("vf-rank-ro", ro);
       fmtHint.textContent = "Put every option in order, best first: drag the handle, or use the arrows. Then save your ranking.";
-      const saved = !!rec?.order?.length, dirty = !sameList(order, rec?.order) || ownChanged(q, rec);
+      const saved = !!rec?.order?.length, dirty = rankDirty(q, rec);
       fmtNote.textContent = held("order")
         || (saved && !dirty ? "Your ranking is saved. Add a comment below if you like." : saved ? "Not saved yet: save to update your ranking."
           : hideResults ? RESULTS_HINT : "Not saved yet.");
@@ -205,9 +206,8 @@ export function initFormatPicks(ctx) {
       fmtSave.setAttribute("aria-disabled", String(!cur.length || !dirty));
       fmtClear.textContent = "Clear my picks";
     } else if (q.format === "rank") {
-      const dirty = !sameList(draftOf(q, rec), rec?.order) || ownChanged(q, rec);
       fmtSave.textContent = saved ? "Update my ranking" : "Save my ranking";
-      fmtSave.setAttribute("aria-disabled", String(saved && !dirty));
+      fmtSave.setAttribute("aria-disabled", String(saved && !rankDirty(q, rec)));
       fmtClear.textContent = "Clear my ranking";
     } else fmtClear.textContent = "Clear my choice";
     fmtClear.hidden = !saved;

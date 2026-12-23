@@ -145,6 +145,25 @@ def find_by_query(
     return [i for i in issues if query_lower in _searchable_text(i)]
 
 
+def _sole_match(
+    action: str,
+    issues: list[dict[str, Any]],
+    number: int,
+    repo: str | None,
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """The one issue the key names, else None and the error reply."""
+    matches = find_by_key(issues, number, repo)
+    if not matches:
+        return None, _not_found(action, f"No issue with number {number}")
+    if len(matches) > 1:
+        return None, _ambiguous(action, number, matches)
+    return matches[0], {}
+
+
+def _today() -> date:
+    return datetime.now().astimezone().date()
+
+
 def _is_stale(
     issue: dict[str, Any],
     today: date,
@@ -266,7 +285,7 @@ def action_list(
         feat = feature_filter.lower()
         filtered = [i for i in filtered if feat in (i.get("feature", "")).lower()]
     if stale_days is not None:
-        today = datetime.now().astimezone().date()
+        today = _today()
         filtered = [
             i
             for i in filtered
@@ -341,7 +360,7 @@ def action_add(
     if find_by_key(data["issues"], issue.number, issue.repo):
         return _error("add", f"Duplicate: {issue.repo}#{issue.number} already exists")
 
-    today = datetime.now().astimezone().date().isoformat()
+    today = _today().isoformat()
     new_issue: dict[str, Any] = {
         "number": issue.number,
         "repo": issue.repo,
@@ -370,12 +389,9 @@ def action_update(
     repo: str | None = None,
     **updates: Any,
 ) -> dict[str, Any]:
-    matches = find_by_key(data["issues"], number, repo)
-    if not matches:
-        return _not_found("update", f"No issue with number {number}")
-    if len(matches) > 1:
-        return _ambiguous("update", number, matches)
-    issue = matches[0]
+    issue, error = _sole_match("update", data["issues"], number, repo)
+    if issue is None:
+        return error
 
     if "category" in updates and updates["category"] not in VALID_CATEGORIES:
         return _invalid_choice(
@@ -404,12 +420,9 @@ def action_remove(
     number: int,
     repo: str | None = None,
 ) -> dict[str, Any]:
-    matches = find_by_key(data["issues"], number, repo)
-    if not matches:
-        return _not_found("remove", f"No issue with number {number}")
-    if len(matches) > 1:
-        return _ambiguous("remove", number, matches)
-    issue = matches[0]
+    issue, error = _sole_match("remove", data["issues"], number, repo)
+    if issue is None:
+        return error
     data["issues"] = [i for i in data["issues"] if i is not issue]
     return _ok("remove", f"Removed issue #{number}", {"removed": issue})
 
@@ -449,7 +462,7 @@ def action_stats(
 ) -> dict[str, Any]:
     by_category: Counter[str] = Counter(i.get("category", "unknown") for i in issues)
     by_status: Counter[str] = Counter(i.get("status", "unknown") for i in issues)
-    today = datetime.now().astimezone().date()
+    today = _today()
     stale_count = sum(_is_stale(i, today, 7, missing_is_stale=False) for i in issues)
 
     blocking = [
@@ -707,8 +720,7 @@ def resolve_data_dir(cli_data_dir: Path | None) -> Path:
 
 def _build_update_kwargs(args: argparse.Namespace) -> dict[str, Any]:
     updates: dict[str, Any] = {
-        "last_checked": args.last_checked
-        or datetime.now().astimezone().date().isoformat(),
+        "last_checked": args.last_checked or _today().isoformat(),
     }
     if args.title_from:
         updates["title"] = _results_title(args.title_from, args.number, args.repo)
@@ -730,9 +742,8 @@ def _build_update_kwargs(args: argparse.Namespace) -> dict[str, Any]:
     return updates
 
 
-def _dispatch_action(
-    args: argparse.Namespace, data: dict[str, Any], issues: list[dict[str, Any]]
-) -> dict[str, Any]:
+def _dispatch_action(args: argparse.Namespace, data: dict[str, Any]) -> dict[str, Any]:
+    issues = data["issues"]
     match args.action:
         case "stats":
             return action_stats(issues)
@@ -783,7 +794,7 @@ def main() -> None:
     data_dir = resolve_data_dir(args.data_dir)
 
     data = load_registry(data_dir)
-    result = _dispatch_action(args, data, data["issues"])
+    result = _dispatch_action(args, data)
 
     if args.action in _MUTATING_ACTIONS and result["status"] == "ok":
         if args.dry_run:

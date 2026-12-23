@@ -21,6 +21,19 @@ from hygiene_lib.platform_fs import has_linkish_component, is_within
 from hygiene_lib.platform_probes import SYSTEM_PROBES, PlatformProbes
 
 
+def _worktree_toplevel(git: str, directory: Path) -> Path | None:
+    run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+        [git, "-C", str(directory), "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        timeout=SUBPROCESS_TIMEOUT_SHORT_SECONDS,
+        check=False,
+    )
+    if run.returncode == 0 and run.stdout.strip():
+        return Path(run.stdout.strip()).resolve()
+    return None
+
+
 def discover_enclosing_git(
     target: Path, probes: PlatformProbes = SYSTEM_PROBES
 ) -> tuple[list[Path], list[str]]:
@@ -38,15 +51,9 @@ def discover_enclosing_git(
         if marker_root is not None:
             return [marker_root.resolve()], ["git-not-found"]
         return [], []
-    run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
-        [git, "-C", str(target), "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        timeout=SUBPROCESS_TIMEOUT_SHORT_SECONDS,
-        check=False,
-    )
-    if run.returncode == 0 and run.stdout.strip():
-        return [Path(run.stdout.strip()).resolve()], []
+    toplevel = _worktree_toplevel(git, target)
+    if toplevel is not None:
+        return [toplevel], []
     if marker_root is not None:
         return [marker_root.resolve()], [f"{marker_root}: git-state-unverified"]
     return [], []
@@ -202,21 +209,11 @@ def discover_current_repositories(
     if not git:
         return sorted(marker_roots), (["git-not-found"] if marker_roots else errors)
 
-    run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
-        [
-            git,
-            "-C",
-            str(candidate.parent if candidate.is_file() else candidate),
-            "rev-parse",
-            "--show-toplevel",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=SUBPROCESS_TIMEOUT_SHORT_SECONDS,
-        check=False,
+    toplevel = _worktree_toplevel(
+        git, candidate.parent if candidate.is_file() else candidate
     )
-    if run.returncode == 0 and run.stdout.strip():
-        marker_roots.add(Path(run.stdout.strip()).resolve())
+    if toplevel is not None:
+        marker_roots.add(toplevel)
     elif marker_roots:
         errors.append("git-worktree-state-unverified")
     return sorted(marker_roots), errors

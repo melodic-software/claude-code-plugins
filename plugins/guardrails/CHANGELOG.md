@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.1.3] - 2026-12-23
+
+### Changed
+
+- The commit, push and pull request body checks start fewer processes, and the Node dangerous-git check reads long PowerShell comparison lists faster.
+
 ## [10.1.2] - 2026-12-23
 
 ### Changed

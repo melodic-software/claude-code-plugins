@@ -3,6 +3,18 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.1] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `telemetry-body-gate.sh` and `transcript_sources.py` that this plugin carries. Behavior is unchanged.
+
+- When no session is named, the Claude Code driver's account lookup checks all running sessions at the same time instead of one after another.
+
+### Fixed
+
+- **`audit-native-overlap`**: the rule that baked text never cites the registry of this repository says why again: the registry does not ship with the plugin.
+
 ## [14.0.0] - 2026-12-23
 
 ### Changed

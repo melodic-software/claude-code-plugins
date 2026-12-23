@@ -3,6 +3,12 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.9] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `transcript_reader.py` and `transcript_sources.py` that this plugin carries. Behavior is unchanged.
+
 ## [0.18.8] - 2026-12-23
 
 ### Removed
