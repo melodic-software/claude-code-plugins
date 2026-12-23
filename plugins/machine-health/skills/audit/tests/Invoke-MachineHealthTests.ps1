@@ -19,6 +19,10 @@ Enable code coverage collection. Adds ~2x to runtime.
 Include integration tests under tests/<os>/integration/. Slower -- invokes the
 orchestrator through real Start-Job. Excluded by default.
 
+.PARAMETER Part
+Run one part of the selected files, given as I/N: every N-th file by name, starting
+at the I-th. The N parts together run each file exactly once.
+
 .PARAMETER ListOnly
 Discover tests and print the file list without executing.
 
@@ -39,6 +43,8 @@ param(
     [string] $Filter,
     [switch] $Coverage,
     [switch] $Integration,
+    [ValidatePattern('^[1-9][0-9]*/[1-9][0-9]*$')]
+    [string] $Part,
     [switch] $ListOnly
 )
 
@@ -118,6 +124,15 @@ if (-not $testFiles) {
 }
 if ($Filter) {
     $testFiles = $testFiles | Where-Object { $_.BaseName -like "*$Filter*" }
+}
+if ($Part) {
+    [int] $partIndex, [int] $partCount = $Part -split '/'
+    if ($partIndex -gt $partCount) {
+        Write-Error "Part must be I/N with I no greater than N; got $Part"
+        exit 1
+    }
+    $ordered = @($testFiles | Sort-Object -Property FullName -Culture '')
+    $testFiles = for ($i = $partIndex - 1; $i -lt $ordered.Count; $i += $partCount) { $ordered[$i] }
 }
 
 if ($ListOnly) {

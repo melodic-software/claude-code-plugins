@@ -84,7 +84,6 @@ jobs:
           SHARD_INPUT: ${{ inputs.shard }}
           SUITES_INPUT: ${{ inputs.suites }}
           ANIMATION_REQUIRE_DEPS: '1'
-          INVENTORY_REQUIRE_ACORN: '1'
           CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
           PLUGIN_TEST_REQUIRE_NODE: '1'
         run: |

@@ -30,13 +30,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import tempfile
-import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import plugin_paths
 from transcript_values import AUTOMATED_ENTRYPOINTS, UNKNOWN_ENTRYPOINT, version_key
 from transcript_values import epoch as epoch
 
@@ -78,35 +76,10 @@ def _positive(value: str) -> int:
 
 
 def write_atomic(path: Path, payload: dict | str) -> bool:
-    """Write JSON (a dict) or text via a unique temp file and os.replace; False when a reader lock
-    outlasts the retries."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            if isinstance(payload, str):
-                handle.write(payload)
-            else:
-                json.dump(payload, handle, indent=2, sort_keys=True)
-                handle.write("\n")
-        tmp_path = Path(tmp)
-        for _ in range(20):
-            if _try_replace(tmp_path, path):
-                return True
-            time.sleep(0.05)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
-    Path(tmp).unlink(missing_ok=True)
-    return False
-
-
-def _try_replace(tmp: Path, path: Path) -> bool:
-    try:
-        tmp.replace(path)
-    except PermissionError:
-        return False
-    return True
+    """`plugin_paths.write_atomic` for JSON (a dict) or text."""
+    if not isinstance(payload, str):
+        payload = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    return plugin_paths.write_atomic(path, payload)
 
 
 def load_records(data_dir: Path) -> tuple[list[dict], int]:

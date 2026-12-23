@@ -140,13 +140,14 @@ The shared medium resolver reads it alongside the `rendered-views` convention
 files; see `/adhd:clarify` above. Picking a value from a list needs Claude Code
 v2.1.271 or later.
 
-**`native_suggestions`** (`off` or `on`, default `off`). Whether `/adhd:shape`
+**`native_suggestions`** (`off` or `on`, default `off`, or `on` before Claude Code 2.1.334). Whether `/adhd:shape`
 suggests a Claude Code command only you can run, such as `/output-style` for a
 standing terse baseline. Set it per user with the option, or for a repository
 with a `native_suggestions` key in `docs/conventions/adhd.yaml`, which beats the
 option; a personal `docs/conventions/adhd.local.yaml` beats both. An invalid
 value is named and that layer dropped. A run called with `--unattended` never
-suggests one and writes `Withheld suggestion (unattended): /<name>` instead.
+suggests one and, with the value `on`, writes `Withheld suggestion (unattended): /<name>`
+instead; with `off` it writes neither.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

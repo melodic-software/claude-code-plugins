@@ -133,7 +133,6 @@ merge:
   untrusted-removal-bot-hold: false
   report-only: false
   lane-prs: native
-  baseline-file: docs/upstream/claude-code-native-surfaces.min.json
   synced-copy:
     apps: [300666570] # magic-id: allow melodic-standards-sync[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
     branch: chore/standards-sync

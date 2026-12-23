@@ -43,8 +43,9 @@ per repository in `docs/conventions/prototype.yaml`, or per run by asking ("the 
 with `--level <name>`. A second setting, `native_suggestions` (`off` or `on`, default `off`), shows
 the line in `explore-directions` that suggests `/design`, a Claude Code command only you can run;
 set it in the `userConfig` option or `docs/conventions/prototype.yaml`, and a personal
-`docs/conventions/prototype.local.yaml` beats both. An `--unattended` run never suggests it and
-writes `Withheld suggestion (unattended): /design` instead. Four more keys bound `build-generator`:
+`docs/conventions/prototype.local.yaml` beats both. An `--unattended` run never suggests it and,
+with the value `on`, writes `Withheld suggestion (unattended): /design` instead; with `off` it writes
+neither. Four more keys bound `build-generator`:
 `lab.batch_size` and `lab.max_rounds` for the style lab, `research.min_rules` and
 `research.max_rules` for how many rules the research returns. Every key, layer and value is in
 [`reference/config.md`](reference/config.md). The other inputs are conversational: the scope you

@@ -49,8 +49,6 @@ _EXPORT_GROUPS: tuple[tuple[Any, tuple[str, ...]], ...] = (
             "FILE_ATTRIBUTE_SYSTEM",
             "FILE_FLAG_BACKUP_SEMANTICS",
             "GIT_METADATA_NAME",
-            "GIT_SHA_RE",
-            "GITHUB_REMOTE_RE",
             "HANDOFF_REMOVAL_RECYCLE",
             "HANDOFF_REMOVAL_UNLINK",
             "HINT_CLASSES",

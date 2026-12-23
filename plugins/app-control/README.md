@@ -40,10 +40,11 @@ This plugin has no prerequisites: the tools drive runs come from the project's c
 
 ## Configuration
 
-One `userConfig` option: **`native_suggestions`** (`off` or `on`, default `off`). Whether `map`
+One `userConfig` option: **`native_suggestions`** (`off` or `on`, default `off`, or `on` before
+Claude Code 2.1.334). Whether `map`
 suggests `/run-skill-generator`, a Claude Code command only you can run. A run called with
-`--unattended` never suggests it and writes `Withheld suggestion (unattended): /run-skill-generator`
-instead. The plugin reads no team `app-control.yaml`, so the option is the only layer.
+`--unattended` never suggests it and, with the value `on`, writes
+`Withheld suggestion (unattended): /run-skill-generator` instead; with `off` it writes neither. The plugin reads no team `app-control.yaml`, so the option is the only layer.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

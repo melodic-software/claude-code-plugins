@@ -85,9 +85,11 @@ doc-derived checks. Nothing project-specific is baked into the plugin.
 
 ## Configuration
 
-One `userConfig` option: **`native_suggestions`** (`off` or `on`, default `off`). Whether `stateless`
+One `userConfig` option: **`native_suggestions`** (`off` or `on`, default `off`, or `on` before
+Claude Code 2.1.334). Whether `stateless`
 suggests `/memory`, a Claude Code command only you can run. A run called with `--unattended` never
-suggests it and writes `Withheld suggestion (unattended): /memory` instead. The plugin reads no team
+suggests it and, with the value `on`, writes `Withheld suggestion (unattended): /memory` instead;
+with `off` it writes neither. The plugin reads no team
 `harness-memory.yaml`, so the option is the only layer. State: `audit` reports persist under the plugin's `${CLAUDE_PLUGIN_DATA}` directory.
 They are contributor-local because they cover per-contributor auto-memory, so they never land in the
 consuming repo. Side effects: `stateless disable` edits a `settings.json` you choose (setting

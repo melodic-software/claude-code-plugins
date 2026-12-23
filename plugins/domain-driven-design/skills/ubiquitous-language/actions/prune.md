@@ -8,7 +8,7 @@ removed or merged; a request to prune accepts nothing by itself.
 1. Run [locate.md](locate.md) and read each glossary and the glossary index it finds. With no
    glossary: `Glossary: none` and a pointer to `seed`.
 2. Find the candidates as [audit.md](audit.md#steps) step 3 does, in its groups and order
-   (Implementation, Too general, Unused, Merge), counting each term as the contract's
+   (Implementation, Too general, Defined elsewhere, Unused, Merge), counting each term as the contract's
    [Counting a term](../context/glossary-contract.md#counting-a-term) says. Candidates named in the
    request or by an earlier `audit` run join their group.
 3. Present the candidates one group at a time, each with its reason and, for an unused term, its

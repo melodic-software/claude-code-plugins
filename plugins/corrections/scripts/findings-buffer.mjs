@@ -7,11 +7,11 @@ import { dirname, isAbsolute, join, resolve as resolvePath, sep } from "node:pat
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { resolve } from "./lib/config-cascade.mjs";
+import { conventionHome, sayErrors } from "./lib/convention-settings.mjs";
 import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "./lib/plugin-options.mjs";
 
 const ROOT = resolvePath(dirname(realpathSync.native(fileURLToPath(import.meta.url))), "..");
 const PLUGIN = "findings-buffer";
-const DEFAULT_HOME = "docs/conventions";
 const CAP = 2048;
 const BUDGET = CAP - 28 - 38;
 const FLOOR = 64;
@@ -28,7 +28,6 @@ const USER_SCHEMA = {
   },
 };
 const GIT_ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
-const SHOWN = 5;
 
 const say = (text) => process.stderr.write(`findings-buffer: ${text}\n`);
 const bytes = (value) => Buffer.byteLength(JSON.stringify(value), "utf8");
@@ -36,23 +35,6 @@ const isContainer = (v) => v !== null && typeof v === "object";
 
 function lines(text) {
   return text.split("\n").filter((line) => /\S/.test(line));
-}
-
-function sayErrors(layers) {
-  for (const { name, path, errors } of layers) {
-    for (const error of errors.slice(0, SHOWN)) say(error);
-    if (errors.length > SHOWN) say(`${name}${path ? ` (${path})` : ""}: and ${errors.length - SHOWN} more`);
-  }
-}
-
-function conventionHome(project) {
-  const r = spawnSync("bash", [join(ROOT, "lib/resolve-convention-home.sh"), "--root", project], { cwd: ROOT, encoding: "utf8", timeout: 15_000 });
-  if (r.status === 0) return { home: r.stdout.trim() };
-  if (r.status === 1) return { home: DEFAULT_HOME };
-  if (r.status === 4) return { home: null, why: "the repository declined a convention home" };
-  if (r.status === 5) return { home: null, why: "no convention home applies to this project" };
-  const cause = r.error?.code || r.stderr?.trim().split("\n").at(-1) || `exit ${r.status}`;
-  return { home: null, why: `the convention home is unresolved (${cause})` };
 }
 
 function checkAdapter(base, candidate, { where, missing }) {
@@ -112,7 +94,7 @@ function userBinding(project, scratch) {
   }
   const userConfig = Object.fromEntries(Object.entries(options).map(([key, { value }]) => [key, value]));
   const out = resolve({ plugin: PLUGIN, projectRoot: project, home: scratch, schema: USER_SCHEMA, defaults: {}, userConfig, userHome: scratch });
-  sayErrors(out.layers);
+  sayErrors(out.layers, say);
   const { adapter_repository: repository, adapter_path: path } = out.values.findings_buffer ?? {};
   if (repository === undefined && path === undefined) return null;
   if (repository === undefined || path === undefined) return { why: `it needs both ${USER_KEYS.join(" and ")}` };
@@ -126,7 +108,7 @@ function userBinding(project, scratch) {
   if (isAbsolute(path)) return { why: "findings_buffer_adapter_path is not relative to the repository root" };
   const checked = checkAdapter(here.top, resolvePath(here.top, path), { where: "this checkout", missing: "no such directory in this checkout" });
   if (checked.why) return checked;
-  for (const dir of [checked.dir, ...VERBS.map((verb) => dirname(realpathSync(join(checked.dir, verb))))]) {
+  for (const dir of new Set([checked.dir, ...VERBS.map((verb) => dirname(realpathSync(join(checked.dir, verb))))])) {
     const found = owner(dir);
     if (found === null || found.top !== here.top || found.common !== here.common) return { why: "it lies inside another git repository nested in this one" };
   }
@@ -164,13 +146,13 @@ function adapter(project) {
 
 function fileBinding(project, scratch) {
   const schema = JSON.parse(readFileSync(join(ROOT, "schemas/findings-buffer.schema.json"), "utf8"));
-  const { home, why } = conventionHome(project);
+  const { home, why } = conventionHome(ROOT, project);
   if (home === null) {
     say(`${why}, so no binding is read; using local-file`);
     return "local-file";
   }
   const out = resolve({ plugin: PLUGIN, projectRoot: project, home, schema, defaults: { adapter: "local-file" }, userHome: scratch });
-  sayErrors(out.layers);
+  sayErrors(out.layers, say);
   const token = out.values.adapter;
   const from = out.provenance.adapter;
   if (from === "defaults") {
