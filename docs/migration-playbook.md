@@ -604,10 +604,10 @@ ships `defaultEnabled: false`, so its server does not auto-start for consumers w
    `node <server>`, which sidesteps #58510 entirely. The plugin ships the server's own source with
    its `package.json` and `package-lock.json`, and the server installs its third-party packages on
    first launch, as [on-demand dependencies](contracts/on-demand-dependencies/README.md) requires.
-   Commit no `node_modules` and no bundle of third-party code: launch the server with
-   `npm ci --omit=dev --ignore-scripts` under `${CLAUDE_PLUGIN_DATA}` keyed by the lockfile, exit
-   with cause and repair command on failure, and verify two stdio starts in CI. (First-party custom
-   MCP servers moved to
+   Commit no `node_modules` and no bundle of third-party code: start it via a bundled `node` launcher
+   that runs `npm ci --omit=dev --ignore-scripts` into a lockfile-keyed directory under
+   `${CLAUDE_PLUGIN_DATA}` and then starts the server, exiting with cause and repair command on
+   failure, and verify two stdio starts in CI. (First-party custom MCP servers moved to
    [`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers).)
 
    A SHIP that connects to a **credentialed external service** ships `defaultEnabled: false`. It
