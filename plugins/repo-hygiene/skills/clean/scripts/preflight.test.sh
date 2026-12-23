@@ -19,7 +19,7 @@ assert_contains "RUNTIME_PROCS label" "$out" "RUNTIME_PROCS:"
 assert_contains "RECENT_BUILD label" "$out" "RECENT_BUILD:"
 assert_contains "IDE_OPEN label" "$out" "IDE_OPEN:"
 
-build_root="$(mktemp -d)"
+build_root="$(mktemp -d)" || exit 2
 mkdir -p "$build_root/app/obj" "$build_root/.git/obj" "$build_root/sub/.git/obj"
 touch "$build_root/app/obj/project.assets.json" "$build_root/.git/obj/project.assets.json" \
   "$build_root/sub/.git/obj/project.assets.json"
@@ -33,7 +33,7 @@ done
 rm -rf "$build_root"
 
 if [[ -d /proc/$$ ]] && command -v pgrep >/dev/null 2>&1; then
-  tmp="$(mktemp -d)"
+  tmp="$(mktemp -d)" || exit 2
   PIDS=()
   spawn_fixture() {
     (cd "$1" && exec -a "$2" sleep 60) &
