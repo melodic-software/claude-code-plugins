@@ -70,8 +70,8 @@ CI lane alone gets, so it is not used here; on the seat the transcript is the re
 ## Related
 
 - Codify uncovered rules: /corrections:codify.
-- Correctness review of a PR, or a local security review: /review:quality-gate.
-- Attack surface or pre-auth reachability: /claude-security:attack-surface-analysis (if enabled); another scanner's SARIF findings: /claude-security:claude-security (if enabled).
+- PR correctness, or a local security review: /review:quality-gate.
+- Attack surface or pre-auth reachability: /claude-security:attack-surface-analysis; another scanner's SARIF findings: /claude-security:claude-security (both if enabled).
 
 ## Gotchas
 

@@ -2171,7 +2171,7 @@
       "next": [],
       "related": [
         "Codify uncovered rules: /corrections:codify",
-        "Correctness review of a PR, or a local security review: /review:quality-gate"
+        "PR correctness, or a local security review: /review:quality-gate"
       ]
     },
     "review:setup": {
