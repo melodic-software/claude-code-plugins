@@ -61,8 +61,7 @@ Public interface:
 - `iter_subagents(main_path)` yields a `Subagent(path, meta)` for each
   `<session>/subagents/agent-*.jsonl` beside `<session>.jsonl`, in name order; `meta` is the
   parsed `agent-*.meta.json` object, or None when it is missing, unreadable or not an object.
-  Stream each `path` through `iter_records`. `subagent_paths(main_path)` lists those paths without
-  reading a file, and `read_subagent(path)` loads one.
+  Stream each `path` through `iter_records`.
 - `iter_workflow_agents(main_path)` yields a `WorkflowAgent(workflow, path)` for each agent the
   Workflow tool started, `<session>/subagents/workflows/wf_*/agent-*.jsonl`, in path order;
   `workflow` is the `wf_*` directory name. Each workflow directory also holds a `journal.jsonl`,
@@ -185,7 +184,7 @@ def _init_stats(stats: dict[str, int] | None) -> dict[str, int]:
     return counts
 
 
-def _count_record(record: dict, counts: dict[str, int]) -> None:
+def _count_record(record: dict[str, object], counts: dict[str, int]) -> None:
     counts["records"] += 1
     if record_kind(record) == "unknown":
         counts["unknown"] += 1
@@ -286,22 +285,19 @@ class Subagent(NamedTuple):
     meta: dict | None
 
 
-def subagent_paths(main_path: Path) -> list[Path]:
-    return sorted((Path(main_path).with_suffix("") / "subagents").glob("agent-*.jsonl"))
-
-
-def read_subagent(path: Path) -> Subagent:
-    try:
-        meta = json.loads(
-            path.with_suffix(".meta.json").read_text(encoding="utf-8", errors="replace")
-        )
-    except (OSError, ValueError):
-        meta = None
-    return Subagent(path, meta if isinstance(meta, dict) else None)
-
-
 def iter_subagents(main_path: Path) -> Iterator[Subagent]:
-    yield from map(read_subagent, subagent_paths(main_path))
+    for path in sorted(
+        (Path(main_path).with_suffix("") / "subagents").glob("agent-*.jsonl")
+    ):
+        try:
+            meta = json.loads(
+                path.with_suffix(".meta.json").read_text(
+                    encoding="utf-8", errors="replace"
+                )
+            )
+        except (OSError, ValueError):
+            meta = None
+        yield Subagent(path, meta if isinstance(meta, dict) else None)
 
 
 class WorkflowAgent(NamedTuple):
@@ -409,7 +405,7 @@ def is_typed_turn(record: dict) -> bool:
     return typed_text(record) is not None
 
 
-def _tool_results(record: dict) -> Iterator[dict]:
+def _tool_results(record: dict[str, object]) -> Iterator[dict[str, object]]:
     content = _obj(record.get("message")).get("content")
     for block in content if isinstance(content, list) else ():
         if isinstance(block, dict) and block.get("type") == "tool_result":

@@ -244,10 +244,10 @@ def _ingest_one(
     if cfg.window.cutoff is not None and mtime < cfg.window.cutoff:
         state.counts["skipped_expired"] += 1
         return
-    subagent_paths = _transcript_reader.subagent_paths(main)
+    subagents = list(_transcript_reader.iter_subagents(main))
     workflow_agents = list(_transcript_reader.iter_workflow_agents(main))
     fp = _session_record.fingerprint(
-        main, subagent_paths, [w.path for w in workflow_agents]
+        main, [s.path for s in subagents], [w.path for w in workflow_agents]
     )
     force = state.args.get("force") is True
     if not force and _session_record.is_unchanged(
@@ -257,7 +257,7 @@ def _ingest_one(
         return
     record = _session_record.build_record(
         main,
-        [_transcript_reader.read_subagent(path) for path in subagent_paths],
+        subagents,
         fp,
         workflow_agents=workflow_agents,
         version=str(state.args.get("collector_version", "unknown")),

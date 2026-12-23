@@ -39,12 +39,6 @@ while [[ $# -gt 0 ]]; do
 done
 cd "$DIR" || exit 1
 
-report() {
-  echo "target repository: $1" >&2
-  echo "$1"
-  exit 0
-}
-
 found() {
   if [[ -n "$WRITE" && "${GITHUB_ACTIONS:-}" != true ]]; then
     local push
@@ -57,7 +51,9 @@ found() {
       exit 1
     fi
   fi
-  report "$1"
+  echo "target repository: $1" >&2
+  echo "$1"
+  exit 0
 }
 
 if [[ -n "${GH_REPO:-}" ]]; then
@@ -97,7 +93,7 @@ if ((${#REPOS[@]} > 1)); then
     [[ -n "$parent" ]] || continue
     parent=$(lower "$parent")
     if [[ "$parent" == "$(lower "$VIEW")" || "$SEEN" == *" $parent "* ]]; then
-      report "$repo"
+      found "$repo"
     fi
   done
 fi

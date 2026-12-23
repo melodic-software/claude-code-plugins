@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- Resolving a fork checkout as the target of a write makes one fewer GitHub API call. The result is unchanged.
+- Simplify the shared `telemetry-body-gate.sh` that this plugin carries. Behavior is unchanged.
