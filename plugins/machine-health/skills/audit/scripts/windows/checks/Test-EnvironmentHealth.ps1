@@ -199,11 +199,12 @@ function Test-ScopeLowerThanExpected {
     return $WinnerScope -in @('machine', 'unknown')
 }
 
-function New-FindingList {
+function Test-DirectoryExists {
     [CmdletBinding()]
-    [OutputType([System.Collections.Generic.List[object]])]
-    param()
-    return , [System.Collections.Generic.List[object]]::new()
+    [OutputType([bool])]
+    param([string] $Path)
+
+    try { return Test-Path -LiteralPath $Path -PathType Container -ErrorAction Stop } catch { return $false }
 }
 
 $FailureSummary = 'Environment and PATH health check failed.'
@@ -225,7 +226,7 @@ $CheckBody = {
 
     $allVars = @($userVars) + @($machineVars)
 
-    $disableFindings = New-FindingList
+    $disableFindings = [System.Collections.Generic.List[object]]::new()
     foreach ($row in $allVars) {
         if ($row.name -ne 'DISABLE_AUTOUPDATER') { continue }
         $disableFindings.Add([pscustomobject]@{
@@ -235,7 +236,7 @@ $CheckBody = {
             })
     }
 
-    $credentialFindings = New-FindingList
+    $credentialFindings = [System.Collections.Generic.List[object]]::new()
     foreach ($row in $allVars) {
         if (-not $row.credential) { continue }
         $credentialFindings.Add([pscustomobject]@{
@@ -281,20 +282,14 @@ $CheckBody = {
         }
     }
 
-    $missingDirs = New-FindingList
+    $missingDirs = [System.Collections.Generic.List[object]]::new()
     foreach ($e in $persistedEntries) {
-        $exists = $false
-        try {
-            $exists = Test-Path -LiteralPath $e.expanded -PathType Container -ErrorAction Stop
-        } catch {
-            $exists = $false
-        }
-        if (-not $exists) {
+        if (-not (Test-DirectoryExists $e.expanded)) {
             $missingDirs.Add([pscustomobject]@{ path = $e.path; scope = $e.scope })
         }
     }
 
-    $duplicateFindings = New-FindingList
+    $duplicateFindings = [System.Collections.Generic.List[object]]::new()
     $byNorm = $persistedEntries | Group-Object -Property norm
     foreach ($g in $byNorm) {
         if ($g.Count -lt 2) { continue }
@@ -317,9 +312,7 @@ $CheckBody = {
     $pathext = Get-DefaultPathext
     $nameToHits = @{}
     foreach ($dir in $processEntries) {
-        $exists = $false
-        try { $exists = Test-Path -LiteralPath $dir -PathType Container -ErrorAction SilentlyContinue } catch { $exists = $false }
-        if (-not $exists) { continue }
+        if (-not (Test-DirectoryExists $dir)) { continue }
 
         $files = @()
         try {
@@ -342,14 +335,16 @@ $CheckBody = {
                     path  = $dir
                     scope = $scope
                     file  = $f.Name
+                    norm  = $norm
                 })
         }
     }
 
-    $shadowed = New-FindingList
+    $shadowed = [System.Collections.Generic.List[object]]::new()
     foreach ($exeName in ($nameToHits.Keys | Sort-Object)) {
         $hits = $nameToHits[$exeName]
-        $uniqueNorms = @($hits | ForEach-Object { Get-NormalizedPathEntry $_.path } | Select-Object -Unique)
+        if ($hits.Count -lt 2) { continue }
+        $uniqueNorms = @($hits.norm | Select-Object -Unique)
         if ($uniqueNorms.Count -lt 2) { continue }
         $winner = $hits[0]
         $others = @($hits | Select-Object -Skip 1)
@@ -397,18 +392,13 @@ $CheckBody = {
         $processReasons.Add("$($shadowWarns.Count) shadowed executable(s) with lower-precedence winner")
     }
 
-    $infoBits = [System.Collections.Generic.List[string]]::new()
-    if ($missingDirs.Count -gt 0) { $infoBits.Add("$($missingDirs.Count) missing PATH dir(s)") }
-    if ($duplicateFindings.Count -gt 0) { $infoBits.Add("$($duplicateFindings.Count) duplicate PATH entry group(s)") }
+    if ($missingDirs.Count -gt 0) { $reasons.Add("$($missingDirs.Count) missing PATH dir(s)") }
+    if ($duplicateFindings.Count -gt 0) { $reasons.Add("$($duplicateFindings.Count) duplicate PATH entry group(s)") }
     $shadowInfo = $shadowed.Count - $shadowWarns.Count
     if ($shadowInfo -gt 0) { $processReasons.Add("$shadowInfo shadowed executable name(s)") }
-    if ($truthyDisable.Count -lt $disableFindings.Count) { $infoBits.Add('DISABLE_AUTOUPDATER set but not truthy') }
+    if ($truthyDisable.Count -lt $disableFindings.Count) { $reasons.Add('DISABLE_AUTOUPDATER set but not truthy') }
 
-    if ($infoBits.Count -gt 0) {
-        if ($severity -eq 'OK') { $severity = 'INFO' }
-        foreach ($b in $infoBits) { $reasons.Add($b) }
-    }
-    if ($processReasons.Count -gt 0 -and $severity -eq 'OK') { $severity = 'INFO' }
+    if ($severity -eq 'OK' -and ($reasons.Count -gt 0 -or $processReasons.Count -gt 0)) { $severity = 'INFO' }
 
     if ($severity -eq 'OK') {
         $summary = 'Environment and PATH look healthy.'

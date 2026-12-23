@@ -159,17 +159,15 @@ $CheckBody = {
     }
     $items = @($items | Sort-Object { $_.browser }, { $_.profile }, { $_.ext_id })
 
-    $readable = @('ok', 'absent')
     $unreadableSources = [System.Collections.Generic.List[string]]::new()
     foreach ($read in $browserReads) {
-        $badProfiles = @($read.Profiles | Where-Object { $_.ReadState -notin $readable })
+        $badProfiles = @($read.Profiles | Where-Object { -not (Test-ReadStateUsable $_.ReadState) })
         foreach ($p in $badProfiles) { $unreadableSources.Add("$($read.Browser)/$(Format-MachineText $p.ProfileDir)") }
-        if ($read.ReadState -notin $readable -and $badProfiles.Count -eq 0) { $unreadableSources.Add($read.Browser) }
+        if (-not (Test-ReadStateUsable $read.ReadState) -and $badProfiles.Count -eq 0) { $unreadableSources.Add($read.Browser) }
     }
-    if ($policy.ReadState -notin $readable) { $unreadableSources.Add('policy') }
+    if (-not (Test-ReadStateUsable $policy.ReadState)) { $unreadableSources.Add('policy') }
 
-    $readStates = @($browserReads | ForEach-Object { $_.ReadState }) + @($policy.ReadState)
-    $severity = Get-UnmutedSeverity -Items $items -ReadState $readStates
+    $severity = Get-UnmutedSeverity -Items $items
     if ($unreadableSources.Count -gt 0) { $severity = 'UNKNOWN' }
 
     $flagged = @($items | Where-Object { -not $_.muted -and $_.severity -eq 'WARN' }).Count
