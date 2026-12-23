@@ -179,66 +179,12 @@ done
 jobs_of() {
   local src="$ROOT/$1"
   [[ "$1" == remote:* ]] && src="$std_dir/${1#remote:}"
-  awk -v cfg="$1" '
-    function flush() {
-      if (kind != "") printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", cfg, ev, (name == "" ? val : name), runner, kind, val, (gind >= 0 ? cfg ":" gname : ""), piped, gpar, args, globs, excludes
-      name = ""; runner = ""; kind = ""; val = ""; args = ""; globs = ""; excludes = ""
-    }
-    function value(line) { sub(/^[^:]*:[ \t]*/, "", line); sub(/[ \t]+#.*/, "", line); gsub(/^["\047]|["\047][ \t]*$/, "", line); return line }
-    BEGIN { gind = -1; piped = 0; gpar = 0; in_list = "" }
-    /^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); gind = -1; piped = 0; gpar = 0; in_list = ""; next }
-    ev != "pre-commit" && ev != "pre-push" { next }
-    /^[ \t]*(#|$)/ { next }
-    in_list != "" {
-      match($0, /^[ \t]*/)
-      if (RLENGTH >= list_ind && $0 ~ /^[ \t]*-[ \t]+/) {
-        v = $0
-        sub(/^[ \t]*-[ \t]+/, "", v)
-        sub(/[ \t]+#.*/, "", v)
-        gsub(/^["\047]|["\047][ \t]*$/, "", v)
-        if (in_list == "glob" && v != "") globs = (globs == "" ? v : globs "\036" v)
-        else if (in_list == "exclude" && v != "") excludes = (excludes == "" ? v : excludes "\036" v)
-        next
-      }
-      in_list = ""
-    }
-    /^[ \t]*-[ \t]/ {
-      flush(); match($0, /^[ \t]*/); item = RLENGTH
-      if (gind >= 0 && item <= gind) { gind = -1; piped = 0; gpar = 0 }
-      sub(/-/, " ")
-    }
-    /^[ \t]+group:/ { gname = name; gind = item; piped = 0; gpar = 0; name = ""; next }
-    /^[ \t]+piped:[ \t]*true/ { if (gind >= 0) piped = 1; next }
-    /^[ \t]+parallel:[ \t]*true/ { if (gind >= 0) gpar = 1; next }
-    /^[ \t]+(tags|glob|exclude|skip):/ {
-      match($0, /^[ \t]*/); list_ind = RLENGTH
-      k = $0; sub(/^[ \t]+/, "", k); sub(/:.*/, "", k)
-      v = value($0)
-      if (v == "") { in_list = k }
-      else if (k == "glob") { globs = (globs == "" ? v : globs "\036" v) }
-      else if (k == "exclude") { excludes = (excludes == "" ? v : excludes "\036" v) }
-      next
-    }
-    /^[ \t]+name:/ { name = value($0); next }
-    /^[ \t]+runner:/ { runner = value($0); next }
-    /^[ \t]+args:/ { args = value($0); next }
-    /^[ \t]+(script|run):/ { kind = ($0 ~ /^[ \t]+script:/ ? "script" : "run"); val = value($0); next }
-    END { flush() }
-  ' "$src"
+  standards_cache::jobs "$1" "$src"
 }
 
 mapfile -t jobs < <(for c in "${configs[@]}"; do jobs_of "$c"; done)
 declare -A excluded=()
-while IFS= read -r x; do excluded[$x]=1; done < <(awk '
-  /^[^ #]/ { ev = $0; sub(/:.*/, "", ev); on = 0; next }
-  function emit(v, a, n, i) {
-    sub(/[ \t]+#.*/, "", v); gsub(/[][\042\047]/, "", v)
-    n = split(v, a, /[ \t]*,[ \t]*|[ \t]+/)
-    for (i = 1; i <= n; i++) if (a[i] != "") print ev "\t" a[i]
-  }
-  /^[ \t]+exclude_tags:/ { v = $0; sub(/^[^:]*:[ \t]*/, "", v); on = (v == "" || v ~ /^#/); if (!on) emit(v); next }
-  on && /^[ \t]+-[ \t]/ { v = $0; sub(/^[ \t]+-[ \t]+/, "", v); emit(v); next }
-  on && /^[ \t]+[^ \t#]/ { on = 0 }' "$config")
+while IFS= read -r x; do excluded[$x]=1; done < <(standards_cache::exclude_tags "$config")
 excluded_here() { [[ -n "${excluded[$1$'\t'$2]:-}" || (-n "$3" && -n "${excluded[$1$'\t'${3#*:}]:-}") ]]; }
 declare -A exempt=()
 if [[ -f "$ROOT/scripts/git-hook-budget-exempt.txt" ]]; then
@@ -599,14 +545,14 @@ judge_entry() {
 }
 
 judge_shipped() {
-  local name=$1 us=$2 limit=$3 a=$4 b=$5 c=$6 from="${over_from[$1]:-}"
-  ((us > limit)) || return 0
+  local name=$1 us=$2 a=$3 b=$4 c=$5 from="${over_from[$1]:-}"
+  ((us > limit_us)) || return 0
   [[ -z "$tracer" || "$tracer" == 0 ]] || return 0
   if [[ -n "$from" ]] && ((size_now >= from)); then
-    echo "    over the $(secs "$limit") budget for the repositories that run it: known ($over_list)"
+    echo "    over the $(secs "$limit_us") budget for the repositories that run it: known ($over_list)"
     return 0
   fi
-  echo "    over the $(secs "$limit") budget for the repositories that run it: timed again below"
+  echo "    over the $(secs "$limit_us") budget for the repositories that run it: timed again below"
   again+=("$a $b $c $us $name")
 }
 
@@ -691,12 +637,15 @@ time_hook() {
         shipped=1
       fi
       judge_entry "$k" "$name" "$ev" "$((ex || shipped))"
-      if ((ex)); then
-        echo "    outside the total: lefthook.yml exclude_tags skips it here"
-        [[ "$cfg" == lefthook.yml || "$cfg" == remote:* ]] || ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us" "$i" "$j" "$k"
-      elif ((shipped)); then
-        echo "    outside the total: shipped plugin hook (not loaded by root lefthook.yml)"
-        ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us" "$i" "$j" "$k"
+      if ((ex || shipped)); then
+        if ((ex)); then
+          echo "    outside the total: lefthook.yml exclude_tags skips it here"
+        else
+          echo "    outside the total: shipped plugin hook (not loaded by root lefthook.yml)"
+        fi
+        if ((counted)) && [[ "$cfg" == plugins/* ]]; then
+          judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$i" "$j" "$k"
+        fi
       elif [[ -n "${exempt[$name]:-}" && "$size_now" == "$size_max" ]]; then
         ((counted)) && echo "    outside the total: exempt from the hook budget (scripts/git-hook-budget-exempt.txt)"
       elif ((counted)); then

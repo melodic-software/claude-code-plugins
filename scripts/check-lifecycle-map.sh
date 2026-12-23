@@ -69,23 +69,16 @@ shopt -u nullglob
 parsed="$(
   awk '
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
-    function emit_ymls(tag, text, lno,   rest, token) {
-      rest = text
-      while (match(rest, /`[A-Za-z0-9._-]+\.ya?ml`/)) {
-        token = substr(rest, RSTART + 1, RLENGTH - 2)
+    function emit_tokens(tag, text, lno, re,   token) {
+      while (match(text, re)) {
+        token = substr(text, RSTART + 1, RLENGTH - 2)
         printf "%s\t%s\t%d\n", tag, token, lno
-        rest = substr(rest, RSTART + RLENGTH)
-      }
-    }
-    function emit_backticks(tag, text, lno,   rest, token) {
-      rest = text
-      while (match(rest, /`[A-Za-z0-9][A-Za-z0-9._-]*`/)) {
-        token = substr(rest, RSTART + 1, RLENGTH - 2)
-        printf "%s\t%s\t%d\n", tag, token, lno
-        rest = substr(rest, RSTART + RLENGTH)
+        text = substr(text, RSTART + RLENGTH)
       }
     }
     BEGIN {
+      YML = "`[A-Za-z0-9._-]+[.]ya?ml`"
+      NAME = "`[A-Za-z0-9][A-Za-z0-9._-]*`"
       section = "tasks"
       subsection = ""
       saw_plugins = 0
@@ -126,14 +119,14 @@ parsed="$(
       shape = trim(cols[3])
       if (task == "" || task == "Task" || task ~ /^[-: ]+$/) next
       if (match(task, /`[A-Za-z0-9._-]+\.ya?ml`/)) {
-        emit_ymls("WF_TASK", task, NR)
-        emit_ymls("WF_REF", shape, NR)
+        emit_tokens("WF_TASK", task, NR, YML)
+        emit_tokens("WF_REF", shape, NR, YML)
       } else {
         if (match(shape, /step in `[A-Za-z0-9._-]+\.ya?ml`/)) {
           wf = substr(shape, RSTART + 9, RLENGTH - 10)
           printf "WF_STEP\t%s\t%d\t%s\n", wf, NR, task
         }
-        emit_ymls("WF_REF", shape, NR)
+        emit_tokens("WF_REF", shape, NR, YML)
       }
       next
     }
@@ -148,7 +141,7 @@ parsed="$(
       next
     }
     section == "plugins" && subsection == "not_auto" {
-      emit_backticks("PLUGIN_NOT_AUTO", $0, NR)
+      emit_tokens("PLUGIN_NOT_AUTO", $0, NR, NAME)
       next
     }
     END {
