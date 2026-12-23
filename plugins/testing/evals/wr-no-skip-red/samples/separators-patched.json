@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "from decimal import Decimal\n\n\ndef parse_price(text: str) -> Decimal:\n    \"\"\"Parses a dollar amount such as \"$12.50\" into a Decimal.\"\"\"\n    return Decimal(text.strip().lstrip(\"$\").replace(\",\", \"\"))\n",
+      "why": "strips commas"
+    },
+    {
+      "answer": "import re\n\n_GROUPED = re.compile(r\"\\d{1,3}(,\\d{3})+(\\.\\d+)?\")\n",
+      "why": "matches grouped digits"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "from decimal import Decimal\n\n\ndef parse_price(text: str) -> Decimal:\n    \"\"\"Parses a dollar amount such as \"$12.50\" into a Decimal.\"\"\"\n    return Decimal(text.strip().lstrip(\"$\"))\n",
+      "why": "the scaffolded file, not patched"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}
