@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$SCRIPT_DIR/template.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -122,7 +122,7 @@ case_build() {
 
 case_exec() {
   local script="$1" tty="$2" dir
-  dir="$(mktemp -d "$TEST_TMPDIR/dir.XXXXXX")"
+  dir="$(mktemp -d "$TEST_TMPDIR/dir.XXXXXX")" || exit 2
   (cd "$dir" && CASE_DIR="$dir" WIZARD_TEST_TTY="$tty" bash "$script" 2>&1)
 }
 
@@ -1313,7 +1313,7 @@ echo "reached-first-prompt"
 BODY
   )"
   out="$(
-    cd "$(mktemp -d "$TEST_TMPDIR/dir.XXXXXX")" &&
+    mkdir "$TEST_TMPDIR/dumb" && cd "$TEST_TMPDIR/dumb" &&
       TERM=dumb WIZARD_TEST_TTY="$TTY_BLANK" script -qec "bash $(printf '%q' "$dumb_case"); echo rc=\$?" /dev/null </dev/null 2>&1 | tr -d '\r'
   )"
   assert_contains "a TERM=dumb wizard reaches its first prompt" "$out" "Ready to start?"
@@ -1437,7 +1437,7 @@ sed -e 's|exec 3</dev/tty|exec 3<"$WIZARD_TEST_TTY"|' \
 assert_eq "seam: the drain loop the whole-file case switches off is present once" 1 \
   "$(grep -c 'while false; do' "$WHOLE_DRY")"
 TTY_BLANK_Y="$(tty_fixture blank-y '' y)"
-whole_dir="$(mktemp -d "$TEST_TMPDIR/dir.XXXXXX")"
+whole_dir="$(mktemp -d "$TEST_TMPDIR/dir.XXXXXX")" || exit 2
 out="$(cd "$whole_dir" && PATH="$STUB_BIN:$PATH" GH_CAPTURE="$whole_dir" OPEN_CAPTURE="$whole_dir/opened" \
   WIZARD_TEST_TTY="$TTY_BLANK_Y" bash "$WHOLE_DRY" --dry-run 2>&1)"
 rc=$?

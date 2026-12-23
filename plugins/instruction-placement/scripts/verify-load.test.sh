@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/verify-load.sh"
 CLAUDE_VERSION_FIXTURE="$SCRIPT_DIR/fixtures/claude-version.txt"
 CLAUDE_RESULT_FIXTURE="$SCRIPT_DIR/fixtures/claude-p-result.json"
-SCRATCH="$(mktemp -d)"
+SCRATCH="$(mktemp -d)" || exit 2
 trap 'rm -rf "$SCRATCH"' EXIT
 
 # shellcheck source=../lib/test-helpers.sh
@@ -25,7 +25,7 @@ run() { bash "$SCRIPT" "$@" 2>&1; }
 
 build_fixture() {
   local dir
-  dir="$(mktemp -d "$SCRATCH/fx.XXXXXX")"
+  dir="$(mktemp -d "$SCRATCH/fx.XXXXXX")" || exit 2
   mkdir -p "$dir/.claude/rules" "$dir/src"
   printf 'public class Invoice { }\n' >"$dir/src/Invoice.cs"
   printf 'export const x = 1;\n' >"$dir/src/client.ts"
@@ -67,7 +67,7 @@ assert_contains "an invalid --effort prints a clear stderr error" "$err" "--effo
 bash "$SCRIPT" --trigger x --effort >/dev/null 2>&1
 assert_eq "a missing --effort value exits 2" "2" "$?"
 
-repo="$(build_fixture)"
+repo="$(build_fixture)" || exit 2
 
 out="$(run --root "$repo" --trigger src/Invoice.cs --claude /nonexistent-cli-xyz)"
 assert_eq "an absent CLI reports UNKNOWN, exit 3" "3" "$?"
@@ -267,7 +267,7 @@ else
 fi
 
 if [[ -n "$CLI" ]]; then
-  near="$(build_fixture)"
+  near="$(build_fixture)" || exit 2
   out="$(run --root "$near" --trigger src/Invoice.cs --claude "$CLI" \
     --expect old-rules/csharp.md --timeout 300)"
   if [[ "$out" == *"VERDICT	UNKNOWN"* ]]; then

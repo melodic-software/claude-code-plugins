@@ -7,7 +7,7 @@ SCRIPT="$SCRIPT_DIR/plan-migration.sh"
 # shellcheck source=plugins/instruction-placement/lib/migrate-test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/migrate-test-helpers.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"; rm -f "${UNKNOWN_COMMANDS:-}"' EXIT
 
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1

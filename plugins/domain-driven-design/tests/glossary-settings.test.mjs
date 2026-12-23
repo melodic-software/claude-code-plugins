@@ -29,14 +29,14 @@ function repo(files = {}, { git = true } = {}) {
   return dir;
 }
 
-function settings(args, { userConfig, cwd } = {}) {
+function settings(args, { userConfig, cwd, input } = {}) {
   const extra = [];
   if (userConfig) {
     const file = join(scratch, `user-config-${++count}.json`);
     writeFileSync(file, JSON.stringify(userConfig));
     extra.push("--user-config", file);
   }
-  const r = spawnSync(process.execPath, [SCRIPT, "--home", HOME, ...args, ...extra], { encoding: "utf8", cwd });
+  const r = spawnSync(process.execPath, [SCRIPT, "--home", HOME, ...args, ...extra], { encoding: "utf8", cwd, input });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 }
@@ -57,11 +57,7 @@ test("userConfig wins over the default, and an unrendered placeholder counts as 
   assert.deepEqual(out.provenance, { glossary_file: "userConfig", glossary_map_file: "default" });
 });
 
-function settingsFromStdin(stdin) {
-  const r = spawnSync(process.execPath, [SCRIPT, "--home", HOME, "--project", repo(), "--user-config", "-"], { encoding: "utf8", input: stdin });
-  assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout);
-}
+const settingsFromStdin = (input) => settings(["--project", repo(), "--user-config", "-"], { input });
 
 test("--user-config - takes each name=value line raw, so a double quote or = needs no escaping", () => {
   const out = settingsFromStdin('glossary_file=say "hi".md\nglossary_map_file=a=b.md\n');

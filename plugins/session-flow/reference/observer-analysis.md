@@ -134,9 +134,11 @@ levers are the **model** and **effort** (`observer_analysis_model`, `observer_an
 The defaults are the `observer_analysis_model` and `observer_analysis_effort` `default` values in
 `.claude-plugin/plugin.json`, the one place they are set: the hook and the launcher
 pass an empty value when the option is unset, and `observer.py` reads the manifest. The current
-defaults were chosen for faithful findings: in a four-session local pilot against Haiku 5.5 high,
-Sonnet 5.5 medium and Sonnet 5.5 high, they missed the fewest important findings and invented the
-fewest events. The model is a family name rather than a full ID on purpose, so it
+defaults were chosen for faithful findings and held in the last four-session local pilot
+(2026-12-23, the aliases as of that day, one run per session and setting, two blind readings): of 33
+to 34 important findings, opus medium missed 5 to 6, sonnet high 8 and opus high 3 to 4, and neither
+reading found an invented event. Opus high's lead of two was under the three set beforehand for a
+change. The model is a family name rather than a full ID on purpose, so it
 does not need an edit to move when an alias does: see
 [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases). Rerun
 that pilot on a new model release.

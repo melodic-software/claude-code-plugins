@@ -8,7 +8,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 SCRIPT="$SCRIPT_DIR/detect.sh"
 
@@ -25,7 +25,7 @@ assert_eq "an unknown --tier is a usage error" "2" "$?"
 run --root /nonexistent-xyz >/dev/null 2>&1
 assert_eq "an unusable --root is a usage error" "2" "$?"
 
-repo="$(mktemp -d "$TMP/x.XXXX")"
+repo="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$repo" init -q .
 cat >"$repo/CLAUDE.md" <<'EOF'
 # Project
@@ -58,7 +58,7 @@ assert_has "normative markers are counted and named" "$out" "$(printf 'SIGNAL\tC
 assert_not_contains "a section with no normative language emits no SIGNAL" \
   "$(printf '%s\n' "$out" | grep '^SIGNAL' | grep "$(printf '\t5\t')" || true)" "SIGNAL"
 
-sig="$(mktemp -d "$TMP/x.XXXX")"
+sig="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$sig" init -q .
 cat >"$sig/AGENTS.md" <<'EOF'
 # Rules
@@ -71,7 +71,7 @@ out_sig="$(run --root "$sig" -- AGENTS.md)"
 markers="$(printf '%s\n' "$out_sig" | awk -F'\t' '$1=="SIGNAL"{print $5}')"
 assert_eq "markers are emitted in deterministic sorted order" "always,do-not,must,never,prefer" "$markers"
 
-fence="$(mktemp -d "$TMP/x.XXXX")"
+fence="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$fence" init -q .
 cat >"$fence/AGENTS.md" <<'EOF'
 ---
@@ -94,7 +94,7 @@ out_f="$(run --root "$fence" -- AGENTS.md)"
 assert_not_contains "frontmatter words do not count as normative signal" "$out_f" "$(printf 'SIGNAL\tAGENTS.md\t')"
 assert_not_contains "an extension inside a fence is not a hint" "$out_f" ".fake"
 
-hint="$(mktemp -d "$TMP/x.XXXX")"
+hint="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$hint" init -q .
 cat >"$hint/AGENTS.md" <<'EOF'
 # Conventions
@@ -116,7 +116,7 @@ assert_has "a second named language also maps" "$out_h" "$(printf 'HINT\tAGENTS.
 assert_not_contains "a dot inside a word is not an extension" "$out_h" "$(printf 'ext\t.md')"
 assert_not_contains "an abbreviation like e.g. is not an extension" "$out_h" "$(printf 'ext\t.g')"
 
-rules="$(mktemp -d "$TMP/x.XXXX")"
+rules="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$rules" init -q .
 mkdir -p "$rules/.claude/rules" "$rules/pkg/.claude/rules" "$rules/ext"
 printf 'class X {}\n' >"$rules/a.cs"
@@ -133,7 +133,7 @@ assert_has "an unscoped rule is inventoried as unscoped" "$out_r" "$(printf 'RUL
 assert_has "a nested rules tree is inventoried" "$out_r" "$(printf 'RULE\tpkg/.claude/rules/nested.md\tscoped\tpkg/**')"
 assert_has "a symlinked rule is inventoried" "$out_r" "$(printf 'RULE\t.claude/rules/linked.md\tscoped\t**/*.cs')"
 
-corp="$(mktemp -d "$TMP/x.XXXX")"
+corp="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$corp" init -q .
 mkdir -p "$corp/docs" "$corp/vendor/x" "$corp/node_modules/y" "$corp/skills/s/evals/fixtures"
 printf '# Root\n' >"$corp/CLAUDE.md"
@@ -153,7 +153,7 @@ assert_has "node_modules is skipped" "$out_c" "$(printf 'SKIP\tnode_modules/y/CL
 assert_has "a named contributor surface is tiered" "$out_c" "$(printf 'FILE\tCONTRIBUTING.md\tnamed\t1')"
 assert_has "a docs tree file is tiered" "$out_c" "$(printf 'FILE\tdocs/guide.md\tdocs\t1')"
 
-excl="$(mktemp -d "$TMP/x.XXXX")"
+excl="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$excl" init -q .
 mkdir -p "$excl/vendor/pkg/.claude/rules"
 printf -- '---\npaths:\n  - "**/*.cs"\n---\n\n# Vendored rule\n' \
@@ -179,7 +179,7 @@ assert_not_contains "no awk syntax error reaches the output" "$out" "syntax erro
 sections="$(printf '%s\n' "$out" | grep -c '^SECTION' || true)"
 assert_eq "a headed file yields a non-zero section count" "4" "$sections"
 
-idr="$(mktemp -d "$TMP/x.XXXX")"
+idr="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 mkdir -p "$idr/docs"
 cat >"$idr/CLAUDE.md" <<'EOF'
 ## Test conventions
@@ -263,7 +263,7 @@ expect="$(printf '%s\037%s' 'Top' 'Deep' | sha256sum | cut -c1-8)"
 assert_eq "identity: the anchor hashes the path elements joined by 0x1F" \
   "$expect" "$(ident --file skipped.md --start 3 --direction demote --destination skill | cut -f6)"
 
-ho="$(mktemp -d "$TMP/x.XXXX")"
+ho="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$ho" init -q .
 mkdir -p "$ho/.claude/rules" "$ho/docs"
 cat >"$ho/CLAUDE.md" <<'EOF'
@@ -375,7 +375,7 @@ else
     "gap outside-read-root,outside-read-root,no-markdown" \
     "$(jq -r '"\(.status) \([.gaps[].code] | join(","))"' <<<"$json")"
 
-  plain="$(mktemp -d "$TMP/x.XXXX")"
+  plain="$(mktemp -d "$TMP/x.XXXX")" || exit 2
   printf '# Rules\n\nAlways run the linter on `*.sh` files.\n' >"$plain/AGENTS.md"
   json="$(bash "$SCRIPT" --repo "$plain" --json --unattended)"
   assert_handoff_valid "a non-repository envelope validates" "$json"
@@ -384,7 +384,7 @@ else
     "partial not-a-repository demote-section:AGENTS.md:1" \
     "$(jq -r '"\(.status) \(.gaps[0].code) \(.candidates[0].id)"' <<<"$json")"
 
-  empty="$(mktemp -d "$TMP/x.XXXX")"
+  empty="$(mktemp -d "$TMP/x.XXXX")" || exit 2
   git -C "$empty" init -q .
   json="$(bash "$SCRIPT" --repo "$empty" --json)"
   assert_handoff_valid "an empty-corpus envelope validates" "$json"
@@ -398,7 +398,7 @@ else
     "$(bash "$SCRIPT" identity --repo "$ho" --file CLAUDE.md --start 7 --direction demote --destination skill)"
 fi
 
-multi="$(mktemp -d "$TMP/x.XXXX")"
+multi="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$multi" init -q .
 printf '# Open\n\n```sh\nmust stay inside the fence\n' >"$multi/a.md"
 : >"$multi/b.md"
@@ -431,7 +431,7 @@ else
 fi
 chmod 644 "$multi/b.md"
 
-codeonly="$(mktemp -d "$TMP/x.XXXX")"
+codeonly="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$codeonly" init -q .
 printf 'x\n' >"$codeonly/main.sh"
 commit_all "$codeonly"

@@ -7,6 +7,8 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/code-tidying/schemas/comment-policy.schema.json
 comment_posture: necessary
 comment_lint: block
+doc_scope: public
+doc_max_lines: 5
 comment_lint_allow:
   # reader: the /testing:audit cant-fail scan reads the exemption:
   # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/scripts/cant-fail-scan.awk

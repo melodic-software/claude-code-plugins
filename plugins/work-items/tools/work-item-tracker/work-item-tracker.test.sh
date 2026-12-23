@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/tests/lib.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not on PATH"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAKE_DIR="$TEST_TMPDIR/adapters/fake"
@@ -659,7 +659,7 @@ for _d in "${_path_dirs[@]}"; do
     NOGH_BIN+="${NOGH_BIN:+:}$_d"
     continue
   fi
-  _m="$(mktemp -d "$TEST_TMPDIR/nogh-bin.XXXXXX")"
+  _m="$(mktemp -d "$TEST_TMPDIR/nogh-bin.XXXXXX")" || exit 2
   for _f in "$_d"/*; do
     _b="${_f##*/}"
     [[ -f "$_f" && "$_b" != gh && "$_b" != gh.exe ]] || continue

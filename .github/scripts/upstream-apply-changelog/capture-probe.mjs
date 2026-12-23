@@ -89,7 +89,7 @@ export function credentialFiles(cwd, home) {
 export function verdict({ ownHits, procScan, fileHits }) {
   const hits = [...ownHits.map((name) => ({ where: "own environment", name })), ...procScan.hits, ...fileHits];
   const clean = hits.length === 0 && procScan.canarySeen;
-  return { clean, canary: procScan.canarySeen, read: procScan.read, hits, exit: !procScan.canarySeen ? 2 : hits.length ? 1 : 0 };
+  return { clean, canary: procScan.canarySeen, read: procScan.read, hits, exit: procScan.canarySeen ? (hits.length ? 1 : 0) : 2 };
 }
 
 function recordMessageBlocks(content, paths, errors) {

@@ -68,6 +68,19 @@ else
   fail "judge-model override: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
 fi
 
+for judged in "opus true" "sonnet true" "haiku false"; do
+  read -r tested warns <<<"$judged"
+  rm -f "$args_file"
+  out="$(run_dispatch env EVAL_MODEL="claude-$tested-1" JUDGE_MODEL="claude-${tested/haiku/opus}-0")"
+  warned=false
+  [[ "$out" != *"::warning::the judge claude-$tested-0 of plugins/demo is of the same family as the tested model claude-$tested-1"* ]] || warned=true
+  if [[ $warned == "$warns" ]] && grep -qF -- "--judge-model claude-${tested/haiku/opus}-0 " "$args_file"; then
+    ok "tested $tested, judge ${tested/haiku/opus}: the judge asked for is used, same-family warning $warns"
+  else
+    fail "tested $tested: out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+  fi
+done
+
 rm -f "$args_file"
 out="$(run_dispatch env JUDGE_MODEL="")"
 rc=$?

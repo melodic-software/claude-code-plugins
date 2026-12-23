@@ -7,7 +7,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 SCRIPT="$SCRIPT_DIR/glob-tools.sh"
 
@@ -16,7 +16,7 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 fixture_repo() {
   local dir
-  dir="$(mktemp -d "$TMP/x.XXXX")"
+  dir="$(mktemp -d "$TMP/x.XXXX")" || exit 2
   local rel
   for rel in "$@"; do
     mkdir -p "$dir/$(dirname "$rel")"
@@ -56,7 +56,7 @@ assert_eq "unusable --root is a usage error" "2" "$?"
 run validate --glob 'x' --breadth-max abc >/dev/null 2>&1
 assert_eq "non-integer --breadth-max is a usage error" "2" "$?"
 
-repo="$(fixture_repo "a.ts" "src/b.ts" "src/deep/c.ts" "src/notes.md" "README.md")"
+repo="$(fixture_repo "a.ts" "src/b.ts" "src/deep/c.ts" "src/notes.md" "README.md")" || exit 2
 
 out="$(run validate --root "$repo" --glob '**/*.ts')"
 assert_eq "**/*.ts matches root and nested TypeScript" "3" "$(row_field "$out" '**/*.ts' 5)"
@@ -74,7 +74,7 @@ assert_eq "a leading slash anchors a pattern that has a directory too" "1" "$(ro
 out="$(run validate --root "$repo" --glob '{/*.md,*.ts}')"
 assert_eq "a brace group's alternatives take their own form" "4" "$(row_field "$out" '{/*.md,*.ts}' 5)"
 
-repo_nested_only="$(fixture_repo "deploy/k8s/app.yaml" "a.ts")"
+repo_nested_only="$(fixture_repo "deploy/k8s/app.yaml" "a.ts")" || exit 2
 out="$(run validate --root "$repo_nested_only" --glob '*.yaml')"
 assert_eq "a slash-free glob whose only match is nested is valid" "ok" "$(row_field "$out" '*.yaml' 6)"
 out="$(run validate --root "$repo_nested_only" --glob '/*.yaml')"
@@ -89,17 +89,17 @@ assert_eq "src/*.ts does not descend into src/deep" "1" "$(row_field "$out" 'src
 out="$(run validate --root "$repo" --glob 'src/deep/c.ts')"
 assert_eq "a literal path matches exactly one file" "1" "$(row_field "$out" 'src/deep/c.ts' 5)"
 
-repo_dot="$(fixture_repo "axts" "a.ts")"
+repo_dot="$(fixture_repo "axts" "a.ts")" || exit 2
 out="$(run validate --root "$repo_dot" --glob '*.ts')"
 assert_eq "a dot in a glob is literal, not a regex wildcard" "1" "$(row_field "$out" '*.ts' 5)"
 
-repo_brace="$(fixture_repo "src/a.ts" "src/b.tsx" "src/c.js")"
+repo_brace="$(fixture_repo "src/a.ts" "src/b.tsx" "src/c.js")" || exit 2
 
 out="$(run validate --root "$repo_brace" --glob 'src/*.{ts,tsx}')"
 assert_eq "brace group expands to two patterns" "2" "$(row_field "$out" 'src/*.{ts,tsx}' 4)"
 assert_eq "brace group unions its matches" "2" "$(row_field "$out" 'src/*.{ts,tsx}' 5)"
 
-repo_nested="$(fixture_repo "a/c/x.ts" "a/d/x.ts" "b/c/x.ts" "b/d/x.ts" "z/z/x.ts")"
+repo_nested="$(fixture_repo "a/c/x.ts" "a/d/x.ts" "b/c/x.ts" "b/d/x.ts" "z/z/x.ts")" || exit 2
 out="$(run validate --root "$repo_nested" --glob '{a,b}/{c,d}/*.ts')"
 assert_eq "nested brace groups multiply to four patterns" "4" "$(row_field "$out" '{a,b}/{c,d}/*.ts' 4)"
 assert_eq "nested brace groups match only their cartesian product" "4" "$(row_field "$out" '{a,b}/{c,d}/*.ts' 5)"
@@ -110,7 +110,7 @@ rc=$?
 assert_eq "a pattern past the brace budget is over-budget" "over-budget" "$(row_field "$out" "$bomb" 6)"
 assert_eq "over-budget exits 1" "1" "$rc"
 
-repo_br="$(fixture_repo "a1.ts" "a2.ts" "a9.ts" "photos [2024/x.png")"
+repo_br="$(fixture_repo "a1.ts" "a2.ts" "a9.ts" "photos [2024/x.png")" || exit 2
 
 out="$(run validate --root "$repo_br" --glob 'a[12].ts')"
 assert_eq "a valid bracket expression matches its set" "2" "$(row_field "$out" 'a[12].ts' 5)"
@@ -126,7 +126,7 @@ assert_eq "bad-bracket exits 1" "1" "$rc"
 out="$(run validate --root "$repo_br" --glob 'photos \[2024/**')"
 assert_eq "an escaped bracket is treated as a literal" "1" "$(row_field "$out" 'photos \[2024/**' 5)"
 
-repo_esc="$(fixture_repo "a1.ts" "ax.ts")"
+repo_esc="$(fixture_repo "a1.ts" "ax.ts")" || exit 2
 out="$(run validate --root "$repo_esc" --glob 'a[1\]].ts')"
 esc_status="$(row_field "$out" 'a[1\]].ts' 6)"
 if [[ "$esc_status" == "bad-bracket" ]]; then
@@ -155,7 +155,7 @@ out="$(run validate --root "$repo" --glob '**/*.ts')"
 assert_eq "untracked files do not count as matches" "3" "$(row_field "$out" '**/*.ts' 5)"
 rm -f "$repo/untracked.ts"
 
-rules_repo="$(fixture_repo "src/a.ts" "src/b.tsx" "docs/x.md")"
+rules_repo="$(fixture_repo "src/a.ts" "src/b.tsx" "docs/x.md")" || exit 2
 mkdir -p "$rules_repo/.claude/rules/nested"
 
 cat >"$rules_repo/.claude/rules/block.md" <<'EOF'
@@ -206,7 +206,7 @@ assert_not_contains "an unscoped rule contributes no pattern row" "$out" "unscop
 run rules --root "$rules_repo" >/dev/null 2>&1
 assert_eq "rules exits 1 when any rule glob is invalid" "1" "$?"
 
-flow_repo="$(fixture_repo "src/a.ts" "src/b.tsx" "src/c.js")"
+flow_repo="$(fixture_repo "src/a.ts" "src/b.tsx" "src/c.js")" || exit 2
 mkdir -p "$flow_repo/.claude/rules"
 cat >"$flow_repo/.claude/rules/flow.md" <<'EOF'
 ---
@@ -224,7 +224,7 @@ assert_eq "the flow entry stays ONE pattern" "1" \
 assert_eq "and it expands and matches correctly" "2" "$(row_field "$out" 'src/*.{ts,tsx}' 5)"
 assert_eq "a correct braced flow rule exits 0" "0" "$rc"
 
-comma_repo="$(fixture_repo "src/a.ts" "src/b.tsx" "docs/x.md" "other/y.js")"
+comma_repo="$(fixture_repo "src/a.ts" "src/b.tsx" "docs/x.md" "other/y.js")" || exit 2
 mkdir -p "$comma_repo/.claude/rules"
 printf -- '---\npaths: "src/*.{ts,tsx}, docs/**"\n---\n\n# Comma string\n' >"$comma_repo/.claude/rules/comma.md"
 commit_all "$comma_repo" comma
@@ -239,7 +239,7 @@ assert_eq "a correct comma-separated rule exits 0" "0" "$rc"
 nested_rule_run() {
   local glob="$1" dir
   shift
-  dir="$(fixture_repo "$@")"
+  dir="$(fixture_repo "$@")" || exit 2
   mkdir -p "$dir/packages/foo/.claude/rules"
   printf -- '---\npaths:\n  - "%s"\n---\n\n# Nested\n' "$glob" >"$dir/packages/foo/.claude/rules/r.md"
   commit_all "$dir" nested
@@ -261,14 +261,14 @@ assert_eq "and a same-named path at the repository root does not satisfy it" "ze
 out="$(nested_rule_run '**/*' packages/foo/a.ts packages/foo/b.ts o/1 o/2 o/3 o/4 o/5 o/6 o/7 o/8)"
 assert_eq "a nested rule's breadth is measured against its base, not the repository" "over-broad" "$(row_field "$out" '**/*' 6)"
 
-meta_repo="$(fixture_repo "pkg+[1]/a.ts" "pkgg1/b.ts")"
+meta_repo="$(fixture_repo "pkg+[1]/a.ts" "pkgg1/b.ts")" || exit 2
 mkdir -p "$meta_repo/pkg+[1]/.claude/rules"
 printf -- '---\npaths:\n  - "*.ts"\n---\n\n# Meta\n' >"$meta_repo/pkg+[1]/.claude/rules/r.md"
 commit_all "$meta_repo" meta
 out="$(run rules --root "$meta_repo")"
 assert_eq "a base directory's name is matched literally" "1" "$(row_field "$out" '*.ts' 5)"
 
-two_repo="$(fixture_repo "a.ts" "packages/foo/b.md")"
+two_repo="$(fixture_repo "a.ts" "packages/foo/b.md")" || exit 2
 mkdir -p "$two_repo/.claude/rules" "$two_repo/packages/foo/.claude/rules"
 printf -- '---\npaths:\n  - "/*.ts"\n---\n\n# Root\n' >"$two_repo/.claude/rules/root.md"
 printf -- '---\npaths:\n  - "/*.md"\n---\n\n# Nested\n' >"$two_repo/packages/foo/.claude/rules/nested.md"
@@ -277,7 +277,7 @@ out="$(run rules --root "$two_repo")"
 assert_eq "a root rule matches from the repository root" "1" "$(row_field "$out" '/*.ts' 5)"
 assert_eq "beside it, a nested rule matches from its own base" "1" "$(row_field "$out" '/*.md' 5)"
 
-budget_repo="$(fixture_repo "a.ts")"
+budget_repo="$(fixture_repo "a.ts")" || exit 2
 mkdir -p "$budget_repo/.claude/rules"
 nine='{a,b}/{c,d}/{e,f}/{g,h}/{i,j}/{k,l}/{m,n}/{o,p}/{q,r}'
 {
@@ -296,7 +296,7 @@ else
   fail "512+512 expansions in one rule trips the shared budget" "an over-budget row" "$out"
 fi
 
-split_repo="$(fixture_repo "a.ts")"
+split_repo="$(fixture_repo "a.ts")" || exit 2
 mkdir -p "$split_repo/.claude/rules"
 printf -- '---\npaths:\n  - "%s/x.ts"\n---\n\n# One\n' "$nine" >"$split_repo/.claude/rules/one.md"
 printf -- '---\npaths:\n  - "%s/y.ts"\n---\n\n# Two\n' "$nine" >"$split_repo/.claude/rules/two.md"
@@ -323,13 +323,13 @@ assert_eq "an explicit flag still wins over configuration" "ok" "$(row_field "$o
 out="$(CLAUDE_PLUGIN_OPTION_BREADTH_MAX=nonsense bash "$SCRIPT" validate --root "$repo" --glob '**/*.ts' 2>&1)"
 assert_eq "a nonsense configured value falls back to the default" "ok" "$(row_field "$out" '**/*.ts' 6)"
 
-clean_repo="$(fixture_repo "a.ts")"
+clean_repo="$(fixture_repo "a.ts")" || exit 2
 out="$(run rules --root "$clean_repo")"
 rc=$?
 assert_contains "a repo with no rules tree summarizes zero patterns" "$out" "SUMMARY"
 assert_eq "a repo with no rules tree exits 0" "0" "$rc"
 
-fx_repo="$(fixture_repo "src/a.ts")"
+fx_repo="$(fixture_repo "src/a.ts")" || exit 2
 mkdir -p "$fx_repo/.claude/rules" "$fx_repo/plugins/demo/evals/fixtures/consumer/.claude/rules"
 printf -- '---\npaths:\n  - "src/**/*.ts"\n---\n\n# Real\n' >"$fx_repo/.claude/rules/real.md"
 printf -- '---\npaths:\n  - "nowhere/**/*.cs"\n---\n\n# Fixture\n' \
@@ -346,7 +346,7 @@ fm_rule() {
   # shellcheck disable=SC2059
   printf -- "$3" >"$1/.claude/rules/$2.md"
 }
-fm_repo="$(fixture_repo "src/a.ts")"
+fm_repo="$(fixture_repo "src/a.ts")" || exit 2
 fm_rule "$fm_repo" alias '---\npaths: **/*.ts\n---\n\n# A\n'
 fm_rule "$fm_repo" listalias '---\npaths:\n  - **/*.ts\n---\n\n# B\n'
 fm_rule "$fm_repo" colon '---\ndescription: Use when: editing\npaths:\n  - "src/**/*.ts"\n---\n\n# C\n'
@@ -364,7 +364,7 @@ assert_contains "a glob after a quoted value holding # is still screened" "$out"
   "$(printf 'FRONTMATTER\t.claude/rules/hashquote.md\t3\t')"
 assert_eq "unparsable frontmatter fails the gate" "1" "$rc"
 
-ok_repo="$(fixture_repo "src/a.ts")"
+ok_repo="$(fixture_repo "src/a.ts")" || exit 2
 fm_rule "$ok_repo" quoted '---\npaths: ["src/*.{ts,tsx}"]\n---\n\n# A\n'
 fm_rule "$ok_repo" listed '---\ndescription: Use when editing  # why: scope\npaths:\n  - "src/**/*.ts"\n---\n\n# B\n'
 fm_rule "$ok_repo" block '---\ndescription: >\n  Use when: editing\n  more: text\npaths:\n  - src/**/*.ts\n---\n\n# C\n'
@@ -399,7 +399,7 @@ else
   pass "a crafted paths value does not execute"
 fi
 
-plain="$(mktemp -d "$TMP/x.XXXX")"
+plain="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 mkdir -p "$plain/src"
 printf 'x\n' >"$plain/src/a.ts"
 out="$(run validate --root "$plain" --glob '**/*.ts')"

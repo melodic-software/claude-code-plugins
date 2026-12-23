@@ -12,12 +12,12 @@ SCRIPT="$SCRIPT_DIR/check-rule-globs.sh"
 # shellcheck source=../lib/test-helpers.sh
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 new_repo() {
   local dir
-  dir="$(mktemp -d "$TMP/repo.XXXX")"
+  dir="$(mktemp -d "$TMP/repo.XXXX")" || exit 2
   git -C "$dir" init -q -b main .
   git -C "$dir" config user.email t@example.invalid
   git -C "$dir" config user.name t
@@ -32,7 +32,7 @@ write_rule() {
 
 ts_repo() {
   local dir
-  dir="$(new_repo)"
+  dir="$(new_repo)" || exit 2
   mkdir -p "$dir/src"
   printf 'x\n' >"$dir/src/a.ts"
   printf '%s' "$dir"
@@ -199,7 +199,7 @@ else
   pass "skipped run does not invoke glob-tools.sh"
 fi
 
-r4="$(new_repo)"
+r4="$(new_repo)" || exit 2
 mkdir -p "$r4/packages/foo/src"
 printf 'x\n' >"$r4/packages/foo/src/a.ts"
 write_rule "$r4" "packages/foo/.claude/rules/pkg.md" "src/*.ts"
@@ -234,7 +234,7 @@ check --staged --root "$r5"
 assert_eq "--staged catches staged rename breaking rule glob" "1" "$rc"
 assert_contains "--staged names broken rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/**/*.ts' became zero-match"
 
-r_init="$(new_repo)"
+r_init="$(new_repo)" || exit 2
 write_rule "$r_init" ".claude/rules/init.md" "nowhere/**/*.rs"
 git -C "$r_init" add .claude/rules/init.md
 check --staged --root "$r_init"
@@ -393,7 +393,7 @@ for key in globs applyTo alwaysApply path; do
     ".claude/rules/$key.md:3: front matter key '$key' is ignored by Claude Code"
 done
 
-r_fms="$(new_repo)"
+r_fms="$(new_repo)" || exit 2
 fm_write "$r_fms" globs '---\nglobs: "**/*.md"\n---\n\n# Rule\n'
 git -C "$r_fms" add -A
 check --staged --root "$r_fms"
@@ -455,7 +455,7 @@ assert_contains "glob-tools stderr is shown" "$out" "glob-tools: boom"
 
 write_rule "$TMP" "ext/rules/a.md" "nowhere/*.ts"
 ln -s a.md "$TMP/ext/rules/b.md"
-r_ext="$(new_repo)"
+r_ext="$(new_repo)" || exit 2
 printf 'a\n' >"$r_ext/a.txt"
 commit_all "$r_ext" base
 ln -s "../ext" "$r_ext/.claude"
@@ -476,7 +476,7 @@ assert_eq "an unsearchable current directory does not change the output" \
 NO_DISCOVER="$TMP/no-discover"
 mkdir -p "$NO_DISCOVER" "$TMP/ext-empty"
 cp "$SCRIPT" "$SCRIPT_DIR/glob-tools.sh" "$NO_DISCOVER/"
-r_noext="$(new_repo)"
+r_noext="$(new_repo)" || exit 2
 ln -s "../ext-empty" "$r_noext/.claude"
 git -C "$r_noext" add -A
 out="$(bash "$NO_DISCOVER/check-rule-globs.sh" --staged --root "$r_noext" 2>&1)"

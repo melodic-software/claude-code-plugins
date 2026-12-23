@@ -169,12 +169,12 @@ test('a second flip waits, the other changes going first, until a code holding t
   expect(moves[3]!.at - moves[2]!.at).toBeLessThan(rest + REASK_MS)
 })
 
+const clockStub = (now: () => number, after: (ms: number, run: () => void) => unknown = () => ({ cancel: () => undefined })): EngineInterface =>
+  ({ clock: { now: async () => now(), after }, ui: { invalidate: () => undefined } }) as unknown as EngineInterface
+
 test('a minute tick more than 5 minutes after the last flips the hurry bit, and one at 5 minutes does not', async () => {
   let now = 0
-  const $ = {
-    clock: { now: async () => now, after: () => ({ cancel: () => undefined }) },
-    ui: { invalidate: () => undefined },
-  } as unknown as EngineInterface
+  const $ = clockStub(() => now)
   startShader(DEFAULT_STATE, quiet, 480, -1_000_000)
   const start = nextValues(0).values.screen
   await sendMinute($, quiet, STALL_MS)
@@ -214,10 +214,7 @@ test('after a sleep the waking flip waits until a code holding the flip before i
 test('a world change asked just after a shader start goes out once 6 s from the start have passed', async () => {
   let now = 0
   const timers: { at: number; run: () => void }[] = []
-  const $ = {
-    clock: { now: async () => now, after: (ms: number, run: () => void) => void timers.push({ at: now + ms, run }) },
-    ui: { invalidate: () => undefined },
-  } as unknown as EngineInterface
+  const $ = clockStub(() => now, (ms, run) => void timers.push({ at: now + ms, run }))
   const advance = async (to: number) => {
     for (;;) {
       timers.sort((a, b) => a.at - b.at)
@@ -247,10 +244,7 @@ test('a world change asked just after a shader start goes out once 6 s from the 
 
 test('the same cue asked again during its hold answers the time it really goes: after the hold, then a world gap', async () => {
   let now = 0
-  const $ = {
-    clock: { now: async () => now, after: () => ({ cancel: () => undefined }) },
-    ui: { invalidate: () => undefined },
-  } as unknown as EngineInterface
+  const $ = clockStub(() => now)
   startShader(DEFAULT_STATE, quiet, 480, -60_000)
   expect(await sendCue($, CUES.light, 'first')).toBe(0)
   now = 4800

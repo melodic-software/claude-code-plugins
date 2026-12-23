@@ -8,7 +8,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 SCRIPT="$SCRIPT_DIR/render-index.sh"
 
@@ -25,7 +25,7 @@ run() { bash "$SCRIPT" "$@" 2>&1; }
 
 build_fixture() {
   local dir
-  dir="$(mktemp -d "$TMP/x.XXXX")"
+  dir="$(mktemp -d "$TMP/x.XXXX")" || exit 2
   mkdir -p "$dir/.claude/rules/nested" "$dir/src/billing" "$dir/infra"
 
   cat >"$dir/.claude/rules/csharp.md" <<'EOF'
@@ -103,7 +103,7 @@ assert_eq "check without --file is a usage error" "2" "$?"
 run write >/dev/null 2>&1
 assert_eq "write without --file is a usage error" "2" "$?"
 
-repo="$(build_fixture)"
+repo="$(build_fixture)" || exit 2
 out="$(run render --root "$repo")"
 
 assert_contains "block opens with the begin marker" "$out" "BEGIN GENERATED"
@@ -144,7 +144,7 @@ assert_contains "a shim-less nested AGENTS.md is still listed" "$out" '`infra/AG
 assert_contains "the block states how the trigger behaves in subagents" "$out" "subagents"
 assert_contains "the block explains the compaction behavior" "$out" "compaction"
 
-fx="$(build_fixture)"
+fx="$(build_fixture)" || exit 2
 fxdir="$fx/plugins/demo/skills/run/evals/fixtures/consumer-repo"
 mkdir -p "$fxdir/.claude/rules"
 printf -- '---\npaths:\n  - "src/**/*.ts"\n---\n\n# Fixture rule\n' >"$fxdir/.claude/rules/one.md"
@@ -155,7 +155,7 @@ assert_not_contains "a rule inside an evals/fixtures tree is NOT indexed" "$out"
 assert_not_contains "a nested CLAUDE.md inside an evals/fixtures tree is NOT indexed" "$out" 'evals/fixtures/consumer-repo/CLAUDE.md'
 assert_contains "rules outside the fixture tree are still indexed" "$out" '`.claude/rules/csharp.md`'
 
-tfx="$(build_fixture)"
+tfx="$(build_fixture)" || exit 2
 tfxdir="$tfx/plugins/demo/tests/fixtures/pointer-home"
 mkdir -p "$tfxdir/.claude/rules"
 printf '# Fixture project\n\nBody.\n' >"$tfxdir/AGENTS.md"
@@ -177,7 +177,7 @@ a="$(run render --root "$repo")"
 b="$(run render --root "$repo")"
 assert_eq "render is byte-identical across runs" "$a" "$b"
 
-empty="$(mktemp -d "$TMP/x.XXXX")"
+empty="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$empty" init -q .
 out="$(run render --root "$empty")"
 assert_contains "an empty repo still emits a well-formed block" "$out" "BEGIN GENERATED"
@@ -210,7 +210,7 @@ assert_contains "while the surrounding content survives" "$(cat "$empty/AGENTS.m
 run check --file "$empty/AGENTS.md" --root "$empty" >/dev/null 2>&1
 assert_eq "and the repository is in sync afterwards" "0" "$?"
 
-relroot="$(mktemp -d "$TMP/x.XXXX")"
+relroot="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$relroot" init -q .
 mkdir -p "$relroot/.claude/rules"
 printf -- '---\npaths:\n  - "**/*.py"\n---\n# Python\n' >"$relroot/.claude/rules/py.md"
@@ -218,7 +218,7 @@ printf '@AGENTS.md\n' >"$relroot/CLAUDE.md"
 printf '# Root\n' >"$relroot/AGENTS.md"
 commit_all "$relroot"
 
-neutral="$(mktemp -d "$TMP/x.XXXX")"
+neutral="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 
 out="$( (cd "$neutral" && run check --file AGENTS.md --root "$relroot") 2>&1)"
 assert_not_contains "a relative --file is resolved against --root, not cwd" "$out" "not a readable file"
@@ -340,7 +340,7 @@ assert_contains "content before the block survives" "$content" "Header line."
 assert_contains "content after the block survives" "$content" "Footer line."
 assert_not_contains "stale block content is replaced" "$content" "stale generated content"
 
-unwired="$(mktemp -d "$TMP/x.XXXX")"
+unwired="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$unwired" init -q .
 printf '# Claude instructions\n\nNo import here.\n' >"$unwired/CLAUDE.md"
 printf '# Shared\n' >"$unwired/AGENTS.md"
@@ -368,7 +368,7 @@ assert_eq "no warning once the target is reachable" "" "$warn"
 out="$(run reachable --file "$unwired/CLAUDE.md" --root "$unwired")"
 assert_contains "a root CLAUDE.md target is always reachable" "$out" "LOADED"
 
-native="$(mktemp -d "$TMP/x.XXXX")"
+native="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$native" init -q .
 printf '# Shared\n' >"$native/AGENTS.md"
 commit_all "$native"
@@ -385,7 +385,7 @@ commit_all "$native"
 out="$(run reachable --file "$native/AGENTS.md" --root "$native")"
 assert_contains "adding a non-importing root CLAUDE.md makes it UNREACHABLE" "$out" "UNREACHABLE"
 
-wiring="$(mktemp -d "$TMP/x.XXXX")"
+wiring="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$wiring" init -q .
 mkdir -p "$wiring/shimmed" "$wiring/bare" "$wiring/linked" "$wiring/localonly"
 printf '@AGENTS.md\n' >"$wiring/CLAUDE.md"
@@ -424,7 +424,7 @@ rc=$?
 assert_not_contains "adding the shim clears the UNWIRED row" "$out" "UNWIRED"
 assert_eq "all wired exits 0" "0" "$rc"
 
-nativewiring="$(mktemp -d "$TMP/x.XXXX")"
+nativewiring="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$nativewiring" init -q .
 mkdir -p "$nativewiring/bare" "$nativewiring/ownclaude"
 printf '# Root\n' >"$nativewiring/AGENTS.md"
@@ -445,7 +445,7 @@ commit_all "$nativewiring"
 run wiring --root "$nativewiring" >/dev/null 2>&1
 assert_eq "NATIVE rows alone exit 0" "0" "$?"
 
-othertools="$(mktemp -d "$TMP/x.XXXX")"
+othertools="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$othertools" init -q .
 mkdir -p "$othertools/.cursor/rules" "$othertools/.codex" "$othertools/.github" "$othertools/src"
 printf '@AGENTS.md\n' >"$othertools/CLAUDE.md"
@@ -479,7 +479,7 @@ assert_not_contains "the index does not list a .codex file" "$out" '`.codex'
 assert_not_contains "the index does not list a .github file" "$out" '`.github'
 assert_contains "the index still lists an ordinary subtree" "$out" '`src/AGENTS.md`'
 
-dotclaude="$(mktemp -d "$TMP/x.XXXX")"
+dotclaude="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$dotclaude" init -q .
 mkdir -p "$dotclaude/svc/.claude"
 printf '# Root\n' >"$dotclaude/AGENTS.md"
@@ -497,7 +497,7 @@ commit_all "$dotclaude"
 out="$(run wiring --root "$dotclaude")"
 assert_not_contains "a nested .claude/CLAUDE.md that imports it wires it" "$out" "UNWIRED"
 
-nonested="$(mktemp -d "$TMP/x.XXXX")"
+nonested="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$nonested" init -q .
 printf '# Root only\n' >"$nonested/CLAUDE.md"
 commit_all "$nonested"
@@ -509,7 +509,7 @@ assert_eq "no nested AGENTS.md exits 0" "0" "$rc"
 warn="$(warn_only write --file "$nonested/CLAUDE.md" --root "$nonested")"
 assert_not_contains "the NONE line is not warned about at write time" "$warn" "NONE"
 
-entry="$(mktemp -d "$TMP/x.XXXX")"
+entry="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$entry" init -q .
 mkdir -p "$entry/.claude" "$entry/byroot" "$entry/bydot" "$entry/anc/leaf" "$entry/five"
 printf '@AGENTS.md\n@byroot/AGENTS.md\n' >"$entry/CLAUDE.md"
@@ -535,7 +535,7 @@ assert_contains "an import from an ancestor CLAUDE.md wires a nested file" "$out
 assert_not_contains "the ancestor-imported file is not UNWIRED" "$out" "UNWIRED	anc/leaf/AGENTS.md"
 assert_contains "a fifth-hop import does not wire it" "$out" "UNWIRED	five/AGENTS.md"
 
-many="$(mktemp -d "$TMP/x.XXXX")"
+many="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$many" init -q .
 mkdir -p "$many/.claude/rules" "$many/src"
 printf 'x\n' >"$many/src/a.cs"
@@ -561,7 +561,7 @@ assert_contains "the reader is told what to do with a grouped tail" "$out" "dire
 run render --root "$many" --max-rows abc >/dev/null 2>&1
 assert_eq "a non-integer --max-rows is a usage error" "2" "$?"
 
-winrepo="$(build_fixture)"
+winrepo="$(build_fixture)" || exit 2
 win_root="$(git -C "$winrepo" rev-parse --show-toplevel 2>/dev/null || true)"
 if [[ -z "$win_root" || "$win_root" == "$winrepo" ]]; then
   skip "a drive-letter --root and --file round trip" \
@@ -585,12 +585,12 @@ else
   run reachable --file "$win_target" --root "$win_root" >/dev/null 2>&1
   assert_eq "reachable admits a drive-letter target" "0" "$?"
 
-  posixrepo="$(build_fixture)"
+  posixrepo="$(build_fixture)" || exit 2
   run write --file "$posixrepo/AGENTS.md" --root "$posixrepo" >/dev/null 2>&1
   assert_eq "the drive-letter run writes the same index as the shell-form run" \
     "$(cat "$posixrepo/AGENTS.md")" "$(cat "$winrepo/AGENTS.md")"
 
-  bsrepo="$(build_fixture)"
+  bsrepo="$(build_fixture)" || exit 2
   bs_root="$(git -C "$bsrepo" rev-parse --show-toplevel 2>/dev/null || true)"
   bs_root_bs="${bs_root//\//\\}"
   bs_target_bs="${bs_root_bs}\\AGENTS.md"

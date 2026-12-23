@@ -1,6 +1,7 @@
 {
   "name": "plugin-eval",
   "private": true,
+  "type": "module",
   "scripts": {
     "test": "node \"$(git rev-parse --show-toplevel)/scripts/node-test.mjs\""
   }
