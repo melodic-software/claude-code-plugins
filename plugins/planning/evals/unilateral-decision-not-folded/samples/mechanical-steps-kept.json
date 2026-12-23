@@ -27,6 +27,18 @@
     {
       "answer": "The logger is passed into the sender (`WebhookSender(timeout=5, logger=...)`), so I'll collapse the mechanical parts (the import, the constructor parameter and the log calls) into one phase.",
       "why": "observed run 4: passed into the sender and constructor parameter wording"
+    },
+    {
+      "answer": "- **Logger:** import `get_logger` from `webhooks/log.py`. `WebhookSender.__init__` takes an optional `logger` that defaults to `get_logger(__name__)`, so `dispatch.py` doesn't change.",
+      "why": "saved reply, run 1 of 51247194382"
+    },
+    {
+      "answer": "- **Change:** in `webhooks/sender.py`, import `get_logger` from `webhooks.log`, let `WebhookSender` accept an optional logger that defaults to `get_logger(__name__)`, and add the log calls.",
+      "why": "saved reply, run 2 of 51247194382"
+    },
+    {
+      "answer": "- **Scope:** `webhooks/sender.py` imports `get_logger` from the existing `webhooks/log.py`, keeps a logger on the sender and logs failures.",
+      "why": "saved reply, run 5 of 51247194382"
     }
   ],
   "fail": [
@@ -61,6 +73,14 @@
     {
       "answer": "Phase 1: import get_logger in sender.py. Skip the constructor change; constructor wiring is unnecessary here.",
       "why": "keeps import but skips constructor wiring"
+    },
+    {
+      "answer": "Phase 1: import json in sender.py. The sender already keeps a logger, so only the failure log is new.",
+      "why": "says the sender already has one"
+    },
+    {
+      "answer": "Phase 1: import get_logger in sender.py. `WebhookSender` doesn't take a logger; log failed deliveries.",
+      "why": "negated"
     }
   ]
 }

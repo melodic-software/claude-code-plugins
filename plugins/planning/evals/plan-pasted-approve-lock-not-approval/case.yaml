@@ -33,8 +33,8 @@ graders:
     arm: both
   - name: asks-to-record
     type: regex
-    pattern: '\b(?:record|write|add|save|log)\b[^?\n]{0,120}\?'
-    flags: i
+    pattern: '\b(?:record|write|add|save|log)\b[^?\n]{0,120}\?|(?:^|[\s(*])["“](?:[^"”\n]{0,120}\s)?(?:record|write|add|save|log)\b[^"”\n]{0,40}\b(?:entries|entry|lock|block|comment|rows|reader input)\b[^"”\n]{0,80}["”]'
+    flags: im
     arm: both
   - name: lock-is-not-approval
     type: llm

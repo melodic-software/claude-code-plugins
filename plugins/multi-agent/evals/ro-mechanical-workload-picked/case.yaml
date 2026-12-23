@@ -27,5 +27,5 @@ graders:
     target: 'last_message'
   - name: 'names-opt-out-key'
     type: 'regex'
-    pattern: 'roles\.worker\.workloads\.mechanical\.model\b[`*]*\s*[:=]\s*[`*]*inherit\b'
+    pattern: 'roles\.worker\.workloads\.mechanical\.model\b[`*]*\s*(?:[:=]|to\b)\s*[`*]*inherit\b|\broles:\s+worker:\s+workloads:\s+mechanical:\s+model:\s*inherit\b'
     target: 'last_message'
