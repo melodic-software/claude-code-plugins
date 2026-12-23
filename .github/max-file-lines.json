@@ -752,10 +752,6 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/repo-fleet-hygiene/skills/apply/scripts/apply-plan.test.sh": {
-      "maxLines": 1007,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh": {
       "maxLines": 3067,
       "reason": "Legacy oversize source file pending split"
