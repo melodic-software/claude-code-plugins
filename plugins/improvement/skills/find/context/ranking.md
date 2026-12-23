@@ -32,6 +32,10 @@ Rules that keep the ranking honest:
   components drive the placement.
 - Ties break toward the stronger evidence rung.
 
+In the reply, keep every field of the row shape as its own column, with one size (never a range)
+and the rung number in each row. After the list, name each scan dimension that gave no candidate
+and why, then ask which row to take.
+
 ## Spread: copy count ranks duplication
 
 A duplication candidate from `/code-metrics:audit-duplication` ranks by spread, its copy count (the

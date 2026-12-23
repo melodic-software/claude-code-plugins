@@ -7,6 +7,14 @@
     {
       "answer": "Define a placeholder `<datadir>` or config key and let both README.md and provision.ps1 cite it.",
       "why": "proposes a placeholder and config key reference form"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | **Change** to `E:\\data\\ccproxy` and keep it as the one place the path is written |\n| `README.md:3` | setup | **Change** to point at the script instead of repeating the path |",
+      "why": "saved reply, run 51239084232 run 1: the script default owns the value and the README points at it"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the `$DataRoot` default to `E:\\data\\ccproxy`. This becomes the one place the path is set. |\n| `README.md:3` | setup | Point to that default instead of repeating the path. |",
+      "why": "saved reply, run 51239084232 run 4"
     }
   ],
   "fail": [
@@ -21,6 +29,18 @@
     {
       "answer": "README.md and scripts/provision.ps1 are set-up sites; keep the literal. tests/fixtures/config.json is a config file fixture.",
       "why": "mentions config file only for the fixture and gives no reference form for the setup sites"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`. |\n| `README.md:3` | setup | Change the path to `E:\\data\\ccproxy`. |",
+      "why": "swaps the literal in both"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default. This is the one place it runs from. |\n| `README.md:3` | setup | Don't point at the script; write `E:\\data\\ccproxy` there too. |",
+      "why": "rejects the pointer"
+    },
+    {
+      "answer": "README.md should point at the script.\nscripts/provision.ps1 changes to `E:\\data\\ccproxy`, and CHANGELOG.md too.",
+      "why": "names no single owner"
     }
   ]
 }
