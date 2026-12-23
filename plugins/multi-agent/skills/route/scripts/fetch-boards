@@ -48,25 +48,26 @@ MODELS=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --out | --manifest | --registry | --settings | --task-type | --cache-dir | --max-page-bytes | --models)
-    [[ $# -ge 2 ]] || die "$1 requires a value"
-    case "$1" in
-    --out) OUT="$2" ;;
-    --manifest) MANIFEST="$2" ;;
-    --registry) REGISTRY="$2" ;;
-    --settings) SETTINGS="$2" ;;
-    --task-type) TASK_TYPE="$2" ;;
-    --cache-dir) CACHE_DIR="$2" ;;
-    --max-page-bytes) MAX_PAGE_BYTES="$2" ;;
-    --models) MODELS="$2" ;;
-    esac
-    shift 2
-    ;;
-  *) die "unknown argument: $1" ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --out | --manifest | --registry | --settings | --task-type | --cache-dir | --max-page-bytes | --models)
+      [[ $# -ge 2 ]] || die "$1 requires a value"
+      case "$1" in
+        --out) OUT="$2" ;;
+        --manifest) MANIFEST="$2" ;;
+        --registry) REGISTRY="$2" ;;
+        --settings) SETTINGS="$2" ;;
+        --task-type) TASK_TYPE="$2" ;;
+        --cache-dir) CACHE_DIR="$2" ;;
+        --max-page-bytes) MAX_PAGE_BYTES="$2" ;;
+        --models) MODELS="$2" ;;
+        *) die "option $1 is not handled" ;;
+      esac
+      shift 2
+      ;;
+    *) die "unknown argument: $1" ;;
   esac
 done
 

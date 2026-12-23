@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=sh
 self=$0
 while [ -L "$self" ]; do
   link=$(readlink "$self")
@@ -9,7 +10,10 @@ while [ -L "$self" ]; do
 done
 entry=$(dirname "$self")/statechart.ts
 version() {
-  command -v "$1" >/dev/null || { echo 0; return; }
+  command -v "$1" >/dev/null || {
+    echo 0
+    return
+  }
   "$1" --version 2>/dev/null | sed -n '1s/[^0-9]*\([0-9]*\)\.\([0-9]*\)\.\([0-9]*\).*/\1 \2 \3/p' | {
     read -r major minor patch
     echo $((${major:-0} * 1000000 + ${minor:-0} * 1000 + ${patch:-0}))
@@ -26,10 +30,14 @@ start() {
     fi ;;
     bun) [ "$v" -ge 1001005 ] && exec "$runtime" "$entry" "$@" ;;
     deno) [ "$v" -ge 2000000 ] && exec "$runtime" run --quiet --no-prompt --allow-read --allow-write --allow-run --allow-env "$entry" "$@" ;;
+    *) ;;
   esac
 }
 if [ "$1" = --runtime ]; then
-  [ -n "$2" ] || { echo "--runtime needs a file: Node, Bun or Deno." >&2; exit 2; }
+  [ -n "$2" ] || {
+    echo "--runtime needs a file: Node, Bun or Deno." >&2
+    exit 2
+  }
   runtime=$2
   shift 2
   case $(basename "$runtime") in

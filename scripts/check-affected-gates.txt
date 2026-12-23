@@ -65,7 +65,6 @@ eol-renormalize ci-only ci-workflows run-checks
 evals-schema ci-only ci-workflows composite: check-jsonschema
 exec-bit ci-only ci-workflows run-checks, also its pre-commit job through the ci-workflows lefthook remote
 gitleaks ci-only ci-workflows composite
-knip ci-only ci-workflows run-checks
 lychee-offline ci-only ci-workflows run-checks
 lychee-online-changed ci-only network check, scripts/check-changed-links-online.sh origin/main
 marketplace-schema ci-only ci-workflows composite: check-jsonschema

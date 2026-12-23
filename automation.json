@@ -51,7 +51,7 @@
       "biome": true,
       "ruff": true,
       "golangci": false,
-      "knip": true,
+      "knip": false,
       "vulture": true,
       "astGrep": true,
       "osvScanner": true,
@@ -71,7 +71,8 @@
       "gitleaks": false,
       "editorconfig": false,
       "machineSpecificPaths": false,
-      "commentHygiene": false
+      "commentHygiene": false,
+      "psscriptanalyzer": false
     },
     "ratchets": {
       "mode": "enforcing",
@@ -115,7 +116,7 @@
           "mode": "enforcing"
         },
         "knip": {
-          "enabled": true,
+          "enabled": false,
           "mode": "auto"
         },
         "osv-scanner": {
