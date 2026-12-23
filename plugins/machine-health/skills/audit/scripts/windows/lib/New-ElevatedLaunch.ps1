@@ -32,14 +32,6 @@ elevated"; the ask and launch rules: SKILL.md, "Elevated pass".
 . (Join-Path $PSScriptRoot 'Resolve-SkillRoot.ps1')
 . (Join-Path $PSScriptRoot 'Invoke-ElevatedBootstrap.ps1')
 
-if (-not ('MachineHealth.TokenElevationNative' -as [type])) {
-    Add-Type -Namespace 'MachineHealth' -Name 'TokenElevationNative' -MemberDefinition @'
-[DllImport("advapi32.dll", SetLastError = true)]
-public static extern bool GetTokenInformation(IntPtr tokenHandle, int tokenInformationClass,
-    out int tokenInformation, int tokenInformationLength, out int returnLength);
-'@
-}
-
 function Get-TokenElevationType {
     <#
     .SYNOPSIS
@@ -49,6 +41,14 @@ function Get-TokenElevationType {
     [CmdletBinding()]
     [OutputType([string])]
     param()
+
+    if (-not ('MachineHealth.TokenElevationNative' -as [type])) {
+        Add-Type -Namespace 'MachineHealth' -Name 'TokenElevationNative' -MemberDefinition @'
+[DllImport("advapi32.dll", SetLastError = true)]
+public static extern bool GetTokenInformation(IntPtr tokenHandle, int tokenInformationClass,
+    out int tokenInformation, int tokenInformationLength, out int returnLength);
+'@
+    }
 
     $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
     try {

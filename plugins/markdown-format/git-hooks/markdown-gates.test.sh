@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # test-scope: plugins/markdown-format/git-hooks/markdown-gates.sh
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
@@ -313,6 +315,25 @@ if [[ -L "$DIR/rule.cjs" ]]; then
 else
   echo "skip: symlinks unavailable on this host"
 fi
+
+new_dir
+git -C "$DIR" init -q
+printf 'module.exports = {};\n' >"$DIR/a.cjs"
+printf 'module.exports = 1;\n' >"$DIR/b.cjs"
+printf '{ "customRules": ["./a.cjs", "./b.cjs"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
+want="$(
+  printf '%s\n' "$ROOT"
+  printf 'config\t%s\t%s\n' "$ROOT/.markdownlint-cli2.jsonc" "$(git hash-object --no-filters "$DIR/.markdownlint-cli2.jsonc")"
+  for m in a b; do printf 'module\t%s\t%s\n' "$ROOT/$m.cjs" "$(git hash-object --no-filters "$DIR/$m.cjs")"; done
+)"
+want="$(git hash-object --no-filters --stdin <<<"$want")"
+rt_git() { git "$@"; }
+expect "the approval directory is named by the hash of the root, each config and each module" "gate md-$want" "$(
+  cd "$DIR" || exit 1
+  MD_CODE_CONFIGS=(./.markdownlint-cli2.jsonc) MD_TRUST_BLOCK=""
+  md_trust .
+  printf '%s %s' "$MD_TRUST" "${MD_TRUST_DIR##*/}"
+)"
 
 echo "markdown-gates: $PASS passed, $FAIL failed"
 ((FAIL == 0))
