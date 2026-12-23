@@ -124,8 +124,6 @@ census_run() {
   CENSUS_COUNT="${CENSUS_COUNT%%[[:space:]]*}"
 }
 
-ARM_WARM=""
-
 run_arm() {
   local label="$1" command="$2"
   local warm_first="" i
@@ -141,13 +139,12 @@ run_arm() {
       harness_die "arm '$label' counted $warm_first and $CENSUS_COUNT spawns on two WARM runs against an UNCHANGED subject. harness-integrity.md rule 1: two runs against an unchanged subject must agree, or the harness is a variable rather than an instrument. Run 1 was discarded as cold, so this is not a cold-cache artifact. Do not report a before/after delta from this harness until it is stable."
     fi
   done
-  ARM_WARM="$warm_first"
 }
 
 run_arm "$BEFORE_LABEL" "$BEFORE_COMMAND"
-before_warm="$ARM_WARM"
+before_warm="$CENSUS_COUNT"
 run_arm "$AFTER_LABEL" "$AFTER_COMMAND"
-after_warm="$ARM_WARM"
+after_warm="$CENSUS_COUNT"
 
 printf 'COUNTER        %s=%s -> %s=%s  delta=%s\n' \
   "$BEFORE_LABEL" "$before_warm" "$AFTER_LABEL" "$after_warm" \
