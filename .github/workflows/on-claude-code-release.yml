@@ -185,13 +185,16 @@ jobs:
         env:
           RELEASE: ${{ needs.select-release.outputs.release }}
           SCRUB_PASSED: ${{ needs.verify-env-scrub.outputs.passed == 'true' || needs.verify-env-scrub-subscription.outputs.passed == 'true' || needs.verify-env-scrub-fallback.outputs.passed == 'true' }}
+          SCRUB_FAILED: ${{ needs.verify-env-scrub.outputs.failed == 'true' || needs.verify-env-scrub-subscription.outputs.failed == 'true' || needs.verify-env-scrub-fallback.outputs.failed == 'true' }}
           FLAGS_PASSED: ${{ needs.check-release-surfaces.outputs.passed == 'true' }}
         run: |
-          result=failed
+          result=unfinished
+          if [[ "$SCRUB_PASSED" == "true" || "$SCRUB_FAILED" == "true" ]]; then result=failed; fi
           if [[ "$SCRUB_PASSED" == "true" && "$FLAGS_PASSED" == "true" ]]; then result=passed; fi
           jq -n --arg r "$RELEASE" --arg s "$SCRUB_PASSED" --arg f "$FLAGS_PASSED" '{release:$r,scrub_passed:$s,flags_passed:$f}' >"$RUNNER_TEMP/result.json"
           echo "result=$result" >>"$GITHUB_OUTPUT"
       - name: Upload the result
+        if: steps.result.outputs.result != 'unfinished'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: on-claude-code-release-${{ steps.result.outputs.result }}-${{ needs.select-release.outputs.release }}

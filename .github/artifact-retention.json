@@ -38,6 +38,7 @@
     "key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
+        ".github/workflows/on-claude-code-release.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window",
         ".github/workflows/_upstream-apply-changelog-select.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window"
       ],
       "reason": "The marker only says ISSUE_LANE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/_upstream-apply-changelog-leg.yml); the gate counts it for its window, KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, so a day covers any window and an expired marker runs the key.",

@@ -78,7 +78,7 @@ test("a read that fails stops the run and starts no check", async () => {
 
 const workflow = (name: string) => workflowText(readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8"));
 
-test("the result is passed only when a scrub leg and the flag check both ran and passed", () => {
+test("the result is passed only when both checks passed, and a scrub probe with no verdict records nothing", () => {
   const caller = workflow("on-claude-code-release.yml");
   for (const [file, job] of [["_upstream-apply-changelog-scrub.yml", "verify-env-scrub"], ["_upstream-apply-changelog-native.yml", "check-claude-function-flags"]] as const) {
     assert.equal(workflow(file).outputs(job).passed, "${{ steps.check.outcome == 'success' }}", file);
@@ -87,16 +87,31 @@ test("the result is passed only when a scrub leg and the flag check both ran and
   for (const job of ["verify-env-scrub", "verify-env-scrub-subscription", "verify-env-scrub-fallback"]) {
     assert.ok(env.SCRUB_PASSED.includes(`needs.${job}.outputs.passed == 'true'`), job);
   }
+  assert.equal(
+    workflow("_upstream-apply-changelog-scrub.yml").outputs("verify-env-scrub").failed,
+    `\${{ steps.check.outcome == 'failure' && !contains(fromJSON('["rate-limit","overloaded","credit-stop","auth"]'), steps.probe.outputs.lane-class) }}`,
+  );
+  for (const job of ["verify-env-scrub", "verify-env-scrub-subscription", "verify-env-scrub-fallback"]) {
+    assert.ok(env.SCRUB_FAILED.includes(`needs.${job}.outputs.failed == 'true'`), job);
+  }
   assert.equal(env.FLAGS_PASSED, "${{ needs.check-release-surfaces.outputs.passed == 'true' }}");
   const script = text.slice(text.indexOf("run: |\n") + 7).replace(/^ {10}/gm, "");
   const dir = mkdtempSync(path.join(tmpdir(), "record-result-"));
   try {
     const output = path.join(dir, "output");
-    for (const [scrub, flags, result] of [["true", "true", "passed"], ["false", "true", "failed"], ["true", "false", "failed"], ["", "", "failed"]]) {
+    for (const [scrub, scrubFailed, flags, result] of [
+      ["true", "false", "true", "passed"],
+      ["false", "true", "true", "failed"],
+      ["false", "true", "false", "failed"],
+      ["true", "false", "false", "failed"],
+      ["false", "false", "true", "unfinished"],
+      ["false", "false", "false", "unfinished"],
+      ["", "", "", "unfinished"],
+    ]) {
       writeFileSync(output, "");
       const run = spawnSync("bash", ["-e", "-c", script], {
         encoding: "utf8",
-        env: { PATH: process.env.PATH, RUNNER_TEMP: dir, GITHUB_OUTPUT: output, RELEASE, SCRUB_PASSED: scrub, FLAGS_PASSED: flags },
+        env: { PATH: process.env.PATH, RUNNER_TEMP: dir, GITHUB_OUTPUT: output, RELEASE, SCRUB_PASSED: scrub, SCRUB_FAILED: scrubFailed, FLAGS_PASSED: flags },
       });
       assert.equal(run.status, 0, run.stderr);
       assert.equal(readFileSync(output, "utf8"), `result=${result}\n`);
@@ -105,5 +120,6 @@ test("the result is passed only when a scrub leg and the flag check both ran and
     rmSync(dir, { recursive: true, force: true });
   }
   assert.equal(caller.stepNamed("record-result", "Upload the result").inputs.name, "on-claude-code-release-${{ steps.result.outputs.result }}-${{ needs.select-release.outputs.release }}");
+  assert.equal(caller.stepNamed("record-result", "Upload the result").if, "steps.result.outputs.result != 'unfinished'");
   assert.equal(caller.stepNamed("record-result", "Fail when a check did not pass").if, "steps.result.outputs.result != 'passed'");
 });

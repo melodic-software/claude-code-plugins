@@ -45,6 +45,9 @@ on:
       passed:
         description: "`true` when this leg ran the probe and it passed."
         value: ${{ jobs.verify-env-scrub.outputs.passed }}
+      failed:
+        description: "`true` when this leg ran the probe and it failed; a usage limit, an overload, a credit stop or a refused credential is no result."
+        value: ${{ jobs.verify-env-scrub.outputs.failed }}
 
 permissions: {}
 
@@ -64,6 +67,7 @@ jobs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
       passed: ${{ steps.check.outcome == 'success' }}
+      failed: ${{ steps.check.outcome == 'failure' && !contains(fromJSON('["rate-limit","overloaded","credit-stop","auth"]'), steps.probe.outputs.lane-class) }}
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
