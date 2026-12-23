@@ -141,8 +141,8 @@ Absent sections are absent, never empty.
 
 - `convention_source`: not read. The pointer was a `## convention_source` H2 of the retired
   `.claude/source-control.md`, and the team YAML has no such key (the schema allows no other key).
-  The guardrails resolver reads the git-tracked `docs/conventions/source-control/commit-convention.yml`
-  only for a key the team YAML lacks. Its rungs and fail-closed contract are owned by the
+  The guardrails resolver reads the git-tracked `docs/conventions/source-control/commit-convention.yml`,
+  then the commit convention the named `standards_repository` ships, only for a key the team YAML lacks. Its rungs and fail-closed contract are owned by the
   [commit-convention enforcement README](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/commit-convention/README.md).
 
 ## YAML keys (`docs/conventions/source-control.yaml`)

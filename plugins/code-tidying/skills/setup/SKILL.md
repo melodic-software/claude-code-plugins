@@ -100,7 +100,8 @@ and do not run a tidy sweep (that is `/code-tidying:tidy`).
    `comment-settings.sh --list comment_lint_allow` lists the allow patterns and
    `--list comment_lint_exclude` the excluded path globs and `--list comment_lint_keep_opening`
    the globs whose opening comment block passes. A `comment_lint`
-   `invalid` line is a FAIL naming the file. When the level is `report` or `block`, probe
+   `invalid` line is a FAIL naming the file; one that says the clone has no checkout of the
+   standards repository is a WARN with the fix it gives. When the level is `report` or `block`, probe
    `python3 -c 'import pygments'` with the `python3` on `PATH`: a failure is a FAIL, since the entry
    then reports pygments missing at every commit. Report `python3` and `pygments` as the tools to
    provision before an unattended session.

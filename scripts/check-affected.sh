@@ -502,7 +502,7 @@ fi
 
 comment_lint=plugins/code-tidying/git-hooks/comment-lint.sh
 comment_lint_merge_base_diff() {
-  local d="$out.cl" f files home head
+  local d="$out.cl" f files home head std="" rc=0 policy=components/comment-policy/comment-policy.org.yaml
   head="$(git rev-parse HEAD)" &&
     git -c init.defaultBranch=lint init --quiet --template= "$d" &&
     printf '%s\n' "$(cd "$(git rev-parse --git-common-dir)/objects" && pwd -P)" >"$d/.git/objects/info/alternates" &&
@@ -520,7 +520,11 @@ comment_lint_merge_base_diff() {
   while IFS= read -r f; do
     copy_from_merge_base "${home%/}/$f" || return 2
   done <<<"$files"
-  (cd "$d" && AI_AGENT=ci sh "$tools/$comment_lint")
+  [[ -f "$d/${home%/}/${policy##*/}" ]] || std="$(org_config "$policy")" || std=""
+  (cd "$d" && STANDARDS_DIR="${std:+"${std%"/$policy"}"}" AI_AGENT=ci sh "$tools/$comment_lint") >"$d/.git/lint.log" 2>&1 || rc=$?
+  cat "$d/.git/lint.log"
+  sed -n 's/^code-tidying: \(.*; the comment lint did not run\)$/SKIP \1/p' "$d/.git/lint.log"
+  return "$rc"
 }
 if ((${#changed[@]} == 0)); then
   skip comment-lint "no changed files"

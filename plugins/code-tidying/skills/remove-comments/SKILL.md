@@ -39,7 +39,8 @@ Each key resolves through four layers, lowest first, a later one winning: the de
 `userConfig`, the team layer, and the personal override; a policy key also reads the org baseline
 below the team layer. For the comment policy keys
 (`comment_posture`, `comment_keep_list`, `class_c_max_lines`) the team layer is
-`<home>/comment-policy.yaml` over the org baseline `<home>/comment-policy.org.yaml` (the team file
+`<home>/comment-policy.yaml` over the org baseline `<home>/comment-policy.org.yaml`, else the one the repository's
+`standards_repository` ships (the team file
 may tighten the org posture, never loosen it), and the personal override is
 `<home>/comment-policy.local.yaml`; for the others it is `<home>/code-tidying.yaml` and `<home>/code-tidying.local.yaml`. `<home>` is the
 repository's bound convention home, else `docs/conventions` (the settings line above, from

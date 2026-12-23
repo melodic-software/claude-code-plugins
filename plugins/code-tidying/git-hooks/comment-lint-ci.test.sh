@@ -188,6 +188,25 @@ check 'a base team file looser than the org file still blocks' '1' "$?"
 check 'a base team file looser than the org file is named' '1' \
   "$(grep -c "^comment-settings: $TEAM sets comment_lint: off, looser than block in $ORG; block stands$" <<<"$out")"
 
+clone="$(new_clone standards off)"
+git -C "$TMP/origin.standards" rm -q "$TEAM"
+mkdir -p "$TMP/origin.standards/docs/conventions"
+printf 'standards_repository: acme/rules\n' >"$TMP/origin.standards/docs/conventions/source-control.yaml"
+commit_all "$TMP/origin.standards" 'the base names a standards repository'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+planted >>"$clone/src/app.py"
+git -C "$clone" rm -q docs/conventions/source-control.yaml
+commit_all "$clone" 'planted, standards_repository removed'
+out="$(run_gate "$clone")"
+check 'a named standards repository with no checkout does not fail the change' '0' "$?"
+check 'a named standards repository with no checkout is reported' '1' "$(grep -c 'comment_lint acme/rules:.*did not run$' <<<"$out")"
+shipped="$clone/.git/info/lefthook-remotes/rules-main/components/comment-policy"
+mkdir -p "$shipped"
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$shipped/comment-policy.org.yaml"
+run_gate "$clone" >/dev/null
+check 'the base names a standards repository: its level blocks, though the branch removes the name' '1' "$?"
+
 clone="$(new_clone personal block)"
 planted >>"$clone/src/app.py"
 printf 'comment_posture: explanatory\n' >"$clone/docs/conventions/comment-policy.local.yaml"

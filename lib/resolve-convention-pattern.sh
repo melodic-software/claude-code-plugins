@@ -9,6 +9,7 @@ readonly PR_DEFERRAL='Same as `subject_pattern`.'
 readonly TEAM_YAML_REL="docs/conventions/source-control.yaml"
 readonly PERSONAL_YAML_REL="docs/conventions/source-control.local.yaml"
 readonly WELL_KNOWN_NEUTRAL="docs/conventions/source-control/commit-convention.yml"
+readonly SHIPPED_NEUTRAL="components/commit-convention/commit-convention.yml"
 
 case "${1:-}" in
   --help | -h)
@@ -16,7 +17,8 @@ case "${1:-}" in
 Resolve the enforcement pattern for a source-control convention key to a POSIX ERE.
 Usage: resolve-convention-pattern.sh [--layer] <repo_root> <subject_pattern|pr_title_pattern>
   --layer  print the repo-relative file that supplied the key's value instead of the pattern
-           (an absolute path when a linked worktree reads the main checkout's personal file)
+           (an absolute path when a linked worktree reads the main checkout's personal file;
+           "<path> of <owner>/<repo>" when the repository standards_repository names supplies it)
 Exit status:
   0  a pattern was emitted (enforce it)
   1  no enforcement (unresolved, or not expressible in ERE; stdout empty)
@@ -252,6 +254,10 @@ resolve_neutral() {
   NEUTRAL_REL="$WELL_KNOWN_NEUTRAL"
   in_repo_or_exit "$WELL_KNOWN_NEUTRAL" "the folder-form file"
   read_neutral
+  check_neutral_dialect
+}
+
+check_neutral_dialect() {
   if [ -n "$NEUTRAL_DIALECT" ] && [ "$NEUTRAL_DIALECT" != "posix-ere" ]; then
     printf '%s\n' "resolve-convention-pattern: $NEUTRAL_REL declares dialect '$NEUTRAL_DIALECT'; enforcement consumes posix-ere only — enforcement disabled." >&2
     exit 1
@@ -316,14 +322,16 @@ if [ "$key_in_yaml" -eq 0 ] || [ "$subject_in_yaml" -eq 0 ]; then
   [ "$subject_in_yaml" -eq 1 ] || check_neutral_key subject_pattern
 fi
 
-raw_value "$key"
-value="$RV"
-layer="$RV_LAYER"
-
-if [ "$key" = "pr_title_pattern" ] && [ "$TV" = "$PR_DEFERRAL" ]; then
-  raw_value "subject_pattern"
+resolve_value() {
+  raw_value "$key"
   value="$RV"
-fi
+  layer="$RV_LAYER"
+  if [ "$key" = "pr_title_pattern" ] && [ "$TV" = "$PR_DEFERRAL" ]; then
+    raw_value "subject_pattern"
+    value="$RV"
+  fi
+}
+resolve_value
 
 rcp_git_clean() {
   (
@@ -348,6 +356,36 @@ strip_cr() {
     esac
   done
 }
+
+NO_CHECKOUT=""
+read_standards() {
+  yaml_lookup standards_repository
+  case "$YAML_VAL" in
+    ?*/?*) ;;
+    *) return 0 ;;
+  esac
+  rs_dir="${STANDARDS_DIR:-}"
+  if [ -z "$rs_dir" ]; then
+    rs_common="$(rcp_git_clean -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || rs_common="$repo_root/.git"
+    strip_cr "$rs_common"
+    rs_dir="$SC_OUT/info/lefthook-remotes/${YAML_VAL##*/}-main"
+  fi
+  if [ ! -d "$rs_dir" ]; then
+    NO_CHECKOUT="$TEAM_YAML_REL names $YAML_VAL, the source of $key here, but this clone has no checkout of it; enforcement disabled. Fix: run \`lefthook install\`, which fetches it, or set STANDARDS_DIR to a checkout. Looked in $rs_dir"
+    return 0
+  fi
+  [ -f "$rs_dir/$SHIPPED_NEUTRAL" ] || return 0
+  NEUTRAL_FILE="$rs_dir/$SHIPPED_NEUTRAL"
+  NEUTRAL_REL="$SHIPPED_NEUTRAL of $YAML_VAL"
+  NEUTRAL_READY=1
+  read_neutral
+  check_neutral_dialect
+  check_neutral_key "$key"
+  resolve_value
+}
+if [ -z "$value" ]; then
+  read_standards
+fi
 
 main_checkout() {
   MAIN_ROOT=""
@@ -419,7 +457,10 @@ if [ -z "$value" ] && [ "$key" = "subject_pattern" ]; then
   read_personal
 fi
 
-[ -n "$value" ] || exit 1
+if [ -z "$value" ]; then
+  [ -z "$NO_CHECKOUT" ] || printf '%s\n' "resolve-convention-pattern: $NO_CHECKOUT" >&2
+  exit 1
+fi
 
 if is_non_ere "$value"; then
   printf '%s\n' "resolve-convention-pattern: $key is not POSIX ERE (a PCRE-only construct: a (?...) group, or a backslash-letter/backslash-digit escape such as \\d \\A \\t \\1); enforcement disabled -- author the pattern in POSIX ERE (e.g. [0-9] not \\d) to enable the gate." >&2
