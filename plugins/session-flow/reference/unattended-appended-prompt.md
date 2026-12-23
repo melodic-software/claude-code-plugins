@@ -1,6 +1,7 @@
 # Unattended run
 
-On Claude Fable 5 or Fable 5.1 (the guides these lines come from), follow the two paragraphs
+On Claude Fable 5 or Fable 5.1 (the guides these lines come from), and on Claude Opus or Sonnet 5.5
+or later (their guides give the same advice), follow the two paragraphs
 after this one; on another model, skip them.
 
 You are running without a person watching, and nobody can answer a question mid-task, so asking
@@ -34,3 +35,4 @@ For every unattended run (all models):
   concise entry to the run's harness-problem sink (`.claude/lane-problems/<stamp>-<lane>.json`
   carrying `{"harnessProblems": [...]}` for loop lanes, or the path named in your launch prompt)
   rather than absorbing it silently.
+  With no sink named, list each one under a `Problems` heading in the final report.
