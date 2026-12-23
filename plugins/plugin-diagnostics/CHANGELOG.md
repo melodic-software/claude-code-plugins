@@ -3,6 +3,12 @@
 All notable changes to the `plugin-diagnostics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.5] - 2026-12-23
+
+### Changed
+
+- The README says when it was seen that a marketplace update does not install this plugin, without a link to a repository decision record.
+
 ## [1.1.4] - 2026-12-23
 
 ### Fixed

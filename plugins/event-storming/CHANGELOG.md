@@ -3,6 +3,12 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.23] - 2026-12-23
+
+### Changed
+
+- The Miro integration notes cite the miro record in the plugin acceptance security reviews instead of a deleted decision record.
+
 ## [0.11.22] - 2026-12-21
 
 ### Changed

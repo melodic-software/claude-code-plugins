@@ -3,6 +3,14 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.32.3] - 2026-12-23
+
+### Changed
+
+- `/machine-health:audit` reads each reference at the step that needs it, and on macOS and Linux only the not-implemented page. The discovery pass offers up to three ideas, or none, instead of always at least one.
+
+- The approvals guide says why mutes are not kept in `approvals.json`, and the finding key notes say what a key change must ship with.
+
 ## [0.32.2] - 2026-12-21
 
 ### Changed
