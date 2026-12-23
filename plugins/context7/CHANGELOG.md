@@ -3,6 +3,12 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.1] - 2026-12-23
+
+### Fixed
+
+- `lookup`: with no global `ctx7` and no MCP server, it runs each command through `npx ctx7@latest` instead of skipping Context7, and it tells the user when it left a credential out of a query.
+
 ## [1.2.0] - 2026-12-23
 
 ### Changed
