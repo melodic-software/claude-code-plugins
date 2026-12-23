@@ -121,7 +121,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "lib/ui-feedback/test_notes_bridge.py": {
-      "maxLines": 1081,
+      "maxLines": 1046,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/actionlint/lib/prerequisites.mjs": {
@@ -1045,7 +1045,7 @@
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_cost.py": {
-      "maxLines": 1077,
+      "maxLines": 1054,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_policy_readers.py": {

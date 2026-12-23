@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/*
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/* plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
 
 from __future__ import annotations
 
