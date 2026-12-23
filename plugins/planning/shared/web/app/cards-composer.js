@@ -1,4 +1,4 @@
-import { AV, answerLine, assetUrl, ctxBadge, ring, smooth, sync } from "./dom-utils.js";
+import { AV, answerLine, assetUrl, ctxBadge, plural, ring, smooth, sync } from "./dom-utils.js";
 import { icon } from "./icons.js";
 
 export function initCardsComposer(ctx) {
@@ -312,8 +312,8 @@ export function initCardsComposer(ctx) {
     k.vote.setAttribute("aria-pressed", String(k.mine)); k.vote.disabled = isMe(a.cid) || locked || ro;
     k.vote.title = isMe(a.cid) ? "Your answer" : ro ? "This round went to Claude" : k.other ? (k.mine ? "Stop backing this option" : q?.format === "choice" ? "Back this option: it becomes your pick" : "Back this option") : k.mine ? "Remove your vote" : "Vote for this answer";
     const voterNames = named.length ? `: ${names(named.map(c => ({ name: nameOf(c) })))}` : "", noun = k.other ? "backer" : "vote";
-    k.vote.setAttribute("aria-label", `${k.other && !isMe(a.cid) ? (k.mine ? "Backing this option. " : "Back this option. ") : ""}${votes.length} ${noun}${votes.length === 1 ? "" : "s"}${k.mine ? ", including you" : ""}${voterNames}`);
-    li.setAttribute("aria-label", `${who}${tagTxt ? ", " + tagTxt.toLowerCase() : ""}, ${votes.length} ${noun}s`);
+    k.vote.setAttribute("aria-label", `${k.other && !isMe(a.cid) ? (k.mine ? "Backing this option. " : "Back this option. ") : ""}${plural(votes.length, noun)}${k.mine ? ", including you" : ""}${voterNames}`);
+    li.setAttribute("aria-label", `${who}${tagTxt ? ", " + tagTxt.toLowerCase() : ""}, ${plural(votes.length, noun)}`);
     if (k.goWith) {
       k.goWith.hidden = !s.voting || locked || ro || isMe(a.cid) || !answerLine(myRec(qid)) || isChoice(q) || gather;
       k.lockThis.hidden = locked || !Core.canModerate() || (isChoice(q) && q.format !== "confirm" && !k.other) || gather || q?.purpose === "poll";

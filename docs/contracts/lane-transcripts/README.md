@@ -65,8 +65,8 @@ The current reader is the session-flow plugin's `scripts/lane_legs.py`.
 | `total_cost_usd` | The CLI's own cost estimate from the last `result` message, subagents included; not a bill; null when absent | yes |
 | `model_usage` | Per model the `result` message's `modelUsage` names: `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens` and `cost_usd`, subagents included; null with no result | yes |
 | `trace_id` | The id that joins the row to its run attempt's lane-outcome records and spans; null when the run id or attempt is not a positive integer | yes |
-| `failure_class` | The class every lane-outcome record of the run attempt names; null when they all succeeded, disagree, or none is held | yes |
-| `failure_class_source` | Which case set `failure_class`: `lane-outcome` (the records agree), `disagree` (they differ) or `none` (no record held) | yes |
+| `failure_class` | The class every counted lane-outcome record of the run attempt names; null when they all succeeded, disagree, or none is counted. The records whose `jobId` is the row's `leg_key` count when there are any, else the ones with no `jobId` | yes |
+| `failure_class_source` | Which case set `failure_class`: `lane-outcome` (the records agree), `disagree` (they differ) or `none` (no record counted) | yes |
 | `transcript` | The transcript's path relative to the sink, or null once retention removed it | yes |
 | `pruned` | Why `transcript` is null (`age`, `cap`, `missing`), absent while it is set | yes |
 | `telemetry` | The leg's telemetry path relative to the sink, or null when the leg kept none, it did not open, or retention removed it | yes |

@@ -198,9 +198,12 @@ if ((${#js_files[@]} > 0)); then
         fi
         if [[ "$file" != "$base_file" ]]; then
           base_file="$file"
-          base_src="$(git -C "$root" show "$base:$file" 2>/dev/null || true)"
+          base_src="$(git -C "$root" show "$base:$file" 2>/dev/null | awk '
+            /^[ \t]*export([ \t]+type)?[ \t]*[{]/ { in_list = 1 }
+            /[}]/ { in_list = 0 }
+            { printf "%s%s", $0, (in_list ? " " : "\n") }' || true)"
         fi
-        if ! grep -qE "(^|[^A-Za-z0-9_])export[[:space:]].*([^A-Za-z0-9_]|^)${sym}([^A-Za-z0-9_]|$)" <<<"$base_src"; then
+        if ! grep -qE "(^|[^A-Za-z0-9_\$])export([[:space:]].*)?[^A-Za-z0-9_\$]${sym//\$/\\\$}([^A-Za-z0-9_\$]|\$)" <<<"$base_src"; then
           findings+="${file}: unused ${kind} ${sym}"$'\n'
         fi
       done <<<"$raw_findings"

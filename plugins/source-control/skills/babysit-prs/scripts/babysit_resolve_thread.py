@@ -826,7 +826,7 @@ def verify_disposition(
     validated by a check that never looked at its evidence.
     """
     if evidence.disposition == "fixed":
-        return verify_fix_commit(repo, number, str(evidence.fix_commit))
+        return verify_fix_commit(repo, number, str(evidence.fix_commit).strip())
     if evidence.disposition == "deferred":
         return verify_tracker_item(repo, str(evidence.tracker_item))
     if evidence.disposition == "incorrect":

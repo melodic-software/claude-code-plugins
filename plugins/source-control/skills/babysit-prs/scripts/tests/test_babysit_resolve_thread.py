@@ -1157,7 +1157,7 @@ class IndependentResolverEvidence(unittest.TestCase):
     def test_fixed_resolves_when_the_sha_is_reachable_from_head(self) -> None:
         code, payload = _run_independent(
             [_bot_thread()],
-            _independent_argv("--disposition", "fixed", "--fix-commit", FIX_SHA),
+            _independent_argv("--disposition", "fixed", "--fix-commit", f" {FIX_SHA} "),
             gh_results=[
                 _pr_view_ok(),
                 _proc(0, json.dumps({"status": "ahead", "behind_by": 0})),

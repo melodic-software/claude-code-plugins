@@ -68,6 +68,11 @@ class MatchPathTests(unittest.TestCase):
         self.assertEqual(adapter_paths.match_path(location, {**short, **long}), "short")
         self.assertEqual(adapter_paths.match_path(location, {**long, **short}), "long")
 
+    def test_a_root_file_does_not_claim_a_nested_file_of_the_same_name(self) -> None:
+        wanted = {"index.js": "index.js", "src/index.js": "src/index.js"}
+        nested = (Path.cwd() / "src" / "index.js").as_posix()
+        self.assertEqual(adapter_paths.match_path(nested, wanted), "src/index.js")
+
 
 class AdapterCommandLineTests(unittest.TestCase):
     def test_the_line_counter_reads_its_files_from_the_listing(self) -> None:
