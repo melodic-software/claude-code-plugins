@@ -3,7 +3,7 @@ import { OutcomeError } from '../policy/outcomes.mjs';
 import { ToolInputError } from '../policy/refusals.mjs';
 import { ALL_TRANSIENT_ERRORS } from './target-profile.mjs';
 
-const LOGIN_FAILED = 18456;
+export const LOGIN_FAILED = 18456;
 const LOGIN_FAILURE_WINDOW_MS = 60_000;
 const THROTTLED = 40501;
 const THROTTLED_FLOOR_MS = 10_000;
@@ -31,15 +31,16 @@ const retiredError = (environment) =>
 
 const hostKey = ({ server, port }) => `${server.toLowerCase()}:${port ?? ''}`;
 
+export const authOf = (binding, role) => (role === 'write' ? binding.write?.auth : binding.auth);
+
 /** The driver target fields a pooled connection was opened with, for one environment and role. */
 function connectionIdentity(binding, role, settings) {
-  const auth = role === 'write' ? binding.write?.auth : binding.auth;
   const { encrypt, trustServerCertificate, hostNameInCertificate, caFile } = settings.connection;
   return {
     server: binding.server.toLowerCase(),
     port: binding.port,
     database: JSON.stringify([binding.databases, binding.defaultDatabase ?? null]),
-    role: auth,
+    role: authOf(binding, role),
     tls: JSON.stringify([encrypt, trustServerCertificate, hostNameInCertificate ?? null, caFile ?? null]),
   };
 }
@@ -83,14 +84,13 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   /** Pools a retire with replace took out of the map; they count toward maxPools until their last connection closes. */
   const replaced = new Set();
   let closed = false;
-  let nextEntry = 0;
 
   const heldPools = () => [...pools.values(), ...replaced].filter((pool) => pool.open > 0).length;
 
   function poolFor(key, binding, role, settings) {
     let pool = pools.get(key);
     if (pool === undefined) {
-      pool = { key, environment: binding.environment, role, roles: new Set(), settings, host: hostKey(binding), open: 0, idle: [], retired: false, closing: 0 };
+      pool = { key, environment: binding.environment, role, roles: new Set(), settings, host: hostKey(binding), open: 0, idle: [], retired: false };
       pools.set(key, pool);
     }
     pool.roles.add(role);
@@ -116,6 +116,8 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
         pump();
       });
   }
+
+  const closeIdle = (pool, reason) => [...pool.idle].map((entry) => closeEntry(pool, entry, reason));
 
   function expired(pool, entry) {
     return clock.monotonic() - entry.openedAt >= pool.settings.connection.maxLifetimeMs;
@@ -148,7 +150,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
 
   function freeAPool() {
     const idleOnly = [...pools.values()].find((pool) => pool.open > 0 && pool.idle.length === pool.open);
-    if (idleOnly) for (const entry of [...idleOnly.idle]) closeEntry(idleOnly, entry, 'pool-cap');
+    if (idleOnly) closeIdle(idleOnly, 'pool-cap');
   }
 
   /** A grant for the waiter, or undefined while it must wait; may start closes that free room. */
@@ -178,10 +180,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       if (seen.has(waiter.pool)) continue;
       seen.add(waiter.pool);
       const grant = tryGrant(waiter.pool, waiter.target);
-      if (grant) {
-        waiters.splice(waiters.indexOf(waiter), 1);
-        waiter.settle(() => waiter.resolve(admit(waiter.pool, grant)));
-      }
+      if (grant) waiter.settle(() => waiter.resolve(admit(waiter.pool, grant)));
     }
   }
 
@@ -195,19 +194,16 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     }
     return new Promise((resolve, reject) => {
       const waiter = { pool, target, resolve, reject, done: false };
-      const leave = () => {
-        const at = waiters.indexOf(waiter);
-        if (at >= 0) waiters.splice(at, 1);
-      };
       waiter.settle = (action) => {
         if (waiter.done) return;
         waiter.done = true;
+        const at = waiters.indexOf(waiter);
+        if (at >= 0) waiters.splice(at, 1);
         clock.clearTimeout(waiter.timer);
         signal?.removeEventListener('abort', waiter.onAbort);
         action();
       };
       waiter.timer = clock.setTimeout(() => {
-        leave();
         waiter.settle(() =>
           reject(
             new OutcomeError(`${environment}: every connection the environment allows stayed in use for the whole time budget`, {
@@ -219,7 +215,6 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
         );
       }, Math.max(0, deadline - clock.monotonic()));
       waiter.onAbort = () => {
-        leave();
         waiter.settle(() => reject(new CallCancelled()));
       };
       signal?.addEventListener('abort', waiter.onAbort, { once: true });
@@ -255,11 +250,10 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     });
   }
 
-  function recordConnect(environment, settings, trial, outcome) {
+  function recordConnect(environment, settings, trial, failed) {
     if (!(settings.breaker.enabled ?? true)) return;
     const breaker = breakerFor(environment, settings);
-    if (trial) breaker.trial = false;
-    if (outcome === 'success' || outcome === 'reachable') {
+    if (!failed) {
       if (breaker.open) log({ event: 'breaker-closed', environment });
       Object.assign(breaker, { failures: 0, open: false, breakMs: settings.breaker.breakMs });
       return;
@@ -309,23 +303,19 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     });
   }
 
+  function connectCode(error) {
+    const kind = error?.kind;
+    if (kind === 'tls' || kind === 'timeout') return kind;
+    if (kind !== 'login') return 'unreachable';
+    if (DATABASE_REFUSALS.has(error.number)) return 'database-unavailable';
+    return TRANSIENT.has(error.number) ? 'unreachable' : 'auth-failed';
+  }
+
   function connectOutcome(error, environment) {
     if (error instanceof OutcomeError || error instanceof CallCancelled || error instanceof ToolInputError) return error;
     const message = `${environment}: ${error?.message ?? 'the connection failed'}`;
-    switch (error?.kind) {
-      case 'login':
-        if (DATABASE_REFUSALS.has(error.number)) return new OutcomeError(message, { code: 'database-unavailable', phase: 'connect', environment, cause: error });
-        if (TRANSIENT.has(error.number)) return new OutcomeError(message, { code: 'unreachable', phase: 'connect', environment, cause: error });
-        return new OutcomeError(message, { code: 'auth-failed', phase: 'connect', environment, cause: error });
-      case 'tls':
-        return new OutcomeError(message, { code: 'tls', phase: 'connect', environment, cause: error });
-      case 'timeout':
-        return new OutcomeError(message, { code: 'timeout', phase: 'connect', environment, cause: error });
-      case 'config':
-        return new ToolInputError(message, { code: 'config-invalid', environment });
-      default:
-        return new OutcomeError(message, { code: 'unreachable', phase: 'connect', environment, cause: error });
-    }
+    if (error?.kind === 'config') return new ToolInputError(message, { code: 'config-invalid', environment });
+    return new OutcomeError(message, { code: connectCode(error), phase: 'connect', environment, cause: error });
   }
 
   const transient = (error) => Boolean(error?.transient) || (error?.kind === 'login' && TRANSIENT.has(error.number));
@@ -350,7 +340,6 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       connectTimeoutMs: Math.max(1, connectDeadline - clock.monotonic()),
     };
     const controller = new AbortController();
-    let closing;
     const opening = Promise.resolve().then(() => driver.open(target, { signal: controller.signal }));
     try {
       return await within(() => opening, {
@@ -361,23 +350,30 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
         onExpire: () => controller.abort(),
       });
     } catch (error) {
-      closing = error?.closed;
-      if (closing === undefined) closing = opening.then((connection) => connection.close(), (failure) => failure?.closed);
-      error.closing = closing;
+      error.closing = error?.closed ?? opening.then((connection) => connection.close(), (failure) => failure?.closed);
       throw error;
     }
   }
 
-  async function connect(pool, request) {
+  async function connect(request) {
+    const { settings } = request;
+    const { environment } = request.binding;
+    const trial = passBreaker(environment, settings);
+    try {
+      return await openConnection(request, trial);
+    } finally {
+      if (trial) breakerFor(environment, settings).trial = false;
+    }
+  }
+
+  async function openConnection(request, trial) {
     const { binding, settings, role, deadline, signal, identity, auth } = request;
     const environment = binding.environment;
-    const trial = passBreaker(environment, settings);
     const signIn = () =>
       within(
         () => identity.authFor(environment, auth, { role, signal, server: binding.server, port: binding.port }),
         { deadline, phase: 'secret', environment, signal },
       ).catch((error) => {
-        if (trial) breakerFor(environment, settings).trial = false;
         if (error instanceof OutcomeError || error instanceof CallCancelled) throw error;
         throw new OutcomeError(error instanceof Error ? error.message : `${environment}: the identity provider failed`, {
           code: 'auth-failed',
@@ -394,15 +390,12 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       const connectDeadline = Math.min(deadline, clock.monotonic() + settings.connection.connectTimeoutMs);
       try {
         const connection = await attempt(request, authentication, connectDeadline, signal);
-        recordConnect(environment, settings, trial, 'success');
+        recordConnect(environment, settings, trial, false);
         return connection;
       } catch (raw) {
         const error = connectOutcome(raw, environment);
         if (raw?.closing !== undefined && error !== raw) error.closing = raw.closing;
-        if (error instanceof CallCancelled) {
-          if (trial) breakerFor(environment, settings).trial = false;
-          throw error;
-        }
+        if (error instanceof CallCancelled) throw error;
         const refused = Boolean(request.refusalExpected) && raw?.kind === 'login';
         if (!refused && raw?.kind === 'login' && raw.number === LOGIN_FAILED && (await loginHook(environment, role)) && mayRetry()) {
           authentication = await signIn();
@@ -423,17 +416,13 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
               );
             } catch (stopped) {
               clock.clearTimeout(timer);
-              if (trial) breakerFor(environment, settings).trial = false;
               throw stopped;
             }
             continue;
           }
         }
-        if (refused || (raw?.kind === 'login' && DATABASE_REFUSALS.has(raw.number))) {
-          if (trial) breakerFor(environment, settings).trial = false;
-        } else {
-          recordConnect(environment, settings, trial, countsForBreaker(error) ? 'failure' : 'reachable');
-        }
+        const databaseRefused = raw?.kind === 'login' && DATABASE_REFUSALS.has(raw.number);
+        if (!refused && !databaseRefused) recordConnect(environment, settings, trial, countsForBreaker(error));
         throw error;
       }
     }
@@ -457,8 +446,6 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     let released = false;
     return {
       connection: entry.connection,
-      database: entry.database,
-      entry,
       fresh: entry.uses === 0,
       /** Returns the connection to its pool when reusable is true, else closes it; reason names why. */
       release({ reusable, reason = 'unclean' } = {}) {
@@ -511,8 +498,8 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       const granted = grant ? admit(pool, grant) : await wait(pool, target, deadline, signal, environment);
       if (granted.entry) return lease(pool, granted.entry);
       try {
-        const connection = await connect(pool, request);
-        return lease(pool, { id: ++nextEntry, connection, database, target, openedAt: clock.monotonic(), uses: 0, idleTimer: undefined });
+        const connection = await connect(request);
+        return lease(pool, { connection, target, openedAt: clock.monotonic(), uses: 0, idleTimer: undefined });
       } catch (error) {
         countInFlight(pool, -1);
         Promise.resolve(error?.closing)
@@ -547,10 +534,9 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
         }
       }
       for (const waiter of waiters.filter((candidate) => retiring.includes(candidate.pool))) {
-        waiters.splice(waiters.indexOf(waiter), 1);
         waiter.settle(() => waiter.reject(retiredError(environment)));
       }
-      return Promise.all(retiring.flatMap((pool) => [...pool.idle].map((entry) => closeEntry(pool, entry, 'retired')))).then(() => undefined);
+      return Promise.all(retiring.flatMap((pool) => closeIdle(pool, 'retired'))).then(() => undefined);
     },
 
     /**
@@ -562,7 +548,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
      */
     async authFailed({ environment, role, auth, identity }) {
       const pool = pools.get(poolKey(environment, identity.principalKey(auth)));
-      if (pool !== undefined) await Promise.all([...pool.idle].map((entry) => closeEntry(pool, entry, 'auth-failed')));
+      if (pool !== undefined) await Promise.all(closeIdle(pool, 'auth-failed'));
       return loginHook(environment, role);
     },
 
@@ -581,7 +567,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       for (const waiter of waiters.splice(0)) {
         waiter.settle(() => waiter.reject(new OutcomeError('the server is shutting down', { code: 'unreachable', phase: 'queue' })));
       }
-      await Promise.all([...pools.values()].flatMap((pool) => [...pool.idle].map((entry) => closeEntry(pool, entry, 'retired'))));
+      await Promise.all([...pools.values()].flatMap((pool) => closeIdle(pool, 'retired')));
     },
   };
 }
