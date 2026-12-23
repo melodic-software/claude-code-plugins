@@ -2,7 +2,7 @@
 # test-scope: scripts/selection-audit.sh scripts/affected-tests.sh scripts/ensure-assembled-plugins.sh scripts/assemble-plugins.sh .github/scripts/pr-require-checks/run-node-package-step.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/dist-path-normalizer.ts scripts/plugin-bundles/ports.ts scripts/lib/* scripts/test-git-helpers.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-unset RUNNER_TEMP
+unset RUNNER_TEMP USE_ASSEMBLED_PLUGINS PLUGIN_TEST_ASSEMBLED_ROOT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)"

@@ -70,6 +70,7 @@ if [[ "${1:-}" == "--worker" ]]; then
     fi
   fi
   if [[ -n "$run_suite" ]]; then
+    unset USE_ASSEMBLED_PLUGINS
     if [[ -n "${CI_SKIP_PYTHON_UNIT_SUITES:-}" && ":${CI_SKIP_PYTHON_UNIT_SUITES}:" == *":${suite}:"* ]]; then
       CI_SKIP_PYTHON_UNIT=1 bash "$run_suite" >"$log.out" 2>&1 || rc=$?
     else
