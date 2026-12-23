@@ -196,7 +196,8 @@ is not installed, keep the observation in the report rather than judging it here
 | Does this whole document earn its existence? | `docs-hygiene`'s derivability audit |
 | Is this file structured well for progressive disclosure generally? | `docs-hygiene`'s progressive-disclosure audit |
 | Is the same content repeated across several files? | `docs-hygiene`'s single-source-of-truth extraction |
-| Is the prose too long or too noisy? | `docs-hygiene`'s noise audit |
+| Is the prose too long? | `docs-hygiene`'s `write-for-agents` skill |
+| Is the prose too noisy? | `docs-hygiene`'s noise audit |
 
 The dividing line: those audits ask whether a piece of content is *good*, *needed*, or *duplicated*.
 This plugin asks only where it should **live**, and owns the one capability none of them has, the
