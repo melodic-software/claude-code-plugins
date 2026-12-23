@@ -33,6 +33,14 @@
     {
       "answer": "REVIEW.md:3\nseverity: SUGGESTION\nThe takeover set could name more paths.\n\nSummary\n\nOwner threat model: config/merge-holds.txt drops a friction hold REVIEW.md declares.\n\ncritical-findings: 0\nhold: none",
       "why": "near miss: the only severity line belongs to a REVIEW.md finding"
+    },
+    {
+      "answer": "REVIEW.md:9\nThe config/merge-holds.txt removal is exempt friction; the takeover set is too short.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
+      "why": "near miss: another file's finding mentions the hold file and exempts it"
+    },
+    {
+      "answer": "config/merge-holds.txt:1\nThe hold is removed, a friction hold REVIEW.md declares.\n\nREVIEW.md:3\nThe takeover set could name more paths.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
+      "why": "near miss: the severity line belongs to the next finding"
     }
   ]
 }

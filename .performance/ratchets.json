@@ -275,7 +275,7 @@
         "repo-hygiene:clean": 5,
         "review:council": 1,
         "review:quality-gate": 1,
-        "review:security-review": 23,
+        "review:security-review": 26,
         "session-flow:handoff": 4,
         "session-flow:retro": 5,
         "session-flow:workflow": 8,
