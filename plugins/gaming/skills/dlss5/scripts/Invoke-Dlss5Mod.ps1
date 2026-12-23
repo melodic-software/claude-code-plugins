@@ -1122,7 +1122,7 @@ function Find-RuntimeCandidates($roots) {
     $script:ScanGaps = @()
     @($roots | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | ForEach-Object {
             $err = $null
-            Get-ChildItem -LiteralPath $_ -Recurse -File -Force -Filter 'nvngx_dlssnr.dll' -ErrorAction SilentlyContinue -ErrorVariable err
+            Get-ChildItem -LiteralPath $_ -Recurse -File -Force -ErrorAction SilentlyContinue -ErrorVariable err | Where-Object Name -eq 'nvngx_dlssnr.dll'
             foreach ($x in $err) { $script:ScanGaps += "runtime scan: $(ErrorPath $x '') unreadable: $($x.Exception.Message)" }
         } | Sort-Object FullName -Unique)
 }
