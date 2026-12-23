@@ -88,26 +88,24 @@ function scanOf(step) {
 
 const steps = [];
 const isolatedJobs = new Set();
-function collect(file, lineCounter, stepSeqs) {
-  for (const [job, seq] of stepSeqs) {
-    if (!yaml.isSeq(seq)) continue;
-    for (const [index, step] of seq.items.entries()) {
-      if (!yaml.isMap(step)) continue;
-      const uses = step.get("uses");
-      if (typeof uses !== "string" || !UPLOAD.test(uses)) continue;
-      const withMap = step.get("with", true);
-      const input = (key) => (yaml.isMap(withMap) ? withMap.get(key) : undefined);
-      steps.push({
-        file,
-        line: lineCounter.linePos(step.range[0]).line,
-        job,
-        name: input("name"),
-        retention: input("retention-days"),
-        path: input("path"),
-        condition: String(step.get("if") ?? ""),
-        scans: seq.items.slice(0, index).filter(yaml.isMap).map(scanOf).filter(Boolean),
-      });
-    }
+function collect(file, lineCounter, job, seq) {
+  if (!yaml.isSeq(seq)) return;
+  for (const [index, step] of seq.items.entries()) {
+    if (!yaml.isMap(step)) continue;
+    const uses = step.get("uses");
+    if (typeof uses !== "string" || !UPLOAD.test(uses)) continue;
+    const withMap = step.get("with", true);
+    const input = (key) => (yaml.isMap(withMap) ? withMap.get(key) : undefined);
+    steps.push({
+      file,
+      line: lineCounter.linePos(step.range[0]).line,
+      job,
+      name: input("name"),
+      retention: input("retention-days"),
+      path: input("path"),
+      condition: String(step.get("if") ?? ""),
+      scans: seq.items.slice(0, index).filter(yaml.isMap).map(scanOf).filter(Boolean),
+    });
   }
 }
 
@@ -145,20 +143,22 @@ for (const { file, kind } of files) {
   if (kind === "workflow") {
     const jobs = doc.get("jobs");
     if (yaml.isMap(jobs)) {
-      collect(file, lineCounter, jobs.items.map((pair) => [String(pair.key?.value ?? pair.key), yaml.isMap(pair.value) ? pair.value.get("steps") : undefined]));
       for (const pair of jobs.items) {
-        const job = yaml.isMap(pair.value) ? pair.value.toJSON() : null;
-        const permissions = job?.permissions;
+        if (!yaml.isMap(pair.value)) continue;
+        const name = String(pair.key?.value ?? pair.key);
+        collect(file, lineCounter, name, pair.value.get("steps"));
+        const job = pair.value.toJSON();
+        const permissions = job.permissions;
         const empty = permissions !== null && typeof permissions === "object" && !Array.isArray(permissions) && Object.keys(permissions).length === 0;
-        const checkout = (job?.steps ?? []).some((step) => /^actions\/checkout@/.test(String(step?.uses ?? "")));
-        const secret = job?.secrets !== undefined || (JSON.stringify(job).match(/\$\{\{[\s\S]*?\}\}/g) ?? []).some((expression) => /\bsecrets\b/.test(expression));
-        if (job && empty && !checkout && job.environment === undefined && !secret) {
-          isolatedJobs.add(`${file}#${String(pair.key?.value ?? pair.key)}`);
+        const checkout = (job.steps ?? []).some((step) => /^actions\/checkout@/.test(String(step?.uses ?? "")));
+        const secret = job.secrets !== undefined || (JSON.stringify(job).match(/\$\{\{[\s\S]*?\}\}/g) ?? []).some((expression) => /\bsecrets\b/.test(expression));
+        if (empty && !checkout && job.environment === undefined && !secret) {
+          isolatedJobs.add(`${file}#${name}`);
         }
       }
     }
   } else {
-    collect(file, lineCounter, [["runs", doc.getIn(["runs", "steps"])]]);
+    collect(file, lineCounter, "runs", doc.getIn(["runs", "steps"]));
   }
 }
 

@@ -105,9 +105,7 @@ if [[ " ${homes[*]} " != *" docs/conventions "* ]]; then
 fi
 
 findings=0
-checked=0
 for path in ${files+"${files[@]}"}; do
-  checked=$((checked + 1))
   if [[ "${path##*/}" == pr-pipeline.yaml ]] &&
     separator="$(LC_ALL=C awk '/[\001-\011\013\014\016-\037\177]|\015./ || /\302[\200-\237]|\342\200[\250\251]/ { print NR; exit }' "$path")" &&
     [[ -n "$separator" ]]; then
@@ -125,23 +123,17 @@ for path in ${files+"${files[@]}"}; do
   stem="${stem%.org}"
   plugin_schema="plugins/$stem/schemas/$stem.schema.json"
   convention_schema="${path%/*}/$stem/$stem.schema.json"
-  if [[ -f "$plugin_schema" ]]; then
-    schema="$plugin_schema"
-  elif [[ -f "$convention_schema" ]]; then
-    schema="$convention_schema"
-  else
-    schema=""
-    for candidate in plugins/*/schemas/*.schema.json; do
-      if [[ "${candidate##*/}" == "$stem.schema.json" && -f "$candidate" ]]; then
-        schema="$candidate"
-        break
-      fi
-    done
-    if [[ -z "$schema" ]]; then
-      printf '%s: no schema at %s, %s or plugins/*/schemas/%s.schema.json\n' "$path" "$plugin_schema" "$convention_schema" "$stem" >&2
-      findings=$((findings + 1))
-      continue
+  schema=""
+  for candidate in "$plugin_schema" "$convention_schema" plugins/*/schemas/"$stem.schema.json"; do
+    if [[ -f "$candidate" ]]; then
+      schema="$candidate"
+      break
     fi
+  done
+  if [[ -z "$schema" ]]; then
+    printf '%s: no schema at %s, %s or plugins/*/schemas/%s.schema.json\n' "$path" "$plugin_schema" "$convention_schema" "$stem" >&2
+    findings=$((findings + 1))
+    continue
   fi
   if ! report="$("$validator" --schemafile "$schema" -- "$path" 2>&1)"; then
     printf '%s: does not validate against %s\n%s\n' "$path" "$schema" "$report" >&2
@@ -150,8 +142,8 @@ for path in ${files+"${files[@]}"}; do
 done
 
 if ((findings > 0)); then
-  printf 'check-convention-yaml: %d finding(s) across %d file(s) checked\n' "$findings" "$checked" >&2
+  printf 'check-convention-yaml: %d finding(s) across %d file(s) checked\n' "$findings" "${#files[@]}" >&2
   exit 1
 fi
 homes_text="${homes[*]}"
-printf 'check-convention-yaml: %d %s YAML file(s) parse and validate against their schemas\n' "$checked" "${homes_text// / and }"
+printf 'check-convention-yaml: %d %s YAML file(s) parse and validate against their schemas\n' "${#files[@]}" "${homes_text// / and }"

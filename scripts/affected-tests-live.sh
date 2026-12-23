@@ -52,7 +52,8 @@ select_for() {
 standards_src=docs/contracts/standards/README.md
 [[ -f "$standards_src" ]] || standards_src=docs/conventions/standards/README.md
 manifest=scripts/sync-shared-copies.sh
-manifest_out="$(bash "$manifest" --print-manifest)"
+manifest_rc=0
+manifest_out="$(bash "$manifest" --print-manifest)" || manifest_rc=$?
 for src in lib/hook-git.sh lib/parse-concern-value.sh "$standards_src"; do
   derived="$(bash scripts/affected-tests.sh --print-fanout "$src" 2>/dev/null | sort)"
   expected="$(printf '%s\n' "$manifest_out" | awk -F '\t' -v s="$src" '$1=="src"{on=($2==s)} on && $1=="copy" && $2!=""{print $2}' | while IFS= read -r pat; do
@@ -73,11 +74,16 @@ done
 live_missing=0
 for manifest in "$REPO_ROOT"/scripts/sync-*.sh; do
   [[ "$manifest" == *.test.sh ]] && continue
-  live_out="$(bash "$manifest" --print-manifest)" || {
+  live_out="$manifest_out" live_rc=$manifest_rc
+  if [[ "$manifest" != "$REPO_ROOT/scripts/sync-shared-copies.sh" ]]; then
+    live_rc=0
+    live_out="$(bash "$manifest" --print-manifest)" || live_rc=$?
+  fi
+  if ((live_rc != 0)); then
     fail "live $manifest --print-manifest exited non-zero"
     live_missing=1
     continue
-  }
+  fi
   if [[ $'\n'$live_out != *$'\n'src$'\t'* ]]; then
     fail "live $manifest --print-manifest did not emit a src line"
     live_missing=1
