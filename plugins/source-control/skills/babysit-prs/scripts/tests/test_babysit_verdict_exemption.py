@@ -1,3 +1,4 @@
+# test-scope: plugins/source-control/lib/merge-holds.mjs
 """Which pull requests need a verifier verdict.
 
 `babysit_verify_evidence.verdict_exemption` decides it once, and every path
@@ -37,7 +38,7 @@ NUMBER = 41
 HEAD = "a" * 40
 BASE = "b" * 40
 IDENTITY = "agent-lanes[bot]"
-BASELINE = "docs/upstream/claude-code-native-surfaces.min.json"
+BASELINE = "docs/upstream/baseline.json"
 SYNC_BRANCH = "chore/standards-sync"
 SYNC_APP = 7
 CONFIG = policy.PipelineConfig(

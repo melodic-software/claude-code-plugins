@@ -211,8 +211,8 @@ reads the file itself, through a script where the key names one below.
   key in the personal `docs/conventions/source-control.local.yaml`, which wins. Read by the skill
   from the working tree. A value other than `on` or `off` is named with its file, key and value, and
   that layer is dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's
-  value. Under `--unattended` a skill writes
-  `Withheld suggestion (unattended): /autofix-pr` instead of the suggestion.
+  value. Under `--unattended` with the value `on` a skill writes
+  `Withheld suggestion (unattended): /autofix-pr` instead of the suggestion. With `off` it writes neither.
 - `pr_body_format_gate`: `true` or `false`, default `true`, whether the guardrails plugin's
   `block-body-format-violation` hook refuses a pull request body that breaks the format this
   repository declares: the `pr_body_required_sections` sections, and the opener line where

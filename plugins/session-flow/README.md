@@ -674,8 +674,8 @@ implementation_route=automation` writes it.
 `/session-flow:orient` and `/session-flow:retro` suggest a Claude Code command only you can run
 (`/export`, `/insights`, `/background`, `/fork`, `/subtask`, `/recap`). It resolves like
 `worker_continuation`, from the same `docs/conventions/session-flow.yaml`, and no personal override
-sets it. A run called with `--unattended` never suggests one and writes `Withheld suggestion
-(unattended): /<name>` instead.
+sets it. A run called with `--unattended` never suggests one and, with the value `on`,
+writes `Withheld suggestion (unattended): /<name>` instead; with `off` it writes neither.
 
 **`transcript_scope`.** Read by `/session-flow:find-handoff` and `/session-flow:recall` for their transcript scans. `worktree`
 (default) scans this worktree's sessions, then the repository's other worktrees, and asks before

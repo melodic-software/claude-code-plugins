@@ -409,7 +409,7 @@ pack() {
         if (tc ~ /(^| )browser( |$)/) return "planning-browser"
         if (tc ~ /(^| )(animation|demovideo|mediarender)( |$)/) return "media-and-video"
         if (tc ~ /(^| )lefthook( |$)/) return "hooks-and-formatters"
-        if (tc ~ /(^| )(inventory|duckdb)( |$)/) return "harness-ops"
+        if (tc ~ /(^| )duckdb( |$)/) return "harness-ops"
         if (tc ~ /(^| )visualcheck( |$)/) return "testing-visual"
         if (p ~ /^plugins\/[^\/]+\//) {
           split(p, parts, "/")
@@ -433,7 +433,7 @@ pack() {
         if (tc ~ /(^| )browser( |$)/) return "planning-browser"
         if (tc ~ /(^| )(animation|demovideo|mediarender)( |$)/) return "media-and-video"
         if (tc ~ /(^| )lefthook( |$)/) return "hooks-and-formatters"
-        if (tc ~ /(^| )(inventory|duckdb)( |$)/) return "harness-ops"
+        if (tc ~ /(^| )duckdb( |$)/) return "harness-ops"
         if (tc ~ /(^| )visualcheck( |$)/) return "testing-visual"
         return "extra"
       }

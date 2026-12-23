@@ -9,7 +9,7 @@ comment_lint_merge_base_diff() {
     git -C "$d" read-tree "$head" || return 2
   copy_from_merge_base() {
     if git cat-file -e "$merge_base:$1" 2>/dev/null; then
-      mkdir -p "$d/$(dirname "$1")" && git show "$merge_base:$1" >"$d/$1"
+      stage_blob "$merge_base" "$1" "$d"
     fi
   }
   copy_from_merge_base AGENTS.md && copy_from_merge_base CLAUDE.md || return 2

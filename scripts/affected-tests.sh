@@ -210,8 +210,7 @@ declare -A SYNC_SRC_COPIES=()
 declare -A SYNC_SCRIPT_SRC=()
 
 register_sync_block() {
-  local script="$1" src="$2" has_copy_key="$3" pattern match
-  shift 3
+  local script="$1" src="$2" patterns="$3" pattern match
   local -a expanded=()
   if [[ -z "$src" ]]; then
     echo "error: $script --print-manifest declared copies but no src= — the shared-lib derivation cannot read it." >&2
@@ -219,11 +218,12 @@ register_sync_block() {
     exit 2
   fi
   SYNC_SCRIPT_SRC["$script"]+="$src"$'\n'
-  if ((has_copy_key == 0)); then
+  if [[ -z "$patterns" ]]; then
     SYNC_SRC_COPIES["$src"]=""
     return 0
   fi
-  for pattern in "$@"; do
+  while IFS= read -r pattern; do
+    [[ -n "$pattern" ]] || continue
     if [[ -e "$pattern" ]]; then
       expanded+=("$pattern")
       continue
@@ -232,7 +232,7 @@ register_sync_block() {
     for match in $pattern; do
       [[ -e "$match" ]] && expanded+=("$match")
     done
-  done
+  done <<<"$patterns"
   if [[ ${#expanded[@]} -eq 0 ]]; then
     echo "error: $script yielded ZERO copy paths for $src." >&2
     echo "       An empty derivation is the hardcoded-list failure mode one level up: it would" >&2
@@ -244,7 +244,7 @@ register_sync_block() {
 
 build_sync_map() {
   local script line kind value rc errfile outfile i
-  local -a block_src=() block_has_copy=() block_patterns=() patterns=()
+  local -a block_src=() block_patterns=()
   outfile="$WORK_DIR/print-manifest.out"
   errfile="$WORK_DIR/print-manifest.err"
   for script in scripts/sync-*.sh; do
@@ -253,7 +253,6 @@ build_sync_map() {
     bash "$script" --print-manifest >"$outfile" 2>"$errfile" || rc=$?
 
     block_src=()
-    block_has_copy=()
     block_patterns=()
     while IFS= read -r line || [[ -n "$line" ]]; do
       kind="${line%%$'\t'*}"
@@ -265,17 +264,14 @@ build_sync_map() {
       case "$kind" in
         src)
           block_src+=("$value")
-          block_has_copy+=(0)
           block_patterns+=("")
           ;;
         copy)
           if [[ ${#block_src[@]} -eq 0 ]]; then
             block_src+=("")
-            block_has_copy+=(0)
             block_patterns+=("")
           fi
           i=$((${#block_src[@]} - 1))
-          block_has_copy[i]=1
           block_patterns[i]+="$value"$'\n'
           ;;
         *) ;;
@@ -292,11 +288,7 @@ build_sync_map() {
     fi
 
     for i in "${!block_src[@]}"; do
-      patterns=()
-      while IFS= read -r line; do
-        [[ -z "$line" ]] || patterns+=("$line")
-      done <<<"${block_patterns[i]}"
-      register_sync_block "$script" "${block_src[i]}" "${block_has_copy[i]}" ${patterns[@]+"${patterns[@]}"}
+      register_sync_block "$script" "${block_src[i]}" "${block_patterns[i]}"
     done
   done
   if [[ ${#SYNC_SCRIPT_SRC[@]} -eq 0 ]]; then
@@ -329,8 +321,8 @@ build_tree_index() {
     exit 2
   }
   local grep_rc=0 wrap_rc=0 WRAP_LINES="${AFFECTED_TESTS_WRAP_LINES:-1000}"
-  git grep --untracked -E '^[[:blank:]]*(from|import)[[:blank:]]' -- '*.py' >"$WORK_DIR/py-imports" || grep_rc=$?
-  git grep --untracked --null -E -A "$WRAP_LINES" '^[[:blank:]]*from[[:blank:]].*import[[:blank:]]*([(][^)]*|.*\\[[:blank:]]*)$' \
+  git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -E '^[[:blank:]]*(from|import)[[:blank:]]' -- '*.py' >"$WORK_DIR/py-imports" || grep_rc=$?
+  git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} --null -E -A "$WRAP_LINES" '^[[:blank:]]*from[[:blank:]].*import[[:blank:]]*([(][^)]*|.*\\[[:blank:]]*)$' \
     -- '*.py' >"$WORK_DIR/py-wrapped" || wrap_rc=$?
   if [[ "$grep_rc" -gt 1 || "$wrap_rc" -gt 1 ]]; then
     echo "error: 'git grep' failed (exit $grep_rc, $wrap_rc) listing the Python import lines." >&2
@@ -418,12 +410,7 @@ build_tree_index() {
           continue
         }
         expect = 0
-        if (line ~ /^[ \t]*(async[ \t]+)?(def|class)[ \t]/) {
-          sub(/#.*/, "", line)
-          if (line ~ /:[ \t]*$/) { expect = 1; in_hdr = 0 }
-          else { in_hdr = 1 }
-          continue
-        }
+        if (line ~ /^[ \t]*(async[ \t]+)?(def|class)[ \t]/) in_hdr = 1
         if (in_hdr) {
           sub(/#.*/, "", line)
           if (line ~ /:[ \t]*$/) { expect = 1; in_hdr = 0 }
@@ -668,33 +655,38 @@ token_hits() {
         return substr(p, 1, RLENGTH)
       return ""
     }
+    function print_ref(path, t,   key) {
+      key = path SUBSEP t
+      if (!(key in rhit)) { rhit[key] = 1; print "r\t" path "\t" t }
+    }
+    function keep_exec(path, name,   key) {
+      key = path SUBSEP name
+      if (!(key in kept)) order[++nkept] = key
+      kept[key] = 1
+    }
     # import_names: module c, imported by path, names c.py when that is a
     # frontier path under the importer root; an ambiguous c.py resolves when it
     # is the only module of that name in the nearest directory, from the
     # importer up to its root, holding one. An imported name (held set) names
     # only a module of the package held.
-    function import_names(path, c, held,   b, k, key, r) {
+    function import_names(path, c, held,   b, k, r) {
       b = c ".py"
       r = root_of(path)
       if (c in want_stem) for (k = 1; k <= npl[b]; k++)
         if ((r == "" || index(pl[b, k], r) == 1) && in_pkg(dir_of(pl[b, k]), held)) {
-          key = path SUBSEP b
-          if (!(key in kept)) order[++nkept] = key
-          kept[key] = 1
+          keep_exec(path, b)
           break
         }
       if (b in nrt) for (k = 1; k <= nrt[b]; k++)
         if (rt[b, k] != path && in_pkg(dir_of(rt[b, k]), held) && nearest_module(path, rt[b, k], "")) {
-          key = path SUBSEP rt[b, k]
-          if (!(key in rhit)) { rhit[key] = 1; print "r\t" path "\t" rt[b, k] }
+          print_ref(path, rt[b, k])
         }
       # Importing package c, or anything inside it, runs c/__init__.py.
       b = "__init__.py"
       if (b in nrt) for (k = 1; k <= nrt[b]; k++)
         if (rt[b, k] != path && pkg_of(rt[b, k]) == c && in_pkg(parent_of(rt[b, k]), held) &&
           nearest_module(path, rt[b, k], c)) {
-          key = path SUBSEP rt[b, k]
-          if (!(key in rhit)) { rhit[key] = 1; print "r\t" path "\t" rt[b, k] }
+          print_ref(path, rt[b, k])
         }
     }
     function pkg_of(p) { p = dir_of(p); sub(/\/$/, "", p); return base_of(p) }
@@ -830,8 +822,7 @@ token_hits() {
         if (!(b in nrt)) continue
         for (k = 1; k <= nrt[b]; k++)
           if (rt[b, k] != path && resolves(path, ptok[j], rt[b, k])) {
-            key = path SUBSEP rt[b, k]
-            if (!(key in rhit)) { rhit[key] = 1; print "r\t" path "\t" rt[b, k] }
+            print_ref(path, rt[b, k])
           }
       }
       n = split(text, tok, /[^A-Za-z0-9_.-]+/)
@@ -845,11 +836,7 @@ token_hits() {
         if (t in want) keep(path, t, np)
       }
       for (name in loose)
-        if (index(text, name) > 0) {
-          key = path SUBSEP name
-          if (!(key in kept)) order[++nkept] = key
-          kept[key] = 1
-        }
+        if (index(text, name) > 0) keep_exec(path, name)
     }
     END {
       for (k = 1; k <= nkept; k++) {
@@ -1437,35 +1424,52 @@ select_unmapped_corpus() {
   done <"$WORK_DIR/corpus"
 }
 
+classify_seed() {
+  select_for "$1"
+  select_scoped "$1"
+  if [[ "$SEED_HITS" -ne 0 ]]; then
+    SEED_CLASS=covered
+  elif is_no_suite "$1"; then
+    SEED_CLASS=no-suite
+  elif [[ ! -e "$1" ]]; then
+    SEED_CLASS=deleted
+  else
+    SEED_CLASS=unmapped
+  fi
+}
+
+add_wrapper_suites() {
+  local s
+  for s in "${!SUITES[@]}"; do
+    case "$s" in
+      *.test.js | *.test.mjs | *.test.ts) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
+      *) ;;
+    esac
+  done
+}
+
 run_each() {
-  local i f s
+  local i f
   for i in "${!changed[@]}"; do
     f="${changed[i]}"
     if [[ -z "$SCOPES_LIST" && " ${SCOPE_SUITES[*]-} " == *" $f "* ]] && ! (check_scope_globs "$f") 2>/dev/null; then
       continue
     fi
     SUITES=()
-    select_for "$f"
-    select_scoped "$f"
+    classify_seed "$f"
     {
-      if [[ "$SEED_HITS" -eq 0 ]]; then
-        if is_no_suite "$f"; then
-          echo "no-suite: $f (recorded in $NO_SUITE_LIST; a non-shell CI lane covers it)"
-        elif [[ ! -e "$f" ]]; then
-          echo "deleted: $f (no longer exists and no surviving suite names it; nothing left to cover)"
-        else
+      case "$SEED_CLASS" in
+        no-suite) echo "no-suite: $f (recorded in $NO_SUITE_LIST; a non-shell CI lane covers it)" ;;
+        deleted) echo "deleted: $f (no longer exists and no surviving suite names it; nothing left to cover)" ;;
+        unmapped)
           echo "UNMAPPED: 1 changed file(s) map to no test suite:"
           [[ "$unmapped_corpus" -eq 1 ]] && select_unmapped_corpus "$f"
-        fi
-      fi
+          ;;
+        *) ;;
+      esac
     } >"$each_out/${each_keys[i]}.err"
     if [[ ${#SUITES[@]} -gt 0 ]]; then
-      for s in "${!SUITES[@]}"; do
-        case "$s" in
-          *.test.js | *.test.mjs | *.test.ts) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
-          *) ;;
-        esac
-      done
+      add_wrapper_suites
       printf '%s\n' "${!SUITES[@]}" | sort -u
     fi >"$each_out/${each_keys[i]}.out"
   done
@@ -1485,17 +1489,13 @@ scope_suites=" ${SCOPE_SUITES[*]-} "
 for f in "${changed[@]}"; do
   [[ -n "$f" ]] || continue
   [[ -z "$SCOPES_LIST" && "$scope_suites" == *" $f "* ]] && check_scope_globs "$f"
-  select_for "$f"
-  select_scoped "$f"
-  if [[ "$SEED_HITS" -eq 0 ]]; then
-    if is_no_suite "$f"; then
-      NO_SUITE_FILES+=("$f")
-    elif [[ ! -e "$f" ]]; then
-      DELETED+=("$f")
-    else
-      UNMAPPED+=("$f")
-    fi
-  fi
+  classify_seed "$f"
+  case "$SEED_CLASS" in
+    no-suite) NO_SUITE_FILES+=("$f") ;;
+    deleted) DELETED+=("$f") ;;
+    unmapped) UNMAPPED+=("$f") ;;
+    *) ;;
+  esac
 done
 
 if [[ ${#NO_SUITE_FILES[@]} -gt 0 && "$explain" -eq 1 ]]; then
@@ -1534,12 +1534,7 @@ fi
 
 declare -a selected=()
 if [[ ${#SUITES[@]} -gt 0 ]]; then
-  for s in "${!SUITES[@]}"; do
-    case "$s" in
-      *.test.js | *.test.mjs | *.test.ts) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
-      *) ;;
-    esac
-  done
+  add_wrapper_suites
   if ! printf '%s\n' "${!SUITES[@]}" | sort -u >"$WORK_DIR/selected"; then
     echo "error: sorting the selected-suite list failed; refusing to report an empty selection" >&2
     echo "       when ${#SUITES[@]} suite(s) were selected." >&2

@@ -298,22 +298,19 @@ def diff_cut_hunks(
     return None if diff is None else diff_hunks.cut_hunks(*diff)
 
 
-def _file_diff(repo_root, diff_base, rel_path, options):
+def _file_diff(repo_root, diff_base, rel_path, options, old_path=None):
     """The file's `-U0` diff and `options` with the glossary, comment style and literal lines of
-    its base text filled in; None when git fails."""
-    done = _git(
-        repo_root,
-        "diff",
-        "-U0",
-        "--no-renames",
-        diff_base + "...HEAD",
-        "--",
-        rel_path,
+    its base text filled in; None when git fails. `old_path` is the base path of a renamed file."""
+    merge_base = resolve_merge_base(repo_root, diff_base)
+    sides = (
+        (f"{merge_base}:{old_path}", f"HEAD:{rel_path}")
+        if old_path
+        else ("--no-renames", diff_base + "...HEAD", "--", rel_path)
     )
+    done = _git(repo_root, "diff", "-U0", *sides)
     if done.returncode != 0:
         return None
-    merge_base = resolve_merge_base(repo_root, diff_base)
-    base = git_show(repo_root, merge_base, rel_path) or ""
+    base = git_show(repo_root, merge_base, old_path or rel_path) or ""
     return done.stdout, options._replace(
         pairs=decided_term_pairs(repo_root, merge_base),
         comment_style=no_run_text.comment_style(rel_path, base),
@@ -321,12 +318,12 @@ def _file_diff(repo_root, diff_base, rel_path, options):
     )
 
 
-def adds_instruction_text(repo_root, diff_base, merge_base, rel_path):
+def adds_instruction_text(repo_root, diff_base, merge_base, rel_path, old_path=None):
     """True when a Markdown file gains words past its frontmatter, outside a SKILL.md's no-run
-    sections, in a hunk that is not a cut."""
+    sections, in a hunk that is not a cut. A renamed file gains only what `old_path` lacked."""
     if not rel_path.endswith(".md") or git_show(repo_root, "HEAD", rel_path) is None:
         return False
-    base = git_show(repo_root, merge_base, rel_path) or ""
+    base = git_show(repo_root, merge_base, old_path or rel_path) or ""
     skip_ranges = (
         no_run_text._no_run_section_lines(base)
         if rel_path.endswith("/SKILL.md")
@@ -340,6 +337,7 @@ def adds_instruction_text(repo_root, diff_base, merge_base, rel_path):
             skip_old_lines_upto=_frontmatter_end_line(base),
             skip_old_ranges=skip_ranges,
         ),
+        old_path,
     )
     return diff is not None and diff_hunks.adds_words(*diff)
 
