@@ -7,7 +7,7 @@ import re
 import sys
 from collections.abc import Callable
 from types import ModuleType
-from typing import Any
+from typing import Any, TypeGuard
 
 from babysit_util import is_json_array, json_array, json_object
 from babysit_verify_evidence_constants import (
@@ -22,6 +22,7 @@ from babysit_verify_evidence_constants import (
     VENDORED_ROW_ID_RE,
     VENDORED_ROW_RE,
 )
+from babysit_verify_evidence_models import _is_bot
 
 
 def _ve() -> ModuleType:
@@ -36,14 +37,9 @@ def recurring_row(issue: Any, schedule: Any) -> bool:
     marker line naming exactly one titled row of `schedule`, the default
     branch's. Pure."""
     issue = json_object(issue)
-    author = json_object(issue.get("author"))
     body = issue.get("body")
     marks = SCHEDULE_MARKER_RE.findall(body) if isinstance(body, str) else []
-    if (
-        author.get("__typename") != "Bot"
-        or author.get("databaseId") != ACTIONS_BOT_ID
-        or len(marks) != 1
-    ):
+    if not _is_bot(issue.get("author"), ACTIONS_BOT_ID) or len(marks) != 1:
         return False
     rows = [
         row
@@ -61,16 +57,9 @@ def actions_bot_only(issue: Any) -> bool:
     """admit.mjs actionsBotOnly: whether github-actions[bot] wrote `issue`
     (as `ACTIONS_ISSUE_QUERY` reads it) and nobody else last edited it. Pure."""
     issue = json_object(issue)
-
-    def actions(actor: Any) -> bool:
-        actor = json_object(actor)
-        return (
-            actor.get("__typename") == "Bot"
-            and actor.get("databaseId") == ACTIONS_BOT_ID
-        )
-
-    return actions(issue.get("author")) and (
-        issue.get("lastEditedAt") is None or actions(issue.get("editor"))
+    return _is_bot(issue.get("author"), ACTIONS_BOT_ID) and (
+        issue.get("lastEditedAt") is None
+        or _is_bot(issue.get("editor"), ACTIONS_BOT_ID)
     )
 
 
@@ -123,11 +112,16 @@ def page_pin(text: Any) -> str | None:
     return mark[1] if mark else None
 
 
+def _whole_listing(files: Any) -> TypeGuard[list[Any]]:
+    """Whether `files` is a non-empty listing under GitHub's compare cap."""
+    return is_json_array(files) and 0 < len(files) < _ve().COMPARE_FILES_CAP
+
+
 def drift_scope(files: Any, id: str, pins: Callable[[str], str | None]) -> bool:
     """resolve-pr.mjs driftSpec's changed-file half: `files` (GET compare's
     `files`) is non-empty, under GitHub's cap, and only modifies
     docs/upstream pages that `pins` says pin `id`."""
-    if not is_json_array(files) or not 0 < len(files) < _ve().COMPARE_FILES_CAP:
+    if not _whole_listing(files):
         return False
     for file in map(json_object, files):
         path = file.get("filename")
@@ -151,11 +145,11 @@ def vendored_plugin(text: Any, id: str) -> str | None:
         for line in text.split("\n")
         if (head := VENDORED_ROW_ID_RE.match(line)) and head[1] == id
     ]
-    rows = [VENDORED_ROW_RE.fullmatch(line) for line in lines]
-    if not rows or not all(rows):
+    rows = [row for line in lines if (row := VENDORED_ROW_RE.fullmatch(line))]
+    if not rows or len(rows) != len(lines):
         return None
-    plugins = {row[2] for row in rows if row is not None}
-    if len(plugins) != 1 or not all(row[3] for row in rows if row is not None):
+    plugins = {row[2] for row in rows}
+    if len(plugins) != 1 or not all(row[3] for row in rows):
         return None
     return plugins.pop()
 
@@ -259,7 +253,7 @@ def vendored_scope(
 ) -> bool:
     """resolve-pr.mjs driftSpec's changed-file half for a vendored-copy
     issue."""
-    if not is_json_array(files) or not 0 < len(files) < _ve().COMPARE_FILES_CAP:
+    if not _whole_listing(files):
         return False
 
     def inside(path: Any) -> bool:

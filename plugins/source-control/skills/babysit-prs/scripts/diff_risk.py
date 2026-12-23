@@ -158,11 +158,11 @@ import json
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from dataclasses import field as _field
 from functools import lru_cache
-from typing import Any
+from typing import Any, TypeGuard
 
 import babysit_merge_settings as merge_settings
 
@@ -418,7 +418,7 @@ def gated_workflow(stem: str, text: str) -> bool:
     token) or grants `actions: write`, which dispatches those."""
     if _NAMED_GATE_WORKFLOW.fullmatch(stem):
         return True
-    code = "\n".join(_code_lines(text.split("\n")))
+    code = "\n".join(_text_code_lines(text))
     return bool(
         _NON_JOB_SECRET.search(code)
         or _MINTED_CREDENTIAL.search(code)
@@ -428,18 +428,7 @@ def gated_workflow(stem: str, text: str) -> bool:
 
 AUTHOR_REVIEW_CLASSES = frozenset({"gate"})
 FLOOR_ROW_CLASSES = frozenset({"trust", "gate", "enforcement"})
-_NO_AUTHOR_LIFT = frozenset(
-    {
-        "**/.claude/**",
-        "**/.claude-lane/**",
-        "docs/conventions/source-control.yaml",
-        "**/.mcp.json",
-        "**/CLAUDE.md",
-        "**/CLAUDE.local.md",
-        "**/AGENTS.md",
-        "REVIEW.md",
-    }
-)
+_NO_AUTHOR_LIFT = frozenset(g for g, c in FLOOR_CLASSES if c in AUTHOR_REVIEW_CLASSES)
 
 
 class FloorRowError(ValueError):
@@ -565,7 +554,7 @@ _MODE_TYPES = {
 MAX_COUNT = 10**9
 
 
-def _is_count(value: Any) -> bool:
+def _is_count(value: Any) -> TypeGuard[int]:
     return (
         isinstance(value, int)
         and not isinstance(value, bool)
@@ -631,12 +620,8 @@ def _segment_match(pattern: str, name: str) -> bool:
     return all(char == "*" for char in pattern[p:])
 
 
-def glob_match(pattern: str, path: str) -> bool:
-    """Match a path glob: `**` spans any number of segments, `*` stays within
-    one. A pattern also covers everything under it, so `plugins/foo` and
-    `plugins/foo/` both match `plugins/foo/x.md`, and `X/**` matches `X` itself.
-    Matching is case-folded, by an iterative table over (glob segment, path
-    segment), so its cost is O(glob segments x path segments) for any glob."""
+@lru_cache(maxsize=1024)
+def _glob_segments(pattern: str) -> tuple[str, ...]:
     folded = pattern.casefold()
     if folded.endswith("/"):
         folded += "**"
@@ -646,9 +631,18 @@ def glob_match(pattern: str, path: str) -> bool:
             segment = re.sub(r"\*+", "*", segment)
         if not (segment == "**" and globs and globs[-1] == "**"):
             globs.append(segment)
+    return tuple(globs)
+
+
+def glob_match(pattern: str, path: str) -> bool:
+    """Match a path glob: `**` spans any number of segments, `*` stays within
+    one. A pattern also covers everything under it, so `plugins/foo` and
+    `plugins/foo/` both match `plugins/foo/x.md`, and `X/**` matches `X` itself.
+    Matching is case-folded, by an iterative table over (glob segment, path
+    segment), so its cost is O(glob segments x path segments) for any glob."""
     names = path.casefold().split("/")
     below = [True] * (len(names) + 1)
-    for glob in reversed(globs):
+    for glob in reversed(_glob_segments(pattern)):
         row = [False] * (len(names) + 1)
         if glob == "**":
             row[len(names)] = below[len(names)]
@@ -665,6 +659,7 @@ def glob_match(pattern: str, path: str) -> bool:
 class _File:
     """A changed file after validation: normalized paths plus its problems."""
 
+    raw: Any
     path: str
     paths: tuple[str, ...]
     unsafe: tuple[str, ...]
@@ -706,6 +701,7 @@ def _check_file(changed: Any) -> _File:
     if not isinstance(raw_path, str):
         problems.append(f"path {_show(raw_path)}")
     return _File(
+        raw=changed,
         path=paths[0],
         paths=tuple(paths),
         unsafe=tuple(unsafe),
@@ -790,6 +786,15 @@ def _read_pair(raw: Any) -> tuple[Any, Any] | None:
     return _pair(getattr(raw, "contents", None))
 
 
+def _side_texts(raw: Any) -> tuple[str | None, str | None]:
+    """The base and head text of `raw`, each None when it was not read as text."""
+    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
+    return (
+        base if isinstance(base, str) else None,
+        head if isinstance(head, str) else None,
+    )
+
+
 def _canonical(data: Any, key: str) -> str | None:
     if not isinstance(data, dict) or key not in data:
         return None
@@ -831,10 +836,10 @@ def _marketplace_changes(base: dict[str, Any], head: dict[str, Any]) -> list[str
     return found
 
 
-def _manifest_changes(f: _File, raw: Any) -> list[str]:
+def _manifest_changes(f: _File) -> list[str]:
     if f.status not in ("modified", "added") or f.paths != (f.path,):
         return [f"{f.status} manifest"]
-    contents = _read_pair(raw)
+    contents = _read_pair(f.raw)
     if contents is None:
         return ["contents unreadable"]
     before = "{}" if f.status == "added" else contents[0]
@@ -846,9 +851,7 @@ def _manifest_changes(f: _File, raw: Any) -> list[str]:
     return _plugin_changes(base, head)
 
 
-def _high_path_reasons(
-    inp: RiskInput, files: list[_File], raw_files: list[Any]
-) -> list[Reason]:
+def _high_path_reasons(inp: RiskInput, files: list[_File]) -> list[Reason]:
     unsafe = [raw for f in files for raw in f.unsafe]
     configured = _readable_globs(inp.high_paths, unsafe)
     reasons = []
@@ -879,10 +882,10 @@ def _high_path_reasons(
                 )
     review = [
         f"{f.path}: {', '.join(changes)}"
-        for f, raw in zip(files, raw_files, strict=False)
+        for f in files
         if is_manifest_path(f.path)
         and f.path not in inp.floor_exempt
-        and (changes := _manifest_changes(f, raw))
+        and (changes := _manifest_changes(f))
     ]
     if review:
         reasons.append(Reason(_MANIFEST_CODE, Risk.HIGH, "; ".join(review)))
@@ -908,10 +911,10 @@ def is_trusted_actors_path(path: str) -> bool:
     return glob_match(TRUSTED_ACTORS_PATH, path)
 
 
-def _actors_widened(f: _File, raw: Any) -> str | None:
+def _actors_widened(f: _File) -> str | None:
     if f.status != "modified" or len(f.paths) != 1:
         return f"{f.status} trusted-actor list"
-    contents = _read_pair(raw)
+    contents = _read_pair(f.raw)
     if contents is None:
         return "contents unreadable"
     base, head = _manifest(contents[0]), _manifest(contents[1])
@@ -924,17 +927,18 @@ def _actors_widened(f: _File, raw: Any) -> str | None:
         k: v for k, v in head.items() if k != "actors"
     }:
         return "a key other than actors changed"
-    gained = Counter(json.dumps(e, sort_keys=True) for e in new)
-    gained.subtract(json.dumps(e, sort_keys=True) for e in old)
-    added = sorted(e for e, n in gained.items() if n > 0)
+    added = sorted(
+        Counter(json.dumps(e, sort_keys=True) for e in new)
+        - Counter(json.dumps(e, sort_keys=True) for e in old)
+    )
     return f"entries added or changed: {', '.join(added)}" if added else None
 
 
-def _trust_gate_reasons(files: list[_File], raw_files: list[Any]) -> list[Reason]:
+def _trust_gate_reasons(files: list[_File]) -> list[Reason]:
     found = []
-    for f, raw in zip(files, raw_files, strict=False):
+    for f in files:
         if any(is_trusted_actors_path(p) for p in f.paths if p):
-            why = _actors_widened(f, raw)
+            why = _actors_widened(f)
             if why:
                 found.append(f"{f.path}: {why}")
     if not found:
@@ -1008,7 +1012,7 @@ def _labels(value: str) -> list[str]:
 def _flow_runners(text: str) -> list[str]:
     """Each runs-on value inside a flow mapping whose key does not start its
     line."""
-    code = "\n".join(_code_lines(text.split("\n")))
+    code = "\n".join(_text_code_lines(text))
     return [
         _scalar(value) or "runs-on value not read"
         for value in _FLOW_RUNS_ON.findall(code)
@@ -1362,10 +1366,10 @@ def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
     """Runners the head has more of than the base, and those on added lines.
     Values written in different ways are compared apart, so text in a script
     never cancels a job's runner that is written another way."""
-    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
+    base, head = _side_texts(raw)
     found: list[str] = []
-    if isinstance(head, str):
-        before = base if isinstance(base, str) else ""
+    if head is not None:
+        before = base or ""
         was = _runners(before)
         for way, now in _runners(head).items():
             found += Counter(now + _referenced_runners(head, now)) - Counter(
@@ -1376,7 +1380,7 @@ def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
         for value in [_scalar(m[2])] if m else _flow_runners(line):
             if value:
                 found.append(value)
-            elif not isinstance(head, str):
+            elif head is None:
                 found.append("runs-on block in unread text")
     return sorted({v for v in found if not (public and _free(v))})
 
@@ -1486,8 +1490,8 @@ def _new_runner_inputs(
 ) -> list[str]:
     """Runners calls to reusable workflows pass in the head and not the base;
     in unread text, added lines whose key names a runner."""
-    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
-    if not isinstance(head, str):
+    base, head = _side_texts(raw)
+    if head is None:
         values = [
             _scalar(m[2])
             for line in added
@@ -1498,7 +1502,7 @@ def _new_runner_inputs(
         return [
             v for v in values if not (_NOT_RUNNER.fullmatch(v) or (public and _free(v)))
         ]
-    before = Counter(_runner_input_values(base if isinstance(base, str) else "", texts))
+    before = Counter(_runner_input_values(base or "", texts))
     found: list[str] = []
     for _, key, label in Counter(_runner_input_values(head, texts)) - before:
         if not (public and _free(label)):
@@ -1591,14 +1595,20 @@ def is_workflow_path(path: str) -> bool:
     return any(glob_match(g, path) for g in _WORKFLOWS)
 
 
-def _patch_lines(patch: Any) -> tuple[list[str], list[str]] | None:
-    if not isinstance(patch, str):
-        return None
+def _patch_side(line: str) -> str:
+    """`+` or `-` for a line a patch adds or removes, else empty."""
+    if line.startswith(("+++", "---")) or not line.startswith(("+", "-")):
+        return ""
+    return line[0]
+
+
+def _patch_lines(patch: str) -> tuple[list[str], list[str]]:
     added, removed = [], []
     for line in patch.split("\n"):
-        if line.startswith("+") and not line.startswith("+++"):
+        side = _patch_side(line)
+        if side == "+":
             added.append(line[1:])
-        elif line.startswith("-") and not line.startswith("---"):
+        elif side == "-":
             removed.append(line[1:])
     return added, removed
 
@@ -1607,11 +1617,12 @@ def _patch_hunks(patch: str) -> list[tuple[list[str], list[str]]]:
     hunks: list[tuple[list[str], list[str]]] = [([], [])]
     for line in patch.split("\n"):
         head, base = hunks[-1]
+        side = _patch_side(line)
         if line.startswith("@@"):
             hunks.append(([], []))
-        elif line.startswith("+") and not line.startswith("+++"):
+        elif side == "+":
             head.append(line[1:])
-        elif line.startswith("-") and not line.startswith("---"):
+        elif side == "-":
             base.append(line[1:])
         elif line.startswith(" ") or not line:
             head.append(line[1:])
@@ -1640,11 +1651,12 @@ def _unsafe_pipeline_lines(patch: str) -> list[str]:
         added.clear()
 
     for line in patch.split("\n"):
-        if line.startswith("-") and not line.startswith("---"):
+        side = _patch_side(line)
+        if side == "-":
             if added:
                 close()
             removed.append(line[1:])
-        elif line.startswith("+") and not line.startswith("+++"):
+        elif side == "+":
             added.append(line[1:])
         else:
             close()
@@ -1731,7 +1743,7 @@ def _secret_refs(line: str) -> list[str]:
     return found
 
 
-def _if_blocks(lines: list[str]) -> list[str]:
+def _if_blocks(lines: Sequence[str]) -> list[str]:
     joined: list[str] = []
     indent: int | None = None
     for line in lines:
@@ -1917,28 +1929,28 @@ def _path_timeouts(base: str, head: str) -> list[str]:
 
 
 def _billed_timeouts(raw: Any, added: list[str], removed: list[str]) -> list[str]:
-    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
-    if not isinstance(head, str):
+    base, head = _side_texts(raw)
+    if head is None:
         return _raises(_timeout_values(added), _timeout_values(removed))
     found: list[str] = []
     if _MODEL_ACTION_NAME.search(head):
         values = _timeout_values(added)
-        if isinstance(base, str) and base:
+        if base:
             values = [v for v in values if not _NUMBER.fullmatch(v)]
         found += _raises(values, _timeout_values(removed))
     elif not _LOCAL_USES.search(head):
         return found
-    return found + _path_timeouts(base if isinstance(base, str) else "", head)
+    return found + _path_timeouts(base or "", head)
 
 
-def _composite_model_legs(f: _File, raw: Any) -> list[str]:
+def _composite_model_legs(f: _File) -> list[str]:
     action = [any(glob_match(g, p) for g in _ACTIONS) for p in f.paths]
     if not any(action):
         return []
-    lines = _patch_lines(getattr(raw, "patch", None))
-    if lines is not None:
-        return _new_model_legs(*lines)
-    additions = getattr(raw, "additions", None)
+    patch = getattr(f.raw, "patch", None)
+    if isinstance(patch, str):
+        return _new_model_legs(*_patch_lines(patch))
+    additions = getattr(f.raw, "additions", None)
     unchanged = type(additions) is int and additions == 0
     if f.status == "removed" or (
         f.status in ("renamed", "modified") and unchanged and all(action)
@@ -2027,7 +2039,7 @@ _ON_BLOCK = re.compile(r"^(\s*)['\"]?on['\"]?\s*:\s*$")
 _BLOCK_KEY = re.compile(r"^(\s*)['\"]?([\w-]+)['\"]?\s*:")
 
 
-def _on_block_keys(lines: list[str]) -> list[str]:
+def _on_block_keys(lines: Sequence[str]) -> list[str]:
     """The keys directly under a block `on:`, so a mapping-form trigger is
     read even when its name (`issues`) is also a permissions scope."""
     keys: list[str] = []
@@ -2181,6 +2193,11 @@ def _code_lines(lines: list[str]) -> list[str]:
     return code
 
 
+@lru_cache(maxsize=16)
+def _text_code_lines(text: str) -> tuple[str, ...]:
+    return tuple(_code_lines(text.split("\n")))
+
+
 def _yaml() -> Any:
     try:
         import yaml
@@ -2193,7 +2210,7 @@ _PERMISSIONS_KEY = re.compile(r"^\s*['\"]?permissions['\"]?\s*:")
 
 
 def _text_privileges(text: str | None) -> tuple[Counter[str], int, set[str]]:
-    lines = _code_lines(text.split("\n")) if isinstance(text, str) else []
+    lines = _text_code_lines(text) if isinstance(text, str) else ()
     grants = Counter(
         re.sub(r"\s+", "", m).casefold()
         for line in lines
@@ -2213,9 +2230,7 @@ def _text_gains(base: str | None, head: str) -> tuple[list[str], list[str]]:
     adds."""
     b_grants, b_keys, b_triggers = _text_privileges(base)
     h_grants, h_keys, h_triggers = _text_privileges(head)
-    gained = h_grants.copy()
-    gained.subtract(b_grants)
-    widened = [f"grants {g}" for g, n in sorted(gained.items()) if n > 0]
+    widened = [f"grants {g}" for g in sorted(h_grants - b_grants)]
     if h_keys < b_keys:
         widened.append("a permissions block removed")
     elif (
@@ -2224,7 +2239,7 @@ def _text_gains(base: str | None, head: str) -> tuple[list[str], list[str]]:
         and re.search(r"^jobs\s*:", head, re.MULTILINE)
     ):
         widened.append(f"jobs on the {_DEFAULT_TOKEN} token")
-    return widened, sorted((h_triggers - b_triggers) & PRIVILEGED_TRIGGERS)
+    return widened, sorted(h_triggers - b_triggers)
 
 
 _Jobs = dict[str, tuple[set[str], str | None]]
@@ -2337,9 +2352,7 @@ def _job_widenings(base: _Jobs, head: _Jobs) -> list[str]:
     return sorted(widened)
 
 
-def _workflow_privilege_gains(
-    _f: _File, raw: Any, patch: Any
-) -> tuple[list[str], list[str]]:
+def _workflow_privilege_gains(raw: Any) -> tuple[list[str], list[str]]:
     base_text, head_text = _read_pair(raw) or (None, None)
     if not isinstance(head_text, str) or not (
         base_text is None or isinstance(base_text, str)
@@ -2354,25 +2367,26 @@ def _workflow_privilege_gains(
             return ["unreadable, malformed, a repeated key or an alias"], []
         widened = _job_widenings(base[0], head[0])
         triggers = sorted((head[1] - base[1]) & PRIVILEGED_TRIGGERS)
-    lines = _patch_lines(patch)
-    if lines is not None:
-        added, removed = (_code_lines(side) for side in lines)
+    patch = getattr(raw, "patch", None)
+    if isinstance(patch, str):
+        added, removed = (_code_lines(side) for side in _patch_lines(patch))
         widened += [
             f"added line {m}" for m in _net_added(_WRITE_TEXT.findall, added, removed)
         ]
-        gained = Counter(t for line in added for t in _trigger_tokens(line))
-        gained.subtract(t for line in removed for t in _trigger_tokens(line))
-        triggers += sorted(t for t, n in gained.items() if n > 0 and t not in triggers)
+        gained = Counter(t for line in added for t in _trigger_tokens(line)) - Counter(
+            t for line in removed for t in _trigger_tokens(line)
+        )
+        triggers += sorted(t for t in gained if t not in triggers)
     return widened, triggers
 
 
 def _text_secret_gains(raw: Any) -> list[str]:
-    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
-    if not isinstance(head, str):
+    base, head = _side_texts(raw)
+    if head is None:
         return []
-    before = _code_lines(base.split("\n")) if isinstance(base, str) else []
+    before = () if base is None else _text_code_lines(base)
     return _net_added(
-        _secret_refs, _if_blocks(_code_lines(head.split("\n"))), _if_blocks(before)
+        _secret_refs, _if_blocks(_text_code_lines(head)), _if_blocks(before)
     )
 
 
@@ -2387,44 +2401,37 @@ class _CostBuckets:
     secret_files: set[str] = _field(default_factory=set)
 
 
-def _record_workflow_text_gains(
-    f: _File, raw: Any, patch: Any, buckets: _CostBuckets
-) -> None:
-    widened, triggers = _workflow_privilege_gains(f, raw, patch)
+def _record_workflow_text_gains(f: _File, buckets: _CostBuckets) -> None:
+    widened, triggers = _workflow_privilege_gains(f.raw)
     if widened:
         buckets.widenings.append(f"{f.path}: {'; '.join(widened)}")
     if triggers:
         buckets.privileged.append(f"{f.path}: adds {', '.join(triggers)}")
-    gained = _text_secret_gains(raw)
+    gained = _text_secret_gains(f.raw)
     if gained:
         buckets.secrets.append(f"{f.path}: new secrets reference {', '.join(gained)}")
         buckets.secret_files.add(f.path)
 
 
 def _inspect_workflow_patch(
-    f: _File, raw: Any, inp: RiskInput, texts: dict[str, str], buckets: _CostBuckets
+    f: _File, patch: str, inp: RiskInput, texts: dict[str, str], buckets: _CostBuckets
 ) -> list[str]:
-    patch = getattr(raw, "patch", None)
-    lines = _patch_lines(patch)
-    if lines is None or not isinstance(patch, str):
-        return []
-    added, removed = lines
+    added, removed = _patch_lines(patch)
     public = inp.public is True
-    charge: list[str] = []
-    if not public:
-        charge += [s.strip() for s in added if _COST_PRIVATE_LINE.search(s)]
     secret = _patch_secret_gains(patch)
     if secret and f.path not in buckets.secret_files:
         buckets.secrets.append(f"{f.path}: new secrets reference {', '.join(secret)}")
     agent = _new_model_legs(added, removed)
     if agent:
         buckets.agents.append(f"{f.path}: {'; '.join(agent)}")
+    charge: list[str] = []
     if not public:
-        charge += _billed_timeouts(raw, added, removed)
+        charge += [s.strip() for s in added if _COST_PRIVATE_LINE.search(s)]
+        charge += _billed_timeouts(f.raw, added, removed)
         charge += _raised_retention(added, removed)
-    charge += [f"runner {v}" for v in _new_runners(raw, added, public)]
+    charge += [f"runner {v}" for v in _new_runners(f.raw, added, public)]
     charge += [
-        f"runner input {v}" for v in _new_runner_inputs(raw, added, texts, public)
+        f"runner input {v}" for v in _new_runner_inputs(f.raw, added, texts, public)
     ]
     return charge
 
@@ -2444,19 +2451,19 @@ def _static_cost_charge(f: _File, inp: RiskInput) -> str | None:
 
 
 def _inspect_cost_file(
-    f: _File, raw: Any, inp: RiskInput, texts: dict[str, str], buckets: _CostBuckets
+    f: _File, inp: RiskInput, texts: dict[str, str], buckets: _CostBuckets
 ) -> None:
-    patch = getattr(raw, "patch", None)
+    patch = getattr(f.raw, "patch", None)
     workflow = any(is_workflow_path(p) for p in f.paths)
     if f.status != "removed" and workflow:
-        _record_workflow_text_gains(f, raw, patch, buckets)
+        _record_workflow_text_gains(f, buckets)
     static_charge = _static_cost_charge(f, inp)
     if static_charge is not None:
         buckets.charges.append(static_charge)
         return
     pipeline = any(glob_match(_PIPELINE_CONFIG, p) for p in f.paths)
     if not (workflow or pipeline):
-        model_legs = _composite_model_legs(f, raw)
+        model_legs = _composite_model_legs(f)
         if model_legs:
             buckets.agents.append(f"{f.path}: {'; '.join(model_legs)}")
         return
@@ -2464,11 +2471,11 @@ def _inspect_cost_file(
     if new != old and not (is_workflow_path(old) or glob_match(_PIPELINE_CONFIG, old)):
         buckets.charges.append(f"{f.path}: renamed or copied from {old}")
         return
-    if not isinstance(patch, str) or _patch_lines(patch) is None:
+    if not isinstance(patch, str):
         buckets.charges.append(f"{f.path}: no patch to read")
         return
     if workflow:
-        charge = _inspect_workflow_patch(f, raw, inp, texts, buckets)
+        charge = _inspect_workflow_patch(f, patch, inp, texts, buckets)
         if charge:
             buckets.charges.append(f"{f.path}: {'; '.join(charge)}")
     else:
@@ -2507,17 +2514,15 @@ def _build_cost_reasons(inp: RiskInput, buckets: _CostBuckets) -> list[Reason]:
     return reasons
 
 
-def _cost_reasons(
-    inp: RiskInput, files: list[_File], raw_files: list[Any]
-) -> list[Reason]:
+def _cost_reasons(inp: RiskInput, files: list[_File]) -> list[Reason]:
     buckets = _CostBuckets()
     texts = {path: text for path, text in inp.called_texts if isinstance(text, str)}
-    for f, raw in zip(files, raw_files, strict=False):
-        pair = _pair(getattr(raw, "contents", None))
-        if pair is not None and isinstance(pair[1], str):
-            texts[f.path] = pair[1]
-    for f, raw in zip(files, raw_files, strict=False):
-        _inspect_cost_file(f, raw, inp, texts, buckets)
+    for f in files:
+        _, head = _side_texts(f.raw)
+        if head is not None:
+            texts[f.path] = head
+    for f in files:
+        _inspect_cost_file(f, inp, texts, buckets)
     return _build_cost_reasons(inp, buckets)
 
 
@@ -2554,14 +2559,14 @@ def _unread_content(changed: Any) -> str | None:
     return "no patch, and its mode gains execute; a person reads it"
 
 
-def _unread_patch_reasons(files: list[_File], raw_files: list[Any]) -> list[Reason]:
+def _unread_patch_reasons(files: list[_File]) -> list[Reason]:
     unread: dict[str, str | None] = {}
-    for f, raw in zip(files, raw_files, strict=False):
+    for f in files:
         if f.has_patch is False:
             media = f.path.casefold().endswith(MEDIA_SUFFIXES)
-            read = getattr(raw, "diff_read", None) is True
+            read = getattr(f.raw, "diff_read", None) is True
             unread[f.path] = unread.get(f.path) or (
-                None if media or read else _unread_content(raw)
+                None if media or read else _unread_content(f.raw)
             )
     return [
         Reason(f"no-patch:{path}", Risk.MED, "no patch: line counts unknown")
@@ -2571,9 +2576,7 @@ def _unread_patch_reasons(files: list[_File], raw_files: list[Any]) -> list[Reas
     ]
 
 
-def _size_reasons(
-    inp: RiskInput, files: list[_File] | None, raw_files: list[Any]
-) -> list[Reason]:
+def _size_reasons(inp: RiskInput, files: list[_File] | None) -> list[Reason]:
     reasons: list[Reason] = []
     incomplete: list[str] = []
     if files is None:
@@ -2597,7 +2600,7 @@ def _size_reasons(
         reasons.append(
             Reason("lines-over", Risk.MED, f"limit unreadable: {_show(limit)}")
         )
-    elif isinstance(limit, int) and lines > limit:
+    elif lines > limit:
         reasons.append(Reason("lines-over", Risk.MED, f"{lines} > {limit}"))
     cap = inp.max_changed_files
     if cap is not None and not _is_count(cap):
@@ -2606,7 +2609,7 @@ def _size_reasons(
         )
     elif cap is not None and len(files) > cap:
         reasons.append(Reason("files-over", Risk.MED, f"{len(files)} > {cap}"))
-    reasons.extend(_unread_patch_reasons(files, raw_files))
+    reasons.extend(_unread_patch_reasons(files))
     return reasons
 
 
@@ -2640,9 +2643,7 @@ def security_review_clean(raw_lanes: Any) -> bool:
     )
 
 
-def _unbound_lane_reasons(
-    name: str, lane: Any, finding_code: str, finding_severity: Risk
-) -> list[Reason]:
+def _unbound_lane_reasons(name: str, lane: Any) -> list[Reason]:
     count = blocking(lane)
     unbound_reason = getattr(lane, "unbound_reason", None)
     bound = getattr(lane, "bound", None) is True
@@ -2657,14 +2658,13 @@ def _unbound_lane_reasons(
         parts.append(f"open_findings {_show(count)}")
     reasons = [Reason(f"evidence-unbound:{name}", Risk.MED, ": ".join(parts))]
     if name == _HOLDING_LANE and _is_count(count) and count > 0:
+        finding_code, finding_severity = LANES[name]
         detail = f"{count} open, evidence unbound"
         reasons.append(Reason(finding_code, finding_severity, detail))
     return reasons
 
 
-def _one_lane_reasons(
-    name: str, finding_code: str, finding_severity: Risk, entries: list[Any]
-) -> list[Reason]:
+def _one_lane_reasons(name: str, entries: list[Any]) -> list[Reason]:
     if len(entries) != 1:
         detail = "missing" if not entries else "more than one evidence entry"
         return [Reason(f"evidence-unbound:{name}", Risk.MED, detail)]
@@ -2673,11 +2673,12 @@ def _one_lane_reasons(
     unbound_reason = getattr(lane, "unbound_reason", None)
     bound = getattr(lane, "bound", None) is True
     if not bound or unbound_reason is not None or not _is_count(count):
-        return _unbound_lane_reasons(name, lane, finding_code, finding_severity)
+        return _unbound_lane_reasons(name, lane)
+    finding_code, finding_severity = LANES[name]
     total = getattr(lane, "open_findings", None)
     if name != _HOLDING_LANE:
         seen = total if _is_count(total) else count
-        if isinstance(seen, int) and seen > 0:
+        if seen > 0:
             return [Reason(finding_code, Risk.MED, f"{seen} open, reported only")]
         return []
     reasons: list[Reason] = []
@@ -2698,17 +2699,17 @@ def _lane_reasons(raw_lanes: Any) -> list[Reason]:
     ]
     if unknown:
         reasons.append(Reason("evidence-unbound:unknown", Risk.MED, ", ".join(unknown)))
-    for name, (finding_code, finding_severity) in LANES.items():
+    for name in LANES:
         entries = [lane for lane in lanes if getattr(lane, "lane", None) == name]
-        reasons.extend(_one_lane_reasons(name, finding_code, finding_severity, entries))
+        reasons.extend(_one_lane_reasons(name, entries))
     return reasons
 
 
 def _score(inp: RiskInput) -> RiskResult:
     raw_files = _sequence(inp.files)
     files = None if raw_files is None else [_check_file(f) for f in raw_files]
-    checked, raws = files or [], list(raw_files or ())
-    paths = _high_path_reasons(inp, checked, raws)
+    checked = files or []
+    paths = _high_path_reasons(inp, checked)
     skipped = [
         r
         for r in paths
@@ -2716,11 +2717,11 @@ def _score(inp: RiskInput) -> RiskResult:
         or (inp.high_floor is False and r.code == _MANIFEST_CODE)
     ]
     reasons = [
-        *_size_reasons(inp, files, raws),
+        *_size_reasons(inp, files),
         *_lane_reasons(inp.lanes),
         *(r for r in paths if r not in skipped),
-        *_cost_reasons(inp, checked, raws),
-        *_trust_gate_reasons(checked, raws),
+        *_cost_reasons(inp, checked),
+        *_trust_gate_reasons(checked),
     ]
     reasons.sort(key=lambda reason: (-reason.severity, reason.code))
     worst = max((reason.severity for reason in reasons), default=Risk.LOW)
