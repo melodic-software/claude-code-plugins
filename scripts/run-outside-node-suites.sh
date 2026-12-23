@@ -152,10 +152,10 @@ if [[ -f scripts/ensure-assembled-plugins.sh ]]; then
       assembled_root="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
       selected_plugin_pkgs=()
       for pkg in "${packages[@]}"; do
-        [[ -n "${selected[$pkg]:-}" && "$pkg" == plugins/* ]] && selected_plugin_pkgs+=("$pkg")
+        [[ -n "${selected[$pkg]:-}" && "$pkg" == plugins/* && ! -d "$assembled_root/$pkg" ]] && selected_plugin_pkgs+=("$pkg")
       done
       if ((${#selected_plugin_pkgs[@]} > 0)); then
-        bash scripts/ensure-assembled-plugins.sh --from-args "${selected_plugin_pkgs[@]}" || exit 2
+        bash scripts/ensure-assembled-plugins.sh --from-args "${selected_plugin_pkgs[@]}" >&2 || exit 2
       fi
       ;;
     1) assembled_active=0 ;;

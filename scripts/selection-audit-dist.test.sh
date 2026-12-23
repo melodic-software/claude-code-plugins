@@ -161,6 +161,14 @@ else
   fail "run-node-package-step.sh redirect mismatch: dir=[$dir_out] cmd=[$cmd_out]"
 fi
 
+(cd "$repo" && PACKAGES="plugins/alpha/pkg" bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/alpha/pkg plugins/alpha/pkg bash -c 'mkdir -p node_modules && printf ok >node_modules/.sentinel' 2>/dev/null)
+sentinel_out="$(cd "$repo" && PACKAGES="plugins/alpha/pkg" bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/alpha/pkg plugins/alpha/pkg cat node_modules/.sentinel 2>/dev/null)"
+if [[ "$sentinel_out" == "ok" ]]; then
+  ok "run-node-package-step.sh preserves installed node_modules across subsequent build/test calls"
+else
+  fail "run-node-package-step.sh wiped node_modules between calls: got [$sentinel_out]"
+fi
+
 dup_count="$(cd "$REPO_ROOT" && bash scripts/affected-tests.sh --print-fanout lib/check-retirements.sh | sort | uniq -d | wc -l)"
 if ((dup_count == 0)); then
   ok "affected-tests.sh deduplicates manifest fan-out while both sync-shared-copies.sh and assemble-plugins.sh exist"

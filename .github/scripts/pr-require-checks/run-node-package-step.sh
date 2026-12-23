@@ -24,7 +24,9 @@ if [[ "$pkg" == plugins/* && -f scripts/ensure-assembled-plugins.sh ]]; then
     0)
       assembled_active=1
       assembled_root="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
-      bash scripts/ensure-assembled-plugins.sh --from-args "$pkg" >&2
+      if [[ ! -d "$assembled_root/$pkg" ]]; then
+        bash scripts/ensure-assembled-plugins.sh --from-args "$pkg" >&2
+      fi
       ;;
     1) assembled_active=0 ;;
     *) exit 2 ;;
