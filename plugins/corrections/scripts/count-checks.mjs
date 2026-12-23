@@ -4,6 +4,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { show } from "./lib/text.mjs";
 
 const ROOT = resolve(dirname(realpathSync.native(fileURLToPath(import.meta.url))), "..");
 const LADDER = join(ROOT, "skills/codify/reference/enforcement-ladder.md");
@@ -19,7 +20,6 @@ const recordLike = (line) => ATTEMPT.test(line) || RUNG_VALUE.test(line);
 const REVERTS_SHA = /^This reverts commit ([0-9a-f]{7,40})\b/;
 const REVERTS_PR = /^Reverts (?:([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+))?#([1-9][0-9]*)\b/;
 const PR_SUFFIX = /\(#([1-9][0-9]*)\)\s*$/;
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 const say = (text) => process.stderr.write(`count-checks: ${text}\n`);
 const usage = (why) => {
@@ -32,10 +32,7 @@ const fail = (why) => {
   process.exit(1);
 };
 
-const show = (value) =>
-  JSON.stringify(value).replace(UNSAFE, (c) =>
-    c.split("").map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""),
-  );
+const queue = (map, key, value) => map.set(key, [...(map.get(key) ?? []), value]);
 
 function isDay(text) {
   const m = DAY.exec(text);
@@ -154,21 +151,21 @@ for (const [index, c] of commits.entries()) c.index = index;
 const byPr = new Map();
 for (const c of commits) {
   const pr = PR_SUFFIX.exec(c.subject)?.[1];
-  if (pr) byPr.set(pr, [...(byPr.get(pr) ?? []), c]);
+  if (pr) queue(byPr, pr, c);
 }
 const revertersOf = new Map();
 let unscopedReverts = 0;
-for (const [index, c] of commits.entries()) {
+for (const c of commits) {
   if (!c.subject.startsWith("Revert ")) continue;
-  const older = commits.slice(0, index);
+  const isOlder = (t) => t.index < c.index;
   for (const line of c.lines) {
     const sha = REVERTS_SHA.exec(line)?.[1];
     const [, repo, number] = REVERTS_PR.exec(line) ?? [];
     if (repo && thisRepo === null) unscopedReverts += 1;
     const pr = repo && thisRepo !== null && repo.toLowerCase() !== thisRepo ? undefined : number;
-    const targets = sha ? older.filter((t) => t.sha.startsWith(sha)) : pr ? (byPr.get(pr) ?? []).filter((t) => older.includes(t)) : [];
+    const targets = sha ? commits.filter((t) => isOlder(t) && t.sha.startsWith(sha)) : pr ? (byPr.get(pr) ?? []).filter(isOlder) : [];
     if (sha && targets.length !== 1) continue;
-    for (const t of targets) revertersOf.set(t.sha, [...(revertersOf.get(t.sha) ?? []), c]);
+    for (const t of targets) queue(revertersOf, t.sha, c);
   }
 }
 const effectiveMemo = new Map();
@@ -239,7 +236,6 @@ const advisoryKey = (r) => {
   const landedIn = PR_SUFFIX.exec(r.commit.subject)?.[1];
   return landedIn ? `#${landedIn} ${r.rung}` : undefined;
 };
-const queue = (map, key, r) => map.set(key, [...(map.get(key) ?? []), r]);
 const openAdvisory = new Map();
 const revertedAdvisory = new Map();
 for (const r of reverted) {

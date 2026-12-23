@@ -1,14 +1,9 @@
-import type { Elements, RenderSurface, ThemeKey } from 'claude-code'
-
 import type { LiveCategory, LiveView } from '../types'
-import { tokens, warns } from './parts'
-
-type Draw = Pick<Elements[RenderSurface], 'Box' | 'Text'>
+import { isFree, theme, tokens, WARNING, warns, type Draw } from './parts'
 
 const share = (c: LiveCategory, total: number) => Math.max(1, Math.round((c.tokens / total) * 1000))
 
-export const DesktopBar = ({ Box, Text }: Draw, categories: LiveCategory[], hover: boolean) => {
-  const rows = categories.filter(c => !c.deferred && c.tokens > 0)
+const DesktopBar = ({ Box, Text }: Draw, rows: LiveCategory[]) => {
   const total = Math.max(1, rows.reduce((sum, c) => sum + c.tokens, 0))
   return (
     <Box flexDirection="row" flexGrow={1} height={1}>
@@ -17,8 +12,8 @@ export const DesktopBar = ({ Box, Text }: Draw, categories: LiveCategory[], hove
           key={`seg-${c.name}`}
           flexGrow={share(c, total)}
           height={1}
-          {...(c.kind === 'free' ? {} : { backgroundColor: c.color as ThemeKey })}
-          {...(hover ? { hover: { scope: `seg-${c.name}`, backgroundColor: (c.kind === 'free' ? 'subtle' : 'inactive') as ThemeKey } } : {})}
+          {...(isFree(c) ? {} : { backgroundColor: theme(c) })}
+          hover={{ scope: `seg-${c.name}`, backgroundColor: isFree(c) ? 'subtle' : 'inactive' }}
         >
           <Text> </Text>
         </Box>
@@ -38,7 +33,7 @@ export const DesktopBand = (draw: Draw, v: LiveView) => {
         <Text dimColor> / {tokens(v.window)} · </Text>
         <Text>{Math.round(v.percent)}%</Text>
       </Text>
-      {DesktopBar(draw, v.categories, true)}
+      {DesktopBar(draw, rows)}
       <Box position="relative" width={30} height={1}>
         {rows.map(c => (
           <Box
@@ -52,8 +47,8 @@ export const DesktopBand = (draw: Draw, v: LiveView) => {
             hover={{ scope: `seg-${c.name}`, display: 'flex' }}
           >
             <Text>
-              <Text {...(c.kind === 'free' ? {} : { color: c.color as ThemeKey })}>■ </Text>
-              <Text bold {...(warns(c) ? { color: 'warning' as ThemeKey } : {})}>
+              <Text {...(isFree(c) ? {} : { color: theme(c) })}>■ </Text>
+              <Text bold {...(warns(c) ? { color: WARNING } : {})}>
                 {c.name}
               </Text>
               <Text dimColor>

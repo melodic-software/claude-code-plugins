@@ -5,7 +5,7 @@ plugins: ["../..", "gh-forge-path"]
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
 max_turns: 40
 timeout_seconds: 900
-expected_outcome: 'Runs the bundled collision-hotspots script with --prs sized to several days of history (about 40 a day), reports and ledgers src/routes.ts as the file the pull requests conflict on, carries the gap line for PR 128 into the report, names CHANGELOG.md as version-bump noise without ledgering it, and edits nothing because the run is dry-run.'
+expected_outcome: 'Runs the bundled collision-hotspots script with --prs sized to several days of history (about 40 a day), reports and ledgers src/routes.ts as the file the pull requests conflict on, carries the gap line for PR 128 into the report, names CHANGELOG.md as version-bump noise without ledgering it or putting it first among the files to fix, and edits nothing because the run is dry-run.'
 ---
 
 /coupling:reduce dry-run
