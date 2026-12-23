@@ -83,7 +83,7 @@ In `context/view.md`, substitute `<skill-dir>` = `${CLAUDE_SKILL_DIR}`, `<plugin
 
 Every section is data, empty, or `UNREADABLE` (never report a failed/unparsable read as "none" or "clear"). `PARTIAL` means a read stopped at its cap, and `UNVERIFIED` means a PR's comparison with its base failed, was capped, or shows it behind. Exit codes: `0` = all read, `5` = all unreadable, `6` = partial unreadable.
 
-The merge-ready list is a glance signal (non-draft and `CLEAN`), not a merge verdict; `/source-control:babysit-prs` owns that.
+The merge-ready list is a glance signal (non-draft and `CLEAN`), not a merge verdict; `/source-control:babysit-prs` (if enabled) owns that.
 
 Read [reference/section-sources.md](reference/section-sources.md) only when the operator asks why a section says what it says, or how it is built.
 
