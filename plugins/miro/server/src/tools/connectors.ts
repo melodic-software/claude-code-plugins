@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { jsonResponse } from "../response.ts";
+import { boardIdSchema } from "./schemas.ts";
 
 export const strokeColorSchema = z
   .string()
@@ -16,7 +17,7 @@ export function registerConnectorTools(server: McpServer, lowLevel: MiroLowlevel
     "miro_create_connector",
     "Create a connector (line) between two items on a Miro board. Use this to show relationships, flow direction, or dependencies between sticky notes, shapes, cards, or other items. Frames are not supported as connector endpoints. Returns the connector ID.",
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
       start_item_id: z
         .string()
         .describe("ID of the item where the connector starts (frames are not supported)"),

@@ -75,6 +75,11 @@ git -C "$repo" rev-parse --verify --quiet --end-of-options "$2^{commit}" >/dev/n
 base="$(git -C "$repo" merge-base --end-of-options "$2" "$head")" ||
   fail_usage "'$1' and '$2' share no merge base in this clone; fetch more history"
 
+if [[ -d "${STANDARDS_DIR:-}" ]]; then
+  STANDARDS_DIR="$(cd "$STANDARDS_DIR" >/dev/null && pwd)"
+  export STANDARDS_DIR
+fi
+
 scratch="$(mktemp -d)"
 tree="$scratch/head"
 cleanup() {

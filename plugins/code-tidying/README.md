@@ -173,7 +173,8 @@ in that order: `comment_posture`, `comment_keep_list` and `class_c_max_lines` fr
 `schemas/comment-policy.schema.json`), the other three from `<home>/code-tidying.yaml` and
 `<home>/code-tidying.local.yaml` (schema: `schemas/code-tidying.schema.json`), `<home>` being the
 bound convention home, else `docs/conventions`. Below the team file, an org baseline
-`<home>/comment-policy.org.yaml`, synced from the organization and never edited in place, can set
+`<home>/comment-policy.org.yaml`, synced from the organization and never edited in place, or the same file read from the repository
+that `standards_repository` in `<home>/source-control.yaml` names, can set
 the policy keys for every repository at once; a team file may tighten its posture and lint level,
 never loosen them. [reference/config.md](reference/config.md) maps every key to its file. The seventh, `hard_exclusions`, is `userConfig` only: it is the
 personal-posture channel of the exclusion override above, and loosening is its
@@ -221,7 +222,7 @@ value outside the set is named and its layer dropped.
 A `pre-commit` git-hook entry, `comment-lint`, fails a comment a change adds outside the comment
 posture. It detects and never edits; `/code-tidying:remove-comments` is the fix. Five team-file
 settings drive it, all read from `<home>/comment-policy.yaml` over the org baseline
-`<home>/comment-policy.org.yaml`, with no personal override and no `userConfig` option; the lists
+`<home>/comment-policy.org.yaml` (or the named standards repository's), with no personal override and no `userConfig` option; the lists
 join both files' entries, and the team file may raise the org `comment_lint`, never lower it:
 
 | Setting | Default | Effect |

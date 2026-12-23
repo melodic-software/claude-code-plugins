@@ -6,7 +6,8 @@ public repositories: `ubuntu-24.04` for all of them except three. The
 times the git hooks in Git Bash on `windows-2025` and gates `ci-status`.
 The informational Windows lane `test-windows` runs `windows-2025` in its own
 workflow, `.github/workflows/pr-test-platforms.yml`, and that workflow's
-informational `test-macos-planning-shared` job runs `macos-26`. The organization's
+informational `test-macos-planning-shared` job runs `macos-26`. Both run one job per lane
+of `scripts/test-windows-plan.txt`. The organization's
 runner-policy engine refuses a governed fleet label here outright, reporting
 `public-self-hosted-routing`. There is no observer credential and no
 self-hosted exception inventory in this repository.

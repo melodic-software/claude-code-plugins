@@ -288,6 +288,45 @@ assert_eq "paths.include unclaimed file does not error on empty adapter sentinel
 assert_contains "paths.include unclaimed file is counted in coverage" "$uncl_out" "included but claimed by no adapter: 1"
 assert_not_contains "paths.include unclaimed file causes no bad array subscript" "$uncl_out" "bad array subscript"
 
+GATE_REPO="$TEST_TMPDIR/gate-repo"
+init_repo "$GATE_REPO"
+mkdir -p "$GATE_REPO/docs/conventions"
+cat >"$GATE_REPO/all.test.js" <<'EOF'
+import { test, expect, vi } from "vitest";
+test("no assertion", () => { run(); });
+test("weak", () => { expect(run()).toBeDefined(); });
+test("mock only", () => { const f = vi.fn(); run(f); expect(f).toHaveBeenCalled(); });
+EOF
+cat >"$GATE_REPO/playwright.config.ts" <<'EOF'
+export default defineConfig({
+  retries: process.env.CI ? [2, 3][0] : { a: 1, b: 2 }.a,
+});
+EOF
+cat >"$GATE_REPO/vitest.config.ts" <<'EOF'
+export default defineConfig({
+  test: { retry: pick(1, 2) },
+});
+EOF
+GATE_CFG="$GATE_REPO/docs/conventions/testing.yaml"
+GATE_RULES=(zero-assertion weak-oracle mock-only-oracle flaky-passes-suite only-not-forbidden)
+for case in "default::1" "warn::0" "error::6" "off::0" "default:--strict:5" "warn:--strict:0"; do
+  level="${case%%:*}" rest="${case#*:}"
+  flag="${rest%%:*}" want="${rest#*:}"
+  rm -f "$GATE_CFG"
+  [[ "$level" == default ]] || {
+    printf 'rules:\n'
+    for rule in "${GATE_RULES[@]}"; do printf '  rule-%s: %s\n' "$rule" "$level"; done
+  } >"$GATE_CFG"
+  json_rc=0
+  json="$(bash "$SCAN" --repo "$GATE_REPO" --json --check ${flag:+"$flag"} 2>&1)" || json_rc=$?
+  assert_contains "rules at $level ${flag:-without --strict}: --json counts the gating findings" "$json" "\"gating\":$want,"
+  assert_eq "rules at $level ${flag:-without --strict}: the exit code agrees with the gating count" "$((want > 0))" "$json_rc"
+done
+rm -f "$GATE_CFG"
+gate_out="$(bash "$SCAN" --repo "$GATE_REPO" --brief 2>&1)"
+assert_contains "a Playwright value keeps the commas inside its brackets" "$gate_out" "retries: process.env.CI ? [2, 3][0] : { a: 1, b: 2 }.a at line 2"
+assert_contains "a Vitest value keeps the commas inside its call" "$gate_out" "retry: pick(1, 2) at line 2"
+
 if [[ "$FAIL" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$PASS"
   exit 0

@@ -14,6 +14,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
+suite_shard_init
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(CLAUDE_PLUGIN_OPTION_|CLAUDE_CODE_|RUN_GUARDS_|HOOK_|GIT_)')
 
 case "${OSTYPE:-}" in
@@ -166,9 +167,9 @@ judge() {
 if [[ -n "$CAPTURE" ]]; then : >"$CAPTURE"; fi
 declare -A WANT=()
 if [[ -z "$CAPTURE" ]]; then
-  while IFS= read -r rec; do
-    WANT["$(jq -r .id <<<"$rec")"]="$rec"
-  done <"$EXPECTED"
+  while IFS=$'\t' read -r id rec; do
+    WANT[$id]="$rec"
+  done < <(jq -r '"\(.id)\t\(tojson)"' "$EXPECTED")
 fi
 
 ABSENT="$(native "$ROOT")/.write-row-parity-absent"
@@ -176,6 +177,7 @@ ABSENT="$(native "$ROOT")/.write-row-parity-absent"
 TOTAL=0
 while IFS= read -r case_json; do
   TOTAL=$((TOTAL + 1))
+  in_suite_shard "$TOTAL" || continue
   IFS=$'\t' read -r id tool repo project tel < <(jq -r '[.id, .tool, (.repo // "main"), (.project // "@REPO@"), (.tel // false)] | @tsv' <<<"$case_json")
   dir="$T/$repo"
   CASE_ENV=()
