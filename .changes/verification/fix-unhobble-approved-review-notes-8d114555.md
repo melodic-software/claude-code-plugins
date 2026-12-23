@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- `/verification:confirm` states the `light` and `off` skip in one clear sentence and points to step 6 for the requests `light` still verifies. The config schema says the same.
+- The `light` and `off` rule in `/verification:confirm` reads as one sentence again, and says that step 6 holds the exceptions. The config schema says that `light` skips the verifier unless a person asked for the check.
