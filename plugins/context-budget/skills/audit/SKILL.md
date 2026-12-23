@@ -383,8 +383,8 @@ Each of these produces a confidently wrong number unless the engine's guard is h
 
 Bare invocation is the audit. It changes no configuration. When a measured result suggests a
 trim, print the exact config for the operator to apply, with the ledger loop verifying the result.
-**Read report.md first, then end with its item 8: `/context-budget:audit fix` (project edit),
-re-measure and ledger.**
+**Read report.md first, print the edit under its item 5, and end with its item 8, `Next steps`:
+`/context-budget:audit fix` (project edit), re-measure and ledger.**
 For persistent denies, print a `permissions.deny` entry, never a
 `disallowedTools` settings key (the engine.md "Mechanism claims and citations" table carries the
 pointer).
