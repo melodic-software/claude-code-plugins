@@ -50,4 +50,11 @@ unpinned_out=$(bash "$BIN/source-control-babysit-merge" --help --allow-unpinned-
 assert_exit "unpinned-head refused even alongside --help" 2 "$?"
 assert_contains "unpinned-head refusal names the flag" "$unpinned_out" "--allow-unpinned-head"
 
+for wrapper in source-control-babysit-merge source-control-babysit-resolve-thread source-control-review-threads; do
+  ln -s "$BIN/$wrapper" "$NO_NET_BIN/$wrapper"
+  linked_out=$(PATH="$NO_NET_BIN:$PATH" "$wrapper" --help 2>&1)
+  assert_exit "$wrapper --help through a symlink on PATH exit 0" 0 "$?"
+  assert_contains "$wrapper --help through a symlink prints usage" "$linked_out" "usage: "
+done
+
 [[ $FAILED -eq 0 ]] || exit 1
