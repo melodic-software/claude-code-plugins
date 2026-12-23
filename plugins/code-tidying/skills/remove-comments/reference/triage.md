@@ -169,12 +169,12 @@ before the deletion is final. See [safety.md](safety.md).
 
 ## Doc comments
 
-- **Public-API doc comments are exempt entirely**: the language's structured doc-comment form on
-  an exported or public surface ([safety.md](safety.md) sets what counts). They feed
-  documentation generators and IDE surfaces; deleting them is quasi-behavioral. Never deleted, in
-  any posture; `none` proposes deleting one that only restates its signature.
-- **Private/internal doc comments** get the same three-way triage as any comment: a private method whose doc comment
-  restates its name and parameters is class A/B; one carrying a real contract (constraints, units,
+- **A doc comment that is a public API contract is exempt**, in every posture; `none` proposes
+  deleting one that only restates its signature. The contract is with callers outside the
+  repository, and an export keyword alone does not show that they exist:
+  [keep-list.md](keep-list.md) says how to tell when it is unclear.
+- **Every other doc comment**, on an exported name or a private one, gets the same three-way triage as any comment: one that
+  restates the name and parameters is class A/B; one carrying a real contract (constraints, units,
   side effects, surprising behavior) is class C. A Python docstring is a string, not a comment, so
   deleting a module or class-free function docstring carries DOCSTRING-ONLY in place of
   COMMENT-ONLY, and deleting a class or method docstring is a proposal ([safety.md](safety.md), tier 0).
@@ -187,7 +187,7 @@ before the deletion is final. See [safety.md](safety.md).
 | `# TODO remove this later` (no issue) | A | Delete (a `TODO(#123)` is exempt) |
 | `// ===== Helpers =====` | A | Delete |
 | A file header listing everything the code below does | A | Delete |
-| `@param userId - the ID of the user` on a private method | A | Delete (on an exported surface it is exempt, see Doc comments) |
+| `@param userId - the ID of the user` on a name with no caller outside the repository | A | Delete (exempt only as a public API contract, see Doc comments) |
 | `// Step 1: parse input` inside a long function | B | Extract Function `parseInput`, test, delete |
 | `// check if the order qualifies for the discount` above 6 lines of conditions | B | Extract Function `QualifiesForDiscount(order)`, test, delete |
 | `// 86400 = seconds per day` | B | Replace Magic Literal `SecondsPerDay`, delete |

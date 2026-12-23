@@ -203,7 +203,8 @@ each one a reshape flag naming the symbol and the move that would make the comme
 (rename, extract, a type, an assertion, a redesign). A constraint the code could enforce gets the
 encode step in [actions/remove.md](actions/remove.md#encode-a-constraint).
 
-**What `none` keeps above the floor**: public-API doc comments, except that one which only restates
+**What `none` keeps above the floor**: public-API doc comments (what counts, under every posture:
+the doc-comment entry of [reference/keep-list.md](reference/keep-list.md)), except that one which only restates
 the signature is proposed for deletion, never deleted.
 
 **ADR candidates** (`necessary` and `none`): a deleted comment that records one of this

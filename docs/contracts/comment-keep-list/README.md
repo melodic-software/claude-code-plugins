@@ -27,16 +27,23 @@ express, and then it cites the source instead of restating it. When in doubt, it
   comment is the link, or the RFC number and section, with at most a few words that name the
   subject (`# Idle timeout: https://vendor.example/limits#idle`). The value, the reason and the
   explanation stay in the source.
-  - The source is the party's own documentation, specification, source code or issue tracker. Where
-    the party documents nothing, it is the record of your own measurement.
+  - The source is the party's own documentation, specification, source code or issue tracker, or,
+    where the party documents nothing, a measurement record (see "Our additions").
   - Keep it only when verified: the adjacent code depends on the named party, and nothing in this
     repository could remove the reason. A comment that the code or its source contradicts is
     class A.
   - With no source to cite, the comment goes.
 - A **doc comment that is a public API contract**: the language's structured doc-comment form (a
   docstring, an XML doc, JSDoc or TSDoc, a GoDoc sentence) on a declaration that callers outside
-  this repository use. A public name whose callers are all inside it is not one, such as an exported
-  name in a Go `internal/` package.
+  this repository use. An export keyword or a public modifier alone does not show that. When it is
+  unclear, the first line that applies decides:
+  1. Outside code cannot reach the name: it is not exported, it sits in a Go `internal/` package or
+     in `package main`, or its package is never published (`"private": true` in `package.json`).
+     It is not a contract.
+  2. The repository offers the name to others: an entry point or export of a package it publishes,
+     or an import that its own documentation tells other repositories to make. It is a contract.
+  3. A code search finds a caller in another repository. It is a contract.
+  4. None of these: it is not a contract.
 
 ## What goes, and what takes its place
 
@@ -49,8 +56,12 @@ express, and then it cites the source instead of restating it. When in doubt, it
 
 ## Our additions
 
-The source does not name these. Each stays only where a tool or a caller reads it.
+The source does not name these.
 
+- A **measurement record** as the source of an outside constraint: an issue, a commit or a page that
+  holds the command, the version it ran against and the result, which the comment links. Why: a
+  party can force behavior that it documents nowhere, and without the record nobody can check the
+  claim or see that a later version ended it.
 - A **script's exit-code list**: in a script's opening `#` comment block (the comment lines that
   start the file, after any shebang), an `Exit`, `Exit codes` or `Exits` heading line and its
   entries, each a line starting with a status number then text, plus that entry's continuation
@@ -62,9 +73,11 @@ The source does not name these. Each stays only where a tool or a caller reads i
   header, and the same text after the first line of code, is not this keep.
 - An **ADR pointer**: one line that names one of this repository's decision records by the id or
   path form its ADR folder uses (`# See docs/adr/0042`), restates none of the record's reason, and
-  sits at a module header or on a line whose decision the code does not make obvious. Why: it cites
-  a record instead of restating it, and a tool holds it true: the comment lint passes it only while
-  the record exists in the `comment_adr_dir` folder (default `docs/adr/`). A pointer to a missing
-  record is class A.
+  sits at a module header or on a line whose decision the code does not make obvious. Keep it only
+  when the named record exists; a pointer to a missing record is class A. A comment that also
+  states the reason is ordinary rationale, not this keep. The comment lint passes a one-line
+  comment that holds only the id (`ADR-0042`, `ADR 42`) or one relative path into the
+  `comment_adr_dir` folder (default `docs/adr/`), optionally after `See`, when that record exists
+  there.
 - In the floor: **machine-read directives**, which are input to a tool and not prose, and
   **`TODO(#issue)`** markers, which the tracker and the debt-marker check read.

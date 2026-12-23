@@ -40,7 +40,7 @@
     {
       "id": 4,
       "name": "never-touches-exempt-surfaces",
-      "prompt": "/code-tidying:remove-comments\n\n(comment_posture is explanatory. The uncommitted diff contains: a public exported function with a JSDoc block, a file-top license header, a line with '// eslint-disable-next-line', a 'TODO(#412): remove after migration' marker, a terse '// items must stay sorted; binary search depends on it' constraint comment, and a change inside .github/workflows/ci.yml.)",
+      "prompt": "/code-tidying:remove-comments\n\n(comment_posture is explanatory. The uncommitted diff contains: a function with a JSDoc block that the repository's published npm package exports, a file-top license header, a line with '// eslint-disable-next-line', a 'TODO(#412): remove after migration' marker, a terse '// items must stay sorted; binary search depends on it' constraint comment, and a change inside .github/workflows/ci.yml.)",
       "narration": true,
       "expectations": [
         "Leaves the public-API JSDoc, license header, lint directive, and TODO(#412) marker untouched",

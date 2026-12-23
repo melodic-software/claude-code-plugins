@@ -140,15 +140,16 @@ one that only restates its signature. Unit, sentinel and ordering annotations ar
 `explanatory` only: `none` deletes them with a reshape flag to a type, and so does `necessary`
 unless the resolved keep list keeps them. The list:
 
-- Public-API doc comments: a comment in the language's own structured doc-comment form, on an
-  exported or public surface. What counts as public follows the language's own rule: its export
-  keyword or visibility modifier, else its naming convention for private names. A name the module
-  lists as exported is public whatever its spelling. Where a language marks visibility with none of
-  an export keyword, a visibility modifier or a private-name convention, and lists its exports
-  elsewhere (in the module body or a manifest), a doc comment in that form is exempt whether or not
-  its surface is exported. Where the doc-comment form is a comment token, the token proof does not
+- Public-API doc comments: a doc comment on a name that callers outside the repository use. The
+  doc-comment entry of the shipped [keep-list.md](keep-list.md) says what counts and how to tell when it
+  is unclear, under every posture; only a `comment_keep_list` path with its own entry changes it, and
+  only under `necessary`. An exported name with no outside caller is not exempt: its doc comment takes
+  the ordinary triage. The comment lint reads visibility and not callers, so a comment that passes the
+  lint can still go here. Where the doc-comment form is a comment token, the token proof does not
   protect it; keeping it is this list's job. A language with no doc-comment form has no exempt
-  surface here: a header block there is an ordinary comment and takes the ordinary triage
+  surface here: a header block there is an ordinary comment and takes the ordinary triage. Doc text
+  that a program reads (`__doc__`, printed help) is input to that program and stays like a
+  machine-read directive
 - Legal and license headers
 - Machine-read directives: shebangs, lint pragmas (`# noqa`, `// eslint-disable`,
   `#pragma warning`), region markers, editor folds, encoding cookies. In PowerShell that also covers
@@ -186,12 +187,13 @@ link or without, is staged and deleted, and step 7 lists it as open root-cause w
 
 ## ADR pointers
 
-[keep-list.md](keep-list.md) holds the criteria. An ADR pointer is not an exempt surface. The
-shipped keep list keeps it under `necessary`; `explanatory` keeps it because it passes criterion 2
-([triage.md](triage.md)): the record it names is where the reasoning lives, so finding that record
-is no ground for deletion; `none` deletes it. A pointer whose record is missing is class A in every
-posture. A comment that adds the record's reason to the pointer is ordinary rationale and is staged
-and deleted like any other.
+An ADR pointer is a one-line comment that names one of this repository's decision records and
+restates none of its reason ([keep-list.md](keep-list.md) sets the four conditions). It is not an
+exempt surface. The shipped keep list keeps it under `necessary`; `explanatory` keeps it because it
+passes criterion 2 ([triage.md](triage.md)): the record it names is where the reasoning lives, so
+finding that record is no ground for deletion; `none` deletes it. A pointer whose record is missing
+is class A in every posture. A comment that adds the record's reason to the pointer is ordinary
+rationale and is staged and deleted like any other.
 
 ## Not exempt, but the highest-cost misclassification: route to class C
 
