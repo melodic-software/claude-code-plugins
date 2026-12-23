@@ -96,7 +96,6 @@ runs:
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
     with:
-      config: .editorconfig-checker.json
       standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
       exclude: (^|/)plugins/formal-verification/skills/chart/scripts/test/corpus/[^/]+/graph\.dot$
   - name: Validate workflows
