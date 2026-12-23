@@ -49,6 +49,7 @@ if _PLUGIN_SCRIPTS not in sys.path:
     sys.path.insert(0, _PLUGIN_SCRIPTS)
 
 import census  # noqa: E402  (plugin-level scripts/census.py)
+import session_record  # noqa: E402  (plugin-level scripts/session_record.py)
 import transcript_reader  # noqa: E402  (plugin-level scripts/transcript_reader.py)
 import transcript_sources  # noqa: E402  (plugin-level scripts/transcript_sources.py)
 
@@ -96,7 +97,7 @@ def _record_meta(record: dict[str, Any], state: dict[str, Any]) -> None:
         ver = match.group(1)
         if ver not in state["versions"]:
             state["versions"].append(ver)
-        if not state["resumed"]:
+        if state["handoff"] is None:
             state["version_at_resume"] = ver
         elif state["version_after"] is None:
             state["version_after"] = ver
@@ -111,15 +112,12 @@ def _consume_assistant_record(
     msg_id = message.get("id")
     key = msg_id if isinstance(msg_id, str) else f"line-{index}"
     ctx: dict[str, int] = state["ctx"]
-    order: list[str] = state["order"]
     if key not in ctx:
-        usable = [k for k in order if ctx[k] > 0]
-        if len(usable) >= MESSAGE_INDEX and (
-            state["version_at_resume"] or state["version_after"]
+        if (state["version_at_resume"] or state["version_after"]) and (
+            sum(tokens > 0 for tokens in ctx.values()) >= MESSAGE_INDEX
         ):
             return True
         ctx[key] = 0
-        order.append(key)
     if isinstance(usage, dict):
         ctx[key] = max(ctx[key], context_tokens(usage))
     return False
@@ -136,9 +134,7 @@ def read_session(path: Path) -> dict[str, Any]:
         "version_at_resume": None,
         "version_after": None,
         "typed": 0,
-        "resumed": False,
         "ctx": {},
-        "order": [],
     }
     records = transcript_reader.iter_records(path)
     try:
@@ -149,25 +145,24 @@ def read_session(path: Path) -> dict[str, Any]:
             kind = record.get("type")
             if (
                 kind == "user"
-                and not state["resumed"]
+                and state["handoff"] is None
                 and (text := transcript_reader.typed_text(record)) is not None
             ):
                 state["typed"] += 1
                 found = RESUME_RE.search(text)
                 if found:
-                    state["resumed"], state["handoff"] = True, found.group(1)
+                    state["handoff"] = found.group(1)
                 elif state["typed"] >= RESUME_TURNS:
                     break
             elif (
                 kind == "assistant"
-                and state["resumed"]
+                and state["handoff"] is not None
                 and _consume_assistant_record(record, index, state)
             ):
                 break
     finally:
         records.close()
-    ctx, order = state["ctx"], state["order"]
-    usable = [ctx[k] for k in order if ctx[k] > 0]
+    usable = [tokens for tokens in state["ctx"].values() if tokens > 0]
     handoff = state["handoff"]
     return {
         "session_id": path.stem,
@@ -175,7 +170,7 @@ def read_session(path: Path) -> dict[str, Any]:
         "start": state["start"],
         "cwd": state["cwd"],
         "entrypoints": sorted(state["entrypoints"]),
-        "resumed": state["resumed"],
+        "resumed": handoff is not None,
         "handoff_path": handoff,
         "handoff": Path(handoff).name if handoff else None,
         "plugin_version": state["version_at_resume"]
@@ -205,7 +200,7 @@ def transcripts(root: Path, since: date | None) -> list[Path]:
         floor = census.epoch(f"{since.isoformat()}T00:00:00Z")
     paths = []
     for path in sorted(root.glob("*/*.jsonl")):
-        if ".orphaned-" in path.name:
+        if session_record.ORPHANED in path.name:
             continue
         if floor is not None and path.stat().st_mtime < floor:
             continue
