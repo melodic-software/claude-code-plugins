@@ -154,7 +154,7 @@ After the ledger, offer to route actionable verdicts (delete / convert-to-pointe
 
 - Line-level noise inside a kept doc: /docs-hygiene:audit-noise.
 - Doc duplicates another doc rather than code: /docs-hygiene:extract-ssot.
-- Trim flavor inside a kept doc: /docs-hygiene:compress.
+- Trim flavor inside a kept doc: /writing:be-concise.
 - Track actionable delete or pointer verdicts: /work-items:track.
 
 ## Gotchas
@@ -170,7 +170,6 @@ After the ledger, offer to route actionable verdicts (delete / convert-to-pointe
 
 - **Not `/docs-hygiene:audit-noise`.** That classifies line-level noise *inside* a document worth keeping; this decides whether the whole document is. A `keep-owns-facts` doc can still have noise lines for audit-noise to trim.
 - **Not `/docs-hygiene:extract-ssot`.** That deduplicates a unit repeated across files into one home, at any multiplicity (a new home is created only at 3+). Derivability is re-derivation from code/config/structure, not from another markdown file: a doc that duplicates *another doc* is extract-ssot's; a doc that restates *the code* is this skill's.
-- **Not `/docs-hygiene:compress`.** That trims prose within a doc that stays; this deletes or repoints whole docs.
 - **Not a doc-drift / staleness detector.** Those ask "does this doc still match the code?" This asks "should this doc exist even when it is perfectly accurate?": a currently-correct doc can still be dead weight because it is trivially re-derivable and carries drift risk.
 - **Not a doc generator or an Edit operation.** It recommends; the author acts.
 

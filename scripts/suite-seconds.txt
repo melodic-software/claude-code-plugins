@@ -234,8 +234,6 @@ plugins/docs-hygiene/skills/audit-encapsulation/scripts/detect.test.sh 1
 plugins/docs-hygiene/skills/audit-noise/scripts/detect.test.sh 3
 plugins/docs-hygiene/skills/audit-noise/scripts/emit-findings.test.sh 1
 plugins/docs-hygiene/skills/audit-progressive-disclosure/scripts/detect.test.sh 2
-plugins/docs-hygiene/skills/compress/scripts/audit-scan.test.sh 1
-plugins/docs-hygiene/skills/compress/scripts/detect-caveman.test.sh 1
 plugins/docs-hygiene/skills/extract-ssot/scripts/emit-verify-facts.test.sh 1
 plugins/docs-naming/scripts/allowed-tools-pairing.test.sh 1
 plugins/docs-naming/scripts/resolve-config.test.sh 7

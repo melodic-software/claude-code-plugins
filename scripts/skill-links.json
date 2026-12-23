@@ -643,7 +643,6 @@
       "next": [],
       "related": [
         "Reshape human-read tickets, PRs, or docs: /writing:be-concise",
-        "Batch markdown compression with semantic-diff guard: /docs-hygiene:compress",
         "Batch code simplification sweep: /code-tidying:batch-simplify",
         "Remove duplicated content rather than wordiness: /discipline:point-dont-copy"
       ]
@@ -754,7 +753,7 @@
       "related": [
         "Line-level noise inside a kept doc: /docs-hygiene:audit-noise",
         "Doc duplicates another doc rather than code: /docs-hygiene:extract-ssot",
-        "Trim flavor inside a kept doc: /docs-hygiene:compress",
+        "Trim flavor inside a kept doc: /writing:be-concise",
         "Track actionable delete or pointer verdicts: /work-items:track"
       ]
     },
@@ -769,7 +768,7 @@
       "next": [
         "Findings are persisted with `--persist-findings`: `/review:fanout fix`.",
         "A page failed the existence pre-check and needs the four-factor ruling: `/docs-hygiene:audit-derivability`.",
-        "What is left is flavor rather than noise: `/docs-hygiene:compress`."
+        "What is left is flavor rather than noise: `/writing:be-concise`."
       ],
       "related": [
         "Same residue shapes in source-code comments: /code-tidying:remove-comments",
@@ -781,7 +780,7 @@
     "docs-hygiene:audit-progressive-disclosure": {
       "next": [
         "A split is agreed and the new hub and spoke text needs writing: `/docs-hygiene:write-for-agents`.",
-        "The file is long on flavor rather than structure: `/docs-hygiene:compress`.",
+        "The file is long on flavor rather than structure: `/docs-hygiene:write-for-agents`.",
         "A pointer no longer resolves: `/docs-hygiene:rename-references`."
       ],
       "related": [
@@ -794,9 +793,10 @@
     "docs-hygiene:compress": {
       "next": [],
       "related": [
-        "In-page noise shapes rather than flavor: /docs-hygiene:audit-noise",
+        "In-page noise shapes: /docs-hygiene:audit-noise",
         "Replace recaps of another doc with citations: /docs-hygiene:extract-ssot",
-        "Reshape prose for scanning human readers: /writing:be-concise"
+        "Reshape prose for scanning human readers: /writing:be-concise",
+        "Shorten text agents load: /docs-hygiene:write-for-agents"
       ]
     },
     "docs-hygiene:extract-ssot": {
@@ -821,7 +821,7 @@
     },
     "docs-hygiene:setup": {
       "next": [
-        "`/docs-hygiene:compress`"
+        "`/docs-hygiene:audit-noise`"
       ],
       "related": []
     },
@@ -840,7 +840,6 @@
       "related": [
         "Check finished prose for AI-writing tells: /ai-slop:audit",
         "Repeated prose across files: /docs-hygiene:extract-ssot",
-        "Trim an over-long draft without rewriting: /docs-hygiene:compress",
         "Reshape existing prose for scanning readers: /writing:be-concise",
         "Writing agent-loaded markdown instead: /docs-hygiene:write-for-agents"
       ]

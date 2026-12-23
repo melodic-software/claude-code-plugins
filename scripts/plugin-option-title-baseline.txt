@@ -28,7 +28,6 @@ discovery/research_corroborators Research corroborators per claim
 discovery/research_recency_active_days Research recency window, active project (days)
 discovery/research_recency_standard_days Research recency window, standard tool (days)
 discovery/research_recency_guide_days Research recency window, architecture guide (days)
-docs-hygiene/compress_revert_below_pct Compress revert threshold (percent)
 docs-naming/file_names Your file-name settings (JSON)
 education/report_library_dir Quiz report library directory
 eol-normalizer/eol_normalizer_enabled Normalize line endings on edit

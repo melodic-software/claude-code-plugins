@@ -31,9 +31,9 @@ tracked markdown a repository maintains.
    project's own style guide first and falls back to a named public set. It
    must never accumulate house rules.
 2. **Not a linter.** Structural markdown lint belongs to a markdown linter.
-   Every skill here makes a judgment a linter cannot. `compress` and
-   `extract-ssot` run the consuming repository's own markdown linter as a
-   ship-gate step and ship none of their own.
+   Every skill here makes a judgment a linter cannot. `extract-ssot` runs
+   the consuming repository's own markdown linter as a ship-gate step and
+   ships none of its own.
 3. **Not a code-comment tool.** `code-tidying:remove-comments audit` owns
    non-markdown files, even where the residue shapes are identical.
 4. **Not a commit or PR authoring tool.** `source-control` owns commit-message
@@ -54,7 +54,7 @@ The four file-name skills (`setup`, `audit-file-names`, `realign-file-names`,
 `generate-file-name-gate`) live in the `docs-naming` plugin, tracked in
 [#5348](https://github.com/melodic-software/claude-code-plugins/issues/5348),
 so the Enforcement concern has no skill here. This plugin keeps a `setup`
-for `compress`'s settings. The shared audit router is
+for its repository settings file. The shared audit router is
 not built: the sibling pointers in each audit description and the `repo-sweep`
 catalog route between the audits.
 
@@ -65,7 +65,8 @@ catalog route between the audits.
   [#4142](https://github.com/melodic-software/claude-code-plugins/issues/4142)
   (2026-09-29) and
   [#5348](https://github.com/melodic-software/claude-code-plugins/issues/5348)
-  (2026-10-01); `check-listing-budget.sh plugins/docs-hygiene/skills` reads
+  (2026-10-01); the owner's decision of 2026-12-22 to retire `compress`'s
+  default and `audit` actions and keep `compare`; `check-listing-budget.sh plugins/docs-hygiene/skills` reads
   4,291 / 8,000 over 9 listed skills, and `plugins/docs-naming/skills` reads
   955 / 8,000 over 2.
 - **As of:** 2026-10-01.
