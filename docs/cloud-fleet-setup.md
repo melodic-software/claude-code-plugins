@@ -158,6 +158,7 @@ after a standards bump, force a rebuild with any trivial edit to the script fiel
 
 **Connectors** (account owner, once per account): add the ones listed in
 [cloud-sessions.md](cloud-sessions.md#documentation-and-search-connectors), under its cost rule.
+No repository adds an MCP route for them: no `.mcp.json` and no repo-level `claude mcp add` hooks.
 
 ## Step 2: routines
 

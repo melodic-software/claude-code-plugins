@@ -158,7 +158,9 @@ nothing, since no suite reads it, and is still counted. A Python pin runs every
 Python suite, a Node pin every Node package, and a change to
 `.github/workflows/pr-require-checks.yml`, the `select-tests` action or
 `.github/capabilities/pr-checks/plan-test-lanes.ts` runs every suite of every lane. A
-test lane's own action or runner file runs only that lane's whole corpus. Keep
+test lane's own action or runner file runs only that lane's whole corpus, and
+`install-partition-toolchains.ts` or `resolve-partition-flags.ts` in
+`.github/capabilities/pr-checks/` runs the whole Bash and Python corpora. Keep
 whole-corpus triggers in minimal standalone PRs rather than bundling them with
 multi-file refactors so review rounds do not repeatedly pay full-corpus CI.
 `lint-shell` skips when the change touches none of its inputs
