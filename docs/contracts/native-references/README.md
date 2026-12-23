@@ -209,7 +209,8 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 | Surface | What it carries |
 |---|---|
 | `/harness-ops:audit-install-state` | `## Boundary` section for the bundled `doctor` skill (verdict `complementary`); no description phrase |
-| `/review:quality-gate`, `/review:fanout` | The organic Boundary pattern this doc generalizes; adopts the phrasing rules on next touch |
+| `/review:quality-gate` | Description phrase, `## Boundary` section and two `## Native step` sections for the bundled `code-review` skill and the plugin-backed built-in `security-review` command; the section also carries a suggest sentence for `/ultrareview` |
+| `/review:fanout` | `## Boundary` section for the bundled `/code-review` command and the managed Code Review service; no description phrase |
 | `/harness-config:audit-instructions` | `## Boundary` section for the bundled `claude-api` skill's `prompt-audit` subcommand (verdict `complementary`, composite posture), pointer records in the skill's own reference file; a description phrase for `claude-api`. A second `## Boundary` section for the bundled `doctor` skill's `prompt-audit` (integration `suggest`) |
 | `/evals:methodology` | `## Boundary` section for the bundled `claude-api` skill's `hillclimb` and `build-eval` subcommands (verdict `complementary`); a description phrase routing the model-and-effort sweep to `hillclimb`; detail in the skill's eval-design reference |
 | `/playbooks:fable-5` | `## Boundary` section for the bundled `claude-api` skill as the live-facts and cost-audit surface its chapters defer to (verdict `complementary`); a description phrase for its `route` row; detail in the pack's prompt-caching reference chapter |
@@ -236,7 +237,7 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 
 Applying **description phrases** fleet-wide is a reserved, separately gated sweep: one plugin per
 unit, each running apply, verify, PR, close, never a single fleet-wide edit, because each phrase
-and spends shared budget. **Boundary sections** are not routing-affecting and spend no budget, so
+affects routing and spends shared budget. **Boundary sections** are not routing-affecting and spend no budget, so
 Boundary-only baking may land across several plugins in one change; the unit rule does not apply
 to it.
 
