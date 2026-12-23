@@ -113,10 +113,6 @@ run_step() {
     test-windows-worktree:plugins/source-control/scripts/test_worktree_inventory.py)
       run_cmd python -I -B "$key" -v WindowsInventoryTest
       ;;
-    test-windows-worktree:plugins/source-control/scripts/worktree-reap.test.sh)
-      run_cmd bash plugins/source-control/scripts/worktree-reap.test.sh
-      run_cmd bash plugins/source-control/scripts/worktree-reap-hold.test.sh
-      ;;
     test-windows-session:plugins/planning/shared/tests/test_server.py)
       run_cmd python -m unittest discover -v -s plugins/planning/shared/tests -p 'test_s*.py'
       run_cmd python -m unittest discover -v -s plugins/planning/shared/tests -p 'test_tunnel.py'

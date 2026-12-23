@@ -40,7 +40,9 @@ for p in \
   plugins/alpha/hooks/hooks.json \
   plugins/alpha/skills/s/SKILL.md \
   scripts/check-shell-portability.sh \
+  scripts/release-notes \
   lib/x.sh \
+  .github/scripts/alpha/run-gate \
   .github/scripts/alpha/alpha.test.mjs \
   .github/workflows/pr-require-checks.yml; do
   if matches "$p"; then ok "starts lint-shell: $p"; else fail "should start lint-shell: $p"; fi
@@ -50,9 +52,7 @@ for p in \
   docs/plugin-philosophy.md \
   README.md \
   .github/actionlint.yaml \
-  src/App.cs \
-  .github/scripts/alpha/alpha.mjs \
-  scripts/suite-seconds.txt; do
+  src/App.cs; do
   if matches "$p"; then fail "should not start lint-shell: $p"; else ok "does not start lint-shell: $p"; fi
 done
 

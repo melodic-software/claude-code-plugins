@@ -1,3 +1,4 @@
+// test-scope: plugins/formal-verification/skills/chart/scripts/statechart plugins/formal-verification/skills/chart/scripts/*.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -55,6 +56,9 @@ for (const name of fs.readdirSync(corpus)) {
 
 const launcher = path.join(here, "../statechart");
 
+const runtimesLine =
+  "statechart needs Node with TypeScript support (22.18 to 22.x, or 23.6 or later), Bun 1.1.5 or later, or Deno 2.0 or later.";
+
 const launcherTools = () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-bin-"));
   for (const tool of ["dirname", "readlink", "sed"]) {
@@ -100,6 +104,16 @@ const unsetNode = () => {
   return bin;
 };
 
+const nodeWithoutTypeScript = () => {
+  const bin = launcherTools();
+  fs.writeFileSync(
+    path.join(bin, "node"),
+    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} --no-experimental-strip-types "$@"\n`,
+    { mode: 0o755 },
+  );
+  return bin;
+};
+
 const fakeBun = (version: string) => () => {
   const bin = launcherTools();
   fs.writeFileSync(
@@ -109,6 +123,14 @@ const fakeBun = (version: string) => () => {
   );
   return bin;
 };
+
+test("the launcher passes over a Node without TypeScript support and runs statechart.ts on Bun", () => {
+  const PATH = [nodeWithoutTypeScript(), fakeBun("1.1.5")()].join(path.delimiter);
+  const r = run(path.join(corpus, "Login"), { command: [launcher], env: { PATH } });
+  assert.equal(r.stderr, "");
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, `${path.join(here, "../statechart.ts")}\n`);
+});
 
 test("the launcher runs statechart.ts on Bun 1.1.5 when PATH has no Node", () => {
   const r = run(path.join(corpus, "Login"), {
@@ -123,6 +145,7 @@ test("the launcher runs statechart.ts on Bun 1.1.5 when PATH has no Node", () =>
 for (const [what, bin] of [
   ["has none", launcherTools],
   ["has only a node that fails --version", unsetNode],
+  ["has only a Node without TypeScript support", nodeWithoutTypeScript],
   ["has only Bun 1.1.4", fakeBun("1.1.4")],
 ] satisfies [string, () => string][]) {
   test(`the launcher stops with exit 127 and names only the runtimes when PATH ${what}`, () => {
@@ -130,7 +153,7 @@ for (const [what, bin] of [
     assert.equal(r.status, 127);
     assert.equal(
       r.stderr,
-      "statechart needs Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later.\n",
+      `${runtimesLine}\n`,
     );
     assert.deepEqual(r.files, []);
   });
@@ -156,7 +179,7 @@ for (const [name, version] of [
     assert.equal(r.status, 127);
     assert.equal(
       r.stderr,
-      `${runtime} did not run, or its version is not supported.\nstatechart needs Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later.\n`,
+      `${runtime} did not run, its version is not supported, or it is a Node without TypeScript support.\n${runtimesLine}\n`,
     );
     assert.deepEqual(r.files, []);
   });
