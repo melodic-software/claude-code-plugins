@@ -13,7 +13,7 @@ metadata:
 
 ## Invocation
 
-`/playbooks:boris`. Show the Topic Index + Quick Reference below, then read the reference file matching the user's question. A knowledge-navigation skill: it takes no arguments and performs no actions.
+`/playbooks:boris`. Show the Topic Index below, then read the reference file matching the user's question. A knowledge-navigation skill: it takes no arguments and performs no actions.
 
 Drift-checking this pack's vendored baseline and syncing it from upstream are handled centrally by `/playbooks:update` (maintainer-facing), not by this skill.
 
@@ -43,121 +43,6 @@ Read the reference file matching the user's question. Multi-topic question = rea
 | Reading code in the terminal (the persistent /diff pane, /focus, which diffs to read, fixing a flickering TUI, Claude maintaining the renderer) | [reference/terminal-review.md](reference/terminal-review.md) | 121–124 | Part 24 |
 | Spending your effort (what effort is, picking a level by the job, effort sets how much Claude decides, interview-build low-verify high, edge cases vs wrong calls, where effort pays off) | [reference/effort.md](reference/effort.md) | 125–130 | Part 25 |
 | Steps of AI adoption (moving a team up the steps, bottlenecks and guardrails per step, default-on code and security review, measuring return not activity) | [reference/adoption.md](reference/adoption.md) | L1 (local) | X thread, 2026-07-17 |
-
-## Quick Reference
-
-| Tip | Key Action |
-|-----|------------|
-| Parallel work | Use git worktrees, 3-5 sessions |
-| Model | Boris: Fable 5 for the hardest and longest tasks (Sections 94–95); Opus otherwise (Section 2, historical). Fable 5 has since been superseded; for which Fable model the `fable` alias selects, see [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable). For current model choice see the [models overview](https://platform.claude.com/docs/en/models/overview#latest-models-comparison) and [cost per task](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#compare-models-on-cost-per-task). Re-sync through `/playbooks:update` when upstream publishes tips for a newer model |
-| Planning | Auto mode plans implicitly on 4.6+; reach for plan mode when you want the written artifact of intent (Section 87) |
-| CLAUDE.md | Add what corrections teach, and prune as you add (Section 4) |
-| Skills | Create for repeated workflows |
-| Subagents | Offload to keep context clean |
-| Hooks | Auto-format, lifecycle hooks, logging |
-| Permissions | Pre-allow safe commands, wildcards |
-| MCP | Integrate Slack, BigQuery, Sentry |
-| Long-running | Use Stop hooks, background agents |
-| Verification | Always give Claude a way to verify |
-| Learning | Use Claude to explain and teach |
-| Terminal | /config, /terminal-setup, /vim |
-| Effort | `/effort` to set the level; for levels and per-model defaults, see [model config](https://code.claude.com/docs/en/model-config#choose-an-effort-level) |
-| Plugins | /plugin for LSPs, MCPs, skills |
-| Agents | .claude/agents, custom defaults |
-| Sandboxing | /sandbox for file & network isolation |
-| Status line | /statusline for custom info display |
-| Keybindings | /keybindings to re-map any key |
-| Spinners | Customize spinner verbs in settings |
-| Output styles | Explanatory, learning, or custom |
-| Customize | Settings and env vars; see the [settings reference](https://code.claude.com/docs/en/settings-reference#all-settings) and [env vars](https://code.claude.com/docs/en/env-vars#variables) for the current lists |
-| Worktrees | `claude --worktree`, subagent isolation |
-| /simplify | Parallel agents for code quality review |
-| /batch | Parallel code migrations with worktree isolation |
-| /loop | Schedule recurring session tasks; recurring jobs expire, see [Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry) |
-| Code Review | Agent-powered PR reviews that catch real bugs |
-| /btw | Ask questions mid-task without breaking flow |
-| /effort | Effort level; for what the command sets, see [Adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level) |
-| Remote Control | Spawn new sessions from mobile |
-| Voice Mode | Talk to Claude Code on Desktop |
-| Setup Scripts | Automate cloud environment setup |
-| --name | Name sessions at launch |
-| Auto Naming | Plan mode auto-names sessions |
-| /color | Color-code prompt input per session |
-| PostCompact | Hook for context compression events |
-| Auto Mode | Safer permission skipping with classifiers |
-| /schedule | Cloud-based recurring jobs beyond your laptop |
-| iMessage | Text Claude from any Apple device |
-| Auto-Memory & Dream | Persistent, self-cleaning memory system |
-| Mobile App | Code from iOS/Android via Claude app |
-| Teleport | `claude --teleport` or `/teleport` for session mobility |
-| /loop examples | /babysit, /slack-feedback, /post-merge-sweeper, /pr-pruner |
-| Cowork Dispatch | Secure remote control for Claude Desktop |
-| Chrome Extension | Give Claude a browser to verify frontend work |
-| Desktop Web Testing | Built-in browser for web server testing |
-| Fork Sessions | Boris: `/branch` or `--resume <id> --fork-session`. For the flag, see [CLI flags](https://code.claude.com/docs/en/cli-reference#cli-flags) |
-| --bare | Boris: 10x faster SDK startup for non-interactive usage (Section 57). For what bare mode skips, see [Start faster with bare mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode) |
-| --add-dir | Multi-repo access with permissions |
-| --agent | Custom agents from `.claude/agents` |
-| Routines | Scheduled / event-driven Claude Code, runs on Anthropic infra |
-| /rewind | Drop failed attempts from context instead of correcting |
-| /compact vs /clear | Lossy LLM summary vs hand-written brief, know which to use |
-| Auto-compact window | `CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000` to dodge context rot (Opus 4.7-era; see §64's amendment, premise does not carry to Opus 5). Check the [default thresholds](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds) first. For the accepted values, see [Set the auto-compact window](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) |
-| Delegation over Guidance | Treat Opus 4.7 like an engineer, not a pair programmer |
-| Full Task Context Upfront | Goal + constraints + acceptance criteria in the first turn |
-| xhigh effort | An effort level above high (tip 67); for per-model defaults, see [model config](https://code.claude.com/docs/en/model-config#adjust-effort-level) |
-| Auto Mode + Parallel Claudes | Fleet of autonomous Claudes, no permission babysitting |
-| /fewer-permission-prompts | Scan history, tune your permission allowlist |
-| Recaps | Short summary of what happened and what's next |
-| Focus Mode | `/focus`, hide intermediate work, show only final result |
-| Effort Mastery | Boris: xhigh for most, max for hardest (Section 72). For which keys persist `max`, see [Set the effort level](https://code.claude.com/docs/en/model-config#set-the-effort-level) |
-| /go | Verify end-to-end + /simplify + put up a PR |
-| 4.6→4.7 Shifts | Historical (Opus 4.7 against 4.6, Section 74): calibrated length, less auto-tool-use, judicious subagents; for a later model, read its own prompting guide |
-| Task Notifications | Hooks and alerts for autonomous runs |
-| Agent View | Boris: `claude agents` from a root code dir, one list of sessions grouped by needs input / working / completed. For its flags, see [CLI commands](https://code.claude.com/docs/en/cli-reference#cli-commands) |
-| /goal | Set a completion condition; Claude keeps working until it's met (Ralph loop built into Claude Code) |
-| Opus 4.8 | Honesty shift, catches own bugs instead of declaring victory early |
-| Dynamic Workflows | "use a workflow", orchestrated harness for migrations, refactors, big sweeps; for the phrases that opt in, see [Ask for a workflow in your prompt](https://code.claude.com/docs/en/workflows#ask-for-a-workflow-in-your-prompt) |
-| Workflow Patterns | Classify-and-act, fan-out-synthesize, adversarial verify, generate-filter, tournament, loop-until-done |
-| ultracode | Prompt keyword that opts one prompt into a workflow instead of a single pass; for where the keyword starts a run and the session setting of the same name, see [Ask for a workflow in your prompt](https://code.claude.com/docs/en/workflows#ask-for-a-workflow-in-your-prompt) and [Let Claude decide with ultracode](https://code.claude.com/docs/en/workflows#let-claude-decide-with-ultracode) (as of 2026-11-01; recheck when either section changes the keyword, where it applies, or the setting) |
-| Auto vs Plan Mode | 4.6+ plans implicitly. Boris runs auto mode, plan mode retired |
-| Context Minimalism | Minimal prompt + a way to fetch context; over-specifying = micromanaging |
-| Write It Down | On a mistake that recurs: rule into CLAUDE.md / skill, not a chat correction; prune rules whose reason no longer holds (Sections 4, 89) |
-| Nested Subagents | Agents spawn agents. Context management primitive; never author a tree needing a specific depth. For the depth ceiling and how to change it, see [nested subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents) |
-| fork: true | Run a skill in its own context window; the tip's key is not the documented field, see [Section 92's amendment](reference/orchestration.md#92-fork-true-runs-a-skill-in-its-own-context-window-experimental) |
-| Fable 5 | Historical (Fable 5 launch, Jun 2026): best coding model by a wide margin; trigger-happy safety classifiers. For current standing and price, see the [models overview](https://platform.claude.com/docs/en/models/overview#latest-models-comparison) and [pricing](https://platform.claude.com/docs/en/about-claude/pricing#model-pricing) |
-| Four Unknowns | Known/unknown × known/unknown, the gap between your prompt and the codebase |
-| Blindspot Pass | Ask Claude to surface your unknown unknowns before you write code |
-| Interviews & Prototypes | One question at a time, architecture-changing first; HTML artifacts for taste calls |
-| implementation-notes.md | Agent logs deviations mid-run and keeps going, next run's map |
-| Pitches & Quizzes | Package prototype + spec + notes for buy-in; merge only when the quiz passes |
-| Four Loops | Turn-based, goal-based, time-based, proactive, by trigger, stop, and what you hand off |
-| Verification as a Skill | Encode manual check steps as SKILL.md so the turn-based loop self-verifies |
-| Loop Quality | Clean codebase + verification skills + second-agent review; encode the fix, not the patch |
-| Loop Token Usage | Right primitive/model, clear stop criteria, pilot first, `/usage` + `/workflows` |
-| /checkup | One-command setup audit, unused skills/MCPs/plugins, CLAUDE.md slimming, slow hooks |
-| /checkup Safety | Confirms before changing anything; reversible; scope from everything to report-only |
-| Automation Is the Meta-Skill | Every automation multiplies across the whole agent fleet |
-| Fixes Into Code | Lint rule / CI step / routine kills the class, not the instance, what "loops" really means |
-| Knowledge as Infrastructure | A PR rejected for unwritten conventions is a failure of automation |
-| Judgment Over Rules | A rule right 90% of the time is wrong the rest; 80%+ of the system prompt deleted |
-| Interfaces Over Examples | Expressive parameters teach usage; examples fence the exploration space |
-| Progressive Disclosure | Skills, deferred tool loading, a tree of files, load context when relevant |
-| Auto-Memory & References | Memories save themselves; HTML artifacts, code, test suites, rubrics as specs |
-| /doctor | Rightsizes skills and CLAUDE.md automatically, context-engineering twin of /checkup |
-| Opus 5 | Historical (Opus 5 launch tip): SOTA coding + knowledge work; least prompt-injectable model, auto mode drives attacks to ~0. For the current Opus, see the [models overview](https://platform.claude.com/docs/en/models/overview#latest-models-comparison) |
-| What to Automate | Mechanical, verifiable, endless maintenance as daily routines (crash fuzzer, dead code, flaky tests, duplicates), never feature work |
-| Probe, Then Delete | Delete provably dead code; log the suspected rest, wait a day, remove what never fired |
-| Prove It in the PR | Every routine PR runs /verify and posts a repro and a truth table; fuzz the real app, no mocks |
-| Tune the Routine | Fix the routine, not the PR; expect a few days of tuning |
-| Expect Half to Land | Historical (Part 23 tip): under half the routine PRs merged behind automated plus human review; review throughput is the bottleneck |
-| Diff Pane | Read changes in a side pane, keep inline write diffs out of the transcript (Part 24 tip). For what `/diff` and `/focus` do now, see [All commands](https://code.claude.com/docs/en/commands#all-commands) |
-| Read the Diffs That Matter | Read critical or hard-to-get-right code; reading is triage |
-| Flickering TUI | Treat flicker as a bug, not a setting; Boris's fix order is in Section 123 |
-| Claude Maintains the Renderer | Hand a component over once property-based tests and benchmarks specify it |
-| Pick Effort by the Job | Match effort to the job and to how much you want to stay in the loop (Thariq's mapping, Section 126). For the current levels, see [Choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level) |
-| Interview, Build Low, Verify High | Spec interview, build and iterate at low effort, verify and test at higher effort (Section 128) |
-| Effort and Edge Cases | Historical (Thariq's Part 25 evals, Section 129): more effort cut missed edge cases more than wrong approaches |
-| Steps of AI Adoption | Tokens alone don't move a team up a step: remove the next bottlenecks and build the next guardrails; measure return, not usage (Section L1) |
 
 ---
 

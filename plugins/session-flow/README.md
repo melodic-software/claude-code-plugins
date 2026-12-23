@@ -350,8 +350,7 @@ Topic history: what past sessions tried on one topic, and how each attempt ended
 transcript directories `transcript_scope` allows through `scripts/transcript_dirs.sh` (this
 worktree first, then the repository's other worktrees, asking before any other project), scans
 them with `skills/recall/scripts/recall_scan.py`, which matches literal terms and redacts every
-snippet before printing it, and has subagents condense each matching session from those redacted
-lines. It adds reverted commits from git, closed unmerged pull requests through `gh`, open and
+snippet before printing it, and condenses each matching session from those redacted lines. It adds reverted commits from git, closed unmerged pull requests through `gh`, open and
 closed tracker items when `/work-items:track` is available, and postmortems from the
 `recall_doc_paths` pathspecs, then reports Tried, Kept, Dropped or reverted, Still reported, and
 Still open in chat, opening with the scope it searched. Still reported lists items of a
