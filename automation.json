@@ -716,23 +716,6 @@
         }
       }
     },
-    "measure-skill-edit": {
-      "enabled": true,
-      "allowedEffects": [
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "apply-skill-edit-branch": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "publish-skill-edit-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        }
-      }
-    },
     "recover-red-main": {
       "enabled": true,
       "allowedEffects": [

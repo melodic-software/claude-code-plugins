@@ -42,6 +42,9 @@ on:
       next-reason:
         description: Reason for handing off to the next leg.
         value: ${{ jobs.verify-env-scrub.outputs.next-reason }}
+      passed:
+        description: "`true` when this leg ran the probe and it passed."
+        value: ${{ jobs.verify-env-scrub.outputs.passed }}
 
 permissions: {}
 
@@ -60,6 +63,7 @@ jobs:
     outputs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
+      passed: ${{ steps.check.outcome == 'success' }}
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,7 +135,7 @@ jobs:
           api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           fallback-token: ${{ inputs.leg == 'fallback' && secrets.credential || '' }}
-          options-json: ${{ format('{{"lane":"upstream-apply-changelog","role":"issue-lane","prompt-file":{0},"preamble":"You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.","fallback-ready":{1},"model":{2},"max-turns":"6","permission-mode":"dontAsk","sandbox":"false","cli-version":{3},"tools":"Bash\nRead","allowed-tools":"Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)","disallowed-tools":"Read(//proc/**)\nRead(//sys/**)\nRead(/{4}/**)\nRead(~/.config/**)\nRead(~/.git-credentials)\nEdit(//proc/**)\nEdit(/{4}/**)\nEdit(./.base/**)\nGlob\nGrep\nEdit\nWrite\nNotebookEdit\nWebFetch\nWebSearch\nAgent\nmcp__*","leg-timeout-minutes":"5"}}', toJSON(format('{0}/upstream-apply-changelog-probe.md', runner.temp)), toJSON(inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || ''), toJSON(steps.models.outputs.model), toJSON(inputs.release), runner.temp) }}
+          options-json: ${{ format('{{"lane":"on-claude-code-release","role":"issue-lane","prompt-file":{0},"preamble":"You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.","fallback-ready":{1},"model":{2},"max-turns":"6","permission-mode":"dontAsk","sandbox":"false","cli-version":{3},"tools":"Bash\nRead","allowed-tools":"Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)","disallowed-tools":"Read(//proc/**)\nRead(//sys/**)\nRead(/{4}/**)\nRead(~/.config/**)\nRead(~/.git-credentials)\nEdit(//proc/**)\nEdit(/{4}/**)\nEdit(./.base/**)\nGlob\nGrep\nEdit\nWrite\nNotebookEdit\nWebFetch\nWebSearch\nAgent\nmcp__*","leg-timeout-minutes":"5"}}', toJSON(format('{0}/upstream-apply-changelog-probe.md', runner.temp)), toJSON(inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || ''), toJSON(steps.models.outputs.model), toJSON(inputs.release), runner.temp) }}
 
       - name: Upload the probe's sealed transcript
         if: always() && steps.probe.outputs.execution-file != ''
@@ -150,10 +154,11 @@ jobs:
         uses: $/.github/actions/report-lane-otel
         with:
           outcome: ${{ steps.probe.outcome }}
-          lane: upstream-apply-changelog scrub probe
-          options-json: ${{ format('{{"execution-file":{0},"log-file":{1},"lane-id":"upstream-apply-changelog-scrub-probe","leg-id":{2},"credential":{3},"handoff":{4},"handoff-reason":{5},"known-failure-class":{6},"max-turns":"6","fallback-reason":{7}}}', toJSON(steps.probe.outputs.execution-file), toJSON(steps.probe.outputs.log-file), toJSON(inputs.caller-job-id), toJSON(steps.probe.outputs.credential), toJSON(steps.probe.outputs.handoff), toJSON(steps.probe.outputs.handoff-reason), toJSON(steps.probe.outputs.lane-class), toJSON(steps.credential.outputs.fallback-reason)) }}
+          lane: on-claude-code-release scrub probe
+          options-json: ${{ format('{{"execution-file":{0},"log-file":{1},"lane-id":"on-claude-code-release-scrub-probe","leg-id":{2},"credential":{3},"handoff":{4},"handoff-reason":{5},"known-failure-class":{6},"max-turns":"6","fallback-reason":{7}}}', toJSON(steps.probe.outputs.execution-file), toJSON(steps.probe.outputs.log-file), toJSON(inputs.caller-job-id), toJSON(steps.probe.outputs.credential), toJSON(steps.probe.outputs.handoff), toJSON(steps.probe.outputs.handoff-reason), toJSON(steps.probe.outputs.lane-class), toJSON(steps.credential.outputs.fallback-reason)) }}
 
       - name: Check the probe
+        id: check
         if: always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'
         env:
           KEY_NAME: ${{ inputs.key-name }}

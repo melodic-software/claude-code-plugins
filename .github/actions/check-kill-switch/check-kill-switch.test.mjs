@@ -556,8 +556,7 @@ test("a failed budget read proceeds", async () => {
 
 const GATES = {
   "file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
-  "measure-skill-edit.yml": { "check-inputs": "start", "push-branch": "switch", publish: "switch" },
-  "_measure-skill-edit-propose.yml": { "generate-edit": "switch" },
+  "on-claude-code-release.yml": { "select-release": "start" },
   "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
   "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },
   "upstream-apply-changelog.yml": {
@@ -578,7 +577,7 @@ const GATES = {
 };
 
 test("bespoke workflows gate entry triggers via verify-trigger.yml@main", () => {
-  for (const file of ["upstream-apply-changelog.yml", "measure-skill-edit.yml", "file-demotion-issues.yml"]) {
+  for (const file of ["on-claude-code-release.yml", "upstream-apply-changelog.yml", "file-demotion-issues.yml"]) {
     const text = readFileSync(path.join(WORKFLOWS, file), "utf8");
     assert.match(text, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main/, file);
   }
@@ -731,7 +730,7 @@ const budgetJobs = () =>
 
 test("budget jobs are found", () => {
   const jobs = budgetJobs();
-  assert.ok(jobs.length >= 2, `${jobs.length} budget jobs`);
+  assert.ok(jobs.length >= 1, `${jobs.length} budget jobs`);
   for (const { file, job, steps } of jobs) {
     assert.ok(steps?.some((step) => KILL_STEP.test(step)), `${file} ${job}: its steps hold the gate`);
   }
@@ -974,7 +973,7 @@ test("options-json dual-read merges non-secret options, preserves explicit legac
       "repo-value": "true",
       budget: true,
       "stop-notice": "stopped",
-      lane: "measure-skill-edit",
+      lane: "pr-run-plugin-evals",
       "base-path": ".custom",
     }),
   });
@@ -982,7 +981,7 @@ test("options-json dual-read merges non-secret options, preserves explicit legac
   assert.equal(merged.REPO_KILL_SWITCH_VALUE, "true");
   assert.equal(merged.BUDGET_CHECK, "true");
   assert.equal(merged.STOP_NOTICE, "stopped");
-  assert.equal(merged.LANE, "measure-skill-edit");
+  assert.equal(merged.LANE, "pr-run-plugin-evals");
   assert.equal(merged.BASE_PATH, ".custom");
 
   const legacyWins = resolveKillSwitchEnv({

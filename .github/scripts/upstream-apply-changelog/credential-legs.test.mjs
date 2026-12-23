@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/upstream-apply-changelog.yml .github/workflows/_upstream-apply-changelog-select.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml
+// test-scope: .github/workflows/upstream-apply-changelog.yml .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-select.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -7,10 +7,12 @@ import { keySwitch, launcherOutcomes, loadSelect, runs, selectPin, value } from 
 import { workflowText } from "../lib/workflow-text.mjs";
 
 const TEXT = readFileSync(new URL("../../workflows/upstream-apply-changelog.yml", import.meta.url), "utf8");
+const RELEASE_TEXT = readFileSync(new URL("../../workflows/on-claude-code-release.yml", import.meta.url), "utf8");
 const SELECT_TEXT = readFileSync(new URL("../../workflows/_upstream-apply-changelog-select.yml", import.meta.url), "utf8");
 const LEG_TEXT = readFileSync(new URL("../../workflows/_upstream-apply-changelog-leg.yml", import.meta.url), "utf8");
 const SCRUB_TEXT = readFileSync(new URL("../../workflows/_upstream-apply-changelog-scrub.yml", import.meta.url), "utf8");
 const wf = workflowText(TEXT);
+const releaseWf = workflowText(RELEASE_TEXT);
 const selectWf = workflowText(SELECT_TEXT);
 const legWf = workflowText(LEG_TEXT);
 const scrubWf = workflowText(SCRUB_TEXT);
@@ -23,8 +25,8 @@ const FALLBACK = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const KEY_OFF = Object.fromEntries(["true", ""].map((set) => [set, keySwitch(legWf.step("apply-changelog", "key-switch"), set)]));
 
 const CHAINS = [
-  { legs: ["apply-changelog", "apply-changelog-subscription", "apply-changelog-fallback"], child: legWf, childJob: "apply-changelog", launcher: "run", record: true },
-  { legs: ["verify-env-scrub", "verify-env-scrub-subscription", "verify-env-scrub-fallback"], child: scrubWf, childJob: "verify-env-scrub", launcher: "probe", record: false },
+  { caller: wf, gate: selectWf, legs: ["apply-changelog", "apply-changelog-subscription", "apply-changelog-fallback"], child: legWf, childJob: "apply-changelog", launcher: "run", record: true },
+  { caller: releaseWf, gate: releaseWf, legs: ["verify-env-scrub", "verify-env-scrub-subscription", "verify-env-scrub-fallback"], child: scrubWf, childJob: "verify-env-scrub", launcher: "probe", record: false },
 ];
 
 const OLD = ([key, sub]) => ({
@@ -81,7 +83,7 @@ function callerSection(jobText, section) {
 }
 
 function newLeg({ chain, callerId, legName, ctx, s, outcome }) {
-  const callerJob = wf.job(callerId);
+  const callerJob = chain.caller.job(callerId);
   const passedWith = callerSection(callerJob, "with");
   const passedSecrets = callerSection(callerJob, "secrets");
   const childCtx = {
@@ -115,7 +117,7 @@ const prefixed = (prefix, map) => Object.fromEntries(Object.entries(map).map(([k
 
 function newChain(chain, s) {
   const gate = s.gate === "failed" ? {} : S.start({ skipKey: s.gate === "skip" });
-  const gateOutputs = selectWf.outputs("select-release");
+  const gateOutputs = chain.gate.outputs("select-release");
   const ctx = {
     "github.run_attempt": "1",
     "needs.select-release.outputs.proceed": s.proceed,
@@ -132,19 +134,19 @@ function newChain(chain, s) {
     ...(withReady && { "fallback-ready": outputs["fallback-ready"] ?? "" }),
     ...(withReason && chain.record && legRan(outputs.present, s.failAt) && { "fallback-reason": outputs["fallback-reason"] ?? "" }),
   });
-  if (runs(wf.jobIf(key), ctx)) {
+  if (runs(chain.caller.jobIf(key), ctx)) {
     out.started.push(key);
     const r = newLeg({ chain, callerId: key, legName: "key", ctx, s, outcome: s.keyOutcome });
     out.legs[key] = record(key, r.outputs, false, false);
     Object.assign(ctx, r.needs);
   }
-  if (runs(wf.jobIf(sub), ctx)) {
+  if (runs(chain.caller.jobIf(sub), ctx)) {
     out.started.push(sub);
     const r = newLeg({ chain, callerId: sub, legName: "subscription", ctx, s, outcome: s.subOutcome });
     out.legs[sub] = record(sub, r.outputs, true, true);
     Object.assign(ctx, r.needs);
   }
-  if (runs(wf.jobIf(fb), ctx)) {
+  if (runs(chain.caller.jobIf(fb), ctx)) {
     out.started.push(fb);
     out.legs[fb] = record(fb, newLeg({ chain, callerId: fb, legName: "fallback", ctx, s, outcome: { handoff: "", reason: "" } }).outputs, false, true);
   }

@@ -1,4 +1,4 @@
-// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml .github/workflows/_measure-skill-edit-propose.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
+// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -105,8 +105,8 @@ test("drops secret-like credential values, prefers log-file usage, and classifie
   const work = mkdtempSync(join(tmpdir(), "report-lane-otel-fail-"));
   try {
     const meta = extractTelemetryMeta({
-      LANE: "upstream-apply-changelog scrub probe",
-      LANE_ID: "upstream-apply-changelog-scrub-probe",
+      LANE: "on-claude-code-release scrub probe",
+      LANE_ID: "on-claude-code-release-scrub-probe",
       JOB_ID: "verify-env-scrub-fallback",
       RUN_ATTEMPT: "1",
       OUTCOME: "failure",
@@ -115,14 +115,14 @@ test("drops secret-like credential values, prefers log-file usage, and classifie
       TURNS_INPUT: "6",
       MODELS_INPUT: "claude-sonnet-5-5",
     });
-    assert.equal(meta["lane-id"], "upstream-apply-changelog-scrub-probe");
+    assert.equal(meta["lane-id"], "on-claude-code-release-scrub-probe");
     assert.equal(meta["leg-id"], "verify-env-scrub-fallback");
     assert.equal(meta["task-result"], "failure");
     assert.equal(meta["failure-class"], "max-turns");
     assert.equal(meta.credential, "");
     assert.equal(meta.turns, "6");
     assert.equal(meta.models, "claude-sonnet-5-5");
-    assert.equal(meta["artifact-name"], "automation-otel-upstream-apply-changelog-scrub-probe-verify-env-scrub-fallback-1");
+    assert.equal(meta["artifact-name"], "automation-otel-on-claude-code-release-scrub-probe-verify-env-scrub-fallback-1");
 
     const logFile = join(work, "leg.jsonl");
     writeFileSync(logFile, `${JSON.stringify({ usage: { input_tokens: 99, output_tokens: 11, cache_read_input_tokens: 7, cache_creation_input_tokens: 5 } })}\n`);
@@ -205,12 +205,12 @@ test("composite action publishes directly through publish-stage-telemetry with c
 
 test("extractTelemetryMeta reads optional fields from OPTIONS_JSON and rejects invalid JSON", () => {
   const meta = extractTelemetryMeta({
-    LANE: "upstream-apply-changelog scrub probe",
+    LANE: "on-claude-code-release scrub probe",
     OUTCOME: "failure",
     JOB_ID: "fallback-job",
     RUN_ATTEMPT: "2",
     OPTIONS_JSON: JSON.stringify({
-      "lane-id": "upstream-apply-changelog-scrub-probe",
+      "lane-id": "on-claude-code-release-scrub-probe",
       "leg-id": "verify-env-scrub",
       credential: "ISSUE_LANE_CLAUDE_API_KEY",
       handoff: true,
@@ -222,7 +222,7 @@ test("extractTelemetryMeta reads optional fields from OPTIONS_JSON and rejects i
       "fallback-reason": "no-key",
     }),
   });
-  assert.equal(meta["lane-id"], "upstream-apply-changelog-scrub-probe");
+  assert.equal(meta["lane-id"], "on-claude-code-release-scrub-probe");
   assert.equal(meta["leg-id"], "verify-env-scrub");
   assert.equal(meta.credential, "ISSUE_LANE_CLAUDE_API_KEY");
   assert.equal(meta.handoff, "true");
@@ -236,11 +236,10 @@ test("extractTelemetryMeta reads optional fields from OPTIONS_JSON and rejects i
   assert.throws(() => extractTelemetryMeta({ LANE: "x", OUTCOME: "success", OPTIONS_JSON: "not-json" }));
 });
 
-test("both surviving Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {
+test("both apply-changelog workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {
   const expected = [
     ["_upstream-apply-changelog-leg.yml", 1],
     ["_upstream-apply-changelog-scrub.yml", 1],
-    ["_measure-skill-edit-propose.yml", 1],
   ];
   for (const [file, count] of expected) {
     const text = readFileSync(new URL(file, WORKFLOWS_DIR), "utf8");
@@ -259,5 +258,6 @@ test("both surviving Claude maintenance workflows wire report-lane-otel on every
   }
   const caller = readFileSync(new URL("upstream-apply-changelog.yml", WORKFLOWS_DIR), "utf8");
   assert.equal((caller.match(/uses: \$\/\.github\/workflows\/_upstream-apply-changelog-leg\.yml\b/g) ?? []).length, 3);
-  assert.equal((caller.match(/uses: \$\/\.github\/workflows\/_upstream-apply-changelog-scrub\.yml\b/g) ?? []).length, 3);
+  const releaseCaller = readFileSync(new URL("on-claude-code-release.yml", WORKFLOWS_DIR), "utf8");
+  assert.equal((releaseCaller.match(/uses: \$\/\.github\/workflows\/_upstream-apply-changelog-scrub\.yml\b/g) ?? []).length, 3);
 });

@@ -60,7 +60,7 @@ const DEPENDABOT_ACTIONS_EXEMPT_PATTERN =
 
 const DEPENDABOT_ACTIONS_DENY_PATTERNS = Object.freeze([
   /^\.github\/actions\/(?:check-trusted-trigger|check-kill-switch|request-lane-token|setup-maintenance-write|setup-runner-isolation|run-upstream-write)\//iu,
-  /^\.github\/workflows\/(?:_measure-skill-edit-(?:pass|propose)|_upstream-apply-changelog-(?:leg|scrub)|file-demotion-issues|maintenance-(?:audit-test-selection|file-dead-links|monitor-signals)|measure-skill-edit|on-[^/]+|pr-require-checks|pr-run-plugin-evals(?:-leg)?|release-[^/]+|upstream-apply-changelog)\.ya?ml$/iu,
+  /^\.github\/workflows\/(?:_measure-skill-edit-pass|_upstream-apply-changelog-(?:leg|scrub)|file-demotion-issues|maintenance-(?:audit-test-selection|file-dead-links|monitor-signals)|on-[^/]+|pr-require-checks|pr-run-plugin-evals(?:-leg)?|release-[^/]+|upstream-apply-changelog)\.ya?ml$/iu,
 ]);
 
 const MANIFEST_PATTERNS = Object.freeze({

@@ -37,14 +37,6 @@ const BESPOKE_CAPABILITIES = {
       "publish-changelog-intake": { enabled: true, effect: "issue-write" },
     },
   },
-  "measure-skill-edit": {
-    enabled: true,
-    allowedEffects: ["branch-push", "pull-request-write"],
-    activities: {
-      "apply-skill-edit-branch": { enabled: true, effect: "branch-push" },
-      "publish-skill-edit-pr": { enabled: true, effect: "pull-request-write" },
-    },
-  },
   "file-demotion-issues": {
     enabled: true,
     allowedEffects: ["branch-push", "pull-request-write"],
@@ -64,18 +56,6 @@ const BESPOKE_CASES = [
     "publish-changelog-intake",
     "issue-write",
     { contents: "read", "pull-requests": "read", issues: "write" },
-  ],
-  [
-    "measure-skill-edit",
-    "apply-skill-edit-branch",
-    "branch-push",
-    { contents: "write", "pull-requests": "read", issues: "read" },
-  ],
-  [
-    "measure-skill-edit",
-    "publish-skill-edit-pr",
-    "pull-request-write",
-    { contents: "read", "pull-requests": "write", issues: "write" },
   ],
   [
     "file-demotion-issues",
@@ -480,8 +460,8 @@ test("parseMaintenanceOptions and main expand options-json with defaults and fai
   assert.equal(
     main({
       BASE_PATH: dir,
-      LANE: "measure-skill-edit",
-      ACTIVITY: "publish-skill-edit-pr",
+      LANE: "file-demotion-issues",
+      ACTIVITY: "open-red-main-revert-pr",
       RUNNER_TEMP: "/tmp/rt",
       OPTIONS_JSON: JSON.stringify({
         "config-path": "custom.json",

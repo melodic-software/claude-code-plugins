@@ -70,7 +70,7 @@ const applyChangelog = {
 };
 
 const verifyEnvScrub = {
-  workflow: ".github/workflows/upstream-apply-changelog.yml",
+  workflow: ".github/workflows/on-claude-code-release.yml",
   key: "verify-env-scrub",
   legs: [
     subscription("verify-env-scrub", "Verify Env Scrub", [

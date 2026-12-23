@@ -28,7 +28,6 @@ C4Context
     System(melodic_software_knowledge_corpus, "knowledge-corpus", "not checked out here")
     System(melodic_software_medley, "medley", "not checked out here")
     System(melodic_software_miro_mcp, "miro-mcp", "not checked out here")
-    System(melodic_software_pr_pipeline_sandbox, "pr-pipeline-sandbox", "not checked out here")
     System(melodic_software_provisioning, "provisioning", "not checked out here")
     System(melodic_software_standards, "standards", "not checked out here")
   }
@@ -39,7 +38,7 @@ C4Context
   System_Ext(actions_checkout, "actions/checkout", "not checked out here")
 
   Rel(melodic_software_claude_code_plugins, addyosmani_agent_skills, "cites (261)")
-  Rel(melodic_software_claude_code_plugins, anthropics_claude_code, "cites (131)")
+  Rel(melodic_software_claude_code_plugins, anthropics_claude_code, "cites (130)")
   Rel(melodic_software_claude_code_plugins, cursor_plugins, "cites (241)")
   Rel(melodic_software_claude_code_plugins, mattpocock_skills, "cites (180)")
   Rel(melodic_software_claude_code_plugins, melodic_software__github, "cites (4)")
@@ -48,7 +47,7 @@ C4Context
   Rel(melodic_software_claude_code_plugins, melodic_software_automation_core, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_azure_iac, "cites (2)")
   Rel(melodic_software_claude_code_plugins, melodic_software_ci_runner, "cites (2)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (451)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (431)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_account_rotation, "cites (2)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_plugins_ci, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_lane_sandbox, "cites (1)")
@@ -58,11 +57,10 @@ C4Context
   Rel(melodic_software_claude_code_plugins, melodic_software_knowledge_corpus, "cites (7)")
   Rel(melodic_software_claude_code_plugins, melodic_software_medley, "cites (2)")
   Rel(melodic_software_claude_code_plugins, melodic_software_miro_mcp, "cites (5)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_pr_pipeline_sandbox, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_provisioning, "cites (8)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (185)")
-  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (71)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (270)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (183)")
+  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (62)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (252)")
 ```
 
 219 external repositories are referenced but not drawn; the record carries
