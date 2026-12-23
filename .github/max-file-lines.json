@@ -681,7 +681,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/surface/exporters.py": {
-      "maxLines": 3205,
+      "maxLines": 3204,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/surface/index.html": {
@@ -689,11 +689,11 @@
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/surface/interview_server.py": {
-      "maxLines": 1908,
+      "maxLines": 1306,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/surface/round.py": {
-      "maxLines": 2886,
+      "maxLines": 2885,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/surface/session_bridge.py": {

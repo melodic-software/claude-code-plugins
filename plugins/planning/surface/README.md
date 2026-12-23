@@ -6,10 +6,11 @@ A local page for interview rounds. The user answers one question at a time on 12
 
 | File | Owner | Role |
 |---|---|---|
-| `interview_server.py` | runs | The interview on session-bridge's loopback adapter: serves the page, takes answers, serves file visuals by visual id (`/api/visual-file?id=`), serves a visual in a sandboxed new tab by one-time link (`/api/visual-open`), computes question state and settings |
+| `interview_server.py` | runs | The interview on session-bridge's loopback adapter: serves the page, takes answers, serves file visuals by visual id (`/api/visual-file?id=`), serves a visual in a sandboxed new tab by one-time link (`/api/visual-open`), resolves settings |
 | `session_bridge.py` | generated | The transport: the 127.0.0.1 server, token, SSE, long-poll, watcher lease, and the lifecycle client `round.py` uses. A copy of `lib/session-bridge/` |
 | `index.html` | page | Single file, no build step, no CDN |
 | `round.py` | Claude | CLI dispatcher and session-mutation `op_*` layer (the only write path to `questions.json`) |
+| `interview_store.py`, `interview_responses.py`, `interview_state.py` | Claude and page | The page files' storage and limits, the rules on which answers count, and question state. The server, `round*.py` and `exporters.py` import them; importing them loads no server code |
 | `file_replace.py` | Claude | One-step replacement of a text file, used for the page JSON, ledgers, plans and round files |
 | `round_store.py`, `round_lint.py` | Claude | Shared storage, sidecar/ledger locking, and question/op lint warnings |
 | `round_ledger.py`, `round_ledger_init.py`, `round_register.py` | Claude | Ledger export, sync, check, advisory ownership, and register commands |
