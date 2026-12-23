@@ -54,7 +54,7 @@ surface one denial: the auto-mode classifier can refuse the tracker script's `re
 allowing the sibling `claim` verb on the same script moments later. As of
 2026-07-25, **neither** verb carries an explicit
 `permissions.allow`/`deny` rule in the fleet's floor (`standards`
-`components/claude-permissions/claude-permissions.json`; recheck when that file gains a tracker-script rule). The asymmetry is therefore not an
+[`components/claude-permissions/claude-permissions.json`](https://github.com/melodic-software/standards/blob/00bb4964877c4990f21b93a0d439913b0f0b73e7/components/claude-permissions/claude-permissions.json); recheck when that file gains a tracker-script rule). The asymmetry is therefore not an
 allow-list coverage gap of the kind this doc otherwise describes; it reads as the classifier's own
 heuristic judgment on the two commands.
 
