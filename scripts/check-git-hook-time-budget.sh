@@ -8,6 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
 # shellcheck source=lib/standards-cache.sh
 . "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
+# shellcheck source=lib/plugin-hook-assets.sh
+. "$SCRIPT_DIR/lib/plugin-hook-assets.sh" || exit 2
 base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000"
 parts_host_ms="307 46 40 0.97" share_commit="0.26 0.29 0.28 0.17" share_push="0 0.19 0.18 0.63"
 desk_commit_ms=1934 desk_push_ms=1207 zero=0000000000000000000000000000000000000000
@@ -301,18 +303,7 @@ if ((! force)); then
     watched+=("$plugin/lib/git-hooks/*")
     entries="$ROOT/$plugin/git-hooks/entries.json"
     if [[ -f "$entries" ]]; then
-      jq -js '
-        if length != 1 or (.[0].entries | type) != "array" then error("invalid hook entries")
-        else .[0].entries[] end
-        | if type != "object" then error("invalid hook entry")
-          elif has("assets") | not then empty
-          elif (.assets | type) != "array" then error("invalid hook assets")
-          else .assets[] end
-        | if type != "string" or length == 0 or index("\u0000")
-             or test("^([/\\\\]|[A-Za-z]:)|(^|[/\\\\])\\.\\.([/\\\\]|$)")
-          then error("invalid hook asset path")
-          else ., "\u0000" end
-      ' "$entries" >"$records" || exit 2
+      plugin_hook_assets::list "$entries" >"$records" || exit 2
       while IFS= read -r -d '' a; do watched+=("$plugin/$a"); done <"$records"
     fi
   done

@@ -167,6 +167,10 @@ runs:
     with:
       paths: lefthook.yml
       standards-ref: ${{ steps.standards.outputs.sha }}
+  - name: Keep the image's ShellCheck for the time budget, since the pinned one puts the hook over it
+    if: inputs.run-tests == 'true'
+    shell: bash
+    run: mkdir -p "$RUNNER_TEMP/image-shellcheck" && ln -s "$(command -v shellcheck)" "$RUNNER_TEMP/image-shellcheck/shellcheck"
   - name: Install the pinned actionlint for the git hooks
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/actionlint@main
@@ -180,7 +184,7 @@ runs:
       DIFF_BASE: ${{ inputs.lane-base }}
       STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash scripts/run-hygiene-gate.sh git-hook-time-budget {0}
-    run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
+    run: PATH="$RUNNER_TEMP/image-shellcheck:$PATH" bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
   - name: Decide whether the change makes the plugin git hooks run
     id: hook_jobs
     if: inputs.run-tests == 'true'

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-excluded-hook-jobs.sh scripts/plugin-hook-ci-jobs.txt
+# test-scope: scripts/check-excluded-hook-jobs.sh scripts/plugin-hook-ci-jobs.txt scripts/lib/plugin-hook-assets.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -140,6 +140,20 @@ for f in plugins/demo/git-hooks/x.sh plugins/demo/git-hooks/é.sh plugins/demo/l
   check --scope-only HEAD base
   expect "--scope-only prints plugin_hooks=true for a change to $f" 0 plugin_hooks=true
 done
+
+g "$r" reset -q --hard base
+printf '%s\n' '{"entries": [{"name": "lint", "assets": ["scripts/engine.py"]}]}' >"$r/plugins/demo/git-hooks/entries.json"
+g "$r" add -A && g "$r" commit -q -m "declare an asset"
+g "$r" branch -q -f declared
+change plugins/demo/scripts/other.py "not hook code"
+check --scope-only HEAD declared
+expect "--scope-only prints plugin_hooks=false for a plugin script no entry lists" 0 plugin_hooks=false
+change plugins/demo/scripts/engine.py "hook code"
+check --scope-only HEAD declared
+expect "--scope-only prints plugin_hooks=true for an asset git-hooks/entries.json lists" 0 plugin_hooks=true
+change plugins/demo/git-hooks/entries.json '{"entries": [{"assets": ["../outside"]}]}'
+check --scope-only HEAD declared
+expect "an unreadable asset list is a setup error, not a skipped replay" 2 "cannot read the assets in plugins/demo/git-hooks/entries.json" "Not a fix:"
 
 check HEAD
 expect "a missing argument is a usage error" 2 "scripts/check-excluded-hook-jobs.sh <head> <base>"

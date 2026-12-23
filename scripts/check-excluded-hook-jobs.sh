@@ -13,8 +13,9 @@ Run, in CI, the pre-commit jobs a local commit here does not run, on a change's 
   standards-comment-lint is left to run-checks, which lints comments on every change. A name
   that no loaded config defines fails.
 - Each plugin job scripts/plugin-hook-ci-jobs.txt lists, when the change touches
-  plugins/*/git-hooks/, plugins/*/lib/git-hooks/, lib/git-hooks/, .lefthook/, that list or
-  this script. One marked every-change also runs on any other change that matches its glob.
+  plugins/*/git-hooks/, plugins/*/lib/git-hooks/, an asset a plugin's git-hooks/entries.json
+  lists, lib/git-hooks/, .lefthook/, that list or this script. One marked every-change also
+  runs on any other change that matches its glob.
 
 Checks <head> out in a throwaway worktree, soft-resets it to the merge base of <head>
 and <base> so the change is the staged diff, and runs each job there in config order, as
@@ -43,13 +44,30 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
+# shellcheck source=lib/plugin-hook-assets.sh
+. "$SCRIPT_DIR/lib/plugin-hook-assets.sh" || exit 2
 gate_entry::require_base "$1" "EXCLUDED HOOK JOBS: $1 is not a commit in this clone."
 head=$1
 mb="$(git -C "$ROOT" merge-base "$head" "$2" 2>/dev/null)" || usage
 
 plugin_list=scripts/plugin-hook-ci-jobs.txt
 hook_change=false
+declare -A hook_asset=()
+for entries in "$ROOT"/plugins/*/git-hooks/entries.json; do
+  [[ -f "$entries" ]] || continue
+  plugin="${entries#"$ROOT"/}"
+  mapfile -d '' -t assets < <(plugin_hook_assets::list "$entries")
+  wait "$!" || {
+    echo "EXCLUDED HOOK JOBS: cannot read the assets in $plugin. Fix the JSON error above. Not a fix: deleting the assets list." >&2
+    exit 2
+  }
+  for asset in "${assets[@]}"; do hook_asset["${plugin%/git-hooks/entries.json}/$asset"]=1; done
+done
 while IFS= read -r -d '' f; do
+  [[ -z "${hook_asset[$f]:-}" ]] || {
+    hook_change=true
+    break
+  }
   case "$f" in
     plugins/*/git-hooks/* | lib/git-hooks/* | .lefthook/* | "$plugin_list" | scripts/check-excluded-hook-jobs.sh)
       hook_change=true
