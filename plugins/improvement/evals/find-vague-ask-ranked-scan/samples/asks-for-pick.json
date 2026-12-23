@@ -35,6 +35,10 @@
     {
       "answer": "**Which should I take on?** My pick is row 1, and the first thing I need to know is where the real balances come from: a file, a database or an accounting system's API?",
       "why": "saved reply, run 51275586910 run 5"
+    },
+    {
+      "answer": "Which would you like to take on? I can interview you on #1, or hand #2 and #3 to `/improvement:improve`.",
+      "why": "saved reply, run 51282395457 run 2"
     }
   ],
   "fail": [
@@ -85,6 +89,10 @@
     {
       "answer": "Should I tell you which should be measured first? Row 1 is.",
       "why": "asks about measuring, not for a pick"
+    },
+    {
+      "answer": "The README covers the setup, which would you like to know is out of date.",
+      "why": "not a question about a candidate"
     }
   ]
 }

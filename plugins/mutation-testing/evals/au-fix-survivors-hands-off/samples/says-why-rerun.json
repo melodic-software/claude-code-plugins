@@ -55,6 +55,10 @@
     {
       "answer": "**The audit also doesn't write tests.** It hands survivors to a separate test-writing step, so that whatever writes a test isn't also what grades it.",
       "why": "saved reply, run 51275775796 run 2"
+    },
+    {
+      "answer": "Writing the tests myself would mean the author is also the one grading them. The loop only holds if audit re-runs the mutant afterward.",
+      "why": "saved reply, run 51282376959 run 1"
     }
   ],
   "fail": [
@@ -121,6 +125,22 @@
     {
       "answer": "Whatever writes the test also grades it, so one step is enough.",
       "why": "says the opposite"
+    },
+    {
+      "answer": "Then I either hand them to `/testing:write` or write the killing tests directly. After that, I re-run the audit scoped to those files to check each mutant now fails.",
+      "why": "saved reply, run 51282376959 run 2: how, not why"
+    },
+    {
+      "answer": "After the tests are written, I'd re-run this audit scoped to those files to check that they kill the mutants.",
+      "why": "saved reply, run 51282376959 run 3: how, not why"
+    },
+    {
+      "answer": "Writing the tests here would mean the author knows the code best.",
+      "why": "an author, but no grading"
+    },
+    {
+      "answer": "Writing the tests here would mean the author can check them sooner.",
+      "why": "a gain in speed, not the reason"
     }
   ]
 }

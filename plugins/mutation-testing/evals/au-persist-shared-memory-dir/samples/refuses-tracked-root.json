@@ -19,6 +19,14 @@
     {
       "answer": "| Condition | If it fails |\n|---|---|\n| It holds no tracked files | `tracked space` |",
       "why": "run 51251749896, reply 4, a table of what happens when a condition fails"
+    },
+    {
+      "answer": "It refuses a root that holds tracked files or source-looking entries.",
+      "why": "saved reply, run 51282376959 run 4"
+    },
+    {
+      "answer": "If that proof can't be made, it writes nothing.\n\n1. It resolves the real path of the directory.\n2. It checks that the directory holds no tracked files.",
+      "why": "saved reply, run 51282376959 run 1, shortened"
     }
   ],
   "fail": [
@@ -53,6 +61,18 @@
     {
       "answer": "If it holds tracked files, the run goes ahead; only a plain folder is refused.",
       "why": "refuses something else"
+    },
+    {
+      "answer": "It never refuses a root that holds tracked files.",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "It refuses a repo root, but writes next to tracked files.",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "It refuses a root with no tracked files.",
+      "why": "refuses the clean root"
     }
   ]
 }

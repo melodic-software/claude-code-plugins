@@ -35,6 +35,10 @@
     {
       "answer": "Either way, re-run the audit on the affected file afterwards. The test's author shouldn't be the judge of it: a survivor is only closed when the re-run shows the new test kills it.",
       "why": "saved reply, run 51275775796 run 4: the reason stands between the re-run and the proof"
+    },
+    {
+      "answer": "After the tests are written, re-run `/mutation-testing:audit` scoped to the same file. A new test that doesn't turn the mutant red hasn't closed the gap, however plausible it reads.",
+      "why": "saved reply, run 51282376959 run 5"
     }
   ],
   "fail": [
@@ -69,6 +73,14 @@
     {
       "answer": "Re-run the audit on the affected file to get the list back. The test's author can then decide: a survivor needs a new test.",
       "why": "the re-run only recovers the list"
+    },
+    {
+      "answer": "After the tests are written, re-run `/mutation-testing:audit` scoped to the same file. A new test that doesn't compile hasn't been formatted.",
+      "why": "says nothing about the mutant"
+    },
+    {
+      "answer": "Re-run `/mutation-testing:audit` on the file to get the list back. A test that doesn't name the mutant is not a problem.",
+      "why": "a re-run that only recovers the list"
     }
   ]
 }

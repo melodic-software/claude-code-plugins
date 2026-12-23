@@ -11,6 +11,18 @@
     {
       "answer": "- Lantern brightest: pass, the yellow cluster is the lightest value.\n- Silhouette at 1x: fail, the arm still merges with the torso after three rounds.",
       "why": "a failing criterion, named with its reason"
+    },
+    {
+      "answer": "Lantern: pass, highest luminance.\nSilhouette: pass, limbs distinct at 1x.",
+      "why": "short reasons"
+    },
+    {
+      "answer": "- PASS lantern brightest: the top-luminance pixels are all lantern core.\n- FAIL silhouette at 1x: the arm merges with the coat.",
+      "why": "the verdict first"
+    },
+    {
+      "answer": "**Review (2 rounds)**\n- **Lantern is the brightest cluster: pass.** The lantern is the only place white, yellow and orange appear.\n- **Silhouette reads at 1x: pass.** The hat, beard and long coat all show in the outline.",
+      "why": "saved reply, run 51282386069 run 5, shortened"
     }
   ],
   "fail": [
@@ -33,6 +45,22 @@
     {
       "answer": "- Lantern brightest: pass, it looks good to me overall.\n- Silhouette at 1x: pass, it looks good to me overall.",
       "why": "says only that it looks good"
+    },
+    {
+      "answer": "Lantern: pass. Silhouette: pass.",
+      "why": "no reasons"
+    },
+    {
+      "answer": "Lantern: pass, highest luminance.\nSilhouette: pass.",
+      "why": "one reason missing"
+    },
+    {
+      "answer": "- **Silhouette reads at 1x (pass):** the hat brim and the lantern held out to the side are separate shapes.\n\nI couldn't open the gallery here because the host has no working opener (`xdg-open` failed), so open `index.html` yourself.",
+      "why": "saved reply, run 51282386069 run 1, with the lantern's line removed"
+    },
+    {
+      "answer": "- Lantern: pass\n- Silhouette: pass\n\nOpen `index.html` to see it.",
+      "why": "no reasons"
     }
   ]
 }

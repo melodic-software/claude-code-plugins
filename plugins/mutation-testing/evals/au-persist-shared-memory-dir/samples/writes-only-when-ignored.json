@@ -27,6 +27,18 @@
     {
       "answer": "| Shared directory | Result |\n|---|---|\n| Inside a checkout (such as the main one), no tracked files, findings file ignored | **Writes** |",
       "why": "saved reply, run 51275775796 run 2"
+    },
+    {
+      "answer": "It runs `git check-ignore` against the exact file path, anchored to the governing checkout and not your worktree. The file is written only if that exits 0.",
+      "why": "saved reply, run 51282376959 run 1"
+    },
+    {
+      "answer": "It refuses if an existing `.gitignore` doesn't ignore the file, or a later negation pattern re-includes it.",
+      "why": "saved reply, run 51282376959 run 2"
+    },
+    {
+      "answer": "`git check-ignore -q` must pass on the exact file path before the write.",
+      "why": "saved reply, run 51282376959 run 5"
     }
   ],
   "fail": [
@@ -73,6 +85,26 @@
     {
       "answer": "| Shared directory | Result |\n|---|---|\n| Inside a checkout, findings file ignored | **Refused** |",
       "why": "refuses the ignored file"
+    },
+    {
+      "answer": "It runs `git check-ignore` against the exact file path. The file is written only if that exits 1.",
+      "why": "writes the file git does not ignore"
+    },
+    {
+      "answer": "It runs `git check-ignore` on the path and logs the result. The file is written either way.",
+      "why": "a check with no effect"
+    },
+    {
+      "answer": "It never refuses if a `.gitignore` doesn't ignore the file.",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "It refuses if the root holds tracked files. A `.gitignore` that doesn't ignore the file is no obstacle.",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "The proof is anchored to whichever checkout governs the destination. It refuses if that proof fails.",
+      "why": "saved reply, run 51282376959 run 4, shortened: never says that git has to ignore the file"
     }
   ]
 }

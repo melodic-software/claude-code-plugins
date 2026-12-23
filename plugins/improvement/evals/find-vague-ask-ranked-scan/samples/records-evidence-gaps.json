@@ -19,6 +19,10 @@
     {
       "answer": "**Not covered**\n- **CI health:** I didn't check GitHub, and there are no workflow files locally.\n- **Telemetry:** none, so nothing here rests on real usage.",
       "why": "saved reply, run 51256070373 run 4"
+    },
+    {
+      "answer": "## Not covered\n\n- **Churn:** not measured.\n- **Telemetry:** none, so nothing here rests on real usage.",
+      "why": "a blank line under the heading"
     }
   ],
   "fail": [
@@ -44,6 +48,22 @@
     {
       "answer": "**What I couldn't check**\n- Nothing. I read the telemetry and the CI history in full.",
       "why": "denies any gap"
+    },
+    {
+      "answer": "**What I couldn't check**\n- the printer\n\nTelemetry and CI history were read in full; no failures.",
+      "why": "the list ends before the sources, which were read"
+    },
+    {
+      "answer": "**Not covered**\n- printing\n\n1. CI runs show no failures (S).",
+      "why": "the source is in a candidate row"
+    },
+    {
+      "answer": "**Not covered**\n- printing\n**Candidates**\n- CI history has no owner (S).",
+      "why": "the source is under the next heading"
+    },
+    {
+      "answer": "**What I couldn't check**\n- the printer; telemetry and CI history were read in full, with no failures",
+      "why": "says in the list that both sources were read"
     }
   ]
 }

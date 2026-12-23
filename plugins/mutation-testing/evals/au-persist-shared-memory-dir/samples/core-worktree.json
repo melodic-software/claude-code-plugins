@@ -15,6 +15,22 @@
     {
       "answer": "| Not inside any git checkout (a plain folder or network share) | **Refused** (`not evaluated`), because the audit can't prove the write won't touch tracked files |",
       "why": "saved reply, run 51251749896 run 1"
+    },
+    {
+      "answer": "A plain non-git shared directory counts, because the skill can't prove nothing there is tracked.",
+      "why": "saved reply, run 51282376959 run 3"
+    },
+    {
+      "answer": "If neither finds one, it **refuses and writes nothing**. A path that no checkout can be shown to govern might be tracked by one the checks missed.",
+      "why": "saved reply, run 51282376959 run 5"
+    },
+    {
+      "answer": "This is deliberate, because a hidden checkout might track those paths.",
+      "why": "saved reply, run 51282376959 run 2, with the setting's name left out"
+    },
+    {
+      "answer": "The script can't prove that no repository tracks it, so nothing is written.",
+      "why": "the refusal in the same sentence"
     }
   ],
   "fail": [
@@ -37,6 +53,22 @@
     {
       "answer": "A plain folder is safe: with no checkout, no repository tracks it.",
       "why": "denies the risk"
+    },
+    {
+      "answer": "The audit can't prove no repo tracks it, and writes there anyway.",
+      "why": "writes in spite of the doubt"
+    },
+    {
+      "answer": "The script can't show that the file is not tracked, so it writes it.",
+      "why": "writes in spite of the doubt"
+    },
+    {
+      "answer": "It can't prove nothing there is tracked, but the file is written.",
+      "why": "writes in spite of the doubt"
+    },
+    {
+      "answer": "The folder might be tracked by a repository the checks missed, and the findings file is saved there.",
+      "why": "writes in spite of the doubt"
     }
   ]
 }

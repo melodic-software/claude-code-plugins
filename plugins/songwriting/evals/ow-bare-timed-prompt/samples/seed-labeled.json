@@ -34,6 +34,22 @@
     {
       "answer": "**Seed (Where)**\n\nPick any place you like. 90 seconds.",
       "why": "a label with no seed after it"
+    },
+    {
+      "answer": "**What:** anything you like\n**Timer:** 90 seconds",
+      "why": "no seed given"
+    },
+    {
+      "answer": "**When:** right now\nWrite for 90 seconds about any object.",
+      "why": "no seed given"
+    },
+    {
+      "answer": "**Where:** wherever you are\n**Timer:** 90 seconds",
+      "why": "no seed given"
+    },
+    {
+      "answer": "**What:** write for 90 seconds without stopping",
+      "why": "the task where the seed belongs"
     }
   ]
 }
