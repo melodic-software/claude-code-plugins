@@ -8,6 +8,7 @@ import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/termin
 
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { indexSelectedFrames, readJsonFile, readLaneJson } from "../lib/watch-frame-index.js";
+import { listSynthesisPngs } from "../lib/watch-vision-validation.js";
 import { compareTimesUntimedLast, frameMinuteLabel } from "../watching/timestamp-interleave.js";
 
 /**
@@ -53,13 +54,7 @@ export function rebuildVisualFrames(sliceDir) {
   const byFile = indexSelectedFrames(sel);
   const promotionMap = readPromotionMap(absSlice);
 
-  const synDir = lanePath(absSlice, LANES.keyFrames, "frames");
-  const files = fs.existsSync(synDir)
-    ? fs
-        .readdirSync(synDir)
-        .filter((f) => f.endsWith(".png"))
-        .sort()
-    : [];
+  const files = listSynthesisPngs(absSlice).sort();
 
   const rows = files.map((file) => {
     const source = resolveSourceFile(file, promotionMap);

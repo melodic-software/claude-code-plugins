@@ -13,6 +13,21 @@ export function readJsonFile(filePath) {
 }
 
 /**
+ * Parse a JSON artifact that must hold one object.
+ *
+ * @param {string} filePath
+ * @returns {Record<string, any> | null} null when it is unreadable or holds anything else
+ */
+export function readJsonObject(filePath) {
+  try {
+    const parsed = readJsonFile(filePath);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Write a JSON artifact to disk, pretty-printed with a trailing newline.
  *
  * @param {string} filePath
