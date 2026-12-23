@@ -154,10 +154,7 @@ contract at run time carries byte-identical copies of this file and the schema u
 
 ## Adopters
 
-The adopters are listed in
-[`adopters/`](../../../docs/contracts/candidate-handoff/adopters/README.md), one file per adopting plugin
-(`<plugin>.md`), so that adding an adopter changes no file another adopter edits. An adopting
-plugin adds its own file, or a row to it; never a shared table.
+Adopting plugins carry their own copy of this contract and schema under `reference/`.
 
 ## Examples and their test
 
@@ -172,7 +169,7 @@ line and exits `0`.
 
 ## Versioning
 
-[`CHANGELOG.md`](../../../docs/contracts/candidate-handoff/CHANGELOG.md) records each change. Every object but `metrics` is closed, so a v1
+Git history records each change. Every object but `metrics` is closed, so a v1
 reader rejects any field it does not know: adding, removing or renaming a field or an enum value is
 a new major version with a new `schema_version` (`candidate-handoff/v2`), and producers keep
 printing v1 until their consumers read v2. A change to prose that leaves the schema alone is a
