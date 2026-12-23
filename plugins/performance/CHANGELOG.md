@@ -3,6 +3,12 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.11] - 2026-12-23
+
+### Fixed
+
+- **`go-faster --unattended`**: the report no longer says "Reply per item" above its adopt-now items. An attended report is unchanged.
+
 ## [0.18.10] - 2026-12-23
 
 ### Changed
