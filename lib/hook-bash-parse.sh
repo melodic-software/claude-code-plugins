@@ -530,7 +530,7 @@ hook::_bps_tree_decode() {
             [[ "$__hu_bwin" == *$'\n'* ]] || __hu_bwin=${__hu_bcmd:__hu_be}
           fi
           __hu_bl=${__hu_bwin%%$'\n'*}
-          __hu_bwin=${__hu_bwin#*$'\n'}
+          __hu_bwin=${__hu_bwin:${#__hu_bl}+1}
           ((${#__hu_bwin} > 4096)) && __hu_bwin=""
           __hu_be=$((__hu_be + ${#__hu_bl} + 1))
           if ((__hu_bstrip)); then

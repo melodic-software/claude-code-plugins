@@ -77,6 +77,11 @@ hd_first="$hd_open$many"$'EOF\n'
 hd_check "a second here-doc is read from its own start" "$hd_first$hd_open$hd_body"$'EOF\n' \
   "$(hd_want "$hd_open" "$many" EOF 1)" "$(hd_want "$hd_first$hd_open" "$hd_body" EOF 1)"
 
+printf -v wide '%0120000d\n' 0
+TIMEFORMAT=%U
+cpu=$({ time hook::bash_parse_segments_shfmt "$hd_open$wide"$'EOF\necho x' collect 1 >/dev/null 2>&1; } 2>&1) || cpu="failed $cpu"
+if [[ "$cpu" =~ ^[0-3][.,] ]]; then ok "a 120000-character here-doc line is read in linear time"; else fail "120000-character here-doc line: $cpu s of CPU, want under 4"; fi
+
 rc=0
 out=$(hook::bash_parse_segments 'for row in 1 2; do cs=$(echo a b); for c in ${=cs}; do echo "$c"; done; done' collect 2>&1) || rc=$?
 if [[ "$rc" -eq 2 && "$out" == *"parses as zsh"* && "$out" == *'${=NAME}, zsh word splitting'* && "$out" == *"read -ra"* ]]; then
