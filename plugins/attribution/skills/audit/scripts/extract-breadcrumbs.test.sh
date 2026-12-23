@@ -324,6 +324,8 @@ mkdir -p "$CONTROL_DIR"
 printf '%s\n' 'Verified 2020-01-01 against the page.' >"$CONTROL_DIR/a=b.md"
 assert_eq "a file name shaped like an awk assignment is read and reported as given" \
   "$(cd "$CONTROL_DIR" && bash "$EXTRACT" --files a=b.md | jq -c '[.directories[0].files[0].file, .counts.stamp_lines]')" '["a=b.md",1]'
+assert_eq "the same file given in two spellings stays valid JSON" \
+  "$(cd "$CONTROL_DIR" && bash "$EXTRACT" --files ./a=b.md a=b.md | jq -c '[.directories[0].files[].file]')" '["./a=b.md","a=b.md"]'
 bash "$EXTRACT" --dir "$CONTROL_DIR" | jq -e '.counts.files == 1' >/dev/null
 assert_exit "a directory name holding a control character is valid JSON" "$?" "0"
 

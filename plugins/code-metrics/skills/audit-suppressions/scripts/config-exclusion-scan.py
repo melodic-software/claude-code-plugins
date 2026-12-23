@@ -218,14 +218,15 @@ def _split_items(text: str) -> list[str]:
     return [item for item in re.split(r"[\s,]+", text) if item]
 
 
+_TOML_STRING = re.compile(r'"((?:\\.|[^"\\])*)"|\'([^\']*)\'')
+
+
 def _array_stays_open(text: str) -> bool:
-    return "]" not in re.sub(r'"(?:\\.|[^"\\])*"|\'[^\']*\'', "", text)
+    return "]" not in _TOML_STRING.sub("", text)
 
 
 def _extract_quoted_items(text: str) -> list[str]:
-    return [
-        m.group(1) or m.group(2) for m in re.finditer(r'"([^"]+)"|\'([^\']+)\'', text)
-    ]
+    return [a or b for a, b in _TOML_STRING.findall(text) if a or b]
 
 
 def _scan_rc(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
