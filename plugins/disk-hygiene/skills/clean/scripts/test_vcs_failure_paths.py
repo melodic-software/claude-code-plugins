@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,8 +10,9 @@ from typing import Any
 from unittest import mock
 
 import hygiene
-from hygiene_lib import vcs_evidence, vcs_probes
+from hygiene_lib import scanner, vcs_evidence, vcs_probes
 
+ENGINE: Any = hygiene
 HEAD = {"name": "main", "sha": "a" * 40}
 
 
@@ -89,6 +91,58 @@ class VcsFailurePathTests(unittest.TestCase):
             "all-stashes-duplicated",
             "vcs-evidence-stash-copy-unverified",
         )
+
+    def test_directory_whose_only_child_failed_is_not_empty(self) -> None:
+        (self.target / "holder" / "unread").mkdir(parents=True)
+        (self.target / "bare").mkdir()
+        policy = ENGINE.load_policy(None)
+        stat_child = vars(scanner)["_stat_child"]
+
+        def fail_unread(state: Any, child: Any, *rest: Any) -> Any:
+            if child.name == "unread":
+                raise OSError(5, "input/output error")
+            return stat_child(state, child, *rest)
+
+        with mock.patch.object(scanner, "_stat_child", fail_unread):
+            for sizes_only in (False, True):
+                snapshot = ENGINE.scan_tree(self.target, policy, sizes_only=sizes_only)
+                self.assertNotIn("holder", snapshot["empty_directory_paths"])
+                self.assertIn("bare", snapshot["empty_directory_paths"])
+
+    def test_preview_blocks_only_the_candidate_whose_probes_failed(self) -> None:
+        for name in ("a.tmp", "b.tmp"):
+            (self.target / name).write_text("x", encoding="utf-8")
+        text = "abandoned staging file with a proven owner"
+        candidates = [
+            {
+                "path": name,
+                "tier": "high",
+                "provenance": text,
+                "reason": text,
+                "evidence": [text],
+                "why_not_work_product": text,
+                "risk": text,
+                "owner": "unmanaged",
+            }
+            for name in ("a.tmp", "b.tmp")
+        ]
+        snapshot = ENGINE.scan_tree(self.target, ENGINE.load_policy(None))
+        failed = subprocess.TimeoutExpired("probe", 20)
+        with (
+            mock.patch.object(ENGINE, "execution_blockers", return_value=[]),
+            mock.patch.object(ENGINE, "tracked_blocker", side_effect=[failed, None]),
+            mock.patch.object(
+                ENGINE, "candidate_handle_state", side_effect=[failed, ("clear", None)]
+            ),
+        ):
+            result = ENGINE.preview(
+                snapshot, {"version": 1, "tier": "high", "candidates": candidates}
+            )
+        self.assertEqual(
+            [["handle-state-unverified", "vcs-state-unverified"], []],
+            [row["blockers"] for row in result["candidates"]],
+        )
+        self.assertIsNone(result["approval_token"])
 
 
 if __name__ == "__main__":

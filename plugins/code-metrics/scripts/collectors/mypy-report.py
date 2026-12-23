@@ -102,6 +102,7 @@ from typing import TYPE_CHECKING, Any
 
 from adapter_paths import (
     AdapterVerbs,
+    argv_path,
     dispatch,
     path_probe,
     report_partial,
@@ -418,7 +419,7 @@ def collision_reason(held_out: list[tuple[str, str]], total: int) -> str:
 def _run_mypy(
     exe: str, report_dir: str, files: list[str], explicit_bases: bool
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 - resolved mypy binary argv
+    return subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
         [
             exe,
             "--any-exprs-report",
@@ -429,7 +430,7 @@ def _run_mypy(
             *(["--explicit-package-bases"] if explicit_bases else []),
             "--cache-dir",
             os.devnull,
-            *files,
+            *map(argv_path, files),
         ],
         capture_output=True,
         text=True,

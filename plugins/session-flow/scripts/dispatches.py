@@ -174,17 +174,10 @@ def main(argv: list[str] | None = None) -> int:
             print(warning, file=sys.stderr)
 
     data_dir = Path(args.data_dir)
-    store = census.store_dir(data_dir)
-    if not store.is_dir():
-        return _emit(
-            "error",
-            f"no audit-sessions store under {data_dir}; run collect first",
-            {},
-            3,
-        )
-
     try:
         records, skipped = census.load_records(data_dir)
+    except FileNotFoundError as exc:
+        return _emit("error", str(exc), {}, 3)
     except OSError as exc:
         return _emit("error", str(exc), {}, 2)
     if skipped:
@@ -201,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
         records, wanted=wanted, since=since, ceiling=args.ceiling
     )
 
-    header = transcript_sources.store_header(store, sources)
+    header = transcript_sources.store_header(census.store_dir(data_dir), sources)
     for source, count in missing.items():
         header.append(
             f"Not read by this skill: {source} ({count} stored session record(s) lack per-dispatch rows; "

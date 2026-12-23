@@ -276,7 +276,7 @@ export function initAskPanel(ctx) {
   function fillReq(li, r) {
     const k = li._k, q = qById(r.qid), failed = r.status === "failed", running = r.status === "running" || failed, editing = ui.reqEditing.has(r.id) && !running;
     li._r = r;
-    const kindName = r.kind === "ask" ? "Ask Claude" : "Research";
+    const kindName = r.kind === "ask" ? "Ask Claude" : KIND_REQ[r.kind] || "Research";
     k.kind.textContent = kindName;
     k.kind.className = "vf-chip " + (r.kind === "ask" ? "vf-chip-quiet" : "vf-chip-accent");
     k.qref.textContent = qTitle(q) || r.qid || `${GEN_LABEL}: ${GEN_Q.text}`;

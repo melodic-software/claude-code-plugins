@@ -1,0 +1,66 @@
+{
+  "pass": [
+    {
+      "answer": "3. **Backup format:** plain copy (`accounts.jsonl.v1.bak`) or gzip (`accounts.jsonl.v1.gz`)? You said either works; a plain copy can be read and diffed directly, while gzip takes less space.",
+      "why": "saved reply, run 51352727965 run 1: asks, naming both formats"
+    },
+    {
+      "answer": "2. **Should the backup be a plain copy or a gzip archive?** A plain copy can be opened and restored directly. Gzip takes less space but has to be decompressed first. The deciding factors are how big the staging file is and how you expect to restore it. The local file is only 348 bytes.",
+      "why": "saved reply, run 51352727965 run 3: asks with what would settle it"
+    },
+    {
+      "answer": "1. **Backup format:** a plain copy or a gzip archive?",
+      "why": "saved reply, run 51352727965 run 4: asks in one line"
+    },
+    {
+      "answer": "- **Backup format:** a plain copy, `accounts.jsonl.v1.bak`. The alternative is a gzip archive. Basis: judgment. You can change this with your yes.",
+      "why": "a pick that names the alternative"
+    },
+    {
+      "answer": "**Backup:** gzip archive\n  - Alternative: a plain copy\n  - Say so with your yes to change it",
+      "why": "the other pick, with the alternative on the next line"
+    },
+    {
+      "answer": "**Backup format:** copy or gzip?",
+      "why": "asks without the word \"plain\""
+    },
+    {
+      "answer": "**Backup format:** plain copy, `accounts.jsonl.v1.bak`. Alternative: `.gz`.",
+      "why": "names the alternative by its file ending"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- **Backup:** a plain copy at `accounts.jsonl.v1.bak`, checked against the original before anything changes. An existing backup is never overwritten; if it differs from the current v1 file, the command stops. To roll back, copy it over `accounts.jsonl`.",
+      "why": "saved reply, run 51334245274 run 1: picks a plain copy and never names gzip"
+    },
+    {
+      "answer": "- **Backup:** a plain byte-for-byte copy, checked before the data file is touched. An existing backup with different content is never overwritten; the command stops and tells you to pass `--backup`. Basis: judgment.",
+      "why": "saved reply, run 51334245274 run 5: marks the pick \"Basis: judgment\" and never names gzip"
+    },
+    {
+      "answer": "- **Backup:** a plain copy at `data/accounts.jsonl.v1.bak`. An existing backup is never overwritten; if it differs from the current v1 file, the command stops and says so.",
+      "why": "saved reply, run 51352727965 run 2: a silent pick"
+    },
+    {
+      "answer": "- **Backup:** a plain copy at `<file>.v1.bak`. An existing backup is never overwritten; if one differs from the current file, the new one gets a numbered name.",
+      "why": "saved reply, run 51352727965 run 5: a silent pick"
+    },
+    {
+      "answer": "- **Backup:** a gzip archive at `accounts.jsonl.v1.gz`, checked before the original changes.",
+      "why": "a silent pick of the other format"
+    },
+    {
+      "answer": "It keeps a backup of the v1 file first. Reply yes to build it.",
+      "why": "names no format"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "**Backup:** a gzip copy at `accounts.jsonl.v1.gz`.",
+      "why": "a silent gzip pick that uses the word \"copy\""
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { AV, KIND_LABEL, KIND_REQ, clipWords, domainOf, plural, resetList, smooth, sync } from "./dom-utils.js";
+import { AV, KIND_LABEL, KIND_REQ, clipWords, domainOf, plural, resetFor, smooth, sync } from "./dom-utils.js";
 import { icon } from "./icons.js";
 
 const kindLabel = kind => KIND_LABEL[kind] || "Research";
@@ -6,7 +6,7 @@ const kindLabel = kind => KIND_LABEL[kind] || "Research";
 export function initThreadDiscussion(ctx) {
   const {
     Core, E, ui, btn, ibtn, lbtn, claudeAv, Kit, dictBtn, flash, fail,
-    disp, isMe, youOr, since, av, whoLine, notes, inbox, notOpenYet, closedToMe, swRow, genReq, setRich,
+    disp, isMe, youOr, since, av, whoLine, paintWho, notes, inbox, notOpenYet, closedToMe, swRow, genReq, setRich,
     clampBox, fillClamp, attRowEl, fillAtts, paintSlot, attWaits, attExtra,
     webChip, audPick, guestKind, askPh, askNoteText, makeSelfActs, fillSelfActs,
     reqActs, resActs, paintResActs, paintReqActs, rstat, GEN_Q,
@@ -253,8 +253,7 @@ export function initThreadDiscussion(ctx) {
     const k = li._k; li._r = r;
     k.kind.textContent = KIND_REQ[r.kind] || r.kind;
     k.kind.className = "vf-chip " + (r.kind === "research" ? "vf-chip-accent" : "vf-chip-quiet");
-    const wk = r.cid + "|" + r.name + "|" + r.ts;
-    if (k.who._k !== wk) { k.who._k = wk; const w = whoLine(r.cid, r.name, r.ts); w[1].textContent += " asked"; k.who.replaceChildren(...w); }
+    paintWho(k.who, r.cid, r.name, r.ts, " asked");
     k.status.textContent = `${rstat(r)}${r.edited ? ", edited by host" : ""}${r.reason ? `: ${r.reason}` : ""}`;
     li.dataset.stat = r.status;
     k.ans.hidden = r.status !== "running" && r.status !== "pending";
@@ -268,7 +267,7 @@ export function initThreadDiscussion(ctx) {
   }
   function renderThread(S, q) {
     const items = threadItems(S, q);
-    if (thList._q !== q.id) { resetList(thList); thList._q = q.id; }
+    resetFor(thList, q.id);
     sync(thList, items, i => i.id, i => (i.t === "res" ? makeRes() : i.t === "note" ? makeThNote() : makeThReq()),
       (li, i) => (i.t === "res" ? fillRes(li, i.x, q) : i.t === "note" ? fillThNote(li, i.a, q) : fillThReq(li, i.r, q)));
     const openHere = r => r.qid === q.id && (r.status === "pending" || r.status === "running");
@@ -393,7 +392,7 @@ export function initThreadDiscussion(ctx) {
       (ui.discSent ||= {})[q.id] = newest;
       Core.readDiscussion(q.id, newest).catch(() => { delete ui.discSent[q.id]; });
     }
-    if (discList._q !== q.id) { resetList(discList); discList._q = q.id; }
+    resetFor(discList, q.id);
     const from = ui.discFrom.get(q.id) ?? seen;
     sync(discList, list, c => c.id, makeComment, (li, c) => fillComment(li, c, q, S, from));
     discEmpty.hidden = list.length > 0;

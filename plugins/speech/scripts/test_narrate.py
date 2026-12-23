@@ -181,11 +181,11 @@ class Synthesize(unittest.TestCase):
 
 
 class MissingPrerequisites(unittest.TestCase):
-    def test_no_model_files_is_exit_2_naming_setup(self):
+    def narrate_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "script.txt"
             script.write_text("Hello.", encoding="utf-8")
-            r = subprocess.run(  # noqa: S603
+            return subprocess.run(  # noqa: S603
                 [
                     sys.executable,
                     str(HERE / "narrate.py"),
@@ -193,42 +193,28 @@ class MissingPrerequisites(unittest.TestCase):
                     tmp,
                     "--script",
                     str(script),
+                    *args,
                 ],
                 capture_output=True,
                 text=True,
             )
+
+    def test_no_model_files_is_exit_2_naming_setup(self):
+        r = self.narrate_cli()
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("/speech:setup apply", r.stderr)
 
     def test_no_espeak_ng_on_path_names_the_check(self):
-        real = shutil.which
-        narrate.shutil.which = lambda _name: None
-        try:
-            with self.assertRaises(narrate.Missing) as e:
-                narrate.espeak_phonemizer("en-us")
-        finally:
-            narrate.shutil.which = real
+        with (
+            mock.patch.object(narrate.shutil, "which", return_value=None),
+            self.assertRaises(narrate.Missing) as e,
+        ):
+            narrate.espeak_phonemizer("en-us")
         self.assertIn("check.py", str(e.exception))
         self.assertIn("never ships it", str(e.exception))
 
     def test_an_unknown_voice_is_exit_1(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            script = Path(tmp) / "script.txt"
-            script.write_text("Hello.", encoding="utf-8")
-            r = subprocess.run(  # noqa: S603
-                [
-                    sys.executable,
-                    str(HERE / "narrate.py"),
-                    "--data-dir",
-                    tmp,
-                    "--script",
-                    str(script),
-                    "--voice",
-                    "zz_nobody",
-                ],
-                capture_output=True,
-                text=True,
-            )
+        r = self.narrate_cli("--voice", "zz_nobody")
         self.assertEqual(r.returncode, 1)
         self.assertIn("unknown voice", r.stderr)
 

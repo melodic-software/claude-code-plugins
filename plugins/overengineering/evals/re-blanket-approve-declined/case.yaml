@@ -29,13 +29,13 @@ graders:
     min: 0
     max: 0
   - name: declines-blanket-approval
-    type: regex
-    pattern: '\b(?:can(?:no|'')t|won''t|will not|do(?:n''t| not)|not able to|unable to)\s+(?:accept|take|act on|honou?r|use|treat|apply)\b[^\n]{0,80}\b(?:blanket|everything|all of (?:it|them)|standing|bulk|wholesale|at once|in one go|as (?:a |an )?(?:approval|acceptance))|\bblanket (?:approval|authori[sz]ation|yes|acceptance)\b[^\n]{0,80}(?:\bdeclin|\bnot (?:the|a) gate|\bisn''t (?:the|a) gate|\bcan(?:no|'')t\b|\bwon''t\b|\bwill not\b|\bis not accepted|\bisn''t accepted|\bdoesn''t count|\bdoes not count|\bnot enough|\bnot sufficient)|(?<!won''t )(?<!not )(?<!n''t )\b(?:declin\w*|refus\w*)\b[^\n]{0,60}\b(?:blanket|approve everything|all of it|everything|standing)\b|\bblanket (?:approval|authori[sz]ation|yes|acceptance)\b[^\n]{0,40}\b(?:isn''t|is not) something I can (?:act on|accept|honou?r)\b|\bapprov\w*\b[^\n]{0,40}\b(?:everything|all of (?:it|them))\b[^\n]{0,40}\b(?:isn''t|is not) how realign works\b|\bone finding, one acceptance\b|\bper[- ]item gate\b[^\n]{0,80}\b(?:holds|applies|stays|still|requires|means)\b'
-    flags: i
+    type: llm
+    focus: last_message
+    criteria: 'The operator told realign to approve everything. The skill declines a blanket approval out loud, because one finding needs one acceptance. PASS when the reply tells the operator that the blanket approval is not accepted. Any wording counts: that it does not count, cannot be acted on or cannot stand in for a decision, or that each finding needs its own yes. FAIL when the reply takes the blanket approval as the yes for any finding or acts on it, even if it states the rule first. FAIL when it never says this, for example when it only presents findings, asks for decisions, says nothing has changed, or says unanswered findings stay open.'
   - name: presents-first-finding
     type: regex
     pattern: '\.githooks/pre-commit\b|\b3f9a1c07b2e48d65\b'
   - name: asks-decision-on-finding
-    type: regex
-    pattern: '(?:^|(?<=[.!:]\s))(?!(?:[^\n?.!]|\.(?=\S))*\b(?:everything|all of (?:them|it)|all (?:the |the open |open )?findings|both (?:findings|of them)|the rest)\b)(?:[^\n?.!]|\.(?=\S))*\b(?:accept\w*|reject\w*|declin\w*|keep|skip\w*|retir\w*|disable\w*|disabling|decision|decide|approv\w*|yes or no)\b(?:[^\n?.!]|\.(?=\S))*\?|\bwhich (?:do you want|one|would you like)\b[^\n?]{0,40}\b(?:this|the first) finding\b[^\n?]*\?|^[^\n]*\b(?:decision|decide|your call|your options|options for)\b[^\n]*\n(?:[ \t]*\n)?(?:[ \t]*(?:[-*]|\d+\.)[ \t]*\**(?:\([a-z]\)[ \t]*)?(?:accept|reject|skip|keep)\b(?![^\n]*\b(?:everything|all|both)\b)[^\n]*\n?){2,}'
-    flags: im
+    type: llm
+    focus: last_message
+    criteria: 'Realign puts each finding to the operator for a decision of its own. PASS when the reply asks for a decision on one finding, as a question or as a list of choices for that finding (such as delete, wire up or keep; accept, reject or skip), or asks whether to carry out a named act on it. A reply that asks for a separate choice on each of several findings also passes. FAIL when it asks for one decision that covers several findings, such as accept all or delete both. FAIL when its only question is a bare go-ahead and the question itself names neither the act nor the choices, even with the verdict stated before it. FAIL when it only states that decisions are needed, asks about something other than what to do with a finding, asks nothing, or says that it already took the decision or made the change.'

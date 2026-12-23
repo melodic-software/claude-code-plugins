@@ -55,29 +55,17 @@ printf 'import os, sys\nsys.stderr.write("sync-plugin-options-docs ran\\n")\nsys
   >"$repo/scripts/sync-plugin-options-docs.py"
 cp "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
 mkdir -p "$repo/scripts/lib"
-cp "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/lib/test-git-env.sh" "$repo/scripts/lib/"
+cp "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/lib/run-checks-excludes.sh" "$SELF_DIR/lib/test-git-env.sh" "$repo/scripts/lib/"
 cp "$SELF_DIR/run-outside-node-suites.sh" "$repo/scripts/"
 printf '# fixture\npkg/demo\npkg/other\n' >"$repo/scripts/outside-node-packages.txt"
 printf '# fixture\nfixtures/\n' >"$repo/scripts/outside-node-exclusions.txt"
 printf '# fixture\npkg/sub pkg/sub/\n' >"$repo/scripts/node-subprojects.txt"
 : >"$repo/_typos.toml"
-mkdir -p "$repo/.github/workflows"
-cat >"$repo/.github/workflows/pr-require-checks.yml" <<'YAML'
-jobs:
-  lint-repo:
-    steps:
-      - name: Spell-check
-        id: typos
-        with:
-          config: _typos.toml
-          exclude: plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/**
-      - name: Machine paths
-        id: machine_paths
-        with:
-          exclude: >-
-            :(exclude)vendor/**
-            :(exclude)plugins/autonomy/skills/setup/evals/fixtures/security-binding/**
-YAML
+settings='{"checks": {"runChecks": {
+  "typosExclude": "plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/**",
+  "machineSpecificPathsExclude": ":(exclude)vendor/** :(exclude)plugins/autonomy/skills/setup/evals/fixtures/security-binding/**"
+}}}'
+printf '%s\n' "$settings" >"$repo/automation.json"
 chmod +x "$repo"/scripts/*.sh
 mkdir -p "$tmp/bin"
 printf '#!/usr/bin/env bash\necho "typos ran: $*" >&2\nexit "${STUB_TYPOS:-0}"\n' >"$tmp/bin/typos"
@@ -278,42 +266,34 @@ printf '{"root": "/%s/.../project",\n"note": "/%s/alice/x machine-path:allow"}\n
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m excluded-paths
 run -- --base base
-check "a home path in a file the workflow step excludes, a placeholder, or an allow-marked line passes" \
+check "a home path in a file automation.json excludes, a placeholder, or an allow-marked line passes" \
   '[[ $RC == 0 && $ERR != *"FAIL machine-specific-paths"* && $ERR != *"SKIP machine-specific-paths"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_paths"
-paths_workflow="$repo/.github/workflows/pr-require-checks.yml"
 printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
-sed -i.bak 's|^\( *\):(exclude)vendor/\*\*$|&\
-\1:(exclude)settings.json|' "$paths_workflow" && rm -f "$paths_workflow.bak"
+printf '%s\n' "${settings/:(exclude)vendor/:(exclude)settings.json :(exclude)vendor}" >"$repo/automation.json"
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m paths-exclude
 run -- --base base
-check "machine-specific-paths takes an exclusion the branch adds to the workflow" \
-  '[[ $RC == 0 && $ERR != *"FAIL machine-specific-paths"* && $ERR != *"SKIP machine-specific-paths"* ]]'
-sed -i.bak 's|:(exclude)settings.json|settings.json|' "$paths_workflow" && rm -f "$paths_workflow.bak"
+check "an exclusion that only the branch adds does not hide a home path, as in CI" \
+  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
+printf '%s\n' "${settings/:(exclude)vendor/vendor}" >"$repo/automation.json"
 git_test_config "$repo" commit -q -am paths-positive
-run -- --base base
-check "a machine-paths pathspec that is not an exclusion fails closed" \
-  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"not an exclusion pathspec"* ]]'
-git_test_config "$repo" reset -q --hard "$pre_paths"
-printf '/%s/alice/project\n' home >"$repo/notes.txt"
-sed -i.bak 's|^\( *\)exclude: >-$|\1extensions: "*.txt"\
-&|' "$paths_workflow" && rm -f "$paths_workflow.bak"
-git_test_config "$repo" commit -q -am paths-extensions
-run -- --base base
-check "an extensions: input on the machine-paths step sets the types scanned" \
-  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: notes.txt:1:"* ]]'
+printf '\n' >>"$repo/settings.json"
+git_test_config "$repo" commit -q -am paths-change
+run -- --base "$(git_test_config "$repo" rev-parse HEAD~1)"
+check "a machine-paths entry that is not an exclusion fails closed" \
+  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"does not exclude anything"*"Not a fix:"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_paths"
 printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
 git_test_config "$repo" add settings.json
-git_test_config "$repo" rm -q .github/workflows/pr-require-checks.yml
-git_test_config "$repo" commit -q -m paths-no-workflow
+git_test_config "$repo" rm -q automation.json
+git_test_config "$repo" commit -q -m paths-no-settings
 run -- --base base
-check "a missing workflow fails machine-specific-paths closed" \
-  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"exclude pathspecs cannot be read"* ]]'
+check "a missing automation.json fails machine-specific-paths closed" \
+  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"HEAD has no such file"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_paths"
 
-pin="$(grep -oE 'check-machine-paths@main' "$SELF_DIR/../.github/actions/pr-require-checks/lint-repo/action.yml" "$SELF_DIR/../.github/workflows/pr-require-checks.yml" 2>/dev/null | head -n1)"
+pin="$(grep -oE 'run-checks\.yml@main' "$SELF_DIR/../.github/workflows/_pr-run-checks.yml")"
 pin="${pin#*@}"
 composite="$tmp/composite"
 mkdir -p "$composite"
@@ -588,7 +568,7 @@ check "a failed fetch skips the stale-base check only" \
 tools="$tmp/tools"
 mkdir -p "$tools/scripts/lib"
 cp "$SELF_DIR/check-affected.sh" "$tools/scripts/"
-cp "$SELF_DIR/lib/markdownlint-config-data.mjs" "$tools/scripts/lib/"
+cp "$SELF_DIR/lib/markdownlint-config-data.mjs" "$SELF_DIR/lib/run-checks-excludes.sh" "$tools/scripts/lib/"
 for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
   check-spoke-plugin-root check-cost-figures check-cross-plugin-source-drift check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
   check-comment-hygiene; do
@@ -714,14 +694,10 @@ check "an in-place run scans with the merge-base's patterns file, not the branch
   '[[ $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
 git_test_config "$repo" reset -q --hard HEAD~1
 
-workflow="$repo/.github/workflows/pr-require-checks.yml"
-sed -i.bak 's|exclude: plugins/.*|& legacy/samples/**|' "$workflow" && rm -f "$workflow.bak"
-git_test_config "$repo" commit -q -am typos-exclude
 RC=0
 ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" STUB_TYPOS=1 bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
-check "a copy run elsewhere takes the typos exclusions from the checked tree's workflow" \
-  '[[ $ERR == *"--exclude legacy/samples/** "* ]]'
-git_test_config "$repo" reset -q --hard HEAD~1
+check "a copy run elsewhere takes the typos exclusions from the checked tree's automation.json" \
+  '[[ $ERR == *"--exclude plugins/*/tools/*/vendor/** "* ]]'
 
 if command -v markdownlint-cli2 >/dev/null 2>&1; then
   mkdir -p "$tmp/standards" "$tools/lib"
@@ -868,6 +844,13 @@ if grep -q -- --rcfile <<<"$(shellcheck --help 2>&1)"; then
   check "on a workstation the same run skips shellcheck, naming why" \
     '[[ $ERR == *"SKIP"*"shellcheck (no .shellcheckrc here, and the standards org layer could not be read)"* ]]'
   rm -f "$repo/lint-me.sh"
+  printf 'enable=require-double-brackets\n' >"$repo/.shellcheckrc"
+  printf '#!/usr/bin/env -S bash -eu\nif [ -n "${1:-}" ]; then echo hi; fi\n' >"$repo/tool"
+  printf 'usage: tool [ -n name ]\n' >"$repo/USAGE"
+  run -- --uncommitted
+  check "a changed file with no extension is linted when its first line names a shell, and only then" \
+    '[[ $RC == 1 && $ERR == *"FAIL shellcheck"*"--rcfile "*"/.shellcheckrc tool"$'"'\\n'"'* && $ERR == *"SC2292"* ]]'
+  rm -f "$repo/.shellcheckrc" "$repo/tool" "$repo/USAGE"
 else
   ok "SKIP --uncommitted shellcheck case (no shellcheck with --rcfile here)"
 fi

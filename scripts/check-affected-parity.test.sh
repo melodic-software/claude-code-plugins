@@ -13,10 +13,10 @@ tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 
 repo="$tmp/repo"
-mkdir -p "$repo/scripts/lib" "$repo/plugins/code-metrics/skills/audit/scripts" "$repo/plugins/guardrails/lib/path-detection" "$repo/.github/workflows"
+mkdir -p "$repo/scripts/lib" "$repo/plugins/code-metrics/skills/audit/scripts" "$repo/plugins/guardrails/lib/path-detection" "$repo/.github"
 git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
-cp "$SELF_DIR/lib/standards-cache.sh" "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/lib/test-git-env.sh" "$repo/scripts/lib/"
+cp "$SELF_DIR/lib/standards-cache.sh" "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/lib/run-checks-excludes.sh" "$SELF_DIR/lib/test-git-env.sh" "$repo/scripts/lib/"
 cp "$SELF_DIR/../plugins/guardrails/lib/path-detection/machine-path-patterns.sh" "$repo/plugins/guardrails/lib/path-detection/"
 
 for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
@@ -37,21 +37,7 @@ printf 'import sys\nsys.exit(0)\n' >"$repo/scripts/sync-plugin-options-docs.py"
 mkdir -p "$repo/lib"
 printf '#!/usr/bin/env bash\necho "%s"\n' "$tmp/std" >"$repo/lib/org-standards.sh"
 chmod +x "$repo/lib/org-standards.sh"
-cat >"$repo/.github/workflows/pr-require-checks.yml" <<'YAML'
-jobs:
-  lint-repo:
-    steps:
-      - name: Spell-check
-        id: typos
-        with:
-          config: _typos.toml
-          exclude: vendor/**
-      - name: Machine paths
-        id: machine_paths
-        with:
-          exclude: >-
-            :(exclude)vendor/**
-YAML
+printf '{"checks": {"runChecks": {"typosExclude": "vendor/**", "machineSpecificPathsExclude": ":(exclude)vendor/**"}}}\n' >"$repo/automation.json"
 
 std="$tmp/std"
 mkdir -p "$std/components/policy-ratchets" "$std/components/max-file-lines"

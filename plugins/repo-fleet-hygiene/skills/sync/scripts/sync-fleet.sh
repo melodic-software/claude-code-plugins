@@ -258,7 +258,7 @@ add_plan() {
   PLAN_RUNG+=("$rung")
 }
 
-seen=""
+declare -A seen=()
 for repo in "${REPOS[@]}"; do
   rung="${REPO_RUNG["$repo"]:-config}"
   [[ -d "$repo" ]] || {
@@ -267,11 +267,8 @@ for repo in "${REPOS[@]}"; do
   }
   canonical="$(main_worktree "$repo" 2>/dev/null || true)"
   [[ -n "$canonical" ]] || canonical="$repo"
-  case " $seen " in
-    *" $canonical "*) continue ;;
-    *) ;;
-  esac
-  seen="$seen $canonical"
+  [[ -z "${seen["$canonical"]:-}" ]] || continue
+  seen["$canonical"]=1
   dirty="$(git -C "$canonical" status --porcelain 2>/dev/null)" ||
     {
       add_plan "$canonical" skip "" "dubious-or-unreadable" "$?"

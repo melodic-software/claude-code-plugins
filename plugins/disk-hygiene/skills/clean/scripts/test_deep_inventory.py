@@ -844,6 +844,10 @@ class DeepInventoryArchitectureTest(TempTree):
         self.assertEqual(by_path[str(mounted)]["category"], "not-walked")
         self.assertNotIn(str(mounted / "big.bin"), by_path)
 
+    def test_mount_points_keep_a_name_that_is_not_utf8(self) -> None:
+        (path := self.root / "mounts").write_bytes(b"1 2 0:3 / /mnt\xe9 rw - x y z\n")
+        self.assertEqual({"/mnt\udce9"}, vars(di)["_linux_mount_points"](path))
+
     def test_subpath_targets_under_claude_classify_properly(self) -> None:
         claude = self.mkdir("custom-claude")
         ver = self.mkdir("custom-claude/plugins/cache/mkt/plug/1.0.0")

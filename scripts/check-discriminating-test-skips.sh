@@ -93,17 +93,7 @@ if ((${#test_files[@]} > 0)); then
         next
       }
 
-      if (same_line_if_fi(line)) {
-        one_annotated = is_annotated(line) || annotated_above
-        one_required = is_required(line) || required_above
-        if (is_bad_skip(line) && !one_annotated)
-          printf "%s:%d: discriminating skip via skip_case — use fail_discriminating_skip\n", FILENAME, FNR
-        if (one_required && is_any_skip(line) && !is_annotated(line) && !annotated_above)
-          printf "%s:%d: discriminating-skip-required branch uses skip_case\n", FILENAME, FNR
-        next
-      }
-
-      if (line ~ /^[[:space:]]*if[[:space:]]/) {
+      if (!same_line_if_fi(line) && line ~ /^[[:space:]]*if[[:space:]]/) {
         in_block = 1
         depth = 1
         block_start = FNR
