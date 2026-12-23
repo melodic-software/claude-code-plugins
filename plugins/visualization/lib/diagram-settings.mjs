@@ -23,18 +23,26 @@ const TEAM_FILE = `docs/conventions/${PLUGIN}.yaml`;
 const SCHEMA = JSON.parse(readFileSync(join(HERE, `../schemas/${PLUGIN}.schema.json`), "utf8"));
 const KEYS = ["hosted_canvas", "diagram_target", "native_suggestions"];
 
+const runGit = (cwd, args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 60_000, env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" } });
 const git = (cwd, ...args) => {
-  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
+  const r = runGit(cwd, args);
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
-/** The repository root whose files count, or null outside a work tree, at $HOME or above it. */
-function projectRoot() {
-  const root = process.env.CLAUDE_PROJECT_DIR || git(process.cwd(), "rev-parse", "--show-toplevel");
-  if (!root || git(root, "rev-parse", "--is-inside-work-tree") !== "true") return null;
-  const fromRoot = relative(realpathSync(root), realpathSync(homedir()));
-  const homeInside = fromRoot === "" || (!/^\.\.([\\/]|$)/.test(fromRoot) && !isAbsolute(fromRoot));
-  return homeInside ? null : root;
+/** {root}: the repository whose files count, null outside a work tree, at $HOME or above it.
+ * {root: null, failed}: git could not tell, so a repository's settings may exist unread. */
+function project() {
+  const start = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const inside = runGit(start, ["rev-parse", "--is-inside-work-tree"]);
+  if (inside.status !== 0) {
+    const outside = /not a git repository \(or any/.test(inside.stderr ?? "");
+    return outside ? { root: null } : { root: null, failed: inside.error?.code ?? inside.stderr.trim().split("\n")[0] };
+  }
+  if (inside.stdout.trim() !== "true") return { root: null };
+  const root = process.env.CLAUDE_PROJECT_DIR || git(start, "rev-parse", "--show-toplevel");
+  const toHome = relative(realpathSync(root), realpathSync(homedir()));
+  const homeInside = toHome === "" || (!/^\.\.([\\/]|$)/.test(toHome) && !isAbsolute(toHome));
+  return { root: homeInside ? null : root };
 }
 
 /** The team file at origin's default branch: {text} (null when absent there), or {failed: the step}. */
@@ -67,10 +75,11 @@ function read(key, option, root, team) {
 const problems = (layers) => layers.filter((l) => l.invalid).map((l) => l.invalid.message);
 const shown = (key, { value, source }) => `${key}: ${value} (${source})`;
 
-function hostedCanvas(key, option, root) {
+function hostedCanvas(key, option, { root, failed }) {
   const layers = read(key, option, root);
   const denied = (list) => list.find((l) => l.value === "deny") ?? list.filter((l) => l.invalid?.file).map((l) => ({ value: "deny", source: `${l.source} could not be read` }))[0];
   let found = denied(layers);
+  if (!found && failed) found = { value: "deny", source: `git could not read the repository: ${failed}` };
   if (!found && root) {
     const committed = committedTeamFile(root);
     if (committed.failed) found = { value: "deny", source: `default-branch read failed: ${committed.failed}` };
@@ -83,12 +92,12 @@ function hostedCanvas(key, option, root) {
   return [...problems(layers), shown(key, found ?? layers.find((l) => l.value) ?? { value: "allow", source: "plugin default" })];
 }
 
-function laterLayerWins(key, option, root) {
+function laterLayerWins(key, option, { root }) {
   const layers = read(key, option, root);
   return [...problems(layers), shown(key, layers.findLast((l) => l.value) ?? { value: "auto", source: "plugin default" })];
 }
 
-function highestSetLayer(key, option, root) {
+function highestSetLayer(key, option, { root }) {
   const top = read(key, option, root).findLast((l) => l.value || l.invalid);
   if (top?.invalid) return [top.invalid.message, shown(key, { value: "on", source: `${top.source} is not valid` })];
   return [shown(key, top ?? { value: "on", source: "plugin default" })];
@@ -100,4 +109,6 @@ if (!KEYS.includes(key) || (flag !== undefined && flag !== "--option") || rest.l
   process.exit(2);
 }
 const rule = { hosted_canvas: hostedCanvas, diagram_target: laterLayerWins, native_suggestions: highestSetLayer }[key];
-process.stdout.write(`${rule(key, option, projectRoot()).join("\n")}\n`);
+const at = project();
+const unread = at.failed && key !== "hosted_canvas" ? [`settings files not read, git failed: ${at.failed}`] : [];
+process.stdout.write(`${[...unread, ...rule(key, option, at)].join("\n")}\n`);

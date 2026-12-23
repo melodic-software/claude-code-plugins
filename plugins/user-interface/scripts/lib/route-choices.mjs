@@ -25,7 +25,7 @@ function checks(row, listing) {
 /** Per concern, in rank order: the rows a session may `use`, the rows it may `offer` to install, and
  * the ids `dropped` by reason. `check` lists what is left to confirm; a row without it qualifies.
  * `bundled` marks a row the team file supplied or repointed, so an offer can say who chose it. */
-export function routeChoices(rows, { bundled, installed, reachable = {}, uncertain = {}, stack, accountTools, platform }) {
+export function routeChoices(rows, { bundled, installed, off = [], reachable = {}, uncertain = {}, stack, accountTools, platform }) {
   const shipped = new Set(bundled.map((r) => JSON.stringify([r.concern, r.id, r.pointer])));
   const out = {};
   for (const row of rows.toSorted((a, b) => a.rank - b.rank)) {
@@ -48,12 +48,13 @@ export function routeChoices(rows, { bundled, installed, reachable = {}, uncerta
       drop(why);
       continue;
     }
-    const connected = reachable[row.id] ?? true; // unknown is not a reason to drop
+    const connected = reachable[row.id] ?? true;
     if (present && !connected) drop("installed, not connected");
     else if (present) choice.use.push(shown(checks(row, bySession && "this session's own tool and skill listing has it"), row.account !== "none" && reachable[row.id] == null && { may_need_sign_in: true }));
     if (present && installed !== null) continue;
     if (row.kind === "tool") continue;
-    if (Object.hasOwn(uncertain, row.id)) drop("installed from another marketplace (see uncertain)");
+    if (off.includes(row.id)) drop("installed, turned off");
+    else if (Object.hasOwn(uncertain, row.id)) drop("installed from another marketplace (see uncertain)");
     else if (!row.pointer) drop("not installed, no install page");
     else if (!row.platforms.includes(OS[platform] ?? platform)) drop("not installed, not for this operating system");
     else choice.offer.push(shown(checks(row, installed === null && "this session's own tool and skill listing does not have it"), { pointer: row.pointer }));

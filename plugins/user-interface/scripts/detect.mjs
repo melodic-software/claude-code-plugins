@@ -484,7 +484,7 @@ function routingOutput() {
     pluginList: once(() => fromFileOr(opts["plugin-list-json"], ["plugin", "list", "--json"])),
     mcpList: once(() => fromFileOr(opts["mcp-list"], ["mcp", "list"])),
   };
-  const detectRows = (rows) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists });
+  const detectRows = (rows, more) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists, ...more });
   const presence = (rows) => {
     const { installed: ids } = detectRows(rows.map((r, i) => ({ ...r, id: `${r.id}\u0000${i}` })));
     return rows.map((r, i) => (ids ? ids.includes(`${r.id}\u0000${i}`) : null));
@@ -492,8 +492,15 @@ function routingOutput() {
   const { rows: routes, skipped, notes } = resolved ? applyRouting(bundled, resolved, routingProblems, presence) : { rows: bundled };
   const found = detectRows(routes);
   const { reachable, ...present } = found;
+  /** Ids whose plugin is installed for this project but turned off: present once every such record counts as on. */
+  const off = () => {
+    if (!found.installed) return [];
+    const applies = (r) => !["project", "local"].includes(r.scope) || (r.projectPath != null && resolvePath(r.projectPath) === resolvePath(opts.project));
+    const on = JSON.parse(lists.pluginList()).filter(applies).map((r) => ({ ...r, enabled: true, projectEnabled: true }));
+    return detectRows(routes, { pluginList: () => JSON.stringify(on) }).installed.filter((id) => !found.installed.includes(id));
+  };
   const rows = opts.choices
-    ? { ...present, choices: routeChoices(routes, { ...found, bundled, stack: project.stack, accountTools: opts["account-tools"] !== "false", platform: process.platform }) }
+    ? { ...present, choices: routeChoices(routes, { ...found, off: off(), bundled, stack: project.stack, accountTools: opts["account-tools"] !== "false", platform: process.platform }) }
     : { ...found, ...(resolved && { routes }) };
   return { ...rows, ...(resolved && { skipped, ...(notes.length && { routing_notes: notes }) }) };
 }

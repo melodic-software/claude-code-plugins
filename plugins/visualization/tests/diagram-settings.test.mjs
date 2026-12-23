@@ -100,6 +100,13 @@ test("no file counts outside a repository, at the home directory or above it", (
   assert.deepEqual(lines(dir, "hosted_canvas", "allow", { HOME: dir, USERPROFILE: dir }), ["hosted_canvas: allow (the hosted_canvas option)"]);
 });
 
+test("hosted_canvas: deny when git itself cannot read the repository", () => {
+  const dir = repo({ committed: "hosted_canvas: deny\n" });
+  assert.deepEqual(lines(dir, "hosted_canvas", "allow", { PATH: join(scratch, "no-git") }), ["hosted_canvas: deny (git could not read the repository: ENOENT)"]);
+  assert.match(lines(dir, "hosted_canvas", "allow", { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" })[0], /^hosted_canvas: deny \(git could not read the repository: fatal: detected dubious ownership/);
+  assert.deepEqual(lines(dir, "diagram_target", "terminal", { PATH: join(scratch, "no-git") }), ["settings files not read, git failed: ENOENT", "diagram_target: terminal (the diagram_target option)"]);
+});
+
 test("a wrong key or a missing flag is a usage error", () => {
   for (const args of [["medium", "--option", "x"], ["hosted_canvas", "deny"], []]) {
     assert.equal(spawnSync(process.execPath, [SCRIPT, ...args], { env }).status, 2, args.join(" "));

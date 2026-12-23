@@ -1,5 +1,10 @@
 import { strict as assert } from "node:assert";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { routeChoices } from "../scripts/lib/route-choices.mjs";
 
 const row = (id, rank, more = {}) => ({ concern: "c", id, rank, kind: "plugin", detect: id, account: "none", status: "confirmed", platforms: ["linux"], pointer: `https://example.com/${rank}`, ...more });
@@ -58,4 +63,26 @@ test("with no readable plugin list every row is checked against the session, for
 test("a row the team file added or repointed names its source, and an unconfirmed one its status", () => {
   const c = run([row("team", 1), row("shipped", 2, { status: "unconfirmed" })], { bundled: [row("shipped", 2)] });
   assert.deepEqual(c.offer.map((r) => [r.id, r.source, r.status]), [["team", "team file", undefined], ["shipped", undefined, "unconfirmed"]]);
+});
+
+test("detect reports a plugin installed here but turned off, and offers one installed only for another project", () => {
+  const dir = mkdtempSync(join(tmpdir(), "route-choices-"));
+  try {
+    const list = (record) => {
+      writeFileSync(join(dir, "plugins.json"), JSON.stringify([{ id: "frontend-design@claude-plugins-official", enabled: false, projectEnabled: false, ...record }]));
+      writeFileSync(join(dir, "mcp.txt"), "");
+      const script = join(dirname(fileURLToPath(import.meta.url)), "../scripts/detect.mjs");
+      const r = spawnSync(process.execPath, [script, "--config", "--choices", "--project", dir, "--home", join(dir, "home"), "--plugin-list-json", join(dir, "plugins.json"), "--mcp-list", join(dir, "mcp.txt")], { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return JSON.parse(r.stdout).choices["visual-direction"];
+    };
+    const id = "frontend-design@claude-plugins-official";
+    for (const record of [{ scope: "user" }, { scope: "local", projectPath: dir }]) {
+      const c = list(record);
+      assert.deepEqual([c.dropped["installed, turned off"], ids(c.offer).includes(id)], [[id], false], record.scope);
+    }
+    assert.ok(ids(list({ scope: "project", projectPath: join(dir, "elsewhere") }).offer).includes(id));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
