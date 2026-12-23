@@ -146,6 +146,7 @@ and point `--json` at the original's gitignored results directory.
 
 ### Tested model and judge
 
+`--model` never sets the judge: without `--judge-model`, it is the CLI's default.
 Resolve the model under test and the judge from the planned invocation, the cases' `model` keys,
 and the environment, by the `--model` and `--judge-model` rows of the command options table; an
 alias and a full model ID naming the same model are the same. Report `unknown` when either cannot
@@ -418,9 +419,9 @@ several causes.
 
 ## Next
 
-- Validator FAIL, or a case file that failed to load: `/evals:validate <eval-dir>`.
-- Target turns out to be `CLAUDE.md` or rules rather than a plugin: `/harness-config:unhobble`.
-- Suite ran and the delta is read, and a case needs sharper criteria: `/evals:design <target>`.
+- A case fails to validate or load: `/evals:validate <eval-dir>`.
+- Target is `CLAUDE.md` or rules, not a plugin: `/harness-config:unhobble`.
+- A case needs sharper criteria: `/evals:design <target>`.
 
 ## Gotchas
 

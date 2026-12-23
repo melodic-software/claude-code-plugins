@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.40.2] - 2026-12-23
+
+### Changed
+
+- `/evals:plugin-eval` says that `--model` never sets the judge: without `--judge-model`, the Claude Code default judge grades.
+
 ## [0.40.1] - 2026-12-23
 
 ### Added
