@@ -319,6 +319,14 @@ expect_both "foreground Bash finite batch for over gh pr list" 0 \
   --command 'for pr in $(gh pr list --json number -q ".[].number"); do gh pr view "$pr"; sleep 1; done'
 expect_both "foreground Bash finite batch while read loop" 0 \
   --command 'while IFS= read -r pr; do gh pr view "$pr"; sleep 1; done <<< "$prs"'
+expect_both "foreground Bash finite batch while read with quoted space IFS" 0 \
+  --command "while IFS=' ' read -r n t; do gh pr view \"\$n\"; sleep 1; done < f"
+expect_both "foreground Bash one-shot gh pr view with until in comment" 0 \
+  --command 'sleep 30; gh pr view 7 --json state # wait until checks finish'
+deny "foreground Bash nested while read inside while true poll" \
+  --command 'while true; do gh pr checks 7 | while read -r l; do echo "$l"; done; sleep 60; done'
+deny "foreground Bash finite while read beside for seq poll" \
+  --command 'while read -r l; do echo "$l"; done < f; for i in $(seq 60); do gh pr checks 7; sleep 10; done'
 expect_both "PowerShell tool" 0 --tool PowerShell --command "$CHECKS"
 
 expect_both "kill switch off: allowed" 0 --tool Monitor --command "$CHECKS" \

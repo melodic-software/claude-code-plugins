@@ -343,6 +343,27 @@ GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   deny "cd to another repo disables cwd private-origin exemption" \
   "cd ../public && gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "PowerShell Set-Location disables cwd private-origin exemption" \
+  "Set-Location ../public; gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'" term PowerShell
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "PowerShell sl alias disables cwd private-origin exemption" \
+  "sl ../public; gh issue create --title 'feat: x' --body 'Updates my-private-repo docs'" term PowerShell
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "env -C disables cwd private-origin exemption" \
+  "env -C ../public gh issue create --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "gh pr review -a -R public does not swallow -R target" \
+  "gh pr review 12 -a -R org/public-repo -b 'See my-private-repo'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "gh pr review -r --repo public does not swallow --repo target" \
+  "gh pr review 12 -r --repo org/public-repo -b 'See my-private-repo'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "clustered short flag -dR public records target and blocks private term" \
+  "gh pr create -dR org/public-repo --title 'feat: x' --body 'Updates my-private-repo docs'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "clustered short flag -dR private records target and allows private term" \
+  "gh pr create -dR org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   deny "HOST/OWNER/REPO -R targeting public repo blocks private term" \
   "gh pr create -R github.com/org/public-repo --title 'feat: x' --body 'Updates my-private-repo docs'" term
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \

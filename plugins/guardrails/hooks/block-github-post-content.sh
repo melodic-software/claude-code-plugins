@@ -299,7 +299,7 @@ _bgpc_widx=0
 _bgpc_seg=0
 _bgpc_re_gh_url='^https?://([^/[:space:]]*\.)?github\.com/[^[:space:]]+$|^https?://[^/[:space:]]+/api/(v3|graphql)(/[^[:space:]]*)?$'
 _bgpc_re_gh_ep='^/?(repos/[^/[:space:]]+/[^/[:space:]]+/|orgs/[^/[:space:]]+/)[^=[:space:]]*$'
-_bgpc_re_ctx_override='(^|[^A-Za-z0-9_-])(cd|pushd|popd|GH_REPO)([^A-Za-z0-9_-]|$)'
+_bgpc_re_ctx_override_ci='(^|[^a-z0-9_-])(cd|chdir|pushd|popd|set-location|sl|push-location|pop-location|gh_repo|git_dir|git_work_tree)([^a-z0-9_-]|$)|--chdir([[:space:]=]|$)|(^|[^a-z0-9_-])(env|sudo)[[:space:]]'
 
 _bgpc_record_seg_target() {
   _bgpc_seg_had_target=1
@@ -327,7 +327,7 @@ _bgpc_flush_seg_terms() {
         done
       fi
     elif [[ "$_bgpc_seg_cur_form" == gh-pr-* || "$_bgpc_seg_cur_form" == gh-issue-* || "$_bgpc_seg_cur_form" == gh-discussion-* ]]; then
-      if [[ ! "$COMMAND" =~ $_bgpc_re_ctx_override ]]; then
+      if [[ ! "${COMMAND,,}" =~ $_bgpc_re_ctx_override_ci ]]; then
         if [[ -n "${GH_REPO:-}" ]]; then
           _bgpc_extract_repo_slug_to env_slug "$GH_REPO"
           _bgpc_target_is_private "$env_slug" && is_priv=1
@@ -422,6 +422,13 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
         _bgpc_expect_content_val=0
       elif ((_bgpc_skip_noncontent_val)); then
         _bgpc_skip_noncontent_val=0
+        case "$_bgpc_t" in
+          -R | --repo | --repo=* | -[a-zA-Z]*R*)
+            _bgpc_seg_had_target=1
+            _bgpc_seg_unparsable_target=1
+            ;;
+          *) ;;
+        esac
       else
         case "$_bgpc_form" in
           curl)
@@ -464,20 +471,27 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
             ;;
           *)
             case "$_bgpc_t" in
-              -R | --repo)
+              -R | --repo | -[a-zA-Z]*R)
                 _bgpc_skip_repo_val=1
                 _bgpc_is_target_arg=1
                 _bgpc_seg_had_target=1
                 ;;
-              -R?* | --repo=*)
+              --repo=*)
                 _bgpc_is_target_arg=1
                 _bgpc_record_seg_target "$_bgpc_t"
+                ;;
+              -[a-zA-Z]*R?*)
+                _bgpc_is_target_arg=1
+                _bgpc_record_seg_target "-R${_bgpc_t#*R}"
                 ;;
               -b | --body | -t | --title)
                 _bgpc_expect_content_val=1
                 ;;
-              -F | --body-file | -B | --base | -H | --head | -l | --label | -a | --assignee | -r | --reviewer | -m | --milestone | -p | --project | --template)
+              -F | --body-file | -B | --base | -H | --head | -l | --label | -m | --milestone | -p | --project | --template)
                 _bgpc_skip_noncontent_val=1
+                ;;
+              -a | --assignee | -r | --reviewer)
+                [[ "$_bgpc_form" == gh-pr-review ]] || _bgpc_skip_noncontent_val=1
                 ;;
               -*) ;;
               *)

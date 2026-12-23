@@ -225,32 +225,93 @@ PRP_RANGE_RE='\{[^}]*\.\.[^}]*\}'
 [[ "$PRP_COMMAND" =~ $PRP_PR_RE ]] ||
   { [[ "$PRP_COMMAND" =~ $PRP_API_RE ]] && [[ "$PRP_COMMAND" =~ $PRP_PATH_RE ]]; } || exit 0
 
+_prp_strip_quotes_comments_to() {
+  local -n __prp_out="$1"
+  local s="$2" i=0 n=${#2} ch prev=" " in_sq=0 in_dq=0 out=""
+  while ((i < n)); do
+    ch="${s:i:1}"
+    if ((in_sq)); then
+      if [[ "$ch" == "'" ]]; then
+        in_sq=0
+        out+="'"
+      fi
+    elif ((in_dq)); then
+      if [[ "$ch" == "\\" && $((i + 1)) -lt n ]]; then
+        ((i++))
+      elif [[ "$ch" == '"' ]]; then
+        in_dq=0
+        out+='"'
+      elif [[ "$ch" == '$' || "$ch" == '`' ]]; then
+        out+="$ch"
+      fi
+    else
+      if [[ "$ch" == "\\" && $((i + 1)) -lt n ]]; then
+        out+="$ch${s:i+1:1}"
+        ((i++))
+        prev="x"
+      elif [[ "$ch" == "'" ]]; then
+        in_sq=1
+        out+="'"
+        prev="'"
+      elif [[ "$ch" == '"' ]]; then
+        in_dq=1
+        out+='"'
+        prev='"'
+      elif [[ "$ch" == '#' && "$prev" =~ [[:space:]\;\&\|\(\{] ]]; then
+        while ((i < n)) && [[ "${s:i:1}" != "$PRP_NL" ]]; do
+          ((i++))
+        done
+        ((i < n)) && out+="$PRP_NL"
+        prev="$PRP_NL"
+      else
+        out+="$ch"
+        prev="$ch"
+      fi
+    fi
+    ((i++))
+  done
+  __prp_out="$out"
+}
+
 PRP_LOOP=0
 PRP_FG_BASH=0
 if [[ "$PRP_TOOL" == Bash ]]; then
   hook::jq_fields "$INPUT" '.tool_input.run_in_background' || HOOK_JQ_FIELDS=("")
   [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || PRP_FG_BASH=1
 fi
-PRP_WHILE_READ_RE="${PRP_B}while[[:space:]]+([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*read([[:space:]]|\$)"
+PRP_SCAN="$PRP_COMMAND"
+((PRP_FG_BASH)) && _prp_strip_quotes_comments_to PRP_SCAN "$PRP_COMMAND"
+PRP_FG_WHILE_RE="(^|[;&|(${PRP_NL}])[[:space:]]*(while|until)[[:space:]]"
+PRP_DO_RE="(^|[;&|${PRP_NL}[:space:]])do([[:space:];${PRP_NL}]|$)"
+PRP_WHILE_READ_RE="(^|[;&|(${PRP_NL}])[[:space:]]*while[[:space:]]+([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*read([[:space:]]|\$)"
 PRP_LIST_CMD_RE='gh[[:space:]]+(pr|issue)[[:space:]]+list'
-if [[ "$PRP_COMMAND" =~ $PRP_WHILE_RE ]]; then
-  if ((! PRP_FG_BASH)) || ! [[ "$PRP_COMMAND" =~ $PRP_WHILE_READ_RE ]]; then
-    PRP_LOOP=1
+if ((PRP_FG_BASH)); then
+  if [[ "$PRP_SCAN" =~ $PRP_FG_WHILE_RE && "$PRP_SCAN" =~ $PRP_DO_RE ]]; then
+    PRP_WHILE_REM="$PRP_SCAN"
+    while [[ "$PRP_WHILE_REM" =~ $PRP_WHILE_READ_RE ]]; do
+      PRP_WHILE_REM="${PRP_WHILE_REM/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]} "}"
+    done
+    [[ "$PRP_WHILE_REM" =~ $PRP_FG_WHILE_RE ]] && PRP_LOOP=1
   fi
-elif [[ "$PRP_COMMAND" =~ $PRP_ARITH_FOR_RE ]]; then
+elif [[ "$PRP_SCAN" =~ $PRP_WHILE_RE ]]; then
   PRP_LOOP=1
-else
-  PRP_REST="$PRP_COMMAND"
-  while [[ "$PRP_REST" =~ $PRP_FOR_RE ]]; do
-    PRP_LIST="${BASH_REMATCH[2]}"
-    if [[ "$PRP_LIST" == *'$'* || "$PRP_LIST" == *'`'* || "$PRP_LIST" =~ $PRP_RANGE_RE ]]; then
-      if ((! PRP_FG_BASH)) || ! [[ "$PRP_LIST" =~ $PRP_LIST_CMD_RE ]]; then
-        PRP_LOOP=1
-        break
+fi
+if ((! PRP_LOOP)); then
+  if [[ "$PRP_SCAN" =~ $PRP_ARITH_FOR_RE ]]; then
+    PRP_LOOP=1
+  else
+    PRP_REST="$PRP_SCAN"
+    while [[ "$PRP_REST" =~ $PRP_FOR_RE ]]; do
+      PRP_LIST="${BASH_REMATCH[2]}"
+      if [[ "$PRP_LIST" == *'$'* || "$PRP_LIST" == *'`'* || "$PRP_LIST" =~ $PRP_RANGE_RE ]]; then
+        if ((! PRP_FG_BASH)) || ! [[ "$PRP_LIST" =~ $PRP_LIST_CMD_RE ]]; then
+          PRP_LOOP=1
+          break
+        fi
       fi
-    fi
-    PRP_REST="${PRP_REST#*"${BASH_REMATCH[0]}"}"
-  done
+      PRP_REST="${PRP_REST#*"${BASH_REMATCH[0]}"}"
+    done
+  fi
 fi
 ((PRP_LOOP)) || exit 0
 
