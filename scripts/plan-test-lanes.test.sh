@@ -178,15 +178,15 @@ is "$(key bash_partitions | jq 'length')" 2 &&
 check "a partition's serial suites run before its longest suite can start, so they add to its weight" $?
 
 plan -- plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh plugins/a/a.sh plugins/c/c.sh
-is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation inventory duckdb"]'
+is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation duckdb"]'
 check "a partition's needs name the optional toolchains of its own suites only" $?
 
 cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
-awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 90 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1' "$scratch/suite-seconds.txt" >"$repo/scripts/suite-seconds.txt"
+awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 95 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1' "$scratch/suite-seconds.txt" >"$repo/scripts/suite-seconds.txt"
 plan -- plugins/a/a.sh plugins/c/c.sh plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh
 cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
 is "$(key bash_partitions | jq 'length')" 3 &&
-  is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation","inventory duckdb"]'
+  is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation","duckdb"]'
 check "a toolchain adds 5 s to its partition and keeps optional toolchains isolated from pure base" $?
 
 plan -- plugins/speech/sp.sh
@@ -549,14 +549,36 @@ plan --base
 is "$RC" 2
 check "--base with no ref is a usage error" $?
 
+printf '%s\n' "test-windows-a plugins/a/a.test.sh@1/2" "test-windows-b plugins/a/a.test.sh@2/2" \
+  "test-windows-c plugins/b/b.test.sh" "test-macos-a plugins/a/a.test.sh@1/1" >"$repo/scripts/test-windows-plan.txt"
+plan -- plugins/a/a.sh
+is "$(key windows_lanes)" '["test-windows-a","test-windows-b"]' && is "$(key run_windows)" true &&
+  is "$(key macos_lanes)" '["test-macos-a"]' && is "$(key run_macos)" true &&
+  is "$(key windows_steps)" '["plugins/a/a.test.sh@1/2","plugins/a/a.test.sh@2/2","plugins/a/a.test.sh@1/1"]'
+check "a suite the change selects starts every lane that runs a part of it, on both systems" $?
+plan -- plugins/b/b.sh
+is "$(key windows_lanes)" '["test-windows-c"]' && is "$(key macos_lanes)" "[]" && is "$(key run_macos)" false
+check "a change to another suite starts none of those parts" $?
+git_test_config "$repo" checkout -q -- scripts/test-windows-plan.txt
+
 plan_pairs="$(awk '!/^[[:blank:]]*(#|$)/ { print $1 " " $2 }' "$REPO_ROOT/scripts/test-windows-plan.txt" | LC_ALL=C sort -u)"
 grep -q 'uses: \$/\.github/actions/run-platform-lane' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" &&
   grep -q 'matrix\.lane' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" &&
-  grep -q 'lane: test-macos-planning-shared' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml"
-check "live: pr-test-platforms.yml dispatches Windows matrix lanes and macOS lane through run-platform-lane" $?
-multi_job_keys="$(awk '$1 ~ /^test-windows-/ { print $2 }' <<<"$plan_pairs" | LC_ALL=C sort | uniq -d)"
-is "$multi_job_keys" plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh
-check "live: every scripts/test-windows-plan.txt step key maps to exactly one Windows job, the two rename shards aside" $?
+  grep -q 'fromJSON(needs\.select-tests-windows\.outputs\.windows-lanes)' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" &&
+  grep -q 'fromJSON(needs\.select-tests-windows\.outputs\.macos-lanes)' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml"
+check "live: pr-test-platforms.yml dispatches the planned Windows and macOS lanes through run-platform-lane" $?
+is "$(awk '{ split($1, job, "-"); print job[2], $2 }' <<<"$plan_pairs" | LC_ALL=C sort | uniq -d)" ""
+check "live: every scripts/test-windows-plan.txt step key maps to exactly one Windows job and at most one macOS job" $?
+incomplete="$(awk '{
+    split($1, job, "-"); at = index($2, "@")
+    suite = job[2] " " (at ? substr($2, 1, at - 1) : $2)
+    split(at ? substr($2, at + 1) : "1/1", part, "/")
+    if (part[1] !~ /^[1-9][0-9]*$/ || part[2] !~ /^[1-9][0-9]*$/ || part[1] + 0 > part[2] + 0) print suite, "bad part"
+    if (suite in of && of[suite] != part[2]) print suite, "two part counts"
+    of[suite] = part[2]; seen[suite]++
+  } END { for (s in of) if (seen[s] != of[s]) print s, "has", seen[s], "of", of[s], "parts" }' <<<"$plan_pairs")"
+is "$incomplete" ""
+check "live: the plan names every part of each suite it splits: $incomplete" $?
 is "$(sed -n 's/^windows_jobs=//p' <<<"$live_plan" | jq -r '.[]' | tr -d '\r' | LC_ALL=C sort)" \
   "$(cut -d' ' -f1 <<<"$plan_pairs" | LC_ALL=C sort -u)"
 check "live: the whole-tree plan runs every Windows job the plan names" $?

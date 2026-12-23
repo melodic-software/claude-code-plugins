@@ -4,6 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { jsonResponse } from "../response.ts";
+import { collectUpTo } from "./collect.ts";
+import { boardIdSchema } from "./schemas.ts";
 
 /**
  * Miro square stickies are ~199x199px, rectangles ~350x199px. Two items overlap when
@@ -55,7 +57,7 @@ export function registerOverlapTools(server: McpServer, api: MiroApi): void {
     "miro_detect_overlaps",
     "Find sticky notes that cover each other on a Miro board. Use this after placing many notes, for example after miro_bulk_create_sticky_notes, then move the overlapping ones with miro_update_sticky_note. Returns { total_items, overlap_count, overlaps }, each overlap a pair a/b of { id, content, x, y } (content cut to 60 characters) with their center distances dx and dy. A pair overlaps when its centers are closer than threshold on both axes. Scans at most max_items notes (default 500, max 2000) and does not say whether more exist: if total_items equals max_items, raise max_items if it is below 2000; at 2000, notes past the cap are not checked, so overlaps among them go unreported. The default threshold of 195px fits square notes (~199px wide); raise it on boards with many rectangle notes (~350px wide).",
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
       threshold: z
         .number()
         .min(1)
@@ -72,21 +74,13 @@ export function registerOverlapTools(server: McpServer, api: MiroApi): void {
     { readOnlyHint: true, openWorldHint: true },
     async ({ board_id, threshold, max_items }) => {
       const board = await api.getBoard(board_id);
-      const items: OverlapItem[] = [];
-
-      for await (const item of board.getAllItems({ type: "sticky_note" })) {
+      const source = board.getAllItems({ type: "sticky_note" });
+      const items = await collectUpTo(source, max_items, (item): OverlapItem | undefined => {
         const pos = item.position as { x?: number; y?: number } | undefined;
         const data = item.data as { content?: string } | undefined;
-        if (pos?.x != null && pos?.y != null) {
-          items.push({
-            id: item.id ?? "",
-            content: data?.content ?? "",
-            x: pos.x,
-            y: pos.y,
-          });
-        }
-        if (items.length >= max_items) break;
-      }
+        if (pos?.x == null || pos?.y == null) return undefined;
+        return { id: item.id ?? "", content: data?.content ?? "", x: pos.x, y: pos.y };
+      });
 
       const overlaps = detectOverlaps(items, threshold);
 

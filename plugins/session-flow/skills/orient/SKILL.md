@@ -284,7 +284,7 @@ when the person can run it, never that it is present. The four-part records live
   inspecting (beyond the `catch-up` status read) and resuming it is
   `/session-flow:keep-going`.
 - **Does not prescribe the next stage**; that is `/session-flow:workflow`.
-- **Does not score or codify**; that is `/session-flow:retro`.
+- **Does not score or codify**; that is `/session-flow:retro`. Its scores are for CI lane runs.
 - **Does not invoke the built-in `/recap`**. The model cannot invoke it
   ([reference/native-recap.md](reference/native-recap.md)); it synthesizes the conversation summary inline instead.
 

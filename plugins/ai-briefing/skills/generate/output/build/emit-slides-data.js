@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parseBriefing } from "./lib/parse-briefing.js";
+import { parseBriefing, ymdMatchToMs } from "./lib/parse-briefing.js";
 import { emitSlides } from "./lib/emit-slides.js";
 import { resolveProviderLogos } from "./lib/provider-logos.js";
 import { validateDeck } from "./lib/schema.js";
@@ -84,12 +84,7 @@ function firstSeenDatesByUrl(state) {
   for (const it of state?.items || []) {
     if (!it.url || !it.first_seen) continue;
     const m = it.first_seen.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (m) {
-      dates.set(
-        it.url,
-        Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10)),
-      );
-    }
+    if (m) dates.set(it.url, ymdMatchToMs(m));
   }
   return dates;
 }
@@ -155,15 +150,6 @@ async function main() {
   );
   if (logoResult.missing.length) console.log(`  Missing: ${logoResult.missing.join(", ")}`);
 
-  const ctx = {
-    meetingNumber,
-    date: dateStr,
-    window: windowStr,
-    org: BRAND.org,
-  };
-
-  const slides = emitSlides(briefing, ctx);
-
   const meta = {
     meetingNumber,
     org: BRAND.org,
@@ -173,6 +159,8 @@ async function main() {
     logoColor: BRAND.logoColor,
     logoWhite: BRAND.logoWhite,
   };
+
+  const slides = emitSlides(briefing, meta);
 
   const deck = { meta, theme: THEME, providerLogos: PROVIDER_LOGOS, slides };
   validateDeck(deck);

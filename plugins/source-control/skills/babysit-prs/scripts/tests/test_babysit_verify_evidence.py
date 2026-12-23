@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/lib/merge-holds.mjs plugins/source-control/skills/babysit-prs/scripts/babysit_merge_skip.py plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/*
 """The pr-merge lane's reader of verifier verdicts (`babysit_verify_evidence`).
@@ -8625,7 +8625,7 @@ class EvidenceCommandReadsTheLaneLink(unittest.TestCase):
 
 
 LANES_BOT = {"login": "agent-lanes[bot]", "type": "Bot"}
-BASELINE = "docs/upstream/claude-code-native-surfaces.min.json"
+BASELINE = "docs/upstream/baseline.json"
 
 
 class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):

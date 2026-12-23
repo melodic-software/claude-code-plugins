@@ -29,12 +29,17 @@ const PARTIAL_NAME = /^(?:app-)?[0-9a-f]{12}\.partial-\d+$/;
 const LINE_BREAK = /\r?\n/;
 
 export class LaunchBroken extends Error {
-  readonly command: string | undefined;
-
   constructor(reason: string, command?: string) {
     super(command ? `${reason}\nRepair with: ${command}` : reason);
-    this.command = command;
   }
+}
+
+const partialPath = (path: string): string => `${path}.partial-${process.pid}`;
+
+function discard(path: string): void {
+  try {
+    rmSync(path, { recursive: true, force: true });
+  } catch {}
 }
 
 const digest = (parts: readonly (string | Buffer)[]): string => {
@@ -151,15 +156,11 @@ function removeUnusedSiblings(keep: string, name: RegExp): void {
   for (const entry of entries) {
     const path = join(parent, entry);
     if (entry === basename(keep) || !name.test(entry)) continue;
-    const retired = `${path}.partial-${process.pid}`;
+    const retired = partialPath(path);
     try {
       if (lastUsed(path) >= cutoff) continue;
       renameSync(path, retired);
-    } catch {
-      continue;
-    }
-    try {
-      rmSync(retired, { recursive: true, force: true });
+      discard(retired);
     } catch {}
   }
   removeStalePartials(keep);
@@ -196,20 +197,15 @@ export function buildAtomically(
   build: (partial: string) => void,
   command?: string,
 ): void {
-  const partial = `${target}.partial-${process.pid}`;
-  const discard = () => {
-    try {
-      rmSync(partial, { recursive: true, force: true });
-    } catch {}
-  };
+  const partial = partialPath(target);
   try {
     removeStalePartials(target);
-    discard();
+    discard(partial);
     mkdirSync(partial, { recursive: true });
     build(partial);
     renameSync(partial, target);
   } catch (error) {
-    discard();
+    discard(partial);
     if (ready(target)) return;
     if (error instanceof LaunchBroken) throw error;
     throw new LaunchBroken(`cannot create ${target}: ${error}`, command);

@@ -29,6 +29,8 @@ Shown to users as: bill
 - **Canonical term:** one preferred name for the concept within this bounded context.
 - **Definition:** 1–2 sentences stating what the term is. Define its conceptual boundary, not its
   implementation, behavior backlog, or storage representation.
+- **Other terms in a definition:** write another term of this glossary in bold, unless the file marks
+  terms another way, and let the sentence say how the two relate.
 - **States:** one entry per entity, with its states listed under it and what moves it into each when
   that is part of the meaning. A state gets its own entry only when people use it as a noun on its own
   and it carries rules of its own. Omit the line when the entity has no named states.
@@ -54,11 +56,14 @@ Shown to users as: bill
 - **Admission:** project-context terms only. Generic programming or methodology vocabulary stays out
   unless it has a distinct project-domain meaning, and so do everyday words used in their ordinary
   sense. A term earns an entry only when it removes ambiguity in this context: a project-specific
-  meaning, a clash between meanings, or a rejected synonym.
+  meaning, a clash between meanings, or a rejected synonym. When a clearer name in the code would end
+  the confusion, propose the rename and write no entry.
 - **Purity:** the glossary contains vocabulary, not specifications, decisions, tasks, examples of
   implementation, or unresolved brainstorming.
 - **One definition:** ADRs and docs use a term but never redefine it; the definition lives only in
-  the glossary.
+  the glossary. The exception: when a schema, contract or shipped skill that the word's users read
+  already says what the word is, that text is the definition and the glossary holds no entry. A code
+  comment does not count unless it is published as API documentation or command help.
 - **Business rules:** an entry says what the concept is, never what may or must happen to it ("an
   invoice over 10,000 needs a second approver" is a rule, not a definition). The rule lives in code (a type, a
   validation) and a test that names it; the reason for the rule goes in an architecture decision
@@ -133,6 +138,12 @@ therefore have separate definitions in separate context glossaries.
   Policy", "Claims Policy").
 - Do not infer new boundaries or relationships. Context discovery belongs to a separate modeling or
   EventStorming workflow.
+
+## Several repositories
+
+One repository owns a word. The others link to its entry, or say in one sentence what their own
+different word means; they never copy the definition. A change goes to the owning repository. A
+public glossary never names a private repository.
 
 ## Research basis
 

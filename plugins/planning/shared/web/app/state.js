@@ -1,4 +1,4 @@
-import { AV, CONFIRM_OTHER, isSentStatus } from "./dom-utils.js";
+import { AV, CONFIRM_OTHER, isSentStatus, plural } from "./dom-utils.js";
 
 export function createState(ctx) {
   const { Core, E, OTHER, btn, root } = ctx;
@@ -48,7 +48,6 @@ export function createState(ctx) {
 
   const roundOf = q => q.round || 1;
   const curRound = () => Core.state.round || { current: 1, status: "open" };
-  const v8 = () => true;
   const roundStatus = n => (Core.state.rounds || []).find(r => r.n === n)?.status || (n < curRound().current ? "closed" : curRound().status);
 
   const PK = { pending: {}, out: {}, timer: 0, migrated: false };
@@ -58,14 +57,22 @@ export function createState(ctx) {
     const old = { theme: th.mode, sort: t.sort, filter: t.filter, round: t.round, claudeTake: c === "session" ? undefined : c || undefined };
     return { ...Object.fromEntries(Object.entries(old).filter(([, v]) => v !== undefined)), ...store.get(localKey(), {}) };
   }
-  function prefs() {
+  const basePrefs = () => Core.state.me?.prefs || localPrefs();
+  function dropAcked() {
     const now = Core.state.serverTime || 0;
     for (const [k, p] of Object.entries(PK.pending)) if (p.ack && now > p.ack) delete PK.pending[k];
-    const out = { ...(Core.state.me?.prefs || localPrefs()) };
+  }
+  function prefs() {
+    dropAcked();
+    const out = { ...basePrefs() };
     for (const [k, p] of Object.entries(PK.pending)) out[k] = p.value;
     return out;
   }
-  const pref = (k, d) => prefs()[k] ?? d;
+  function pref(k, d) {
+    dropAcked();
+    const p = PK.pending[k];
+    return (p ? p.value : basePrefs()[k]) ?? d;
+  }
   function setPrefs(patch) {
     for (const [k, v] of Object.entries(patch)) { PK.pending[k] = { value: v }; PK.out[k] = v; }
     store.put(localKey(), { ...store.get(localKey(), {}), ...patch });
@@ -130,6 +137,12 @@ export function createState(ctx) {
     const n = list.map(p => disp(p.name));
     return n.length <= 2 ? n.join(" and ") : `${n[0]} and ${n.length - 1} others`;
   }
+  const dialogEl = (cls, { tag = "div", label, labelledby }) => {
+    const pop = E(tag, cls); pop.setAttribute("role", "dialog");
+    if (labelledby) pop.setAttribute("aria-labelledby", labelledby); else pop.setAttribute("aria-label", label);
+    pop.hidden = true;
+    return pop;
+  };
   const presState = h => (!h ? "offline" : h.away ? "away" : "active");
   const presWord = h => (!h ? "offline" : h.away ? `away${awayFor(h)}` : "active");
   function presDot(a, h) {
@@ -188,7 +201,8 @@ export function createState(ctx) {
   const qById = id => Core.state.questions.find(q => q.id === id);
   const isSent = q => isSentStatus(roundStatus(roundOf(q)));
   const notOpenYet = q => roundOf(q) > curRound().current;
-  const readOnly = q => !!q && (isSent(q) || notOpenYet(q) || (!!Core.state.ended && !Core.me.isOwner) || !!Core.state.youRemoved);
+  const closedToMe = () => (!!Core.state.ended && !Core.me.isOwner) || !!Core.state.youRemoved;
+  const readOnly = q => !!q && (isSent(q) || notOpenYet(q) || closedToMe());
   const myRec = qid => Core.myRecord(qid);
   const hasAnswered = qid => !!myRec(qid);
   const askedOfMe = qid => Core.askedOf(qid).includes(Core.me.cid);
@@ -205,7 +219,7 @@ export function createState(ctx) {
     const behind = S.questions.filter(q => roundStatus(roundOf(q)) === "closed" && !Core.lockOf(q.id) && ["open", "soft"].includes(myState(q.id)));
     if (!behind.length) return null;
     const n = Math.min(...behind.map(roundOf)), qs = behind.filter(q => roundOf(q) === n);
-    return { n, qs, text: `Round ${n} has ${qs.length} question${qs.length === 1 ? "" : "s"} you haven't answered. Answers there still go to Claude, marked late.` };
+    return { n, qs, text: `Round ${n} has ${plural(qs.length, "question")} you haven't answered. Answers there still go to Claude, marked late.` };
   }
   function catchUpEl(onGo) {
     const p = E("p", "vf-catchup"), t = E("span", "vf-catchup-t"), go = btn("vf-lbtn");
@@ -242,7 +256,7 @@ export function createState(ctx) {
   }
   const peopleAnswers = qid => Core.answersFor(qid).filter(a => !a.option);
   const iVoted = qid => Core.answersFor(qid).some(a => (a.votes || []).includes(Core.me.cid));
-  const answerFirst = () => { const p = claudePref(); return p === "session" ? Boolean(st().hideClaude ?? true) : p === "answerFirst"; };
+  const answerFirst = () => { const p = claudePref(); return p === "session" ? st().hideClaude : p === "answerFirst"; };
   const claudeHidden = qid => answerFirst() && !ui.revealed.has(qid) && !hasAnswered(qid) && !iVoted(qid);
   function resultsWait(q) {
     if (!q || Core.me.isOwner || Core.lockOf(q.id)) return false;
@@ -257,9 +271,7 @@ export function createState(ctx) {
     return "";
   }
   const simpleView = () => !Core.canModerate() && pref("toolbar", "simple") !== "full";
-  function passes(q) {
-    if (simpleView()) return true;
-    const t = tb();
+  function passes(q, t) {
     if (t.round !== "all" && String(roundOf(q)) !== t.round) return false;
     const lk = Core.lockOf(q.id);
     switch (t.filter) {
@@ -274,9 +286,11 @@ export function createState(ctx) {
   }
   const totalVotes = qid => Core.answersFor(qid).reduce((n, a) => n + votesOf(a), 0);
   function shownQuestions() {
-    const t = tb(), qs = Core.state.questions.filter(passes), pos = new Map(Core.state.questions.map((q, i) => [q.id, i]));
-    const key = q => (simpleView() ? 0 : t.sort === "votes" ? -totalVotes(q.id) : t.sort === "unanswered" ? +(myState(q.id) !== "open") : 0);
-    return qs.sort((a, b) => roundOf(a) - roundOf(b) || key(a) - key(b) || pos.get(a.id) - pos.get(b.id));
+    const t = tb(), simple = simpleView(), all = Core.state.questions, pos = new Map(all.map((q, i) => [q.id, i]));
+    const qs = all.filter(q => simple || passes(q, t));
+    const rank = q => (simple ? 0 : t.sort === "votes" ? -totalVotes(q.id) : t.sort === "unanswered" ? +(myState(q.id) !== "open") : 0);
+    const key = new Map(qs.map(q => [q.id, rank(q)]));
+    return qs.sort((a, b) => roundOf(a) - roundOf(b) || key.get(a.id) - key.get(b.id) || pos.get(a.id) - pos.get(b.id));
   }
   const notes = () => Core.state.me?.notifications || [];
   const laterItems = () => Core.state.ideas.filter(i => i.status === "later");
@@ -286,13 +300,13 @@ export function createState(ctx) {
   const chose = n => (n ? `${n} ${n === 1 ? "person" : "people"} chose this` : "No picks yet");
 
   Object.assign(ctx, {
-    phone, coarse, docked, tapW, lightOS, store, ui, UNSENT, whoAmI, restoreUnsent, hasUnsentDrafts, saveUnsent,
-    roundOf, curRound, v8, roundStatus, PK, localKey, localPrefs, prefs, pref, setPrefs, flushPrefs, migratePrefs, sendPrefsNow,
+    phone, coarse, docked, tapW, lightOS, store, ui, restoreUnsent, hasUnsentDrafts, saveUnsent,
+    roundOf, curRound, roundStatus, prefs, pref, setPrefs, migratePrefs, sendPrefsNow,
     tb, setTb, claudePref, openRounds, setOpenRounds, following, offs, dead: false, on,
-    st, disp, isMe, youOr, since, awayFor, nameOf, removeAsk, av, whoLine, names, presState, presWord, presDot, avStack,
-    showMore, votesOf, byVotes, leadOf, ordered, agreeing, openSugs, qById, isSent, notOpenYet, readOnly, myRec, hasAnswered,
+    st, disp, isMe, youOr, since, awayFor, nameOf, removeAsk, av, whoLine, names, dialogEl, presState, presWord, presDot, avStack,
+    showMore, votesOf, byVotes, leadOf, ordered, agreeing, openSugs, qById, notOpenYet, closedToMe, readOnly, myRec, hasAnswered,
     askedOfMe, otherAnswer, myState, isOpenForMe, catchUp, catchUpEl, optionsOf, isChoice, isFormat, otherOf, realOptions,
-    savedPick, commentFirst, pickLabel, pickedText, peopleAnswers, iVoted, answerFirst, claudeHidden, resultsWait, claudeChosen,
-    simpleView, passes, totalVotes, shownQuestions, notes, laterItems, dlgOpen, httpUrl, optCard, chose,
+    savedPick, commentFirst, pickedText, peopleAnswers, claudeHidden, resultsWait, claudeChosen,
+    simpleView, shownQuestions, notes, laterItems, dlgOpen, httpUrl, optCard, chose,
   });
 }

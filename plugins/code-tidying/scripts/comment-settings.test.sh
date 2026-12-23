@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-tidying/scripts/comment-settings.sh plugins/code-tidying/skills/remove-comments/scripts/settings.sh
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG STANDARDS_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -273,8 +273,8 @@ check 'a team-only key in code-tidying.local.yaml is named to delete, not to mov
 check 'the lint level a personal file sets is not read' \
   "comment_lint${TAB}report${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
 
-check '--files names the policy layer files in read order' \
-  $'comment-policy.org.yaml\ncomment-policy.yaml\ncode-tidying.yaml\ncomment-policy.local.yaml\ncode-tidying.local.yaml' "$(bash "$SUT" --files)"
+check '--files names the opt-in file and the policy layer files in read order' \
+  $'source-control.yaml\ncomment-policy.org.yaml\ncomment-policy.yaml\ncode-tidying.yaml\ncomment-policy.local.yaml\ncode-tidying.local.yaml' "$(bash "$SUT" --files)"
 bash "$SUT" --files "$repo" >/dev/null 2>&1
 check '--files with a directory is a usage error' '2' "$?"
 
@@ -349,6 +349,76 @@ check '--lint names an org file that does not parse once per list, after the mov
   "$(stderr_for --lint "$repo")"
 check '--lint outside a git working tree prints the unset key lines and no list line' \
   "$(bash "$SUT" "$(mktemp -d "$TMP/plain.XXXXXX")")" "$(bash "$SUT" --lint "$(mktemp -d "$TMP/plain.XXXXXX")")"
+
+SHIPPED="components/comment-policy/comment-policy.org.yaml"
+OPT_IN="docs/conventions/source-control.yaml"
+STD="acme/rules:$SHIPPED"
+ship() {
+  mkdir -p "$1/${SHIPPED%/*}"
+  printf '%s' "$2" >"$1/$SHIPPED"
+}
+opted_repo() {
+  local d
+  d="$(repo_with - -)"
+  printf '%s\n' "${1:-standards_repository: acme/rules}" >"$d/$OPT_IN"
+  printf '%s\n' "$d"
+}
+SHIPPED_BODY=$'comment_posture: necessary\ncomment_lint: block\ncomment_lint_allow:\n  - "^std"\n'
+CHECKOUT=.git/info/lefthook-remotes/rules-main
+NONE="comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY"
+
+for line in 'standards_repository: acme/rules' "standards_repository: 'acme/rules'  # why" $'\xef\xbb\xbf"standards_repository" : "acme/rules"\r'; do
+  repo="$(opted_repo "$line")"
+  ship "$repo/$CHECKOUT" "$SHIPPED_BODY"
+  check "the checkout of the named repository supplies the org layer: $(printf '%q' "$line")" \
+    "comment_lint${TAB}block${TAB}$STD" "$(lines_for "$repo" comment_lint)"
+done
+check 'the checkout supplies the posture' "comment_posture${TAB}necessary${TAB}$STD" "$(lines_for "$repo" comment_posture)"
+check 'the checkout supplies the allow list' '^std' "$(bash "$SUT" --list comment_lint_allow "$repo")"
+check 'a read of the checkout says nothing on stderr' '' "$(stderr_for --lint "$repo")"
+printf 'comment_lint: off\ncomment_lint_allow:\n  - "^team"\n' >"$repo/$POLICY"
+check 'a team file cannot loosen the checkout level' "comment_lint${TAB}block${TAB}$STD" "$(lines_for "$repo" comment_lint)"
+check 'the checkout and team allow lists join' $'^std\n^team' "$(bash "$SUT" --list comment_lint_allow "$repo" 2>/dev/null)"
+printf 'comment_lint: report\n' >"$repo/$ORG"
+check 'an org file in the repository wins over the checkout' "comment_lint${TAB}report${TAB}$ORG" "$(lines_for "$repo" comment_lint)"
+
+repo="$(opted_repo)"
+ship "$repo/$CHECKOUT" "$SHIPPED_BODY"
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m base
+git -C "$repo" worktree add -q "$repo-wt"
+mkdir -p "$repo-wt/docs/conventions"
+cp "$repo/$OPT_IN" "$repo-wt/$OPT_IN"
+check 'a linked worktree reads the checkout of its clone' "comment_lint${TAB}block${TAB}$STD" "$(lines_for "$repo-wt" comment_lint)"
+ship "$TMP/std-env" $'comment_lint: report\n'
+check 'STANDARDS_DIR wins over the lefthook checkout' "comment_lint${TAB}report${TAB}$STD" \
+  "$(STANDARDS_DIR="$TMP/std-env" lines_for "$repo" comment_lint)"
+
+for line in '# standards_repository: acme/rules' 'standards_repository: none' ' standards_repository: acme/rules' 'x: 1'; do
+  repo="$(opted_repo "$line")"
+  ship "$repo/$CHECKOUT" "$SHIPPED_BODY"
+  check "a repository that names no standards repository keeps its result: $line" "$NONE" "$(lines_for "$repo" comment_lint)"
+done
+
+repo="$(opted_repo)"
+for key in comment_lint comment_posture; do
+  got="$(lines_for "$repo" "$key")"
+  check "with no checkout $key is reported as invalid, then unset" \
+    "$key${TAB}invalid${TAB}$STD: |$key${TAB}unset${TAB}no valid value in $STD, " \
+    "$(head -n 1 <<<"$got" | cut -c "1-$((${#key} + ${#STD} + 11))")|$(tail -n 1 <<<"$got" | cut -c "1-$((${#key} + ${#STD} + 27))")"
+  check "with no checkout the $key line gives the fix" '1' "$(grep -c 'lefthook install.*STANDARDS_DIR' <<<"$got")"
+done
+check 'with no checkout the settings still exit 0' '0' "$(
+  bash "$SUT" "$repo" >/dev/null 2>&1
+  echo $?
+)"
+check 'with no checkout the missing lists are named on stderr once' '1' \
+  "$(stderr_for --lint "$repo" | grep -c "$STD.*its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply")"
+printf 'comment_lint: report\n' >"$repo/$POLICY"
+check 'with no checkout the team level still applies' "comment_lint${TAB}report${TAB}$POLICY" "$(lines_for "$repo" comment_lint | tail -n 1)"
+rm -f "$repo/$POLICY"
+mkdir -p "$repo/$CHECKOUT"
+check 'a checkout that ships no comment policy leaves the level unset' \
+  "comment_lint${TAB}unset${TAB}no valid value in $STD, $POLICY or $TEAM" "$(lines_for "$repo" comment_lint)"
 
 bound_repo() {
   local d

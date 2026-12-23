@@ -84,6 +84,7 @@ if _PLUGIN_SCRIPTS not in sys.path:
     sys.path.insert(0, _PLUGIN_SCRIPTS)
 
 import census  # noqa: E402  (beside this script)
+import plugin_paths  # noqa: E402  (beside this script)
 import redact  # noqa: E402  (beside this script)
 import transcript_run  # noqa: E402  (beside this script)
 import transcript_sources  # noqa: E402  (beside this script)
@@ -106,6 +107,7 @@ COLLECTOR_INPUTS = (
     "scripts/collect.py",
     "scripts/store_writer.py",
     "scripts/census.py",
+    "scripts/plugin_paths.py",
     *(f"scripts/{name}.py" for name in sorted(transcript_run.MODULES)),
     "vendor/gitleaks/gitleaks-rules.json",
     "lib/state-key.sh",
@@ -543,11 +545,9 @@ def record_migration(
             and source.get("name") == own.name
         ):
             source["v1"] = {**(source.get("v1") or {}), **outcome}
-    staging = path.with_suffix(transcript_sources.STAGING_SUFFIX)
-    try:
-        staging.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
-        staging.replace(path)
-    except OSError as exc:
+    text = json.dumps(record, indent=1) + "\n"
+    suffix = transcript_sources.STAGING_SUFFIX
+    if exc := plugin_paths.write_error(path, text, keep_mode=True, suffix=suffix):
         return f"the diagnostics record could not take the old store's migration state ({type(exc).__name__}: {exc})"
     return None
 

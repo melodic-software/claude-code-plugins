@@ -81,7 +81,7 @@ export function initChat(ctx) {
   chat.append(chatHead, mScroll, mNew, mTyping, mCount, mReply, mHint, mForm);
 
   const msgMenu = E("div", "vf-pop vf-menu vf-msgmenu"); msgMenu.setAttribute("role", "menu"); msgMenu.setAttribute("aria-label", "Message actions"); msgMenu.hidden = true;
-  msgMenu.dataset.kind = "pop"; msgMenu.dataset.phone = "sheet";
+  msgMenu.dataset.kind = "pop"; msgMenu.dataset.phone = "sheet"; msgMenu._onClose = () => { ui.menuHeld = false; };
   for (const ev of ["pointerdown", "keydown"]) msgMenu.addEventListener(ev, () => { ui.menuHeld = false; }, true);
   msgMenu.addEventListener("click", e => { if (ui.menuHeld) { ui.menuHeld = false; e.preventDefault(); e.stopPropagation(); } }, true);
   const mmPropose = lbtn("vf-menu-item vf-menu-plain", "forward", "Propose as question");
