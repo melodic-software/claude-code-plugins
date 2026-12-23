@@ -26,8 +26,10 @@ Usage: instruction-load-stats.sh (--lines|--bytes) [--file <path>]
 
 Block-level HTML comments are stripped before counting; comments inside fenced
 code are kept. Imports follow the memory doc: relative to the importing file,
-four hops deep, code spans and fences skipped. An import outside the repository
-is listed as external and not expanded. Stat modes print one integer, exit 0.
+four hops deep, code spans and fences skipped. An import outside the repository,
+or a project rule linked from outside it, is listed as external and not counted:
+it loads only once external imports are approved. Stat modes print one integer,
+exit 0.
 EOF
 }
 

@@ -74,6 +74,8 @@ il_reaches() {
   return 1
 }
 
+declare -A IL_DEPTH=()
+
 il_walk() {
   local file="$1" depth="${2:-0}" next real imported ireal prior
   next=$((depth + 1))
@@ -81,21 +83,18 @@ il_walk() {
   if ((depth == 0)); then
     printf 'root\t%s\n' "$real"
     [[ "${IL_LOADED:-}" != *"|$real|"* ]] || return 0
-    IL_SEEN="|$real|0|"
+    IL_DEPTH=()
+    IL_DEPTH[$real]=0
   fi
   while IFS= read -r imported; do
     [[ -z "$imported" ]] && continue
     ireal="$(il_realpath "$imported")"
-    prior=""
-    if [[ "$IL_SEEN" == *"|$ireal|"* ]]; then
-      prior="${IL_SEEN##*"|$ireal|"}"
-      prior="${prior%%|*}"
-    fi
+    prior="${IL_DEPTH[$ireal]:-}"
     if [[ -n "$prior" ]] && ((prior <= 4 || prior <= next)); then
       printf 'seen\t%s\n' "$ireal"
       continue
     fi
-    IL_SEEN="$IL_SEEN$ireal|$next|"
+    IL_DEPTH[$ireal]=$next
     if [[ ! -f "$ireal" ]]; then
       printf 'missing\t%s\n' "$ireal"
       continue
