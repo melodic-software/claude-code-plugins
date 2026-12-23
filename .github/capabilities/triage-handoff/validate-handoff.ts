@@ -17,12 +17,14 @@ export interface TriageHandoffEnv {
   readonly GITHUB_OUTPUT?: string | undefined;
 }
 
-export interface TriageHandoffDecision {
-  readonly shouldInvoke: boolean;
-  readonly issueNumber?: string;
-  readonly commandLabel?: string;
-  readonly traceparent?: string;
-}
+export type TriageHandoffDecision =
+  | { readonly shouldInvoke: false }
+  | {
+      readonly shouldInvoke: true;
+      readonly issueNumber: string;
+      readonly commandLabel: string;
+      readonly traceparent: string;
+    };
 
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
 
@@ -81,9 +83,9 @@ export function emitTriageHandoffOutputs(
     "should-invoke": decision.shouldInvoke ? "true" : "false",
   };
   if (decision.shouldInvoke) {
-    outputs["issue-number"] = decision.issueNumber ?? "";
-    outputs["command-label"] = decision.commandLabel ?? "";
-    outputs.traceparent = decision.traceparent ?? "";
+    outputs["issue-number"] = decision.issueNumber;
+    outputs["command-label"] = decision.commandLabel;
+    outputs.traceparent = decision.traceparent;
   }
   const payload = setOutputs(outputs, env.GITHUB_OUTPUT);
   if (!env.GITHUB_OUTPUT) {

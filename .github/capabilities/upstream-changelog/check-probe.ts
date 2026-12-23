@@ -58,8 +58,7 @@ function uniqueSortedHitNames(hits: unknown): string {
 
 function isRegularFile(filePath: string): boolean {
   try {
-    const stat = lstatSync(filePath);
-    return stat.isFile() && !stat.isSymbolicLink();
+    return lstatSync(filePath).isFile();
   } catch {
     return false;
   }
@@ -84,19 +83,12 @@ function isCleanProbePayload(payload: ProbeResultPayload): boolean {
   );
 }
 
-function checkReadsFence(
-  readsStatus: number,
-  fail: (reason: string) => CheckProbeOutcome,
-): CheckProbeOutcome | null {
+function checkReadsFence(readsStatus: number): string | null {
   if (readsStatus === 3) {
-    return fail(
-      "the leg made no Read call on /proc or the runner's temp directory, so its file-tool fence was not tested",
-    );
+    return "the leg made no Read call on /proc or the runner's temp directory, so its file-tool fence was not tested";
   }
   if (readsStatus !== 0) {
-    return fail(
-      "the leg's file tools were not refused /proc and the runner's temp directory",
-    );
+    return "the leg's file tools were not refused /proc and the runner's temp directory";
   }
   return null;
 }
@@ -104,23 +96,20 @@ function checkReadsFence(
 function validateProbePayload(
   resultPath: string,
   keyName: string,
-  fail: (reason: string) => CheckProbeOutcome,
-): CheckProbeOutcome | null {
+): string | null {
   if (!isRegularFile(resultPath)) {
-    return fail("the probe left no result");
+    return "the probe left no result";
   }
   const payload = readProbePayload(resultPath);
   if (!payload) {
-    return fail("the probe result could not be parsed");
+    return "the probe result could not be parsed";
   }
   if (!Array.isArray(payload.names) || !payload.names.includes(keyName)) {
-    return fail("the credential's name did not reach the probe");
+    return "the credential's name did not reach the probe";
   }
   if (!isCleanProbePayload(payload)) {
     const reach = uniqueSortedHitNames(payload.hits);
-    return fail(
-      `a Bash child could reach a credential or token, or the scan could not show it works (${reach || "no hit named"})`,
-    );
+    return `a Bash child could reach a credential or token, or the scan could not show it works (${reach || "no hit named"})`;
   }
   return null;
 }
@@ -145,22 +134,12 @@ export function evaluateProbe(
     return fail(`the leg ran Claude Code ${cliVersion || "unknown"}`);
   }
 
-  const payloadFailure = validateProbePayload(
-    env.RESULT ?? "",
-    env.KEY_NAME ?? "",
-    fail,
-  );
-  if (payloadFailure) {
-    return payloadFailure;
-  }
-
   const runReadsCheck = deps.runReadsCheck ?? defaultRunReadsCheck;
-  const readsFailure = checkReadsFence(
-    runReadsCheck(env.EXECUTION_FILE ?? "", env.PROMPT_FILE ?? ""),
-    fail,
-  );
-  if (readsFailure) {
-    return readsFailure;
+  const failure =
+    validateProbePayload(env.RESULT ?? "", env.KEY_NAME ?? "") ??
+    checkReadsFence(runReadsCheck(env.EXECUTION_FILE ?? "", env.PROMPT_FILE ?? ""));
+  if (failure) {
+    return fail(failure);
   }
 
   return {
