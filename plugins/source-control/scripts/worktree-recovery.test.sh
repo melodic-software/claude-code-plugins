@@ -229,6 +229,12 @@ assert_eq "extracted mixed tree preserves permissions and empty leaf dir" "mixed
   "$(cat "$extract_mixed/private-dir/data.txt"):$(mode_of "$extract_mixed/private-dir"):$(mode_of "$extract_mixed/private-dir/empty-leaf")"
 rm -f -- "$empty_sub_arch" "$mixed_arch"
 
+mkdir -p "$unreg_src/bare-empty"
+recovery_write_unregistered "$unreg_src/bare-empty" dir "$unreg_dir" "$((old + 12))" 2 1
+assert_exit "recovery_write_unregistered archives a folder with no entries" 0 "$?"
+assert_eq "no-entry archive lists only MANIFEST.txt" "MANIFEST.txt" "$(tar -tzf "$RECOVERY_ARCHIVE" 2>/dev/null)"
+rm -f -- "$RECOVERY_ARCHIVE"
+
 printf 'edited\n' >>"$unreg_src/loose.txt"
 printf 'edited\n' >>"$unreg_src/folder/sub/note.txt"
 assert_not_contains "unregistered file fingerprint detects post-archive edit" \

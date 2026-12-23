@@ -56,13 +56,8 @@ carried_recheck() {
   fi
 }
 
-removal_guard() {
-  worktree_removal_guard "$@"
-}
-
 remove_if_unchanged() {
-  local head="$1" rec_slug="$2" pre_fp="${3:-}" force_flag=no cur_touch=""
-  [[ "$verdict" == "remove aged-force" ]] && force_flag=yes
+  local head="$1" rec_slug="$2" pre_fp="${3:-}" cur_touch=""
   if ! worktree_claim_guard "$repo"; then
     emit_record "$path" "$repo" "$branch" "$head" keep claim-busy kept
     return 1
@@ -82,7 +77,7 @@ remove_if_unchanged() {
     emit_record "$path" "$repo" "$branch" "$head" keep lock-went-live kept
     return 1
   fi
-  if ! removal_guard "$path" "$branch" "$head"; then
+  if ! worktree_removal_guard "$path" "$branch" "$head"; then
     emit_record "$path" "$repo" "$branch" "$head" keep "$guard_reason" kept
     return 1
   fi
@@ -120,11 +115,9 @@ remove_if_unchanged() {
   fi
 
   local rm_rc=0
-  if [[ "$force_flag" == yes ]]; then
-    git -C "$repo" worktree remove --force "$gone_path" || rm_rc=$?
-  else
-    git -C "$repo" worktree remove "$gone_path" || rm_rc=$?
-  fi
+  local -a rm_cmd=(git -C "$repo" worktree remove)
+  [[ "$verdict" == "remove aged-force" ]] && rm_cmd+=(--force)
+  "${rm_cmd[@]}" "$gone_path" || rm_rc=$?
   if ((rm_rc != 0)); then
     [[ "$gone_path" != "$path" ]] && git -C "$repo" worktree move "$gone_path" "$path" && gone_path="$path"
     relock "$path" "$gone_path"

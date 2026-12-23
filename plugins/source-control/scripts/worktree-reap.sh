@@ -864,7 +864,7 @@ for repo in "${repo_list[@]}"; do
       continue
     fi
 
-    if ! removal_guard "$path" "$branch" "$head"; then
+    if ! worktree_removal_guard "$path" "$branch" "$head"; then
       emit_record "$path" "$repo" "$branch" "$head" keep "$guard_reason" kept
       continue
     fi
