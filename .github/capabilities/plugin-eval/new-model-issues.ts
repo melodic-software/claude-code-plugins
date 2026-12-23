@@ -8,7 +8,7 @@ import { paginate } from "../../scripts/lib/github-client.mjs";
 import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 import type { RawIssueRecord } from "../merge-queue/blocker-issue-publisher.ts";
-import { DEFAULT_CREATOR_LOGIN, selectMarkedIssues } from "../merge-queue/blocker-issue-publisher.ts";
+import { CREATOR_LOGIN, selectMarkedIssues } from "../merge-queue/blocker-issue-publisher.ts";
 import type { GitHubClient } from "../merge-queue/github-queue-reader.ts";
 import { resolveGitHubClient } from "../merge-queue/github-queue-reader.ts";
 
@@ -99,12 +99,12 @@ export async function fileNewModelIssues(options: FileNewModelIssuesOptions): Pr
 
   const issues = (await paginate(
     github,
-    `/repos/${repository}/issues?state=all&creator=${encodeURIComponent(DEFAULT_CREATOR_LOGIN)}`,
+    `/repos/${repository}/issues?state=all&creator=${encodeURIComponent(CREATOR_LOGIN)}`,
     MAX_ISSUE_PAGES,
   )) as readonly RawIssueRecord[];
   const said: string[] = [];
   for (const model of fresh) {
-    const [filed] = selectMarkedIssues(issues, DEFAULT_CREATOR_LOGIN, newModelMarker(model));
+    const [filed] = selectMarkedIssues(issues, newModelMarker(model));
     if (filed) {
       said.push(`${model}: #${String(filed.number)} is already filed`);
       continue;

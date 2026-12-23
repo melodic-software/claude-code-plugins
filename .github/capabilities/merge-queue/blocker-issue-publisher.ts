@@ -7,7 +7,7 @@ import { resolveGitHubClient, splitRepository } from "./github-queue-reader.ts";
 const DEFAULT_WORK_STATUS_FIELD_ID = 48484079; // magic-id: allow GitHub org issue field ID for Work status (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 const DEFAULT_PRIORITY_FIELD_ID = 49622037; // magic-id: allow GitHub org issue field ID for Priority (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
-const CREATOR_LOGIN = "github-actions[bot]";
+export const CREATOR_LOGIN = "github-actions[bot]";
 const TRIAGE_WORKFLOW = "on-issue-triage.yml";
 const MAX_ISSUE_PAGES = 20;
 const DEFAULT_BRANCH = "main";
@@ -131,7 +131,7 @@ function buildMarkedBody(
   return `${marker}${fpLine}\n\n${cleanBody}\n`;
 }
 
-function selectMarkedIssues(
+export function selectMarkedIssues(
   issues: readonly RawIssueRecord[],
   marker: string,
 ): readonly RawIssueRecord[] {
