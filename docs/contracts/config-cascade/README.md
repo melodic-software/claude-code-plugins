@@ -682,7 +682,7 @@ conformance.
 | `review` | later layer; `report` in any layer for `downstream_probe` (policy floor) | per-key |
 | `planning` | later layer; for `plan_reader`, the plan's recorded `Reader depth:` line and then a per-run `--reader` argument over both | per-key |
 | `planning` (`verification`) | the team file at the default branch; a skill entry over the plugin value; an invalid value resolves `standard`, no value `light` | per-key |
-| `docs-hygiene` (`exclude_paths`) | the team file, else the default | per-key |
+| `docs-hygiene` (`exclude_paths`) | the team file, else the default `[]` | per-key |
 | `docs-hygiene` (`verification`) | the team file at the default branch; a skill entry over the plugin value; an invalid value resolves `standard`, no value `light` | per-key |
 | `discipline` | later layer | per-key |
 | `discipline` (`verification`) | the team file at the default branch; a skill entry over the plugin value; an invalid value resolves `standard`, no value `light` | per-key |
