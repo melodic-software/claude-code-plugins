@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -272,6 +274,33 @@ class BoundedStoreTest(TempTree):
             self.walk(self.root / "home", [".npm"], store_entry_budget=10)
         under = [p for p in opened if p.startswith(str(self.root / "home" / ".npm"))]
         self.assertLessEqual(len(under), 10)
+
+
+class ReportRowsTest(TempTree):
+    """The report file and stdout carry the same rows and the same failures."""
+
+    def report(self, *options: str) -> tuple[int, str, str]:
+        rows = [{"name": "/b", "size": 1}, {"size": 2, "name": "/a"}]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(di, "inventory_rows", return_value=iter(rows)),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = di.main([str(self.root), "--shallow", "--no-claude", *options])
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_file_and_stdout_rows_and_failures_match(self) -> None:
+        out = self.root / "rows.jsonl"
+        code, printed, failures = self.report()
+        self.assertEqual((3, 2), (code, len(failures.splitlines())))
+        self.assertEqual(
+            '{"name": "/b", "size": 1}\n{"name": "/a", "size": 2}\n', printed
+        )
+        self.assertEqual((3, "", failures), self.report("--out", str(out)))
+        self.assertEqual(printed, out.read_text(encoding="utf-8"))
+        self.assertEqual((0, "", ""), self.report("--out", str(out), "--no-validate"))
+        self.assertEqual(printed, out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
