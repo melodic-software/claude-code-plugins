@@ -2740,7 +2740,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       if (fullScreen) { fsClose(); e.preventDefault(); return; }
       if (modal) return;
       if (inText) { document.activeElement.blur(); e.preventDefault(); return; }
-      if (S.fly && !pinned()) showFly(null);
+      if (S.fly && !S.pinned) showFly(null);
       return;
     }
     if (e.key === "Enter" && e.target.id === "search" && !e.ctrlKey && !e.metaKey && !modal && !fullScreen) { e.preventDefault(); searchJump(); return; }

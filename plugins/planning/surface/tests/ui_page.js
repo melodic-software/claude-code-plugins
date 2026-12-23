@@ -58,7 +58,8 @@ async page => {
     const pin0 = await pinState();
     ok("#7970: at 1280 px with no stored choice the side panel opens pinned, its Pin control labeled in view", pin0.pinned && pin0.pos === "static" && pin0.pressed === "true" && /^Pin\b/.test(pin0.label) && pin0.shown, JSON.stringify(pin0));
     await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press("Escape"); await page.waitForTimeout(150);
-    ok("Escape leaves a panel that opened pinned with no stored choice in place", await page.evaluate(() => document.getElementById("fly").classList.contains("open")));
+    ok("#7970: Escape closes a panel that only the wide-screen default pinned", await page.evaluate(() => !document.getElementById("fly").classList.contains("open")));
+    await page.click('.strip [data-panel="terms"]'); await page.waitForTimeout(300);
     await page.click("#pinBtn"); await page.click("#flyClose"); await page.waitForTimeout(150);
     await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(300);
     await page.click('.strip [data-panel="terms"]'); await page.waitForTimeout(300);
