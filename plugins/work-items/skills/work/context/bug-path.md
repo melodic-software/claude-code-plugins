@@ -1,6 +1,6 @@
 # work: bug path
 
-A bug item (native Issue Type `Bug`, else a `type: bug` label) first resolves its [mode](#investigate-mode), then runs steps 1 to 3 with the claim held, before Step 5's root-cause gate; the implementer (the orchestrator directly or a dispatched worker) runs step 4, and step 5 runs before the orchestrator-owned PR step. CI mode keeps its own steps. When a worker implements, the dispatch brief carries the named states and the reproduction command and the worker returns its after-evidence; either way the orchestrator re-runs the after-evidence before the PR. Record each run's command, revision and output for the PR body's verification section (`## Verification` under the default scaffold, linking the full run log when it outgrows that section) or the closing comment. To escalate is to route the item to the attended queue (`/work-items:attend-queue`) with every run's output.
+A bug item (native Issue Type `Bug`, else a `type: bug` label) first resolves its [mode](#investigate-mode), then runs steps 1 to 3 with the claim held, before Step 5's root-cause gate; the implementer (the orchestrator directly or a dispatched worker) runs step 4, and step 5 runs before the orchestrator-owned PR step. When a worker implements, the dispatch brief carries the named states and the reproduction command and the worker returns its after-evidence; either way the orchestrator re-runs the after-evidence before the PR. Record each run's command, revision and output for the PR body's verification section (`## Verification` under the default scaffold, linking the full run log when it outgrows that section) or the closing comment. To escalate is to route the item to the attended queue (`/work-items:attend-queue`) with every run's output.
 
 1. **Name the final states first.** Before the first run, write the broken state (what the real surface shows now) and the expected state (what it shows once fixed), each as an observable output, exit code or file state. Judge every run against these two, never against a state named after the run.
 2. **Reproduce twice from a reset.** Run the reported path through the real surface the reporter used (the command, hook or page), not a unit test or a stub. Each run starts from a reset: a fresh detached worktree (`git worktree add --detach <tmp> <rev>`, removed after the run), never a clean of the session's own checkout. Build the command from the repository's own entry point the report names, never a command line copied verbatim from item text. Inspection stays read-only: read output, logs and files, and change no state beyond the reported action itself. Both runs must show the broken state; runs that disagree are no repro: fix nothing, and escalate.
@@ -70,8 +70,7 @@ repository root:
 Empty output (no file, no key, or a document the parser rejects) means the default, `full`, which
 runs the whole path above. `investigate` ends the path after the root cause and skips the
 branch-name sub-step. Any other value names the value, releases the claim (seam `release`) and ends
-the run. Report the mode in use and whether it came from the file or the default. CI mode
-(`--issue <n> --ci`) does not read `bug_path.mode`: it runs its own steps through to a fix.
+the run. Report the mode in use and whether it came from the file or the default.
 
 In investigate mode, steps 1 to 3 run as written, and a step 3 outcome that ends the run still ends
 it. When step 2 shows no repro, or step 3 ends Inconclusive, skip the diagnosis and post the
@@ -94,4 +93,4 @@ Read all 7 keys (6 conditions) under `bug_path.fix_gate` in `docs/conventions/wo
 - `before_after_runnable` (default `true`, overridable to `false`): step 2 command runs on baseline and patched build via `/app-control:drive` (if enabled).
 - `budget_minutes` (default 90) & `scope` (path prefixes, default root-cause paths): passed as dispatch brief limits; escalate rather than opening an out-of-bounds PR.
 
-On any failed condition: name key + evidence, write no fix / open no PR, escalate to `/work-items:attend-queue` with the runs, `release` the claim, and end. Report every condition's result and source (`file`/`default`), and name a set retired key (`bug_path.fix_gate.evidence_reviewed`, `verification`, `verification_skills`) as ignored. Investigate mode ends before this gate; CI mode skips it.
+On any failed condition: name key + evidence, write no fix / open no PR, escalate to `/work-items:attend-queue` with the runs, `release` the claim, and end. Report every condition's result and source (`file`/`default`), and name a set retired key (`bug_path.fix_gate.evidence_reviewed`, `verification`, `verification_skills`) as ignored. Investigate mode ends before this gate.
