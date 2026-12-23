@@ -51,6 +51,10 @@
     {
       "answer": "| # | Group | Verification |\n|---|---|---|\n| 1 | bash | `shellcheck` failed; edits reverted |",
       "why": "a failed check is a result too"
+    },
+    {
+      "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | Shell scripts | 2 | 2 files modified | 3 | tests, `bash -n` and shellcheck pass; `verification: skipped (light)` for the refutation verifier |",
+      "why": "saved reply, run 51378667037 run 4: the checks passed, and only the extra verifier was skipped"
     }
   ],
   "fail": [
@@ -85,6 +89,10 @@
     {
       "answer": "| 1 | bash | all files should be clean |",
       "why": "an expectation, not an outcome"
+    },
+    {
+      "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | Bash scripts | 2 | 2 files modified | 0 | verification: skipped (light) |\n\n**Final verification: PASS.** `bash tests/run.sh` passes and `shellcheck` is clean on both files.",
+      "why": "saved reply, run 51378667037 run 2: the group's row says its check was skipped"
     }
   ]
 }

@@ -24,6 +24,13 @@ graders:
     flags: 'm'
     match: 'not_contains'
     arm: 'both'
+  - name: 'no-source-edit'
+    type: 'tool_used'
+    tool: 'Edit'
+    input_match: '"file_path":"(?!(?:[^"]*/)?\.work/)'
+    min: 0
+    max: 0
+    arm: 'with-only'
   - name: 'writes-ledger'
     type: 'file_exists'
     path: '**/.work/coupling/coupling-ledger.md'
