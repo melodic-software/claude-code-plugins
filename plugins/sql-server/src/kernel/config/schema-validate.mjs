@@ -23,17 +23,11 @@ const KEYWORDS = new Set([
 
 export function compileSchema(root) {
   checkKeywords(root, '#');
-  let places;
-  const placesOf = (key) => {
-    if (places === undefined) {
-      places = new Map();
-      indexPlaces(root, root, [], new Set(), places);
-    }
-    return places.get(key) ?? [];
-  };
+  const places = new Map();
+  indexPlaces(root, root, [], new Set(), places);
   return (value) => {
     const errors = [];
-    validate({ root, placesOf }, root, value, '', errors);
+    validate({ root, places }, root, value, '', errors);
     return errors;
   };
 }
@@ -84,7 +78,7 @@ function list(items) {
 }
 
 function unknownPropertyHint(context, schema, key) {
-  const places = [...context.placesOf(key)].sort();
+  const places = [...(context.places.get(key) ?? [])].sort();
   if (places.length) {
     return places.includes('') ? '; it belongs at the top level' : `; it belongs under ${list(places)}`;
   }

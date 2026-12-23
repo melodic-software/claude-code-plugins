@@ -253,6 +253,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   function recordConnect(environment, settings, trial, failed) {
     if (!(settings.breaker.enabled ?? true)) return;
     const breaker = breakerFor(environment, settings);
+    if (trial) breaker.trial = false;
     if (!failed) {
       if (breaker.open) log({ event: 'breaker-closed', environment });
       Object.assign(breaker, { failures: 0, open: false, breakMs: settings.breaker.breakMs });
@@ -356,24 +357,15 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   }
 
   async function connect(request) {
-    const { settings } = request;
-    const { environment } = request.binding;
-    const trial = passBreaker(environment, settings);
-    try {
-      return await openConnection(request, trial);
-    } finally {
-      if (trial) breakerFor(environment, settings).trial = false;
-    }
-  }
-
-  async function openConnection(request, trial) {
     const { binding, settings, role, deadline, signal, identity, auth } = request;
     const environment = binding.environment;
+    const trial = passBreaker(environment, settings);
     const signIn = () =>
       within(
         () => identity.authFor(environment, auth, { role, signal, server: binding.server, port: binding.port }),
         { deadline, phase: 'secret', environment, signal },
       ).catch((error) => {
+        if (trial) breakerFor(environment, settings).trial = false;
         if (error instanceof OutcomeError || error instanceof CallCancelled) throw error;
         throw new OutcomeError(error instanceof Error ? error.message : `${environment}: the identity provider failed`, {
           code: 'auth-failed',
@@ -395,7 +387,10 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       } catch (raw) {
         const error = connectOutcome(raw, environment);
         if (raw?.closing !== undefined && error !== raw) error.closing = raw.closing;
-        if (error instanceof CallCancelled) throw error;
+        if (error instanceof CallCancelled) {
+          if (trial) breakerFor(environment, settings).trial = false;
+          throw error;
+        }
         const refused = Boolean(request.refusalExpected) && raw?.kind === 'login';
         if (!refused && raw?.kind === 'login' && raw.number === LOGIN_FAILED && (await loginHook(environment, role)) && mayRetry()) {
           authentication = await signIn();
@@ -416,13 +411,17 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
               );
             } catch (stopped) {
               clock.clearTimeout(timer);
+              if (trial) breakerFor(environment, settings).trial = false;
               throw stopped;
             }
             continue;
           }
         }
-        const databaseRefused = raw?.kind === 'login' && DATABASE_REFUSALS.has(raw.number);
-        if (!refused && !databaseRefused) recordConnect(environment, settings, trial, countsForBreaker(error));
+        if (refused || (raw?.kind === 'login' && DATABASE_REFUSALS.has(raw.number))) {
+          if (trial) breakerFor(environment, settings).trial = false;
+        } else {
+          recordConnect(environment, settings, trial, countsForBreaker(error));
+        }
         throw error;
       }
     }
