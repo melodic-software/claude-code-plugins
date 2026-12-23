@@ -69,7 +69,8 @@ default. No action → route on context (a pasted line → `meter`; a "does this
   below.
   When the writer asks for the finished line, still reply with the numbered, bracketed template,
   offer `/songwriting:co-write` for the line, and end the reply there: run co-write only after the
-  writer says yes. When co-write asked for the template, return it to co-write instead.
+  writer says yes. When a skill that emits lines asked for the template, as the
+  [line gate](../../context/line-emission-gate.md) requires, return it to that skill instead.
 
 ## Persistence and template overrides
 
