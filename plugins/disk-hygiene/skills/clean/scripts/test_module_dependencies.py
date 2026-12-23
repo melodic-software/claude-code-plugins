@@ -134,6 +134,10 @@ class MigratedModuleTests(unittest.TestCase):
         self.assertIn("vcs_probes", exports)
         skipped = {*MIGRATED, "_runtime", "facade_exports"}
         used: set[str] = set()
+        taken: set[str] = set()
+        for name in MIGRATED:
+            tree = parse(ENGINE_LIB / f"{name}.py")
+            taken.update(symbol for _, symbol in package_imports(tree) if symbol)
         for path in (SCRIPTS / "hygiene.py", *ENGINE_LIB.glob("*.py")):
             if path.stem in skipped:
                 continue
@@ -143,6 +147,7 @@ class MigratedModuleTests(unittest.TestCase):
         for name in MIGRATED:
             with self.subTest(module=name):
                 self.assertEqual(set(), exports.get(name, set()) - used)
+        self.assertEqual(set(), taken & set().union(*exports.values()) - used)
 
 
 if __name__ == "__main__":

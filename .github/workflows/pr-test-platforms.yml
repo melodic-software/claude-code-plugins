@@ -32,6 +32,7 @@ jobs:
     outputs:
       windows-lanes: ${{ steps.plan.outputs.windows-lanes }}
       run-windows: ${{ steps.plan.outputs.run-windows }}
+      macos-lanes: ${{ steps.plan.outputs.macos-lanes }}
       run-macos: ${{ steps.plan.outputs.run-macos }}
       steps: ${{ steps.plan.outputs.steps }}
     steps:
@@ -104,6 +105,10 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 32
     cache-mode: none
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.select-tests-windows.outputs.macos-lanes) }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,7 +122,7 @@ jobs:
         uses: $/.github/actions/run-platform-lane
         with:
           mode: run
-          lane: test-macos-planning-shared
+          lane: ${{ matrix.lane }}
           steps-json: ${{ needs.select-tests-windows.outputs.steps }}
       - name: Log the API budget at the end
         if: always()

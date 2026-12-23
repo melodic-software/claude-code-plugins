@@ -7,7 +7,7 @@
 #            resolved target is in Test Python.
 # NEVER list plugins/session-flow/scripts/harness/hop_chain.test.sh (12 unique CLI tests).
 
-# --- Category (A): 55 pure wrappers ---
+# --- Category (A): 54 pure wrappers ---
 # disk-hygiene (8)
 pure plugins/disk-hygiene/skills/clean/scripts/deep_inventory.test.sh plugins/disk-hygiene/skills/clean/scripts/test_deep_inventory.py plugins/disk-hygiene/skills/clean/scripts/test_deep_inventory_bounded_stores.py
 pure plugins/disk-hygiene/skills/clean/scripts/engine_context.test.sh plugins/disk-hygiene/skills/clean/scripts/test_engine_context.py
@@ -34,13 +34,12 @@ pure plugins/evals/skills/plugin-eval/scripts/win-test.test.sh plugins/evals/ski
 pure plugins/evals/skills/validate/scripts/check-matchers.test.sh plugins/evals/skills/validate/scripts/test_check_matchers.py
 pure plugins/evals/skills/validate/scripts/validate-cases.test.sh plugins/evals/skills/validate/scripts/test_validate_cases.py
 
-# harness-ops (6)
+# harness-ops (5)
 pure plugins/harness-ops/lib/spawn_noise.test.sh plugins/harness-ops/lib/test_spawn_noise.py
 pure plugins/harness-ops/skills/audit-install-state/scripts/install_state.test.sh plugins/harness-ops/skills/audit-install-state/scripts/test_install_state.py
 pure plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.test.sh plugins/harness-ops/skills/audit-native-overlap/scripts/test_overlap.py
 pure plugins/harness-ops/skills/audit-plugin-landscape/scripts/landscape_ages.test.sh plugins/harness-ops/skills/audit-plugin-landscape/scripts/test_landscape_ages.py
 pure plugins/harness-ops/skills/behavior-probes/scripts/probe.test.sh plugins/harness-ops/skills/behavior-probes/scripts/test_probe.py
-pure plugins/harness-ops/skills/changelog/scripts/native_drift.test.sh plugins/harness-ops/skills/changelog/scripts/test_native_drift.py
 
 # knowledge (8)
 pure plugins/knowledge/skills/docpage-digest/scripts/check-fences-exact.test.sh plugins/knowledge/skills/docpage-digest/scripts/test_check_fences_exact.py

@@ -527,6 +527,42 @@ fi
 cache_run "$r5" "$pd5" "$CONV_SUBJECT"
 assert_exit "cache: the appeared YAML's pattern is what is served warm" 0 "$CACHE_RC"
 
+unset STANDARDS_DIR
+std_ship() {
+  mkdir -p "$1/components/commit-convention"
+  printf "subject_pattern: '%s'\npr_title_pattern: Same as \`subject_pattern\`.\n" "$2" \
+    >"$1/components/commit-convention/commit-convention.yml"
+}
+std="$(newrepo "standards_repository: acme/rules")"
+std_co="$std/.git/info/lefthook-remotes/rules-main"
+std_pd="$TEST_TMPDIR/pdata-standards"
+cache_run "$std" "$std_pd" "$VIOLATING"
+assert_exit "standards: named but not checked out: the commit goes through" 0 "$CACHE_RC"
+assert_contains "standards: named but not checked out: the notice names the repository" "$GUARD_OUT" "names acme/rules"
+assert_contains "standards: named but not checked out: the notice gives the fix" "$GUARD_OUT" "lefthook install"
+std_ship "$std_co" '^[A-Z]+-[0-9]+: .+'
+cache_run "$std" "$std_pd" "$VIOLATING"
+assert_exit "standards: the checkout's pattern blocks a violating subject" 2 "$CACHE_RC"
+cache_run "$std" "$std_pd" "$CONFORMING"
+assert_exit "standards: the checkout's pattern allows a conforming subject" 0 "$CACHE_RC"
+cache_run "$std" "$std_pd" "gh pr create --title 'junk title'"
+assert_exit "standards: the checkout's PR-title pattern blocks a violating title" 2 "$CACHE_RC"
+std_wt="$TEST_TMPDIR/standards-wt"
+git -C "$std" -c user.name=t -c user.email=t@example.invalid commit -qm base
+git -C "$std" worktree add -q "$std_wt"
+cache_run "$std_wt" "$std_pd" "$VIOLATING"
+assert_exit "standards: a linked worktree reads the same checkout" 2 "$CACHE_RC"
+std_ship "$std_co" '^(feat|fix): .+'
+touch -d '+1 minute' "$std_co/components/commit-convention/commit-convention.yml"
+for std_repo in "$std" "$std_wt"; do
+  cache_run "$std_repo" "$std_pd" "$CONFORMING"
+  assert_exit "standards: a refreshed checkout replaces the cached pattern (${std_repo##*/})" 2 "$CACHE_RC"
+done
+std_env="$TEST_TMPDIR/standards-env"
+std_ship "$std_env" '^[A-Z]+-[0-9]+: .+'
+STANDARDS_DIR="$std_env" cache_run "$std" "$std_pd" "$CONFORMING"
+assert_exit "standards: STANDARDS_DIR replaces the cached pattern" 0 "$CACHE_RC"
+
 r6="$(newrepo "")"
 addfolder "$r6" "$TICKET"
 pd6="$TEST_TMPDIR/pdata-team-yaml"

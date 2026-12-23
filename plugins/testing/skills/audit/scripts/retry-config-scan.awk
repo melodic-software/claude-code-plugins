@@ -156,9 +156,9 @@ function vitest_scan(    i, j, s, rawline, c, d, seg_start, seg_colon, key, val,
         for (k = d; k >= 1; k--) if (PARENT[k] == "test") { under = 1; break }
         if (!under) continue
         if (key == "retry" || (key == "count" && PARENT[d] == "retry")) {
-          ve = value_end(s, j + 1)
+          ve = value_end(s, j + 1, "{[(", "}])")
           val = trim(substr(rawline, j + 1, ve - j))
-          if (val == "") val = continued_value(i)
+          if (val == "") val = continued_value(i, "{[(", "}])")
           if (key == "retry" && val ~ /^\{/) continue
           ret_n++
           R_LINE[ret_n] = i; R_VAL[ret_n] = val; R_KEY[ret_n] = key == "count" ? "retry.count" : "retry"
@@ -179,26 +179,6 @@ function vitest_scan(    i, j, s, rawline, c, d, seg_start, seg_colon, key, val,
   emit(exempt ? "X" : "F", R_LINE[first], val " under a test key; Vitest has no option that fails a run on a retry-earned pass")
 }
 
-function continued_value(i,   k, ve) {
-  for (k = i + 1; k <= nlines; k++) {
-    if (MASKL[k] ~ /^[[:space:]]*$/) continue
-    ve = value_end(MASKL[k], 1)
-    return trim(substr(RAWL[k], 1, ve))
-  }
-  return ""
-}
-
-function value_end(s, from,   k, n, c, ld) {
-  ld = 0; n = length(s)
-  for (k = from; k <= n; k++) {
-    c = substr(s, k, 1)
-    if (c == "{" || c == "[" || c == "(") { ld++; continue }
-    if (c == "}" || c == "]" || c == ")") { if (ld == 0) return k - 1; ld--; continue }
-    if (c == "," && ld == 0) return k - 1
-  }
-  return n
-}
-
 
 function jest_scan(    i, s, r, ve, arg, seen, kind) {
   seen = 0
@@ -206,9 +186,9 @@ function jest_scan(    i, s, r, ve, arg, seen, kind) {
     s = MASKL[i]; r = RAWL[i]
     while (match(s, /(^|[^A-Za-z0-9_$.])jest[[:space:]]*\.[[:space:]]*retryTimes[[:space:]]*\(/)) {
       s = substr(s, RSTART + RLENGTH); r = substr(r, RSTART + RLENGTH)
-      ve = value_end(s, 1)
+      ve = value_end(s, 1, "{[(", "}])")
       arg = trim(substr(r, 1, ve))
-      if (arg == "" && s ~ /^[[:space:]]*$/) arg = continued_value(i)
+      if (arg == "" && s ~ /^[[:space:]]*$/) arg = continued_value(i, "{[(", "}])")
       seen = 1
       if (is_int(arg) && arg + 0 <= 0) { emit("D", i, "retries-not-configured"); continue }
       kind = (RAWL[i] ~ EXEMPT_ERE || (i > 1 && RAWL[i - 1] ~ EXEMPT_ERE)) ? "X" : "F"

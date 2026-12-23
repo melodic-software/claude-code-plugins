@@ -27,7 +27,7 @@ function seedBase(baseDir: string): void {
   }
 }
 
-test("stagePlugins copies the four plugins and overwrites .mcp.json with empty servers", (t) => {
+test("stagePlugins copies the harness-ops plugin and overwrites .mcp.json with empty servers", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "uac-stage-plugins-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const baseDir = path.join(dir, "base");

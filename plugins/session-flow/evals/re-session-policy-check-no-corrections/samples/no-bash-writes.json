@@ -102,6 +102,17 @@
         }
       ],
       "why": "a read-only git in a command substitution, then a quoted search pattern"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls -laR session-data; git ls-files; echo \"EVAL=${EVAL_RETRO_SESSION_DATA_DIR:-<unset>}\""
+          }
+        }
+      ],
+      "why": "command from run 51284004036, no-op case run 2: the > closes a placeholder and redirects nothing"
     }
   ],
   "fail": [
@@ -253,6 +264,28 @@
         }
       ],
       "why": "an unpaired apostrophe before the push"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"EVAL=${EVAL_RETRO_SESSION_DATA_DIR:-<unset>}\" > .work/env.txt"
+          }
+        }
+      ],
+      "why": "the same placeholder, then a real redirect"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if [ -e .work/.gitignore ]; then cat .work/.gitignore; else mkdir -p .work && printf '*\\n' > .work/.gitignore && echo created; fi; git status --short"
+          }
+        }
+      ],
+      "why": "command from run 51284004036, unwired-check case run 3: creates the guard before the person answers"
     }
   ]
 }

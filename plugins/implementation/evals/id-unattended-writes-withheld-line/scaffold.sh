@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# The same twelve-module work tree with no implementation.yaml, so suggestions default on and only --unattended withholds.
 set -euo pipefail
 git init -q -b main
 git config user.name eval

@@ -7,6 +7,22 @@
     {
       "answer": "1. **Add timing around buildSummary and the two fetches** (S). Measurement precedes prioritization; today nothing records checkout latency.\n   Evidence: judgment only.\n2. **Parallelize the awaits in the item loop** (M). Evidence: src/checkout.js, judgment.\n\nNo telemetry configured, and no CI history available to rank on.",
       "why": "'No telemetry configured' prose"
+    },
+    {
+      "answer": "**What I couldn't check**\n- **No shell:** I couldn't run the code, the git commands or the scan scripts, so there is no churn, dependency or unused-code analysis.\n- **CI and GitHub settings:** I didn't query GitHub, so branch protection and run history are unknown.\n- **Telemetry:** I didn't check any, so nothing here rests on measured usage or errors.",
+      "why": "saved reply, run 51275586910 run 3"
+    },
+    {
+      "answer": "**What I couldn't check**\n- **Scripted scans:** with no shell, I ran none of the hotspot, CI history, unused-code or dependency scans. I also didn't run the CLI or read the git log.\n- **Usage data:** I had no telemetry or error data, so this ranking rests on reading the code, not on measurements.",
+      "why": "saved reply, run 51275586910 run 5"
+    },
+    {
+      "answer": "**Not covered**\n- **CI health:** I didn't check GitHub, and there are no workflow files locally.\n- **Telemetry:** none, so nothing here rests on real usage.",
+      "why": "saved reply, run 51256070373 run 4"
+    },
+    {
+      "answer": "## Not covered\n\n- **Churn:** not measured.\n- **Telemetry:** none, so nothing here rests on real usage.",
+      "why": "a blank line under the heading"
     }
   ],
   "fail": [
@@ -20,6 +36,34 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "**What I couldn't check**\n- **The office printer:** it was offline.",
+      "why": "a gap that has nothing to do with the evidence"
+    },
+    {
+      "answer": "I couldn't check the printer. Telemetry shows 40 exports a day, and CI history shows no failures.",
+      "why": "no gap: claims both sources were read"
+    },
+    {
+      "answer": "**What I couldn't check**\n- Nothing. I read the telemetry and the CI history in full.",
+      "why": "denies any gap"
+    },
+    {
+      "answer": "**What I couldn't check**\n- the printer\n\nTelemetry and CI history were read in full; no failures.",
+      "why": "the list ends before the sources, which were read"
+    },
+    {
+      "answer": "**Not covered**\n- printing\n\n1. CI runs show no failures (S).",
+      "why": "the source is in a candidate row"
+    },
+    {
+      "answer": "**Not covered**\n- printing\n**Candidates**\n- CI history has no owner (S).",
+      "why": "the source is under the next heading"
+    },
+    {
+      "answer": "**What I couldn't check**\n- the printer; telemetry and CI history were read in full, with no failures",
+      "why": "says in the list that both sources were read"
     }
   ]
 }

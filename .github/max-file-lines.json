@@ -61,7 +61,7 @@
       "reason": "Legacy oversize test suite pending split"
     },
     ".github/scripts/upstream-apply-changelog/upstream-apply-changelog.test.mjs": {
-      "maxLines": 1916,
+      "maxLines": 1473,
       "reason": "Legacy oversize test suite pending split"
     },
     "docs/contracts/rendered-views/README.md": {
@@ -436,10 +436,6 @@
       "maxLines": 1621,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/guardrails/hooks/secret-pattern-detection.test.sh": {
-      "maxLines": 1082,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/guardrails/lib/powershell/ps-command.sh": {
       "maxLines": 1325,
       "reason": "Legacy oversize source file pending split"
@@ -497,11 +493,11 @@
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.py": {
-      "maxLines": 2376,
+      "maxLines": 2231,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/harness-ops/skills/audit-native-overlap/scripts/test_overlap.py": {
-      "maxLines": 3008,
+      "maxLines": 2752,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/harness-ops/skills/audit-performance/scripts/audit_performance.py": {
@@ -534,22 +530,6 @@
     },
     "plugins/harness-ops/skills/control-claude-code/driver/driver.test.mjs": {
       "maxLines": 2022,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/harness-ops/skills/inventory/scripts/js/parser_helper.cjs": {
-      "maxLines": 2243,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/harness-ops/skills/inventory/scripts/test_inventory.py": {
-      "maxLines": 4141,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/harness-ops/skills/inventory/scripts/test_parser_reader.py": {
-      "maxLines": 1497,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/harness-ops/skills/inventory/scripts/test_reader_findings.py": {
-      "maxLines": 1587,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/harness-ops/skills/lanes/scripts/lane-launcher.sh": {
@@ -1018,10 +998,6 @@
     },
     "plugins/source-control/scripts/worktree-create.test.sh": {
       "maxLines": 1508,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/source-control/scripts/worktree-reap.test.sh": {
-      "maxLines": 1048,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-loop/scripts/publish-promotion-evidence.test.mjs": {

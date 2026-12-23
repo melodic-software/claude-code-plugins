@@ -92,8 +92,8 @@ Options reference lists the key.
 `native_suggestions` (`off` or `on`, default `off`) sets whether
 `/implementation:implement-dispatch` offers `/batch`, a Claude Code command only you can run. A
 repository's `native_suggestions` in `docs/conventions/implementation.yaml` beats the option. A run
-called with `--unattended` never offers it and writes `Withheld suggestion (unattended): /batch`
-instead.
+called with `--unattended` never offers it and, with the value `on`, writes
+`Withheld suggestion (unattended): /batch` instead; with `off` it writes neither.
 
 Testing cadence is project policy. TDD remains the fallback when the consuming project's
 `CLAUDE.md` or rules do not declare another cadence. To opt out, add an explicit project

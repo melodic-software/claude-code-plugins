@@ -18,7 +18,7 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 | `on-mutation-tests` | one sticky PR or issue comment on mutation findings (`publish-mutation-report` job) | concurrency: `on-mutation-tests`, `cancel-in-progress: false`; [details](posting-lanes-details.md#post-merge-and-release) |
 | `release-publish-plugins` | release commit/branch/PR, auto-merge | concurrency: `release-plugins`; [details](posting-lanes-details.md#post-merge-and-release) |
 | `pr-run-plugin-evals` | eval-pair record comment on the PR in compare mode (`compare-record` job) | concurrency: `compare-prepare` in `eval-compare-prepare-<pr>`, `queue: max`; each later stage in `eval-compare-<pr>-<sha256 of target, case, cases, tag and probes>-<stage>`, `cancel-in-progress: true` |
-| `upstream-apply-changelog` | branches, PRs, handoff issues | concurrency: `upstream-apply-changelog`, `queue: max` |
+| `upstream-apply-changelog` | handoff issues | concurrency: `upstream-apply-changelog`, `queue: max` |
 | `on-tidy-code` | tidy branches and PRs | concurrency: `on-tidy-code`, `cancel-in-progress: false` |
 | `on-scan-architecture` | files issues | concurrency: `on-scan-architecture`, `cancel-in-progress: false` |
 | `measure-skill-edit` | branch and draft PR | concurrency: `measure-skill-edit-<plugin>-<skill>`, `cancel-in-progress: false` |
