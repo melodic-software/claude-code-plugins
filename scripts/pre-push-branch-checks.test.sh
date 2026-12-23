@@ -722,11 +722,11 @@ run_hook
 expect "a .test.mjs under outside-node-exclusions.txt passes node-suite-wrappers without a .test.sh" 0
 
 topic
-mkdir -p "$f/plugins/miro/extra"
-cat >"$f/plugins/miro/extra/subproject-suite.test.mjs" <<'EOF'
+printf 'scripts/custom-subproject/pkg scripts/custom-subproject/\n' >>"$f/scripts/node-subprojects.txt"
+mkdir -p "$f/scripts/custom-subproject"
+cat >"$f/scripts/custom-subproject/subproject-suite.test.mjs" <<'EOF'
 export const x = 1;
 EOF
-fragment miro 0000000e
 commit "$f" node-subproject-suite
 run_hook
 expect "a .test.mjs under a node-subprojects.txt owner passes node-suite-wrappers without a .test.sh" 0
