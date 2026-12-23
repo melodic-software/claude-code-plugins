@@ -125,8 +125,8 @@ evals/fixtures/repo-scaffold-guard.sh
 reference/issue-body-contract.json
 
 # Dedicated check: the managed-files guard. Cluster line for the duplication audit: the
-# synced repository copy and the synced plugin copies.
-docs/contracts/issue-body/contract.json -> plugins/*/reference/issue-body-contract.json
+# two synced plugin copies.
+plugins/bugs/reference/issue-body-contract.json -> plugins/work-items/reference/issue-body-contract.json
 
 # Dedicated check: scripts/gitleaks-vendor-copies.test.sh. The license that
 # travels with the vendored gitleaks rules. Canonical:
