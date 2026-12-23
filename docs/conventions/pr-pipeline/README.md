@@ -4,7 +4,7 @@ Vertical-slice pointer hub for CI and automation lanes (`#20855`, `#20856`, `con
 
 ## Canonical sources
 
-- **ADR:** [ADR 0148](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md)
+- **ADR:** [ci-workflows ADR 0003](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0003-run-shared-automation-from-this-repository-as-capability-workflows.md)
 - **Config:** [`automation.json`](../../../automation.json) (runners, stages, routing, CONWIP `10/25`, OTel)
 - **Glossary:** [`automation-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md)
 - **`ci-workflows` modules:** [`capabilities`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/capabilities) and [`shared`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/shared) ([capability map](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-capability-map.md))
@@ -71,6 +71,15 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 ### Funding
 
 `.github/lane-funding.json`; `ci-workflows` `shared/configuration`.
+
+A role's API key comes only from a Claude Console organization linked to a plan the owner holds, so
+it spends that plan's
+[included credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-and-team-plans),
+which expire each billing cycle. The credits cover `claude -p` run with that organization's key, but
+not runs of the Claude Code GitHub Action, so an Action lane never gets a key. That organization must
+hold no purchased credits, keep auto-reload off and not be invoiced; otherwise requests keep running
+on that money after the included credits are spent. There is no paid backstop, because it would only
+delay the stop.
 
 ### Trust-root paths
 

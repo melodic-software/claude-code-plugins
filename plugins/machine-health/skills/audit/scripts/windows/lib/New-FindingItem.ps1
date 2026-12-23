@@ -9,7 +9,8 @@ ReadState closed set and the unmuted severity fold.
 A FindingKey names one listed item across runs so the owner can mute it:
 <kind>:<first 16 hex of SHA-256(lower(kind + "|" + identity fields joined by "|"))>.
 The kind list and each kind's identity fields are one-way; changing either
-orphans every stored mute in state/mutes.json. A process key's identity is
+orphans every stored mute in state/mutes.json. Ship such a change with a
+migration of mutes.json or under a new kind name. A process key's identity is
 the lowercased image file name (msedge.exe), never the process id.
 
 A check receives its muted keys as a -MutedKeys string[] argument; it never

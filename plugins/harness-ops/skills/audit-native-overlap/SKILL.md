@@ -98,10 +98,12 @@ Baked phrases live in frontmatter descriptions, measured against per-entry and l
 | Verdict | Means |
 |---|---|
 | `prefer-native` | Native surface does the job at least as well; ours routes to it |
-| `prefer-ours` | Ours is materially better (**reason required**) |
+| `prefer-ours` | Same job, but the native surface breaks the pull request contract or merge authority (**reason required**: the failed test) |
 | `complementary` | Distinct jobs; both keep their lane and name each other |
 | `superseded` | Native absorbed ours; retirement candidate |
-| `defer` | Undetermined (gated, experimental, or unverifiable) |
+| `defer` | Undetermined: the evidence cannot judge it yet (experimental or unverifiable) |
+
+To choose one, apply the ordered tests in [`reference/choosing-a-verdict.md`](reference/choosing-a-verdict.md).
 
 <!-- fresh-eyes-exempt: external-input -- recommendations are judgments about components and native surfaces this context did not produce; the binding verdict is written by a person or by a session acting on the owner's recorded direction, recorded in the store, never this run's -->
 A run may **recommend** a verdict with reasoning; it **never records one**. A human (or session acting on the owner's recorded direction) writes store rows; an unattended run never does. Never touch a component file before a non-`defer` verdict exists in the store. Session-provided (cloud) surfaces stay `defer` with a live-roster observation and no baked line.

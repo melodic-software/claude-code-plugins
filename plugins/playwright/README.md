@@ -116,6 +116,12 @@ observed in the marketplace's browser-tools benchmark. Recheck when the
 upstream version moves: if its skill closes these gaps, plan the switch
 to it as its own change.
 
+We also tried two alternatives in October 2026. `vercel-labs/agent-browser` 0.38.2 showed no
+reliability gain (both tools passed every trial) and did not report uncaught page exceptions.
+`playwright-recast` 0.23.0 zoomed to the wrong places, cut the camera hard and had no hook for
+effects, so `/playwright:demo-video` edits its own videos. Remotion was not adopted because companies
+of more than three people need a [paid license](https://www.remotion.dev/docs/license/pricing).
+
 ## Install
 
 ```shell

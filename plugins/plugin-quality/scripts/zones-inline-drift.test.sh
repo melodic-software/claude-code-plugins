@@ -48,7 +48,7 @@ resolver_and_contract() {
 }
 
 resolver_and_contract "snapshot path pattern" "~/.claude/context-usage/context/<session_id>.json" \
-  'dir="$HOME/.claude/context-usage"' 'snap="$dir/context/$sid.json"'
+  'snap="$HOME/.claude/context-usage/context/$sid.json"'
 resolver_and_contract "published zone field" "- zone:" ".zone"
 resolver_and_contract "freshness field" "- valid_until:" ".valid_until"
 resolver_and_contract "session id field" "- session_id:" ".session_id"

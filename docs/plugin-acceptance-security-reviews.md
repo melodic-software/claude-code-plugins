@@ -15,8 +15,8 @@ mod delta's line that its `tool.call` hook denies a call in blocking mode no lon
 
 ## Review record: `miro` (first-party MCP server, ACCEPT, 2026-07-12)
 
-The first-party trust accept behind the SHIP verdict in
-[ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md):
+The first-party trust accept behind the plugin's own SHIP under rule 2 of the
+[MCP carry decision](migration-playbook.md#mcp-servers-as-a-plugin-component-carry-decision):
 
 - **Vendor / provenance.** First-party: a thin wrapper (authored in-house) over Miro's official REST
   API client (`@mirohq/miro-api`); `plugin.json` `author` = Melodic Software. Not a third-party remote
@@ -595,8 +595,8 @@ Reviewed at `0.0.0`, the plugin's first version, on 2026-12-13; a version bump a
 surface re-triggers this review. This is a **third-party trust delegation**: the plugin's entire
 function is one remote server operated by Suno, so surfaces 2, 5 and 6 carry the weight. It is a
 rule-2 SHIP (a dedicated server plugin, useless without its server), not an exception to the carry
-discriminator, and not one of ADR 0092's verdicts; the carry decision is
-[ADR 0151](adr/0151-ship-suno-s-official-mcp-server-in-a-dedicated-suno-plugin.md). Upstream facts below were fetched on
+discriminator; that rule is in the playbook's
+[MCP carry decision](migration-playbook.md#mcp-servers-as-a-plugin-component-carry-decision). Upstream facts below were fetched on
 2026-12-13.
 
 - **Code execution (1).** None. No hooks, no scripts, no skills, no `bin/`, no `allowed-tools`.

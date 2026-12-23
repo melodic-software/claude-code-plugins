@@ -13,12 +13,11 @@ shell: bash
 
 ## Pre-computed context
 
-Four of `check`'s read-only probes run at load time. Read the values below; do not re-issue them.
+Three of `check`'s read-only probes run at load time. Read the values below; do not re-issue them.
 
 `jq` (a path = present, `absent` = missing): !`command -v jq 2>/dev/null || echo "absent"`
 `node` (a path = present, `absent` = missing): !`command -v node 2>/dev/null || echo "absent"`
 `zones.json` contents, capped at 40 lines, or one token distinguishing an absent file from an unreadable one: !`if [ -e "$HOME/.claude/context-usage/zones.json" ]; then head -40 "$HOME/.claude/context-usage/zones.json" 2>&1 || echo "(present but unreadable)"; else echo "(absent)"; fi`
-Leftover directory from the plugin's earlier name (its entries, or `(absent)`): !`if [ -d "$HOME/.claude/context-guard" ]; then ls -A "$HOME/.claude/context-guard" 2>&1; echo "compaction markers: $(find "$HOME/.claude/context-guard/context" -maxdepth 1 -name '*.compacted' 2>/dev/null | wc -l)"; else echo "(absent)"; fi`
 
 ## Purpose
 
@@ -154,42 +153,8 @@ to start on some hosts because the path is too long, while reading a named file 
    - The module reads its options when it loads, and only then; the README's Configuration
      section points at when a changed option reloads it. The marker hook reads its value at session
      start.
-8. **Directory left by the earlier name** (migration). Read the pre-computed leftover value.
-   `(absent)` → PASS. Otherwise FAIL "drift: `~/.claude/context-guard/` is left from the plugin's
-   earlier name", list its entries and its compaction-marker count (each marker records a
-   session compacted before the rename; the module still reads them there until they move), and say
-   whether the user `settings.json` `statusLine` command names that directory. When it holds
-   `zones.json` and `~/.claude/context-usage/zones.json` is absent, add the drift line "zones.json
-   still in the earlier directory": the module reads the operator's overrides from there until
-   `apply` moves them. Remediation: `apply`, which moves it (see "Earlier-name directory" below).
-   A session still running the plugin under its earlier name recreates `context/` there until it
-   ends.
 
 ## `apply` (writes only `~/.claude/context-usage/`, on explicit request)
-
-### Earlier-name directory (migration)
-
-Runs first, on every `apply` form, when `~/.claude/context-guard/` exists:
-
-1. `zones.json`: when `~/.claude/context-usage/zones.json` is absent, move the old file there
-   unchanged (create the directory with mode 700). When both exist and differ, keep both, report
-   the two band sets, and stop this section: the operator chooses which to keep.
-2. `cache-line.mjs`: when the old directory holds one, copy
-   `${CLAUDE_PLUGIN_ROOT}/scripts/cache-line.mjs` to `~/.claude/context-usage/cache-line.mjs`.
-   When the `statusLine` in effect (found as in `apply cache-line` step 2) names the old path,
-   print the same `statusLine` with that path replaced by `~/.claude/context-usage/cache-line.mjs`
-   for the operator to paste; never write it.
-3. Compaction markers: move each `context/<session_id>.compacted` to
-   `~/.claude/context-usage/context/` (create it with mode 700), never over a marker already there.
-   A marker is written only at a compaction, so a resumed session that lost it would read as never
-   compacted.
-4. Remove `~/.claude/context-guard/` (its snapshots are per-session state the module writes
-   afresh) unless step 1 stopped, a marker could not move, the `statusLine` still names it, or a
-   file in its `context/` changed within the staleness seconds in
-   `${CLAUDE_PLUGIN_ROOT}/hooks/zone-defaults.ts` (a session still running the plugin under its earlier name; a later `apply` finishes it). Report
-   what moved, what was copied and what was removed.
-
-### Zone bands
 
 `zones.json` holds the operator's overrides only. The module lays it over the shipped defaults in
 `${CLAUDE_PLUGIN_ROOT}/hooks/zone-defaults.ts` key by key, so a key the file leaves out follows the
@@ -243,9 +208,8 @@ when the operator confirms. The `defaults` argument changes only how a present f
    preserved), and remind that the module re-reads the file on its next reading and publishes the
    result in the snapshot. No restart needed.
 
-`apply` never touches `settings.json`, the snapshot directory (beyond the earlier-name
-migration's marker move), or anything in `~/.claude/context-usage/` other than `zones.json` and
-the earlier-name migration above.
+`apply` never touches `settings.json`, the snapshot directory, or anything in
+`~/.claude/context-usage/` other than `zones.json`.
 
 ## `apply cache-line` (writes only `~/.claude/context-usage/cache-line.mjs`, on explicit request)
 
@@ -296,8 +260,6 @@ or drop the bare segment, first. Readers then read `unknown` and take their cons
   other Claude Code settings file; `apply cache-line` prints the statusLine edit for the operator
   to paste.
 - Install `jq`, `node` or any system package.
-- Write to the snapshot directory `~/.claude/context-usage/context/`, except moving `.compacted`
-  markers there in the earlier-name migration; the module owns those files.
-- Write anywhere outside `~/.claude/context-usage/zones.json` and, on `apply cache-line` or the
-  earlier-name migration only, `~/.claude/context-usage/cache-line.mjs`, including the sibling
-  `rate-limits` directory. The migration's one removal is the earlier-name directory.
+- Write to the snapshot directory `~/.claude/context-usage/context/`; the module owns those files.
+- Write anywhere outside `~/.claude/context-usage/zones.json` and, on `apply cache-line` only,
+  `~/.claude/context-usage/cache-line.mjs`, including the sibling `rate-limits` directory.

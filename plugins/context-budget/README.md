@@ -39,7 +39,7 @@ saving.
 A mod shows what the session's context is made of right now, by category, with each category's
 tokens, share of the window and theme color. It needs Claude Code 2.1.287 or later; mods are
 unsupported below that, and the plugin ships no shim
-([ADR 0052](../../docs/adr/0052-adopt-claude-code-mods.md)).
+([mod authoring](../../docs/contracts/mod-authoring/README.md#packaging-in-this-repository)).
 
 The `context_budget_enabled` on/off setting (boolean, default `true`) turns the whole module on or
 off across the user layer (`userConfig`) and repository layer

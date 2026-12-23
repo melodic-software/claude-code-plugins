@@ -132,6 +132,8 @@ class SessionCoreMixin:
                 "phase": {"kind": "live"},
                 "share": {"url": ""},
                 "guestKey": ids.token(9),
+                # Off so a guest's ask and research answers are shared on arrival: waiting for the host's Share,
+                # two of three people never found them (https://github.com/melodic-software/claude-code-plugins/pull/8412).
                 "settings": _settings_patch(
                     {**copy.deepcopy(DEFAULT_SETTINGS), "reviewAnswers": False},
                     settings or {},

@@ -1,4 +1,4 @@
-# Shared-library copies (ADR 0019): one `<canonical> <copy>` per line, repo-relative. Edit only the canonical; register a copy here, then run scripts/sync-shared-copies.sh.
+# Shared-library copies: one `<canonical> <copy>` per line, repo-relative. Edit only the canonical; register a copy here, then run scripts/sync-shared-copies.sh.
 lib/html-escape.mjs plugins/architecture/lib/html-escape.mjs
 lib/html-escape.mjs plugins/debugging/lib/html-escape.mjs
 lib/html-escape.mjs plugins/discovery/lib/html-escape.mjs

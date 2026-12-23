@@ -285,8 +285,10 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
      * apply_config: writes configText over the config file when the file's fingerprint is
      * expectedFingerprint and the text is a valid config, then reloads it under the same plan as
      * any reload. Refused (config-widening) when any key of the change from the config in force
-     * widens, and with no config in force, since a first valid config widens. Refused (project-not-allowed) while any environment of the config in force fences
-     * the session's project, or, with none in force, any environment of configText does. Returns
+     * widens, and with no config in force, since a first valid config widens.
+     * A widening change is refused even though a person approves the call: one approved prompt could
+     * otherwise point an existing credential at another server at the next start. Refused
+     * (project-not-allowed) while any environment of the config in force fences the session's project, or, with none in force, any environment of configText does. Returns
      * what applied and what is held by pointer and rule, never a value.
      *
      * @param {{ configText: string, expectedFingerprint: string, inside?: import('../policy/project-fence.mjs').ProjectInside }} change
