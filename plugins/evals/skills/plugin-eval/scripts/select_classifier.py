@@ -100,18 +100,25 @@ class SelectionState:
         self.modified_dispatchers: list[str] = []
         self.skill_or_agent_plugins: set[str] = set()
         self.no_run_paths: set[str] = set()
+        self.renamed_from: dict[str, str] = {}
         self.added_text: collections.defaultdict[str, set[str]] = (
             collections.defaultdict(set)
         )
 
     def _note_added_text(self, plugin: str, rel_path: str, owner: str) -> None:
         """Record a file that gains instruction text, unless `owner`, the skill or agent file it
-        belongs to, is new: a new one ships with its own case."""
+        belongs to, is new: a new one ships with its own case. A rename adds only new words."""
         select_mapping = self.deps.select_mapping
+        if rel_path in self.no_run_paths:
+            return
         if select_mapping.git_show(
             self.repo_root, self.merge_base, owner
         ) is not None and select_mapping.adds_instruction_text(
-            self.repo_root, self.diff_base, self.merge_base, rel_path
+            self.repo_root,
+            self.diff_base,
+            self.merge_base,
+            rel_path,
+            self.renamed_from.get(rel_path),
         ):
             self.added_text[plugin].add(rel_path)
 
@@ -160,6 +167,7 @@ class SelectionState:
                     self.no_run_paths.add(path_b)
                     expanded.append(("M", path_b))
                     continue
+                self.renamed_from[path_b] = path_a
                 expanded.append(("D", path_a))
                 expanded.append(("A", path_b))
             elif code == "C" and path_b is not None:
