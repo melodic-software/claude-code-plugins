@@ -87,6 +87,29 @@ assert_not_contains "a loaded file is not also reported as past the cap" "$OUT" 
 OUT=$(cd "$DEEP" && bash "$SCRIPT" --lines)
 assert_eq "--lines counts each file once over both routes (2 + 2*5)" "12" "$OUT"
 
+mkdir -p "$DEEP/.claude/rules"
+deep_total() {
+  rm -f "$DEEP/AGENTS.md" "$DEEP/CLAUDE.md" "$DEEP/CLAUDE.local.md" "$DEEP/.claude/CLAUDE.md" "$DEEP/.claude/rules/"*.md
+  while (($# > 0)); do
+    printf '%b' "$2" >"$DEEP/$1"
+    shift 2
+  done
+  OUT=$(cd "$DEEP" && bash "$SCRIPT" --breakdown)
+  printf '%s\n' "$OUT" | awk -F '\t' '$1 == "TOTAL" { print $2 "/" $3 }'
+}
+assert_eq "CLAUDE.local.md does not expand a file CLAUDE.md loaded at the fourth hop" "10/44" \
+  "$(deep_total CLAUDE.md '@a.md\n' CLAUDE.local.md '@d.md\n')"
+assert_eq ".claude/CLAUDE.md does not expand it either" "10/47" \
+  "$(deep_total CLAUDE.md '@a.md\n' .claude/CLAUDE.md '@../d.md\n')"
+assert_eq "a rule does not expand it either" "10/50" \
+  "$(deep_total CLAUDE.md '@a.md\n' .claude/rules/r.md '@../../d.md\n')"
+assert_eq "a rule loads before CLAUDE.local.md, so its short route expands the file" "12/63" \
+  "$(deep_total CLAUDE.local.md '@a.md\n' .claude/rules/r.md '@../../d.md\n')"
+assert_eq "AGENTS.md expands a file a rule loaded at the fourth hop" "12/63" \
+  "$(deep_total .claude/rules/r.md '@../../a.md\n' AGENTS.md '@d.md\n')"
+assert_eq "a root file already loaded at the fourth hop is not expanded as a root" "7/48" \
+  "$(deep_total CLAUDE.md '@h1.md\n' h1.md '@h2.md\n' h2.md '@h3.md\n' h3.md 'h\n@CLAUDE.local.md\n' CLAUDE.local.md 'l\n@x.md\n' x.md 'x\n')"
+
 CYC="$TEST_TMPDIR/cycle"
 make_repo "$CYC"
 printf '@x.md\n@y.md\n' >"$CYC/CLAUDE.md"

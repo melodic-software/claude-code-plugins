@@ -133,19 +133,42 @@ if [[ "$mode" == "--lines" || "$mode" == "--bytes" ]]; then
   exit 0
 fi
 
-USER_IL_ROOT="$(il_realpath "$USER_DIR")"
-declare -A counted=()
+roots="$(always_loaded_roots)"
+declare -A walks=() counted=()
+while IFS=$'\t' read -r _ root; do
+  [[ -z "$root" ]] || walks[$root]=pending
+done <<<"$roots"
+
+rules_as_listed() { find -L "$1/rules" -name '*.md' -type f 2>/dev/null; }
+
+walk_sharing_loaded() {
+  local root status path IL_ROOT="$1" IL_LOADED="|"
+  while IFS= read -r root; do
+    [[ -n "${walks[$root]:-}" ]] || continue
+    walks[$root]="$(il_walk "$root")"
+    while IFS=$'\t' read -r status path; do
+      [[ "$status" == root || "$status" == import ]] && IL_LOADED+="$path|"
+    done <<<"${walks[$root]}"
+  done
+}
+
+walk_sharing_loaded "$PROJECT_ROOT" < <(
+  printf '%s\n' CLAUDE.md .claude/CLAUDE.md
+  rules_as_listed .claude
+  echo CLAUDE.local.md
+)
+walk_sharing_loaded "$PROJECT_ROOT" < <(printf '%s\n' AGENTS.md .claude/AGENTS.md)
+walk_sharing_loaded "$(il_realpath "$USER_DIR")" < <(
+  printf '%s\n' "$USER_DIR/CLAUDE.md"
+  rules_as_listed "$USER_DIR"
+)
+
 rows=()
 row_keys=()
 lines_total=0
 bytes_total=0
 while IFS=$'\t' read -r scope root; do
   [[ -n "$root" ]] || continue
-  if [[ "$scope" == "user" ]]; then
-    IL_ROOT="$USER_IL_ROOT"
-  else
-    IL_ROOT="$PROJECT_ROOT"
-  fi
   while IFS=$'\t' read -r status path; do
     [[ -n "$path" ]] || continue
     [[ "$status" == root && "$root" == .claude/rules/* && "$path" != "$PROJECT_ROOT"/* ]] && status=external
@@ -162,8 +185,8 @@ while IFS=$'\t' read -r scope root; do
     [[ "$mode" == "--breakdown" ]] || continue
     rows+=("$(printf '%s\t%s\t%s\t%s\t%s' "$scope" "$status" "$l" "$b" "$(relpath "$path")")")
     row_keys+=("$key")
-  done < <(il_walk "$root")
-done < <(always_loaded_roots)
+  done <<<"${walks[$root]}"
+done <<<"$roots"
 
 tokens=$((bytes_total / 4))
 if [[ "$mode" == "--tokens" ]]; then

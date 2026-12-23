@@ -80,6 +80,7 @@ il_walk() {
   real="$(il_realpath "$file")"
   if ((depth == 0)); then
     printf 'root\t%s\n' "$real"
+    [[ "${IL_LOADED:-}" != *"|$real|"* ]] || return 0
     IL_SEEN="|$real|0|"
   fi
   while IFS= read -r imported; do
@@ -108,6 +109,6 @@ il_walk() {
       continue
     fi
     printf 'import\t%s\n' "$ireal"
-    il_walk "$ireal" "$next"
+    [[ "${IL_LOADED:-}" == *"|$ireal|"* ]] || il_walk "$ireal" "$next"
   done < <(il_imports_of "$real")
 }
