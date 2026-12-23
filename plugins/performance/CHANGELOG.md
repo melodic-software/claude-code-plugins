@@ -3,6 +3,12 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.8] - 2026-12-23
+
+### Removed
+
+- The performance glossary. The technique catalog now says itself what a cold start, a fresh load and a warm navigation are.
+
 ## [0.18.7] - 2026-12-23
 
 ### Changed

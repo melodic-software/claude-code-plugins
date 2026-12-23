@@ -3,6 +3,12 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.32.6] - 2026-12-23
+
+### Changed
+
+- The folder size scan does less work per file, and later elevated-pass steps no longer compile a type they do not use; results are the same.
+
 ## [0.32.5] - 2026-12-23
 
 ### Changed

@@ -3,6 +3,18 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.4.4] - 2026-12-23
+
+### Changed
+
+- `/work-items:track publish-plan` names `/verification:confirm` as the reader of a published plan, and no longer a pipeline activity that does not exist. The trusted-actor rule for readers stays the same.
+
+- The Gitea and Linear adapter seed READMEs list `change-link` and give test commands that run from the plugin. An unedited copy in your repository picks this up on the next `/work-items:setup apply`.
+
+### Removed
+
+- `/work-items:work`: the dispatch brief no longer asks the worker to return new terms for a `## Glossary candidates` section. The glossary lookup stays.
+
 ## [22.4.3] - 2026-12-23
 
 ### Changed
