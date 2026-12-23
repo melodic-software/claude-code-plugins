@@ -285,7 +285,7 @@ TWEOF
     ;;
 esac
 
-RRP_DIR="$(mktemp -d)"
+RRP_DIR="$WORK/rrp"
 mkdir -p "$RRP_DIR/nocyg" "$RRP_DIR/cyg"
 {
   printf '#!%s\n' "$BASH"
@@ -396,7 +396,6 @@ if [[ "$PHYS_RC" == 1 && "$PHYS_FLAG" == 1 ]]; then
 else
   fail "physical_path_to msys cygpath-only: rc=$PHYS_RC flag=$PHYS_FLAG"
 fi
-rm -rf "$RRP_DIR"
 
 dirname_is() {
   local got=""
@@ -409,7 +408,7 @@ dirname_is c.md .
 dirname_is C:/repo/x.md C:/repo
 dirname_is /c/x.md /c
 
-WU_WORK="$(mktemp -d)"
+WU_WORK="$WORK/wu"
 mkdir -p "$WU_WORK/repo/a/b/c"
 : >"$WU_WORK/repo/MARK"
 : >"$WU_WORK/repo/a/MARK"
@@ -466,7 +465,6 @@ wu_calls=""
 wu_hit=""
 hook::walk_up_to wu_hit . "$WU_WORK/repo" wu_never first
 if [[ "$wu_calls" == "."$'\n' ]]; then ok "walk_up_to: start of . asks once"; else fail "walk_up_to .: ${wu_calls//$'\n'/ }"; fi
-rm -rf "$WU_WORK"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

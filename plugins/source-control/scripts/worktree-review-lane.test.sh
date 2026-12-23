@@ -129,7 +129,7 @@ lane_sha() { sha256sum 2>/dev/null || shasum -a 256; }
 export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 unset GHX_BIN
 
-IFS=$'\t' read -r REPO _ORIGIN <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO _ORIGIN < <(mkrepo_with_origin) || exit 2
 printf '.work/\ndrafts/\n' >"$REPO/.gitignore"
 git -C "$REPO" add .gitignore
 GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO" commit -qm ignore

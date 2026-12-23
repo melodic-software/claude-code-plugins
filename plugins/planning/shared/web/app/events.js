@@ -1,8 +1,8 @@
 export function initEvents(ctx) {
   const {
-    Core, root, ui, phone, coarse, docked, lightOS, offs, on,
+    Core, root, ui, phone, coarse, docked, lightOS, on,
     dlgOpen, toast, hideToast, placeToast, reader, closeReader, lb, closeLb,
-    measureAll, Kit, revealInboxField,
+    measureAll, Kit,
   } = ctx;
 
   on(root, "input", e => { if (e.target.matches?.("textarea.vf-ta")) Kit.grow(e.target); });
@@ -29,7 +29,6 @@ export function initEvents(ctx) {
   });
   on(document, "visibilitychange", () => { if (document.visibilityState === "hidden") ctx.fn.markSeen(ui.cur); });
 
-  on(ctx.dom.bellPop, "focusin", e => { if (e.target.matches?.("textarea")) requestAnimationFrame(revealInboxField); });
   on(lightOS, "change", () => ctx.fn.applyTheme());
 
   on(window, "resize", () => {
@@ -39,12 +38,11 @@ export function initEvents(ctx) {
     measureAll();
   });
   const toastPane = new ResizeObserver(() => { if (toast.classList.contains("vf-on")) placeToast(); });
-  toastPane.observe(ctx.dom.center); offs.push(() => toastPane.disconnect());
+  toastPane.observe(ctx.dom.center);
   const toastChat = new ResizeObserver(() => { if (toast.classList.contains("vf-on") && ctx.fn.activeSheet() === ctx.dom.chat) placeToast(); });
   for (const el of [ctx.dom.mTyping, ctx.dom.mCount, ctx.dom.mReply, ctx.slots.chatSlot.chips, ctx.dom.mForm]) {
     if (el) toastChat.observe(el);
   }
-  offs.push(() => toastChat.disconnect());
 
   on(document, "keydown", e => {
     if (dlgOpen() || !ctx.dom.tour.hidden) return;

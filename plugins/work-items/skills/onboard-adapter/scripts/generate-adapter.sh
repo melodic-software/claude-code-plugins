@@ -146,32 +146,24 @@ if [[ -n "$HOST_SUFFIX" && "$SAMPLE_HOST" != *"$HOST_SUFFIX" ]]; then
   die_spec "api.sample_host '$SAMPLE_HOST' is not under api.host_suffix '$HOST_SUFFIX' — the generated fixture would fail its own guard"
 fi
 
-for v in "${ADAPTER_VERBS[@]}"; do
-  got="$(jq -r --arg v "$v" '.verbs[$v] | type' <<<"$SPEC_JSON" 2>/dev/null)"
-  [[ "$got" == "boolean" ]] ||
-    die_spec "verbs[\"$v\"] must be present and boolean (found: ${got:-absent})"
-done
-extra="$(jq -rc --argjson known "$(printf '%s\n' "${ADAPTER_VERBS[@]}" | jq -R . | jq -sc .)" \
-  '[(.verbs // {} | keys[]) | select(. as $k | $known | index($k) | not)]' <<<"$SPEC_JSON")"
-[[ "$extra" == "[]" ]] || die_spec "verbs carries keys outside the adapter surface: $extra"
-
-[[ "$(jq -r '.verbs["capabilities"]' <<<"$SPEC_JSON")" == "true" ]] ||
-  die_spec "verbs[\"capabilities\"] must be true — the core reads the manifest to decide whether any other verb is attempted"
-
-for k in "${FEATURE_KEYS[@]}"; do
-  got="$(jq -r --arg k "$k" '.features[$k] | type' <<<"$SPEC_JSON" 2>/dev/null)"
-  [[ "$got" == "boolean" ]] || die_spec "features[\"$k\"] must be present and boolean (found: ${got:-absent})"
-done
-for k in "${LIMIT_KEYS[@]}"; do
-  [[ "$(jq -r --arg k "$k" '.limits | has($k)' <<<"$SPEC_JSON" 2>/dev/null)" == "true" ]] ||
-    die_spec "limits[\"$k\"] must be present (a non-negative integer, or null for no provider-enforced ceiling)"
-  got="$(jq -r --arg k "$k" '.limits[$k] | if . == null then "ok" elif (type == "number" and . >= 0 and (floor == .)) then "ok" else "bad" end' <<<"$SPEC_JSON" 2>/dev/null)"
-  [[ "$got" == "ok" ]] ||
-    die_spec "limits[\"$k\"] must be a non-negative integer, or null for no provider-enforced ceiling"
-done
-
-[[ "$(jq -r '(.deferrals // []) | if type == "array" and (all(type == "string")) then "ok" else "bad" end' <<<"$SPEC_JSON")" == "ok" ]] ||
-  die_spec "deferrals must be an array of strings"
+spec_error="$(jq -r --arg verbs "${ADAPTER_VERBS[*]}" --arg features "${FEATURE_KEYS[*]}" --arg limits "${LIMIT_KEYS[*]}" '
+  def booleans($section; $keys): .[$section] as $values | $keys[]
+    | (try ($values[.] | type) catch "absent") as $got | select($got != "boolean")
+    | "\($section)[\"\(.)\"] must be present and boolean (found: \($got))";
+  ($verbs | split(" ")) as $known
+  | first(
+      booleans("verbs"; $known),
+      ((.verbs | keys - $known) | select(length > 0) | "verbs carries keys outside the adapter surface: \(tojson)"),
+      (select(.verbs.capabilities | not) | "verbs[\"capabilities\"] must be true — the core reads the manifest to decide whether any other verb is attempted"),
+      booleans("features"; $features | split(" ")),
+      (.limits as $values | $limits | split(" ")[]
+        | . as $k | if (try ($values | has($k)) catch false) | not
+          then "limits[\"\(.)\"] must be present (a non-negative integer, or null for no provider-enforced ceiling)"
+          elif $values[.] | . == null or (type == "number" and . >= 0 and floor == .) then empty
+          else "limits[\"\(.)\"] must be a non-negative integer, or null for no provider-enforced ceiling" end),
+      (select(.deferrals // [] | type != "array" or any(type != "string")) | "deferrals must be an array of strings")
+    )' <<<"$SPEC_JSON")" || die_spec "the verbs, features, limits or deferrals could not be read"
+[[ -z "$spec_error" ]] || die_spec "$spec_error"
 
 if grep -q '@@' <<<"$SPEC_JSON"; then
   die_spec "spec contains the placeholder delimiter '@@' — remove it; it is reserved by the templates"
@@ -267,7 +259,7 @@ if [[ -n "$HOST_SUFFIX" ]]; then
   HOST_SUFFIX_DOC="\`$HOST_SUFFIX\` (the provider's own domain)"
   HOST_PIN_POSTURE="pinned in code to \`$HOST_SUFFIX\`. A binding naming a host outside it is refused unless \`allow_custom_domain\` is set."
 else
-  HOST_SUFFIX_DOC="none — $DISPLAY_NAME is self-hosted, so there is no vendor domain to pin against"
+  HOST_SUFFIX_DOC="none. $DISPLAY_NAME is self-hosted, so there is no vendor domain to pin against"
   HOST_PIN_POSTURE="**no code-level pin.** $DISPLAY_NAME is self-hosted, so no vendor domain exists to pin against; the host is bare-hostname-validated and HTTPS-only, and the remaining defense is that \`host\` lives in a tracked, review-gated file. Set \`config.$CONFIG_KEY.host_suffix\` in your binding to pin it to your own instance — recommended."
 fi
 
@@ -281,35 +273,32 @@ AUTH_CONFORMANCE_REQUIRE=""
 AUTH_CONFORMANCE_JQARG=""
 CONFORMANCE_AUTH_EXTRA=""
 
+AUTH_HELPERS=""
+emit_auth_header() {
+  AUTH_HELPERS+="
+# wit_${PROVIDER_FUNC}_auth_header — the Authorization header line. Built here and fed
+# to curl through the stdin config, so the credential never reaches argv.$1
+wit_${PROVIDER_FUNC}_auth_header() {
+  local token
+  token=\"\$(wit_${PROVIDER_FUNC}_token)\" || exit \"\$?\"
+  printf 'Authorization: ${2:-}%s' \"${3:-\$token}\"
+}
+"
+}
+
 case "$AUTH_SCHEME" in
   raw)
     AUTH_DESCRIPTION="a $DISPLAY_NAME API key sent as the bare \`Authorization\` value, with no scheme word"
     AUTH_HEADER_EXPECT="\"Authorization: \$SECRET\""
-    AUTH_HELPERS="
-# wit_${PROVIDER_FUNC}_auth_header — the Authorization header line. Built here and fed
-# to curl through the stdin config, so the credential never reaches argv. This provider
-# takes the key as the bare header value: no scheme word, and no leading space.
-wit_${PROVIDER_FUNC}_auth_header() {
-  local token
-  token=\"\$(wit_${PROVIDER_FUNC}_token)\" || exit \"\$?\"
-  printf 'Authorization: %s' \"\$token\"
-}
-"
+    emit_auth_header " This provider
+# takes the key as the bare header value: no scheme word, and no leading space."
     ;;
   bearer | token)
     scheme_word="Bearer"
     [[ "$AUTH_SCHEME" == "token" ]] && scheme_word="token"
     AUTH_DESCRIPTION="a $DISPLAY_NAME API token sent as \`Authorization: $scheme_word <token>\`"
     AUTH_HEADER_EXPECT="\"Authorization: $scheme_word \$SECRET\""
-    AUTH_HELPERS="
-# wit_${PROVIDER_FUNC}_auth_header — the Authorization header line. Built here and fed
-# to curl through the stdin config, so the credential never reaches argv.
-wit_${PROVIDER_FUNC}_auth_header() {
-  local token
-  token=\"\$(wit_${PROVIDER_FUNC}_token)\" || exit \"\$?\"
-  printf 'Authorization: $scheme_word %s' \"\$token\"
-}
-"
+    emit_auth_header "" "$scheme_word "
     ;;
   basic)
     AUTH_DESCRIPTION="HTTP Basic — the account identity from \`config.$CONFIG_KEY.auth_user\` plus an API token"
@@ -336,15 +325,8 @@ wit_${PROVIDER_FUNC}_b64() {
   if printf '%s' \"\$1\" | base64 -w0 2>/dev/null; then return 0; fi
   printf '%s' \"\$1\" | base64 | tr -d '\\n'
 }
-
-# wit_${PROVIDER_FUNC}_auth_header — the Authorization header line. Built here and fed
-# to curl through the stdin config, so the credential never reaches argv.
-wit_${PROVIDER_FUNC}_auth_header() {
-  local token
-  token=\"\$(wit_${PROVIDER_FUNC}_token)\" || exit \"\$?\"
-  printf 'Authorization: Basic %s' \"\$(wit_${PROVIDER_FUNC}_b64 \"\$WIT_${PROVIDER_UPPER}_AUTH_USER:\$token\")\"
-}
 "
+    emit_auth_header "" "Basic " "\$(wit_${PROVIDER_FUNC}_b64 \"\$WIT_${PROVIDER_UPPER}_AUTH_USER:\$token\")"
     ;;
   *)
     die_spec "unreachable auth scheme: $AUTH_SCHEME"
@@ -362,7 +344,12 @@ usage_args_for() {
     add-sub-item) printf -- '<id> --parent <id>' ;;
     list-items) printf -- '[--state open|closed|all] [--repo <o>/<r>]' ;;
     list-sub-items) printf -- '<parent-id> [--state open|closed|all]' ;;
+    label-provenance) printf -- '<id> --label <name> [--label <name> ...]' ;;
+    set-fields) printf -- '<id> --field <field-id>=<option-id> [--field <field-id>=<option-id> ...]' ;;
     set-labels) printf -- '<id> [--add <a,b>] [--remove <c,d>]' ;;
+    set-native-status) printf -- '<id> --status <name>' ;;
+    get-field-options) printf -- '--field <name-or-id> [--repo <o>/<r>]' ;;
+    get-statuses) printf -- '--field <name> <id>...' ;;
     change-link) printf -- '(<id> | --branch-ref <ref>) [--repo <o>/<r>]' ;;
     add-recurrence) printf -- '<id> --source-link <url> --note <text>' ;;
     put-artifact) printf -- '<id> (--body-file <path> | --body <text> | --url <url>) [--name <name>] [--type generic|plan|embedded_html] [--artifact <number>]' ;;
@@ -396,13 +383,30 @@ mapping_note_for() {
 # shellcheck disable=SC2016  # $#/$1/$2 belong to the GENERATED script
 opt_loop() {
   printf 'while [[ $# -gt 0 ]]; do\n  case "$1" in\n'
-  local opt flag
+  local opt flag assign positional=""
   for opt in "$@"; do
-    flag="${opt%%=*}"
-    printf '  --%s)\n    [[ $# -ge 2 ]] || wit_usage_error "--%s needs a value"\n    %s="$2"\n    shift 2\n    ;;\n' \
-      "$flag" "$flag" "${opt#*=}"
+    flag="${opt%%[+!=]*}"
+    case "${opt#"$flag"}" in
+      '!='*)
+        printf '  --%s)\n    %s=1\n    shift\n    ;;\n' "$flag" "${opt#*=}"
+        continue
+        ;;
+      '+='*) assign="${opt#*=}"'+=("$2")' ;;
+      *) assign="${opt#*=}"'="$2"' ;;
+    esac
+    if [[ -z "$flag" ]]; then
+      positional="${opt#*=}"
+      continue
+    fi
+    printf '  --%s)\n    [[ $# -ge 2 ]] || wit_usage_error "--%s needs a value"\n    %s\n    shift 2\n    ;;\n' \
+      "$flag" "$flag" "$assign"
   done
-  printf '  *) wit_usage_error "unexpected argument: $1" ;;\n  esac\ndone\n'
+  if [[ -n "$positional" ]]; then
+    printf '  -*) wit_usage_error "unexpected argument: $1" ;;\n  *)\n    %s+=("$1")\n    shift\n    ;;\n' "$positional"
+  else
+    printf '  *) wit_usage_error "unexpected argument: $1" ;;\n'
+  fi
+  printf '  esac\ndone\n'
 }
 
 id_head() {
@@ -423,6 +427,23 @@ no_more_args() {
   printf '%s\n' "[[ \$# -eq 0 ]] || wit_usage_error \"unexpected argument: \$1\""
 }
 
+require_flag() {
+  printf '%s\n' "[[ -n \"\$$1\" ]] || wit_usage_error \"--$2 is required\""
+}
+
+number_check() {
+  printf '%s\n' "[[ -z \"\$$1\" || \"\$$1\" =~ ^[1-9][0-9]*\$ ]] || wit_usage_error \"--$2 must be a positive integer\""
+}
+
+type_check() {
+  cat <<EOF
+case "\$TYPE" in
+"" | ${1//, / | }) ;;
+*) wit_usage_error "--type must be one of: $1" ;;
+esac
+EOF
+}
+
 state_check() {
   cat <<EOF
 case "\$STATE" in
@@ -435,7 +456,7 @@ EOF
 parse_block_for() {
   local verb="$1"
   case "$verb" in
-    get-item | reclaim)
+    get-item | reclaim | list-relates)
       id_head ID
       no_more_args
       require_id ID
@@ -470,19 +491,113 @@ EOF
 [[ -n "\$NOTE" ]] || wit_usage_error "--note is required"
 EOF
       ;;
-    link-blocks | add-sub-item)
+    link-blocks | add-sub-item | link-relates | unlink-relates)
       local flag var
-      if [[ "$verb" == "link-blocks" ]]; then
-        flag="blocked-by" var="BLOCKED_BY"
-      else
-        flag="parent" var="PARENT"
-      fi
+      case "$verb" in
+        link-blocks) flag="blocked-by" var="BLOCKED_BY" ;;
+        add-sub-item) flag="parent" var="PARENT" ;;
+        *) flag="related-to" var="RELATED_TO" ;;
+      esac
       id_head ID
       printf '%s=""\n' "$var"
       opt_loop "$flag=$var"
       require_id ID
-      printf '%s\n' "[[ -n \"\$$var\" ]] || wit_usage_error \"--$flag is required\""
+      require_flag "$var" "$flag"
       require_id "$var"
+      if [[ "$var" == "RELATED_TO" ]]; then
+        printf '%s\n' "[[ \"\$ID\" != \"\$RELATED_TO\" ]] || wit_usage_error \"an item cannot relate to itself: \$ID\""
+      fi
+      ;;
+    label-provenance)
+      id_head ID
+      printf 'LABELS=()\n'
+      opt_loop label+=LABELS
+      require_id ID
+      cat <<EOF
+[[ \${#LABELS[@]} -gt 0 ]] || wit_usage_error "at least one --label is required"
+EOF
+      ;;
+    set-fields)
+      id_head ID
+      printf 'FIELDS=()\n'
+      opt_loop field+=FIELDS
+      require_id ID
+      cat <<EOF
+[[ \${#FIELDS[@]} -gt 0 ]] || wit_usage_error "at least one --field is required"
+for field in "\${FIELDS[@]}"; do
+  [[ "\$field" =~ ^[^=]+=.+\$ ]] || wit_usage_error "--field needs <field-id>=<option-id>"
+done
+EOF
+      ;;
+    set-labels)
+      id_head ID
+      printf 'ADD=""\nREMOVE=""\n'
+      opt_loop add=ADD remove=REMOVE
+      require_id ID
+      cat <<EOF
+[[ -n "\$ADD\$REMOVE" ]] || wit_usage_error "--add or --remove is required"
+EOF
+      ;;
+    set-native-status)
+      id_head ID
+      printf 'STATUS=""\n'
+      opt_loop status=STATUS
+      require_id ID
+      require_flag STATUS status
+      cat <<EOF
+[[ ! "\$STATUS" =~ ^[0-9]+\$ ]] || wit_usage_error "--status must be a status name, not a numeric id"
+EOF
+      ;;
+    get-field-options)
+      printf 'FIELD=""\nREPO=""\n'
+      opt_loop field=FIELD repo=REPO
+      require_flag FIELD field
+      ;;
+    get-statuses)
+      printf 'FIELD=""\nIDS=()\n'
+      opt_loop field=FIELD +=IDS
+      require_flag FIELD field
+      cat <<EOF
+[[ \${#IDS[@]} -gt 0 ]] || wit_usage_error "at least one item id is required"
+for id in "\${IDS[@]}"; do
+  wit_require_${PROVIDER_FUNC}_id "\$id" || wit_usage_error "not a @@PROVIDER@@ item id: \$id"
+done
+EOF
+      ;;
+    put-artifact)
+      id_head ID
+      printf 'BODY_FILE=""\nBODY=""\nURL=""\nNAME=""\nTYPE=""\nARTIFACT=""\n'
+      opt_loop body-file=BODY_FILE body=BODY url=URL name=NAME type=TYPE artifact=ARTIFACT
+      require_id ID
+      cat <<EOF
+sources=0
+for source in "\$BODY_FILE" "\$BODY" "\$URL"; do
+  [[ -z "\$source" ]] || sources=\$((sources + 1))
+done
+[[ "\$sources" -eq 1 ]] || wit_usage_error "exactly one non-empty --body-file, --body or --url is required"
+EOF
+      type_check "generic, plan, embedded_html"
+      number_check ARTIFACT artifact
+      ;;
+    list-artifacts)
+      id_head ID
+      printf 'TYPE=""\nLIMIT=""\n'
+      opt_loop type=TYPE limit=LIMIT
+      require_id ID
+      type_check "generic, plan, link, embedded_html"
+      number_check LIMIT limit
+      ;;
+    get-artifact)
+      id_head ID
+      printf 'ARTIFACT=""\nNAME=""\nVERSION=""\nVERSIONS=0\n'
+      opt_loop artifact=ARTIFACT name=NAME version=VERSION 'versions!=VERSIONS'
+      require_id ID
+      number_check ARTIFACT artifact
+      number_check VERSION version
+      cat <<EOF
+[[ -n "\$ARTIFACT\$NAME" ]] || wit_usage_error "--artifact or --name is required"
+[[ -z "\$ARTIFACT" || -z "\$NAME" ]] || wit_usage_error "--artifact and --name are mutually exclusive"
+EOF
       ;;
     create-item)
       cat <<EOF

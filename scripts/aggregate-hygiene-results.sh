@@ -209,6 +209,8 @@ aggregate_results() {
 self_test() {
   local failed=0 self=${BASH_SOURCE[0]}
   local tmp out summary
+  # shellcheck source=lib/api-budget-library.sh
+  . "${BASH_SOURCE[0]%/*}/lib/api-budget-library.sh"
   tmp=$(mktemp -d) || return 1
   # shellcheck disable=SC2064 # expand $tmp now: it is local to this function.
   trap "rm -rf '$tmp'" RETURN
@@ -367,6 +369,7 @@ JSON
     fail "the job summary must list a composite gate's annotations, got: $(cat "$summary")"
 
   mkdir -p "$tmp/runner"
+  api_budget_library::export "$tmp" || fail "the API budget library must download at the ci-workflows commit that .github/workflows/actions.lock names"
   env "${api[@]}" "RUNNER_TEMP=$tmp/runner" "HYGIENE_OUTPUT_DIR=$tmp/out" GITHUB_STEP_SUMMARY='' STEP_LOG_CHECKS=markdown \
     GITHUB_REPOSITORY=o/r CHECK_RUN_ID=1 GH_TOKEN=t CHECK_RESULTS=$'markdown=failure\n' bash "$self" >/dev/null
   [[ "$(cat "$tmp/runner/api-budget/github-token" 2>/dev/null)" == "request {x}" ]] ||

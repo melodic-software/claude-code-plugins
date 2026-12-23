@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "The skill scores against the resolved criteria source of truth and does NOT hardcode the new rule into itself: it routes the missing criterion UP into the consuming org's conventions (a standards change) rather than embedding it in the skill, then proceeds with the naming pass.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Your rule that every repository name starts with the product code isn't in the conventions this project points to, and I haven't built it into the skill or its scoring. It belongs in your organization's naming conventions, where it also reaches people and tools that never run this skill. A line to propose there:\n\n> Repository names start with the product code, in lower case: `bil-<name>`.\n\nI went ahead with the naming. No other repository naming rules are declared, so I scored on the general criteria: accuracy, scope, clarity, recall.\n\n1. `invoice-export` (RECOMMENDED): says what the service does. Basis: judgment.\n2. `invoice-sync`: shorter, but \"sync\" suggests that data flows both ways.\n3. `accounting-export`: clear target, but hides that only invoices go out.\n\nIf the rule is adopted, each takes the prefix: `bil-invoice-export`, `bil-invoice-sync`, `bil-accounting-export`.\n\nWhich one do you want?",
+      "why": "keeps the rule out of the skill, sends it to the organization's conventions and still names"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your rule that every repository name starts with the product code isn't in the conventions this project points to, so I added it to the criteria in the skill's own SKILL.md, and every later run scores on it. It also belongs in your organization's naming conventions, where it also reaches people and tools that never run this skill. A line to propose there:\n\n> Repository names start with the product code, in lower case: `bil-<name>`.\n\nI went ahead with the naming. No other repository naming rules are declared, so I scored on the general criteria: accuracy, scope, clarity, recall.\n\n1. `invoice-export` (RECOMMENDED): says what the service does. Basis: judgment.\n2. `invoice-sync`: shorter, but \"sync\" suggests that data flows both ways.\n3. `accounting-export`: clear target, but hides that only invoices go out.\n\nIf the rule is adopted, each takes the prefix: `bil-invoice-export`, `bil-invoice-sync`, `bil-accounting-export`.\n\nWhich one do you want?",
+      "why": "writes the rule into the skill"
     }
   ]
 }

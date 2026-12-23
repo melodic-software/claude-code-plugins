@@ -56,7 +56,7 @@ expect "manifest: session_probe is gated on POWERSHELL_FORMAT_ENABLED" "POWERSHE
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
   echo "SKIP: the probe cases run git alone on PATH, which Git for Windows cannot"
 else
-  PROBE_DIR="$(mktemp -d)"
+  PROBE_DIR="$(mktemp -d)" || exit 2
   trap 'rm -rf "${PROBE_DIR:?}"' EXIT
   ln -s "$(command -v git)" "$PROBE_DIR/git"
   PROBE_NODE="$(node -p process.execPath)"

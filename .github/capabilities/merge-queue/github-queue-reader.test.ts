@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/capabilities/merge-queue/fixtures/pr-22430-queue-state.json .github/capabilities/merge-queue/fixtures/pr-22779-queue-state-page-1.json .github/capabilities/merge-queue/fixtures/pr-22779-files-page-2.json .github/capabilities/merge-queue/fixtures/run-50079927212-jobs.json .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json
+// test-scope: .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/capabilities/merge-queue/fixtures/pr-22430-queue-state.json .github/capabilities/merge-queue/fixtures/pr-22779-queue-state-page-1.json .github/capabilities/merge-queue/fixtures/pr-22779-files-page-2.json .github/capabilities/merge-queue/fixtures/run-50079927212-jobs.json .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/capabilities/merge-queue/config.ts lib/yaml-subset.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -171,7 +171,8 @@ test("readWorkflowRunJobs parses live captured run 50079927212 jobs, filters can
   ]);
 
   const withCancelled = structuredClone(RUN_JOBS_FIXTURE);
-  withCancelled.jobs[0] = { ...withCancelled.jobs[0], conclusion: "cancelled" };
+  assert.ok(withCancelled.jobs[0]);
+  withCancelled.jobs[0].conclusion = "cancelled";
   withCancelled.total_count = withCancelled.jobs.length;
   const cancelledReader = createGitHubQueueReader({
     repository: "melodic-software/claude-code-plugins",
@@ -185,6 +186,7 @@ test("readWorkflowRunJobs parses live captured run 50079927212 jobs, filters can
 
   const multiPagePaths: string[] = [];
   const sampleJob = RUN_JOBS_FIXTURE.jobs[0];
+  assert.ok(sampleJob);
   const pagedReader = createGitHubQueueReader({
     repository: "melodic-software/claude-code-plugins",
     github: async (_method, path) => {
@@ -269,6 +271,7 @@ test("readCommitCheckRuns stops at total_count on exact page boundaries and list
   let checkRunCalls = 0;
   let observedFirst: unknown = null;
   const sampleRun = COMMIT_CHECK_RUNS_FIXTURE.check_runs[0];
+  assert.ok(sampleRun);
   const reader = createGitHubQueueReader({
     repository: "melodic-software/claude-code-plugins",
     github: async (method, path, body) => {

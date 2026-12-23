@@ -103,6 +103,13 @@ class SchemaAndCorruptionTests(unittest.TestCase):
             ]
             self.assertEqual(len(siblings), 1)
 
+    def test_a_file_that_is_not_utf8_is_quarantined(self) -> None:
+        with tempfile.TemporaryDirectory() as state_dir:
+            path = state.state_path_for(state_dir)
+            path.write_bytes(b"\xff\xfe")
+            self.assertEqual(state.load_state(path), {"schema_version": 1, "prs": {}})
+            self.assertFalse(path.exists())
+
     def test_every_write_stamps_the_schema_version(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
             path = state.state_path_for(state_dir)

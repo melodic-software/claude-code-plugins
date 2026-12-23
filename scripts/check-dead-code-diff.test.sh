@@ -21,7 +21,8 @@ git -C "$repo" init -q -b main
 git -C "$repo" config user.name test
 git -C "$repo" config user.email test@example.invalid
 printf 'def alive():\n    return 1\n' >"$repo/src/app.py"
-printf 'export const alive = 1;\nexport const preexistingUnused = 0;\n' >"$repo/src/app.mjs"
+printf '%s\n' 'export const alive = 1;' 'export const preexistingUnused = 0;' "const \$store = 0;" 'const listed = 0;' \
+  'export {' "  \$store," '  listed,' '};' >"$repo/src/app.mjs"
 git -C "$repo" add -A
 git -C "$repo" commit -q -m "base"
 base_sha="$(git -C "$repo" rev-parse HEAD)"
@@ -58,7 +59,7 @@ exit 1
 EOF
 cat >"$tmp/bin/knip-preexisting" <<'EOF'
 #!/usr/bin/env bash
-printf '{"files":[],"issues":[{"file":"src/app.mjs","exports":[{"name":"preexistingUnused"}],"types":[]}]}'
+printf '{"files":[],"issues":[{"file":"src/app.mjs","exports":[{"name":"preexistingUnused"},{"name":"$store"},{"name":"listed"}],"types":[]}]}'
 exit 1
 EOF
 chmod +x "$tmp/bin/vulture-dead" "$tmp/bin/vulture-clean" "$tmp/bin/knip-changed" "$tmp/bin/knip-unrelated" "$tmp/bin/knip-preexisting"

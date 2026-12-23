@@ -81,7 +81,7 @@ A returned document resolves only the rows whose resolution names this document'
 (`awaiting <recipient role>: <document path>`). An
 answer under any other `Q<N>` is reported to the user and resolves nothing. Match each answer to
 its row by `Q<N>` and resolve it through the normal drift check
-and read-back ([`loop.md`](loop.md) "Drift check"): an answer that takes the recommendation
+and read-back ([`loop-closeout.md`](loop-closeout.md) "Drift check"): an answer that takes the recommendation
 resolves at once (`answered`, its resolution naming the recipient role); an answer that departs
 from it, or reads unclear, is read back to the user and stays `open` until the user confirms the
 reading; a skipped question or an "I don't know" stays `open` and is restated. A row that was

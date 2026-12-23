@@ -257,6 +257,7 @@ hook::_fast_fields() {
   }
   local __hu_s="$1"
   shift
+  ((${#__hu_s} <= 4096)) || return 2
   local -a __hu_k1=() __hu_k2=() __hu_df=()
   local __hu_f __hu_i __hu_n __hu_part __hu_body __hu_re __hu_raw __hu_val __hu_j __hu_nil
   local __hu_ident='[A-Za-z_][A-Za-z0-9_]*'
@@ -348,6 +349,8 @@ hook::_fast_fields() {
     esac
     __hu_val=${__hu_s:${_HOOK_JSON_OFF[__hu_raw]}:${#_HOOK_JSON_PARTS[__hu_raw]}}
     if [[ "$__hu_val" == *\\* ]]; then
+      local __hu_bs=${__hu_val//[^\\]/}
+      ((${#__hu_bs} <= 32)) || return 2
       hook::json_unescape_to __hu_val "$__hu_val" || return 2
     fi
     __hu_val=${__hu_val//$'\r'/}

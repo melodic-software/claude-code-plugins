@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 VIEW_SETTINGS = PLUGIN_ROOT / "lib" / "view-settings.mjs"
@@ -47,6 +48,10 @@ EMPTY = {
     "fonts": {},
     "notices": [],
 }
+
+
+class OptionError(Exception):
+    """A settings file that cannot be read as `lib/plugin-options.mjs` reads it."""
 
 
 def logo_slot_html(logo: dict | None) -> str:
@@ -93,32 +98,53 @@ def _managed_settings_files(managed_dir: Path | None = None) -> list[Path]:
                 if p.name.endswith(".json") and not p.name.startswith(".")
             )
             files.extend(dropin / name for name in names)
-    except OSError:
-        pass
+    except OSError as exc:
+        raise OptionError(
+            f"managed settings directory {dropin} cannot be read ({exc.strerror})"
+        ) from exc
     return files
+
+
+def _object(value: object, what: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise OptionError(f"{what} is not an object")
+    return value
 
 
 def _read_branding_from_file(settings_path: Path, plugin_id: str | None) -> str | None:
     try:
-        if not settings_path.is_file():
+        if not settings_path.exists():
             return None
+        if not settings_path.is_file():
+            raise OptionError(f"settings file {settings_path} is not a regular file")
         data = json.loads(settings_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    configs = data.get("pluginConfigs") if isinstance(data, dict) else None
-    if not isinstance(configs, dict):
-        return None
+    except OSError as exc:
+        raise OptionError(
+            f"settings file {settings_path} cannot be read ({exc.strerror})"
+        ) from exc
+    except ValueError as exc:
+        raise OptionError(
+            f"settings file {settings_path} is not valid JSON ({exc})"
+        ) from exc
+    where = f"in {settings_path}"
+    configs = _object(
+        _object(data, f"settings file {settings_path}").get("pluginConfigs", {}),
+        f"pluginConfigs {where}",
+    )
     found = None
     for key in sorted(configs):
         if plugin_id is not None and key != plugin_id:
             continue
         if plugin_id is None and key != "planning" and not key.startswith("planning@"):
             continue
-        entry = configs.get(key)
-        opts = entry.get("options") if isinstance(entry, dict) else None
-        val = opts.get("branding") if isinstance(opts, dict) else None
-        if isinstance(val, str):
-            found = val
+        entry = _object(configs[key], f'pluginConfigs["{key}"] {where}')
+        opts = _object(
+            entry.get("options", {}), f'pluginConfigs["{key}"].options {where}'
+        )
+        if "branding" in opts:
+            found = opts["branding"]
+            if not isinstance(found, str):
+                raise OptionError(f"branding {where} is not a string")
     return found
 
 
@@ -162,7 +188,12 @@ def resolve_branding(project_root: Path | str | None = None) -> dict:
     """Resolve branding for `project_root` via `lib/view-settings.mjs branding`."""
     if not VIEW_SETTINGS.is_file():
         return dict(EMPTY)
-    option = _installed_branding_option()
+    notices: list[dict[str, str]] = []
+    try:
+        option = _installed_branding_option()
+    except OptionError as exc:
+        option = None
+        notices.append({"kind": "invalid", "text": f"userConfig: {exc}"})
     cmd = ["node", str(VIEW_SETTINGS), "branding"]
     if option:
         cmd.extend(["--option", option])
@@ -209,5 +240,5 @@ def resolve_branding(project_root: Path | str | None = None) -> dict:
         "css": combined_css,
         "slot_html": logo_slot_html(logo),
         "fonts": fonts,
-        "notices": list(data.get("notices") or []),
+        "notices": [*notices, *(data.get("notices") or [])],
     }

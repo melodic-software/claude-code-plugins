@@ -6,30 +6,27 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/setup-check.sh"
 APPLY="$SCRIPT_DIR/setup-apply.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/docs-naming/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 new_repo() {
-  root="$TEST_TMPDIR/case-$CASES-$RANDOM/repo"
-  mkdir -p "$root" "${root%/repo}/home"
-  git init -q "$root"
-  git -C "$root" config user.email fixture@example.invalid
-  git -C "$root" config user.name "Fixture"
-  git -C "$root" config commit.gpgsign false
-  bash "$APPLY" --defaults --root "$root" >/dev/null
+  local template="$TEST_TMPDIR/template" root="$TEST_TMPDIR/case-$CASES-$RANDOM/repo"
+  if [[ ! -d "$template" ]]; then
+    git init -q "$template"
+    bash "$APPLY" --defaults --root "$template" >/dev/null
+  fi
+  mkdir -p "${root%/repo}/home"
+  cp -R "$template" "$root"
   printf '%s' "$root"
 }
 
 check() {
-  bash "$SUT" --root "$1" --home "${1%/repo}/home" 2>&1
-}
-
-status() {
-  bash "$SUT" --root "$1" --home "${1%/repo}/home" >/dev/null 2>&1
-  printf '%s' "$?"
+  local root="$1"
+  shift
+  bash "$SUT" --root "$root" --home "${root%/repo}/home" "$@" 2>&1
 }
 
 # shellcheck source=plugins/docs-naming/lib/layer-yaml.sh
@@ -44,7 +41,8 @@ set_key() {
 
 root="$(new_repo)"
 out="$(check "$root")"
-assert_eq "bundled defaults pass" "0" "$(status "$root")"
+rc=$?
+assert_eq "bundled defaults pass" "0" "$rc"
 assert_contains "bundled defaults: the resolve row passes" "$out" "PASS  resolve"
 assert_contains "bundled defaults: the tier forms row passes" "$out" "PASS  tier forms"
 assert_contains "bundled defaults: the untracked team layer warns" "$out" "WARN  team layer tracked"
@@ -52,14 +50,16 @@ assert_contains "bundled defaults: the untracked team layer warns" "$out" "WARN 
 root="$(new_repo)"
 printf '{oops' >"$root/$TEAM_REL"
 out="$(check "$root")"
-assert_eq "malformed team layer exits 1" "1" "$(status "$root")"
+rc=$?
+assert_eq "malformed team layer exits 1" "1" "$rc"
 assert_contains "malformed team layer reports the resolve row" "$out" "FAIL  resolve"
 assert_contains "malformed team layer names the YAML file" "$out" "$TEAM_REL"
 
 root="$(new_repo)"
 set_key "$root" regex '"[unclosed"'
 out="$(check "$root")"
-assert_eq "uncompilable regex exits 1" "1" "$(status "$root")"
+rc=$?
+assert_eq "uncompilable regex exits 1" "1" "$rc"
 assert_contains "uncompilable regex is named" "$out" "FAIL  regex "
 
 root="$(new_repo)"
@@ -70,7 +70,8 @@ assert_contains "a single-quoted regex is refused" "$out" "FAIL  regex quoting"
 root="$(new_repo)"
 set_key "$root" tiers '[{"name":"a","paths":["x/**"],"forms":"all"},{"name":"a","paths":["y/**"],"forms":"none"}]'
 out="$(check "$root")"
-assert_eq "duplicate tier names exit 1" "1" "$(status "$root")"
+rc=$?
+assert_eq "duplicate tier names exit 1" "1" "$rc"
 assert_contains "duplicate tier names are listed" "$out" "FAIL  tier names"
 
 root="$(new_repo)"
@@ -86,8 +87,8 @@ for bad in '"../x"' '{"path":"../x"}' '{"path":"/abs"}' '{"path":".","exempt_pat
   assert_contains "a root the emitter cannot carry is refused ($bad)" "$out" "must stay inside the repository"
 done
 root="$(new_repo)"
-assert_contains "a non-string root extension is refused" "$(bash "$SUT" --root "$root" --home "${root%/repo}/home" --user-config '{"roots":["docs",{"path":".","extensions":[5]}]}' 2>&1)" "FAIL  key shape"
-assert_contains "a root path with a newline is refused" "$(bash "$SUT" --root "$root" --home "${root%/repo}/home" --user-config '{"roots":["docs",{"path":"a\nb"}]}' 2>&1)" "must stay inside the repository"
+assert_contains "a non-string root extension is refused" "$(check "$root" --user-config '{"roots":["docs",{"path":".","extensions":[5]}]}')" "FAIL  key shape"
+assert_contains "a root path with a newline is refused" "$(check "$root" --user-config '{"roots":["docs",{"path":"a\nb"}]}')" "must stay inside the repository"
 
 root="$(new_repo)"
 set_key "$root" tiers '[{"name":"a","paths":["x/**"],"forms":"sometimes"}]'
@@ -97,7 +98,8 @@ assert_contains "an unknown tier form is refused" "$out" "FAIL  tier forms"
 root="$(new_repo)"
 set_key "$root" generated '[{"path":"build/out.json","regenerate":"definitely-not-installed --write"}]'
 out="$(check "$root")"
-assert_eq "an unresolvable regenerator exits 1" "1" "$(status "$root")"
+rc=$?
+assert_eq "an unresolvable regenerator exits 1" "1" "$rc"
 assert_contains "an unresolvable regenerator is named" "$out" "FAIL  generated build/out.json"
 
 root="$(new_repo)"
@@ -129,13 +131,15 @@ assert_contains "an empty regenerator is refused" "$(check "$root")" "no regener
 root="$(new_repo)"
 printf '%s\n' "$TEAM_REL" >"$root/.gitignore"
 out="$(check "$root")"
-assert_eq "a gitignored team layer exits 1" "1" "$(status "$root")"
+rc=$?
+assert_eq "a gitignored team layer exits 1" "1" "$rc"
 assert_contains "a gitignored team layer is named" "$out" "FAIL  team layer tracked"
 
 root="$(new_repo)"
 printf '# nothing of my own yet\n' >"$root/docs/conventions/docs-naming.local.yaml"
 out="$(check "$root")"
-assert_eq "an un-ignored personal override does not fail the run" "0" "$(status "$root")"
+rc=$?
+assert_eq "an un-ignored personal override does not fail the run" "0" "$rc"
 assert_contains "an un-ignored personal override warns with the recommended line" "$out" "WARN  personal override ignored"
 assert_contains "the recommended line sits beside the personal override" "$out" "docs/conventions/*.local.*"
 
@@ -154,7 +158,8 @@ mkdir -p "$root/.claude"
 printf '{"schema": 1, "file_names": {"rule": "lower-kebab"}}\n' >"$root/.claude/docs-naming.json"
 printf '{"schema": 1, "file_names": {"rule": "lower-kebab"}}\n' >"$root/.claude/docs-hygiene.json"
 out="$(check "$root")"
-assert_eq "an old team file does not fail the run" "0" "$(status "$root")"
+rc=$?
+assert_eq "an old team file does not fail the run" "0" "$rc"
 assert_contains "the team layer is reported absent" "$out" "INFO  layer team"
 assert_contains "the old team file is a WARN row" "$out" "WARN  old team file"
 assert_contains "the old team file is named, and apply seeds from it" "$out" "$root/.claude/docs-naming.json is no longer read; /docs-naming:setup apply copies its keys into $root/$TEAM_REL, then delete it"
@@ -183,23 +188,18 @@ root="$(new_repo)"
 mkdir -p "${root%/repo}/home/.claude"
 printf '{"schema": 1, "file_names": {"rule": "lower-kebab"}}\n' >"${root%/repo}/home/.claude/docs-hygiene.json"
 out="$(check "$root")"
+rc=$?
 assert_lacks "a retired user file is ignored with no old-user-file row" "$out" "old user file"
 assert_contains "the unset option is an INFO row" "$out" "INFO  layer userConfig"
-assert_eq "a retired user file does not fail the run" "0" "$(status "$root")"
-out="$(bash "$SUT" --root "$root" --home "${root%/repo}/home" --user-config '{"rule": "lower-kebab"}' 2>&1)"
+assert_eq "a retired user file does not fail the run" "0" "$rc"
+out="$(check "$root" --user-config '{"rule": "lower-kebab"}')"
 assert_contains "a set option passes" "$out" "PASS  layer userConfig"
-out="$(bash "$SUT" --root "$root" --home "${root%/repo}/home" --user-config '{not json' 2>&1)"
+out="$(check "$root" --user-config '{not json')"
 assert_contains "an option that is not one JSON object warns" "$out" "WARN  layer userConfig"
 assert_contains "and the run still resolves" "$out" "PASS  resolve"
 
-assert_eq "--help exits 0" "0" "$(
-  bash "$SUT" --help >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "an unknown argument exits 2" "2" "$(
-  bash "$SUT" --frobnicate >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "--help exits 0" 0 bash "$SUT" --help
+assert_exits "an unknown argument exits 2" 2 bash "$SUT" --frobnicate
 
 printf '\nPASS=%d FAIL=%d\n' "$((CASES - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1

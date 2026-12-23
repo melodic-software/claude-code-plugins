@@ -15,7 +15,6 @@ jobs:
     permissions:
       contents: read
     with:
-      runner: ubuntu-24.04
       event-before: ${{ github.event.before }}
       event-after: ${{ github.event.after }}
       script-path: scripts/check-silent-revert.sh

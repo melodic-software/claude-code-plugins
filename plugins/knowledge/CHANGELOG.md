@@ -4,6 +4,18 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.11.6] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [3.11.5] - 2026-12-23
+
+### Changed
+
+- Video digest instructions name the current recommendation files and quality-gates heading instead of old names.
+
 ## [3.11.4] - 2026-12-23
 
 ### Changed

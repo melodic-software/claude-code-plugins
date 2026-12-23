@@ -1,8 +1,7 @@
-import { readFileSync, realpathSync } from "node:fs";
-import { join, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { isPlainObject, readJsonConfig } from "../../scripts/lib/lane-config.mjs";
 import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export const DEFAULT_CONFIG_PATH = "automation.json";
@@ -84,9 +83,6 @@ const STAGE_KEYS_BY_ACTIVITY = Object.freeze({
   "analyze-telemetry": Object.freeze(["telemetry-analysis"]),
 });
 
-const isPlainObject = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
 function isStageDisabled(stages, activity) {
   if (!isPlainObject(stages)) {
     return false;
@@ -111,15 +107,7 @@ export function readAutomationConfig(
   basePath = ".base",
   configPath = DEFAULT_CONFIG_PATH,
 ) {
-  const root = realpathSync(basePath);
-  const file = realpathSync(join(root, configPath));
-  if (!file.startsWith(root + sep)) {
-    throw new Error(`${configPath} resolves outside base-path`);
-  }
-  const doc = JSON.parse(readFileSync(file, "utf8"));
-  if (!isPlainObject(doc)) {
-    throw new Error(`${configPath} must hold a JSON object`);
-  }
+  const doc = readJsonConfig(basePath, configPath);
   if (doc.schemaVersion !== 1) {
     throw new Error(`${configPath}.schemaVersion must be 1`);
   }

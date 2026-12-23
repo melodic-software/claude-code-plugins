@@ -68,12 +68,10 @@ otel_events() {
   from="SELECT event_time, event_name, skill_name, session_id, invocation_trigger FROM cc_logs_from('$(sql_path "$store/cc-logs.json")')"
   compgen -G "$store/cold/cc-logs-*.parquet" >/dev/null &&
     from+=" UNION ALL SELECT event_time, event_name, skill_name, session_id, invocation_trigger FROM cc_logs_cold(src := '$(sql_path "$store")/cold/cc-logs-*.parquet')"
-  CC_OTEL_STORE="$SCRIPT_DIR/.no-store" duckdb -list -noheader -separator $'\t' -nullvalue '' \
-    -init "$(sql_path "$OTEL_DIR/cc-otel.sql")" \
-    -c "SELECT strftime(event_time, '%Y-%m-%dT%H:%M:%S.%gZ'), skill_name, session_id, invocation_trigger
+  otel_query "SELECT strftime(event_time, '%Y-%m-%dT%H:%M:%S.%gZ'), skill_name, session_id, invocation_trigger
 FROM ($from)
 WHERE event_name = 'skill_activated' AND skill_name IS NOT NULL
-ORDER BY event_time;" 2>/dev/null | tr -d '\r' | jq -cR '
+ORDER BY event_time;" 2>/dev/null | jq -cR '
     split("\t") | select(length >= 2 and .[0] != "")
     | {ts: .[0], skill: .[1], session_id: (.[2] // "" | if . == "" then null else . end),
        invocation_trigger: (.[3] // "" | if . == "" then null else . end), source: "otel"}'

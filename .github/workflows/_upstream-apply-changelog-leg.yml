@@ -30,10 +30,10 @@ on:
         type: string
         default: ""
     secrets:
-      credential:
+      AGENT_CREDENTIAL:
         description: Credential secret for this leg.
         required: false
-      fallback-credential:
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN:
         description: Fallback subscription secret checked for presence on the subscription leg.
         required: false
     outputs:
@@ -59,7 +59,7 @@ defaults:
 jobs:
   apply-changelog:
     name: Apply Changelog Leg
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_AGENT || 'ubuntu-24.04' }}
     timeout-minutes: 90
     cache-mode: read
     permissions:
@@ -112,27 +112,27 @@ jobs:
         if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          options-json: ${{ format('{{"leg":{0},"role":"issue-lane","credential-set":{1},"fallback-set":{2},"key-off":{3},"reason":{4}}}', toJSON(inputs.leg), toJSON(secrets.credential != ''), toJSON(secrets.fallback-credential != ''), toJSON(steps.key-switch.outputs.key-off != 'false'), toJSON(inputs.prev-reason)) }}
+          options-json: ${{ format('{{"leg":{0},"role":"issue-lane","credential-set":{1},"fallback-set":{2},"key-off":{3},"reason":{4}}}', toJSON(inputs.leg), toJSON(secrets.AGENT_CREDENTIAL != ''), toJSON(secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != ''), toJSON(steps.key-switch.outputs.key-off != 'false'), toJSON(inputs.prev-reason)) }}
 
       - name: Stage the base plugins
-        if: steps.models.outcome == 'success'
+        if: steps.credential.outputs.present == 'true'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
         run: node .base/.github/capabilities/upstream-changelog/stage-plugins.ts
 
       - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success'
+        if: steps.credential.outputs.present == 'true'
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
-        if: steps.models.outcome == 'success'
+        if: steps.credential.outputs.present == 'true'
         uses: melodic-software/ci-workflows/.github/actions/install-subprocess-isolation@main
         with:
           install-bwrap: "true"
           remove-sudo: "true"
 
       - name: Check out main with history
-        if: steps.models.outcome == 'success'
+        if: steps.credential.outputs.present == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.base-sha }}
@@ -142,7 +142,7 @@ jobs:
 
       - name: Prepare the working tree
         id: prepare
-        if: steps.models.outcome == 'success'
+        if: steps.credential.outputs.present == 'true'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
           RELEASE: ${{ inputs.release }}
@@ -158,9 +158,9 @@ jobs:
         env:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
-          api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
-          subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
-          fallback-token: ${{ inputs.leg == 'fallback' && secrets.credential || '' }}
+          api-key: ${{ inputs.leg == 'key' && secrets.AGENT_CREDENTIAL || '' }}
+          subscription-token: ${{ inputs.leg == 'subscription' && secrets.AGENT_CREDENTIAL || '' }}
+          fallback-token: ${{ inputs.leg == 'fallback' && secrets.AGENT_CREDENTIAL || '' }}
           options-json: ${{ format('{{"lane":"upstream-apply-changelog","role":"issue-lane","prompt-file":{0},"preamble":{1},"fallback-ready":{2},"model":{3},"effort":{4},"max-turns":{5},"permission-mode":"dontAsk","sandbox":"false","tools":"Read\nGrep\nGlob\nSkill\nEdit\nWrite\nBash\nAgent\nWebFetch","allowed-tools":"Skill\nEdit\nWrite\nBash\nAgent\nWebFetch(domain:code.claude.com)\nWebFetch(domain:docs.anthropic.com)\nWebFetch(domain:platform.claude.com)\nWebFetch(domain:raw.githubusercontent.com)","disallowed-tools":"Bash(git push *)\nBash(gh *)\nEdit(./.lane/plugins/**)\nWrite(./.lane/plugins/**)\nRead(//proc/**)\nWebSearch\nmcp__*","plugin-dirs":".lane/plugins/harness-ops","leg-timeout-minutes":"70"}}', toJSON(format('{0}/upstream-apply-changelog-prompt.md', runner.temp)), toJSON(format('You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question. You have at most {0} turns and 70 minutes; check elapsed time with date -u, prioritize verified completion cleanly within the budget, parallelize independent subagents when behind schedule, and record task or environment problems in .work/harness-problems.jsonl.', steps.models.outputs.max-turns)), toJSON(inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || ''), toJSON(steps.models.outputs.model), toJSON(steps.models.outputs.effort), toJSON(steps.models.outputs.max-turns)) }}
 
       - name: Clear the trusted checkout path

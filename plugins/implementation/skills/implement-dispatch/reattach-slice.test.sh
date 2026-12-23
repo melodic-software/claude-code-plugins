@@ -15,10 +15,7 @@ ok() {
 }
 
 slice="$(head -c 20000 "$HUB")"
-tail=""
-if [[ "$(wc -c <"$HUB" | tr -d ' ')" -gt 20000 ]]; then
-  tail="$(tail -c +20001 "$HUB")"
-fi
+tail="$(tail -c +20001 "$HUB")"
 
 assert_gate() {
   local phrase="$1"

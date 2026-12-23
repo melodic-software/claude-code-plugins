@@ -63,7 +63,7 @@ class _MovedRequest:
     reread_demotion: bool = field(default=False, kw_only=True)
 
 
-def _moved(*args: Any, **kwargs: Any) -> str | None:
+def _moved(req: _MovedRequest) -> str | None:
     """What `shared` was read from that has moved since, or None when the
     post-merge check would answer it again, in order: the default branch head
     is its `main_sha` (else `head-moved`), the head's config commit is its
@@ -75,7 +75,6 @@ def _moved(*args: Any, **kwargs: Any) -> str | None:
     counts only when `read_demotion`, read after the runs, differs from the
     shared demotion in any field, as `settle_shared` keeps a
     `demotion-changed` answer. Raises `PolicyReadError`."""
-    req = _MovedRequest(*args, **kwargs)
     owner, name = _gh._split_repo(req.repo)
     _, head = _gh._default_branch_head(req.repo, req.default)
     if head != req.shared.main_sha:
@@ -117,17 +116,24 @@ class _KeptUnverifiedRequest:
     runs_unchanged: Callable[[SharedPostMerge, str], bool] | None
 
 
-def _kept_unverified(*args: Any, **kwargs: Any) -> bool:
+def _kept_unverified(req: _KeptUnverifiedRequest) -> bool:
     """Whether an answer refused only as `unverified-stale` is kept up to
     `SHARED_MAX_AGE`: nothing it was read from moved and no verifying run of
     its unverified merges reached a conclusion since (`_moved`). No
     `runs_unchanged` or any failed read is not kept."""
-    req = _KeptUnverifiedRequest(*args, **kwargs)
     if req.unusable != "unverified-stale" or req.runs_unchanged is None:
         return False
     try:
         return (
-            _moved(req.repo, req.default, req.identity, req.shared, req.runs_unchanged)
+            _moved(
+                _MovedRequest(
+                    req.repo,
+                    req.default,
+                    req.identity,
+                    req.shared,
+                    req.runs_unchanged,
+                )
+            )
             is None
         )
     except (RuntimeError, ValueError, OSError):
@@ -236,12 +242,14 @@ def settle_shared(
             and opts.runs_unchanged is not None
         ):
             note["moved"] = _moved(
-                repo,
-                opts.default,
-                opts.identity,
-                shared,
-                opts.runs_unchanged,
-                reread_demotion=True,
+                _MovedRequest(
+                    repo,
+                    opts.default,
+                    opts.identity,
+                    shared,
+                    opts.runs_unchanged,
+                    reread_demotion=True,
+                )
             )
             current = note["moved"] is None
     except (RuntimeError, ValueError, OSError):

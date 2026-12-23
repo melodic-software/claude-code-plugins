@@ -5,6 +5,30 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.13.5] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [7.13.4] - 2026-12-23
+
+### Fixed
+
+- `/harness-config:audit-instructions` row I43 also gives the current names of the long-task arms, and says that the measurement ran on Fable 5.2.
+
+## [7.13.3] - 2026-12-23
+
+### Changed
+
+- `audit-instructions` reference files now name the current `pr-require-checks.yml` workflow and the current `SKILL.md` section heading for the bundled `claude-api` skill.
+
+- `/harness-config:audit`: the fix guide now cites the "Phase 5: fixes the skill can apply" section by its exact heading.
+
+- The `audit` skill's validation categories link the `skillOverrides` docs in place of quotes the pages no longer carry.
+
+- The `audit-instructions` criteria link to the current documentation pages and sections where the old ones had moved or been renamed.
+
 ## [7.13.2] - 2026-12-23
 
 ### Changed

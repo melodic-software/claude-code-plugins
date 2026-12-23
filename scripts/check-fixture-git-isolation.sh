@@ -20,10 +20,12 @@ case "${1:-}" in
 esac
 
 scan() {
-  awk -f "$SCRIPT_DIR/lib/fixture-git-isolation-scan.awk" "$@"
+  awk -v functions=<(git grep --no-color --no-line-number --no-column -hE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_:]*[[:space:]]*\(\)' -- '*.sh') \
+    -f "$SCRIPT_DIR/lib/fixture-git-isolation-scan.awk" "$@"
 }
 
 declare -A ISOLATING_BASENAME=() IS_FIXTURE=() CLEARS_FILE=() SCOPED=() SOURCES=()
+unchecked_temp=()
 declare -A GEV=() BYBASE=() GHARNESS=()
 
 mapfile -t tracked < <(git ls-files '*.sh' '*.py' 2>/dev/null)
@@ -48,6 +50,7 @@ while IFS=$'\t' read -r kind file extra; do
     SCOPE) SCOPED["$file"]=1 ;;
     SOURCE) SOURCES["$file"]="${SOURCES["$file"]:-} $extra" ;;
     G) GEV["$file"]+=" ${extra//$'\t'/:}" ;;
+    T) unchecked_temp+=("$file:$extra") ;;
     *) ;;
   esac
 done < <(scan "${tracked[@]}" ${js_suites[@]+"${js_suites[@]}"})
@@ -219,14 +222,49 @@ gstale=()
 read_list::stale_to gstale GBASELINE_ENTRIES
 
 if [[ "$mode" == "list" ]]; then
+  ((${#unchecked_temp[@]} == 0)) || printf 'VIOLATION   %s (temporary folder)\n' "${unchecked_temp[@]}"
   printf '\n%d isolated, %d baselined, %d violating\n' \
     "${#covered[@]}" "$((${#BASELINED[@]} - ${#stale[@]}))" "${#violations[@]}"
   printf 'global config: %d baselined, %d violating\n' \
     "$((${#GBASELINED[@]} - ${#gstale[@]}))" "${#gviolations[@]}"
+  printf 'temporary folder: %d violating\n' "${#unchecked_temp[@]}"
   exit 0
 fi
 
 rc=0
+
+if ((${#unchecked_temp[@]} > 0)); then
+  rc=1
+  {
+    printf 'FIXTURE TEMPORARY FOLDER: %d place(s) in git test code go on when mktemp -d fails.\n\n' "${#unchecked_temp[@]}"
+    printf '  %s\n' "${unchecked_temp[@]}"
+    cat <<'EOF'
+
+When mktemp -d fails, the path is empty. git -C "" and, before bash 5.3, cd ""
+stay in the current folder. The test then writes its git settings and commits into
+the real repository, and its cleanup can delete that checkout.
+
+Fix: end the suite where the path is assigned. Give the assignment its own line,
+without local or export in front:
+
+    repo="$(mktemp -d "$TMP/repo.XXXXXX")" || exit 2
+
+The named function in a "$(...)" also ends in mktemp -d. Its exit leaves only the
+subshell, so the caller needs the same guard:
+
+    repo="$(new_repo)" || exit 2
+    read -r repo origin < <(new_repo_with_origin) || exit 2
+
+A helper that gives the folder back in a variable also ends with exit 2: after
+return, its caller goes on with an empty path. To use the path inside another
+"$(...)" or as an argument, assign it first.
+
+Not a fix: "set -e" (it does not reach into "$(...)"), "|| true" or an empty
+fallback (also inside the "$(...)"), "|| return" in a suite, an if whose body does
+not exit, a scope comment, a baseline entry, or renaming the file.
+EOF
+  } >&2
+fi
 
 if ((${#gviolations[@]} > 0)); then
   rc=1

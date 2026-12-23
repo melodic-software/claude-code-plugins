@@ -12,9 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=node-references.sh
 source "$LIB"
 
-ran="$(bash "$LIB" 2>&1)"
-assert_equals "the shared reader is not a command" "$?" "2"
-assert_contains "the shared reader says it is sourced" "$ran" "sourced"
+assert_sourced_only "$LIB"
 
 T=$'\t'
 pkg="$TEST_TMPDIR/package.json"
@@ -116,5 +114,4 @@ assert_equals "a negated glob is refused" "$(matches '!packages/x' packages/x)" 
 assert_equals "a brace glob is refused" "$(matches 'packages/{a,b}' packages/a)" "refused"
 assert_equals "an absolute glob is refused" "$(matches '/packages/*' packages/a)" "refused"
 
-printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish_cases

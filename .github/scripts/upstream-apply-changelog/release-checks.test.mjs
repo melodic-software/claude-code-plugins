@@ -32,7 +32,7 @@ test("the scrub probe runs once per release the gate takes, on a read-only token
   assert.deepEqual(needers, ["verify-env-scrub-subscription", "verify-env-scrub-fallback", "record-result"]);
 });
 
-test("the claude function flag check runs once per release the gate takes, against that release's CLI, and only the result record waits on it", () => {
+test("the claude function flag check runs once per release the gate takes, against that release's CLI, and only the new-model notice and the result record wait on it", () => {
   const caller = releaseWf.job("check-release-surfaces");
   assert.match(caller, /^ {4}needs: select-release$/m);
   assert.match(caller, /^ {4}if: needs\.select-release\.outputs\.flags == 'true' && github\.run_attempt == '1'$/m);
@@ -41,13 +41,13 @@ test("the claude function flag check runs once per release the gate takes, again
   assert.match(nativeWf.stepNamed("check-claude-function-flags", "Check the claude function's flags").text, /^ {8}run: node \.base\/\.github\/scripts\/upstream-apply-changelog\/check-claude-function-flags\.mjs "\$CLAUDE_BIN"$/m);
   assert.deepEqual([...NATIVE_WORKFLOW.matchAll(/^ {4}needs: .*check-claude-function-flags.*$/gm)], []);
   const checkNeeders = [...RELEASE_WORKFLOW.matchAll(/^ {2}([a-z0-9-]+):\n(?: {4}name: .*\n)? {4}needs: (.*)$/gm)].filter(([, , list]) => list.includes("check-release-surfaces")).map(([, id]) => id);
-  assert.deepEqual(checkNeeders, ["record-result"]);
+  assert.deepEqual(checkNeeders, ["file-new-model-issues", "record-result"]);
 });
 
 test("the scrub probe runs on each credential a model leg may use, after the same handoffs", () => {
-  assert.match(releaseWf.job("verify-env-scrub"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
-  assert.match(releaseWf.job("verify-env-scrub-subscription"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {6}fallback-credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
-  assert.match(releaseWf.job("verify-env-scrub-fallback"), /^ {6}credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
+  assert.match(releaseWf.job("verify-env-scrub"), /^ {6}AGENT_CREDENTIAL: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
+  assert.match(releaseWf.job("verify-env-scrub-subscription"), /^ {6}AGENT_CREDENTIAL: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {6}FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
+  assert.match(releaseWf.job("verify-env-scrub-fallback"), /^ {6}AGENT_CREDENTIAL: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
   for (const [job, name] of [["verify-env-scrub", "ISSUE_LANE_CLAUDE_API_KEY"], ["verify-env-scrub-subscription", "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN"], ["verify-env-scrub-fallback", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"]]) {
     assert.match(releaseWf.job(job), new RegExp(`^ {6}key-name: ${name}$`, "m"), job);
   }
@@ -64,7 +64,7 @@ test("the key reaches the probe's run-claude-cli step alone, and that step runs 
   assert.deepEqual(callerJob.match(/secrets\.[^\n]*/g), ["secrets.ISSUE_LANE_CLAUDE_API_KEY }}"]);
   const probe = scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text;
   assert.match(probe, /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli@main\b/m);
-  assert.match(probe, /^ {10}api-key: \$\{\{ inputs\.leg == 'key' && secrets\.credential \|\| '' \}\}$/m);
+  assert.match(probe, /^ {10}api-key: \$\{\{ inputs\.leg == 'key' && secrets\.AGENT_CREDENTIAL \|\| '' \}\}$/m);
   assert.match(probe, /"cli-version":\{3\}[\s\S]*toJSON\(inputs\.release\)/);
   assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: \$\{\{ inputs\.key-name \}\}$/m);
   assert.match(probe, /"permission-mode":"dontAsk"/);

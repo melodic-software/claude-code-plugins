@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from inventory_lib.constants import PLUGIN_COMPONENTS
@@ -15,17 +15,12 @@ _CLI_TEMP_DIR_RE = re.compile(
 )
 
 
-def _load_json(path: Path) -> Any | None:
-    try:
-        with path.open(encoding="utf-8") as fh:
-            return json.load(fh)
-    except (OSError, json.JSONDecodeError):
-        return None
-
-
 def load_object(path: Path) -> dict[str, Any]:
     """Load a JSON object, or {} when the file is missing, invalid, or another type."""
-    data = _load_json(path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
     return data if isinstance(data, dict) else {}
 
 
@@ -33,7 +28,7 @@ def scan_disk(root: Path) -> dict[str, Any]:
     """Scan a Claude Code config root for settings, marketplaces, and plugins."""
     out: dict[str, Any] = {"config_dir": str(root), "exists": root.is_dir()}
 
-    settings = _load_json(root / "settings.json") or {}
+    settings = load_object(root / "settings.json")
     enabled = settings.get("enabledPlugins")
     if isinstance(enabled, dict):
         out["enabled_plugins"] = {
@@ -48,12 +43,14 @@ def scan_disk(root: Path) -> dict[str, Any]:
     known = load_object(root / "plugins" / "known_marketplaces.json")
     marketplaces: dict[str, Any] = {}
     for name, entry in known.items():
-        meta = entry or {}
+        meta = entry if isinstance(entry, dict) else {}
         loc = meta.get("installLocation")
         marketplaces[name] = {
             "install_location": loc,
             "last_updated": meta.get("lastUpdated"),
-            "plugins": scan_marketplace(Path(loc)) if loc else {},
+            "plugins": scan_marketplace(Path(loc))
+            if isinstance(loc, str) and loc
+            else {},
         }
     out["marketplaces"] = marketplaces
 
@@ -73,21 +70,48 @@ def _cache_marketplaces(cache: Path) -> list[Path]:
     )
 
 
+def _install_ranks(entry: Path) -> dict[str, int]:
+    plugins = load_object(entry.parents[2] / "installed_plugins.json").get("plugins")
+    records = (
+        plugins.get(f"{entry.name}@{entry.parent.name}")
+        if isinstance(plugins, dict)
+        else None
+    )
+    ranks: dict[str, int] = {}
+    for record in records if isinstance(records, list) else []:
+        path = record.get("installPath") if isinstance(record, dict) else None
+        if isinstance(path, str):
+            version = PureWindowsPath(path).name
+            rank = 2 if record.get("scope") == "user" else 1
+            ranks[version] = max(rank, ranks.get(version, 0))
+    return ranks
+
+
+def _cached_plugin_root(entry: Path) -> Path | None:
+    if not entry.is_dir():
+        return None
+    if (entry / ".claude-plugin").is_dir() or (entry / "skills").is_dir():
+        return entry
+    live = [
+        d for d in entry.iterdir() if d.is_dir() and not (d / ".orphaned_at").exists()
+    ]
+    ranks = _install_ranks(entry) if len(live) > 1 else {}
+    return max(
+        live,
+        key=lambda d: (ranks.get(d.name, 0), d.stat().st_mtime, d.name),
+        default=None,
+    )
+
+
 def scan_installed(root: Path) -> dict[str, Any]:
     """Scan plugins installed under `<config_dir>/plugins/cache`."""
     out: dict[str, Any] = {}
     for marketplace in _cache_marketplaces(root / "plugins" / "cache"):
         plugins: dict[str, Any] = {}
-        for entry in sorted(p for p in marketplace.iterdir() if p.is_dir()):
-            candidate = entry
-            if (
-                not (entry / ".claude-plugin").is_dir()
-                and not (entry / "skills").is_dir()
-            ):
-                subdirs = [d for d in sorted(entry.iterdir()) if d.is_dir()]
-                if len(subdirs) == 1:
-                    candidate = subdirs[0]
-            plugins[entry.name] = scan_plugin(candidate)
+        for entry in sorted(marketplace.iterdir()):
+            cached = _cached_plugin_root(entry)
+            if cached is not None:
+                plugins[entry.name] = scan_plugin(cached)
         if plugins:
             out[marketplace.name] = plugins
     return out
@@ -110,7 +134,7 @@ def scan_marketplace(loc: Path) -> dict[str, Any]:
 
 def scan_plugin(root: Path) -> dict[str, Any]:
     """Read a plugin manifest and enumerate its shipped components."""
-    manifest = _load_json(root / ".claude-plugin" / "plugin.json") or {}
+    manifest = load_object(root / ".claude-plugin" / "plugin.json")
     info: dict[str, Any] = {
         "version": manifest.get("version"),
         "has_manifest": bool(manifest),
@@ -186,7 +210,7 @@ def scan_config_scope(root: Path) -> dict[str, Any]:
         subdir = root / name
         if subdir.is_dir():
             out[name] = sorted(e.name for e in subdir.iterdir() if e.is_file())
-    settings = _load_json(root / "settings.json") or {}
+    settings = load_object(root / "settings.json")
     if isinstance(settings.get("hooks"), dict):
         out["hooks_events"] = sorted(settings["hooks"].keys())
     mcp = load_object(root / ".mcp.json")

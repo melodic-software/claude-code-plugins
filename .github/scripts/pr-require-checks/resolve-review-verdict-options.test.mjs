@@ -1,14 +1,15 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json
+// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/standards-sync-review-exempt.json .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json scripts/ci-deps/package.json
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { tempDir } from "../lib/github-test-helpers.mjs";
+import { ciDepsRequire, tempDir } from "../lib/github-test-helpers.mjs";
 import { DEPENDABOT_ID, WEB_FLOW_ID } from "../pr-pipeline/dependabot-policy.mjs";
 import { resolveReviewVerdictOptions } from "./resolve-review-verdict-options.mjs";
 
+const { parse } = ciDepsRequire()("yaml");
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
@@ -245,6 +246,87 @@ test("emitted release and standards-sync bot fileRules accept valid lists and re
   for (const [file, label] of rejectedSync) {
     assert.ok(!matchesBotFileRules(syncRule, "chore/standards-sync", [file]), `standards-sync must reject ${label}`);
   }
+});
+
+const EXEMPTIONS = ".github/standards-sync-review-exempt.json";
+
+function baseCheckoutWith(exemptions) {
+  const dir = tempDir("resolve-verdict-base-");
+  mkdirSync(path.join(dir, ".github"));
+  symlinkSync(path.join(ROOT, ".github/scripts"), path.join(dir, ".github/scripts"));
+  if (exemptions !== undefined) writeFileSync(path.join(dir, EXEMPTIONS), exemptions);
+  return dir;
+}
+
+async function standardsSyncVerdict({ filenames, authorId = SYNC_BOT_ID, baseDir = ROOT }) {
+  const lines = [];
+  const { options } = await resolveReviewVerdictOptions(
+    {
+      GITHUB_REPOSITORY: REPO,
+      EVENT_NAME: "pull_request",
+      PR_NUMBER: "99",
+      PR_HEAD_SHA: SHA,
+      PR_HEAD_REPO: REPO,
+      PR_CHANGED_FILES: String(filenames.length),
+      EVENT_BASE_REF: "main",
+      BASE_DIR: baseDir,
+      STANDARDS_DIR: seedStandards(),
+    },
+    { log: (line) => lines.push(line), gh: { rest: () => ({ base: { ref: "main" } }) } },
+  );
+  const headRef = "chore/standards-sync";
+  const exempt = options["exempt-bots"].some(
+    (rule) =>
+      rule.userId === authorId &&
+      rule.branchExact === headRef &&
+      matchesBotFileRules(rule, headRef, filenames.map((filename) => ({ filename, status: "modified" }))),
+  );
+  return { needed: !exempt, log: lines.join("\n") };
+}
+
+const EXEMPT_FILES = [".github/workflows/actions.lock", "docs/contracts/check-placement/README.md"];
+
+test("a standards sync pull request needs no verdict only when the sync App wrote it and every file is exempt", async () => {
+  assert.deepEqual(await standardsSyncVerdict({ filenames: EXEMPT_FILES }), { needed: false, log: "" });
+  for (const filename of [".github/workflows/pr-check-contract.yml", ".github/workflows/on-pull-request-review.yml", EXEMPTIONS]) {
+    const { needed } = await standardsSyncVerdict({ filenames: [...EXEMPT_FILES, filename] });
+    assert.equal(needed, true, filename);
+  }
+  const { needed } = await standardsSyncVerdict({ filenames: EXEMPT_FILES, authorId: HUMAN_ID });
+  assert.equal(needed, true, "a person's pull request on chore/standards-sync");
+});
+
+test("without a readable exemptions file on the base branch, every standards sync pull request needs the verdict", async () => {
+  for (const [exemptions, reason] of [
+    [undefined, "the file is missing"],
+    ["{", "JSON"],
+    ['{\n  "exemptPathsPattern": docs%\r\n}', "docs%25%0D%0A}"],
+    ["null", "no exemptPathsPattern"],
+    ["{}", "no exemptPathsPattern"],
+    ['{"exemptPathsPattern":""}', "no exemptPathsPattern"],
+    ['{"exemptPathsPattern":[".*"]}', "no exemptPathsPattern"],
+    ['{"exemptPathsPattern":"("}', "Invalid regular expression"],
+    ['{"exemptPathsPattern":".*)|(?:x"}', "Invalid regular expression"],
+  ]) {
+    const { needed, log } = await standardsSyncVerdict({ filenames: EXEMPT_FILES, baseDir: baseCheckoutWith(exemptions) });
+    assert.equal(needed, true, exemptions);
+    assert.match(log, /^::warning file=\.github\/standards-sync-review-exempt\.json::[^\r\n]* Fix: [^\r\n]* Not a fix: [^\r\n]*$/);
+    assert.ok(log.includes(reason), `${exemptions}: ${log}`);
+  }
+});
+
+test("the gate reads the exemptions file from main's tip, never from the pull request", () => {
+  const { steps } = parse(readFileSync(WORKFLOW, "utf8")).jobs["ci-status"];
+  const checkout = steps.find((step) => step.with?.path === ".base").with;
+  assert.equal(checkout.ref, "${{ steps.tip.outputs.sha }}");
+  assert.ok(checkout["sparse-checkout"].split("\n").includes("/.github"), checkout["sparse-checkout"]);
+  assert.equal(steps.find((step) => step.id === "verdict_options").env.BASE_DIR, "${{ github.workspace }}/.base");
+});
+
+test("the exemptions file matches whole paths", async () => {
+  const baseDir = baseCheckoutWith(JSON.stringify({ exemptPathsPattern: "a\\.md|b\\.md" }));
+  assert.equal((await standardsSyncVerdict({ filenames: ["a.md", "b.md"], baseDir })).needed, false);
+  assert.equal((await standardsSyncVerdict({ filenames: ["docs/b.md"], baseDir })).needed, true);
 });
 
 test("fails closed on retargeted pull_request base branch or fork head repo", async () => {

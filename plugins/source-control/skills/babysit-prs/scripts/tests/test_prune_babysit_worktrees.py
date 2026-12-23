@@ -110,6 +110,23 @@ def run_main(
     return code, json.loads(out.getvalue())
 
 
+class BadArguments(unittest.TestCase):
+    def test_a_malformed_pr_is_an_error_with_exit_2(self) -> None:
+        with (
+            scratch_dir() as tmp,
+            mock.patch("sys.stderr", new_callable=io.StringIO) as err,
+            mock.patch.object(prune, "iter_worktrees") as listed,
+            mock.patch.object(
+                sys,
+                "argv",
+                ["prune", "--root", str(tmp), "--state-dir", str(tmp), "--pr", "bad"],
+            ),
+        ):
+            self.assertEqual(prune.main(), 2)
+        self.assertRegex(err.getvalue(), r"^ERROR: ")
+        listed.assert_not_called()
+
+
 class RepoPathResolvesFromGitMetadata(unittest.TestCase):
     def test_linked_worktree_resolves_its_main_checkout(self) -> None:
         with scratch_dir() as tmp:

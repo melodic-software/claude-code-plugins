@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -416,3 +417,18 @@ def test_missing_store_exits_3_and_corrupt_store_exits_2(data_dir, tmp_path):
     malformed = run_dispatches(data_dir, "--sources-file", str(bad_sources))
     assert malformed.returncode == 2
     assert PLUGIN_SCRIPTS.is_dir()
+
+
+@pytest.mark.skipif(
+    not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs folder permissions"
+)
+def test_a_store_that_cannot_be_searched_still_prints_an_envelope(data_dir):
+    folder = store_root(data_dir).parents[1]
+    folder.mkdir(parents=True)
+    folder.chmod(0)
+    try:
+        refused = run_dispatches(data_dir)
+    finally:
+        folder.chmod(0o700)
+    assert refused.returncode in (2, 3), refused.stderr
+    assert envelope(refused)["status"] == "error"
