@@ -6,24 +6,24 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-github-post-content PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-path.sh
-source "$_HOOK_SELF/hook-path.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-path.sh" || exit 70
 # shellcheck source=hook-git.sh
-source "$_HOOK_SELF/hook-git.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
 # shellcheck source=hook-shell-words.sh
-source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
-source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 _bgpc_lib="${CLAUDE_PLUGIN_ROOT:-$_HOOK_SELF/..}/lib"
 # shellcheck source=../lib/github-post/github-post-body.sh
 source "$_bgpc_lib/github-post/github-post-body.sh" || exit 70
@@ -152,6 +152,54 @@ _bgpc_match_blocked_term() {
   return 1
 }
 
+_bgpc_extract_repo_slug_to() {
+  local -n __bgpc_slug_out="$1"
+  local raw="$2" s=""
+  __bgpc_slug_out=""
+  case "$raw" in
+    --repo=*) raw="${raw#--repo=}" ;;
+    -R?*) raw="${raw#-R}" ;;
+    *) ;;
+  esac
+  local re_url='^https?://[^/[:space:]]+/(repos/)?([^/[:space:]]+/[^/[:space:]#?]+)'
+  local re_ssh='^[^@[:space:]]+@[^:[:space:]]+:([^/[:space:]]+/[^/[:space:]#?]+)'
+  local re_ep='^/?repos/([^/[:space:]]+/[^/[:space:]#?]+)'
+  local re_slug='^([^/[:space:]]+/[^/[:space:]#?]+)$'
+  if [[ "$raw" =~ $re_url ]]; then
+    s="${BASH_REMATCH[2]}"
+  elif [[ "$raw" =~ $re_ssh ]]; then
+    s="${BASH_REMATCH[1]}"
+  elif [[ "$raw" =~ $re_ep ]]; then
+    s="${BASH_REMATCH[1]}"
+  elif [[ "$raw" =~ $re_slug ]]; then
+    s="${BASH_REMATCH[1]}"
+  fi
+  s="${s%.git}"
+  __bgpc_slug_out="${s,,}"
+}
+
+_bgpc_target_is_private() {
+  local slug="${1,,}" repo term
+  [[ -n "$slug" ]] || return 1
+  repo="${slug#*/}"
+  for term in "${_bgpc_terms[@]}"; do
+    [[ "$slug" == "$term" || "$repo" == "$term" ]] && return 0
+  done
+  return 1
+}
+
+_bgpc_cwd_origin_checked=0
+_bgpc_cwd_origin_slug=""
+_bgpc_resolve_cwd_origin() {
+  ((_bgpc_cwd_origin_checked)) && return 0
+  _bgpc_cwd_origin_checked=1
+  local url=""
+  url=$(git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null \
+    -C "$_BGPC_CWD" config --get remote.origin.url 2>/dev/null) || return 0
+  url="${url//$'\r'/}"
+  _bgpc_extract_repo_slug_to _bgpc_cwd_origin_slug "$url"
+}
+
 MAX_COMMAND_LEN=16384
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
   if ((_bgpc_secrets)); then
@@ -214,6 +262,11 @@ _bgpc_strip_to() {
 
 _bgpc_texts=()
 _bgpc_term_texts=()
+_bgpc_nonseg_term_texts=()
+_bgpc_seg_term_buf=()
+_bgpc_seg_target=""
+_bgpc_seg_active=0
+_bgpc_any_public_seg=0
 _bgpc_stdin_texts=()
 _bgpc_skip_repo_val=0
 _bgpc_expect_content_val=0
@@ -223,11 +276,32 @@ _bgpc_widx=0
 _bgpc_seg=0
 _bgpc_re_gh_url='^https?://([^/[:space:]]*\.)?github\.com/[^[:space:]]+$|^https?://[^/[:space:]]+/api/(v3|graphql)(/[^[:space:]]*)?$'
 _bgpc_re_gh_ep='^/?(repos/[^/[:space:]]+/[^/[:space:]]+/|orgs/[^/[:space:]]+/)[^=[:space:]]*$'
+
+_bgpc_flush_seg_terms() {
+  ((_bgpc_seg_active)) || return 0
+  local eff_target="$_bgpc_seg_target"
+  if ((${#_bgpc_terms[@]} > 0)); then
+    if [[ -z "$eff_target" ]]; then
+      _bgpc_resolve_cwd_origin
+      eff_target="$_bgpc_cwd_origin_slug"
+    fi
+    if ! _bgpc_target_is_private "$eff_target"; then
+      _bgpc_any_public_seg=1
+      _bgpc_term_texts+=(${_bgpc_seg_term_buf[@]+"${_bgpc_seg_term_buf[@]}"})
+    fi
+  fi
+  _bgpc_seg_term_buf=()
+  _bgpc_seg_target=""
+  _bgpc_seg_active=0
+}
+
 for _bgpc_i in "${!GHPOST_BODY[@]}"; do
   _bgpc_t="${GHPOST_BODY[_bgpc_i]}"
   _bgpc_is_target_arg=0
-  case "${GHPOST_BODY_KIND[_bgpc_i]}" in
+  _bgpc_kind="${GHPOST_BODY_KIND[_bgpc_i]}"
+  case "$_bgpc_kind" in
     command)
+      _bgpc_flush_seg_terms
       _bgpc_skip_repo_val=0
       _bgpc_expect_content_val=0
       _bgpc_skip_noncontent_val=0
@@ -249,10 +323,17 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
     word)
       while ((_bgpc_seg < ${#GHPOST_SEG_FORM[@]})) &&
         ((_bgpc_widx >= GHPOST_SEG_START[_bgpc_seg] + GHPOST_SEG_LEN[_bgpc_seg])); do
+        _bgpc_flush_seg_terms
         ((_bgpc_seg++))
       done
       if ((_bgpc_seg < ${#GHPOST_SEG_FORM[@]})) &&
         ((_bgpc_widx == GHPOST_SEG_START[_bgpc_seg])); then
+        _bgpc_flush_seg_terms
+        _bgpc_seg_active=1
+        _bgpc_seg_target=""
+        if [[ -n "${GHPOST_SEG_REPO[_bgpc_seg]:-}" ]]; then
+          _bgpc_extract_repo_slug_to _bgpc_seg_target "${GHPOST_SEG_REPO[_bgpc_seg]}"
+        fi
         _bgpc_skip_repo_val=0
         _bgpc_expect_content_val=0
         _bgpc_skip_noncontent_val=0
@@ -275,6 +356,9 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
       if ((_bgpc_skip_repo_val)); then
         _bgpc_skip_repo_val=0
         _bgpc_is_target_arg=1
+        _bgpc_cand_slug=""
+        _bgpc_extract_repo_slug_to _bgpc_cand_slug "$_bgpc_t"
+        [[ -n "$_bgpc_cand_slug" ]] && _bgpc_seg_target="$_bgpc_cand_slug"
       elif ((_bgpc_expect_content_val)); then
         _bgpc_expect_content_val=0
       elif ((_bgpc_skip_noncontent_val)); then
@@ -293,6 +377,9 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
               *)
                 if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
                   _bgpc_is_target_arg=1
+                  _bgpc_cand_slug=""
+                  _bgpc_extract_repo_slug_to _bgpc_cand_slug "$_bgpc_t"
+                  [[ -n "$_bgpc_cand_slug" ]] && _bgpc_seg_target="$_bgpc_cand_slug"
                 fi
                 ;;
             esac
@@ -310,6 +397,9 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
                 if ((! _bgpc_pos_target_seen)) && [[ "$_bgpc_t" =~ $_bgpc_re_gh_ep || "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
                   _bgpc_is_target_arg=1
                   _bgpc_pos_target_seen=1
+                  _bgpc_cand_slug=""
+                  _bgpc_extract_repo_slug_to _bgpc_cand_slug "$_bgpc_t"
+                  [[ -n "$_bgpc_cand_slug" ]] && _bgpc_seg_target="$_bgpc_cand_slug"
                 fi
                 ;;
             esac
@@ -322,6 +412,9 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
                 ;;
               -R?* | --repo=*)
                 _bgpc_is_target_arg=1
+                _bgpc_cand_slug=""
+                _bgpc_extract_repo_slug_to _bgpc_cand_slug "$_bgpc_t"
+                [[ -n "$_bgpc_cand_slug" ]] && _bgpc_seg_target="$_bgpc_cand_slug"
                 ;;
               -b | --body | -t | --title)
                 _bgpc_expect_content_val=1
@@ -334,6 +427,9 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
                 if ((! _bgpc_pos_target_seen)) && [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
                   _bgpc_is_target_arg=1
                   _bgpc_pos_target_seen=1
+                  _bgpc_cand_slug=""
+                  _bgpc_extract_repo_slug_to _bgpc_cand_slug "$_bgpc_t"
+                  [[ -n "$_bgpc_cand_slug" ]] && _bgpc_seg_target="$_bgpc_cand_slug"
                 fi
                 ;;
             esac
@@ -342,6 +438,7 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
       fi
       ;;
     attach)
+      _bgpc_flush_seg_terms
       _bgpc_skip_repo_val=0
       _bgpc_expect_content_val=0
       _bgpc_b="${_bgpc_t##*/}"
@@ -356,13 +453,19 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
       fi
       ;;
     *)
+      _bgpc_flush_seg_terms
       _bgpc_skip_repo_val=0
       _bgpc_expect_content_val=0
       ;;
   esac
   _bgpc_texts+=("$_bgpc_t")
-  ((_bgpc_is_target_arg)) || _bgpc_term_texts+=("$_bgpc_t")
+  if [[ "$_bgpc_kind" == word ]]; then
+    ((_bgpc_is_target_arg)) || _bgpc_seg_term_buf+=("$_bgpc_t")
+  else
+    _bgpc_nonseg_term_texts+=("$_bgpc_t")
+  fi
 done
+_bgpc_flush_seg_terms
 _bgpc_fsp=()
 for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
   [[ "$_bgpc_f" == */* ]] || continue
@@ -431,7 +534,12 @@ for _bgpc_t in ${_bgpc_texts[@]+"${_bgpc_texts[@]}"} ${_bgpc_hds[@]+"${_bgpc_hds
 done
 
 if ((${#_bgpc_terms[@]} > 0)); then
-  for _bgpc_t in ${_bgpc_term_texts[@]+"${_bgpc_term_texts[@]}"} ${_bgpc_hds[@]+"${_bgpc_hds[@]}"} ${_bgpc_stdin_texts[@]+"${_bgpc_stdin_texts[@]}"}; do
+  if ((_bgpc_any_public_seg || ${#GHPOST_SEG_FORM[@]} == 0)); then
+    _bgpc_term_texts+=(${_bgpc_nonseg_term_texts[@]+"${_bgpc_nonseg_term_texts[@]}"})
+    _bgpc_term_texts+=(${_bgpc_hds[@]+"${_bgpc_hds[@]}"})
+    _bgpc_term_texts+=(${_bgpc_stdin_texts[@]+"${_bgpc_stdin_texts[@]}"})
+  fi
+  for _bgpc_t in ${_bgpc_term_texts[@]+"${_bgpc_term_texts[@]}"}; do
     _bgpc_match_blocked_term "$_bgpc_t" && block_term "$GHPOST_POST"
   done
 fi

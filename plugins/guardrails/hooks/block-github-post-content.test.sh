@@ -300,6 +300,33 @@ deny "piped producer into --body-file - blocks triage heading" \
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   quiet "piped clean producer into -R target repo --body-file - allowed" \
   "echo 'All checks pass.' | gh pr comment 12 -R org/my-private-repo --body-file -"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo,internal-infra" \
+  quiet "env var allows blocked term when posting to matching -R private repo" \
+  "gh pr create -R org/my-private-repo --title 'feat: x' --body 'Updates my-private-repo and internal-infra'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var allows blocked term when -R private repo follows --body" \
+  "gh pr comment 12 --body 'See my-private-repo for details' -R org/my-private-repo"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo,internal-infra" \
+  quiet "env var allows blocked term in body-file when targeting private repo" \
+  "gh pr comment 12 -R org/my-private-repo --body-file priv.md"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "secrets still block when posting to a matching private repo" \
+  "gh pr comment 12 -R org/my-private-repo --body 'token $TOK'" secret
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "triage heading still blocks when posting to a matching private repo" \
+  "gh pr comment 12 -R org/my-private-repo --body '## suspectedBugs'" triage
+PRIV_REPO="$TEST_TMPDIR/priv-repo"
+git init -q "$PRIV_REPO"
+git -C "$PRIV_REPO" remote add origin https://github.com/org/my-private-repo.git
+OLD_WD="$WD"
+WD="$PRIV_REPO"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var allows blocked term when local git origin matches private repo" \
+  "gh pr create --title 'feat: x' --body 'Updates my-private-repo docs'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "explicit -R public repo overrides local private git origin" \
+  "gh pr create -R org/public-repo --title 'feat: x' --body 'Updates my-private-repo docs'" term
+WD="$OLD_WD"
 quiet "unconfigured blocked terms allows arbitrary repo name" "gh pr comment 12 --body 'See my-private-repo for details'"
 
 rc=0

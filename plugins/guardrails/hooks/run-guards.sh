@@ -42,28 +42,6 @@ fi
 # https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control
 guard::abort_boundary run-guards PreToolUse open 0 2
 [[ -z "${EXEC_BASH_VERDICT_FILE-}" && "${1-}" != --closed ]] || guard::abort_boundary run-guards PreToolUse closed 2
-# shellcheck source=hook-json.sh
-source "$_RG_DIR/hook-json.sh" || exit 70
-# shellcheck source=hook-path.sh
-source "$_RG_DIR/hook-path.sh" || exit 70
-# shellcheck source=hook-git.sh
-source "$_RG_DIR/hook-git.sh" || exit 70
-# shellcheck source=hook-shell-words.sh
-source "$_RG_DIR/hook-shell-words.sh" || exit 70
-# shellcheck source=hook-bash-parse.sh
-source "$_RG_DIR/hook-bash-parse.sh" || exit 70
-# shellcheck source=hook-stdin.sh
-source "$_RG_DIR/hook-stdin.sh" || exit 70
-# shellcheck source=hook-file-path.sh
-source "$_RG_DIR/hook-file-path.sh" || exit 70
-# shellcheck source=hook-output.sh
-source "$_RG_DIR/hook-output.sh" || exit 70
-# shellcheck source=hook-telemetry.sh
-source "$_RG_DIR/hook-telemetry.sh" || exit 70
-# shellcheck source=hook-git-parse.sh
-source "$_RG_DIR/hook-git-parse.sh" || exit 70
-HOOK_BPS_MEMO=1
-hash jq 2>/dev/null
 
 case "$_RG_DIR" in
   /* | ?:[/\\]*) HOOK_DIR="$_RG_DIR" ;;
@@ -79,6 +57,7 @@ RUN_GUARDS_MAX_CMD=0
 RUN_GUARDS_REPORT=0
 RUN_GUARDS_SEEDED=0
 RUN_GUARDS_CLOSED=0
+RUN_GUARDS_TIMEOUT_CAP=""
 while (($#)); do
   case "$1" in
     --closed)
@@ -106,7 +85,7 @@ while (($#)); do
       ;;
     --parse-timeout-cap)
       [[ "${2-}" =~ ^[1-9][0-9]*$ ]] || exit 70
-      hook::bps_cap_timeout "$2"
+      RUN_GUARDS_TIMEOUT_CAP="$2"
       RUN_GUARDS_OPTS+=("$1" "$2")
       shift 2
       ;;
@@ -126,11 +105,6 @@ while (($#)); do
       ;;
   esac
 done
-if ((RUN_GUARDS_SEEDED)) && [[ -n "${HOOK_BPS_SEED_KEY+x}" && -n "${HOOK_BPS_SEED_VAL+x}" ]]; then
-  HOOK_BPS_MEMO_KEY+=("$HOOK_BPS_SEED_KEY")
-  HOOK_BPS_MEMO_VAL+=("$HOOK_BPS_SEED_VAL")
-fi
-unset HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL
 
 # shellcheck disable=SC2034  # checked by hooks.json shell-form rows after sourcing
 RUN_GUARDS_VERDICT=0
@@ -141,10 +115,97 @@ run_guards::verdict() {
   ((RUN_GUARDS_REPORT)) || [[ -z "${EXEC_BASH_VERDICT_FILE-}" ]] || : >"$EXEC_BASH_VERDICT_FILE"
 }
 
-((${#GUARDS[@]})) || {
+run_guards::guard_enabled() {
+  case "${1##*/}" in
+    block-body-format-violation.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_BODY_FORMAT_VIOLATION_ENABLED:-true}" == "true" ]] ;;
+    block-cd-prefix.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED:-false}" == "true" ]] ;;
+    block-convention-violation.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_CONVENTION_GATE_ENABLED:-true}" == "true" ]] ;;
+    block-credential-read.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED:-false}" != "false" ]] ;;
+    block-cross-domain.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_CROSS_DOMAIN_ENABLED:-true}" == "true" ]] ;;
+    block-dangerous-git.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ENABLED:-true}" == "true" ]] ;;
+    block-exported-msys-pathconv.sh)
+      [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_EXPORTED_MSYS_PATHCONV_ENABLED:-true}" == "true" ]] &&
+        [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32 ]]
+      ;;
+    block-fix-request-post.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_FIX_REQUEST_POST_ENABLED:-true}" != "false" ]] ;;
+    block-foreground-wait.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED:-true}" == "true" ]] ;;
+    block-github-post-content.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_ENABLED:-true}" == "true" ]] ;;
+    block-lane-pr-disable-auto.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_LANE_PR_DISABLE_AUTO_ENABLED:-true}" == "true" ]] ;;
+    block-lefthook-content-skip.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_NO_VERIFY_ENABLED:-true}" == "true" ]] ;;
+    block-main-checkout-edit.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED:-false}" == "true" ]] ;;
+    block-no-verify.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_NO_VERIFY_ENABLED:-true}" == "true" ]] ;;
+    block-noncanonical-commit.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_NONCANONICAL_COMMIT_ENABLED:-true}" == "true" ]] ;;
+    block-pr-poller.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED:-true}" == "true" ]] ;;
+    block-remote-exec.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ENABLED:-false}" == "true" ]] ;;
+    block-root-delete-target.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_ROOT_DELETE_TARGET_ENABLED:-true}" == "true" ]] ;;
+    block-semicolon-chain.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED:-true}" == "true" ]] ;;
+    block-windows-drive-tmp.sh)
+      [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_WINDOWS_DRIVE_TMP_ENABLED:-true}" == "true" ]] &&
+        [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32 ]]
+      ;;
+    cli-flag-verify.sh) [[ "${CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_ENABLED:-true}" == "true" ]] ;;
+    hardcoded-path-check.sh) [[ "${CLAUDE_PLUGIN_OPTION_HARDCODED_PATH_CHECK_ENABLED:-true}" == "true" ]] ;;
+    merge-guard.sh) [[ "${CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED:-true}" != "false" ]] ;;
+    secret-pattern-detection.sh) [[ "${CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ENABLED:-true}" == "true" ]] ;;
+    settings-write-ask.sh) [[ "${CLAUDE_PLUGIN_OPTION_SETTINGS_WRITE_ASK_ENABLED:-true}" != "false" ]] ;;
+    skill-reference-verify.sh) [[ "${CLAUDE_PLUGIN_OPTION_SKILL_REFERENCE_VERIFY_ENABLED:-true}" == "true" ]] ;;
+    stale-path-verify.sh) [[ "${CLAUDE_PLUGIN_OPTION_STALE_PATH_VERIFY_ENABLED:-true}" == "true" ]] ;;
+    warn-plugin-cache-walk.sh) [[ "${CLAUDE_PLUGIN_OPTION_WARN_PLUGIN_CACHE_WALK_ENABLED:-true}" == "true" ]] ;;
+    *) return 0 ;;
+  esac
+}
+
+if ((${#GUARDS[@]})); then
+  _rg_active=()
+  for _rg_g in "${GUARDS[@]}"; do
+    run_guards::guard_enabled "$_rg_g" && _rg_active+=("$_rg_g")
+  done
+  GUARDS=(${_rg_active[@]+"${_rg_active[@]}"})
+  unset _rg_active _rg_g
+fi
+
+if ((! ${#GUARDS[@]})); then
+  if ((RUN_GUARDS_REPORT)); then
+    printf 'RC=0'
+    guard::abort_boundary_release
+    exit 0
+  fi
   run_guards::verdict
   exit 0
-}
+fi
+
+# shellcheck source=hook-json.sh
+source "$_RG_DIR/hook-json.sh" || exit 70
+# shellcheck source=hook-path.sh
+source "$_RG_DIR/hook-path.sh" || exit 70
+# shellcheck source=hook-git.sh
+source "$_RG_DIR/hook-git.sh" || exit 70
+# shellcheck source=hook-shell-words.sh
+source "$_RG_DIR/hook-shell-words.sh" || exit 70
+# shellcheck source=hook-bash-parse.sh
+source "$_RG_DIR/hook-bash-parse.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_RG_DIR/hook-stdin.sh" || exit 70
+# shellcheck source=hook-file-path.sh
+source "$_RG_DIR/hook-file-path.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_RG_DIR/hook-output.sh" || exit 70
+# shellcheck source=hook-telemetry.sh
+source "$_RG_DIR/hook-telemetry.sh" || exit 70
+# shellcheck source=hook-git-parse.sh
+source "$_RG_DIR/hook-git-parse.sh" || exit 70
+HOOK_BPS_MEMO=1
+[[ -n "$RUN_GUARDS_TIMEOUT_CAP" ]] && hook::bps_cap_timeout "$RUN_GUARDS_TIMEOUT_CAP"
+unset RUN_GUARDS_TIMEOUT_CAP
+hash jq 2>/dev/null
+
+if ((RUN_GUARDS_SEEDED)) && [[ -n "${HOOK_BPS_SEED_KEY+x}" && -n "${HOOK_BPS_SEED_VAL+x}" ]]; then
+  HOOK_BPS_MEMO_KEY+=("$HOOK_BPS_SEED_KEY")
+  HOOK_BPS_MEMO_VAL+=("$HOOK_BPS_SEED_VAL")
+fi
+unset HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL
+
+_RG_PRELOADED=1
 
 RUN_GUARDS_PRIMED=0
 declare -A RUN_GUARDS_FIELD=()
@@ -735,6 +796,8 @@ run_guards::run_rest() {
       RUN_GUARDS_REPORT=1
       OUTS=()
       RC=0
+      # shellcheck source=abort-boundary.sh
+      source "$_RG_DIR/abort-boundary.sh"
       run_guards::run_from "$1"
     )
   fi

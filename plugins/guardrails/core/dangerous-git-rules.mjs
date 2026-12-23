@@ -317,7 +317,20 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
   scanPushForceAndRefspecs(ctx, words, subIdx);
 }
 
+function isRemoteResetRef(ref) {
+  let base = ref;
+  while (/(?:~[0-9]*|\^[0-9]*|\^\{[^}]*\})$/.test(base)) {
+    base = base.replace(/(?:~[0-9]*|\^[0-9]*|\^\{[^}]*\})$/, "");
+  }
+  return (
+    /^(?:refs\/remotes|origin|upstream)\/.+/.test(base) ||
+    /@\{(?:u|U|upstream|push)\}$/.test(base)
+  );
+}
+
 export function evaluateReset(ctx, words, subIdx, locatingOpts, inv) {
+  let soft = false;
+  let resetRef = "";
   for (let k = subIdx + 1; k < words.length; k++) {
     const x = words[k];
     if (x === "--") break;
@@ -333,6 +346,19 @@ export function evaluateReset(ctx, words, subIdx, locatingOpts, inv) {
         "Commit or stash first (git stash push -u), or use git reset --keep",
       );
     }
+    if (abbrevMatch("soft", x, 2)) {
+      soft = true;
+    } else if (!x.startsWith("-") && !resetRef) {
+      resetRef = x;
+    }
+  }
+  if (soft && resetRef && isRemoteResetRef(resetRef) && !checkTempScratch(ctx, inv, locatingOpts)) {
+    recordFinding(
+      ctx,
+      "reset-soft-remote",
+      `BLOCKED: git reset --soft ${resetRef} rewinds branch history to a remote ref, collapsing committed work into staged changes.`,
+      `Use git revert, git merge, or create a new branch from ${resetRef} instead`,
+    );
   }
 }
 

@@ -308,7 +308,11 @@ allow_monitor "loop over an unrelated gh read" 'while true; do gh run list -L 1;
 allow_monitor "loop over an unrelated gh api path" 'while true; do gh api rate_limit; sleep 60; done'
 allow_bg "single non-looping gh call" 'sleep 30; gh pr checks 7'
 allow_bg "for over a literal list" 'for pr in 7 8 9; do gh pr view "$pr"; sleep 1; done'
-expect_both "foreground Bash" 0 --command "$CHECKS"
+deny "foreground Bash while loop" --command "$CHECKS"
+deny "foreground Bash while gh pr view loop" --command 'while true; do gh pr view 7 -R o/r --json state; sleep 60; done'
+deny "foreground Bash for seq loop" --command 'for i in $(seq 58); do gh pr checks 7 -R o/r; sleep 10; done'
+expect_both "foreground Bash single gh pr view (no loop)" 0 --command 'gh pr view 7 -R o/r --json state'
+expect_both "foreground Bash for over a literal list" 0 --command 'for pr in 7 8 9; do gh pr view "$pr"; sleep 1; done'
 expect_both "PowerShell tool" 0 --tool PowerShell --command "$CHECKS"
 
 expect_both "kill switch off: allowed" 0 --tool Monitor --command "$CHECKS" \

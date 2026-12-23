@@ -1468,72 +1468,11 @@ One further option tunes the hooks' shared plumbing rather than a single guard:
 
 ## Consumer seams
 
-The guards scope and tune themselves to your repository. They ship no
-repo-specific policy of their own:
-
-- **Project scoping.** `secret-pattern-detection` and `hardcoded-path-check`
-  only police files under `$CLAUDE_PROJECT_DIR`; a write into a sibling repo is
-  that repo's concern. With no active project (`CLAUDE_PROJECT_DIR` unset),
-  or a project dir that is **not a git working tree** (a home-directory
-  session, say; Claude Code sets the project dir for any directory), the two
-  diverge by threat model: `hardcoded-path-check` skips entirely. Such a
-  target (a `$HOME` dotfile, a machine-local `.claude/*.conf`) is
-  machine-local, not a portable repo artifact, and outside a work tree the
-  gitignore allowlist below could never exempt it, while secret scanning
-  fails **closed** and scans anyway (secrets are dangerous anywhere).
-  Secret scanning still declines a temp-tree file when the project dir is set
-  and lies outside the temp tree.
-- **Gitignore is the allowlist.** `hardcoded-path-check` skips any file
-  `git check-ignore` matches against your `$CLAUDE_PROJECT_DIR`. Put
-  machine-local files (`settings.local.json`, `.venv/`, …) in your
-  `.gitignore` and they are exempt automatically. (Applies within an active
-  project; with none, the hook already skips per the scoping rule above.)
-- **Secret allowlist.** A generic built-in allowlist exempts dependency caches
-  (`.venv/`, `node_modules/`), `.env.example` / `.sample` / `.template`
-  placeholders, `tests/fixtures` / `tests/testdata` trees, `settings.local.json`,
-  `CLAUDE.local.md`, and hook scripts. Two opt-in options exempt your own local
-  notes: `secret_pattern_detection_allowed_roots` and
-  `secret_pattern_detection_skip_gitignored` (see [Option details](#option-details)).
-- **CLI-flag tuning.** `cli-flag-verify` checks a default binary set
-  (`claude gh dotnet docker kubectl terraform az aws`); override with the
-  `CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS` environment variable (`bin1,bin2,…`) in the
-  committing environment and skip binaries with `CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_SKIP_BINS`.
-  `npm` is **excluded by default**, alongside
-  `git` and `npx`, because every npm config key is a flag on every subcommand
-  (`npm <command> --key=value`), so per-subcommand `--help` is non-exhaustive by
-  design and the authoritative list (`npm config ls -l`) prints `prefix = "…"`
-  rather than `--prefix`. A generic `--help` parser cannot consume it, and
-  verifying against one produces false "unknown flag" findings. Re-add it with
-  `CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS` if your project wants it checked anyway.
-  `az` prints its global arguments (`--only-show-errors`, `--output`, `--query`)
-  only under a leaf command's help, so an `az` flag missing from the resolved
-  help is also looked up in `az version --help`.
-- **Hook-manager prefixes.** `block-no-verify` reads its recognized
-  hook-manager disable-env-var prefixes from `block_no_verify_hook_manager_prefixes`
-  (comma list, default `lefthook, husky, pre_commit, simple_git_hooks`). Add a
-  manager your project uses, or narrow the set. Values are reduced to identifier
-  characters before use, so a consumer value can never inject regex metacharacters.
-  The manager-agnostic `--no-verify` / `-n` and `core.hooksPath=` checks run
-  regardless of this list.
-- **Coverage manifest.** `hooks/coverage.json` declares, per guard, which
-  baseline permission families and exact patterns it blocks by default (today
-  `block-dangerous-git` covering `destructive-bash-deny`) and the levers that
-  narrow or switch it off (`block_dangerous_git_enabled`,
-  `block_dangerous_git_allow`). The `harness-config` plugin's `audit` skill reads
-  it to demote a missing baseline deny pattern to `info` when the family is
-  already blocked by a live hook, citing the manifest and naming the options that
-  narrow or switch it off as the residual. It is data, never executed, and adds no per-call latency;
-  `coverage-manifest.test.sh` pins it to the guards it describes.
-- **Portable command-safety core.** `core/dangerous-git-policy.mjs` (backed by
-  `core/shell-parse.mjs`) exposes the `block-dangerous-git` policy with no Claude
-  Code hook envelope coupling, both as an ES module (`evaluateDangerousGitCommand`)
-  and as a standalone CLI (`node core/dangerous-git-policy.mjs --command "..."`)
-  returning `{ decision, reason, ruleId, form, findings }` JSON for Antigravity,
-  Cursor, Codex, CI, or custom wrappers. `hooks/block-dangerous-git.mjs` wraps it
-  as a `k = 1` standalone Node Claude Code `PreToolUse` adapter (zero
-  `exec-bash.mjs`, `bash`, or `jq` spawn overhead) while `hooks/hooks.json` keeps
-  the shared `run-guards.sh` dispatcher row until the sibling Bash guards move to
-  Node.
+The guards scope and tune themselves to your repository without shipping
+repo-specific policy. See [Consumer seams](reference/consumer-seams.md) for
+project scoping, gitignore and secret allowlists, CLI-flag tuning,
+hook-manager prefixes, the coverage manifest, and the portable command-safety
+core.
 
 ## Telemetry (opt-in)
 
@@ -1819,8 +1758,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `hardcoded_path_check_enabled` | boolean | `true` | Blocks writes containing hardcoded machine-specific paths. On by default. |
 | `block_no_verify_enabled` | boolean | `true` | Blocks git hook-bypass attempts: --no-verify, core.hooksPath=, and hook-manager env-var disables for a configurable set (lefthook, husky, pre-commit and simple-git-hooks by default). On by default. |
 | `block_no_verify_hook_manager_prefixes` | string | *(none)* | Comma-separated hook-manager env-var name prefixes block-no-verify treats as a bypass when set to 0 or false (e.g. lefthook,husky). Empty, the default, uses the built-in set: lefthook, husky, pre_commit, simple_git_hooks. |
-| `block_dangerous_git_enabled` | boolean | `true` | Blocks irreversible git operations: push --force, reset --hard, clean -f, worktree-wide checkout or restore discards, an unsafe push --force-with-lease, and a clone or fetch from a local shallow or partial clone. On by default; the README's Option details define the unsafe lease. |
-| `block_dangerous_git_allow` | string | *(none)* | Comma-separated forms block-dangerous-git permits: push-force, push-lease-unsafe, push-delete, reset-hard, clean-force, checkout-dot, restore-dot, checkout-force, local-partial-source, plus the PowerShell ps-unparsable-* sink tokens the README's Option details list. Empty, the default, blocks all. |
+| `block_dangerous_git_enabled` | boolean | `true` | Blocks irreversible git operations: push --force, reset --hard, reset --soft to a remote ref, clean -f, tree-wide checkout or restore, unsafe --force-with-lease, and clone/fetch from local shallow or partial clones. On by default. |
+| `block_dangerous_git_allow` | string | *(none)* | Comma-separated forms permitted: push-force, push-lease-unsafe, push-delete, reset-hard, reset-soft-remote, clean-force, checkout-dot, restore-dot, checkout-force, local-partial-source, plus PowerShell ps-unparsable-* tokens (see README). Empty blocks all. |
 | `block_dangerous_git_unpinned_lease` | string | `"allow"` | allow or block. allow, the default, lets block-dangerous-git pass a lease with no full commit id: --force-with-lease plus --force-if-includes, or an empty expect. block allows only `--force-with-lease=<ref>:<full-sha>`. Any other value acts as allow. Team-file layer: README Option details. |
 | `block_semicolon_chain_enabled` | boolean | `true` | Blocks unconditional semicolon chaining before git commit, git push, or mutating gh pr subcommands (including through setup/producer stages like git add or echo \|) so a failed preceding command does not commit or push anyway; use && instead. On by default. |
 | `block_remote_exec_enabled` | boolean | `false` | Blocks remote execution: npx package runs without --no-install or --no (except --version, --help, or packages in block_remote_exec_allow) and curl or wget piped directly into a stdin-reading shell. Off by default to avoid blocking sibling plugin npx workflows. |
@@ -1834,7 +1773,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `block_lane_pr_disable_auto_app` | string | *(none)* | The GitHub App login (slug, `app/<slug>` or `<slug>[bot]`) whose pull requests block-lane-pr-disable-auto protects. Empty, the default, blocks a disable on any pull request a GitHub App opened, since the guard cannot tell which App is the lanes App; a pull request a person opened passes. |
 | `block_fix_request_post_enabled` | boolean | `true` | Blocks an agent from posting the PR-fix lane fix request (a line starting "PR-fix lane: please fix this finding") to GitHub through gh, curl or a GitHub MCP write tool. Only the owner posts it, in the GitHub UI. On by default. |
 | `block_github_post_content_enabled` | boolean | `true` | Blocks a Bash or PowerShell gh or curl command whose GitHub post body holds a secret, hardcoded machine path, internal triage heading (such as suspectedBugs), or term in block_github_post_content_blocked_terms. On by default. |
-| `block_github_post_content_blocked_terms` | string | *(none)* | Comma-separated terms, such as private repository or host names, that block-github-post-content refuses in GitHub post bodies on top of secrets, machine paths, and internal triage headings. Empty by default; also reads GUARDRAILS_PRIVATE_REPO_NAMES. |
+| `block_github_post_content_blocked_terms` | string | *(none)* | Comma-separated terms (e.g. private repo or host names) refused in GitHub post bodies targeting non-matching repos, on top of secrets, machine paths, and triage headings. Skipped when target repo matches a term. Empty by default; also reads GUARDRAILS_PRIVATE_REPO_NAMES. |
 | `block_body_format_violation_enabled` | boolean | `true` | Blocks gh pr create, gh pr edit with a body, gh issue create, or a GitHub MCP pull request write or issue create whose body breaks the format the target repository declares in docs/conventions/source-control.yaml; a repository that declares none is not judged. On by default. |
 | `block_windows_drive_tmp_enabled` | boolean | `true` | Blocks writes to a Windows drive-root temp path (/tmp, C:\tmp, \tmp, /c/tmp) that resolves to `<drive>:\tmp` instead of %TEMP%, in shell commands and Write/Edit file paths alike. On by default. The Git for Windows exception is in the README's Option details. |
 | `block_exported_msys_pathconv_enabled` | boolean | `true` | Blocks a leaking MSYS path-conversion suppressor on Windows: an exported MSYS_NO_PATHCONV or MSYS2_ARG_CONV_EXCL, or one prefixed on a child shell (MSYS_NO_PATHCONV=1 bash -c ...). On by default. What it does not match is in the README's Option details. |
@@ -1842,7 +1781,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `block_main_checkout_edit_enabled` | boolean | `false` | Denies a Write, Edit or NotebookEdit to a file that is not git-ignored in a repository's main checkout while it is on the remote default branch (origin/HEAD), with the steps to make the edit in a worktree. Linked worktrees, other branches and a detached HEAD pass. Off by default; true turns it on. |
 | `block_foreground_wait_enabled` | boolean | `true` | Moves a foreground Bash command that waits with an until loop or a --watch flag to the background (run_in_background). Denies it where that cannot apply, such as an injected skill command, and when it runs gh or monitor-poll.sh. A call with run_in_background set to true passes. On by default. |
 | `block_foreground_wait_script_runners` | string | `"npm,pnpm,yarn,bun,npx"` | Comma-separated command words that pass the arguments after -- to the script they run, so block-foreground-wait still finds a --watch there (npm test -- --watch). Any other command stops the scan at --. Empty stops every scan at --. |
-| `block_pr_poller_enabled` | boolean | `true` | Denies a Monitor or background Bash loop that sleeps and polls a pull request, a gh event listen on one without the monitor's full event set, gh pr checks --watch, and gh run watch under -i 90, pointing at /source-control:pull-request monitor. monitor-poll.sh passes. On by default. |
+| `block_pr_poller_enabled` | boolean | `true` | Denies a Monitor or Bash (foreground or background) loop that sleeps and polls a pull request, a gh event listen on one without the monitor's full event set, gh pr checks --watch, and gh run watch under -i 90, pointing at /source-control:pull-request monitor. monitor-poll.sh passes. On by default. |
 | `block_root_delete_target_enabled` | boolean | `true` | Blocks a recursive delete (rm, Remove-Item, rd /s) of a filesystem, home, drive or UNC root, an empty or bare-variable operand, a protected tree (.git, repo or worktree root, ~/.claude, other sessions' scratchpads), or a path outside the repo, temp, the scratchpad and allowed roots. On by default. |
 | `block_root_delete_target_allowed_roots` | string | *(none)* | Comma-separated absolute directories; a recursive delete passes when its real path is strictly under one. An entry like D:/worktrees/.tmp-* allows only direct children whose name extends that prefix. Empty by default; adds to the temp roots and scratchpad. Limits: README Option details. |
 | `block_root_delete_target_protected_trees` | string | *(none)* | Comma-separated absolute directories a recursive delete never removes, even under the repo or an allowed root: the directory, anything under it, and a directory holding it are refused. Empty by default; adds to the built-in protected trees. Limits: README Option details. |
@@ -1850,6 +1789,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `block_noncanonical_commit_allow` | string | *(none)* | Comma-separated form tokens block-noncanonical-commit permits. The only token today is message-flag, which permits a -m message the shell would expand. Empty, the default, permits none. |
 | `block_convention_gate_enabled` | boolean | `true` | Blocks a commit subject or gh pr create --title off the team pattern in docs/conventions/source-control.yaml, else source-control/commit-convention.yml, else the standards repository it names. On by default; with no pattern nothing is enforced. Same exemptions as block-noncanonical-commit. |
 | `git_hooks_notice_enabled` | boolean | `true` | At session start, names /guardrails:setup apply install-git-hooks once when this clone lacks a guardrails git-hook entry or holds a drifted one; a declined entry stays quiet. Turning it off also silences the session-start notice that jq is missing. On by default. |
+| `subagent_start_enabled` | boolean | `true` | Injects guardrails shell discipline context at SubagentStart (one command per call, literal absolute paths, no parallel destructive batches, no foreground until loops). On by default; set to false to skip injecting context into subagents. |
 | `warn_plugin_cache_walk_enabled` | boolean | `true` | Warns, never blocks, when a Bash or PowerShell grep -r, rg, find or du walks the whole plugin cache (the plugins directory, its cache, or a marketplace or plugin directory in it) instead of one installed version, pointing at Grep or Glob rooted there. On by default. |
 | `settings_write_ask_enabled` | boolean | `true` | Runs the PreToolUse hook that denies Write, Edit, and NotebookEdit calls aimed at a Claude Code settings file, so the owner makes the change. On by default. Shell writes and files rendered into place are outside its matcher. |
 | `connected_page_guard_enabled` | boolean | `true` | Runs the PreToolUse hook that denies an Artifact publish of an HTML page whose content security policy names a loopback connect-src. On by default. Turn off to allow publishing such a page. |
