@@ -1016,10 +1016,6 @@
       "maxLines": 2143,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_delta.py": {
-      "maxLines": 1040,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_dependabot.py": {
       "maxLines": 2298,
       "reason": "Legacy oversize test suite pending split"
