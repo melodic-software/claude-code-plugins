@@ -36,8 +36,11 @@ test("another plugin's values are not taken", (t) => {
 
 test("an option the team file can also set says that file was not read", (t) => {
   const { root } = setup(t, configured({}));
-  writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "guardrails", userConfig: { deny_on_crash: {} } }));
-  assert.deepEqual(optionRows(root, () => [])[0], ["deny_on_crash", "", "default; docs/conventions/guardrails.yaml not read"]);
+  writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "guardrails", userConfig: { deny_on_crash: {}, block_fix_request_post_enabled: { default: true } } }));
+  assert.deepEqual(optionRows(root, () => []), [
+    ["deny_on_crash", "", "default; docs/conventions/guardrails.yaml not read"],
+    ["block_fix_request_post_enabled", true, "default; docs/conventions/guardrails.yaml not read"],
+  ]);
 });
 
 test("on Windows an unset shfmt timeout is the one the guards wait, not the manifest's", (t) => {

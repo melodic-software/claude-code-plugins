@@ -62,13 +62,10 @@ updates:
       default-days: 3
       semver-major-days: 7
       exclude:
-        - "@anthropic-ai/claude-code"
-        - "@anthropic-ai/*"
         - "@playwright/*"
     groups:
       npm-platform:
         patterns:
-          - "@anthropic-ai/*"
           - "@playwright/*"
         update-types:
           - "minor"

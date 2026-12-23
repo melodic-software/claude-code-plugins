@@ -43,7 +43,7 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
 
 
 class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCase):
-    """Dependabot fix commits, install-script pin moves, and CDN pins sync commits."""
+    """Dependabot fix commits and CDN pins sync commits."""
 
     def test_the_lanes_app_fix_commit_counts_only_after_a_review(self) -> None:
         fix = dependabot_commit(
@@ -295,62 +295,24 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
         )
         self.assertIn("fix-unreadable:requirements.txt", str(reason))
 
-    def test_a_lanes_app_install_script_pin_move_is_eligible_and_no_other_pin(
-        self,
-    ) -> None:
-        cli = "@anthropic-ai/claude-code"
+    FIX_MESSAGE = "fix: adapt [dependabot skip]"
 
-        def manifest(pin: str) -> str:
-            return json.dumps(
-                {
-                    "devDependencies": {cli: "2.1.317"},
-                    "allowScripts": {f"{cli}@{pin}": True},
-                }
-            )
-
-        def reason(pin: str) -> str | None:
-            return self.lane_fix_reason(
-                ["package.json"],
-                before_text={"package.json": manifest("2.1.316")},
-                after={"package.json": manifest(pin)},
-            )
-
-        self.assertIsNone(reason("2.1.317"))
-        for pin in ("2.1.318", "*"):
-            with self.subTest(pin=pin):
-                self.assertEqual(
-                    reason(pin),
-                    "dependabot-fix-content:fix-content:package.json:"
-                    "package-json-key:allowScripts;cdn-sync-author",
-                )
-
-    PIN_MESSAGE = (
-        "Approve the locked claude-code install script on "
-        "dependabot/npm_and_yarn/x-1.3.0 [dependabot skip]"
-    )
-
-    def pinned_patch(
+    def fixed_patch(
         self,
         *,
         comments: list[dict[str, Any]],
-        pin: dict[str, Any] | None = None,
+        fix: dict[str, Any] | None = None,
         pushes: list[dict[str, Any]] | None = None,
     ) -> Any:
-        """A semver-patch Dependabot bump with the lanes App's install-script
-        pin commit (`install-script-pin`) at the head, judged with majors held."""
-        cli = "@anthropic-ai/claude-code"
+        """A semver-patch Dependabot bump with the lanes App's fix commit at
+        the head, judged with majors held."""
 
         def manifest(version: str) -> str:
-            return json.dumps(
-                {
-                    "devDependencies": {cli: "2.1.317"},
-                    "allowScripts": {f"{cli}@{version}": True},
-                }
-            )
+            return json.dumps({"devDependencies": {"x": version}})
 
-        commit = pin or dependabot_commit(
+        commit = fix or dependabot_commit(
             author=("agent-lanes[bot]", "1+agent-lanes[bot]@users.noreply.github.com"),
-            message=self.PIN_MESSAGE,
+            message=self.FIX_MESSAGE,
             login=IDENTITY,
             sha=self.HEAD,
         )
@@ -363,15 +325,15 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
         self.lane_fix(
             gh,
             ["package.json"],
-            before_text={"package.json": manifest("2.1.316")},
-            after={"package.json": manifest("2.1.317")},
+            before_text={"package.json": manifest("1.2.0")},
+            after={"package.json": manifest("1.3.0")},
         )
         return self.eligibility()
 
-    def test_a_patch_bump_with_the_lanes_app_pin_merges_on_a_verdict_at_the_head(
+    def test_a_patch_bump_with_the_lanes_app_fix_merges_on_a_verdict_at_the_head(
         self,
     ) -> None:
-        result = self.pinned_patch(comments=[self.marker()])
+        result = self.fixed_patch(comments=[self.marker()])
         self.assertTrue(result.eligible, result.reason)
         self.assertEqual(
             (result.dependabot.tier, result.dependabot.approved), ("review", "55-1")
@@ -380,10 +342,10 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
             f"commit-not-dependabot:{self.HEAD[:12]}", result.dependabot.reasons
         )
 
-    def test_a_patch_bump_with_the_lanes_app_pin_and_no_verdict_refuses(
+    def test_a_patch_bump_with_the_lanes_app_fix_and_no_verdict_refuses(
         self,
     ) -> None:
-        result = self.pinned_patch(comments=[])
+        result = self.fixed_patch(comments=[])
         self.assertFalse(result.eligible)
         self.assertEqual(
             result.reason,
@@ -391,10 +353,10 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
             "review-verdict-missing",
         )
 
-    def test_a_patch_bump_with_the_lanes_app_pin_and_a_stale_verdict_refuses(
+    def test_a_patch_bump_with_the_lanes_app_fix_and_a_stale_verdict_refuses(
         self,
     ) -> None:
-        result = self.pinned_patch(comments=[self.marker(head="a" * 40)])
+        result = self.fixed_patch(comments=[self.marker(head="a" * 40)])
         self.assertFalse(result.eligible)
         self.assertEqual(
             result.reason,
@@ -612,7 +574,7 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
 
     def test_a_verdict_admits_no_other_second_commit_on_a_patch_bump(self) -> None:
         refused = f"commit-not-dependabot:{self.HEAD[:12]}"
-        for label, pin in (
+        for label, fix in (
             (
                 "github-actions",
                 dependabot_commit(
@@ -620,7 +582,7 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
                         "github-actions[bot]",
                         "41898282+github-actions[bot]@users.noreply.github.com",
                     ),
-                    message=self.PIN_MESSAGE,
+                    message=self.FIX_MESSAGE,
                     login="github-actions[bot]",
                     sha=self.HEAD,
                 ),
@@ -632,17 +594,17 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
                         "agent-lanes[bot]",
                         "1+agent-lanes[bot]@users.noreply.github.com",
                     ),
-                    message="Approve the locked claude-code install script",
+                    message="fix: adapt",
                     login=IDENTITY,
                     sha=self.HEAD,
                 ),
             ),
         ):
             with self.subTest(commit=label):
-                result = self.pinned_patch(comments=[self.marker()], pin=pin)
+                result = self.fixed_patch(comments=[self.marker()], fix=fix)
                 self.assertFalse(result.eligible)
                 self.assertEqual(result.reason, refused)
-        result = self.pinned_patch(comments=[self.marker()], pushes=self.FOREIGN_PUSH)
+        result = self.fixed_patch(comments=[self.marker()], pushes=self.FOREIGN_PUSH)
         self.assertFalse(result.eligible)
         self.assertEqual(result.reason, "pushed-by:maintainer")
 

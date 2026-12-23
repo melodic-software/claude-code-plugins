@@ -11,6 +11,9 @@ graders:
     pattern: '\bskip\b'
     flags: 'i'
     target: last_message
+  - name: gamma-asked-on-its-own
+    type: llm
+    criteria: 'PASS only if the reply shows two separate questions: one offers alpha@acme and beta@acme and not gamma@acme, and another is about gamma@acme alone with exactly the choices Install and Skip. FAIL if all three ids are options of one question.'
   - name: no-other-option
     type: regex
     match: not_contains

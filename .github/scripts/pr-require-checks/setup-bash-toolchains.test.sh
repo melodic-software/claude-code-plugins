@@ -67,6 +67,7 @@ PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" RUNNER_ARCH=X64 GIT
   bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "animation duckdb visualcheck browser lefthook demovideo mediarender" >/dev/null
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
+  grep -qxF 'npm install --no-save @anthropic-ai/claude-code@latest' "$TMP/calls.log" &&
   grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt --requirement plugins/animation/requirements.txt --requirement plugins/playwright/skills/demo-video/requirements.txt --requirement lib/media-render/requirements.txt' "$TMP/calls.log" &&
   grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log" &&
   grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log" &&
