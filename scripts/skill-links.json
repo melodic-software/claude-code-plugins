@@ -753,7 +753,8 @@
       "related": [
         "Line-level noise inside a kept doc: /docs-hygiene:audit-noise",
         "Doc duplicates another doc rather than code: /docs-hygiene:extract-ssot",
-        "Trim flavor inside a kept doc: /writing:be-concise",
+        "Trim flavor inside a kept doc people read: /writing:be-concise",
+        "Trim flavor inside a kept doc agents load: /docs-hygiene:write-for-agents",
         "Track actionable delete or pointer verdicts: /work-items:track"
       ]
     },
@@ -768,7 +769,8 @@
       "next": [
         "Findings are persisted with `--persist-findings`: `/review:fanout fix`.",
         "A page failed the existence pre-check and needs the four-factor ruling: `/docs-hygiene:audit-derivability`.",
-        "What is left is flavor rather than noise: `/writing:be-concise`."
+        "What is left is flavor in text people read: `/writing:be-concise`.",
+        "What is left is flavor in text agents load: `/docs-hygiene:write-for-agents`."
       ],
       "related": [
         "Same residue shapes in source-code comments: /code-tidying:remove-comments",

@@ -11,3 +11,4 @@ bump: major
 ### Changed
 
 - `/docs-hygiene:setup apply` writes `verification=<level>` only.
+- `/docs-hygiene:audit-noise` and `/docs-hygiene:audit-derivability` send leftover wordiness to `/writing:be-concise` for text people read and to `/docs-hygiene:write-for-agents` for text agents load.

@@ -154,7 +154,8 @@ After the ledger, offer to route actionable verdicts (delete / convert-to-pointe
 
 - Line-level noise inside a kept doc: /docs-hygiene:audit-noise.
 - Doc duplicates another doc rather than code: /docs-hygiene:extract-ssot.
-- Trim flavor inside a kept doc: /writing:be-concise.
+- Trim flavor inside a kept doc people read: /writing:be-concise.
+- Trim flavor inside a kept doc agents load: /docs-hygiene:write-for-agents.
 - Track actionable delete or pointer verdicts: /work-items:track.
 
 ## Gotchas

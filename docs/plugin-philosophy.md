@@ -696,9 +696,9 @@ closed. Setup must be:
 The runtime artifact is the single source of truth for what it requires and how it resolves things:
 the hook script and the libraries it sources, the bundled scripts, or the skill and reference files
 the plugin ships. A `setup` skill's prose is a second copy of that account and goes stale without
-saying so, which is why `check` reads the artifact first, probes what it actually does, and reports a
-PASS/FAIL/INFO table with one remediation line per FAIL, modifying nothing. Where the artifact names
-several files, the check reads all of them, since an entry script hides what it sources, or runs the
+saying so, which is why `check` probes what the artifact actually does and reports a PASS/FAIL/INFO
+table with one remediation line per FAIL, modifying nothing. For a row the probes do not settle, it
+reads every file the artifact names, since an entry script hides what it sources, or runs the
 shipped command that reports from them (guardrails' `lib/list-options.mjs`).
 
 The readback is a property of the `setup` skill, not of the `apply` verb: it belongs to whichever

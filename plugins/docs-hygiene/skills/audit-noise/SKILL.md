@@ -240,7 +240,8 @@ Total: <N> file(s) audited, <T1> Tier 1, <T2> Tier 2, <T3> Tier 3 findings.
 - Findings are persisted with `--persist-findings`: `/review:fanout fix`.
 - A page failed the existence pre-check and needs the four-factor ruling:
   `/docs-hygiene:audit-derivability`.
-- What is left is flavor rather than noise: `/writing:be-concise`.
+- What is left is flavor in text people read: `/writing:be-concise`.
+- What is left is flavor in text agents load: `/docs-hygiene:write-for-agents`.
 
 ## Related
 
