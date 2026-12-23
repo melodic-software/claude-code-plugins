@@ -53,10 +53,10 @@ LEGACY_ORIGIN_RE = re.compile(r"^(?P<repo>.+), relative path (?P<path>.+?)\.?$")
 TWO_SLOT_RE = re.compile(r'"([^"]*)"|(\S+)')
 TEMPLATE_TOKENS = ("<handoffs-dir>", "<TS>-handoff-<topic>", "Prior session: <UUID>")
 REARM_RE = re.compile(r"^Re-arm (?P<i>\d+) of (?P<n>\d+) — (?P<lines>\d+) lines:$")
-USERINFO_RE = re.compile(r"(?<=://)[^/@\s]+@")
+USERINFO_RE = re.compile(r"(?<=://)[^/\s]+@")
+OPAQUE_USERINFO_RE = re.compile(r"(?<=://)[^/:\s]+@")
 LAUNCH_RE = re.compile(r"\bclaude\b[^\n]*\s--bg\b")
 LAUNCH_NAME_RE = re.compile(r"--name[= ]+[\"']?(continue-[\w.-]+)")
-HOME_RE = re.compile(r"(?:(?:/mnt)?/[A-Za-z]|[A-Za-z]:)?/(?:home|Users)/[^/\s\"'`]+")
 SKIP_DIRS = {".git", "node_modules"}
 
 
@@ -100,7 +100,8 @@ def region_end(lines: list[str], start: int) -> int | None:
     if RAIL_RE.match(opened):
         closes = RAIL_RE.match
     elif opened.startswith("```"):
-        closes = re.compile(r"^`{3,}$").match
+        ticks = len(opened) - len(opened.lstrip("`"))
+        closes = re.compile(rf"^`{{{ticks},}}$").match
     else:
         return None
     return next(
@@ -267,12 +268,15 @@ def background_agents() -> dict[str, Record] | None:
     return {str(e.get("sessionId")): e for e in json_entries(listing)}
 
 
+def resume_body(candidate: Candidate) -> str:
+    return next((body for kind, body in candidate.regions if kind == "resume"), "")
+
+
 def settle_delivery(
     candidate: Candidate, launches: list[Launch], agents: dict[str, Record] | None
 ) -> None:
     """Match launches by the prompt they carried, never by order or topic slug."""
-    resume = next((body for kind, body in candidate.regions if kind == "resume"), "")
-    key = candidate.directive or resume.strip()
+    key = candidate.directive or resume_body(candidate).strip()
     launch = next((x for x in reversed(launches) if key and key in x.payload), None)
     if launch is None:
         return
@@ -377,7 +381,7 @@ def gather(paths: list[Path], roots: list[Path]) -> tuple[list[Candidate], list[
             agents, asked = background_agents(), True
         for found in candidates:
             settle_delivery(found, launches, agents)
-            key = (found.directive, "" if found.directive else found.regions[0][1])
+            key = (found.directive, "" if found.directive else resume_body(found))
             best = kept.get(key)
             if best is None or (bool(found.regions), found.time) > (
                 bool(best.regions),
@@ -461,7 +465,7 @@ def main(argv: list[str]) -> int:
     here = git_root(str(Path.cwd()))
     candidates, unread = gather(paths, [here] if here else [])
     for number, found in enumerate(candidates, 1):
-        print(redact_keeping_paths(redactor, render(number, found)))
+        print(redact_keeping_paths(redactor, render(number, found), found))
     for line in unread:
         print(f"unreadable: {line}")
     print(
@@ -470,15 +474,31 @@ def main(argv: list[str]) -> int:
     return 0
 
 
-def redact_keeping_paths(redactor: Any, text: str) -> str:
-    """Redact secrets but not home directories: the handoff's path is what is being recovered."""
-    homes = {m[0]: f"\x00{i}\x00" for i, m in enumerate(HOME_RE.finditer(text))}
-    for home, mark in homes.items():
-        text = text.replace(home, mark)
+def redact_keeping_paths(redactor: Any, text: str, c: Candidate) -> str:
+    """Redact text, keeping the home directory only in the candidate's own paths.
+
+    A path is kept when the redactor changes nothing in it but the home directory, so a path that
+    holds a secret is redacted like any other text. URL userinfo goes too: a lone token before the
+    `@` first, so the host stays readable, then the user name beside a redacted password.
+    """
+    homes: list[str] = []
+    for path in {c.path, c.directive, c.cwd, *c.matches}:
+        clean = redactor.redact(path)
+        if clean.startswith("~") and clean != path and path.endswith(clean[1:]):
+            homes.append(path)
+    homes.sort(key=len, reverse=True)
+    text = OPAQUE_USERINFO_RE.sub("", text)
+    if homes:
+        known = "|".join(map(re.escape, homes))
+        text = re.sub(
+            rf"(?<![\w.~-])(?:{known})(?![\w-])",
+            lambda m: f"\x00{homes.index(m[0])}\x00",
+            text,
+        )
     text = redactor.redact(text)
-    for home, mark in homes.items():
-        text = text.replace(mark, home)
-    return text
+    for i, path in enumerate(homes):
+        text = text.replace(f"\x00{i}\x00", path)
+    return USERINFO_RE.sub("<redacted:url-credential>@", text)
 
 
 if __name__ == "__main__":

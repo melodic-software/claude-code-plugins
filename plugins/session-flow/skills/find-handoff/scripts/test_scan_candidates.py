@@ -306,6 +306,67 @@ def test_secrets_are_redacted_and_the_path_is_not(tmp_path: Path) -> None:
     assert f"directive: Read @{path}" in out
 
 
+def test_a_secret_beside_a_home_path_is_redacted(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    opaque = "Zq8" * 8
+    path = f"/home/someone/r/handoffs/{NAME}"
+    lines = (
+        f"HOME=/home/someone;TOKEN={TOKEN}\n"
+        f"Open https://app.example/home/callback?access_token={opaque}\n"
+    )
+    world.transcript("one", said(prompt(path, lines)))
+    out = world.scan()
+    assert TOKEN not in out
+    assert opaque not in out
+    assert out.count(f"Read @{path}") == 2
+
+
+def test_a_secret_inside_the_path_is_redacted(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.transcript("one", said(prompt(f"/home/someone/{TOKEN}/handoffs/{NAME}")))
+    out = world.scan()
+    assert "1 candidates" in out
+    assert TOKEN not in out
+
+
+def test_url_userinfo_is_removed_from_regions_and_rearms(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    opaque = "opaqueCredential123"
+    extra = (
+        f"Handoff origin: https://{opaque}@internal/repo.git x.md\n"
+        f"Push to https://{opaque}:x-oauth-basic@internal/other.git\n"
+        f"Mirror https://user:p@{opaque}/x@internal/third.git\n"
+    )
+    rearm = f"\n\nRe-arm 1 of 1 — 1 lines:\n/loop 5m poll https://{opaque}@internal/ci"
+    world.transcript("one", said(prompt("/gone/handoffs/" + NAME, extra) + rearm))
+    out = world.scan()
+    assert opaque not in out
+    assert out.count("https://internal/repo.git") == 2
+    assert "/loop 5m poll https://internal/ci" in out
+
+
+def test_a_longer_fence_holds_an_inner_code_block(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    body = "Continue the export work.\n```\nmake export\n```\nThen check the totals."
+    world.transcript(
+        "one", said(f"Run `/clear`, then paste this:\n\n````text\n{body}\n````\nAfter.")
+    )
+    out = world.scan()
+    assert f"--- resume region\n{body}\n" in out
+    assert "After." not in out
+
+
+def test_prompt_only_handoffs_sharing_a_goal_are_both_listed(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    goal = f"{GOAL_COPY}\n{RAIL}\nAll tests pass.\n{RAIL}\n\n"
+    other = INLINE.replace("billing retry", "export")
+    world.transcript("one", said(goal + INLINE), said(goal + other), said(goal + other))
+    out = world.scan()
+    assert "Continue the billing retry work." in out
+    assert "Continue the export work." in out
+    assert "2 candidates" in out
+
+
 def test_bounds_session_and_skip(tmp_path: Path) -> None:
     world = World(tmp_path)
     for i in range(4):
