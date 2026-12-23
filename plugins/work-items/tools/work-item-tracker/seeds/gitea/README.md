@@ -34,7 +34,7 @@ adapter's subtree, in the JSON form the adapter reads:
 | `host` | yes | Bare hostname of the instance. Receives the credential, so it is validated before any request. |
 | `scopes` | yes | Non-empty array. The declared read scope **and** the authorization boundary. A verb refuses an item outside it even when the credential can see it. |
 | `auth_env` | yes | **Name of** the environment variable holding the credential. The credential itself is never written to this tracked file. |
-| `host_suffix` | no | Your own pin on `host`. Default: `none — Gitea / Forgejo is self-hosted, so there is no vendor domain to pin against`. |
+| `host_suffix` | no | Your own pin on `host`. Default: none — Gitea / Forgejo is self-hosted, so there is no vendor domain to pin against. |
 | `allow_custom_domain` | no | `true` opts out of the suffix pin. Explicit and diffable. |
 
 ## Security posture
