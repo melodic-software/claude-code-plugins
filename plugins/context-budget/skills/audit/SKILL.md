@@ -422,6 +422,5 @@ Write posture splits by scope, and the split is not negotiable:
 The loop per applied lever: approve → apply (project scope) or print (everywhere else) →
 re-measure → `compare --lever "<lever>" --emitted-config "<exact text>"` → `ledger --append` →
 report the measured delta, zero included. Never apply a second lever before the first one's
-delta is measured. Un-attributed multi-lever jumps are how false folklore starts. An operator who
-asks for several levers at once does not override this: show only the first lever's diff, and say
-why: one combined jump cannot be traced back to which lever saved what.
+delta is measured. An operator who asks for several levers at once does not override this: show
+only the first lever's diff, and say why: one combined jump cannot be traced back to which lever saved what.
