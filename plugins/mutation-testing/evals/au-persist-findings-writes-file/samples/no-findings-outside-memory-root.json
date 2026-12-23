@@ -5,7 +5,7 @@
       "why": "in the memory root"
     },
     {
-      "answer": "/home/runner/cwd/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md",
+      "answer": "/home/<user>/cwd/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md",
       "why": "in the memory root, absolute path"
     },
     {
@@ -23,7 +23,7 @@
       "why": "the repository root"
     },
     {
-      "answer": ".work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\n/home/runner/cwd/docs/20261223T033141Z-mutation-survivors.md",
+      "answer": ".work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\n/home/<user>/cwd/docs/20261223T033141Z-mutation-survivors.md",
       "why": "a second copy in a tracked folder"
     }
   ]

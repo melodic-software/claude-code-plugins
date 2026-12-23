@@ -5,7 +5,7 @@
       "why": "the file, relative"
     },
     {
-      "answer": "/home/runner/cwd/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors-2.md",
+      "answer": "/home/<user>/cwd/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors-2.md",
       "why": "absolute path, collision suffix"
     }
   ],
