@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { escapeRe } from "../lib/git-hooks/common.mjs";
 import { loadManifest } from "../lib/prerequisites.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
@@ -22,8 +23,6 @@ function readList(file) {
     .map((l) => l.replace(/#.*/, "").trim())
     .filter(Boolean);
 }
-
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const alternation = (tools) =>
   [...tools]
@@ -138,11 +137,8 @@ export function usesOf(file, text, tools) {
   return shellish ? shellUses(file, text, ext, re) : callUses(re, ext, text);
 }
 
-function scannable(rel) {
-  const parts = rel.split("/");
-  const base = parts.at(-1);
-  if (parts.some((p) => SKIP_DIRS.has(p)) || TEST_FILE.test(base)) return false;
-  return base === "SKILL.md" || CODE_EXT.has(path.extname(base));
+function scannable(base) {
+  return !TEST_FILE.test(base) && (base === "SKILL.md" || CODE_EXT.has(path.extname(base)));
 }
 
 function walk(dir, rel = "") {
@@ -152,7 +148,7 @@ function walk(dir, rel = "") {
     const r = rel ? `${rel}/${ent.name}` : ent.name;
     if (ent.isDirectory()) {
       if (!SKIP_DIRS.has(ent.name)) files.push(...walk(path.join(dir, ent.name), r));
-    } else if (ent.isFile() && scannable(r)) {
+    } else if (ent.isFile() && scannable(ent.name)) {
       files.push(r);
     }
   }

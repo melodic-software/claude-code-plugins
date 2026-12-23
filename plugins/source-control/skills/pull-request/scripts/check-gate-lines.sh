@@ -28,7 +28,7 @@ gate_lines() {
   local lead='^[[:blank:]>]*'
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
-    lower=$(printf '%s' "$line" | tr '[:upper:]' '[:lower:]')
+    lower=${line,,}
     if [[ "$lower" =~ ^##[[:blank:]]+follow-ups[[:blank:]]*$ ]]; then
       in_followups=1
     elif [[ "$lower" =~ ^#{1,2}[[:blank:]] ]]; then

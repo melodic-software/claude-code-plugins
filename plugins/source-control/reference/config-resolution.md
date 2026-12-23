@@ -412,6 +412,8 @@ reads the file itself, through a script where the key names one below.
   `docs/conventions/source-control.yaml` at the commit the list would be read at. Basis: the
   standards repository is the consumer's to name
   ([Hardcoded consumer specifics](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md#hardcoded-consumer-specifics)).
+  `/source-control:pull-request review-comments` reads the same two keys for the list, to decide which
+  collaborators count.
 
 ## Review-bot triage rubric (`docs/conventions/source-control.md`)
 

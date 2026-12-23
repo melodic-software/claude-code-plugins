@@ -141,10 +141,8 @@ MS-21 of [`context/verified-mechanics.md`](context/verified-mechanics.md). Canar
 
 ## What this plugin does NOT buy you
 
-An earlier version of this README claimed that path-scoping improves *adherence*, that a convention
-arriving when a matching file is read is followed more reliably than the same text buried in a large
-always-loaded file. **That claim was measured and not supported**, so it has been removed rather than
-softened.
+Path-scoping was not found to improve *adherence*: a convention arriving when a matching file is read
+was not followed more reliably than the same text in a large always-loaded file.
 
 Across 32 trials at two bloat levels, using a realistic 251-line always-loaded file and an extreme
 1,927-line one nearly ten times the 200-line size the memory page recommends, a clear convention
@@ -196,7 +194,8 @@ is not installed, keep the observation in the report rather than judging it here
 | Does this whole document earn its existence? | `docs-hygiene`'s derivability audit |
 | Is this file structured well for progressive disclosure generally? | `docs-hygiene`'s progressive-disclosure audit |
 | Is the same content repeated across several files? | `docs-hygiene`'s single-source-of-truth extraction |
-| Is the prose too long or too noisy? | `docs-hygiene`'s noise audit |
+| Is the prose too long? | `docs-hygiene`'s `write-for-agents` skill |
+| Is the prose too noisy? | `docs-hygiene`'s noise audit |
 
 The dividing line: those audits ask whether a piece of content is *good*, *needed*, or *duplicated*.
 This plugin asks only where it should **live**, and owns the one capability none of them has, the

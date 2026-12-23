@@ -48,6 +48,7 @@ Returns { Action, Path, Changed }; Changed is $false when nothing differed.
 . (Join-Path $PSScriptRoot 'Assert-StateBaseLocation.ps1')
 . (Join-Path $PSScriptRoot 'ConvertFrom-Jsonc.ps1')
 . (Join-Path $PSScriptRoot 'Get-RemediationId.ps1')
+. (Join-Path $PSScriptRoot 'Resolve-SkillRoot.ps1')
 
 function Set-ApprovalState {
     [CmdletBinding(SupportsShouldProcess = $true)]
@@ -71,8 +72,7 @@ function Set-ApprovalState {
         CheckId = $CheckId; FindingKey = $FindingKey; RemediationId = $RemediationId
         ServiceName = $ServiceName; Label = $Label; Notes = $Notes; RunId = $RunId
     }
-    $auditRoot = Split-Path -Path (Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent) -Parent
-    $catalogRoot = Join-Path $auditRoot 'catalog'
+    $catalogRoot = Join-Path (Resolve-SkillRoot) 'catalog'
     $shippedCatalog = Join-Path $catalogRoot 'checks.jsonc'
     $remediationIds = @(Get-RemediationId)
     $orNull = { param($Value) if ([string]::IsNullOrEmpty($Value)) { $null } else { [System.Text.Json.Nodes.JsonValue]::Create([string]$Value) } }
@@ -192,11 +192,9 @@ function Set-ApprovalState {
             Validate = $assertRemediation
             Apply    = {
                 param($Doc)
-                $remediations = & $objectOf $Doc 'remediations'
-                $id = $request.RemediationId
-                if ($null -eq $remediations[$id]) { $remediations[$id] = [System.Text.Json.Nodes.JsonObject]::new() }
-                $remediations[$id]['approved'] = $false
-                $remediations[$id]['approved_at'] = $now
+                $entry = & $objectOf (& $objectOf $Doc 'remediations') $request.RemediationId
+                $entry['approved'] = $false
+                $entry['approved_at'] = $now
                 return $true
             }
         }

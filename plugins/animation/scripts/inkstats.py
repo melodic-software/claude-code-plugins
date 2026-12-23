@@ -83,10 +83,12 @@ statistic assumes two flat tones.
 """
 
 import argparse
+import functools
 import itertools
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import cv2
 import decode
@@ -187,11 +189,10 @@ def ridge_widths(mask):
     return 2 * dt[r]
 
 
-def islands(mask, conn):
-    a = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=conn)[2][
-        1:, 4
-    ]
-    return int(((a >= 2) & (a <= 200)).sum()) * 1e6 / mask.size
+def islands(st: Any, size: int) -> float:
+    """Components of 2-200 px per megapixel, from the connectedComponentsWithStats rows of a size px mask."""
+    a = st[1:, 4]
+    return int(((a >= 2) & (a <= 200)).sum()) * 1e6 / size
 
 
 def captions(ink):
@@ -269,6 +270,18 @@ def contour_stats(ink, lab):
     return (raw / smooth - 1, straight / total, per) if total else (None, None, per)
 
 
+@functools.lru_cache(maxsize=1)
+def spectrum(h: int, w: int) -> tuple[Any, Any, Any]:
+    """(ring index per rfft2 bin, bins per ring, the 3-24 px pitch mask) of an h x w frame."""
+    f = np.hypot(np.fft.rfftfreq(w)[None, :], np.fft.fftfreq(h)[:, None])
+    ring = np.round(f * max(h, w)).astype(int)
+    return (
+        ring,
+        np.maximum(np.bincount(ring.ravel()), 1),
+        (f > 1 / 24) & (f < 0.35),
+    )
+
+
 def texture(g, ink):
     """(grain, period) of the gray inside the ink; None where the interior is too small to say."""
     gf = g.astype(np.float32)
@@ -279,32 +292,26 @@ def texture(g, ink):
     if core.sum() < 5000:
         return grain, None
     p = np.abs(np.fft.rfft2(np.where(core, gf - gf[core].mean(), 0))) ** 2
-    f = np.hypot(
-        np.fft.rfftfreq(g.shape[1])[None, :], np.fft.fftfreq(g.shape[0])[:, None]
-    )
-    ring = np.round(f * max(g.shape)).astype(int)
-    level = (
-        np.bincount(ring.ravel(), p.ravel()) / np.maximum(np.bincount(ring.ravel()), 1)
-    )[ring]
-    ok = (f > 1 / 24) & (f < 0.35) & (level > 0)
+    ring, bins, band = spectrum(*g.shape)
+    level = (np.bincount(ring.ravel(), p.ravel()) / bins)[ring]
+    ok = band & (level > 0)
     return grain, float(
         (p[ok] / level[ok]).max() / np.log(core.sum())
     ) if ok.any() else None
 
 
-def sliver(ink, cls):
+def sliver(paper, comps, cls):
     """Median shape of the carved paper inside the ink: area / width^2 of each paper island that does not touch the
     frame edge (6 to 20000 px; width = 2 x its largest distance to ink). Long thin gouge lines score high, chunky
     cuts low; None with no such island. Returns it and {class: the median over the islands centered in that class,
-    None under 3}."""
-    paper = (~ink).astype(np.uint8)
-    n, lab, st, cen = cv2.connectedComponentsWithStats(paper, connectivity=4)
+    None under 3}. paper is the uint8 paper mask, comps its 4-connected components with stats."""
+    n, lab, st, cen = comps
     x, y, w, h, a = st[1:].T
     keep = (
         (x > 0)
         & (y > 0)
-        & (x + w < ink.shape[1])
-        & (y + h < ink.shape[0])
+        & (x + w < paper.shape[1])
+        & (y + h < paper.shape[0])
         & (a >= 6)
         & (a <= 20000)
     )
@@ -322,6 +329,26 @@ def sliver(ink, cls):
     }
 
 
+def cores(ink: Any) -> tuple[Any, Any]:
+    """The ink and paper masks, each eroded 2 px."""
+    k5 = np.ones((5, 5), np.uint8)
+    return (
+        cv2.erode(ink.astype(np.uint8), k5).astype(bool),
+        cv2.erode((~ink).astype(np.uint8), k5).astype(bool),
+    )
+
+
+def median_rgb(rgb: Any, m: Any) -> list[int] | None:
+    return [int(c) for c in np.median(rgb[m], 0)] if m.any() else None
+
+
+def core_colors(rgb: Any) -> dict[str, list[int] | None]:
+    """one()'s ink_rgb and paper_rgb alone."""
+    g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    core_i, core_p = cores(g < decode.modes(g)[2])
+    return {"ink_rgb": median_rgb(rgb, core_i), "paper_rgb": median_rgb(rgb, core_p)}
+
+
 def one(rgb):
     g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     ink_g, paper_g, threshold, ink_peak, paper_peak = decode.mode_peaks(g)
@@ -332,16 +359,16 @@ def one(rgb):
     boxes = captions(ink)
     cls = classes(ink, boxes)
     rough, straight, straight_c = contour_stats(ink, cls)
-    sliver_all, sliver_c = sliver(ink, cls)
+    paper = (~ink).astype(np.uint8)
+    comps = cv2.connectedComponentsWithStats(paper, connectivity=4)
+    sliver_all, sliver_c = sliver(paper, comps, cls)
     grain, period = texture(g, ink.astype(np.uint8))
-    k5 = np.ones((5, 5), np.uint8)
     closed = cv2.morphologyEx(
         ink.astype(np.uint8),
         cv2.MORPH_CLOSE,
         cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)),
     ).astype(bool)
-    core_i = cv2.erode(ink.astype(np.uint8), k5).astype(bool)
-    core_p = cv2.erode((~ink).astype(np.uint8), k5).astype(bool)
+    core_i, core_p = cores(ink)
     flat = None
     if ink.mean() >= 0.5:
         height, width = (
@@ -373,9 +400,6 @@ def one(rgb):
     def sd(m):
         return float(g[m].std()) if m.any() else None
 
-    def med(m):
-        return [int(c) for c in np.median(rgb[m], 0)] if m.any() else None
-
     return dict(
         ink=float(ink.mean()),
         soft=mid / edge if edge else None,
@@ -385,8 +409,8 @@ def one(rgb):
         pw50=pct(pw, 50),
         rough=rough,
         straight=straight,
-        specks=islands(ink, 8),
-        gaps=islands(~ink, 4),
+        specks=islands(st, ink.size),
+        gaps=islands(comps[2], ink.size),
         holes=float((closed & ~ink).sum() / closed.sum()) if closed.any() else None,
         ink_sd=sd(core_i),
         paper_sd=sd(core_p),
@@ -397,8 +421,8 @@ def one(rgb):
         sliver=sliver_all,
         **{f"straight_{c}": v for c, v in straight_c.items()},
         **{f"sliver_{c}": v for c, v in sliver_c.items()},
-        ink_rgb=med(core_i),
-        paper_rgb=med(core_p),
+        ink_rgb=median_rgb(rgb, core_i),
+        paper_rgb=median_rgb(rgb, core_p),
         edge=edge,
         T=threshold,
         mask=ink,
@@ -439,18 +463,18 @@ def measure(film, fps=BASE_FPS, region=None, window=None):
         r = one(rgb)
         r["t"] = t
         r["boil"] = boil(prev, r) if prev else None
-        if prev:
-            prev.pop("mask"), prev.pop("anchor")
         prev = r
-        rows.append(r)
-    if prev:
-        prev.pop("mask"), prev.pop("anchor")
+        rows.append({k: v for k, v in r.items() if k not in ("mask", "anchor")})
     if not rows:
         sys.exit(
             f"inkstats: no drawings in {film}"
             + (f" between {window[0]} and {window[1]} s" if window else "")
         )
     return rows
+
+
+def duration(rows: Any) -> float:
+    return rows[-1]["t"] + rows[-1]["hold"] - rows[0]["t"]
 
 
 def edges(rows, cuts=None, seg=SEG):
@@ -504,7 +528,7 @@ def summary(rows, cuts=None, seg=SEG, base_fps=BASE_FPS):
             else None
         )
 
-    dur = rows[-1]["t"] + rows[-1]["hold"] - rows[0]["t"]
+    dur = duration(rows)
     f = hold_frames(rows, base_fps)
     e = edges(rows, cuts, seg)
     return dict(
@@ -609,9 +633,12 @@ def parse_cuts(s):
     return nums(s)
 
 
+def na(v: float | None, spec: str) -> str:
+    return "n/a" if v is None else format(v, spec)
+
+
 def report(m, pack, name, size=None):
-    """Print the check table; return (rows, film distance, margin): margin is the largest row distance minus 1, so a
-    film passes at margin <= 0. size, the film's [w, h], warns when it differs from the pack's measured_from.size:
+    """Print the check table; return the margin: the largest row distance minus 1, so a film passes at margin <= 0. size, the film's [w, h], warns when it differs from the pack's measured_from.size:
     every statistic is in pixels, so a film at another size is judged partly on scale."""
     out = check(m, pack)
     want = pack.get("measured_from", {}).get("size")
@@ -625,13 +652,13 @@ def report(m, pack, name, size=None):
     )
     for s, v, (lo, hi), d in out:
         print(
-            f"| {s} | {'n/a' if v is None else f'{v:.4g}'} | {lo:.4g}-{hi:.4g} | "
-            f"{'n/a' if d is None else f'{d:.2f}'} | {'n/a' if d is None else 'yes' if d <= 1 else 'NO'} |"
+            f"| {s} | {na(v, '.4g')} | {lo:.4g}-{hi:.4g} | "
+            f"{na(d, '.2f')} | {'n/a' if d is None else 'yes' if d <= 1 else 'NO'} |"
         )
     for s in pack.get("measured_only", []):
         v = film_value(m, s)
         print(
-            f"| {s} | {'n/a' if v is None else f'{v:.4g}'} | source {pack['ref'][s]:.4g} | - | measured only |"
+            f"| {s} | {na(v, '.4g')} | source {pack['ref'][s]:.4g} | - | measured only |"
         )
     ds = [r[3] for r in out if r[3] is not None]
     stat_ds = [r[3] for r in out[: len(pack["check"])] if r[3] is not None]
@@ -639,10 +666,10 @@ def report(m, pack, name, size=None):
     margin = max(ds) - 1 if ds else None
     print(
         f"{sum(d <= 1 for d in ds)}/{len(ds)} pass, {len(out) - len(ds)} n/a; distance to source "
-        f"{'n/a' if dist is None else f'{dist:.3f}'} over {len(stat_ds)}/{len(pack['check'])} statistics; "
-        f"margin {'n/a' if margin is None else f'{margin:+.2f}'}"
+        f"{na(dist, '.3f')} over {len(stat_ds)}/{len(pack['check'])} statistics; "
+        f"margin {na(margin, '+.2f')}"
     )
-    return out, dist, margin
+    return margin
 
 
 def main(argv=None):
@@ -706,7 +733,7 @@ def main(argv=None):
         )
     if not pack:
         return 0
-    _, _, margin = report(m, pack, a.pack, None if region else rows[0]["size"])
+    margin = report(m, pack, a.pack, None if region else rows[0]["size"])
     return 1 if margin is None or margin > 0 else 0
 
 

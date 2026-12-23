@@ -14,7 +14,6 @@ the gray modes every measure reads.
                        mode_peaks adds each mode's share of the frame so a caller can say so
 """
 
-import json
 import shutil
 import subprocess
 import sys
@@ -66,9 +65,10 @@ def probe(video):
 
 def end(video):
     """When the first video stream ends: its last frame's pts plus that frame's duration."""
-    pts = probe(video)[2]
-    dur = _ffprobe(video, "frame=duration_time").split()
-    return pts[-1] + float(dur[-1].strip(","))
+    prereq.require(TOOLS)
+    last = _ffprobe(video, "frame=pts_time,duration_time").split()[-1]
+    pts, duration = last.split(",")[:2]
+    return float(pts) + float(duration)
 
 
 def frames(film, fps):
@@ -79,9 +79,7 @@ def frames(film, fps):
         return
     film = Path(film)
     if workdir.src(film).is_dir():
-        with workdir.index(film).open(encoding="utf-8") as fh:
-            drawings = json.load(fh)["drawings"]
-        for k, t, *_ in drawings:
+        for k, t, *_ in workdir.drawings(film):
             yield (
                 cv2.cvtColor(
                     cv2.imread(str(workdir.source(film, k))), cv2.COLOR_BGR2RGB

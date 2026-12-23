@@ -271,9 +271,7 @@ the repository-only lane switch, read from the base branch when a change edits t
 `native_suggestions` (`off` or `on`, default `off`, or `on` before Claude Code 2.1.334) turns on
 the line `/review:council` and `/review:quality-gate pr` end an attended run with, suggesting
 `/code-review ultra`, a command only you can run. A run called with `--unattended` writes
-`Withheld suggestion (unattended): /ultrareview` instead: `/review:council` only with the value
-`on`, and `/review:quality-gate pr` with `off` too, a known gap. Keys,
-values and resolution:
+`Withheld suggestion (unattended): /ultrareview` instead, and only with the value `on`. Keys, values and resolution:
 [`reference/config.md`](reference/config.md).
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->

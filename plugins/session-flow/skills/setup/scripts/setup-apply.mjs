@@ -15,16 +15,12 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 const { run, wholeFileReport } = await import(_pluginUrl("lib/setup-apply.mjs").href);
-
-const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
 run({
   plugin: "session-flow",
   provenance: true,
-  schema: join(PLUGIN, "schemas", "session-flow.schema.json"),
-  reader: join(PLUGIN, "skills", "retro", "scripts", "parse-concern-value.sh"),
+  schema: _pluginPath("schemas/session-flow.schema.json"),
+  reader: _pluginPath("skills/retro/scripts/parse-concern-value.sh"),
   report: wholeFileReport,
 });

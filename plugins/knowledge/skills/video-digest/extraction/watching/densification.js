@@ -31,30 +31,19 @@ export const DENSIFICATION_SIGNALS = [
  * Find densification windows from transcript cues matching high-signal keywords.
  *
  * @param {TranscriptCue[]} cues
- * @param {object} [options]
- * @param {number} [options.paddingSec=5]
- * @param {number} [options.defaultMultiplier=3]
- * @param {typeof DENSIFICATION_SIGNALS} [options.signals]
  * @returns {DensificationWindow[]}
  */
-export function findDensificationWindows(
-  cues,
-  {
-    paddingSec = DEFAULT_WINDOW_PADDING_SEC,
-    defaultMultiplier = DEFAULT_DENSITY_MULTIPLIER,
-    signals = DENSIFICATION_SIGNALS,
-  } = {},
-) {
+export function findDensificationWindows(cues) {
   /** @type {DensificationWindow[]} */
   const windows = [];
 
   for (const cue of cues) {
-    const signal = signals.find(({ pattern }) => pattern.test(cue.text));
+    const signal = DENSIFICATION_SIGNALS.find(({ pattern }) => pattern.test(cue.text));
     if (!signal) continue;
     windows.push({
-      startSec: Math.max(0, cue.startSec - paddingSec),
-      endSec: cue.endSec + paddingSec,
-      densityMultiplier: signal.multiplier ?? defaultMultiplier,
+      startSec: Math.max(0, cue.startSec - DEFAULT_WINDOW_PADDING_SEC),
+      endSec: cue.endSec + DEFAULT_WINDOW_PADDING_SEC,
+      densityMultiplier: signal.multiplier ?? DEFAULT_DENSITY_MULTIPLIER,
       reason: signal.reason,
     });
   }

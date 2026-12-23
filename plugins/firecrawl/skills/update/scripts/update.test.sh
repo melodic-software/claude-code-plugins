@@ -131,6 +131,15 @@ assert_eq "placeholder sync date reads as empty" "" "$(recorded_sync_date)"
 UPSTREAM_MD="$FIXTURE_UP"
 assert_eq "parses recorded Last sync" "2026-05-22" "$(recorded_sync_date)"
 
+curl() { printf '%s' "$registry_body"; }
+registry_body='{"version":"1.18.0"}'
+assert_eq "registry version is read" "1.18.0" "$(latest_cli_version)"
+registry_body='{"name":"firecrawl-cli"}'
+assert_eq "registry body without a version reads as empty" "" "$(latest_cli_version)"
+out=$(run_check 2>&1)
+assert_contains "registry body without a version: reported as unreachable" "$out" "failed to reach npm registry"
+unset -f curl
+
 stub_current="1.18.0"
 stub_latest="1.18.0"
 stub_sha="abc123def456"

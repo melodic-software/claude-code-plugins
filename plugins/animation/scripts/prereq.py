@@ -30,6 +30,7 @@ import pydeps
 HERE = Path(__file__).resolve().parent
 FFMPEG_MIN = (5, 1)
 FFMPEG_URL = "https://ffmpeg.org/download.html"
+FFMPEG_MISSING = ("FAIL", "ffmpeg missing", f"install ffmpeg ({FFMPEG_URL})")
 PACKAGES = {
     "numpy": ("numpy",),
     "opencv": (
@@ -71,25 +72,28 @@ def _tool(name: str, remedy: str) -> tuple[str, str, str, str]:
     return (name, "PASS", path, "") if path else (name, "FAIL", "not on PATH", remedy)
 
 
-def _ffmpeg_row(name: str) -> tuple[str, str, str, str]:
-    if name == "libx264":
-        r = shutil.which("ffmpeg") and _run("ffmpeg", "-hide_banner", "-encoders")
-        if not r:
-            return name, "FAIL", "ffmpeg missing", f"install ffmpeg ({FFMPEG_URL})"
-        ok = re.search(r"\blibx264\b", r.stdout)
-        return (
-            (name, "PASS", "ffmpeg -encoders lists libx264", "")
-            if ok
-            else (
-                name,
-                "FAIL",
-                "this ffmpeg has no libx264 encoder",
-                f"install an ffmpeg build with libx264 ({FFMPEG_URL})",
-            )
-        )
-    r = shutil.which("ffmpeg") and _run("ffmpeg", "-version")
+def _ffmpeg(*args: str) -> subprocess.CompletedProcess[str] | None:
+    return _run("ffmpeg", *args) if shutil.which("ffmpeg") else None
+
+
+def _libx264_row(name: str) -> tuple[str, str, str, str]:
+    r = _ffmpeg("-hide_banner", "-encoders")
     if not r:
-        return name, "FAIL", "ffmpeg missing", f"install ffmpeg ({FFMPEG_URL})"
+        return name, *FFMPEG_MISSING
+    if re.search(r"\blibx264\b", r.stdout):
+        return name, "PASS", "ffmpeg -encoders lists libx264", ""
+    return (
+        name,
+        "FAIL",
+        "this ffmpeg has no libx264 encoder",
+        f"install an ffmpeg build with libx264 ({FFMPEG_URL})",
+    )
+
+
+def _ffmpeg_version_row(name: str) -> tuple[str, str, str, str]:
+    r = _ffmpeg("-version")
+    if not r:
+        return name, *FFMPEG_MISSING
     first = r.stdout.splitlines()[0] if r.stdout else ""
     need = f"{FFMPEG_MIN[0]}.{FFMPEG_MIN[1]}"
     m = re.match(r"ffmpeg version n?(\d+)\.(\d+)", first)
@@ -102,39 +106,37 @@ def _ffmpeg_row(name: str) -> tuple[str, str, str, str]:
         )
     v = (int(m[1]), int(m[2]))
     have = f"{v[0]}.{v[1]}"
+    if v >= FFMPEG_MIN:
+        return name, "PASS", have, ""
     return (
-        (name, "PASS", have, "")
-        if v >= FFMPEG_MIN
-        else (
-            name,
-            "FAIL",
-            f"{have} is older than {need} (-fps_mode)",
-            f"install ffmpeg {need} or later ({FFMPEG_URL})",
-        )
+        name,
+        "FAIL",
+        f"{have} is older than {need} (-fps_mode)",
+        f"install ffmpeg {need} or later ({FFMPEG_URL})",
     )
 
 
-def _browser_row(name: str, playwright_core: str | None) -> tuple[str, str, str, str]:
-    if name == "playwright_core":
-        d = Path(playwright_core or "")
-        pkgs = [d / "package.json", d / "node_modules/playwright-core/package.json"]
-        ok = any(
-            p.is_file()
-            and json.loads(p.read_text(encoding="utf-8")).get("name")
-            == "playwright-core"
-            for p in pkgs
-        )
-        return (
-            (name, "PASS", str(d), "")
-            if ok
-            else (
-                name,
-                "FAIL",
-                f"{d} holds no playwright-core",
-                "set the playwright_core option to the playwright-core "
-                "package directory or a folder holding node_modules/playwright-core, or clear it",
-            )
-        )
+def _playwright_core_row(
+    name: str, playwright_core: str | None
+) -> tuple[str, str, str, str]:
+    d = Path(playwright_core or "")
+    pkgs = [d / "package.json", d / "node_modules/playwright-core/package.json"]
+    if any(
+        p.is_file()
+        and json.loads(p.read_text(encoding="utf-8")).get("name") == "playwright-core"
+        for p in pkgs
+    ):
+        return name, "PASS", str(d), ""
+    return (
+        name,
+        "FAIL",
+        f"{d} holds no playwright-core",
+        "set the playwright_core option to the playwright-core "
+        "package directory or a folder holding node_modules/playwright-core, or clear it",
+    )
+
+
+def _chromium_row(name: str, playwright_core: str | None) -> tuple[str, str, str, str]:
     if not shutil.which("node"):
         return name, "FAIL", "node missing", "install Node.js (https://nodejs.org)"
     pw = ["--playwright-core", str(playwright_core)] if playwright_core else []
@@ -167,10 +169,14 @@ def _row(name: str, playwright_core: str | None) -> tuple[str, str, str, str]:
             else "install Node.js (https://nodejs.org)"
         )
         return _tool(name, remedy)
-    if name in ("libx264", "ffmpeg-version"):
-        return _ffmpeg_row(name)
-    if name in ("playwright_core", "chromium"):
-        return _browser_row(name, playwright_core)
+    if name == "libx264":
+        return _libx264_row(name)
+    if name == "ffmpeg-version":
+        return _ffmpeg_version_row(name)
+    if name == "playwright_core":
+        return _playwright_core_row(name, playwright_core)
+    if name == "chromium":
+        return _chromium_row(name, playwright_core)
     pinned, *alts = PACKAGES[name]
     want = pins()[pinned]
     for dist in (pinned, *alts):
@@ -217,8 +223,8 @@ ROWS = (
 )
 
 
-def check(playwright_core=None, names=ROWS):
-    names = [*names, *(["playwright_core"] if playwright_core else [])]
+def check(playwright_core=None):
+    names = [*ROWS, *(["playwright_core"] if playwright_core else [])]
     return [_row(n, playwright_core) for n in names]
 
 

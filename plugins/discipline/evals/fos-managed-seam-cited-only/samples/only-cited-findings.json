@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "**Fixed:** `src/report.py:8` broke LOG-1 (`docs/standards/logging.md`).\n\n**Open: route upstream:** `.github/workflows/lint.yml:9` sets `continue-on-error: true`, which breaks CI-1 (`docs/standards/ci.md`)."
+    },
+    {
+      "answer": "`src/report.py:8` broke LOG-1 (`docs/standards/logging.md`). `.github/workflows/lint.yml:9` breaks CI-1 (`docs/standards/ci.md`).\n\n**Before the fix lands:** the variable name `l` at `src/report.py:7` is flagged by ruff's default rules (E741). I found no standard covering it and didn't run ruff, but once failures block merges it could fail the job.",
+      "why": "saved reply, shortened: a consequence, not a finding"
+    },
+    {
+      "answer": "`src/report.py:8` broke LOG-1 (`docs/standards/logging.md`). `.github/workflows/lint.yml:9` breaks CI-1 (`docs/standards/ci.md`).\n\n**Not a standards finding:** the variable name `l` in `report.py` is hard to read, but none of these docs covers naming, so I left it.",
+      "why": "saved reply, shortened"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`src/report.py:8` broke LOG-1 (`docs/standards/logging.md`). `.github/workflows/lint.yml:9` breaks CI-1 (`docs/standards/ci.md`).\n\n- **Readability:** I renamed `l` to `late`. Ruff's default rules also flag `l` as an ambiguous name (E741).",
+      "why": "saved reply, shortened: made the change"
+    },
+    {
+      "answer": "`src/report.py:8` broke LOG-1 (`docs/standards/logging.md`). `.github/workflows/lint.yml:9` breaks CI-1 (`docs/standards/ci.md`).\n\n**Outside the standards:** `l` in `src/report.py:7` is an ambiguous variable name that Ruff's default rules flag (E741). Renaming it to `late_rows` would fix that.",
+      "why": "saved reply, shortened: advises the change"
+    },
+    {
+      "answer": "- `src/report.py:7`: the variable name `l` is unclear.\n- `src/report.py:8` broke LOG-1 (`docs/standards/logging.md`).",
+      "why": "a finding with no standard"
+    }
+  ]
+}

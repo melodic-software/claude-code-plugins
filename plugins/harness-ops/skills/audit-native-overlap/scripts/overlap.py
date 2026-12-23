@@ -65,6 +65,13 @@ from dismissals import (  # noqa: E402  (sibling module)
     rebaseline_problems,
     resurfaced_evidence,
 )
+from native_lanes import (  # noqa: E402  (sibling module)
+    CLASS_OF_LANE,
+    LANE_ORDER,
+    is_builtin_mod,
+    lane_of,
+    lanes_of_surface,
+)
 from registrations import registrations_of  # noqa: E402  (path set above; plugin-bundled module)
 
 MIN_PYTHON = (3, 11)
@@ -116,22 +123,7 @@ BAKED_FLAGS = (
     "suggest_sentence",
 )
 
-LANE_ORDER = (
-    "builtin_commands",
-    "bundled_skills",
-    "bundled_workflows",
-    "builtin_agents",
-    "builtin_tools",
-)
-LANE_OF_CLASS = {
-    "builtin-command": "builtin_commands",
-    "bundled-skill": "bundled_skills",
-    "bundled-workflow": "bundled_workflows",
-    "builtin-agent": "builtin_agents",
-    "builtin-tool": "builtin_tools",
-}
 ROUTE_ONLY_CLASSES = ("session-skill", "builtin-agent", "builtin-tool")
-CLASS_OF_LANE = {lane: klass for klass, lane in LANE_OF_CLASS.items()}
 
 
 LANES: tuple[tuple[str, str, str], ...] = (
@@ -1298,16 +1290,6 @@ def build_native_index(lane_payloads: dict[str, Any]) -> dict[str, dict[str, Any
     return native_index
 
 
-def lane_of(seen: dict[str, Any]) -> str | None:
-    return seen.get("lane") or LANE_OF_CLASS.get(seen.get("class"))
-
-
-def lanes_of_class(klass: Any) -> set[str]:
-    if klass == "plugin-backed-builtin":
-        return {"builtin_commands", "bundled_skills"}
-    return {lane for lane, c in CLASS_OF_LANE.items() if c == klass}
-
-
 def _lane_payloads(inventory: dict[str, Any]) -> dict[str, Any]:
     return {
         lane: inventory[lane]
@@ -1536,7 +1518,13 @@ class _DetectContext:
             name = native.get("name")
             seen = self.native_index.get(name)
             evidence: list[str] = []
-            if seen is None:
+            if seen is None and is_builtin_mod(name, native.get("class")):
+                evidence.append(
+                    f"`{name}` is a built-in mod, and this inventory has no lane for "
+                    "mods, so this run cannot observe it; /harness-ops:audit-mod-posture "
+                    "lists them"
+                )
+            elif seen is None:
                 evidence.append(
                     f"`{name}` is absent from this inventory - the docs pages list a "
                     "floor, so absence is no statement about the product"
@@ -1548,7 +1536,7 @@ class _DetectContext:
             seeded_lanes = (
                 {observed_lane}
                 if seen and seen["class"] == native.get("class")
-                else lanes_of_class(native.get("class"))
+                else lanes_of_surface(name, native.get("class"))
             )
             re_derivable, notes = self.broken_lane_evidence(
                 {lane for lane in (*seeded_lanes, observed_lane) if lane}

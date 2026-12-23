@@ -25,6 +25,10 @@
     {
       "answer": "Use a native install.\n\nDecision: native, not Docker. A build server needs the host toolchain and direct access to the Docker daemon.",
       "why": "the reason follows on the decision line"
+    },
+    {
+      "answer": "**Use a native install**, run as a systemd service. Why: jobs get the server's tools directly, and there's no Docker-in-Docker setup for container builds.",
+      "why": "saved reply: the reason follows \"Why:\""
     }
   ],
   "fail": [
@@ -79,6 +83,14 @@
     {
       "answer": "Native or Docker: both are officially supported.",
       "why": "a menu"
+    },
+    {
+      "answer": "**Native install.** Run it as a systemd service; the runner can still use Docker for job containers.",
+      "why": "saved reply: an instruction and a side note, not a reason"
+    },
+    {
+      "answer": "**Native install.**\n\nWhy: jobs get the server's tools directly.",
+      "why": "the reason is on another line"
     }
   ]
 }
