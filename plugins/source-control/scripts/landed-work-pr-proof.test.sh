@@ -40,7 +40,7 @@ jq -Rn '[inputs | split(" ")] as $l
 STUB
 chmod +x "$PR_BIN/gh"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_PR="$TEST_TMPDIR/wt-pr"
 git -C "$W" worktree add -q -b feat-pr "$WT_PR" main >/dev/null 2>&1
 commit_in "$WT_PR" p1.txt "one" "pr commit one"
@@ -89,7 +89,7 @@ assert_eq "pr proof: a failed branch lookup keeps the prior verdict" "no" "$(col
 assert_contains "pr proof: the failed branch lookup is named" "$(col "$R" $C_REASON)" \
   "merged-pr-read-failed:gh-pr-branch (gh stub: API rate limit exceeded)"
 
-W_REAL="$(mkfixture)"
+W_REAL="$(mkfixture)" || exit 2
 REAL_BRANCH="fix/pr-verify-cap-head-fail"
 WT_REAL="$TEST_TMPDIR/wt-real"
 git -C "$W_REAL" worktree add -q -b "$REAL_BRANCH" "$WT_REAL" main >/dev/null 2>&1
@@ -145,7 +145,7 @@ OUT="$(bash "$ENGINE" --repo-dir "$W" --no-peers)"
 BARE_OUT="$(cd "${ENGINE%/*}" && bash "${ENGINE##*/}" --repo-dir "$W" --no-peers)"
 assert_eq "bare-name invocation emits the same rows" "$OUT" "$BARE_OUT"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 for n in 1 2 3; do
   git -C "$W" worktree add -q -b "feat-many-$n" "$TEST_TMPDIR/wt-many-$n" main >/dev/null 2>&1
   commit_in "$TEST_TMPDIR/wt-many-$n" "many$n.txt" "many $n" "many $n"
@@ -186,7 +186,7 @@ assert_eq "pr listing: a failed listing is read once" "1" "$(grep -c . "$GH_LOG"
 assert_contains "pr listing: a later row still names the failed read" \
   "$(col "$(row "$OUT" "wt-many-3")" $C_REASON)" "merged-pr-read-failed:gh-pr-list"
 
-W2="$(mkfixture)"
+W2="$(mkfixture)" || exit 2
 git -C "$W2" worktree add -q -b feat-many-1 "$TEST_TMPDIR/wt-other-repo" main >/dev/null 2>&1
 commit_in "$TEST_TMPDIR/wt-other-repo" other1.txt "other repo" "other repo commit"
 : >"$GH_LOG"

@@ -11,7 +11,7 @@ LINT_SHELL_WORKFLOW="$ROOT/.github/actions/pr-require-checks/lint-shell/action.y
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 awk '/^ {8,12}lint_shell:$/ { on = 1; next }

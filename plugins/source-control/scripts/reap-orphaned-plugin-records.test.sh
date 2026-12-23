@@ -11,7 +11,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 STUB_DIR="$TEST_TMPDIR/stub"

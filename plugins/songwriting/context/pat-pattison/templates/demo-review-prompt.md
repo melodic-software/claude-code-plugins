@@ -90,7 +90,7 @@ Pre-lock audit per `audit-checklist.md`:
 Lyric-melodic alignment per `lyric-melodic-roadmaps.md`:
 
 - Map melodic phrases
-- Greedy-spot scan
+- Greedy-spot and reverse-fault scan
 - Stable/unstable per section
 - Three alignment fixes
 

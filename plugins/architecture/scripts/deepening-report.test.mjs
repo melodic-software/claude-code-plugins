@@ -51,29 +51,31 @@ const failure = (data) => {
   }
   return null;
 };
+const cardFailure = (overrides) => failure(record({}, [candidate(overrides)]));
+const renderPage = (data) => renderDeepening(parseDeepening(data));
 
 test("a win of six words is read and one of seven fails, naming the candidate and field", () => {
-  assert.equal(failure(record({}, [candidate({ wins: ["leverage: one two three four five six", "locality: one file"] })])), null);
-  const message = failure(record({}, [candidate({ wins: ["leverage: one two three four five six seven"] })]));
+  assert.equal(cardFailure({ wins: ["leverage: one two three four five six", "locality: one file"] }), null);
+  const message = cardFailure({ wins: ["leverage: one two three four five six seven"] });
   assert.match(message, /invoice-export/);
   assert.match(message, /wins\[0\]/);
 });
 
 test("a card needs at least one leverage or locality win, and either one alone is enough", () => {
-  assert.equal(failure(record({}, [candidate({ wins: ["locality: one file", "interface: two reads become one"] })])), null);
-  assert.equal(failure(record({}, [candidate({ wins: ["leverage: three callers, one interface"] })])), null);
-  assert.match(failure(record({}, [candidate({ wins: ["interface: two reads become one", "module: one owner"] })])), /invoice-export: wins.*leverage or locality/);
+  assert.equal(cardFailure({ wins: ["locality: one file", "interface: two reads become one"] }), null);
+  assert.equal(cardFailure({ wins: ["leverage: three callers, one interface"] }), null);
+  assert.match(cardFailure({ wins: ["interface: two reads become one", "module: one owner"] }), /invoice-export: wins.*leverage or locality/);
 });
 
 test("a win whose term is not a vocabulary term fails", () => {
-  assert.match(failure(record({}, [candidate({ wins: ["maintainability: easier to change"] })])), /wins\[0\]/);
+  assert.match(cardFailure({ wins: ["maintainability: easier to change"] }), /wins\[0\]/);
 });
 
 test("an empty solution, a missing problem and an unknown key each fail", () => {
-  assert.match(failure(record({}, [candidate({ solution: " " })])), /invoice-export: solution/);
+  assert.match(cardFailure({ solution: " " }), /invoice-export: solution/);
   const { problem, ...noProblem } = candidate();
   assert.match(failure(record({}, [noProblem])), /invoice-export: problem/);
-  assert.match(failure(record({}, [candidate({ evidence: "x" })])), /invoice-export: unknown key evidence/);
+  assert.match(cardFailure({ evidence: "x" }), /invoice-export: unknown key evidence/);
   assert.match(failure(record({ phase15: "x" })), /unknown key phase15/);
 });
 
@@ -81,10 +83,10 @@ test("size is required: S, M or L with a basis of at most twelve words, and a fa
   const { size, ...noSize } = candidate();
   assert.match(failure(record({}, [noSize])), /candidate invoice-export: size is missing/);
   for (const ok of ["S: one module and its callers", "M: one PR across four modules", "L: one two three four five six seven eight nine ten eleven twelve"]) {
-    assert.equal(failure(record({}, [candidate({ size: ok })])), null, ok);
+    assert.equal(cardFailure({ size: ok }), null, ok);
   }
   for (const bad of ["XL: a staged migration", "M", "M:", "M: ", "m: one module", "L: one two three four five six seven eight nine ten eleven twelve thirteen"]) {
-    assert.match(failure(record({}, [candidate({ size: bad })])), /candidate invoice-export: size/, bad);
+    assert.match(cardFailure({ size: bad }), /candidate invoice-export: size/, bad);
   }
 });
 
@@ -93,7 +95,7 @@ test("a schema_version 1 record, written before size existed, fails", () => {
 });
 
 test("the card shows the size badge and its basis, and the sidebar item shows the size badge", () => {
-  const page = renderDeepening(parseDeepening(record({}, [candidate({ size: "M: one PR across four modules" })])));
+  const page = renderPage(record({}, [candidate({ size: "M: one PR across four modules" })]));
   assert.match(page, /<p class="badges" data-part="badges">[^\n]*<span class="badge">Size M<\/span>/);
   assert.match(page, /one PR across four modules/);
   const item = /<a class="reader-item"[^>]*>([\s\S]*?)<\/a>/.exec(page)[1];
@@ -110,21 +112,21 @@ test("the legend defines each size the page uses and no other", () => {
 
 test("verified takes reproduced, unverified or corrected with one clause, nothing else", () => {
   for (const ok of ["reproduced", "unverified", "corrected: two call sites, not five"]) {
-    assert.equal(failure(record({}, [candidate({ verified: ok })])), null, ok);
+    assert.equal(cardFailure({ verified: ok }), null, ok);
   }
   for (const bad of ["reproduced: the copy is stale", "corrected:", "corrected: one; two", "signal-verified: true"]) {
-    assert.match(failure(record({}, [candidate({ verified: bad })])), /invoice-export: verified/, bad);
+    assert.match(cardFailure({ verified: bad }), /invoice-export: verified/, bad);
   }
 });
 
 test("a mermaid label outside letters, digits, spaces and _ . / : - fails", () => {
   const diagram = candidate().diagram;
   const bad = { ...diagram, before: { ...diagram.before, nodes: [{ id: "a", label: 'x"]; click a' }] , edges: [] } };
-  assert.match(failure(record({}, [candidate({ diagram: bad })])), /invoice-export: diagram.before.nodes\[0\].label/);
+  assert.match(cardFailure({ diagram: bad }), /invoice-export: diagram.before.nodes\[0\].label/);
 });
 
 test("depends_on and top must name a candidate", () => {
-  assert.match(failure(record({}, [candidate({ depends_on: "nope" })])), /depends_on/);
+  assert.match(cardFailure({ depends_on: "nope" }), /depends_on/);
   assert.match(failure(record({ top: "nope" })), /top/);
 });
 
@@ -157,7 +159,7 @@ test("the mermaid source quotes every label, styles leaks by edge position and m
 });
 
 test("the page carries the pinned libraries, the policy, strict mermaid and the cards in their order", () => {
-  const page = renderDeepening(parseDeepening(record()));
+  const page = renderPage(record());
   assert.ok(page.includes(`<meta http-equiv="Content-Security-Policy" content="${escapeHtml(CSP)}">`));
   assert.ok(page.includes('<script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js" integrity="sha256-m1KT/UuT7oQQENEIkUfFhdKimn+WBQcNKg2NPDL5CCA=" crossorigin="anonymous"></script>'));
   assert.ok(page.includes('<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" integrity="sha256-LQdTYZ03u0RSdhuHT/xq5kKengUesm9ExayDxzYvx7E=" crossorigin="anonymous"></script>'));
@@ -172,14 +174,14 @@ test("the page carries the pinned libraries, the policy, strict mermaid and the 
 
 test("hostile record text stays escaped text and the page still validates", () => {
   const hostile = "</script><img src=x onerror=alert(1)>";
-  const page = renderDeepening(parseDeepening(record({ repo: hostile }, [candidate({ problem: hostile, files: [hostile] })])));
+  const page = renderPage(record({ repo: hostile }, [candidate({ problem: hostile, files: [hostile] })]));
   assert.ok(!page.includes("<img src=x"));
   assert.ok(page.includes("&lt;img src=x onerror=alert(1)&gt;"));
   assert.deepEqual(validateDeepeningPage(page).ok, true);
 });
 
 test("the validator refuses an added script, an event handler or a widened policy", () => {
-  const page = renderDeepening(parseDeepening(record()));
+  const page = renderPage(record());
   assert.equal(validateDeepeningPage(page.replace("</main>", "<script>alert(1)</script></main>")).ok, false);
   assert.equal(validateDeepeningPage(page.replace("<main>", '<main onclick="x">')).ok, false);
   assert.equal(validateDeepeningPage(page.replace("default-src &#x27;none&#x27;", "default-src *")).ok, false);
@@ -187,7 +189,7 @@ test("the validator refuses an added script, an event handler or a widened polic
 });
 
 test("the validator takes the reader's attributes only with the values the reader writes", () => {
-  const page = renderDeepening(parseDeepening(record({}, [candidate(), candidate({ id: "tax-rounding" })])));
+  const page = renderPage(record({}, [candidate(), candidate({ id: "tax-rounding" })]));
   assert.equal(validateDeepeningPage(page).ok, true);
   for (const [from, to] of [
     ['hidden="until-found"', 'hidden="x"'],
@@ -211,20 +213,20 @@ test("scope and commit are required, and the commit must be a hex SHA", () => {
   assert.match(failure(record({ commit: "HEAD" })), /record: commit/);
   assert.match(failure(record({ commit: "ABCDEF1" })), /record: commit/);
   assert.equal(failure(record({ commit: "abcdef1" })), null);
-  const page = renderDeepening(parseDeepening(record({ commit: "abcdef1" })));
+  const page = renderPage(record({ commit: "abcdef1" }));
   assert.match(page, /scope: billing\/ · commit <span class="mono">abcdef1<\/span>/);
 });
 
 test("verification must start with a level, and the header says what that level checked", () => {
   assert.match(failure(record({ verification: "medium" })), /record: verification/);
   assert.equal(failure(record({ verification: "light (default; no team layer)" })), null);
-  const page = renderDeepening(parseDeepening(record({ verification: "light (default; no team layer)" })));
+  const page = renderPage(record({ verification: "light (default; no team layer)" }));
   assert.match(page, /Verification: light \(default; no team layer\): nothing was reproduced/);
 });
 
 test("the bars pattern is no longer a diagram pattern", () => {
   const diagram = { ...candidate().diagram, after: { pattern: "bars", modules: [{ label: "x", interface: 1, implementation: 2 }] } };
-  assert.match(failure(record({}, [candidate({ diagram })])), /diagram.after.pattern/);
+  assert.match(cardFailure({ diagram }), /diagram.after.pattern/);
 });
 
 test("the text fallback lists each edge as from → to, with its label and its leak or pointer mark", () => {
@@ -243,10 +245,10 @@ test("the text fallback lists each edge as from → to, with its label and its l
 });
 
 test("a graph with edges goes to Mermaid beside its text fallback; one with no edges is drawn as boxes", () => {
-  const page = renderDeepening(parseDeepening(record()));
+  const page = renderPage(record());
   assert.match(page, /<pre class="mermaid">[^<]*<\/pre><ul class="edge-list"><li>jobs\/nightly.py → InvoiceLoader: reads store \(leak\)<\/li><\/ul>/);
   const edgeless = { ...candidate().diagram, before: { pattern: "graph", nodes: [{ id: "a", label: "one.md" }, { id: "b", label: "two.md" }] } };
-  const boxes = renderDeepening(parseDeepening(record({}, [candidate({ diagram: edgeless })])));
+  const boxes = renderPage(record({}, [candidate({ diagram: edgeless })]));
   assert.doesNotMatch(boxes, /class="mermaid"/);
   assert.match(boxes, /<div class="drawn boxes v"><div class="box">one.md<\/div><div class="box">two.md<\/div><\/div>/);
 });
@@ -258,7 +260,7 @@ const shownCards = (page) => [...page.matchAll(/<article class="card" id="([a-z0
 test("the sidebar item carries the badge, the Verified word and the solution, and the card links the candidate it depends on", () => {
   const first = candidate({ verified: "corrected: two call sites, not five" });
   const second = candidate({ id: "tax-rounding", title: "Move rounding into TaxCalculator", depends_on: "invoice-export" });
-  const page = renderDeepening(parseDeepening(record({}, [first, second])));
+  const page = renderPage(record({}, [first, second]));
   const item = /<a class="reader-item"[^>]*href="#c-invoice-export"[^>]*>([\s\S]*?)<\/a>/.exec(sidebar(page))[1];
   assert.match(item, /INVOICE-EXPORT/);
   assert.match(item, /Fold the invoice export steps into one module/);
@@ -279,7 +281,7 @@ test("the sidebar lists every candidate under its badge, Strong first, with the 
     ["worth", "Worth exploring"],
     ["top-pick", "Strong"],
   ];
-  const page = renderDeepening(parseDeepening(record({ top: "top-pick" }, ids.map(([id, recommendation]) => candidate({ id, recommendation })))));
+  const page = renderPage(record({ top: "top-pick" }, ids.map(([id, recommendation]) => candidate({ id, recommendation }))));
   assert.deepEqual(sidebarTargets(page), ["c-top-pick", "c-first-strong", "c-worth", "c-maybe"]);
   const groups = [...sidebar(page).matchAll(/<li class="reader-band">([^<]*)<\/li>/g)].map((match) => match[1]);
   assert.deepEqual(groups, ["Strong · 2", "Worth exploring · 1", "Speculative · 1"]);
@@ -287,7 +289,7 @@ test("the sidebar lists every candidate under its badge, Strong first, with the 
 });
 
 test("the page opens on the top recommendation with its reason and shows one card at a time", () => {
-  const page = renderDeepening(parseDeepening(fixture));
+  const page = renderPage(fixture);
   assert.equal(page.split('<article class="card"').length - 1, 23);
   assert.deepEqual(shownCards(page), ["c-s1"]);
   assert.match(page, /<section id="top-recommendation" class="top">\n<h2>Top recommendation: S1 [^<]+<\/h2>\n<p>Two parsers already read the same ledger differently/);
@@ -298,14 +300,14 @@ test("the page opens on the top recommendation with its reason and shows one car
 });
 
 test("previous and next buttons step through the candidates", () => {
-  const page = renderDeepening(parseDeepening(fixture));
+  const page = renderPage(fixture);
   assert.match(page, /<button type="button" data-step="-1">Previous candidate<\/button>/);
   assert.match(page, /<button type="button" data-step="1">Next candidate<\/button>/);
   assert.match(page, /<p class="reader-pos" aria-live="polite">1 of 23<\/p>/);
 });
 
 test("before and after diagrams carry an enlarge button, and the page has one overlay with a Close button", () => {
-  const page = renderDeepening(parseDeepening(fixture));
+  const page = renderPage(fixture);
   assert.equal(page.split("<figure data-enlarge").length - 1, 46);
   assert.equal(page.split('<button type="button" class="zoom-open"').length - 1, 46);
   assert.match(page, /aria-label="Enlarge the before diagram: S1 /);
@@ -315,7 +317,7 @@ test("before and after diagrams carry an enlarge button, and the page has one ov
 });
 
 test("each CDN script carries crossorigin and the SRI hash of its pinned file, and a page without them fails validation", () => {
-  const page = renderDeepening(parseDeepening(record()));
+  const page = renderPage(record());
   assert.match(page, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4\.3\.5\/dist\/index\.global\.js" integrity="sha256-LQdTYZ03u0RSdhuHT\/xq5kKengUesm9ExayDxzYvx7E=" crossorigin="anonymous"><\/script>/);
   assert.match(page, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/mermaid@12\.4\.1\/dist\/mermaid\.min\.js" integrity="sha256-m1KT\/UuT7oQQENEIkUfFhdKimn\+WBQcNKg2NPDL5CCA=" crossorigin="anonymous"><\/script>/);
   assert.ok(validateDeepeningPage(page).ok);
@@ -324,7 +326,7 @@ test("each CDN script carries crossorigin and the SRI hash of its pinned file, a
 
 test("a finding kept as it is gets its own section, reached from the sidebar, never a card, a sidebar item or a badge", () => {
   const kept = [{ title: "Leave the export copies alone", reason: "Each copy has one reader and a drift check.", files: ["billing/a.md", "billing/b.md"] }];
-  const page = renderDeepening(parseDeepening({ ...record(), kept }));
+  const page = renderPage({ ...record(), kept });
   assert.match(page, /<a href="#kept">looked at, no change: 1<\/a>/);
   assert.equal(sidebarTargets(page).at(-1), "kept");
   assert.match(sidebar(page), /<a class="reader-kept" href="#kept">Looked at, no change · 1<\/a>/);
@@ -333,7 +335,7 @@ test("a finding kept as it is gets its own section, reached from the sidebar, ne
   assert.equal(page.split("<article class=\"card\"").length - 1, record().candidates.length);
   assert.ok(!sidebar(page).includes("Leave the export copies alone"));
   assert.ok(validateDeepeningPage(page).ok);
-  assert.doesNotMatch(renderDeepening(parseDeepening(record())), /id="kept"|href="#kept"/);
+  assert.doesNotMatch(renderPage(record()), /id="kept"|href="#kept"/);
   assert.throws(() => parseDeepening({ ...record(), kept: [{ ...kept[0], reason: " " }] }), /kept\[0\]\.reason/);
   assert.throws(() => parseDeepening({ ...record(), kept: [{ ...kept[0], badge: "Strong" }] }), /unknown key badge/);
 });
@@ -342,7 +344,7 @@ test("the top recommendation lists every candidate built on it, directly or thro
   const top = candidate();
   const direct = candidate({ id: "tax-rounding", title: "Move rounding into TaxCalculator", depends_on: "invoice-export" });
   const indirect = candidate({ id: "tax-report", title: "Report tax from one place", depends_on: "tax-rounding" });
-  const page = renderDeepening(parseDeepening(record({}, [top, direct, indirect])));
+  const page = renderPage(record({}, [top, direct, indirect]));
   assert.match(page, /<h4>Built on it<\/h4><ul class="built-on"><li><a href="#c-tax-rounding">TAX-ROUNDING [^<]+<\/a><\/li><li><a href="#c-tax-report">TAX-REPORT [^<]+<\/a>, through TAX-ROUNDING<\/li><\/ul>/);
   assert.equal(page.split('<p class="back"><a href="#index">').length, 4);
 });
@@ -358,7 +360,7 @@ test("the legend names the drawing styles, badges and terms the page uses and no
 });
 
 test("the 23-candidate fixture renders every card with a solution, wins and a diagram and no empty part", () => {
-  const page = renderDeepening(parseDeepening(fixture));
+  const page = renderPage(fixture);
   const cards = page.split("<article ").slice(1).filter((card) => card.includes('class="card'));
   assert.equal(cards.length, 23);
   for (const card of cards) {

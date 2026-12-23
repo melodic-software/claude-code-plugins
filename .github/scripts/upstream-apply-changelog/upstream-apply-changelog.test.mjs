@@ -483,9 +483,9 @@ test("the subscription leg runs after a key handoff, an empty key or a credit-ga
   assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": "fallback", "steps.run.outcome": "success" })), true);
   assert.match(jobOf("apply-changelog-subscription"), /^ {4}needs: \[select-release, apply-changelog\]$/m);
   assert.match(jobOf("apply-changelog-fallback"), /^ {4}needs: \[select-release, apply-changelog-subscription\]$/m);
-  assert.match(jobOf("apply-changelog"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
-  assert.match(jobOf("apply-changelog-subscription"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {6}fallback-credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
-  assert.match(jobOf("apply-changelog-fallback"), /^ {6}credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
+  assert.match(jobOf("apply-changelog"), /^ {6}AGENT_CREDENTIAL: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
+  assert.match(jobOf("apply-changelog-subscription"), /^ {6}AGENT_CREDENTIAL: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {6}FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
+  assert.match(jobOf("apply-changelog-fallback"), /^ {6}AGENT_CREDENTIAL: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
   assert.match(legWf.stepNamed("apply-changelog", "Stage the plan").text, /stage-output\.sh/);
   assert.match(legWf.stepNamed("apply-changelog", "Scan staged output for credentials").text, /scan-upload@main/);
   assert.match(legWf.stepNamed("apply-changelog", "Upload the staged plan").text, /upstream-apply-changelog-staged-\$\{\{ inputs\.caller-job-id \}\}-\$\{\{ github\.run_attempt \}\}/);
@@ -1128,7 +1128,6 @@ test("schedule, workflow_dispatch, and re-runs gate through ci-workflows verify-
   assert.match(trigger, /^ {4}needs: check-latest-release$/m);
   assert.doesNotMatch(trigger, /github\.run_attempt != '1'/);
   assert.match(trigger, /^ {4}uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main$/m);
-  assert.match(trigger, /^ {6}runner: ubuntu-slim$/m);
   assert.match(trigger, /^ {6}options-json: \$\{\{ format\('\{\{"allow-schedule":\{0\}\}\}', toJSON\(github\.run_attempt == '1'\)\) \}\}$/m);
   const gate = jobOf("select-release");
   assert.match(gate, /^ {4}needs: \[check-latest-release, verify-trigger\]$/m);

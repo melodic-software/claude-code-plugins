@@ -802,7 +802,7 @@ const outcomesAlert = (s) =>
     : `ALERT: no pull-outcomes pass has succeeded in the last 5 days (last: ${s.outcomes_last_success_at ?? "never"})`;
 
 /** A kind, never a value: a failed listing call names its exit status only. */
-const failureKind = (error, listing) => (error instanceof PullError ? error.message : error?.status !== undefined ? `${listing}: gh exited ${error.status}` : error?.name ?? "error");
+const failureKind = (error, listing) => (error instanceof PullError ? error.message : error?.status === undefined ? (error?.name ?? "error") : `${listing}: gh exited ${error.status}`);
 
 function runQueryCommand(sink, flags, io) {
   try {

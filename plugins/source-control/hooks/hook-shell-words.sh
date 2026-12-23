@@ -17,12 +17,9 @@ hook::sudo_opt_takes_value() {
 
 # shellcheck disable=SC2034  # cmd and first_token are hook::extract_bash_subject_to's
 hook::_subject_drop_token() {
-  if [[ "$cmd" == *[[:space:]]* ]]; then
-    cmd="${cmd#*[[:space:]]}"
-    cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-  else
-    cmd=""
-  fi
+  cmd="${cmd:${#first_token}}"
+  first_token="${cmd%%[![:space:]]*}"
+  cmd="${cmd:${#first_token}}"
   first_token="${cmd%%[[:space:]]*}"
 }
 
@@ -38,8 +35,8 @@ hook::extract_bash_subject_to() {
     printf -v "$__hu_dest" '%s' "$tool"
     return 0
   fi
-  cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-  local first_token="${cmd%%[[:space:]]*}" __hu_stok="" __hu_sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS}](.+)$"
+  local first_token="" __hu_stok="" __hu_sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS}](.+)$"
+  hook::_subject_drop_token
   while [[ "$cmd" == *[[:space:]]* && "$first_token" != *[\"\']* ]]; do
     if [[ "$first_token" == *=* ]]; then
       hook::_subject_drop_token

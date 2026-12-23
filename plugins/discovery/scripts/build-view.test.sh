@@ -68,8 +68,8 @@ const hostileData = {
   cards: [{ type: hostile, gap: hostile, why: hostile, fix: hostile }],
 };
 
-const build = (input) =>
-  spawnSync("node", [`${dir}/build-view.mjs`], { input: typeof input === "string" ? input : JSON.stringify(input), encoding: "utf8", env });
+const build = (input, { args = [], env: childEnv = env } = {}) =>
+  spawnSync("node", [`${dir}/build-view.mjs`, ...args], { input: typeof input === "string" ? input : JSON.stringify(input), encoding: "utf8", env: childEnv });
 const verify = (path) => spawnSync("node", [`${dir}/../lib/view-builder.mjs`, "--check", path], { encoding: "utf8" });
 const dump = (path) =>
   spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", pathToFileURL(path).href], { encoding: "utf8", timeout: 60000 }).stdout ?? "";
@@ -83,7 +83,8 @@ const good = build(data);
 check("builds under the temp directory", good.status === 0 && good.stdout.trim().startsWith(work), good.stderr);
 const path = `${work}/good.html`;
 copyFileSync(good.stdout.trim(), path);
-check("the page passes the interactive profile", verify(path).status === 0, verify(path).stdout);
+const goodCheck = verify(path);
+check("the page passes the interactive profile", goodCheck.status === 0, goodCheck.stdout);
 check("the template carries no script of its own", !/<script/i.test(html));
 
 const items = data[keysOf(html, "data-rv-each")[0]];
@@ -108,7 +109,7 @@ if (chrome) {
 }
 
 check("stdin that is not JSON exits 2", build("{not json").status === 2);
-check("an argument exits 2", spawnSync("node", [`${dir}/build-view.mjs`, "extra"], { input: "{}", encoding: "utf8", env }).status === 2);
+check("an argument exits 2", build("{}", { args: ["extra"] }).status === 2);
 check("data that is not an object exits 1", build("null").status === 1);
 check("data missing its fields exits 1", build({}).status === 1);
 check("a row with a wrongly typed field exits 1", build({ ...data, cards: [{ ...data.cards[0], why: ["x"] }] }).status === 1);
@@ -159,10 +160,14 @@ writeFileSync(`${brandRepo}/docs/conventions/rendered-views.yaml`, [
   '    svg: \'<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="6" fill="#1A4D8F"/></svg>\'',
   '    label: "Acme Discovery"',
 ].join("\n") + "\n");
-const brandEnv = { ...env, TMPDIR: brandTmp, TEMP: brandTmp, TMP: brandTmp, CLAUDE_PROJECT_DIR: brandRepo, HOME: emptyHome, USERPROFILE: emptyHome };
-delete brandEnv.CLAUDE_PLUGIN_OPTION_BRANDING;
-const branded = spawnSync("node", [`${dir}/build-view.mjs`], { input: JSON.stringify(data), encoding: "utf8", env: brandEnv });
-check("branded page builds and passes interactive profile", branded.status === 0 && verify(branded.stdout.trim()).status === 0, branded.stderr || verify(branded.stdout.trim()).stdout);
+const isolatedEnv = (projectDir) => {
+  const isolated = { ...env, TMPDIR: brandTmp, TEMP: brandTmp, TMP: brandTmp, CLAUDE_PROJECT_DIR: projectDir, HOME: emptyHome, USERPROFILE: emptyHome };
+  delete isolated.CLAUDE_PLUGIN_OPTION_BRANDING;
+  return isolated;
+};
+const branded = build(data, { env: isolatedEnv(brandRepo) });
+const brandedCheck = verify(branded.stdout.trim());
+check("branded page builds and passes interactive profile", branded.status === 0 && brandedCheck.status === 0, branded.stderr || brandedCheck.stdout);
 const brandedPage = branded.status === 0 ? readFileSync(branded.stdout.trim(), "utf8") : "";
 check("branded page emits contrast-floor notice on stderr", branded.stderr.includes("notice:") && branded.stderr.includes("fg"));
 const brandedStyle = /<style>([^]*?)<\/style>/i.exec(brandedPage)?.[1] ?? "";
@@ -177,9 +182,7 @@ check("branded page applies palette, type, logo slot and enforces contrast floor
   brandedPage.includes('data-rv-theme="dark"') &&
   brandedPage.includes('data-rv-note="note"') &&
   brandedPage.includes("outline: 3px solid var(--focus)"));
-const optEnv = { ...env, TMPDIR: brandTmp, TEMP: brandTmp, TMP: brandTmp, CLAUDE_PROJECT_DIR: emptyHome, HOME: emptyHome, USERPROFILE: emptyHome };
-delete optEnv.CLAUDE_PLUGIN_OPTION_BRANDING;
-const optRun = spawnSync("node", [`${dir}/build-view.mjs`, "--branding-option", '{"logo":{"label":"CLI Discovery"}}'], { input: JSON.stringify(data), encoding: "utf8", env: optEnv });
+const optRun = build(data, { args: ["--branding-option", '{"logo":{"label":"CLI Discovery"}}'], env: isolatedEnv(emptyHome) });
 const optPage = optRun.status === 0 ? readFileSync(optRun.stdout.trim(), "utf8") : "";
 check("--branding-option passes userConfig branding into the built page", optRun.status === 0 && optPage.includes('<span class="rv-brand-label">CLI Discovery</span>'), optRun.stderr);
 

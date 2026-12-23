@@ -6,26 +6,26 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-dangerous-git PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-path.sh
-source "$_HOOK_SELF/hook-path.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-path.sh" || exit 70
 # shellcheck source=hook-git.sh
-source "$_HOOK_SELF/hook-git.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
 # shellcheck source=hook-shell-words.sh
-source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
-source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 # shellcheck source=hook-git-parse.sh
-source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
 # shellcheck source=refuse.sh
 source "$_HOOK_SELF/refuse.sh" || exit 70
 # shellcheck source=dangerous-git-local-source.sh
@@ -561,6 +561,7 @@ check_segment() {
       done
       ;;
     reset)
+      local reset_soft=0 reset_ref=""
       for ((k = sub_idx + 1; k < nseg; k++)); do
         x="${w[k]}"
         [[ "$x" == "--" ]] && break
@@ -571,7 +572,26 @@ check_segment() {
         abbrev_match "hard" "$x" 1 && ! repo_is_temp_scratch && block "reset-hard" \
           "BLOCKED: git reset --hard discards uncommitted work." \
           "Commit or stash first (git stash push -u), or use git reset --keep"
+        if abbrev_match "soft" "$x" 1; then
+          reset_soft=1
+        elif [[ "$x" != -* && -z "$reset_ref" ]]; then
+          reset_ref="$x"
+        fi
       done
+      if ((reset_soft)) && [[ -n "$reset_ref" ]]; then
+        local reset_base="$reset_ref"
+        while [[ "$reset_base" =~ (^.*)(~[0-9]*|\^[0-9]*|\^\{[^}]*\})$ ]]; do
+          reset_base="${BASH_REMATCH[1]}"
+        done
+        case "$reset_base" in
+          refs/remotes/?* | remotes/?* | origin/?* | upstream/?* | *'@{'[uU]'}' | *'@{upstream}' | *'@{push}')
+            ! repo_is_temp_scratch && block "reset-soft-remote" \
+              "BLOCKED: git reset --soft $reset_ref rewinds branch history to a remote ref, collapsing committed work into staged changes." \
+              "Use git revert, git merge, or create a new branch from $reset_ref instead"
+            ;;
+          *) ;;
+        esac
+      fi
       ;;
     clean)
       dry=0

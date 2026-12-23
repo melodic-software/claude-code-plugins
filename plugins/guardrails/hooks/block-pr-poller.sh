@@ -6,16 +6,16 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-pr-poller PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
@@ -225,26 +225,133 @@ PRP_RANGE_RE='\{[^}]*\.\.[^}]*\}'
 [[ "$PRP_COMMAND" =~ $PRP_PR_RE ]] ||
   { [[ "$PRP_COMMAND" =~ $PRP_API_RE ]] && [[ "$PRP_COMMAND" =~ $PRP_PATH_RE ]]; } || exit 0
 
-PRP_LOOP=0
-if [[ "$PRP_COMMAND" =~ $PRP_WHILE_RE || "$PRP_COMMAND" =~ $PRP_ARITH_FOR_RE ]]; then
-  PRP_LOOP=1
-else
-  PRP_REST="$PRP_COMMAND"
-  while [[ "$PRP_REST" =~ $PRP_FOR_RE ]]; do
-    PRP_LIST="${BASH_REMATCH[2]}"
-    if [[ "$PRP_LIST" == *'$'* || "$PRP_LIST" == *'`'* || "$PRP_LIST" =~ $PRP_RANGE_RE ]]; then
-      PRP_LOOP=1
-      break
+_prp_strip_heredocs_to() {
+  local -n __prp_hd_out="$1"
+  local line="" out="" delim="" strip_tabs=0
+  local re_hd='(^|[^<])<<(-?)[[:space:]]*['"'"'"]?([A-Za-z_][A-Za-z0-9_]*)['"'"'"]?'
+  local re_shell='(^|[;&|[:space:]])(sh|bash|zsh|dash|ksh|mksh)([[:space:]]|$)'
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ -n "$delim" ]]; then
+      local cmp="$line"
+      ((strip_tabs)) && cmp="${cmp#"${cmp%%[!$'\t']*}"}"
+      [[ "$cmp" == "$delim" ]] && delim=""
+      continue
     fi
-    PRP_REST="${PRP_REST#*"${BASH_REMATCH[0]}"}"
+    out+="$line$PRP_NL"
+    if [[ "$line" =~ $re_hd ]]; then
+      local hd_dash="${BASH_REMATCH[2]}" hd_delim="${BASH_REMATCH[3]}"
+      local pre="${line%%<<*}"
+      if [[ ! "$pre" =~ $re_shell ]]; then
+        [[ "$hd_dash" == "-" ]] && strip_tabs=1 || strip_tabs=0
+        delim="$hd_delim"
+      fi
+    fi
+  done <<<"$2"
+  __prp_hd_out="$out"
+}
+
+_prp_strip_quotes_comments_to() {
+  local -n __prp_out="$1"
+  local s="$2" i=0 n=${#2} ch prev=" " in_sq=0 in_dq=0 out=""
+  while ((i < n)); do
+    ch="${s:i:1}"
+    if ((in_sq)); then
+      if [[ "$ch" == "'" ]]; then
+        in_sq=0
+        out+="'"
+      fi
+    elif ((in_dq)); then
+      if [[ "$ch" == "\\" && $((i + 1)) -lt n ]]; then
+        ((i++))
+      elif [[ "$ch" == '"' ]]; then
+        in_dq=0
+        out+='"'
+      elif [[ "$ch" == '$' || "$ch" == '`' ]]; then
+        out+="$ch"
+      fi
+    else
+      if [[ "$ch" == "\\" && $((i + 1)) -lt n ]]; then
+        out+="$ch${s:i+1:1}"
+        ((i++))
+        prev="x"
+      elif [[ "$ch" == "'" ]]; then
+        in_sq=1
+        out+="'"
+        prev="'"
+      elif [[ "$ch" == '"' ]]; then
+        in_dq=1
+        out+='"'
+        prev='"'
+      elif [[ "$ch" == '#' && "$prev" =~ [[:space:]\;\&\|\(\{] ]]; then
+        while ((i < n)) && [[ "${s:i:1}" != "$PRP_NL" ]]; do
+          ((i++))
+        done
+        ((i < n)) && out+="$PRP_NL"
+        prev="$PRP_NL"
+      else
+        out+="$ch"
+        prev="$ch"
+      fi
+    fi
+    ((i++))
   done
+  __prp_out="$out"
+}
+
+PRP_LOOP=0
+PRP_FG_BASH=0
+if [[ "$PRP_TOOL" == Bash ]]; then
+  hook::jq_fields "$INPUT" '.tool_input.run_in_background // false | tostring' || HOOK_JQ_FIELDS=("")
+  [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || PRP_FG_BASH=1
+fi
+PRP_SCAN="$PRP_COMMAND"
+PRP_FG_SHELL_C=0
+PRP_SHELL_C_RE='(^|[;&|[:space:]])(sh|bash|zsh|dash|ksh|mksh)[[:space:]]+-[A-Za-z]*c([[:space:]]|$)'
+if ((PRP_FG_BASH)); then
+  [[ "$PRP_SCAN" == *'<<'* ]] && _prp_strip_heredocs_to PRP_SCAN "$PRP_SCAN"
+  if [[ "$PRP_SCAN" =~ $PRP_SHELL_C_RE ]]; then
+    PRP_FG_SHELL_C=1
+  else
+    _prp_strip_quotes_comments_to PRP_SCAN "$PRP_SCAN"
+  fi
+fi
+PRP_KW_PRE="(^|[;&|(${PRP_NL}])[[:space:]]*((do|then|else|time|!|\\{)[[:space:]]+)*"
+PRP_FG_WHILE_RE="${PRP_KW_PRE}(while|until)[[:space:]]"
+PRP_DO_RE="(^|[;&|${PRP_NL}[:space:]])do([[:space:];${PRP_NL}]|$)"
+PRP_WHILE_READ_RE="${PRP_KW_PRE}while[[:space:]]+([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*read([[:space:]]|\$)"
+PRP_COUNT_FOR_RE='(\$\([[:space:]]*seq([[:space:]]|$)|`[[:space:]]*seq([[:space:]]|$)|\{[^}]*\.\.[^}]*\})'
+if ((PRP_FG_BASH && ! PRP_FG_SHELL_C)); then
+  if [[ "$PRP_SCAN" =~ $PRP_FG_WHILE_RE && "$PRP_SCAN" =~ $PRP_DO_RE ]]; then
+    PRP_WHILE_REM="$PRP_SCAN"
+    while [[ "$PRP_WHILE_REM" =~ $PRP_WHILE_READ_RE ]]; do
+      PRP_WHILE_REM="${PRP_WHILE_REM/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]} "}"
+    done
+    [[ "$PRP_WHILE_REM" =~ $PRP_FG_WHILE_RE ]] && PRP_LOOP=1
+  fi
+elif [[ "$PRP_SCAN" =~ $PRP_WHILE_RE ]]; then
+  PRP_LOOP=1
+fi
+if ((! PRP_LOOP)); then
+  if [[ "$PRP_SCAN" =~ $PRP_ARITH_FOR_RE ]]; then
+    PRP_LOOP=1
+  else
+    PRP_REST="$PRP_SCAN"
+    while [[ "$PRP_REST" =~ $PRP_FOR_RE ]]; do
+      PRP_LIST="${BASH_REMATCH[2]}"
+      if ((PRP_FG_BASH && ! PRP_FG_SHELL_C)); then
+        if [[ "$PRP_LIST" =~ $PRP_COUNT_FOR_RE ]]; then
+          PRP_LOOP=1
+          break
+        fi
+      elif [[ "$PRP_LIST" == *'$'* || "$PRP_LIST" == *'`'* || "$PRP_LIST" =~ $PRP_RANGE_RE ]]; then
+        PRP_LOOP=1
+        break
+      fi
+      PRP_REST="${PRP_REST#*"${BASH_REMATCH[0]}"}"
+    done
+  fi
 fi
 ((PRP_LOOP)) || exit 0
-
-if [[ "$PRP_TOOL" == Bash ]]; then
-  hook::jq_fields "$INPUT" '.tool_input.run_in_background // false | tostring' || exit 0
-  [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || exit 0
-fi
 
 prp::init_events
 echo "BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. $PRP_MONITOR_HINT" >&2

@@ -56,16 +56,24 @@ case "$0" in
 esac
 readonly YAML_PARSER="$self_dir/yaml-subset.awk"
 
-readonly TEAM_YAML="$repo_root/$TEAM_YAML_REL"
-
 nl='
 '
 tab="$(printf '\t')"
 cr="$(printf '\r')"
 bom="$(printf '\357\273\277')"
 
+disable() {
+  printf 'resolve-convention-pattern: %s\n' "$1" >&2
+  exit 1
+}
+
 rcp_git() {
   git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"
+}
+
+tracked_file() {
+  [ -f "$repo_root/$1" ] &&
+    rcp_git -C "$repo_root" ls-files --error-unmatch -- "$1" >/dev/null 2>&1
 }
 
 yaml_scalar() {
@@ -81,55 +89,27 @@ yaml_scalar() {
   esac
 }
 
-NEUTRAL_HAS_DIALECT=""
-NEUTRAL_DIALECT=""
-NEUTRAL_HAS_SUBJECT=""
-NEUTRAL_SUBJECT=""
-NEUTRAL_HAS_PR_TITLE=""
-NEUTRAL_PR_TITLE=""
+NEUTRAL_REL=""
+NEUTRAL_RECORDS=""
 
 read_neutral() {
-  [ -n "$NEUTRAL_FILE" ] || return 0
-  if [ ! -r "$NEUTRAL_FILE" ]; then
-    printf '%s\n' "resolve-convention-pattern: cannot read $NEUTRAL_REL; enforcement disabled (fix the file's permissions)." >&2
-    exit 1
+  NEUTRAL_REL="$2"
+  if [ ! -r "$1" ]; then
+    disable "cannot read $NEUTRAL_REL; enforcement disabled (fix the file's permissions)."
   fi
+  rn_records=""
   while IFS= read -r rn_line || [ -n "$rn_line" ]; do
     case "$rn_line" in
-      dialect:*)
-        [ -z "$NEUTRAL_HAS_DIALECT" ] || continue
-        yaml_scalar dialect "$rn_line"
-        NEUTRAL_HAS_DIALECT=1
-        NEUTRAL_DIALECT="$yaml_v"
-        ;;
-      subject_pattern:*)
-        [ -z "$NEUTRAL_HAS_SUBJECT" ] || continue
-        yaml_scalar subject_pattern "$rn_line"
-        NEUTRAL_HAS_SUBJECT=1
-        NEUTRAL_SUBJECT="$yaml_v"
-        ;;
-      pr_title_pattern:*)
-        [ -z "$NEUTRAL_HAS_PR_TITLE" ] || continue
-        yaml_scalar pr_title_pattern "$rn_line"
-        NEUTRAL_HAS_PR_TITLE=1
-        NEUTRAL_PR_TITLE="$yaml_v"
+      dialect:* | subject_pattern:* | pr_title_pattern:*)
+        rn_key="${rn_line%%:*}"
+        yaml_scalar "$rn_key" "$rn_line"
+        rn_records="$rn_records$rn_key$tab$yaml_v$nl"
         ;;
       *) ;;
     esac
-  done <"$NEUTRAL_FILE"
-}
-
-neutral_key() {
-  case "$1" in
-    subject_pattern)
-      nk_has="$NEUTRAL_HAS_SUBJECT"
-      nk_v="$NEUTRAL_SUBJECT"
-      ;;
-    *)
-      nk_has="$NEUTRAL_HAS_PR_TITLE"
-      nk_v="$NEUTRAL_PR_TITLE"
-      ;;
-  esac
+  done <"$1"
+  check_dialect "$rn_records" "$NEUTRAL_REL"
+  NEUTRAL_RECORDS="$NEUTRAL_RECORDS$rn_records"
 }
 
 file_root="$repo_root"
@@ -137,8 +117,7 @@ file_root="$repo_root"
 in_repo_or_exit() {
   ir_file="$file_root/$1"
   if [ -L "$ir_file" ]; then
-    printf '%s\n' "resolve-convention-pattern: $2 '$1' is a symlink; the file must be a regular file — enforcement disabled." >&2
-    exit 1
+    disable "$2 '$1' is a symlink; the file must be a regular file — enforcement disabled."
   fi
   canon_root="$(cd "$file_root" 2>/dev/null && pwd -P)"
   canon_dir="$(cd "${ir_file%/*}" 2>/dev/null && pwd -P)"
@@ -146,12 +125,10 @@ in_repo_or_exit() {
   canon_dir_slash="$canon_dir/"
   if [ -z "$canon_root" ] || [ -z "$canon_dir" ] ||
     [ "${canon_dir_slash#"$canon_prefix"}" = "$canon_dir_slash" ]; then
-    printf '%s\n' "resolve-convention-pattern: $2 '$1' resolves outside the repository root (symlinked path segment); enforcement disabled." >&2
-    exit 1
+    disable "$2 '$1' resolves outside the repository root (symlinked path segment); enforcement disabled."
   fi
 }
 
-YAML_ACTIVE=0
 YAML_RECORDS=""
 YAML_REL=""
 YAML_PATH=""
@@ -161,37 +138,31 @@ load_yaml() {
   YAML_PATH="$file_root/$1"
   in_repo_or_exit "$1" "$2"
   if [ ! -f "$YAML_PARSER" ]; then
-    printf '%s\n' "resolve-convention-pattern: cannot read $1: its parser, yaml-subset.awk, is not beside the resolver; enforcement disabled." >&2
-    exit 1
+    disable "cannot read $1: its parser, yaml-subset.awk, is not beside the resolver; enforcement disabled."
   fi
   if ! YAML_RECORDS="$(LC_ALL=C awk -v STRICT=1 -f "$YAML_PARSER" <"$YAML_PATH" 2>/dev/null)"; then
     yaml_err="${YAML_RECORDS##*"$nl"}"
     yaml_err="${yaml_err#error"$tab"}"
-    printf '%s\n' "resolve-convention-pattern: $YAML_REL does not parse (line ${yaml_err%%"$tab"*}: ${yaml_err#*"$tab"}); enforcement disabled." >&2
-    exit 1
+    disable "$YAML_REL does not parse (line ${yaml_err%%"$tab"*}: ${yaml_err#*"$tab"}); enforcement disabled."
   fi
-  YAML_ACTIVE=1
 }
 
-if [ -f "$TEAM_YAML" ] &&
-  rcp_git -C "$repo_root" ls-files --error-unmatch -- "$TEAM_YAML_REL" >/dev/null 2>&1; then
+if tracked_file "$TEAM_YAML_REL"; then
   load_yaml "$TEAM_YAML_REL" "the team file"
 fi
 
-yaml_lookup() {
-  YAML_HAS=0
-  YAML_VAL=""
-  [ "$YAML_ACTIVE" -eq 1 ] || return 0
-  yl_rest="$nl$YAML_RECORDS"
-  case "$yl_rest" in
-    *"$nl$1$tab"*)
-      yl_rest="${yl_rest#*"$nl$1$tab"}"
-      YAML_VAL="${yl_rest%%"$nl"*}"
-      YAML_HAS=1
+lookup() {
+  HAS=0
+  VAL=""
+  lk_rest="$nl$1"
+  case "$lk_rest" in
+    *"$nl$2$tab"*)
+      lk_rest="${lk_rest#*"$nl$2$tab"}"
+      VAL="${lk_rest%%"$nl"*}"
+      HAS=1
       ;;
     *) ;;
   esac
-  return 0
 }
 
 yaml_bare_key() {
@@ -218,76 +189,47 @@ yaml_bare_key() {
 }
 
 check_yaml_key() {
-  [ "$YAML_ACTIVE" -eq 1 ] || return 0
-  yaml_lookup "$1"
-  if [ "$YAML_HAS" -eq 1 ]; then
-    [ -n "$YAML_VAL" ] && return 0
+  [ -n "$YAML_PATH" ] || return 0
+  lookup "$YAML_RECORDS" "$1"
+  if [ "$HAS" -eq 1 ]; then
+    [ -n "$VAL" ] && return 0
   else
     case "$nl$YAML_RECORDS" in
       *"$nl$1."*) ;;
       *) yaml_bare_key "$1" || return 0 ;;
     esac
   fi
-  printf '%s\n' "resolve-convention-pattern: $YAML_REL carries '$1' without one non-empty value; a carried key must hold one value (delete the line to fall back) — enforcement disabled." >&2
-  exit 1
+  disable "$YAML_REL carries '$1' without one non-empty value; a carried key must hold one value (delete the line to fall back) — enforcement disabled."
 }
 
-check_yaml_dialect() {
-  yaml_lookup dialect
-  if [ -n "$YAML_VAL" ] && [ "$YAML_VAL" != "posix-ere" ]; then
-    printf '%s\n' "resolve-convention-pattern: $YAML_REL declares dialect '$YAML_VAL'; enforcement consumes posix-ere only — enforcement disabled." >&2
-    exit 1
+check_dialect() {
+  lookup "$1" dialect
+  if [ -n "$VAL" ] && [ "$VAL" != "posix-ere" ]; then
+    disable "$2 declares dialect '$VAL'; enforcement consumes posix-ere only — enforcement disabled."
   fi
 }
-check_yaml_dialect
+check_dialect "$YAML_RECORDS" "$YAML_REL"
 
-NEUTRAL_FILE=""
-NEUTRAL_REL=""
-NEUTRAL_READY=0
 resolve_neutral() {
-  NEUTRAL_READY=1
-  if [ ! -f "$repo_root/$WELL_KNOWN_NEUTRAL" ] ||
-    ! rcp_git -C "$repo_root" ls-files --error-unmatch -- "$WELL_KNOWN_NEUTRAL" >/dev/null 2>&1; then
-    return 0
-  fi
-  NEUTRAL_FILE="$repo_root/$WELL_KNOWN_NEUTRAL"
-  NEUTRAL_REL="$WELL_KNOWN_NEUTRAL"
+  tracked_file "$WELL_KNOWN_NEUTRAL" || return 0
   in_repo_or_exit "$WELL_KNOWN_NEUTRAL" "the folder-form file"
-  read_neutral
-  check_neutral_dialect
-}
-
-check_neutral_dialect() {
-  if [ -n "$NEUTRAL_DIALECT" ] && [ "$NEUTRAL_DIALECT" != "posix-ere" ]; then
-    printf '%s\n' "resolve-convention-pattern: $NEUTRAL_REL declares dialect '$NEUTRAL_DIALECT'; enforcement consumes posix-ere only — enforcement disabled." >&2
-    exit 1
-  fi
+  read_neutral "$repo_root/$WELL_KNOWN_NEUTRAL" "$WELL_KNOWN_NEUTRAL"
 }
 
 check_neutral_key() {
-  neutral_key "$1"
-  [ -n "$nk_has" ] || return 0
-  [ -n "$nk_v" ] && return 0
-  printf '%s\n' "resolve-convention-pattern: $NEUTRAL_REL carries '$1' with an empty value; a carried key must hold a value (delete the line to leave the key unset) — enforcement disabled." >&2
-  exit 1
+  lookup "$NEUTRAL_RECORDS" "$1"
+  if [ "$HAS" -eq 1 ] && [ -z "$VAL" ]; then
+    disable "$NEUTRAL_REL carries '$1' with an empty value; a carried key must hold a value (delete the line to leave the key unset) — enforcement disabled."
+  fi
 }
 
 team_value() {
-  TV=""
-  TV_LAYER=""
-  yaml_lookup "$1"
-  if [ "$YAML_HAS" -eq 1 ]; then
-    TV="$YAML_VAL"
-    TV_LAYER="$TEAM_YAML_REL"
-    return 0
-  fi
-  [ "$NEUTRAL_READY" -eq 1 ] || return 0
-  neutral_key "$1"
-  if [ -n "$nk_v" ]; then
-    TV="$nk_v"
+  lookup "$YAML_RECORDS" "$1"
+  TV_LAYER="$TEAM_YAML_REL"
+  if [ "$HAS" -eq 0 ]; then
+    lookup "$NEUTRAL_RECORDS" "$1"
     TV_LAYER="$NEUTRAL_REL"
   fi
-  return 0
 }
 
 is_non_ere() {
@@ -298,23 +240,15 @@ is_non_ere() {
   esac
 }
 
-raw_value() {
-  team_value "$1"
-  RV="$TV"
-  RV_LAYER="$TV_LAYER"
-  [ "$RV" = "Conventional Commits" ] && RV="$CC_ERE"
-  return 0
-}
-
 check_yaml_key "$key"
-yaml_lookup "$key"
-key_in_yaml="$YAML_HAS"
+lookup "$YAML_RECORDS" "$key"
+key_in_yaml="$HAS"
 subject_in_yaml=1
 if [ "$key" = "pr_title_pattern" ] &&
-  { [ "$YAML_HAS" -eq 0 ] || [ "$YAML_VAL" = "$PR_DEFERRAL" ]; }; then
+  { [ "$HAS" -eq 0 ] || [ "$VAL" = "$PR_DEFERRAL" ]; }; then
   check_yaml_key subject_pattern
-  yaml_lookup subject_pattern
-  subject_in_yaml="$YAML_HAS"
+  lookup "$YAML_RECORDS" subject_pattern
+  subject_in_yaml="$HAS"
 fi
 if [ "$key_in_yaml" -eq 0 ] || [ "$subject_in_yaml" -eq 0 ]; then
   resolve_neutral
@@ -323,13 +257,12 @@ if [ "$key_in_yaml" -eq 0 ] || [ "$subject_in_yaml" -eq 0 ]; then
 fi
 
 resolve_value() {
-  raw_value "$key"
-  value="$RV"
-  layer="$RV_LAYER"
-  if [ "$key" = "pr_title_pattern" ] && [ "$TV" = "$PR_DEFERRAL" ]; then
-    raw_value "subject_pattern"
-    value="$RV"
+  team_value "$key"
+  layer="$TV_LAYER"
+  if [ "$key" = "pr_title_pattern" ] && [ "$VAL" = "$PR_DEFERRAL" ]; then
+    team_value subject_pattern
   fi
+  value="$VAL"
 }
 resolve_value
 
@@ -359,8 +292,8 @@ strip_cr() {
 
 NO_CHECKOUT=""
 read_standards() {
-  yaml_lookup standards_repository
-  case "$YAML_VAL" in
+  lookup "$YAML_RECORDS" standards_repository
+  case "$VAL" in
     ?*/?*) ;;
     *) return 0 ;;
   esac
@@ -368,20 +301,14 @@ read_standards() {
   if [ -z "$rs_dir" ]; then
     rs_common="$(rcp_git_clean -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || rs_common="$repo_root/.git"
     strip_cr "$rs_common"
-    rs_dir="$SC_OUT/info/lefthook-remotes/${YAML_VAL##*/}-main"
+    rs_dir="$SC_OUT/info/lefthook-remotes/${VAL##*/}-main"
   fi
   if [ ! -d "$rs_dir" ]; then
-    NO_CHECKOUT="$TEAM_YAML_REL names $YAML_VAL, the source of $key here, but this clone has no checkout of it; enforcement disabled. Fix: run \`lefthook install\`, which fetches it, or set STANDARDS_DIR to a checkout. Looked in $rs_dir"
+    NO_CHECKOUT="$TEAM_YAML_REL names $VAL, the source of $key here, but this clone has no checkout of it; enforcement disabled. Fix: run \`lefthook install\`, which fetches it, or set STANDARDS_DIR to a checkout. Looked in $rs_dir"
     return 0
   fi
   [ -f "$rs_dir/$SHIPPED_NEUTRAL" ] || return 0
-  NEUTRAL_FILE="$rs_dir/$SHIPPED_NEUTRAL"
-  NEUTRAL_REL="$SHIPPED_NEUTRAL of $YAML_VAL"
-  NEUTRAL_READY=1
-  NEUTRAL_HAS_DIALECT=""
-  NEUTRAL_DIALECT=""
-  read_neutral
-  check_neutral_dialect
+  read_neutral "$rs_dir/$SHIPPED_NEUTRAL" "$SHIPPED_NEUTRAL of $VAL"
   check_neutral_key "$key"
   resolve_value
   [ -n "$value" ] || check_neutral_key subject_pattern
@@ -441,33 +368,30 @@ read_personal() {
     rcp_git -C "$file_root" check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
   fi
   if [ "$ignore_rc" -eq 1 ]; then
-    printf '%s\n' "resolve-convention-pattern: $personal_layer is not ignored by git (it is tracked, or no .gitignore, .git/info/exclude or core.excludesFile rule matches it); the personal layer is read only while git ignores it — enforcement disabled." >&2
-    exit 1
+    disable "$personal_layer is not ignored by git (it is tracked, or no .gitignore, .git/info/exclude or core.excludesFile rule matches it); the personal layer is read only while git ignores it — enforcement disabled."
   fi
   if [ "$ignore_rc" -ne 0 ]; then
-    printf '%s\n' "resolve-convention-pattern: git could not tell whether $personal_layer is ignored (git check-ignore exit $ignore_rc); the personal layer is read only while git ignores it — enforcement disabled." >&2
-    exit 1
+    disable "git could not tell whether $personal_layer is ignored (git check-ignore exit $ignore_rc); the personal layer is read only while git ignores it — enforcement disabled."
   fi
   load_yaml "$PERSONAL_YAML_REL" "$personal_label" "$personal_layer"
-  check_yaml_dialect
+  check_dialect "$YAML_RECORDS" "$YAML_REL"
   check_yaml_key subject_pattern
-  yaml_lookup subject_pattern
-  value="$YAML_VAL"
+  lookup "$YAML_RECORDS" subject_pattern
+  value="$VAL"
   layer="$personal_layer"
-  [ "$value" != "Conventional Commits" ] || value="$CC_ERE"
 }
 if [ -z "$value" ] && [ "$key" = "subject_pattern" ]; then
   read_personal
 fi
+[ "$value" != "Conventional Commits" ] || value="$CC_ERE"
 
 if [ -z "$value" ]; then
-  [ -z "$NO_CHECKOUT" ] || printf '%s\n' "resolve-convention-pattern: $NO_CHECKOUT" >&2
+  [ -z "$NO_CHECKOUT" ] || disable "$NO_CHECKOUT"
   exit 1
 fi
 
 if is_non_ere "$value"; then
-  printf '%s\n' "resolve-convention-pattern: $key is not POSIX ERE (a PCRE-only construct: a (?...) group, or a backslash-letter/backslash-digit escape such as \\d \\A \\t \\1); enforcement disabled -- author the pattern in POSIX ERE (e.g. [0-9] not \\d) to enable the gate." >&2
-  exit 1
+  disable "$key is not POSIX ERE (a PCRE-only construct: a (?...) group, or a backslash-letter/backslash-digit escape such as \\d \\A \\t \\1); enforcement disabled -- author the pattern in POSIX ERE (e.g. [0-9] not \\d) to enable the gate."
 fi
 
 # grep exits above 1 on an error, such as an expression that does not compile:
@@ -475,8 +399,7 @@ fi
 grep_rc=0
 grep -E -- "$value" </dev/null >/dev/null 2>&1 || grep_rc=$?
 if [ "$grep_rc" -ge 2 ]; then
-  printf '%s\n' "resolve-convention-pattern: $key does not compile as POSIX ERE; enforcement disabled." >&2
-  exit 1
+  disable "$key does not compile as POSIX ERE; enforcement disabled."
 fi
 
 if [ "$layer_mode" -eq 1 ]; then

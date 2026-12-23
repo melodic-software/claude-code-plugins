@@ -538,7 +538,7 @@ to, never authored:
 ```
 
 `new` copies the predecessor's rows unchanged (on shape 3 or later only the newest, so that with the
-new row the table holds at most `PRIOR_ROWS_KEPT` rows, per `save_point.py`; older rows stay in the
+new row the table holds at most `PRIOR_ROWS_KEPT` rows, per `save_point_schema.py`; older rows stay in the
 archive files) and appends the predecessor's own row: its `date`,
 `session_id`, and `transcript` from its frontmatter, its `## This session` line as `did/left`, its
 filename. A shape-1 predecessor has no `This session` line, so its cell reads
@@ -599,4 +599,4 @@ that follow-up. The original handoff keeps `Next: none (closed)`.
   `--start-command <command>` when available. Print its output. Keep the prompt file alongside
   the other handoff artifacts for recovery.
   In the Python-absent fallback, check the checkout and use the same shell form as
-  `_launch_command` in [save_point.py](../scripts/save_point.py).
+  `_launch_command` in [save_point_launch.py](../scripts/save_point_launch.py).

@@ -251,8 +251,7 @@ lane cannot push. The **script** gaps are part 2 of #12283 (#12292). #12282 buil
 self-close for pr-merge's records.
 
 Part 2's first element 1 fixes (the shared client, pr-merge's `withRetry`, `retry-fetch.mjs` and
-pr-unblock's comment POSTs) are the 8.35.1 entry of
-[the pr-pipeline changelog](conventions/pr-pipeline/CHANGELOG.md).
+pr-unblock's comment POSTs) are the 8.35.1 entry of the pr-pipeline changelog (git history).
 
 A later part 2 change fixed these gaps, each with a test:
 

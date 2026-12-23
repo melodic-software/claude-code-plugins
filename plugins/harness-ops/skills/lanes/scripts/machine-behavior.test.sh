@@ -68,7 +68,7 @@ make_gh_stub() {
 #!/usr/bin/env bash
 if [[ "\$1 \$2" == "api user" ]]; then
   login="$1"
-  [[ -z "\$login" ]] && exit 1
+  [[ -z "\$login" ]] && echo '{"message":"Bad credentials"}' && exit 1
   # --jq '.login' or '.id'
   case "\$*" in
     *".login"*) echo "\$login" ;;
@@ -111,7 +111,7 @@ make_gh_stub ""
 out="$(run --plugin harness-ops 2>&1)"
 rc=$?
 assert_eq "gh failure still exits 0 (degraded)" 0 "$rc"
-assert_contains "gh identity degrades to unavailable" "$out" "gh-identity: unavailable"
+assert_contains "gh identity degrades to unavailable" "$out" "gh-identity: unavailable (gh api user failed"
 make_gh_stub "octocat"
 
 out="$(run 2>&1)"

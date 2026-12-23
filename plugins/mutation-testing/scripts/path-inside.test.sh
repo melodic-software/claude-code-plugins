@@ -71,6 +71,7 @@ run 0 "paths that resolve inside the checkout pass" -- "$root" "$paths"
 has "inside 1 src/calc.py" "a plain file is inside"
 has "inside 3 src/alias.py" "a symlink to a file inside is inside"
 has "inside 4 src/inner-link/deep.py" "a path through a symlinked directory inside is inside"
+has "lines 4" "four paths, four lines"
 
 hostile="$WORK/hostile.txt"
 cat >"$hostile" <<'PATHS'
@@ -152,9 +153,6 @@ tabfile="$WORK/tab.txt"
 printf 'src/calc.py\tx\n' >"$tabfile"
 run 1 "any other control character is refused" -- "$root" "$tabfile"
 has "outside 1 " "the tab line is outside"
-
-run 0 "a clean file reports its line count" -- "$root" "$paths"
-has "lines 4" "four paths, four lines"
 
 run 2 "no arguments is a usage error"
 run 2 "a missing paths file is a usage error" -- "$root" "$WORK/no-such-file"

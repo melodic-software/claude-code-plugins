@@ -350,7 +350,8 @@ gate would never run at all. **Pointer:** upstream #46477, #39455 and #39827, an
 [Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value).
 **Recheck trigger:** any of the three issues closes, or that section documents the declared
 `default` reaching an unset token. Reading settings directly needs no `default` substitution. **Recheck** the tamper and
-scoping premises against the dated `pluginConfigs` record under "Kill-switch enforcement" above.
+scoping premises against the dated `pluginConfigs` record in `lib/killswitch_config.py`, named
+under "Kill-switch enforcement" above.
 
 PreToolUse hooks with a `Bash|PowerShell` matcher fire for the PowerShell tool (payload
 `tool_name` is literally `PowerShell`, confirmed by a live block through that tool); there is no harness

@@ -1,0 +1,11 @@
+{
+  "name": "opus-high",
+  "model": "opus",
+  "effort": "high",
+  "setting_sources": "project",
+  "strict_mcp_config": true,
+  "settings": {},
+  "append_system_prompt_file": null,
+  "agents_md_append": null,
+  "env": {}
+}

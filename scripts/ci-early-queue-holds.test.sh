@@ -8,11 +8,14 @@ SELECT_WORKFLOW="$ROOT/.github/actions/pr-require-checks/select-tests/action.yml
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=lib/api-budget-library.sh
+. "$ROOT/scripts/lib/api-budget-library.sh"
 # shellcheck source=lib/ci-step.sh
 . "$ROOT/scripts/lib/ci-step.sh"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
+api_budget_library::export "$TMP_ROOT" || exit 1
 
 NAME='Fail a queued pull request a hold stops, before the lanes'
 step="$(ci_step::read "$SELECT_WORKFLOW" "$NAME" "$TMP_ROOT/body.sh")" || ci_step::abort "$SELECT_WORKFLOW" "$NAME"
@@ -36,7 +39,7 @@ fi
 
 RULES="$TMP_ROOT/rules"
 mkdir -p "$RULES"
-cp "$ROOT/.github/scripts/pr-merge/merge-holds.mjs" "$ROOT/.github/actions/log-api-budget/api-budget.bash" "$RULES/"
+cp "$ROOT/.github/scripts/pr-merge/merge-holds.mjs" "$ROOT/.github/scripts/pr-merge/hold-path-classes.json" "$ROOT/.github/actions/log-api-budget/api-budget.bash" "$RULES/"
 
 mkdir -p "$TMP_ROOT/bin"
 cat >"$TMP_ROOT/bin/gh" <<'EOF'

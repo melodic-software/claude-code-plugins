@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/pr-require-checks/check-kill-switch-pins.mjs .github/scripts/pr-merge/merge-holds.mjs
+// test-scope: .github/scripts/pr-require-checks/check-kill-switch-pins.mjs .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -14,6 +14,10 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
 const MERGE_HOLDS = path.join(ROOT, ".github/scripts/pr-merge/merge-holds.mjs");
+const HOLD_PATH_CLASSES = path.join(
+  ROOT,
+  ".github/scripts/pr-merge/hold-path-classes.json",
+);
 const SHA = "b".repeat(40);
 const APP_ID = "42001";
 
@@ -26,6 +30,10 @@ function seedBaseConfig() {
   copyFileSync(
     MERGE_HOLDS,
     path.join(baseConfig, ".github/scripts/pr-merge/merge-holds.mjs"),
+  );
+  copyFileSync(
+    HOLD_PATH_CLASSES,
+    path.join(baseConfig, ".github/scripts/pr-merge/hold-path-classes.json"),
   );
   return baseConfig;
 }

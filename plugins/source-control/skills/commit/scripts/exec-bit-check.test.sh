@@ -14,7 +14,7 @@ command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
 printf 'SUITE: exec-bit-check.test.sh on %s\n' "$(git --version 2>/dev/null || printf 'git unknown')"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 REPO_SEQ=0

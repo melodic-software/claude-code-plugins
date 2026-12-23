@@ -4,7 +4,7 @@
 # shellcheck disable=SC2016
 set -uo pipefail
 
-TEST_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/run-guards-test.XXXXXX")"
+TEST_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/run-guards-test.XXXXXX")" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

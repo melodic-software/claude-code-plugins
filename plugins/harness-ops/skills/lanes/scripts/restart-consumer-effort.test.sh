@@ -12,7 +12,7 @@ CLAUDE_VERSION_FIXTURE="$SCRIPT_DIR/fixtures/claude-version.txt"
 WORK_LOOP_BODY_FIXTURE="$SCRIPT_DIR/fixtures/work-loop-telemetry-body.txt"
 EXPECTED_CLI_VERSION="$(tr -d '\r' <"$CLAUDE_VERSION_FIXTURE" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh

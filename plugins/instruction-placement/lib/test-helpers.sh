@@ -18,3 +18,13 @@ assert_eq() {
 assert_contains() {
   if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "contains: $3" "$2"; fi
 }
+assert_not_contains() {
+  if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "must not contain: $3" "$2"; fi
+}
+assert_has() {
+  if [[ $'\n'"$2"$'\n' == *$'\n'"$3"$'\n'* ]]; then pass "$1"; else fail "$1" "row: $3" "$2"; fi
+}
+commit_all() {
+  git -C "$1" -c user.email=t@example.invalid -c user.name=t add -A >/dev/null 2>&1
+  git -C "$1" -c user.email=t@example.invalid -c user.name=t commit -qm "${2:-t}" --no-verify >/dev/null 2>&1
+}

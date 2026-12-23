@@ -5,6 +5,18 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [9.0.3] - 2026-12-23
+
+### Changed
+
+- The reader contract no longer quotes outdated upstream text for `DISABLE_COMPACT`; it points to the docs row instead. It also names the current CI job for the zone drift check.
+
 ## [9.0.2] - 2026-12-23
 
 ### Changed
