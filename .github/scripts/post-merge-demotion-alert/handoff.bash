@@ -2,6 +2,9 @@
 : "${GITHUB_REPOSITORY:=}"
 
 fix_charset='^[A-Za-z0-9][- A-Za-z0-9._:,/()]{0,99}$'
+undelivered_issue_mark='^<!-- post-merge-undelivered issue=([1-9][0-9]*) -->$'
+undelivered_check_mark='^<!-- post-merge-undelivered check=(.+) -->$'
+record_mark='^<!-- (babysit-merge-demotion|post-merge-failure) sha=([0-9a-f]{40}) signal=(schedule|dispatch) -->$'
 fix_name_ok() {
   [[ "$1" =~ $fix_charset && "$1" != *babysit-merge-demotion* && "$1" != *post-merge-failure* ]]
 }
@@ -142,14 +145,14 @@ retry_undelivered() {
   # shellcheck disable=SC2016 # jq variables, not shell
   listed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
     --jq '.[] | select(.pull_request == null and .state == "open" and .user.login == "github-actions[bot]")
-      | ((.body // "") | sub("^\\s+"; "") | split("\n")) as $lines
-      | (($lines[0] // "") | sub("\\s+$"; "")) as $first
+      | ((.body // "") | sub("^[[:space:]]+"; "") | split("\n")) as $lines
+      | (($lines[0] // "") | sub("[[:space:]]+$"; "")) as $first
       | (if ($first | startswith("<!-- post-merge-fix check=")) then "fix"
          elif ($first | startswith("<!-- post-merge-quarantine suite=")) then "quarantine"
          elif ($first | test("^<!-- (babysit-merge-demotion|post-merge-failure) sha=")) then "record"
          else empty end) as $kind
       | [.number, $kind, (.comments // 0), $first,
-         ([$lines[] | select(startswith("- Failing run: "))][0] // "none" | ltrimstr("- Failing run: ") | sub("\\s+$"; ""))]
+         ([$lines[] | select(startswith("- Failing run: "))][0] // "none" | ltrimstr("- Failing run: ") | sub("[[:space:]]+$"; ""))]
       | @tsv')" || {
     echo "::warning::could not read the open alert issues: the next alert run retries any undelivered hand-off"
     return 0
@@ -160,19 +163,19 @@ retry_undelivered() {
     ((count > 0)) || continue
     marks="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$n/comments?per_page=100" \
       --jq '.[] | select(.user.login == "github-actions[bot]")
-        | [.id, ((.body // "") | split("\n")[0] // "" | sub("\\s+$"; ""))]
+        | [.id, ((.body // "") | split("\n")[0] // "" | sub("[[:space:]]+$"; ""))]
         | select(.[1] | startswith("<!-- post-merge-undelivered ")) | @tsv')" || {
       echo "::warning::could not read the comments of #$n: the next alert run retries any undelivered hand-off"
       continue
     }
     while IFS=$'\t' read -r id mark; do
       [[ "$id" =~ ^[1-9][0-9]*$ ]] || continue
-      if [[ "$mark" =~ ^\<!--\ post-merge-undelivered\ issue=([1-9][0-9]*)\ --\>$ ]]; then
+      if [[ "$mark" =~ $undelivered_issue_mark ]]; then
         t="${BASH_REMATCH[1]}"
         if [[ "$kind" == record || "$t" == "$n" ]]; then
           marked[$t]+=" $id"
         fi
-      elif [[ "$kind" == record && "$mark" =~ ^\<!--\ post-merge-undelivered\ check=(.+)\ --\>$ ]]; then
+      elif [[ "$kind" == record && "$mark" =~ $undelivered_check_mark ]]; then
         check="${BASH_REMATCH[1]}"
         if fix_name_ok "$check"; then
           checks+=("$n"$'\t'"$check"$'\t'"$id"$'\t'"$first"$'\t'"$failing")
@@ -203,14 +206,14 @@ retry_undelivered() {
   fi
   own_records="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" \
     --jq '.[] | select(.pull_request == null)
-      | [.number, .state, (.state_reason // "none"), ((.body // "") | sub("^\\s+"; "") | split("\n")[0] // "" | sub("\\s+$"; ""))]
+      | [.number, .state, (.state_reason // "none"), ((.body // "") | sub("^[[:space:]]+"; "") | split("\n")[0] // "" | sub("[[:space:]]+$"; ""))]
       | @tsv')" || {
     echo "::warning::could not read the alert's issues: the next alert run retries any undelivered fix issue"
     return "$failed"
   }
   for row in "${checks[@]}"; do
     IFS=$'\t' read -r r check id first failing <<<"$row"
-    if [[ ! "$first" =~ ^\<!--\ (babysit-merge-demotion|post-merge-failure)\ sha=([0-9a-f]{40})\ signal=(schedule|dispatch)\ --\>$ ]]; then
+    if [[ ! "$first" =~ $record_mark ]]; then
       continue
     fi
     on_record="demotion record #$r"

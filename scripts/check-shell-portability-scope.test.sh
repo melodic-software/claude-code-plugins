@@ -23,18 +23,20 @@ add_command() {
   printf '%s\nstat -c %%Y f\n' "$2" >"$fx/$1"
 }
 
-shell_commands=(bin/env-bash bin/env-split bin/posix bin/dash bin/crlf)
+scanned=(bin/env-bash bin/env-split bin/posix bin/dash bin/crlf bin/library.bash)
 add_command bin/env-bash '#!/usr/bin/env bash'
 add_command bin/env-split '#!/usr/bin/env -S bash -eu'
 add_command bin/posix '#!/bin/sh'
 add_command bin/dash '#! /bin/dash -e'
 add_command bin/crlf $'#!/bin/sh\r'
+add_command bin/library.bash '# shellcheck shell=bash'
 
-skipped=(bin/node-tool bin/no-shebang bin/template.tmpl third-party/vendor/upstream plugins/a/evals/stub)
+skipped=(bin/node-tool bin/no-shebang bin/template.tmpl third-party/vendor/upstream third-party/vendor/upstream.bash plugins/a/evals/stub)
 add_command bin/node-tool '#!/usr/bin/env node'
 add_command bin/no-shebang 'plain text'
 add_command bin/template.tmpl '#!/bin/sh'
 add_command third-party/vendor/upstream '#!/bin/sh'
+add_command third-party/vendor/upstream.bash '# shellcheck shell=bash'
 add_command plugins/a/evals/stub '#!/bin/sh'
 
 git_test_config "$fx" add -A
@@ -45,7 +47,7 @@ for mode in --all "$base"; do
   out="$(cd "$fx" && SHELL_PORTABILITY_TOKENS="$TMP_ROOT/tokens" bash scripts/check-shell-portability.sh "$mode" 2>&1)"
   rc=$?
   if ((rc == 1)); then ok "$label fails on the commands"; else fail "$label exited $rc: $out"; fi
-  for path in "${shell_commands[@]}"; do
+  for path in "${scanned[@]}"; do
     if [[ "$out" == *"PORTABILITY: $path:2:"* ]]; then ok "$label scans $path"; else fail "$label did not scan $path: $out"; fi
   done
   for path in "${skipped[@]}"; do
