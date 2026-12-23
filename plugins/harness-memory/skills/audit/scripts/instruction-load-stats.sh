@@ -151,8 +151,8 @@ while IFS=$'\t' read -r scope root; do
     [[ -n "${counted[$key]:-}" ]] && continue
     counted[$key]=1
     if [[ "$key" == "$path" ]]; then
+      l=$(count_lines "$path")
       b=$(count_bytes "$path")
-      [[ "$mode" == "--breakdown" ]] && l=$(count_lines "$path")
     fi
     bytes_total=$((bytes_total + b))
     lines_total=$((lines_total + l))

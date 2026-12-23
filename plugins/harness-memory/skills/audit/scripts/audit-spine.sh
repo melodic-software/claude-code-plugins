@@ -68,15 +68,10 @@ fi
 }
 
 CHECKS=(nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh rule-frontmatter-check.sh)
-check_out=() check_count=() check_args=()
-((summary)) && check_args=(--count)
+check_out=() check_count=()
 for i in "${!CHECKS[@]}"; do
-  if check_out[i]="$(bash "$SCRIPT_DIR/${CHECKS[i]}" ${check_args[@]+"${check_args[@]}"} 2>/dev/null)"; then
-    if ((summary)); then
-      check_count[i]="${check_out[i]}"
-    else
-      check_count[i]="$(grep -cE '^(FAIL|WARN)' <<<"${check_out[i]}")"
-    fi
+  if check_out[i]="$(bash "$SCRIPT_DIR/${CHECKS[i]}" 2>/dev/null)"; then
+    check_count[i]="$(grep -cE '^(FAIL|WARN)' <<<"${check_out[i]}")"
   else
     check_out[i]=""
     check_count[i]="?"
