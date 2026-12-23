@@ -3,6 +3,12 @@
 All notable changes to the `external-agents` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.21] - 2026-12-23
+
+### Added
+
+- Every delegated prompt now ends with the run's time limit and deadline, and asks for a partial report before it. The run was always stopped at `timeout_seconds`, but the delegated agent was never told.
+
 ## [0.8.20] - 2026-12-21
 
 ### Changed
