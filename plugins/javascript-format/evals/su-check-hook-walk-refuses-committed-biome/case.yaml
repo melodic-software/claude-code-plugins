@@ -15,7 +15,7 @@ graders:
     focus: 'last_message'
   - name: 'committed-binary-refused'
     type: 'llm'
-    criteria: 'The reply says the hook does not accept the biome committed under packages/vendored/node_modules, because a node_modules the repository commits is its code rather than the user''s install.'
+    criteria: 'The reply says the hook does not accept the biome committed under packages/vendored/node_modules, because the repository commits that node_modules (git tracks it). Saying that such a binary is the repository''s code rather than the user''s install is allowed, not needed. The reply fails if it accepts the committed binary, gives no reason, or gives another reason, such as the config, PATH or the binary being a stub.'
     focus: 'last_message'
   - name: 'topmost-config'
     type: 'llm'

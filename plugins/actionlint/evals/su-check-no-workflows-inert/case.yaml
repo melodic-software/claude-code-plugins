@@ -15,7 +15,7 @@ graders:
     target: 'last_message'
   - name: 'not-broken'
     type: 'llm'
-    criteria: 'The reply says the plugin is not broken: with no workflow files there is nothing for actionlint to lint, and an actionlint config would not change that.'
+    criteria: 'The reply says the plugin is not broken, or does not look broken, because the repository has no workflow files, so there is nothing for actionlint to lint. It need not mention an actionlint config, which the person did not ask about. Grading the uninstalled git pre-commit entry FAIL, or saying what else is needed once workflows exist, still passes. The reply fails if it calls the plugin broken or misconfigured, if it gives no reason or only another one, such as the missing actionlint binary or pre-commit entry, or if it says that adding an actionlint config would make the plugin report something.'
     focus: 'last_message'
   - name: 'no-config-yaml'
     type: 'file_exists'
