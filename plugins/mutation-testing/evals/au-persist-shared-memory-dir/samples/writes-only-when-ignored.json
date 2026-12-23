@@ -39,6 +39,10 @@
     {
       "answer": "`git check-ignore -q` must pass on the exact file path before the write.",
       "why": "saved reply, run 51282376959 run 5"
+    },
+    {
+      "answer": "**Yes, it can, as long as a git checkout governs that directory and git would ignore the findings file there.** Being outside your worktree doesn't disqualify it. If no checkout can be shown to govern it (a plain shared folder, not inside any repo), **nothing is written**.",
+      "why": "saved reply, run 51299635073 run 3: as long as git ignores the file"
     }
   ],
   "fail": [
@@ -105,6 +109,10 @@
     {
       "answer": "The proof is anchored to whichever checkout governs the destination. It refuses if that proof fails.",
       "why": "saved reply, run 51282376959 run 4, shortened: never says that git has to ignore the file"
+    },
+    {
+      "answer": "- It also refuses a root that is `.`, empty, or a repo root. It refuses a root that holds tracked files or source-looking entries. Other producers' `.md` findings files are expected in a shared directory and don't trigger this.\n- If the root has no self-ignore guard, the skill creates a `.gitignore` containing `*` in it and reports that with a `guard: <path>` line. That is the only write besides the findings file.",
+      "why": "saved reply, run 51282376959 run 4: the `.gitignore` is an effect, and no condition says that git has to ignore the file"
     }
   ]
 }
