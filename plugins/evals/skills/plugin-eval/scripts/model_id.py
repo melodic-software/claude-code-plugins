@@ -22,7 +22,7 @@ import sys
 from collections.abc import Iterable, Mapping
 from typing import Any, cast
 
-FULL_ID = re.compile(r"claude-(?:[a-z]+-)?\d[a-z0-9.-]*")
+FULL_ID = re.compile(r"claude-(?:[a-z]+-)?\d[a-z0-9.-]*(?<!-latest)(?<![.-])")
 PARTS = re.compile(r"(.*?)(?:-(20\d{6}))?(?:\[1m\])?", re.DOTALL)
 READ_BY = " read by "
 FAMILY = re.compile(r"[a-z]+")

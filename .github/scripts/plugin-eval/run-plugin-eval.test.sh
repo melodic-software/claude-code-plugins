@@ -15,6 +15,7 @@ BIN="$TMP_ROOT/bin"
 mkdir -p "$BIN" "$TMP_ROOT/home"
 cat >"$BIN/claude" <<'SH'
 #!/usr/bin/env bash
+printf '%s %s\n' "$1" "${ANTHROPIC_API_KEY:-none} ${CLAUDE_CODE_OAUTH_TOKEN:-none}" >>"$CAPTURED_ARGS.credentials"
 if [[ "$1" == -p ]]; then
   echo '{"type":"system","subtype":"init","model":"claude-opus-5-6"}'
   exit 0
@@ -165,6 +166,24 @@ if [[ "$(cat "$out_dir/judged/judge-model")" == claude-opus-5-6 ]] && grep -qF -
   ok "a family name in a suite's judge-model file becomes a full ID"
 else
   fail "family in judge-model file: out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+rm -f "$args_file.credentials"
+run_suites env DISPATCH=false LANE_API_KEY=sk-key CLAUDE_CODE_OAUTH_TOKEN=token SUITES="$(printf '%s\tevals\n' "$suite_plugin")" >/dev/null
+if [[ "$(cat "$args_file.credentials")" == $'-p none none\nplugin sk-key token' ]]; then
+  ok "the lookup of a suite's judge gets no credential, and the suite run keeps both"
+else
+  fail "credentials per call: '$(cat "$args_file.credentials" 2>/dev/null)'"
+fi
+
+printf 'claude-3-5-sonnet-latest\n' >"$suite_plugin/evals/judge-model"
+rm -f "$args_file" "$out_dir/plain/exit-code"
+out="$(run_suites env DISPATCH=false SUITES="$(printf '%s\tevals\n%s\tevals\n' "$plain_plugin" "$suite_plugin")")"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::model_id: 'claude-3-5-sonnet-latest' is not a full model ID"* && ! -e "$args_file" && ! -e "$out_dir/plain/exit-code" ]]; then
+  ok "a bad judge-model file in the last suite stops the run before the first suite"
+else
+  fail "bad judge in the last suite: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
 fi
 
 for bad in "-flag" "claude opus" "a/b" ""; do

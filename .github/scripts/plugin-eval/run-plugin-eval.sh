@@ -108,19 +108,23 @@ if [[ "$DISPATCH" == true ]]; then
     args+=(--case "$CASE")
   fi
 fi
+# Every judge is known before the first suite runs, so a bad name in the last suite costs nothing.
+model_id="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)/plugins/evals/skills/plugin-eval/scripts/model_id.py"
+declare -A judges=()
+while IFS=$'\t' read -r dir eval_dir; do
+  [[ -n "$dir" ]] || continue
+  judge_model="${judge_override:-$EVAL_JUDGE_MODEL}"
+  if [[ -z "$judge_override" && -f "$dir/$eval_dir/judge-model" ]]; then
+    judge_model="$(<"$dir/$eval_dir/judge-model")"
+    judge_model=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN python3 -I "$model_id" "${judge_model%$'\r'}")
+  fi
+  judges["$dir/$eval_dir"]="$judge_model"
+done <<<"$SUITES"
 while IFS=$'\t' read -r dir eval_dir; do
   [[ -n "$dir" ]] || continue
   out="$OUT/$(basename "$dir")"
   mkdir -p "$out"
-  judge_model="$EVAL_JUDGE_MODEL"
-  if [[ -n "$judge_override" ]]; then
-    judge_model="$judge_override"
-  elif [[ -f "$dir/$eval_dir/judge-model" ]]; then
-    judge_model="$(<"$dir/$eval_dir/judge-model")"
-    judge_model="${judge_model%$'\r'}"
-    root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
-    judge_model=$(python3 -I "$root/plugins/evals/skills/plugin-eval/scripts/model_id.py" "$judge_model")
-  fi
+  judge_model="${judges["$dir/$eval_dir"]}"
   target="$dir"
   suite="$eval_dir"
   suite_ablation="$ablation"

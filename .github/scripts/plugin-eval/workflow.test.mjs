@@ -609,6 +609,8 @@ test("one step turns the model and judge names into full IDs before any step tha
   const input = (name, fallback) => `\${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.${name} || env.${fallback} }}`;
   assert.equal(models.env.MODEL, input("model", "EVAL_MODEL"), "only a dispatch overrides the job setting");
   assert.equal(models.env.JUDGE_MODEL, input("judge-model", "EVAL_JUDGE_MODEL"));
+  assert.deepEqual(Object.keys(models.env).sort(), ["JUDGE_MODEL", "MODEL"], "the lookup gets no credential");
+  assert.doesNotMatch(models.text, /continue-on-error/, "a name that does not resolve stops the job");
   assert.match(models.text, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/resolve-models\.sh\n/);
   const at = (name) => legText.indexOf(`- name: ${name}\n`);
   assert.ok(at("Install the locked root toolchain") < at("Resolve the eval models"), "claude is installed first");

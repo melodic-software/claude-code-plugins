@@ -154,6 +154,17 @@ class CommandTest(unittest.TestCase):
         for name in (OLD, f"{OLD}-20260928", "claude-3-5-haiku-20241022"):
             self.assertEqual(self.run_command(name), (0, f"{name}\n", ""))
 
+    def test_a_name_that_can_move_or_is_cut_off_is_no_full_id(self) -> None:
+        for name in (
+            *("claude-3-5-sonnet-latest", "claude-3-5-sonnet-latest[1m]"),
+            *(f"{NEW}-", f"{NEW}.", f"{NEW}-[1m]"),
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(MODEL_ID.is_full(name))
+                code, out, err = self.run_command(name)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("is not a full model ID or a family name", err)
+
     def test_a_missing_claude_is_named(self) -> None:
         code, out, err = self.run_command("sonnet")
         self.assertEqual((code, out), (1, ""))
