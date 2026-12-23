@@ -345,12 +345,12 @@ graduation-time verification cycle, never as a bare edit.
   live-doc citation for the same assertion, and never deferred to the interview. The marker is an attestation note
   that composes with the tag and, where applicability itself is inferred, with
   `unverified-inference`.
-- **A `vendor-claimed` row names the docs pages searched, not an absence.** Search the platform and
-  harness docs pages where the assertion would be stated, and have the row name them and say it was
-  not found on them. When a docs page states the same assertion, the row cites that page and drops
-  the marker. Text calling an assertion blog-only is an absence claim over both docs corpora: it
-  needs every `/docs/en/` page the platform docs index lists (raw `.md` channel) and the standard
-  harness corpus above searched, with both commands and counts recorded as for an `api-only` basis.
+- **A `vendor-claimed` row is scoped to the docs pages searched.** Search the platform and harness
+  docs pages where the assertion would be stated; the row names them and says it was not found on
+  them. When a docs page states the same assertion, the row cites that page and drops the marker.
+  Text calling an assertion blog-only is an absence claim over both docs corpora: it needs every
+  `/docs/en/` page the platform docs index lists (raw `.md` channel) and the standard harness corpus
+  above searched, with both commands and counts recorded as for an `api-only` basis.
   Pointer: <https://platform.claude.com/llms.txt>.
 - **A prescribed method no docs page states is vendor-claimed.** A directive that prescribes a
   method or structure no docs page states carries `vendor-claimed`. A directive that applies a

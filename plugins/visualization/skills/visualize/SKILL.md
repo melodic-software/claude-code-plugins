@@ -158,7 +158,7 @@ available, degrade **visibly** to the best terminal form with a one-line notice.
 the Artifact surface exists. Auto, and any medium that does not publish, keeps the page on the
 machine; a publishing one prefers publishing but degrades the same way.
 
-When a canvas server is connected, read [`${CLAUDE_SKILL_DIR}/context/collaborative-canvas.md`](context/collaborative-canvas.md) "Canvas server"; its `hosted_canvas` option value is `${user_config.hosted_canvas}`, and its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+When a canvas server is connected, read [`${CLAUDE_SKILL_DIR}/context/collaborative-canvas.md`](context/collaborative-canvas.md) "Canvas server"; its `hosted_canvas` option value is `${user_config.hosted_canvas}`. Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 When the form is a diagram, read [`${CLAUDE_SKILL_DIR}/context/diagram-target.md`](context/diagram-target.md) to resolve `diagram_target`; its option value is `${user_config.diagram_target}`, and its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
@@ -273,8 +273,7 @@ It turns the material into a slide deck when the request is for slides rather th
 - **The Artifact surface is often unavailable.** Gate on it; never let a missing
   surface become a silent failure. Degrade visibly down the fallback chain.
 - **Canvas tools in the tool list are not a reason to use them.** In the Claude Code terminal,
-  render locally even when an Excalidraw or tldraw server is connected (Step 3). Never install a
-  canvas server: use only one the person connected.
+  render locally even when an Excalidraw or tldraw server is connected (Step 3).
 - **The `excalidraw-file` target is not a canvas.** It needs no server, so an absent Excalidraw
   server is no reason to fall back; only a missing repository, a failed structural check, or an
   existing file you may not replace is. The file it leaves is untracked work in the person's
@@ -308,9 +307,14 @@ hand-tweakable layouts, so a request for a mockup or a one-pager can mean either
 - **This skill (marketplace plugin)**: picks the form and medium and renders a throwaway or
   plain-static page.
 
-**Native suggestions.** Resolve `native_suggestions` with
-`node "${CLAUDE_PLUGIN_ROOT}/lib/diagram-settings.mjs" native_suggestions --option '${user_config.native_suggestions}'`,
-and name any value it reports as not valid. When it cannot run, use `on`. When the result is `off`, skip the `/design` sentence below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The personal `docs/conventions/visualization.local.yaml` value.
+2. The team `docs/conventions/visualization.yaml` value.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the `/design` sentence below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing:** when the form is a hand-tweakable layout and Step 3's medium permits publishing,
 render this skill's page and tell the person: If /design is available in your session (gate
@@ -365,3 +369,15 @@ The **charts mod**, built-in `cc-plugin-easel`, overlaps this skill on one form:
 
 - **`figma-generate-diagram` (marketplace plugin)**: draws a diagram in a FigJam file; the model or the person invokes it ([records: `${CLAUDE_SKILL_DIR}/context/figma-generate-diagram.md`](context/figma-generate-diagram.md)). **Routing:** when the person asks for FigJam as the medium, resolve `hosted_canvas` and print its line as [`${CLAUDE_SKILL_DIR}/context/collaborative-canvas.md`](context/collaborative-canvas.md) "Canvas server" says, then route to `/figma:figma-generate-diagram` (if enabled); this skill keeps every other medium. **Mutation gate:** we treat FigJam as a hosted canvas, so route only on the person's own FigJam request, and never when `hosted_canvas` is `deny` or the resolved medium keeps delivery on the machine (`publishes` false); then, or when the skill is not enabled, say why in one line and render here.
 - **`SendUserFile` (built-in tool)**: sends a session file to the person; the model calls it ([records](context/send-user-file.md)). **Routing:** when `SendUserFile` resolves in this session, send a page this skill wrote as a local HTML file (Step 3) with it, rendered, as well as reporting its path. **Mutation gate:** when the resolved medium keeps delivery on the machine (`publishes` false), do not send it.
+
+## What this skill does NOT do
+
+- **Does not teach chart craft**. Palette, axes, marks route to a chart-craft/dataviz capability.
+- **Does not teach artifact-design fundamentals**. Those route to an artifact-design capability and the Artifact tool's contract.
+- **Does not restate rendering-surface facts**. They live once in the catalog spoke.
+- **Does not digest or re-explain dense text**. That is a comprehension concern, not a form concern.
+- **Does not explain a topic from scratch**. A one-idea-per-diagram picture explainer of a concept or codebase topic, ELI5 included, is `education:illustrate` (if enabled). This skill picks a form for what is already in the conversation.
+- **Does not render a pull-request diff, fetched content, or another repository's files to HTML**. Those stay terminal fences.
+- **Does not publish an Artifact when that surface is absent or the resolved medium does not publish**. It steps down the fallback chain.
+- **Does not ship or install a canvas server**. It uses one the person connected, under Step 3's canvas rule.
+- **Does not stage or commit a diagram file**. The `excalidraw-file` target leaves the file untracked for the person to review.

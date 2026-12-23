@@ -30,7 +30,7 @@ value outside a key's schema bounds is refused by the resolver instead.
 **Dropped settings.** Read `config.layers[].errors` and `error_keys`. Name every dropped key in the
 answer, with its layer and the value used instead, so a team's typo is never silent.
 
-**No resolver.** With a changed option and no Write tool, run `detect.mjs` without
+**No resolver.** With a shell and `node` but no Write tool, run `detect.mjs` without
 `--user-config`, then give each key whose `config.provenance` is `defaults` (a `.disable` list:
 `["defaults"]`) its substituted userConfig value, and say that layer was applied by hand. With no
 shell or no `node`, `detect.mjs` cannot run: Glob `docs/conventions/user-interface.yaml` at the

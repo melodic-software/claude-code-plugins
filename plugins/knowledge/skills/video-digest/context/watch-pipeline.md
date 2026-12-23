@@ -141,8 +141,8 @@ when GitHub links exist) may run in parallel. Research (`RESEARCH.md` + `researc
 then synthesis (`recommendations/menu.md` + `recommendations/takeaways.md`, hub
 `recommendations/README.md`), then the interview handoff (`recommendations/interview.md`) run in
 order. Which stages go to subagents is your call: delegate a stage when its inputs would crowd the
-main context with output you won't reuse, and run it inline otherwise. Pass 1 triage and the
-post-promotion review read many images, so they are the usual candidates
+main context with output you won't reuse, and run it inline otherwise. Pass 1 triage
+reads many images, so it is the usual candidate
 ([Phases 4 to 6](#phases-4-to-6-vision-absorption-three-pass)), and
 [High-volume advisory](#high-volume-advisory) applies the same rule to Pass 2 detail reads.
 

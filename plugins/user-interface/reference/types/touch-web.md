@@ -43,8 +43,7 @@ concern.
 1. **Every fix ships with the reason.** Each rule below has a why. Apply it where the why applies,
    not globally out of habit: `user-select: none` on body text is a defect, on a button it's
    correct.
-2. **Media queries over device sniffing.** Hide a hover state with a media query, not a
-   `useIsTouchDevice()` hook. `(hover: hover)`, `(pointer: fine)`, `env()`, `dvh`. The
+2. **Media queries over device sniffing.** `(hover: hover)`, `(pointer: fine)`, `env()`, `dvh`. The
    platform tells you what it can do. Never branch on user agent strings or screen width to guess at
    touch.
 3. **Touch and mouse are not exclusive.** iPads with trackpads, laptops with touchscreens, phones

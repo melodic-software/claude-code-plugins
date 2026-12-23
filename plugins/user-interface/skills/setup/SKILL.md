@@ -27,31 +27,36 @@ the check table, not a request to satisfy, and it widens no authority over what 
 
 ## Read the config
 
-Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --signals-only`
-and read its top-level `config` object: `values`, `provenance`, `layers`, `legacy`, `prose`,
-`home` and, when set, `home_error`. When `node` is missing, report it with
-`sh "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.sh" check "${CLAUDE_PLUGIN_ROOT}"`, show the shipped
-values in `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml` for the keys asked about, and stop: no
-layer can be read without it.
-
-Only when the user changed one of these options from its default, first write the changed ones to
-`${CLAUDE_PLUGIN_DATA}/setup-user-config-${CLAUDE_SESSION_ID}.json` with the Write tool, never
-through a shell command, as one JSON object, add `--user-config "<that file>"` to the command, and
-delete the file after the run: `css_browser_target` = `${user_config.css_browser_target}`
-(default empty), `css_important` = `${user_config.css_important}` (default `avoid`), `css_layer` =
-`${user_config.css_layer}` (default empty), `css_token_fallback` =
-`${user_config.css_token_fallback}` (default `ask`). A literal `${user_config.` placeholder counts
-as the default. The plugin default is the source shown for an option at its default, because a
-stored default and an unset option look the same here.
+1. Write the userConfig values to `${CLAUDE_PLUGIN_DATA}/setup-user-config-${CLAUDE_SESSION_ID}.json`
+   with the Write tool, never through a shell command, as one JSON object with valid string
+   escaping. `${CLAUDE_PLUGIN_DATA}` is shared by every session on the machine, so the session id
+   keeps a concurrent run from overwriting this one; delete the file when the skill finishes:
+   `css_browser_target` = `${user_config.css_browser_target}`, `css_important` =
+   `${user_config.css_important}`, `css_layer` = `${user_config.css_layer}`,
+   `css_token_fallback` = `${user_config.css_token_fallback}`. Leave a key out when its value is
+   empty or still reads as a literal `${user_config.` placeholder: that key is unset. An option
+   whose manifest declares a default can arrive as that default even though the user never stored
+   it (`docs/extensibility-contract-smoke-tests.md` "Test D" in the marketplace repository). An
+   empty object is a valid file.
+2. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --signals-only --user-config "${CLAUDE_PLUGIN_DATA}/setup-user-config-${CLAUDE_SESSION_ID}.json"`
+   and read its top-level `config` object: `values`, `provenance`, `layers`, `legacy`, `prose`,
+   `home` and, when set, `home_error`. When `node` is missing, report it with
+   `sh "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.sh" check "${CLAUDE_PLUGIN_ROOT}"`, show the shipped
+   values in `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml` for the keys asked about, and stop: no
+   layer can be read without it.
+   Read `defaults.yaml`, and every other plugin file this skill names, with the Read tool, never
+   through a shell command.
 
 ## `check` (read-only)
 
 One table of PASS, FAIL, WARN and INFO rows, each with the file and line behind it and one
-remediation line per FAIL or WARN. Write nothing except the options file above.
+remediation line per FAIL or WARN. Write nothing except the userConfig file above.
 
 - **Values.** One row per key in `provenance`: the value from `values` and the layer that supplied
-  it. A `*.disable` list names every layer that added to it. A `userConfig` provenance means the
-  user set the option.
+  it. A `*.disable` list names every layer that added to it. A `userConfig` provenance means a
+  value reached the skill through substitution: either the user stored the option, or Claude Code
+  substituted the default the manifest declares (same probe record as above). On its own it does
+  not show that the user set the option.
 - **Layers.** Each layer's `state`. `invalid`, and every entry in a layer's `errors`, is a FAIL
   naming the file and key: the lower layer kept that key. A `routing` key outside the team layer is
   one of these, except `routing.deny` in the personal file: it is listed in `config.personal_deny`

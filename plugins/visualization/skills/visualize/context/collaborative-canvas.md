@@ -33,18 +33,31 @@ on the machine (`publishes` false) uses a local server only, as under `deny` bel
 this rule, and the optional servers a person can install, are in
 [the catalog's canvas section](decision-matrix.md#mcp-app-canvas-connected-canvas-server).
 
-Before drawing on a canvas, and not otherwise, resolve `hosted_canvas` (`allow` or `deny`) by running
+`node "<plugin-root>/lib/diagram-settings.mjs" hosted_canvas --option '<option value>'` applies the rules
+of the next paragraph. Run it before drawing on a canvas and copy every line it prints into the reply
+word for word. Where it cannot run, with no shell or no `node`, work through the paragraph by hand.
 
-```bash
-node "<plugin-root>/lib/diagram-settings.mjs" hosted_canvas --option '<option value>'
-```
-
-with the option value and `<plugin-root>` SKILL.md gives. It reads the option, the repository's
-`docs/conventions/visualization.yaml` (the working tree and the default branch) and the personal
-`visualization.local.yaml`; `deny` in any of them wins, and a default-branch read that fails counts as
-`deny`. Copy every line it prints into the reply word for word, such as
-`hosted_canvas: deny (docs/conventions/visualization.yaml)`. When it cannot run, for example with no
-`node`, use `deny` and say why on that line: `hosted_canvas: deny (node is missing)`.
+Before drawing on a canvas, resolve `hosted_canvas` (`allow` or `deny`) from three layers: the
+option value SKILL.md Step 3 gives for `hosted_canvas` (empty, or still an unsubstituted placeholder, is unset);
+the `hosted_canvas` key of the repository's `docs/conventions/visualization.yaml`; and the same key
+of the personal override `docs/conventions/visualization.local.yaml`. Read the two files only when
+the repository root (`CLAUDE_PROJECT_DIR`, else `git rev-parse --show-toplevel`) is inside a git
+working tree and is neither `$HOME` nor an ancestor of it; a missing file or key leaves that layer
+unset. Read the team file twice, from the working tree and from the default branch's committed copy,
+so a branch cannot drop the team's `deny`. For the second read, take the branch name from
+`git -C <root> ls-remote --symref origin HEAD`, fetch it with
+`git -C <root> fetch --quiet origin +refs/heads/<branch>:refs/remotes/origin/<branch>` (a failed
+fetch falls back to the last fetched copy), resolve
+`git -C <root> rev-parse --verify --quiet refs/remotes/origin/<branch>^{commit}`, then
+`git -C <root> show <sha>:docs/conventions/visualization.yaml`. A file absent at that commit leaves
+the layer unset. When the read cannot run (no origin answers, it names no default branch, or the
+ref never resolves), say so in one line naming the step that failed and count the team layer as
+`deny` for this run. A value other than `allow` or `deny` is named with its option or file, the key and
+the value, and that layer is dropped. `deny` from any layer wins, so a tracked file can never undo
+one person's `deny`; otherwise the value is `allow`, the default. Print one line with the value and the layer
+that set it, for example `hosted_canvas: deny (docs/conventions/visualization.yaml)`,
+`hosted_canvas: deny (default-branch read failed: origin names no default branch)` or
+`hosted_canvas: allow (plugin default)`.
 
 With `deny`, send no diagram content to a hosted canvas server, one reached over the network; a
 local server, one that draws on this machine without sending the content on, stays allowed. Neither

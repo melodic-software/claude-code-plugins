@@ -14,9 +14,9 @@ disable-model-invocation: false
 
 Before emitting any image, metaphor, sensory prompt, or rewrite, run **§7 Image filter (object
 writing + metaphor)** of [response-filter](../../context/pat-pattison/research/response-filter.md)
-(add **§2 Line-writing** when producing lines). Apply the boxes that fit, show the artifact where a
-box produces one, and fix what fails before showing it. Abstract telling and cliche imagery are the
-defaults this filter catches.
+(add **§2 Line-writing** when producing lines). Name each box's pass / fail / skip-with-reason
+(aloud or in reasoning); correct before emission. Skips are valid; silent skips are not. Abstract
+telling and cliche imagery are the defaults this filter catches.
 
 This skill is the source of concrete detail the other skills shape. Metaphor is its own skill
 (`/songwriting:metaphor`); this skill feeds it.
@@ -73,7 +73,7 @@ Dispatch rules:
    context the writers deliberately lack.
 5. **For rounds:** name what made the strongest write of a round work, then carry that as the
    standard into the next round's dispatch. The bar escalates; rounds are not independent repeats.
-6. **The agent file pins the model and effort; never raise them without asking.** If a
+6. **The agent file pins the model and effort; never change them without asking.** If a
    subagent-model setting overrides the pin, say so.
 
 **Never transcribe a write into lines.** The whole page is ore; Pat's discipline is to pull one

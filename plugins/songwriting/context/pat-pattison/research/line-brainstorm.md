@@ -150,8 +150,8 @@ Post-dump:
 
 ## Output format
 
-Use [templates/line-brainstorm-prompt.md](../templates/line-brainstorm-prompt.md), including its
-stability profile, hot-spot map and box-model check for a section.
+Use [templates/line-brainstorm-prompt.md](../templates/line-brainstorm-prompt.md), with its
+section-level additions for a section.
 
 ## Coach posture during the dump
 

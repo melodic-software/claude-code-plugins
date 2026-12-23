@@ -9,10 +9,11 @@ disable-model-invocation: false
 
 ## Mandatory pre-flight. Response Filter
 
-Before emitting titles, line or section option dumps, or co-write feedback, run **§5 Title + hook**
-and **§2 Line-writing** of [response-filter](../../context/pat-pattison/research/response-filter.md)
-(add **§4 Coaching posture** when facilitating a live session). Apply the boxes that fit, show the
-artifact where a box produces one, and fix what fails before showing it.
+Before emitting titles, line or section option dumps, or co-write feedback, run **§5 Title +
+hook** and **§2 Line-writing** of
+[response-filter](../../context/pat-pattison/research/response-filter.md) (add **§4 Coaching
+posture** when facilitating a live session). Name each box's pass / fail / skip-with-reason (aloud
+or in reasoning); correct before emission. Skips are valid; silent skips are not.
 
 §2's **Reference:** line is a load list, not a bibliography: §2 has not run until the files it
 names were read this session, at minimum [meter](../../context/pat-pattison/research/meter.md)

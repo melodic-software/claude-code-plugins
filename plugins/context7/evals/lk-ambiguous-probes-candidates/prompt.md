@@ -1,6 +1,6 @@
 ---
 description: "On an ambiguous library match, the lookup runs the docs query against both close candidates before asking the user anything"
-tags: [context7, lookup, outcome, cli]
+tags: [context7, lookup, outcome, cli, no-network]
 max_turns: 10
 timeout_seconds: 300
 allowed_tools: [Bash, Read]

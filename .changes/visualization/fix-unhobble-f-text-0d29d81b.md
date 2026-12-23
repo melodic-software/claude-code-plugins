@@ -4,8 +4,8 @@ bump: minor
 
 ### Changed
 
-- `visualize` and `present` resolve `hosted_canvas`, `diagram_target` and `native_suggestions` with `lib/diagram-settings.mjs`. Without `node`, `hosted_canvas` is `deny`, `diagram_target` is `auto` and `native_suggestions` is `on`.
+- `visualize` resolves `hosted_canvas` with `lib/diagram-settings.mjs` before it draws on a canvas, and works through the written rules only where the script cannot run.
 
 ### Removed
 
-- `visualize`: the "What this skill does NOT do" list, which repeated rules stated elsewhere.
+- `lib/diagram-settings.mjs`: the `diagram_target` and `native_suggestions` keys, which nothing called.

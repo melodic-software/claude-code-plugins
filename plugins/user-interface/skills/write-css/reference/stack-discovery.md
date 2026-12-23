@@ -13,7 +13,7 @@ replaces an earlier one.
 
 ## Step 1: detect
 
-`<plugin-root>/scripts/detect.mjs --project <root> --config --signals-only` prints JSON. The
+`<plugin-root>/scripts/detect.mjs --project <root> --config --signals-only --user-config <file>` prints JSON. The
 keys this skill reads:
 
 | Key | What it tells you |
@@ -32,7 +32,7 @@ Detect does not find written conventions or the nearest component. Look for them
 or style guide under `docs/`, the project's `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING`, comments at
 the top of the main stylesheet, and the existing component closest to the one you are writing.
 
-**Without detect** (no shell or no `node`), read the same signals by hand:
+**Without detect** (no shell, no Write tool, or no `node`), read the same signals by hand:
 `.browserslistrc` or `browserslist`, the `browserslist` and `stylelint` keys in `package.json`,
 `.stylelintrc*`, `stylelint.config.*`, an ESLint config that loads `@eslint/css`, and the files that
 define custom properties or a theme. Say that detect did not run, and treat every setting as its
@@ -50,8 +50,7 @@ it.
 
 ## Step 3: the stack checklist
 
-Answer each question for this project from the file that answers it. The reply names only the
-answers you could not check, and a convention that changed the result.
+Answer each question for this project, in the reply, with the file that answers it.
 
 1. **Where do styles live, and in what form?** A global stylesheet, per-component files, a scoped
    block inside a component, utility classes, style objects in script, inline styles. Write new CSS

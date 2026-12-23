@@ -12,7 +12,7 @@
 - [§6 Form filter](#6-form-filter)
 - [§7 Image filter (object writing + metaphor)](#7-image-filter-object-writing--metaphor)
 - [§8 Pre-lock filter](#8-pre-lock-filter)
-- [Flagged candidates](#flagged-candidates)
+- [Cross-section drift checks (run periodically across a response)](#cross-section-drift-checks-run-periodically-across-a-response)
 - [Filter posture: quick reference](#filter-posture-quick-reference)
 - [Cross-references](#cross-references)
 - [Recheck triggers (when this filter needs revision)](#recheck-triggers-when-this-filter-needs-revision)
@@ -33,9 +33,14 @@ captured in the other context files. It is the gate, not new craft.
 >
 > Pat Pattison, *Writing Better Lyrics* (2009), Chapter 18
 
-The filter is a tool the AI uses to check its own work. Apply the boxes that
-fit the output and leave the rest. Where a box produces an artifact (a stress
-map, a coda walk), show the artifact, not a statement that the box passed.
+The filter is a tool the AI uses to check its own work. The AI may skip a box
+when justified, but a skip must be named. Silent skips are not OK.
+
+When the AI applies the filter and finds nothing applicable, it names the
+no-op (aloud or in reasoning): *"Filter scan: no rhyme position, no abstract
+telling, no hot-spot exposure. Clear to emit."* Naming the no-op does not prove
+the gate ran; where a box applies and produces an artifact (a stress map, a coda
+walk), show the artifact.
 
 ## How to use this file
 
@@ -76,7 +81,8 @@ to propose a rhyme partner anywhere in output.
 [rhyme-types.md](rhyme-types.md),
 [rhyme-fundamentals.md](rhyme-fundamentals.md).
 
-**Pre-flight checklist:**
+**Pre-flight checklist, every box named out loud (✓ pass / ✗ fail+fix /
+skip+reason):**
 
 - [ ] **Stressed vowel anchored** before any candidate listed
 - [ ] **Vowel field walked, not just the source word's coda**: the source word's
@@ -568,10 +574,24 @@ checklist), [variations.md](variations.md).
 - [ ] **Lock recommendation** is a recommendation, not a verdict. The
       writer locks
 
-## Flagged candidates
+## Cross-section drift checks (run periodically across a response)
 
-Remove a candidate that fails a rubric or filter box. Do not show it with the
-flag attached: a disclosed failure is still a failure shown.
+- [ ] **Cliche drift**: did the AI lapse into a cliche later in the response
+      after passing §1 / §2 earlier? Re-check
+- [ ] **Single-winner drift**: did the AI start with options and end with
+      one pick? Re-surface options
+- [ ] **Telling drift**: did sense-bound writing decay into abstraction by
+      the third line? Re-check
+- [ ] **Coaching drift**: did dialog turn into monologue? Re-ask the
+      writer's choice
+- [ ] **Identity drift**: did a rhyme suggestion later in the response
+      slip past the identity check? Re-verify
+- [ ] **Own-flag drift**: did a candidate the AI itself flagged as failing
+      a rubric or filter box reach the menu anyway, with the flag attached
+      as a caveat? Remove it. A disclosed failure is still a failure shown
+- [ ] **Self-run drift**: was a pass named as run with no marked artifact
+      behind it (a positional template, a stress map, a named repetition
+      radius)? Re-run it and show the artifact, or say it did not run
 
 ## Filter posture: quick reference
 

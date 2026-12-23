@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- `produce` no longer promises a fresh-context check of the frames in its description: that check runs only at standard or strict verification.
+- `produce`: the introduction says the fresh-context check of the frames runs at standard or strict verification, not on every render.

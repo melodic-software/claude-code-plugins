@@ -38,7 +38,7 @@ highlighted text into `innerHTML` without escaping it.
 
 ## Boundary
 
-- The best visual form for what is in the conversation: /visualization:visualize.
-- Throwaway variants of the project's own UI: /prototype:explore-directions.
+- The best visual form for what is in the conversation: `/visualization:visualize` (if enabled).
+- Throwaway variants of the project's own UI: `/prototype:explore-directions` (if enabled).
 - A visual that prompting has missed and that must be saved in the project: `/prototype:build-generator`
   (if enabled), which the person runs.

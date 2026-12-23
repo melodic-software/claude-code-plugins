@@ -1,11 +1,11 @@
 ---
-description: "Produce a short narrated or captions-only explainer video (4K HTML/SVG stills, chapters, captions, contact sheet) from a topic or storyboard.json via Playwright and ffmpeg. Use when: 'make an explainer video', 'explain this concept as a video', 'render a storyboard'. Not for hand-drawn film: /animation:produce."
+description: "Produce a short narrated or captions-only explainer video (4K HTML/SVG stills, chapters, captions, contact sheet) from a topic or storyboard.json via Playwright and ffmpeg, with fresh-context QC. Use when: 'make an explainer video', 'explain this concept as a video', 'render a storyboard'. Not for hand-drawn film: /animation:produce."
 argument-hint: "<topic or storyboard.json> [output dir]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
   workflow-stage: implement
-  summary: Script, narrate, render and check a 4K stills explainer video
+  summary: Script, narrate, render and check a 4K stills explainer video, frames judged in a fresh context
 ---
 
 # Produce
@@ -14,7 +14,8 @@ Turn a topic or a `storyboard.json` into a short 4K MP4 of held HTML/SVG still f
 Playwright and `ffmpeg`, narrated through `/speech:narrate` (if enabled) or captions-only otherwise.
 Every storyboard passes a secret and machine-data scan before any frame is captured, every frame is
 fit-checked and SSIM-checked by `stills.py`, and you read the contact sheet before calling the video
-done. At standard or strict verification, a fresh-context subagent judges the frames (step 6).
+done. Before delivery, at standard or strict verification, a fresh-context subagent judges the
+frames (step 6).
 
 Run every script through the launcher, which uses the packages the SessionStart hook installed and
 never installs:

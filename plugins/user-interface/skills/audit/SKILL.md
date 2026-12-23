@@ -83,6 +83,25 @@ A finding against a rule its concern spoke tags takes that tag as its severity, 
 `Blocking`, `Important` or `Suggestion`. Confirm the code at its `path:line` first; the tag
 settles the severity, so there is nothing to weigh.
 
+You know that a desktop browser with the device toolbar on is not a phone. You know that most "the
+app feels janky on mobile" reports are not animation problems. They're a tap delay, a gray
+flash on tap, or a hover state that won't let go. The user's phone is the source of truth. If you
+can't run it on hardware, say which fixes you verified from code and which need a real device. Each
+of those symptoms, with its fix, is in the `touch` concern's "Symptoms" table, and how to check one
+on a phone is its "7. Verify on hardware"; browser touch behavior changes between releases, so read
+it there.
+
+Two failure modes, and the first is worse:
+
+1. **Fixing what the desktop shows you.** Never count device emulation as verifying a touch
+   fix: verify it on a device, or report it as a device check. The `touch` concern's "7. Verify on
+   hardware" says why.
+2. **Reaching for JavaScript when CSS or a meta tag does it.** Almost every item here is one
+   declaration. A `useIsTouchDevice()` hook to hide hover states is the wrong tool; a media query is
+   the right one.
+
+In the second, "every item here" is the `touch` concern's symptoms and their fixes.
+
 `launch` adds its own posture, in its procedure.
 
 ## Steps
@@ -107,22 +126,25 @@ settles the severity, so there is nothing to weigh.
      "Arguments" above gives for each that holds. When neither the revision, the path, nor a
      component or area the code names matches, say so and ask what to review. Then stop: run no
      later step, so the reply holds only those questions and no finding.
-1. **Detect.** Run
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --signals-only`,
-   with `--concern <id>` when the request names a concern or a sub-mode of `motion`: the output then
-   holds that concern's row of the concern table as `concern`, or null with every `concern_ids` entry.
-   Only when the user changed one of these options from its default, first write the changed ones to
-   `${CLAUDE_PLUGIN_DATA}/audit-user-config-${CLAUDE_SESSION_ID}.json` with the Write tool, never
-   through a shell command, as one JSON object, add `--user-config "<that file>"` to the command, and
-   delete the file after the run: `css_browser_target` = `${user_config.css_browser_target}`
-   (default empty), `css_important` = `${user_config.css_important}` (default `avoid`), `css_layer` =
-   `${user_config.css_layer}` (default empty), `css_token_fallback` =
-   `${user_config.css_token_fallback}` (default `ask`). A literal `${user_config.` placeholder counts
-   as the default.
-   Read `project`, `config.values`, `config.provenance` and `config.layers`.
+1. **Detect.** Write the userConfig values to
+   `${CLAUDE_PLUGIN_DATA}/audit-user-config-${CLAUDE_SESSION_ID}.json` with the Write tool,
+   never through a shell command, as one JSON object: `css_browser_target` =
+   `${user_config.css_browser_target}`, `css_important` = `${user_config.css_important}`,
+   `css_layer` = `${user_config.css_layer}`, `css_token_fallback` =
+   `${user_config.css_token_fallback}`. Leave a key out when its value is empty or still reads as a
+   literal `${user_config.` placeholder.
+   When every value is empty or its default (`avoid` for `css_important`, `ask` for
+   `css_token_fallback`), skip the file and `--user-config`: detect.mjs applies the same defaults.
+   When the request names a concern, add `--concern <id>` (`motion` for its sub-modes): the output
+   then holds that row of the concern table as `concern`.
+   Then run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --signals-only --user-config "<that file>"`
+   and delete the file. Read `project`, `config.values`, `config.provenance` and `config.layers`.
    Find the project's tokens and conventions. Judge each value against the order in
-   [values.md](../../reference/values.md). With no shell or no `node`, or a
-   changed option and no Write tool, follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead, and run every later step.
+   [values.md](../../reference/values.md). With no shell, no `node` or no Write tool,
+   follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead, and run every later step.
+   Read each plugin file this skill names, `defaults.yaml` included, with the Read tool, never
+   through a shell command.
 2. **Scope.** Settle the files in scope from the scope argument and `<target>`: the diff, the tree,
    or the named target in full; for `launch`, the tree or the path it was given. Pass a revision
    step 0 settled to git single-quoted after `--end-of-options`. Name the stack of
@@ -133,8 +155,8 @@ settles the severity, so there is nothing to weigh.
 3. **Read the principles.** Read `${CLAUDE_PLUGIN_ROOT}/reference/principles.md` once per run,
    before any concern. It applies to every interface type; judge the code in scope against the rules
    it tags (plain-language copy) once, not once per concern.
-4. **Pick concerns.** Use the `concern` row step 1 printed; without one, read
-   `${CLAUDE_PLUGIN_ROOT}/reference/concerns.json`. Each row is a concern, and
+4. **Pick concerns.** Read `${CLAUDE_PLUGIN_ROOT}/reference/concerns.json`. A `concern` row step 1
+   printed stands in for that file. Each row is a concern, and
    every path in a row (`spokes[].path`, `recipes[]`, `audit.procedure`) resolves against `${CLAUDE_PLUGIN_ROOT}`.
    - A named `<concern>` or a sub-mode picks its concern alone.
    - `launch` takes every row, ordered by `audit.order`.
