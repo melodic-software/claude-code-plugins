@@ -378,10 +378,13 @@ read_standards() {
   NEUTRAL_FILE="$rs_dir/$SHIPPED_NEUTRAL"
   NEUTRAL_REL="$SHIPPED_NEUTRAL of $YAML_VAL"
   NEUTRAL_READY=1
+  NEUTRAL_HAS_DIALECT=""
+  NEUTRAL_DIALECT=""
   read_neutral
   check_neutral_dialect
   check_neutral_key "$key"
   resolve_value
+  [ -n "$value" ] || check_neutral_key subject_pattern
 }
 if [ -z "$value" ]; then
   read_standards

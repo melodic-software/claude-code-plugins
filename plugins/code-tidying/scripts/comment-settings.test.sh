@@ -411,7 +411,8 @@ check 'with no checkout the settings still exit 0' '0' "$(
   bash "$SUT" "$repo" >/dev/null 2>&1
   echo $?
 )"
-check 'with no checkout the allow list is named on stderr once' '1' "$(stderr_for --lint "$repo" | grep -c "$STD.*comment_lint_allow read as empty")"
+check 'with no checkout the missing lists are named on stderr once' '1' \
+  "$(stderr_for --lint "$repo" | grep -c "$STD.*its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply")"
 printf 'comment_lint: report\n' >"$repo/$POLICY"
 check 'with no checkout the team level still applies' "comment_lint${TAB}report${TAB}$POLICY" "$(lines_for "$repo" comment_lint | tail -n 1)"
 rm -f "$repo/$POLICY"

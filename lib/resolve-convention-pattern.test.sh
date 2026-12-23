@@ -750,6 +750,17 @@ for body in "$(printf 'dialect: pcre\n%s' "$(sp '^X: .+')")" "subject_pattern: '
   assert_eq "standards: a shipped file that cannot be enforced ($(head -n 1 <<<"$body")) disables enforcement with a diagnostic" "1||yes" \
     "$rc|$out|$(grep -q 'enforcement disabled' "$TEST_TMPDIR/std.err" && echo yes)"
 done
+r="$(newrepo "$STD_KEY")"
+addfolder "$r" $'dialect: posix-ere\npr_title_pattern: \'^T: .+\''
+standards "$r" "$(printf 'dialect: pcre\n%s' "$(sp '^X: .+')")"
+std_run run "$r"
+assert_eq "standards: the shipped file's dialect is checked though a folder-form file declares its own" "1||yes" \
+  "$rc|$out|$(grep -q "of acme/rules declares dialect 'pcre'" "$TEST_TMPDIR/std.err" && echo yes)"
+r="$(newrepo "$STD_KEY")"
+standards "$r" "subject_pattern: ''"$'\npr_title_pattern: Same as `subject_pattern`.'
+std_run run "$r" pr_title_pattern
+assert_eq "standards: a PR title that defers to an empty shipped subject is reported" "1||yes" \
+  "$rc|$out|$(grep -q "of acme/rules carries 'subject_pattern' with an empty value" "$TEST_TMPDIR/std.err" && echo yes)"
 
 r="$(newrepo "")"
 out="$(layer "$r")"

@@ -279,7 +279,7 @@ list_items() {
     case "${FILE_STATE[slot]}" in
       absent)
         [[ -z "$ORG_MISSING" || "$file" != "$ORG" || "$1" != comment_lint_allow ]] ||
-          printf 'comment-settings: %s %s; %s read as empty\n' "$ORG" "$ORG_MISSING" "$1" >&2
+          printf 'comment-settings: %s %s; its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply\n' "$ORG" "$ORG_MISSING" >&2
         continue
         ;;
       unparsed)
