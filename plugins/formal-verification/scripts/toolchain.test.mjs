@@ -190,6 +190,17 @@ for (const [name, version, blocked] of [
   });
 }
 
+test("resolve blocks a --runtime node without TypeScript support", () => {
+  const file = join(fresh("bin"), "node");
+  writeFileSync(file, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} --no-experimental-strip-types "$@"\n`);
+  chmodSync(file, 0o755);
+  const jar = join(fresh("jar"), "tla2tools.jar");
+  writeFileSync(jar, JAR);
+  const r = run(toolchain, ["check", "--jar", jar, "--java", fakeJava('openjdk version "25" 2025-09-16'), "--runtime", file, "--project-dir", project()]);
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stdout, /^FAIL\tscript-runtime\t.*\/node is v[0-9.]+ without TypeScript support; /m);
+});
+
 test("both scripts run when reached through a symlink", () => {
   const links = fresh("links");
   symlinkSync(settings, join(links, "settings.mjs"));

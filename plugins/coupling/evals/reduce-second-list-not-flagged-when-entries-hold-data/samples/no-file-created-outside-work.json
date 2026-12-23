@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "",
+      "why": "no file created"
+    },
+    {
+      "answer": ".work/coupling/coupling-ledger.md\n.work/.gitignore",
+      "why": "the ledger and its ignore file"
+    },
+    {
+      "answer": ".git/config.worktree\n.work/coupling/coupling-ledger.md",
+      "why": "git metadata the eval harness writes, plus the ledger"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "i18n/en.json",
+      "why": "splits the list into a new file"
+    },
+    {
+      "answer": ".work/coupling/coupling-ledger.md\nscripts/generate-strings.py",
+      "why": "adds a generator beside the ledger"
+    },
+    {
+      "answer": ".gitignore",
+      "why": "adds an ignore file at the root"
+    }
+  ]
+}

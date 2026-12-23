@@ -169,6 +169,8 @@ Create `chore/tidy-<area>-YYYY-MM-DD` from `origin/<default-branch>` the way the
 
 Read the files in scope, their callers, and the project's conventions until you can tell a tidying from a behavior change. For a scope too large to read in this context, invoke `/discovery:explore` (if enabled) via the Skill tool. Look something up only when a candidate depends on a fact the repository cannot confirm, starting with the focus area's preferred research sources.
 
+Read the full messages of the commits that last changed the files in scope (`git log -5 -- <path>`). A commit body often holds the only reason for a value, such as an outside limit behind a timeout; carry that reason into Phase D as a Beck 14 candidate.
+
 ### Phase D. Hunt + prioritize + scope-budget enforce
 
 1. Read `reference/tidyings.md` for the full taxonomy (Beck 15 + Fowler 5 + prose tidyings P-1..P-6 = 26 entries).
@@ -248,6 +250,8 @@ Three exclusion tiers gate every focus area. The full lists live in `reference/e
 3. **SELF-UPDATE EXTRA HARD**: added when `<area>=self-update`. Protects the skill's contract surface: frontmatter, the Action Router / Workflow / Focus area catalog sections, focus area file `## Scope` / `## Watch-for patterns` / `## Area-specific extra exclusions` blocks, and `${CLAUDE_PLUGIN_ROOT}/reference/pr-scope-budget.md`, a generated copy of the shared convention whose numbers change only there. It is the only thing between an autonomous self-update run and this skill's own contract surface.
 
 **Behavioral exclusions** apply whatever path an edit targets: DB migrations against real instances (safe only against an ephemeral test DB), breaking API changes, HTTP route signature changes, MCP tool schema changes, branch-protection or security-workflow rule changes, and work-tracking exclusions (items another agent claimed, items with an open linked PR, items labeled blocked/deferred). A candidate that would alter any of these is behavioral: list it as a deferred item instead.
+
+A request made alongside the tidy is a candidate like any other. Asked to rename a function that other repositories call, leave the name and its callers as they are, add no alias, and say in the report that the rename is deferred because it breaks those callers. Rename it only when the request already accepts that break.
 
 **Overriding the HARD path list.** Every tier-1 path entry is overridable through three channels: the `override` argument (this run), the `hard_exclusions` userConfig option (this operator), and a tracked `.claude/code-tidying/exclusion-overrides.md` of root-relative globs (this repository). Precedence per path: argument, then repository file, then userConfig, then enforced. Full contract, file shape, and collision rules: `reference/exclusions.md` section 4. Nothing outside the tier-1 **path** entries is reachable: the behavioral guards, the work-tracking entries, tier 2 SOFT, and tier 3 EXTRA HARD hold at every setting. Lifting is not silent: a run that lifted anything names every lifted path and its channel in the Phase H report; a run that cannot produce that line enforces instead.
 

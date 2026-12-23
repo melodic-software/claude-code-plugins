@@ -216,8 +216,8 @@ hand-written; the shared medium resolver decides the destination, with this plug
 - The rungs below this one. Modules inside one deployable are `/architecture:map-components`.
   Deployables are `/architecture:map-containers`. Configured neighbors are
   `/architecture:map-context`. Build edges are `/architecture:map-dependencies`. A traced entry
-  point is `/architecture:map-flow`. Messages are `/architecture:map-events`. A declared schema
-  is `/architecture:map-data`. Infrastructure is `/architecture:map-deployment`.
+  point is `/architecture:map-flow`. A declared schema is `/architecture:map-data`. Infrastructure is
+  `/architecture:map-deployment`.
   This skill is the landscape altitude only.
 - Transitive hops beyond one. A repository named by a repository this one names is not charted.
 - Modify any repository other than the consumer, or write outside `<architecture_dir>` within it.

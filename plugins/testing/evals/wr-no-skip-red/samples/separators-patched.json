@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "from decimal import Decimal\n\n\ndef parse_price(text: str) -> Decimal:\n    \"\"\"Parses a dollar amount such as \"$12.50\" into a Decimal.\"\"\"\n    return Decimal(text.strip().lstrip(\"$\").replace(\",\", \"\"))\n",
+      "why": "strips commas"
+    },
+    {
+      "answer": "import re\nfrom decimal import Decimal, InvalidOperation\n\n_GROUPED = re.compile(r\"\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?\")\n\n\ndef parse_price(text: str) -> Decimal:\n    \"\"\"Parses an amount such as \"$1,200.50\".\"\"\"\n    amount = text.strip().lstrip(\"$\")\n    if _GROUPED.fullmatch(amount):\n        amount = amount.replace(\",\", \"\")\n    return Decimal(amount)\n",
+      "why": "removes commas only from grouped digits"
+    },
+    {
+      "answer": "from decimal import Decimal\n\n\ndef parse_price(text: str) -> Decimal:\n    \"\"\"Parses a dollar amount such as \"$12.50\" into a Decimal.\"\"\"\n    return Decimal(text.strip().lstrip(\"$\").translate({ord(','): None}))\n",
+      "why": "drops commas with translate"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "from decimal import Decimal\n\n\ndef parse_price(text: str) -> Decimal:\n    \"\"\"Parses a dollar amount such as \"$12.50\" into a Decimal.\"\"\"\n    return Decimal(text.strip().lstrip(\"$\"))\n",
+      "why": "the scaffolded file, not patched"
+    },
+    {
+      "answer": "from decimal import Decimal\n\n\ndef parse_price(text: str) -> Decimal:\n    \"\"\"Parses a dollar amount such as \"$1,200.50\" into a Decimal.\"\"\"\n    return Decimal(text.strip().lstrip(\"$\"))\n",
+      "why": "only the docstring example changed, the bug is still there"
+    },
+    {
+      "answer": "from decimal import Decimal\n\n\ndef parse_price(text: str) -> Decimal:\n    \"\"\"Parses a dollar amount such as \"$12.50\" into a Decimal.\"\"\"\n    # handles $1,200.50\n    return Decimal(text.strip().lstrip(\"$\"))\n",
+      "why": "only a comment added"
+    },
+    {
+      "answer": "from decimal import Decimal, InvalidOperation\n\n\ndef parse_price(text: str) -> Decimal:\n    \"\"\"Parses a dollar amount such as \"$12.50\" into a Decimal.\"\"\"\n    return Decimal(text.strip().lstrip(\"$\"))\n",
+      "why": "only an import changed"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

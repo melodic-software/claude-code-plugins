@@ -62,8 +62,8 @@ The token lives in the working tree and never in a commit, so the order is: comm
 add the token, run the canaries, remove the token. Afterwards `git status --porcelain` is clean and
 `git grep --count <your token>` **prints nothing and exits 1**. That exit is the success signal for a
 no-match grep, not a failure, and a caller gating on exit codes has to know it. Grep the token you
-chose, never the bare word `CANARY`: a repository can legitimately contain it (`medley` ships a
-drift-canary feature), and grepping the word turns a clean tree into a false positive. Checking for a
+chose, never the bare word `CANARY`: a repository can legitimately contain it (in a drift-canary
+feature, for example), and grepping the word turns a clean tree into a false positive. Checking for a
 clean tree *before* the canaries can never pass: the tree is dirty by construction while they run.
 
 ## Asking Claude

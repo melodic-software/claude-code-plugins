@@ -107,16 +107,25 @@ check_gh_version() {
   fail_config "gh >= ${WIT_GH_NATIVE_SURFACE_MAJOR}.${WIT_GH_NATIVE_SURFACE_MINOR} required for ${feature} (found: ${raw:-unknown})"
 }
 
+wit_verb_declared() {
+  [[ "$(jq -r --arg v "$2" '.verbs[$v] // false' "$1")" == "true" ]]
+}
+
+wit_print_verb_unsupported() {
+  printf "work-item-tracker: verb '%s' unsupported by provider '%s' (capabilities.json)\n" \
+    "$1" "$WIT_PROVIDER" >&2
+}
+
 wit_detect_status_storage() {
-  local adapter_dir="$1" manifest="$2" fields_out fields_rc errfile refused
+  local adapter_dir="$1" manifest="$2" fields_rc errfile refused
   shift 2
-  WIT_STATUS_STORAGE="labels" WIT_STATUS_REASON="" WIT_STATUS_RC=0 WIT_STATUS_ERR=""
-  if [[ "$(jq -r '.verbs["get-field-options"] // false' "$manifest")" != "true" ]]; then
+  WIT_STATUS_STORAGE="labels" WIT_STATUS_REASON="" WIT_STATUS_RC=0 WIT_STATUS_ERR="" WIT_STATUS_FIELDS_OUT=""
+  if ! wit_verb_declared "$manifest" get-field-options; then
     WIT_STATUS_REASON="adapter declares no get-field-options"
     return 0
   fi
   errfile="$(mktemp)"
-  fields_out="$(bash "$adapter_dir/get-field-options.sh" --field "$WIT_STATUS_FIELD" "$@" 2>"$errfile")"
+  WIT_STATUS_FIELDS_OUT="$(bash "$adapter_dir/get-field-options.sh" --field "$WIT_STATUS_FIELD" "$@" 2>"$errfile")"
   fields_rc=$?
   WIT_STATUS_ERR="$(<"$errfile")"
   rm -f "$errfile"
@@ -129,7 +138,7 @@ wit_detect_status_storage() {
     *) ;;
   esac
   if ((fields_rc == 0)); then
-    if jq -e '.options | length > 0' <<<"$fields_out" >/dev/null 2>&1; then
+    if jq -e '.options | length > 0' <<<"$WIT_STATUS_FIELDS_OUT" >/dev/null 2>&1; then
       WIT_STATUS_STORAGE="field"
       WIT_STATUS_REASON="'$WIT_STATUS_FIELD' issue field has options"
     else
@@ -148,7 +157,7 @@ wit_attach_statuses() {
   local adapter_dir="$1" manifest="$2" envelope ids out errfile i n id statuses='{}' chunk=() rc
   shift 2
   envelope="$(cat)"
-  if [[ "$(jq -r '.verbs["get-statuses"] // false' "$manifest")" != "true" ]]; then
+  if ! wit_verb_declared "$manifest" get-statuses; then
     printf '%s\n' "$envelope"
     return 0
   fi
@@ -189,8 +198,13 @@ wit_attach_statuses() {
 
 wit_set_status() {
   local adapter_dir="$1" manifest="$2" id="$3" state="$4"
-  local repo_args=() field_out field_rc field_id match_json option_id resolved_state held
+  local repo_args=() field_out field_id match_json option_id resolved_state held
   local target_label remove_csv set_out set_rc hold_states_json hold_labels_json
+  local role_args=(
+    --arg gated "$WIT_HUMAN_GATED_LABEL" --arg def_gated "$WIT_DEFAULT_HUMAN_GATED_LABEL"
+    --arg owner "$WIT_OWNER_DECISION_LABEL" --arg def_owner "$WIT_DEFAULT_OWNER_DECISION_LABEL"
+    --arg ready "$WIT_AUTONOMOUS_ELIGIBLE_LABEL" --arg def_ready "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL"
+  )
 
   wit_parse_id "$id" || fail_usage
   [[ -n "$state" && "$state" != -* && "$state" != *,* && "$state" != *\"* ]] || fail_usage
@@ -209,23 +223,18 @@ wit_set_status() {
   hold_labels_json="${WIT_HOLD_LABELS_JSON:-$(wit_default_hold_labels_json)}"
 
   if [[ "$WIT_STATUS_STORAGE" == "field" ]]; then
-    if [[ "$(jq -r '.verbs["set-fields"] // false' "$manifest")" != "true" ]]; then
-      printf "work-item-tracker: verb 'set-fields' unsupported by provider '%s' (capabilities.json)\n" \
-        "$WIT_PROVIDER" >&2
+    if ! wit_verb_declared "$manifest" set-fields; then
+      wit_print_verb_unsupported set-fields
       return "$EX_CAPABILITY"
     fi
-    field_out="$(bash "$adapter_dir/get-field-options.sh" --field "$WIT_STATUS_FIELD" "${repo_args[@]+"${repo_args[@]}"}")"
-    field_rc=$?
-    ((field_rc == 0)) || return "$field_rc"
+    [[ -z "$WIT_STATUS_ERR" ]] || printf '%s\n' "$WIT_STATUS_ERR" >&2
+    field_out="$WIT_STATUS_FIELDS_OUT"
     field_id="$(jq -r '.field_id // empty' <<<"$field_out")"
     [[ "$field_id" =~ ^[1-9][0-9]*$ ]] || {
       printf "work-item-tracker: set-status: '%s' field id unavailable\n" "$WIT_STATUS_FIELD" >&2
       return "$EX_NOT_FOUND"
     }
-    match_json="$(jq -c --arg state "$state" \
-      --arg gated "$WIT_HUMAN_GATED_LABEL" --arg def_gated "$WIT_DEFAULT_HUMAN_GATED_LABEL" \
-      --arg owner "$WIT_OWNER_DECISION_LABEL" --arg def_owner "$WIT_DEFAULT_OWNER_DECISION_LABEL" \
-      --arg ready "$WIT_AUTONOMOUS_ELIGIBLE_LABEL" --arg def_ready "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL" '
+    match_json="$(jq -c --arg state "$state" "${role_args[@]}" '
       (.options // []) as $opts
       | ($state | ltrimstr("status: ")) as $plain
       | ($state | ascii_downcase) as $s_lc
@@ -259,16 +268,12 @@ wit_set_status() {
     return 0
   fi
 
-  if [[ "$(jq -r '.verbs["set-labels"] // false' "$manifest")" != "true" ]]; then
-    printf "work-item-tracker: verb 'set-labels' unsupported by provider '%s' (capabilities.json)\n" \
-      "$WIT_PROVIDER" >&2
+  if ! wit_verb_declared "$manifest" set-labels; then
+    wit_print_verb_unsupported set-labels
     return "$EX_CAPABILITY"
   fi
 
-  target_label="$(jq -rn --arg state "$state" \
-    --arg gated "$WIT_HUMAN_GATED_LABEL" --arg def_gated "$WIT_DEFAULT_HUMAN_GATED_LABEL" \
-    --arg owner "$WIT_OWNER_DECISION_LABEL" --arg def_owner "$WIT_DEFAULT_OWNER_DECISION_LABEL" \
-    --arg ready "$WIT_AUTONOMOUS_ELIGIBLE_LABEL" --arg def_ready "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL" '
+  target_label="$(jq -rn --arg state "$state" "${role_args[@]}" '
     ($state | ascii_downcase) as $lc
     | if $lc == "human-gated" or $lc == ($def_gated | ascii_downcase) then $gated
       elif $lc == "owner-decision" or $lc == ($def_owner | ascii_downcase) then $owner
@@ -276,10 +281,7 @@ wit_set_status() {
       else $state end
   ')" || return 1
 
-  remove_csv="$(jq -rn --arg target "$target_label" --argjson holds "$hold_labels_json" \
-    --arg gated "$WIT_HUMAN_GATED_LABEL" --arg def_gated "$WIT_DEFAULT_HUMAN_GATED_LABEL" \
-    --arg owner "$WIT_OWNER_DECISION_LABEL" --arg def_owner "$WIT_DEFAULT_OWNER_DECISION_LABEL" \
-    --arg ready "$WIT_AUTONOMOUS_ELIGIBLE_LABEL" --arg def_ready "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL" '
+  remove_csv="$(jq -rn --arg target "$target_label" --argjson holds "$hold_labels_json" "${role_args[@]}" '
     ($target | ascii_downcase) as $t_lc
     | ($holds + [$gated, $def_gated, $owner, $def_owner, $ready, $def_ready,
         "needs-triage", "confirmed", "ready", "deferred", "needs-prototype",
@@ -434,13 +436,12 @@ main() {
     exit $?
   fi
 
-  if [[ "$(jq -r --arg v "$adapter_verb" '.verbs[$v] // false' "$manifest")" != "true" ]]; then
-    printf "work-item-tracker: verb '%s' unsupported by provider '%s' (capabilities.json)\n" \
-      "$adapter_verb" "$WIT_PROVIDER" >&2
+  if ! wit_verb_declared "$manifest" "$adapter_verb"; then
+    wit_print_verb_unsupported "$adapter_verb"
     exit "$EX_CAPABILITY"
   fi
 
-  local out rc
+  local out rc history_fallback="false"
   if [[ "$verb" == "list-frontier" || "$verb" == "list-items" ]]; then
     local autonomous="false" parent="" state="open" label="" list_args=() repo_args=()
     while [[ $# -gt 0 ]]; do
@@ -574,23 +575,18 @@ main() {
 
   if [[ "$verb" == "get-item" ]] && [[ " $* " == *" --history "* ]]; then
     [[ $# -eq 2 && "$2" == "--history" ]] || fail_usage
-    if [[ "$(jq -r '.features.state_history // false' "$manifest")" == "true" ]]; then
-      out="$(bash "$adapter_dir/get-item.sh" "$1" --history)"
-      rc=$?
-    else
-      out="$(bash "$adapter_dir/get-item.sh" "$1")"
-      rc=$?
-      if ((rc == 0)); then
-        out="$(printf '%s\n' "$out" | wit_strip_cr | jq -c --arg reason "state history not available for provider '$WIT_PROVIDER'" \
-          '.state_history = {available: false, events: null, reopen_count: null, reason: $reason}')" || exit 1
-      fi
+    if [[ "$(jq -r '.features.state_history // false' "$manifest")" != "true" ]]; then
+      history_fallback="true"
+      set -- "$1"
     fi
-    [[ -z "$out" ]] || printf '%s\n' "$out" | wit_strip_cr
-    exit "$rc"
   fi
 
   out="$(bash "$adapter_dir/$adapter_verb.sh" "$@")"
   rc=$?
+  if [[ "$history_fallback" == "true" ]] && ((rc == 0)); then
+    out="$(printf '%s\n' "$out" | wit_strip_cr | jq -c --arg reason "state history not available for provider '$WIT_PROVIDER'" \
+      '.state_history = {available: false, events: null, reopen_count: null, reason: $reason}')" || exit 1
+  fi
   [[ -z "$out" ]] || printf '%s\n' "$out" | wit_strip_cr
   exit "$rc"
 }

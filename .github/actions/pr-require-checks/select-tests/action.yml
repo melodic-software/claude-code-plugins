@@ -195,25 +195,8 @@ runs:
           .python-version
           .shellcheckrc
           lib/**
-          scripts/lib/**
-          scripts/aggregate-hygiene-results*
-          scripts/check-killswitch-hoist*
-          scripts/check-hook-slow-shapes*
-          scripts/check-hook-exec-form-frontmatter*
-          scripts/check-silent-skips*
-          scripts/silent-skip-exemptions.txt
-          scripts/check-discriminating-test-skips*
-          scripts/check-fixture-git-isolation*
-          scripts/fixture-git-isolation-baseline.txt
-          scripts/fixture-git-global-baseline.txt
-          scripts/check-drive-root-litter*
-          scripts/check-shell-portability*
-          scripts/shell-portability-*
-          scripts/cross-plugin-source-registry.txt
-          scripts/orphaned-fixtures-baseline.txt
-          scripts/check-pipefail-grep-q*
-          scripts/pipefail-grep-q-baseline.txt
-          scripts/check-test-tmp-cleanup*
+          .github/scripts/**
+          scripts/**
           **/*.sh
           **/*.bash
           **/*.bats
