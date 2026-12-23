@@ -38,7 +38,7 @@ manifest() {
   printf '{"requires":[%s]}\n' "$joined" >"$dir/prerequisites.json"
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin" "$WORK/node_modules/.bin"
 manifest "$WORK/plugin-a" plugin-a "$(entry present-tool required)" "$(entry missing-tool required node_modules/.bin/missing-tool)"

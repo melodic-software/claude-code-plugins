@@ -25,11 +25,11 @@ CASE_NUM=0
 source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
 unset CODE_METRICS_DISABLE_BUNDLED
-REPORTS="$(mktemp -d)"
-EMPTY_PATH="$(mktemp -d)"
-NO_PYTHON="$(mktemp -d)"
-TARGET="$(mktemp -d)"
-ELSEWHERE="$(mktemp -d)"
+REPORTS="$(mktemp -d)" || exit 2
+EMPTY_PATH="$(mktemp -d)" || exit 2
+NO_PYTHON="$(mktemp -d)" || exit 2
+TARGET="$(mktemp -d)" || exit 2
+ELSEWHERE="$(mktemp -d)" || exit 2
 trap 'rm -rf "$REPORTS" "$EMPTY_PATH" "$NO_PYTHON" "$TARGET" "$ELSEWHERE"' EXIT
 export CODE_METRICS_REPORT_DIR="$REPORTS"
 
@@ -72,7 +72,7 @@ done
 bash "$SCRIPT" --all "$SOURCES" --file-lines >/dev/null 2>&1
 assert_eq "--file-lines with no value exits 2" 2 "$?"
 
-CHURN="$(mktemp -d)"
+CHURN="$(mktemp -d)" || exit 2
 (
   cd "$CHURN" || exit 2
   git init -q && git symbolic-ref HEAD refs/heads/main
@@ -95,8 +95,8 @@ bash "$SCRIPT" --all "$SOURCES" --commits-since >/dev/null 2>&1
 assert_eq "--commits-since with no value exits 2" 2 "$?"
 rm -rf "${CHURN:?}"
 
-GATE="$(mktemp -d)"
-GATE_HOME="$(mktemp -d)"
+GATE="$(mktemp -d)" || exit 2
+GATE_HOME="$(mktemp -d)" || exit 2
 (
   cd "$GATE" || exit 2
   git init -q && git symbolic-ref HEAD refs/heads/main
@@ -173,7 +173,7 @@ team $'  file_lines: 5\n  check: crossing-or-growth\n'
 gate --check >/dev/null
 assert_eq "an already-over file that grew fails under crossing-or-growth (exit 1)" 1 "$?"
 
-BROKEN="$(mktemp -d)"
+BROKEN="$(mktemp -d)" || exit 2
 cat >"$BROKEN/scc" <<'EOF'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "--version" ]]; then printf 'scc version 9.9.9\n'; exit 0; fi

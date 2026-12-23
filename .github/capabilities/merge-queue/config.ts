@@ -185,8 +185,8 @@ export const DEFAULT_MERGE_QUEUE_POLICY: MergeQueuePolicy = Object.freeze({
   }),
   watchdog: Object.freeze({
     enabled: true,
-    releasePrMaxAgeHours: 6,
-    unconsumedFragmentMaxAgeHours: 12,
+    releasePrMaxAgeHours: 16,
+    unconsumedFragmentMaxAgeHours: 28,
     strandedPrGraceMinutes: 45,
   }),
 });

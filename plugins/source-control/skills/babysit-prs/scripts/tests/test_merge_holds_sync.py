@@ -474,6 +474,8 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                     or name
                     in {
                         "diff_risk.py",
+                        "babysit_workflow_yaml.py",
+                        "babysit_workflow_yaml_flow.py",
                         "babysit_review_evidence.py",
                         "babysit_risk_gate.py",
                     }

@@ -56,12 +56,7 @@ test('schemas are closed JSON Schemas and shipped benchmarks.json has pointers o
 
 
 test('AC2: consensus of two independent permanent live boards moves work off Claude and cites both', (t) => {
-  const res = twoBoards(t, [
-    rec('board-a', 'codex', 'sparrow-1', 'lead', { effort: 'high' }),
-    rec('board-a', 'claude', 'kestrel-1', 'behind'),
-    rec('board-b', 'codex', 'sparrow-1', 'lead', { effort: 'high' }),
-    rec('board-b', 'claude', 'kestrel-1', 'behind'),
-  ])
+  const res = twoBoards(t, codexLeadRecords())
   assert.equal(res.code, 0, res.stderr)
   assert.equal(res.json.work_type, 'coding')
   assert.equal(res.json.vendor, 'codex')
@@ -375,17 +370,12 @@ test('security: per-source --records binding stamps source_id from manifest so a
 })
 
 test('security: a vendor absent from --models abstains, so a page cannot route work to a vendor or model it names', (t) => {
-  const res = makeFixture(t, {
-    registry: { version: 1, rows: [row('board-a'), row('board-b')] },
-    manifest: { boards: [boardEntry('board-a'), boardEntry('board-b')] },
-    records: [
-      rec('board-a', 'rogue', 'rogue-model-9', 'lead'),
-      rec('board-a', 'claude', 'kestrel-1', 'behind'),
-      rec('board-b', 'rogue', 'rogue-model-9', 'lead'),
-      rec('board-b', 'claude', 'kestrel-1', 'behind'),
-    ],
-    extraArgs: ['--task-type', 'coding'],
-  })
+  const res = twoBoards(t, [
+    rec('board-a', 'rogue', 'rogue-model-9', 'lead'),
+    rec('board-a', 'claude', 'kestrel-1', 'behind'),
+    rec('board-b', 'rogue', 'rogue-model-9', 'lead'),
+    rec('board-b', 'claude', 'kestrel-1', 'behind'),
+  ])
   assert.equal(res.code, 0, res.stderr)
   assert.equal(res.json.vendor, 'claude')
   assert.equal(res.json.basis, 'default')
@@ -593,16 +583,9 @@ test('a permanent row missing from the manifest is still unread', (t) => {
 })
 
 test('sources.<id>.enabled false in settings disables that registry row', (t) => {
-  const res = twoBoards(
-    t,
-    [
-      rec('board-a', 'codex', 'sparrow-1', 'lead'),
-      rec('board-a', 'claude', 'kestrel-1', 'behind'),
-      rec('board-b', 'codex', 'sparrow-1', 'lead'),
-      rec('board-b', 'claude', 'kestrel-1', 'behind'),
-    ],
-    { settings: { routing: true, sources: { 'board-b': { enabled: false } } } },
-  )
+  const res = twoBoards(t, codexLeadRecords(), {
+    settings: { routing: true, sources: { 'board-b': { enabled: false } } },
+  })
   assert.equal(res.code, 0, res.stderr)
   assert.equal(res.json.vendor, 'claude')
   assert.equal(res.json.basis, 'default')

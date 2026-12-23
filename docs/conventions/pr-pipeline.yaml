@@ -122,8 +122,8 @@ merge-queue:
       auto-close-on-merge: true
   watchdog:
     enabled: true
-    release-pr-max-age-hours: 6
-    unconsumed-fragment-max-age-hours: 12
+    release-pr-max-age-hours: 16
+    unconsumed-fragment-max-age-hours: 28
     stranded-pr-grace-minutes: 45
 
 merge:

@@ -3,6 +3,14 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.6.8] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+- Extracted the generated `HOLD_PATH_CLASSES` table from `merge-holds.mjs` into sibling `hold-path-classes.json` (synced between `.github/scripts/pr-merge/` and `plugins/source-control/lib/`), tightening the `merge-holds.mjs` line-count ratchets and unblocking `diff_risk.py` modularization.
+
 ## [21.6.7] - 2026-12-23
 
 ### Changed

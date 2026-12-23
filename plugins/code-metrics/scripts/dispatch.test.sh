@@ -38,11 +38,11 @@ assert_doc() {
   fi
 }
 
-STUBS="$(mktemp -d)"
-EMPTY_PATH="$(mktemp -d)"
-TEST_HOME="$(mktemp -d)"
+STUBS="$(mktemp -d)" || exit 2
+EMPTY_PATH="$(mktemp -d)" || exit 2
+TEST_HOME="$(mktemp -d)" || exit 2
 export CODE_METRICS_HOME="$TEST_HOME"
-GUARD_HOME="$(mktemp -d)"
+GUARD_HOME="$(mktemp -d)" || exit 2
 guard_language=python
 mkdir -p "$GUARD_HOME/.claude/ecosystems"
 printf 'globs: ["*.cm-home-guard"]\n' >"$GUARD_HOME/.claude/ecosystems/$guard_language.yaml"
@@ -130,13 +130,13 @@ assert_eq "missing explicit path exits 2" 2 "$?"
 PATH="$EMPTY_PATH" bash "$SCRIPT" --measures file_lines >/dev/null 2>&1
 assert_eq "missing skill name exits 2" 2 "$?"
 
-empty_dir="$(mktemp -d)"
+empty_dir="$(mktemp -d)" || exit 2
 out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-size --measures file_lines --all "$empty_dir")"
 assert_doc "empty scope yields one not-applicable row" "$out" \
   'd["status"]=="empty" and d["scope"]["files"]==0 and d["run"]==[{"language":"*","measure":"*","collector":None,"status":"not-applicable","reason":"no measurable files in scope","hint":None}]'
 rmdir "$empty_dir"
 
-broken="$(mktemp -d)"
+broken="$(mktemp -d)" || exit 2
 cat >"$broken/scc" <<'EOF'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "--version" ]]; then printf 'scc version 9.9.9\n'; exit 0; fi
@@ -152,7 +152,7 @@ assert_doc "collect failure row is unavailable with the stderr relayed" "$out" \
   'd["run"][0]["status"]=="unavailable" and d["run"][0]["collector"]=="scc 9.9.9" and "collect failed" in d["run"][0]["reason"] and "boom" in d["run"][0]["reason"]'
 rm -rf "$broken"
 
-noisy="$(mktemp -d)"
+noisy="$(mktemp -d)" || exit 2
 cat >"$noisy/mypy" <<EOF
 #!/usr/bin/env bash
 if [[ "\${1:-}" == "--version" ]]; then printf 'mypy 1.19.1 (compiled: yes)\n'; exit 0; fi
@@ -175,7 +175,7 @@ assert_doc "the ok row's reason is what the adapter said on stderr" "$out" \
   'any(r["language"]=="python" and r["status"]=="ok" and r["reason"]=="mypy reported 1 error (0 missing stubs)" for r in d["run"])'
 rm -rf "$noisy"
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
   git init -q -b main
@@ -222,7 +222,7 @@ files = lambda d: sorted(r["file"] for r in d["measures"])
 raise SystemExit(0 if files(a) == files(b) and a["root"] == b["root"] and a["scan_root"] != b["scan_root"] else 1)
 ' && echo same)"
 assert_eq "the same repository from the root and from a subdirectory gives identical files and root" "same" "$same_files"
-plain="$(mktemp -d)"
+plain="$(mktemp -d)" || exit 2
 printf 'x = 1\n' >"$plain/a.py"
 out="$(cd "$plain" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all)"
 plain_top="$(cd "$plain" && pwd -P)"
@@ -282,7 +282,7 @@ case "$err" in
 esac
 rm -rf "$repo"
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
   git init -q -b main
@@ -302,7 +302,7 @@ rc=$?
 assert_eq "a failed repository listing exits 2 rather than reporting an empty run" "2:" "$rc:$out"
 rm -rf "$repo"
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
   mkdir -p real
@@ -321,7 +321,7 @@ out="$(cd "$repo/link/sub" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$repo" CLAUD
 assert_eq "an ignored tree stays out of scope through a symlinked work tree" "" "$out"
 rm -rf "$repo"
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
   git init -q -b main
@@ -343,8 +343,8 @@ from_sibling="$(cd "$repo/src/keep" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$re
 assert_eq "the exclusion applies to an explicitly scoped sibling path" "python	keep.py" "$from_sibling"
 rm -rf "$repo"
 
-repo="$(mktemp -d)"
-home="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
+home="$(mktemp -d)" || exit 2
 mkdir -p "$repo/.claude/ecosystems" "$repo/docs/conventions" "$repo/gen"
 cat >"$repo/docs/conventions/code-metrics.yaml" <<'EOF'
 size:
@@ -411,8 +411,8 @@ assert_doc "pre-resolved thresholds carry their layer" "$out" \
   'next(t for t in d["thresholds"] if t["measure"]=="cyclomatic")["reference"]==15 and next(t for t in d["thresholds"] if t["measure"]=="cyclomatic")["layer"]=="team"'
 rm -f "$resolved"
 
-repo="$(mktemp -d)"
-home="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
+home="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
   git init -q -b main
@@ -470,7 +470,7 @@ case "$err" in
 esac
 rm -rf "$repo" "$home"
 
-skipper="$(mktemp -d)"
+skipper="$(mktemp -d)" || exit 2
 cat >"$skipper/jscpd" <<'EOF'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "--version" ]]; then printf 'jscpd 5.2.0\n'; exit 0; fi
@@ -487,7 +487,7 @@ assert_doc "a skipped input leaves the row's hint null" "$out" \
   'all(r.get("hint") is None for r in d["run"])'
 rm -rf "$skipper"
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
   git init -q -b main
@@ -517,7 +517,7 @@ assert_doc "with languages.other.enabled false, a change holding only files in n
   'd["status"]=="empty" and "belong to no language" in d["run"][0]["reason"] and d["scope"]["files"]==2 and d["scope"]["unclassified"]==2'
 rm -rf "$repo"
 
-team="$(mktemp -d)"
+team="$(mktemp -d)" || exit 2
 printf 'scope:\n  registries: [plugins/code-metrics/scripts/fixtures/registry/cluster.txt]\n' >"$team/team.yaml"
 "$PY" "$SCRIPT_DIR/resolve-config.py" "$team/team.yaml" --ladder "$SCRIPT_DIR/collector-ladder.tsv" >"$team/resolved.json"
 out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-size --measures file_lines --config "$team/resolved.json" --all "$SOURCES")"
@@ -552,13 +552,13 @@ case "$err" in
   *"file(s) in scope"*"finished in"*) pass "CODE_METRICS_PROGRESS=1 reports the scope and each collector on stderr" ;;
   *) fail "CODE_METRICS_PROGRESS=1 reports the scope and each collector on stderr" "scope and finished lines" "$err" ;;
 esac
-quiet="$(mktemp -d)"
+quiet="$(mktemp -d)" || exit 2
 printf 'x = 1\n' >"$quiet/a.py"
 err="$(cd "$quiet" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all 2>&1 >/dev/null)"
 assert_eq "a small run prints no progress by default" "" "$err"
 rm -rf "$quiet"
 
-noconf="$(mktemp -d)"
+noconf="$(mktemp -d)" || exit 2
 cat >"$noconf/eslint" <<EOF
 #!/usr/bin/env bash
 if [[ "\${1:-}" == "--version" ]]; then printf 'v10.1.0\n'; exit 0; fi
@@ -575,7 +575,7 @@ assert_doc "the row is unavailable with the tool's own reason and no 'collect fa
   'd["status"]=="empty" and d["run"][0]["status"]=="unavailable" and d["run"][0]["collector"]=="eslint-complexity 10.1.0" and "no configuration" in d["run"][0]["reason"] and "eslint.config" in d["run"][0]["reason"] and "collect failed" not in d["run"][0]["reason"] and d["measures"]==[]'
 rm -rf "$noconf" "$ladder"
 
-crlf="$(mktemp -d)"
+crlf="$(mktemp -d)" || exit 2
 real_py="$(command -v python3 || command -v python)"
 for name in python3 python; do
   cat >"$crlf/$name" <<EOF
@@ -585,7 +585,7 @@ exit "\${PIPESTATUS[0]}"
 EOF
   chmod +x "$crlf/$name"
 done
-team="$(mktemp -d)"
+team="$(mktemp -d)" || exit 2
 printf 'scope:\n  registries: [plugins/code-metrics/scripts/fixtures/registry/cluster.txt]\n' >"$team/team.yaml"
 "$PY" "$SCRIPT_DIR/resolve-config.py" "$team/team.yaml" --ladder "$SCRIPT_DIR/collector-ladder.tsv" >"$team/resolved.json"
 out="$(PATH="$crlf:$EMPTY_PATH" bash "$SCRIPT" audit-size --measures file_lines --config "$team/resolved.json" --all "$SOURCES")"
@@ -598,8 +598,8 @@ assert_doc "a CRLF interpreter resolves the registry and collapses the copies" "
 assert_doc "no CR reaches a measured path" "$out" \
   'not any("\r" in r["file"] for r in d["measures"])'
 rm -rf "$team"
-repo="$(mktemp -d)"
-home="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
+home="$(mktemp -d)" || exit 2
 mkdir -p "$repo/.claude/ecosystems" "$repo/docs/conventions" "$repo/gen"
 printf 'scope:\n  default: all\n  exclude: ["gen/**"]\n' >"$repo/docs/conventions/code-metrics.yaml"
 eco_language=bash
@@ -615,8 +615,8 @@ assert_doc "a CRLF interpreter honors scope.default all, scope.exclude, and lang
   'd["scope"]["mode"]=="all" and d["scope"]["excluded"]==1 and not any(r["file"]=="gen/b.py" for r in d["measures"]) and any(r["file"]=="x.bats" and r["language"]=="bash" for r in d["measures"]) and any(r["file"]=="a.py" and r["language"]=="python" for r in d["measures"])'
 rm -rf "$repo" "$home" "$crlf"
 
-repo="$(mktemp -d)"
-home="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
+home="$(mktemp -d)" || exit 2
 mkdir -p "$repo/.claude/ecosystems" "$repo/docs/conventions"
 printf 'languages:\n  rust:\n    enabled: true\n  python:\n    enabled: true\n' >"$repo/docs/conventions/code-metrics.yaml"
 extra_language=rust shipped_language=python unlisted_language=markdown
