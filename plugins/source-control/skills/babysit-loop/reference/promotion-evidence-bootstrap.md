@@ -34,7 +34,7 @@ the `CLAUDE_PLUGIN_OPTION_*` environment mirror.
 
 The resolution helper takes no values from the lane. It reads
 `pluginConfigs["<name>@<marketplace>"].options` itself (channel F of
-[hook-config-delivery](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/hook-config-delivery/README.md)),
+the hook-config-delivery contract linked above),
 from two sources, managed winning per option:
 
 - The managed settings files at the fixed system path for the platform: `managed-settings.json`,
