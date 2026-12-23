@@ -107,10 +107,11 @@ forms", "Resolving repositories", "Fan-out" and "Merging findings" say. Each rep
 whole pipeline below, Steps 1 to 7, with its root anchored. What differs here:
 
 - **Config per repository.** `areas`, `filing_posture`, the verification level and the consumer
-  gotchas all come from that repository: run `read-verification.sh` (Step 4) and
-  `concat-gotchas.sh --user-file "<value>"` with `CLAUDE_PROJECT_DIR=<root>`, `<value>` being
-  `${user_config.gotchas_file}` as this text shows it (empty when unexpanded). The pre-computed lines above describe
-  this checkout only. The budget, stop condition and gate caps hold per repository.
+  gotchas all come from that repository: run `${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh`
+  (Step 4) and `${CLAUDE_PLUGIN_ROOT}/scripts/concat-gotchas.sh --user-file "<value>"` with
+  `CLAUDE_PROJECT_DIR=<root>`, `<value>` being `${user_config.gotchas_file}` as this text shows it
+  (empty when unexpanded). The pre-computed lines above describe this checkout only. The budget,
+  stop condition and gate caps hold per repository.
 - **State per repository, under plugin data.** This skill's state is its persisted reports, kept
   under `${CLAUDE_PLUGIN_DATA}`, not a working-docs root. `<project-slug>` comes from that
   repository's root, never `${CLAUDE_PROJECT_DIR}`. Rung 2, the Step 3 seed and the Step 5
