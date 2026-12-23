@@ -334,7 +334,7 @@ def load_media(manifest_file: str) -> Media:
         )
         for i, (p, digest) in enumerate(sources, 1)
     ]
-    sheets = []
+    sheets: list[Asset] = []
     for i, entry in enumerate(data.get("contact_sheet") or [], 1):
         sheet, digest = _bound(base, entry, _IMAGE, f"contact sheet {i}")
         sheets.append(

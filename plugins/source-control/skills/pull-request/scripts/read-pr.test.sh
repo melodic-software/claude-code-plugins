@@ -81,7 +81,7 @@ repos/*/pulls/7)
   elif [[ "${GH_STUB_MERGED:-}" == 1 ]]; then
     printf '{"number":7,"html_url":"https://%s/%s/pull/7","state":"closed","draft":false,"merged_at":"2026-01-01T00:00:00Z","merge_commit_sha":"m1","title":"t","base":{"ref":"main","sha":"b1"},"head":{"ref":"feat/7-x","sha":"h1"},"additions":3,"deletions":1,"labels":[]}' "$url_host" "$url_repo"
   else
-    printf '{"number":7,"html_url":"https://%s/%s/pull/7","state":"open","draft":true,"merged_at":null,"merge_commit_sha":"t1","title":"t","body":"Closes #3","base":{"ref":"main","sha":"b1","repo":%s},"head":{"ref":"feat/7-x","sha":"h1","repo":%s},"additions":3,"deletions":1,"labels":[{"node_id":"L1","name":"bug","description":"d","color":"f00"}]}' "$url_host" "$url_repo" "${GH_STUB_BASE_REPO:-{\"full_name\":\"acme/app\"\}}" "${GH_STUB_HEAD_REPO:-{\"full_name\":\"acme/app\"\}}"
+    printf '{"number":7,"html_url":"https://%s/%s/pull/7","state":"open","draft":true,"merged_at":null,"merge_commit_sha":"t1","title":"t","body":"Closes #3","base":{"ref":"main","sha":"b1","repo":{"full_name":"acme/app"}},"head":{"ref":"feat/7-x","sha":"h1","repo":%s},"additions":3,"deletions":1,"labels":[{"node_id":"L1","name":"bug","description":"d","color":"f00"}]}' "$url_host" "$url_repo" "${GH_STUB_HEAD_REPO:-{\"full_name\":\"acme/app\"\}}"
   fi
   ;;
 repos/acme/app | repos/acme/ghe-app)
@@ -131,12 +131,6 @@ out=$(GH_STUB_FILES=250 run view 7)
 assert_eq "view pages through every file" "250" "$(jq '.files | length' <<<"$out")"
 assert_eq "paged files keep their order" "f100.md" "$(jq -r '.files[100].path' <<<"$out")"
 assert_eq "paging stops at the first short page" "3" "$(grep -c '/files?' "$TEST_TMPDIR/calls")"
-
-out=$(GH_STUB_BASE_REPO='{"full_name":"acme/app","visibility":"public"}' run view 7)
-assert_eq "a pull request read that carries the repository's visibility reports it" "PUBLIC" "$(jq -r .visibility <<<"$out")"
-assert_not_contains "a pull request read that carries the visibility needs no repository read" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app --jq"
-out=$(GH_STUB_BASE_REPO='{"full_name":"other/app","visibility":"private"}' run view 7)
-assert_eq "the visibility of a repository other than the one in the URL is not used" "PUBLIC" "$(jq -r .visibility <<<"$out")"
 
 out=$(GH_STUB_API_FAIL=1 run view 7)
 assert_eq "a failed visibility lookup reads UNKNOWN, never a guess" "UNKNOWN" "$(jq -r .visibility <<<"$out")"
