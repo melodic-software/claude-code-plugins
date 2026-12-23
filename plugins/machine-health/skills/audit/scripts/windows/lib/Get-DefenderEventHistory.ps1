@@ -116,11 +116,12 @@ function Get-DefenderEventHistory {
                     $prior = $detected[$groupKey]
                     if ($null -eq $prior -or $record.TimeCreated -gt $prior.DetectedAt) {
                         $detected[$groupKey] = [pscustomobject]@{
-                            ThreatId    = $threatId
-                            ThreatName  = ConvertTo-DefenderText $data['Threat Name']
-                            Resource    = $resource
-                            DetectionId = $detectionId
-                            DetectedAt  = [datetime]$record.TimeCreated
+                            ThreatId        = $threatId
+                            ThreatName      = ConvertTo-DefenderText $data['Threat Name']
+                            Resource        = $resource
+                            DetectionId     = $detectionId
+                            DetectedAt      = [datetime]$record.TimeCreated
+                            ActionSucceeded = $null
                         }
                     }
                 }
@@ -153,26 +154,18 @@ function Get-DefenderEventHistory {
     }
     if ($skipped -gt 0) { $readState = 'error' }
 
-    $detections = foreach ($detection in $detected.Values) {
+    foreach ($detection in $detected.Values) {
         $paired = @($actions | Where-Object {
                 $_.DetectionId -and $_.DetectionId -eq $detection.DetectionId -and $_.ThreatId -eq $detection.ThreatId
             })
-        $succeeded = if ($paired.Count -eq 0) { $null } else { [bool]($paired | Where-Object Succeeded) }
-        [pscustomobject]@{
-            ThreatId        = $detection.ThreatId
-            ThreatName      = $detection.ThreatName
-            Resource        = $detection.Resource
-            DetectionId     = $detection.DetectionId
-            DetectedAt      = $detection.DetectedAt
-            ActionSucceeded = $succeeded
-        }
+        if ($paired.Count -gt 0) { $detection.ActionSucceeded = [bool]($paired | Where-Object Succeeded) }
     }
 
     return [pscustomobject]@{
         ReadState        = $readState
         LogOldestRecord  = $oldest
         SkippedRecords   = $skipped
-        Detections       = @($detections | Sort-Object DetectedAt -Descending)
+        Detections       = @($detected.Values | Sort-Object DetectedAt -Descending)
         ExclusionChanges = @($changes.Values | Sort-Object ChangedAt -Descending)
     }
 }

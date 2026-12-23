@@ -48,7 +48,7 @@ function Get-ProcessSample {
     )
 
     $counterPaths = $script:ProcessSampleCounter.Paths
-    $first = Get-ProcessSnapshot
+    $first = Get-ProcessSnapshot -CpuOnly
     $startedAt = Get-Date
     $sets = @(Get-Counter -Counter @($counterPaths.Values) -SampleInterval $script:ProcessSampleCounter.SampleInterval `
             -MaxSamples $SampleSeconds -ErrorAction SilentlyContinue)
@@ -57,7 +57,7 @@ function Get-ProcessSample {
     $second = Get-ProcessSnapshot
 
     $interval = ((Get-Date) - $startedAt).TotalSeconds
-    $system = try { Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop } catch { $null }
+    $system = try { Get-CimInstance -ClassName Win32_ComputerSystem -Property NumberOfLogicalProcessors, TotalPhysicalMemory -ErrorAction Stop } catch { $null }
     $logicalCpus = $system ? [int]$system.NumberOfLogicalProcessors : [Environment]::ProcessorCount
     $before = @{}
     foreach ($p in $first) { $before[$p.JoinKey] = $p }
@@ -137,22 +137,28 @@ function Get-ProcessSnapshot {
     <#
     .SYNOPSIS
     One Get-Process pass reduced to plain values. Processor time and start time
-    are null where the process denies the read.
+    are null where the process denies the read. -CpuOnly returns only JoinKey and
+    CpuSeconds, which skips the costly path read.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param()
+    param([switch] $CpuOnly)
 
     foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
         if ($p.Id -eq 0) { continue }
         $cpu = try { $p.TotalProcessorTime.TotalSeconds } catch { $null }
         $start = try { $p.StartTime.ToUniversalTime().Ticks } catch { $null }
+        $joinKey = "$($p.Id)|$($p.ProcessName)|$start"
+        if ($CpuOnly) {
+            [pscustomobject]@{ JoinKey = $joinKey; CpuSeconds = $cpu }
+            continue
+        }
         $path = $p.Path
         $pathState = if ($path) { 'ok' } elseif ($p.Id -le 4) { 'absent' } else { 'denied' }
         [pscustomobject]@{
             Name            = $p.ProcessName
             Id              = $p.Id
-            JoinKey         = "$($p.Id)|$($p.ProcessName)|$start"
+            JoinKey         = $joinKey
             CpuSeconds      = $cpu
             WorkingSetBytes = [long]$p.WorkingSet64
             PrivateBytes    = [long]$p.PrivateMemorySize64

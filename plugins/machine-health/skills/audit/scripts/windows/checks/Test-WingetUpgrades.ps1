@@ -204,25 +204,23 @@ $CheckBody = {
             $summary += $heldSuffix
         }
 
-        $notes = $null
+        $notes = [System.Collections.Generic.List[string]]::new()
         if ($null -ne $kevGap -and -not $kevUnverified) {
-            $notes = "KEV correlation skipped (no upgrades to correlate): $kevGap"
+            $notes.Add("KEV correlation skipped (no upgrades to correlate): $kevGap")
         } elseif ($kevState -eq 'stale') {
             $ageText = $null -ne $kevAgeDays ? "$kevAgeDays-day-old" : 'previously'
-            $notes = ("CISA KEV refresh failed ($kevFetchError); correlated against the " +
+            $notes.Add("CISA KEV refresh failed ($kevFetchError); correlated against the " +
                 "$ageText cached list, so KEV entries added since then are not checked.")
             $suffix = ' KEV list stale: refresh failed.'
             if (($summary.Length + $suffix.Length) -le 240) { $summary += $suffix }
         }
         if ($nonConformingCount -gt 0) {
-            $skip = ("KEV correlation: $nonConformingCount non-conforming Id(s) " +
+            $notes.Add("KEV correlation: $nonConformingCount non-conforming Id(s) " +
                 'skipped (no vendor.product structure).')
-            $notes = $notes ? "$notes $skip" : $skip
         }
         if ($lockErrors.Count -gt 0) {
-            $unread = ("Pin or lock data not read, so those packages count as behind and upgrades_count " +
+            $notes.Add("Pin or lock data not read, so those packages count as behind and upgrades_count " +
                 "is left out of the trend: $($lockErrors -join '; ')")
-            $notes = $notes ? "$notes $unread" : $unread
         }
 
         $detail = @{
@@ -241,7 +239,7 @@ $CheckBody = {
         $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $ranSuccessfully `
-            -Notes $notes -ErrorMessage $errorMessage
+            -Notes ($notes -join ' ') -ErrorMessage $errorMessage
     }
 }
 . (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
