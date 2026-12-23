@@ -321,7 +321,7 @@ fallback.
 **The recorded dissent is now resolved.** An audit argued for absorbing the three orthogonal lenses;
 the record declined them for lack of observed stumble evidence. That decision is reversed:
 `session-flow:retro` session mode reads `retro_lenses`, `1` by default; at `3` it gives the
-analysis to three subagents run side by side and merges their rows before scoring.
+analysis to three subagents run side by side and merges their rows into one list.
 
 ### Why `bro` ships nothing at all
 
