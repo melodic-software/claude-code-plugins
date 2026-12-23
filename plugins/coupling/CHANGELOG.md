@@ -3,6 +3,12 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.11] - 2026-12-23
+
+### Changed
+
+- `/coupling:reduce` changes existing files with the Edit tool and never with `sed`, a script or a whole-file Write (generated files and `change apply` aside), and a read-only `change` run names the `change apply` command that makes the edits.
+
 ## [1.2.10] - 2026-12-23
 
 ### Changed
