@@ -58,7 +58,7 @@ FORMAT = "lcov"
 
 
 def _declare(key: tuple, order: list[tuple], declared: dict[str, list[tuple]]) -> None:
-    if key not in order:
+    if key not in declared.get(key[0], ()):
         order.append(key)
         declared.setdefault(key[0], []).append(key)
 

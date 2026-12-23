@@ -26,17 +26,21 @@ lexically without touching whether it is absolute.
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 MIN_PYTHON = (3, 9)
 PATHS_FROM = "--paths-from"
 UNKNOWN_VERSION = "unknown-version"
+DUP_MIN_TOKENS = "50"
+DUP_MIN_LINES = "5"
 VERSION = re.compile(r"(\d+\.\d+(?:\.\d+)?)")
 
 
@@ -143,10 +147,11 @@ def match_path(location: str, wanted_norm: dict[str, str]) -> str | None:
     norm = normalize(location)
     if norm in wanted_norm:
         return wanted_norm[norm]
-    for key, original in wanted_norm.items():
-        if norm.endswith("/" + key):
-            return original
-    return None
+    tails = {norm[index + 1 :] for index, char in enumerate(norm) if char == "/"}
+    hits = tails & wanted_norm.keys()
+    if len(hits) > 1:
+        return next(wanted_norm[key] for key in wanted_norm if key in hits)
+    return wanted_norm[hits.pop()] if hits else None
 
 
 def int_or_none(value: str | None) -> int | None:
@@ -161,11 +166,6 @@ def version_in(text: str) -> str | None:
     """The first dotted version number in `text`, or None."""
     match = VERSION.search(text)
     return match.group(1) if match else None
-
-
-def version_or_unknown(text: str) -> str:
-    """The first dotted version number in `text`, or `unknown-version`."""
-    return version_in(text) or UNKNOWN_VERSION
 
 
 def version_output(exe: str, tool: str, flag: str = "--version") -> str | None:
@@ -184,17 +184,143 @@ def version_output(exe: str, tool: str, flag: str = "--version") -> str | None:
     return out.stdout + out.stderr
 
 
-def path_probe(name: str) -> int:
+def print_version(
+    exe: str,
+    tool: str,
+    flags: tuple[str, ...] = ("--version",),
+    fallback: Callable[[str], str] | None = None,
+) -> int:
+    """Print the first version a flag answers with, else what `fallback` says of
+    `exe`, else `unknown-version`. Returns the `probe` verb's exit code."""
+    for flag in flags:
+        output = version_output(exe, tool, flag)
+        if output is None:
+            return 1
+        found = version_in(output)
+        if found is not None:
+            print(found)
+            return 0
+    print(fallback(exe) if fallback else UNKNOWN_VERSION)
+    return 0
+
+
+def path_probe(
+    name: str,
+    flags: tuple[str, ...] = ("--version",),
+    fallback: Callable[[str], str] | None = None,
+) -> int:
     """The `probe` verb for a tool found on PATH as `name`: print its version."""
     exe = shutil.which(name)
     if not exe:
         print(f"{name} not on PATH", file=sys.stderr)
         return 1
-    output = version_output(exe, name)
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
+    return print_version(exe, name, flags, fallback)
+
+
+def local_bin(name: str) -> str | None:
+    """The working directory's own `node_modules/.bin/<name>`, or None."""
+    local = Path("node_modules") / ".bin" / name
+    if local.is_file() and os.access(local, os.X_OK):
+        return str(local.resolve())
+    return None
+
+
+def resolve_eslint() -> str | None:
+    return shutil.which("eslint") or local_bin("eslint")
+
+
+def eslint_results(
+    raw: str, wanted: list[str], rule: str
+) -> Iterator[tuple[str, dict, Iterator[dict]]]:
+    """(path, result, messages of `rule`) for each wanted file in ESLint's JSON."""
+    wanted_norm = {normalize(p): p for p in wanted}
+    document = json.loads(raw)
+    if not isinstance(document, list):
+        raise ValueError("eslint --format json did not print an array")
+    for result in document:
+        if not isinstance(result, dict):
+            continue
+        path = match_path(result.get("filePath", ""), wanted_norm)
+        if path is None:
+            continue
+        messages = result.get("messages") or []
+        yield path, result, (m for m in messages if m.get("ruleId") == rule)
+
+
+def dup_min_tokens() -> str:
+    return os.environ.get("CODE_METRICS_DUP_MIN_TOKENS") or DUP_MIN_TOKENS
+
+
+def dup_min_lines() -> int:
+    return int_or_none(os.environ.get("CODE_METRICS_DUP_MIN_LINES")) or int(
+        DUP_MIN_LINES
+    )
+
+
+def source_lines(path: str) -> list[str]:
+    """The lines of `path`, or none when it cannot be read."""
+    try:
+        with Path(path).open(encoding="utf-8", errors="replace") as handle:
+            return handle.read().splitlines()
+    except OSError:
+        return []
+
+
+def non_blank(lines: list[str]) -> int:
+    return sum(1 for line in lines if line.strip())
+
+
+def function_line_values(
+    lines: list[str], total: int, start: int, end: int
+) -> dict[str, Any]:
+    """The `function_lines` values for lines `start` to `end` of a file whose
+    non-blank line count is `total`."""
+    inside = non_blank(lines[start - 1 : end])
+    return {
+        "function_lines": inside,
+        "function_lines_pct": round(100.0 * inside / total, 2) if total else None,
+    }
+
+
+def report_partial(name: str, reason: str) -> None:
+    """One line to the dispatcher's partial-reason file, which makes the run row
+    `partial`; stderr when the variable is unset (a direct invocation)."""
+    target = os.environ.get("CODE_METRICS_PARTIAL_REASON_FILE")
+    if target:
+        try:
+            with Path(target).open("w", encoding="utf-8") as handle:
+                handle.write(reason + "\n")
+            return
+        except OSError as exc:
+            print(f"{name}.py: cannot write {target}: {exc}", file=sys.stderr)
+    print(f"{name}.py: {reason}", file=sys.stderr)
+
+
+def emit_rows(rows: Iterable[dict]) -> int:
+    for row in rows:
+        print(json.dumps(row))
     return 0
+
+
+def emit_parsed(
+    name: str,
+    tool: str,
+    result: subprocess.CompletedProcess[str],
+    parse: Callable[[str], list[dict]],
+    errors: tuple[type[Exception], ...],
+) -> int:
+    """Print the rows `parse` reads from the tool's stdout, or exit code 3 with
+    the tool's stderr when it raises one of `errors`."""
+    try:
+        rows = parse(result.stdout)
+    except errors as exc:
+        print(
+            f"{name}.py: no parseable {tool} output ({exc}); "
+            f"stderr: {result.stderr.strip()}",
+            file=sys.stderr,
+        )
+        return 3
+    return emit_rows(rows)
 
 
 class AdapterVerbs(NamedTuple):

@@ -35,6 +35,16 @@ out="$(bash "$SCRIPT" --globs 'bash=scripts/**/*.bats,*.zsh' scripts/x/y.bats to
 assert_eq "--globs replaces the extension map for that language" \
   "$(printf 'bash\tscripts/x/y.bats\nbash\ttop.zsh')" "$out"
 
+ext_files=() ext_expected=""
+for pair in ts:typescript tsx:typescript mts:typescript cts:typescript js:typescript jsx:typescript \
+  mjs:typescript cjs:typescript py:python pyi:python sh:bash bash:bash go:go cs:dotnet txt:other; do
+  ext_files+=("x.${pair%%:*}")
+  ext_expected+="${pair#*:}"$'\t'"x.${pair%%:*}"$'\n'
+done
+assert_eq "every mapped extension without --globs" "${ext_expected%$'\n'}" "$(bash "$SCRIPT" "${ext_files[@]}")"
+assert_eq "an unrelated --globs classifies every extension the same way" \
+  "${ext_expected%$'\n'}" "$(bash "$SCRIPT" --globs 'custom=*.zzz' "${ext_files[@]}")"
+
 out="$(bash "$SCRIPT" $'dir\x5cwin.py')"
 assert_eq "backslashes are normalized to forward slashes" "$(printf 'python\tdir/win.py')" "$out"
 

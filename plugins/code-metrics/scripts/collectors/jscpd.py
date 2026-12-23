@@ -90,19 +90,20 @@ import tempfile
 from pathlib import Path
 
 from adapter_paths import (
+    DUP_MIN_LINES,
     AdapterVerbs,
     dispatch,
+    dup_min_tokens,
+    emit_rows,
+    print_version,
     relative_to_cwd,
+    report_partial,
     require_python,
-    version_or_unknown,
-    version_output,
 )
 
 NAME = "jscpd"
 REPORT_BASENAME = "jscpd-report.json"
 PATHS_CONFIG_BASENAME = "code-metrics-jscpd-paths.json"
-DEFAULT_MIN_TOKENS = "50"
-DEFAULT_MIN_LINES = "5"
 DEFAULT_MAX_SIZE = "1mb"
 NO_LINE_CAP = 2_147_483_647
 NO_SIZE_CAP = 1 << 40
@@ -125,11 +126,7 @@ def probe() -> int:
     if not exe:
         print("jscpd not on PATH or in ./node_modules/.bin", file=sys.stderr)
         return 1
-    output = version_output(exe, NAME)
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
-    return 0
+    return print_version(exe, NAME)
 
 
 def parse_size(text: str) -> int | None:
@@ -254,16 +251,7 @@ def report_skips(
         )
     if not parts:
         return
-    reason = "; ".join(parts)
-    target = os.environ.get("CODE_METRICS_PARTIAL_REASON_FILE")
-    if target:
-        try:
-            with Path(target).open("w", encoding="utf-8") as handle:
-                handle.write(reason + "\n")
-            return
-        except OSError as exc:
-            print(f"jscpd.py: cannot write {target}: {exc}", file=sys.stderr)
-    print(f"jscpd.py: {reason}", file=sys.stderr)
+    report_partial(NAME, "; ".join(parts))
 
 
 def _instance(entry: dict) -> dict:
@@ -330,9 +318,9 @@ def _command(
         "--output",
         output,
         "--min-tokens",
-        os.environ.get("CODE_METRICS_DUP_MIN_TOKENS") or DEFAULT_MIN_TOKENS,
+        dup_min_tokens(),
         "--min-lines",
-        os.environ.get("CODE_METRICS_DUP_MIN_LINES") or DEFAULT_MIN_LINES,
+        os.environ.get("CODE_METRICS_DUP_MIN_LINES") or DUP_MIN_LINES,
         "--max-size",
         str(size_cap + 1 if size_cap is not None else NO_SIZE_CAP),
         "--max-lines",
@@ -390,9 +378,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             return 3
     finally:
         shutil.rmtree(output, ignore_errors=True)
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_rows(rows)
 
 
 def measures() -> None:
