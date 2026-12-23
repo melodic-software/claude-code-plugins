@@ -152,9 +152,11 @@ rel_to_root() {
   local p="$1" dir base="" placed
   if [[ -d "$p" ]]; then
     dir="$p"
-  elif [[ "$p" == *[\\:]* ]]; then
+  elif [[ "$p" == *[\\:$'\n']* ]]; then
     # Windows spellings: dirname there also splits on a backslash and a drive.
+    # A newline: command substitution drops the trailing ones.
     dir="$(dirname -- "$p")"
+    dir="${dir:-.}"
     base="$(basename -- "$p")"
   else
     dir_of "$p"
@@ -171,6 +173,7 @@ rel_to_root() {
   if [[ -n "$placed" && "${placed#*$'\n'}" == "$ROOT" ]]; then
     REPLY="${placed%%$'\n'*}$base"
   fi
+  while [[ "$REPLY" == *$'\n' ]]; do REPLY="${REPLY%$'\n'}"; done
 }
 
 tracked_markdown() {

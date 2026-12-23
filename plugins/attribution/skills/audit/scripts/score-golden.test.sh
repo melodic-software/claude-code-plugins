@@ -137,6 +137,14 @@ ST="$(run --golden "$GOLDEN" --actual "$STRAY" 2>/dev/null)"
 assert_contains "a finding for an unknown case is declined with a reason" \
   "$(echo "$ST" | jq -r '.declined[].reason')" "not in the golden set"
 
+STREAM_GOLDEN="$TEST_TMPDIR/streamgolden"
+mkdir -p "$STREAM_GOLDEN"/{a,b}
+printf '%s\n' '{"findings": []}' >"$STREAM_GOLDEN/a/expected.json"
+printf '%s\n' 'false' '{"findings": []}' >"$STREAM_GOLDEN/b/expected.json"
+SG="$(run --golden "$STREAM_GOLDEN" --actual "$STRAY" 2>/dev/null)"
+assert_exit "an expected.json holding false before its object exits 0" "$?" "0"
+assert_eq "and its case is counted" "$(echo "$SG" | jq -r '.cases')" "2"
+
 assert_eq "cases stratify by their expected class" \
   "$(echo "$OUT" | jq -r '.by_class[] | select(.class == "verbatim") | .n')" "3"
 assert_eq "hard negatives stratify as their own class" \

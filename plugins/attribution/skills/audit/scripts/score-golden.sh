@@ -108,12 +108,12 @@ while IFS= read -r dir; do
   id="${dir##*/}"
   exp="$dir/expected.json"
   [[ -f "$exp" ]] || continue
-  if ! part="$(jq -ce --arg id "$id" 'if . then {($id): .} else . end' "$exp" 2>/dev/null)"; then
+  if ! jq -e . "$exp" >/dev/null 2>&1; then
     MALFORMED+=("$id")
     echo "score-golden.sh: $exp is not valid JSON; case excluded" >&2
     continue
   fi
-  EXPECTED_PARTS+=("$part")
+  EXPECTED_PARTS+=("$(jq -c --arg id "$id" '{($id): .}' "$exp")")
 done < <(find "$GOLDEN" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | LC_ALL=C sort)
 
 if [[ "${#EXPECTED_PARTS[@]}" -eq 0 ]]; then

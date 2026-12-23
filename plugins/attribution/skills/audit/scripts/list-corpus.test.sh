@@ -266,6 +266,13 @@ assert_eq "a './' target scans the whole repository" \
 assert_eq "an absolute repo-root target scans the whole repository" \
   "$(run_default "$REPO" 2>/dev/null | jq -r '.counts.included')" "$BASE_FILES"
 
+NEWLINE_TARGET="docs/newline.md"$'\n'
+write_file "$REPO/$NEWLINE_TARGET" "# Newline"
+assert_contains "a target name ending in a newline declines under the name without it" \
+  "$(run_default "$NEWLINE_TARGET" 2>/dev/null)" \
+  '{"path_pattern": "docs/newline.md", "count": 1, "reason": "path does not exist"}'
+rm -f "$REPO/$NEWLINE_TARGET"
+
 PATHS="$TEST_TMPDIR/paths.txt"
 printf '%s\n' "docs/guide.md" "docs/guides/notes.md" >"$PATHS"
 PF_OUT="$(run_default --paths-file "$PATHS" 2>/dev/null)"
