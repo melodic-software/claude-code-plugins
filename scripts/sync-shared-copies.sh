@@ -262,7 +262,7 @@ build_registry_section() {
 
       members=()
       for rel in "${src_rels[@]}"; do
-        # shellcheck disable=SC2310  # the non-zero return IS the answer
+        # shellcheck disable=SC2310  # false-positive: the return value is the answer, so set -e must not act on it
         if ((src_rel_count["$rel"] < 2)) || ! only_copies_of "$rel" "$src"; then
           mapfile -t rel_copies <<<"${src_rel_copies[$rel]}"
           members+=("${rel_copies[@]}")
@@ -383,7 +383,7 @@ render_full_registry() {
 sync_cluster_registry() {
   local mode="$1"
   [[ -e "$cluster_registry" || -L "$cluster_registry" ]] || return 0
-  # shellcheck disable=SC2310  # the non-zero return IS the answer
+  # shellcheck disable=SC2310  # false-positive: the return value is the answer, so set -e must not act on it
   if ! inside_root "$cluster_registry" || [[ ! -f "$cluster_registry" ]]; then
     echo "error: $cluster_registry is not a regular file inside the checkout (no symbolic link)." >&2
     exit 2

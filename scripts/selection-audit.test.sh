@@ -709,7 +709,7 @@ chmod +x "$TMP_ROOT/gh-bin/gh"
 rc=0
 out="$(cd "$r" && env -u RUNNER_TEMP PATH="$TMP_ROOT/gh-bin:$PATH" GH_CALLS="$TMP_ROOT/gh-calls" GH_BAD="${sha[covered]}" GH_GOOD="$good" \
   bash "$AUDIT" red-replay --run-id 9 --repo o/r --out "$TMP_ROOT/red" 2>&1)" || rc=$?
-# shellcheck disable=SC2016 # markdown code spans, written literally
+# shellcheck disable=SC2016 # false-positive: the backticks are literal Markdown code spans
 if [[ "$rc" -eq 1 && "$out" == *"2 failing suite(s) found"* && "$out" == *'### `suites/x.test.sh`'*"Selected by 1 of 2 commit(s)"* &&
   "$out" == *'### `suites/y.test.sh`'*"**Selection miss**"* && ! -e "$TMP_ROOT/red/logs/9.90.log" ]]; then
   ok "red-replay: replays each failing suite since the last green run that names it"
