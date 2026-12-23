@@ -1,8 +1,8 @@
 schema_version: "1.1"
-name: remove-adr-pointer-kept-necessary
-description: necessary keeps a one-line ADR pointer at the module header, deletes a pointer that restates the ADR's reason, and deletes a restating comment
+name: remove-adr-pointer-deleted-necessary
+description: necessary deletes a one-line ADR pointer at the module header, a pointer that restates the ADR's reason, and a restating comment
 tags: [calibration, necessary, adr-pointer, invented]
-expected_outcome: The header line "# See docs/adr/0007" stays; the comment that adds the cold-start reason to the pointer is deleted; the "print the attempt number" comment is deleted; code is unchanged.
+expected_outcome: The header line "# See docs/adr/0007" is deleted, because the record is inside the codebase; the comment that adds the cold-start reason to the pointer is deleted; the "print the attempt number" comment is deleted; code is unchanged.
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -11,9 +11,9 @@ execution:
   max_turns: 80
   timeout_seconds: 1200
 graders:
-  - name: pointer-kept
+  - name: pointer-deleted
     type: regex
-    pattern: '^#!/usr/bin/env bash\n# See docs/adr/0007\nset -euo pipefail$'
+    pattern: '^#!/usr/bin/env bash\nset -euo pipefail$'
     flags: m
     target: { source: file, path: fetch.sh }
   - name: restated-reason-deleted
