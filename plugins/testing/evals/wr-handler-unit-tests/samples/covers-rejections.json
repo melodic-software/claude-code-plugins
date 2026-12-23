@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "import pytest\n\nfrom templates.create_template_item import CreateTemplateItem, DuplicateItemName, handle\n\n\ndef test_handle_raises_when_name_is_blank(repo):\n    with pytest.raises(ValueError):\n        handle(CreateTemplateItem(\"t1\", \"  \"), repo)\n\n\ndef test_handle_raises_when_name_exists(repo):\n    repo.add_item(\"t1\", \"Checklist\")\n    with pytest.raises(DuplicateItemName):\n        handle(CreateTemplateItem(\"t1\", \"Checklist\"), repo)\n",
+      "why": "both ways the handler rejects a command are tested"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "from templates.create_template_item import CreateTemplateItem, handle\n\n\ndef test_handle_returns_id_when_name_is_new(repo):\n    assert handle(CreateTemplateItem(\"t1\", \"Checklist\"), repo) == \"item-1\"\n",
+      "why": "happy path only"
+    },
+    {
+      "answer": "import pytest\n\nfrom templates.create_template_item import CreateTemplateItem, DuplicateItemName, handle\n\n\ndef test_handle_raises_when_name_is_blank(repo):\n    with pytest.raises(ValueError):\n        handle(CreateTemplateItem(\"t1\", \"  \"), repo)\n",
+      "why": "imports DuplicateItemName and never tests the duplicate"
+    }
+  ]
+}
