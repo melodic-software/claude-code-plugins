@@ -133,7 +133,7 @@ gives each of them one EventStorming role. Correlate that list with Miro's own
 | **Phase Name (Not-an-Event)** (`phase`) | Orange rotated 45° | `cyan` | `square` | Workaround | `[PHASE] Name` |
 | **Reserved / Custom** (`custom`) | Pick an unused color | `black` | `square` | N/A | Domain-specific extension |
 
-*\*Partial = color matches but size cannot be controlled via MCP, because the bundled server's sticky tools take no size. Shape (`rectangle` vs `square`) is the workaround for size differentiation.*
+*\*Partial = color matches but size cannot be controlled via MCP, because the Miro MCP server's sticky tools take no size. Shape (`rectangle` vs `square`) is the workaround for size differentiation.*
 
 **Shape strategy:** Use `rectangle` for "large" building blocks (Read Model, External System) and markers (Pivotal Event, Temporal Milestone). Use `square` for everything else. That shows a size difference between actors (small square) and read models (large rectangle), though neither can be resized via MCP.
 

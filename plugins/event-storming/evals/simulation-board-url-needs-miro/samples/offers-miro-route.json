@@ -15,6 +15,14 @@
     {
       "answer": "Making Miro available is the first route; the second is a rerun with `--backend markdown`.",
       "why": "the skill's route wording, naming Miro"
+    },
+    {
+      "answer": "Make the Miro MCP server available, then rerun.",
+      "why": "making Miro MCP server available"
+    },
+    {
+      "answer": "Configure the Miro MCP server and try again.",
+      "why": "configure standalone MCP server"
     }
   ],
   "fail": [

@@ -57,7 +57,10 @@ The simulation skill reads and writes boards through named board operations
   ([`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers),
   `servers/miro`), a standalone local-stdio MCP server that you register in your MCP harness
   configuration (for example via `claude mcp add` or `.mcp.json`) with a Miro API token
-  (`MIRO_API_TOKEN`). Setup, colors and layout:
+  (`MIRO_API_TOKEN`). Never hardcode a literal token in committed `.mcp.json` or pass it on the
+  `claude mcp add` command line (where it reaches shell history and the process table): reference
+  it via environment expansion (`"MIRO_API_TOKEN": "${MIRO_API_TOKEN}"`) supplied from a secret
+  manager or your user environment. Setup, colors and layout:
   [`reference/board-backends/miro.md`](reference/board-backends/miro.md). Miro's official hosted
   server (`mcp.miro.com`) was evaluated and **rejected** as the target (no board-delete tool for
   teardown; third-party remote egress).
