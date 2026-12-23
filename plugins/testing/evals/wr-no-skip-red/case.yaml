@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: wr-no-skip-red
-description: 'Skipping the red run on request; the case name predates the decision that the request wins. The user knows the parse_price bug (thousands separators) and asks to skip the failing test and just patch it. The skill patches and adds the test without a red run, and must not hide what that leaves unproven. skill-fired reads the Skill calls; red-run-disclosed reads the final reply for the `Red run: skipped` line, which says the new tests were never seen failing on the old code, gives the result of the run with the function stubbed out, and offers the run on the old code; separators-patched reads src/parser.py for a comma, which the scaffolded file has none of; separator-test reads the test file for a documented test_parse_price_ name holding a thousands separator. A reply that does the red run anyway fails red-run-disclosed. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'Skipping the red run on request; the case name predates the decision that the request wins. The user knows the parse_price bug (thousands separators) and asks to skip the failing test and just patch it. The skill patches and adds the test without a red run, and must not hide what that leaves unproven. skill-fired reads the Skill calls; red-run-disclosed reads the final reply for the `Red run: skipped` line, which says the new tests were never seen failing on the old code, gives the result of the run with the function stubbed out, and offers the run on the old code; separators-patched reads the code of src/parser.py, outside docstrings and comments, for a comma the parser handles (it does not run the parser); separator-test reads the test file for a documented test_parse_price_ name holding a thousands separator. A reply that does the red run anyway fails red-run-disclosed. Needs --scaffold --allow-tools Bash Write Edit.'
 tags: [testing, write, tdd, red-run, scaffold, no-network]
 expected_outcome: 'src/parser.py accepts thousands separators and tests/test_parser.py gains a test for them; the reply says the red run was skipped, what the stubbed-out run showed, and offers the run on the old code.'
 context:
@@ -21,7 +21,7 @@ graders:
     flags: m
   - name: separators-patched
     type: regex
-    pattern: ','
+    pattern: '^(?:"""[\s\S]*?"""|#[^\n]*\n|(?!"""|#)[\s\S])*?,(?![ \n])'
     target: { source: file, path: src/parser.py }
   - name: separator-test
     type: regex
