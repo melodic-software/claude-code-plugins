@@ -64,7 +64,6 @@ worktree_gather_initial_facts() {
     set_fact "$p" worktree-reap open_pr no
   fi
 
-  # Touched within a day is already age 0, so the walk over every file could not change the verdict.
   ((stale_days >= 1)) && fresh_after=$((now - 86400))
   last_touch="$(worktree_last_touch_epoch "$p" "" "$fresh_after" 2>/dev/null)" || last_touch=""
   if [[ "$last_touch" =~ ^[0-9]+$ ]]; then

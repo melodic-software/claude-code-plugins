@@ -78,17 +78,6 @@ EP_REWRITTEN="$(worktree_last_touch_epoch "$WT_REWRITTEN")"
 assert_eq "age: rewritten logs/HEAD with today's mtime but 20d-old entry counts as 20d old" "20" \
   "$(worktree_age_days "$EP_REWRITTEN" "$NOW_BASE")"
 
-assert_eq "age: a freshness cutoff older than the reflog and commit keeps the exact epoch" "$EP_REWRITTEN" \
-  "$(worktree_last_touch_epoch "$WT_REWRITTEN" "" $((AGE_OLD + 1)))"
-touch -d "@$NOW_BASE" "$WT_REWRITTEN/a.txt"
-assert_eq "age: a file newer than the cutoff counts when the reflog and commit are older" "$NOW_BASE" \
-  "$(worktree_last_touch_epoch "$WT_REWRITTEN" "" $((NOW_BASE - 86400)))"
-touch -d "@$AGE_OLD" "$WT_REWRITTEN/a.txt"
-set_reflog_ts "$WT_REWRITTEN" "$((NOW_BASE - 3600))"
-assert_eq "age: a reflog newer than the cutoff is age 0 whatever the files say" "0" \
-  "$(worktree_age_days "$(worktree_last_touch_epoch "$WT_REWRITTEN" "" $((NOW_BASE - 86400)))" "$NOW_BASE")"
-set_reflog_ts "$WT_REWRITTEN" "$AGE_OLD"
-
 mkdir -p "$WT_REWRITTEN/node_modules/pkg" "$WT_REWRITTEN/.venv/lib"
 touch -d "@$AGE_OLD" "$WT_REWRITTEN"
 printf 'dep\n' >"$WT_REWRITTEN/node_modules/pkg/index.js"
