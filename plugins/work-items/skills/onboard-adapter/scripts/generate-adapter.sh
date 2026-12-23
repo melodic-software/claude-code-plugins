@@ -259,7 +259,7 @@ if [[ -n "$HOST_SUFFIX" ]]; then
   HOST_SUFFIX_DOC="\`$HOST_SUFFIX\` (the provider's own domain)"
   HOST_PIN_POSTURE="pinned in code to \`$HOST_SUFFIX\`. A binding naming a host outside it is refused unless \`allow_custom_domain\` is set."
 else
-  HOST_SUFFIX_DOC="none — $DISPLAY_NAME is self-hosted, so there is no vendor domain to pin against"
+  HOST_SUFFIX_DOC="none. $DISPLAY_NAME is self-hosted, so there is no vendor domain to pin against"
   HOST_PIN_POSTURE="**no code-level pin.** $DISPLAY_NAME is self-hosted, so no vendor domain exists to pin against; the host is bare-hostname-validated and HTTPS-only, and the remaining defense is that \`host\` lives in a tracked, review-gated file. Set \`config.$CONFIG_KEY.host_suffix\` in your binding to pin it to your own instance — recommended."
 fi
 
