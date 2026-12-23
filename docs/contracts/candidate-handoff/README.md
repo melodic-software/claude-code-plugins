@@ -141,8 +141,8 @@ Adopting this contract adds no dependency between plugins:
   1. **Direct emission.** Its `--json` prints a `candidate-handoff/v1` envelope. This form suits a
      producer whose `--json` prints no other versioned document yet.
   2. **Lossless mapping.** Its `--json` keeps printing an existing versioned document (for
-     example `code-metrics/v3`), and its adopter file documents a mapping from that document to the
-     envelope: the source `schema_version`, one row per envelope field naming the source field or
+     example `code-metrics/v3`), and the plugin documents a mapping from that document to the
+     envelope under its own `reference/` directory (or an active adopter note): the source `schema_version`, one row per envelope field naming the source field or
      the constant it takes, and who applies the mapping. Lossless means every envelope field is
      computed from the source document by that table alone, with no judgment, and a source field a
      candidate needs is never dropped.
@@ -154,10 +154,7 @@ contract at run time carries byte-identical copies of this file and the schema u
 
 ## Adopters
 
-The adopters are listed in
-[`adopters/`](../../../docs/contracts/candidate-handoff/adopters/README.md), one file per adopting plugin
-(`<plugin>.md`), so that adding an adopter changes no file another adopter edits. An adopting
-plugin adds its own file, or a row to it; never a shared table.
+Adopters are discoverable by searching `plugins/` for `candidate-handoff/v1`. A plugin carries a synced copy of this contract and schema under `reference/` only when it cites the contract at run time.
 
 ## Examples and their test
 
@@ -172,7 +169,7 @@ line and exits `0`.
 
 ## Versioning
 
-[`CHANGELOG.md`](../../../docs/contracts/candidate-handoff/CHANGELOG.md) records each change. Every object but `metrics` is closed, so a v1
+Git history records each change. Every object but `metrics` is closed, so a v1
 reader rejects any field it does not know: adding, removing or renaming a field or an enum value is
 a new major version with a new `schema_version` (`candidate-handoff/v2`), and producers keep
 printing v1 until their consumers read v2. A change to prose that leaves the schema alone is a

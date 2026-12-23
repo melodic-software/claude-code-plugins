@@ -307,7 +307,7 @@ detects them.
 
 ## Versioning
 
-`contract_version` (SemVer) versions this contract; the number lives in [`CHANGELOG.md`](CHANGELOG.md).
+`contract_version` (SemVer) versions this contract; history lives in git.
 Adding a required field, removing a field, changing a kind's detection semantics, changing an exit
 code's meaning, or changing the severity map is a major bump. Adding an optional field, a new
 `status` value, or a new `kind` with its own detection rule is a minor bump. The helper's behavior
