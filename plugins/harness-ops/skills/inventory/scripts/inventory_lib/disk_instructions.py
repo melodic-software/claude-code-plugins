@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from inventory_lib.disk_plugins import _load_json
+from inventory_lib.disk_plugins import load_object
 
 _INSTRUCTION_GLOBS = (
     ":(glob)**/CLAUDE.md",
@@ -85,7 +85,6 @@ def _repo_instruction_paths(root: Path) -> list[str]:
             found.extend(p.relative_to(root).as_posix() for p in rules.rglob("*.md"))
         return sorted(p for p in found if (root / p).is_file())
     paths = {decoded for raw in out.split(b"\0") if (decoded := _decode_utf8(raw))}
-    paths.discard("")
     return sorted(paths)
 
 
@@ -202,8 +201,7 @@ def _enabled_plugin_maps(
     """Each scope's `enabledPlugins`; a scope holding a non-Boolean value is empty."""
     enabled: dict[str, dict[str, Any]] = {}
     for scope, path in scopes.items():
-        data = _load_json(path)
-        found = data.get("enabledPlugins") if isinstance(data, dict) else None
+        found = load_object(path).get("enabledPlugins")
         found = found if isinstance(found, dict) else {}
         valid = all(isinstance(v, bool) for v in found.values())
         enabled[scope] = found if valid else {}
