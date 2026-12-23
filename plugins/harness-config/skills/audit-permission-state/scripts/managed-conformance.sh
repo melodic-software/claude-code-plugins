@@ -30,29 +30,12 @@ case "${1:-}" in
     ;;
 esac
 
-if [[ -t 0 ]]; then
-  STATE_SCRIPT="${BASH_SOURCE[0]%/*}/permission-state.sh"
-  if [[ ! -r "$STATE_SCRIPT" ]]; then
-    echo "ERROR: cannot read $STATE_SCRIPT — nothing to report on" >&2
-    exit 2
-  fi
-  records="$(bash "$STATE_SCRIPT")" || exit $?
-else
-  records="$(cat)"
-fi
+here="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}"
+# shellcheck source=permission-records.sh
+source "${here:-./}permission-records.sh" || exit 2
+read_records "${BASH_SOURCE[0]%/*}/permission-state.sh" "report on"
 
-report="$(printf '%s\n' "$records" | awk '
-function text_of(start,   i, s) {
-  s = $start
-  for (i = start + 1; i <= NF; i++) s = s " " $i
-  return s
-}
-
-# The tool token: everything before the first "(". A rule that IS its own token
-# is the whole-tool form and reaches every call of that tool. Same definition
-# the merge uses, so the two stages agree about what beats what.
-function tool_of(t,   p) { p = index(t, "("); return p ? substr(t, 1, p - 1) : t }
-
+report="$(printf '%s\n' "$records" | awk "$PERMISSION_RECORDS_AWK"'
 $1 == "rule" {
   key = $4 SUBSEP text_of(5)
   if ($2 == "managed") {
