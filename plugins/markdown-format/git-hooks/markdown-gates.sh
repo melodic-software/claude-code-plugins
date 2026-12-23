@@ -195,22 +195,11 @@ md_collect_modules() {
           fi
           [[ "$cand" == "$base/package.json" ]] && child=k
           [[ -f "$cand" ]] || continue
-          if [[ -L "$cand" ]]; then
-            MD_TRUST_BLOCK=unpinnable
-            return 1
-          fi
-          if ! md_abs_here "$cand"; then
+          if [[ -L "$cand" ]] || ! md_abs_here "$cand" || [[ "$MD_ABS" != "$root"/* ]]; then
             MD_TRUST_BLOCK=unpinnable
             return 1
           fi
           res="$MD_ABS"
-          case "$res" in
-            "$root"/*) ;;
-            *)
-              MD_TRUST_BLOCK=unpinnable
-              return 1
-              ;;
-          esac
           case "$seen_mod" in
             *$'\n'"$res"$'\n'*) ;;
             *)
@@ -247,7 +236,7 @@ md_collect_modules() {
 
 MD_TRUST_CACHE=$'\n'
 md_trust() {
-  local root key hit base common sig f h
+  local root key hit base common sig f h i n kind paths
   MD_TRUST="" MD_TRUST_DIR=""
   key="$1|${MD_TRUST_BLOCK}|${MD_CODE_CONFIGS[*]}"
   case "$MD_TRUST_CACHE" in
@@ -282,17 +271,22 @@ md_trust() {
   if [[ -z "$MD_TRUST" ]]; then
     if sig="$(
       printf '%s\n' "$root"
+      paths=()
       for f in "${MD_CODE_CONFIGS[@]}"; do
         f="$(md_abs "$f")" || exit 1
-        h="$(rt_git hash-object --no-filters -- "$f")" || exit 1
-        printf 'config\t%s\t%s\n' "$f" "$h"
+        paths+=("$f")
       done
-      if ((${#MD_MODULES[@]} > 0)); then
-        for f in "${MD_MODULES[@]}"; do
-          h="$(rt_git hash-object --no-filters -- "$f")" || exit 1
-          printf 'module\t%s\t%s\n' "$f" "$h"
-        done
-      fi
+      paths+=(${MD_MODULES[@]+"${MD_MODULES[@]}"})
+      for ((i = 0; i < ${#paths[@]}; i += 64)); do
+        h="$(rt_git hash-object --no-filters -- "${paths[@]:i:64}")" || exit 1
+        n=$i
+        while IFS= read -r f; do
+          kind=module
+          ((n < ${#MD_CODE_CONFIGS[@]})) && kind=config
+          printf '%s\t%s\t%s\n' "$kind" "${paths[n]}" "$f"
+          n=$((n + 1))
+        done <<<"$h"
+      done
     )" && sig="$(rt_git hash-object --no-filters --stdin <<<"$sig")" && [[ -n "$sig" ]]; then
       MD_TRUST_DIR="${base%/}/trust-approvals/md-$sig"
       MD_TRUST=gate
