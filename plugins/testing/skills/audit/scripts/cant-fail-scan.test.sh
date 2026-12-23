@@ -50,7 +50,7 @@ assert_finding_count() {
   if [[ "$n" == "$2" ]]; then pass "$1"; else fail "$1" "got $n"; fi
 }
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 rc=0

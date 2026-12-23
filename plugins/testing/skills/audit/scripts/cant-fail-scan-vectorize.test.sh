@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/cant-fail-scan.sh"
-TEST_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/cant-fail-vec.XXXXXX")"
+TEST_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/cant-fail-vec.XXXXXX")" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 PASS=0

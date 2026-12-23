@@ -15,7 +15,7 @@ fail() {
 same() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected '$3', got '$2'"; fi; }
 differ() { if [[ -n "$2" && -n "$3" && "$2" != "$3" ]]; then pass "$1"; else fail "$1" "expected two different keys, got '$2' and '$3'"; fi; }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf -- "$TMP"' EXIT
 export GIT_CEILING_DIRECTORIES="$TMP"
 REPO="$TMP/repo"

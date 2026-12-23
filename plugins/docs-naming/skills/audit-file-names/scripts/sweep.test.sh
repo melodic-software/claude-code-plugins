@@ -9,7 +9,7 @@ SUT="$SCRIPT_DIR/sweep.sh"
 INVENTORY="$SCRIPT_DIR/inventory.sh"
 BUILD="$SCRIPT_DIR/fixtures/build-fixture.sh"
 EDIT_CONFIG="$SCRIPT_DIR/fixtures/edit-config.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/docs-naming/lib/test-helpers.sh

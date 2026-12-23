@@ -7,7 +7,7 @@ IDS="$SCRIPT_DIR/finding-ids.sh"
 FI="$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh"
 SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0

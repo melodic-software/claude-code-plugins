@@ -9,7 +9,7 @@ S="$PLUGIN_DIR/skills/triage/scripts/set-dimensions.sh"
 source "$PLUGIN_DIR/tools/work-item-tracker/tests/lib.sh"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not on PATH"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 REPO="$TMP_ROOT/repo"
 mkdir -p "$REPO/docs/conventions" "$TMP_ROOT/bin"
