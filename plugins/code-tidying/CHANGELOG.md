@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.14.1] - 2026-12-23
+
+### Fixed
+
+- `/code-tidying:batch-simplify` shows the result of each group's checks in the report table of a time-window or branch run. It could show `verification: skipped (light)` there, which belongs to repo mode.
+
 ## [2.14.0] - 2026-12-23
 
 ### Added
