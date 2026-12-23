@@ -28,6 +28,20 @@ home_binding() {
   write_binding "$1/$HOME_YAML" "$VALID_YAML"
 }
 
+find_binding_at() (
+  unset WORK_ITEM_TRACKER_BINDING
+  CLAUDE_PROJECT_DIR="$1" wit_find_binding
+)
+
+find_binding_from() (
+  cd "$1" && unset WORK_ITEM_TRACKER_BINDING CLAUDE_PROJECT_DIR && wit_find_binding
+)
+
+no_binding_reason_at() (
+  unset WORK_ITEM_TRACKER_BINDING
+  CLAUDE_PROJECT_DIR="$1" wit_no_binding_reason
+)
+
 ROOT="$TEST_TMPDIR/repo"
 mkdir -p "$ROOT/deep/nested"
 home_binding "$ROOT"
@@ -37,12 +51,12 @@ assert_eq "CLAUDE_PROJECT_DIR anchor finds root binding from nested CWD" "$ROOT/
 GITROOT="$TEST_TMPDIR/gitrepo"
 mkdir -p "$GITROOT/deep/nested"
 home_binding "$GITROOT"
-OUT="$(cd "$GITROOT/deep/nested" && unset WORK_ITEM_TRACKER_BINDING CLAUDE_PROJECT_DIR && wit_find_binding)"
+OUT="$(find_binding_from "$GITROOT/deep/nested")"
 assert_eq "git-toplevel fallback finds root binding from nested CWD" "$GITROOT/$HOME_YAML" "$OUT"
 
 mkdir -p "$GITROOT/deep/docs/conventions"
 write_binding "$GITROOT/deep/$HOME_YAML" "$VALID_YAML"
-OUT="$(cd "$GITROOT/deep/nested" && unset WORK_ITEM_TRACKER_BINDING CLAUDE_PROJECT_DIR && wit_find_binding)"
+OUT="$(find_binding_from "$GITROOT/deep/nested")"
 assert_eq "nested binding is ignored; root binding wins" "$GITROOT/$HOME_YAML" "$OUT"
 
 mkdir -p "$TEST_TMPDIR/docs/conventions"
@@ -50,20 +64,12 @@ write_binding "$TEST_TMPDIR/$HOME_YAML" "$VALID_YAML"
 BARE="$TEST_TMPDIR/bare-gitrepo"
 mkdir -p "$BARE/sub"
 git init -q "$BARE"
-if (cd "$BARE/sub" && unset WORK_ITEM_TRACKER_BINDING CLAUDE_PROJECT_DIR && wit_find_binding >/dev/null); then
-  fail "ancestor binding above the repo root is not discovered" "failure" "success"
-else
-  pass "ancestor binding above the repo root is not discovered"
-fi
+assert_fails "ancestor binding above the repo root is not discovered" "failure" "success" find_binding_from "$BARE/sub"
 
 NOANCHOR="$TEST_TMPDIR/no-anchor"
 mkdir -p "$NOANCHOR/docs/conventions"
 write_binding "$NOANCHOR/$HOME_YAML" "$VALID_YAML"
-if (cd "$NOANCHOR" && unset WORK_ITEM_TRACKER_BINDING CLAUDE_PROJECT_DIR && wit_find_binding >/dev/null); then
-  fail "no anchor → no discovery, even with a binding in CWD" "failure" "success"
-else
-  pass "no anchor → no discovery, even with a binding in CWD"
-fi
+assert_fails "no anchor → no discovery, even with a binding in CWD" "failure" "success" find_binding_from "$NOANCHOR"
 ERR="$(cd "$NOANCHOR" && unset WORK_ITEM_TRACKER_BINDING CLAUDE_PROJECT_DIR && wit_no_binding_reason)"
 assert_contains "no anchor → the reason names /work-items:setup apply" "$ERR" "run /work-items:setup apply from the repository root"
 
@@ -126,15 +132,13 @@ assert_eq "relative storage_dir roots against binding dir, not CWD" \
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
 wit_read_binding "$BINDING"
 assert_eq "human-gated label defaults to needs-human when unset" "needs-human" "$WIT_HUMAN_GATED_LABEL"
+assert_eq "autonomous-eligible label defaults to agent-ready when unset" "agent-ready" "$WIT_AUTONOMOUS_ELIGIBLE_LABEL"
+assert_eq "recurring-maintenance label defaults to recurring when unset" "recurring" "$WIT_RECURRING_MAINTENANCE_LABEL"
+assert_eq "container label defaults to spec-container when unset" "spec-container" "$WIT_CONTAINER_LABEL"
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"do-not-auto-pick"}}}'
 wit_read_binding "$BINDING"
 assert_eq "human-gated label honors configured remap" "do-not-auto-pick" "$WIT_HUMAN_GATED_LABEL"
-
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
-wit_read_binding "$BINDING"
-assert_eq "autonomous-eligible label defaults to agent-ready when unset" "agent-ready" "$WIT_AUTONOMOUS_ELIGIBLE_LABEL"
-assert_eq "recurring-maintenance label defaults to recurring when unset" "recurring" "$WIT_RECURRING_MAINTENANCE_LABEL"
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"autonomous-eligible":"ready-bot","recurring-maintenance":"maint"}}}'
 wit_read_binding "$BINDING"
@@ -174,10 +178,6 @@ assert_contains "an empty role label names its key" "$ERR" 'invalid config.role_
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":"oops"}}'
 ERR="$(wit_read_binding "$BINDING" 2>&1 >/dev/null)"
 assert_contains "a non-map role_labels names the parent key" "$ERR" 'invalid config.role_labels: "oops"'
-
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
-wit_read_binding "$BINDING"
-assert_eq "container label defaults to spec-container when unset" "spec-container" "$WIT_CONTAINER_LABEL"
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":"decision-map"}}'
 wit_read_binding "$BINDING"
@@ -319,12 +319,7 @@ assert_override_accepted "empty jira scaffolding is inert" '{"config":{"jira":{}
 write_binding "$PERSONAL_OVERRIDE" '{"config":{"jira":{"auth_email":null}}}'
 EJ="$(wit_effective_binding_json "$OBINDING")"
 assert_eq "explicit null personal override value merges as null" "null" "$(jq -c '.config.jira.auth_email' <<<"$EJ")"
-write_binding "$PERSONAL_OVERRIDE" '{"config":{"lease_ttl_hours":null}}'
-if wit_read_binding "$OBINDING" 2>/dev/null; then
-  fail "null lease_ttl_hours personal override fails binding validation" "failure" "success"
-else
-  pass "null lease_ttl_hours personal override fails binding validation"
-fi
+assert_override_rejected "null lease_ttl_hours personal override fails binding validation" '{"config":{"lease_ttl_hours":null}}'
 
 assert_override_rejected "personal override provider rejected" '{"provider":"local-markdown"}'
 assert_override_rejected "personal override role_labels rejected" '{"config":{"role_labels":{"human-gated":"x"}}}'
@@ -379,7 +374,7 @@ tracker:
 
 YREPO="$(yaml_repo yaml-repo)"
 write_binding "$YREPO/docs/conventions/work-items.yaml" "$YAML_BINDING"
-OUT="$(cd "$YREPO/deep" && unset WORK_ITEM_TRACKER_BINDING CLAUDE_PROJECT_DIR && wit_find_binding)"
+OUT="$(find_binding_from "$YREPO/deep")"
 assert_eq "YAML binding in the default home binds" "$YREPO/docs/conventions/work-items.yaml" "$OUT"
 if wit_read_binding "$OUT" 2>"$TEST_TMPDIR/yaml.err"; then
   pass "YAML binding accepted"
@@ -489,7 +484,7 @@ mkdir -p "$PREPO/team/conf"
 # shellcheck disable=SC2016 # the backticks are the pointer grammar, not a command substitution
 printf '%s\n' '<!-- BEGIN GENERATED: convention-home -->' 'Conventions live in `team/conf`.' '<!-- END GENERATED: convention-home -->' >"$PREPO/AGENTS.md"
 write_binding "$PREPO/team/conf/work-items.yaml" "$YAML_BINDING"
-OUT="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$PREPO" wit_find_binding)"
+OUT="$(find_binding_at "$PREPO")"
 assert_eq "YAML binding read from the home the pointer region binds" "$PREPO/team/conf/work-items.yaml" "$OUT"
 
 write_binding "$PREPO/team/conf/work-items.yaml" 'tracker:
@@ -528,12 +523,8 @@ rm -f "$YOVERRIDE"
 JREPO="$(yaml_repo json-only-repo)"
 write_binding "$JREPO/docs/conventions/work-items.yaml" 'ai_disclaimer: false'
 write_binding "$JREPO/.work-item-tracker.json" "$VALID"
-if (unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$JREPO" wit_find_binding >/dev/null); then
-  fail "a root .work-item-tracker.json alone → discovery fails" "failure" "success"
-else
-  pass "a root .work-item-tracker.json alone → discovery fails"
-fi
-ERR="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$JREPO" wit_no_binding_reason)"
+assert_fails "a root .work-item-tracker.json alone → discovery fails" "failure" "success" find_binding_at "$JREPO"
+ERR="$(no_binding_reason_at "$JREPO")"
 assert_eq "a root .work-item-tracker.json alone → the reason names apply and the target" \
   "no binding: $JREPO/.work-item-tracker.json no longer binds the tracker; run /work-items:setup apply to copy it under tracker: in docs/conventions/work-items.yaml" "$ERR"
 ERR="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$JREPO" bash "$SCRIPT_DIR/../work-item-tracker.sh" capabilities 2>&1 >/dev/null)"
@@ -542,30 +533,18 @@ assert_contains "the dispatcher's message names /work-items:setup apply" "$ERR" 
 
 NREPO="$(yaml_repo neither-repo)"
 write_binding "$NREPO/docs/conventions/work-items.yaml" 'ai_disclaimer: false'
-if (unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$NREPO" wit_find_binding >/dev/null); then
-  fail "neither YAML nor JSON binding → discovery fails" "failure" "success"
-else
-  pass "neither YAML nor JSON binding → discovery fails"
-fi
-ERR="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$NREPO" wit_no_binding_reason)"
+assert_fails "neither YAML nor JSON binding → discovery fails" "failure" "success" find_binding_at "$NREPO"
+ERR="$(no_binding_reason_at "$NREPO")"
 assert_eq "neither → the reason names the home file and apply" \
   "no binding: $NREPO/docs/conventions/work-items.yaml sets no tracker: mapping; run /work-items:setup apply" "$ERR"
 
 LOOSE="$TEST_TMPDIR/loose-folder"
 mkdir -p "$LOOSE/docs/conventions"
 write_binding "$LOOSE/docs/conventions/work-items.yaml" "$YAML_BINDING"
-if (unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$LOOSE" wit_find_binding >/dev/null); then
-  fail "a non-git root never reads <home>/work-items.yaml" "failure" "success"
-else
-  pass "a non-git root never reads <home>/work-items.yaml"
-fi
+assert_fails "a non-git root never reads <home>/work-items.yaml" "failure" "success" find_binding_at "$LOOSE"
 write_binding "$LOOSE/.work-item-tracker.json" "$VALID"
-if (unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$LOOSE" wit_find_binding >/dev/null); then
-  fail "a non-git root never binds through a root .work-item-tracker.json" "failure" "success"
-else
-  pass "a non-git root never binds through a root .work-item-tracker.json"
-fi
-ERR="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$LOOSE" wit_no_binding_reason)"
+assert_fails "a non-git root never binds through a root .work-item-tracker.json" "failure" "success" find_binding_at "$LOOSE"
+ERR="$(no_binding_reason_at "$LOOSE")"
 assert_contains "no home → the reason names the retired file" "$ERR" "$LOOSE/.work-item-tracker.json no longer binds the tracker"
 assert_contains "no home → the reason names apply from a git work tree" "$ERR" "run /work-items:setup apply from a git work tree that binds a home"
 
@@ -573,7 +552,7 @@ DREPO="$(yaml_repo declined-repo)"
 write_binding "$DREPO/AGENTS.md" '<!-- BEGIN GENERATED: convention-home -->
 declined
 <!-- END GENERATED: convention-home -->'
-ERR="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$DREPO" wit_no_binding_reason)"
+ERR="$(no_binding_reason_at "$DREPO")"
 assert_contains "declined home → the reason says no home applies" "$ERR" "no convention home applies under $DREPO"
 
 PREPO="$(yaml_repo broken-pointer-repo)"
@@ -581,10 +560,10 @@ PREPO="$(yaml_repo broken-pointer-repo)"
 write_binding "$PREPO/AGENTS.md" '<!-- BEGIN GENERATED: convention-home -->
 Team conventions live in `docs/missing`.
 <!-- END GENERATED: convention-home -->'
-ERR="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$PREPO" wit_find_binding 2>&1 >/dev/null)"
+ERR="$(find_binding_at "$PREPO" 2>&1 >/dev/null)"
 assert_eq "broken pointer → discovery fails" "1" "$?"
 assert_contains "broken pointer → discovery passes the resolver's message through" "$ERR" "docs/missing"
-ERR="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$PREPO" wit_no_binding_reason 2>/dev/null)"
+ERR="$(no_binding_reason_at "$PREPO" 2>/dev/null)"
 assert_eq "broken pointer → the reason names setup check" \
   "no binding: the convention-home pointer under $PREPO is broken; run /work-items:setup check to see why" "$ERR"
 
@@ -600,7 +579,7 @@ write_binding "$IYAML" 'tracker:
   provider: github
   config:
     lease_ttl_hours: soon'
-OUT="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$IREPO" wit_find_binding)"
+OUT="$(find_binding_at "$IREPO")"
 assert_eq "an invalid YAML binding is still the binding (no JSON fallback)" "$IYAML" "$OUT"
 ERR="$(wit_read_binding "$IYAML" 2>&1 >/dev/null)"
 assert_eq "invalid YAML value rejected" "1" "$?"
@@ -686,11 +665,11 @@ write_binding "$WREPO/elsewhere.yaml" "$WAYFIND_YAML"
 OUT="$(WORK_ITEM_TRACKER_BINDING="$WREPO/elsewhere.yaml" CLAUDE_PROJECT_DIR="$WREPO" bash "$DISPATCHER" wayfind-labels 2>/dev/null)"
 assert_eq "wayfind-labels, the variable names a binding → its labels" "decide: owner-call binding binding" \
   "$(jq -r '[.prefix, .human_gated, .prefix_source, .human_gated_source] | join(" ")' <<<"$OUT")"
-OUT="$(WORK_ITEM_TRACKER_BINDING="$WREPO/nope.yaml" CLAUDE_PROJECT_DIR="$WREPO" bash "$DISPATCHER" wayfind-labels 2>/dev/null)"
+OUT="$(WORK_ITEM_TRACKER_BINDING="$WREPO/nope.yaml" CLAUDE_PROJECT_DIR="$WREPO" bash "$DISPATCHER" wayfind-labels 2>"$TEST_TMPDIR/wayfind.err")"
 RC=$?
 assert_eq "wayfind-labels, the variable names a missing file → exit 3" "3" "$RC"
 assert_eq "wayfind-labels, the variable names a missing file → nothing on stdout" "" "$OUT"
-ERR="$(WORK_ITEM_TRACKER_BINDING="$WREPO/nope.yaml" CLAUDE_PROJECT_DIR="$WREPO" bash "$DISPATCHER" wayfind-labels 2>&1 >/dev/null)"
+ERR="$(cat "$TEST_TMPDIR/wayfind.err")"
 assert_contains "wayfind-labels, the variable names a missing file → stderr names the variable" "$ERR" "WORK_ITEM_TRACKER_BINDING"
 
 assert_wayfind_refuses() {
