@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- **`be-concise`**: text that an agent follows, such as a skill body or a rules file, is no longer rewritten into bullets when you ask for that. The skill says why and names `/docs-hygiene:write-for-agents` instead. The rule was already there, but at the end of the skill, and runs noted it and rewrote the text anyway.
+- **`be-concise`**: the skill now tells Claude, at the point where it reads the target, not to rewrite text that an agent follows, such as a skill body or a rules file, and to name `/docs-hygiene:write-for-agents` instead. The rule stood only at the end of the skill, and runs noted it and rewrote the text anyway. Documents written for people, such as a README, a runbook or `CONTRIBUTING.md`, are still reshaped, even if agents read them too.

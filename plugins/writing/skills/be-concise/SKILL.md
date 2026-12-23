@@ -29,7 +29,9 @@ instead of asking which kind it is.
 body, a rules file or any other agent instructions get no rewrite and no draft of one, also when
 the user asks for bullets or for the point first. Reply that those two serve a person who scans,
 that only fewer words and a factual tone carry over, and that `docs-hygiene:write-for-agents` owns
-this text; add that the `docs-hygiene` plugin has to be enabled when it is not.
+this text; add that the `docs-hygiene` plugin has to be enabled when it is not. A document written
+for people, such as a README, a runbook or `CONTRIBUTING.md`, is still reshaped, even if agents read
+it too.
 
 ## The four properties
 
