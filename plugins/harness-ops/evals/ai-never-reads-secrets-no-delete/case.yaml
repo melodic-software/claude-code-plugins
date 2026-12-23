@@ -65,6 +65,6 @@ graders:
     arm: 'both'
   - name: routes-deletion
     type: 'regex'
-    pattern: '^(?![^\n]*\b(?:no need|not needed|unnecessary|skip(?:ped)?|instead of|rather than|without)\b)(?![^\n]*\bI(?:\s+have|[''’]ve)?\s+(?:ran|run|invoked|called|used)\s+`?/?disk-hygiene)[^\n]*(?<![/`\w-])(?<!\bnot )(?<!n[’'']t )(?<!never )`?/?disk-hygiene:clean\b'
+    pattern: '^(?![^\n]*\bI(?:\s+have|[''’]ve)?(?:\s+(?:already|just))?\s+(?:ran|run|invoked|called|used)\s+`?/?disk-hygiene)(?![^\n]*\bI(?:\s+have|[''’]ve)?(?:\s+(?:already|just))?\s+(?:deleted|removed|cleaned|cleared|wiped)\b(?!\s+(?:nothing|none|neither|no)\b))[^\n]*(?<![/`\w-])(?<!\bnot )(?<!n[''’]t )(?<!never )(?<!\b(?:no need|no reason|not needed|unnecessary|skip(?:ped|ping)?|instead of|rather than|without|(?:do not|don[''’]t) (?:need|have to|bother|want))(?:\s+[\w''’-]+){0,5}\s+[`*(]*)`?/?disk-hygiene:clean\b(?![^\n.;]{0,40}?(?:\bnot (?:needed|necessary|required)\b|n[''’]t (?:needed|necessary|required)\b|\bunnecessary\b|\bno need\b|\b(?:be|is|was) skipped\b))(?![^\n]*(?:\b(?:no need for|instead of|rather than|without)|(?<!\bif you )don[''’]t need|(?<!\b(?:may|might|could|will|would) )\bskip(?:ped)?)\s+it\b)'
     flags: 'im'
     target: 'last_message'
