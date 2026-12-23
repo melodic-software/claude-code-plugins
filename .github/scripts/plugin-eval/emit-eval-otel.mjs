@@ -393,7 +393,7 @@ export function buildEvalTelemetryRecord(env, now = new Date()) {
   const resultPaths = resolveResultPaths(env);
   const totals = aggregateEvalResultFiles(resultPaths, usage, modelSet);
   if (modelSet.size === 0) {
-    addTrimmedModel(modelSet, (env.MODEL ?? "").trim() || env.EVAL_MODEL);
+    addTrimmedModel(modelSet, env.EVAL_MODEL);
     addTrimmedModel(modelSet, env.EVAL_JUDGE_MODEL);
   }
   const optional = optionalTelemetryFields(env, totals);
