@@ -210,7 +210,11 @@ merge:
         class: gate
       - glob: ".github/scripts/pr-merge/merge-holds.mjs"
         class: trust
+      - glob: ".github/scripts/pr-merge/hold-path-classes.json"
+        class: trust
       - glob: "plugins/source-control/lib/merge-holds.mjs"
+        class: trust
+      - glob: "plugins/source-control/lib/hold-path-classes.json"
         class: trust
       - glob: ".github/scripts/lib/lane-vocabulary.mjs"
         class: trust
