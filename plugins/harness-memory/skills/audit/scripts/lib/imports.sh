@@ -90,7 +90,7 @@ il_walk() {
       prior="${IL_SEEN##*"|$ireal|"}"
       prior="${prior%%|*}"
     fi
-    if [[ -n "$prior" ]] && ((prior <= next)); then
+    if [[ -n "$prior" ]] && ((prior <= 4 || prior <= next)); then
       printf 'seen\t%s\n' "$ireal"
       continue
     fi
@@ -107,11 +107,7 @@ il_walk() {
       printf 'depth\t%s\n' "$ireal"
       continue
     fi
-    if ((${prior:-5} > 4)); then
-      printf 'import\t%s\n' "$ireal"
-    else
-      printf 'seen\t%s\n' "$ireal"
-    fi
+    printf 'import\t%s\n' "$ireal"
     il_walk "$ireal" "$next"
   done < <(il_imports_of "$real")
 }

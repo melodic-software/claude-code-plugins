@@ -77,6 +77,11 @@ OUT=$(cd "$DEEP" && bash "$SCRIPT" --lines)
 assert_eq "--lines stops at four hops (root + a..d = 1 + 2*4)" "9" "$OUT"
 printf '@a.md\n@d.md\n' >"$DEEP/CLAUDE.md"
 OUT=$(cd "$DEEP" && bash "$SCRIPT" --breakdown)
+assert_contains "a file loaded at the fourth hop is not expanded again on a shorter route" "$OUT" "depth	0	0	e.md"
+OUT=$(cd "$DEEP" && bash "$SCRIPT" --lines)
+assert_eq "--lines leaves out an import only a repeated route reaches (2 + 2*4)" "10" "$OUT"
+printf '@a.md\n@e.md\n' >"$DEEP/CLAUDE.md"
+OUT=$(cd "$DEEP" && bash "$SCRIPT" --breakdown)
 assert_contains "a file past the cap on one route loads through a shorter one" "$OUT" "import	2	13	e.md"
 assert_not_contains "a loaded file is not also reported as past the cap" "$OUT" "depth	"
 OUT=$(cd "$DEEP" && bash "$SCRIPT" --lines)
