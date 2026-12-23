@@ -6,7 +6,8 @@ SUT="$SCRIPT_DIR/findings-destination.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE GIT_CEILING_DIRECTORIES GIT_COMMON_DIR
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
-WORK="$(cd -P "$(mktemp -d)" && pwd -P)"
+WORK="$(mktemp -d)" || exit 2
+WORK="$(cd -P "$WORK" && pwd -P)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
 fails=0

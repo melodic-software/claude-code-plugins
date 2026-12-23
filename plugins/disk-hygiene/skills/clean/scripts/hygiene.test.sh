@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/disk-hygiene/skills/clean/SKILL.md plugins/disk-hygiene/skills/clean/reference/*.json plugins/disk-hygiene/hooks/*
 # test-scope: plugins/disk-hygiene/skills/clean/reference/*.md
-# test-scope: plugins/disk-hygiene/skills/clean/scripts/guard_launch_monitor.py plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
+# test-scope: plugins/disk-hygiene/skills/clean/scripts/guard_launch_monitor.py plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py plugins/disk-hygiene/lib/guard_decision_log.py plugins/disk-hygiene/lib/guard_powershell_rules.py plugins/disk-hygiene/lib/guard_shell_rules.py plugins/disk-hygiene/lib/hook_telemetry.py plugins/disk-hygiene/lib/install_authority.py plugins/disk-hygiene/lib/killswitch_config.py plugins/disk-hygiene/skills/clean/scripts/destructive_guard.py plugins/disk-hygiene/skills/clean/scripts/destructive_guard_core.py
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

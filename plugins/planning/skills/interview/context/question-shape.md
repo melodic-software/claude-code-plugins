@@ -218,7 +218,7 @@ name only where the code must be quoted (`question Q14, retry budget`), each cod
 (`your answer to Q3, retry budget; your answer to Q4, alert channel`, never `Q3 and Q4`).
 `Checked against:` names constraints in words; the ledger may keep bare ids. Record
 session shorthand, coined labels, abbreviations and cross-repo jargon in the ledger's shorthand
-glossary ([`loop.md`](loop.md) "Session-shorthand glossary") and define each inline in every question
+glossary ([`loop-decision-tree.md`](loop-decision-tree.md) "Session-shorthand glossary") and define each inline in every question
 using it (`head SHA (the commit the PR points at)`). Self-contained is not simplified: expand a code
 to its real name, never a metaphor (`pr-merge lane`, not `merge robot`); simplify only on request
 (`/education:explain` (if enabled)).
@@ -262,7 +262,7 @@ under `Commits you to:` with its own `Q<N>`, each registered `open` at ask-time;
 the one recommendation, not a second verdict. An explicit acceptance of the headline ("Q5 yes",
 "accept all recommendations") resolves each part to its recommended value (on the page, only the parts the user ticks); the user can overturn one by number. When an accept-shorthand resolves commitment rows, name their `Q<N>` ids in one line. Choosing an alternative or rejecting the
 headline withdraws the parts; a sub-decision the chosen alternative implies is asked next round. A
-sub-decision the recommendation assumes but does not list is not decided by any answer to the headline: list it or keep it out. Such a question is never asked on a card; on the page, its parts are the question's `commits` entries. Ids per lane: [`loop.md`](loop.md) "Commitment rows"
+sub-decision the recommendation assumes but does not list is not decided by any answer to the headline: list it or keep it out. Such a question is never asked on a card; on the page, its parts are the question's `commits` entries. Ids per lane: [`loop-closeout.md`](loop-closeout.md) "Commitment rows"
 and "Commitment parts on the page".
 
 **Visual-first for structural questions.** For structure, layout, before/after states, naming
@@ -300,7 +300,7 @@ not allowed.
 identity anything will be created with or sent to is the user's to confirm, even when the
 environment holds a candidate: recommend the literal with its source; the row stays `open` until the
 user confirms it (an accept-shorthand counts only when the question showed the literal). In `lock` it is a gap: stop and surface it; in `auto` synthesis it makes the
-path Mixed; unattended it is `blocked`, **arbiter: USER-RESERVED** ([`loop.md`](loop.md) "Unattended path").
+path Mixed; unattended it is `blocked`, **arbiter: USER-RESERVED** ([`loop-closeout.md`](loop-closeout.md) "Unattended path").
 
 **Word each question so yes accepts the recommendation.** A negative recommendation asks "Should X
 stay out of this change?", never "Should we do X?" answered "No".
@@ -318,7 +318,7 @@ go in Context. A choice its answer leaves open is a decision question next round
 
 **Record the evidence-settled decisions as facts.** A decision whose evidence leaves one viable
 answer gets no question and no `Q<N>`: write `- F<N> | answered-from-evidence | <decision> | <answer>
-| <basis>` under `## Self-answered facts` ([`loop.md`](loop.md) "Self-answer gate"), outside the round
+| <basis>` under `## Self-answered facts` ([`loop-decision-tree.md`](loop-decision-tree.md) "Self-answer gate"), outside the round
 header. The confirmation counts it; a user who reopens it by name gets it asked in full next round.
 The quality bar is never settled this way.
 
@@ -356,7 +356,7 @@ for a stated, known repetition stays when it passes the standards index's `refer
 tests ([`standards-contract.md`](../../../reference/standards-contract.md) "Resolution ladder"). Run
 `/overengineering:justify` (if enabled) on a non-trivial new mechanism.
 
-**Keep a running constraint ledger.** `## Constraint ledger` holds one row per constraint ([`loop.md`](loop.md) "Constraint ledger").
+**Keep a running constraint ledger.** `## Constraint ledger` holds one row per constraint ([`loop-decision-tree.md`](loop-decision-tree.md) "Constraint ledger").
 Every constraint the user states is written at once as `confirmed`, never batched; a constraint taken from an upstream artifact is `inherited` (a prior Brief, a PRD, a design resolution). Each
 recommendation names the constraints it was checked against, in words, on one line under it:
 `Checked against: V1 ships without SSO; no new runtime dependencies` or `Checked against: none`. A card has no such line, so only a `none` question may go on one; one that cites a constraint is asked in prose. An `inherited` constraint the Brief relies on is asked as a register row at ask-time; the answer makes it `confirmed`, and unattended it takes the ladder. In `lock` a relied-on inherited constraint is a gap: stop and surface it (Step 1.5); in `auto` direct synthesis it makes the path Mixed and is asked in the residue round.

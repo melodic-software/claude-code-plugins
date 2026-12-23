@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameS
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const CONTRACT = ".github/actions/run-claude-cli/contract.cjs";
 export const CONTRACT_FILES = ".github/actions/run-claude-cli/contract-files.txt";
@@ -93,6 +94,19 @@ function pinned(pin) {
 export async function fetchAtPin(ref, path) {
   const sha = commitOf(ref);
   return git(pinned(sha), "show", `${sha}:${path}`);
+}
+
+export async function importAtPin(ref, path) {
+  const sha = commitOf(ref);
+  const root = mkdtempSync(join(tmpdir(), "ci-workflows-module-"));
+  try {
+    const archive = join(root, "actions.tar");
+    git(pinned(sha), "archive", "--format=tar", `--output=${archive}`, sha, ".github/actions");
+    execFileSync("tar", ["-xf", archive, "-C", root]);
+    return await import(pathToFileURL(join(root, path)).href);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 export async function contractFilesAtPin(pin) {

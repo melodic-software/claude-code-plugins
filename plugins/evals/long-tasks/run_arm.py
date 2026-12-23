@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the long-task set for one arm (or two, interleaved) and write results.jsonl.
 
-    run_arm.py --arm arms/opus-5-6-medium.json [--pair arms/opus-5-6-high.json]
+    run_arm.py --arm arms/opus-medium.json [--pair arms/opus-high.json]
                --out .work/long-tasks/<stamp> [--reps N] [--tasks id,id]
                [--order interleave|blocked] [--concurrency N]
                [--claude claude] [--keep-workspaces] [--no-usage-text] [--dry-run]
@@ -9,7 +9,8 @@
 Each (task, rep, arm) runs `claude -p` in a fresh git workspace under the system
 temp directory, then the task's check.py. Rows go to <out>/<arm>/results.jsonl
 (ok, capped, timeout) or errors.jsonl; a rerun skips the (task, rep) rows
-results.jsonl already holds. The README documents every field.
+results.jsonl already holds. The arm's model name is looked up once at the
+start, and arm.json records the full ID. The README documents every field.
 
 Exit codes: 0 every planned run recorded, 1 a run errored, 2 usage or preflight.
 """
@@ -543,7 +544,7 @@ def build_record(ctx: RunContext, extra: Json) -> Json:
         "tags": ctx.task.get("tags", []),
         "status": status_of(ctx.metrics, ctx.output.timed_out),
         "grade": ctx.grade,
-        "model_requested": ctx.arm["model"],
+        "model_requested": ctx.arm["model_requested"],
         "model": " then ".join(ctx.metrics["models"]) or None,
         "claude_code_version": init.get("claude_code_version"),
         "effort_requested": ctx.arm["effort"],
@@ -675,7 +676,7 @@ class Runner:
             path = self.arm_dir(arm) / "arm.json"
             if path.is_file() and path.read_text(encoding="utf-8") != text:
                 raise UsageError(
-                    f"{path} holds results of a different arm file; use a new --out"
+                    f"{path} holds results of a different arm file or model; use a new --out"
                 )
             path.write_text(text, encoding="utf-8")
         done = {str(arm["name"]): self.done_keys(arm) for arm in self.arms}
@@ -787,7 +788,13 @@ def main(argv: list[str] | None = None) -> int:
         selected = str(args.tasks).split(",") if args.tasks else None
         tasks = list_tasks(selected)
         preflight(args)
-    except (UsageError, ValueError, OSError) as exc:
+        if not args.dry_run:
+            for arm in arms:
+                arm["model_requested"] = arm["model"]
+                arm["model"] = stream_metrics.MODEL_ID.resolve(
+                    str(arm["model"]), str(args.claude)
+                )
+    except (UsageError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
         print(f"run_arm: {exc}", file=sys.stderr)
         return 2
     jobs = plan_jobs(arms, tasks, int(args.reps), str(args.order))

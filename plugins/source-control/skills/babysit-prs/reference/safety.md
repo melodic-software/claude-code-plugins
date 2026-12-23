@@ -286,7 +286,7 @@ orchestrator's direct zero-blocker path, a non-draft PR the engine snapshot repo
 blockers *and* no untriaged material feedback (`SKILL.md`, "Fan out"), goes straight to a
 merge-gate check without a worker, and so without the worker's per-PR iteration
 classification-gate run (`SKILL.md`, Steps A–F). What keeps that path from
-producing a false `MERGE-READY` is the `untriaged_material_feedback` exclusion in
+producing a false `MERGE-READY` is the `untriaged_material` exclusion in
 `pr_clean_ready_for_direct_gate` (`scripts/babysit_delta.py`): the merge gate never inspects finding
 content, so a PR carrying an undisposed material bot finding is held out of the direct gate rather
 than merged over it. That exclusion is *not* a guarantee the classification gate would pass there.

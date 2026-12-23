@@ -26,8 +26,8 @@ expect() {
   if [[ "$2" == "$3" ]]; then ok "$1"; else fail "$1: want [$2] got [$3]"; fi
 }
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 
 if ! command -v jq >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
@@ -56,7 +56,7 @@ else
   fail "row-gate: the script's kill-switch line was not found in $HOOK"
 fi
 
-ROWGATE="$(mktemp -d "$WORK/rowgate.XXXXXX")"
+ROWGATE="$(mktemp -d "$WORK/rowgate.XXXXXX")" || exit 2
 mkdir -p "$ROWGATE/root/hooks"
 # shellcheck disable=SC2016  # the sentinel's own lines, expanded when it runs
 printf '%s\n' '#!/usr/bin/env bash' ': >"$ROWGATE_OUT/started"' 'cat >"$ROWGATE_OUT/stdin"' 'exit 7' \
@@ -304,7 +304,7 @@ else
   echo "SKIP: symlinks unavailable on this filesystem -- symlinked-root case skipped"
 fi
 
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink node; do # portability-ok: names in a PATH shim, not an mktemp -p call
   real_t="$(command -v "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"

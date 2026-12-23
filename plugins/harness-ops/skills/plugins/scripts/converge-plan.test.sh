@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/converge-plan.sh"
 TMP_BASE="${TMPDIR:-${TEMP:-/var/tmp}}"
 TMP_BASE="${TMP_BASE//\\//}"
-TEST_TMPDIR="$(mktemp -d "$TMP_BASE/converge-plan.XXXXXX")"
+TEST_TMPDIR="$(mktemp -d "$TMP_BASE/converge-plan.XXXXXX")" || exit 2
 TEST_TMPDIR="${TEST_TMPDIR//\\//}"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"

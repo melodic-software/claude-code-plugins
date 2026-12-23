@@ -69,13 +69,14 @@ while IFS= read -r pointer; do
   run_in "$T/all" EVAL_FETCH_DOCS_FIXTURE_DIR=fx EVAL_DOCS_CACHE_DIR=cache -- \
     --cache --max-age 0 --profile generic --out out "$pointer"
   [[ -e "$T/curl.calls" ]] && called=$((called + 1))
-  if [[ "$(page_field "$T/all" state)/$(page_field "$T/all" source)" != read/fixture ]]; then
+  fields="$(jq -r '.pages[0] | [.state, .source, .slug, .file] | join("\t")' "$T/all/out/manifest.json" 2>/dev/null)"
+  IFS=$'\t' read -r state source slug file <<<"$fields"
+  if [[ "$state/$source" != read/fixture ]]; then
     printf 'not read from the fixture: %s\n' "$pointer" >&2
     bad=$((bad + 1))
     continue
   fi
-  read_pages+="evals/fixtures/catalog-pages/$(page_field "$T/all" slug).md"$'\n'
-  file="$(page_field "$T/all" file)"
+  read_pages+="evals/fixtures/catalog-pages/$slug.md"$'\n'
   [[ "$file" == /* ]] || file="$T/all/$file"
   while IFS=$'\t' read -r p remedy; do
     [[ "$p" == "$pointer" ]] || continue

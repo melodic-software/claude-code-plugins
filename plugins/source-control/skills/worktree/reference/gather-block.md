@@ -1,6 +1,7 @@
 # Gather-block composition record
 
 The claim that a skill's whole pre-compute block reaches the shell as a single invocation is
+unproven. What a worktree-isolated session does with the block is
 recorded in a repository convention; the first section below points there. The second section is the owner
 record for the Bash shapes a worktree-isolated session accepts.
 

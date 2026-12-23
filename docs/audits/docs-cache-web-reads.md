@@ -91,7 +91,6 @@ their text moved to those files.
 | knowledge | `skills/map-corpus/discovery/link-map-format.md:31` | WebFetch or curl of discovery snapshots | kept | Sitemaps and forge tree listings that a deterministic parser reads byte for byte; the pages themselves are read by the fetch route (line 35) |
 | machine-health | `skills/audit/scripts/windows/lib/Invoke-AllowlistedWeb.ps1:92` | `Invoke-WebRequest` behind a host allowlist | kept | Microsoft Update, winget and CISA KEV data endpoints, logged per call; not docs pages |
 | machine-health | `skills/audit/scripts/windows/lib/Get-CisaKevCache.ps1:138` | CISA KEV feed download | kept | JSON data feed with its own cache; not a page |
-| miro | `server/src/miro-client.ts:31` | Miro REST API through the `@mirohq/miro-api` SDK | kept | Authenticated API, not a page |
 | multi-agent | `agents/drift-checker.md:4` | WebFetch grant | kept | WebFetch-only judge by design, held to first-party docs hosts by a hook; pages reach it as slices read through the cache |
 | multi-agent | `workflows/drift-audit.js:289` | Checkers WebFetch a page the slices do not cover, also at line 291 | kept | The checkers have no shell; every page the slices hold came through the cache |
 | multi-agent | `skills/audit-defaults/SKILL.md:112` | WebFetch when the cached read fails | kept | Fallback for when the cached read fails |
@@ -139,7 +138,7 @@ discovery, external-agents, harness-ops and session-flow. Each carries a `fetch-
 
 ## Plugins with all reads kept
 
-ai-briefing, attribution, autonomy, context7, education, event-storming, firecrawl, gaming, guardrails, harness-config, implementation, kindle-dedrm, knowledge, machine-health, miro,
+ai-briefing, attribution, autonomy, context7, education, event-storming, firecrawl, gaming, guardrails, harness-config, implementation, kindle-dedrm, knowledge, machine-health,
 multi-agent, performance, planning, playbooks, playwright, plugin-quality, songwriting,
 source-control, speech, user-interface, wizard, work-items and x.
 
@@ -153,7 +152,7 @@ explainer-video, fleet, formal-verification, github, go-format, harness-memory, 
 instruction-placement, javascript-format, markdown-format, mcp-tools, mutation-testing,
 naming, overengineering, pixel-art, playgrounds, plugin-diagnostics, plugin-profiles,
 powershell-format, prototype, python-format, rate-limits, repo-fleet-hygiene, repo-hygiene,
-retro-audio, review, skill-quality, spelling, sql-server, suno, tdd, testing, testing-hooks, themes,
+retro-audio, review, skill-quality, spelling, tdd, testing, testing-hooks, themes,
 toolchain, user-experience, verification, visualization and writing.
 
 discipline, harness-memory, improvement and instruction-placement read docs pages, but only through

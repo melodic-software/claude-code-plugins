@@ -35,12 +35,13 @@ function renderReleaseStepSummary(
   for (const raw of stdout.split(/\r?\n/u)) {
     const rel = RELEASED_LINE_RE.exec(raw);
     if (rel) {
-      released.push({ plugin: rel[1], oldVer: rel[2], newVer: rel[3], bump: rel[4] ?? "-" });
+      const [, plugin = "", oldVer = "", newVer = "", bump = "-"] = rel;
+      released.push({ plugin, oldVer, newVer, bump });
       continue;
     }
-    const none = BUMP_NONE_LINE_RE.exec(raw);
-    if (none) {
-      bumpNone.push(none[1]);
+    const bumpNonePlugin = BUMP_NONE_LINE_RE.exec(raw)?.[1];
+    if (bumpNonePlugin) {
+      bumpNone.push(bumpNonePlugin);
     }
   }
   if (released.length > 0) {

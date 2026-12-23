@@ -1,3 +1,4 @@
+# test-scope: plugins/source-control/lib/merge-holds.mjs
 """The gate's risk hold enable-auto-merge reads (`lane_risk_refusal`).
 
 Expected values come from the gate's own scoring rules in diff_risk.py,

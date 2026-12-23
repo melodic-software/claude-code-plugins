@@ -38,7 +38,6 @@ export interface PreparedTelemetry {
   readonly writeCreditMarker: boolean;
   readonly jobId: string;
   readonly pass: string;
-  readonly model: string;
   readonly effort: string;
   readonly suites: string;
   readonly outDir: string;
@@ -139,7 +138,6 @@ export function resolveTelemetryFields(params: {
     writeCreditMarker,
     jobId: options?.jobId || defaultJobId,
     pass: core.pass,
-    model: options?.model ?? "",
     effort: resolveEffortField(env, options),
     suites: verdict?.suites ?? "",
     outDir: path.join(core.runnerTemp, core.mode === "pass" ? "pass" : "eval-results"),
@@ -175,7 +173,6 @@ export function runPrepareTelemetry(
       "write-credit-marker": meta.writeCreditMarker,
       "job-id": meta.jobId,
       pass: meta.pass,
-      model: meta.model,
       effort: meta.effort,
       suites: meta.suites,
       "out-dir": meta.outDir,

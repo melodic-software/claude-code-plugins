@@ -105,7 +105,7 @@ the paths it covers, the date the owner granted it, the condition that ends it, 
 required while it holds. When it ends, the `L2` floor applies to those paths again. This
 marketplace's exemption, granted by the owner on 2026-11-18, covers five local paths and ends when
 the repository has no open issues and no open pull requests; the loop-lane convention's
-"Permission modes" section (`docs/contracts/loop-lane/README.md`) names the paths and what stays
+"Permission modes" section (`docs/contracts/loop-lane/consumers-permissions.md`) names the paths and what stays
 required.
 
 A second marketplace exemption, granted by the owner on 2026-12-10, covers the session-flow
