@@ -436,14 +436,14 @@ checkpoint to a durable topic-memory slice, when one exists, and the repository 
 instruction layer. `follow-our-standards` may fetch a remote standards source when the consumer
 declares one and no local checkout exists.
 
-The correctors are zero-config but one: `script-the-deterministic-work` has the optional
-`userConfig` scalar `lever_scope`, which a repository can also set for everyone:
+Two settings change what the correctors do:
 
-| Option | Effect |
-|---|---|
-| `lever_scope` | When `script-the-deterministic-work lever-check` answers build-a-lever: `deterministic` (default) for a mechanical change only, `non-trivial` for judgment-bearing changes too, with an established codemod tool |
+- `lever_scope`, the `userConfig` scalar
+  [`script-the-deterministic-work`](#script-the-deterministic-work) reads.
+- `verification` and `verification_skills.<skill>` (default `light`), repository keys with no user
+  option, which set how much fresh-context verification the correctors run.
 
-Set it through Claude Code's native plugin-config flow
+Set `lever_scope` through Claude Code's native plugin-config flow
 (`/plugin configure discipline@<marketplace>`); it is a personal scalar.
 It also has a repository layer: the `lever_scope` key in
 `discipline.yaml` in the repository's convention home, `docs/conventions` by default (schema: `schemas/discipline.schema.json`), which
