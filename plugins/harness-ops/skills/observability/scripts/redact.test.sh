@@ -41,6 +41,14 @@ assert_eq "a label leaves a readable path whole" "bash /srv/webapp/scripts/a.sh 
 assert_eq "a label hides a key that starts with a slash, its last segment too" "bash x.sh --key [redacted-token]" "$(label "bash x.sh --key /${slashed}tail")"
 assert_eq "a label hides a path given to a credential name" "bash x.sh API_KEY=[redacted]" "$(label "bash x.sh API_KEY=\"$dir/lint-hook\"")"
 assert_eq "a label hides a long name" "bash .../[redacted-token].sh" "$(label "bash $dir/$token.sh")"
+assert_eq "a label hides a slashed key given to a script after an interpreter" "bash x.sh [redacted-token]" "$(label "bash x.sh ${slashed}tail")"
+assert_eq "a label hides a slashed key given to a script run by path" "/path/x.sh [redacted-token]" "$(label "/path/x.sh ${slashed}tail")"
+assert_eq "a label keeps a script name after an interpreter given by path" "/usr/bin/bash .../lint" "$(label "/usr/bin/bash $dir/lint")"
+assert_eq "a label hides URL userinfo before a long host" "curl https://[redacted]@[redacted-token].example.io" "$(label "curl https://user:pw@${token:0:32}.example.io")"
+assert_eq "a label hides URL userinfo before a long path" "curl https://[redacted]@example.[redacted-token].sh" "$(label "curl https://user:pw@example.test$dir/a.sh")"
+assert_eq "a label hides URL userinfo that holds a semicolon" "curl https://[redacted]@example.[redacted-token].sh" "$(label "curl https://user:p;w@example.test$dir/a.sh")"
+assert_eq "a label hides a URL password that holds slashes" "curl https://user:[redacted-token]@host.com" "$(label "curl https://user:${slashed}tail@host.com")"
+assert_eq "a label hides a slashed URL password after a semicolon" "curl https://user:p;[redacted-token]@host.com" "$(label "curl https://user:p;${slashed}tail@host.com")"
 assert_eq "every line is processed" 2 "$(redact "$(printf 'x_KEY=a\ny_KEY=b')" | grep -c redacted)"
 
 if ((FAILED)); then exit 1; fi
