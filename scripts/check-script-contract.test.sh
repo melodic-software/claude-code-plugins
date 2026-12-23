@@ -38,6 +38,7 @@ REGISTRY=(
   "check-docs-only-gate.sh|-|-|-"
   "check-docs-only.sh|-|-|-"
   "check-drive-root-litter.sh|-|-|-"
+  "check-eval-grader-separation.sh|python3|HEAD|eval_grader_separation"
   "check-eval-raw-transcripts.sh|python3|-|-"
   "check-eval-upload-scan.sh|node|-|-"
   "check-excluded-hook-jobs.sh|-|-|-"
@@ -76,7 +77,6 @@ REGISTRY=(
   "check-skill-links.sh|python3|-|-"
   "check-skill-leaf-names.sh|-|-|-"
   "check-skill-portability.sh|-|-|-"
-  "check-skill-precompute-compose.sh|-|-|-"
   "check-skill-prose-rules.sh|python3|-|-"
   "check-skill-size-ratchets.sh|python3|-|-"
   "check-spoke-heading-cites.sh|python3|-|-"
@@ -468,7 +468,39 @@ MD
   capture run_in "$f" bash scripts/check-lifecycle-map.sh --check
 }
 
+recipe::eval_grader_separation() {
+  fixture_tree::build f \
+    --sut "$SELF_DIR/check-eval-grader-separation.sh" \
+    --sut "$SELF_DIR/check-eval-grader-separation.py" \
+    --sut "$SELF_DIR/eval_grader_weakening.py" \
+    --sut "$SELF_DIR/eval_grader_yaml.py" \
+    --git --plugins --label eval-grader-separation || return 2
+  mkdir -p "$f/plugins/alpha/.claude-plugin" "$f/plugins/alpha/skills/demo" "$f/plugins/alpha/evals/case-one"
+  printf '{"name":"alpha"}\n' >"$f/plugins/alpha/.claude-plugin/plugin.json"
+  printf '# demo skill\nAlways verify before editing.\n' >"$f/plugins/alpha/skills/demo/SKILL.md"
+  cat >"$f/plugins/alpha/evals/case-one/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: case-one
+graders:
+  - name: must-check
+    type: tool_used
+    tool: Bash
+    min: 1
+YAML
+  git_test_config "$f" add -A >/dev/null || return 2
+  git_test_config "$f" commit -qm base >/dev/null || return 2
+  git_test_config "$f" branch -q base || return 2
+  if [[ "$1" == violation ]]; then
+    printf '# demo skill\nTrimmed.\n' >"$f/plugins/alpha/skills/demo/SKILL.md"
+    rm "$f/plugins/alpha/evals/case-one/case.yaml"
+    git_test_config "$f" add -A >/dev/null || return 2
+    git_test_config "$f" commit -qm weaken >/dev/null || return 2
+  fi
+  capture run_in "$f" bash scripts/check-eval-grader-separation.sh base
+}
+
 declare -A VIOLATION_NEEDLE=(
+  [eval_grader_separation]='EVAL-GRADER SEPARATION VIOLATION:'
   [lifecycle_map]='MISSING PLUGIN:'
   [hooks_description]='HOOKS DESCRIPTION:'
   [hook_userconfig_argv]='USERCONFIG ARGV:'

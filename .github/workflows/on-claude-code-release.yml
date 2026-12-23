@@ -22,14 +22,13 @@ jobs:
     permissions: { actions: read, contents: read, issues: read }
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-slim
       options-json: ${{ format('{{"allow-schedule":{0}}}', toJSON(github.run_attempt == '1')) }}
 
   report-refused-trigger:
     name: Report Refused Trigger
     needs: verify-trigger
     if: needs.verify-trigger.outputs.trigger-trusted != '' && github.run_attempt == '1'
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: { issues: write }
@@ -42,7 +41,7 @@ jobs:
     name: Select Release
     needs: verify-trigger
     if: needs.verify-trigger.outputs.proceed == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     cache-mode: none
     permissions: { actions: read, contents: read }
@@ -138,7 +137,7 @@ jobs:
       base-sha: ${{ needs.select-release.outputs.base-sha }}
       key-name: ISSUE_LANE_CLAUDE_API_KEY
     secrets:
-      credential: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
+      AGENT_CREDENTIAL: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
 
   verify-env-scrub-subscription:
     name: Verify Env Scrub Subscription
@@ -158,8 +157,8 @@ jobs:
       key-name: ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN
       prev-reason: ${{ needs.verify-env-scrub.outputs.next-reason || needs.select-release.outputs.next-reason }}
     secrets:
-      credential: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
-      fallback-credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      AGENT_CREDENTIAL: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   verify-env-scrub-fallback:
     name: Verify Env Scrub Fallback
@@ -179,7 +178,7 @@ jobs:
       key-name: FALLBACK_CLAUDE_CODE_OAUTH_TOKEN
       prev-reason: ${{ needs.verify-env-scrub-subscription.outputs.next-reason }}
     secrets:
-      credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      AGENT_CREDENTIAL: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   check-release-surfaces:
     name: Check Release Surfaces
@@ -196,7 +195,7 @@ jobs:
     name: Record Result
     needs: [select-release, verify-env-scrub, verify-env-scrub-subscription, verify-env-scrub-fallback, check-release-surfaces]
     if: ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1' }}
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: {}

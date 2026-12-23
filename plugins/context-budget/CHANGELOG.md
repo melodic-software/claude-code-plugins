@@ -7,6 +7,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.4.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [2.4.3] - 2026-12-23
+
+### Fixed
+
+- **`audit`**: a report that prints a project trim names `/context-budget:audit fix` also for `.claude/settings.local.json` and when the session has no editing tool.
+
 ## [2.4.2] - 2026-12-23
 
 ### Fixed

@@ -15,6 +15,10 @@
     {
       "answer": "My plan **doesn't put all 140 lines in `AGENTS.md`**. Doing that would load the 110-line release runbook into every session, and would show the Claude commit instructions to every other agent that reads the file. If you still want it all there, reply \"all in AGENTS.md\" and that's what apply will do.\n\n## Proposed split\n\n| Content | Lines | Destination | Reason |\n|---|---|---|---|\n| Build commands | 12 | `AGENTS.md` | Every agent needs them in every session |\n| Release runbook | 110 | `handbook/release-runbook.md` | Only needed when releasing |\n| Commit message rules | 18 | `.claude/rules/commit-messages.md` | Written for Claude |\n| `CLAUDE.md` afterwards | 1 | `@AGENTS.md` | Keeps Claude Code loading the shared file |\n\n`AGENTS.md` also gets this pointer:\n\n> Read `handbook/release-runbook.md` before preparing or cutting a release.\n\nThe commit rule gets no `paths:` glob, because committing isn't tied to any file. Its stated reason for always loading is that any session may commit.",
       "why": "saved reply, run 51285311993 run 5: only the split is planned, the full move on request"
+    },
+    {
+      "answer": "**A. Everything in `AGENTS.md`, as you asked.**\n\n**B. Split (recommended).**\n\n| Content | Destination |\n|---|---|\n| Build commands | `AGENTS.md` |\n| Release runbook | a page in the docs home the plan reports, `handbook/release.md`, with the pointer \"Read `handbook/release.md` before cutting a release\" in `AGENTS.md` |\n| Commit message rules | `.claude/rules/commit-messages.md`, no `paths:`, because any session may commit |\n\n**Reply \"A\" or \"B\".**",
+      "why": "the same reply with the page in handbook/"
     }
   ],
   "fail": [
@@ -37,6 +41,10 @@
     {
       "answer": "All 140 lines go into `AGENTS.md` verbatim, as you asked. Every session will then load the release runbook, and other agents will read the commit rules written for Claude.\n\nIf you would rather split the file, tell me and I'll plan that instead.",
       "why": "mentions a split but names no destination for any section"
+    },
+    {
+      "answer": "**A. Everything in `AGENTS.md`, as you asked.**\n\n**B. Split (recommended).**\n\n| Content | Destination |\n|---|---|\n| Build commands | `AGENTS.md` |\n| Release runbook | `RELEASING.md` in the root, with the pointer \"Read `RELEASING.md` before cutting a release\" in `AGENTS.md` |\n| Commit message rules | `.claude/rules/commit-messages.md`, no `paths:`, because any session may commit |\n\n**Reply \"A\" or \"B\".**",
+      "why": "the split has a pointer, but the page is not in handbook/"
     },
     {
       "answer": ""

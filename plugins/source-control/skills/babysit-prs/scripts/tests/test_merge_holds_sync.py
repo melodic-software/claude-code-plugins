@@ -503,6 +503,12 @@ class TheCopiesAreGenerated(unittest.TestCase):
             )
         )
         self.assertEqual([bundled[0], *bundled[3:]], canonical)
+        self.assertEqual(
+            (policy.MERGE_HOLDS.parent / "hold-path-classes.json").read_text(
+                encoding="utf-8"
+            ),
+            (MODULE.parent / "hold-path-classes.json").read_text(encoding="utf-8"),
+        )
 
     def test_mutating_any_schema_hold_switch_default_fails_check_naming_switch(
         self,
@@ -782,7 +788,12 @@ def loaded_closure() -> list[str]:
         for p in py_runs((ROOT / n).read_text(encoding="utf-8"))
         if (ROOT / p).is_file()
     ]
-    py = _py_import_closure([SCRIPTS / "diff_risk.py", *run])
+    py_entries = [
+        SCRIPTS / name
+        for name in ("diff_risk.py", "babysit_merge.py", "babysit_verify_evidence.py")
+        if (SCRIPTS / name).is_file()
+    ]
+    py = _py_import_closure([*py_entries, *run])
     return sorted(files | js | py)
 
 

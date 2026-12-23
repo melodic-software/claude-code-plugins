@@ -1,9 +1,8 @@
 # Gather-block composition record
 
-Owner doc for one harness claim that many skills in this marketplace repeat: a skill's whole
-pre-compute block reaches the shell as a single invocation, so a git-bearing block is one compound
-git command and a worktree-isolated session refuses it. Cite this heading instead of restating the
-claim.
+Owner doc for the gather-block rule text that many skills in this marketplace carry, and for what a
+worktree-isolated session does with a skill's pre-compute block. Cite this page instead of restating
+either.
 
 The record of which Bash shapes a worktree-isolated session accepts at body time and in subagents
 is owned by `/source-control:worktree`, under "Accepted command shapes for body-time and subagent
@@ -22,33 +21,37 @@ A skill whose body reads none of the gathered values carries no gather section a
 
 ## The pre-compute block runs as one shell invocation
 
-**Claim.** Claude Code submits the commands in a skill's `## Pre-computed context` block to the
-shell as one invocation rather than one call per line. A block that carries a git command
-therefore reads to a worktree-isolated session as a compound command containing git, which that
-session's isolation check refuses. Git reads a skill needs on every run belong in separate body
-calls, one command per call, where each is screened on its own.
+This heading keeps its name because the generated blocks and other skills link to it.
 
-**Basis.** Three sources, none of which alone settles it:
+**Why git reads are body calls.** A pre-computed command that fails or is refused stops the whole
+skill from loading. A body call that fails leaves one value unknown, and the skill carries on.
 
-- [Skills: inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
-  documents the injection mechanism. It does not state how a block's commands are grouped into
-  invocations, so the composition itself is not a documented fact.
-- Worktree isolation. **Pointer**: when checking which command shapes a worktree-isolated session
-  refuses, fetch
+- **Pointer**: when checking what a failed or refused command does to the load, fetch
+  [Skills: when an injected command fails](https://code.claude.com/docs/en/skills#when-an-injected-command-fails)
+  and
+  [Skills: permission checks on injected commands](https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands)
+  live.
+
+A git command that shares a block with other lines is no reason to refuse the block: no session and
+no gate does so.
+
+**Claim.** A worktree-isolated session runs a `## Pre-computed context` block that holds a git
+command and other lines. It refuses the block when a command runs git outside the session's own
+worktree, for example `git -C <main checkout>`.
+
+**Basis.**
+
+- A probe on 2026-12-23 with Claude Code 2.1.357, in a throwaway repository, by
+  `claude -p --worktree` and by a subagent with `isolation: worktree`. A block of one git line and
+  two other lines, and a block of three git lines with pipes and `||` lists, both ran. The control,
+  a block with `git -C <main checkout> status`, was refused both ways.
+- **Pointer**: when checking which command shapes a worktree-isolated session refuses, fetch
   [Worktrees: how Claude Code enforces isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)
   and
   [Errors: command blocked by the worktree isolation checks](https://code.claude.com/docs/en/errors#command-blocked-by-the-worktree-isolation-checks)
   live.
-- [`scripts/check-skill-precompute-compose.sh`](../../../scripts/check-skill-precompute-compose.sh)
-  in this repository encodes the observed behavior. It warns about a skill whose pre-compute block
-  holds a git command together with more than one injection line, which is the shape that breaks
-  only in isolated agents while continuous integration stays green. It fails only under `--strict`.
 
-**Verified.** The composition half, 2026-09-06, against Claude Code 2.1.263 and the skills page.
+**Recheck trigger.** The worktrees page changes its isolation checks, or a release note names skill
+shell injection or worktree isolation.
 
-**Recheck trigger.** Any of these: the skills page gains or loses a statement about how a block's
-commands are submitted to the shell; a release note names skill shell injection or worktree
-isolation; or `check-skill-precompute-compose.sh` stops reporting the git-plus-multiple-lines shape.
-
-**Scope.** The composition claim is the half this record has to defend. The isolation half is documented
-upstream and stands on the worktrees page alone.
+**Scope.** The probe did not test how Claude Code groups a block's commands.
