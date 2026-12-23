@@ -542,6 +542,19 @@ rc=$?
 assert_eq "glob-tools exit 2 fails closed" "1" "$rc"
 assert_contains "glob-tools stderr is shown" "$out" "glob-tools: boom"
 
+write_rule "$TMP" "ext/rules/a.md" "nowhere/*.ts"
+ln -s a.md "$TMP/ext/rules/b.md"
+r_ext="$(new_repo)"
+printf 'a\n' >"$r_ext/a.txt"
+commit_all "$r_ext" base
+ln -s "../ext" "$r_ext/.claude"
+git -C "$r_ext" add -A
+out="$(bash "$SCRIPT" --staged --root "$r_ext" 2>&1)"
+rc=$?
+assert_eq "rules linked from outside the repository are checked" "1" "$rc"
+assert_eq "two paths to one outside file report once" \
+  ".claude/rules/a.md:1: paths glob 'nowhere/*.ts' is zero-match; fix the glob or retire the rule" "$out"
+
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

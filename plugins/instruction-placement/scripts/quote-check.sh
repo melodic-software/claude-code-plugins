@@ -170,7 +170,8 @@ for i in "${!IDS[@]}"; do
   if [[ -z "$anchor" ]]; then
     section="$(cat "$file")"
   else
-    sid="$(bash "$DOCS_CACHE" map --file "$file" 2>/dev/null | awk -F'\t' -v anchor="$anchor" "$SECTION_AWK")"
+    [[ -f "$file.map" ]] || bash "$DOCS_CACHE" map --file "$file" >"$file.map" 2>/dev/null
+    sid="$(awk -F'\t' -v anchor="$anchor" "$SECTION_AWK" "$file.map")"
     if [[ -z "$sid" ]]; then
       drift "$id" "$url" "$quote" "(the page has no section #$anchor)"
       continue
