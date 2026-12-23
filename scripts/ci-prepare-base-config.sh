@@ -16,6 +16,7 @@ fi
 PATHS=(
   docs/conventions/work-items.yaml
   .github/scripts/pr-merge/merge-holds.mjs
+  .github/scripts/pr-merge/hold-path-classes.json
   docs/conventions/pr-pipeline.yaml
   docs/conventions/source-control.yaml
 )

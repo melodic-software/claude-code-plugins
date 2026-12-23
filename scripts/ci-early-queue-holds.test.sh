@@ -39,7 +39,7 @@ fi
 
 RULES="$TMP_ROOT/rules"
 mkdir -p "$RULES"
-cp "$ROOT/.github/scripts/pr-merge/merge-holds.mjs" "$ROOT/.github/actions/log-api-budget/api-budget.bash" "$RULES/"
+cp "$ROOT/.github/scripts/pr-merge/merge-holds.mjs" "$ROOT/.github/scripts/pr-merge/hold-path-classes.json" "$ROOT/.github/actions/log-api-budget/api-budget.bash" "$RULES/"
 
 mkdir -p "$TMP_ROOT/bin"
 cat >"$TMP_ROOT/bin/gh" <<'EOF'

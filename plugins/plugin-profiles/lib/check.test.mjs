@@ -21,6 +21,12 @@ function run(files, { installed = [] } = {}) {
   return checkProfiles({ files: readProfileFiles(levels), catalog: CATALOG, installed: new Set(installed) });
 }
 
+function failsOnce(files, pattern) {
+  const { failures } = run(files);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], pattern);
+}
+
 test("AC5: shipped profiles that name only catalogued plugins of the catalog's marketplace pass", () => {
   assert.deepEqual(run({}), { failures: [], reports: [] });
 });
@@ -93,27 +99,19 @@ test("links to another marketplace's plugin, to a changed target, and from an un
 });
 
 test("AC5: a shipped profile naming a plugin the catalog lacks fails, naming the profile and the plugin", () => {
-  const { failures } = run({ "shipped/build.yaml": `description: Build.\nplugins: [impl@${M}, nope@${M}]\n` });
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /build\.yaml.*nope@melodic-software.*not in the catalog/);
+  failsOnce({ "shipped/build.yaml": `description: Build.\nplugins: [impl@${M}, nope@${M}]\n` }, /build\.yaml.*nope@melodic-software.*not in the catalog/);
 });
 
 test("AC5: a shipped id whose marketplace is not the catalog's fails and names the fix", () => {
-  const { failures } = run({ "shipped/build.yaml": "description: Build.\nplugins: [impl@melodic]\n" });
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /impl@melodic.*write impl@melodic-software/);
+  failsOnce({ "shipped/build.yaml": "description: Build.\nplugins: [impl@melodic]\n" }, /impl@melodic.*write impl@melodic-software/);
 });
 
 test("AC5, design round 3: interface-design lacking a planning member fails, naming the member", () => {
-  const { failures } = run({ "shipped/interface-design.yaml": `description: Plan with screens.\nplugins: [plan@${M}, ui@${M}]\n` });
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /interface-design.*design@melodic-software/);
+  failsOnce({ "shipped/interface-design.yaml": `description: Plan with screens.\nplugins: [plan@${M}, ui@${M}]\n` }, /interface-design.*design@melodic-software/);
 });
 
 test("AC24: a shipped profile that excludes an always-on member fails", () => {
-  const { failures } = run({ "shipped/build.yaml": `description: Build.\nplugins: [impl@${M}]\nexclude: [guard@${M}]\n` });
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /build.*excludes always-on member guard@melodic-software/);
+  failsOnce({ "shipped/build.yaml": `description: Build.\nplugins: [impl@${M}]\nexclude: [guard@${M}]\n` }, /build.*excludes always-on member guard@melodic-software/);
 });
 
 test("#17038: a shipped profile with always_on false may exclude an always-on member", () => {
@@ -132,9 +130,7 @@ test("a shipped list out of alphabetical order fails, naming the first name out 
 });
 
 test("a shipped profile with no description line fails", () => {
-  const { failures } = run({ "shipped/build.yaml": `plugins: [impl@${M}]\n` });
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /build\.yaml.*description/);
+  failsOnce({ "shipped/build.yaml": `plugins: [impl@${M}]\n` }, /build\.yaml.*description/);
 });
 
 test("AC5: installed plugins of a governed marketplace that no profile names are reported, not failed", () => {

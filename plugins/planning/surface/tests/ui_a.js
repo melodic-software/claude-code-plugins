@@ -285,20 +285,20 @@ async page => {
   ok("with no answered question the summary has no Decisions table or heading but still renders its other sections", !sum0.table && !sum0.decisions && sum0.loose, JSON.stringify(sum0));
   await stripped.close();
 
-  const pillOf = p => p.evaluate(() => ({cls: document.getElementById("pill").className, text: document.getElementById("pill").textContent}));
-  const wake = p => p.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
-  const hung = await page.context().newPage();
-  await hung.route("**/api/state", () => {}); await hung.route("**/events", () => {});
-  await hung.goto(base, {waitUntil: "domcontentloaded"}); await wake(hung); await hung.waitForTimeout(500);
-  const pc = await pillOf(hung);
+  const pillWhen = async handler => {
+    const p = await page.context().newPage();
+    await p.route("**/api/state", handler); await p.route("**/events", handler);
+    await p.goto(base, {waitUntil: "domcontentloaded"});
+    await p.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
+    await p.waitForTimeout(500);
+    const pill = await p.evaluate(() => ({cls: document.getElementById("pill").className, text: document.getElementById("pill").textContent}));
+    await p.close();
+    return pill;
+  };
+  const pc = await pillWhen(() => {});
   ok("before any connection result the pill reads Connecting, not Connection lost", /\bconnecting\b/.test(pc.cls) && pc.text === "Connecting", JSON.stringify(pc));
-  await hung.close();
-  const refused = await page.context().newPage();
-  await refused.route("**/api/state", r => r.abort()); await refused.route("**/events", r => r.abort());
-  await refused.goto(base, {waitUntil: "domcontentloaded"}); await wake(refused); await refused.waitForTimeout(500);
-  const pd = await pillOf(refused);
+  const pd = await pillWhen(r => r.abort());
   ok("after a failed connection attempt the pill reads Connection lost", /\boffline\b/.test(pd.cls) && /^Connection lost/.test(pd.text), JSON.stringify(pd));
-  await refused.close();
 
   await pick("N2");
   await page.click("#note"); await page.keyboard.type("Keep this note"); await page.keyboard.press("Escape"); await page.keyboard.press("1");

@@ -10,7 +10,7 @@ jobs:
     name: Clean Merge Group Zombies
     if: github.event_name == 'merge_group'
     continue-on-error: true
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 3
     cache-mode: none
     permissions: { actions: write, contents: read }
@@ -69,7 +69,7 @@ jobs:
     name: Lint Shell
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 15
     permissions: { contents: read, checks: read }
     env:
@@ -169,7 +169,7 @@ jobs:
     name: Test Bash (${{ matrix.partition }})
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions: { contents: read }
     strategy:
@@ -314,7 +314,7 @@ jobs:
       - check-tests
       - check-hook-budget-windows
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     cache-mode: none
     env:

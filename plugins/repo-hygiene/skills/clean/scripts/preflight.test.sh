@@ -35,19 +35,17 @@ rm -rf "$build_root"
 if [[ -d /proc/$$ ]] && command -v pgrep >/dev/null 2>&1; then
   tmp="$(mktemp -d)"
   PIDS=()
+  spawn_fixture() {
+    (cd "$1" && exec -a "$2" sleep 60) &
+    PIDS+=("$!")
+  }
   trap 'kill "${PIDS[@]}" 2>/dev/null; rm -rf "$tmp"' EXIT
-  mkdir -p "$tmp/repoA" "$tmp/repoB" "$tmp/repoAx" "$tmp/other"
-  (cd "$tmp/repoA" && exec -a dotnet-fixture-in sleep 60) &
-  PIDS+=($!)
-  (cd "$tmp/other" && exec -a dotnet-fixture-out sleep 60) &
-  PIDS+=($!)
-  (cd "$tmp/other" && exec -a "dotnet-fixture-arg $tmp/repoA/src" sleep 60) &
-  PIDS+=($!)
-  (cd "$tmp/repoAx" && exec -a dotnet-fixture-sib sleep 60) &
-  PIDS+=($!)
-  mkdir -p "$tmp/repoA/src"
-  (cd "$tmp" && exec -a "dotnet-fixture-rel repoA/src/app.csproj" sleep 60) &
-  PIDS+=($!)
+  mkdir -p "$tmp/repoA/src" "$tmp/repoB" "$tmp/repoAx" "$tmp/other"
+  spawn_fixture "$tmp/repoA" dotnet-fixture-in
+  spawn_fixture "$tmp/other" dotnet-fixture-out
+  spawn_fixture "$tmp/other" "dotnet-fixture-arg $tmp/repoA/src"
+  spawn_fixture "$tmp/repoAx" dotnet-fixture-sib
+  spawn_fixture "$tmp" "dotnet-fixture-rel repoA/src/app.csproj"
   (cd "$tmp/repoA" && exec -a dotnet-fixture-chain bash -c "bash '$PREFLIGHT' '$tmp/repoA' >'$tmp/chain.out' 2>&1") &
   CHAIN=$!
   PIDS+=("$CHAIN")

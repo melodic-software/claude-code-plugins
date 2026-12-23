@@ -8,7 +8,7 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 source "$SCRIPT_DIR/lib/real-tool.sh"
 
 AUDIT="$SCRIPT_DIR/git-branch-audit.sh"
-TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"
+TEST_TMPDIR="$(mktemp -d)" && TEST_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 

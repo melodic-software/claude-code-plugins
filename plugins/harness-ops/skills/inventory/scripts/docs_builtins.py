@@ -18,7 +18,13 @@ import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
+
+import path_lookup
+
+_which: Callable[[str], str | None] = cast(Any, path_lookup).which_absolute
 
 COMMANDS_URL = "https://code.claude.com/docs/en/commands.md"
 CHANGELOG_URL = (
@@ -65,23 +71,6 @@ _FETCHER = Path(__file__).resolve().parents[3] / "scripts" / "fetch-docs.sh"
 _FETCH_TIMEOUT = 300
 _FETCH_REQUEST_MAX = 120
 _FETCH_RETRY_WAIT = _FETCH_TIMEOUT - 2 * _FETCH_REQUEST_MAX
-
-
-def _which(name: str) -> str | None:
-    """`name` on PATH, from absolute entries only. On Windows `shutil.which`
-    searches the current directory first, so a git or bash planted in an
-    untrusted checkout would run."""
-    exts = [""]
-    if sys.platform == "win32":
-        exts = os.environ.get("PATHEXT", ".EXE").lower().split(os.pathsep)
-    for entry in os.environ.get("PATH", "").split(os.pathsep):
-        if not entry or not Path(entry).is_absolute():
-            continue
-        for ext in exts:
-            candidate = Path(entry) / f"{name}{ext}"
-            if candidate.is_file() and os.access(candidate, os.X_OK):
-                return str(candidate)
-    return None
 
 
 def find_bash() -> str | None:

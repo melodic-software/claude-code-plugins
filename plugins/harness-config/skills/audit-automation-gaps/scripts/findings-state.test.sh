@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/findings-state.sh"
 PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
@@ -25,7 +25,7 @@ skip() {
 }
 host_makes_symlinks() {
   local d rc=1
-  d="$(mktemp -d)"
+  d="$(mktemp -d)" || exit 2
   printf 'x\n' >"$d/target"
   if ln -s target "$d/link" 2>/dev/null &&
     [[ -L "$d/link" ]] && [[ "$(readlink "$d/link" 2>/dev/null)" == "target" ]]; then
@@ -34,23 +34,19 @@ host_makes_symlinks() {
   rm -rf "$d"
   return "$rc"
 }
-assert_file() {
-  if [[ -f "$2" ]]; then pass "$1"; else fail "$1" "no such file: $2"; fi
-}
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed" >&2
   exit 0
 fi
 
-run() {
-  CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" "$@"
-}
 run_copy() {
   local copy="$1"
   shift
   CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$copy" "$@"
 }
+run() { run_copy "$SCRIPT" "$@"; }
+run_unset() { (unset CLAUDE_PLUGIN_DATA && run "$@"); }
 
 DATA="$TEST_TMPDIR/plugin-data"
 mkdir -p "$DATA"
@@ -113,32 +109,27 @@ assert_exit "a non-repository directory still keys" 0 "$rc"
 assert_contains "the non-repository rung is used" "$OUT" "state_key=nonrepo/"
 
 rc=0
-OUT=$(env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
-  bash "$SCRIPT" paths --root "$REPO_A" 2>&1) || rc=$?
+OUT=$(run_unset paths --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "paths exits 2 with no --plugin-data and no exported placeholder" 2 "$rc"
 assert_contains "the refusal names why the placeholder is unavailable in Bash" "$OUT" \
   "not exported to the Bash tool"
 assert_contains "the refusal names the remedy" "$OUT" "pass the path substituted into the skill text"
 
 rc=0
-OUT=$(env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
-  bash "$SCRIPT" write --root "$REPO_A" --findings "$GOOD" 2>&1) || rc=$?
+OUT=$(run_unset write --root "$REPO_A" --findings "$GOOD" 2>&1) || rc=$?
 assert_exit "write exits 2 with no --plugin-data" 2 "$rc"
 assert_contains "write's refusal is the same loud one" "$OUT" "not exported to the Bash tool"
 
 rc=0
-OUT=$(env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
-  bash "$SCRIPT" read --root "$REPO_A" 2>&1) || rc=$?
+OUT=$(run_unset read --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "read exits 2 with no --plugin-data" 2 "$rc"
 
 rc=0
-OUT=$(env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
-  bash "$SCRIPT" list --root "$REPO_A" 2>&1) || rc=$?
+OUT=$(run_unset list --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "list exits 2 with no --plugin-data" 2 "$rc"
 
 rc=0
-OUT=$(CLAUDE_PLUGIN_DATA="$DATA" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
-  bash "$SCRIPT" paths --root "$REPO_A" 2>&1) || rc=$?
+OUT=$(CLAUDE_PLUGIN_DATA="$DATA" run paths --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "an exported CLAUDE_PLUGIN_DATA is honored where it exists" 0 "$rc"
 assert_contains "the exported value is the one used" "$OUT" "plugin_data=$DATA"
 
@@ -673,8 +664,7 @@ if PATH="$NOJQ_BIN" bash -c 'command -v git >/dev/null 2>&1 && ! command -v jq >
   assert_exit "the stored run this case reads back is valid while jq is present" 0 "$rc"
 
   rc=0
-  OUT=$(PATH="$NOJQ_BIN" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" \
-    read --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
+  OUT=$(PATH="$NOJQ_BIN" run read --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
   assert_exit "read exits 2 with no jq, the prerequisite code and not the damaged-state one" 2 "$rc"
   assert_contains "the refusal names jq as the missing prerequisite" "$OUT" "jq is required"
   assert_not_contains "a valid stored run is never blamed for a missing jq" \
@@ -683,19 +673,16 @@ if PATH="$NOJQ_BIN" bash -c 'command -v git >/dev/null 2>&1 && ! command -v jq >
     "$OUT" "something outside this script wrote it"
 
   rc=0
-  OUT=$(PATH="$NOJQ_BIN" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" \
-    list --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
+  OUT=$(PATH="$NOJQ_BIN" run list --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
   assert_exit "list still answers with no jq, because it uses none" 0 "$rc"
   assert_contains "and it serves the recorded run" "$OUT" '"run_id":"nojq"'
 
   rc=0
-  OUT=$(PATH="$NOJQ_BIN" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" \
-    paths --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
+  OUT=$(PATH="$NOJQ_BIN" run paths --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
   assert_exit "paths still answers with no jq, because it uses none" 0 "$rc"
 
   rc=0
-  OUT=$(PATH="$NOJQ_BIN" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" \
-    write --plugin-data "$NOJQ_DATA" --root "$REPO_A" --run-id nojq-2 --findings "$GOOD" 2>&1) || rc=$?
+  OUT=$(PATH="$NOJQ_BIN" run write --plugin-data "$NOJQ_DATA" --root "$REPO_A" --run-id nojq-2 --findings "$GOOD" 2>&1) || rc=$?
   assert_exit "write exits 2 with no jq" 2 "$rc"
   assert_contains "write names jq too" "$OUT" "jq is required"
 else

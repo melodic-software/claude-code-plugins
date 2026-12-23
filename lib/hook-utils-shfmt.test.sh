@@ -249,35 +249,46 @@ refused_with 'refused when shfmt prints no JSON' "$d"
 d=$(stub_dir slow jq sleep)
 stub_shfmt "$d" 'exec sleep 30'
 refused_with 'refused when shfmt exceeds the timeout' "$d" 1
-# A syntax error from the real shfmt.
-# shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "echo (" :' -- "$_T_ROOT" 2>&1)
+child_parse() {
+  # shellcheck disable=SC2016  # the child shell expands these
+  env "${@:2}" "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$1" 2>&1
+}
+child_segments() {
+  # shellcheck disable=SC2016  # the child shell expands these
+  "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" "$1" 2>&1
+}
+out=$(child_parse 'echo (')
 rc=$?
 if ((rc == 2)) && [[ "$out" == *BLOCKED* ]]; then
   ok 'a syntax error is refused'
 else
   fail "a syntax error: exit $rc, [$out]"
 fi
+reason_run() {
+  reason_out=$(HOME=${3:-$HOME} "$BASH_BIN" -c "$reader_child" -- "$_T_ROOT" "${2:-5}" "$1" 2>&1)
+}
+reason_has() {
+  if [[ "$reason_out" == *"$2"* ]]; then ok "$1"; else fail "$1: [$2] not in [$reason_out]"; fi
+}
 reason_is() {
-  local out
-  out=$(HOME=${5:-$HOME} "$BASH_BIN" -c "$reader_child" -- "$_T_ROOT" "${4:-5}" "$3" 2>&1)
-  if [[ "$out" == *"$2"* ]]; then ok "$1"; else fail "$1: [$2] not in [$out]"; fi
+  reason_run "${@:3}"
+  reason_has "$1" "$2"
 }
 nohome="$_T_TMP/nohome"
 reason_is 'the refusal names a missing shfmt' 'shfmt is not on PATH' "$(stub_dir no-shfmt jq)" 5 "$nohome"
 reason_is 'the refusal names a missing jq' 'jq is not on PATH' "$(stub_dir no-jq shfmt)"
 reason_is 'the refusal names the timeout' 'shfmt ran past 1 s' "$(stub_dir slow jq sleep)" 1
-reason_is 'the timeout refusal names status 142' 'shfmt ran past 1 s (status 142 after ' "$(stub_dir slow jq sleep)" 1
+reason_has 'the timeout refusal names status 142' 'shfmt ran past 1 s (status 142 after '
 d=$(stub_dir signaled jq)
 # shellcheck disable=SC2016  # the stub expands these
 stub_shfmt "$d" 'kill -TERM $$'
 reason_is 'a signal death is not called a timeout' 'shfmt or jq ended on signal 15 after ' "$d"
-reason_is 'a signal death names its status' 'not on the 5 s bound (status 143)' "$d"
+reason_has 'a signal death names its status' 'not on the 5 s bound (status 143)'
 d=$(stub_dir orphaned jq)
 # shellcheck disable=SC2016  # the stub expands these
 stub_shfmt "$d" 'kill -KILL $PPID'
 reason_is 'a lost exit status is not called a timeout' "shfmt's exit status never reached its reader" "$d"
-reason_is 'a lost exit status names status 254' 'inside the 5 s bound (status 254)' "$d"
+reason_has 'a lost exit status names status 254' 'inside the 5 s bound (status 254)'
 refused_with 'refused when the exit status never reaches the reader' "$d"
 d=$(stub_dir slow-jq timeout sleep cat)
 stub_shfmt "$d" 'cat >/dev/null; exit 1'
@@ -297,15 +308,13 @@ if [[ "$out" == *'shfmt rejects it as bash: <standard input>:1:1: not bash'* && 
 else
   fail "a bash re-read past the bound with no timeout command: [$out]"
 fi
-# shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "echo x; fi" :' -- "$_T_ROOT" 2>&1)
+out=$(child_parse 'echo x; fi')
 if [[ "$out" == *'shfmt rejects it as bash: '*'can only be used to end an'* ]]; then
   ok 'the refusal quotes the syntax error shfmt reports'
 else
   fail "the refusal for a syntax error: [$out]"
 fi
-# shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :; echo "rc=$?"' -- "$_T_ROOT" 2>&1)
+out=$(child_segments 'cat <<E; echo x')
 if [[ "$out" == *'got no parse ('*'unclosed here-document'* || "$out" == *'got no parse (a here-doc with no closing delimiter line'* ]] &&
   [[ "$out" != *'rc='* ]]; then
   ok 'a here-doc with no closing line is refused on every shfmt version'
@@ -314,8 +323,7 @@ else
 fi
 reader_refuses() {
   local out
-  # shellcheck disable=SC2016  # the child shell expands these
-  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :; echo "rc=$?"' -- "$_T_ROOT" "$2" 2>&1)
+  out=$(child_segments "$2")
   if [[ "$out" == *"got no parse ($3"* && "$out" != *'rc='* ]]; then
     ok "$1"
   else
@@ -353,21 +361,15 @@ hd_line_split=(
   'a command substitution spanning a newline in a later regex group' $'cat <<E; [[ x =~ ($(:\n)) ]]\nE\necho HIT >&2\nE'
   'a bare newline in a later regex group' $'cat <<E; [[ x =~ (\n) ]]\nE\necho HIT >&2\nE'
   'a later regex group spanning a newline, closing line first' $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\nE\necho HIT >&2\nE'
-)
-for ((i = 0; i < ${#hd_line_split[@]}; i += 2)); do
-  reader_refuses "a here-doc with ${hd_line_split[i]} on its operator line is refused" \
-    "${hd_line_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
-done
-hd_header_split=(
   'a backslash-newline inside a while header' $'cat <<E | while \\\nread -r l; do :; done\nx\nE\necho HIT >&2\nE'
   'a backslash-newline before do' $'cat <<E | while read -r l; \\\ndo :; done\nx\nE\necho HIT >&2\nE'
   'a backslash-newline before then' $'if cat <<E; \\\nthen :; fi\nx\nE\necho HIT >&2\nE'
   'a backslash-newline inside a brace group' $'cat <<E | { \\\n:; }\nx\nE\necho HIT >&2\nE'
   'a quoted newline in a while header' $'cat <<E | while [ "x\ny" ]; do break; done\nx\nE\necho HIT >&2\nE'
 )
-for ((i = 0; i < ${#hd_header_split[@]}; i += 2)); do
-  reader_refuses "a here-doc with ${hd_header_split[i]} on its operator line is refused" \
-    "${hd_header_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
+for ((i = 0; i < ${#hd_line_split[@]}; i += 2)); do
+  reader_refuses "a here-doc with ${hd_line_split[i]} on its operator line is refused" \
+    "${hd_line_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
 done
 # shellcheck disable=SC2016  # literal $ in the commands and expected segments
 hd_header_open=(
@@ -380,27 +382,23 @@ hd_header_open=(
   'an if nested in a while' $'cat <<E | while read -r l; do if true; then\nbody\nE\necho "got:$l"; fi; done' '<cat><read -r l><true><echo got:$l>'
 )
 for ((i = 0; i < ${#hd_header_open[@]}; i += 3)); do
-  # shellcheck disable=SC2016  # the child shell expands these
-  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
-    "${hd_header_open[i + 1]}" 2>&1)
+  out=$(child_segments "${hd_header_open[i + 1]}")
   if [[ "$out" == "${hd_header_open[i + 2]} rc=0" ]]; then
     ok "a here-doc with ${hd_header_open[i]} on its operator line parses: bash and shfmt both start its text on the next line"
   else
     fail "a here-doc with ${hd_header_open[i]} on its operator line: [$out]"
   fi
 done
-# shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
-  $'echo $((1<<2)); cat <<C <<D\nC\nd\nD\ncat <<A <<B\na\nA\nb\nB\necho OK' 2>&1)
+out=$(child_segments \
+  $'echo $((1<<2)); cat <<C <<D\nC\nd\nD\ncat <<A <<B\na\nA\nb\nB\necho OK')
 # shellcheck disable=SC2016  # a literal $(( in the expected segment
 if [[ "$out" == '<echo $((1<<2))><cat><cat><echo OK> rc=0' ]]; then
   ok 'a shift before a here-doc, and two here-docs on one line, still parse'
 else
   fail "a shift before a here-doc and stacked here-docs: [$out]"
 fi
-# shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
-  $'x=$(cat <<"E"\nhi\nE\n); echo $(echo $((3<<1)))' 2>&1)
+out=$(child_segments \
+  $'x=$(cat <<"E"\nhi\nE\n); echo $(echo $((3<<1)))')
 # shellcheck disable=SC2016  # a literal $(( in the expected segment
 if [[ "$out" == *'<echo $((3<<1))> rc=0' ]]; then
   ok 'a here-doc whose text sits inside its substitution, and a shift inside one, still parse'
@@ -409,14 +407,12 @@ else
 fi
 hint_is() {
   local out
-  # shellcheck disable=SC2016  # the child shell expands these
-  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1)
+  out=$(child_parse "$2")
   if [[ "$out" == *"$3"* ]]; then ok "$1"; else fail "$1: [$3] not in [$out]"; fi
 }
 no_find_hint() {
   local out
-  # shellcheck disable=SC2016  # the child shell expands these
-  out=$(env "${@:3}" "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1)
+  out=$(child_parse "${@:2}")
   if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then ok "$1"; else fail "$1: [$out]"; fi
 }
 find_hint="escape find's grouping parentheses as \\( and \\)"
@@ -474,8 +470,7 @@ if [[ -n "$utf8" ]]; then
 else
   fail 'no UTF-8 locale (C.UTF-8 or en_US.UTF-8) to test byte columns in'
 fi
-# shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "find . -name x; ls . (a|b)*" :' -- "$_T_ROOT" 2>&1)
+out=$(child_parse 'find . -name x; ls . (a|b)*')
 if [[ "$out" == *'parses as zsh'* && "$out" != *grouping* ]]; then
   ok 'a zsh glob after a find command still gets the zsh probe'
 else
@@ -507,26 +502,22 @@ lbhome="$_T_TMP/lbhome"
 mkdir -p "$lbhome/.local/bin"
 printf '#!/bin/sh\nHOME=%q exec %q "$@"\n' "$HOME" "$(type -P shfmt)" >"$lbhome/.local/bin/shfmt"
 chmod +x "$lbhome/.local/bin/shfmt"
-# shellcheck disable=SC2016  # the child shell expands these
-if out=$(HOME=$lbhome "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "%s\n" "$*"; }; PATH=$2; hook::bash_parse_segments_shfmt "git status" cb' -- "$_T_ROOT" "$(stub_dir lb-no-shfmt jq)" 2>&1) &&
-  [[ "$out" == 'git status' ]]; then
-  ok 'a shfmt in ~/.local/bin parses when PATH lacks one'
-else
-  fail "a shfmt in ~/.local/bin: [$out]"
-fi
-d=$(stub_dir answers jq shfmt)
-# shellcheck disable=SC2016  # the child shell expands these
-if out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "%s\n" "$*"; }; PATH=$2; hook::bash_parse_segments_shfmt "git status" cb' -- "$_T_ROOT" "$d" 2>&1) &&
-  [[ "$out" == 'git status' ]]; then
-  ok 'a shfmt that answers in time returns the parse'
-else
-  fail "a shfmt that answers in time: [$out]"
-fi
+git_status_parses() {
+  local out
+  # shellcheck disable=SC2016  # the child shell expands these
+  if out=$(HOME=$2 "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "%s\n" "$*"; }; PATH=$2; hook::bash_parse_segments_shfmt "git status" cb' -- "$_T_ROOT" "$3" 2>&1) &&
+    [[ "$out" == 'git status' ]]; then
+    ok "$1"
+  else
+    fail "$1: [$out]"
+  fi
+}
+git_status_parses 'a shfmt in ~/.local/bin parses when PATH lacks one' "$lbhome" "$(stub_dir lb-no-shfmt jq)"
+git_status_parses 'a shfmt that answers in time returns the parse' "$HOME" "$(stub_dir answers jq shfmt)"
 
 extglob_refused() {
   local out rc=0
-  # shellcheck disable=SC2016  # the child shell expands these
-  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1) || rc=$?
+  out=$(child_parse "$2") || rc=$?
   if ((rc == 2)) && [[ "$out" == *'an extglob pattern, which shfmt and bash do not read the same way'* ]]; then
     ok "$1"
   else
@@ -642,15 +633,15 @@ hit_print() { printf '%s\n' "$*"; }
 segs_are 'doc form handled: a CR before a newline is dropped' $'git reset --hard\r\n' 'git reset --hard'
 
 unset CLAUDE_CODE_SESSION_ATTENDED
-guard_rc() {
+guard_run() {
   local payload
-  payload=$(jq -cn --arg c "$2" --arg d "$_T_ROOT" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d,session_id:"t",hook_event_name:"PreToolUse"}')
-  (cd "$_T_ROOT" && "$BASH_BIN" "$1" <<<"$payload" >/dev/null 2>&1)
+  payload=$(jq -cn --arg t "$2" --arg c "$3" --arg d "$_T_ROOT" '{tool_name:$t,tool_input:{command:$c},cwd:$d,session_id:"t",hook_event_name:"PreToolUse"}')
+  GUARD_ERR=$(cd "$_T_ROOT" && "$BASH_BIN" "$1" "${@:4}" <<<"$payload" 2>&1 >/dev/null)
+  GUARD_RC=$?
 }
 guard_blocks() {
-  guard_rc "$2" "$3"
-  local rc=$?
-  if ((rc == 2)); then ok "$1"; else fail "$1: exit $rc"; fi
+  guard_run "$2" Bash "$3"
+  if ((GUARD_RC == 2)); then ok "$1"; else fail "$1: exit $GUARD_RC"; fi
 }
 GIT_GUARD="$_T_ROOT/plugins/guardrails/hooks/block-dangerous-git.sh"
 ROOT_GUARD="$_T_ROOT/plugins/guardrails/hooks/block-root-delete-target.sh"
@@ -677,22 +668,14 @@ ROOT_GUARD="$_T_ROOT/plugins/guardrails/hooks/block-root-delete-target.sh"
   guard_blocks 'apostrophes around $( ) after $(cat <<X …) in a here-doc body' "$GIT_GUARD" \
     $'cat <<E\n$(cat <<X\nx\nX\n) it\'s $(git reset --hard) ok\'\nE'
 }
-guard_rc "$GIT_GUARD" 'git status'
-rc=$?
-if ((rc == 0)); then ok 'a clean git command is allowed'; else fail "a clean git command: exit $rc"; fi
+guard_run "$GIT_GUARD" Bash 'git status'
+if ((GUARD_RC == 0)); then ok 'a clean git command is allowed'; else fail "a clean git command: exit $GUARD_RC"; fi
 
 refuses_at() {
-  local payload rc err
-  for c in "$4" "$5"; do
-    payload=$(jq -cn --arg t "$3" --arg c "$c" --arg d "$_T_ROOT" '{tool_name:$t,tool_input:{command:$c},cwd:$d,session_id:"t",hook_event_name:"PreToolUse"}')
-    err=$(cd "$_T_ROOT" && "$BASH_BIN" "$2" "${@:6}" <<<"$payload" 2>&1 >/dev/null)
-    rc=$?
-    if [[ "$c" == "$4" ]]; then
-      if ((rc == 2)) && [[ "$err" == *'got no parse'* ]]; then ok "$1: refused"; else fail "$1: exit $rc, [${err:0:300}]"; fi
-    else
-      if ((rc == 0)); then ok "$1: the plain pair is allowed"; else fail "$1: the plain pair exits $rc, [${err:0:300}]"; fi
-    fi
-  done
+  guard_run "$2" "$3" "$4" "${@:6}"
+  if ((GUARD_RC == 2)) && [[ "$GUARD_ERR" == *'got no parse'* ]]; then ok "$1: refused"; else fail "$1: exit $GUARD_RC, [${GUARD_ERR:0:300}]"; fi
+  guard_run "$2" "$3" "$5" "${@:6}"
+  if ((GUARD_RC == 0)); then ok "$1: the plain pair is allowed"; else fail "$1: the plain pair exits $GUARD_RC, [${GUARD_ERR:0:300}]"; fi
 }
 GD="$_T_ROOT/plugins/guardrails/hooks"
 # shellcheck disable=SC2016  # the commands are the text under test

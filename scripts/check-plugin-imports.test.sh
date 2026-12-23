@@ -187,10 +187,7 @@ tree "$B/one" "$crossing" "$B/two" $'#!/usr/bin/env bash\nD="$(dirname "$0")"\n.
   "$B/three" "$crossing" "$A/a.sh" "$crossing"
 run_check
 single_rc=$RC single_err=$ERR
-RC=0
-OUT="$(cd "$f" && CHECK_PLUGIN_IMPORTS_SPEC_BYTES=1 bash scripts/check-plugin-imports.sh 2>"$f.err")" || RC=$?
-ERR="$(cat "$f.err")"
-rm -f "$f.err"
+CHECK_PLUGIN_IMPORTS_SPEC_BYTES=1 run_check
 if [[ $single_rc == 1 && $RC == 1 && -n $ERR && $ERR == "$single_err" &&
   $ERR == *"$B/one:2"* && $ERR == *"$B/two:3"* && $ERR == *"$B/three:2"* && $ERR == *"$A/a.sh:2"* ]]; then
   ok "pathspecs grepped in batches report the same findings as one call"

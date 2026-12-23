@@ -61,13 +61,13 @@
     "block_dangerous_git_enabled": {
       "type": "boolean",
       "title": "Block-dangerous-git guard",
-      "description": "Blocks irreversible git operations: push --force, reset --hard, clean -f, worktree-wide checkout or restore discards, an unsafe push --force-with-lease, and a clone or fetch from a local shallow or partial clone. On by default; the README's Option details define the unsafe lease.",
+      "description": "Blocks irreversible git operations: push --force, reset --hard, reset --soft to a remote ref, clean -f, tree-wide checkout or restore, unsafe --force-with-lease, and clone/fetch from local shallow or partial clones. On by default.",
       "default": true
     },
     "block_dangerous_git_allow": {
       "type": "string",
       "title": "Block-dangerous-git allow-list",
-      "description": "Comma-separated forms block-dangerous-git permits: push-force, push-lease-unsafe, push-delete, reset-hard, clean-force, checkout-dot, restore-dot, checkout-force, local-partial-source, plus the PowerShell ps-unparsable-* sink tokens the README's Option details list. Empty, the default, blocks all.",
+      "description": "Comma-separated forms permitted: push-force, push-lease-unsafe, push-delete, reset-hard, reset-soft-remote, clean-force, checkout-dot, restore-dot, checkout-force, local-partial-source, plus PowerShell ps-unparsable-* tokens (see README). Empty blocks all.",
       "default": ""
     },
     "block_dangerous_git_unpinned_lease": {
@@ -151,7 +151,7 @@
     "block_github_post_content_blocked_terms": {
       "type": "string",
       "title": "GitHub post blocked terms",
-      "description": "Comma-separated terms, such as private repository or host names, that block-github-post-content refuses in GitHub post bodies on top of secrets, machine paths, and internal triage headings. Empty by default; also reads GUARDRAILS_PRIVATE_REPO_NAMES.",
+      "description": "Comma-separated terms (e.g. private repo or host names) refused in GitHub post bodies targeting non-matching repos, on top of secrets, machine paths, and triage headings. Skipped when target repo matches a term. Empty by default; also reads GUARDRAILS_PRIVATE_REPO_NAMES.",
       "default": ""
     },
     "block_body_format_violation_enabled": {
@@ -199,7 +199,7 @@
     "block_pr_poller_enabled": {
       "type": "boolean",
       "title": "Block-pr-poller guard",
-      "description": "Denies a Monitor or background Bash loop that sleeps and polls a pull request, a gh event listen on one without the monitor's full event set, gh pr checks --watch, and gh run watch under -i 90, pointing at /source-control:pull-request monitor. monitor-poll.sh passes. On by default.",
+      "description": "Denies a Monitor or Bash (foreground or background) loop that sleeps and polls a pull request, a gh event listen on one without the monitor's full event set, gh pr checks --watch, and gh run watch under -i 90, pointing at /source-control:pull-request monitor. monitor-poll.sh passes. On by default.",
       "default": true
     },
     "block_root_delete_target_enabled": {
@@ -242,6 +242,12 @@
       "type": "boolean",
       "title": "Git-hooks notice",
       "description": "At session start, names /guardrails:setup apply install-git-hooks once when this clone lacks a guardrails git-hook entry or holds a drifted one; a declined entry stays quiet. Turning it off also silences the session-start notice that jq is missing. On by default.",
+      "default": true
+    },
+    "subagent_start_enabled": {
+      "type": "boolean",
+      "title": "Subagent-start shell context",
+      "description": "Injects guardrails shell discipline context at SubagentStart (one command per call, literal absolute paths, no parallel destructive batches, no foreground until loops). On by default; set to false to skip injecting context into subagents.",
       "default": true
     },
     "warn_plugin_cache_walk_enabled": {
@@ -290,5 +296,5 @@
       "default": false
     }
   },
-  "version": "10.2.1"
+  "version": "10.2.2"
 }

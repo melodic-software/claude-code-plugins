@@ -20,3 +20,4 @@ plugins/knowledge/vendor/node-launcher
 plugins/knowledge/vendor/repo-analysis
 plugins/knowledge/vendor/video-digestion
 scripts/lane-transcripts
+scripts/plugin-bundles
