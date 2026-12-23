@@ -18,46 +18,22 @@ backslash=$'\134'
 assert_not_contains "no backslash remains" "$got" "$backslash"
 
 got="$(batch_normalize_input $'D:/work/acme/keepme\r')"
-if [[ "$got" == 'D:/work/acme/keepme' ]]; then
-  pass "trailing CR stripped"
-else
-  fail "trailing CR stripped" 'D:/work/acme/keepme' "$got"
-fi
+assert_eq "trailing CR stripped" 'D:/work/acme/keepme' "$got"
 
 got="$(batch_normalize_input 'D:/work/acme/keepme/')"
-if [[ "$got" == 'D:/work/acme/keepme' ]]; then
-  pass "trailing slash collapsed"
-else
-  fail "trailing slash collapsed" 'D:/work/acme/keepme' "$got"
-fi
+assert_eq "trailing slash collapsed" 'D:/work/acme/keepme' "$got"
 
-git init "$TEST_TMPDIR/repoA" >/dev/null 2>&1
-git -C "$TEST_TMPDIR/repoA" config user.email t@example.com
-git -C "$TEST_TMPDIR/repoA" config user.name Test
-git init "$TEST_TMPDIR/repoB" >/dev/null 2>&1
-git -C "$TEST_TMPDIR/repoB" config user.email t@example.com
-git -C "$TEST_TMPDIR/repoB" config user.name Test
+git_test_init "$TEST_TMPDIR/repoA"
+git_test_init "$TEST_TMPDIR/repoB"
 
 mkdir -p "$TEST_TMPDIR/repoA/sub"
 batch_resolve_repos "$TEST_TMPDIR/repoA" "$TEST_TMPDIR/repoA/sub" "$TEST_TMPDIR/repoB"
-if [[ "${#BATCH_TOPS[@]}" -eq 2 ]]; then
-  pass "duplicate repo (named two ways) deduped to 2 unique tops"
-else
-  fail "dedup to 2 unique tops" 2 "${#BATCH_TOPS[@]}"
-fi
+assert_eq "duplicate repo (named two ways) deduped to 2 unique tops" 2 "${#BATCH_TOPS[@]}"
 
 mkdir -p "$TEST_TMPDIR/plaindir"
 batch_resolve_repos "$TEST_TMPDIR/repoA" "$TEST_TMPDIR/plaindir" "$TEST_TMPDIR/nope"
-if [[ "${#BATCH_TOPS[@]}" -eq 1 ]]; then
-  pass "one valid repo resolved"
-else
-  fail "one valid repo resolved" 1 "${#BATCH_TOPS[@]}"
-fi
-if [[ "${#BATCH_INVALID[@]}" -eq 2 ]]; then
-  pass "two invalid inputs recorded"
-else
-  fail "two invalid inputs recorded" 2 "${#BATCH_INVALID[@]}"
-fi
+assert_eq "one valid repo resolved" 1 "${#BATCH_TOPS[@]}"
+assert_eq "two invalid inputs recorded" 2 "${#BATCH_INVALID[@]}"
 reasons="$(printf '%s\n' "${BATCH_INVALID_REASONS[@]}")"
 assert_contains "plain dir reported not-a-git-repo" "$reasons" "not-a-git-repo"
 assert_contains "missing path reported not-a-directory" "$reasons" "not-a-directory"
@@ -71,24 +47,20 @@ batch_add_gitdir "$TEST_TMPDIR/repoA-wt"
 rc_wt=$?
 assert_exit "main clone is a new common dir (rc 0)" 0 "$rc_main"
 assert_exit "linked worktree dedups to the same common dir (rc 2)" 2 "$rc_wt"
-if [[ "${#BATCH_GITDIR_KEYS[@]}" -eq 1 ]]; then
-  pass "worktree + main clone collapse to one shared object store"
-else
-  fail "one shared object store" 1 "${#BATCH_GITDIR_KEYS[@]}"
-fi
+assert_eq "worktree + main clone collapse to one shared object store" 1 "${#BATCH_GITDIR_KEYS[@]}"
 
 git -C "$TEST_TMPDIR/repoB" commit --allow-empty -m init >/dev/null 2>&1
 batch_add_gitdir "$TEST_TMPDIR/repoB"
-if [[ "${#BATCH_GITDIR_KEYS[@]}" -eq 2 ]]; then
-  pass "independent repo is a distinct common dir"
-else
-  fail "distinct common dir" 2 "${#BATCH_GITDIR_KEYS[@]}"
-fi
+assert_eq "independent repo is a distinct common dir" 2 "${#BATCH_GITDIR_KEYS[@]}"
+
+read_lines() {
+  LINES=()
+  rc=0
+  batch_read_lines_into LINES "$1" || rc=$?
+}
 
 printf 'a\r\n\nb\n' >"$TEST_TMPDIR/lines.txt"
-LINES=()
-rc=0
-batch_read_lines_into LINES "$TEST_TMPDIR/lines.txt" || rc=$?
+read_lines "$TEST_TMPDIR/lines.txt"
 assert_exit "CR-stripped file is success (rc 0)" 0 "$rc"
 if [[ "${#LINES[@]}" -eq 2 && "${LINES[0]}" == a && "${LINES[1]}" == b ]]; then
   pass "read_lines_into strips CR and empties"
@@ -97,7 +69,7 @@ else
 fi
 
 expect_single_a() {
-  local rc_label="$1" case_label="$2" rc="$3"
+  local rc_label="$1" case_label="$2"
   assert_exit "$rc_label" 0 "$rc"
   if [[ "${#LINES[@]}" -eq 1 && "${LINES[0]}" == a ]]; then
     pass "$case_label"
@@ -107,47 +79,27 @@ expect_single_a() {
 }
 
 : >"$TEST_TMPDIR/empty.txt"
-LINES=()
-rc=0
-batch_read_lines_into LINES "$TEST_TMPDIR/empty.txt" || rc=$?
+read_lines "$TEST_TMPDIR/empty.txt"
 assert_exit "empty file is success (rc 0)" 0 "$rc"
-if [[ "${#LINES[@]}" -eq 0 ]]; then
-  pass "empty file appends nothing"
-else
-  fail "empty file appends nothing" 0 "${#LINES[@]}"
-fi
+assert_eq "empty file appends nothing" 0 "${#LINES[@]}"
 
 printf 'a\n\n' >"$TEST_TMPDIR/trail.txt"
-LINES=()
-rc=0
-batch_read_lines_into LINES "$TEST_TMPDIR/trail.txt" || rc=$?
-expect_single_a "trailing blank line is success (rc 0)" "trailing blank keeps the preceding entry" "$rc"
+read_lines "$TEST_TMPDIR/trail.txt"
+expect_single_a "trailing blank line is success (rc 0)" "trailing blank keeps the preceding entry"
 
 printf 'a' >"$TEST_TMPDIR/noeol.txt"
-LINES=()
-rc=0
-batch_read_lines_into LINES "$TEST_TMPDIR/noeol.txt" || rc=$?
-expect_single_a "unterminated final line is success (rc 0)" "unterminated final line is kept" "$rc"
+read_lines "$TEST_TMPDIR/noeol.txt"
+expect_single_a "unterminated final line is success (rc 0)" "unterminated final line is kept"
 
-LINES=()
-rc=0
-batch_read_lines_into LINES - < <(printf 'a\n\n') || rc=$?
-expect_single_a "stdin trailing blank is success (rc 0)" "stdin trailing blank keeps the preceding entry" "$rc"
+read_lines - < <(printf 'a\n\n')
+expect_single_a "stdin trailing blank is success (rc 0)" "stdin trailing blank keeps the preceding entry"
 
-LINES=()
-rc=0
-batch_read_lines_into LINES "$TEST_TMPDIR/no-such-list.txt" || rc=$?
+read_lines "$TEST_TMPDIR/no-such-list.txt"
 assert_exit "missing named source returns 1" 1 "$rc"
-if [[ "${#LINES[@]}" -eq 0 ]]; then
-  pass "missing source appends nothing"
-else
-  fail "missing source appends nothing" 0 "${#LINES[@]}"
-fi
+assert_eq "missing source appends nothing" 0 "${#LINES[@]}"
 
 mkdir -p "$TEST_TMPDIR/not-a-file"
-LINES=()
-rc=0
-batch_read_lines_into LINES "$TEST_TMPDIR/not-a-file" || rc=$?
+read_lines "$TEST_TMPDIR/not-a-file"
 assert_exit "directory (non-regular) returns 1" 1 "$rc"
 
 UNREAD="$TEST_TMPDIR/unreadable.txt"
@@ -156,9 +108,7 @@ chmod 000 "$UNREAD" 2>/dev/null || true
 if [[ -r "$UNREAD" ]]; then
   skip_case "unopenable regular file: chmod 000 not enforced on this filesystem (CAP_DAC_OVERRIDE); missing/non-regular cases already cover rc 1"
 else
-  LINES=()
-  rc=0
-  batch_read_lines_into LINES "$UNREAD" || rc=$?
+  read_lines "$UNREAD"
   assert_exit "unopenable regular file returns 1" 1 "$rc"
 fi
 chmod 644 "$UNREAD" 2>/dev/null || true
@@ -180,11 +130,7 @@ if (ulimit -n 10) >/dev/null 2>&1; then
     skip_case "ulimit -n 10 refused on this host"
   else
     assert_exit "named source opens under ulimit -n 10" 0 "$rc"
-    if [[ "$out" == "keep" ]]; then
-      pass "low-fd read yields the line"
-    else
-      fail "low-fd read yields the line" "keep" "$out"
-    fi
+    assert_eq "low-fd read yields the line" keep "$out"
   fi
 else
   skip_case "cannot lower ulimit -n on this host"
@@ -227,11 +173,7 @@ else
   fail "remote key: github.com URL forms differing only in case agree" github.com/foo/bar "$gh_https / $gh_scp"
 fi
 other_key="$(key_for https://Example.com/Foo/Bar)"
-if [[ "$other_key" == example.com/Foo/Bar ]]; then
-  pass "remote key: another host keeps its path case"
-else
-  fail "remote key: another host keeps its path case" example.com/Foo/Bar "$other_key"
-fi
+assert_eq "remote key: another host keeps its path case" 'example.com/Foo/Bar' "$other_key"
 
 for r in ca cb cc; do
   git init -q "$TEST_TMPDIR/clone-$r"
@@ -271,30 +213,14 @@ stubbed_skip_matches() {
   (
     _CLEAN_OS="$1"
     PATH="$STUB_BIN:$PATH"
-    clean_skip_matches "$(clean_path_key 'D:/Work/Temp/x')" "$2"
+    if clean_skip_matches "$(clean_path_key 'D:/Work/Temp/x')" "$2"; then echo match; else echo no-match; fi
   )
 }
 windows_skip_matches() { stubbed_skip_matches MINGW64_NT-10.0 "$1"; }
-if windows_skip_matches /tmp/x; then
-  pass "Windows: an MSYS-form skip entry matches the drive-form repo key"
-else
-  fail "Windows: an MSYS-form skip entry matches the drive-form repo key" "match" "no-match"
-fi
-if windows_skip_matches /tmp/y; then
-  fail "Windows: an MSYS-form skip entry for another path does not match" "no-match" "match"
-else
-  pass "Windows: an MSYS-form skip entry for another path does not match"
-fi
-if windows_skip_matches x; then
-  pass "Windows: a bare repo-name skip entry still matches"
-else
-  fail "Windows: a bare repo-name skip entry still matches" "match" "no-match"
-fi
-if stubbed_skip_matches Linux /tmp/x; then
-  fail "Linux: a cygpath on PATH does not convert the skip entry" "no-match" "match"
-else
-  pass "Linux: a cygpath on PATH does not convert the skip entry"
-fi
+assert_eq "Windows: an MSYS-form skip entry matches the drive-form repo key" match "$(windows_skip_matches /tmp/x)"
+assert_eq "Windows: an MSYS-form skip entry for another path does not match" no-match "$(windows_skip_matches /tmp/y)"
+assert_eq "Windows: a bare repo-name skip entry still matches" match "$(windows_skip_matches x)"
+assert_eq "Linux: a cygpath on PATH does not convert the skip entry" no-match "$(stubbed_skip_matches Linux /tmp/x)"
 
 batch_resolve_repos "$TEST_TMPDIR/clone-ca" "$TEST_TMPDIR/clone-cb" "$TEST_TMPDIR/fleet-good"
 batch_dedupe_clones

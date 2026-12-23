@@ -4,7 +4,7 @@
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=block-root-delete-target-resolve.sh
 source "$HOOK_DIR/block-root-delete-target-resolve.sh"

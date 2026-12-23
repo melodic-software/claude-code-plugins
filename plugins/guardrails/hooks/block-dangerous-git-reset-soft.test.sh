@@ -7,8 +7,8 @@ HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOP=$(git -C "$HOOK_DIR" rev-parse --show-toplevel)
 TOP="${TOP//$'\r'/}"
 mkdir -p "$TOP/.work"
-TEST_TMPDIR="$(mktemp -d "$TOP/.work/bdg-reset-soft-test.XXXXXX")"
-SCRATCH_TMPDIR="$(mktemp -d "${TMPDIR:-/var/tmp}/bdg-reset-soft-scratch.XXXXXX")"
+TEST_TMPDIR="$(mktemp -d "$TOP/.work/bdg-reset-soft-test.XXXXXX")" || exit 2
+SCRATCH_TMPDIR="$(mktemp -d "${TMPDIR:-/var/tmp}/bdg-reset-soft-scratch.XXXXXX")" || exit 2
 trap 'rm -rf -- "${TEST_TMPDIR:?}" "${SCRATCH_TMPDIR:?}"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh

@@ -11,8 +11,8 @@ SUT="$REPO_ROOT/scripts/assemble-plugins.sh"
 # shellcheck source=test-git-helpers.sh
 . "$SCRIPT_DIR/test-git-helpers.sh"
 
-TMP="$(mktemp -d)"
-EXTERNAL_TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
+EXTERNAL_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$EXTERNAL_TMP"' EXIT
 
 mkdir -p "$TMP/lib" "$TMP/scripts" "$TMP/plugins/alpha/.claude-plugin" "$TMP/plugins/alpha/hooks" "$TMP/plugins/beta/.claude-plugin"
