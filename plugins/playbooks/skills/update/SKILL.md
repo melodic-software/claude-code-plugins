@@ -35,7 +35,7 @@ is needed.
 
 `fable-5` is introspected operating doctrine authored by Claude Fable 5.2, not distilled
 from any remote source. There is no vendored baseline and no drift-check path. A new
-model changes nothing in it: `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation.md` links to the
+model gets no chapter: `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation.md` links to the
 vendor's list of model guides. A recheck trigger that a chapter names (a model
 release, a later prompting guide, a pinned Claude Code version, a re-fetched page whose
 hash differs) prompts an edit to that chapter. Report it as "self-authored, no upstream;
