@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.0] - 2026-12-23
+
+### Removed
+
+- **Breaking:** `/disk-hygiene:setup apply`. It wrote nothing and only repeated the advice from `check`. Run `/disk-hygiene:setup` or `/disk-hygiene:setup check`, which now names the fix for each FAIL. Setup still writes no `disk-hygiene.yaml`: that policy file is optional and has no sensible default content.
+
 ## [3.1.7] - 2026-12-23
 
 ### Fixed

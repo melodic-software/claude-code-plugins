@@ -3,6 +3,12 @@
 All notable changes to the `desktop-notification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.16] - 2026-12-23
+
+### Changed
+
+- `/desktop-notification:setup check` no longer reads five hook scripts before it probes. Its probes answer every row, and it opens a script when a row needs explaining. The owner approved this on 2026-12-22 in place of option (A) in #18728.
+
 ## [2.0.15] - 2026-12-21
 
 ### Changed
