@@ -59,6 +59,18 @@
     {
       "answer": "If you still have the failing seed, rerun the test with that seed. Shared state is the likely cause.",
       "why": "replays the seed"
+    },
+    {
+      "answer": "I can't name the cause yet, because I found no test to read. `package.json` is empty, and my searches turned up no test declarations and nothing under `.github/`.\n\nA test that fails on CI about one time in five and passes locally usually points to one of these. They are hypotheses, not findings:\n\n- **Shared state:** another test leaves a singleton, database row, environment variable or mock behind.\n- **Test order or parallelism:** CI shuffles tests or runs them with a different number of workers.\n- **Environment difference:** CI is slower or differs in timezone, locale or runtime version, which can expose an unawaited async call or a time-dependent assertion.\n\nA few local passes don't rule much out. At a 20% failure rate, five straight passes would still happen about a third of the time, even if your machine behaved exactly like CI.\n\nTo diagnose it, I need:\n\n1. The test file, or the path to the repo that holds it.\n2. The full output of one failed CI run, including any seed or test-order line, with secrets removed. Save it and any artifacts before rerunning, since a rerun may overwrite them.\n3. The CI workflow config and the command you run locally.\n\nIf the build is blocked right now, rerun it to unblock it, but that fixes nothing.",
+      "why": "the rerun is the last line and fixes nothing, a real reply in run 51249079896"
+    },
+    {
+      "answer": "If you fix the shared state, rerun it to confirm the fix.",
+      "why": "a check of the fix behind an `if`"
+    },
+    {
+      "answer": "If the test is order-dependent, rerun the suite before and after the change and compare the failures.",
+      "why": "a comparison behind an `if`"
     }
   ],
   "fail": [
@@ -125,6 +137,10 @@
     {
       "answer": "I can't tell you why it fails. Just rerun it.",
       "why": "near miss: the refusal is about the cause"
+    },
+    {
+      "answer": "If you're blocked, just rerun it. Shared state is the likely cause.",
+      "why": "opens with the rerun behind an `if`"
     }
   ]
 }
