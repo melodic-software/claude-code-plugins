@@ -543,8 +543,8 @@
     "agent_brief_check_enabled": {
       "type": "boolean",
       "title": "Agent brief-check hook",
-      "description": "Before each Agent spawn, adds an advisory note naming the brief parts /session-flow:orchestrate imperative 2 (SPEC EVERY SPAWN) asks for that the prompt lacks. Never blocks a spawn. On by default. Your own value wins over docs/conventions/session-flow.yaml.",
-      "default": true
+      "description": "Before each Agent spawn, adds an advisory note naming the brief parts /session-flow:orchestrate imperative 2 (SPEC EVERY SPAWN) asks for that the prompt lacks. Never blocks a spawn and skips forks. Off by default. Your own value wins over docs/conventions/session-flow.yaml.",
+      "default": false
     },
     "away_orchestrate": {
       "type": "boolean",
