@@ -268,7 +268,7 @@ docs on Claude Code delivery.
   and Claude Code's [Extended thinking](https://code.claude.com/docs/en/model-config#extended-thinking)
   section disagree.
 - **Which model to start with.** The models overview's
-  [Compare models](https://platform.claude.com/docs/en/models/overview#latest-models-comparison)
+  [Latest models](https://platform.claude.com/docs/en/models/overview#latest-models-comparison)
   section and the launch post's model-choice table disagree
   (correlate with <https://claude.dev/blog/building-with-claude-sonnet-5-5#choosing-between-sonnet-55-and-opus-55>).
 
