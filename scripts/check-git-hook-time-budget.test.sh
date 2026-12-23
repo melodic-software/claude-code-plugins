@@ -319,7 +319,7 @@ over="$r/scripts/git-hook-over-budget.txt"
 printf '%s\n' 'commit-entry linux 400' 'commit-entry windows 400' >"$over"
 out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
 rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"*"repositories that pull lefthook-remote.yml"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"*"the repositories that load it"*"Fix: "*"Not a fix: "* ]]; then
   ok "a slow plugin entry excluded here fails below the size its over-budget row names"
 else
   fail "the excluded entry should fail at 120 lines when its row starts at 400 (exit $rc): $out"
@@ -439,8 +439,8 @@ if ((rc == 1)); then
 else
   fail "an over-budget hook should exit 1, got $rc: $out"
 fi
-if [[ "$out" == *"FAIL: pre-commit took"*"slowest entry: commit-entry"* ]]; then
-  ok "the failure names the hook and its slowest entry"
+if [[ "$out" == *"FAIL: pre-commit took"*"over its scaled budget of 0.200 s"*"slowest entry: commit-entry at "*"(.lefthook/pre-commit/commit-entry.sh). Fix: "*"Not a fix: a row in scripts/git-hook-budget-exempt.txt"* ]]; then
+  ok "the failure names the hook, its time and budget, its slowest entry with its file, the fix and what is not a fix"
 else
   fail "the failure should name pre-commit and commit-entry: $out"
 fi
@@ -564,7 +564,7 @@ r="$TMP/ci"
 make_root "$r" ':' ':'
 out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
 rc=$?
-if [[ $rc -eq 1 && "$out" == *"skip-entry"*"FAIL: no-such-tool is not installed on this runner"* ]]; then
+if [[ $rc -eq 1 && "$out" == *"skip-entry"*"FAIL: no-such-tool is not installed on this runner"*"Fix: install it"* ]]; then
   ok "in CI an entry whose tool is missing fails the gate with the tool's name"
 else
   fail "expected exit 1 naming no-such-tool under GITHUB_ACTIONS=true (rc $rc): $out"
@@ -742,10 +742,102 @@ fi
 
 out="$(STANDARDS_DIR="" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"
 rc=$?
-if ((rc == 0)) && [[ "$out" == *"commit-entry"* && "$out" != *"shipped plugin hook (not loaded by root lefthook.yml)"* && "$out" != *"no entry ran"* ]]; then
-  ok "when standards cache is absent, shipped plugin hooks stay in the budget total instead of timing zero entries"
+if ((rc == 0)) && [[ "$out" == *"WARNING: lefthook.yml loads hooks from a remote"*"format-grouped.yaml components/lefthook/guardrails.yaml"* && "$out" == *"commit-entry"* && "$out" != *"shipped plugin hook (not loaded by root lefthook.yml)"* && "$out" != *"no entry ran"* ]]; then
+  ok "when standards cache is absent locally, the gate warns and shipped plugin hooks stay in the budget total instead of timing zero entries"
 else
   fail "absent standards cache should keep shipped plugin hooks in total (rc=$rc): $out"
+fi
+mkdir -p "$r/scripts"
+printf '%s\n' '# run in CI' 'commit-entry' >"$r/scripts/plugin-hook-ci-jobs.txt"
+out="$(STANDARDS_DIR="" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"
+if [[ "$out" == *"commit-entry"*"outside the total: shipped plugin hook (not loaded by root lefthook.yml)"* ]]; then
+  ok "with no standards cache, a plugin entry scripts/plugin-hook-ci-jobs.txt names stays outside the total"
+else
+  fail "the listed plugin entry should stay outside the total: $out"
+fi
+rm -r "$r/scripts"
+
+printf '%s\n' '#!/bin/sh' 'exit 0' >"$std_dir/.lefthook/pre-commit/standards-format-js.sh"
+ci_gate() {
+  out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --runs 1 --budget-ms $((800 * x)) "$@" 2>&1)"
+  rc=$?
+}
+STANDARDS_DIR="$std_dir" ci_gate --root "$r" --force
+if ((rc == 0)) && [[ "$out" == *"standards-format-shell"*"every hook is within its budget"* && "$out" != *FAIL* ]]; then
+  ok "in CI the gate passes when every remote config is found and every tool is there"
+else
+  fail "the CI run with a standards checkout should pass (rc=$rc): $out"
+fi
+mv "$std_dir/components/lefthook/guardrails.yaml" "$TMP/moved-guardrails.yaml"
+STANDARDS_DIR="$std_dir" ci_gate --root "$r" --force
+if ((rc == 2)) && [[ "$out" == *"FAIL: lefthook.yml loads hooks from a remote"*"not found in $std_dir: components/lefthook/guardrails.yaml."*"Fix: "*"Not a fix: "* ]]; then
+  ok "in CI a remote config the standards checkout does not have stops the gate"
+else
+  fail "a remote config missing from the checkout should exit 2 in CI (rc=$rc): $out"
+fi
+out="$(STANDARDS_DIR="$std_dir" GITHUB_ACTIONS=true gate --root "$r" --force --scope-only 2>/dev/null)"
+if [[ "$out" == applies=true ]]; then
+  ok "--scope-only does not need the remote configs"
+else
+  fail "--scope-only should print applies=true with a remote config missing, got: $out"
+fi
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ "$out" == *"WARNING: lefthook.yml loads hooks from a remote"*"components/lefthook/guardrails.yaml"* ]]; then
+  ok "locally the same missing config is a warning"
+else
+  fail "a remote config missing locally should only warn (rc=$rc): $out"
+fi
+mv "$TMP/moved-guardrails.yaml" "$std_dir/components/lefthook/guardrails.yaml"
+
+cat >"$std_dir/.lefthook/pre-commit/standards-format-shell.sh" <<'SH'
+#!/bin/sh
+echo 'standards-format-shell: some-checker (or sc / sc-windows-amd64) is not on PATH. Install it: https://example.invalid' >&2
+exit 1
+SH
+STANDARDS_DIR="$std_dir" ci_gate --root "$r" --force
+if ((rc == 1)) && [[ "$out" == *"standards-format-shell"*"FAIL: some-checker is not installed on this runner"* ]]; then
+  ok "in CI a standards entry that exits non-zero because its tool is not on PATH fails with the tool's name"
+else
+  fail "the missing tool should fail the gate in CI (rc=$rc): $out"
+fi
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ "$out" == *"skipped: some-checker is not installed"* ]]; then
+  ok "locally the same missing tool is reported as skipped"
+else
+  fail "a missing tool should only be reported locally (rc=$rc): $out"
+fi
+
+printf '%s\n' '#!/bin/sh' 'exit 0' >"$std_dir/.lefthook/pre-commit/standards-format-shell.sh"
+git clone -q --depth 1 "file://$r" "$TMP/shallow" || exit 2
+in_other_repo() {
+  mkdir -p "$TMP/other-repo"
+  out="$(cd "$TMP/other-repo" && unset STANDARDS_DIR && env GITHUB_ACTIONS=true bash "$SCRIPT" --root "$TMP/shallow" --standards ../std-cache --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --runs 1 --budget-ms $((800 * x)) 2>&1)"
+  rc=$?
+}
+in_other_repo
+if ((rc == 0)) && [[ "$out" == *"standards-format-shell"*"standards-pre-push-content"* && "$out" != *"commit-entry"* ]]; then
+  ok "--standards times what lefthook.yml loads from the given tree, and no plugin entry, from another directory and a shallow clone"
+else
+  fail "--standards should pass and time only the loaded entries (rc=$rc): $out"
+fi
+for entry in standards-format-shell standards-format-js; do
+  printf '%s\n' '#!/bin/sh' "sleep $x" >"$std_dir/.lefthook/pre-commit/$entry.sh"
+  in_other_repo
+  if ((rc == 1)) && [[ "$out" == *"FAIL: "*"$entry"*"Not a fix: "* ]]; then
+    ok "--standards fails on a slow $entry, which this root $([[ "$entry" == *-js ]] && echo excludes || echo runs)"
+  else
+    fail "--standards should fail naming $entry (rc=$rc): $out"
+  fi
+  printf '%s\n' '#!/bin/sh' 'exit 0' >"$std_dir/.lefthook/pre-commit/$entry.sh"
+done
+out="$(gate --root "$r" --standards "$TMP/no-such-dir" 2>&1)"
+rc=$?
+if ((rc == 2)) && [[ "$out" == *"--standards $TMP/no-such-dir: no such directory"* ]]; then
+  ok "--standards with a missing directory is a usage error"
+else
+  fail "--standards with a missing directory should exit 2 (rc=$rc): $out"
 fi
 
 test_harness::report

@@ -74,6 +74,11 @@ standards_cache::remote_configs() {
   ' "$yml"
 }
 
+standards_cache::other_remotes() {
+  sed -n -E '/^remotes:/,/^[^ #]/ s/^[[:space:]]*(-[[:space:]]*)?git_url:[[:space:]]*["'"'"']?([^"'"'"'[:space:]]+).*/\2/p' "$1" |
+    grep -v standards || true
+}
+
 standards_cache::glob_to_ere() {
   awk -v g="$1" 'BEGIN {
     out = "^"
