@@ -634,8 +634,8 @@ reported low-confidence rather than authoritative.
 **`native_suggestions`.** Whether skills suggest `/autofix-pr`, a Claude Code command only you can
 run (`off` by default). The layers and the invalid-value rule are in
 [config-resolution](reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml). A
-run called with `--unattended` never suggests it and writes
-`Withheld suggestion (unattended): /autofix-pr` instead.
+run called with `--unattended` never suggests it and, with the value `on`, writes
+`Withheld suggestion (unattended): /autofix-pr` instead; with `off` it writes neither.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
