@@ -7,6 +7,5 @@ go-format-remote-format
 javascript-format-remote
 markdown-format-remote-format
 powershell-format-remote-format
-# every-change until ci-workflows check-static-analysis runs "ruff format --check".
-python-format-remote every-change
+python-format-remote
 spelling-remote-lint
