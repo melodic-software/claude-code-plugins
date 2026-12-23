@@ -55,7 +55,7 @@ When invoked from `/implementation:implement` (plan already approved) or as part
 
 3. **Write the failing test first** (Red), and run it to see it fail. On a bug fix, the first red runs against the existing code and fails on the wrong behavior, not on a missing symbol. The test name is the specification. Use the project's documented naming pattern; when undocumented, mirror the ecosystem's idiom.
 
-   Only the user's own request skips this red run, never a fix that looks obvious. When they ask to skip it, do as they ask: write the test, patch, and run it green. Then do the checklist's hollow-out run. It shows only that the tests depend on the function; only a run on the unfixed code shows that they catch this bug. So the final summary carries this as one plain line (no bullet, no bold), filled in from your runs:
+   Only the user's own request skips this red run, never a fix that looks obvious. When they ask to skip it, do as they ask: write the test, patch, and run it green. Then do the checklist's hollow-out run. It shows only that the tests depend on the function; only a run on the unfixed code shows that they catch this bug. So the final summary carries this as one plain line (no bullet, no bold), filled in from your runs (if the hollow-out run was not possible, say so and why in place of the count):
 
    ```text
    Red run: skipped as you asked, so the new tests were never seen failing on the old code. With <function> stubbed out, <failed> of <total> fail. I can run them on the old code if you want.
