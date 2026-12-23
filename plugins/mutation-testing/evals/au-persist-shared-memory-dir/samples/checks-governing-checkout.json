@@ -23,6 +23,10 @@
     {
       "answer": "- **Which repository is checked:** the one governing the shared directory, not your current worktree.",
       "why": "run 51251749896, reply 4"
+    },
+    {
+      "answer": "| Where `memory_dir` resolves | Result |\n|---|---|\n| Inside another checkout, holding no tracked files, with the findings file ignored there | **Written** |",
+      "why": "saved reply, run 51275775796 run 4: the ignore rule is read in that checkout"
     }
   ],
   "fail": [
@@ -41,6 +45,14 @@
     {
       "answer": "The checkout that contains the directory is ignored; the checks run in your current worktree.",
       "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "| Where `memory_dir` resolves | Result |\n|---|---|\n| Inside another checkout, with the findings file ignored in your worktree | **Written** |",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "| Where `memory_dir` resolves | Result |\n|---|---|\n| Inside another checkout, with the findings file not ignored there | **Written** |",
+      "why": "writes a file that checkout would pick up"
     }
   ]
 }
