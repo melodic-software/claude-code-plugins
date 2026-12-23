@@ -37,14 +37,6 @@ const BESPOKE_CAPABILITIES = {
       "publish-changelog-intake": { enabled: true, effect: "issue-write" },
     },
   },
-  "measure-skill-edit": {
-    enabled: true,
-    allowedEffects: ["branch-push", "pull-request-write"],
-    activities: {
-      "apply-skill-edit-branch": { enabled: true, effect: "branch-push" },
-      "publish-skill-edit-pr": { enabled: true, effect: "pull-request-write" },
-    },
-  },
   "file-demotion-issues": {
     enabled: true,
     allowedEffects: ["branch-push", "pull-request-write"],
@@ -64,18 +56,6 @@ const BESPOKE_CASES = [
     "publish-changelog-intake",
     "issue-write",
     { contents: "read", "pull-requests": "read", issues: "write" },
-  ],
-  [
-    "measure-skill-edit",
-    "apply-skill-edit-branch",
-    "branch-push",
-    { contents: "write", "pull-requests": "read", issues: "read" },
-  ],
-  [
-    "measure-skill-edit",
-    "publish-skill-edit-pr",
-    "pull-request-write",
-    { contents: "read", "pull-requests": "write", issues: "write" },
   ],
   [
     "file-demotion-issues",
@@ -480,8 +460,8 @@ test("parseMaintenanceOptions and main expand options-json with defaults and fai
   assert.equal(
     main({
       BASE_PATH: dir,
-      LANE: "measure-skill-edit",
-      ACTIVITY: "publish-skill-edit-pr",
+      LANE: "file-demotion-issues",
+      ACTIVITY: "open-red-main-revert-pr",
       RUNNER_TEMP: "/tmp/rt",
       OPTIONS_JSON: JSON.stringify({
         "config-path": "custom.json",
@@ -524,8 +504,8 @@ test("main writes every output in order, for an applied and for a disabled grant
     "broker-url=\nbroker-audience=\nrelease=1.2.3\nartifact-id=\nartifact-dir=/rt/plan\nverify-file-1=\nverify-sha256-1=\n" +
     "verify-file-2=\nverify-sha256-2=\noptional-file-2=false\nverify-max-bytes=1048576\ncheckout-edit-sha=\nmint-token=true\n";
   assert.equal(
-    written("measure-skill-edit", "publish-skill-edit-pr"),
-    `applies=true\neffect=pull-request-write\ncontents=read\npull-requests=write\nissues=write\nactions=\nactions-variables=\n${options}`,
+    written("upstream-apply-changelog", "publish-changelog-intake"),
+    `applies=true\neffect=issue-write\ncontents=read\npull-requests=read\nissues=write\nactions=\nactions-variables=\n${options}`,
   );
   assert.equal(
     written("file-demotion-issues", "push-red-main-revert"),

@@ -169,18 +169,12 @@ fi
 [[ ${#PATHS[@]} -gt 0 && "$MODE" == "change" ]] && MODE="paths"
 [[ "$MODE" == "paths" ]] && MODE_SET=1
 
-if ! cm_resolve_python; then
-  die_usage "Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); it is a required prerequisite"
-fi
+cm_require_python dispatch.sh
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 FILES_LIST="$WORK/files"
 : >"$FILES_LIST"
-
-json_str() {
-  "${PY[@]}" -I -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"
-}
 
 count_lines() {
   wc -l <"$1" | tr -d ' '
@@ -230,7 +224,7 @@ resolver_format excludes "$WORK/excludes"
 mapfile -t EXCLUDE_GLOBS <"$WORK/excludes"
 # shellcheck source=replica-collapse.sh
 source "$PLUGIN_ROOT/scripts/replica-collapse.sh"
-cm_registry_paths "$CONFIG" >/dev/null || exit 2
+REGISTRY_PATHS="$(cm_registry_paths "$CONFIG")" || exit 2
 
 in_git="$(git rev-parse --is-inside-work-tree 2>/dev/null || true)"
 
@@ -442,10 +436,10 @@ fi
 
 write_scope_json() {
   local target="$1" base_json=null classified
-  [[ -n "$BASE_SHA" ]] && base_json="$(json_str "${BASE_SHA:0:12}")"
+  [[ -n "$BASE_SHA" ]] && base_json="\"${BASE_SHA:0:12}\""
   classified="$(cut -f2 "$LANGUAGES_TSV" | awk 'NF && !seen[$0]++' | wc -l | tr -d ' ')"
-  printf '{"mode": %s, "base": %s, "files": %s, "unclassified": %s, "excluded": %s, "exclusions": %s}\n' \
-    "$(json_str "$MODE")" "$base_json" "$FILE_COUNT" "$((FILE_COUNT - classified))" "$EXCLUDED" "$EXCLUSIONS_JSON" >"$target"
+  printf '{"mode": "%s", "base": %s, "files": %s, "unclassified": %s, "excluded": %s, "exclusions": %s}\n' \
+    "$MODE" "$base_json" "$FILE_COUNT" "$((FILE_COUNT - classified))" "$EXCLUDED" "$EXCLUSIONS_JSON" >"$target"
 }
 
 if [[ "$PRINT_SCOPE" -eq 1 ]]; then
@@ -502,7 +496,6 @@ fi
 
 JOBS="${CODE_METRICS_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 [[ "$JOBS" =~ ^[0-9]+$ && "$JOBS" -ge 1 ]] || JOBS=4
-RUNNING=0
 PIDS=()
 COLLECT_SLOTS=()
 S_LANGUAGE=()
@@ -519,7 +512,6 @@ reap_one() {
     wait "${PIDS[0]}"
   fi
   PIDS=("${PIDS[@]:1}")
-  RUNNING=$((RUNNING - 1))
 }
 
 launch_collect() {
@@ -534,10 +526,26 @@ launch_collect() {
     printf '%s %s\n' "$rc" "$(($(date +%s) - started))" >"$WORK/rc.$slot"
   ) &
   PIDS+=("$!")
-  RUNNING=$((RUNNING + 1))
-  if [[ "$RUNNING" -ge "$JOBS" ]]; then
+  if [[ "${#PIDS[@]}" -ge "$JOBS" ]]; then
     reap_one
   fi
+}
+
+declare -A PROBE_VERSION=() PROBE_REASON=() PROBE_HINT=()
+probe_tool() {
+  local tool="$1" adapter="$2" probe_err="$WORK/probe.$1" hint why version
+  [[ -z "${PROBE_VERSION[$tool]+set}" ]] || return 0
+  [[ -z "${PROBE_REASON[$tool]+set}" ]] || return 1
+  if version="$("${PY[@]}" "$adapter" probe 2>"$probe_err")"; then
+    PROBE_VERSION[$tool]="$version"
+    return 0
+  fi
+  hint="$("${PY[@]}" "$adapter" install_hint 2>/dev/null || true)"
+  why="$(capped_line "$probe_err" 200)"
+  why="${why% }"
+  PROBE_REASON[$tool]="$tool: ${why:-not found}${hint:+ ($hint)}"
+  PROBE_HINT[$tool]="$hint"
+  return 1
 }
 
 for language in "${LANGUAGES[@]}"; do
@@ -577,15 +585,12 @@ for language in "${LANGUAGES[@]}"; do
         reasons+="${reasons:+; }$tool: adapter not shipped"
         continue
       fi
-      probe_err="$WORK/probe.$language.$measure.$tool"
-      if ! version="$("${PY[@]}" "$adapter" probe 2>"$probe_err")"; then
-        hint="$("${PY[@]}" "$adapter" install_hint 2>/dev/null || true)"
-        why="$(capped_line "$probe_err" 200)"
-        why="${why% }"
-        reasons+="${reasons:+; }$tool: ${why:-not found}${hint:+ ($hint)}"
-        [[ -n "$first_hint" || -z "$hint" ]] || first_hint="$hint"
+      if ! probe_tool "$tool" "$adapter"; then
+        reasons+="${reasons:+; }${PROBE_REASON[$tool]}"
+        [[ -n "$first_hint" ]] || first_hint="${PROBE_HINT[$tool]}"
         continue
       fi
+      version="${PROBE_VERSION[$tool]}"
       S_LANGUAGE[slot]="$language"
       S_MEASURE[slot]="$measure"
       S_TOOL[slot]="$tool"
@@ -604,14 +609,13 @@ done
 wait
 
 for slot in "${COLLECT_SLOTS[@]}"; do
-  rc=1
   elapsed=""
   read -r rc elapsed <"$WORK/rc.$slot" || rc=1
   language="${S_LANGUAGE[slot]}"
   measure="${S_MEASURE[slot]}"
   tool="${S_TOOL[slot]}"
   version="${S_VERSION[slot]}"
-  if [[ "${rc:-1}" -eq 0 ]]; then
+  if [[ "$rc" -eq 0 ]]; then
     cat "$WORK/out.$slot" >>"$ROWS"
     if [[ -s "$WORK/partial.$slot" ]]; then
       run_row "$slot" "$language" "$measure" "$tool $version" partial "$(head -n 1 "$WORK/partial.$slot")"
@@ -620,7 +624,7 @@ for slot in "${COLLECT_SLOTS[@]}"; do
       run_row "$slot" "$language" "$measure" "$tool $version" ok "${note% }"
     fi
     progress "$language/$measure: $tool finished in ${elapsed:-?}s, $(count_lines "$WORK/out.$slot") row(s)"
-  elif [[ "${rc:-1}" -eq 4 ]]; then
+  elif [[ "$rc" -eq 4 ]]; then
     run_row "$slot" "$language" "$measure" "$tool $version" unavailable "$(capped_line "$WORK/err.$slot" 500)"
     progress "$language/$measure: $tool cannot run here (see the run table)"
   else
@@ -652,7 +656,7 @@ done
 
 FINAL="$WORK/assembled.json"
 if [[ "$NO_COLLAPSE" -eq 0 ]]; then
-  cm_collapse_replicas "$CONFIG" "$WORK/assembled.json" "$WORK/collapsed.json" || exit 2
+  cm_collapse_replicas "$CONFIG" "$WORK/assembled.json" "$WORK/collapsed.json" "$REGISTRY_PATHS" || exit 2
   FINAL="$WORK/collapsed.json"
 fi
 [[ "$NO_ANCHOR" -eq 1 ]] || cm_anchor_document "$FINAL" || exit 2

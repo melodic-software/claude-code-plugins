@@ -95,50 +95,33 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
+    --repo=* | --out=* | --focal=* | --graph=* | --generated-on=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
     --repo)
       [[ $# -ge 2 ]] || die "--repo needs a path" 2
       repo="$2"
       shift 2
-      ;;
-    --repo=*)
-      repo="${1#--repo=}"
-      shift
       ;;
     --out)
       [[ $# -ge 2 ]] || die "--out needs a path" 2
       out_file="$2"
       shift 2
       ;;
-    --out=*)
-      out_file="${1#--out=}"
-      shift
-      ;;
     --focal)
       [[ $# -ge 2 ]] || die "--focal needs a name" 2
       focal="$2"
       shift 2
-      ;;
-    --focal=*)
-      focal="${1#--focal=}"
-      shift
       ;;
     --graph)
       [[ $# -ge 2 ]] || die "--graph needs a path" 2
       graph_file="$2"
       shift 2
       ;;
-    --graph=*)
-      graph_file="${1#--graph=}"
-      shift
-      ;;
     --generated-on)
       [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
       generated_on="$2"
       shift 2
-      ;;
-    --generated-on=*)
-      generated_on="${1#--generated-on=}"
-      shift
       ;;
     *) die "unknown argument: $1" 2 ;;
   esac
@@ -411,6 +394,25 @@ while IFS=$'\t' read -r origin_id current || [[ -n "$origin_id" ]]; do
   done < <(awk -F'\t' -v cur="$current" '$1 == cur { printf "%s\t%s\n", $2, $3 }' "$refs")
 done <"$queue"
 
+bind_deployable() {
+  local file="$1" min_len="${2:-0}" best="" best_len=-1 id dir len
+  while IFS=$'\t' read -r id _name _kind _tech _ev dir; do
+    [[ -n "$id" ]] || continue
+    if [[ -z "$dir" ]]; then
+      len=0
+    elif [[ "$file" == "$dir"/* ]]; then
+      len=${#dir}
+    else
+      continue
+    fi
+    if [[ "$len" -ge "$min_len" && "$len" -gt "$best_len" ]]; then
+      best="$id"
+      best_len=$len
+    fi
+  done <"$deploy"
+  printf '%s' "$best"
+}
+
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   base="$(basename "$rel")"
   case "$base" in
@@ -438,19 +440,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     END { if (last != "") print last }
   ' "$abs")"
   image="${image%%@*}"
-  attached=""
-  best_len=-1
-  while IFS=$'\t' read -r id _name _kind _tech _ev dir; do
-    [[ -n "$id" ]] || continue
-    len=-1
-    if [[ -n "$dir" && "$rel" == "$dir"/* ]]; then
-      len=${#dir}
-    fi
-    if [[ "$len" -gt "$best_len" ]]; then
-      attached="$id"
-      best_len=$len
-    fi
-  done <"$deploy"
+  attached="$(bind_deployable "$rel" 1)"
   if [[ -n "$attached" ]]; then
     extra="$rel: Dockerfile"
     [[ -n "$image" ]] && extra="$extra FROM $image"
@@ -638,25 +628,6 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
 done <"$files_list"
 
 LC_ALL=C sort -u -o "$hits" "$hits"
-
-bind_deployable() {
-  local file="$1" best="" best_len=-1 id dir len
-  while IFS=$'\t' read -r id _name _kind _tech _ev dir; do
-    [[ -n "$id" ]] || continue
-    if [[ -z "$dir" ]]; then
-      len=0
-    elif [[ "$file" == "$dir"/* ]]; then
-      len=${#dir}
-    else
-      continue
-    fi
-    if [[ "$len" -gt "$best_len" ]]; then
-      best="$id"
-      best_len=$len
-    fi
-  done <"$deploy"
-  printf '%s' "$best"
-}
 
 store_technology() {
   local kind="$1" host="$2" scheme="$3"

@@ -18,7 +18,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from round_ledger import edit_ledger  # noqa: E402
-from round_store import ledger_lock, plugin_version, read_input  # noqa: E402
+from round_store import ledger_lock, now, plugin_version, read_input  # noqa: E402
 
 OWNER_HEADING = "## Owner session"
 OWNER_LINE = re.compile(r"^- ([^\s|=]+) \| ([^\s|=]+) \| (\S+)\s*$")
@@ -133,8 +133,7 @@ def cmd_init(_d: Path | None, a: Any) -> None:
         sys.exit(2)
     path = Path(a.ledger)
     host = re.sub(r"[^A-Za-z0-9._-]", "-", platform.node()) or "unknown-host"
-    started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    owner = f"- {host} | {a.session} | {started}"
+    owner = f"- {host} | {a.session} | {now()}"
     try:
         skeleton = ledger_skeleton(owner)
         while not create_whole(path, skeleton):
@@ -161,14 +160,6 @@ def claim_existing(path: Path, a: Any, host: str, owner: str) -> None:
     if m and m.group(2) == a.session:
         print(f"owned by this session ({m.group(1)} | {m.group(2)})")
         return
-    if m and not a.takeover:
-        age = int((time.time() - path.stat().st_mtime) // 60)
-        same = "yes" if m.group(1) == host else "no"
-        print(
-            f"owner={m.group(1)}|{m.group(2)}|{m.group(3)} same-host={same} age-min={age}"
-        )
-        sys.exit(1)
-    a.qid = "owner session"
 
     def claim(t: str, _where: str) -> str:
         current = owner_of(t)
@@ -181,6 +172,6 @@ def claim_existing(path: Path, a: Any, host: str, owner: str) -> None:
             sys.exit(1)
         return with_owner(t, owner)
 
-    edit_ledger(a, claim)
+    edit_ledger(path, "owner session", claim)
     if m:
         print(f"previous owner {m.group(1)} | {m.group(2)} | {m.group(3)}")

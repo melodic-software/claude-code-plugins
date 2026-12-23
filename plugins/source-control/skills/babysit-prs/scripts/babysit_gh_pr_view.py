@@ -155,8 +155,7 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
     a permission gap) they are left empty, as for any rollup entry GitHub
     reports without them.
     """
-    workflow_names: dict[int, str] = {}
-    workflow_events: dict[int, str] = {}
+    workflows: dict[int, tuple[str, str]] = {}
     try:
         runs = _transport.fetch_paginated_api(
             f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page=100",
@@ -166,12 +165,12 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
     except (RuntimeError, json.JSONDecodeError):
         runs = []
     for run in runs:
-        if not is_json_object(run):
-            continue
         suite_id = run.get("check_suite_id")
         if isinstance(suite_id, int):
-            workflow_names[suite_id] = str(run.get("name") or "")
-            workflow_events[suite_id] = str(run.get("event") or "")
+            workflows[suite_id] = (
+                str(run.get("name") or ""),
+                str(run.get("event") or ""),
+            )
 
     rollup: list[dict[str, Any]] = []
     for run in _transport.fetch_paginated_api(
@@ -181,6 +180,7 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
     ):
         suite_id = dig(run, "check_suite", "id")
         suite_key = suite_id if isinstance(suite_id, int) else -1
+        workflow_name, event = workflows.get(suite_key, ("", ""))
         rollup.append(
             {
                 "__typename": "CheckRun",
@@ -192,29 +192,27 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
                 "completedAt": str(run.get("completed_at") or ""),
                 "detailsUrl": str(run.get("details_url") or ""),
                 "app": str(dig(run, "app", "slug") or ""),
-                "workflowName": workflow_names.get(suite_key, ""),
-                "event": workflow_events.get(suite_key, ""),
+                "workflowName": workflow_name,
+                "event": event,
             }
         )
 
     # The combined status returns 30 statuses per page by default:
     # https://docs.github.com/en/rest/commits/statuses
-    for status in _transport.fetch_paginated_api(
-        f"repos/{repo}/commits/{head_sha}/status?per_page=100",
-        f"{repo}@{head_sha} commit statuses",
-        items_key="statuses",
-    ):
-        if not is_json_object(status):
-            continue
-        rollup.append(
-            {
-                "__typename": "StatusContext",
-                "context": str(status.get("context") or ""),
-                "state": str(status.get("state") or ""),
-                "targetUrl": str(status.get("target_url") or ""),
-                "createdAt": str(status.get("created_at") or ""),
-            }
+    rollup.extend(
+        {
+            "__typename": "StatusContext",
+            "context": str(status.get("context") or ""),
+            "state": str(status.get("state") or ""),
+            "targetUrl": str(status.get("target_url") or ""),
+            "createdAt": str(status.get("created_at") or ""),
+        }
+        for status in _transport.fetch_paginated_api(
+            f"repos/{repo}/commits/{head_sha}/status?per_page=100",
+            f"{repo}@{head_sha} commit statuses",
+            items_key="statuses",
         )
+    )
     return rollup
 
 

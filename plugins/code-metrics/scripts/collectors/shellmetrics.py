@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import shutil
 import subprocess
 import sys
@@ -37,6 +36,7 @@ import sys
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    emit_parsed,
     normalize,
     path_probe,
     require_python,
@@ -98,18 +98,13 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     result = subprocess.run(  # noqa: S603  # trusted shellmetrics executable resolved via shutil.which
         [exe, "--csv", *files], capture_output=True, text=True, check=False
     )
-    try:
-        rows = translate(result.stdout, language, files)
-    except ValueError as exc:
-        print(
-            f"{NAME}.py: no parseable {NAME} output ({exc}); "
-            f"stderr: {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_parsed(
+        NAME,
+        NAME,
+        result,
+        lambda raw: translate(raw, language, files),
+        (ValueError,),
+    )
 
 
 def measures() -> None:

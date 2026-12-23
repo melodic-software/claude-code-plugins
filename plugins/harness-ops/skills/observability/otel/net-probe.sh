@@ -53,9 +53,9 @@ otlp_endpoint() {
   local url proto
   url="$(otel_setting OTEL_EXPORTER_OTLP_LOGS_ENDPOINT)"
   [[ -n "$url" ]] || url="$(otel_setting OTEL_EXPORTER_OTLP_ENDPOINT)"
-  proto="$(otel_setting OTEL_EXPORTER_OTLP_LOGS_PROTOCOL)"
-  [[ -n "$proto" ]] || proto="$(otel_setting OTEL_EXPORTER_OTLP_PROTOCOL)"
   if [[ -z "$url" ]]; then
+    proto="$(otel_setting OTEL_EXPORTER_OTLP_LOGS_PROTOCOL)"
+    [[ -n "$proto" ]] || proto="$(otel_setting OTEL_EXPORTER_OTLP_PROTOCOL)"
     if [[ "$proto" == grpc ]]; then printf '127.0.0.1 4317\n'; else printf '127.0.0.1 4318\n'; fi
     return 0
   fi

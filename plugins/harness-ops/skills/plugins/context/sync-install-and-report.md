@@ -147,7 +147,7 @@ unrelated fleets.
 
 The render shows the split under the count it sums to: the pre-existing part, the part this run
 created, and, only when the run created any, that part split by step. A new divergence on an id the
-run's snapshots show moved during the run (`moved_during_run[]`, see "Concurrency") is attributed
+run's snapshots show moved during the run (`moved_during_run[]`, see "[Concurrency](sync.md#concurrency)") is attributed
 to neither step and counted as its own unattributed part, so the parts still sum to the run's
 total. The total, the pre-existing count and the `converge` remedy do not change. A here-count is a
 part of the machine-wide count, never a separate remainder, because the count covers every repo.

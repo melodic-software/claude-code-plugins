@@ -4,12 +4,14 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AUDIT_HOME } from '../src/adapters/audit/jsonl.mjs';
+import { RELOAD_STATE_FILE } from '../src/adapters/config/file.mjs';
+import { batch, dockerAvailable, newPassword, sleep } from './read-path-support.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/setup/scripts/check-setup.mjs', import.meta.url));
 const IMAGE = 'mcr.microsoft.com/mssql/server:2022-latest';
 const READY_TIMEOUT_MS = 240_000;
 const SENTINEL = `sentinel-${randomBytes(6).toString('hex')}Aa1!`;
-const password = () => `${randomBytes(12).toString('hex')}Aa1!`;
 
 const docker = (args, env = process.env) => spawnSync('docker', args, { encoding: 'utf8', env });
 
@@ -23,14 +25,6 @@ async function connect(tedious, port, userName, secret) {
   await new Promise((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve())));
   return connection;
 }
-
-const exec = (tedious, connection, sql) =>
-  new Promise((resolve, reject) => {
-    const rows = [];
-    const request = new tedious.Request(sql, (error) => (error ? reject(error) : resolve(rows)));
-    request.on('row', (row) => rows.push(row.map((column) => column.value)));
-    connection.execSqlBatch(request);
-  });
 
 export const LOGINS = ['clean', 'direct', 'object', 'role', 'twodb', 'writer'];
 
@@ -88,7 +82,7 @@ function runCheck(args, env, cwd) {
 }
 
 async function main() {
-  if (docker(['info', '--format', '{{.ServerVersion}}']).status !== 0) {
+  if (!dockerAvailable()) {
     console.log('SKIP: docker not available');
     return 0;
   }
@@ -102,7 +96,7 @@ async function main() {
   };
   let admin;
   try {
-    const sa = password();
+    const sa = newPassword();
     if (docker(['image', 'inspect', IMAGE]).status !== 0 && docker(['pull', IMAGE]).status !== 0) throw new Error(`cannot pull ${IMAGE}`);
     const started = docker(['run', '--detach', '--name', container, '-e', 'ACCEPT_EULA=Y', '-e', 'MSSQL_PID=Developer', '-e', 'MSSQL_SA_PASSWORD', '-p', '127.0.0.1::1433', IMAGE], { ...process.env, MSSQL_SA_PASSWORD: sa });
     if (started.status !== 0) throw new Error(`docker run exited ${started.status}: ${started.stderr.trim()}`);
@@ -114,21 +108,21 @@ async function main() {
         break;
       } catch (error) {
         if (Date.now() > deadline) throw new Error(`SQL Server did not accept sa: ${error.message}`);
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await sleep(2000);
       }
     }
-    const secrets = Object.fromEntries(LOGINS.map((name) => [name, password()]));
-    for (const sql of seed(secrets)) await exec(tedious, admin, sql);
-    const [[serverName]] = await exec(tedious, admin, 'SELECT @@SERVERNAME;');
+    const secrets = Object.fromEntries(LOGINS.map((name) => [name, newPassword()]));
+    for (const sql of seed(secrets)) await batch(admin, tedious, sql);
+    const [[serverName]] = (await batch(admin, tedious, 'SELECT @@SERVERNAME;')).rows;
 
     const project = join(dir, 'project');
     const claude = join(dir, 'claude');
     const data = join(dir, 'data');
     const auditDir = join(dir, 'audit');
-    for (const path of [project, claude, data, join(auditDir, 'sql-server')]) mkdirSync(path, { recursive: true });
-    writeFileSync(join(data, 'reload-state.json'), JSON.stringify({ pending: ['/environments/added'], since: '2026-12-02T00:00:00.000Z' }));
+    for (const path of [project, claude, data, join(auditDir, AUDIT_HOME)]) mkdirSync(path, { recursive: true });
+    writeFileSync(join(data, RELOAD_STATE_FILE), JSON.stringify({ pending: ['/environments/added'], since: '2026-12-02T00:00:00.000Z' }));
     writeFileSync(
-      join(auditDir, 'sql-server', 'audit-2026-12-02-1-1-0000abcd.jsonl'),
+      join(auditDir, AUDIT_HOME, 'audit-2026-12-02-1-1-0000abcd.jsonl'),
       `${JSON.stringify({ type: 'pending', id: 'seeded-pending', time: '2026-12-02T00:00:00.000Z', pid: 1, environment: 'clean', database: 'app' })}\n`,
     );
     const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, CLAUDE_CONFIG_DIR: claude, SETUP_WRONGPW_USER: 'setup_clean', SETUP_WRONGPW_PASSWORD: SENTINEL };

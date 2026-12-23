@@ -3,6 +3,18 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.3] - 2026-12-23
+
+### Changed
+
+- The dependency map collector starts fewer processes on large repositories. Records and pages are unchanged.
+
+- Scanning repositories with many files and checking landscape drift take less time; the records and diagrams are unchanged.
+
+- Reading large Terraform, Bicep and ARM configurations takes less time; the records and diagrams are unchanged.
+
+- `/architecture:map-context` now names `lib/github-remote.sh` as the file that holds its repository name helper.
+
 ## [8.0.2] - 2026-12-23
 
 ### Changed

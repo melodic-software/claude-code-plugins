@@ -3,6 +3,18 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.4] - 2026-12-23
+
+### Changed
+
+- Two references in the findings contracts point at the files that hold the step they name: the comment-ID snapshot and the findings location.
+
+## [14.0.3] - 2026-12-23
+
+### Changed
+
+- The README no longer repeats what the options table, `reference/config.md` and the memory write gate section already state.
+
 ## [14.0.2] - 2026-12-23
 
 ### Changed

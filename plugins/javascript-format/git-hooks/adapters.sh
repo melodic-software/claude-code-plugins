@@ -38,7 +38,12 @@ jf__topmost() {
 }
 
 jf__local_bin_here() {
-  [[ -x "$1/node_modules/.bin/biome" && -z "$(rt_git -C "$1" ls-files -- ':(literal)node_modules' 2>/dev/null)" ]]
+  [[ -x "$1/node_modules/.bin/biome" ]] || return 1
+  if [[ "${JF_TRACKED_FROM:-}" != "$1" ]]; then
+    JF_TRACKED="$(rt_git -C "$1" ls-files -- ':(literal)node_modules' 2>/dev/null)"
+    JF_TRACKED_FROM="$1"
+  fi
+  [[ -z "$JF_TRACKED" ]]
 }
 
 jf__dir() {

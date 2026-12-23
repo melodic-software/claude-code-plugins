@@ -466,13 +466,9 @@ def render(doc: dict) -> str:
         if f.get("horizon") == "now" and f.get("status") == "measured"
     ]
     if now:
-        out += [
-            "",
-            "## Adopt now",
-            "",
-            "Reply per item. Each changes only how this session works.",
-            "",
-        ]
+        out += ["", "## Adopt now", ""]
+        if doc.get("mode") != "unattended":
+            out += ["Reply per item. Each changes only how this session works.", ""]
         for f in now:
             out.append(
                 one_line(

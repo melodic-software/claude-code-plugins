@@ -46,7 +46,7 @@ C4Context
   Rel(melodic_software_claude_code_plugins, melodic_software_automation_core, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_azure_iac, "cites (2)")
   Rel(melodic_software_claude_code_plugins, melodic_software_ci_runner, "cites (2)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (435)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (418)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_account_rotation, "cites (2)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_plugins_ci, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_lane_sandbox, "cites (1)")
@@ -57,8 +57,8 @@ C4Context
   Rel(melodic_software_claude_code_plugins, melodic_software_miro_mcp, "cites (5)")
   Rel(melodic_software_claude_code_plugins, melodic_software_provisioning, "cites (7)")
   Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (177)")
-  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (67)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (265)")
+  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (62)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (253)")
 ```
 
 213 external repositories are referenced but not drawn; the record carries

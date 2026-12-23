@@ -1283,16 +1283,16 @@ def population_trend(
         pids_a, pids_b = first.get(name, set()), second.get(name, set())
         exited, started = len(pids_a - pids_b), len(pids_b - pids_a)
         delta = len(pids_b) - len(pids_a)
-        if exited == 0 and started == 0:
+        if not exited and not started:
             verdict = "steady"
-        elif len(pids_a) == 0 and started > 0:
+        elif not pids_a:
             verdict = "appeared"
-        elif exited == 0 and delta > 0 and len(pids_a) > 0:
+        elif not exited:
             verdict = "accumulating"
-        elif exited > 0 and started > 0:
+        elif started:
             verdict = "churn"
         else:
-            verdict = "draining" if delta < 0 else "growing"
+            verdict = "draining"
         rows.append(
             {
                 "name": name,
@@ -1553,6 +1553,10 @@ def classify_if_gate(rule: object) -> dict:
     return {"kind": "unclassified", "extension": None, "reason": reason}
 
 
+def _if_gated_rows(entries: list[dict]) -> int:
+    return sum(1 for e in entries if classify_if_gate(e.get("if"))["kind"] != "absent")
+
+
 def hooks_by_matcher(entries: list[dict]) -> list[dict]:
     """Row count, distinct commands, and if-gated rows per (event, matcher).
 
@@ -1560,42 +1564,28 @@ def hooks_by_matcher(entries: list[dict]) -> list[dict]:
     a handful of commands replicated once per extension behind an `if`, which is a very
     different fan-out from 33 unconditional spawns.
     """
-    grouped: dict[tuple[str, str | None], dict] = {}
+    grouped: dict[tuple[str, str | None], list[dict]] = {}
     for entry in entries:
-        event = entry.get("event") or "unknown"
         matcher = entry.get("matcher")
-        key = (event, None if matcher is None else str(matcher))
-        row = grouped.setdefault(
-            key,
-            {
-                "event": event,
-                "matcher": key[1],
-                "rows": 0,
-                "commands": set(),
-                "if_gated_rows": 0,
-                "source_set": set(),
-            },
+        key = (
+            entry.get("event") or "unknown",
+            None if matcher is None else str(matcher),
         )
-        row["rows"] += 1
-        row["commands"].add(command_key(entry))
-        row["source_set"].add(str(entry.get("source")))
-        if classify_if_gate(entry.get("if"))["kind"] != "absent":
-            row["if_gated_rows"] += 1
-    out = []
-    for key in sorted(grouped, key=lambda k: (k[0], k[1] or "")):
-        row = grouped[key]
-        out.append(
-            {
-                "event": row["event"],
-                "matcher": row["matcher"],
-                "matcher_kind": matcher_kind(row["matcher"]),
-                "rows": row["rows"],
-                "distinct_commands": len(row["commands"]),
-                "if_gated_rows": row["if_gated_rows"],
-                "sources": sorted(row["source_set"]),
-            }
+        grouped.setdefault(key, []).append(entry)
+    return [
+        {
+            "event": event,
+            "matcher": matcher,
+            "matcher_kind": matcher_kind(matcher),
+            "rows": len(rows),
+            "distinct_commands": len({command_key(row) for row in rows}),
+            "if_gated_rows": _if_gated_rows(rows),
+            "sources": sorted({str(row.get("source")) for row in rows}),
+        }
+        for (event, matcher), rows in sorted(
+            grouped.items(), key=lambda item: (item[0][0], item[0][1] or "")
         )
-    return out
+    ]
 
 
 def gate_is_uncertain(gate: dict, tool: str | None) -> bool:
@@ -1880,8 +1870,7 @@ def invocation_shape(entry: dict) -> list[str]:
     wrapped the string in, which is at least two shells in the chain.
     """
     findings: list[str] = []
-    full = " ".join([str(entry.get("command") or ""), *list(entry.get("args") or [])])
-    lowered = full.replace("\\", "/").lower()
+    lowered = command_key(entry).replace("\\", "/").lower()
     if "/git/bin/bash" in lowered or lowered.startswith("git/bin/bash"):
         findings.append("git-bin-bash-wrapper-costs-an-extra-spawn")
     tokens = lowered.replace('"', " ").replace("'", " ").split()
@@ -1894,7 +1883,7 @@ def invocation_shape(entry: dict) -> list[str]:
     return findings
 
 
-def classify_hooks(entries: list[dict]) -> dict:
+def classify_hooks(entries: list[dict[str, Any]]) -> dict:
     """Bucket configured hooks by how often each event fires, never by executing one.
 
     Per-tool-call hooks scale with tool-call volume; per-turn hooks are what make
@@ -1922,23 +1911,19 @@ def classify_hooks(entries: list[dict]) -> dict:
             buckets["other"].append(entry)
         findings = invocation_shape(entry)
         if findings:
-            entry_map: dict[str, Any] = cast(dict[str, Any], entry)
-            event_str = str(entry_map.get("event") or "unknown")
-            source_val: Any = entry_map.get("source")
-            matcher_val: Any = entry_map.get("matcher")
             hook_key = "\x00".join(
                 (
-                    event_str,
-                    str(source_val or ""),
-                    str(matcher_val or ""),
+                    event,
+                    str(entry.get("source") or ""),
+                    str(entry.get("matcher") or ""),
                     command_key(entry),
                 )
             ).encode("utf-8")
             shape_findings.append(
                 {
                     "event": event,
-                    "matcher": matcher_val,
-                    "source": source_val,
+                    "matcher": entry.get("matcher"),
+                    "source": entry.get("source"),
                     "hook_id": hashlib.sha256(hook_key).hexdigest()[:12],
                     "findings": findings,
                 }
@@ -1949,9 +1934,7 @@ def classify_hooks(entries: list[dict]) -> dict:
         return {
             "count": len(rows),
             "distinct_commands": len({command_key(r) for r in rows}),
-            "if_gated_rows": sum(
-                1 for r in rows if classify_if_gate(r.get("if"))["kind"] != "absent"
-            ),
+            "if_gated_rows": _if_gated_rows(rows),
             "matchers": sorted(
                 {str(r.get("matcher")) for r in rows if r.get("matcher")}
             ),
@@ -2469,6 +2452,17 @@ def resolve_repo_identity(project_dir: Path | None) -> str:
     return url or str(target)
 
 
+def _empty_root_gap(root: Path) -> dict[str, str]:
+    return {
+        "code": "config-root-empty",
+        "surface": str(root),
+        "detail": (
+            f"resolved config root {root} contains zero files "
+            "(empty or sandbox-isolated config directory)"
+        ),
+    }
+
+
 def assess_config_root(root: Path) -> tuple[bool, list[dict[str, str]]]:
     if not root.exists() or not root.is_dir():
         return True, [
@@ -2493,17 +2487,35 @@ def assess_config_root(root: Path) -> tuple[bool, list[dict[str, str]]]:
             }
         ]
     if not entries:
-        return True, [
-            {
-                "code": "config-root-empty",
-                "surface": str(root),
-                "detail": (
-                    f"resolved config root {root} contains zero files "
-                    "(empty or sandbox-isolated config directory)"
-                ),
-            }
-        ]
+        return True, [_empty_root_gap(root)]
     return False, []
+
+
+class CandidateGrade(NamedTuple):
+    rung: int
+    size_hint: str
+    human_gated: bool
+    metrics: dict[str, Any]
+
+
+CONFIDENCE_BY_RUNG = {1: "high", 3: "medium-low"}
+
+
+def _candidate(
+    dimension: str, key: str, summary: str, evidence: str, grade: CandidateGrade
+) -> dict[str, Any]:
+    return {
+        "id": f"{dimension}:{key}",
+        "dimension": dimension,
+        "summary": summary,
+        "locations": [{"path": "."}],
+        "evidence": evidence,
+        "rung": grade.rung,
+        "confidence": CONFIDENCE_BY_RUNG[grade.rung],
+        "metrics": grade.metrics,
+        "size_hint": grade.size_hint,
+        "human_gated": grade.human_gated,
+    }
 
 
 def _hook_shape_candidate(row: dict[str, Any], finding: str) -> dict[str, Any]:
@@ -2513,22 +2525,18 @@ def _hook_shape_candidate(row: dict[str, Any], finding: str) -> dict[str, Any]:
     hook_identity = str(row.get("hook_id") or row.get("command") or "")
     key = "\x00".join((event, source, matcher, hook_identity, finding)).encode("utf-8")
     digest = hashlib.sha256(key).hexdigest()[:8]
-    return {
-        "id": f"hook-invocation-shape:{event.lower()}:{finding}:{digest}",
-        "dimension": "hook-invocation-shape",
-        "summary": f"{event} hook command flagged {finding}",
-        "locations": [{"path": "."}],
-        "evidence": f"{event} hook ({row.get('source', 'unknown')}): {finding}",
-        "rung": 3,
-        "confidence": "medium-low",
-        "metrics": {
-            "event": event,
-            "source": row.get("source"),
-            "finding": finding,
-        },
-        "size_hint": "S",
-        "human_gated": False,
-    }
+    return _candidate(
+        "hook-invocation-shape",
+        f"{event.lower()}:{finding}:{digest}",
+        f"{event} hook command flagged {finding}",
+        f"{event} hook ({row.get('source', 'unknown')}): {finding}",
+        CandidateGrade(
+            3,
+            "S",
+            False,
+            {"event": event, "source": row.get("source"), "finding": finding},
+        ),
+    )
 
 
 def _append_fan_out_candidates(
@@ -2537,21 +2545,14 @@ def _append_fan_out_candidates(
     spawn_cost: dict[str, Any] = fan_out.get("spawn_cost") or {}
     spawn_findings: list[str] = list(spawn_cost.get("findings") or [])
     candidates.extend(
-        {
-            "id": f"spawn-cost:{finding}",
-            "dimension": "spawn-cost",
-            "summary": f"Process spawn baseline flagged {finding}",
-            "locations": [{"path": "."}],
-            "evidence": (
-                f"spawn_cost finding={finding}, min_ms={spawn_cost.get('min_ms')}, "
-                f"max_ms={spawn_cost.get('max_ms')}"
-            ),
-            "rung": 1,
-            "confidence": "high",
-            "metrics": spawn_cost,
-            "size_hint": "M",
-            "human_gated": True,
-        }
+        _candidate(
+            "spawn-cost",
+            finding,
+            f"Process spawn baseline flagged {finding}",
+            f"spawn_cost finding={finding}, min_ms={spawn_cost.get('min_ms')}, "
+            f"max_ms={spawn_cost.get('max_ms')}",
+            CandidateGrade(1, "M", True, spawn_cost),
+        )
         for finding in spawn_findings
     )
     hooks: dict[str, Any] = fan_out.get("hooks") or {}
@@ -2564,18 +2565,13 @@ def _append_fan_out_candidates(
     statusline: dict[str, Any] = fan_out.get("statusline") or {}
     sl_findings: list[str] = list(statusline.get("invocation_shape_findings") or [])
     candidates.extend(
-        {
-            "id": f"statusline-invocation-shape:{finding}",
-            "dimension": "statusline-invocation-shape",
-            "summary": f"Statusline command flagged {finding}",
-            "locations": [{"path": "."}],
-            "evidence": f"statusline invocation shape: {finding}",
-            "rung": 3,
-            "confidence": "medium-low",
-            "metrics": {"finding": finding},
-            "size_hint": "S",
-            "human_gated": False,
-        }
+        _candidate(
+            "statusline-invocation-shape",
+            finding,
+            f"Statusline command flagged {finding}",
+            f"statusline invocation shape: {finding}",
+            CandidateGrade(3, "S", False, {"finding": finding}),
+        )
         for finding in sl_findings
     )
 
@@ -2590,45 +2586,40 @@ def build_handoff_candidates(report: dict[str, Any]) -> list[dict[str, Any]]:
             if f in {"settings-unparsable-pauses-sweep", "last-cleanup-stale"}
         ]
         candidates.extend(
-            {
-                "id": f"sweep-health:{finding}",
-                "dimension": "sweep-health",
-                "summary": f"Retention sweep health flagged {finding}",
-                "locations": [{"path": "."}],
-                "evidence": (
-                    f"sweep_health finding={finding}, "
-                    f"last_cleanup_age_days={sweep.get('last_cleanup_age_days')}"
+            _candidate(
+                "sweep-health",
+                finding,
+                f"Retention sweep health flagged {finding}",
+                f"sweep_health finding={finding}, "
+                f"last_cleanup_age_days={sweep.get('last_cleanup_age_days')}",
+                CandidateGrade(
+                    3,
+                    "S",
+                    True,
+                    {
+                        "finding": finding,
+                        "settings_parse_ok": sweep.get("settings_parse_ok"),
+                        "last_cleanup_age_days": sweep.get("last_cleanup_age_days"),
+                    },
                 ),
-                "rung": 3,
-                "confidence": "medium-low",
-                "metrics": {
-                    "finding": finding,
-                    "settings_parse_ok": sweep.get("settings_parse_ok"),
-                    "last_cleanup_age_days": sweep.get("last_cleanup_age_days"),
-                },
-                "size_hint": "S",
-                "human_gated": True,
-            }
+            )
             for finding in sweep_findings
         )
     cli: dict[str, Any] = report.get("cli") or {}
     if cli.get("slow_version_probe"):
         candidates.append(
-            {
-                "id": "slow-cli-probe:claude-version",
-                "dimension": "slow-cli-probe",
-                "summary": f"claude --version probe took {cli.get('seconds')}s",
-                "locations": [{"path": "."}],
-                "evidence": f"cli.seconds={cli.get('seconds')} (> 5.0s threshold)",
-                "rung": 1,
-                "confidence": "high",
-                "metrics": {
-                    "seconds": cli.get("seconds"),
-                    "version": cli.get("version"),
-                },
-                "size_hint": "M",
-                "human_gated": True,
-            }
+            _candidate(
+                "slow-cli-probe",
+                "claude-version",
+                f"claude --version probe took {cli.get('seconds')}s",
+                f"cli.seconds={cli.get('seconds')} (> 5.0s threshold)",
+                CandidateGrade(
+                    1,
+                    "M",
+                    True,
+                    {"seconds": cli.get("seconds"), "version": cli.get("version")},
+                ),
+            )
         )
     fan_out = report.get("fan_out")
     if isinstance(fan_out, dict):
@@ -2637,18 +2628,13 @@ def build_handoff_candidates(report: dict[str, Any]) -> list[dict[str, Any]]:
     k_label = kernel.get("state_label")
     if k_label in {"token-leak", "paged-pool-high"}:
         candidates.append(
-            {
-                "id": f"kernel-objects:{k_label}",
-                "dimension": "kernel-objects",
-                "summary": f"Windows kernel object census flagged {k_label}",
-                "locations": [{"path": "."}],
-                "evidence": f"kernel_objects.state_label={k_label}",
-                "rung": 1,
-                "confidence": "high",
-                "metrics": {"state_label": k_label},
-                "size_hint": "L",
-                "human_gated": True,
-            }
+            _candidate(
+                "kernel-objects",
+                str(k_label),
+                f"Windows kernel object census flagged {k_label}",
+                f"kernel_objects.state_label={k_label}",
+                CandidateGrade(1, "L", True, {"state_label": k_label}),
+            )
         )
     return candidates
 
@@ -2657,29 +2643,18 @@ def _collect_lookup_gaps(
     report: dict[str, Any],
     add_gap: Callable[[str, str, str], None],
 ) -> None:
-    lookup_gaps: Any = report.get("lookup_gaps")
-    if isinstance(lookup_gaps, list) and lookup_gaps:
-        for raw in cast(list[Any], lookup_gaps):
-            if isinstance(raw, dict):
-                raw_dict = cast(dict[str, Any], raw)
-                source = str(raw_dict.get("source") or "transcript-sources")
-                kind = str(raw_dict.get("kind") or "unreadable")
-                detail = str(raw_dict.get("detail") or f"{source}: {kind}")
-                add_gap("sources-lookup-gap", f"transcript-sources:{source}", detail)
-            else:
-                add_gap("sources-lookup-gap", "transcript-sources", str(raw))
+    lookup_gaps: list[dict[str, str]] = report.get("lookup_gaps") or []
+    for gap in lookup_gaps:
+        source = gap.get("source") or "transcript-sources"
+        kind = gap.get("kind") or "unreadable"
+        detail = gap.get("detail") or f"{source}: {kind}"
+        add_gap("sources-lookup-gap", f"transcript-sources:{source}", detail)
+    if lookup_gaps:
         return
-    header: Any = report.get("header")
-    if isinstance(header, list):
-        for entry in cast(list[Any], header):
-            text = str(entry)
-            if text.startswith("Gap:"):
-                add_gap("sources-lookup-gap", "transcript-sources", text)
-    elif isinstance(header, dict):
-        header_dict = cast(dict[str, Any], header)
-        for item in list(header_dict.get("gaps") or []):
-            detail = item if isinstance(item, str) else json.dumps(item, sort_keys=True)
-            add_gap("sources-lookup-gap", "transcript-sources", detail)
+    header: list[str] = report.get("header") or []
+    for line in header:
+        if line.startswith("Gap:"):
+            add_gap("sources-lookup-gap", "transcript-sources", line)
 
 
 def build_handoff_gaps(report: dict[str, Any]) -> list[dict[str, str]]:
@@ -2778,16 +2753,7 @@ def _record_empty_census_gap(report: dict[str, Any], root: Path) -> None:
         report["empty_root"] = True
         gaps: list[dict[str, str]] = report["gaps"]
         if not any(g.get("code") == "config-root-empty" for g in gaps):
-            gaps.append(
-                {
-                    "code": "config-root-empty",
-                    "surface": str(root),
-                    "detail": (
-                        f"resolved config root {root} contains zero files "
-                        "(empty or sandbox-isolated config directory)"
-                    ),
-                }
-            )
+            gaps.append(_empty_root_gap(root))
 
 
 def _run_probe(
@@ -2883,8 +2849,7 @@ def main() -> int:
         )
     except transcript_sources.SourcesError as exc:
         if args.unattended and args.json:
-            elapsed_ms = int((time.perf_counter() - started_at) * 1000)
-            envelope = build_handoff_envelope(
+            _emit_result(
                 {
                     "empty_root": True,
                     "gaps": [
@@ -2895,11 +2860,10 @@ def main() -> int:
                         }
                     ],
                 },
-                resolve_repo_identity(args.project_dir),
-                elapsed_ms,
+                args,
+                started_at,
                 ran_root_checks=False,
             )
-            print(json.dumps(envelope, indent=2))
             return 0
         print(json.dumps({"errors": [f"sources-file: {exc}"]}, indent=2))
         return 2

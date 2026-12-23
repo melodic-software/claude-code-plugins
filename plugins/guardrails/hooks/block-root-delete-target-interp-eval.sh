@@ -310,7 +310,6 @@ rdt_ix_argv() {
 # shellcheck disable=SC2034  # rdt_seg_feed is read by rdt_parse in bash-segment.sh
 rdt_ix_shell() {
   local rdt_seg_feed=open
-  rdt_scanned=$((rdt_scanned + ${#1}))
-  ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+  rdt_charge_scan "$1"
   rdt_parse "$1"
 }

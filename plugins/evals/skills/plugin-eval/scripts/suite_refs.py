@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import collections
 import importlib.util
+import itertools
 import os
 import re
 import sys
@@ -137,16 +138,9 @@ def _suffix_after(text, start, end):
 
 
 def _resolve_shell_subpath(base_dir, suffix):
-    if not suffix:
-        return _norm_path(base_dir)
-    parts = [seg for seg in suffix.split("/") if seg]
-    static = []
-    for seg in parts:
-        if "$" in seg:
-            break
-        static.append(seg)
-    if not static:
-        return _norm_path(base_dir)
+    static = itertools.takewhile(
+        lambda seg: "$" not in seg, filter(None, suffix.split("/"))
+    )
     return _norm_path(str(Path(base_dir).joinpath(*static)))
 
 
@@ -211,6 +205,11 @@ def _is_lone_assignment(line):
     return top is not None and not re.search(r"[\s;&|<>()]", top)
 
 
+def _var_use_pattern(var_name):
+    name = re.escape(var_name)
+    return rf"\$\{{{name}\}}|\${name}(?![A-Za-z0-9_])"
+
+
 def _shell_var_dirs(lines, base_dir):
     """{variable: the path it holds} for assignments `_line_refs` can resolve, and the 0-based
     numbers of the lines that do nothing but such an assignment."""
@@ -247,14 +246,7 @@ def _shell_var_dirs(lines, base_dir):
                     break
             continue
         for known_var, known_dir in list(var_dirs.items()):
-            var_use = re.match(
-                r"""^["']?(?:\$\{"""
-                + re.escape(known_var)
-                + r"""\}|\$"""
-                + re.escape(known_var)
-                + r"""(?![A-Za-z0-9_]))""",
-                rhs,
-            )
+            var_use = re.match(rf"""["']?(?:{_var_use_pattern(known_var)})""", rhs)
             if var_use:
                 start_offset = 1 if rhs[0] in ('"', "'") else 0
                 suffix = _suffix_after(rhs, start_offset, var_use.end())
@@ -306,14 +298,7 @@ def _line_refs(line, base_dir, var_dirs, eval_norm, wide=None):
     for token in _extract_relative_paths(line):
         keep(_norm_path(str(Path(base_dir) / token)))
     for var_name, var_dir in var_dirs.items():
-        var_re = re.compile(
-            r"\$\{"
-            + re.escape(var_name)
-            + r"\}|\$"
-            + re.escape(var_name)
-            + r"(?![A-Za-z0-9_])"
-        )
-        for match in var_re.finditer(line):
+        for match in re.finditer(_var_use_pattern(var_name), line):
             suffix = _suffix_after(line, match.start(), match.end())
             keep(_resolve_shell_subpath(var_dir, suffix))
     return refs
@@ -356,7 +341,7 @@ def _case_yaml_context_sites(
     if not isinstance(context, dict):
         return []
     sites: list[tuple[str | None, set[str], str | None, str, set[str], bool]] = []
-    for field in ("scaffold_script", "history_file", "add_dirs"):
+    for field in validate_cases.CONTEXT_PATHS:
         value = context.get(field)
         entries = value if isinstance(value, list) else [value]
         for entry in entries:
@@ -433,7 +418,7 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
             run_parts = _shell_run_parts(stripped, base_dir, var_dirs, eval_norm)
             if run_parts is not None:
                 runs, rest, rest_refs = run_parts
-            elif visibility and runs is None:
+            elif visibility:
                 top = _top_level_text(stripped)
                 if CD_WORD_RE.search(stripped if top is None else top):
                     wide = wide or refs
@@ -442,10 +427,6 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
     if fpath_obj.name == "case.yaml":
         sites.extend(_case_yaml_context_sites(text, base_dir, eval_norm))
     return sites
-
-
-def _extract_suite_refs(fpath, text, eval_norm):
-    return {ref for site in _suite_ref_sites(fpath, text, eval_norm) for ref in site[1]}
 
 
 def _case_suite_files(case, eval_norm, visibility=False):

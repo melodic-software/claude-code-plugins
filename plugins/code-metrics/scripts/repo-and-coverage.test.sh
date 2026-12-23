@@ -110,6 +110,8 @@ assert_eq "clean repo subdirectory --all drops committed NUL .py and UTF-16 .ps1
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 assert_eq "cm_abs_path preserves Windows forward-slash drive path" "C:/repo/config.json" "$(cm_abs_path "C:/repo/config.json")"
 assert_eq "cm_abs_path preserves Windows backslash drive path" 'C:\repo\config.json' "$(cm_abs_path 'C:\repo\config.json')"
+newline_parent="$(cd "$REPO" && cm_repo_from_paths "" "$TMP" $'\n/y' && printf '%s|%s' "${CM_REPO-unset}" "${CM_NORMALIZED_ARGS[0]}")"
+assert_eq "a path under a newline-only parent stays as typed in the current repository" $'unset|\n/y' "$newline_parent"
 
 printf 'src/app.py\n' >"$OUTSIDE/scope.txt"
 cp "$PLUGIN_ROOT/scripts/collector-ladder.tsv" "$OUTSIDE/ladder.tsv"

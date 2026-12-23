@@ -144,8 +144,23 @@ function judgeCasePair(name, sides, denied, reasons) {
   return { entry: { name, before, after, runs: [sides.before.runs, sides.after.runs], verdict: loss ? "LOSS" : "PASS", lost, voided }, blind };
 }
 
+/** The rule of plugins/evals/skills/plugin-eval/scripts/model_id.py `same_model`; its fixtures/model-pairs.json tests both. */
+export const sameModel = (first, second) => {
+  const [a, b] = [first, second].map((name) => /^(.*?)(?:-(20\d{6}))?(?:\[1m\])?$/s.exec(typeof name === "string" ? name : ""));
+  return a[1] !== "" && a[1] === b[1] && (a[2] === b[2] || !a[2] || !b[2]);
+};
+
+/** What a result ran on, as `claude plugin eval` writes it. Two arms compare only when all three match. */
+const ranOn = (results) => ({ model: results?.suite?.modelOverride, judge: results?.suite?.judgeModel, "Claude Code version": results?.claudeVersion });
+
+const setupReasons = (before, after) =>
+  Object.keys(before)
+    .filter((part) => (part === "Claude Code version" ? !before[part] || before[part] !== after[part] : !sameModel(before[part], after[part])))
+    .map((part) => `the arms did not record one ${part} (${before[part] ?? "none"}, ${after[part] ?? "none"}), so a score difference says nothing about the text`);
+
 export function judge({ before, after, beforeValidity, afterValidity }) {
-  const reasons = [];
+  const ran = ranOn(before);
+  const reasons = setupReasons(ran, ranOn(after));
   const denied = collectValidityDenials(beforeValidity, afterValidity, reasons);
   const b = readArm(before);
   const a = readArm(after);
@@ -164,7 +179,7 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
   }
   if (cases.length > 0 && cases.every((c) => c.denied)) reasons.push("a permission denial in its own runs voided every case");
   const verdict = reasons.length > 0 ? "VOID" : cases.some((c) => c.verdict === "LOSS") ? "LOSS" : "PASS";
-  return { verdict, reasons, cases, blind, cost };
+  return { verdict, reasons, cases, blind, cost, ran };
 }
 
 /** The HTML marker naming this comment's writer, its first line. */
@@ -202,7 +217,7 @@ export function comment(result, { base, head, runId, runUrl, record = true }) {
     "",
     verdictLine(result),
     "",
-    `- Before: merge base \`${base}\`; after: head \`${head}\`; each ran as plugin text on the default branch's harness.`,
+    `- Before: merge base \`${base}\`; after: head \`${head}\`; each ran as plugin text on the default branch's harness, on ${Object.entries(result.ran).map(([part, value]) => `${part} \`${value ?? "none"}\``).join(", ")}.`,
     `- Graders voided (an arm reports they cannot pass with the granted tools): ${voided.length}.`,
     `- Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
     `- Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,

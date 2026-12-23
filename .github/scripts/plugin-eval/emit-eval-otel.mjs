@@ -390,11 +390,12 @@ export function buildEvalTelemetryRecord(env, now = new Date()) {
   const { lane, legId, safeRunId, safeRunAttempt, secretName, credentialKind, traceId, spanId } = parseTelemetryIdentity(env);
   const usage = emptyUsage();
   const modelSet = new Set();
-  addTrimmedModel(modelSet, (env.MODEL ?? "").trim() || (env.EVAL_MODEL ?? "").trim());
-  addTrimmedModel(modelSet, env.EVAL_JUDGE_MODEL);
-
   const resultPaths = resolveResultPaths(env);
   const totals = aggregateEvalResultFiles(resultPaths, usage, modelSet);
+  if (modelSet.size === 0) {
+    addTrimmedModel(modelSet, env.EVAL_MODEL);
+    addTrimmedModel(modelSet, env.EVAL_JUDGE_MODEL);
+  }
   const optional = optionalTelemetryFields(env, totals);
   const effort = resolveEffort(env, resultPaths);
   const repository = (env.REPOSITORY ?? "").trim();

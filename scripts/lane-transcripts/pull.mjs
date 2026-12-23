@@ -64,8 +64,8 @@ const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffi
 const stageLegs = (stage, partitions = ["p01"]) => partitions.flatMap((partition) => ["primary", "fallback"].map((leg) => `${stage}-${partition}-${leg}`));
 const DIFF_PARTITIONS = Array.from({ length: 12 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`);
 export const TRANSCRIPT_JOB_IDS = {
-  "_measure-skill-edit-propose.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
-  "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
+  "on-claude-code-release.yml": legs("verify-env-scrub"),
+  "upstream-apply-changelog.yml": legs("apply-changelog"),
   "ci-workflows/explore.yml": stageLegs("exploration"),
   "ci-workflows/implement-work-item.yml": stageLegs("work-implementation"),
   "ci-workflows/research.yml": stageLegs("research"),
@@ -94,7 +94,6 @@ export const TRANSCRIPT_CALLERS = {
   "ci-workflows/tidy-code.yml": ["on-tidy-code.yml"],
   "ci-workflows/triage-work-item.yml": ["on-issue-triage.yml"],
   "ci-workflows/unblock-pull-request.yml": ["on-pull-request-unblock.yml"],
-  "_measure-skill-edit-propose.yml": ["measure-skill-edit.yml"],
 };
 const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key]?.flatMap(runWorkflowsOf) ?? [key];
 /** The workflows whose runs upload transcripts: the pull lists each one's newest runs. */
@@ -119,7 +118,7 @@ export const TRANSCRIPT_NAMES = [...SOURCES.keys()];
  * callers are here.
  */
 export const LANE_WORKFLOWS = [
-  "measure-skill-edit.yml",
+  "on-claude-code-release.yml",
   "on-command-label.yml",
   "on-issue-triage.yml",
   "on-mutation-tests.yml",

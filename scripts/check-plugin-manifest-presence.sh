@@ -29,14 +29,15 @@ normalize_rel_path() {
     [[ -n "$seg" && "$seg" != "." ]] || continue
     out="${out:+$out/}$seg"
   done
-  printf '%s' "${prefix}${out:-.}"
+  REPLY="${prefix}${out:-.}"
 }
 
 declare -A catalog_sources=()
 
 while IFS=$'\t' read -r name source; do
   [[ -n "$name" ]] || continue
-  rel="$(normalize_rel_path "$source")"
+  normalize_rel_path "$source"
+  rel="$REPLY"
 
   if [[ "$rel" == /* || "$rel" =~ ^[A-Za-z]: || "/$rel/" == *"/../"* ]]; then
     printf 'UNSAFE CATALOG SOURCE: %s entry %s has source %s, which resolves outside the repository -- refusing to probe it.\n' \
@@ -81,7 +82,8 @@ done <<<"$entries"
 if [[ -d "$PLUGINS_ROOT" ]]; then
   for plugin_dir in "$PLUGINS_ROOT"/*/; do
     [[ -d "$plugin_dir" ]] || continue
-    rel="$(normalize_rel_path "$plugin_dir")"
+    normalize_rel_path "$plugin_dir"
+    rel="$REPLY"
     if [[ -z "${catalog_sources[$rel]:-}" ]]; then
       printf "UNREGISTERED PLUGIN DIRECTORY: '%s' exists but no %s entry names it as its source.\n" "$rel" "$MARKETPLACE" >&2
       errors=$((errors + 1))
@@ -90,10 +92,11 @@ if [[ -d "$PLUGINS_ROOT" ]]; then
 
   for plugin_dir in "$PLUGINS_ROOT"/*/; do
     [[ -d "$plugin_dir" ]] || continue
-    bin_path="${plugin_dir%/}/bin"
+    plugin_dir="${plugin_dir%/}"
+    bin_path="$plugin_dir/bin"
     # its command must be on PATH; org sync skips it: https://claude.com/docs/plugins/org-sync
-    if [[ "$(basename "$plugin_dir")" == external-agents && -d "$bin_path" && ! -L "$bin_path" &&
-    "$(find "$bin_path" -mindepth 1 -print)" == "$bin_path/external-agents" ]]; then
+    if [[ "${plugin_dir##*/}" == external-agents && -d "$bin_path" && ! -L "$bin_path" &&
+      "$(find "$bin_path" -mindepth 1 -print)" == "$bin_path/external-agents" ]]; then
       continue
     fi
     if [[ -d "$bin_path" && ! -L "$bin_path" ]]; then

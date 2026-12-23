@@ -60,6 +60,20 @@ else
 fi
 
 : >"$TMP/calls.log"
+plan='{"evals":["plugins/evals/long-tasks/tests/test_long_tasks.py"]}'
+out="$(PATH="$TMP/bin:$PATH" PARTITION=evals PLAN="$plan" RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
+rc=$?
+nonce="$(sed -n 's/^Advisory nonce: \([0-9a-f]\{16\}\)$/\1/p' <<<"$out")"
+if [[ "$rc" -eq 0 && -n "$nonce" ]] &&
+  grep -qxF -- '-m pytest -q -o tmp_path_retention_policy=none -- plugins/evals/long-tasks/tests/test_long_tasks.py' "$TMP/calls.log" &&
+  grep -qxF -- "python -m pytest -q -o tmp_path_retention_policy=none -- plugins/evals/long-tasks/tests/test_long_tasks.py # nonce $nonce" <<<"$out" &&
+  grep -qxF -- "pytest exit 0 -- plugins/evals/long-tasks/tests/test_long_tasks.py # nonce $nonce" <<<"$out"; then
+  ok "runs the long-tasks suite alone in the foreground with no xdist flags"
+else
+  bad "runs the long-tasks suite alone in the foreground with no xdist flags" "rc=$rc out=$out"
+fi
+
+: >"$TMP/calls.log"
 plan='{"source-control":["scripts/test_slow_suite.py","scripts/test_fail_suite.py","scripts/test_after.py"]}'
 out="$(PATH="$TMP/bin:$PATH" PARTITION=source-control PLAN="$plan" RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
 rc=$?

@@ -199,8 +199,8 @@ declare -A OUTSIDE_TRIGGERS=(
   [".github/scripts/lib"]=".github/workflows/"
   [".github/scripts/pr-merge"]=".github/workflows/"
   [".github/scripts/pr-require-checks"]=".github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/capabilities/pr-checks/ .github/scripts/pr-unblock/dependency-classify.mjs .github/scripts/lib/"
-  [".github/scripts/upstream-apply-changelog"]=".github/workflows/upstream-apply-changelog.yml .github/workflows/_upstream-apply-changelog-select.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml .github/workflows/_upstream-apply-changelog-native.yml .github/workflows/_upstream-apply-changelog-scan.yml .github/actions/run-upstream-write/action.yml .github/scripts/lib/"
-  [".github/scripts/plugin-eval"]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/_measure-skill-edit-pass.yml .github/workflows/_measure-skill-edit-propose.yml .github/workflows/_measure-skill-edit-scan.yml .github/workflows/_measure-skill-edit-compare.yml .github/workflows/measure-skill-edit.yml .github/scripts/lib/"
+  [".github/scripts/upstream-apply-changelog"]=".github/workflows/upstream-apply-changelog.yml .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-select.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml .github/workflows/_upstream-apply-changelog-native.yml .github/workflows/_upstream-apply-changelog-scan.yml .github/actions/run-upstream-write/action.yml .github/scripts/lib/"
+  [".github/scripts/plugin-eval"]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/_measure-skill-edit-pass.yml .github/scripts/lib/"
   ["scripts/lane-transcripts"]=".github/workflows/"
 )
 
@@ -295,21 +295,26 @@ if [[ "$skip_covered_wrappers" == "1" && -s "$WORK/bash" && -s "$WORK/python" &&
     [[ -n "$pyf" ]] && PY_SELECTED["$pyf"]=1
   done <"$WORK/python"
 
-  python_corpus >"$WORK/py-corpus"
+  py_all="$WORK/python"
+  if ((! (whole_python || python_pin))); then
+    py_all="$WORK/py-corpus"
+    python_corpus >"$py_all"
+  fi
   declare -a PY_ALL=()
-  mapfile -t PY_ALL <"$WORK/py-corpus"
+  mapfile -t PY_ALL <"$py_all"
 
-  declare -A BASH_SKIP_PURE=()
-  declare -a SKIPPED_PURE_ARR=()
+  declare -A BASH_LISTED=() BASH_SKIP_PURE=()
+  while IFS= read -r bs; do
+    [[ -z "$bs" ]] || BASH_LISTED["$bs"]=1
+  done <"$WORK/bash"
   declare -a SKIPPED_HYBRID_ARR=()
   wrapper_rows=()
   read_list::into wrapper_rows "$WRAPPERS_LIST" --comments inline || exit 2
   for wrow in ${wrapper_rows[@]+"${wrapper_rows[@]}"}; do
     read -r wmode wpath wtargets_str <<<"$wrow"
     [[ -n "$wmode" && -n "$wpath" && -n "$wtargets_str" ]] || continue
-    grep -qxF "$wpath" "$WORK/bash" || continue
+    [[ -n "${BASH_LISTED[$wpath]+x}" ]] || continue
     read -r -a wpatterns <<<"$wtargets_str"
-    matched_any=0
     all_covered=1
     for wp in "${wpatterns[@]}"; do
       if [[ "$wp" == *[\*\?\[]* ]]; then
@@ -318,7 +323,6 @@ if [[ "$skip_covered_wrappers" == "1" && -s "$WORK/bash" && -s "$WORK/python" &&
           # shellcheck disable=SC2053 # glob match on purpose
           if [[ "$pyf" == $wp ]]; then
             pat_matched=1
-            matched_any=1
             if [[ -z "${PY_SELECTED[$pyf]+x}" ]]; then
               all_covered=0
               break 2
@@ -329,36 +333,26 @@ if [[ "$skip_covered_wrappers" == "1" && -s "$WORK/bash" && -s "$WORK/python" &&
           all_covered=0
           break
         fi
-      else
-        if [[ -f "$wp" ]]; then
-          matched_any=1
-          if [[ -z "${PY_SELECTED[$wp]+x}" ]]; then
-            all_covered=0
-            break
-          fi
-        else
-          all_covered=0
-          break
-        fi
+      elif [[ ! -f "$wp" || -z "${PY_SELECTED[$wp]+x}" ]]; then
+        all_covered=0
+        break
       fi
     done
-    if ((matched_any && all_covered)); then
+    if ((all_covered)); then
       if [[ "$wmode" == "pure" ]]; then
         BASH_SKIP_PURE["$wpath"]=1
-        SKIPPED_PURE_ARR+=("$wpath")
       elif [[ "$wmode" == "hybrid" ]]; then
         SKIPPED_HYBRID_ARR+=("$wpath")
       fi
     fi
   done
 
-  if ((${#SKIPPED_PURE_ARR[@]} > 0)); then
-    : >"$WORK/bash.filtered"
+  if ((${#BASH_SKIP_PURE[@]} > 0)); then
     while IFS= read -r bs; do
-      [[ -z "$bs" || -n "${BASH_SKIP_PURE[$bs]+x}" ]] || printf '%s\n' "$bs" >>"$WORK/bash.filtered"
-    done <"$WORK/bash"
+      [[ -z "$bs" || -n "${BASH_SKIP_PURE[$bs]+x}" ]] || printf '%s\n' "$bs"
+    done <"$WORK/bash" >"$WORK/bash.filtered"
     mv "$WORK/bash.filtered" "$WORK/bash"
-    bash_skipped_wrappers="$(printf '%s\n' "${SKIPPED_PURE_ARR[@]}" | LC_ALL=C sort -u | jq -Rnc '[inputs]')"
+    bash_skipped_wrappers="$(printf '%s\n' "${!BASH_SKIP_PURE[@]}" | LC_ALL=C sort -u | jq -Rnc '[inputs]')"
   fi
   if ((${#SKIPPED_HYBRID_ARR[@]} > 0)); then
     printf '%s\n' "${SKIPPED_HYBRID_ARR[@]}" | LC_ALL=C sort -u >"$WORK/hybrid-skip-py"
@@ -405,12 +399,8 @@ pack() {
   [[ -f "$hybrid_skip" ]] || hybrid_skip=/dev/null
   suite_toolchains::map_stream <"$list" |
     awk -v def="$DEFAULT_SECONDS" -v workers="$workers" -v runner="$runner" -v lane="$lane" '
-      function domain_of(p, tc,   parts, dom) {
-        if (tc ~ /(^| )browser( |$)/) return "planning-browser"
-        if (tc ~ /(^| )(animation|demovideo|mediarender)( |$)/) return "media-and-video"
-        if (tc ~ /(^| )lefthook( |$)/) return "hooks-and-formatters"
-        if (tc ~ /(^| )duckdb( |$)/) return "harness-ops"
-        if (tc ~ /(^| )visualcheck( |$)/) return "testing-visual"
+      function domain_of(p, fam,   parts, dom) {
+        if (fam != "base" && fam != "extra") return fam
         if (p ~ /^plugins\/[^\/]+\//) {
           split(p, parts, "/")
           dom = parts[2]
@@ -453,41 +443,49 @@ pack() {
         idx = index($0, "\t")
         tc = idx ? substr($0, idx + 1) : ""
         fam = tc_family_of(tc)
-        dom = domain_of(p, tc)
+        dom = domain_of(p, fam)
         printf "%s\t%s\t%s\t%s\t%s\t%s\n", s * (is_serial ? workers : 1), s, is_serial, p, tc, fam "\t" dom
       }' \
       "$SECONDS_LIST" "$serial" "$hybrid_skip" - |
     LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k4,4 |
     awk -F '\t' -v lane="$lane" -v budget="$budget" -v cap="$cap" -v force="$force" -v workers="$workers" -v coinstall="$coinstall" -v least="$least" -v tc_order="$SUITE_TOOLCHAIN_ORDER" '
-      function part_makespan(l,   k, mx, t, tc_cnt) {
+      function max_worker(l,   k, mx) {
         mx = 0
         for (k = 0; k < workers; k++) if (wk[l, k] > mx) mx = wk[l, k]
-        tc_cnt = 0
-        for (k = 1; k <= nt; k++) if ((l, toolchain[k]) in has) tc_cnt++
-        return serial_sec[l] + mx + tc_cnt * 5
+        return mx
       }
-      function sim_add_makespan(l, i,   k, best_w, mx, tc_cnt, w, kw, added_tc, old_w) {
-        tc_cnt = 0
-        for (k = 1; k <= nt; k++) if ((l, toolchain[k]) in has) tc_cnt++
-        added_tc = 0
-        split(tcs[i], w, " ")
-        for (kw in w) if (w[kw] != "" && !((l, w[kw]) in has)) added_tc++
-        if (is_serial[i]) {
-          mx = 0
-          for (k = 0; k < workers; k++) if (wk[l, k] > mx) mx = wk[l, k]
-          return serial_sec[l] + raw_sec[i] + mx + (tc_cnt + added_tc) * 5
-        }
+      function least_worker(l,   k, best_w) {
         best_w = 0
         for (k = 1; k < workers; k++) if (wk[l, k] < wk[l, best_w]) best_w = k
-        mx = wk[l, best_w] + raw_sec[i]
-        for (k = 0; k < workers; k++) {
-          old_w = (k == best_w) ? (wk[l, k] + raw_sec[i]) : wk[l, k]
-          if (old_w > mx) mx = old_w
-        }
-        return serial_sec[l] + mx + (tc_cnt + added_tc) * 5
+        return best_w
       }
-      function place_suite(l, i,   k, best_w, w, kw) {
-        part_of[i] = l
+      function toolchain_count(l,   k, tc_cnt) {
+        tc_cnt = 0
+        for (k = 1; k <= nt; k++) if ((l, toolchain[k]) in has) tc_cnt++
+        return tc_cnt
+      }
+      function part_makespan(l) {
+        return serial_sec[l] + max_worker(l) + toolchain_count(l) * 5
+      }
+      function sim_add_makespan(l, i,   mx, tc_cnt, w, kw, grown) {
+        tc_cnt = toolchain_count(l)
+        split(tcs[i], w, " ")
+        for (kw in w) if (w[kw] != "" && !((l, w[kw]) in has)) tc_cnt++
+        mx = max_worker(l)
+        if (is_serial[i]) return serial_sec[l] + raw_sec[i] + mx + tc_cnt * 5
+        grown = wk[l, least_worker(l)] + raw_sec[i]
+        return serial_sec[l] + (grown > mx ? grown : mx) + tc_cnt * 5
+      }
+      function sort_by_work(order, count, work_of,   di, dj, tmp) {
+        for (di = 1; di <= count; di++) {
+          for (dj = di + 1; dj <= count; dj++) {
+            if (work_of[order[dj]] > work_of[order[di]] || (work_of[order[dj]] == work_of[order[di]] && order[dj] < order[di])) {
+              tmp = order[di]; order[di] = order[dj]; order[dj] = tmp
+            }
+          }
+        }
+      }
+      function place_suite(l, i,   w, kw) {
         load[l] += work[i]
         cnt[l]++
         items[l] = items[l] (cnt[l] > 1 ? "," : "") "\"" path[i] "\""
@@ -501,9 +499,7 @@ pack() {
         if (is_serial[i]) {
           serial_sec[l] += raw_sec[i]
         } else {
-          best_w = 0
-          for (k = 1; k < workers; k++) if (wk[l, k] < wk[l, best_w]) best_w = k
-          wk[l, best_w] += raw_sec[i]
+          wk[l, least_worker(l)] += raw_sec[i]
         }
         split(tcs[i], w, " ")
         for (kw in w) if (w[kw] != "") has[l, w[kw]] = 1
@@ -520,8 +516,8 @@ pack() {
         }
         place_suite(best, i)
       }
-      function assign(L,   i, l, k, f, fidx, nf_opt, has_base, base_work, opt_work, rem, best_f, best_ratio, ratio, cur, base_lo, base_hi, base_P, opt_lo, opt_hi, opt_P, d, num_dom, d_idx, di, dj, tmp, thresh, target_l, best_m, m, has_media) {
-        delete load; delete cnt; delete items; delete has; delete part_of
+      function assign(L,   i, l, k, f, fidx, nf_opt, has_base, base_work, opt_work, rem, best_f, best_ratio, ratio, cur, base_lo, base_hi, base_P, opt_lo, opt_hi, opt_P, d, num_dom, d_idx, di, thresh, target_l, best_m, m, has_media) {
+        delete load; delete cnt; delete items; delete has
         delete serial_sec; delete wk; delete dom_work; delete dom_seen; delete dom_cnt; delete dom_list
         delete part_has_opt; delete fam_parts; delete fam_lo; delete fam_hi
         for (l = 0; l < L; l++) {
@@ -591,17 +587,11 @@ pack() {
                 f = fam_names[fidx]
                 if (f != "base") of_order[++k] = f
               }
-              for (di = 1; di <= k; di++) {
-                for (dj = di + 1; dj <= k; dj++) {
-                  if (fam_work[of_order[dj]] > fam_work[of_order[di]] || (fam_work[of_order[dj]] == fam_work[of_order[di]] && of_order[dj] < of_order[di])) {
-                    tmp = of_order[di]; of_order[di] = of_order[dj]; of_order[dj] = tmp
-                  }
-                }
-              }
+              sort_by_work(of_order, k, fam_work)
               cur = opt_lo
               for (di = 1; di <= k; di++) {
                 f = of_order[di]
-                if (opt_P > 1 && di == 1 && fam_work[f] > 1.2 * (opt_work / opt_P) && opt_P >= 3) {
+                if (di == 1 && fam_work[f] > 1.2 * (opt_work / opt_P) && opt_P >= 3) {
                   sub_p = int((opt_P * fam_work[f]) / opt_work + 0.5)
                   if (sub_p < 2) sub_p = 2
                   if (sub_p >= opt_P) sub_p = opt_P - 1
@@ -626,13 +616,7 @@ pack() {
             } else {
               delete bd_order; num_dom = 0
               for (d in base_dom_work) bd_order[++num_dom] = d
-              for (di = 1; di <= num_dom; di++) {
-                for (dj = di + 1; dj <= num_dom; dj++) {
-                  if (base_dom_work[bd_order[dj]] > base_dom_work[bd_order[di]] || (base_dom_work[bd_order[dj]] == base_dom_work[bd_order[di]] && bd_order[dj] < bd_order[di])) {
-                    tmp = bd_order[di]; bd_order[di] = bd_order[dj]; bd_order[dj] = tmp
-                  }
-                }
-              }
+              sort_by_work(bd_order, num_dom, base_dom_work)
               thresh = 1.15 * (base_work / base_P)
               for (d_idx = 1; d_idx <= num_dom; d_idx++) {
                 d = bd_order[d_idx]

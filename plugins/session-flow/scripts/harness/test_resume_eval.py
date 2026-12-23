@@ -1926,15 +1926,14 @@ def test_codex_tokens_count_whole_turns_and_find_the_first_state_change():
 
 def _graded(case, scores):
     return [
-        {"case": case, "probes": {f"p{i}": passed for i, passed in enumerate(run)}}
-        for run in scores
+        _row(case, "before", i, {f"p{n}": passed for n, passed in enumerate(run)})
+        for i, run in enumerate(scores)
     ]
 
 
 def test_report_is_comparable_by_noise_report(tmp_path):
     import subprocess
     import sys
-    from pathlib import Path
 
     names = ("re-a", "re-b", "re-c")
     before = [
@@ -1953,10 +1952,7 @@ def test_report_is_comparable_by_noise_report(tmp_path):
     run = doc["cases"][0]["arms"]["with"][0]
     assert run["score"] == 0.5 and run["error"] is None
     assert [g["passed"] for g in run["graders"]] == [True, False]
-    script = (
-        Path(resume_eval.__file__).parents[3]
-        / "evals/skills/plugin-eval/scripts/noise-report.py"
-    )
+    script = PLUGIN.parents[0] / "evals/skills/plugin-eval/scripts/noise-report.py"
     out = subprocess.run(  # noqa: S603 -- test invokes local noise-report.py with sys.executable
         [
             sys.executable,
@@ -3397,14 +3393,16 @@ def test_a_behavior_exclusion_scores_every_probe_of_the_run_0():
 
 
 def _row(case, arm, index, probes, **extra):
-    reader = extra.pop("reader", "claude-code")
     return {
         "case": case,
         "arm": arm,
-        "reader": reader,
+        "reader": "claude-code",
         "index": index,
         "probes": probes,
         "error": None,
+        "model": "claude-opus-5-6",
+        "judge_model": "claude-opus-5-6",
+        "reader_model": "claude-opus-5-6",
         **extra,
     }
 

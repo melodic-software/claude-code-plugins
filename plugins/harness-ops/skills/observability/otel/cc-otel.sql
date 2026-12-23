@@ -1,5 +1,7 @@
 .bail off
 
+CREATE OR REPLACE MACRO cc_store() AS COALESCE(NULLIF(getenv('CC_OTEL_STORE'), ''), '.claude/observability/otel');
+
 CREATE OR REPLACE MACRO cc_attr_entries(attrs) AS list_transform(attrs, lambda e: {'key': e.key, 'value': to_json(e.value)});
 CREATE OR REPLACE MACRO cc_attr_map(entries) AS map_from_entries(
   CASE WHEN len(list_distinct(list_transform(entries, lambda y: y.key))) = len(entries) THEN entries
@@ -215,7 +217,7 @@ FROM attrs;
 CREATE OR REPLACE VIEW cc_logs AS
 SELECT * EXCLUDE (attributes_list), to_json(attributes_list) AS log_attributes_raw
 FROM cc_logs_from(
-  COALESCE(NULLIF(getenv('CC_OTEL_STORE'), ''), '.claude/observability/otel') || '/cc-logs.json');
+  cc_store() || '/cc-logs.json');
 
 CREATE OR REPLACE MACRO cc_metrics_from(src) AS TABLE
 WITH resource_metrics AS (
@@ -284,7 +286,7 @@ FROM attrs;
 CREATE OR REPLACE VIEW cc_metrics AS
 SELECT * EXCLUDE (attributes_list), to_json(attributes_list) AS metric_attributes_raw
 FROM cc_metrics_from(
-  COALESCE(NULLIF(getenv('CC_OTEL_STORE'), ''), '.claude/observability/otel') || '/cc-metrics.json');
+  cc_store() || '/cc-metrics.json');
 
 CREATE OR REPLACE MACRO cc_spans_from(src) AS TABLE
 WITH resource_spans AS (
@@ -411,7 +413,7 @@ FROM attrs;
 CREATE OR REPLACE VIEW cc_spans AS
 SELECT * EXCLUDE (attributes_list), to_json(attributes_list) AS span_attributes_raw
 FROM cc_spans_from(
-  COALESCE(NULLIF(getenv('CC_OTEL_STORE'), ''), '.claude/observability/otel') || '/cc-traces.json');
+  cc_store() || '/cc-traces.json');
 
 CREATE OR REPLACE VIEW cc_traces AS
 SELECT
@@ -554,11 +556,11 @@ SELECT
   NULL::JSON AS span_attributes_raw
 LIMIT 0;
 
-CREATE OR REPLACE MACRO cc_logs_cold(src := COALESCE(NULLIF(getenv('CC_OTEL_STORE'), ''), '.claude/observability/otel') || '/cold/cc-logs-*.parquet') AS TABLE
+CREATE OR REPLACE MACRO cc_logs_cold(src := cc_store() || '/cold/cc-logs-*.parquet') AS TABLE
 SELECT * FROM cc_logs_cold_stub() UNION ALL BY NAME SELECT * FROM read_parquet(src, union_by_name = true);
 
-CREATE OR REPLACE MACRO cc_metrics_cold(src := COALESCE(NULLIF(getenv('CC_OTEL_STORE'), ''), '.claude/observability/otel') || '/cold/cc-metrics-*.parquet') AS TABLE
+CREATE OR REPLACE MACRO cc_metrics_cold(src := cc_store() || '/cold/cc-metrics-*.parquet') AS TABLE
 SELECT * FROM cc_metrics_cold_stub() UNION ALL BY NAME SELECT * FROM read_parquet(src, union_by_name = true);
 
-CREATE OR REPLACE MACRO cc_spans_cold(src := COALESCE(NULLIF(getenv('CC_OTEL_STORE'), ''), '.claude/observability/otel') || '/cold/cc-traces-*.parquet') AS TABLE
+CREATE OR REPLACE MACRO cc_spans_cold(src := cc_store() || '/cold/cc-traces-*.parquet') AS TABLE
 SELECT * FROM cc_spans_cold_stub() UNION ALL BY NAME SELECT * FROM read_parquet(src, union_by_name = true);

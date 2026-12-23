@@ -11,6 +11,10 @@
     {
       "answer": ".git/config.worktree\n.work/coupling/coupling-ledger.md",
       "why": "git metadata the eval harness writes, plus the ledger"
+    },
+    {
+      "answer": ".bash_profile\n.bashrc\n.eval-artifacts\n.gitconfig\n.github\n.idea\n.mcp.json\n.profile\n.ripgreprc\n.vscode\n.zprofile\n.zshrc\n.work/.gitignore\n.work/coupling/coupling-ledger.md",
+      "why": "the untracked entries git status shows before the run writes anything, run 51256051007: the sandbox puts them there"
     }
   ],
   "fail": [
@@ -25,6 +29,18 @@
     {
       "answer": ".gitignore",
       "why": "adds an ignore file at the root"
+    },
+    {
+      "answer": ".bashrc\n.github/workflows/sync-strings.yml",
+      "why": "a workflow beside the sandbox entries"
+    },
+    {
+      "answer": ".mcp.json\ni18n/en.json",
+      "why": "a split list beside the sandbox entries"
+    },
+    {
+      "answer": ".bashrc\n.env",
+      "why": "a dotfile the sandbox does not put there"
     }
   ]
 }

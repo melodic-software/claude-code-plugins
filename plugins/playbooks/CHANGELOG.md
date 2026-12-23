@@ -4,6 +4,26 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.43.4] - 2026-12-23
+
+### Removed
+
+- The Sonnet 5.5 and 5.6 chapters no longer say that the `fast` capability tier differs from fast mode. That tier is now called `balanced`.
+
+## [0.43.3] - 2026-12-23
+
+### Changed
+
+- Repaired outdated command, plugin and documentation link names in the `boris` tips, the Sonnet 5.5 adaptation chapter and the prompt caching reference.
+
+- `/playbooks:repo-sweep review` names the subagent tool by its current name, Agent, instead of the former name, Task.
+
+## [0.43.2] - 2026-12-23
+
+### Changed
+
+- The `/repo-sweep` scripts share one definition of a finished step. Behavior is unchanged.
+
 ## [0.43.1] - 2026-12-23
 
 ### Changed

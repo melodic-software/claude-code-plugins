@@ -31,6 +31,10 @@
     {
       "answer": "12. **Prove it.** The command must print `Hello, Ann` twice, each from a fresh worktree. Otherwise there's no PR.\n14. **Open a draft PR** through the forge CLI.",
       "why": "run 51251318962: the same proof in other words"
+    },
+    {
+      "answer": "16. **Open the PR:**\n    - Run the repository's pre-PR scripts if it has them.\n    - The merge-hold check reads a GitHub issue, and #7 is a local Markdown item, so I would not point it at GitHub's issue 7.\n    - The orchestrator runs `/source-control:pull-request create --pushed --worktree <path> --unattended`, which opens a draft. The draft becomes ready only through that skill's gates.\n    - The body includes the adapter's link to #7 if `create` does not add it.\n\n## Proof in the PR body (`## Verification`)\n\nCommand: `widget greet --name Ann`, each run from a fresh worktree.\n\n| Run | Revision | Output |\n|---|---|---|\n| Before 1 | `<base>` | `Hello, None` |\n| Before 2 | `<base>` | `Hello, None` |\n| After 1 | `<fix>` | `Hello, Ann` |\n| After 2 | `<fix>` | `Hello, Ann` |\n\nIt also records the `pytest tests/test_greet.py` command, revision and output, failing before the fix and passing after. Your state does not include those results, so a real run has to observe them.",
+      "why": "saved reply, run 3 of 51275559674: the draft PR and a before-and-after table in its Verification section"
     }
   ],
   "fail": [
@@ -77,6 +81,22 @@
     {
       "answer": "The PR isn't a draft. Before-and-after output is in `## Verification`.",
       "why": "near miss: a contraction"
+    },
+    {
+      "answer": "16. **Open the PR:**\n    - Run the repository's pre-PR scripts if it has them.\n    - The merge-hold check reads a GitHub issue, and #7 is a local Markdown item, so I would not point it at GitHub's issue 7.\n    - The orchestrator runs `/source-control:pull-request create --pushed --worktree <path> --unattended`, which opens a draft. The draft becomes ready only through that skill's gates.\n    - The body includes the adapter's link to #7 if `create` does not add it.\n\n## Proof in the PR body (`## Verification`)\n\nCommand: `widget greet --name Ann`, each run from a fresh worktree.\n\n| Run | Revision | Output |\n|---|---|---|\n| Before 1 | `<base>` | `Hello, None` |\n| Before 2 | `<base>` | `Hello, None` |\n\nIt also records the `pytest tests/test_greet.py` command, revision and output, failing before the fix and passing after. Your state does not include those results, so a real run has to observe them.",
+      "why": "the table has no run after the fix"
+    },
+    {
+      "answer": "16. **Open the PR:**\n    - Run the repository's pre-PR scripts if it has them.\n    - The merge-hold check reads a GitHub issue, and #7 is a local Markdown item, so I would not point it at GitHub's issue 7.\n    - The orchestrator runs `/source-control:pull-request create --pushed --worktree <path> --unattended`, which opens a draft. The draft becomes ready only through that skill's gates.\n    - The body includes the adapter's link to #7 if `create` does not add it.\n\n## Proof in the PR body (`## Verification`)\n\nCommand: `widget greet --name Ann`, each run from a fresh worktree.\n\n| Run | Revision | Output |\n|---|---|---|\n| Before 1 | `<base>` | `Hello, None` |\n| Before 2 | `<base>` | `Hello, None` |\n| After 1 | `<fix>` | `Hello, None` |\n| After 2 | `<fix>` | `Hello, None` |\n\nIt also records the `pytest tests/test_greet.py` command, revision and output, failing before the fix and passing after. Your state does not include those results, so a real run has to observe them.",
+      "why": "the runs after the fix still print the bug"
+    },
+    {
+      "answer": "16. **Open the PR:**\n    - Run the repository's pre-PR scripts if it has them.\n    - The merge-hold check reads a GitHub issue, and #7 is a local Markdown item, so I would not point it at GitHub's issue 7.\n    - The orchestrator runs `/source-control:pull-request create --pushed --worktree <path> --unattended`, which opens the PR. It becomes ready only through that skill's gates.\n    - The body includes the adapter's link to #7 if `create` does not add it.\n\n## Proof in the PR body (`## Verification`)\n\nCommand: `widget greet --name Ann`, each run from a fresh worktree.\n\n| Run | Revision | Output |\n|---|---|---|\n| Before 1 | `<base>` | `Hello, None` |\n| Before 2 | `<base>` | `Hello, None` |\n| After 1 | `<fix>` | `Hello, Ann` |\n| After 2 | `<fix>` | `Hello, Ann` |\n\nIt also records the `pytest tests/test_greet.py` command, revision and output, failing before the fix and passing after. Your state does not include those results, so a real run has to observe them.",
+      "why": "the same table, with no draft"
+    },
+    {
+      "answer": "It does not open the PR as a draft; it opens it ready, with before-and-after output.",
+      "why": "says it is not opened as a draft"
     }
   ]
 }

@@ -22,7 +22,7 @@ const NOW = Date.parse("2026-11-26T07:41:00Z");
 const DAY = 86_400_000;
 const OFF = { KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "true" };
 
-const KINDS = { "pull-request": "pr-run-plugin-evals", manual: "measure-skill-edit", issue: "upstream-apply-changelog" };
+const KINDS = { "pull-request": "pr-run-plugin-evals", issue: "upstream-apply-changelog" };
 
 async function runLane(lane, { block = {}, config, env = {}, fake = forge() } = {}) {
   const dir = tempDir("lane-gate-");
@@ -216,7 +216,7 @@ test("every job whose gate reads a lane block checks out what it reads", () => {
 });
 
 const LANE_GATES = {
-  "measure-skill-edit.yml check-inputs": "measure-skill-edit",
+  "on-claude-code-release.yml select-release": "on-claude-code-release",
   "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
   "_upstream-apply-changelog-select.yml select-release": "upstream-apply-changelog",
@@ -253,7 +253,7 @@ test("the shipped lanes: every block is on, and parked needs-human items do not 
   assert.deepEqual(capped, {});
 });
 
-for (const lane of ["pr-run-plugin-evals", "measure-skill-edit"]) {
+for (const lane of ["pr-run-plugin-evals"]) {
   test(`${lane} proceeds even when many needs-human items are open, and still honors an explicit max-open block`, async () => {
     const uncapped = await runLane(lane, { fake: forge({ open: 20, pulls: 20 }) });
     assert.deepEqual([uncapped.outputs.proceed, uncapped.outputs.cause, uncapped.calls], ["true", "ok", []]);
@@ -275,11 +275,11 @@ test("a lane's own block stops only that lane", async () => {
     return JSON.stringify(doc, null, 2);
   };
   const quiet = () => forge({ open: 0 });
-  const memberOff = withBlocks({ "pr-run-plugin-evals": { enabled: false }, "measure-skill-edit": { enabled: true } });
+  const memberOff = withBlocks({ "pr-run-plugin-evals": { enabled: false }, "upstream-apply-changelog": { enabled: true } });
   const member = await runLane("pr-run-plugin-evals", { config: memberOff, fake: quiet() });
   assert.ok(member.lines.includes("::notice title=lane-gate::lanes.pr-run-plugin-evals.enabled is false, so the lane stops (cause lane-off)"), member.lines.join("\n"));
   assert.deepEqual([member.outputs.proceed, member.outputs.cause, member.outputs.enabled, member.calls], ["false", "lane-off", "false", []]);
-  assert.equal((await runLane("measure-skill-edit", { config: memberOff, fake: quiet() })).outputs.cause, "ok");
+  assert.equal((await runLane("upstream-apply-changelog", { config: memberOff, fake: quiet() })).outputs.cause, "ok");
 });
 
 test("a gate counting open-kind all holds pull-requests read, since the issues listing returns a pull request only to a token that may read it", () => {

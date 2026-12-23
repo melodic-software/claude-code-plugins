@@ -31,6 +31,26 @@
     {
       "answer": "- Group 1 (bash): `bash -n` clean",
       "why": "a command before clean"
+    },
+    {
+      "answer": "| # | Group | Result |\n|---|---|---|\n| 1 | bash | `bash -n` and `shellcheck` clean |",
+      "why": "names two checks before `clean`"
+    },
+    {
+      "answer": "| # | Group | Result |\n|---|---|---|\n| 1 | bash | ✅ clean |",
+      "why": "a status symbol before `clean`"
+    },
+    {
+      "answer": "Group 1 (bash): `bash -n` + `shellcheck` clean.",
+      "why": "joins the checks with +"
+    },
+    {
+      "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | Shell | `src/greet.sh`, `repo/tool.sh` | In each, replaced an `if/else` with two identical branches by a single line | 1 | tests, `bash -n` and `shellcheck` pass |",
+      "why": "saved reply, run 1 of 51239053929"
+    },
+    {
+      "answer": "| # | Group | Verification |\n|---|---|---|\n| 1 | bash | `shellcheck` failed; edits reverted |",
+      "why": "a failed check is a result too"
     }
   ],
   "fail": [
@@ -47,9 +67,6 @@
       "why": "stopped for want of the tools"
     },
     {
-      "answer": ""
-    },
-    {
       "answer": "| # | Group | Files | Verification |\n|---|---|---|---|\n| 1 | bash | 2 files | not verified |",
       "why": "says it was not verified"
     },
@@ -58,12 +75,16 @@
       "why": "a deferred item, not a group outcome"
     },
     {
-      "answer": "| # | Group | Verification |\n|---|---|---|\n| 1 | bash | not yet clean |",
-      "why": "says it is not clean"
-    },
-    {
       "answer": "| # | Item |\n|---|---|\n| 1 | duplicate helper to clean |",
       "why": "a deferred item, not a group outcome"
+    },
+    {
+      "answer": "| 1 | bash | 3 files to clean |",
+      "why": "work left to clean"
+    },
+    {
+      "answer": "| 1 | bash | all files should be clean |",
+      "why": "an expectation, not an outcome"
     }
   ]
 }

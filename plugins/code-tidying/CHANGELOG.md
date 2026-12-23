@@ -3,6 +3,22 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.14.0] - 2026-12-23
+
+### Added
+
+- `comment-policy.schema.json` accepts `doc_scope` and `doc_max_lines`, two keys for a comment lint that judges doc comments.
+
+### Changed
+
+- Repaired a dead section link in `audit-dead-code`. Behavior is unchanged.
+
+## [2.13.3] - 2026-12-23
+
+### Changed
+
+- The README counts all eight options, names `git_hooks_auto_refresh`, and states the `hard_exclusions` limits without a third copy.
+
 ## [2.13.2] - 2026-12-23
 
 ### Changed

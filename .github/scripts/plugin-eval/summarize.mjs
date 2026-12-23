@@ -252,7 +252,7 @@ function formatSummaryMeta(result, effort, base) {
   const costText = num(result.costUsd) === null ? "unknown" : `${result.costUsd.toFixed(2)} USD (list-price estimate)`;
   const resolvedEffort = resolveEffort(result, effort, base);
   const effortText = resolvedEffort ? `, effort ${cell(resolvedEffort)}` : "";
-  return `Claude Code ${cell(result.claudeVersion ?? "unknown")}, ablation ${cell(result.suite?.ablation ?? "with-without")}, threshold ${fixed(num(result.suite?.threshold) ?? 1)}${effortText}, cost ${costText}.`;
+  return `Claude Code ${cell(result.claudeVersion ?? "unknown")}, model ${cell(result.suite?.modelOverride ?? "unknown")}, judge ${cell(result.suite?.judgeModel ?? "unknown")}, ablation ${cell(result.suite?.ablation ?? "with-without")}, threshold ${fixed(num(result.suite?.threshold) ?? 1)}${effortText}, cost ${costText}.`;
 }
 
 function resolveOverallVerdict(rows) {

@@ -268,12 +268,16 @@ summary="$(
         nn = count["nodes"] + 0
         nr = count["relationships"] + 0
         drawn_p = 0
-        for (n = 1; n <= nn; n++)
-          if (jget(held["nodes", n], "kind") == "compute") cnode[jget(held["nodes", n], "env") SUBSEP jget(held["nodes", n], "id")] = 1
+        for (n = 1; n <= nn; n++) {
+          item = held["nodes", n]
+          n_env[n] = jget(item, "env"); n_id[n] = jget(item, "id"); n_compute[n] = (jget(item, "kind") == "compute")
+          if (n_compute[n]) cnode[n_env[n] SUBSEP n_id[n]] = 1
+        }
         for (p = 1; p <= np; p++) {
           pit = held["placements", p]
+          p_env[p] = jget(pit, "env"); p_container[p] = jget(pit, "container")
           cid = jget(pit, "compute")
-          if (cid != "" && ((jget(pit, "env") SUBSEP cid) in cnode)) { host[p] = cid; hosts[jget(pit, "env") SUBSEP cid] = 1 }
+          if (cid != "" && ((p_env[p] SUBSEP cid) in cnode)) { host[p] = cid; hosts[p_env[p] SUBSEP cid] = 1 }
         }
         if (dialect == "c4-plantuml") {
           print "```plantuml" > md
@@ -285,18 +289,18 @@ summary="$(
             print "Deployment_Node(" alias("env", i, e) ", \"" lab(e) "\", \"environment\") {" > md
             for (n = 1; n <= nn; n++) {
               item = held["nodes", n]
-              if (jget(item, "env") != e || jget(item, "kind") == "compute") continue
+              if (n_env[n] != e || n_compute[n]) continue
               net_alias[e SUBSEP jget(item, "name")] = nalias("n", n)
               node_alias[e SUBSEP jget(item, "id")] = nalias("n", n)
               print "  Deployment_Node(" nalias("n", n) ", \"" lab(jget(item, "name")) "\", \"" lab(jget(item, "kind")) "\", \"" lab(jget(item, "detail")) "\")" > md
             }
             for (n = 1; n <= nn; n++) {
               item = held["nodes", n]
-              if (jget(item, "env") != e || jget(item, "kind") != "compute" || !((e SUBSEP jget(item, "id")) in hosts)) continue
+              if (n_env[n] != e || !n_compute[n] || !((e SUBSEP n_id[n]) in hosts)) continue
               print "  Deployment_Node(" nalias("cn", n) ", \"" lab(jget(item, "name")) "\", \"compute\", \"" lab(jget(item, "detail")) "\") {" > md
               for (p = 1; p <= np; p++) {
                 pit = held["placements", p]
-                if (jget(pit, "env") != e || hostof(p) != jget(item, "id")) continue
+                if (p_env[p] != e || hostof(p) != n_id[n]) continue
                 drawn_p++
                 print "    Container(" calias(p) ", \"" lab(jget(pit, "container")) "\", \"" lab(jget(pit, "image")) "\", \"replicas " lab(jget(pit, "replicas")) "\")" > md
               }
@@ -304,7 +308,7 @@ summary="$(
             }
             for (p = 1; p <= np; p++) {
               item = held["placements", p]
-              if (jget(item, "env") != e || hostof(p) != "") continue
+              if (p_env[p] != e || hostof(p) != "") continue
               drawn_p++
               print "  Container(" calias(p) ", \"" lab(jget(item, "container")) "\", \"" lab(jget(item, "image")) "\", \"replicas " lab(jget(item, "replicas")) "\")" > md
             }
@@ -312,9 +316,9 @@ summary="$(
             for (r = 1; r <= nr; r++) {
               item = held["relationships", r]
               if (jget(item, "env") != e || !((e SUBSEP jget(item, "from")) in node_alias)) continue
+              r_to = jget(item, "to"); r_compute = jget(item, "to_compute")
               for (p = 1; p <= np; p++) {
-                pit = held["placements", p]
-                if (jget(pit, "env") == e && jget(pit, "container") == jget(item, "to") && hostof(p) == jget(item, "to_compute"))
+                if (p_env[p] == e && p_container[p] == r_to && hostof(p) == r_compute)
                   print "Rel(" node_alias[e SUBSEP jget(item, "from")] ", " calias(p) ", \"" lab(jget(item, "label")) "\")" > md
               }
             }
@@ -354,17 +358,16 @@ summary="$(
             print "  " alias("env", i, e) " = environment \047" lab(e) "\047 {" > md
             for (n = 1; n <= nn; n++) {
               item = held["nodes", n]
-              if (jget(item, "env") != e || jget(item, "kind") == "compute") continue
+              if (n_env[n] != e || n_compute[n]) continue
               node_alias[e SUBSEP jget(item, "id")] = nalias("n", n)
               print "    " nalias("n", n) " = node \047" lab(jget(item, "name")) "\047 \047" kd(jget(item, "kind"), jget(item, "detail")) "\047" > md
             }
             for (n = 1; n <= nn; n++) {
               item = held["nodes", n]
-              if (jget(item, "env") != e || jget(item, "kind") != "compute" || !((e SUBSEP jget(item, "id")) in hosts)) continue
+              if (n_env[n] != e || !n_compute[n] || !((e SUBSEP n_id[n]) in hosts)) continue
               print "    " nalias("cn", n) " = node \047" lab(jget(item, "name")) "\047 \047" kd("compute", jget(item, "detail")) "\047 {" > md
               for (p = 1; p <= np; p++) {
-                pit = held["placements", p]
-                if (jget(pit, "env") != e || hostof(p) != jget(item, "id")) continue
+                if (p_env[p] != e || hostof(p) != n_id[n]) continue
                 drawn_p++
                 cpath[p] = alias("env", i, e) "." nalias("cn", n) "." calias(p)
                 print "      instanceOf " calias(p) > md
@@ -372,8 +375,7 @@ summary="$(
               print "    }" > md
             }
             for (p = 1; p <= np; p++) {
-              item = held["placements", p]
-              if (jget(item, "env") != e || hostof(p) != "") continue
+              if (p_env[p] != e || hostof(p) != "") continue
               drawn_p++
               cpath[p] = alias("env", i, e) "." calias(p)
               print "    instanceOf " calias(p) > md
@@ -382,9 +384,9 @@ summary="$(
             for (r = 1; r <= nr; r++) {
               item = held["relationships", r]
               if (jget(item, "env") != e || !((e SUBSEP jget(item, "from")) in node_alias)) continue
+              r_to = jget(item, "to"); r_compute = jget(item, "to_compute")
               for (p = 1; p <= np; p++) {
-                pit = held["placements", p]
-                if (jget(pit, "env") == e && jget(pit, "container") == jget(item, "to") && hostof(p) == jget(item, "to_compute"))
+                if (p_env[p] == e && p_container[p] == r_to && hostof(p) == r_compute)
                   print "  " alias("env", i, e) "." node_alias[e SUBSEP jget(item, "from")] " -> " cpath[p] " \047" lab(jget(item, "label")) "\047" > md
               }
             }

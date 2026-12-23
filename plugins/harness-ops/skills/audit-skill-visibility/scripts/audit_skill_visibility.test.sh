@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility.py plugins/harness-ops/skills/audit-skill-visibility/tests/fixtures/*
+# test-scope: plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility.py plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility_results.py plugins/harness-ops/skills/audit-skill-visibility/tests/fixtures/*
 set -euo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -28,7 +28,7 @@ fi
 }
 
 if [[ "${CI_SKIP_PYTHON_UNIT:-}" != "1" ]]; then
-  (cd "$SCRIPT_DIR" && "$PYTHON" -m unittest -v test_audit_skill_visibility)
+  (cd "$SCRIPT_DIR" && "$PYTHON" -m unittest -v test_audit_skill_visibility test_audit_skill_visibility_results)
 fi
 
 FIXTURE="$SCRIPT_DIR/../tests/fixtures/fleet-basic.json"

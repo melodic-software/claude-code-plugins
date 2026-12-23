@@ -3,6 +3,22 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.11] - 2026-12-23
+
+### Fixed
+
+- **`go-faster --unattended`**: the report no longer says "Reply per item" above its adopt-now items. An attended report is unchanged.
+
+## [0.18.10] - 2026-12-23
+
+### Changed
+
+- Repaired four reference links: two Anthropic posts that moved, and two links to files outside the plugin that did not resolve once installed.
+
+### Fixed
+
+- **`go-faster --unattended`**: the reply asks nothing. It ends with a line that says how many adopt-now items wait for an attended run.
+
 ## [0.18.9] - 2026-12-23
 
 ### Changed

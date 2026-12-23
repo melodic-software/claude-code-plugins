@@ -324,6 +324,7 @@ _SIBLING_NAMES = (
     "denial_extract",
     "denial_report",
     "validity_denials",
+    "model_id",
 )
 
 
@@ -367,6 +368,7 @@ _SIBLINGS = _load_siblings()
 _bash_reads = _SIBLINGS["bash_reads"]
 _bash_paths = _SIBLINGS["bash_paths"]
 _validity_case = _SIBLINGS["validity_case"]
+_model_id = _SIBLINGS["model_id"]
 _validity_denials = _SIBLINGS["validity_denials"]
 
 rooted = _bash_reads.rooted
@@ -380,6 +382,7 @@ is_number = _validity_case.is_number
 plural = _validity_case.plural
 read_text = _validity_case.read_text
 _norm_path = _validity_case.norm_path
+plugin_name = _validity_case.plugin_name
 _resolve_safe = _validity_case.resolve_safe
 under = _validity_case.under
 trace_errored = _validity_case.trace_errored
@@ -417,8 +420,6 @@ SUITE = "suite"
 SUITE_ROOT = "root"
 SUITE_ABLATION = "ablation"
 SUITE_PLUGINS, PLUGIN_PATH = "plugins", "path"
-PLUGIN_MANIFEST = (".claude-plugin", "plugin.json")
-MANIFEST_NAME = "name"
 CASES = "cases"
 CASE_NAME = "name"
 CASE_DIR = "dir"
@@ -440,12 +441,11 @@ GRADER_NAME = "name"
 GRADER_TYPE = "type"
 GRADER_PASSED = "passed"
 GRADER_VOTES = "judgeVotes"
-MODEL_KEYS = ("model",)
+MODEL_KEYS = ("model", "modelOverride")
 JUDGE_MODEL_KEYS = ("judgeModel", "judge_model")
 
 LINE_TYPE, LINE_SUBTYPE = "type", "subtype"
 TRACE_INIT = ("system", "init")
-TRACE_MODEL = "model"
 TRACE_RESULT = "result"
 TRACE_ASSISTANT = "assistant"
 TRACE_RESULT_ERROR = "is_error"
@@ -1185,15 +1185,7 @@ def suite_plugins(suite, base):
         path = resolve(plugin.get(PLUGIN_PATH), base)
         if not path:
             continue
-        path, name = _norm_path(path), None
-        try:
-            with Path(path).joinpath(*PLUGIN_MANIFEST).open(encoding="utf-8") as handle:
-                name = as_dict(json.load(handle)).get(MANIFEST_NAME)
-        except (OSError, ValueError):
-            pass
-        if not isinstance(name, str) or not name:
-            name = Path(path).name
-        plugins.append((name, path))
+        plugins.append((plugin_name(path), _norm_path(path)))
     return plugins
 
 
@@ -1412,7 +1404,7 @@ def case_skill_dirs(case, root):
         names = sorted(entry.name for entry in (Path(root) / "skills").iterdir())
     except (OSError, TypeError):
         return None
-    plugin = Path(_norm_path(root)).name
+    plugin = plugin_name(root)
     requiring = skill_graders(case, root)[0]
     accepted = []
     for grader in as_list(case.get(CASE_GRADER_DEFS)):
@@ -1535,7 +1527,7 @@ def slash_skill(case: dict[str, Any], root: str | None) -> str | None:
     found = SLASH_SKILL.match(prompt) if isinstance(prompt, str) else None
     if not found or not root:
         return None
-    plugin = Path(root).name
+    plugin = plugin_name(root)
     return found.group(1) if found.group(1).startswith(plugin + ":") else None
 
 
@@ -1629,7 +1621,7 @@ def dispatch_graders(
 
 def own_skills(root: str) -> list[str]:
     """The full name of every skill in the plugin's skills directory."""
-    plugin = Path(root).name
+    plugin = plugin_name(root)
     try:
         return [f"{plugin}:{entry.name}" for entry in (Path(root) / "skills").iterdir()]
     except OSError:
@@ -1922,17 +1914,13 @@ def recorded(result, keys):
 
 def check_models(result, runs):
     traced = [r for r in runs if r.trace is not None]
-    models = {}
-    for r in traced:
-        for line in r.trace:
-            if (line.get(LINE_TYPE), line.get(LINE_SUBTYPE)) == TRACE_INIT and line.get(
-                TRACE_MODEL
-            ):
-                models.setdefault(line[TRACE_MODEL], []).append(r)
-                break
+    used = [(model, r) for r in traced for model in _model_id.lead_models(r.trace)]
     stated = recorded(result, MODEL_KEYS)
-    if stated:
-        models.setdefault(stated, [])
+    names = [model for model, _ in used] + [stated] * _model_id.is_full(stated)
+    models = {
+        name: [r for model, r in used if _model_id.same_model(model, name)]
+        for name in _model_id.distinct(names)
+    }
     judge = recorded(result, JUDGE_MODEL_KEYS)
     version = result.get(CLAUDE_VERSION) or "not recorded"
     judge_text = (

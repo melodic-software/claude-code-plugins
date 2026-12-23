@@ -3,6 +3,12 @@
 All notable changes to the `rate-limits` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.4] - 2026-12-23
+
+### Changed
+
+- The reader contract names the floor drift gate by its current name.
+
 ## [6.0.3] - 2026-12-23
 
 ### Changed

@@ -104,14 +104,16 @@ def collapse(
     prefix: str,
 ) -> dict[str, Any]:
     groups: dict[tuple[Any, ...], list[tuple[str, dict[str, Any]]]] = {}
-    passthrough: list[tuple[int, dict[str, Any]]] = []
-    first_index: dict[tuple[Any, ...], int] = {}
+    matches: dict[str, tuple[str, int, str, str] | None] = {}
     for index, row in enumerate(document.get("measures") or []):
         match = None
         if not row.get("instances") and row.get("file"):
-            match = registry_match(root_relative(str(row["file"]), prefix), registries)
+            path = str(row["file"])
+            if path not in matches:
+                matches[path] = registry_match(root_relative(path, prefix), registries)
+            match = matches[path]
         if not match:
-            passthrough.append((index, row))
+            groups[(index,)] = [("", row)]
             continue
         registry_path, number, entry, where = match
         key = (
@@ -125,14 +127,13 @@ def collapse(
             row.get("language"),
             json.dumps(row.get("values") or {}, sort_keys=True),
         )
-        first_index.setdefault(key, index)
         groups.setdefault(key, []).append((where, row))
 
-    merged: list[tuple[int, dict[str, Any]]] = []
+    rows: list[dict[str, Any]] = []
     for key, members in groups.items():
         prefixes = {where for where, _ in members}
         if len(members) < 2 or len(prefixes) != len(members):
-            merged.extend((first_index[key], row) for _, row in members)
+            rows.extend(row for _, row in members)
             continue
         members.sort(key=lambda item: str(item[1].get("file")))
         survivor = dict(members[0][1])
@@ -147,10 +148,9 @@ def collapse(
             "path": key[2],
             "files": [str(row.get("file")) for _, row in members],
         }
-        merged.append((first_index[key], survivor))
+        rows.append(survivor)
 
-    rows = sorted(passthrough + merged, key=lambda item: item[0])
-    document["measures"] = [row for _, row in rows]
+    document["measures"] = rows
     return document
 
 

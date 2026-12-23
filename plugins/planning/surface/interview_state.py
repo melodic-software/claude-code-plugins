@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 import heapq
 from typing import Any
 
@@ -154,10 +155,10 @@ def _build_replay(
         if isinstance(h.get("pageSeq"), int)
     ]
 
+    seqs: list[int] = [e.get("seq", 0) for e in events]
+
     def after(seq: int) -> int:
-        return next(
-            (i for i, e in enumerate(events) if e.get("seq", 0) > seq), len(events)
-        )
+        return bisect.bisect_right(seqs, seq)
 
     reviews: list[tuple[Any, ...]] = [
         (
