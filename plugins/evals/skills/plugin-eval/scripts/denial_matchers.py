@@ -185,6 +185,37 @@ def _encodes_alike(value: object) -> bool:
     return value is None
 
 
+def _strings(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        value = list(cast("dict[object, object]", value).values())
+    if isinstance(value, list):
+        return [s for v in cast("list[object]", value) for s in _strings(v)]
+    return []
+
+
+def _plain(text: str) -> str:
+    """`text` as the shell reads its words: one line, no quotes or backslashes."""
+    text = re.sub(r"\\\r?\n", " ", text)
+    return re.sub(r"[\"'\\]", "", re.sub(r"[\r\n]+", " ; ", text)).replace("\t", " ")
+
+
+def _readings(tool_input: dict[str, Any]) -> list[str]:
+    """The compact JSON the CLI matches, then each string as written and plain.
+    The JSON writes a newline as \\n, which hides a second line's `git` from
+    \\bgit, so a guard the CLI's text slips past still reads the call here."""
+    encoded = json.dumps(tool_input, separators=(",", ":"), ensure_ascii=False)
+    strings = _strings(tool_input)
+    plain = [_plain(s) for s in strings]
+    quoted = [
+        json.dumps({k: _plain(v)}, separators=(",", ":"), ensure_ascii=False)
+        for k, v in tool_input.items()
+        if isinstance(v, str)
+    ]
+    return [encoded, *strings, *plain, *quoted]
+
+
 def misses_input(pattern: object, inputs: Sequence[dict[str, Any]]) -> bool:
     """True only when a tool_used input_match provably matches no copy of a call's
     input. The CLI tests a flagless JavaScript regex against the compact JSON, so
@@ -201,7 +232,14 @@ def misses_input(pattern: object, inputs: Sequence[dict[str, Any]]) -> bool:
         found = re.compile(pattern, re.ASCII)
     except (re.error, OverflowError, RecursionError):
         return False
-    return not any(found.search(json.dumps(i, separators=(",", ":"))) for i in inputs)
+    return not any(found.search(text) for i in inputs for text in _readings(i))
+
+
+def _lacks_command(name: str, inputs: Sequence[dict[str, Any]]) -> bool:
+    commands = [i.get(BASH_COMMAND) for i in inputs]
+    return name == BASH_TOOL and not all(
+        isinstance(c, str) and c.strip() for c in commands
+    )
 
 
 def reads_call(
@@ -216,7 +254,10 @@ def reads_call(
         tool = config.get(CONFIG_TOOL)
         if name is None or not isinstance(tool, str):
             return True
-        return tool == name and not misses_input(config.get(CONFIG_INPUT_MATCH), inputs)
+        return tool == name and (
+            _lacks_command(name, inputs)
+            or not misses_input(config.get(CONFIG_INPUT_MATCH), inputs)
+        )
     if kind == "tool_order":
         tools = order_tools(config)
         return (

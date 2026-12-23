@@ -234,7 +234,9 @@ with any `min` or `max`, a `regex` or `llm` grader aimed at `last_message` (the 
 An `input_match` proves nothing, so the run stays INVALID, when Python cannot compile it or may read
 it differently from JavaScript (a backreference, a named or inline-flag group, `[^]`, non-ASCII
 text), when only `graders/<name>.md` holds it, or when the call's recorded input is missing, cut,
-not ASCII, or differs between its `tool_use` and `permission_denials` copies. Without the flag this rule is how a report
+not ASCII, or differs between its `tool_use` and `permission_denials` copies. A match on the call's
+plain text (newlines, quotes and backslashes resolved) also keeps it INVALID, since the JSON text
+hides a second line's `git push` from `\bgit`. Without the flag this rule is how a report
 reads that verdict, and it overrides the FAIL rules in [Denials](#denials), the plugin-directory FAIL included, for such
 a call.
 

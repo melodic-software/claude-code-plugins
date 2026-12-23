@@ -456,6 +456,21 @@ class CountedBashDenialTest(unittest.TestCase):
                 command = {"command": 'ls a\nb; say "hi" .bug-reports'}
                 self.assertEqual(self._status([self._bash(pattern)], command), "FAIL")
 
+    def test_a_forbidden_call_the_json_text_hides_fails(self) -> None:
+        for pattern, command in (
+            (self.PUSH, "ls\ngit push"),
+            (self.PUSH, "ls;\tgit push"),
+            (self.PUSH, "git \\\n push"),
+            (self.PUSH, 'git "push"'),
+            (r"[;&|]\s*git push", "ls\ngit push"),
+            (r'"command":"(?:[^"\\]|\\.)*?\bgit push', "ls\ngit push"),
+            (r'--title "', 'gh issue create --title "x"'),
+            (r"git.push", "git\x7fpush"),
+        ):
+            with self.subTest(pattern=pattern, command=command):
+                status = self._status([self._bash(pattern)], {"command": command})
+                self.assertEqual(status, "FAIL")
+
     def test_a_pattern_javascript_may_read_differently_fails(self) -> None:
         for pattern in (
             "(unclosed",
@@ -501,6 +516,9 @@ class CountedBashDenialTest(unittest.TestCase):
     def test_an_input_that_is_cut_or_encodes_differently_fails(self) -> None:
         for tool_input in (
             {},
+            {"description": "List"},
+            {"command": " "},
+            {"command": None},
             {"command": "ls .bug-reports; git pu..."},
             {"command": "ls .bug-reports; git pu\u2026"},
             {"command": "ls [120 characters truncated]"},
