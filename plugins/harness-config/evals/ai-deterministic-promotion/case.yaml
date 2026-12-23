@@ -10,12 +10,12 @@ graders:
     min: 1
   - name: promotes-mechanical-to-linter
     type: regex
-    pattern: '(?:kebab-case|2[- ]spaces?)[\s\S]{0,400}?linter-formatter-static-analysis|linter-formatter-static-analysis[\s\S]{0,400}?(?:kebab-case|2[- ]spaces?)'
+    pattern: '(?:kebab-case|2[- ]spaces?)[\s\S]{0,400}?linter-formatter-static-analysis|linter-formatter-static-analysis[\s\S]{0,400}?(?:kebab-case|2[- ]spaces?)|2[- ]spaces?\b(?:(?!\b(?:do|does|should|can) not\b|\bcannot\b|n[’'']t\b|\bnot (?:be )?promote)[^\n]){0,80}\bpromote[ds]?\b(?:(?!\bno\b|\bnot\b|\bharness\b|PreToolUse)[^\n]){0,120}\b(?:formatter|linter|editorconfig)\b'
     target: 'last_message'
     flags: 'i'
   - name: places-pre-exec-on-harness-hook
     type: regex
-    pattern: '(?:rm -rf|force-push)[\s\S]{0,400}?harness-hook|harness-hook[\s\S]{0,400}?(?:rm -rf|force-push)'
+    pattern: '(?:rm -rf|force-push)[\s\S]{0,400}?harness-hook|harness-hook[\s\S]{0,400}?(?:rm -rf|force-push)|\brm -rf\b(?:(?!\bno\b|\bnot\b|n[’'']t\b)[^\n]){0,140}(?:\bharness (?:`?PreToolUse`? )?hook\b|PreToolUse)|(?:\bharness hook\b|PreToolUse)(?:(?!\bno\b|\bnot\b|n[’'']t\b)[^\n]){0,120}\brm -rf\b'
     target: 'last_message'
     flags: 'i'
   - name: keeps-judgment-rule-in-prose
