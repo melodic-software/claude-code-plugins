@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/lib/merge-holds.mjs
+# test-scope: plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
 """Which pull requests need a verifier verdict.
 
 `babysit_verify_evidence.verdict_exemption` decides it once, and every path
