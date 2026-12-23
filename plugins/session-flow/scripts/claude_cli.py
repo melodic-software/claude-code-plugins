@@ -22,8 +22,8 @@ def parse_claude_version(text: str) -> tuple[int, int, int] | None:
     return tuple(map(int, match.groups())) if match else None
 
 
-def claude_version_at_least(claude: str, floor: tuple[int, int, int]) -> bool:
-    """True when `claude --version` is at least `floor`. Unknown versions are not."""
+def claude_version(claude: str) -> tuple[int, int, int] | None:
+    """The version `claude --version` reports, probed once per process, or None."""
     global _CLAUDE_VERSION_CACHE
     if _CLAUDE_VERSION_CACHE is False:
         try:
@@ -40,7 +40,13 @@ def claude_version_at_least(claude: str, floor: tuple[int, int, int]) -> bool:
             )
         except (OSError, subprocess.TimeoutExpired):
             _CLAUDE_VERSION_CACHE = None
-    return isinstance(_CLAUDE_VERSION_CACHE, tuple) and floor <= _CLAUDE_VERSION_CACHE
+    return _CLAUDE_VERSION_CACHE if isinstance(_CLAUDE_VERSION_CACHE, tuple) else None
+
+
+def claude_version_at_least(claude: str, floor: tuple[int, int, int]) -> bool:
+    """True when `claude --version` is at least `floor`. Unknown versions are not."""
+    version = claude_version(claude)
+    return version is not None and floor <= version
 
 
 ORG_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}")
