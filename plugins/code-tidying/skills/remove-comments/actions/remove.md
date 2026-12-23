@@ -195,8 +195,8 @@ match it across files.
   proposal-first.
 - **`necessary` and `none`**: once the encoding lands, delete the comment; without one, delete it
   and list the constraint as unenforced, as a reshape flag whose `Action` names the test, type or
-  lint check that would hold it. The staged commit message does not hold it. **`explanatory`**: keep the comment and propose the
-  encoding.
+  lint check that would hold it. The staged commit message does not hold it.
+- **`explanatory`**: keep the comment and propose the encoding.
 
 ## Findings file
 

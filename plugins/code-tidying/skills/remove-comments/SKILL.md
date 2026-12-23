@@ -83,9 +83,8 @@ Make the code in scope self-describing and remove every comment that does not ea
 rule of the default posture is [reference/keep-list.md](reference/keep-list.md): what stays cites
 something outside the repository that the code cannot express. The prime target is agent-written
 code, which over-narrates by default; this is a tidy-after-generation pass, not a generation-time
-ban. Under `explanatory` the target is
-over-narration, not density: a hand-written contract-heavy file is legitimately comment-dense, and a
-full pass over one can end at zero edits.
+ban. Under `explanatory` the target is over-narration, not density: a hand-written contract-heavy
+file is legitimately comment-dense, and a full pass over one can end at zero edits.
 
 ## Action router
 

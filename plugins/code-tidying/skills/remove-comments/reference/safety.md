@@ -222,9 +222,8 @@ The discriminator the design uses is the **budget, not the category**.
 Because this class is the likeliest false positive, its evidence bar is raised rather than lowered:
 a criterion-2 failure here needs the alternative recorded *somewhere a reader would actually reach*,
 such as a commit message, an ADR, or a linked issue, and "it is probably in the history" is not
-that. Under
-`explanatory`, where a repository pairs such a comment with a regression test, the comment is half
-of a two-part record and is kept; see the gotcha below.
+that. Under `explanatory`, where a repository pairs such a comment with a regression test, the
+comment is half of a two-part record and is kept; see the gotcha below.
 
 ### Repo-local machine-read markers: discover, never assume
 

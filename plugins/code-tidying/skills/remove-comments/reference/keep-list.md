@@ -24,6 +24,7 @@ express, and then it cites the source instead of restating it. When in doubt, it
 
 ## What stays
 
+- **Legal and license headers**, in the floor.
 - A **cited outside constraint**: the code has a shape a reader would not expect, and only a
   dependency, platform, vendor service or protocol this repository cannot change forces it. The
   comment is the link, or the RFC number and section, with at most a few words that name the
