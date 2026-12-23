@@ -4,4 +4,4 @@
 router plugins/code-tidying/skills/batch-simplify/SKILL.md 7591
 router plugins/code-tidying/skills/remove-comments/SKILL.md 6605
 router plugins/code-tidying/skills/setup/SKILL.md 5365
-router plugins/code-tidying/skills/tidy/SKILL.md 9415
+router plugins/code-tidying/skills/tidy/SKILL.md 9464
