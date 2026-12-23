@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import cast
 
 _PLUGIN_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
 if str(_PLUGIN_SCRIPTS) not in sys.path:
@@ -31,7 +32,7 @@ _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _PARSE_TIMEOUT_SECONDS = 300
 
 
-def read_usage(session_id: str, session_data_dir: str) -> dict | None:
+def read_usage(session_id: str, session_data_dir: str) -> dict[str, object] | None:
     """The parser's `plugin_usage` for one session, or None when it has none."""
     try:
         run = subprocess.run(  # noqa: S603 -- runs local parse_transcript.py with sys.executable
@@ -45,10 +46,10 @@ def read_usage(session_id: str, session_data_dir: str) -> dict | None:
         usage = json.loads(run.stdout)["data"]["plugin_usage"]
     except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError):
         return None
-    return usage if isinstance(usage, dict) else None
+    return cast("dict[str, object]", usage) if isinstance(usage, dict) else None
 
 
-def stamp(ledger: Path, usage: dict) -> bool:
+def stamp(ledger: Path, usage: dict[str, object]) -> bool:
     """Replace the ledger's `plugin_usage` frontmatter line with `usage`."""
     try:
         text = ledger.read_text(encoding="utf-8")
@@ -79,7 +80,8 @@ def main() -> int:
     if not stamp(args.ledger, usage):
         print("plugin_usage not stamped: no ledger frontmatter", file=sys.stderr)
         return 1
-    print(f"plugin_usage stamped: {len(usage.get('skills', {}))} skill(s)")
+    skills = cast("dict[str, object]", usage.get("skills", {}))
+    print(f"plugin_usage stamped: {len(skills)} skill(s)")
     return 0
 
 

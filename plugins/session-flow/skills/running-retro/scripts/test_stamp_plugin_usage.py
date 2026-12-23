@@ -38,7 +38,7 @@ class StampTests(unittest.TestCase):
 
         with (
             mock.patch.object(Path, "replace", replace),
-            mock.patch.object(stamp_plugin_usage.plugin_paths.time, "sleep"),
+            mock.patch("time.sleep"),
         ):
             self.assertTrue(stamp_plugin_usage.stamp(self.ledger, {"skills": {}}))
         self.assertEqual([], held)
