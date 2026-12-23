@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
-
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 case "${1:-}" in
@@ -18,15 +15,8 @@ bps_or_part=$1
 
 PASS=0
 FAIL=0
-fail() {
-  echo "FAIL: $*" >&2
-  FAIL=$((FAIL + 1))
-}
-ok() {
-  echo "ok: $*"
-  PASS=$((PASS + 1))
-}
-
+# shellcheck source=hook-test-helpers.sh
+source "$HOOK_DIR/hook-test-helpers.sh"
 # shellcheck source=hook-bash-parse.sh
 source "$HOOK_DIR/hook-bash-parse.sh"
 
@@ -40,7 +30,7 @@ bps_oracle() {
   bps_or_hit=0 bps_or_wrote=0
   [[ "$1" == *hook-oracle-w* ]] && w=1
   for m in +O -O; do
-    rm -f "$bps_or_tmp/hook-oracle-w"
+    [[ ! -e "$bps_or_tmp/hook-oracle-w" ]] || rm -f "$bps_or_tmp/hook-oracle-w"
     out=$(cd "$bps_or_tmp" && exec bash "$m" extglob -c "$1" 2>&1 >/dev/null </dev/null)
     [[ $'\n'"$out"$'\n' == *$'\nHIT\n'* ]] && bps_or_hit=1
     [[ -e "$bps_or_tmp/hook-oracle-w" ]] && bps_or_wrote=1
@@ -103,7 +93,7 @@ bps_oracle_row() {
   fi
   if ((rc != 0)); then
     bps_or_bad=$((bps_or_bad + 1))
-    fail "bash_parse_segments oracle: the parse exited $rc (${err:0:200}): $(printf '%q' "$1")"
+    bad "bash_parse_segments oracle: the parse exited $rc (${err:0:200}): $(printf '%q' "$1")"
     return 0
   fi
   while [[ -n "$out" ]]; do
@@ -121,7 +111,7 @@ bps_oracle_row() {
     done
     if ((! seen)); then
       bps_or_bad=$((bps_or_bad + 1))
-      fail "bash_parse_segments oracle: bash runs HIT but the parser hides it: $(printf '%q' "$1")"
+      bad "bash_parse_segments oracle: bash runs HIT but the parser hides it: $(printf '%q' "$1")"
     fi
   fi
   if ((bps_or_wrote)); then
@@ -131,7 +121,7 @@ bps_oracle_row() {
     done
     if ((! seen)); then
       bps_or_bad=$((bps_or_bad + 1))
-      fail "bash_parse_segments oracle: bash writes hook-oracle-w but the parser reports no such redirect: $(printf '%q' "$1")"
+      bad "bash_parse_segments oracle: bash writes hook-oracle-w but the parser reports no such redirect: $(printf '%q' "$1")"
     fi
   fi
 }
@@ -171,11 +161,9 @@ for ((bps_or_k = 0; bps_or_k < ${#bps_or_pre[@]}; bps_or_k++)); do
 done
 rm -rf "${bps_or_tmp:?}"
 if ((bps_or_ran == 0 || bps_or_wrote_n == 0)); then
-  fail "bash_parse_segments oracle: bash ran HIT in $bps_or_ran rows and wrote the file in $bps_or_wrote_n, so the table checks too little"
+  bad "bash_parse_segments oracle: bash ran HIT in $bps_or_ran rows and wrote the file in $bps_or_wrote_n, so the table checks too little"
 elif ((bps_or_bad == 0)); then
   ok "bash_parse_segments oracle shard $bps_or_part: depth 1 $bps_or_n1 of $bps_or_all1 rows, depth 2 $((bps_or_n - bps_or_n1)) of $((bps_or_all - bps_or_all1)) sampled; $bps_or_ran run HIT and $bps_or_wrote_n write in bash, $bps_or_skip syntax errors skipped, $bps_or_refused refused by the reader, none hidden ($((SECONDS - bps_or_t0)) s)"
 fi
 
-echo
-echo "PASS=$PASS FAIL=$FAIL"
-[[ $FAIL -eq 0 ]]
+report
