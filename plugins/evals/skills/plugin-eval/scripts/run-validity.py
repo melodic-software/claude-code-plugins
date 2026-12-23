@@ -380,6 +380,7 @@ is_number = _validity_case.is_number
 plural = _validity_case.plural
 read_text = _validity_case.read_text
 _norm_path = _validity_case.norm_path
+plugin_name = _validity_case.plugin_name
 _resolve_safe = _validity_case.resolve_safe
 under = _validity_case.under
 trace_errored = _validity_case.trace_errored
@@ -417,8 +418,6 @@ SUITE = "suite"
 SUITE_ROOT = "root"
 SUITE_ABLATION = "ablation"
 SUITE_PLUGINS, PLUGIN_PATH = "plugins", "path"
-PLUGIN_MANIFEST = (".claude-plugin", "plugin.json")
-MANIFEST_NAME = "name"
 CASES = "cases"
 CASE_NAME = "name"
 CASE_DIR = "dir"
@@ -1185,15 +1184,7 @@ def suite_plugins(suite, base):
         path = resolve(plugin.get(PLUGIN_PATH), base)
         if not path:
             continue
-        path, name = _norm_path(path), None
-        try:
-            with Path(path).joinpath(*PLUGIN_MANIFEST).open(encoding="utf-8") as handle:
-                name = as_dict(json.load(handle)).get(MANIFEST_NAME)
-        except (OSError, ValueError):
-            pass
-        if not isinstance(name, str) or not name:
-            name = Path(path).name
-        plugins.append((name, path))
+        plugins.append((plugin_name(path), _norm_path(path)))
     return plugins
 
 
@@ -1412,7 +1403,7 @@ def case_skill_dirs(case, root):
         names = sorted(entry.name for entry in (Path(root) / "skills").iterdir())
     except (OSError, TypeError):
         return None
-    plugin = Path(_norm_path(root)).name
+    plugin = plugin_name(root)
     requiring = skill_graders(case, root)[0]
     accepted = []
     for grader in as_list(case.get(CASE_GRADER_DEFS)):
@@ -1535,7 +1526,7 @@ def slash_skill(case: dict[str, Any], root: str | None) -> str | None:
     found = SLASH_SKILL.match(prompt) if isinstance(prompt, str) else None
     if not found or not root:
         return None
-    plugin = Path(root).name
+    plugin = plugin_name(root)
     return found.group(1) if found.group(1).startswith(plugin + ":") else None
 
 
@@ -1629,7 +1620,7 @@ def dispatch_graders(
 
 def own_skills(root: str) -> list[str]:
     """The full name of every skill in the plugin's skills directory."""
-    plugin = Path(root).name
+    plugin = plugin_name(root)
     try:
         return [f"{plugin}:{entry.name}" for entry in (Path(root) / "skills").iterdir()]
     except OSError:

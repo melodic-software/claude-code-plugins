@@ -81,6 +81,25 @@ else
   fail "stale siblings: rc=$rc out='$out'"
 fi
 
+mkdir -p "$PLUGINS/evals/.claude-plugin" "$PLUGINS/evals/evals/pair"
+printf '{"name":"evals"}\n' >"$PLUGINS/evals/.claude-plugin/plugin.json"
+printf 'schema_version: "1.1"\nname: pair\nplugins: ["../..", "%s"]\n' "${_up3}partner" >"$PLUGINS/evals/evals/pair/case.yaml"
+copy "$PLUGINS/evals" evals
+if [[ $rc -eq 0 && "$out" == "$COPIES/evals-plugin" && -f "$COPIES/evals-plugin/evals/pair/case.yaml" && ! -e "$COPIES/evals" &&
+  "$(cat "$COPIES/evals-plugin.name")" == evals && "$(cat "$COPIES/evals-plugin.siblings")" == partner && -d "$COPIES/partner" ]]; then
+  ok "a plugin directory named evals is copied under a name an eval run can read, with its own name and siblings beside the copy"
+else
+  fail "plugin named evals: rc=$rc out='$out' copies='$(copies)'"
+fi
+
+pair '["../..", "'"${_up3}"'evals"]'
+copy "$PLUGINS/demo" evals
+if [[ $rc -eq 0 && "$(copies)" == "demo demo.siblings evals" && "$(cat "$COPIES/demo.siblings")" == evals ]]; then
+  ok "a sibling named evals keeps its directory name, which the case's plugins entry names"
+else
+  fail "sibling named evals: rc=$rc out='$out' copies='$(copies)'"
+fi
+
 ln -s partner "$PLUGINS/alias"
 mkdir -p "$PLUGINS/bad name/.claude-plugin" "$PLUGINS/demo.checkout/.claude-plugin" "$PLUGINS/linked-file/.claude-plugin" \
   "$PLUGINS/linked-dir" "$TMP_ROOT/outside/.claude-plugin"

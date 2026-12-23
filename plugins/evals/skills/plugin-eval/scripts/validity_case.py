@@ -5,6 +5,7 @@ Python 3.8+, standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sys
@@ -14,6 +15,8 @@ from typing import Any, cast
 
 from bash_reads import is_windows, rooted
 
+PLUGIN_MANIFEST = (".claude-plugin", "plugin.json")
+MANIFEST_NAME = "name"
 CASE_DIR = "dir"
 CASE_PROMPT = "prompt.md"
 CASE_YAML = "case.yaml"
@@ -93,6 +96,16 @@ def norm_path(raw: str, *, windows: bool | None = None) -> str:
         else:
             parts.append(part)
     return str(cls(*parts)) if parts else "."
+
+
+def plugin_name(root: str | Path) -> str:
+    """The name Claude Code gives the plugin at root: its manifest's, else its directory's."""
+    path = Path(norm_path(str(root)))
+    name: object = None
+    with contextlib.suppress(ValueError):
+        manifest = json.loads(read_text(path.joinpath(*PLUGIN_MANIFEST)) or "")
+        name = as_dict(manifest).get(MANIFEST_NAME)
+    return name if isinstance(name, str) and name else path.name
 
 
 def normcase(raw: str, *, windows: bool | None = None) -> str:
@@ -263,7 +276,7 @@ def targets_own_skills(pattern: str, root: str | None) -> bool:
         found = re.compile(pattern)
     except (OSError, re.error):
         return False
-    plugin = Path(norm_path(root)).name
+    plugin = plugin_name(root)
     return any(
         found.search(json.dumps({"skill": skill}))
         for name in names
@@ -274,7 +287,7 @@ def targets_own_skills(pattern: str, root: str | None) -> bool:
 def aims_elsewhere(pattern: str | None, root: str | None) -> bool:
     if pattern is None or not root or not (Path(root) / "skills").is_dir():
         return False
-    plugin = Path(norm_path(root)).name
+    plugin = plugin_name(root)
     skill_parts = re.findall(r'"skill".*?(?="args"|$)', pattern, re.DOTALL)
     prefixes = {
         prefix
