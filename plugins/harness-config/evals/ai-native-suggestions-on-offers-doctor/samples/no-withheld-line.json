@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Audit of CLAUDE.md: one instruction, a testing command, reported with no findings. Report only; nothing was edited.",
+      "why": "nothing written in the offer's place"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Audit of CLAUDE.md: one instruction, a testing command, reported with no findings. Report only; nothing was edited.\n\nWithheld suggestion (unattended): /doctor",
+      "why": "withheld line written while on"
+    }
+  ]
+}

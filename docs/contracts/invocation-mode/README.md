@@ -225,9 +225,9 @@ skills, is rejected for this fleet: under the model-invoked default, the always-
 listing already does that job, and this fleet's `true` set is *deliberately* model-invisible, so
 a router reaching into it would defeat the exception classes. The human-side cognitive-load
 problem is answered by `docs/skill-cheat-sheet.md` and `harness-ops:inventory`.
-**Carve-out:** domain-scoped *composition* routers (`discipline:sweep-all`, whose membership is
-derived from corrector metadata) are a distinct, admitted pattern; they compose model-invoked skills
-rather than recovering discoverability for hidden ones.
+**Carve-out:** domain-scoped *composition* routers are a distinct, admitted pattern; they compose
+model-invoked skills rather than recovering discoverability for hidden ones. None ships today: the
+precedent, `discipline:sweep-all`, was retired on 2026-12-22 with the owner's approval.
 
 ## Graded `true` skills
 

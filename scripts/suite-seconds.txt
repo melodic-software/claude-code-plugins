@@ -129,10 +129,7 @@ plugins/attribution/skills/audit/scripts/score-golden.test.sh 1
 plugins/attribution/skills/audit/scripts/sweep-ledger.test.sh 1
 plugins/autonomy/hooks/lane-notify.test.sh 1
 plugins/autonomy/hooks/lane-stop-gate.test.sh 4
-plugins/autonomy/skills/setup/scripts/check-prerequisite-resolution-slice.test.sh 1
 plugins/autonomy/skills/setup/scripts/check-security-binding.fixtures.test.sh 9
-plugins/autonomy/skills/setup/scripts/generate-identity-prerequisites.test.sh 1
-plugins/autonomy/skills/setup/scripts/resolve-prerequisites.fixtures.test.sh 1
 plugins/bash-format/hooks/bash-format.test.sh 5
 plugins/bugs/scripts/concat-gotchas.test.sh 1
 plugins/code-metrics/scripts/collectors/test_adapter_paths.py 1
@@ -405,9 +402,7 @@ plugins/instruction-placement/scripts/lib/discover.test.sh 1
 plugins/instruction-placement/scripts/precompute.test.sh 1
 plugins/instruction-placement/scripts/render-index.test.sh 6
 plugins/instruction-placement/scripts/verify-load.test.sh 1
-plugins/instruction-placement/skills/migrate/scripts/cutover-check.test.sh 5
 plugins/instruction-placement/skills/migrate/scripts/plan-migration.test.sh 2
-plugins/instruction-placement/skills/migrate/scripts/remove-shims.test.sh 5
 plugins/javascript-format/hooks/javascript-format.test.sh 5
 plugins/kindle-dedrm/skills/manage/scripts/check-drift.test.sh 1
 plugins/kindle-dedrm/skills/manage/scripts/sync-prep.test.sh 1

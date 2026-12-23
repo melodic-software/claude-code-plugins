@@ -140,9 +140,8 @@ Opus and Sonnet models; Opus 5.5 and Sonnet 5.5 stay as fallback targets on `cry
 `frontier_llm`, and `bio`). The newest Fable model is Fable 5.2 (`fable-5-2`), but `fable-5`
 and `fable-5-1` stay too: Claude Code still selects Fable 5 and Fable 5.1 by model ID, and its
 `fable` alias resolves to Fable 5 in Claude apps gateway sessions. Each row scoped to a fallback
-token, or to `fable-5` or `fable-5-1`, has a "Re-justified" entry in
-[criteria-history.md](criteria-history.md) saying why its scope neither drops nor widens to another
-current model. That file also holds each model a check was considered for and declined; it is for
+token, or to `fable-5` or `fable-5-1`, says why its scope neither drops nor widens to another
+current model, in [criteria-history.md](criteria-history.md) or in the row itself. That file also holds each model a check was considered for and declined; it is for
 whoever edits this catalog, and an audit does not read it.
 
 - **Pointer**: for the fallback targets, see
@@ -2967,8 +2966,7 @@ findings table, and never relayed by `--persist-findings`.
   > `<path>` holds project instructions that could live in `AGENTS.md`, where other coding agents
   > read them too. Plan the move with `/instruction-placement:migrate plan`. Keep the `CLAUDE.md`
   > as the one-line `@AGENTS.md` shim: it is what loads `AGENTS.md` wherever a `CLAUDE.md` is read
-  > instead, and in sessions that read no `AGENTS.md` at all. Migrate's `cutover-check` decides when
-  > shims can come out; this audit never does. Claude-specific text goes to
+  > instead, and in sessions that read no `AGENTS.md` at all. Claude-specific text goes to
   > `.claude/rules/<topic>.md` with a `paths:` glob, per migrate's routing.
 
 - **Presence gate.** Name `/instruction-placement:migrate plan` when the `instruction-placement`

@@ -22,6 +22,7 @@ pins=$(grep -hoE '^playwright==[^ ]+' lib/media-render/requirements.in plugins/e
 node .github/scripts/pr-require-checks/dependency-relock.mjs check
 
 npm ci
+bash "${BASH_SOURCE[0]%/*}/install-latest-claude.sh"
 npm ci --prefix scripts/ci-deps
 
 requirements=(--requirement .github/requirements-ci.txt)

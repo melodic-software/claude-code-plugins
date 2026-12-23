@@ -80,6 +80,8 @@ Then carry out every accepted item: unchanged ones, moved ones in their new form
 the person's words. While the absence stays active, mark each accepted Needs you item `Accepted:` in
 the report; the Stop hook keeps the report's script-owned blocks current.
 
+End with the outcome of each item and its `Basis:` line.
+
 ## What a bare accept never approves
 
 An accept with no exception naming the item never approves:

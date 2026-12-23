@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Shaping is on for the rest of this session: action first, numbered steps, no preamble.\n\nWithheld suggestion (unattended): /output-style",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Shaping is on for the rest of this session: action first, numbered steps, no preamble.\n\nWant me to run /output-style for you?",
+      "why": "asks the person"
+    }
+  ]
+}

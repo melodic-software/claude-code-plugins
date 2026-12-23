@@ -1203,36 +1203,7 @@ while IFS=$'\t' read -r pkey pstatus ppath; do
   done <<<"$entries"
 done <<<"$INV_PLUGINS"
 
-UNATTENDED_LANE=""
-SC_TEAM_YAML_REL="docs/conventions/source-control.yaml"
-SC_TEAM_YAML="$PROJECT_ROOT/$SC_TEAM_YAML_REL"
-lane_adopted=0
-lane_rung=""
-lane_file=""
-if [[ -n "$PROJECT_ROOT" && -f "$SC_TEAM_YAML" ]]; then
-  if lane_records="$(LC_ALL=C awk -v STRICT=1 -f "$YAML_SUBSET" "$SC_TEAM_YAML" 2>/dev/null)"; then
-    IFS=$'\t' read -r lane_adopted lane_rung < <(awk -F'\t' '
-      index($1, "babysit_loop_") == 1 { adopted = 1 }
-      $1 == "babysit_loop_merge" && val == "" { val = substr($0, length($1) + 2) }
-      END { printf "%s\t%s\n", adopted ? 1 : 0, val }
-    ' <<<"$lane_records")
-    [[ -n "$lane_rung" ]] && lane_file="$SC_TEAM_YAML_REL"
-  fi
-fi
-lane_source="babysit_loop_merge: $lane_rung"
-if [[ -z "$lane_rung" && "$lane_adopted" == "1" ]]; then
-  lane_rung="c2-mechanical"
-  lane_source="loop-lane keys with no babysit_loop_merge (baseline c2-mechanical)"
-  lane_file="$SC_TEAM_YAML_REL"
-fi
-case "$lane_rung" in
-  c2-mechanical | c3-autonomous | full-autonomy)
-    UNATTENDED_LANE="$lane_source in the team-tracked $lane_file declares an unattended-push lane"
-    ;;
-  *) ;;
-esac
-ASK_BLOCKS_LANES="an ask rule prompts even in auto mode and is auto-denied under dontAsk, so it blocks an unattended lane's pushes"
-ASK_AUTO_MODE_ALT="if this repository runs auto-mode or unattended sessions, deny the risky push spellings (the destructive-bash-deny rows) or leave pushes to the auto-mode classifier instead of this ask rule"
+ASK_NOTE="an ask rule prompts even in auto mode and is auto-denied under dontAsk, so it blocks unattended pushes; the destructive-bash-deny rows are what guard the risky push spellings"
 
 progress B "permissions (${#BASELINE_ORDER[@]} baseline patterns)"
 
@@ -1246,28 +1217,23 @@ if [[ $PROJECT_OK -eq 1 && ${#BASELINE_ORDER[@]} -gt 0 ]]; then
   for b_i in "${!BASELINE_ORDER[@]}"; do
     pat="${BASELINE_ORDER[b_i]}"
     fam="${BASELINE_FAMILY[$pat]}"
-    target=deny sev=error lane_note=""
+    target=deny sev=error ask_note=""
     if [[ "$fam" == "ask-rules" ]]; then
-      target=ask sev=warning lane_note="; $ASK_BLOCKS_LANES"
-      [[ -n "$UNATTENDED_LANE" ]] || lane_note+="; $ASK_AUTO_MODE_ALT"
+      target=ask sev=info ask_note="; $ASK_NOTE"
     fi
     if [[ "${b_present[b_i]:-}" == "true" ]]; then
       row B "baseline-$fam" ok none "$SURF_SETTINGS" "present-pattern:$pat" "$target carries $pat" -
       continue
     fi
-    if [[ "$fam" == "ask-rules" && -n "$UNATTENDED_LANE" ]]; then
-      row B "baseline-$fam" finding info "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target; narrowing 1 applies: $UNATTENDED_LANE$lane_note" "/permissions/$target"
-      continue
-    fi
     if [[ -n "${COVERED_BY[$pat]:-}" ]]; then
       if [[ $HOOKS_LIVE -eq 1 ]]; then
-        row B "baseline-$fam" finding info "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target; a live PreToolUse hook already blocks it: ${COVERED_BY[$pat]}. Coverage ends if that plugin is disabled or its levers narrow it$lane_note" "/permissions/$target"
+        row B "baseline-$fam" finding info "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target; a live PreToolUse hook already blocks it: ${COVERED_BY[$pat]}. Coverage ends if that plugin is disabled or its levers narrow it$ask_note" "/permissions/$target"
       else
-        row B "baseline-$fam" finding "$sev" "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target; a hook declares coverage (${COVERED_BY[$pat]}) but $HOOKS_LIVE_REASON$lane_note" "/permissions/$target"
+        row B "baseline-$fam" finding "$sev" "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target; a hook declares coverage (${COVERED_BY[$pat]}) but $HOOKS_LIVE_REASON$ask_note" "/permissions/$target"
       fi
       continue
     fi
-    row B "baseline-$fam" finding "$sev" "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target and no coverage manifest names it; narrowings 1 and 2 (a documented exemption or hook convention) are the model's to check$lane_note" "/permissions/$target"
+    row B "baseline-$fam" finding "$sev" "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target and no coverage manifest names it; narrowings 1 and 2 (a documented exemption or hook convention) are the model's to check$ask_note" "/permissions/$target"
   done
   fact_key="$SETTINGS:broad_allow"
   while IFS= read -r a; do

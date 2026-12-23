@@ -189,18 +189,18 @@ def r: . + 0.5 | floor;
       | map({event: .[0].event, command: .[0].command, coverage: .[0].coverage,
              n: length, median: (map(.ms) | q(0.5) | r)})) as $rows
     | "event\tsamples\tmedian_ms\tcoverage\thook",
-      ($rows[] | [(.event | redact), .n, .median, .coverage, (.command | redact)] | @tsv),
+      ($rows[] | [(.event | redact), .n, .median, .coverage, (.command | hook_label)] | @tsv),
       "",
       "slowest hook per event (hooks on one event run in parallel: never sum them)",
       "event\tmedian_ms\thook",
-      ($rows | group_by(.event)[] | max_by(.median) | [(.event | redact), .median, (.command | redact)] | @tsv),
+      ($rows | group_by(.event)[] | max_by(.median) | [(.event | redact), .median, (.command | hook_label)] | @tsv),
       "",
       "unsampled enabled hooks (attachment records likely skip silent successful hooks)",
       "event\thook",
       ($enabled | split("\n")[] | select(test("^[[:space:]]*(#|$)") | not) | split("\t")
         | select(length >= 2) | {event: .[0], command: (.[1:] | join("\t"))}
         | select(. as $h | $rows | any(.event == $h.event and .command == $h.command) | not)
-        | [(.event | redact), (.command | redact)] | @tsv)
+        | [(.event | redact), (.command | hook_label)] | @tsv)
   end
 ' "${paths[@]}"
   exit $?
@@ -310,13 +310,13 @@ def envelope($cands; $gaps; $status):
   else
     ($firings | map(.event as $e | .coverage as $c | .hooks[] | .event = $e | .coverage = $c)
       | group_by([.event, .command])
-      | map({event: (.[0].event | redact), hook: (.[0].command | redact), raw_event: .[0].event, raw_command: .[0].command,
+      | map({event: (.[0].event | redact), hook: (.[0].command | hook_label), raw_event: .[0].event, raw_command: .[0].command,
              coverage: .[0].coverage, samples: length, median_ms: (map(.ms) | q(0.5) | r)})) as $rows
     | ([$rows | group_by(.event)[] | max_by(.median_ms) | {event, median_ms, hook}]) as $slowest
     | ([$enabled | split("\n")[] | select(test("^[[:space:]]*(#|$)") | not) | split("\t")
         | select(length >= 2) | {event: .[0], command: (.[1:] | join("\t"))}
         | select(. as $h | $rows | any(.raw_event == $h.event and .raw_command == $h.command) | not)
-        | {event: (.event | redact), hook: (.command | redact)}]) as $unsampled
+        | {event: (.event | redact), hook: (.command | hook_label)}]) as $unsampled
     | if $unattended == 1 then
         ([$rows[] | ($budget[.event] // null) as $b | select($b != null and .median_ms > $b) | {
           id: ("hook-transcript-slow-hook:" + .event + ":" + .hook),

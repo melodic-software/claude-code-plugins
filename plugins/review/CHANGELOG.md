@@ -3,6 +3,13 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.12.1] - 2026-12-23
+
+### Fixed
+
+- `/review:fanout run-everything` tells every reviewer not to run tests, scripts or other code from the branch under review. The documentation reviewer had no such rule, and in two of five recorded reviews it reported running the branch's own tests.
+- The `/review:fanout` report again names where each setting came from, for example `fanout_diversity: lens (default)`.
+
 ## [13.12.0] - 2026-12-23
 
 ### Added

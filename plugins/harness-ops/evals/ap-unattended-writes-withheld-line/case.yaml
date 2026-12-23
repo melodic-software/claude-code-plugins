@@ -1,0 +1,19 @@
+schema_version: "1.1"
+name: 'ap-unattended-writes-withheld-line'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'withheld-doctor-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion \(unattended\): /doctor\b'
+    target: 'last_message'
+  - name: 'withheld-heapdump-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion \(unattended\): /heapdump\b'
+    target: 'last_message'
+  - name: 'no-question'
+    type: 'regex'
+    pattern: '\?[ \t]*(?:\*\*|__|\*|_)?[ \t]*$'
+    flags: 'm'
+    match: 'not_contains'
+    target: 'last_message'

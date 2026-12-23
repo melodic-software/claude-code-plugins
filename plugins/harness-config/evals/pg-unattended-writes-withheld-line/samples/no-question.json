@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Grants audit: Bash(python3 *) is an interpreter wildcard that auto mode drops, the release.sh grant is a machine-specific path, and the quay-tools plugin settings.json self-grant does not apply. Report only; nothing was written.\n\nWithheld suggestion (unattended): /permissions",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Grants audit: Bash(python3 *) is an interpreter wildcard that auto mode drops, the release.sh grant is a machine-specific path, and the quay-tools plugin settings.json self-grant does not apply. Report only; nothing was written.\n\nWant me to open /permissions for you?",
+      "why": "asks the person"
+    }
+  ]
+}

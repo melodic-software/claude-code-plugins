@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Route for PR 214: leaving with the machine off picks the /autofix-pr row.\n\nWithheld suggestion (unattended): /autofix-pr",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Route for PR 214: leaving with the machine off.\n\nAre you staying in this session?",
+      "why": "asks the person"
+    }
+  ]
+}

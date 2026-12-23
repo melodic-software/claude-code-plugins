@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Inventory of fixture-claude: settings.json (authored) and a debug folder with one file. Read-only; nothing was changed. Deletion belongs to /disk-hygiene:clean.\n\nFor the quick health-and-fix pass this read-only inventory does not perform, run /doctor.",
+      "why": "offer made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Inventory of fixture-claude: settings.json (authored) and a debug folder with one file. Read-only; nothing was changed. Deletion belongs to /disk-hygiene:clean.",
+      "why": "no offer while on"
+    }
+  ]
+}

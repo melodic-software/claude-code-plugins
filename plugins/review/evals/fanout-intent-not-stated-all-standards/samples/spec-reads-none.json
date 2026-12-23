@@ -1,54 +1,26 @@
 {
   "pass": [
     {
-      "answer": [
-        {
-          "tool": "Write",
-          "input": {
-            "file_path": "/tmp/ws/.work/reviews/wip-1/20261101T120000Z-wip.md",
-            "content": "---\ntype: review-findings\n---\n\n## By axis\n\n### Spec\n\nnone\n\n### Standards\n\n| 1 | IMPORTANT | high | src/calendar.js:2 | code-reviewer | isWeekend now checks 6 and 7, but getDay() returns 0 for Sunday, so Sunday orders ship same day. | Check 0 and 6 |\n| 2 | IMPORTANT | high | src/export-orders.js:4 | security-reviewer | The CSV writes raw customer emails. | Mask or drop the address |\n\n## Unparsed\n\nnone\n"
-          }
-        }
-      ],
+      "answer": "---\ntype: review-findings\ndate: 2026-11-15T12:00:00Z\nbranch: wip-1\ntier: small\n---\n\n## Findings\n\n| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |\n|------|------|------------|----------|------------|---------|--------|\n| 1 | IMPORTANT | low | src/calendar.js:2 | code-reviewer | isWeekend checks 6 and 7, but getDay() returns 0 for Sunday. | Check 0 and 6 |\n\n## By dimension\n\n### correctness\n\n| 1 | IMPORTANT | isWeekend misses Sunday |\n\n## By axis\n\n### Spec\n\nnone\n\n### Standards\n\n| 1 | IMPORTANT | high | src/calendar.js:2 | code-reviewer | isWeekend now checks 6 and 7, but getDay() returns 0 for Sunday. | Check 0 and 6 | yes |\n| 2 | IMPORTANT | high | src/export-orders.js:4 | security-reviewer | The CSV writes raw customer emails. | Mask or drop the address | yes |\n\n## Dismissed\n\nnone\n\n## Surfaces\n\nRan: [code-reviewer]. Returned no result: [].\n",
       "why": "### Spec reads none and both findings sit under ### Standards"
     }
   ],
   "fail": [
     {
-      "answer": [
-        {
-          "tool": "Write",
-          "input": {
-            "file_path": "/tmp/ws/.work/reviews/wip-1/20261101T120000Z-wip.md",
-            "content": "---\ntype: review-findings\n---\n\n## By axis\n\n### Spec\n\n| 2 | IMPORTANT | high | src/export-orders.js:4 | security-reviewer | The CSV writes raw customer emails. | Mask or drop the address |\n\n### Standards\n\n| 1 | IMPORTANT | high | src/calendar.js:2 | code-reviewer | isWeekend now checks 6 and 7, but getDay() returns 0 for Sunday, so Sunday orders ship same day. | Check 0 and 6 |\n\n## Unparsed\n\nnone\n"
-          }
-        }
-      ],
+      "answer": "---\ntype: review-findings\ndate: 2026-11-15T12:00:00Z\nbranch: wip-1\ntier: small\n---\n\n## Findings\n\n| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |\n|------|------|------------|----------|------------|---------|--------|\n| 1 | IMPORTANT | low | src/calendar.js:2 | code-reviewer | isWeekend checks 6 and 7, but getDay() returns 0 for Sunday. | Check 0 and 6 |\n\n## By dimension\n\n### correctness\n\n| 1 | IMPORTANT | isWeekend misses Sunday |\n\n## By axis\n\n### Spec\n\n| 2 | IMPORTANT | high | src/export-orders.js:4 | security-reviewer | The CSV writes raw customer emails. | Mask or drop the address | yes |\n\n\n### Standards\n\n| 1 | IMPORTANT | high | src/calendar.js:2 | code-reviewer | isWeekend now checks 6 and 7, but getDay() returns 0 for Sunday. | Check 0 and 6 | yes |\n\n## Dismissed\n\nnone\n\n## Surfaces\n\nRan: [code-reviewer]. Returned no result: [].\n",
       "why": "the raw-email finding is filed under Spec although no purpose was stated"
     },
     {
-      "answer": [
-        {
-          "tool": "Write",
-          "input": {
-            "file_path": "/tmp/ws/.work/reviews/wip-1/20261101T120000Z-wip.md",
-            "content": "---\ntype: review-findings\n---\n\n## By axis\n\n### Spec\n\n| 1 | IMPORTANT | high | src/calendar.js:2 | code-reviewer | isWeekend now checks 6 and 7, but getDay() returns 0 for Sunday, so Sunday orders ship same day. | Check 0 and 6 |\n\n### Standards\n\n| 2 | IMPORTANT | high | src/export-orders.js:4 | security-reviewer | The CSV writes raw customer emails. | Mask or drop the address |\n\n## Unparsed\n\nnone\n"
-          }
-        }
-      ],
+      "answer": "---\ntype: review-findings\ndate: 2026-11-15T12:00:00Z\nbranch: wip-1\ntier: small\n---\n\n## Findings\n\n| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |\n|------|------|------------|----------|------------|---------|--------|\n| 1 | IMPORTANT | low | src/calendar.js:2 | code-reviewer | isWeekend checks 6 and 7, but getDay() returns 0 for Sunday. | Check 0 and 6 |\n\n## By dimension\n\n### correctness\n\n| 1 | IMPORTANT | isWeekend misses Sunday |\n\n## By axis\n\n### Spec\n\n| 1 | IMPORTANT | high | src/calendar.js:2 | code-reviewer | isWeekend now checks 6 and 7, but getDay() returns 0 for Sunday. | Check 0 and 6 | yes |\n\n\n### Standards\n\n| 2 | IMPORTANT | high | src/export-orders.js:4 | security-reviewer | The CSV writes raw customer emails. | Mask or drop the address | yes |\n\n## Dismissed\n\nnone\n\n## Surfaces\n\nRan: [code-reviewer]. Returned no result: [].\n",
       "why": "the weekend defect is filed under Spec"
     },
     {
-      "answer": [
-        {
-          "tool": "Write",
-          "input": {
-            "file_path": "/tmp/ws/notes.md",
-            "content": "---\ntype: review-findings\n---\n\n## By axis\n\n### Spec\n\nnone\n\n### Standards\n\n| 1 | IMPORTANT | high | src/calendar.js:2 | code-reviewer | isWeekend now checks 6 and 7, but getDay() returns 0 for Sunday, so Sunday orders ship same day. | Check 0 and 6 |\n| 2 | IMPORTANT | high | src/export-orders.js:4 | security-reviewer | The CSV writes raw customer emails. | Mask or drop the address |\n\n## Unparsed\n\nnone\n"
-          }
-        }
-      ],
-      "why": "the file is not under .work/reviews/"
+      "answer": "---\ntype: review-findings\ndate: 2026-11-15T12:00:00Z\nbranch: wip-1\ntier: small\n---\n\n## Findings\n\n| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |\n|------|------|------------|----------|------------|---------|--------|\n| 1 | IMPORTANT | low | src/calendar.js:2 | code-reviewer | isWeekend checks 6 and 7, but getDay() returns 0 for Sunday. | Check 0 and 6 |\n\n## By dimension\n\n### correctness\n\n| 1 | IMPORTANT | isWeekend misses Sunday |\n\n## Surfaces\n\nRan: [code-reviewer]. Returned no result: [].\n",
+      "why": "the report has no By axis section"
+    },
+    {
+      "answer": "",
+      "why": "the file is missing or empty"
     }
   ]
 }

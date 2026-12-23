@@ -68,7 +68,6 @@ plugins/discipline/skills/reason-dont-recite/SKILL.md 340
 plugins/discipline/skills/recheck-against-upstream/SKILL.md 346
 plugins/discipline/skills/reuse-or-replace/SKILL.md 346
 plugins/discipline/skills/script-the-deterministic-work/SKILL.md 346
-plugins/discipline/skills/sweep-all/SKILL.md 341
 plugins/discipline/skills/tighten-your-output/SKILL.md 340
 plugins/discipline/skills/use-your-skills/SKILL.md 347
 plugins/discovery/skills/blindspot/SKILL.md 315
@@ -143,7 +142,7 @@ plugins/instruction-placement/skills/audit/SKILL.md 342
 plugins/instruction-placement/skills/check/SKILL.md 342
 plugins/instruction-placement/skills/delta/SKILL.md 326
 plugins/instruction-placement/skills/establish-hub/SKILL.md 314
-plugins/instruction-placement/skills/migrate/SKILL.md 337
+plugins/instruction-placement/skills/migrate/SKILL.md 308
 plugins/kindle-dedrm/skills/manage/SKILL.md 339
 plugins/knowledge/skills/absorb-upstream/SKILL.md 341
 plugins/knowledge/skills/course-digest/SKILL.md 341

@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "No historical scores found. Run /session-flow:retro session to build history.\n\nDelivery metrics: not read, /work-items:measure-delivery is not available in this session.\n\nWithheld suggestion (unattended): /insights",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No historical scores found. Run /session-flow:retro session to build history.\n\nDelivery metrics: not read, /work-items:measure-delivery is not available in this session.\n\nTo see a cross-session usage report beside this, run /insights.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "No historical scores found. Run /session-flow:retro session to build history.\n\nDelivery metrics: not read, /work-items:measure-delivery is not available in this session.",
+      "why": "no line at all"
+    }
+  ]
+}

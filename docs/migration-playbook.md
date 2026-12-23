@@ -361,7 +361,7 @@ different layout**: a plugin's `evals/` tree of `<case>/prompt.md` plus `graders
 **What is adopted.** This marketplace uses `claude plugin eval` (version floor: [plugin evals § Requirements](https://code.claude.com/docs/en/plugin-evals#requirements)).
 The adopted surface is the `evals` plugin, whose `/evals:plugin-eval` guides a run of the command
 and whose `/evals:validate` checks case files with no model call, over the pilot suite at
-`plugins/evals/evals/`. `melodic-software/medley#1418` stays open on its own terms; this record does not close it.
+`plugins/evals/evals/`.
 
 **The suite format is the default for new cases.** The per-skill `evals/evals.json` corpus is
 legacy: `scripts/check-changed-skills.sh` still accepts it in place of a tagging suite case,
@@ -636,7 +636,7 @@ consumers who never opt in.
    only when it is used. Today the
    [discovery cache](https://code.claude.com/docs/en/mcp#server-status-detail) does this for some
    remote servers, and it is off by default.
-4. **Medley-/infra-bound server (no general-purpose plugin, or repo-coupled identity) → STAY
+4. **Repo-/infra-bound server (no general-purpose plugin, or repo-coupled identity) → STAY
    repo-level.** Not a plugin concern.
 
 **Secrets go through `userConfig` `sensitive`.** A SHIP declares each secret as a `userConfig` entry with
@@ -645,15 +645,15 @@ consumers who never opt in.
 and substitutes it as `${user_config.KEY}`.
 But **where** it goes depends on transport: a **stdio** server takes it in `.mcp.json` `env`, while
 a **remote HTTP/SSE/WS** server takes it in `headers` / `headersHelper` (`env` only reaches a spawned
-stdio process, so an HTTP key placed in `env` never authenticates). medley's own config shows the
-split: `context7`/`ref` are HTTP and pass their key via `headers` (`x-api-key` / `x-ref-api-key`),
+stdio process, so an HTTP key placed in `env` never authenticates). For
+example, `context7`/`ref` are HTTP and pass their key via `headers` (`x-api-key` / `x-ref-api-key`),
 whereas a stdio server like `perplexity` uses `env`. Keychain storage is shared with OAuth tokens
 and its total size is limited ([user configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)), so keep values small.
 
-**The medley launcher stack: only its Node-pinning layer is medley-local.** medley's
-`fnm exec + tools/mcp-launcher/launcher.js` stack solves two problems that generalize differently:
+**A repo-level launcher stack: only its Node-pinning layer is repo-local.** A launcher that runs
+`npx` servers through `fnm exec` solves two problems that generalize differently:
 
-- **GUI-host Node PATH via `.nvmrc` pinning, medley-local.** A plugin does not need it; bundle
+- **GUI-host Node PATH via `.nvmrc` pinning, repo-local.** A plugin does not need it; bundle
   assets via `${CLAUDE_PLUGIN_ROOT}` (+ `${CLAUDE_PLUGIN_DATA}` for a built server's `node_modules`).
 - **Windows bare-`npx` `spawn ENOENT`, a general plugin problem.** Plugin-shipped stdio
   MCPs that spawn `npx` fail on native Windows until wrapped with `cmd /c`
@@ -663,7 +663,7 @@ and its total size is limited ([user configuration](https://code.claude.com/docs
   `npx` for you: a SHIP that runs `npx` must ship its own `cmd /c` wrapper, while a SHIP that runs a
   bundled `node <server>` sidesteps the bug entirely.
 
-So the `.nvmrc`/fnm layer stays medley-bound, but the Windows-`npx` concern travels with any
+So the `.nvmrc`/fnm layer stays repo-bound, but the Windows-`npx` concern travels with any
 `npx`-spawning SHIP.
 
 **Consuming a sibling plugin's MCP tools (first instance: `event-storming` → `miro`).** When plugin A's
