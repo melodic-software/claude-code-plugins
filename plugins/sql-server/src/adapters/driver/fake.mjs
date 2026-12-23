@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { DriverError } from '../../kernel/session/driver-error.mjs';
 
 const later = (fn) => setImmediate(fn);
+const canceled = () => new DriverError('Canceled.', { kind: 'cancel', code: 'ECANCEL' });
 
 /**
  * A Driver for tests, at the port. Every statement answers with rows (or what answer returns),
@@ -112,7 +113,7 @@ export function createFakeDriver({
                     emitRows(set, request, onColumns, onRow);
                   }
                 }
-                finish(request.canceled ? new DriverError('Canceled.', { kind: 'cancel', code: 'ECANCEL' }) : undefined);
+                finish(request.canceled ? canceled() : undefined);
               }
             });
             return;
@@ -134,7 +135,7 @@ export function createFakeDriver({
               return;
             }
             emitRows(reply, request, onColumns, onRow);
-            finish(request.canceled ? new DriverError('Canceled.', { kind: 'cancel', code: 'ECANCEL' }) : undefined);
+            finish(request.canceled ? canceled() : undefined);
           });
         });
       },
@@ -143,7 +144,7 @@ export function createFakeDriver({
         const request = current;
         if (!request) return;
         request.canceled = true;
-        later(() => request.finish(new DriverError('Canceled.', { kind: 'cancel', code: 'ECANCEL' })));
+        later(() => request.finish(canceled()));
       },
       reset() {
         log.push({ event: 'reset', id });

@@ -18,6 +18,10 @@ readonly WIT_JQ_DEF_UTC_TS='def wit_utc_ts:
       | todateiso8601) catch null) // null
   end;'
 
+wit_csv_json() {
+  jq -cn --arg raw "$1" '$raw | split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; "")) | map(select(length > 0)) | unique'
+}
+
 wit_strip_cr() {
   tr -d '\r'
 }

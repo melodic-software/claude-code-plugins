@@ -37,7 +37,7 @@ if ! wit_gh_capture write api -X PATCH "repos/$owner/$repo/issues/$number" -f "s
   exit "$(wit_map_gh_error "$WIT_GH_ERR")"
 fi
 
-applied="$(jq -r 'if type == "object" and (.status | type) == "object" and (.status.name | type) == "string" and (.status.name | length) > 0 then .status.name else empty end' <<<"$WIT_GH_OUT" 2>/dev/null)" || applied=""
+applied="$(jq -r "$WIT_JQ_DEF_NATIVE_STATUS wit_native_status" <<<"$WIT_GH_OUT" 2>/dev/null)" || applied=""
 if [[ -z "$applied" ]]; then
   wit_gh_emit_unavailable "set-native-status" "$id" "none" \
     "repository did not apply native status (not enrolled or unsupported)" "$extra_unavail"

@@ -16,7 +16,7 @@
  * the supported-source list ({@link UnsupportedSourceError}).
  */
 
-import { UnsupportedSourceError } from "./adapter-contract.js";
+import { hostnameMatches, UnsupportedSourceError } from "./adapter-contract.js";
 import * as xModule from "./x.js";
 import * as youtubeModule from "./youtube.js";
 
@@ -67,14 +67,6 @@ export function sourceAdapters() {
 }
 
 /**
- * @param {string} hostname
- * @returns {string}
- */
-function normalizeHostname(hostname) {
-  return hostname.toLowerCase().replace(/\.$/, "");
-}
-
-/**
  * Resolve the adapter owning a URL's host. Fails closed: an unparsable URL or
  * a host no adapter owns throws {@link UnsupportedSourceError} listing the
  * supported sources.
@@ -91,9 +83,8 @@ export function resolveSourceAdapter(url) {
     throw new UnsupportedSourceError(url, supportedHosts());
   }
 
-  const hostname = normalizeHostname(parsed.hostname);
   for (const [host, module] of Object.entries(SOURCE_MODULES)) {
-    if (hostname === host || hostname.endsWith(`.${host}`)) {
+    if (hostnameMatches(parsed.hostname, host)) {
       return module.adapter;
     }
   }

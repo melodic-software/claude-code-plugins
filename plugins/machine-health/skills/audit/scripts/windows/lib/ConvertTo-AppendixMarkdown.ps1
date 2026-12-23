@@ -143,7 +143,6 @@ function Get-WingetUpgradeAppendix {
                     -Column @('Name', 'Id', 'Installed', 'Available', 'Held by') -Row @($rows)))
     }
 
-    if ($sections.Count -eq 0) { return $null }
     return ($sections -join "`n`n")
 }
 
@@ -174,7 +173,6 @@ function Get-DriverAppendix {
                     -Column @('Device', 'Manufacturer', 'Version', 'Date') -Row @($rows)))
     }
 
-    if ($sections.Count -eq 0) { return $null }
     return ($sections -join "`n`n")
 }
 
@@ -212,8 +210,7 @@ function Get-HotfixAppendix {
 
     $rows = foreach ($h in $items) {
         $date = $h.installed_on ? ($h.installed_on -split 'T')[0] : ''
-        $desc = $h.description ? $h.description : ''
-        "| $($h.hotfix_id) | $desc | $date |"
+        "| $($h.hotfix_id) | $($h.description) | $date |"
     }
 
     return Format-AppendixDetail -Summary "recent hotfixes ($($items.Count))" `

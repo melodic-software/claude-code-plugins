@@ -79,7 +79,11 @@ class GateHarness(unittest.TestCase):
         }
 
     def run_gate(
-        self, inventory=None, manifest_path=None, inventory_raw=None, expect_code=0
+        self,
+        inventory=None,
+        manifest_path=None,
+        inventory_raw: "bytes | None" = None,
+        expect_code: int = 0,
     ):
         if inventory_raw is None:
             inventory_raw = json.dumps(
@@ -142,6 +146,18 @@ class TestFailLoudUnparsable(GateHarness):
             inventory_raw=b"# A Markdown Inventory\n| n1 | yes |\n", expect_code=2
         )
         self.assertIn(b"not parseable JSON", proc.stderr)
+
+    def test_unparsable_inventory_message(self):
+        proc = self.run_gate(inventory_raw=b"{", expect_code=2)
+        message = proc.stderr.decode("utf-8")
+        self.assertTrue(message.startswith("check_inventory: ERROR: inventory "))
+        self.assertTrue(
+            message.rstrip().endswith(
+                "is not parseable JSON: Expecting property name enclosed in double "
+                "quotes: line 1 column 2 (char 1). "
+                "An unparsable inventory is a failed run, not a clean one."
+            )
+        )
 
     def test_inventory_truncated_json(self):
         good = json.dumps(self.inventory).encode("utf-8")

@@ -27,11 +27,7 @@ wit_require_local_id "$parent" || wit_usage_error "malformed or non-local-markdo
 parent_number="$WIT_ID_NUMBER"
 
 wit_need_storage
-file="$(wit_item_file "$number")"
-[[ -f "$file" ]] || {
-  printf 'add-sub-item: no item %s\n' "$id" >&2
-  exit "$EX_NOT_FOUND"
-}
+file="$(wit_existing_item_file add-sub-item "$id" "$number")" || exit "$?"
 wit_item_exists "$parent_number" || {
   printf 'add-sub-item: parent %s not found\n' "$parent" >&2
   exit "$EX_NOT_FOUND"

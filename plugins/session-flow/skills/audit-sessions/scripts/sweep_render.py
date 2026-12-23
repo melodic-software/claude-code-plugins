@@ -101,10 +101,15 @@ def judged_md(judged: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def _span(window: Mapping[str, Any]) -> str:
+    return f"{window['since'] or 'start'} to {window['until'] or 'now'}"
+
+
 def _sessions_line(window: Mapping[str, Any]) -> str:
-    span = f"{window['since'] or 'start'} to {window['until'] or 'now'}"
     versions = ", ".join(window["cc_versions"]) or "none"
-    sessions = f"Sessions: {window['sessions']} ({span}); Claude Code {versions}"
+    sessions = (
+        f"Sessions: {window['sessions']} ({_span(window)}); Claude Code {versions}"
+    )
     if window.get("automated_set_aside"):
         n = window["automated_set_aside"]
         sessions += f"; {n} automated session{'s' * (n != 1)} set aside"
@@ -249,12 +254,11 @@ def tickets_md(
     data: Mapping[str, Any], *, header_md: Callable[[Any], list[str]]
 ) -> str:
     window = data["window"]
-    span = f"{window['since'] or 'start'} to {window['until'] or 'now'}"
     lines = [
         f"# Ticket rollup ({data['scope']})",
         "",
         *header_md(data.get("header") or []),
-        f"Sessions: {window['sessions']} ({span}); {data['unkeyed']} with no key matching {markdown_code(data['pattern'])};"
+        f"Sessions: {window['sessions']} ({_span(window)}); {data['unkeyed']} with no key matching {markdown_code(data['pattern'])};"
         f" {window['automated_set_aside']} automated set aside",
     ]
     if "branch_key" in data:
@@ -282,13 +286,12 @@ def tickets_md(
 
 def pr_md(data: Mapping[str, Any], *, header_md: Callable[[Any], list[str]]) -> str:
     window = data["window"]
-    span = f"{window['since'] or 'start'} to {window['until'] or 'now'}"
     branch = markdown_code(data["branch"]) if data["branch"] else "not given"
     lines = [
         f"# Sessions on {markdown_code(data['repo'])} #{data['number']} ({data['scope']})",
         "",
         *header_md(data.get("header") or []),
-        f"Sessions read: {window['sessions']} ({span}); head branch: {branch}",
+        f"Sessions read: {window['sessions']} ({_span(window)}); head branch: {branch}",
         "",
     ]
     if not data["sessions"]:

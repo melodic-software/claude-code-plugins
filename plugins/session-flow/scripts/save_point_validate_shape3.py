@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import re
 import shlex
 from collections.abc import Callable
@@ -192,6 +193,14 @@ def _validate_shape3_chain(
     if (_fm_int(doc, "checks") or 0) >= ID_REUSE_FROM:
         _check_id_reuse(doc, f, ctx.pred, archived)
     report = f.carry(False)
+    hop_ctx = functools.partial(
+        ArchiveCheckContext,
+        start=start,
+        rel=rel,
+        archived=archived,
+        first_split=hop == start,
+        index=ctx.index,
+    )
     if ctx.previous is None:
         if (root, hop, start) != (doc.basename, 1, 1):
             f.fail(
@@ -216,26 +225,9 @@ def _validate_shape3_chain(
                     CheckKind.POINTER,
                 )
                 held = ctx.pred
-        carry_ctx = ArchiveCheckContext(
-            pred=held,
-            start=start,
-            rel=rel,
-            archived=archived,
-            report=report,
-            first_split=hop == start,
-            index=ctx.index,
-        )
-        _check_carry_3(doc, f, carry_ctx)
+        _check_carry_3(doc, f, hop_ctx(pred=held, report=report))
         _check_hop_path(f, ctx.pred, start)
-    archive_ctx = ArchiveCheckContext(
-        pred=ctx.pred,
-        start=start,
-        rel=rel,
-        archived=archived,
-        report=report,
-        first_split=hop == start,
-        index=ctx.index,
-    )
+    archive_ctx = hop_ctx(pred=ctx.pred, report=report)
     _check_retire_pointers(doc, f, archive_ctx)
     _check_prior_rows_3(doc, f, ctx.previous, archive_ctx)
     return rel
