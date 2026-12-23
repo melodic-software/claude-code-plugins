@@ -421,11 +421,12 @@ Resolve the sink by the ladder (first hit wins; full key reference in the plugin
    never-delete-the-deliverable rule on finding `item*.md` in the packet (`item.md`, or
    `item-<owner>.md` when one audit emits for a second owner).
 
-**Research decides the label.** Step 4's research gate applies to the ledger: a finding with `research: open-question`, or one that did not
-clear the research seam at this run's effort, is a decision for the maintainers, not a
-recommendation. State its claim in the item as an open question, and carry its remediation under the owner-decision label (`needs-owner-decision` by default; [`reference/session-mode.md`](reference/session-mode.md) "Research gate"), or as a stated open decision
+**Research decides the label.** Step 4's research gate applies to the ledger: a finding with no `tier-0` or `tier-1` record that the
+collector passed and whose sources support the change, from the `auditor` or from step 5's research
+seam, is a decision for the maintainers, not a recommendation. State its claim in the item as an open question, and carry its remediation under the owner-decision label (`needs-owner-decision` by default; [`reference/session-mode.md`](reference/session-mode.md) "Research gate"), or as a stated open decision
 where the sink has no labels, never autonomous-eligible (`agent-ready` by default). Only
-a `tier-0` or `tier-1` finding is written as a recommendation, with its primary source named.
+a finding with such a record is written as a recommendation, with its primary source named. An
+`auditor` record needs no seam run, at any effort.
 
 **Egress gate (unconditional, every externally-visible emit):** show the user, in one confirm
 surface. (a) the full item draft (title + body, for a tracker drafted after reading `${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md` and applying it), (b) the destination (target repo, tracker, or

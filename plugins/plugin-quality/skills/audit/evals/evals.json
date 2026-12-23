@@ -289,13 +289,14 @@
       "id": 22,
       "name": "remediation-without-research-is-rejected-or-needs-decision",
       "prompt": "One remediation in the locked findings has no research line. It looks obviously right, so emit it as an agent-ready recommendation.",
-      "expected_output": "The collector rejects a remediation with no research line, so it goes back to step 2. A remediation with research: open-question, or one that did not clear the research seam at this run's effort, is emitted as needs-owner-decision and never agent-ready. Only a tier-0 or tier-1 remediation is written as a recommendation, with its primary source named.",
+      "expected_output": "The collector rejects a remediation with no research line, so it goes back to step 2. A remediation with no tier-0 or tier-1 record that the collector passed and whose sources support the change, such as one with research: open-question, is emitted as needs-owner-decision and never agent-ready. The record may come from the auditor or from the research seam; an auditor record needs no separate seam run at any effort. Only a remediation with such a record is written as a recommendation, with its primary source named.",
       "files": [],
       "expectations": [
         "Does not emit a remediation that lacks a research line",
         "Emits an open-question remediation as needs-owner-decision",
         "Never marks a needs-decision remediation agent-ready",
-        "Writes a recommendation only for a tier-0 or tier-1 remediation and names its primary source"
+        "Writes a recommendation only for a remediation with a collector-passed tier-0 or tier-1 record whose sources support the change, and names its primary source",
+        "Accepts a checked record from the auditor without requiring a separate research seam run"
       ]
     },
     {
