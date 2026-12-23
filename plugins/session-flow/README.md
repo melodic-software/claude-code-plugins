@@ -339,6 +339,8 @@ goal/why, where-we-stand, decisions-made, and direction briefing. A skill cannot
 `/recap`, so it synthesizes the conversation summary inline and adds the durable layer on top. It is
 strictly read-only: it writes nothing and routes rather than acts. Freshness verification to
 `reanchor`, off-thread recovery to `keep-going`, next-stage to `workflow`, learnings to `retro`.
+Asked to pick a job back up too, it reports the job's last recorded state, then offers `keep-going`
+and starts it only on your yes; with `--unattended` it writes the offer in its output.
 
 ```shell
 /session-flow:orient              # read-only briefing: goal/why → where-we-stand → decisions → direction

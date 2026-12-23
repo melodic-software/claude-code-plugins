@@ -55,7 +55,7 @@ run() {
 }
 
 assert_denies "$(run Write "$REPO/.claude/settings.json")" \
-  "project settings.json write denies"
+  "project settings.json write denies with CLAUDE_CODE_SESSION_ATTENDED unset"
 
 assert_denies "$(run Edit "$REPO/.claude/settings.local.json")" \
   "settings.local.json edit denies"

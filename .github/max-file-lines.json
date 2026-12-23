@@ -224,10 +224,6 @@
       "maxLines": 1109,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh": {
-      "maxLines": 1014,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/codebase-health/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -286,10 +282,6 @@
     },
     "plugins/discovery/scripts/contract.test.sh": {
       "maxLines": 1205,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/disk-hygiene/hooks/run-python-hook.test.sh": {
-      "maxLines": 1017,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/disk-hygiene/lib/prerequisites.mjs": {
@@ -990,10 +982,6 @@
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/guard_contract.py": {
       "maxLines": 2143,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_delta.py": {
-      "maxLines": 1040,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_dependabot.py": {

@@ -5,6 +5,7 @@ import type {
   StaleBaseSyncMode,
 } from "./config.ts";
 import { FAILURE_CONCLUSIONS, actionableReasonSet, matchesOwnedBranchPrefix } from "./config.ts";
+import type { ParsedMergeQueueRef } from "./queue-ref.ts";
 import { parseMergeQueueBranch } from "./queue-ref.ts";
 
 const DEFAULT_HOLD_LABELS: readonly string[] = Object.freeze([
@@ -45,7 +46,6 @@ interface MergeQueueWorkflowRunSnapshot {
   readonly headBranch: string;
   readonly headSha: string;
   readonly baseSha?: string | undefined;
-  readonly prHeadSha?: string | undefined;
   readonly failedJobs: readonly FailedJobSummary[];
   readonly jobsTruncated?: boolean | undefined;
 }
@@ -186,6 +186,43 @@ export function findMatchingHoldLabel(
   return matched ?? null;
 }
 
+type MergeGroupRunCheck =
+  | {
+      readonly ignore: {
+        readonly reason: "not-merge-group" | "non-failure-conclusion" | "invalid-queue-ref";
+        readonly detail: string;
+      };
+    }
+  | { readonly ignore: null; readonly ref: ParsedMergeQueueRef };
+
+export function checkMergeGroupRun(
+  run: Pick<MergeQueueWorkflowRunSnapshot, "event" | "conclusion" | "headBranch">,
+): MergeGroupRunCheck {
+  if (run.event !== "merge_group") {
+    return {
+      ignore: { reason: "not-merge-group", detail: `workflow run event is "${run.event}"` },
+    };
+  }
+  if (!FAILURE_CONCLUSIONS.has(run.conclusion.trim().toLowerCase())) {
+    return {
+      ignore: {
+        reason: "non-failure-conclusion",
+        detail: `workflow run conclusion is "${run.conclusion}"`,
+      },
+    };
+  }
+  const ref = parseMergeQueueBranch(run.headBranch);
+  if (!ref) {
+    return {
+      ignore: {
+        reason: "invalid-queue-ref",
+        detail: `head branch "${run.headBranch}" is not a valid gh-readonly-queue ref`,
+      },
+    };
+  }
+  return { ignore: null, ref };
+}
+
 function evaluateRunAndRefEligibility(
   snapshot: MergeQueueEjectionSnapshot,
   policy: MergeQueuePolicy,
@@ -193,71 +230,41 @@ function evaluateRunAndRefEligibility(
   | { readonly ignore: MergeQueueEjectionDecision }
   | { readonly ignore: null; readonly baseSha: string } {
   const { workflowRun, pullRequest } = snapshot;
+  const ignore = (reason: IgnoreReason, detail: string) => ({
+    ignore: ignoreDecision(pullRequest.number, reason, detail),
+  });
 
   if (!policy.unblock.enabled && !policy.releaseCircuitBreaker.enabled) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "policy-disabled",
-        "both merge-queue.unblock.enabled and merge-queue.release-circuit-breaker.enabled are false",
-      ),
-    };
+    return ignore(
+      "policy-disabled",
+      "both merge-queue.unblock.enabled and merge-queue.release-circuit-breaker.enabled are false",
+    );
   }
-  if (workflowRun.event !== "merge_group") {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "not-merge-group",
-        `workflow run event is "${workflowRun.event}"`,
-      ),
-    };
+  const run = checkMergeGroupRun(workflowRun);
+  if (run.ignore !== null) {
+    return ignore(run.ignore.reason, run.ignore.detail);
   }
-  if (!FAILURE_CONCLUSIONS.has(workflowRun.conclusion.trim().toLowerCase())) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "non-failure-conclusion",
-        `workflow run conclusion is "${workflowRun.conclusion}"`,
-      ),
-    };
+  const { ref } = run;
+  if (ref.prNumber !== pullRequest.number) {
+    return ignore(
+      "pr-number-mismatch",
+      `queue ref names PR #${ref.prNumber} but snapshot is PR #${pullRequest.number}`,
+    );
   }
-
-  const parsedRef = parseMergeQueueBranch(workflowRun.headBranch);
-  if (!parsedRef) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "invalid-queue-ref",
-        `head branch "${workflowRun.headBranch}" is not a valid gh-readonly-queue ref`,
-      ),
-    };
+  if (pullRequest.baseRefName && pullRequest.baseRefName !== ref.baseBranch) {
+    return ignore(
+      "base-branch-mismatch",
+      `queue ref targets base "${ref.baseBranch}" but PR #${pullRequest.number} now targets "${pullRequest.baseRefName}"`,
+    );
   }
-  if (parsedRef.prNumber !== pullRequest.number) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "pr-number-mismatch",
-        `queue ref names PR #${parsedRef.prNumber} but snapshot is PR #${pullRequest.number}`,
-      ),
-    };
-  }
-  if (pullRequest.baseRefName && pullRequest.baseRefName !== parsedRef.baseBranch) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "base-branch-mismatch",
-        `queue ref targets base "${parsedRef.baseBranch}" but PR #${pullRequest.number} now targets "${pullRequest.baseRefName}"`,
-      ),
-    };
-  }
-  return { ignore: null, baseSha: workflowRun.baseSha?.trim() || parsedRef.baseSha };
+  return { ignore: null, baseSha: workflowRun.baseSha?.trim() || ref.baseSha };
 }
 
 function evaluatePullRequestEligibility(
   snapshot: MergeQueueEjectionSnapshot,
   holdLabels: readonly string[],
 ): MergeQueueEjectionDecision | null {
-  const { workflowRun, pullRequest } = snapshot;
+  const { pullRequest } = snapshot;
 
   if (pullRequest.state.toUpperCase() !== "OPEN") {
     return ignoreDecision(
@@ -281,16 +288,6 @@ function evaluatePullRequestEligibility(
       pullRequest.number,
       "still-in-merge-queue",
       `PR #${pullRequest.number} is currently active in the merge queue`,
-    );
-  }
-  if (
-    workflowRun.prHeadSha &&
-    normalizeSha(workflowRun.prHeadSha) !== normalizeSha(pullRequest.headRefOid)
-  ) {
-    return ignoreDecision(
-      pullRequest.number,
-      "stale-pr-head",
-      `PR #${pullRequest.number} moved to ${pullRequest.headRefOid} after queued head ${workflowRun.prHeadSha}`,
     );
   }
   if (pullRequest.labelsTruncated) {
@@ -322,15 +319,15 @@ function evaluateRemovalAndFailedJobs(
       readonly failingCheckNames: readonly string[];
     } {
   const { workflowRun, pullRequest } = snapshot;
+  const ignore = (reason: IgnoreReason, detail: string) => ({
+    ignore: ignoreDecision(pullRequest.number, reason, detail),
+  });
   const latestRemoval = findLatestRemoval(pullRequest.removalEvents);
   if (!latestRemoval) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "no-removal-event",
-        `PR #${pullRequest.number} has no RemovedFromMergeQueueEvent`,
-      ),
-    };
+    return ignore(
+      "no-removal-event",
+      `PR #${pullRequest.number} has no RemovedFromMergeQueueEvent`,
+    );
   }
 
   const normalizedPrHead = normalizeSha(pullRequest.headRefOid);
@@ -341,26 +338,20 @@ function evaluateRemovalAndFailedJobs(
       normalizedRemovalOid !== normalizedPrHead &&
       normalizedRemovalOid !== normalizedRunHead
     ) {
-      return {
-        ignore: ignoreDecision(
-          pullRequest.number,
-          "stale-pr-head",
-          `latest merge-queue removal on PR #${pullRequest.number} was for commit ${latestRemoval.beforeCommitOid}, not current head ${pullRequest.headRefOid} or run ${workflowRun.headSha}`,
-        ),
-      };
+      return ignore(
+        "stale-pr-head",
+        `latest merge-queue removal on PR #${pullRequest.number} was for commit ${latestRemoval.beforeCommitOid}, not current head ${pullRequest.headRefOid} or run ${workflowRun.headSha}`,
+      );
     }
   }
 
   const removalReason = latestRemoval.reason.trim().toLowerCase();
   const actionableReasons = actionableReasonSet(policy);
   if (!actionableReasons.has(removalReason)) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "non-actionable-removal-reason",
-        `merge-queue removal reason "${removalReason}" is not configured as actionable`,
-      ),
-    };
+    return ignore(
+      "non-actionable-removal-reason",
+      `merge-queue removal reason "${removalReason}" is not configured as actionable`,
+    );
   }
 
   const holdJobSet = new Set(
@@ -378,13 +369,10 @@ function evaluateRemovalAndFailedJobs(
     failedJobNames.length > 0 &&
     actionableFailedJobs.length === 0
   ) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "deliberate-hold-job-only",
-        `only deliberate hold job(s) failed: ${failedJobNames.join(", ")}`,
-      ),
-    };
+    return ignore(
+      "deliberate-hold-job-only",
+      `only deliberate hold job(s) failed: ${failedJobNames.join(", ")}`,
+    );
   }
 
   return {
