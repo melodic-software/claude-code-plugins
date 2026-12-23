@@ -429,17 +429,17 @@ New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summa
     }
 
     It 'names every remediation in the report and the run log when none is approved' {
-        & $script:Orchestrate 'none' |
-            Should -Match '_No remediations attempted \(not approved: restart-stopped-service, clear-temp-files\)\._'
-        Get-ChildItem -LiteralPath (Join-Path $script:stateBase 'logs') -Filter 'run-*.log' | Get-Content -Raw |
-            Should -Match 'remediations_skipped reason=not_approved ids=restart-stopped-service,clear-temp-files'
+        $report = & $script:Orchestrate 'none'
+        $report | Should -Match '_No remediations attempted \(not approved: restart-stopped-service, clear-temp-files\)\._'
+        $log = Get-ChildItem -LiteralPath (Join-Path $script:stateBase 'logs') -Filter 'run-*.log' | Get-Content -Raw
+        $log | Should -Match 'remediations_skipped reason=not_approved ids=restart-stopped-service,clear-temp-files'
     }
 
     It 'names the remediation that is not approved below the attempts of the approved one' {
         Set-Content -LiteralPath (Join-Path $script:stateBase 'state\approvals.json') -Encoding utf8 `
             -Value '{"schema_version":"1.0","remediations":{"restart-stopped-service":{"approved":true}}}'
-        & $script:Orchestrate 'mixed' |
-            Should -Match '- \*\*OK\*\* restart-stopped-service - svc-a\r?\n\r?\n_Not attempted \(not approved: clear-temp-files\)\._'
+        $report = & $script:Orchestrate 'mixed'
+        $report | Should -Match '- \*\*OK\*\* restart-stopped-service - svc-a\r?\n\r?\n_Not attempted \(not approved: clear-temp-files\)\._'
     }
 }
 
