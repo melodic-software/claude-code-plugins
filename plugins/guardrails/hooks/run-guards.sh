@@ -476,7 +476,7 @@ run_guards::bps_plain_words() {
       ;;
     *) ;;
   esac
-  hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || return 1
+  hook::_bps_find_shfmt || return 1
   hash jq 2>/dev/null || return 1
   return 0
 }

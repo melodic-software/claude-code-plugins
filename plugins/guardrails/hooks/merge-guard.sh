@@ -444,7 +444,7 @@ _bupm_blank_exempt() {
   local s e pad sh spans
   local -a to=()
   _bupm_t="$COMMAND"
-  hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || return 1
+  hook::_bps_find_shfmt || return 1
   sh=$(hash -t shfmt) || return 1
   command -v timeout >/dev/null 2>&1 && to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
   spans=$(
