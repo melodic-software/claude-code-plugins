@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Sourced: GitHub remote-URL identity, shared by the audit that records it and the apply that rechecks it.
 
 lower() {
   local text="$1" i upper=ABCDEFGHIJKLMNOPQRSTUVWXYZ letters=abcdefghijklmnopqrstuvwxyz

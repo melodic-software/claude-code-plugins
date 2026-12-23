@@ -6,11 +6,6 @@ set -euo pipefail
 
 PROG=${0##*/}
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=plugins/repo-fleet-hygiene/scripts/github-url.sh
-source "${_sd%/*/*/*}/scripts/github-url.sh"
-unset _sd
-
 fail() {
   printf 'Error: %s\n' "$*" >&2
   exit 2
@@ -440,7 +435,6 @@ D_CLASS=()
 D_KEY=()
 D_REPO=()
 
-# Records one decision for the plan row that the unit loop has just read.
 decide() {
   D_ACTION+=("$1")
   D_REASON+=("$2")
@@ -583,10 +577,28 @@ remote_delete_cmdline() {
 }
 
 remote_identity() {
-  if parse_github_url "$1"; then
-    printf '%s' "$PARSED_KEY"
+  local url=$1 rest authority path host
+  if [[ "$url" == *://* ]]; then
+    rest="${url#*://}"
+    authority="${rest%%/*}"
+    path="${rest#*/}"
+    host="${authority##*@}"
+    host="${host%%:*}"
+  elif [[ "$url" =~ ^[^@]+@([^:]+):(.+)$ ]]; then
+    host="${BASH_REMATCH[1]}"
+    path="${BASH_REMATCH[2]}"
   else
-    printf '%s' "$1"
+    printf '%s' "$url"
+    return 0
+  fi
+  path="${path#/}"
+  path="${path%/}"
+  path="${path%.git}"
+  host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
+  if [[ "$host" == "github.com" && "$path" =~ ^[^/]+/[^/]+$ ]]; then
+    printf 'github.com/%s' "$(printf '%s' "$path" | tr '[:upper:]' '[:lower:]')"
+  else
+    printf '%s' "$url"
   fi
 }
 
