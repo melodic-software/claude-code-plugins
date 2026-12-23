@@ -1,22 +1,16 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { EOL_TABLE_AS_OF } from "./dependency-staleness-parsers.mjs";
-import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
+import { assertValidCandidateHandoff, createFixtureDir, scriptRunner, snapshotTree } from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const SCRIPT = fileURLToPath(new URL("./dependency-staleness.mjs", import.meta.url));
 
-function runCli(args) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], {
-    encoding: "utf8",
-    env: makeCleanEnv(),
-  });
-}
+const runCli = scriptRunner(SCRIPT);
 
 test("dependency-staleness exits 0 with status=gap when no manifests, runtimes, or workflows exist", () => {
   const fx = createFixtureDir("dep-stale-gap-");
