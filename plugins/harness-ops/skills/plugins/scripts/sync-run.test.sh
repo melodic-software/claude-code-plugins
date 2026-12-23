@@ -2421,6 +2421,16 @@ case_divergences_and_unset_config() {
     "$(unset_field_case 2 "2 userConfig options not yet set (1 required)")"
 }
 
+monitors_fixture() {
+  CASE_NUM=$((CASE_NUM + 1))
+  case_dir=$(new_case_dir)
+  golden_fixture "$case_dir" 0.3.0 0.1.0 true
+  mkdir -p "$case_dir/cache/alpha/.claude-plugin"
+  write "$case_dir/cache/alpha/.claude-plugin/plugin.json" "$1"
+  (($# < 3)) || { mkdir -p "$(dirname "$case_dir/cache/alpha/$2")" && write "$case_dir/cache/alpha/$2" "$3"; }
+  EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
+}
+
 case_render_audit_and_errors() {
   EXTRA_ENV=()
   needs_policy=none
@@ -2465,72 +2475,43 @@ case_render_audit_and_errors() {
   assert_eq "render audit: and that sync run made calls, so the comparison is not vacuous" "4" \
     "$(wc -l <"$case_dir/claude.log" | tr -d ' ')"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir=$(new_case_dir)
-  golden_fixture "$case_dir" 0.3.0 0.1.0 true
-  mkdir -p "$case_dir/cache/alpha/.claude-plugin"
-  write "$case_dir/cache/alpha/.claude-plugin/plugin.json" \
-    '{"name": "alpha", "version": "0.3.0", "experimental": {"monitors": [{"name": "watch", "command": "tail -F x", "description": "x"}]}}'
-  EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
+  monitors_fixture '{"name": "alpha", "version": "0.3.0", "experimental": {"monitors": [{"name": "watch", "command": "tail -F x", "description": "x"}]}}'
   report_of "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal"
   assert_eq "monitors: a nested experimental.monitors array on the updated build is counted" \
     '[{"id":"alpha@market1","scope":"user","monitors":1}]' \
     "$(jq -c '.marketplaces[0].updated_with_monitors' <<<"$REPORT_DIGEST")"
   assert_contains "monitors: the report calls the restart out under Action needed" "$REPORT_TEXT" \
     $'  - monitor(s) declared by updated plugin(s): alpha@market1 (1)\n    remedy: restart the session to run the updated monitors, /reload-plugins does not switch them'
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir2=$(new_case_dir)
-  golden_fixture "$case_dir2" 0.3.0 0.1.0 true
-  mkdir -p "$case_dir2/cache/alpha/.claude-plugin" "$case_dir2/cache/alpha/monitors"
-  write "$case_dir2/cache/alpha/.claude-plugin/plugin.json" '{"name": "alpha", "version": "0.3.0"}'
-  write "$case_dir2/cache/alpha/monitors/monitors.json" '[{"name": "a", "command": "x", "description": "x"}, {"name": "b", "command": "y", "description": "y"}]'
-  EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir2" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
-  out=$(run_sync "$case_dir2" --marketplace market1 --install-new none --journal-root "$case_dir2/journal")
+  monitors_fixture '{"name": "alpha", "version": "0.3.0"}' monitors/monitors.json '[{"name": "a", "command": "x", "description": "x"}, {"name": "b", "command": "y", "description": "y"}]'
+  out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
   assert_eq "monitors: monitors/monitors.json at the plugin root is counted" "2" \
     "$(jq -r '.marketplaces[0].updated_with_monitors[0].monitors' <<<"$out")"
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir3=$(new_case_dir)
-  golden_fixture "$case_dir3" 0.3.0 0.1.0 true
-  mkdir -p "$case_dir3/cache/alpha/.claude-plugin"
-  write "$case_dir3/cache/alpha/.claude-plugin/plugin.json" '{"name": "alpha", "version": "0.3.0", "experimental": {"monitors": "./mon.json"}}'
-  write "$case_dir3/cache/alpha/mon.json" '[{"name": "a", "command": "x", "description": "x"}]'
-  EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir3" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
-  out=$(run_sync "$case_dir3" --marketplace market1 --install-new none --journal-root "$case_dir3/journal")
+  monitors_fixture '{"name": "alpha", "version": "0.3.0", "experimental": {"monitors": "./mon.json"}}' mon.json '[{"name": "a", "command": "x", "description": "x"}]'
+  out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
   assert_eq "monitors: a manifest path string under nested experimental.monitors is followed" "1" \
     "$(jq -r '.marketplaces[0].updated_with_monitors[0].monitors' <<<"$out")"
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir4=$(new_case_dir)
-  golden_fixture "$case_dir4" 0.3.0 0.1.0 true
-  mkdir -p "$case_dir4/cache/alpha/.claude-plugin"
-  write "$case_dir4/cache/alpha/.claude-plugin/plugin.json" '{"name": "alpha", "version": "0.3.0"}'
-  EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir4" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
-  report_of "$case_dir4" --marketplace market1 --install-new none --journal-root "$case_dir4/journal"
+  monitors_fixture '{"name": "alpha", "version": "0.3.0"}'
+  report_of "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal"
   assert_eq "monitors: a build with no monitor is not listed" "[]" \
     "$(jq -c '.marketplaces[0].updated_with_monitors' <<<"$REPORT_DIGEST")"
   assert_eq "monitors: and the report has no Action needed section for it" "0" \
     "$(printf '%s\n' "$REPORT_TEXT" | grep -c 'monitor' || true)"
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir5=$(new_case_dir)
-  golden_fixture "$case_dir5" 0.3.0 0.1.0 true
-  mkdir -p "$case_dir5/cache/alpha/.claude-plugin" "$case_dir5/cache/alpha/monitors"
-  write "$case_dir5/cache/alpha/.claude-plugin/plugin.json" \
-    '{"name": "alpha", "version": "0.3.0", "monitors": [{"name": "a", "command": "x", "description": "x"}, {"name": "b", "command": "y", "description": "y"}, {"name": "c", "command": "z", "description": "z"}]}'
-  write "$case_dir5/cache/alpha/monitors/monitors.json" '[{"name": "ignored", "command": "x", "description": "x"}]'
-  EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir5" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
-  out=$(run_sync "$case_dir5" --marketplace market1 --install-new none --journal-root "$case_dir5/journal")
+  monitors_fixture '{"name": "alpha", "version": "0.3.0", "monitors": [{"name": "a", "command": "x", "description": "x"}, {"name": "b", "command": "y", "description": "y"}, {"name": "c", "command": "z", "description": "z"}]}' \
+    monitors/monitors.json '[{"name": "ignored", "command": "x", "description": "x"}]'
+  out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
   assert_eq "monitors: a top-level monitors array is counted" "3" \
     "$(jq -r '.marketplaces[0].updated_with_monitors[0].monitors' <<<"$out")"
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir6=$(new_case_dir)
-  golden_fixture "$case_dir6" 0.3.0 0.1.0 true
-  mkdir -p "$case_dir6/cache/alpha/.claude-plugin" "$case_dir6/cache/alpha/monitors"
-  write "$case_dir6/cache/alpha/.claude-plugin/plugin.json" \
-    '{"name": "alpha", "version": "0.3.0", "experimental": {"monitors": []}}'
-  write "$case_dir6/cache/alpha/monitors/monitors.json" '[{"name": "a", "command": "x", "description": "x"}, {"name": "b", "command": "y", "description": "y"}]'
-  EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir6" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
-  out=$(run_sync "$case_dir6" --marketplace market1 --install-new none --journal-root "$case_dir6/journal")
+  monitors_fixture '{"name": "alpha", "version": "0.3.0", "experimental": {"monitors": []}}' monitors/monitors.json '[{"name": "a", "command": "x", "description": "x"}, {"name": "b", "command": "y", "description": "y"}]'
+  out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
   assert_eq "monitors: a nested empty array replaces the default file" "[]" \
     "$(jq -c '.marketplaces[0].updated_with_monitors' <<<"$out")"
+  local manifest
+  for manifest in '{"name": "alpha",' '["monitors"]' '{"name": "alpha", "monitors": null}' '{"name": "alpha", "monitors": "./absent.json"}'; do
+    monitors_fixture "$manifest" monitors/monitors.json '[{"name": "a", "command": "x", "description": "x"}]'
+    out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
+    assert_eq "monitors: no fallback to the default file for the manifest $manifest" "[]" \
+      "$(jq -c '.marketplaces[0].updated_with_monitors' <<<"$out")"
+  done
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
