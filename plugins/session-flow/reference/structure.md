@@ -180,9 +180,10 @@ Shape 5 is shape 4 with `## Reminders` in the place of `## Pending commands`: en
 
 The emitted resume directive points at the handoff file and names exactly one section, `Original
 goal`, by name and never by number, because its alignment clause has to say what the resuming
-session confirms; `/session-flow:keep-going`, `/session-flow:reanchor`, and the handoff steps that
-replaced its enforcement checklist name that same section for the same reason. Renaming §1
-therefore requires an edit to those surfaces. Three more sections are read by name: `## Resume prompt` by `save_point.py emit`,
+session confirms; `/session-flow:keep-going`, `/session-flow:reanchor`, and the handoff goal rule
+in `save-point.md`, whose enforcement is `save_point.py validate` rather than a checklist step, name
+that same section for the same reason. Renaming §1 therefore requires an edit to those surfaces.
+Three more sections are read by name: `## Resume prompt` by `save_point.py emit`,
 `/session-flow:find-handoff` rung 1, and `/session-flow:continue-in-background`; `## This session`
 and `## Prior sessions` by `save_point.py new` when it builds the successor's table. Renaming or
 reordering any of those four requires a coordinated change of the script and those consumers;
