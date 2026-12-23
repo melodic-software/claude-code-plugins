@@ -212,6 +212,9 @@ for t in invocation-mode seam-phrasing untrusted-content windows-path-emit hook-
 done
 mkdir -p "$MOVED/skills/clean"
 cp "$ROOT/skills/clean/SKILL.md" "$MOVED/skills/clean/SKILL.md"
+TMPDIR="$WORK/absent" run 0 "a home resolves with no usable temporary directory" \
+  --component "$MOVED/skills/clean/SKILL.md" --root "$MOVED"
+has "convention-home: docs/conventions" "no usable temporary directory still names the home"
 run 0 "a contract moved to docs/contracts is read there, not from the stub at the home path" \
   --component "$MOVED/skills/clean/SKILL.md" --root "$MOVED"
 has "invocation-mode status=aligned convention=docs/contracts/invocation-mode/README.md:1" "invocation-mode cites the moved contract"

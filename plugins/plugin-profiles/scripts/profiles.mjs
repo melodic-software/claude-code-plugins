@@ -11,13 +11,13 @@ import { AddError, resolveAdded } from "../lib/added.mjs";
 import { CheckError, checkProfiles, readMarketplace } from "../lib/check.mjs";
 import { readSkillLinks, readTreePlugins } from "../lib/skill-links.mjs";
 import { claudeCommand } from "../lib/claude-command.mjs";
-import { InventoryError, installPlugin, inventory, knownMarketplaces, marketplaceLocation, recordsFromCli, recordsFromDisk } from "../lib/inventory.mjs";
+import { InventoryError, installPlugin, installedRecords, inventory, knownMarketplaces, marketplaceLocation, recordsFromCli, recordsFromDisk } from "../lib/inventory.mjs";
 import { PlanError, TARGET_LEVEL, effective, excludedAlwaysOn, plan } from "../lib/plan.mjs";
 import { OptionsError, managedSettingsFiles, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
 import { missingRequired } from "../lib/prerequisite-gate.mjs";
-import { readText, replaceFile } from "../lib/atomic-file.mjs";
+import { readJson, readText, replaceFile } from "../lib/atomic-file.mjs";
 import { appendExceptions, exceptionCounts, exceptionsToReview, PROFILE_NAME, readExceptions, SESSION_DAYS } from "../lib/exceptions.mjs";
-import { ALWAYS_ON, PLUGIN_ID, ProfileError, everyProfile, ignoredLine, parseProfile, profileLevels, profileNamed, profileText, readCatalog, readProfileFiles, resolveCatalog, sourcesOf } from "../lib/profile-files.mjs";
+import { ALWAYS_ON, PLUGIN_ID, ProfileError, everyProfile, ignoredLine, marketplaceOf, parseProfile, profileLevels, profileNamed, profileText, readCatalog, readProfileFiles, resolveCatalog, sourcesOf } from "../lib/profile-files.mjs";
 import { folderLevel } from "../lib/folder-file.mjs";
 import { isHookEnabled } from "../lib/hook-enabled.mjs";
 import { listRecords, machineSettingsFiles, readPointers, repositoryHome, sessionFolders, writePointer } from "../lib/machine-records.mjs";
@@ -113,7 +113,6 @@ class NotApplied extends Error {}
 class StartRefused extends Error {}
 
 const dataDirName = (id) => id.replace(/[^A-Za-z0-9_-]/g, "-");
-const marketplaceOf = (id) => id.slice(id.lastIndexOf("@") + 1);
 const SAVE_LISTS = { plugins: "plugins", optional: "optional", remove: "remove", exclude: "exclude", hideSkills: "hideSkills" };
 const NAMED = ["apply", "install", "save"];
 const OWN_DATA_NAME = /^plugin-profiles(-|$)/;
@@ -127,13 +126,6 @@ const byFolderDir = (dataDir) => join(dataDir, "sessions", "by-folder");
 const byFolderFile = (dataDir, folder) => {
   const key = process.platform === "win32" ? realPath(folder).replace(/^[A-Z]:/, (drive) => drive.toLowerCase()) : realPath(folder);
   return join(byFolderDir(dataDir), `${createHash("sha256").update(key).digest("hex")}.json`);
-};
-const readJson = (path) => {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return null;
-  }
 };
 
 function remembersFolder(install) {
@@ -931,7 +923,7 @@ function recordedStatus(target, where) {
       if (current !== after && rec.pending?.[name] === undefined) differs.push({ name, recorded: after, current });
     }
   }
-  const installedSince = [...inventory({ projectDir: where.projectDir, records: recordsFromDisk(where.configDir) }).keys()].filter((id) => !rec.installed.includes(id));
+  const installedSince = [...installedRecords({ projectDir: where.projectDir, records: recordsFromDisk(where.configDir) }).keys()].filter((id) => !rec.installed.includes(id));
   return {
     profile: rec.profile,
     target: rec.target,
@@ -1680,7 +1672,7 @@ async function install(opts, where, io) {
   const id = opts.name;
   if (!PLUGIN_ID.test(id)) throw new UsageError(`install takes one plugin as name@marketplace, not ${id}`);
   if (doesNotApply(where.surface)) throw new NotApplied(`not installed: ${surfaceLine(where.surface)}`);
-  if (inventory({ projectDir: where.projectDir, records: recordsFromCli() }).has(id)) {
+  if (installedRecords({ projectDir: where.projectDir, records: recordsFromCli() }).has(id)) {
     io.out(`${id} is already installed; nothing to install.`);
     return 0;
   }

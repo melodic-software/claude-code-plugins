@@ -179,6 +179,18 @@ out="$(run tilde worker --session-model opus --user-file user.yaml)"
 assert_eq "relative: the resolver still exits 0" 0 "$?"
 assert_contains "relative: the note asks for an absolute path" "$out" "user-config layer skipped: the role_map_file option 'user.yaml' is not an absolute path; set an absolute path in /config"
 assert_contains "relative: the user layer is absent" "$out" '"layer":"user-config","path":"","state":"absent"'
+case "$OSTYPE" in
+  msys* | cygwin*) drive_file="$(cygpath -m "$T/tilde/home/user.yaml")" ;;
+  *)
+    drive_file='C:/user.yaml'
+    mkdir "$T/tilde/C:"
+    cp "$T/tilde/home/user.yaml" "$T/tilde/C:/user.yaml"
+    out="$(cd "$T/tilde" && run tilde worker --session-model opus --user-file "$drive_file")"
+    assert_contains "drive path: relative outside Windows" "$out" "'C:/user.yaml' is not an absolute path"
+    ;;
+esac
+out="$(cd "$T/tilde" && OSTYPE=msys run tilde worker --session-model opus --user-file "$drive_file")"
+assert_contains "drive path: absolute on Windows" "$out" '"layer":"user-config","path":"'"$drive_file"'","state":"read"'
 
 fixture oldonly
 printf 'schema: 1\nroles:\n  worker:\n    effort: high\n' >"$T/oldonly/home/.claude/multi-agent.yaml"

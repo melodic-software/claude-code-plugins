@@ -64,6 +64,11 @@ test("AC15: each plugin lists the skills folders that hold a SKILL.md", () => {
   assert.deepEqual(found.get("p@m").skills, ["audit", "write"]);
 });
 
+test("a record whose installPath is not a string is listed with no files", () => {
+  const found = inventory({ projectDir: project, records: [record("p@m", "user", 7)] }).get("p@m");
+  assert.deepEqual([found.installPath, found.skills], [null, []]);
+});
+
 test("known marketplaces are the names claude plugin marketplace list reports", () => {
   assert.deepEqual(knownMarketplaces(() => JSON.stringify([{ name: "a" }, { name: "b", source: "x" }])), new Set(["a", "b"]));
   assert.throws(() => knownMarketplaces(() => "{}"), InventoryError);

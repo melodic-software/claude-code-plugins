@@ -104,14 +104,7 @@ function splitPipeRow(line) {
   return inner.split('|').map((c) => c.trim())
 }
 
-function splitPipeFragments(line) {
-  const trimmed = line.trim()
-  if (!trimmed.includes('|')) return null
-  const withoutLeading = trimmed.replace(/^\|/, '')
-  const withoutTrailing = withoutLeading.replace(/\|$/, '')
-  if (withoutTrailing.trim() === '' && trimmed === '|') return []
-  return withoutTrailing.split('|').map((c) => c.trim())
-}
+const splitPipeFragments = (raw) => (raw === '|' ? [] : splitPipeRow(raw))
 
 function extractMarkdownTables(text) {
   const lines = String(text).split(/\r?\n/)
@@ -120,7 +113,6 @@ function extractMarkdownTables(text) {
   for (let i = 0; i < lines.length; i++) {
     if (!isSeparatorLine(lines[i])) continue
     const colCount = splitPipeRow(lines[i]).length
-    if (colCount < 2) continue
 
     const headerCells = []
     let h = i - 1
@@ -130,12 +122,9 @@ function extractMarkdownTables(text) {
         h--
         continue
       }
-      if (/^#{1,6}\s/.test(raw) || isSeparatorLine(raw)) break
+      if (/^#{1,6}\s/.test(raw) || isSeparatorLine(raw) || !raw.includes('|')) break
       const parts = splitPipeFragments(raw)
-      if (!parts) break
-      if (parts.length > 0) {
-        headerCells.unshift(...parts)
-      }
+      headerCells.unshift(...parts)
       if (raw.startsWith('|') && raw.endsWith('|') && parts.length >= colCount) {
         break
       }
@@ -153,13 +142,9 @@ function extractMarkdownTables(text) {
       if (raw === '') {
         continue
       }
-      if (/^#{1,6}\s/.test(raw) || isSeparatorLine(raw)) break
-      if (!raw.includes('|')) {
-        if (buf.length > 0) break
-        break
-      }
+      if (/^#{1,6}\s/.test(raw) || isSeparatorLine(raw) || !raw.includes('|')) break
       const parts = splitPipeFragments(raw)
-      if (!parts || parts.length === 0) continue
+      if (parts.length === 0) continue
 
       if (raw.startsWith('|') && raw.endsWith('|') && parts.length === colCount && buf.length === 0) {
         rows.push(parts)
@@ -326,6 +311,22 @@ function parseModelCell(rawCell) {
   }
 }
 
+const round4 = (n) => Number(n.toFixed(4))
+
+const intervalScore = (score, unit, low, high) => ({
+  score,
+  score_unit: unit || null,
+  has_error_range: true,
+  error_margin: round4((high - low) / 2),
+  error_low: low,
+  error_high: high,
+})
+
+const marginScore = (score, unit, margin) => ({
+  ...intervalScore(score, unit, round4(score - margin), round4(score + margin)),
+  error_margin: margin,
+})
+
 function parseScoreAndError(scoreCell, errorCell) {
   const sText = cleanMarkdownCell(scoreCell ?? '')
   const eText = cleanMarkdownCell(errorCell ?? '')
@@ -340,15 +341,7 @@ function parseScoreAndError(scoreCell, errorCell) {
     const low = Number(intervalMatch[3])
     const high = Number(intervalMatch[4])
     if (Number.isFinite(score) && Number.isFinite(low) && Number.isFinite(high) && high >= low) {
-      const margin = Number(((high - low) / 2).toFixed(4))
-      return {
-        score,
-        score_unit: intervalMatch[2] || null,
-        has_error_range: true,
-        error_margin: margin,
-        error_low: low,
-        error_high: high,
-      }
+      return intervalScore(score, intervalMatch[2], low, high)
     }
   }
 
@@ -357,14 +350,7 @@ function parseScoreAndError(scoreCell, errorCell) {
     const score = Number(inlineMatch[1])
     const margin = Number(inlineMatch[3])
     if (Number.isFinite(score) && Number.isFinite(margin)) {
-      return {
-        score,
-        score_unit: inlineMatch[2] || inlineMatch[4] || null,
-        has_error_range: true,
-        error_margin: margin,
-        error_low: Number((score - margin).toFixed(4)),
-        error_high: Number((score + margin).toFixed(4)),
-      }
+      return marginScore(score, inlineMatch[2] || inlineMatch[4], margin)
     }
   }
 
@@ -383,28 +369,14 @@ function parseScoreAndError(scoreCell, errorCell) {
       const low = Number(bracketRange[1])
       const high = Number(bracketRange[3])
       if (Number.isFinite(low) && Number.isFinite(high) && high >= low) {
-        return {
-          score,
-          score_unit: unit || bracketRange[2] || bracketRange[4] || null,
-          has_error_range: true,
-          error_margin: Number(((high - low) / 2).toFixed(4)),
-          error_low: low,
-          error_high: high,
-        }
+        return intervalScore(score, unit || bracketRange[2] || bracketRange[4], low, high)
       }
     }
     const errRange = /^(?:±|\+\/-|\+-)?\s*([0-9]+(?:\.[0-9]+)?)\s*(%)?$/.exec(normalizedErr)
     if (errRange) {
       const margin = Number(errRange[1])
       if (Number.isFinite(margin)) {
-        return {
-          score,
-          score_unit: unit || errRange[2] || null,
-          has_error_range: true,
-          error_margin: margin,
-          error_low: Number((score - margin).toFixed(4)),
-          error_high: Number((score + margin).toFixed(4)),
-        }
+        return marginScore(score, unit || errRange[2], margin)
       }
     }
   }
@@ -471,35 +443,23 @@ export function normalizeModelKey(str) {
 export function parseBoardPage(text, { sourceId = null } = {}) {
   const content = String(text ?? '')
   const findings = scanFindings(content)
-  if (!content.trim()) {
-    return {
-      schema: 'board-table/1',
-      source_id: sourceId,
-      status: 'miss',
-      format: 'unknown',
-      miss_reason: 'empty-page',
-      tables_found: 0,
-      rows: [],
-      findings,
-    }
-  }
+  const miss = (miss_reason, format = 'unknown', tables_found = 0) => ({
+    schema: 'board-table/1',
+    source_id: sourceId,
+    status: 'miss',
+    format,
+    miss_reason,
+    tables_found,
+    rows: [],
+    findings,
+  })
+  if (!content.trim()) return miss('empty-page')
 
   const htmlTables = extractHtmlTables(content)
   const mdTables = extractMarkdownTables(content)
   const allTables = [...mdTables, ...htmlTables]
 
-  if (allTables.length === 0) {
-    return {
-      schema: 'board-table/1',
-      source_id: sourceId,
-      status: 'miss',
-      format: /<table\b/i.test(content) ? 'html' : 'unknown',
-      miss_reason: 'no-table-found',
-      tables_found: 0,
-      rows: [],
-      findings,
-    }
-  }
+  if (allTables.length === 0) return miss('no-table-found', /<table\b/i.test(content) ? 'html' : 'unknown')
 
   let bestTable = null
   let bestRows = []
@@ -561,37 +521,15 @@ export function parseBoardPage(text, { sourceId = null } = {}) {
       parsedRows.push(rowObj)
     }
 
-    if (parsedRows.length > bestRows.length) {
+    if (!bestTable || parsedRows.length > bestRows.length) {
       bestTable = table
       bestRows = parsedRows
     }
   }
 
-  if (!bestTable) {
-    return {
-      schema: 'board-table/1',
-      source_id: sourceId,
-      status: 'miss',
-      format: allTables[0].format,
-      miss_reason: 'no-leaderboard-columns',
-      tables_found: allTables.length,
-      rows: [],
-      findings,
-    }
-  }
+  if (!bestTable) return miss('no-leaderboard-columns', allTables[0].format, allTables.length)
 
-  if (bestRows.length === 0) {
-    return {
-      schema: 'board-table/1',
-      source_id: sourceId,
-      status: 'miss',
-      format: bestTable.format,
-      miss_reason: 'no-score-rows',
-      tables_found: allTables.length,
-      rows: [],
-      findings,
-    }
-  }
+  if (bestRows.length === 0) return miss('no-score-rows', bestTable.format, allTables.length)
 
   return {
     schema: 'board-table/1',

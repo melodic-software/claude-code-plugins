@@ -81,7 +81,8 @@ function skillsIn(root) {
 }
 
 function describe(id, record) {
-  const root = record.installPath ?? "";
+  const installPath = typeof record.installPath === "string" ? record.installPath : null;
+  const root = installPath ?? "";
   const manifest = readJson(join(root, ".claude-plugin", "plugin.json")) ?? {};
   const hooks = readJson(join(root, "hooks", "hooks.json")) ?? {};
   const marketplace = marketplaceOf(id);
@@ -92,7 +93,7 @@ function describe(id, record) {
   return {
     id,
     version: record.version ?? null,
-    installPath: record.installPath ?? null,
+    installPath,
     dependsOn,
     ships: {
       hooks: nonEmpty(hooks.hooks),
@@ -104,7 +105,7 @@ function describe(id, record) {
   };
 }
 
-export function inventory({ projectDir, records }) {
+export function installedRecords({ projectDir, records }) {
   const here = resolve(projectDir);
   const best = new Map();
   for (const r of records) {
@@ -113,5 +114,9 @@ export function inventory({ projectDir, records }) {
     if (rank > 1 && (r.projectPath == null || resolve(r.projectPath) !== here)) continue;
     if ((best.get(r.id)?.rank ?? 0) < rank) best.set(r.id, { rank, record: r });
   }
-  return new Map([...best].map(([id, { record }]) => [id, describe(id, record)]));
+  return new Map([...best].map(([id, { record }]) => [id, record]));
+}
+
+export function inventory({ projectDir, records }) {
+  return new Map([...installedRecords({ projectDir, records })].map(([id, record]) => [id, describe(id, record)]));
 }
