@@ -394,6 +394,11 @@ then handles it. The branch is kept. This hook does not handle subagent or workf
 worktrees; `/source-control:worktree cleanup` removes them. For which removals reach this hook,
 see [hooks: WorktreeRemove](https://code.claude.com/docs/en/hooks#worktreeremove).
 
+This hook stays beside Claude Code's own removal refusals, by an owner security decision
+([#17828](https://github.com/melodic-software/claude-code-plugins/issues/17828)): those refusals do
+not cover a lock held by a session that is not running, or a removal under auto mode, bypass mode
+or an allow rule.
+
 ### `worktree-claim-gate`
 
 A `Stop` hook. When the turn's final reply claims something about a whole set of worktrees
