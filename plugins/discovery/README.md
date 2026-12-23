@@ -48,14 +48,15 @@ machine-readable header, so a consumer greps the index and reads exactly the one
 section it needs. `INTENT.md` is private to its skill. It is deliberately not a
 lifecycle-protocol artifact kind.
 
-`/discovery:research` and `/discovery:trace-intent` answer a question about one documented fact or
-reason directly: they read the one page or record that states it and reply with the link, with no
-agent and no artifact.
-
 Those skills document an **inline escape hatch** and the conditions under which it
 is correct: tight turn-by-turn iteration, a lookup too small to justify the
 dispatch cost, or an invoking context that is itself a subagent. Running inline
 relaxes no discipline.
+
+`/discovery:research` and `/discovery:trace-intent` answer a question about one documented fact or
+reason directly: they read the one page or record that states it and reply with the link, with no
+agent and no artifact. A `strict` verification level, or an answer that will be quoted outside the
+session, still gets the full run.
 
 ## The WebFetch truncation hook
 

@@ -41,8 +41,11 @@ role on every spawn; the agent's frontmatter pins are the fallback when route do
 
 **One documented reason? Answer it here, with no sub-agent, artifact or verifier.** When one record
 the user or the repository already names (an ADR, a commit message, a review thread) states the
-reason, read it this turn and reply with the quoted reason, its author and its link. Run the trace
-when the record is missing or silent, another record contradicts it, or a caller needs `INTENT.md`.
+reason, read all of it this turn and reply with the quoted reason, its author and its link. Run the
+trace when the record is missing or silent, another record contradicts it, its words are
+`agent-relay` ("`Direct` needs a person's own words"), a caller needs `INTENT.md`, the answer will be
+quoted outside this session, or the `read-verification.sh` command above (run it first) prints
+`strict`.
 
 **Run inline instead** for tight turn-by-turn iteration, for cost, or when the invoking context is
 already a subagent, and inline runs the identical discipline; the escape hatch relaxes nothing

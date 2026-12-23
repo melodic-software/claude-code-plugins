@@ -233,13 +233,13 @@ The one obligation the acceptance gate does not grade (the memory root's `.gitig
 
 ## Running inline
 
-**One documented fact gets a direct answer, with no artifact or verifier.** When one first-party page states the whole answer (a version, default, flag or limit), fetch it and any latest release notes this turn, and reply with the value and links. Run the research when the page is missing or silent, the two disagree, a `deep` or `breadth=` token is given, or a caller needs `RESEARCH.md`.
+**One documented fact gets a direct answer, with no artifact or verifier.** When one first-party page states the whole answer (a version, default, flag or limit), fetch it and any latest release notes this turn, and reply with the value and links. Run the research when the page is missing or silent, the two disagree, a `deep` or `breadth=` token is given, a caller needs `RESEARCH.md`, the answer will be quoted outside this session, or `read-verification.sh` (command above; run it first) prints `strict`.
 
 **Run inline instead when any of these holds**, and inline runs the identical discipline; the escape hatch relaxes nothing in this skill:
 
 - **Tight turn-by-turn iteration**. You will redirect the queries as they land.
 - **Cost**. Inline moves a run's cost into this context without reducing it; `breadth=low` ("Effort, source breadth") reduces it.
-- **The invoking context is already a subagent**. Dispatch-by-default is scoped to the main-conversation boundary, so a subagent invoking this skill runs it inline. The outer dispatch already supplied the fresh context.
+- **The invoking context is already a subagent**. The outer dispatch already supplied the fresh context.
 
 **Not an escape-hatch reason:** an un-runnable research gate. Before **dispatching**, probe `--help` on the artifact checker, the coverage checker, and the source-applicability checker, chained in one call so an unconfigured session sees one prompt; before an **inline** research run, probe the coverage and source-applicability checkers (criteria 11 and 13 still apply inline). A denied or errored probe **halts**. The allow rules `/discovery:setup check` prints cover the probes and the gates alike. Do not take inline to dodge an un-runnable post-dispatch gate, and do not self-grade the coverage ledger by reading the table. Invocation forms (shebang path, `bash`, PowerShell / Python twin) and the halt rule: [parent-contract-verification.md](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md).
 
