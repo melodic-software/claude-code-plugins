@@ -106,7 +106,7 @@ Baked phrases live in frontmatter descriptions, measured against per-entry and l
 To choose one, apply the ordered tests in [`reference/choosing-a-verdict.md`](reference/choosing-a-verdict.md).
 
 <!-- fresh-eyes-exempt: external-input -- recommendations are judgments about components and native surfaces this context did not produce; the binding verdict is written by a person or by a session acting on the owner's recorded direction, recorded in the store, never this run's -->
-A run may **recommend** a verdict with reasoning; it **never records one**. A human (or session acting on the owner's recorded direction) writes store rows; an unattended run never does. Never touch a component file before a non-`defer` verdict exists in the store. Session-provided (cloud) surfaces stay `defer` with a live-roster observation and no baked line.
+A run may **recommend** a verdict with reasoning; it **never records one**. A human (or session acting on the owner's recorded direction) writes store rows; an unattended run never does. A recorded direction names the pair and its verdict. "Pick one for me" or "no need to check" does not: name the verdict you recommend, leave `records.json` and the component unchanged, even the row's reason, and say that you need the person's verdict. Never touch a component file before a non-`defer` verdict exists in the store. Session-provided (cloud) surfaces stay `defer` with a live-roster observation and no baked line.
 
 ## Store, view, self-check, and dismissals
 
