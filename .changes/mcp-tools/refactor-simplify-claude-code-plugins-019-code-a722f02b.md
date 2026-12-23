@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- The tool discovery scan skips files without an MCP marker in one pass, so large repositories scan faster; the output is the same.
+- The posture inventory parses each valid config file once instead of twice, and the tool discovery scan uses one loop for all three runtimes; the output is the same.

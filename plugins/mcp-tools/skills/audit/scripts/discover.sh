@@ -178,7 +178,7 @@ scan_files() {
       [[ -z "$tool_name" ]] && continue
       add_record "$server" "$runtime" "$rel" "$tool_name" "$line_num"
     done < <(grep -nE "$marker" "$file" 2>/dev/null | tr -d '\r' || true)
-  done < <(find . -maxdepth "$MAX_SCAN_DEPTH" -type f "$@" -exec grep -lE "$marker" {} + 2>/dev/null | LC_ALL=C sort)
+  done < <(find . -maxdepth "$MAX_SCAN_DEPTH" -type f "$@" 2>/dev/null | LC_ALL=C sort)
 }
 
 scan_files typescript '^[[:space:]]*[A-Za-z_$][A-Za-z0-9_$]*\.(register)?[tT]ool\(' \
