@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.7] - 2026-12-23
+
+### Changed
+
+- Scans with `--sizes-only` keep less in memory, and the deep inventory no longer searches running processes for temporary-directory entries whose result does not depend on them.
+
 ## [4.0.6] - 2026-12-23
 
 ### Changed
