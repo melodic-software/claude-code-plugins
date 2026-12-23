@@ -1,3 +1,4 @@
+// test-scope: .github/capabilities/package.json .github/capabilities/plugin-eval-leg/*.ts .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
