@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.12.4] - 2026-12-22
+
+### Changed
+
+- `batch-simplify` and `tidy` still leave ADRs alone, and now give the reason as ADR changes going through `/architecture:adr` instead of calling them immutable.
+
 ## [2.12.3] - 2026-12-22
 
 ### Changed

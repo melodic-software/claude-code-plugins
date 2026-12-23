@@ -10,7 +10,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { parsePublicKey, sealRecord } from "./envelope.mjs";
 import { generate } from "./keygen.mjs";
 import { tempDir } from "../../lib/test-tmp.mjs";
-import { ENTRY, NO_TRANSCRIPT_REUSABLES, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS, TRANSCRIPT_NAMES } from "./pull.mjs";
+import { ENTRY, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS, TRANSCRIPT_NAMES } from "./pull.mjs";
 import { artifact, fakeDeps, FOREVER, iso, MARKER, MESSAGES, NOW, run, sealed, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
 import { CAP_BYTES, parseArtifactName, paths, prune, query, readOutcomes, readRows, telemetrySpans, traceIdOf, transcriptMetrics, writeRows } from "./store.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -256,19 +256,41 @@ test("every workflow that uploads a lane transcript, and every job-id it passes,
   }
 });
 
-test("every ci-workflows reusable this repository calls is in the puller's list, unless it is named as one that runs no agent leg", () => {
-  const called = new Set();
+function jobBlockAt(lines, index) {
+  const isJobKey = (line) => /^ {2}[A-Za-z0-9_-]+:/.test(line);
+  const start = lines.findLastIndex((line, i) => i < index && isJobKey(line));
+  const end = lines.findIndex((line, i) => i > index && isJobKey(line));
+  return lines.slice(start, end === -1 ? undefined : end);
+}
+
+const passesAgentCredential = (jobBlock) => {
+  const start = jobBlock.findIndex((line) => /^ {4}secrets:/.test(line));
+  if (start === -1) return false;
+  const end = jobBlock.findIndex((line, i) => i > start && /^ {0,4}\S/.test(line));
+  return jobBlock.slice(start, end === -1 ? undefined : end).some((line) => /^ {4}secrets:\s*inherit\b|^ {6}\w*(?:AGENT|CLAUDE|GEMINI|OPENAI)\w*:/.test(line));
+};
+
+test("a credential that no agent leg reads does not make a reusable an agent one", () => {
+  const job = (...secrets) => ["  call:", "    uses: x", "    secrets:", ...secrets, "    with:", "      CLAUDE_MODEL: x"];
+  assert.equal(passesAgentCredential(job("      APP_TOKEN: x")), false);
+  assert.equal(passesAgentCredential(job("      CLAUDE_CODE_OAUTH_TOKEN: x")), true);
+  assert.equal(passesAgentCredential(["  call:", "    secrets: inherit"]), true);
+  assert.equal(passesAgentCredential(["  call:", "    uses: x"]), false);
+});
+
+test("the puller lists exactly the ci-workflows reusables this repository passes an agent credential to", () => {
+  const credentialed = new Set();
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
       const reusable = /^\s+uses:\s*melodic-software\/ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(line)?.[1];
-      if (!reusable) return;
-      assert.ok(TRANSCRIPT_JOB_IDS[`ci-workflows/${reusable}`] || NO_TRANSCRIPT_REUSABLES.includes(reusable), `${file}:${i + 1}: ${reusable} is in neither TRANSCRIPT_JOB_IDS nor NO_TRANSCRIPT_REUSABLES`);
-      called.add(reusable);
+      if (!reusable || !passesAgentCredential(jobBlockAt(lines, i))) return;
+      const key = `ci-workflows/${reusable}`;
+      assert.ok(TRANSCRIPT_JOB_IDS[key], `${file}:${i + 1}: ${reusable} is passed an agent credential, so its agent legs can upload transcripts the pull would miss. If it runs no agent, stop passing it that credential (name each secret instead of using inherit). Otherwise, in pull.mjs add "${key}" with those legs' job ids to TRANSCRIPT_JOB_IDS, and this workflow to TRANSCRIPT_CALLERS`);
+      credentialed.add(key);
     });
   }
-  const listed = Object.keys(TRANSCRIPT_JOB_IDS).filter((key) => key.startsWith("ci-workflows/")).map((key) => key.slice("ci-workflows/".length));
-  assert.deepEqual([...listed, ...NO_TRANSCRIPT_REUSABLES].sort(), [...called].sort(), "every listed reusable is still called");
-  for (const reusable of listed) assert.equal(NO_TRANSCRIPT_REUSABLES.includes(reusable), false, reusable);
+  const listed = Object.keys(TRANSCRIPT_JOB_IDS).filter((key) => key.startsWith("ci-workflows/"));
+  assert.deepEqual(listed.sort(), [...credentialed].sort(), "a reusable in TRANSCRIPT_JOB_IDS is passed no agent credential by any workflow: delete its rows in pull.mjs");
 });
 
 /**

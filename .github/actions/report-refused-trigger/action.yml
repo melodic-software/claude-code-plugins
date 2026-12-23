@@ -1,0 +1,67 @@
+name: Report Refused Trigger
+description: >-
+  Keep one open issue per workflow and account while verify-trigger refuses the
+  runs that account starts, and close it once such a run is accepted. The
+  caller's job needs `issues: write`.
+
+inputs:
+  workflow:
+    description: File stem of the calling workflow; with the account that started the run, it keys the issue.
+    required: true
+  refused:
+    description: "`true` opens the issue; `false` closes it, because the account's run was accepted."
+    required: true
+  reason:
+    description: The reason verify-trigger gave.
+    required: true
+  impact:
+    description: What stays undone while the runs are refused, as a clause.
+    required: true
+  missed-run:
+    description: Link to a run that did not pass and that the refused run did not act on. An open issue gets a comment only when this is set.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Set up the API budget
+      continue-on-error: true
+      uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+    - name: Look for the open issue
+      id: open
+      if: inputs.refused == 'true' && inputs.missed-run == ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ISSUE_KEY: refused-trigger:${{ inputs.workflow }}:${{ github.triggering_actor }}
+        ISSUES: repos/${{ github.repository }}/issues?state=open&labels=recurring&per_page=100
+        MARKED: '.[] | select((.body // "") | contains("<!-- report-failure-issue: \(env.ISSUE_KEY) -->")) | .number'
+      run: |
+        . "${API_BUDGET_SCRIPT%/*}/api-budget.bash" && api_budget_wrap_gh github-token
+        number="$(gh api --paginate "$ISSUES" --jq "$MARKED")" || number=''
+        echo "number=${number%%$'\n'*}" >>"$GITHUB_OUTPUT"
+    - name: Open, update or close the issue
+      if: steps.open.outputs.number == ''
+      continue-on-error: ${{ inputs.refused != 'true' }}
+      uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@main
+      with:
+        key: refused-trigger:${{ inputs.workflow }}:${{ github.triggering_actor }}
+        title: Fix refused ${{ inputs.workflow }} runs started by ${{ github.triggering_actor }}
+        failed: ${{ inputs.refused }}
+        labels: recurring
+        body: >-
+          The trust check refused a `${{ inputs.workflow }}` run that
+          `${{ github.triggering_actor }}` started, with reason
+          `${{ inputs.reason }}`. The run ended green, but while these runs
+          are refused, ${{ inputs.impact }}.
+          ${{ inputs.missed-run && format('Nothing acted on this run, which did not pass: {0}.', inputs.missed-run) || '' }}
+          If this account may start the workflow, fix the check
+          (`verify-trigger` in `melodic-software/ci-workflows`, or the
+          trusted-actors list in `melodic-software/standards`). If not,
+          close this issue.
+    - name: Log the API budget at the end
+      if: always()
+      continue-on-error: true
+      uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+      with: { mode: report, tokens: github-token }
