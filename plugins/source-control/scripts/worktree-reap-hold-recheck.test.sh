@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
-IFS=$'\t' read -r REPO_REL _ORIGIN_REL <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_REL _ORIGIN_REL < <(mkrepo_with_origin) || exit 2
 make_release_judge
 make_hold_scripts
 
@@ -52,7 +52,7 @@ assert_dir_exists "release: the worktree whose verdict became keep mid-run stays
 assert_eq "release: the revoke stub ran at the removal-time recheck" "0 keep" \
   "$(cat "$XDG_STATE_HOME"/worktree-reap/verdicts/*.json | jq -rs '"\([.[] | select(.path | endswith("/wt-gone"))] | length) \(.[] | select(.path | endswith("/wt-revoked")) | .verdict)"')"
 
-IFS=$'\t' read -r REPO_CAR _ORIGIN_CAR <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_CAR _ORIGIN_CAR < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\n' >"$REPO_CAR/.gitignore"
 printf '*.env' >"$REPO_CAR/.worktreeinclude"
 git -C "$REPO_CAR" add .gitignore .worktreeinclude

@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=test-git-helpers.sh
 . "$ROOT/scripts/test-git-helpers.sh"
 
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/stub" "$T/empty" "$T/rt" "$T/cache" "$T/root"
 cat >"$T/stub/curl" <<EOF

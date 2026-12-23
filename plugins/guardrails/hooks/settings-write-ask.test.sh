@@ -35,7 +35,7 @@ assert_silent() {
   fi
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 FAKEHOME="$WORK/home"

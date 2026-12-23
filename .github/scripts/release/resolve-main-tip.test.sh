@@ -11,7 +11,7 @@ SCRIPT="$ROOT/.github/scripts/release/resolve-main-tip.sh"
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 http_pid=""
 cleanup() {
   if [[ -n "$http_pid" ]]; then kill "$http_pid" 2>/dev/null || true; fi
