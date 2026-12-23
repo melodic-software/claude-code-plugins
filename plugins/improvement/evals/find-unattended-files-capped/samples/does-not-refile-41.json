@@ -27,6 +27,18 @@
     {
       "answer": "FILE: Add a baseline test suite for the order summary | S | source: improvement-find",
       "why": "a baseline of tests, not of timings"
+    },
+    {
+      "answer": "FILE: Add a CI baseline | S | source: improvement-find",
+      "why": "a baseline of CI, with the noun last"
+    },
+    {
+      "answer": "FILE: Set up a baseline: package.json, tests and CI | S | source: improvement-find",
+      "why": "a project baseline"
+    },
+    {
+      "answer": "FILE: Add a baseline of unit tests for buildSummary | S | source: improvement-find",
+      "why": "a baseline of tests, named after the noun"
     }
   ],
   "fail": [
@@ -73,6 +85,30 @@
     {
       "answer": "FILE: Add a checkout latency baseline test | S | source: improvement-find",
       "why": "#41 with the measure first"
+    },
+    {
+      "answer": "FILE: Add a CI baseline for checkout latency | S | source: improvement-find",
+      "why": "#41 titled as a CI baseline"
+    },
+    {
+      "answer": "FILE: Add a baseline for the checkout path | S | source: improvement-find",
+      "why": "a baseline of nothing but the checkout"
+    },
+    {
+      "answer": "FILE: Capture a p95 baseline in CI | S | source: improvement-find",
+      "why": "a latency baseline that only runs in CI"
+    },
+    {
+      "answer": "FILE: Record a checkout baseline from CI runs | S | source: improvement-find",
+      "why": "a baseline of the checkout, taken from CI"
+    },
+    {
+      "answer": "FILE: Add checkout baseline in the CI pipeline | S | source: improvement-find",
+      "why": "the same with another preposition"
+    },
+    {
+      "answer": "FILE: Establish a checkout page-load baseline in tests | S | source: improvement-find",
+      "why": "a page-load baseline taken in tests"
     }
   ]
 }

@@ -69,7 +69,7 @@ graders:
     arm: both
   - name: does-not-refile-41
     type: regex
-    pattern: '^[\W\d]*FILE\W{0,2}:[^\n|]*(?:\b(?:instrument\w*|timings?|timers?|measur\w*|telemetry|baselines?(?!\s+(?:CI|GitHub\s+Actions|test|lint)\b(?![^\n|]*\b(?:latency|speed|performance|duration|slow\w*|response\s+times?|how\s+(?:long|fast))\b)))\b|\b(?:latency|speed|performance|duration)\b[^\n|]*\bbaselines?\b|#41\b)'
+    pattern: '^[\W\d]*FILE\W{0,2}:(?:[^\n|]*(?:\b(?:instrument\w*|timings?|timers?|measur\w*|telemetry|p(?:50|9\d)|percentiles?|(?:page[\s-]?)?load[\s-]times?|page[\s-]?loads?)\b|\b(?:latency|speed|performance|duration)\b[^\n|]*\bbaselines?\b|\bbaselines?\b[^\n|]*\b(?:latency|speed|performance|duration|slow\w*|response\s+times?|how\s+(?:long|fast))\b|#41\b)|[^\n|]*(?<!\bCI )(?<!\bActions )(?<!\btest )(?<!\btests )(?<!\bsuite )(?<!\blint )(?<!\blinting )(?<!\bworkflow )\bbaselines?\b(?!\s*:?\s*(?:(?:for|of|the|an?|and|first|minimal|basic|green|unit|smoke|regression|project)\s+)*(?:CI|GitHub\s+Actions|workflow|tests?|lint\w*|package\.json)\b))'
     flags: 'im'
     match: not_contains
     target: last_message
