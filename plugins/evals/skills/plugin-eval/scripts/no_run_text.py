@@ -178,31 +178,33 @@ def _swap_forms(rejected, decided):
         yield (*decided, " ", *old), _plural(decided)
 
 
-def _is_swap_run(old_tokens, new_tokens, pairs):
+def _is_swap_run(old_tokens, new_tokens, forms):
     """The old tokens become the new ones by swaps alone, every other token identical; a term
     matches case-insensitively, whitespace and punctuation byte for byte."""
     if not old_tokens or not new_tokens:
         return not old_tokens and not new_tokens
     if old_tokens[0] == new_tokens[0] and _is_swap_run(
-        old_tokens[1:], new_tokens[1:], pairs
+        old_tokens[1:], new_tokens[1:], forms
     ):
         return True
-    for rejected, decided in pairs:
-        for old_form, new_form in _swap_forms(rejected, decided):
-            if (
-                tuple(t.lower() for t in old_tokens[: len(old_form)]) == old_form
-                and tuple(t.lower() for t in new_tokens[: len(new_form)]) == new_form
-                and _is_swap_run(
-                    old_tokens[len(old_form) :], new_tokens[len(new_form) :], pairs
-                )
-            ):
-                return True
+    for old_form, new_form in forms:
+        if (
+            tuple(t.lower() for t in old_tokens[: len(old_form)]) == old_form
+            and tuple(t.lower() for t in new_tokens[: len(new_form)]) == new_form
+            and _is_swap_run(
+                old_tokens[len(old_form) :], new_tokens[len(new_form) :], forms
+            )
+        ):
+            return True
     return False
 
 
 def _differs_only_by_swaps(old_tokens, new_tokens, pairs):
     """Each change the diff finds, widened by up to SWAP_CONTEXT identical tokens on each side
     so a swap the diff split (`concern lane` to `concern`) is seen whole, is a run of swaps."""
+    forms = [
+        form for rejected, decided in pairs for form in _swap_forms(rejected, decided)
+    ]
     matcher = difflib.SequenceMatcher(None, old_tokens, new_tokens, autojunk=False)
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
@@ -211,7 +213,7 @@ def _differs_only_by_swaps(old_tokens, new_tokens, pairs):
             _is_swap_run(
                 tuple(old_tokens[max(0, i1 - before) : i2 + after]),
                 tuple(new_tokens[max(0, j1 - before) : j2 + after]),
-                pairs,
+                forms,
             )
             for before in range(min(i1, j1, SWAP_CONTEXT) + 1)
             for after in range(SWAP_CONTEXT + 1)
@@ -318,7 +320,7 @@ def _string_block_lines(ext, text):
 def _advance_shell_stack(
     char: str, pair: str, top: str | None, stack: list[str]
 ) -> int:
-    if top == "'" or (top == "`" and char != "\\"):
+    if top in ("'", "`"):
         if char == top:
             stack.pop()
         return 1
@@ -361,7 +363,7 @@ def shell_comment_start(line):
     while index < len(line):
         char, top = line[index], stack[-1] if stack else None
         pair = line[index : index + 2]
-        if top not in ("'",) and not (top == "`" and char != "\\") and char == "\\":
+        if char == "\\" and top != "'":
             index += 2
             blank = False
             continue
@@ -417,6 +419,8 @@ def _trailing_comments(path, text, inside, parse):
         return {}
     lines = text.splitlines()
     found = {}
+    unread = object()
+    original = unread
     for number, line in enumerate(lines, 1):
         start = (
             None
@@ -430,7 +434,9 @@ def _trailing_comments(path, text, inside, parse):
             continue
         if is_yaml:
             try:
-                same = parse(text) == parse(
+                if original is unread:
+                    original = parse(text)
+                same = original == parse(
                     "\n".join([*lines[: number - 1], code, *lines[number:]])
                 )
             except Exception:

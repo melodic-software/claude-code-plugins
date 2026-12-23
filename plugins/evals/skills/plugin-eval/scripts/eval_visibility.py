@@ -87,7 +87,7 @@ def _names_in_code(text, name_re=None):
     """Some code line of a shell `text` uses `$0` or `BASH_SOURCE` outside `$(dirname ...)`, a
     text tool's program and a print-only line, or matches `name_re` outside a print-only line."""
     for raw, code in zip(text.splitlines(), _code_lines(text)):  # noqa: B905  # Python 3.8 minimum
-        if code is None or not raw.strip() or raw.strip().startswith("#"):
+        if not raw.strip() or raw.strip().startswith("#"):
             continue
         if SELF_REF_RE.search(select_mapping.DIRNAME_INNER_RE.sub("", code).strip()):
             return True
@@ -125,7 +125,7 @@ def _covers(ref, target):
     if not wild or parts[:wild] == (ref_path.anchor,):
         return False
     prefix = str(Path(*parts[:wild]))
-    return bool(prefix) and target.startswith(prefix + os.sep)
+    return target.startswith(prefix + os.sep)
 
 
 def deleted_lines(repo_root, merge_base, rel_path):
@@ -215,8 +215,6 @@ def _file_hides_target(
     target: str,
     name_re: re.Pattern[str],
 ) -> tuple[bool, bool]:
-    if fpath != target and _locates_itself(fpath, text or ""):
-        return False, False
     run = False
     run_lines: set[str | None] = set()
     for line, refs, runs, rest, rest_refs, wide in sites:
@@ -242,6 +240,8 @@ def _file_hides_target(
             continue
         if name_re.search(stripped):
             return False, False
+    if fpath != target and _locates_itself(fpath, text or ""):
+        return False, False
     return True, run
 
 
@@ -265,9 +265,13 @@ def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=())
         return False
     name_re = _name_re(Path(target).name)
     run = False
+    judged: set[str] = set()
     for case in cases:
         files = _case_files(case, eval_norm)
         for fpath, (text, sites) in files.items():
+            if fpath in judged:
+                continue
+            judged.add(fpath)
             ok, ran = _file_hides_target(fpath, text, sites, target, name_re)
             if not ok:
                 return False
