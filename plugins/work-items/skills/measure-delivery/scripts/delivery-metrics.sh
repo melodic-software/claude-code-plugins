@@ -132,15 +132,10 @@ repo_identity() {
   fi
   if [[ -n "$url" ]]; then
     url="${url%.git}"
-    if [[ "$url" =~ ^https?://[^/]+/(.+)$ ]]; then
-      printf '%s\n' "${BASH_REMATCH[1]}"
-      return 0
-    elif [[ "$url" =~ ^ssh://[^/]+/(.+)$ ]]; then
-      printf '%s\n' "${BASH_REMATCH[1]}"
-      return 0
+    if [[ "$url" =~ ^(https?|ssh)://[^/]+/(.+)$ ]]; then
+      url="${BASH_REMATCH[2]}"
     elif [[ "$url" =~ ^[^@]+@[^:]+:(.+)$ ]]; then
-      printf '%s\n' "${BASH_REMATCH[1]}"
-      return 0
+      url="${BASH_REMATCH[1]}"
     fi
     printf '%s\n' "$url"
     return 0
@@ -176,6 +171,12 @@ emit_gap() {
       "$(json_escape "$repo_id")" "$ms" "$(json_escape "$code")" "$(json_escape "$surface")" "$(json_escape "$detail")"
   fi
   exit 0
+}
+
+read_failed() {
+  ((HANDOFF_JSON)) && emit_gap "$1" "$2" "$3"
+  err "$3"
+  exit 3
 }
 
 for tool in git jq; do
@@ -251,33 +252,23 @@ trap 'rm -rf "$TMP"' EXIT
 
 if ! git -C "$REPO" log --first-parent --format='%H%x1f%at%x1f%ct%x1f%s%x1e' \
   "$BRANCH" -- >"$TMP/deploys"; then
-  ((HANDOFF_JSON)) && emit_gap "git-read-failed" "git log" "git log failed on $BRANCH"
-  err "git log failed on $BRANCH"
-  exit 3
+  read_failed "git-read-failed" "git log" "git log failed on $BRANCH"
 fi
 
 if ! git -C "$REPO" log --first-parent --fixed-strings --regexp-ignore-case --grep='reverts' \
   --format='%H%x1f%ct%x1f%b%x1e' "$BRANCH" -- >"$TMP/bodies"; then
-  ((HANDOFF_JSON)) && emit_gap "git-read-failed" "git log" "git log failed reading revert bodies on $BRANCH"
-  err "git log failed reading revert bodies on $BRANCH"
-  exit 3
+  read_failed "git-read-failed" "git log" "git log failed reading revert bodies on $BRANCH"
 fi
 
 if ! git -C "$REPO" log --first-parent --merges --format='%H %ct %P' "$BRANCH" -- >"$TMP/merges"; then
-  ((HANDOFF_JSON)) && emit_gap "git-read-failed" "git log" "git log failed listing the merges on $BRANCH"
-  err "git log failed listing the merges on $BRANCH"
-  exit 3
+  read_failed "git-read-failed" "git log" "git log failed listing the merges on $BRANCH"
 fi
-: >"$TMP/members"
 : >"$TMP/member_msgs"
 while read -r sha ct first rest; do
   ((ct >= SINCE_EPOCH)) || continue
   read -r -a others <<<"$rest"
-  if ! git -C "$REPO" log --format="$sha%x09%H%x09%at" "${others[@]}" "^$first" -- >>"$TMP/members" ||
-    ! git -C "$REPO" log --format="$sha%x1f%B%x1e" "${others[@]}" "^$first" -- >>"$TMP/member_msgs"; then
-    ((HANDOFF_JSON)) && emit_gap "git-read-failed" "git log" "git log failed for the commits merged by $sha"
-    err "git log failed for the commits merged by $sha"
-    exit 3
+  if ! git -C "$REPO" log --format="$sha%x1f%H%x1f%at%x1f%B%x1e" "${others[@]}" "^$first" -- >>"$TMP/member_msgs"; then
+    read_failed "git-read-failed" "git log" "git log failed for the commits merged by $sha"
   fi
 done <"$TMP/merges"
 
@@ -285,12 +276,10 @@ if ! jq -rn --rawfile bodies "$TMP/bodies" --rawfile member_msgs "$TMP/member_ms
   --argjson since "$SINCE_EPOCH" '
   def records: split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f"));
   (($bodies | records | map(select((.[1] | tonumber) >= $since) | [.[0], (.[2] // "")]))
-   + ($member_msgs | records | map([.[0], (.[1] // "")])))[]
+   + ($member_msgs | records | map([.[0], (.[3] // "")])))[]
   | .[0] as $d | .[1] | scan("This reverts (?:commit )?([0-9a-f]{40})") | "\($d)\t\(.[0])"
 ' >"$TMP/named"; then
-  ((HANDOFF_JSON)) && emit_gap "revert-parse-failed" "jq" "could not read the revert lines"
-  err "could not read the revert lines"
-  exit 3
+  read_failed "revert-parse-failed" "jq" "could not read the revert lines"
 fi
 : >"$TMP/reachable"
 while IFS=$'\t' read -r deploy named; do
@@ -306,7 +295,6 @@ ELAPSED_NOW="$(elapsed_ms)"
 jq -n \
   --rawfile raw "$TMP/deploys" \
   --rawfile bodies "$TMP/bodies" \
-  --rawfile members "$TMP/members" \
   --rawfile member_msgs "$TMP/member_msgs" \
   --rawfile reachable "$TMP/reachable" \
   --argjson since "$SINCE_EPOCH" \
@@ -343,6 +331,18 @@ def stats: {
   deployment_rework_rate: ratio(map(select(.rework)) | length; length),
   unresolved_reverts: (map(select(.unresolved)) | length)
 };
+def candidate($id; $summary; $evidence; $confidence; $metrics): {
+  id: "delivery-throughput:\($id)",
+  dimension: "delivery-throughput",
+  summary: $summary,
+  locations: [{path: "."}],
+  evidence: $evidence,
+  rung: 2,
+  confidence: $confidence,
+  metrics: $metrics,
+  size_hint: "M",
+  human_gated: true
+};
 # A revert subject: `Revert "<subject>"` as git writes it, or Conventional Commits `revert:` / `revert(<scope>):`.
 def revert_form: test("^Revert \"") or test("^revert(\\([^)]*\\))?!?: ");
 # A squash subject without its trailing own pull request number.
@@ -354,15 +354,13 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
 | ($all | map(select(.ct >= $since))) as $scope
 # Each squash landing by the pull request number that ends its subject.
 | (reduce ($all[] | {n: (.subject | capture("\\(#(?<n>[0-9]+)\\)$").n), sha, ct}) as $p ({}; .[$p.n] = $p)) as $by_pr
-| ($members | split("\n") | map(select(length > 0) | split("\t")
-  | {deploy: .[0], sha: .[1], at: (.[2] | tonumber)})) as $mem
+| ($member_msgs | records) as $msgs
+| ($msgs | map({deploy: .[0], sha: .[1], at: (.[2] | tonumber?)})) as $mem
 | (reduce $all[] as $d ({}; .[$d.sha] = $d.sha)
    | reduce $mem[] as $m (.; .[$m.sha] //= $m.deploy)) as $owner
 | (reduce $mem[] as $m ({}; .[$m.deploy] += [$m.at])) as $member_at
-| ($member_msgs | records) as $msgs
-| (reduce $msgs[] as $m ({}; .[$m[0]] += "\n" + ($m[1] // ""))) as $member_text
-| (reduce $msgs[] as $m ({}; .[$m[0]] += [($m[1] // "") | split("\n")[0]])) as $member_subjects
-| (reduce ($reachable | split("\n") | map(select(length > 0)))[] as $p ({}; .[$p] = true)) as $reach
+| (reduce $msgs[] as $m ({}; .[$m[0]] += [($m[3] // "") | split("\n")[0]])) as $member_subjects
+| (reduce ($reachable | split("\n")[] | select(length > 0) | split("\t")) as $p ({}; .[$p[0]] += [$p[1]])) as $named_by
 # Candidate subject strings that revert subjects may look up in $all.
 | def candidate_subjects($s):
     [$s
@@ -383,7 +381,6 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
    end) as $by_subject
 | ($scope | map(. as $r
     | ($body_by_sha[$r.sha] // "") as $body
-    | ($member_text[$r.sha] // "") as $m_text
     # The latest earlier deployment, not this one, whose subject, with or
     # without its trailing pull request number, is $s.
     | def subject_target($s):
@@ -393,10 +390,7 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
     # The deployments a revert subject names: the quoted subject of `Revert "<s>"`
     # or `revert(<scope>): ... "<s>"`, or the text after `revert(<scope>): `.
     def subject_targets($s): [candidate_subjects($s)[] | subject_target(.)] | unique;
-    (if $body == "" and $m_text == "" then []
-       else [$body + "\n" + $m_text | scan("This reverts (?:commit )?([0-9a-f]{40})") | .[0]]
-            | unique | map(select(($owner[.] // "") != $r.sha and $reach[$r.sha + "\t" + .] == true))
-       end) as $named
+    (($named_by[$r.sha] // []) | unique | map(select(($owner[.] // "") != $r.sha))) as $named
     | ($named | map($owner[.] // empty) | unique) as $by_sha
     | (.subject | revert_form) as $own_revert
     # Pull requests a revert names: `Reverts [owner/repo]#<n>` in its body, or a
@@ -407,9 +401,7 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
          | unique | map($by_pr[.] // empty | select(.ct <= $r.ct and .sha != $r.sha) | .sha) | unique
        else [] end) as $pr_targets
     # A merged commit titled as a revert counts when it names an earlier deployment.
-    | (if ($member_subjects[$r.sha] // [] | length) > 0 then
-         [($member_subjects[$r.sha] // [])[] | select(revert_form) | subject_targets(.)[]] | unique
-       else [] end) as $member_targets
+    | ([($member_subjects[$r.sha] // [])[] | select(revert_form) | subject_targets(.)[]] | unique) as $member_targets
     | (if ($by_sha | length) > 0 then $by_sha
        elif $own_revert and ($pr_targets | length) > 0 then $pr_targets
        elif $own_revert then subject_targets(.subject)
@@ -494,29 +486,20 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
                   r_lead: ($recent | map(select(.change_lead_time_hours_median != null) | .change_lead_time_hours_median) | median)
                 }
             else
-              {e_cfr: null, r_cfr: null, e_rr: null, r_rr: null, e_lead: null, r_lead: null}
-            end) as $obs
-         | $obs.e_cfr as $e_cfr
-         | $obs.r_cfr as $r_cfr
-         | $obs.e_rr as $e_rr
-         | $obs.r_rr as $r_rr
-         | $obs.e_lead as $e_lead
-         | $obs.r_lead as $r_lead
+              {}
+            end) as {$e_cfr, $r_cfr, $e_rr, $r_rr, $e_lead, $r_lead}
          | (if $shallow == "true" then "medium-low" else "medium-high" end) as $base_conf
          | [
              (if ($totals.squash_same_timestamp_share // 0) < 0.5
                  and $e_lead != null and $r_lead != null
                  and ($r_lead - $e_lead) >= 1
                  and (($e_lead == 0 and $r_lead >= 2) or ($e_lead > 0 and $r_lead >= $e_lead * 1.25))
-              then {
-                id: "delivery-throughput:change-lead-time",
-                dimension: "delivery-throughput",
-                summary: "Git change lead time increased from \($e_lead)h to \($r_lead)h across \($bucket) periods",
-                locations: [{path: "."}],
-                evidence: "Median git lead time rose from \($e_lead)h (early half) to \($r_lead)h (recent half) over \($totals.deployments) deployments; counter-metrics: change fail rate \(pct($totals.change_fail_rate)) (\($totals.failed_deployments) failed), rework rate \(pct($totals.deployment_rework_rate)) (\($totals.rework_deployments) rework, \($totals.unresolved_reverts) unresolved reverts)",
-                rung: 2,
-                confidence: $base_conf,
-                metrics: {
+              then candidate(
+                "change-lead-time";
+                "Git change lead time increased from \($e_lead)h to \($r_lead)h across \($bucket) periods";
+                "Median git lead time rose from \($e_lead)h (early half) to \($r_lead)h (recent half) over \($totals.deployments) deployments; counter-metrics: change fail rate \(pct($totals.change_fail_rate)) (\($totals.failed_deployments) failed), rework rate \(pct($totals.deployment_rework_rate)) (\($totals.rework_deployments) rework, \($totals.unresolved_reverts) unresolved reverts)";
+                $base_conf;
+                {
                   early_median_hours: $e_lead,
                   recent_median_hours: $r_lead,
                   window_median_hours: $totals.change_lead_time_hours_median,
@@ -526,21 +509,16 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
                   deployment_rework_rate: $totals.deployment_rework_rate,
                   rework_deployments: $totals.rework_deployments,
                   unresolved_reverts: $totals.unresolved_reverts
-                },
-                size_hint: "M",
-                human_gated: true
-              } else empty end),
+                }
+              ) else empty end),
              (if ($totals.failed_deployments >= 2 and $e_cfr != null and $r_cfr != null and ($r_cfr - $e_cfr) >= 0.05)
                  or ($totals.failed_deployments >= 3 and ($totals.change_fail_rate // 0) >= 0.15)
-              then {
-                id: "delivery-throughput:change-fail-rate",
-                dimension: "delivery-throughput",
-                summary: "Change fail rate is elevated or rising (\(pct($totals.change_fail_rate)) over window)",
-                locations: [{path: "."}],
-                evidence: "Change fail rate moved from \(pct($e_cfr)) (early half) to \(pct($r_cfr)) (recent half), totaling \($totals.failed_deployments)/\($totals.deployments) failed deployments; counter-metrics: \($totals.deployments_per_week) deployments/week, rework rate \(pct($totals.deployment_rework_rate)), unresolved reverts \($totals.unresolved_reverts)",
-                rung: 2,
-                confidence: (if $shallow == "true" or $totals.unresolved_reverts > 0 then "medium-low" else "medium-high" end),
-                metrics: {
+              then candidate(
+                "change-fail-rate";
+                "Change fail rate is elevated or rising (\(pct($totals.change_fail_rate)) over window)";
+                "Change fail rate moved from \(pct($e_cfr)) (early half) to \(pct($r_cfr)) (recent half), totaling \($totals.failed_deployments)/\($totals.deployments) failed deployments; counter-metrics: \($totals.deployments_per_week) deployments/week, rework rate \(pct($totals.deployment_rework_rate)), unresolved reverts \($totals.unresolved_reverts)";
+                (if $shallow == "true" or $totals.unresolved_reverts > 0 then "medium-low" else "medium-high" end);
+                {
                   early_change_fail_rate: $e_cfr,
                   recent_change_fail_rate: $r_cfr,
                   change_fail_rate: $totals.change_fail_rate,
@@ -550,21 +528,16 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
                   deployment_rework_rate: $totals.deployment_rework_rate,
                   rework_deployments: $totals.rework_deployments,
                   unresolved_reverts: $totals.unresolved_reverts
-                },
-                size_hint: "M",
-                human_gated: true
-              } else empty end),
+                }
+              ) else empty end),
              (if ($totals.rework_deployments >= 2 and $e_rr != null and $r_rr != null and ($r_rr - $e_rr) >= 0.05)
                  or ($totals.rework_deployments >= 3 and ($totals.deployment_rework_rate // 0) >= 0.15)
-              then {
-                id: "delivery-throughput:rework-rate",
-                dimension: "delivery-throughput",
-                summary: "Deployment rework rate is elevated or rising (\(pct($totals.deployment_rework_rate)) over window)",
-                locations: [{path: "."}],
-                evidence: "Rework rate moved from \(pct($e_rr)) (early half) to \(pct($r_rr)) (recent half), totaling \($totals.rework_deployments)/\($totals.deployments) rework deployments; counter-metrics: change fail rate \(pct($totals.change_fail_rate)) (\($totals.failed_deployments) failed), unresolved reverts \($totals.unresolved_reverts), \($totals.deployments_per_week) deployments/week",
-                rung: 2,
-                confidence: $base_conf,
-                metrics: {
+              then candidate(
+                "rework-rate";
+                "Deployment rework rate is elevated or rising (\(pct($totals.deployment_rework_rate)) over window)";
+                "Rework rate moved from \(pct($e_rr)) (early half) to \(pct($r_rr)) (recent half), totaling \($totals.rework_deployments)/\($totals.deployments) rework deployments; counter-metrics: change fail rate \(pct($totals.change_fail_rate)) (\($totals.failed_deployments) failed), unresolved reverts \($totals.unresolved_reverts), \($totals.deployments_per_week) deployments/week";
+                $base_conf;
+                {
                   early_rework_rate: $e_rr,
                   recent_rework_rate: $r_rr,
                   deployment_rework_rate: $totals.deployment_rework_rate,
@@ -574,20 +547,15 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
                   change_fail_rate: $totals.change_fail_rate,
                   failed_deployments: $totals.failed_deployments,
                   unresolved_reverts: $totals.unresolved_reverts
-                },
-                size_hint: "M",
-                human_gated: true
-              } else empty end),
+                }
+              ) else empty end),
              (if $e_freq >= 2 and $r_freq <= $e_freq * 0.7
-              then {
-                id: "delivery-throughput:deployment-frequency",
-                dimension: "delivery-throughput",
-                summary: "Deployment frequency dropped from \($e_freq) to \($r_freq) per \($bucket)",
-                locations: [{path: "."}],
-                evidence: "Average deployments per \($bucket) fell from \($e_freq) (early half) to \($r_freq) (recent half); counter-metrics: change fail rate \(pct($totals.change_fail_rate)) (\($totals.failed_deployments) failed), rework rate \(pct($totals.deployment_rework_rate)) (\($totals.rework_deployments) rework)",
-                rung: 2,
-                confidence: $base_conf,
-                metrics: {
+              then candidate(
+                "deployment-frequency";
+                "Deployment frequency dropped from \($e_freq) to \($r_freq) per \($bucket)";
+                "Average deployments per \($bucket) fell from \($e_freq) (early half) to \($r_freq) (recent half); counter-metrics: change fail rate \(pct($totals.change_fail_rate)) (\($totals.failed_deployments) failed), rework rate \(pct($totals.deployment_rework_rate)) (\($totals.rework_deployments) rework)";
+                $base_conf;
+                {
                   early_deployments_per_period: $e_freq,
                   recent_deployments_per_period: $r_freq,
                   deployments_per_week: $totals.deployments_per_week,
@@ -596,10 +564,8 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
                   failed_deployments: $totals.failed_deployments,
                   deployment_rework_rate: $totals.deployment_rework_rate,
                   rework_deployments: $totals.rework_deployments
-                },
-                size_hint: "M",
-                human_gated: true
-              } else empty end)
+                }
+              ) else empty end)
            ]
        else [] end) as $candidates
     | {
@@ -617,7 +583,5 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
       }
   end
 ' || {
-  ((HANDOFF_JSON)) && emit_gap "compute-failed" "jq" "could not compute the report"
-  err "could not compute the report"
-  exit 3
+  read_failed "compute-failed" "jq" "could not compute the report"
 }
