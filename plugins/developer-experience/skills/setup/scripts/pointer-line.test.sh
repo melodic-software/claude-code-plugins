@@ -833,6 +833,20 @@ test_unwritable_root_reports_write_error() {
   assert_file "unwritable root: nothing written" "$r/AGENTS.md" "$TEST_TMPDIR/unwritable.want"
 }
 
+test_unreadable_agents_reports_internal_error() {
+  local r
+  r="$(fixture)"
+  printf 'Team text.\n' >"$r/AGENTS.md"
+  chmod 000 "$r/AGENTS.md"
+  if [[ -r "$r/AGENTS.md" ]]; then
+    skip "unreadable AGENTS.md" "host lets this user read a mode-000 file"
+    return
+  fi
+  run check --root "$r" --path "$DEF"
+  assert_eq "unreadable AGENTS.md: check exits 6" 6 "$RC"
+  assert_absent "unreadable AGENTS.md: no empty state line" "$OUT" "state:"
+}
+
 test_absent_block_appends_block
 test_block_without_line_inserts
 test_stale_path_replaced
@@ -887,6 +901,7 @@ test_no_block_edge_cases
 test_marker_and_line_placement
 test_resolver_trailing_slash_and_invalid_path
 test_unwritable_root_reports_write_error
+test_unreadable_agents_reports_internal_error
 test_resolver_declined_nothing_to_point
 test_resolver_not_applicable_uses_default
 test_real_resolver_outside_git_uses_default
