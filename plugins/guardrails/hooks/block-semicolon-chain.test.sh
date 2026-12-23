@@ -65,7 +65,12 @@ run_case "semicolon before subshell (git push)" 'npm test; (git push)' 2
 run_case "semicolon after here-string <<<" $'cat <<<"hello"\nnpm test; git push' 2
 run_case "PowerShell trailing backslash before semicolon git push" 'cd C:\repo\; git push' 2 PowerShell
 run_case "inside bash -c semicolon before git push" "bash -c 'npm test; git push'" 2
+run_case "inside bash -euo pipefail -c semicolon before git push" "bash -euo pipefail -c 'npm test; git push'" 2
+run_case "inside bash -xc semicolon before git push" "bash -xc 'npm test; git push'" 2
 run_case "PowerShell command semicolon git push" 'dotnet test; git push origin main' 2 PowerShell
+run_case "PowerShell command capture assignment semicolon git push" '$out = dotnet test; git push' 2 PowerShell
+run_case "PowerShell command capture assignment semicolon git commit" '$r = npm test; git commit -m x' 2 PowerShell
+run_case "PowerShell single-word unquoted command capture semicolon git push" '$r = build; git push' 2 PowerShell
 run_case "PowerShell command semicolon call-operator & git push" 'dotnet test; & git push' 2 PowerShell
 run_case "PowerShell command semicolon call-operator & quoted git push" 'dotnet test; & "git" push' 2 PowerShell
 run_case "PowerShell command semicolon gh pr create" 'git push; gh pr create --fill' 2 PowerShell
@@ -103,10 +108,18 @@ run_case "semicolon before command -v git lookup allowed" 'npm test; command -v 
 run_case "semicolon before command -p git push blocked" 'npm test; command -p git push' 2
 run_case "semicolon before git diff (not commit/push)" 'echo hi; git diff --stat' 0
 run_case "semicolon before gh issue list (not gh pr)" 'echo hi; gh issue list' 0
+run_case "semicolon before read-only gh pr view allowed" 'echo hi; gh pr view 42' 0
+run_case "semicolon before read-only gh pr list allowed" 'echo hi; gh pr list' 0
+run_case "semicolon before read-only gh pr checks allowed" 'echo hi; gh pr checks 42' 0
+run_case "semicolon before read-only gh pr diff allowed" 'echo hi; gh pr diff 42' 0
+run_case "semicolon before read-only gh pr status allowed" 'echo hi; gh pr status' 0
 run_case "brace group with single git commit" '{ git commit -m ok; }' 0
 run_case "PowerShell pure env assignment semicolon git commit" '$env:GIT_EDITOR="true"; git commit --amend --no-edit' 0 PowerShell
 run_case "PowerShell pure spaced assignment semicolon git push" '$env:FOO = "bar"; git push' 0 PowerShell
 run_case "PowerShell && chain with call-operator & git push" 'dotnet test && & git push' 0 PowerShell
+
+ps_err=$(bash "$HOOK" <<<"$(pwsh_command_json 'dotnet test; git push')" 2>&1 || true)
+assert_contains "PowerShell refusal includes PS 5.1 fallback hint" "$ps_err" 'if ($?)'
 
 run_case "kill switch false disables the guard" 'npm test; git push' 0 Bash \
   CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED=false

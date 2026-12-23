@@ -287,17 +287,50 @@ rex::shell_c_of() {
   local _rex_cmd=""
   rex::basename_cmd "${args[0]}"
   rex::is_shell_sink "$_rex_cmd" || return 1
-  local i=1 n=${#args[@]}
+  local i=1 n=${#args[@]} a al
   while ((i < n)); do
-    case "${args[i]}" in
-      -c | -lc | -ec | -ce | -euoc | -Command | -command)
-        ((i + 1 < n)) || return 1
-        _rex_nested="${args[i + 1]}"
-        return 0
-        ;;
-      -*) ((i++)) ;;
-      *) return 1 ;;
-    esac
+    a="${args[i]}"
+    al="${a,,}"
+    if [[ "$_rex_cmd" == pwsh || "$_rex_cmd" == powershell ]]; then
+      case "$al" in
+        -command | -c)
+          ((i + 1 < n)) || return 1
+          _rex_nested="${args[i + 1]}"
+          return 0
+          ;;
+        -executionpolicy | -ep | -inputformat | -outputformat | -windowstyle | -workingdirectory | -wd | -settingsfile | -configurationname)
+          ((i += 2))
+          ;;
+        -*) ((i++)) ;;
+        *) return 1 ;;
+      esac
+    else
+      case "$a" in
+        --) return 1 ;;
+        --rcfile | --init-file)
+          ((i += 2))
+          ;;
+        -*)
+          if [[ "$a" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
+            ((i + 1 < n)) || return 1
+            _rex_nested="${args[i + 1]}"
+            return 0
+          elif [[ "$a" =~ ^-[A-Za-z]*[oO]$ ]]; then
+            ((i += 2))
+          else
+            ((i++))
+          fi
+          ;;
+        +*)
+          if [[ "$a" =~ ^\+[A-Za-z]*[oO]$ ]]; then
+            ((i += 2))
+          else
+            ((i++))
+          fi
+          ;;
+        *) return 1 ;;
+      esac
+    fi
   done
   return 1
 }

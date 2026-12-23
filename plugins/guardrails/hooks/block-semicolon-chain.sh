@@ -51,21 +51,36 @@ bsc::emit_tel() {
 }
 
 bsc::block() {
-  local target="$1"
+  local target="$1" fix
+  if [[ "$TOOL_NAME" == PowerShell ]]; then
+    # shellcheck disable=SC2016  # literal PowerShell $? variable in refusal advice
+    fix="Use \`&&\` (PowerShell 7+) or \`; if (\$?) { ... }\` (Windows PowerShell 5.1) instead of bare \`;\` so \`$target\` only runs when the preceding step succeeds."
+  else
+    fix="Use \`&&\` instead of \`;\` so \`$target\` only runs when the preceding step succeeds."
+  fi
   printf '%s\n' \
     "BLOCKED: unconditional semicolon (;) before \`$target\`. If the preceding command fails (build, lint, test, amend, or cd), \`$target\` still runs." \
-    "Use \`&&\` instead of \`;\` so \`$target\` only runs when the preceding step succeeds." >&2
+    "$fix" >&2
   bsc::emit_tel blocked "$target"
   exit 2
 }
 
 bsc::is_ps_pure_assign() {
   [[ "$TOOL_NAME" == PowerShell ]] || return 1
-  (($# >= 1)) || return 1
-  local first="$1" rest="$*"
-  [[ "$first" =~ ^\$[A-Za-z_][A-Za-z0-9_:]*= || ($# -ge 2 && "$first" =~ ^\$[A-Za-z_][A-Za-z0-9_:]*$ && "$2" == '=') ]] || return 1
+  local rhs="" rhs_q=0 rest="$*"
   # shellcheck disable=SC2016  # literal PowerShell subexpression/backtick tokens
-  [[ "$rest" != *'$('* && "$rest" != *'`'* ]]
+  [[ "$rest" != *'$('* && "$rest" != *'`'* ]] || return 1
+  if (($# == 1)) && [[ "$1" =~ ^\$[A-Za-z_][A-Za-z0-9_:]*=(.*)$ ]]; then
+    rhs="${BASH_REMATCH[1]}"
+    rhs_q="${prev_q[0]:-0}"
+  elif (($# == 3)) && [[ "$1" =~ ^\$[A-Za-z_][A-Za-z0-9_:]*$ && "$2" == '=' ]]; then
+    rhs="$3"
+    rhs_q="${prev_q[2]:-0}"
+  else
+    return 1
+  fi
+  ((rhs_q)) && return 0
+  [[ "${rhs,,}" =~ ^(-?[0-9]+(\.[0-9]+)?|\$[a-z_][a-z0-9_:]*|\$true|\$false|\$null)$ ]]
 }
 
 bsc::is_control_lead() {
@@ -213,8 +228,29 @@ bsc::target_of() {
       esac
     done
     if [[ "$sub" == pr ]]; then
-      _bsc_target="gh pr"
-      return 0
+      ((i++))
+      local pr_sub=""
+      while ((i < n)); do
+        case "${_bsc_out[i]}" in
+          -R | --repo | --hostname)
+            ((i += 2))
+            ;;
+          -*)
+            ((i++))
+            ;;
+          *)
+            pr_sub="${_bsc_out[i],,}"
+            break
+            ;;
+        esac
+      done
+      case "$pr_sub" in
+        create | merge | edit | close | reopen | ready | comment | review | update-branch | lock | unlock)
+          _bsc_target="gh pr $pr_sub"
+          return 0
+          ;;
+        *) return 1 ;;
+      esac
     fi
   fi
   return 1
@@ -234,17 +270,50 @@ bsc::shell_c_of() {
     bash | sh | zsh | dash | ksh | mksh | pwsh | powershell) ;;
     *) return 1 ;;
   esac
-  local i=1 n=${#_bsc_out[@]}
+  local i=1 n=${#_bsc_out[@]} a al
   while ((i < n)); do
-    case "${_bsc_out[i]}" in
-      -c | -lc | -ec | -ce | -euoc | -Command | -command)
-        ((i + 1 < n)) || return 1
-        _bsc_nested="${_bsc_out[i + 1]}"
-        return 0
-        ;;
-      -*) ((i++)) ;;
-      *) return 1 ;;
-    esac
+    a="${_bsc_out[i]}"
+    al="${a,,}"
+    if [[ "$cmd" == pwsh || "$cmd" == powershell ]]; then
+      case "$al" in
+        -command | -c)
+          ((i + 1 < n)) || return 1
+          _bsc_nested="${_bsc_out[i + 1]}"
+          return 0
+          ;;
+        -executionpolicy | -ep | -inputformat | -outputformat | -windowstyle | -workingdirectory | -wd | -settingsfile | -configurationname)
+          ((i += 2))
+          ;;
+        -*) ((i++)) ;;
+        *) return 1 ;;
+      esac
+    else
+      case "$a" in
+        --) return 1 ;;
+        --rcfile | --init-file)
+          ((i += 2))
+          ;;
+        -*)
+          if [[ "$a" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
+            ((i + 1 < n)) || return 1
+            _bsc_nested="${_bsc_out[i + 1]}"
+            return 0
+          elif [[ "$a" =~ ^-[A-Za-z]*[oO]$ ]]; then
+            ((i += 2))
+          else
+            ((i++))
+          fi
+          ;;
+        +*)
+          if [[ "$a" =~ ^\+[A-Za-z]*[oO]$ ]]; then
+            ((i += 2))
+          else
+            ((i++))
+          fi
+          ;;
+        *) return 1 ;;
+      esac
+    fi
   done
   return 1
 }
@@ -272,16 +341,18 @@ bsc::scan() {
   local LC_ALL=C s="$1" depth="$2"
   local n=${#s} i=0 ch next
   local nl=$'\n' tab=$'\t'
-  local -a cur=() prev=()
-  local tok="" has_tok=0 sep="" prev_ok=0
+  local -a cur=() cur_q=() prev=() prev_q=()
+  local tok="" has_tok=0 tok_q=0 sep="" prev_ok=0
   local hd_delim="" hd_strip=0
   local re_hd='^<<(-?)[[:space:]]*('\''([A-Za-z0-9_.-]+)'\''|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+)|([A-Za-z0-9_.-]+))'
 
   bsc::_flush_tok() {
     if ((has_tok)); then
       cur+=("$tok")
+      cur_q+=("$tok_q")
       tok=""
       has_tok=0
+      tok_q=0
     fi
   }
 
@@ -402,6 +473,7 @@ bsc::scan() {
     if ((${#cur[@]} > 0)); then
       bsc::check_stmt "$sep" "$prev_ok" "$depth" "${cur[@]}"
       prev=("${cur[@]}")
+      prev_q=("${cur_q[@]}")
       if bsc::is_ps_pure_assign "${prev[@]}"; then
         prev_ok=0
       elif [[ ${#prev[@]} -eq 1 ]] && bsc::is_control_opener "${prev[0]}"; then
@@ -410,6 +482,7 @@ bsc::scan() {
         prev_ok=1
       fi
       cur=()
+      cur_q=()
       sep="$next_sep"
     elif [[ "$next_sep" == "(" && "$sep" == ";" && "$prev_ok" -eq 1 ]]; then
       :
@@ -486,6 +559,7 @@ bsc::scan() {
         ;;
       "'")
         has_tok=1
+        tok_q=1
         ((i++))
         local rest="${s:i}"
         if [[ "$rest" == *"'"* ]]; then
@@ -499,6 +573,7 @@ bsc::scan() {
         ;;
       '"')
         has_tok=1
+        tok_q=1
         ((i++))
         while ((i < n)); do
           local c="${s:i:1}"
@@ -568,6 +643,7 @@ bsc::scan() {
         elif [[ "$TOOL_NAME" == PowerShell ]]; then
           bsc::_flush_tok
           cur+=("&")
+          cur_q+=(0)
           ((i++))
         else
           bsc::_flush_stmt "&"
