@@ -376,7 +376,7 @@ the prompt as it says, in this same order.
 2. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
 3. None set: `on`.
 
-If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, write nothing in place of the sentence below, not even a note that it was skipped or why. If /export is available in your session (gate basis: [`reference/export-verification.md`](reference/export-verification.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; once the person says yes to the export, create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
+If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, write nothing in place of the sentence below, not even a note that it was skipped or why. If /export is available in your session (gate basis: [`reference/export-verification.md`](reference/export-verification.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent; first say the export needs one, and create neither guard nor folder before the person says yes). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
 
 ## Reference index. Load on demand
 
@@ -392,13 +392,13 @@ If the layer you stop at holds a value other than `on` or `off`, name it and res
 
 ## Next
 
-- Resume prompt lost after `/clear`: /session-flow:find-handoff.
-- On resume, check the premises still hold: /session-flow:reanchor.
+- Lost resume prompt: /session-flow:find-handoff.
+- Check premises on resume: /session-flow:reanchor.
 
 ## Related
 
-- Delegate to a background agent: /session-flow:continue-in-background.
-- Make work durable before shutdown: /session-flow:clean-stop.
+- Background agent: /session-flow:continue-in-background.
+- Durable before shutdown: /session-flow:clean-stop.
 - Read-only orientation: /session-flow:orient.
 
 ## What this skill does not do
