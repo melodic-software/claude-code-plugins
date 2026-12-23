@@ -905,6 +905,4 @@ plugins/knowledge/skills/video-digest/extraction 12
 plugins/knowledge/vendor/node-launcher 1
 plugins/knowledge/vendor/repo-analysis 1
 plugins/knowledge/vendor/video-digestion 1
-plugins/miro/server 11
-plugins/sql-server 1
 scripts/lane-transcripts 1
