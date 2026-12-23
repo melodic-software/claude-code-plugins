@@ -164,7 +164,6 @@ def translate(pattern: str) -> str:
             i += 1
         parts.append(piece + ("" if last else "/"))
     body = "".join(parts)
-    body = body.replace("(?:.*/)?/", "(?:.*/)?")
     prefix = "^" if anchored else "^(?:.*/)?"
     return prefix + body + "$"
 
@@ -273,10 +272,8 @@ def main(argv: list[str]) -> int:
         print(_USAGE, file=sys.stderr)
         return 2
     pattern, paths = args[0], listed + args[1:]
-    try:
-        regex = re.compile(translate(pattern))
-    except re.error as exc:
-        print(f"pathglob.py: {pattern!r} is not a usable glob: {exc}", file=sys.stderr)
+    regex = _compile_pattern(pattern)
+    if regex is None:
         return 2
     hits = [p for p in paths if regex.match(_normalize(p))]
     if any_mode:

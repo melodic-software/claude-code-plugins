@@ -5,17 +5,13 @@
 CM_ENTRY_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 
 cm_usage_banner() {
-  if [[ "$1" == --usage ]]; then
-    printf '%s\n' "$2" >&2
-    return
-  fi
-  sed -n -e "2,${2}{" -e 's/^# \{0,1\}//' -e p -e '}' "$1" >&2
+  printf '%s\n' "$2" >&2
 }
 
 # JSON, CM_REPO, and ARGS are consumed by the sourcing script, not here.
 # shellcheck disable=SC2034
 cm_entry_args() {
-  local file="$1" last="$2"
+  local usage_flag="$1" usage="$2"
   shift 2
   JSON=0
   CM_REPO=""
@@ -39,7 +35,7 @@ cm_entry_args() {
         shift 2
         ;;
       --help | -h)
-        cm_usage_banner "$file" "$last"
+        cm_usage_banner "$usage_flag" "$usage"
         exit 0
         ;;
       *)
@@ -86,7 +82,7 @@ cm_abs_forwarded_args() {
 
 # shellcheck disable=SC2034
 cm_repo_from_paths() {
-  local value_opts=" $1 " work="$2" top="" here dir found i entry scope_at=-1
+  local value_opts=" $1 " work="$2" top="" here dir previous="" found i entry scope_at=-1
   shift 2
   CM_NORMALIZED_ARGS=("$@")
   local -a path_at=() candidates=() entries=()
@@ -115,6 +111,8 @@ cm_repo_from_paths() {
   for entry in "${candidates[@]}"; do
     dir="$entry"
     [[ -d "$dir" ]] || dir="$(dirname -- "$dir")"
+    [[ -z "$top" || "$dir" != "$previous" ]] || continue
+    previous="$dir"
     found="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || return 0
     found="${found%$'\r'}"
     [[ -n "$found" && (-z "$top" || "$found" == "$top") ]] || return 0

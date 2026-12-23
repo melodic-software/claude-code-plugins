@@ -25,16 +25,9 @@ source "$SCRIPT_DIR/python-resolve.sh"
 # shellcheck source=entry-common.sh
 source "$SCRIPT_DIR/entry-common.sh"
 
-language_for_extension() {
-  case "$1" in
-    ts | tsx | mts | cts | js | jsx | mjs | cjs) LANGUAGE=typescript ;;
-    py | pyi) LANGUAGE=python ;;
-    sh | bash) LANGUAGE=bash ;;
-    go) LANGUAGE=go ;;
-    cs) LANGUAGE=dotnet ;;
-    *) LANGUAGE=other ;;
-  esac
-}
+EXT_MAP="ts=typescript tsx=typescript mts=typescript cts=typescript \
+js=typescript jsx=typescript mjs=typescript cjs=typescript \
+py=python pyi=python sh=bash bash=bash go=go cs=dotnet"
 
 declare -A LANGUAGE_GLOBS=()
 declare -A DISABLED=()
@@ -107,18 +100,12 @@ for lang in "${!DISABLED[@]}"; do
 done
 
 if [[ ${#LANGUAGE_GLOBS[@]} -eq 0 ]]; then
-  awk -v disabled="$DISABLED_CSV" '
+  awk -v disabled="$DISABLED_CSV" -v ext_map="$EXT_MAP" '
     BEGIN {
       n = split(disabled, darr, ",")
       for (i = 1; i <= n; i++) if (darr[i] != "") off[darr[i]] = 1
-      ext_lang["ts"] = "typescript"; ext_lang["tsx"] = "typescript"
-      ext_lang["mts"] = "typescript"; ext_lang["cts"] = "typescript"
-      ext_lang["js"] = "typescript"; ext_lang["jsx"] = "typescript"
-      ext_lang["mjs"] = "typescript"; ext_lang["cjs"] = "typescript"
-      ext_lang["py"] = "python"; ext_lang["pyi"] = "python"
-      ext_lang["sh"] = "bash"; ext_lang["bash"] = "bash"
-      ext_lang["go"] = "go"
-      ext_lang["cs"] = "dotnet"
+      n = split(ext_map, pairs, " ")
+      for (i = 1; i <= n; i++) { split(pairs[i], pair, "="); ext_lang[pair[1]] = pair[2] }
     }
     NF == 0 { next }
     {
@@ -156,20 +143,13 @@ done
 "${PY[@]}" -I -c '
 import importlib.util, re, sys
 
-pathglob_path, list_path, disabled_csv = sys.argv[1:4]
-glob_specs = sys.argv[4:]
+pathglob_path, list_path, disabled_csv, ext_pairs = sys.argv[1:5]
+glob_specs = sys.argv[5:]
 spec = importlib.util.spec_from_file_location("pathglob", pathglob_path)
 pg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pg)
 
-ext_map = {
-    "ts": "typescript", "tsx": "typescript", "mts": "typescript", "cts": "typescript",
-    "js": "typescript", "jsx": "typescript", "mjs": "typescript", "cjs": "typescript",
-    "py": "python", "pyi": "python",
-    "sh": "bash", "bash": "bash",
-    "go": "go",
-    "cs": "dotnet",
-}
+ext_map = dict(pair.split("=") for pair in ext_pairs.split())
 disabled = {x for x in disabled_csv.split(",") if x}
 compiled = []
 overridden = set()
@@ -207,4 +187,4 @@ for raw in files:
     if not lang or lang in disabled:
         continue
     out.write(f"{lang}\t{norm}\n")
-' "$PATHGLOB" "$FILE_LIST" "$DISABLED_CSV" "${GLOB_SPECS[@]}"
+' "$PATHGLOB" "$FILE_LIST" "$DISABLED_CSV" "$EXT_MAP" "${GLOB_SPECS[@]}"
