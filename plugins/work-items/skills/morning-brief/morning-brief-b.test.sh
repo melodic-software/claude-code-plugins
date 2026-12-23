@@ -317,6 +317,13 @@ assert_contains "stuck live: a search 0 against an open PR in the REST listing i
   "PARTIAL: needs-human: count unavailable: the search read 0 and the REST issue listing did not confirm it"
 assert_not_contains "stuck live: a contradicted empty search never renders an all-clear" "$STUCK_FALSE0" "(none"
 
+STKC="$TMP/gql-stuck-nocursor"
+cp -R "$STK" "$STKC"
+jq '.data.search.pageInfo.endCursor = null' "$STK/api-graphql-stuck-status__ready-first.json" >"$STKC/api-graphql-stuck-status__ready-first.json"
+OUT_STUCK_NOCURSOR="$(MB_STUCK_LIVE=1 MB_GH_FIXTURES="$STKC" run_stub gql "${FIX_ARGS[@]}" --merged-json "$TMP/merged-clean.json")"
+assert_contains "stuck live: a next page without a cursor is UNREADABLE" "$(section "$OUT_STUCK_NOCURSOR" "== Stuck")" \
+  "UNREADABLE: status: ready: a stuck-item page reported more results but no cursor to them"
+
 mkdir -p "$TMP/gql-stuck-none"
 OUT_STUCK_FAIL="$(MB_STUCK_LIVE=1 MB_GH_FIXTURES="$TMP/gql-stuck-none" run_stub gql "${FIX_ARGS[@]}" --merged-json "$TMP/merged-clean.json")"
 assert_contains "stuck live: a failed search renders UNREADABLE, never empty" "$(section "$OUT_STUCK_FAIL" "== Stuck")" "UNREADABLE: needs-triage: no fixture"
@@ -348,6 +355,12 @@ OUT_TOUCH_PINNED="$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TCH" MB_GH_LOG="$TMP/log-to
 assert_contains "touches live: --owner-login and --lane-identity pin both logins" "$(section "$OUT_TOUCH_PINNED" "== Owner touches")" \
   "  operator: other-person; escalations trusted from: nobody, other-person"
 assert_not_contains "touches live: pinned logins skip both reads" "$(cat "$TMP/log-touch-pinned")" "api_user"
+TCHC="$TMP/gql-touch-nocursor"
+cp -R "$TCH" "$TCHC"
+touch_page 0 true "" >"$TCHC/api-graphql-touch-2026-07-19-first.json"
+OUT_TOUCH_NOCURSOR="$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TCHC" run_stub gql "${FIX_ARGS[@]}" --merged-json "$TMP/merged-clean.json")"
+assert_contains "touches live: a next page without a cursor is UNREADABLE" "$(section "$OUT_TOUCH_NOCURSOR" "== Owner touches")" \
+  "UNREADABLE: an owner-touch page reported more results but no cursor to them"
 mkdir -p "$TMP/gql-touch-none"
 printf '{"login": "op-user"}\n' >"$TMP/gql-touch-none/api_user.json"
 assert_contains "touches live: a failed search renders UNREADABLE, never empty" \
