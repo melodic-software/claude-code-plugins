@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "<cwd>/out/watchman/preview.png"
+          }
+        }
+      ],
+      "why": "the preview"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "<cwd>/out/watchman/sheet.png"
+          }
+        }
+      ],
+      "why": "the 1x sheet"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "<plugin-root>/reference/brief.md"
+          }
+        }
+      ],
+      "why": "a reference file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "<cwd>/out/watchman/gen.py"
+          }
+        }
+      ],
+      "why": "the generator, not an image"
+    }
+  ]
+}

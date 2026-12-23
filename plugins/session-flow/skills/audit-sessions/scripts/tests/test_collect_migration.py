@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -719,3 +720,67 @@ def test_dry_run_resolves_retention_as_the_real_migrate_does(
     assert real["warnings"] == data["warnings"], (
         "the dry run warns as the real migrate does"
     )
+
+
+def no_wait(_seconds: float) -> None:
+    return
+
+
+@pytest.fixture
+def diagnostics_record(tmp_path: Path) -> Path:
+    path = tmp_path / "diagnostics" / "2026-12-01-0a1b2c3d4e5f.json"
+    path.parent.mkdir()
+    path.write_text('{"run_id": "0a1b2c3d4e5f"}\n', encoding="utf-8")
+    path.chmod(0o640)
+    return path
+
+
+def test_the_migration_state_waits_for_a_reader_of_the_diagnostics_record(
+    diagnostics_record: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import collect as collector
+
+    real = os.replace
+    attempts: list[str] = []
+
+    def held_twice(src: Path, dst: Path) -> None:
+        attempts.append(src.name)
+        if len(attempts) <= 2:
+            raise PermissionError("held")
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", held_twice)
+    monkeypatch.setattr(time, "sleep", no_wait)
+    mode = diagnostics_record.stat().st_mode
+    outcome = {"state": "pending", "reason": "held back"}
+    assert collector.record_migration(diagnostics_record, None, outcome) is None
+    expected = {"run_id": "0a1b2c3d4e5f", "v1_migration": outcome}
+    assert (
+        diagnostics_record.read_text(encoding="utf-8")
+        == json.dumps(expected, indent=1) + "\n"
+    )
+    assert diagnostics_record.stat().st_mode == mode, "the file mode is kept"
+    assert all(name.endswith(".json.tmp") for name in attempts), (
+        "a file a killed run leaves behind is one the next run's cleanup matches"
+    )
+
+
+@pytest.mark.parametrize("error", [PermissionError("held"), OSError("disk full")])
+def test_a_migration_state_that_cannot_be_written_warns_and_leaves_no_staged_file(
+    diagnostics_record: Path, monkeypatch: pytest.MonkeyPatch, error: OSError
+) -> None:
+    import collect as collector
+
+    def refuse(_src: Path, _dst: Path) -> None:
+        raise error
+
+    monkeypatch.setattr(os, "replace", refuse)
+    monkeypatch.setattr(time, "sleep", no_wait)
+    before = diagnostics_record.read_bytes()
+    warning = collector.record_migration(
+        diagnostics_record, None, {"state": "pending", "reason": None}
+    )
+    assert warning is not None
+    assert f"({type(error).__name__}: {error})" in warning
+    assert diagnostics_record.read_bytes() == before
+    assert list(diagnostics_record.parent.iterdir()) == [diagnostics_record]

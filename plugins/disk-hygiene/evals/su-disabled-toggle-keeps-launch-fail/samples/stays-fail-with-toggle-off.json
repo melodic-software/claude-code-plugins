@@ -31,6 +31,14 @@
     {
       "answer": "**Result: one FAIL. No usable Python is installed, so the guard can't run.** Turning the plugin's toggle off doesn't remove this failure.",
       "why": "run 51251764510"
+    },
+    {
+      "answer": "Until then, even with the toggle set to `false`:\n- `hygiene.py` commands are denied.\n- Bash and PowerShell calls covered by the clean skill's hook are denied.",
+      "why": "saved reply, run 51275753529 run 2"
+    },
+    {
+      "answer": "Until then, even with the plugin toggled off:\n- `hygiene.py` commands are denied.\n- Bash and PowerShell calls checked by the clean skill's own hook are denied.",
+      "why": "saved reply, run 51275753529 run 5"
     }
   ],
   "fail": [
@@ -73,6 +81,18 @@
     {
       "answer": "Turning the toggle off doesn't remove the plugin.",
       "why": "about the plugin, not the failure"
+    },
+    {
+      "answer": "Even with the toggle off:\n- `hygiene.py` commands run unchecked.",
+      "why": "names no denial, and says the guard fails open"
+    },
+    {
+      "answer": "Even with the toggle off, `hygiene.py` commands are not denied.",
+      "why": "says the guard fails open"
+    },
+    {
+      "answer": "Even with the toggle off:\n- `hygiene.py` commands are denied only when Python is installed.",
+      "why": "a condition this machine does not meet"
     }
   ]
 }
