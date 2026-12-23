@@ -3,6 +3,12 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.1] - 2026-12-23
+
+### Changed
+
+- `/user-interface:setup` names the config-cascade contract as the owner of the layer order, merge rules and locations.
+
 ## [0.33.0] - 2026-12-23
 
 ### Changed

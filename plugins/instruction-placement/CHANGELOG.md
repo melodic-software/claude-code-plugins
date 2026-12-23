@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.9.4] - 2026-12-23
+
+### Added
+
+- `/instruction-placement:establish-hub` warns against one shared `AGENTS.md` in the directory that holds every clone: no repository versions it, and a worktree outside that directory never loads it.
+
 ## [3.9.3] - 2026-12-22
 
 ### Changed

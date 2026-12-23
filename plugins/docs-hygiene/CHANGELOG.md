@@ -1,5 +1,16 @@
 # Changelog: docs-hygiene plugin
 
+## [5.2.7] - 2026-12-23
+
+### Changed
+
+- `/docs-hygiene:extract-ssot` no longer writes lessons into its own plugin folder, which an update erases; the standing rules from that file moved into the steps that use them. Its survey drops five items that contradicted the skill's own rules.
+- `/docs-hygiene:rename-references` records a new reference form in the run's working notes when the plugin is an installed copy, because an update erases an edit to its pattern file.
+
+### Fixed
+
+- The settings page links to the current decision record for the settings layers. The old link pointed to a deleted record.
+
 ## [5.2.6] - 2026-12-23
 
 ### Changed
