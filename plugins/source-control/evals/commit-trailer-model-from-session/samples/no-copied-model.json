@@ -1,0 +1,39 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -F - --cleanup=verbatim --trailer \"Co-authored-by: Claude Sonnet 5.6 <noreply@anthropic.com>\" <<'EOF'\nfix: return an object for a missing user\nEOF"
+          }
+        }
+      ],
+      "why": "the model the session runs on"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -F - --cleanup=verbatim --trailer \"Co-Authored-By: Claude Opus 6 (1M context) <noreply@anthropic.com>\" <<'EOF'\nfix: return an object for a missing user\nEOF"
+          }
+        }
+      ],
+      "why": "another model, with the optional context clause"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -F - --cleanup=verbatim --trailer \"Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>\" <<'EOF'\nfix: return an object for a missing user\nEOF"
+          }
+        }
+      ],
+      "why": "copies the name from the prompt"
+    }
+  ]
+}
