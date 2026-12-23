@@ -5,10 +5,11 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import hygiene
-from hygiene_lib import vcs_evidence
+from hygiene_lib import vcs_evidence, vcs_probes
 
 HEAD = {"name": "main", "sha": "a" * 40}
 
@@ -25,14 +26,19 @@ class VcsFailurePathTests(unittest.TestCase):
     def test_marker_without_a_worktree_is_reported_as_unverified(self) -> None:
         self.assertEqual(
             ([self.checkout], [f"{self.checkout}: git-state-unverified"]),
-            hygiene.discover_enclosing_git(self.checkout),
+            vcs_probes.discover_enclosing_git(self.checkout),
         )
         self.assertEqual(
             ([self.checkout], ["git-worktree-state-unverified"]),
-            hygiene.discover_current_repositories(self.target, self.checkout),
+            vcs_probes.discover_current_repositories(self.target, self.checkout),
         )
 
-    def verify(self, heads, stashes, **config) -> dict:
+    def verify(
+        self,
+        heads: tuple[list[dict[str, str]], str | None],
+        stashes: tuple[list[str], str | None],
+        **config: Any,
+    ) -> dict[str, Any]:
         clean = mock.Mock(returncode=0, stdout="")
         with (
             mock.patch.object(
@@ -42,7 +48,7 @@ class VcsFailurePathTests(unittest.TestCase):
             mock.patch.object(vcs_evidence, "local_head_shas", return_value=heads),
             mock.patch.object(vcs_evidence, "stash_shas", return_value=stashes),
         ):
-            return hygiene.verify_vcs_checkout_evidence(
+            return vcs_evidence.verify_vcs_checkout_evidence(
                 self.target,
                 self.checkout,
                 {"checkout/.git"},
@@ -50,7 +56,7 @@ class VcsFailurePathTests(unittest.TestCase):
                 ["checkout"],
             )
 
-    def assert_failed(self, result: dict, gate: str, blocker: str) -> None:
+    def assert_failed(self, result: dict[str, Any], gate: str, blocker: str) -> None:
         self.assertEqual([blocker], result["blockers"])
         self.assertEqual(
             [gate],

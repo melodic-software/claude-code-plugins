@@ -5,7 +5,24 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from inventory_classifiers import ProcLivenessAdapter
+from inventory_classifiers import (
+    InMemoryLivenessAdapter,
+    ProcLivenessAdapter,
+    SupersededVersionClassifier,
+    VersionUse,
+    WalkContext,
+)
+
+
+class _UnreadableVersion(InMemoryLivenessAdapter):
+    def __init__(self, unreadable: Path) -> None:
+        super().__init__()
+        self._unreadable = unreadable
+
+    def version_use(self, version_path: Path) -> VersionUse:
+        if version_path == self._unreadable:
+            raise PermissionError(version_path)
+        return super().version_use(version_path)
 
 
 class VersionLivenessTests(unittest.TestCase):
@@ -36,6 +53,23 @@ class VersionLivenessTests(unittest.TestCase):
         )
         use = live.version_use(self.version)
         self.assertEqual(("lock", str(lock_file)), (use.kind, use.detail))
+
+    def test_unreadable_newest_version_stops_the_whole_group(self) -> None:
+        newest = self.root / "versions" / "2.1.11"
+        newest.mkdir()
+        classifier = SupersededVersionClassifier(launcher_dirs=())
+        classifier.prepare(
+            WalkContext(
+                target=self.root,
+                home=self.root,
+                tmp_dir=self.root / "tmp",
+                claude_dir=None,
+                now=0.0,
+                liveness=_UnreadableVersion(newest),
+            )
+        )
+        with self.assertRaises(PermissionError):
+            classifier.classify_parent(newest.parent)
 
 
 if __name__ == "__main__":

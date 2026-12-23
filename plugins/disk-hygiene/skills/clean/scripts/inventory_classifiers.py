@@ -655,18 +655,13 @@ class SupersededVersionClassifier(_EntryClassifierBase):
         path: Path,
         group: _VersionGroupContext,
     ) -> Classification:
-        if name == group.newest:
-            return Classification(
-                producer=group.holder,
-                category="superseded-version",
-                disposition="KEEP",
-                reason=f"newest of {group.count} versions beside it in {group.parent}",
-            )
         use = self._liveness.version_use(path)
         target = _in_use(_resolve_safe(path), group.links)
         disposition = "KEEP"
         evidence: dict[str, Any] | None = None
-        if use.status == "in-use":
+        if name == group.newest:
+            reason = f"newest of {group.count} versions beside it in {group.parent}"
+        elif use.status == "in-use":
             if use.kind == "lock":
                 reason = f"held by an active lock file at {use.detail}"
                 evidence = {"lock": use.detail}
