@@ -23,7 +23,7 @@ import json
 import pathlib
 import sys
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 from unittest import mock
 
@@ -102,6 +102,15 @@ def changed(kind: str) -> tuple[tuple[mock.Mock, ...], bool]:
     else the baseline file alone."""
     path = OTHER_PATH if kind == OTHER_FILE else BASELINE
     return (mock.Mock(path=path, previous_path=None),), True
+
+
+@contextlib.contextmanager
+def stubbed_reads(kind: str, verdict: ve.Evidence) -> Iterator[mock.Mock]:
+    with (
+        mock.patch.object(policy, "changed_files", return_value=changed(kind)),
+        mock.patch.object(ve.Reader, "evidence", return_value=verdict) as read,
+    ):
+        yield read
 
 
 def the_gate(pr: dict[str, Any], config: policy.PipelineConfig) -> str | None:
@@ -185,8 +194,7 @@ class EveryPathAsksOneExemption(unittest.TestCase):
         for (kind, path), want in TABLE.items():
             with (
                 self.subTest(kind=kind, path=path),
-                mock.patch.object(policy, "changed_files", return_value=changed(kind)),
-                mock.patch.object(ve.Reader, "evidence", return_value=MISSING) as read,
+                stubbed_reads(kind, MISSING) as read,
             ):
                 self.assertEqual(PATHS[path](PULLS[kind], CONFIG), want)
                 self.assertEqual(read.called, kind in JUDGED)
@@ -194,17 +202,13 @@ class EveryPathAsksOneExemption(unittest.TestCase):
     def test_every_dependency_manager_and_a_user_named_like_one(self) -> None:
         """Each dependency manager's Bot gets the `DEP` row on every path; a
         User with its login gets the `ORDINARY` one."""
-        files = ((mock.Mock(path=BASELINE, previous_path=None),), True)
         for login in (*DEPENDENCY_MANAGERS, "renovate"):
             for kind, user_type in ((DEP, "Bot"), (ORDINARY, "User")):
                 pr = pull({"login": login, "type": user_type, "id": 9})
                 for path in PATHS:
                     with (
                         self.subTest(login=login, type=user_type, path=path),
-                        mock.patch.object(policy, "changed_files", return_value=files),
-                        mock.patch.object(
-                            ve.Reader, "evidence", return_value=MISSING
-                        ) as read,
+                        stubbed_reads(kind, MISSING) as read,
                     ):
                         self.assertEqual(PATHS[path](pr, CONFIG), TABLE[(kind, path)])
                         self.assertEqual(read.called, kind == ORDINARY)
@@ -234,12 +238,7 @@ class TheExemptionReadsItsSettings(unittest.TestCase):
             for path, verdict, want in runs:
                 with (
                     self.subTest(kind=kind, path=path, verdict=verdict.refusal),
-                    mock.patch.object(
-                        policy, "changed_files", return_value=changed(kind)
-                    ),
-                    mock.patch.object(
-                        ve.Reader, "evidence", return_value=verdict
-                    ) as read,
+                    stubbed_reads(kind, verdict) as read,
                 ):
                     self.assertEqual(PATHS[path](PULLS[kind], UNSET), want)
                     self.assertTrue(read.called)
