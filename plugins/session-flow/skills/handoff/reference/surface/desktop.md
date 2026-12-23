@@ -9,6 +9,4 @@ Read only when the `surface` probe resolves `desktop`. The output order and ever
 - **Position panel**: a numbered list, one unit per item: ✅ for `[x]`, ▶ and bold with
   `← you are here` for the current unit, ⬜ for pending, ⛔ for blocked. The completeness line and
   the three blocks follow, and every other panel rule holds.
-- **Enforcement checklist**: one line, `Checklist: <ticked>/<total> pass`, then each box not ticked
-  and each `validate` WARN or FAIL line as one bullet, never a `- [x]` list, which the app draws
-  struck through.
+- **Outcome lines**: one bullet each.

@@ -43,6 +43,8 @@ not install, edit config, or write anything.
 3. **At least one path**. FAIL only when neither the CLI nor the MCP server resolves, since every
    lookup would then be blocked. Remediation: `apply install-cli`, or add the MCP server (routed in
    `apply`).
+   Blocked means on an installed path: `/context7:lookup` can still run each command through
+   `npx`, which is slower. Say so in the FAIL row.
 4. **Auth**. INFO: whether `CONTEXT7_API_KEY` is set (`[ -n "$CONTEXT7_API_KEY" ]`). Report
    presence only; never print the value. Absence is never a FAIL: a key is optional (pointer in
    Actions above).

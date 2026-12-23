@@ -10,6 +10,14 @@ Output, tab-separated, adapters in argument order and keys in file order:
 dotted (`detect.any_regex`). An `extends: <id>` adapter inherits every field it does not set from
 that adapter.
 
+## Why bash, awk and YAML
+
+The scanner also runs in an edit hook and in consumers' repositories, so it must be fast and need no
+large install. ast-grep lost because it has no built-in PowerShell grammar and would add an 8 to 16 MB
+binary. Semgrep lost because it took about 1 s per file and a 365 MB install. Adapters are a YAML
+subset, not JSON read with `jq`, so consumers write adapters and testing settings in one format. The
+loader's own rules, not a JSON Schema, define a valid adapter.
+
 ## The YAML subset
 
 Anything outside the subset exits 2 with `adapter-load: <file>:<line>: <reason>` on stderr.

@@ -1,5 +1,16 @@
 # Changelog: discovery plugin
 
+## [4.4.10] - 2026-12-23
+
+### Changed
+
+- The research agent no longer links to a repository decision record for the shared docs cache.
+- The settings page links to the current decision record for the settings layers. The old link pointed to a deleted record.
+
+### Fixed
+
+- `/discovery:explore` states one rule for which dimensions run, in place of two that disagreed.
+
 ## [4.4.9] - 2026-12-23
 
 ### Changed

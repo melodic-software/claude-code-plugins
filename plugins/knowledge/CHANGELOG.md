@@ -4,6 +4,13 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.11.1] - 2026-12-23
+
+### Fixed
+
+- `course-digest`: the agent runs the visibility check itself even when the request already states the result.
+- `video-digest`: the transcript action names the path the script writes, `source/transcript.txt` in the slice folder.
+
 ## [3.11.0] - 2026-12-23
 
 ### Changed

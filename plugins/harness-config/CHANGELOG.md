@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.10.9] - 2026-12-23
+
+### Changed
+
+- `/harness-config:audit-permission-state` says why it never writes a settings file: editing one would make a permission decision for you, so a `--fix` request does not change that.
+
 ## [7.10.8] - 2026-12-23
 
 ### Changed

@@ -25,6 +25,8 @@ save-point, and emitting the rails resume prompt. The citing skill owns everythi
 prompt: its delivery step (`/clear`-then-paste, a background-agent launch, or, where this session
 can start another session, a sibling session per [sibling-session-delivery.md](sibling-session-delivery.md))
 and its own STOP semantics. Neither skill restates this content; both walk it in order. After the position panel, continue into [`save-point-resume.md`](save-point-resume.md) for the resume prompt, markdown surfaces, and the `find-handoff` detection contract.
+A terminal handoff needs only the first of those three. "Markdown surfaces" is for another surface,
+and the detection contract is for changing the prompt's format.
 
 ## Where save-points live
 
@@ -103,7 +105,7 @@ use the full file path in the same turn. The normal file guards and refusal path
 3. On a repairable FAIL, make one repair and run `validate`. If the file still fails, show only
    `UNVALIDATED: <first failing line>` immediately above the copy instruction, outside the copy
    region. Emit the stored rails even on failure. On every verdict, skip the position panel and
-   checklist echo and end with the resume prompt.
+   any outcome line or checklist echo and end with the resume prompt.
 
 ## Redaction pass, mandatory on both paths
 
@@ -162,6 +164,11 @@ Prompt-only writes no body sections, so the marker attaches directly to whicheve
 remaining-work bullet carries the inherited status; a bullet that folds in an inherited "done" or
 "blocked" without `UNVERIFIED (<source>)` reproduces the exact failure this rule exists to prevent,
 with no file left behind for a later review to catch it in.
+
+**In the handoff file, the marker names its settle.** In every section this session writes except
+Resume prompt, a line that carries `UNVERIFIED` ends with `(settle: <command or URL>)`, what
+settles the claim: `UNVERIFIED (run 123) (settle: gh run view 123)`. `validate` fails a line
+without it.
 
 **Write history, not the present.** A claim about code or state that a save-point keeps (the
 resumption brief, Observations, Decisions in force, a cumulative entry) carries, in its own text,
@@ -242,6 +249,30 @@ The body sections, the TaskList reconstitute format, and the frontmatter shape (
 `session_id` and `previous_handoff` chain fields that `/session-flow:retro` walks) live in
 [`${CLAUDE_PLUGIN_ROOT}/reference/structure.md`](${CLAUDE_PLUGIN_ROOT}/reference/structure.md) and [`handoff-body-sections.md`](handoff-body-sections.md).
 Walk it while writing the file; never write the section list from memory.
+
+That walk is for a file written by hand. A file `new` wrote already holds every section, and each
+slot says what goes in it, so fill from its slots. Beside them, read these sections, found by their
+headings, and any section a skill step links. Leave the rest of both files:
+
+- [`structure.md`, "Full-path write procedure"](structure.md#full-path-write-procedure), down to its
+  "No project root" paragraph: the commands. Outside a git work tree, that paragraph too. After a
+  predecessor, "What the writer owns" under
+  ["Shape 3"](structure.md#shape-3-handoff-file-and-per-hop-archive) too.
+- ["Chain continuity, same task only"](structure.md#chain-continuity-same-task-only) in the same
+  file: whether to pass `--previous` or `--no-previous`.
+- [`handoff-body-sections.md`, "Constraints that must hold"](handoff-body-sections.md#constraints-that-must-hold),
+  for Current rules and the `Re-scan:` line: the evidence a recorded refusal or owner reservation
+  carries, and how the re-scan is done. Where it moves an entry under `Superseded:`, use the
+  `retire` list.
+- ["Environment to re-establish"](handoff-body-sections.md#environment-to-re-establish) in the same
+  file: the task-list, claim, recurring-work and plugin entries.
+- ["Remaining actions, in order"](handoff-body-sections.md#remaining-actions-in-order) in the same
+  file, when every action waits on someone else: the prework to list.
+- ["Original goal"](handoff-body-sections.md#original-goal) in the same file, when the goal was
+  spread over several messages or the owner amended it.
+
+The rest is for a hand-written file (no Python), a role chain, a shape-2 predecessor or a change
+to the format.
 
 **The file is a handoff file plus its archive file, and a script owns its deterministic tier.** This
 flow describes the shape `new` writes by default, shape 5.

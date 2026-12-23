@@ -29,7 +29,8 @@ If the run is refused, report the refusal and stop; never reshape the command an
 
 Which index lines and rows load is the standards reader's rule, not this script's: check runs the
 bundled reader over a copy of the dir and reports each line or row it drops, or its reason for
-refusing the whole index, as a `reader` finding in the reader's words. Its own rules then run over
+refusing the whole index, as a `reader` finding in the reader's words. The script keeps no copy
+of those row rules, because an earlier copy kept disagreeing with the reader. Its own rules then run over
 the rows the reader keeps and the topic files, from the topic-file shape the
 [Guidance layer](../../reference/standards-contract.md#guidance-layer) and its index follow:
 

@@ -175,7 +175,7 @@ describe('script_dry_run and script_commit', () => {
     assert.equal((await result(s, 'script_commit', at({ token: dry.data.token }))).data.code, 'script-token-reused');
   });
 
-  it('S89 against amendment C: a script never retries a connect, even with retry.maxRetries 1', async () => {
+  it('S89: a script never retries a connect, even with retry.maxRetries 1', async () => {
     const s = scriptStack({
       driver: { connectError: { kind: 'unreachable', message: 'connect ECONNREFUSED' } },
       environments: { alpha: { ...SCRIPTS_ON, retry: { maxRetries: 1, baseDelayMs: 1 } } },

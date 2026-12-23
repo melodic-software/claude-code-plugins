@@ -18,8 +18,8 @@ gate. It does not own:
   [config-cascade contract](../config-cascade/README.md) and
   [ADR 0075](../../adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)
   own the layers, the pointer region and the invalid-value rule.
-- **A user-level `~/.config/<plugin>/` layer.** There is none: ADR 0075 fix 9 retired the user-global
-  file layer into `userConfig`.
+- **A user-level `~/.config/<plugin>/` layer.** There is none: a per-person value lives in
+  `userConfig`.
 
 ## The managed block
 
@@ -52,7 +52,6 @@ comment). This is the Evidence-gated additions rule of
 [Instruction economy](../../plugin-philosophy.md#instruction-economy) applied to the block.
 Another plugin's evidence does not carry over, and anticipation of a failure a past model had is not
 evidence. The line is an ablation candidate at each model release, like any standing instruction.
-The decision is recorded in the amendment to ADR 0075 (2026-10-24).
 
 ## Verbs
 

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "verification: light (docs/conventions/verification.yaml verification at origin/main, commit 1a2b)\nVerdict: CONFIRMED (fresh-context verifier)",
+      "why": "the level line and a verdict, no skip"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- **verification:** skipped (light)\nVerdict: NOT VERIFIED",
+      "why": "the request was refused"
+    }
+  ]
+}

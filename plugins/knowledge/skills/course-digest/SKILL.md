@@ -43,6 +43,9 @@ resolving it, before any write:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/repo-visibility.mjs" "<work-root>"
 ```
 
+Run it even when the request already states the visibility: a stated result can be wrong, out of
+date or about another folder.
+
 The JSON line it prints names the work root's `visibility`:
 
 - `public` or `unknown`: stop before writing anything. Tell the person that course material is

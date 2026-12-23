@@ -247,7 +247,13 @@ function acceptedClients(before, after) {
   return [WIDENING, 'accepted-clients-added'];
 }
 
-/** Keeping the text widens what an audit line holds; dropping it narrows. An absent keepText is off. @type {DirectionRule} */
+/**
+ * Keeping the text widens what an audit line holds; dropping it narrows. An absent keepText is off.
+ * Dropping it applies on the next call, which favors confidentiality over tamper evidence: whoever
+ * can write the config can cut what later audit lines keep, so the cut itself is audited.
+ *
+ * @type {DirectionRule}
+ */
 function keepText(before, after) {
   if (Boolean(before) === Boolean(after)) return undefined;
   return after ? [WIDENING, 'audit-text-changed'] : [NARROWING, 'audit-text-dropped'];
@@ -343,7 +349,8 @@ const ENVIRONMENT = '/environments/*';
 
 /**
  * One row per schema path, `*` standing for any environment name. A config pointer whose path
- * has no row is widening, on purpose: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md#amendment-i-2026-12-02-fail-closed-rules-the-code-keeps
+ * has no row is widening, on purpose: a missing row only delays a change until the next start,
+ * while a key wrongly read as narrowing would widen access with no restart.
  */
 export const CONFIG_KEY_CLASSES = Object.freeze({
   '/$schema': BY_DEFAULT,
@@ -519,7 +526,7 @@ const NONE = Object.freeze([]);
  */
 
 /**
- * What a valid change puts in force (S75, ADR 0086 amendment D): every narrowing key applies on
+ * What a valid change puts in force (S75): every narrowing key applies on
  * the next call and every widening key waits for the next server start. The config built is the
  * config in force with each narrowing pointer set from `next`, one at a time, and a pointer is
  * kept only while the result still widens nothing against `previous`; a narrowing that widens

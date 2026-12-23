@@ -127,8 +127,8 @@ Backups remain the recovery boundary for user data.
 
 Check this machine's prerequisites read-only with `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"`; Claude can run that on its own,
 for example when a hook notice says Python is missing. `/disk-hygiene:setup check`, which you type, also
-covers the launcher registration and the interpreter ladder, and `/disk-hygiene:setup apply` resolves
-anything it reports with guidance. `node` and Python are declared in `prerequisites.json`, so
+covers the launcher registration and the interpreter ladder, and names the fix for anything it
+reports. `node` and Python are declared in `prerequisites.json`, so
 `/harness-ops:prerequisites` lists them.
 
 ## How the guard is registered

@@ -10,8 +10,7 @@ descriptions say.
 ## Layers
 
 Resolved lowest first; a later layer wins
-([ADR 0064](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md)
-Decision 8):
+([ADR 0075](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)):
 
 | Order | Layer | Where |
 |---|---|---|

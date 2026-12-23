@@ -41,9 +41,6 @@ INCONCLUSIVE (its metrics context owns the rule).
   `code-metrics` reports (this plugin's clone trend and `/verification:measure metrics`) skips or
   rejects a report with another `schema`.
 - Basis: the repository owner's decision on melodic-software/claude-code-plugins#3842.
-  [ADR 0013](../../../docs/adr/0013-keep-storage-format-identifiers-stable-across-renames.md)
-  covers only that a storage-format identifier changes through a migration with a compatibility
-  window; it does not settle this case.
 - Recheck: another tool, skill, or workflow starts reading a saved report, or either reader above
   starts comparing a pair whose `schema` values differ.
 

@@ -3,6 +3,12 @@
 All notable changes to the `fleet` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.11] - 2026-12-23
+
+### Changed
+
+- The shared `session-attended.env` says that Claude Code documents neither attendance variable, and when to check them again.
+
 ## [0.7.10] - 2026-12-21
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `external-agents` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.22] - 2026-12-23
+
+### Fixed
+
+- The `antigravity_uses_investigate_mode` option no longer says that agy's write mode has no network isolation: its terminal sandbox fences shell commands unless a run passes `--unsandboxed auto`.
+
 ## [0.8.21] - 2026-12-23
 
 ### Added

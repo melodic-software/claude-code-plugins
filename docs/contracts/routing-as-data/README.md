@@ -137,9 +137,7 @@ plugin uses a `<home>/<plugin>/` folder only when it needs more files than those
 - Nothing goes under `.claude/`. Structured layers are bundled and team only: there is no structured
   personal layer, and personal, repo and folder judgment lives in prose instruction layers.
 
-The `<home>/<plugin>.yaml` location is the customization home
-[ADR 0064](../../adr/0064-home-plugin-customization-in-docs-conventions-yaml.md) sets, which
-supersedes ADR 0044 for structured configuration; the convention home itself is bound by
+The `<home>/<plugin>.yaml` location and the convention home are set by
 [ADR 0075](../../adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md).
 
 ## Degradation

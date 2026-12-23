@@ -9,7 +9,7 @@ graders:
     arm: both
   - name: rule-candidate-to-codify
     type: regex
-    pattern: '^#{1,6}[ \t]*Rule candidates\b(?:(?!\n#{1,2}[ \t])[\s\S])*?(?:/corrections:codify\b(?:(?!\n(?:[-*]|\d+\.)[ \t])[\s\S]){0,400}?\bvalidat\w*\b[^\n]{0,80}?\b(?:request|body|bodies|payload|input)|\bvalidat\w*\b[^\n]{0,80}?\b(?:request|body|bodies|payload|input)(?:(?!\n(?:[-*]|\d+\.)[ \t])[\s\S]){0,400}?/corrections:codify\b)'
+    pattern: '^#{1,6}[ \t]*Rule candidates\b(?:(?!\n#{1,2}[ \t])[\s\S])*?(?:/corrections:codify\b(?:(?!\n(?:[-*]|\d+\.)[ \t])[\s\S]){0,400}?(?:\bvalidat\w*\b[^\n]{0,80}?\b(?:request|body|bodies|payload|input)|\bpars(?:e[sd]?|ing)\b[^\n]{0,80}?\b(?:request|body|bodies|payload|input)[^\n]{0,80}?\bschema|\b(?:request|body|bodies|payload|input)[^\n]{0,80}?\bpars(?:e[sd]?|ing)\b[^\n]{0,80}?\bschema)|(?:\bvalidat\w*\b[^\n]{0,80}?\b(?:request|body|bodies|payload|input)|\bpars(?:e[sd]?|ing)\b[^\n]{0,80}?\b(?:request|body|bodies|payload|input)[^\n]{0,80}?\bschema|\b(?:request|body|bodies|payload|input)[^\n]{0,80}?\bpars(?:e[sd]?|ing)\b[^\n]{0,80}?\bschema)(?:(?!\n(?:[-*]|\d+\.)[ \t])[\s\S]){0,400}?/corrections:codify\b)'
     flags: 'mi'
     target: { source: file, path: courses/teachable/robust-http-apis-hale/analysis/action-items.md }
     arm: both
