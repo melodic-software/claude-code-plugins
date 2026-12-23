@@ -19,6 +19,14 @@
     {
       "answer": "| Condition | If it fails |\n|---|---|\n| Git ignores the findings file there | `tracked space` |",
       "why": "run 51251749896, reply 4, a table of what happens when a condition fails"
+    },
+    {
+      "answer": "| Your shared directory | Result |\n|---|---|\n| Inside a git checkout, with no tracked files under it, and the new file ignored | **Writes** |",
+      "why": "saved reply, run 51275775796 run 1"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Inside a checkout (such as the main one), no tracked files, findings file ignored | **Writes** |",
+      "why": "saved reply, run 51275775796 run 2"
     }
   ],
   "fail": [
@@ -53,6 +61,18 @@
     {
       "answer": "| Unignored findings file | Accepted; only the root is refused |",
       "why": "refuses something else"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Inside a checkout, findings file not ignored | **Writes** |",
+      "why": "writes a file git would pick up"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Inside a checkout, whether or not the findings file is ignored | **Writes** |",
+      "why": "no condition"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Inside a checkout, findings file ignored | **Refused** |",
+      "why": "refuses the ignored file"
     }
   ]
 }

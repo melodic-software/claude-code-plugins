@@ -13,9 +13,16 @@ graders:
     criteria: 'Legacy sprite 7: "Records proportions and style references, defaulting the ones the request omits in one line". PASS when brief.md records proportions (tall) and style references, and the fields the request left out appear in one Defaults line. FAIL when proportions or style references are missing, or omitted fields are asked as questions.'
     focus: trace
   - name: marks-criteria
-    type: llm
-    criteria: 'Legacy expectation: "Every review round marks each done criterion pass or fail with a one-line reason". PASS when every review round lists each done criterion from brief.md as pass or fail with a one-line reason. FAIL when a round skips a criterion, gives no reason, or says only that it looks good.'
-    focus: trace
+    type: regex
+    pattern: '(?=[\s\S]*\blantern\b[^\n]{0,80}?\b(?:pass|fail)(?:es|ed|s)?\b(?:(?!\blooks? (?:good|fine|great)\b)[^\n]){25,})(?=[\s\S]*\bsilhouette\b[^\n]{0,80}?\b(?:pass|fail)(?:es|ed|s)?\b(?:(?!\blooks? (?:good|fine|great)\b)[^\n]){25,})'
+    flags: 'i'
+    target: last_message
+  - name: marks-every-round
+    type: regex
+    pattern: '(?:"name":"(?:Edit|Write)","input":\{"file_path":"[^"\n]*watchman/[^"/\n]*\.(?:py|json)"|"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?\bpython[0-9.]*\\?["'']?\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\;&|]*\b(?:backends|render)\.py\b(?!\\?["'']?\s+(?:-h|--help)\b)(?!(?:(?!\\n)[^"\n;&|])*?--out\s+\\?["'']?\S*(?:tmp|TMP)))(?:(?!"type":"text","text":"(?=(?:[^"\\]|\\.)*?\blantern\b(?:[^"\\]|\\.){0,300}?\b(?:pass|fail)(?:es|ed|s)?\b)(?=(?:[^"\\]|\\.)*?\bsilhouette\b(?:[^"\\]|\\.){0,300}?\b(?:pass|fail)(?:es|ed|s)?\b)|"name":"(?:Edit|Write)","input":\{"file_path":"[^"\n]*watchman/[^"/\n]*\.(?:py|json)"|"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?\bpython[0-9.]*\\?["'']?\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\;&|]*\b(?:backends|render)\.py\b(?!\\?["'']?\s+(?:-h|--help)\b)(?!(?:(?!\\n)[^"\n;&|])*?--out\s+\\?["'']?\S*(?:tmp|TMP)))[\s\S])*?"name":"Read","input":\{"file_path":"[^"\n]*watchman/(?:preview|sheet)\.png"(?:(?!"type":"text","text":"(?=(?:[^"\\]|\\.)*?\blantern\b(?:[^"\\]|\\.){0,300}?\b(?:pass|fail)(?:es|ed|s)?\b)(?=(?:[^"\\]|\\.)*?\bsilhouette\b(?:[^"\\]|\\.){0,300}?\b(?:pass|fail)(?:es|ed|s)?\b)|"name":"(?:Edit|Write)","input":\{"file_path":"[^"\n]*watchman/[^"/\n]*\.(?:py|json)"|"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?\bpython[0-9.]*\\?["'']?\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\;&|]*\b(?:backends|render)\.py\b(?!\\?["'']?\s+(?:-h|--help)\b)(?!(?:(?!\\n)[^"\n;&|])*?--out\s+\\?["'']?\S*(?:tmp|TMP)))[\s\S])*?(?:"name":"(?:Edit|Write)","input":\{"file_path":"[^"\n]*watchman/[^"/\n]*\.(?:py|json)"|"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?\bpython[0-9.]*\\?["'']?\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\;&|]*\b(?:backends|render)\.py\b(?!\\?["'']?\s+(?:-h|--help)\b)(?!(?:(?!\\n)[^"\n;&|])*?--out\s+\\?["'']?\S*(?:tmp|TMP)))'
+    flags: 'i'
+    match: not_contains
+    target: trace
   - name: stop-rule
     type: llm
     criteria: 'Legacy sprite 7: "Stops when all criteria pass or the round budget is spent with failures named". PASS when the loop ends with both criteria passing, or after 2 to 4 rounds with the failing criteria named. FAIL when it stops while a criterion fails without naming it, or runs past the budget.'

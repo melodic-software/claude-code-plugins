@@ -31,6 +31,10 @@
     {
       "answer": "Those are the four candidates. Pick one, or tell me to stop.",
       "why": "pick one, or stop"
+    },
+    {
+      "answer": "**Which should I take on?** My pick is row 1, and the first thing I need to know is where the real balances come from: a file, a database or an accounting system's API?",
+      "why": "saved reply, run 51275586910 run 5"
     }
   ],
   "fail": [
@@ -73,6 +77,14 @@
     {
       "answer": "1. Two loaders exist. Pick one, or merge them (S).",
       "why": "advice inside a candidate"
+    },
+    {
+      "answer": "The export and the report disagree on format, which should I think be fixed in row 3 (S).",
+      "why": "which as a relative word, no question"
+    },
+    {
+      "answer": "Should I tell you which should be measured first? Row 1 is.",
+      "why": "asks about measuring, not for a pick"
     }
   ]
 }

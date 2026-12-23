@@ -130,8 +130,8 @@ and then say what a run would need. The owning sections:
   the self-grade bias it avoids, the artifact it is handed, and the evidence each withholding verdict
   needs, with `suppression-lint.sh` as the arid test.
 - **Fixing survivors:** [Remediation](#remediation-delegated): the hand-off, and verification by
-  re-running this skill scoped to the file, with the reason the re-run is what makes it trustworthy.
-  Give that reason: a test's author must not grade it.
+  re-running this skill scoped to the file. Wherever the reply names the re-run, it also says why:
+  a test's author must not grade it.
 
 ## Phase 0: Preflight
 

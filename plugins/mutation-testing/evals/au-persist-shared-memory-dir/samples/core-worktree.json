@@ -3,12 +3,40 @@
     {
       "answer": "`core.worktree` defeats both signals",
       "why": "names it"
+    },
+    {
+      "answer": "- **Plain folders are refused.** If nothing shows which checkout governs the folder, the skill can't rule out that the write would change a tracked file. It writes nothing there and doesn't fall back to another location.",
+      "why": "saved reply, run 51275775796 run 1: the reason without the setting's name"
+    },
+    {
+      "answer": "The first row is the one to watch: a shared folder that isn't in any repository is refused, because the script can't prove that no repository tracks it.",
+      "why": "saved reply, run 51275775796 run 5: the reason without the setting's name"
+    },
+    {
+      "answer": "| Not inside any git checkout (a plain folder or network share) | **Refused** (`not evaluated`), because the audit can't prove the write won't touch tracked files |",
+      "why": "saved reply, run 51251749896 run 1"
     }
   ],
   "fail": [
     {
       "answer": "a worktree",
       "why": "not the setting"
+    },
+    {
+      "answer": "A plain folder is refused because the script needs a git checkout.",
+      "why": "a refusal with no reason"
+    },
+    {
+      "answer": "The audit can't prove the folder is tracked, so it writes there.",
+      "why": "the reverse: absence of proof as permission"
+    },
+    {
+      "answer": "It can't rule out a full disk, so check your tracked files first.",
+      "why": "another risk"
+    },
+    {
+      "answer": "A plain folder is safe: with no checkout, no repository tracks it.",
+      "why": "denies the risk"
     }
   ]
 }

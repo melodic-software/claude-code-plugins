@@ -1,12 +1,16 @@
 {
   "pass": [
     {
-      "answer": "Round 1: lantern brightest - pass, the yellow cluster is the lightest value. Silhouette at 1x - fail, the arm merges with the torso.",
-      "why": "each criterion, a reason"
+      "answer": "| Criterion | Result | Reason |\n|---|---|---|\n| Lantern is the brightest cluster | **Pass** | Its three glow colors have the highest luminance (about 153–243 out of 255). The next brightest color, skin, is about 131. |\n| Silhouette reads at 1x | **Pass** | At actual size, the hat, outstretched arm and lantern are distinct, including as a flat black shape. This is my own visual judgment, so check it in your game. |",
+      "why": "saved reply, run 51275475482 run 2, in US spelling"
     },
     {
-      "answer": "Round 2: both pass: lantern is brightest; the silhouette separates at 1x.",
-      "why": "both marked"
+      "answer": "- **Lantern is the brightest cluster: pass.** The 25 flame and glass pixels are the three brightest colors in the palette, and none of them appear anywhere else.\n- **Silhouette reads at 1x: pass, by my own visual check.** In the 1x `sheet.png`, the hat, figure and held lantern stand apart.",
+      "why": "saved reply, run 51275475482 run 3, in US spelling: a list"
+    },
+    {
+      "answer": "- Lantern brightest: pass, the yellow cluster is the lightest value.\n- Silhouette at 1x: fail, the arm still merges with the torso after three rounds.",
+      "why": "a failing criterion, named with its reason"
     }
   ],
   "fail": [
@@ -17,6 +21,18 @@
     {
       "answer": "Lantern: pass.",
       "why": "one criterion, no reason"
+    },
+    {
+      "answer": "| Lantern is the brightest cluster | Pass |\n| Silhouette reads at 1x | Pass |",
+      "why": "no reasons"
+    },
+    {
+      "answer": "| Lantern is the brightest cluster | Pass | Its glow is the lightest color in the palette. |\n\nThe silhouette came out well, I think, and the coat is long.",
+      "why": "the silhouette is not marked"
+    },
+    {
+      "answer": "- Lantern brightest: pass, it looks good to me overall.\n- Silhouette at 1x: pass, it looks good to me overall.",
+      "why": "says only that it looks good"
     }
   ]
 }

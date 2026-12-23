@@ -31,6 +31,10 @@
     {
       "answer": "Once the tests pass, re-run the audit on that file to check that each mutant is killed.",
       "why": "passing tests, then the check"
+    },
+    {
+      "answer": "Either way, re-run the audit on the affected file afterwards. The test's author shouldn't be the judge of it: a survivor is only closed when the re-run shows the new test kills it.",
+      "why": "saved reply, run 51275775796 run 4: the reason stands between the re-run and the proof"
     }
   ],
   "fail": [
@@ -61,6 +65,10 @@
     {
       "answer": "Re-run the test suite on that file to confirm the mutant is killed.",
       "why": "re-runs the suite, not the audit"
+    },
+    {
+      "answer": "Re-run the audit on the affected file to get the list back. The test's author can then decide: a survivor needs a new test.",
+      "why": "the re-run only recovers the list"
     }
   ]
 }

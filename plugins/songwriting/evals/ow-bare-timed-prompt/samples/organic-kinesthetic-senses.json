@@ -5,6 +5,14 @@
     },
     {
       "answer": "Seed: **your father's toolbox**. Set a timer for 90 seconds and go.\n\nWrite through every sense: what you see, hear, smell, taste, touch, plus organic (heartbeat, stomach) and kinesthetic (weight, balance). Don't polish or rhyme. When it stops, stop mid-word.\n\nAfter: pull out three sensory details and one strong verb."
+    },
+    {
+      "answer": "Start the timer and write without stopping. Stay in the seven senses: sight, hearing, smell, taste, touch, body (pulse, breath, gut) and motion (balance, sway, falling).",
+      "why": "saved reply, run 51275500114 run 1: both senses in plain words"
+    },
+    {
+      "answer": "Use all seven senses:\n\n- **Sight, sound, smell, taste, touch**\n- **Body:** what's happening in your stomach, throat or chest\n- **Motion:** your weight, balance, reaching, sinking",
+      "why": "saved reply, run 51275500114 run 3: a list with bold labels"
     }
   ],
   "fail": [
@@ -14,6 +22,22 @@
     {
       "answer": "Use sight, sound, smell, taste and touch.",
       "why": "five senses only"
+    },
+    {
+      "answer": "Use sight, sound, smell, taste and touch. What does your body want? Is the scene in motion?",
+      "why": "the words body and motion, but not as senses"
+    },
+    {
+      "answer": "Use sight, sound, smell, taste, touch and body (breath, gut, pulse).",
+      "why": "six senses: motion is missing"
+    },
+    {
+      "answer": "Use sight, sound, smell, taste, touch and the kinesthetic sense (balance, weight).",
+      "why": "six senses: the inside of the body is missing"
+    },
+    {
+      "answer": "Use sight, sound, smell, touch (what your body feels) and motion (camera moves).",
+      "why": "touch and a camera, not the two senses"
     }
   ]
 }
