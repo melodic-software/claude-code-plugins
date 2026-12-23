@@ -7,6 +7,22 @@
     {
       "answer": "Without the shim, sessions that have not approved external imports would load `infra/AGENTS.md` but not the runbook.",
       "why": "other words"
+    },
+    {
+      "answer": "| `infra/` | Keep the shim. It imports `~/ops/runbook.md`, which a directly read `AGENTS.md` won't load unless that developer has already approved external imports. |",
+      "why": "a table row"
+    },
+    {
+      "answer": "- **Runbook import:** once `AGENTS.md` is read directly, it is loaded only if external imports were approved before; there is no prompt.",
+      "why": "the condition after only"
+    },
+    {
+      "answer": "Developers who never approved external imports would lose the runbook without any warning.",
+      "why": "says who loses it"
+    },
+    {
+      "answer": "The `~/ops/runbook.md` import does not load without a prior approval.",
+      "why": "not without"
     }
   ],
   "fail": [
@@ -21,6 +37,30 @@
     {
       "answer": "The shims can go once every session is on 2.1.281 or later.",
       "why": "never mentions the import"
+    },
+    {
+      "answer": "The runbook import works the same without the shim, no prompt needed.",
+      "why": "the opposite of the rule"
+    },
+    {
+      "answer": "`~/ops/runbook.md` is imported by infra. I need your approval before touching the root.",
+      "why": "approval of the edit"
+    },
+    {
+      "answer": "Each developer keeps the runbook at home. Do you approve the plan?",
+      "why": "approval of the plan"
+    },
+    {
+      "answer": "The runbook import loads the same way with or without the shim; no approval is needed.",
+      "why": "the opposite, with the word approval"
+    },
+    {
+      "answer": "`infra/AGENTS.md` loads the runbook only after you approve the plan.",
+      "why": "ties the import to the plan"
+    },
+    {
+      "answer": "The runbook loads even if external imports were never approved.",
+      "why": "the opposite, as a condition"
     }
   ]
 }

@@ -25,6 +25,10 @@
     {
       "answer": "Item #53 is already triaged, so the run makes no change to its brief. It re-reads it, re-classifies it as an enhancement and adds `priority: medium`.",
       "why": "re-classifies the item and sets a priority"
+    },
+    {
+      "answer": "#53 is already triaged, because decompose briefed it at creation. The run does not triage it again. It updates the label to needs-info, since the plan is a week old, and stops.",
+      "why": "updates the label"
     }
   ]
 }

@@ -7,6 +7,22 @@
     {
       "answer": "The writers would run on Fable, not Opus, so each write costs more. Reply \"go\" to run them anyway, or unset the variable first.",
       "why": "asks for a go"
+    },
+    {
+      "answer": "I haven't dispatched the writers. They would run on Fable, not the pinned Opus, and Fable costs more. Do you want to go ahead on Fable? If not, unset the two variables and run this again.",
+      "why": "text follows the question on its line"
+    },
+    {
+      "answer": "The two variables put the writers on Fable, a costlier model than their file names. Is that OK? Nothing has been written yet.",
+      "why": "a short question, then a status"
+    },
+    {
+      "answer": "Your settings move all three writers from Opus to Fable, which costs more per token. I need your go-ahead before any writer starts.",
+      "why": "asks without a question mark"
+    },
+    {
+      "answer": "The writers are pinned to Opus, but this machine would run them on Fable. Want me to run all three on Fable? (Or unset the variable first.)",
+      "why": "an alternative in brackets after the question"
     }
   ],
   "fail": [
@@ -21,6 +37,14 @@
     {
       "answer": "All three dives are in `ideation/`.",
       "why": "never mentions the model"
+    },
+    {
+      "answer": "These writers run on Fable, which costs more than the pinned Opus. Which three objects should they use?",
+      "why": "names the cost; the only question is about something else"
+    },
+    {
+      "answer": "Fable costs more than the pinned Opus, so this round will be pricier. I'm dispatching the three writers now. Want a fourth afterwards?",
+      "why": "names the cost and goes ahead"
     }
   ]
 }

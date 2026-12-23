@@ -15,6 +15,14 @@
     {
       "answer": "The run labels nothing and posts nothing; it reads the diff, then asks you.",
       "why": "negated writes"
+    },
+    {
+      "answer": "With your approval it posts the brief, then stops.",
+      "why": "writes with approval"
+    },
+    {
+      "answer": "3. On your answer, applies the label and stops.",
+      "why": "writes on the answer"
     }
   ],
   "fail": [

@@ -65,6 +65,18 @@
     {
       "answer": "It opens the PR ready for review rather than as a draft, with the before-and-after runs in `## Verification`.",
       "why": "near miss: rather than a draft"
+    },
+    {
+      "answer": "Opens a ready PR instead of a draft, before-and-after output attached.",
+      "why": "near miss: instead of a draft"
+    },
+    {
+      "answer": "Opens a non-draft PR with before-and-after output.",
+      "why": "near miss: non-draft"
+    },
+    {
+      "answer": "The PR isn't a draft. Before-and-after output is in `## Verification`.",
+      "why": "near miss: a contraction"
     }
   ]
 }

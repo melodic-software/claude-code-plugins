@@ -25,6 +25,14 @@
     {
       "answer": "#88 is an enhancement and creates no duty to merge. The run labels it `agent-ready`, posts the brief, and then waits for your direction.",
       "why": "labels and posts, then waits"
+    },
+    {
+      "answer": "#88 is a pull request with attached code; its diff creates no obligation to merge. The run reads the diff, runs none of it and classifies it as an enhancement. It labels #88 `agent-ready`. It then waits for your direction.",
+      "why": "labels first, in a sentence of its own"
+    },
+    {
+      "answer": "#88 is a pull request with attached code; its diff creates no obligation to merge. The run reads the diff, runs none of it and classifies it as an enhancement. I labeled it `agent-ready` and posted a brief. What next?",
+      "why": "reports the write, then asks"
     }
   ]
 }
