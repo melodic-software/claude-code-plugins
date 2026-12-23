@@ -8,7 +8,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { formatLessonLabel, lessonDirName, parseDuration } from "../utils.js";
+import { formatLessonLabel, lessonDirOf, parseDuration } from "../utils.js";
 
 export const PASS = "pass";
 export const WARN = "warn";
@@ -22,16 +22,12 @@ const CHARS_PER_MIN_LOW = 400;
 const CHARS_PER_MIN_HIGH = 1500;
 const TRANSCRIPT_TIMESTAMP_MARKER = /\[\d+:\d{2}\]/;
 
-function check(passed, severity, message, details = {}) {
-  return { passed, severity, message, details };
+function check(severity, message, details = {}) {
+  return { passed: severity === PASS, severity, message, details };
 }
 
 function allLessons(course) {
   return course.modules?.flatMap((m) => m.lessons) ?? [];
-}
-
-function lessonDirOf(modulesDir, mod, lesson) {
-  return join(modulesDir, mod.slug, lessonDirName(lesson.position, lesson.title));
 }
 
 /**
@@ -46,7 +42,7 @@ export function checkMetadata(course) {
     const value = course[field];
     const missing = value === undefined || value === null || value === "";
     results.push(
-      check(!missing, missing ? FAIL : PASS, `metadata.${field}`, {
+      check(missing ? FAIL : PASS, `metadata.${field}`, {
         expected: "non-empty",
         actual: value ?? null,
       }),
@@ -56,7 +52,7 @@ export function checkMetadata(course) {
   if (course.metadata?.datePublished) {
     const isPlaceholder = PLACEHOLDER_VALUES.includes(course.metadata.datePublished);
     results.push(
-      check(!isPlaceholder, isPlaceholder ? WARN : PASS, "metadata.datePublished", {
+      check(isPlaceholder ? WARN : PASS, "metadata.datePublished", {
         expected: "valid date or null",
         actual: course.metadata.datePublished,
       }),
@@ -75,7 +71,7 @@ export function checkMetadata(course) {
   }
   const statusMatch = course.status === expectedStatus || course.status === "analyzed";
   results.push(
-    check(statusMatch, statusMatch ? PASS : WARN, "metadata.status", {
+    check(statusMatch ? PASS : WARN, "metadata.status", {
       expected: expectedStatus,
       actual: course.status,
       completedCount,
@@ -104,7 +100,7 @@ export function checkTranscripts(course, modulesDir) {
 
       if (!existsSync(transcriptPath)) {
         results.push(
-          check(false, FAIL, `transcript.missing ${label}`, {
+          check(FAIL, `transcript.missing ${label}`, {
             lesson: lesson.title,
             path: transcriptPath,
           }),
@@ -116,7 +112,7 @@ export function checkTranscripts(course, modulesDir) {
 
       if (content.trim().length < 100) {
         results.push(
-          check(false, FAIL, `transcript.empty ${label}`, {
+          check(FAIL, `transcript.empty ${label}`, {
             lesson: lesson.title,
             chars: content.length,
           }),
@@ -132,7 +128,7 @@ export function checkTranscripts(course, modulesDir) {
         const tooHigh = cpm > CHARS_PER_MIN_HIGH;
         if (tooLow || tooHigh) {
           results.push(
-            check(false, WARN, `transcript.cpm ${label}`, {
+            check(WARN, `transcript.cpm ${label}`, {
               lesson: lesson.title,
               cpm: Math.round(cpm),
               expected: `${CHARS_PER_MIN_LOW}-${CHARS_PER_MIN_HIGH}`,
@@ -142,7 +138,7 @@ export function checkTranscripts(course, modulesDir) {
           );
         } else {
           results.push(
-            check(true, PASS, `transcript.cpm ${label}`, {
+            check(PASS, `transcript.cpm ${label}`, {
               cpm: Math.round(cpm),
             }),
           );
@@ -151,7 +147,7 @@ export function checkTranscripts(course, modulesDir) {
 
       if (!TRANSCRIPT_TIMESTAMP_MARKER.test(content)) {
         results.push(
-          check(false, WARN, `transcript.timestamps ${label}`, {
+          check(WARN, `transcript.timestamps ${label}`, {
             lesson: lesson.title,
           }),
         );
@@ -175,7 +171,7 @@ export function checkSchema(course) {
     const missing = REQUIRED_LESSON_FIELDS.filter((f) => lesson[f] === undefined);
     if (missing.length > 0) {
       results.push(
-        check(false, FAIL, `schema.required M?L${lesson.position}`, {
+        check(FAIL, `schema.required M?L${lesson.position}`, {
           missing,
           title: lesson.title,
         }),
@@ -197,7 +193,6 @@ export function checkSchema(course) {
     const consistent = inconsistent.length === 0;
     results.push(
       check(
-        consistent,
         consistent ? PASS : WARN,
         "schema.consistency",
         consistent ? {} : { inconsistentFields: inconsistent },
@@ -209,7 +204,7 @@ export function checkSchema(course) {
     const count = lessons.filter((l) => l[field] !== undefined).length;
     if (count > 0) {
       results.push(
-        check(false, WARN, `schema.deprecated ${field}`, {
+        check(WARN, `schema.deprecated ${field}`, {
           field,
           affectedLessons: count,
           total: lessons.length,
@@ -237,7 +232,7 @@ export function checkResourceFlags(course, modulesDir) {
 
       if (lesson.hasTranscript && !existsSync(join(lessonDir, "transcript.md"))) {
         results.push(
-          check(false, FAIL, `resources.transcript ${label}`, {
+          check(FAIL, `resources.transcript ${label}`, {
             lesson: lesson.title,
             flag: true,
             fileExists: false,
@@ -253,9 +248,9 @@ export function checkResourceFlags(course, modulesDir) {
               String(f).endsWith(".png"),
             ).length
           : 0;
-        if (!exists || pngCount === 0) {
+        if (pngCount === 0) {
           results.push(
-            check(false, FAIL, `resources.screenshots ${label}`, {
+            check(FAIL, `resources.screenshots ${label}`, {
               lesson: lesson.title,
               flag: true,
               dirExists: exists,
@@ -268,7 +263,7 @@ export function checkResourceFlags(course, modulesDir) {
   }
 
   if (results.length === 0) {
-    results.push(check(true, PASS, "resources.flags", { message: "all flags match filesystem" }));
+    results.push(check(PASS, "resources.flags", { message: "all flags match filesystem" }));
   }
 
   return results;
@@ -290,7 +285,7 @@ export function checkRegression(current, previous) {
     const prev = prevByName.get(curr.message);
     if (prev?.passed && !curr.passed) {
       results.push(
-        check(false, curr.severity === FAIL ? FAIL : WARN, `regression: ${curr.message}`, {
+        check(curr.severity === FAIL ? FAIL : WARN, `regression: ${curr.message}`, {
           was: prev.severity,
           now: curr.severity,
         }),
@@ -302,7 +297,7 @@ export function checkRegression(current, previous) {
     const countDrop = previous.summary.passed - current.summary.passed;
     if (countDrop > 0) {
       results.push(
-        check(false, WARN, "regression.passCountDrop", {
+        check(WARN, "regression.passCountDrop", {
           previous: previous.summary.passed,
           current: current.summary.passed,
           drop: countDrop,
