@@ -1,4 +1,4 @@
-import { TIERS, sync } from "./dom-utils.js";
+import { TIERS, plural, sync } from "./dom-utils.js";
 import { icon } from "./icons.js";
 import { qrSvg } from "./qr.js";
 
@@ -11,11 +11,11 @@ const DECIDED = {
 
 export function initSettingsPopups(ctx) {
   const {
-    Core, E, ui, phone, store, btn, ibtn, swRow, toggledKeys, Kit, guarded, flash, fail,
+    Core, E, ui, phone, store, btn, ibtn, swRow, dialogEl, toggledKeys, Kit, guarded, flash, fail,
     st, disp, since, nameOf, laterItems, copyOut,
   } = ctx;
 
-  const settingsPop = E("div", "vf-pop vf-settings"); settingsPop.setAttribute("role", "dialog"); settingsPop.setAttribute("aria-label", "Session settings"); settingsPop.hidden = true;
+  const settingsPop = dialogEl("vf-pop vf-settings", { label: "Session settings" });
   settingsPop.append(E("h2", "vf-pop-title", "Session settings"), E("p", "vf-pop-note", "Changes apply to everyone right away."));
   const switches = {};
   for (const [k, label, desc] of [
@@ -44,7 +44,6 @@ export function initSettingsPopups(ctx) {
   }
   const newGuestBtn = btn("vf-menu-item vf-menu-plain", "New guest link");
   const newOwnerBtn = btn("vf-menu-item vf-menu-plain", "New owner link");
-  newOwnerBtn.hidden = Core.ownerDevice() != null;
   const endBtn = btn("vf-menu-item", "End session");
   const endNote = E("p", "vf-pop-note vf-sub-note");
   const removedHead = E("h3", "vf-pop-sub", "Removed people");
@@ -53,7 +52,7 @@ export function initSettingsPopups(ctx) {
     E("p", "vf-pop-note vf-sub-note", "A new guest link stops the old one letting new people in; people already here stay. A new owner link reloads this page on it."),
     newGuestBtn, newOwnerBtn, endBtn, endNote, removedHead, removedList);
 
-  const sharePop = E("div", "vf-pop vf-share"); sharePop.setAttribute("role", "dialog"); sharePop.setAttribute("aria-label", "Invite people"); sharePop.hidden = true;
+  const sharePop = dialogEl("vf-pop vf-share", { label: "Invite people" });
   const shareField = E("input", "vf-input vf-share-url"); shareField.readOnly = true; shareField.setAttribute("aria-label", "Guest link");
   const shareRow = E("div", "vf-crow");
   const copyBtn = btn("vf-btn vf-btn-primary", "Copy link");
@@ -64,7 +63,7 @@ export function initSettingsPopups(ctx) {
   const linkNote = E("p", "vf-pop-note");
   sharePop.append(E("h2", "vf-pop-title", "Invite people"), shareNew, shareField, shareRow, linkNote);
 
-  const keysPop = E("div", "vf-pop vf-keys"); keysPop.setAttribute("role", "dialog"); keysPop.setAttribute("aria-label", "Help"); keysPop.hidden = true;
+  const keysPop = dialogEl("vf-pop vf-keys", { label: "Help" });
   keysPop.tabIndex = -1;
   const keyList = E("dl", "vf-keylist");
   for (const [k, d] of [["← →", "Previous or next question"], ["↑ ↓", "Move between answers"], ["V", "Vote for the selected answer"], ["Enter", "Write your answer"], ["?", "Show this help"], ["Esc", "Close a panel or the reader"]]) {
@@ -74,7 +73,7 @@ export function initSettingsPopups(ctx) {
   keysPop.append(E("h2", "vf-pop-title", "Help"), E("p", "vf-pop-note", "A one-minute tour of the questions, your answer, other people's answers and the chat."), ctx.dom.helpList,
     Core.telemetry.notice("core-rec vf-help-rec"), E("h3", "vf-pop-sub", "Keyboard shortcuts"), keyList, E("p", "vf-pop-note", "They work when you are not typing in a field."));
 
-  const introPop = E("div", "vf-pop vf-intropop"); introPop.setAttribute("role", "dialog"); introPop.setAttribute("aria-labelledby", "vf-intropop-h"); introPop.hidden = true;
+  const introPop = dialogEl("vf-pop vf-intropop", { labelledby: "vf-intropop-h" });
   const ipH = E("h2", "vf-pop-title", "Why you're here"); ipH.id = "vf-intropop-h";
   const ipText = E("p", "vf-intropop-t"), ipGoal = E("p", "vf-pop-note vf-intropop-goal");
   const ipEdit = btn("vf-btn vf-btn-ghost vf-btn-sm", "Edit in Host view");
@@ -88,9 +87,9 @@ export function initSettingsPopups(ctx) {
     ctx.fn.openSurface(introPop, anchor);
   }
   introBtn.onclick = () => (ui.pop === introPop ? ctx.fn.closePop() : openIntro(introBtn));
-  ipEdit.onclick = () => { ctx.fn.closePop(); ctx.fn.setMode("host"); if (phone.matches) ctx.fn.setTab("host"); requestAnimationFrame(() => ctx.dom.hIntroIn.focus()); };
+  ipEdit.onclick = () => { ctx.fn.closePop(); ctx.fn.showMode("host"); requestAnimationFrame(() => ctx.dom.hIntroIn.focus()); };
 
-  const decPop = E("div", "vf-pop vf-decpop"); decPop.setAttribute("role", "dialog"); decPop.setAttribute("aria-labelledby", "vf-decpop-h"); decPop.hidden = true;
+  const decPop = dialogEl("vf-pop vf-decpop", { labelledby: "vf-decpop-h" });
   const dpH = E("h2", "vf-pop-title", "Decisions"); dpH.id = "vf-decpop-h";
   const dpList = E("ol", "vf-history"); dpList.setAttribute("aria-label", "Decisions, oldest first");
   const dpEmpty = E("p", "vf-pop-note", "No decision yet.");
@@ -107,7 +106,7 @@ export function initSettingsPopups(ctx) {
   }
   function openDecisions(anchor) { fillDecisions(dpList, Core.state.decisions, true); dpEmpty.hidden = Core.state.decisions.length > 0; ctx.fn.openSurface(decPop, anchor); }
 
-  const healthPop = E("div", "vf-pop vf-healthpop"); healthPop.setAttribute("role", "dialog"); healthPop.setAttribute("aria-labelledby", "vf-healthpop-h"); healthPop.hidden = true;
+  const healthPop = dialogEl("vf-pop vf-healthpop", { labelledby: "vf-healthpop-h" });
   const hpH = E("h2", "vf-pop-title", "Host Health"); hpH.id = "vf-healthpop-h";
   const hpRefresh = btn("vf-btn vf-btn-ghost vf-btn-sm vf-health-refresh", "Refresh");
   const hpStatus = E("p", "vf-pop-note vf-health-status"); hpStatus.setAttribute("role", "status");
@@ -132,7 +131,7 @@ export function initSettingsPopups(ctx) {
   function openHealth(anchor) { ctx.fn.openSurface(healthPop, anchor); loadHealth(); }
   hpRefresh.onclick = loadHealth;
 
-  const editPop = E("div", "vf-pop vf-editpop"); editPop.setAttribute("role", "dialog"); editPop.setAttribute("aria-labelledby", "vf-editpop-h"); editPop.hidden = true;
+  const editPop = dialogEl("vf-pop vf-editpop", { labelledby: "vf-editpop-h" });
   const epH = E("h2", "vf-pop-title", "Edit this answer"); epH.id = "vf-editpop-h";
   const epNote = E("p", "vf-pop-note", "Everyone sees \"Edited by the host\" on it. Earlier versions stay here, for you only.");
   const epTa = E("textarea", "vf-ta vf-edit-ta"); epTa.maxLength = 2000; epTa.rows = 4; epTa.setAttribute("aria-label", "Answer text");
@@ -169,7 +168,7 @@ export function initSettingsPopups(ctx) {
     .then(() => flash(a.hidden ? "Shown again to everyone." : "Hidden from everyone else and from Claude's digest. Its author still sees it, marked."))
     .catch(fail);
 
-  const devicePop = E("div", "vf-pop vf-devicepop"); devicePop.setAttribute("role", "dialog"); devicePop.setAttribute("aria-label", "Use on another device"); devicePop.hidden = true;
+  const devicePop = dialogEl("vf-pop vf-devicepop", { label: "Use on another device" });
   const qrBox = E("div", "vf-qr");
   const devField = E("input", "vf-input vf-share-url"); devField.readOnly = true; devField.setAttribute("aria-label", "Your personal link");
   const devRow = E("div", "vf-crow"), devCopy = btn("vf-btn vf-btn-primary", "Copy link");
@@ -177,7 +176,7 @@ export function initSettingsPopups(ctx) {
   const devWarn = E("p", "vf-devwarn");
   devicePop.append(E("h2", "vf-pop-title", "Use on another device"), E("p", "vf-pop-note", "Scan this on your phone, or open the link in another browser. You stay the same person there, with your answers and votes."), qrBox, devField, devRow, devWarn);
 
-  const pairPop = E("div", "vf-pop vf-devicepop vf-pairpop"); pairPop.setAttribute("role", "dialog"); pairPop.setAttribute("aria-label", "Sign in on another device"); pairPop.hidden = true;
+  const pairPop = dialogEl("vf-pop vf-devicepop vf-pairpop", { label: "Sign in on another device" });
   const pairNote = E("p", "vf-pop-note"), pairQr = E("div", "vf-qr"), pairCode = E("p", "vf-pair-code"), pairWhen = E("p", "vf-pop-note");
   const pairRow = E("div", "vf-crow"), pairNew = btn("vf-btn vf-btn-ghost vf-btn-sm", "New code");
   pairRow.append(E("span", "vf-spacer"), pairNew);
@@ -234,7 +233,7 @@ export function initSettingsPopups(ctx) {
     if (!dev) newPairCode();
   }
 
-  const laterLine = n => `${n} Later item${n === 1 ? "" : "s"} will become tracker item${n === 1 ? "" : "s"}`;
+  const laterLine = n => `${plural(n, "Later item")} will become tracker item${n === 1 ? "" : "s"}`;
   const laterTail = () => { const n = laterItems().length; return n ? ` ${laterLine(n)}.` : ""; };
   newGuestBtn.onclick = guarded({ title: "Make a new guest link?", body: "The guest link you shared stops working: nobody new can join with it. People already here stay. You share the new link again.", ok: "Make new guest link" },
     () => Core.newGuestLink().then(() => { ctx.fn.openSurface(sharePop, ctx.dom.shareBtn.offsetParent ? ctx.dom.shareBtn : ctx.dom.gear); flash("New guest link made. Share it again."); }).catch(fail));
@@ -252,8 +251,7 @@ export function initSettingsPopups(ctx) {
   nativeShare.onclick = () => navigator.share?.({ title: "Join the interview", url: shareField.value }).catch(() => {});
 
   function renderSettingsPopups(S, s, url, reshare) {
-    if (!pairPop.hidden) fillPairList();
-    for (const [k, b] of Object.entries(switches)) b.setAttribute("aria-checked", String(k === "hideClaude" ? Boolean(s[k] ?? true) : !!s[k]));
+    for (const [k, b] of Object.entries(switches)) b.setAttribute("aria-checked", String(!!s[k]));
     for (const [k, b] of Object.entries(tierRows)) b.setAttribute("aria-checked", String(s.prototypeTiers.includes(k)));
     switches.signoff.disabled = !s.voting;
     const nLater = laterItems().length;
@@ -275,7 +273,7 @@ export function initSettingsPopups(ctx) {
     }, (li, p) => { li._p = p; li.firstChild.textContent = disp(nameOf(p)); ctx.fn.paintPersonActs(li._k, p, "removed"); });
   }
 
-  Object.assign(ctx, { linkKeeps, laterLine, fillDecisions, openDecisions, loadHealth, openHealth, fillHistory, openEdit, toggleHidden, openDevice, openPair, openIntro, renderSettingsPopups });
+  Object.assign(ctx, { laterLine, renderSettingsPopups });
   Object.assign(ctx.dom, { settingsPop, sharePop, keysPop, introPop, introBtn, decPop, dpList, dpEmpty, healthPop, editPop, devicePop, pairPop, newGuestBtn, newOwnerBtn, endBtn });
   Object.assign(ctx.fn, { linkKeeps, fillDecisions, openDecisions, openHealth, fillHistory, openEdit, toggleHidden, openDevice, openPair, openIntro, fillPairList });
 }
