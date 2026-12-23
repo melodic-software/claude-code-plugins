@@ -104,10 +104,6 @@
       "maxLines": 2180,
       "reason": "Legacy oversize test suite pending split"
     },
-    "lib/merge-readiness.sh": {
-      "maxLines": 1002,
-      "reason": "Legacy oversize source file pending split"
-    },
     "lib/prerequisites.mjs": {
       "maxLines": 1029,
       "reason": "Legacy oversize source file pending split"
@@ -502,10 +498,6 @@
     },
     "plugins/guardrails/hooks/merge-guard.sh": {
       "maxLines": 1046,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/guardrails/hooks/merge-readiness.sh": {
-      "maxLines": 1004,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/guardrails/hooks/run-guards.test.sh": {
@@ -1266,10 +1258,6 @@
     },
     "plugins/source-control/skills/pull-request/scripts/media.py": {
       "maxLines": 1043,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/source-control/skills/pull-request/scripts/merge-readiness.sh": {
-      "maxLines": 1004,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/speech/lib/prerequisites.mjs": {
