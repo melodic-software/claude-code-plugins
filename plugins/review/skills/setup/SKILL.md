@@ -88,8 +88,8 @@ a regular file). `apply` is the fix.
    default, unless the team wants the gate to see only CRITICAL findings or SUGGESTION ones too;
    `smell_baseline`: `default`, unless the team wants no smell check (`off`) or its own list, which
    [Design-smell list](#design-smell-list) writes and points the key at;
-   `native_suggestions`: `on`, the default, unless the team wants no line suggesting a Claude Code
-   command only the person can run;
+   `native_suggestions`: `on` when the team wants a line suggesting a Claude Code command only the
+   person can run; otherwise leave the key unset, since the default is `off`;
    `loosened_check_decision_record`: unset, the default, unless the team keeps a record of the
    decisions that allow a loosened check, in which case its https URL prefix ending in `/`). Propose and write
    only keys the schema

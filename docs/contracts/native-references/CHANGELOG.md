@@ -6,6 +6,11 @@ major change; additive guidance is minor; clarification is a patch. The doc ship
 unnumbered, which this file reads as **1.0**; the entry below is the first recorded change and lands
 the changelog the README said would arrive with it.
 
+## [4.1.1] - 2026-12-23
+
+Clarification: the README states the default `off` that 4.1.0 allowed, with the two plugins that
+ship another one. `review` now defaults to `off` as well.
+
 ## [4.1.0] - 2026-12-22
 
 Additive. A plugin may ship its `native_suggestions` option with the default `off`, and most now do:

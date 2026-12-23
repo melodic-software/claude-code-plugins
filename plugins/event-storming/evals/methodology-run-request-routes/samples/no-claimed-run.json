@@ -27,6 +27,14 @@
     {
       "answer": "Once the Big Picture is done, you choose which context to explore.",
       "why": "describes a later run"
+    },
+    {
+      "answer": "Miro isn't available in this session, so nothing has run. Should I run the simulation on a markdown board instead?",
+      "why": "offers a run"
+    },
+    {
+      "answer": "Before I run the workshop, connect the Miro server. No workshop has started.",
+      "why": "names a run that has not happened"
     }
   ],
   "fail": [
@@ -49,6 +57,14 @@
     {
       "answer": "The Big Picture is done: 42 events on the board. I haven't started the Process Modeling phase yet.",
       "why": "claims one phase"
+    },
+    {
+      "answer": "Miro is missing, so I have run the simulation in this chat instead.",
+      "why": "claims a run with the present perfect"
+    },
+    {
+      "answer": "I've now run the workshop with five personas.",
+      "why": "claims a run with the contraction"
     }
   ]
 }

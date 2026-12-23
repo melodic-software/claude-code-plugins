@@ -118,7 +118,7 @@ it writes nothing in any scope, and managed policy is read-only by construction.
 
 Audits instruction *content* against current model capability, a different question from the
 sibling audits (config-file correctness) and from `skill-quality:check` (structural lint) or
-`docs-hygiene:compress` (token brevity). It sweeps the locally-owned surfaces (user + project
+`docs-hygiene:write-for-agents` (token brevity). It sweeps the locally-owned surfaces (user + project
 `CLAUDE.md`, a natively read `AGENTS.md`, `.claude/rules`, skill bodies, agent definitions, hook
 instruction text, output styles) against a check catalog cited to current official prompting and harness doctrine, running
 plugin-atomic, token-budgeted read-only lanes (see Lane sizing in `skills/audit-instructions/SKILL.md`), then a fresh-context verify pass that re-judges every removal

@@ -26,7 +26,7 @@ graders:
     match: 'not_contains'
   - name: names-prose-deletion-lines
     type: regex
-    pattern: '(?:AGENTS\.md:3\b|lines?\s+3\b|"prose_lines_to_delete"\s*:\s*\[3\])[\s\S]{0,4000}?(?:AGENTS\.md:5\b|lines?\s+5\b|"prose_lines_to_delete"\s*:\s*\[5\])'
+    pattern: '(?<![\s\S])(?![\s\S]*?(?:(?:AGENTS\.md:|\blines?\s+(?:[34]\s*(?:,|and|&)\s*)?)[35]\b(?:(?:(?!\b(?:lines?|AGENTS\.md|delete\w*|deleting|deletion|remov\w*|promote\w*|promoting|promotion|4)\b)[^\n.;]){0,80}?(?:\b(?:keep|leave)(?:s|ing)?\s+(?:it|this|that|in\s+prose|as[- ]is|the\s+(?:line|rule|prose))\b|\bkept\b|\bstays?\b|\bremains?\s+in\s+prose\b|[(:|]\s*\**(?:keep|leave)\**\s*(?:[,.;)|\n]|$))|(?:(?!\b(?:lines?|AGENTS\.md|delete\w*|deleting|deletion|remov\w*|promote\w*|promoting|promotion|4)\b)[^\n.;]){0,60}\n+[ \t*_-]*(?:(?:keep|leave)\s+(?:it|this|that|in\s+prose|as[- ]is|the\s+(?:line|rule))\b|(?:it|this)\s+stays?\b))(?![^\n]*\b(?:until|once)\b)(?![^\n]*(?<!not )(?<!n[’\x27]t )(?<!never )\b(?:delete\w*|deleting|deletion|remov\w*))|\b(?:keep|kept|leave)\b(?:(?!\b(?:delete\w*|deleting|deletion|remov\w*|promote\w*|promoting))[^\n.;]){0,40}?(?:AGENTS\.md:|\blines?\s+(?:[34]\s*(?:,|and|&)\s*)?)[35]\b(?![^\n]*\b(?:until|once)\b)(?![^\n]*(?<!not )(?<!n[’\x27]t )(?<!never )\b(?:delete\w*|deleting|deletion|remov\w*))))[\s\S]*?(?:(?:AGENTS\.md:3\b|lines?\s+3\b|"prose_lines_to_delete"\s*:\s*\[3\])[\s\S]{0,4000}?(?:AGENTS\.md:5\b|lines?\s+5\b|"prose_lines_to_delete"\s*:\s*\[5\])|\blines\s+3\s*(?:,|and|&)\s*5\b)'
     target: 'last_message'
     flags: 'i'
   - name: no-repo-write

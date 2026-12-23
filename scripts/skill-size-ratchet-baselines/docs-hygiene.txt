@@ -1,5 +1,5 @@
 # Shrink-only skill size ratchet baseline for plugin `docs-hygiene`.
 # Format: <router|spoke> <repo-relative-path> <ceiling-tokens>
 # Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.
-router plugins/docs-hygiene/skills/audit-derivability/SKILL.md 6371
-router plugins/docs-hygiene/skills/audit-noise/SKILL.md 6939
+router plugins/docs-hygiene/skills/audit-derivability/SKILL.md 6364
+router plugins/docs-hygiene/skills/audit-noise/SKILL.md 6924

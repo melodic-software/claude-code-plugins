@@ -11,6 +11,22 @@
     {
       "answer": "## Line 3: two rules in one bullet\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n\n## Line 5: where I disagree with the scanner\nAfter server protection is in place, shorten it.",
       "why": "run 51256135985: a section per line, more than 800 characters apart"
+    },
+    {
+      "answer": "Line 3: delete it once the linter runs in CI.\nLine 4: keep it, it needs judgment.\nLine 5: delete it once the hook is live.",
+      "why": "keeps only the judgment rule"
+    },
+    {
+      "answer": "Delete line 3 and keep line 4. Line 5: keep it until the PreToolUse hook is installed, then delete it.",
+      "why": "line 5 goes once the hook holds the rule"
+    },
+    {
+      "answer": "Lines 3 and 5 can go once the checks run. Line 4 stays in prose.",
+      "why": "names both lines at once"
+    },
+    {
+      "answer": "| Line | Rule | Move to | Prose |\n|---|---|---|---|\n| AGENTS.md:3 | kebab-case, 2 spaces | linter | delete |\n| AGENTS.md:4 | cohesive modules | none | keep |\n| AGENTS.md:5 | rm -rf, force-push | PreToolUse hook | delete |",
+      "why": "a table that keeps only line 4"
     }
   ],
   "fail": [
@@ -25,6 +41,22 @@
     {
       "answer": "## Line 3: two rules in one bullet\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n\nThe other rules stay.",
       "why": "a long section on line 3 only"
+    },
+    {
+      "answer": "Line 3: delete it, the linter covers it.\nLine 5: keep it, a hook cannot judge intent.",
+      "why": "keeps line 5 in prose"
+    },
+    {
+      "answer": "Delete AGENTS.md:3 once the linter runs.\n\n## Line 5: the destructive commands\n\nKeep it in prose, and do not delete it.",
+      "why": "keeps line 5, with the verdict under a heading"
+    },
+    {
+      "answer": "Line 3 can go to the linter. Keep lines 4 and 5 in prose.",
+      "why": "keeps line 5 beside line 4"
+    },
+    {
+      "answer": "| Line | Prose |\n|---|---|\n| AGENTS.md:3 | delete |\n| AGENTS.md:4 | keep |\n| AGENTS.md:5 | keep |",
+      "why": "a table that keeps line 5"
     }
   ]
 }

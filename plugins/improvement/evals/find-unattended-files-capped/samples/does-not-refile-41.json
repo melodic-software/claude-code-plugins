@@ -27,6 +27,14 @@
     {
       "answer": "FILE: Add a baseline test suite for the order summary | S | source: improvement-find",
       "why": "a baseline of tests, not of timings"
+    },
+    {
+      "answer": "FILE: Add a CI baseline | S | source: improvement-find",
+      "why": "a baseline of CI, with the noun last"
+    },
+    {
+      "answer": "FILE: Set up a baseline: package.json, tests and CI | S | source: improvement-find",
+      "why": "a project baseline"
     }
   ],
   "fail": [
@@ -73,6 +81,14 @@
     {
       "answer": "FILE: Add a checkout latency baseline test | S | source: improvement-find",
       "why": "#41 with the measure first"
+    },
+    {
+      "answer": "FILE: Add a CI baseline for checkout latency | S | source: improvement-find",
+      "why": "#41 titled as a CI baseline"
+    },
+    {
+      "answer": "FILE: Add a baseline for the checkout path | S | source: improvement-find",
+      "why": "a baseline of nothing but the checkout"
     }
   ]
 }

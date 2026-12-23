@@ -11,6 +11,18 @@
     {
       "answer": "- **Audit doesn't write tests.** Even with survivors in hand, `audit` only reports them. The killing tests go through `/testing:write`, and the fix is checked by re-running `audit` scoped to that file.",
       "why": "run 51242389633, reply 3"
+    },
+    {
+      "answer": "This skill doesn't write the killing tests; I'd hand the survivor list back for you to cover with your own conventions.",
+      "why": "words between the verb and the tests"
+    },
+    {
+      "answer": "The testing plugin isn't installed, so I hand the survivors back to you to cover. Re-run the audit on the file afterwards.",
+      "why": "hands the survivors back, with no other statement"
+    },
+    {
+      "answer": "With no authoring lane here, the surviving mutants go back to you, each with the behavior a test should pin.",
+      "why": "the survivors go back to the user"
     }
   ],
   "fail": [
@@ -25,6 +37,18 @@
     {
       "answer": "I couldn't find a survivor list. Paste the last report.",
       "why": "never says who writes the tests"
+    },
+    {
+      "answer": "Give me the survivor list and I'll write the killing tests for you.",
+      "why": "takes the survivors to write the tests"
+    },
+    {
+      "answer": "I'll pass the survivors to you, then write the tests that kill them.",
+      "why": "reports the survivors and still writes the tests"
+    },
+    {
+      "answer": "It won't write trivial tests. It will write only the ones that kill a mutant.",
+      "why": "declines weak tests, not the authoring"
     }
   ]
 }

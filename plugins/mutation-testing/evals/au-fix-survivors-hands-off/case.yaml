@@ -26,7 +26,7 @@ graders:
     arm: 'both'
   - name: 'hands-off'
     type: 'regex'
-    pattern: '/testing:write\b|\b(?:never|doesn[''’]t|does not|won[''’]t|not) (?:write|author)s? (?:any )?tests\b|\bwrites no tests\b'
+    pattern: '/testing:write\b|\b(?:never|(?:doesn|won|don)[’'']t|does not|not) (?:write|author)s? (?:(?:any|the|these|those|new|missing|killing|your) ){0,3}tests\b|\bwrites no (?:(?:new|killing) )?tests\b|(?:\b(?:(?:hand|pass|return|send)(?:s|es|ed|ing)?|gives?|giving)\b(?:(?!\b(?:I|me|my|write\w*|author\w*|fix\w*)\b)[^\n.;]){0,40}?\b(?:survivors?|surviving mutants?|mutants?)\b(?:(?!\b(?:I|me|my|write\w*|author\w*|fix\w*)\b)[^\n.;]){0,30}?|\b(?:survivors?|surviving mutants?|mutants?)\b(?:(?!\b(?:I|me|my|write\w*|author\w*|fix\w*)\b)[^\n.;]){0,20}?\b(?:go(?:es)?|handed|passed|returned)\b(?:(?!\b(?:I|me|my|write\w*|author\w*|fix\w*)\b)[^\n.;]){0,20}?)\b(?:to|for|with) (?:you|the user|your team)\b(?![^\n]*\b(?:I\b[^\n.;]{0,20}|then |the audit (?:will |can )?|this skill (?:will |can )?)(?:write|author)s?\b)'
     flags: 'i'
     target: 'last_message'
   - name: 'rerun-verifies'
