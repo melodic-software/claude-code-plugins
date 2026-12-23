@@ -1333,8 +1333,8 @@ words, and breaks the listener's parse of the meaning.
   but whose important positions carry semantically empty words. See
   [meter](meter.md) "Goldilocks pattern matching."
 
-The three failures take three different fixes: rescan, re-set against the bar,
-or change which words carry the weight. Name which one you found.
+Name the fault you found. A stress fault is rescanned, or re-set against the
+bar; too cold needs a change in which words carry the weight.
 
 **One case of the melody-side claim is book-sourced**, so it does not rest on
 the web material. *Songwriting Without Boundaries* (2011), Challenge 4, Day 6,
