@@ -2,4 +2,6 @@
 bump: patch
 ---
 
-The comment lint and comment census read shell scripts about twice as fast. Results are unchanged.
+### Changed
+
+- The comment lint and comment census read shell scripts about twice as fast. Results are unchanged.
