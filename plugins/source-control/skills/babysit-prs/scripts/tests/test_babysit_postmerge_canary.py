@@ -2,8 +2,7 @@
 """The post-merge check in a repository without a silent-revert canary.
 
 Expected values come from GitHub's Actions API: a workflow that never existed
-answers 404, and a deleted one keeps its runs, answers 200 and has the state
-`deleted`.
+answers 404, and a deleted one keeps its runs and answers 200.
 """
 
 from __future__ import annotations
@@ -48,7 +47,7 @@ class NoCanaryWorkflow(CheckCase):
     canary signal; any other failed canary read stays unreadable, and the
     full-run reads are unchanged. The listing of a deleted workflow with old
     runs answers 200, so a merge with no canary run also asks whether the
-    workflow is still there and active."""
+    file is still there."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -72,7 +71,7 @@ class NoCanaryWorkflow(CheckCase):
         self.assertTrue(verdict.merges[0].verified)
         self.assertNotIn("canary-run-pending", verdict.merges[0].pending)
 
-    def test_an_active_canary_without_runs_still_holds_the_merge(self) -> None:
+    def test_a_present_canary_without_runs_still_holds_the_merge(self) -> None:
         self.gh.files[(CANARY_PATH, "")] = "on: push\n"
         verdict = self.check()
         self.assertTrue(verdict.readable)
@@ -83,17 +82,10 @@ class NoCanaryWorkflow(CheckCase):
         self.gh.add_runs(
             CANARY_WORKFLOW, "push", canary_run(5, created_at="2026-10-01T10:00:00Z")
         )
-        self.gh.workflow_states[CANARY_WORKFLOW] = "deleted"
         verdict = self.check()
         self.assertTrue(verdict.ok, verdict.reason)
         self.assertTrue(verdict.merges[0].verified)
         self.assertEqual(verdict.merges[0].pending, ())
-
-    def test_a_disabled_canary_verifies_on_the_dispatch_run(self) -> None:
-        self.gh.files[(CANARY_PATH, "")] = "on: push\n"
-        self.gh.workflow_states[CANARY_WORKFLOW] = "disabled_manually"
-        verdict = self.check()
-        self.assertTrue(verdict.merges[0].verified)
 
     def test_a_removed_canary_still_fails_the_merge_its_run_was_red_on(self) -> None:
         self.gh.add_runs(CANARY_WORKFLOW, "push", canary_run(21, "failure"))
@@ -106,11 +98,6 @@ class NoCanaryWorkflow(CheckCase):
         verdict = self.check()
         self.assertEqual(verdict.failures, ())
         self.assertEqual(verdict.merges[0].pending, ("canary-run-pending",))
-
-    def test_a_canary_without_a_state_is_unreadable(self) -> None:
-        self.gh.files[(CANARY_PATH, "")] = "on: push\n"
-        self.gh.workflow_states[CANARY_WORKFLOW] = ""
-        self.assert_unreadable("no state")
 
     def test_a_failed_workflow_file_read_is_unreadable(self) -> None:
         self.gh.fail_reads.add(f"contents/{CANARY_PATH}")

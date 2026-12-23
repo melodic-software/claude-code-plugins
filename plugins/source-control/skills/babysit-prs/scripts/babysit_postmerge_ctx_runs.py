@@ -16,7 +16,6 @@ from babysit_postmerge_constants import (
     ATTEMPT_JOBS_MAX,
     ATTEMPTS_VERSION,
     CANARY_PATH,
-    CANARY_WORKFLOW,
     FLAKE,
     FULL_RUN_EVENTS,
     FULL_RUN_WORKFLOW,
@@ -237,25 +236,13 @@ class _ContextRunsMixin:
         return self.replaced_cache[run.id]
 
     def canary_removed(self) -> bool:
-        """Whether no new canary run can come: the workflow file is absent on
-        the default branch, or the workflow's state is not `active`. The run
-        listing cannot tell: for a deleted workflow with old runs it answers
-        200. A failed read raises."""
+        """Whether the canary workflow file is absent on the default branch. The
+        run listing cannot tell: for a deleted workflow with old runs it answers
+        200. A disabled workflow is not removed. A failed read raises."""
         if self.canary_removed_cache is None:
-            pm = _pm()
-            self.canary_removed_cache = (
-                pm._default_branch_text(self.owner, self.name, CANARY_PATH) is None
-                or self._canary_state() != "active"
-            )
+            text = _pm()._default_branch_text(self.owner, self.name, CANARY_PATH)
+            self.canary_removed_cache = text is None
         return self.canary_removed_cache
-
-    def _canary_state(self) -> str:
-        label = f"{CANARY_WORKFLOW} state"
-        endpoint = f"repos/{self.owner}/{self.name}/actions/workflows/{CANARY_WORKFLOW}"
-        state = json_object(_pm()._read(["api", endpoint], label)).get("state")
-        if not isinstance(state, str) or not state:
-            raise PostMergeReadError(f"{label}: no state in the response")
-        return state
 
     def outcome(self, run: Run, *, attributable: bool) -> tuple[str, str]:
         """(state, detail). Attempt 1 decides; for a full run (`attributable`)

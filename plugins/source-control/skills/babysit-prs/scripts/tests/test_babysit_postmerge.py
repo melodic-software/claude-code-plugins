@@ -270,7 +270,6 @@ class FakeGh:
         self.branch_commits: list[dict[str, Any]] = []
         self.files: dict[tuple[str, str], str] = {(pm.CANARY_PATH, ""): "on: push\n"}
         self.workflow_status: dict[str, int] = {}
-        self.workflow_states: dict[str, str] = {}
 
     def add_runs(self, workflow: str, event: str, *runs: dict[str, Any]) -> None:
         self.runs.setdefault((workflow, event), []).extend(runs)
@@ -392,9 +391,6 @@ class FakeGh:
     def _rest_actions_misc(
         self, _args: list[str], endpoint: str
     ) -> subprocess.CompletedProcess[Any] | None:
-        _, _, workflow = endpoint.partition("/actions/workflows/")
-        if workflow and "/" not in workflow:
-            return completed({"state": self.workflow_states.get(workflow, "active")})
         if "/actions/runs/" in endpoint and endpoint.endswith("/rerun-failed-jobs"):
             return completed()
         if "/actions/artifacts?" in endpoint:
