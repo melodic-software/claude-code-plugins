@@ -319,9 +319,7 @@ cmd_plan() {
       local -A prefix=()
       local d rel
       ordered="$(for i in "${!keys[@]}"; do
-        d=.
-        [[ "${paths[$i]}" == */* ]] && d="${paths[$i]%/*}"
-        d="${d:-/}"
+        d="$(dirname "${paths[$i]}")"
         [[ -n "${prefix[$d]+set}" ]] || prefix[$d]="$(git_safe -C "$d" rev-parse --show-prefix 2>/dev/null)"
         rel="${prefix[$d]}${paths[$i]##*/}"
         c=1
