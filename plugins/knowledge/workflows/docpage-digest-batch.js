@@ -6,7 +6,7 @@ export const meta = {
     { title: 'Setup', detail: 'one agent per page: work root, checklist, fetch, SOURCES.md' },
     { title: 'Digest', detail: 'one agent per digest unit' },
     { title: 'Pin', detail: 'one agent per page: pin manifest and standing gates' },
-    { title: 'Verify', detail: 'one verifier per page (verifier A, including digest self-reconciliation)' },
+    { title: 'Verify', detail: 'one verifier per page (verifier A, including digest self-reconciliation); verification light or off skips it' },
     { title: 'Close', detail: 'one agent per page: checklist status and interview handoff' },
   ],
 }
@@ -156,7 +156,8 @@ const PLAN = PAGES.map(url => {
 })
 if (deferred.length) log('pages: ' + deferred.length + ' past the cap of ' + PAGE_CAP + ' per run were not started; relaunch with the deferred list')
 const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent) ? Math.min(16, Math.max(1, input.maxConcurrent)) : 4
-const B_REASON = 'the batch path has no cross-vendor arm: codex:codex-rescue returns raw stdout, which cannot carry a structured verdict, so duplicate same-vendor verifier B is skipped'
+const B_REASON = 'the batch path has no cross-vendor arm, and a same-vendor verifier B would repeat verifier A'
+const SKIP_VERIFIER = input.verification === 'light' || input.verification === 'off'
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 // Before Claude Code v2.1.321, `best` resolves to Fable.
@@ -174,6 +175,7 @@ for (const role of Object.keys(FALLBACK_ROLES)) {
   if (got && !ok) log('roles.' + role + '.fanout is not a non-frontier {model alias, effort} pair: using the built-in fallback')
   R[role] = ok ? { model: got.model, effort: got.effort } : FALLBACK_ROLES[role].fanout
 }
+if (SKIP_VERIFIER) log('verification ' + input.verification + ': the verifier is skipped, so no page ends verified')
 if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus)')
 
 const WORKER = 'knowledge:digest-worker'
@@ -457,7 +459,7 @@ function beforeClose(ev) {
   if (ev.pin.saw.gateFalse) return failed('gate-fail')
   if (ev.pin.code) return unverified(ev.pin.code)
   if (!ev.pin.value.pinned) return unverified('pin-failed')
-  const arms = [['a', ev.a]]
+  const arms = SKIP_VERIFIER ? [] : [['a', ev.a]]
   if (arms.some(([, r]) => r && (r.saw.fail || r.saw.high))) return failed('verifier-fail')
   for (const [n, r] of arms) {
     if (!r) return unverified('verifier-' + n + '-no-result')
@@ -597,7 +599,7 @@ async function digestAndVerify(ev) {
     }
   }
 
-  if (EFFORTS.indexOf(R.verifier.effort) < EFFORTS.indexOf('medium')) { ev.effortLow = true; return ev }
+  if (!SKIP_VERIFIER && EFFORTS.indexOf(R.verifier.effort) < EFFORTS.indexOf('medium')) { ev.effortLow = true; return ev }
 
   ev.pin = await call('pin',
     'Stage: pin.' + OWNS + ' Every digest agent for this page has returned. Tick Phase 3 on the checklist below, ' +
@@ -609,7 +611,7 @@ async function digestAndVerify(ev) {
     { label: label + ':pin', phase: 'Pin', schema: PIN_SCHEMA, ...opts(R.worker) },
     parsePin,
   )
-  if (ev.pin.code || !ev.pin.value.pinned) return ev
+  if (SKIP_VERIFIER || ev.pin.code || !ev.pin.value.pinned) return ev
 
   const effort = ' Your effort is requested as ' + R.verifier.effort + ' through the workflow\'s per-call effort; record it that way.'
   const a = await call('verifier-a',
@@ -643,14 +645,18 @@ async function close(ev) {
   const status = early ? early.verification : AWAITING
   ev.close = await call('close',
     'Stage: close.' + OWNS + ' Do these in order:\n' +
-    '1. Record this page\'s Phase 4 outcome on the checklist below, disclosing any findings from verifier-a\'s verdict file in the handoff without re-running verification or editing any digest.\n' +
+    (SKIP_VERIFIER
+      ? '1. Record on the checklist below that the verification level `' + input.verification + '` skipped the Phase 4 verifiers, and say so in the handoff. Do not verify the digests yourself and edit none.\n'
+      : '1. Record this page\'s Phase 4 outcome on the checklist below, disclosing any findings from verifier-a\'s verdict file in the handoff without re-running verification or editing any digest.\n') +
     '2. Author the interview ' +
     'handoff at the path below as ' + skill('Phase 5. Interview handoff') + ' says, opening with a ' +
     '"Verification status" line that holds the status below verbatim, and replay its commands; do not invoke ' +
     '/planning:interview: the launching session runs it once over every page.\n' +
     '3. On the checklist, fill the ' +
-    '"Verification status" line with the status below verbatim, fill verifier A\'s effort line from the ' +
-    'verdict header (noting verifier B skipped in single-arm batch mode), and leave Phase 4 unticked, clearing any tick an earlier run left: a check script ' +
+    '"Verification status" line with the status below verbatim, ' + (SKIP_VERIFIER
+      ? 'write `not run` on both verifier effort lines'
+      : 'fill verifier A\'s effort line from the verdict header (noting verifier B skipped in single-arm batch mode)') +
+    ', and leave Phase 4 unticked, clearing any tick an earlier run left: a check script ' +
     'ticks it after this workflow returns.\n' +
     '4. Unless the status is ' + AWAITING + ', write ' +
     'the degraded marker as ' + LADDER + ' "Subagent-death / usage-limit ladder" ' +
@@ -684,6 +690,7 @@ function result(url, i, ev) {
     verification: d.verification,
     a: shownVerdict(ev.a),
     b: shownVerdict(ev.b),
+    verifierSkipped: SKIP_VERIFIER ? input.verification : null,
     gatesPass: gatesPassOf(ev),
     deadUnits: ev.deadUnits || [],
     modelMatch: ev.modelMatch || null,
