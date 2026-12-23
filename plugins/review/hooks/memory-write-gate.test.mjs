@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url'
 import { decide as gate, repoIdFromCommonDir, resolveRepoId } from './memory-write-gate.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
+const hook = join(here, 'memory-write-gate.mjs')
+const run = (payload, env = {}) =>
+  spawnSync('node', [hook], { input: payload, encoding: 'utf8', env: { ...process.env, ...env } })
 const HOME = '/profiles/u'
 const MEM = `${HOME}/.claude/agent-memory`
 const REPO_ID = 'my-repo-a1b2c3d4e5f6'
@@ -210,37 +213,15 @@ test('calls outside the five memory agents are unaffected', () => {
 
 test('on Windows, memory partitions and .claude/worktrees findings paths work with backslash and forward slash', () => {
   const win = { pathApi: win32, home: 'D:\\profiles\\u', repoId: REPO_ID }
-  assert.equal(
-    decide(call('review:ci-log-auditor', `D:\\profiles\\u\\.claude\\agent-memory\\review-ci-log-auditor\\${REPO_ID}\\notes\\runs.md`), win),
-    null,
-  )
-  assert.equal(
-    decide(call('review:ci-log-auditor', `D:/profiles/u/.claude/agent-memory/review-ci-log-auditor/${REPO_ID}/x.md`), win),
-    null,
-  )
-  assert.equal(
-    decide(call('review:ci-log-auditor', `E:\\cfg\\agent-memory\\review-ci-log-auditor\\${REPO_ID}\\x.md`), {
-      ...win,
-      env: { CLAUDE_CONFIG_DIR: 'E:/cfg' },
-    }),
-    null,
-  )
-  assert.equal(
-    decide(call('review:code-reviewer', 'C:\\repo\\.work\\reviews\\fix-a.b_c\\20261208T220000Z-code-reviewer.md'), win),
-    null,
-  )
-  assert.equal(
-    decide(call('review:code-reviewer', 'C:\\repo\\.claude\\worktrees\\feat-1\\.work\\reviews\\feat-1\\20261208T220000Z-code-reviewer.md'), win),
-    null,
-  )
-  assert.equal(
-    decide(call('review:security-reviewer', 'C:/repo/.claude/worktrees/feat-1/.work/reviews/feat-1/20261208T220000Z-security-reviewer.md'), win),
-    null,
-  )
-  assert.equal(
-    decide(call('review:code-reviewer', 'C:\\repo\\.claude\\worktrees\\feat-1\\.work\\reviews\\feat-1\\loosened-check-patterns.json'), win),
-    null,
-  )
+  for (const [agent, path, over] of [
+    ['ci-log-auditor', `D:\\profiles\\u\\.claude\\agent-memory\\review-ci-log-auditor\\${REPO_ID}\\notes\\runs.md`],
+    ['ci-log-auditor', `D:/profiles/u/.claude/agent-memory/review-ci-log-auditor/${REPO_ID}/x.md`],
+    ['ci-log-auditor', `E:\\cfg\\agent-memory\\review-ci-log-auditor\\${REPO_ID}\\x.md`, { env: { CLAUDE_CONFIG_DIR: 'E:/cfg' } }],
+    ['code-reviewer', 'C:\\repo\\.work\\reviews\\fix-a.b_c\\20261208T220000Z-code-reviewer.md'],
+    ['code-reviewer', 'C:\\repo\\.claude\\worktrees\\feat-1\\.work\\reviews\\feat-1\\20261208T220000Z-code-reviewer.md'],
+    ['security-reviewer', 'C:/repo/.claude/worktrees/feat-1/.work/reviews/feat-1/20261208T220000Z-security-reviewer.md'],
+    ['code-reviewer', 'C:\\repo\\.claude\\worktrees\\feat-1\\.work\\reviews\\feat-1\\loosened-check-patterns.json'],
+  ]) assert.equal(decide(call(`review:${agent}`, path), { ...win, ...over }), null, path)
 
   for (const deniedPath of [
     'C:\\repo\\src\\app.ts',
@@ -328,22 +309,26 @@ test('per-repository partition shares one repo-id across worktrees, isolates dis
   const memUnpartitioned = join(memRoot, 'MEMORY.md')
   const opts = { env: {}, home }
 
-  assert.equal(gate(call('review:security-reviewer', memA, 'Write', { cwd: repoA }), opts), null, 'repo A writes own partition')
-  assert.equal(gate(call('review:security-reviewer', memA, 'Edit', { cwd: worktreeExternal }), opts), null, 'worktree of A writes A partition')
-  assert.equal(gate(call('review:security-reviewer', memA, 'Write', { cwd: worktreeDotClaude }), opts), null, '.claude worktree of A writes A partition')
-  assert.match(gate(call('review:security-reviewer', memB, 'Write', { cwd: repoA }), opts), /denied/, 'repo A cannot write repo B partition')
-  assert.match(gate(call('review:security-reviewer', memUnpartitioned, 'Write', { cwd: repoA }), opts), /denied/, 'repo A cannot write unpartitioned root')
-
-  assert.equal(gate(call('review:security-reviewer', memB, 'Write', { cwd: repoB }), opts), null, 'repo B writes own partition')
-  assert.match(gate(call('review:security-reviewer', memA, 'Write', { cwd: repoB }), opts), /denied/, 'repo B cannot write repo A partition')
-  assert.match(gate(call('review:security-reviewer', memUnpartitioned, 'Write', { cwd: repoB }), opts), /denied/, 'repo B cannot write unpartitioned root')
-
-  assert.match(gate(call('review:security-reviewer', memA, 'Write', { cwd: nonRepo }), opts), /no git repository/, 'outside git fails closed on partition')
-  assert.match(gate(call('review:security-reviewer', memUnpartitioned, 'Write', { cwd: nonRepo }), opts), /no git repository/, 'outside git fails closed on root')
-  assert.match(gate(call('review:security-reviewer', memA), { env: {}, home, cwd: nonRepo }), /no git repository/, 'cwd option outside git fails closed')
-
   const wtFindings = join(worktreeDotClaude, '.work', 'reviews', 'feat-dotclaude', '20261208T220000Z-security-reviewer.md')
-  assert.equal(gate(call('review:security-reviewer', wtFindings, 'Write', { cwd: worktreeDotClaude }), opts), null, 'findings inside .claude worktree allowed')
+  const allowed = null
+  for (const [cwd, path, expected, message, tool = 'Write'] of [
+    [repoA, memA, allowed, 'repo A writes own partition'],
+    [worktreeExternal, memA, allowed, 'worktree of A writes A partition', 'Edit'],
+    [worktreeDotClaude, memA, allowed, '.claude worktree of A writes A partition'],
+    [repoA, memB, /denied/, 'repo A cannot write repo B partition'],
+    [repoA, memUnpartitioned, /denied/, 'repo A cannot write unpartitioned root'],
+    [repoB, memB, allowed, 'repo B writes own partition'],
+    [repoB, memA, /denied/, 'repo B cannot write repo A partition'],
+    [repoB, memUnpartitioned, /denied/, 'repo B cannot write unpartitioned root'],
+    [nonRepo, memA, /no git repository/, 'outside git fails closed on partition'],
+    [nonRepo, memUnpartitioned, /no git repository/, 'outside git fails closed on root'],
+    [worktreeDotClaude, wtFindings, allowed, 'findings inside .claude worktree allowed'],
+  ]) {
+    const decision = gate(call('review:security-reviewer', path, tool, { cwd }), opts)
+    if (expected === allowed) assert.equal(decision, null, message)
+    else assert.match(decision, expected, message)
+  }
+  assert.match(gate(call('review:security-reviewer', memA), { env: {}, home, cwd: nonRepo }), /no git repository/, 'cwd option outside git fails closed')
 })
 
 test('a symlink inside the memory partition, at the partition root, or in findings cannot escape', posixOnly, t => {
@@ -373,11 +358,13 @@ test('a symlink inside the memory partition, at the partition root, or in findin
   symlinkSync(otherMemory, join(agentDir, linkedPartitionId))
 
   const at = { home: repo }
-  assert.match(decide(call('review:doc-drift-detector', join(memory, 'source', 'app.ts'), 'Edit'), at), /denied/, 'directory link')
-  assert.match(decide(call('review:doc-drift-detector', join(memory, 'source', 'new.ts')), at), /denied/, 'new file under a directory link')
-  assert.match(decide(call('review:doc-drift-detector', join(memory, 'notes.md'), 'Edit'), at), /denied/, 'file link')
-  assert.match(decide(call('review:doc-drift-detector', join(memory, 'dangling.md')), at), /denied/, 'dangling link')
-  assert.match(decide(call('review:doc-drift-detector', join(memory, 'other', 'MEMORY.md')), at), /denied/, 'link to sibling repo partition')
+  for (const [path, message, tool] of [
+    [join('source', 'app.ts'), 'directory link', 'Edit'],
+    [join('source', 'new.ts'), 'new file under a directory link'],
+    ['notes.md', 'file link', 'Edit'],
+    ['dangling.md', 'dangling link'],
+    [join('other', 'MEMORY.md'), 'link to sibling repo partition'],
+  ]) assert.match(decide(call('review:doc-drift-detector', join(memory, path), tool), at), /denied/, message)
   assert.match(
     decide(call('review:doc-drift-detector', join(agentDir, linkedPartitionId, 'MEMORY.md')), { home: repo, repoId: linkedPartitionId }),
     /denied/,
@@ -412,7 +399,6 @@ test('the hook as registered prints a deny decision, stays silent on an allowed 
   const nonRepo = join(scratch, 'no-git')
   mkdirSync(nonRepo, { recursive: true })
 
-  const hook = join(here, 'memory-write-gate.mjs')
   const repoIdRun = spawnSync('node', [hook, '--repo-id', here], { encoding: 'utf8' })
   assert.equal(repoIdRun.status, 0)
   const repoId = repoIdRun.stdout.trim()
@@ -422,8 +408,6 @@ test('the hook as registered prints a deny decision, stays silent on an allowed 
   assert.equal(nonRepoIdRun.status, 1)
   assert.equal(nonRepoIdRun.stdout, '')
 
-  const run = (payload, env = {}) =>
-    spawnSync('node', [hook], { input: payload, encoding: 'utf8', env: { ...process.env, ...env } })
   const denied = run(JSON.stringify(call('review:code-reviewer', '/repo/src/app.ts', 'Edit', { cwd: here })))
   assert.equal(denied.status, 0)
   const out = JSON.parse(denied.stdout).hookSpecificOutput
@@ -451,11 +435,9 @@ test('the hook as registered prints a deny decision, stays silent on an allowed 
 })
 
 test('a plugin option false does not turn the security guard off', () => {
-  const hook = join(here, 'memory-write-gate.mjs')
-  const denied = spawnSync('node', [hook], {
-    input: JSON.stringify(call('review:security-reviewer', '/repo/src/app.ts')),
-    encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PLUGIN_OPTION_MEMORY_WRITE_GATE_ENABLED: 'false', CLAUDE_PROJECT_DIR: '' },
+  const denied = run(JSON.stringify(call('review:security-reviewer', '/repo/src/app.ts')), {
+    CLAUDE_PLUGIN_OPTION_MEMORY_WRITE_GATE_ENABLED: 'false',
+    CLAUDE_PROJECT_DIR: '',
   })
   assert.equal(JSON.parse(denied.stdout).hookSpecificOutput.permissionDecision, 'deny')
 })

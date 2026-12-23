@@ -41,14 +41,14 @@ fi
 g() { git -C "$1" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "${@:2}"; }
 line_of() { printf '%s\n' "$1" | grep "^$2: " | head -1; }
 
+publish_main() { g "$1" add -A && g "$1" commit -q -m "$2" && g "$1" update-ref refs/remotes/origin/main HEAD; }
+
 new_repo() {
   local r="$TEST_TMPDIR/$1"
   mkdir -p "$r/docs/conventions"
   g "$r" init -q
   printf '%s' "$2" >"$r/docs/conventions/review.yaml"
-  g "$r" add docs/conventions/review.yaml
-  g "$r" commit -q -m base
-  g "$r" update-ref refs/remotes/origin/main HEAD
+  publish_main "$r" base
   g "$r" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   printf '%s' "$r"
 }
@@ -156,25 +156,26 @@ R7="$TEST_TMPDIR/c7"
 mkdir -p "$R7/.github/standards/trusted-actors"
 g "$R7" init -q
 printf '%s' "$TRUST_LIST" >"$R7/.github/standards/trusted-actors/trusted-actors.json"
-g "$R7" add .github
-g "$R7" commit -q -m base
-g "$R7" update-ref refs/remotes/origin/main HEAD
+publish_main "$R7" base
 g "$R7" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
-spec_line() { (cd "$R7" && PATH="$FAKE_BIN:$PATH" FAKE_GH_ISSUE=42 FAKE_GH_REPLY="$1" node "$RESOLVE" --root "$R7" "${@:2}" | grep '^loosened_check_spec: '); }
-out="$(spec_line '{"number": 42, "user": {"login": "owner-person", "id": 101, "type": "User"}}' --ref origin/main --spec-issue 42)"
+issue_json() { printf '{"number": 42, %s"user": {"login": "%s", "id": %s, "type": "%s"}}' "${4:+\"author_association\": \"$4\", }" "$1" "$2" "$3"; }
+OWNER_ISSUE="$(issue_json owner-person 101 User)"
+STRANGER_ISSUE="$(issue_json stranger 999 User)"
+spec_line() { (cd "$1" && PATH="$FAKE_BIN:$PATH" FAKE_GH_ISSUE=42 FAKE_GH_REPLY="$2" node "$RESOLVE" --root "$1" "${@:3}" | grep '^loosened_check_spec: '); }
+out="$(spec_line "$R7" "$OWNER_ISSUE" --ref origin/main --spec-issue 42)"
 assert_contains "case 7: a trusted human's issue gives the spec's reason" "$out" "loosened_check_spec: counts"
-out="$(spec_line '{"number": 42, "user": {"login": "stranger", "id": 999, "type": "User"}}' --ref origin/main --spec-issue 42)"
+out="$(spec_line "$R7" "$STRANGER_ISSUE" --ref origin/main --spec-issue 42)"
 assert_contains "case 7: an author off the list gives no reason" "$out" "loosened_check_spec: no reason"
-out="$(spec_line '{"number": 42, "user": {"login": "lanes[bot]", "id": 202, "type": "Bot"}}' --ref origin/main --spec-issue 42)"
+out="$(spec_line "$R7" "$(issue_json "lanes[bot]" 202 Bot)" --ref origin/main --spec-issue 42)"
 assert_contains "case 7: a listed bot is not a person, so no reason" "$out" "loosened_check_spec: no reason"
-out="$(spec_line '' --ref origin/main --spec-issue 42)"
+out="$(spec_line "$R7" '' --ref origin/main --spec-issue 42)"
 assert_contains "case 7: an author gh cannot read gives no reason" "$out" "loosened_check_spec: no reason"
-out="$(spec_line '{"number": 42, "user": {"login": "owner-person", "id": 101, "type": "User"}}' --ref origin/nope --spec-issue 42)"
+out="$(spec_line "$R7" "$OWNER_ISSUE" --ref origin/nope --spec-issue 42)"
 assert_contains "case 7: a trusted-actor list that cannot be read gives no reason" "$out" "loosened_check_spec: no reason"
 printf '%s' '{"version": 1, "actors": [{"id": 999, "login": "stranger", "kind": "human"}]}' >"$R7/.github/standards/trusted-actors/trusted-actors.json"
-out="$(spec_line '{"number": 42, "user": {"login": "stranger", "id": 999, "type": "User"}}' --ref origin/main --spec-issue 42)"
+out="$(spec_line "$R7" "$STRANGER_ISSUE" --ref origin/main --spec-issue 42)"
 assert_contains "case 7: a head that adds the author to its own list gives no reason" "$out" "loosened_check_spec: no reason"
-out="$(spec_line '{"number": 42, "user": {"login": "owner-person", "id": 101, "type": "User"}}' --ref origin/main)"
+out="$(spec_line "$R7" "$OWNER_ISSUE" --ref origin/main)"
 assert_contains "case 7: with no --spec-issue the spec gives no reason" "$out" "loosened_check_spec: no reason"
 node "$RESOLVE" --root "$R7" --ref origin/main --spec-issue '42; rm' >/dev/null 2>&1
 assert_eq "case 7: a --spec-issue that is not a number is a usage error" "2" "$?"
@@ -182,22 +183,23 @@ assert_eq "case 7: a --spec-issue that is not a number is a usage error" "2" "$?
 g "$R7" checkout -q -b head-branch
 g "$R7" commit -q -a -m "head adds stranger"
 g "$R7" update-ref refs/remotes/origin/head-branch HEAD
-out="$(spec_line '{"number": 42, "user": {"login": "stranger", "id": 999, "type": "User"}}' --ref origin/head-branch --spec-issue 42)"
+out="$(spec_line "$R7" "$STRANGER_ISSUE" --ref origin/head-branch --spec-issue 42)"
 assert_contains "case 7b: a head-branch --ref whose list adds the author is refused" "$out" "loosened_check_spec: no reason"
 assert_contains "case 7b: the refusal names the default branch" "$out" "--ref origin/head-branch is not the default branch origin/main"
-out="$(spec_line '{"number": 42, "user": {"login": "owner-person", "id": 101, "type": "User"}}' --ref origin/head-branch --spec-issue 42)"
+out="$(spec_line "$R7" "$OWNER_ISSUE" --ref origin/head-branch --spec-issue 42)"
 assert_contains "case 7b: a head-branch --ref is refused even for an author the default branch trusts" "$out" "loosened_check_spec: no reason"
-out="$(spec_line '{"number": 42, "user": {"login": "owner-person", "id": 101, "type": "User"}}' --ref "$(g "$R7" rev-parse origin/main)" --spec-issue 42)"
+out="$(spec_line "$R7" "$OWNER_ISSUE" --ref "$(g "$R7" rev-parse origin/main)" --spec-issue 42)"
 assert_contains "case 7b: a --ref naming the default branch's commit is read" "$out" "loosened_check_spec: counts"
-out="$(spec_line '{"number": 42, "user": {"login": "owner-person", "id": 101, "type": "User"}}' --spec-issue 42)"
+out="$(spec_line "$R7" "$OWNER_ISSUE" --spec-issue 42)"
 assert_contains "case 7b: with no --ref the resolved default branch is read" "$out" "loosened_check_spec: counts (issue #42 by owner-person, id 101, a trusted person at origin/main)"
 g "$R7" symbolic-ref -d refs/remotes/origin/HEAD
-out="$(spec_line '{"number": 42, "user": {"login": "owner-person", "id": 101, "type": "User"}}' --ref origin/main --spec-issue 42)"
+out="$(spec_line "$R7" "$OWNER_ISSUE" --ref origin/main --spec-issue 42)"
 assert_contains "case 7b: a default branch that cannot be resolved gives no reason" "$out" "loosened_check_spec: no reason (the default branch could not be resolved)"
 
 STD_FIX="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fixtures"
 STD_SHA="$(jq -r .object.sha "$STD_FIX/standards-ref-heads-main.json")"
 STD_HUMAN="$(jq -r '[.actors[] | select(.kind == "human")][0].id' "$STD_FIX/standards-trusted-actors.json")"
+STD_ISSUE="$(issue_json owner-person "$STD_HUMAN" User)"
 STD_BIN="$TEST_TMPDIR/std-bin"
 mkdir -p "$STD_BIN"
 # shellcheck disable=SC2016 # the stub's own variables expand when it runs, not here
@@ -207,69 +209,61 @@ R7S="$(new_repo c7s $'fanout_diversity: lens\n')"
 mkdir -p "$R7S/.github/standards/trusted-actors"
 printf '%s' '{"version": 1, "actors": [{"id": 999, "login": "stranger", "kind": "human"}]}' >"$R7S/.github/standards/trusted-actors/trusted-actors.json"
 printf 'pr_open_state: ready\ntrusted_actors_source: standards\nstandards_repository: acme/standards\n' >"$R7S/docs/conventions/source-control.yaml"
-g "$R7S" add .github docs
-g "$R7S" commit -q -m "opt in"
-g "$R7S" update-ref refs/remotes/origin/main HEAD
+publish_main "$R7S" "opt in"
 std_at() { (cd "$R7S" && PATH="$STD_BIN:$PATH" FAKE_GH_CALLS="$TEST_TMPDIR/std-calls" FAKE_GH_ISSUE=42 FAKE_GH_REPLY="$1" FAKE_STD_COMMIT="${2-$STD_FIX/standards-ref-heads-main.json}" FAKE_STD_SHA="$STD_SHA" FAKE_STD_LIST="$STD_FIX/standards-trusted-actors.json" node "$RESOLVE" --root "$R7S" --ref origin/main --spec-issue 42 | grep '^loosened_check_spec: '); }
 : >"$TEST_TMPDIR/std-calls"
-out="$(std_at "{\"number\": 42, \"user\": {\"login\": \"owner-person\", \"id\": $STD_HUMAN, \"type\": \"User\"}}")"
+out="$(std_at "$STD_ISSUE")"
 assert_contains "case 7c: opted in, a person on the standards list counts" "$out" "loosened_check_spec: counts (issue #42 by owner-person, id $STD_HUMAN, a trusted person at acme/standards@$STD_SHA)"
 assert_eq "case 7c: standards main is resolved once, by its full ref" "1" "$(grep -c 'standards/git/ref/heads/main' "$TEST_TMPDIR/std-calls")"
 assert_eq "case 7c: never commits/main, which a tag named main answers" "0" "$(grep -c 'standards/commits/' "$TEST_TMPDIR/std-calls")"
-out="$(std_at '{"number": 42, "user": {"login": "stranger", "id": 999, "type": "User"}}')"
+out="$(std_at "$STRANGER_ISSUE")"
 assert_contains "case 7c: opted in, the repository's copy is not read" "$out" "loosened_check_spec: no reason"
-out="$(std_at "{\"number\": 42, \"user\": {\"login\": \"owner-person\", \"id\": $STD_HUMAN, \"type\": \"User\"}}" "$TEST_TMPDIR/no-such-commit.json")"
+out="$(std_at "$STD_ISSUE" "$TEST_TMPDIR/no-such-commit.json")"
 assert_contains "case 7c: standards main unresolved gives no reason" "$out" "loosened_check_spec: no reason (acme/standards main could not be resolved)"
 for bad in '' 'standards_repository: not a repo\n' 'standards_repository: [acme/standards]\n'; do
   printf 'trusted_actors_source: standards\n%b' "$bad" >"$R7S/docs/conventions/source-control.yaml"
-  g "$R7S" commit -q -a -m "standards repository: ${bad:-none}"
-  g "$R7S" update-ref refs/remotes/origin/main HEAD
+  publish_main "$R7S" "standards repository: ${bad:-none}"
   : >"$TEST_TMPDIR/std-calls"
-  out="$(std_at "{\"number\": 42, \"user\": {\"login\": \"owner-person\", \"id\": $STD_HUMAN, \"type\": \"User\"}}")"
+  out="$(std_at "$STD_ISSUE")"
   assert_contains "case 7c: standards with standards_repository '${bad:-unset}' gives no reason" "$out" "trusted_actors_source standards needs standards_repository as <owner>/<repo>"
   assert_eq "case 7c: standards_repository '${bad:-unset}' makes no standards read" "0" "$(grep -c heads/main "$TEST_TMPDIR/std-calls")"
 done
 printf 'trusted_actors_source: repository\n' >"$R7S/docs/conventions/source-control.yaml"
-g "$R7S" commit -q -a -m "copy source"
-g "$R7S" update-ref refs/remotes/origin/main HEAD
+publish_main "$R7S" "copy source"
 : >"$TEST_TMPDIR/std-calls"
-out="$(std_at '{"number": 42, "user": {"login": "stranger", "id": 999, "type": "User"}}')"
+out="$(std_at "$STRANGER_ISSUE")"
 assert_contains "case 7c: trusted_actors_source repository reads the copy" "$out" "loosened_check_spec: counts"
 assert_eq "case 7c: the copy source makes no standards read" "0" "$(grep -c standards/ "$TEST_TMPDIR/std-calls")"
 printf 'trusted_actors_source: elsewhere\n' >"$R7S/docs/conventions/source-control.yaml"
-g "$R7S" commit -q -a -m "unknown source"
-g "$R7S" update-ref refs/remotes/origin/main HEAD
-out="$(std_at '{"number": 42, "user": {"login": "stranger", "id": 999, "type": "User"}}')"
+publish_main "$R7S" "unknown source"
+out="$(std_at "$STRANGER_ISSUE")"
 assert_contains "case 7c: an unknown trusted_actors_source gives no reason" "$out" 'trusted_actors_source "elsewhere" is not one of repository, standards'
 
-spec_at() { (cd "$1" && PATH="$FAKE_BIN:$PATH" FAKE_GH_ISSUE=42 FAKE_GH_REPLY="$2" node "$RESOLVE" --root "$1" --ref origin/main --spec-issue 42 | grep '^loosened_check_spec: '); }
-out="$(spec_at "$R4" '{"number": 42, "author_association": "MEMBER", "user": {"login": "member", "id": 7, "type": "User"}}')"
+spec_at() { spec_line "$1" "$2" --ref origin/main --spec-issue 42; }
+out="$(spec_at "$R4" "$(issue_json member 7 User MEMBER)")"
 assert_contains "case 8: no list and a MEMBER human counts" "$out" "loosened_check_spec: counts"
 assert_contains "case 8: the rule that decided is named" "$out" "author_association MEMBER, no trusted-actor list at origin/main"
 for assoc in OWNER COLLABORATOR; do
-  out="$(spec_at "$R4" "{\"number\": 42, \"author_association\": \"$assoc\", \"user\": {\"login\": \"p\", \"id\": 7, \"type\": \"User\"}}")"
+  out="$(spec_at "$R4" "$(issue_json p 7 User "$assoc")")"
   assert_contains "case 8: no list and an $assoc human counts" "$out" "loosened_check_spec: counts"
 done
 for assoc in NONE CONTRIBUTOR FIRST_TIME_CONTRIBUTOR; do
-  out="$(spec_at "$R4" "{\"number\": 42, \"author_association\": \"$assoc\", \"user\": {\"login\": \"p\", \"id\": 7, \"type\": \"User\"}}")"
+  out="$(spec_at "$R4" "$(issue_json p 7 User "$assoc")")"
   assert_contains "case 8: no list and $assoc gives no reason" "$out" "loosened_check_spec: no reason"
 done
-out="$(spec_at "$R4" '{"number": 42, "user": {"login": "p", "id": 7, "type": "User"}}')"
+out="$(spec_at "$R4" "$(issue_json p 7 User)")"
 assert_contains "case 8: no list and no author_association gives no reason" "$out" "loosened_check_spec: no reason"
-out="$(spec_at "$R4" '{"number": 42, "author_association": "MEMBER", "user": {"login": "lanes[bot]", "id": 202, "type": "Bot"}}')"
+out="$(spec_at "$R4" "$(issue_json "lanes[bot]" 202 Bot MEMBER)")"
 assert_contains "case 8: no list and a MEMBER bot gives no reason" "$out" "loosened_check_spec: no reason"
 R8="$(new_repo c8 $'fanout_diversity: lens\n')"
 mkdir -p "$R8/.github/standards/trusted-actors"
 printf '%s' "$TRUST_LIST" >"$R8/.github/standards/trusted-actors/trusted-actors.json"
-g "$R8" add .github
-g "$R8" commit -q -m list
-g "$R8" update-ref refs/remotes/origin/main HEAD
-out="$(spec_at "$R8" '{"number": 42, "author_association": "MEMBER", "user": {"login": "member", "id": 7, "type": "User"}}')"
+publish_main "$R8" list
+out="$(spec_at "$R8" "$(issue_json member 7 User MEMBER)")"
 assert_contains "case 8: a list that exists decides alone: an unlisted MEMBER gives no reason" "$out" "loosened_check_spec: no reason"
 printf '{"version": 1, "actors": [' >"$R8/.github/standards/trusted-actors/trusted-actors.json"
-g "$R8" commit -q -a -m broken
-g "$R8" update-ref refs/remotes/origin/main HEAD
-out="$(spec_at "$R8" '{"number": 42, "author_association": "MEMBER", "user": {"login": "owner-person", "id": 101, "type": "User"}}')"
+publish_main "$R8" broken
+out="$(spec_at "$R8" "$(issue_json owner-person 101 User MEMBER)")"
 assert_contains "case 8: a list that cannot be parsed gives no reason, never the fallback" "$out" "loosened_check_spec: no reason"
 
 RECORD_URL="https://records.example.com/decisions/blob/"

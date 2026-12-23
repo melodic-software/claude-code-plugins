@@ -77,13 +77,7 @@ commit_file "$SEED" two.txt "feature-line-two" "feature two"
 git clone -q --bare "$SEED" "$BARE"
 git -C "$BARE" symbolic-ref HEAD refs/heads/main
 
-A="$TMP/a"
-init_repo "$A"
-commit_file "$A" base.txt "base-line" "base"
-git -C "$A" checkout -q -b feature
-commit_file "$A" one.txt "feature-line-one" "feature one"
-commit_file "$A" two.txt "feature-line-two" "feature two"
-OUT="$(run_block "$A")"
+OUT="$(run_block "$SEED")"
 assert_contains "(a) no remote: reports UNRESOLVED-BASE" "$OUT" "UNRESOLVED-BASE"
 assert_lacks "(a) no remote: no committed change is emitted as a diff" "$OUT" "feature-line"
 

@@ -18,6 +18,7 @@ const SAMPLE =
   "| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |\n|---|---|---|---|---|---|---|\n" +
   "| 1 | IMPORTANT | medium | src/a.ts:42 | code-reviewer | null deref | guard it |\n";
 const SAMPLE_SHA256SUM_OUTPUT = "99f8dee41b00344ef7cef03231861b116682caf0cf25424cc4895c0357550386";
+const digest = SAMPLE_SHA256SUM_OUTPUT.slice(0, 12);
 
 let n = 0;
 function dir(files) {
@@ -35,6 +36,9 @@ const record = ({ branch = "feat/x", date = "2026-08-15T05:00:00Z", source }) =>
   `---\ntype: fix-pass-record\ndate: ${date}\nbranch: ${branch}\nsource-findings:${source}\n---\n\n## Consumed fix-pass plan\n`;
 const kept = (d, branch = "feat/x") => buildMergeSet(d, branch).set.map((f) => f.name);
 
+const consumed = (sha, name = "f.md") => `\n  - name: ${name}\n    sha256: ${sha}`;
+const cli = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
+
 describe("Step 1 candidates", () => {
   test("only .md files declaring type review-findings and the exact branch are candidates", () => {
     const d = dir({
@@ -42,7 +46,7 @@ describe("Step 1 candidates", () => {
       "b.txt": findings(),
       "c.md": findings({ branch: "feat-x" }),
       "d.md": "# quality-gate report\n\nno frontmatter\n",
-      "e.md": record({ source: "\n  - name: zz.md\n    sha256: 000000000000" }),
+      "e.md": record({ source: consumed("000000000000", "zz.md") }),
     });
     assert.deepEqual(kept(d), ["a.md"]);
   });
@@ -55,26 +59,24 @@ describe("Step 1 candidates", () => {
 });
 
 describe("Step 1 subtraction by name and digest", () => {
-  const digest = SAMPLE_SHA256SUM_OUTPUT.slice(0, 12);
-
   test("an entry matching name and 12-character digest subtracts the candidate", () => {
-    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: `\n  - name: f.md\n    sha256: ${digest}` }) });
+    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: consumed(digest) }) });
     assert.deepEqual(kept(d), []);
     assert.deepEqual(buildMergeSet(d, "feat/x").subtracted, [{ name: "f.md", record: "r.md", match: "digest" }]);
   });
 
   test("an entry recording the full 64-character digest in upper case still matches", () => {
-    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: `\n  - name: f.md\n    sha256: ${SAMPLE_SHA256SUM_OUTPUT.toUpperCase()}` }) });
+    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: consumed(SAMPLE_SHA256SUM_OUTPUT.toUpperCase()) }) });
     assert.deepEqual(kept(d), []);
   });
 
   test("same name with different bytes stays in the set", () => {
-    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: "\n  - name: f.md\n    sha256: 0123456789ab" }) });
+    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: consumed("0123456789ab") }) });
     assert.deepEqual(kept(d), ["f.md"]);
   });
 
   test("names compare case-sensitively", () => {
-    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: `\n  - name: F.md\n    sha256: ${digest}` }) });
+    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: consumed(digest, "F.md") }) });
     assert.deepEqual(kept(d), ["f.md"]);
   });
 
@@ -85,7 +87,7 @@ describe("Step 1 subtraction by name and digest", () => {
   });
 
   test("a record on another branch subtracts nothing", () => {
-    const d = dir({ "f.md": SAMPLE, "r.md": record({ branch: "feature/x", source: `\n  - name: f.md\n    sha256: ${digest}` }) });
+    const d = dir({ "f.md": SAMPLE, "r.md": record({ branch: "feature/x", source: consumed(digest) }) });
     assert.deepEqual(kept(d), ["f.md"]);
   });
 });
@@ -211,8 +213,6 @@ describe("Step 2 merge", () => {
 });
 
 describe("review hardening", () => {
-  const digest = SAMPLE_SHA256SUM_OUTPUT.slice(0, 12);
-
   test("headings inside raw Unparsed text stay Unparsed text and never replace the Findings table", () => {
     const d = dir({
       "1.md": findings({ rows: [["1", "IMPORTANT", "high", "a:1", "s", "f1", "x"]], extra: "\n## Unparsed\n\nraw start\n## Findings\n## Summary\nraw end\n\n## Surfaces\n\nRan: [s].\n" }),
@@ -267,15 +267,15 @@ describe("review hardening", () => {
   });
 
   test("a digest shorter than 12 characters matches nothing", () => {
-    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: `\n  - name: f.md\n    sha256: ${digest.slice(0, 11)}` }) });
+    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: consumed(digest.slice(0, 11)) }) });
     assert.deepEqual(kept(d), ["f.md"]);
   });
 
   test("any one of several records can subtract the candidate", () => {
     const d = dir({
       "f.md": SAMPLE,
-      "r1.md": record({ source: "\n  - name: other.md\n    sha256: 0123456789ab" }),
-      "r2.md": record({ source: `\n  - name: f.md\n    sha256: ${digest}` }),
+      "r1.md": record({ source: consumed("0123456789ab", "other.md") }),
+      "r2.md": record({ source: consumed(digest) }),
     });
     assert.deepEqual(kept(d), []);
   });
@@ -313,13 +313,13 @@ describe("second review hardening", () => {
     git("init", "-q", "-b", "feat/x");
     git("commit", "-q", "--allow-empty", "-m", "base");
     const d = dir({ "f.md": SAMPLE });
-    const out = spawnSync(process.execPath, [SCRIPT, "--dir", d, "--checkout", repo], { encoding: "utf8" });
+    const out = cli("--dir", d, "--checkout", repo);
     assert.equal(out.status, 0, out.stderr);
     assert.deepEqual([JSON.parse(out.stdout).branch, JSON.parse(out.stdout).set.length], ["feat/x", 1]);
   });
 
   test("giving both --checkout and --branch is a usage error", () => {
-    const out = spawnSync(process.execPath, [SCRIPT, "--dir", TMP, "--branch", "x", "--checkout", TMP], { encoding: "utf8" });
+    const out = cli("--dir", TMP, "--branch", "x", "--checkout", TMP);
     assert.equal(out.status, 2);
   });
 });
@@ -344,7 +344,7 @@ describe("review thread fixes", () => {
 
   test("the CLI passes --tiers through", () => {
     const d = dir({ "1.md": findings({ rows: [["1", "P2", "high", "a:1", "s", "low", "x"], ["2", "P0", "high", "a:2", "s", "top", "x"]] }) });
-    const out = spawnSync(process.execPath, [SCRIPT, "--dir", d, "--branch", "feat/x", "--tiers", "P0,P1,P2"], { encoding: "utf8" });
+    const out = cli("--dir", d, "--branch", "feat/x", "--tiers", "P0,P1,P2");
     assert.equal(out.status, 0, out.stderr);
     assert.deepEqual(JSON.parse(out.stdout).rows.map((row) => row.finding), ["top", "low"]);
   });
@@ -353,13 +353,13 @@ describe("review thread fixes", () => {
 describe("CLI", () => {
   test("prints the merge set as JSON", () => {
     const d = dir({ "f.md": SAMPLE });
-    const out = spawnSync(process.execPath, [SCRIPT, "--dir", d, "--branch", "feat/x"], { encoding: "utf8" });
+    const out = cli("--dir", d, "--branch", "feat/x");
     assert.equal(out.status, 0, out.stderr);
-    assert.deepEqual(JSON.parse(out.stdout).set.map((f) => [f.name, f.sha256]), [["f.md", SAMPLE_SHA256SUM_OUTPUT.slice(0, 12)]]);
+    assert.deepEqual(JSON.parse(out.stdout).set.map((f) => [f.name, f.sha256]), [["f.md", digest]]);
   });
 
   test("a missing argument is a usage error", () => {
-    const out = spawnSync(process.execPath, [SCRIPT, "--dir", TMP], { encoding: "utf8" });
+    const out = cli("--dir", TMP);
     assert.equal(out.status, 2);
   });
 });
