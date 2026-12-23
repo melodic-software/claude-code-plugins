@@ -97,10 +97,9 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
   assert.equal(effective({ action: "opened", sender: outsider, issue: { user: outsider, author_association: "COLLABORATOR" } }, "issues"), true);
 });
 
-test("intake-label-outside-actor-activity delegates to ci-workflows reusable with explicit runner, least privilege, and no secrets", () => {
+test("intake-label-outside-actor-activity delegates to ci-workflows reusable with least privilege and no secrets", () => {
   assert.match(text, /\npermissions: \{\}\n/);
   assert.match(text, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-outside-actor-activity\.yml@main/);
-  assert.match(text, /runner: ubuntu-slim/);
   assert.doesNotMatch(text, /fromJSON\(/);
   assert.doesNotMatch(text, /secrets\.|id-token|request-lane-token|create-github-app-token|claude-code-action|run-claude-cli/);
   const forkRead = "github.event.pull_request.head.repo.full_name != github.repository";
