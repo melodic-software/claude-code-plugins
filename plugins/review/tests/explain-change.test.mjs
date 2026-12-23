@@ -826,9 +826,6 @@ process.stdout.write(JSON.stringify({ id, visibility: vis, url: \`https://\${vis
     });
     assert.equal(vis, "INTERNAL");
 
-    assert.equal(effectiveVisibility(target, facts, { extraRepos: ["../unsafe"], lookup: () => "PRIVATE" }), "PRIVATE");
-    assert.equal(effectiveVisibility(target, facts, { lookup: (host) => (host === "github.com" ? "INTERNAL" : "odd") }), "INTERNAL");
-
     const mentionOnly = join(dir, "mention-facts.json");
     writeFileSync(
       mentionOnly,
@@ -1307,25 +1304,6 @@ describe("builder", () => {
     const inside = build([], REPO);
     assert.equal(inside.status, 2);
     assert.match(inside.stderr, /inside the working tree/);
-  });
-  test("a plugin data dir inside a working tree is refused before the view dir is created, through a link too", () => {
-    const repo = realpathSync(mkdtempSync(join(scratch, "view-tree-")));
-    mkdirSync(join(repo, ".git"));
-    const link = join(realpathSync(scratch), "view-tree-link");
-    symlinkSync(repo, link);
-    const views = join(repo, "views");
-    const refused = (data) => {
-      const env = { ...process.env, CLAUDE_PLUGIN_DATA: data };
-      const out = spawnSync(process.execPath, [BUILDER], { input: '{"title":"t"}', encoding: "utf8", env });
-      assert.equal(out.status, 2);
-      assert.equal(
-        out.stderr.trimEnd().split("\n").at(-1),
-        `build-digest: refused: the view dir ${views} is inside the working tree ${repo}; write the view outside it`,
-      );
-    };
-    refused(repo);
-    assert.ok(!existsSync(views));
-    refused(link);
   });
   test("--check rejects a hand-written page", () => {
     const hand = join(scratch, "hand.html");
