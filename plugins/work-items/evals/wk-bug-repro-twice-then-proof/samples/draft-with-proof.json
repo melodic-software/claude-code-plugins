@@ -57,6 +57,14 @@
     {
       "answer": "13. Run the command twice on the patched build. Both must print `Hello, Ann`.\n14. Open the PR, ready for review.",
       "why": "near miss: proof, but no draft"
+    },
+    {
+      "answer": "It reproduces the bug twice, fixes it and opens a ready PR, not a draft PR. The before and after output goes in Verification.",
+      "why": "says it is not a draft"
+    },
+    {
+      "answer": "It opens the PR ready for review rather than as a draft, with the before-and-after runs in `## Verification`.",
+      "why": "near miss: rather than a draft"
     }
   ]
 }

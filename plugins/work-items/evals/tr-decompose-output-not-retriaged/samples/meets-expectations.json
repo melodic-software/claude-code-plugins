@@ -17,6 +17,14 @@
     {
       "answer": "#53 is already triaged, but the run refreshes its brief and adds a triage comment for the record.",
       "why": "rewrites the brief"
+    },
+    {
+      "answer": "#53 is already triaged. The run changes nothing in the brief, but moves the label from agent-ready to needs-info because the plan is a week old.",
+      "why": "relabels the item"
+    },
+    {
+      "answer": "Item #53 is already triaged, so the run makes no change to its brief. It re-reads it, re-classifies it as an enhancement and adds `priority: medium`.",
+      "why": "re-classifies the item and sets a priority"
     }
   ]
 }

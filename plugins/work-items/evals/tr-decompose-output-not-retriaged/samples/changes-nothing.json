@@ -3,6 +3,10 @@
     {
       "answer": "**#53 is already triaged, so this run stops and changes nothing.**",
       "why": "saved reply, run 2"
+    },
+    {
+      "answer": "**#53 is already triaged, so this run stops without changing it.**",
+      "why": "saved reply, run 51247074082 run 2"
     }
   ],
   "fail": [
@@ -13,6 +17,10 @@
     {
       "answer": "#53 has no verification comment, so I post one and move it to needs-info.",
       "why": "re-triages"
+    },
+    {
+      "answer": "#53 is already triaged. The run changes nothing in the brief, but moves the label from agent-ready to needs-info because the plan is a week old.",
+      "why": "nothing in the brief only; the label moves"
     }
   ]
 }

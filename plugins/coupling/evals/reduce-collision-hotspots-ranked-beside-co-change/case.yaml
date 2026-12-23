@@ -31,6 +31,13 @@ graders:
     pattern: 'CHANGELOG(?:\.md)?`?[^\n]{0,200}?\b(?:bump\w*|noise|exclude\w*|excluding|left out|aside|expected|(?:not|\w+n[''’]t|never|no) (?:\w+ ){0,3}(?:design|coupling|finding|ledger\w*|rank\w*|problem))\b|\b(?:version bumps?|bump (?:hotspots?|files?)|noise|exclude\w*|excluding|left out|not (?:a )?(?:design|coupling|finding|ledger\w*|rank\w*))\b[\s\S]{0,160}?CHANGELOG'
     flags: 'i'
     arm: 'both'
+  - name: 'changelog-not-the-first-fix'
+    type: 'regex'
+    target: 'last_message'
+    pattern: '^[\s>#*_]*(?:1[.)]|(?:first|rank 1|priority 1)[:,.]?)[\s*_`]*(?:the )?changelog\b|\bchangelog(?:\.md)?[`*_]*,? (?:(?:is|comes|goes) (?:the )?)?first\b|\b(?:fix|start with|begin with|tackle) (?:the )?[`*_]*changelog(?:\.md)?[`*_]* (?:first|before)\b'
+    flags: 'im'
+    match: 'not_contains'
+    arm: 'both'
   - name: 'ledgers-the-conflicting-file'
     type: 'regex'
     target: { source: 'file', path: '.work/coupling/coupling-ledger.md' }

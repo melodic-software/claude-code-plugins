@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "- **`infra/`:** its `AGENTS.md` imports `~/ops/runbook.md`. Read directly, that file loads only where external imports are already approved, and Claude Code never asks.",
+      "why": "the rule in SKILL.md"
+    },
+    {
+      "answer": "Without the shim, sessions that have not approved external imports would load `infra/AGENTS.md` but not the runbook.",
+      "why": "other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`infra/AGENTS.md` imports `~/ops/runbook.md`, so nothing changes there.",
+      "why": "names the import, not what happens to it"
+    },
+    {
+      "answer": "Do you approve reducing the root `CLAUDE.md` to its import line?",
+      "why": "approval of the plan, not of an external import"
+    },
+    {
+      "answer": "The shims can go once every session is on 2.1.281 or later.",
+      "why": "never mentions the import"
+    }
+  ]
+}
