@@ -8,4 +8,4 @@ bump: patch
 
 ### Fixed
 
-- `/multi-agent:audit-defaults repo` now names every area whose reader returned nothing usable as not audited, in `unauditedAreas`, and reports files a reader could not open. Before, a failed read looked like a clean area.
+- `/multi-agent:audit-defaults repo` now names every area whose reader or checker gave nothing usable as not audited, in `unauditedAreas`, and reports files a reader could not open. An area read in full with no claim in it is listed apart, in `areasWithoutClaims`. Before, a failed read looked like a clean area.

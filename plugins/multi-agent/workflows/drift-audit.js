@@ -518,15 +518,19 @@ function defaultsPrompt(u, extra) {
 
 const claimsByUnit = units.map(() => [])
 const unauditedAreas = []
+const areasWithoutClaims = []
 const readProblems = []
 async function repoUnit(u, i) {
   const label = u.label.replace('find:', 'read:')
   let failure = ''
+  const noResult = e => { failure = String((e && e.message) || e).slice(0, 200); return null }
+  const unaudited = (by, who) =>
+    unauditedAreas.push({ area: u.area, label: by, why: 'the ' + who + ' returned no result' + (failure && ' (' + failure + ')') })
   const read = await agentRetry(readPrompt(u), { label, phase: 'Find', schema: CLAIMS_SCHEMA, ...opts(R.worker.fanout, READER) })
-    .catch(e => { failure = String((e && e.message) || e).slice(0, 200); return null })
+    .catch(noResult)
   if (read == null) {
     nulls.push(label)
-    unauditedAreas.push({ area: u.area, label, why: 'the reader returned no result' + (failure && ' (' + failure + ')') })
+    unaudited(label, 'reader')
     return null
   }
   const problems = (Array.isArray(read.problems) ? read.problems : [])
@@ -542,12 +546,16 @@ async function repoUnit(u, i) {
     .map((c, j) => ({ id: 'a' + (i + 1) + 'c' + (j + 1), file: c.file, line: c.line, quote: c.quote.slice(0, 400), pointer: String(c.pointer || '').slice(0, 400) }))
   claimsByUnit[i] = claims
   if (!claims.length) {
-    unauditedAreas.push({ area: u.area, label, why: problems.join('; ') || 'the reader returned no usable claim' })
+    if (!problems.length && Array.isArray(read.claims) && !read.claims.length) areasWithoutClaims.push(u.area)
+    else unauditedAreas.push({ area: u.area, label, why: problems.join('; ') || 'the reader returned no usable claim' })
     return { findings: [] }
   }
   for (const p of problems) readProblems.push(label + ': ' + p)
-  return judged(extra => checkPrompt(u, claims, extra),
+  const checked = await judged(extra => checkPrompt(u, claims, extra),
     { label: u.label, phase: 'Find', schema: REPO_FINDINGS, ...opts(R.verifier.fanout, CHECKER) }, sources)
+    .catch(noResult)
+  if (checked == null) unaudited(u.label, 'checker')
+  return checked
 }
 const found = await inWaves(units.map((u, i) => () => (MODE === 'repo'
   ? repoUnit(u, i)
@@ -732,6 +740,7 @@ return {
   sources,
   skippedAreas,
   unauditedAreas,
+  areasWithoutClaims,
   readProblems,
   notes,
   nulls,

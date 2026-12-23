@@ -4,7 +4,7 @@ bump: patch
 
 ### Changed
 
-- The deep-tier sweep now lists in `gaps` every searcher that returned no usable source or reported a failed search, with its reason, and logs why a stage gave no result.
+- The deep-tier sweep now lists in `gaps` every searcher that returned no usable source or reported a failed search, with its reason, tells the completeness critic about them, and logs why a stage gave no result.
 
 ### Removed
 

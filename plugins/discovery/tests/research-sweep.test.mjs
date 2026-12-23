@@ -501,6 +501,18 @@ test('a searcher with no source, or with a failed search, is named in gaps', asy
   assert.equal(result.gaps.length, 4)
 })
 
+test('the critic is told which searches came back empty and which failed', async () => {
+  const reply = (p, o, d) => {
+    if (o.label === 'search:1') return { sources: [], problems: ['WebSearch: rate limited'] }
+    if (o.label === 'search:2') throw new Error('turn limit reached')
+    return d(p, o)
+  }
+  const { calls } = await run({ question: 'q', angles: ['a', 'b', 'c'] }, { reply })
+  const record = data(by(calls, 'critic')[0].prompt, 'run-record')
+  assert.deepEqual(record.searchGaps.map(g => g.why), ['WebSearch: rate limited'])
+  assert.deepEqual(record.failedSearches, ['b'])
+})
+
 test('returned shape and pass-through artifactPath', async () => {
   const { result } = await run({ question: 'q', artifactPath: '.work/x/RESEARCH.md' })
   assert.equal(result.question, 'q')

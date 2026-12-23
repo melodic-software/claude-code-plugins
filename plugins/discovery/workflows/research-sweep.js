@@ -614,11 +614,13 @@ phase('Critique')
 
 const critique = await agentRetry(
   'Stage: critic. You are the completeness critic. From the run record below, name what this run is ' +
-  'missing: a search angle not run, a source type not read (official docs, changelog, issue tracker), ' +
-  'a claim the answer needs that nothing verified, a version or platform not covered. For each gap say ' +
+  'missing: a search angle not run, or one in searchGaps or failedSearches, a source type not read ' +
+  '(official docs, changelog, issue tracker), a claim the answer needs that nothing verified, a version or platform not covered. For each gap say ' +
   'why it matters and what would close it. Fetch nothing.' + fence('question', QUESTION) +
   fence('run-record', {
     angles: ANGLES,
+    searchGaps: sweepGaps,
+    failedSearches: searchers.filter((_, i) => swept[i] == null).map(s => s.angle),
     read: fetchLog.filter(f => f.fetched).map(f => f.url),
     notFetched: fetchLog.filter(f => !f.fetched).map(f => f.url),
     notReadCap: unread,

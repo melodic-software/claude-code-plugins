@@ -197,14 +197,22 @@ test('a checker sees the reader quotes by id, and a finding keeps the reader quo
   assert.deepEqual(result.confirmed.map(f => [f.file, f.line, f.quote]), [['docs/a.md', 7, 'use opus']])
 })
 
-test('an area whose reader finds no claim dispatches no checker and is reported as unaudited', async () => {
+test('an area whose reader finds no claim dispatches no checker and is named as read without claims', async () => {
   const { calls, result } = await run({ mode: 'repo', targets: TARGETS }, {
     reply: (p, o, d) => (o.label.startsWith('read:') ? { claims: [] } : d(p, o)),
   })
   assert.equal(by(calls, 'find:').length, 0)
   assert.deepEqual(result.nulls, [])
-  assert.deepEqual(result.unauditedAreas.map(a => [a.area, a.why]),
-    TARGETS.map(t => [t.area, 'the reader returned no usable claim']))
+  assert.deepEqual(result.unauditedAreas, [])
+  assert.deepEqual(result.areasWithoutClaims, TARGETS.map(t => t.area))
+})
+
+test('an area whose reader returns only unusable claims is reported as unaudited', async () => {
+  const { result } = await run({ mode: 'repo', targets: TARGETS }, {
+    reply: (p, o, d) => (o.label === 'read:1' ? { claims: [{ file: 'wrong/path.md', line: 1, quote: 'q' }] } : d(p, o)),
+  })
+  assert.deepEqual(result.unauditedAreas, [{ area: 'docs', label: 'read:1', why: 'the reader returned no usable claim' }])
+  assert.deepEqual(result.areasWithoutClaims, [])
 })
 
 test('a read problem marks an area with no claims as unaudited, and is reported beside the claims of one that has some', async () => {
@@ -227,6 +235,19 @@ test('a null reader is named in nulls and its area gets no checker', async () =>
   assert.deepEqual(result.nulls, ['read:1'])
   assert.deepEqual(result.unauditedAreas.map(a => a.area), ['docs'])
 })
+
+for (const [name, reply, why] of [
+  ['returns nothing', () => null, 'the checker returned no result'],
+  ['throws', () => { throw new Error('connection reset') }, 'the checker returned no result (connection reset)'],
+]) {
+  test(`an area whose checker ${name} is reported as unaudited, and its label is in nulls once`, async () => {
+    const { result } = await run({ mode: 'repo', targets: TARGETS }, {
+      reply: (p, o, d) => (o.label === 'find:1' ? reply() : d(p, o)),
+    })
+    assert.deepEqual(result.unauditedAreas, [{ area: 'docs', label: 'find:1', why }])
+    assert.deepEqual(result.nulls, ['find:1'])
+  })
+}
 
 for (const [message, attempts] of [['connection reset', 2], ['budget cap reached', 1]]) {
   test(`a reader that throws "${message}" is named in nulls and its area is reported as unaudited with the error`, async () => {
