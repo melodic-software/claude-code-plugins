@@ -61,14 +61,20 @@ if [[ "${1:-}" == "--worker" ]]; then
   export DOTNET_MultiCoreJitMinNumCpus=65535
   start=$SECONDS
   run_suite="$suite"
-  if [[ "$suite" == plugins/* && -f ".dist/$suite" ]] &&
-    [[ "${USE_ASSEMBLED_PLUGINS:-}" =~ ^(1|true|yes)$ || (-z "${USE_ASSEMBLED_PLUGINS:-}" && -f scripts/plugin-bundles.txt) ]]; then
-    run_suite=".dist/$suite"
+  if [[ -n "${PLUGIN_TEST_ASSEMBLED_ROOT:-}" && "$suite" == plugins/* ]]; then
+    run_suite="$PLUGIN_TEST_ASSEMBLED_ROOT/$suite"
+    if [[ ! -f "$run_suite" ]]; then
+      echo "error: assembled suite missing: $run_suite" >"$log.out"
+      rc=1
+      run_suite=""
+    fi
   fi
-  if [[ -n "${CI_SKIP_PYTHON_UNIT_SUITES:-}" && ":${CI_SKIP_PYTHON_UNIT_SUITES}:" == *":${suite}:"* ]]; then
-    CI_SKIP_PYTHON_UNIT=1 bash "$run_suite" >"$log.out" 2>&1 || rc=$?
-  else
-    bash "$run_suite" >"$log.out" 2>&1 || rc=$?
+  if [[ -n "$run_suite" ]]; then
+    if [[ -n "${CI_SKIP_PYTHON_UNIT_SUITES:-}" && ":${CI_SKIP_PYTHON_UNIT_SUITES}:" == *":${suite}:"* ]]; then
+      CI_SKIP_PYTHON_UNIT=1 bash "$run_suite" >"$log.out" 2>&1 || rc=$?
+    else
+      bash "$run_suite" >"$log.out" 2>&1 || rc=$?
+    fi
   fi
   secs=$((SECONDS - start))
   require_log_dir
@@ -315,6 +321,24 @@ if ((shard_total > 1)); then
   fi
   tests=("${leg[@]}")
 fi
+if [[ -f "$script_dir/ensure-assembled-plugins.sh" ]]; then
+  assembled_rc=0
+  bash "$script_dir/ensure-assembled-plugins.sh" --should-use || assembled_rc=$?
+  case "$assembled_rc" in
+    0)
+      PLUGIN_TEST_ASSEMBLED_ROOT="$(bash "$script_dir/ensure-assembled-plugins.sh" --print-root)"
+      export PLUGIN_TEST_ASSEMBLED_ROOT
+      bash "$script_dir/ensure-assembled-plugins.sh" --from-args "${tests[@]}" || exit 2
+      ;;
+    1)
+      unset PLUGIN_TEST_ASSEMBLED_ROOT
+      ;;
+    *)
+      exit 2
+      ;;
+  esac
+fi
+
 serial_suites=()
 parallel_suites=()
 suite_keys=()

@@ -52,60 +52,43 @@ publish() {
 build_dist_map() {
   local repo_root="$1" out_file="$2"
   : >"$out_file"
-  if [[ -f "$repo_root/scripts/assemble-plugins.sh" && (-f "$repo_root/scripts/plugin-bundles.txt" || -f "$repo_root/scripts/shared-copies.txt") ]]; then
-    bash "$repo_root/scripts/assemble-plugins.sh" --print-manifest --root "$repo_root" 2>/dev/null |
-      awk -F '\t' '
-        $1 == "src" { cur = $2; next }
-        $1 == "copy" && cur != "" && $2 != "" { print $2 "\t" cur }
-      ' >"$out_file" || : >"$out_file"
+  if [[ -f "$repo_root/scripts/plugin-bundles/dist-path-normalizer.ts" ]]; then
+    node "$repo_root/scripts/plugin-bundles/dist-path-normalizer.ts" --dist-map --root "$repo_root" >"$out_file" 2>/dev/null || : >"$out_file"
   fi
 }
 
 reads() {
   local log_file="$1" repo_dir="$2" dist_map="${3:-${SELECTION_AUDIT_DIST_MAP:-}}"
-  local root tmp_map=""
+  local root tmp_map="" raw_reads
   root="$(cd "$repo_dir" && pwd -P)/"
-  if [[ -z "$dist_map" || ! -f "$dist_map" ]]; then
-    if grep -qF "${root}.dist/" "$log_file" 2>/dev/null; then
+  raw_reads="$(awk -v root="$root" '
+    / = [0-9]+<[^>]*>$/ {
+      p = $0
+      sub(/.* = [0-9]+</, "", p)
+      sub(/>$/, "", p)
+      if (index(p, root) == 1) {
+        p = substr(p, length(root) + 1)
+        if (p !~ /^\.git\//) print p
+      }
+    }' "$log_file" | sort -u)"
+  if [[ -z "$raw_reads" ]]; then
+    return 0
+  fi
+  if grep -qE '^\.dist/' <<<"$raw_reads"; then
+    if [[ -z "$dist_map" || ! -f "$dist_map" ]]; then
       tmp_map="$(mktemp "${TMPDIR:-/tmp}/selection-audit-dist-map.XXXXXX")"
       build_dist_map "$repo_dir" "$tmp_map"
       dist_map="$tmp_map"
     fi
-  fi
-  if [[ -n "$dist_map" && -s "$dist_map" ]]; then
-    awk -v root="$root" '
-      NR == FNR {
-        tab = index($0, "\t")
-        if (tab > 1) dist_src[substr($0, 1, tab - 1)] = substr($0, tab + 1)
-        next
-      }
-      / = [0-9]+<[^>]*>$/ {
-        p = $0
-        sub(/.* = [0-9]+</, "", p)
-        sub(/>$/, "", p)
-        if (index(p, root) == 1) {
-          p = substr(p, length(root) + 1)
-          if (p ~ /^\.dist\//) {
-            inner = substr(p, 7)
-            p = (inner in dist_src) ? dist_src[inner] : inner
-          }
-          if (p !~ /^\.git\//) print p
-        }
-      }' "$dist_map" "$log_file" | sort -u
+    if [[ -f "$repo_dir/scripts/plugin-bundles/dist-path-normalizer.ts" ]]; then
+      node "$repo_dir/scripts/plugin-bundles/dist-path-normalizer.ts" --normalize-stdin --dist-map-file "$dist_map" <<<"$raw_reads"
+    else
+      sed -E 's#^\.dist/(test-root/)?##' <<<"$raw_reads" | sort -u
+    fi
+    [[ -z "$tmp_map" ]] || rm -f "$tmp_map"
   else
-    awk -v root="$root" '
-      / = [0-9]+<[^>]*>$/ {
-        p = $0
-        sub(/.* = [0-9]+</, "", p)
-        sub(/>$/, "", p)
-        if (index(p, root) == 1) {
-          p = substr(p, length(root) + 1)
-          if (p ~ /^\.dist\//) p = substr(p, 7)
-          if (p !~ /^\.git\//) print p
-        }
-      }' "$log_file" | sort -u
+    printf '%s\n' "$raw_reads"
   fi
-  [[ -z "$tmp_map" ]] || rm -f "$tmp_map"
 }
 
 gate_workflow() { if [[ -f .github/workflows/ci.yml ]]; then echo .github/workflows/ci.yml; else echo .github/workflows/pr-require-checks.yml; fi; }
@@ -265,9 +248,14 @@ trace_one() {
     return 0
   fi
   local run_suite="$suite"
-  if [[ "$suite" == plugins/* && -f ".dist/$suite" ]] &&
-    [[ "${USE_ASSEMBLED_PLUGINS:-}" == "1" || (-z "${USE_ASSEMBLED_PLUGINS:-}" && -f scripts/plugin-bundles.txt) ]]; then
-    run_suite=".dist/$suite"
+  if [[ "${SELECTION_AUDIT_ASSEMBLED:-0}" == "1" && "$suite" == plugins/* ]]; then
+    local test_root="${SELECTION_AUDIT_TEST_ROOT:-.dist/test-root}"
+    if [[ ! -f "$test_root/$suite" ]]; then
+      echo "error: assembled suite missing: $test_root/$suite" >"$out/logs/$key.log"
+      printf '%s\t1\t0\t0\n' "$suite" >"$out/suites/$key"
+      return 0
+    fi
+    run_suite="$test_root/$suite"
   fi
   case "$suite" in
     *.py) runner=("$AUDIT_PYTHON" -m pytest -q -p no:cacheprovider "$run_suite") ;;
@@ -366,14 +354,24 @@ cmd_trace() {
   if grep -q '\.py$' < <(printf '%s\n' "${suites[@]}"); then
     AUDIT_PYTHON="$(pytest_python::resolve)"
   fi
-  if [[ -f "$ROOT/scripts/ensure-assembled-plugins.sh" ]] && bash "$ROOT/scripts/ensure-assembled-plugins.sh" --should-use; then
-    bash "$ROOT/scripts/ensure-assembled-plugins.sh" --from-args "${suites[@]}" ||
-      die "failed to assemble plugins for traced suites"
+  local assembled_flag=0 assembled_rc=0 test_root=".dist/test-root"
+  if [[ -f "$ROOT/scripts/ensure-assembled-plugins.sh" ]]; then
+    bash "$ROOT/scripts/ensure-assembled-plugins.sh" --should-use || assembled_rc=$?
+    case "$assembled_rc" in
+      0)
+        assembled_flag=1
+        test_root="$(bash "$ROOT/scripts/ensure-assembled-plugins.sh" --print-root)"
+        bash "$ROOT/scripts/ensure-assembled-plugins.sh" --from-args "${suites[@]}" ||
+          die "failed to assemble plugins for traced suites"
+        ;;
+      1) assembled_flag=0 ;;
+      *) die "invalid USE_ASSEMBLED_PLUGINS setting" ;;
+    esac
   fi
   build_dist_map "$ROOT" "$out/dist-map"
   local trace_budget=$((budget * 4 / 5))
   export AUDIT_DEADLINE=0 AUDIT_SELECT_GRACE=$((budget - trace_budget)) AUDIT_UNMAPPED_FLAG AUDIT_PYTHON
-  export SELECTION_AUDIT_DIST_MAP="$out/dist-map"
+  export SELECTION_AUDIT_DIST_MAP="$out/dist-map" SELECTION_AUDIT_ASSEMBLED="$assembled_flag" SELECTION_AUDIT_TEST_ROOT="$test_root"
   ((budget > 0)) && AUDIT_DEADLINE=$(($(date +%s) + trace_budget))
   export -f trace_one select_one select_chunk reads build_dist_map
   export ROOT SELECTOR

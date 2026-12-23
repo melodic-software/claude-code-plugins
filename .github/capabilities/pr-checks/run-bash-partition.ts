@@ -26,7 +26,10 @@ export function shouldUseAssembledPlugins(cwd: string, modeEnv?: string): boolea
   if (mode === "0" || mode === "false" || mode === "no") {
     return false;
   }
-  return existsSync(join(cwd, "scripts", "plugin-bundles.txt"));
+  if (mode === "auto" || mode === "") {
+    return existsSync(join(cwd, "scripts", "plugin-bundles.txt"));
+  }
+  throw new Error(`invalid USE_ASSEMBLED_PLUGINS value: ${mode} (use 1, 0, or auto)`);
 }
 
 function nonEmptyStrings(value: unknown): string[] {
@@ -84,14 +87,21 @@ export function runBashPartition(options: RunBashPartitionOptions): number {
   const suitesFile = join(runnerTemp, "partition-suites.txt");
   writeFileSync(suitesFile, `${suites.join("\n")}\n`);
 
-  const assembledActive = shouldUseAssembledPlugins(cwd, useAssembledPlugins);
+  let assembledActive: boolean;
+  try {
+    assembledActive = shouldUseAssembledPlugins(cwd, useAssembledPlugins);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log(`::error::${message}`);
+    return 2;
+  }
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
   const skipSuites = parseHybridSkipSuites(hybridSkipPyJson);
   if (skipSuites) {
     childEnv.CI_SKIP_PYTHON_UNIT_SUITES = skipSuites;
   }
+  childEnv.USE_ASSEMBLED_PLUGINS = assembledActive ? "1" : "0";
   if (assembledActive) {
-    childEnv.USE_ASSEMBLED_PLUGINS = "1";
     const hasPluginSuite = suites.some((suite) => suite.startsWith("plugins/"));
     if (hasPluginSuite) {
       const assembleRes = runScript(assemblerScript, ["--from-suites", suitesFile], {

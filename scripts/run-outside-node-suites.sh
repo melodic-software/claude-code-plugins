@@ -62,9 +62,12 @@ package_of() {
 
 run_package() {
   local pkg="$1" test_cmd run_dir="$1"
-  if [[ "$pkg" == plugins/* && -d ".dist/$pkg" ]] &&
-    [[ "${USE_ASSEMBLED_PLUGINS:-}" =~ ^(1|true|yes)$ || (-z "${USE_ASSEMBLED_PLUGINS:-}" && -f scripts/plugin-bundles.txt) ]]; then
-    run_dir=".dist/$pkg"
+  if ((assembled_active)) && [[ "$pkg" == plugins/* ]]; then
+    run_dir="$assembled_root/$pkg"
+    if [[ ! -d "$run_dir" ]]; then
+      echo "outside-node: assembled package missing: $run_dir" >&2
+      return 1
+    fi
   fi
   if [[ ! -f "$run_dir/package.json" ]]; then
     echo "outside-node: $run_dir has no package.json" >&2
@@ -136,6 +139,28 @@ else
     echo "outside-node: no package test command for $path" >&2
     failed=1
   done <"$paths_file"
+fi
+
+assembled_active=0
+assembled_root=".dist/test-root"
+if [[ -f scripts/ensure-assembled-plugins.sh ]]; then
+  assembled_rc=0
+  bash scripts/ensure-assembled-plugins.sh --should-use || assembled_rc=$?
+  case "$assembled_rc" in
+    0)
+      assembled_active=1
+      assembled_root="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
+      selected_plugin_pkgs=()
+      for pkg in "${packages[@]}"; do
+        [[ -n "${selected[$pkg]:-}" && "$pkg" == plugins/* ]] && selected_plugin_pkgs+=("$pkg")
+      done
+      if ((${#selected_plugin_pkgs[@]} > 0)); then
+        bash scripts/ensure-assembled-plugins.sh --from-args "${selected_plugin_pkgs[@]}" || exit 2
+      fi
+      ;;
+    1) assembled_active=0 ;;
+    *) exit 2 ;;
+  esac
 fi
 
 for pkg in "${packages[@]}"; do

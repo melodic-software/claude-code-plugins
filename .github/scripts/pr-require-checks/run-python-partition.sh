@@ -18,17 +18,29 @@ if [[ ! -s "$RUNNER_TEMP/partition-suites.txt" ]]; then
 fi
 
 assembled_active=0
+assembled_root=".dist/test-root"
 if [[ -f scripts/ensure-assembled-plugins.sh ]]; then
-  if bash scripts/ensure-assembled-plugins.sh --should-use; then
-    assembled_active=1
-    bash scripts/ensure-assembled-plugins.sh --from-suites "$RUNNER_TEMP/partition-suites.txt"
-  fi
+  assembled_rc=0
+  bash scripts/ensure-assembled-plugins.sh --should-use || assembled_rc=$?
+  case "$assembled_rc" in
+    0)
+      assembled_active=1
+      assembled_root="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
+      bash scripts/ensure-assembled-plugins.sh --from-suites "$RUNNER_TEMP/partition-suites.txt"
+      ;;
+    1) assembled_active=0 ;;
+    *) exit 2 ;;
+  esac
 fi
 
 resolve_suite_path() {
   local suite="$1"
-  if ((assembled_active)) && [[ "$suite" == plugins/* && -f ".dist/$suite" ]]; then
-    printf '%s\n' ".dist/$suite"
+  if ((assembled_active)) && [[ "$suite" == plugins/* ]]; then
+    if [[ ! -f "$assembled_root/$suite" ]]; then
+      echo "::error::assembled Python suite missing: $assembled_root/$suite" >&2
+      return 1
+    fi
+    printf '%s\n' "$assembled_root/$suite"
   else
     printf '%s\n' "$suite"
   fi

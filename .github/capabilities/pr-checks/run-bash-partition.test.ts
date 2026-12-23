@@ -106,5 +106,17 @@ test("runBashPartition assembles plugin suites and sets USE_ASSEMBLED_PLUGINS=1 
       `--from-suites ${join(dir, "partition-suites.txt")}`,
     );
     assert.equal(readFileSync(envLog, "utf8"), "1");
+
+    const invalidLogs: string[] = [];
+    const badRc = runBashPartition({
+      partition: "guardrails",
+      planJson: '{"guardrails":["plugins/guardrails/hooks/block.test.sh"]}',
+      runnerTemp: dir,
+      cwd: dir,
+      useAssembledPlugins: "bogus",
+      log: (line) => invalidLogs.push(line),
+    });
+    assert.equal(badRc, 2);
+    assert.match(invalidLogs[0] ?? "", /invalid USE_ASSEMBLED_PLUGINS/u);
   });
 });

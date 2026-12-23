@@ -3,6 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+TEST_OUT_DIR=".dist/test-root"
 
 ASSEMBLED_ACTIVE=0
 resolve_assembled_mode() {
@@ -39,8 +40,27 @@ extract_plugin_names() {
   fi
 }
 
+link_repo_root_siblings() {
+  local real_root test_root entry
+  real_root="$(cd "$REPO_ROOT" && pwd -P)"
+  test_root="$real_root/$TEST_OUT_DIR"
+  mkdir -p "$test_root"
+  for entry in .github scripts docs lib .claude-plugin .changes package.json package-lock.json \
+    .node-version .python-version biome.json ruff.toml pyproject.toml tsconfig.json lefthook.yml \
+    .editorconfig _typos.toml automation.json; do
+    if [[ -e "$real_root/$entry" ]]; then
+      ln -sfn "$real_root/$entry" "$test_root/$entry"
+    fi
+  done
+}
+
+assemble_selected() {
+  bash "$SCRIPT_DIR/assemble-plugins.sh" "$@" --out-dir "$TEST_OUT_DIR" --root "$REPO_ROOT"
+  link_repo_root_siblings
+}
+
 usage() {
-  echo "usage: ensure-assembled-plugins.sh (--should-use | --all | --from-suites FILE | --from-args [PATH ...] | --from-words STRING)" >&2
+  echo "usage: ensure-assembled-plugins.sh (--should-use | --print-root | --all | --from-suites FILE | --from-args [PATH ...] | --from-words STRING)" >&2
   exit 2
 }
 
@@ -54,9 +74,13 @@ case "$mode" in
     ((ASSEMBLED_ACTIVE == 1))
     exit $?
     ;;
+  --print-root)
+    printf '%s\n' "$TEST_OUT_DIR"
+    exit 0
+    ;;
   --all)
     ((ASSEMBLED_ACTIVE == 1)) || exit 0
-    exec bash "$SCRIPT_DIR/assemble-plugins.sh" --all --root "$REPO_ROOT"
+    assemble_selected --all
     ;;
   --from-suites)
     suites_file="${1:-}"
@@ -69,7 +93,7 @@ case "$mode" in
     for p in "${plugins[@]}"; do
       args+=(--plugin "$p")
     done
-    exec bash "$SCRIPT_DIR/assemble-plugins.sh" "${args[@]}" --root "$REPO_ROOT"
+    assemble_selected "${args[@]}"
     ;;
   --from-args)
     ((ASSEMBLED_ACTIVE == 1)) || exit 0
@@ -79,7 +103,7 @@ case "$mode" in
     for p in "${plugins[@]}"; do
       args+=(--plugin "$p")
     done
-    exec bash "$SCRIPT_DIR/assemble-plugins.sh" "${args[@]}" --root "$REPO_ROOT"
+    assemble_selected "${args[@]}"
     ;;
   --from-words)
     ((ASSEMBLED_ACTIVE == 1)) || exit 0
@@ -91,7 +115,7 @@ case "$mode" in
     for p in "${plugins[@]}"; do
       args+=(--plugin "$p")
     done
-    exec bash "$SCRIPT_DIR/assemble-plugins.sh" "${args[@]}" --root "$REPO_ROOT"
+    assemble_selected "${args[@]}"
     ;;
   *)
     usage
