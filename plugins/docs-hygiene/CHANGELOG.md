@@ -1,5 +1,13 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.2] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
 ## [6.0.1] - 2026-12-23
 
 ### Changed
