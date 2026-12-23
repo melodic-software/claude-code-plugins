@@ -5,16 +5,21 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
+    os.environ.pop(_leaked_git_var, None)
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
+GIT = shutil.which("git") or "git"
 GATE = Path(__file__).resolve().parent / "check-ratchet-raises.py"
-GOAL = "Only down."
+APPROVALS = ".github/approved-ceiling-raises.txt"
 
 
 class CheckRatchetRaisesTests(unittest.TestCase):
@@ -24,19 +29,22 @@ class CheckRatchetRaisesTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.git("init", "-q", "-b", "main")
         self.write("lib/a.js", "a")
-        self.write("lib/clean.js", "clean")
-        self.write_rules("style/useConst")
-        self.write("pyrightconfig.json", '{"reportOld": "error"}')
         self.write_ceilings({"lib/a.js": 3})
         self.commit()
         self.git("switch", "-q", "-c", "change")
 
-    def git(self, *args: str) -> None:
-        subprocess.run(  # noqa: S603
-            ["git", "-C", str(self.root), *args],  # noqa: S607
-            check=True,
+    def run_command(self, *command: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603 # false-positive: no shell and no outside input, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+            command,
+            cwd=self.root,
             capture_output=True,
+            encoding="utf-8",
+            check=False,
         )
+
+    def git(self, *args: str) -> None:
+        result = self.run_command(GIT, *args)
+        self.assertEqual(0, result.returncode, result.stderr)
 
     def commit(self) -> None:
         self.git("add", "-A")
@@ -58,26 +66,25 @@ class CheckRatchetRaisesTests(unittest.TestCase):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
 
-    def write_rules(self, *rules: str) -> None:
-        self.write("scripts/lint-ratchet.py", f"BIOME_BASELINED_RULES = {rules!r}\n")
+    def write_counters(self, *counters: dict[str, object]) -> None:
+        stated = [{"goal": "Only down.", **counter} for counter in counters]
+        self.write(".github/lint-ratchets.json", json.dumps({"counters": stated}))
 
     def write_ceilings(
-        self,
-        ceilings: dict[str, int],
-        goal: str = GOAL,
-        name: str = "biome-violations",
+        self, ceilings: dict[str, float], name: str = "biome-violations"
     ) -> None:
-        counter = {"name": name, "goal": goal, "ceilings": ceilings}
-        self.write(".github/lint-ratchets.json", json.dumps({"counters": [counter]}))
+        self.write_counters({"name": name, "ceilings": ceilings})
+
+    def approve(self, *lines: str) -> None:
+        self.write(APPROVALS, "".join(f"{line}\n" for line in lines))
+        self.git("add", APPROVALS)
+
+    def rebase_onto_checkout(self) -> None:
+        self.commit()
+        self.git("branch", "-f", "main")
 
     def run_gate(self, base: str = "main") -> tuple[int, str, str]:
-        result = subprocess.run(  # noqa: S603
-            [sys.executable, "-I", str(GATE), base],
-            cwd=self.root,
-            capture_output=True,
-            encoding="utf-8",
-            check=False,
-        )
+        result = self.run_command(sys.executable, "-I", str(GATE), base)
         return result.returncode, result.stdout, result.stderr
 
     def assert_refused(self, finding: str) -> None:
@@ -102,44 +109,74 @@ class CheckRatchetRaisesTests(unittest.TestCase):
         self.write_ceilings({"lib/a.js": 0, "lib/clean.js": 1})
         self.assert_refused("biome-violations: lib/clean.js 0 -> 1")
 
-    def test_a_file_that_is_new_since_the_base_is_not_compared(self) -> None:
-        self.write("lib/split.js", "new")
-        self.write_ceilings({"lib/a.js": 1, "lib/split.js": 2})
+    def test_a_renamed_counter_keeps_no_ceiling(self) -> None:
+        self.write_ceilings({"lib/a.js": 4}, name="biome-findings")
+        self.assert_refused("biome-findings: lib/a.js 0 -> 4")
+
+    def test_a_renamed_file_keeps_no_ceiling(self) -> None:
+        self.git("mv", "lib/a.js", "lib/b.js")
+        self.write_ceilings({"lib/b.js": 4})
         self.commit()
-        self.assert_clean()
+        self.assert_refused("biome-violations: lib/b.js 0 -> 4")
 
-    def test_an_added_rule_with_its_new_total_may_raise(self) -> None:
-        self.write_rules("style/useConst", "style/useTemplate")
-        self.write_ceilings(
-            {"lib/a.js": 5, "lib/clean.js": 1},
-            f"{GOAL} New start 6 with style/useTemplate.",
-        )
-        self.assert_clean()
-
-    def test_an_added_pyright_rule_may_raise_its_own_counter(self) -> None:
+    def test_a_changed_rule_set_does_not_excuse_a_raise(self) -> None:
         self.write_ceilings({"lib/a.js": 3}, name="pyright-violations")
-        self.commit()
-        self.git("branch", "-f", "main")
-        self.write_ceilings(
-            {"lib/a.js": 4}, "New start 4 with reportNew.", "pyright-violations"
+        self.write("pyrightconfig.json", '{"typeCheckingMode": "strict"}')
+        self.rebase_onto_checkout()
+        self.write(
+            "pyrightconfig.json",
+            '{"typeCheckingMode": "strict", "reportUnusedImport": "warning"}',
         )
-        self.write("pyrightconfig.json", '{"reportNew": "none"}')
-        self.assert_refused("pyright-violations: lib/a.js 3 -> 4")
-        self.write("pyrightconfig.json", '{"reportNew": "error"}')
+        goal = "New start 503 with reportUnusedImport."
+        self.write_counters(
+            {"name": "pyright-violations", "goal": goal, "ceilings": {"lib/a.js": 503}}
+        )
+        self.assert_refused("pyright-violations: lib/a.js 3 -> 503")
+
+    def test_a_counter_with_one_ceiling_is_compared(self) -> None:
+        self.write_counters({"name": "spawns", "ceiling": 6})
+        self.rebase_onto_checkout()
+        self.assert_clean()
+        self.write_counters({"name": "spawns", "ceiling": 5.5})
+        self.assert_clean()
+        self.write_counters({"name": "spawns", "ceiling": 6.1})
+        self.assert_refused("spawns: (whole counter) 6 -> 6.1")
+        self.approve("spawns +0.1 one more probe")
         self.assert_clean()
 
-    def test_a_statement_that_does_not_hold_is_refused(self) -> None:
+    def test_a_change_of_ceiling_shape_is_a_new_ceiling(self) -> None:
+        self.write_counters({"name": "biome-violations", "ceiling": 3})
+        self.assert_refused("biome-violations: (whole counter) 0 -> 3")
+
+    def test_an_approval_of_the_exact_raise_passes(self) -> None:
+        self.write_ceilings({"lib/a.js": 5, "lib/clean.js": 1})
+        self.approve("biome-violations +3 adds style/useTemplate")
+        self.assert_clean()
+        self.commit()
+        self.assert_clean()
+
+    def test_an_approval_that_does_not_match_is_refused(self) -> None:
         cases = {
-            "no statement": GOAL,
-            "wrong total": "New start 9 with style/useTemplate.",
-            "rule the base has": "New start 4 with style/useConst.",
-            "one unknown rule": "New start 4 with style/useTemplate, style/noVar.",
+            "smaller": "biome-violations +1 reason",
+            "larger": "biome-violations +3 reason",
+            "other counter": "pyright-violations +2 reason",
+            "no reason": "biome-violations +2",
         }
-        self.write_rules("style/useConst", "style/useTemplate")
-        for label, goal in cases.items():
+        self.write_ceilings({"lib/a.js": 5})
+        for label, line in cases.items():
             with self.subTest(label):
-                self.write_ceilings({"lib/a.js": 4}, goal)
-                self.assert_refused("biome-violations: lib/a.js 3 -> 4")
+                self.approve(line)
+                self.assert_refused("biome-violations: lib/a.js 3 -> 5")
+
+    def test_an_approval_from_the_base_is_used_up(self) -> None:
+        self.approve("biome-violations +2 first")
+        self.rebase_onto_checkout()
+        self.write_ceilings({"lib/a.js": 5})
+        self.assert_refused("biome-violations: raised by 2, approved 0")
+        self.approve()
+        self.assert_refused("biome-violations: raised by 2, approved 0")
+        self.approve("biome-violations +2 first", "biome-violations +2 second")
+        self.assert_clean()
 
     def test_a_ceiling_lowered_on_main_later_is_not_a_raise(self) -> None:
         self.write("lib/b.js", "b")
@@ -150,16 +187,13 @@ class CheckRatchetRaisesTests(unittest.TestCase):
         self.git("switch", "-q", "change")
         self.assert_clean()
 
-    def test_a_base_without_the_file_passes(self) -> None:
-        self.git("rm", "-q", ".github/lint-ratchets.json")
-        self.commit()
-        self.git("branch", "-f", "main")
-        self.write_ceilings({"lib/a.js": 4})
-        self.assert_clean()
-
     def test_what_cannot_be_read_exits_2(self) -> None:
         self.assertEqual(2, self.run_gate("no-such-ref")[0])
         self.write(".github/lint-ratchets.json", "{")
+        self.assertEqual(2, self.run_gate()[0])
+        self.git("rm", "-q", "-f", ".github/lint-ratchets.json")
+        self.rebase_onto_checkout()
+        self.write_ceilings({"lib/a.js": 4})
         self.assertEqual(2, self.run_gate()[0])
 
 

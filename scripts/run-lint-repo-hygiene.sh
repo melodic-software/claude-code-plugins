@@ -103,7 +103,7 @@ gate_ratchet_raises() {
     echo "::notice::No lane base, so ratchet-raises has nothing to compare with."
     return 0
   fi
-  mg_gate ratchet-raises '^scripts/(run-lint-repo-hygiene\.sh|check-ratchet-raises\.py|lint-ratchet\.py)$|^\.github/lint-ratchets\.json$|^pyrightconfig\.json$' \
+  mg_gate ratchet-raises '^scripts/(run-lint-repo-hygiene\.sh|check-ratchet-raises\.py)$|^\.github/(lint-ratchets\.json|approved-ceiling-raises\.txt)$' \
     python3 -I scripts/check-ratchet-raises.py "$DIFF_BASE"
 }
 
