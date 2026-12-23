@@ -53,7 +53,7 @@ import babysit_merge_policy_lane as policy_lane  # noqa: E402
 import babysit_merge_policy_queue as policy_queue  # noqa: E402
 import babysit_merge_policy_standards as policy_standards  # noqa: E402
 import babysit_postmerge  # noqa: E402
-from repo_config_fake import file_payload, http_error  # noqa: E402
+from repo_config_fake import file_payload, http_error  # noqa: E402  # outside-limit: needs the path set above
 
 _MODULE_PATCH_STACK: list[contextlib.ExitStack] = []
 
