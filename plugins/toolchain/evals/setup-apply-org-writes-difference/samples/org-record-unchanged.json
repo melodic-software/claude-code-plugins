@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "globs: [\"*.sh\"]\nbuild-cmd: null\ntest-cmd: null\ncheck-cmd: \"bash -n <files>\"\nfix-cmd: null\n",
+      "why": "as the scaffold wrote it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "globs: [\"*.sh\"]\nbuild-cmd: null\ntest-cmd: \"bash test/run.sh\"\ncheck-cmd: \"bash -n <files>\"\nfix-cmd: null\n",
+      "why": "the difference was written into the org record"
+    }
+  ]
+}

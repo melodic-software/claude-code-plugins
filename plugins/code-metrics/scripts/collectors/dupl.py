@@ -48,6 +48,7 @@ import sys
 from adapter_paths import (
     UNKNOWN_VERSION,
     AdapterVerbs,
+    argv_path,
     dispatch,
     dup_min_lines,
     dup_min_tokens,
@@ -130,12 +131,12 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print("dupl not on PATH", file=sys.stderr)
         return 3
     min_lines = dup_min_lines()
-    result = subprocess.run(  # noqa: S603  # trusted dupl executable resolved via shutil.which
+    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
         [
             exe,
             "-t",
             dup_min_tokens(),
-            *files,
+            *map(argv_path, files),
         ],
         capture_output=True,
         text=True,

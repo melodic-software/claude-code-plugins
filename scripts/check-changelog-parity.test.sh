@@ -357,11 +357,11 @@ git_init_test_repo "$repo"
 mk_plugin "$repo" alpha 1.0.0 yes
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
 base="$(git -C "$repo" rev-parse HEAD)"
-printf 'shipped\n' >"$repo/plugins/alpha/shipped.txt"
+mk_plugin "$repo/plugins/alpha" nested 9.0.0 yes
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm noop
 out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
 rc=$?
-if [[ $rc -ne 0 && "$out" == *"PUBLISHED VERSION REUSE"*"alpha"* ]]; then ok "unchanged version with plugin file edits fails --check-bump"; else fail "published version reuse not caught: rc=$rc out='$out'"; fi
+if [[ $rc -ne 0 && "$out" == *"PUBLISHED VERSION REUSE"*"alpha"* ]]; then ok "unchanged version with only a nested manifest and changelog added fails --check-bump"; else fail "published version reuse not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
 mk_repo repo

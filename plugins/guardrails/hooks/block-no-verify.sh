@@ -412,7 +412,7 @@ ps_env_sets_plugin_hook_skip() {
 }
 
 lefthook::command_skips_content "$COMMAND" && block "lefthook-content-skip" \
-  "BLOCKED: this command writes a lefthook-local skip or passes LEFTHOOK_EXCLUDE that names a guardrails content scan. $LEFTHOOK_CONTENT_SKIP_MSG"
+  "BLOCKED: this command holds a content scan's job name, tag or whole-hook skip beside LEFTHOOK_EXCLUDE or lefthook-local. $LEFTHOOK_CONTENT_SKIP_MSG"
 [[ "$TOOL_NAME" == "PowerShell" && "${COMMAND,,}" =~ env:\{?lefthook_exclude\}?[[:space:]]*=[^\;\|\&]*[\$\`] ]] &&
   block "lefthook-content-skip" \
     "BLOCKED: this command sets LEFTHOOK_EXCLUDE from a value this hook cannot read, so it may drop a guardrails content scan. Spell the excluded jobs out. $LEFTHOOK_CONTENT_SKIP_MSG"

@@ -358,13 +358,15 @@ test('a group with no file in scope is not dispatched, and a round with none sto
 })
 
 test('a fixer that needs an editable in-scope file gets it next round without a re-run', async () => {
-  const runs = [red([...fail('test/a.test.js')]), GREEN]
-  const ask = { status: 'out-of-scope', rootCause: 'bug in src/a.js', filesChanged: [], outsideFile: 'src/a.js' }
-  const { result, calls } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': ask }))
-  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'git:1', 'fix:2:1', 'run:2', 'verify'])
-  assert.deepEqual(allowed(one(calls, 'fix:2:1').prompt), ['src/a.js', 'test/a.test.js'])
-  assert.deepEqual(result.changes[0].widened, ['src/a.js'])
-  assert.equal(result.green, true)
+  const runs = [{ ...red([...fail('test/a.test.js')]), root: '/srv/repo' }, GREEN]
+  for (const outsideFile of ['src/a.js', '/srv/repo/src/a.js']) {
+    const ask = { status: 'out-of-scope', rootCause: 'bug in src/a.js', filesChanged: [], outsideFile }
+    const { result, calls } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': ask }))
+    assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'git:1', 'fix:2:1', 'run:2', 'verify'])
+    assert.deepEqual(allowed(one(calls, 'fix:2:1').prompt), ['src/a.js', 'test/a.test.js'])
+    assert.deepEqual(result.changes[0].widened, ['src/a.js'])
+    assert.equal(result.green, true)
+  }
 })
 
 test('a requested file that is out of scope, protected or unsafe stops the run', async () => {

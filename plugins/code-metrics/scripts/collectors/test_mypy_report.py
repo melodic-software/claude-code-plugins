@@ -106,7 +106,7 @@ def make_stub(directory: Path, opts: StubOptions | None = None) -> None:
         )
         duplicate = (
             'for arg in "$@"; do\n'
-            f'  if [[ "$arg" == "{spec.refuse[0]}" ]]; then\n'
+            f'  if [[ "$arg" == "./{spec.refuse[0]}" ]]; then\n'
             + refuse_emit
             + "    exit 2\n"
             "  fi\n"
@@ -403,7 +403,7 @@ class MypyReportCollectTests(unittest.TestCase):
             self.assertIn("--no-pretty", argv)
             self.assertIn("--cache-dir", argv)
             self.assertEqual(argv[argv.index("--cache-dir") + 1], os.devnull)
-            self.assertEqual(argv[-1], SAMPLE)
+            self.assertEqual(argv[-1], f"./{SAMPLE}")
 
     def test_a_config_without_namespace_packages_reruns_in_mypys_own_naming(
         self,
@@ -484,7 +484,7 @@ class MypyReportCollectTests(unittest.TestCase):
             )
             argv = argv_log.read_text(encoding="utf-8").splitlines()
             self.assertEqual(argv.count("--any-exprs-report"), 1)
-            self.assertNotIn("b-dir/mod.py", argv)
+            self.assertNotIn("./b-dir/mod.py", argv)
 
     def test_a_duplicate_only_mypys_own_naming_gives_is_held_out_from_its_message(
         self,

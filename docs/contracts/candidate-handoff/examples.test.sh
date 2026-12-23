@@ -25,25 +25,10 @@ bad() {
   fail=$((fail + 1))
   printf 'FAIL: %s\n' "$1"
 }
-accepts() {
-  local out
-  if out="$("$validator" --schemafile "$SCHEMA" "$2" 2>&1)"; then
-    ok "$1 validates"
-  else
-    bad "$1 does not validate: $out"
-  fi
-}
-rejects() {
-  if "$validator" --schemafile "$SCHEMA" "$2" >/dev/null 2>&1; then
-    bad "$1 validates"
-  else
-    ok "$1 is rejected"
-  fi
-}
+# shellcheck source=scripts/lib/schema-examples.sh
+source "$ROOT/scripts/lib/schema-examples.sh" || exit 2
 
-for f in "${EXAMPLES[@]}"; do
-  accepts "$f" "$ROOT/$f"
-done
+accept_all "$ROOT/" "" "${EXAMPLES[@]}"
 
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
@@ -52,7 +37,7 @@ candidate() {
   printf '{"id":"d:a","dimension":"d","summary":"s","locations":[{"path":"%s"%s}],"evidence":"e","rung":%s,"confidence":"%s","human_gated":false%s}' \
     "${CH_PATH:-a.txt}" "${CH_LINE:-}" "${CH_STEP:-2}" "${CH_CONF:-medium-high}" "${CH_CAND_EXTRA:-}"
 }
-write_case() (
+render_case() (
   name="$1" candidates="$2" gaps="$3"
   shift 3
   for assignment in "$@"; do
@@ -63,18 +48,22 @@ write_case() (
     "${CH_VERSION:-candidate-handoff/v1}" "${CH_PRODUCER_EXTRA:-}" "${CH_STATUS:-ok}" "${CH_ELAPSED:-1}" \
     "$candidates" "$gaps" "${CH_TOP_EXTRA:-}" >"$tmp/$name.json"
 )
+write_case() {
+  cases+=("$1")
+  render_case "$@"
+}
 GAP='{"code":"tool-missing","surface":"t","detail":"d"}'
 
+cases=()
 write_case open-metrics default "" 'CH_CAND_EXTRA=,"metrics":{"any":{"nested":[1,2]}},"size_hint":"M"'
 write_case repo-wide-path default "" CH_PATH=.
 write_case with-line default "" 'CH_LINE=,"line":7'
 write_case lower-confidence default "" CH_STEP=2 CH_CONF=low
 write_case partial-generated default "$GAP" CH_STATUS=partial
 write_case gap-generated "" "$GAP" CH_STATUS=gap
-for good_case in open-metrics repo-wide-path with-line lower-confidence partial-generated gap-generated; do
-  accepts "$good_case" "$tmp/$good_case.json"
-done
+accept_all "$tmp/" .json "${cases[@]}"
 
+cases=()
 write_case unknown-top-level default "" 'CH_TOP_EXTRA=,"extra":1'
 write_case unknown-producer-key default "" 'CH_PRODUCER_EXTRA=,"extra":1'
 write_case unknown-candidate-key default "" 'CH_CAND_EXTRA=,"extra":1'
@@ -99,13 +88,7 @@ write_case partial-without-gap default "" CH_STATUS=partial
 write_case gap-with-candidate default "$GAP" CH_STATUS=gap
 write_case gap-without-gap "" "" CH_STATUS=gap
 write_case unknown-status "" "" CH_STATUS=finished
-for bad_case in unknown-top-level unknown-producer-key unknown-candidate-key unknown-location-key \
-  unknown-gap-key missing-gaps-field wrong-version negative-elapsed step-out-of-range \
-  confidence-above-step unknown-confidence unknown-size-hint line-zero absolute-path parent-path \
-  drive-letter-path backslash-path ok-with-gap partial-without-gap gap-with-candidate \
-  gap-without-gap unknown-status; do
-  rejects "$bad_case" "$tmp/$bad_case.json"
-done
+reject_all "$tmp/" .json "${cases[@]}"
 
 printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
 ((fail == 0))

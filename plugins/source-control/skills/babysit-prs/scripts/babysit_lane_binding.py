@@ -33,6 +33,7 @@ import io
 import json
 import re
 import zipfile
+import zlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -153,7 +154,13 @@ def zip_entry(data: bytes, name: str) -> bytes | None:
             if len(data) > MAX_RECORD_BYTES:
                 raise ValueError(f"{name} is over {MAX_RECORD_BYTES} bytes")
             return data
-    except (zipfile.BadZipFile, NotImplementedError, OSError, EOFError) as exc:
+    except (
+        zipfile.BadZipFile,
+        zlib.error,
+        NotImplementedError,
+        OSError,
+        EOFError,
+    ) as exc:
         raise ValueError(f"zip archive unread: {exc}") from exc
 
 
