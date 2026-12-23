@@ -60,11 +60,7 @@ mkdir -p "$EMPTY_PROJ" "$EMPTY_CONF"
 OUT_EMPTY="$(run_in "$EMPTY_PROJ" "$EMPTY_CONF")"
 RC_EMPTY=$?
 assert_exit "exits 0 with nothing to report" 0 "$RC_EMPTY"
-if [[ -z "$OUT_EMPTY" ]]; then
-  pass "emits nothing when no surface exists"
-else
-  fail "emits nothing when no surface exists" "got: $OUT_EMPTY"
-fi
+assert_eq "emits nothing when no surface exists" "" "$OUT_EMPTY"
 
 OUT_NOCONF="$(run_in "$PROJ" "$TEST_TMPDIR/does-not-exist")"
 RC_NOCONF=$?
@@ -94,11 +90,7 @@ printf '# repo root memory\n' >"$HOMEREPO/CLAUDE.md"
 OUT_HOME="$(run_in "$HOMEREPO" "$HOMEREPO/.claude")"
 
 RULE_ROWS="$(printf '%s\n' "$OUT_HOME" | grep -c 'shared-rule\.md' || true)"
-if [[ "$RULE_ROWS" == "1" ]]; then
-  pass "overlapping rules dir emits each rule exactly once"
-else
-  fail "overlapping rules dir emits each rule exactly once" "got $RULE_ROWS rows: $OUT_HOME"
-fi
+assert_eq "overlapping rules dir emits each rule exactly once" "1" "$RULE_ROWS"
 assert_contains "the overlapping rule is tagged both" "$OUT_HOME" "$(printf 'both\trule\t.claude/rules/shared-rule.md')"
 assert_not_contains "the overlapping rule is not also tagged project" "$OUT_HOME" "$(printf 'project\trule\t')"
 assert_not_contains "the overlapping rule is not also tagged user" "$OUT_HOME" "$(printf 'user\trule\t')"
@@ -114,11 +106,7 @@ printf '# the one rule\n' >"$CONFREPO/rules/only-rule.md"
 OUT_CONF="$(run_in "$CONFREPO" "$CONFREPO")"
 
 MD_ROWS="$(printf '%s\n' "$OUT_CONF" | grep -c 'claude-md' || true)"
-if [[ "$MD_ROWS" == "1" ]]; then
-  pass "repo rooted at the config root emits CLAUDE.md exactly once"
-else
-  fail "repo rooted at the config root emits CLAUDE.md exactly once" "got $MD_ROWS rows: $OUT_CONF"
-fi
+assert_eq "repo rooted at the config root emits CLAUDE.md exactly once" "1" "$MD_ROWS"
 assert_contains "the collided CLAUDE.md is tagged both" "$OUT_CONF" "$(printf 'both\tclaude-md\tCLAUDE.md')"
 assert_not_contains "it is not also emitted as a user row" "$OUT_CONF" "$(printf 'user\tclaude-md\t')"
 assert_not_contains "it is not also emitted as a project row" "$OUT_CONF" "$(printf 'project\tclaude-md\t')"
@@ -161,11 +149,7 @@ assert_exit "exits 0 with only an AGENTS.md" 0 "$RC_AGENTS"
 assert_contains "a natively read AGENTS.md is a project surface" "$OUT_AGENTS" "$(printf 'project\tagents-md\tAGENTS.md')"
 
 AGENTS_ROWS="$(printf '%s\n' "$OUT_AGENTS" | grep -c '[^[:space:]]' || true)"
-if [[ "$AGENTS_ROWS" == "1" ]]; then
-  pass "a lone AGENTS.md emits exactly one project surface row"
-else
-  fail "a lone AGENTS.md emits exactly one project surface row" "got $AGENTS_ROWS rows: $OUT_AGENTS"
-fi
+assert_eq "a lone AGENTS.md emits exactly one project surface row" "1" "$AGENTS_ROWS"
 
 EMPTY_AGENTS="$TEST_TMPDIR/agents-empty"
 mkdir -p "$EMPTY_AGENTS"
@@ -250,11 +234,11 @@ HOMEY="$TEST_TMPDIR/homey"
 mkdir -p "$HOMEY/.claude" "$HOMEY/proj"
 printf '# user memory\n' >"$HOMEY/.claude/CLAUDE.md"
 printf '# project instructions\n' >"$HOMEY/proj/AGENTS.md"
-OUT_HOMEY="$(cd "$HOMEY/proj" && CLAUDE_CONFIG_DIR="$HOMEY/.claude" bash "$SCRIPT")"
+OUT_HOMEY="$(run_in "$HOMEY/proj" "$HOMEY/.claude")"
 assert_contains "the user root's own CLAUDE.md does not displace it" "$OUT_HOMEY" "$(printf 'project\tagents-md\tAGENTS.md')"
 
 printf '# a bare home CLAUDE.md\n' >"$HOMEY/CLAUDE.md"
-OUT_HOMEY_BARE="$(cd "$HOMEY/proj" && CLAUDE_CONFIG_DIR="$HOMEY/.claude" bash "$SCRIPT")"
+OUT_HOMEY_BARE="$(run_in "$HOMEY/proj" "$HOMEY/.claude")"
 assert_not_contains "a bare CLAUDE.md beside the user root still displaces it" "$OUT_HOMEY_BARE" "$(printf 'agents-md\t')"
 
 HOMEONLY="$TEST_TMPDIR/home-only"
@@ -267,10 +251,4 @@ assert_contains "HOME/.claude is the user root even when CLAUDE_CONFIG_DIR names
 run_in "$PROJ" "$CONF" --nonsense >/dev/null 2>&1
 assert_exit "unknown argument still exits 0 (advisory contract)" 0 "$?"
 
-printf '\n%d checks run, %d failed\n' "$CASE_NUM" "$FAILED"
-if [[ "$FAILED" -gt 0 ]]; then
-  printf 'RESULT: FAIL\n'
-  exit 1
-fi
-printf 'RESULT: PASS — all %d checks passed.\n' "$CASE_NUM"
-exit 0
+report_and_exit

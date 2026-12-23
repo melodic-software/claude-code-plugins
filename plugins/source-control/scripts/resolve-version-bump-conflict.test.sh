@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 P=plugins/demo
@@ -30,12 +30,10 @@ entry 1.2.0 1 'Rewritten.' && REWRITTEN=$E$OLDER
 
 mkfixture() {
   local r
-  r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
+  r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
+  git init -q -b main "$r"
+  set_fixture_identity "$r"
   {
-    git init -q -b main "$r"
-    git -C "$r" config user.email t@t.t
-    git -C "$r" config user.name t
-    git -C "$r" config commit.gpgsign false
     git -C "$r" config core.autocrlf false
     write_plugin "$r" 1.2.0 desc "$BASE"
     git -C "$r" add -A && git -C "$r" commit -qm base
@@ -56,7 +54,7 @@ run() { (cd "$1" && "$RESOLVER") 2>&1; }
 headings() { grep '^## ' "$1/$P/CHANGELOG.md" | tr '\n' '|'; }
 ORDER='## [1.2.2] - 2026-09-25|## [1.2.1] - 2026-09-24|## [1.2.0] - 2026-09-21|## [1.1.0] - 2026-09-20|'
 
-r=$(mkfixture 1.2.1 desc '' 1.2.1)
+r=$(mkfixture 1.2.1 desc '' 1.2.1) || exit 2
 git -C "$r" merge -q main >/dev/null 2>&1
 out=$(run "$r")
 assert_exit "same-number collision exits 0" 0 "$?"
@@ -69,7 +67,7 @@ assert_not_contains "no markers" "$(cat "$r/$P/CHANGELOG.md")" "<<<<<<<"
 GIT_EDITOR=true git -C "$r" merge --continue >/dev/null 2>&1
 assert_exit "merge concludes" 0 "$?"
 
-r=$(mkfixture 1.3.0 'new desc' '' 1.2.1)
+r=$(mkfixture 1.3.0 'new desc' '' 1.2.1) || exit 2
 git -C "$r" merge -q main >/dev/null 2>&1
 out=$(run "$r")
 assert_exit "mixed levels exit 0" 0 "$?"
@@ -77,19 +75,19 @@ assert_eq "main's version plus the PR's level" 1.3.0 "$(jq -r .version "$r/$P/.c
 assert_eq "PR's other manifest edit kept" "new desc" "$(jq -r .description "$r/$P/.claude-plugin/plugin.json")"
 assert_eq "no unmerged paths left" "" "$(git -C "$r" diff --name-only --diff-filter=U)"
 
-r=$(mkfixture 1.2.1 desc '' 1.2.1)
+r=$(mkfixture 1.2.1 desc '' 1.2.1) || exit 2
 git -C "$r" rebase -q main >/dev/null 2>&1
 out=$(run "$r")
 assert_exit "rebase exits 0" 0 "$?"
 assert_eq "rebase: PR entry on top at 1.2.2" "$ORDER" "$(headings "$r")"
 
-r=$(mkfixture 1.2.1 desc "$REWRITTEN" 1.2.1)
+r=$(mkfixture 1.2.1 desc "$REWRITTEN" 1.2.1) || exit 2
 git -C "$r" merge -q main >/dev/null 2>&1
 out=$(run "$r")
 assert_exit "PR-only old-entry edit still resolves" 0 "$?"
 assert_contains "PR's old-entry rewrite kept" "$(cat "$r/$P/CHANGELOG.md")" "Rewritten."
 
-r=$(mkfixture 1.2.1 desc "$REWRITTEN" 1.2.1)
+r=$(mkfixture 1.2.1 desc "$REWRITTEN" 1.2.1) || exit 2
 entry 1.2.1 4 'Main change.' && m=$E
 entry 1.2.0 1 'Main rewrote this.' && m+=$E$OLDER
 {
@@ -104,14 +102,14 @@ assert_exit "both sides rewrote an old entry: exit 1" 1 "$?"
 assert_contains "names the plugin" "$out" "left for manual resolution: $P"
 assert_contains "markers untouched" "$(cat "$r/$P/CHANGELOG.md")" "<<<<<<<"
 
-r=$(mkfixture 1.3.0 desc '' 1.2.1)
+r=$(mkfixture 1.3.0 desc '' 1.2.1) || exit 2
 { git -C "$r" checkout -q main && git -C "$r" merge -q pr; } >/dev/null 2>&1
 out=$(run "$r")
 assert_exit "merge onto the default branch: exit 1" 1 "$?"
 assert_contains "names the plugin" "$out" "left for manual resolution: $P"
 assert_contains "markers untouched" "$(cat "$r/$P/CHANGELOG.md")" "<<<<<<<"
 
-r=$(mkfixture 1.2.1 desc '' 1.2.1)
+r=$(mkfixture 1.2.1 desc '' 1.2.1) || exit 2
 entry 1.2.2 6 'Later change.'
 {
   write_plugin "$r" 1.2.2 desc "$E$(sed '1,4d' "$r/$P/CHANGELOG.md")"
@@ -127,7 +125,7 @@ else
 fi
 
 for listed in demo other; do
-  r=$(mkfixture 1.2.1 desc '' 1.2.1)
+  r=$(mkfixture 1.2.1 desc '' 1.2.1) || exit 2
   {
     git -C "$r" checkout -q main
     mkdir -p "$r/scripts"
@@ -149,7 +147,7 @@ for listed in demo other; do
 done
 
 for file in CHANGELOG.md .claude-plugin/plugin.json; do
-  r=$(mkfixture 1.2.1 desc '' 1.2.1)
+  r=$(mkfixture 1.2.1 desc '' 1.2.1) || exit 2
   git -C "$r" merge -q main >/dev/null 2>&1
   outside="$(mktemp "$TEST_TMPDIR/outsideXXXXXX")"
   printf 'outside\n' >"$outside"

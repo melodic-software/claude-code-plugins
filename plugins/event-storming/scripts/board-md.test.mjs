@@ -105,7 +105,8 @@ personas:
 
 check("a handWrittenBoard board renders byte for byte", renderBoard(parseBoard(handWrittenBoard)) === handWrittenBoard);
 writeFileSync(`${work}/bp.md`, handWrittenBoard);
-check("check passes a handWrittenBoard board", run("check", `${work}/bp.md`).status === 0, run("check", `${work}/bp.md`).stdout);
+const cleanCheck = run("check", `${work}/bp.md`);
+check("check passes a handWrittenBoard board", cleanCheck.status === 0, cleanCheck.stdout);
 
 const parsed = JSON.parse(run("parse", `${work}/bp.md`).stdout);
 const s2 = parsed.stickies.find((s) => s.id === "s2");
@@ -181,8 +182,9 @@ check("every hostile sticky was added", result.status === 0 && added.length === 
 check("hostile text reads back as typed, line breaks as spaces", JSON.stringify(added.map((s) => s.text)) === JSON.stringify(hostile.map((t) => t.replace(/\s+/g, " "))));
 check("hostile persona text reads back as typed", added.every((s) => s.by === "A \"quoted\" } persona"));
 check("no section or id was injected", hostileBoard.stickies.length === 9 + 6 && run("check", `${work}/h.md`).status === 0);
-check("the injected heading is escaped on disk", readFileSync(`${work}/h.md`, "utf8").includes("- [hot-spot] \\#\\# Injected section {#s10"));
-check("raw HTML is escaped on disk", readFileSync(`${work}/h.md`, "utf8").includes("\\<script\\>"));
+const hostileText = readFileSync(`${work}/h.md`, "utf8");
+check("the injected heading is escaped on disk", hostileText.includes("- [hot-spot] \\#\\# Injected section {#s10"));
+check("raw HTML is escaped on disk", hostileText.includes("\\<script\\>"));
 
 writeFileSync(`${work}/r.md`, handWrittenBoard);
 check("an unknown kind is refused", apply(`${work}/r.md`, [{ op: "add", section: "Problems", kind: "rumor", text: "x" }]).status === 1);
@@ -358,23 +360,21 @@ check("check still reads a board outside the root", runIn(outside, {}, "check", 
 check("parse still reads a board outside the root", JSON.parse(runIn(outside, {}, "parse", `${outside}/board.md`).stdout).meta.format === "big-picture");
 
 const tempFilesOf = (name) => readdirSync(work).filter((entry) => entry.startsWith(`${name}.tmp-`));
+const writeError = (path, text) => {
+  try {
+    writeAtomic(path, text);
+    return null;
+  } catch (error) {
+    return error;
+  }
+};
 mkdirSync(`${work}/dir-target.md`);
-let renameError = null;
-try {
-  writeAtomic(`${work}/dir-target.md`, "text\n");
-} catch (error) {
-  renameError = error;
-}
+const renameError = writeError(`${work}/dir-target.md`, "text\n");
 check("a failed rename reports its error and leaves no temp file", renameError !== null && tempFilesOf("dir-target.md").length === 0, tempFilesOf("dir-target.md").join(", "));
 
 writeFileSync(`${work}/stale.md`, "before\n");
 writeFileSync(`${work}/stale.md.tmp-${process.pid}`, "left by a killed run\n");
-let staleError = null;
-try {
-  writeAtomic(`${work}/stale.md`, "after\n");
-} catch (error) {
-  staleError = error;
-}
+const staleError = writeError(`${work}/stale.md`, "after\n");
 check("a temp file a killed run left under this pid does not block the write", staleError === null && readFileSync(`${work}/stale.md`, "utf8") === "after\n", staleError?.code);
 check("the write leaves another run's temp file alone", readFileSync(`${work}/stale.md.tmp-${process.pid}`, "utf8") === "left by a killed run\n");
 

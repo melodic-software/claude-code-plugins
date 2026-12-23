@@ -34,7 +34,7 @@ flowchart TD
 | 5 | Read kept frames | `key-frames/visual-frames.md` |
 | 6 | Vision-gated promote | `key-frames/frames/`, manifest, `research/sources.md` |
 | 7 | Verify claims | `RESEARCH.md`, `research/findings/` |
-| 8 | Repo menu + handoff | applicability, takeaways, interview-handoff |
+| 8 | Repo menu + handoff | `recommendations/menu.md`, takeaways, `recommendations/interview.md` |
 | 9 | Prove outcomes | `verification/<ISO-basic>Z-watch-outcomes.md` PASS |
 
 ## Parallelism (after phase 1)

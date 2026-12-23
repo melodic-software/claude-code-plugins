@@ -11,12 +11,12 @@ SCRIPT="$SCRIPT_DIR/move-scope-check.sh"
 # shellcheck source=../lib/test-helpers.sh
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 new_repo() {
   local dir
-  dir="$(mktemp -d "$TMP/repo.XXXX")"
+  dir="$(mktemp -d "$TMP/repo.XXXX")" || exit 2
   git -C "$dir" init -q -b main .
   git -C "$dir" config user.email t@example.invalid
   git -C "$dir" config user.name t
@@ -37,7 +37,7 @@ check() {
 out="$(bash "$SCRIPT" --help 2>&1)"
 assert_contains "--help prints usage" "$out" "move-scope-check.sh"
 
-r="$(new_repo)"
+r="$(new_repo)" || exit 2
 check --source CLAUDE.md --destination .claude/rules/tests.md
 assert_eq "a clean tree passes" "0" "$rc"
 
@@ -77,7 +77,7 @@ assert_contains "the rename's origin is named" "$out" "out-of-scope src/app.ts"
 assert_contains "the rename's target is named" "$out" "out-of-scope src/main.ts"
 git -C "$r" mv src/main.ts src/app.ts
 
-r="$(new_repo)"
+r="$(new_repo)" || exit 2
 printf '# Billing conventions\n' >"$r/billing/AGENTS.md"
 printf '@AGENTS.md\n' >"$r/billing/CLAUDE.md"
 printf '# Project\n' >"$r/CLAUDE.md"
@@ -87,7 +87,7 @@ check --source CLAUDE.md --destination billing/AGENTS.md --index CLAUDE.md
 assert_eq "an undeclared shim fails" "1" "$rc"
 assert_contains "the undeclared shim is named" "$out" "out-of-scope billing/CLAUDE.md"
 
-r="$(new_repo)"
+r="$(new_repo)" || exit 2
 printf 'earlier finding\n' >>"$r/src/app.ts"
 before="$TMP/before.tsv"
 bash "$SCRIPT" snapshot --root "$r" >"$before"
@@ -105,7 +105,7 @@ git -C "$r" checkout -q -- src/app.ts
 check --before "$before" --source CLAUDE.md --destination .claude/rules/tests.md
 assert_eq "reverting a snapshotted change fails" "1" "$rc"
 
-r="$(new_repo)"
+r="$(new_repo)" || exit 2
 check --source ../outside.md --destination x.md
 assert_eq "a declared path outside the root is a usage error" "2" "$rc"
 check --source /etc/passwd --destination x.md

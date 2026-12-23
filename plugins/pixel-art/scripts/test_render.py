@@ -146,12 +146,21 @@ class RenderTest(unittest.TestCase):
                 written, ["preview.png", "sheet.json", "sheet.png", "wink.gif"]
             )
 
-    def test_corrupt_previous_sheet_json_fails_the_render(self):
+    def test_corrupt_previous_sheet_json_is_replaced(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = pathlib.Path(tmp)
-            (out / "sheet.json").write_text("{")
-            with self.assertRaises(json.JSONDecodeError):
+            for previous in ("{", "[]", '{"meta": {"frameTags": ["a", {"name": 1}]}}'):
+                (out / "sheet.json").write_text(previous)
                 render.render(SPEC, out, scale=1)
+                sheet = json.loads((out / "sheet.json").read_text())
+                self.assertEqual(list(sheet["frames"]), list(SPEC["frames"]))
+
+    def test_palette_colors_must_be_six_hex_digits(self):
+        spec = {"palette": {"k": " #112233"}, "frames": {"a": ["k"]}}
+        self.assertEqual(render.validate(spec), (1, 1))
+        spec["palette"]["k"] = "+1+2+3"
+        with self.assertRaisesRegex(ValueError, "is not #rrggbb"):
+            render.validate(spec)
 
     def test_nearest_neighbor_scale_and_repeated_frames(self):
         spec = dict(

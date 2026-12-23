@@ -15,7 +15,7 @@ settings() {
 SUT="$SCRIPT_DIR/setup-apply.mjs"
 READER="$SCRIPT_DIR/parse-concern-value.sh"
 
-WORKROOT="$(mktemp -d)"
+WORKROOT="$(mktemp -d)" || exit 2
 trap 'chmod -R u+w "$WORKROOT" 2>/dev/null; rm -rf "$WORKROOT"' EXIT
 FAKE_HOME="$WORKROOT/home"
 mkdir -p "$FAKE_HOME"
@@ -34,13 +34,13 @@ check() {
 
 new_repo() {
   local dir
-  dir="$(mktemp -d "$WORKROOT/repo.XXXXXX")"
+  dir="$(mktemp -d "$WORKROOT/repo.XXXXXX")" || exit 2
   git -C "$dir" init -q
   printf '%s\n' "$dir"
 }
 
 seeded_repo() {
-  repo="$(new_repo)"
+  repo="$(new_repo)" || exit 2
   f="$repo/docs/conventions/discipline.yaml"
   mkdir -p "$repo/docs/conventions"
   printf '%s' "$1" >"$f"
@@ -56,7 +56,7 @@ run() {
 }
 one_line_refusal() { [[ "$CODE" -eq 1 && "$(wc -l <<<"$OUT")" -eq 1 && "$OUT" != *"    at "* ]]; }
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 f="$repo/docs/conventions/discipline.yaml"
 run "$repo" lever_scope=non-trivial
 check 'fresh write exits 0' test "$CODE" -eq 0
@@ -85,7 +85,7 @@ run "$repo" --yes lever_scope=deterministic
 check 'the key is appended to a comment-only file' \
   test "$CODE" -eq 0 -a "$(settings "$f")" = $'# owned by the platform team\nlever_scope: deterministic'
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" lever_scope=always
 if [[ "$CODE" -eq 1 && "$OUT" == *"lever_scope=always"* ]]; then pass 'an invalid value exits 1 and names the key and value'; else fail 'an invalid value exits 1 and names the key and value'; fi
 check 'an invalid value writes nothing' test ! -e "$repo/docs"
@@ -148,11 +148,11 @@ shape_case 'an empty $schema' refuse '$schema is empty or null' $'"$schema":\nle
 seeded_repo $'lever_scope: deterministic\n'
 run "$repo" --yes lever_scope=non-trivial lever_scope=deterministic
 if one_line_refusal && [[ "$(cat "$f")" == 'lever_scope: deterministic' ]]; then pass 'a key given twice is a one-line refusal and the file is unchanged'; else fail 'a key given twice is a one-line refusal and the file is unchanged'; fi
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" --yes lever_scope=non-trivial lever_scope=non-trivial
 if one_line_refusal && [[ ! -e "$repo/docs" ]]; then pass 'a key given twice with no file is a one-line refusal and creates nothing'; else fail 'a key given twice with no file is a one-line refusal and creates nothing'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" --check
 if [[ "$CODE" -eq 0 && "$OUT" == *absent* ]]; then pass '--check on a missing file reports absent and exits 0'; else fail '--check on a missing file reports absent and exits 0'; fi
 mkdir -p "$repo/docs/conventions"
@@ -165,15 +165,15 @@ if [[ "$CODE" -eq 0 && "$OUT" == *"PASS lever_scope: deterministic"* ]]; then pa
 run "$repo" --yes lever_scope=non-trivial
 if [[ "$CODE" -eq 0 && "$(settings "$repo/docs/conventions/discipline.yaml")" == $'"$schema": https://example.test/discipline.schema.json\nlever_scope: non-trivial' ]]; then pass 'apply keeps a $schema URL string and writes the key'; else fail 'apply keeps a $schema URL string and writes the key'; fi
 
-repo="$(new_repo)"
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+repo="$(new_repo)" || exit 2
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 mkdir -p "$repo/docs"
 ln -s "$outside" "$repo/docs/conventions"
 run "$repo" lever_scope=deterministic
 check 'a symlinked docs/conventions is refused and nothing lands outside' test "$CODE" -eq 1 -a -z "$(ls -A "$outside")"
 
-repo="$(new_repo)"
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+repo="$(new_repo)" || exit 2
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 printf 'lever_scope: deterministic\n' >"$outside/shared.yaml"
 mkdir -p "$repo/docs/conventions"
 ln -s "$outside/shared.yaml" "$repo/docs/conventions/discipline.yaml"
@@ -181,8 +181,8 @@ run "$repo" --yes lever_scope=non-trivial
 check 'a symlinked target is refused and its target untouched' \
   test "$CODE" -eq 1 -a "$(settings "$outside/shared.yaml")" = 'lever_scope: deterministic'
 
-repo="$(new_repo)"
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+repo="$(new_repo)" || exit 2
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 printf 'lever_scope: deterministic\n' >"$outside/shared.yaml"
 mkdir -p "$repo/docs/conventions"
 ln "$outside/shared.yaml" "$repo/docs/conventions/discipline.yaml"
@@ -190,21 +190,21 @@ run "$repo" --yes lever_scope=non-trivial
 check 'a hard-linked target is refused and the other link is untouched' \
   test "$CODE" -eq 1 -a "$(settings "$outside/shared.yaml")" = 'lever_scope: deterministic'
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions/discipline.yaml"
 run "$repo" --yes lever_scope=deterministic
 check 'a directory at the target path is a one-line refusal' one_line_refusal
 run "$repo" --check
 check '--check on a directory at the target path is a one-line refusal' one_line_refusal
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 printf 'not a directory\n' >"$repo/docs"
 run "$repo" lever_scope=deterministic
 check 'docs as a file is a one-line refusal' one_line_refusal
 check 'docs as a file is left as it was' test "$(cat "$repo/docs")" = 'not a directory'
 
 if [[ "$(id -u)" -ne 0 ]]; then
-  repo="$(new_repo)"
+  repo="$(new_repo)" || exit 2
   mkdir -p "$repo/docs/conventions"
   chmod a-w "$repo/docs/conventions"
   run "$repo" lever_scope=deterministic
@@ -213,7 +213,7 @@ if [[ "$(id -u)" -ne 0 ]]; then
   chmod u+w "$repo/docs/conventions"
 fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 OUT="$(ulimit -f 0 && HOME="$FAKE_HOME" node "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
 CODE=$?
@@ -235,7 +235,7 @@ TRACK_TMP_FD='const open = fs.openSync, close = fs.closeSync; let tmpFd = -1; fs
 CLOSE_FAILS='fs.closeSync = (fd) => { close(fd); if (fd === tmpFd) { tmpFd = -1; throw Object.assign(new Error("EIO: i/o error, close"), { code: "EIO" }); } };'
 
 preload close-fails "$TRACK_TMP_FD" "$CLOSE_FAILS"
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 run_preloaded close-fails "$repo" lever_scope=deterministic
 check 'a failed close is a one-line refusal' one_line_refusal
@@ -243,13 +243,13 @@ check 'a failed close removes the temp file' test -z "$(ls -A "$repo/docs/conven
 
 preload close-and-rm-fail "$TRACK_TMP_FD" "$CLOSE_FAILS" \
   'fs.rmSync = () => { throw Object.assign(new Error("EBUSY: resource busy, rm"), { code: "EBUSY" }); };'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 run_preloaded close-and-rm-fail "$repo" lever_scope=deterministic
 check 'a failed close and a failed cleanup are one line' one_line_refusal
 
 preload rename-fails 'fs.renameSync = () => { throw Object.assign(new Error("EXDEV: cross-device link, rename"), { code: "EXDEV" }); };'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 run_preloaded rename-fails "$repo" lever_scope=deterministic
 check 'a failed rename is a one-line refusal' one_line_refusal
@@ -269,34 +269,34 @@ check '--check with a failed read leaves no temp file' test -z "$(find "$repo/do
 
 preload realpath-fails 'const rp = fs.realpathSync;' \
   'fs.realpathSync = (p, ...r) => { if (String(p) === process.env.FAIL_REALPATH) throw Object.assign(new Error("EACCES: permission denied, realpath"), { code: "EACCES" }); return rp(p, ...r); };'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 OUT="$(FAIL_REALPATH="$repo" HOME="$FAKE_HOME" node --require "$WORKROOT/realpath-fails.cjs" "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
 CODE=$?
 if [[ "$CODE" -ne 0 && "$(wc -l <<<"$OUT")" -eq 1 && "$OUT" != *"    at "* && ! -e "$repo/docs" ]]; then pass 'a failed realpath is a one-line refusal and writes nothing'; else fail 'a failed realpath is a one-line refusal and writes nothing'; fi
 
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 preload swap-docs 'const mk = fs.mkdirSync;' \
   'fs.mkdirSync = (p, ...r) => { const out = mk(p, ...r); if (String(p).endsWith("/docs")) { fs.rmdirSync(p); fs.symlinkSync(process.env.SWAP_TO, p); } return out; };'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 OUT="$(SWAP_TO="$outside" HOME="$FAKE_HOME" node --require "$WORKROOT/swap-docs.cjs" "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
 CODE=$?
 check 'a docs symlink swap between mkdirs is a one-line refusal' one_line_refusal
 check 'a docs symlink swap between mkdirs creates nothing outside' test -z "$(ls -A "$outside")"
 
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 preload swap-conventions-before-open 'const mk = fs.mkdirSync;' \
   'fs.mkdirSync = (p, ...r) => { const out = mk(p, ...r); if (String(p).endsWith("/docs/conventions")) { fs.rmdirSync(p); fs.symlinkSync(process.env.SWAP_TO, p); } return out; };' \
   'fs.rmSync = () => {};'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 OUT="$(SWAP_TO="$outside" HOME="$FAKE_HOME" node --require "$WORKROOT/swap-conventions-before-open.cjs" "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
 CODE=$?
 check 'a docs/conventions symlink swap before the temp file opens is a one-line refusal' one_line_refusal
 check 'a docs/conventions symlink swap before the temp file opens creates nothing outside' test -z "$(ls -A "$outside")"
 
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 preload swap-conventions-before-rename 'const wr = fs.writeSync;' \
   'fs.writeSync = (fd, ...r) => { const out = wr(fd, ...r); const c = process.env.SWAP_FROM; fs.renameSync(c, process.env.SWAP_TO + "/conventions"); fs.symlinkSync(process.env.SWAP_TO + "/conventions", c); return out; };'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 OUT="$(SWAP_FROM="$repo/docs/conventions" SWAP_TO="$outside" HOME="$FAKE_HOME" node --require "$WORKROOT/swap-conventions-before-rename.cjs" "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
 CODE=$?
@@ -305,7 +305,7 @@ check 'a docs/conventions symlink swap before the rename writes nothing outside'
 check 'a docs/conventions symlink swap before the rename creates no target' test ! -e "$outside/conventions/discipline.yaml"
 
 preload fixed-pid 'Object.defineProperty(process, "pid", { value: 4242 });'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 foreign="$repo/docs/conventions/.discipline.yaml.4242.tmp"
 printf 'someone else\n' >"$foreign"
@@ -316,13 +316,13 @@ check 'an existing temp file name creates no target' test ! -e "$repo/docs/conve
 
 preload count-closes "$TRACK_TMP_FD" 'let closes = 0;' \
   'fs.closeSync = (fd) => { if (fd !== -1 && fd === tmpFd) { closes++; if (closes > 1) process.stderr.write("double close\n"); close(fd); throw Object.assign(new Error("EIO: i/o error, close"), { code: "EIO" }); } return close(fd); };'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 run_preloaded count-closes "$repo" lever_scope=deterministic
 check 'a failed close is one line and never closes the descriptor twice' one_line_refusal
 if [[ "$OUT" != *"double close"* ]]; then pass 'the temp descriptor is closed once'; else fail 'the temp descriptor is closed once'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 OUT="$(HOME="$repo" node "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
 CODE=$?
 check 'a root equal to $HOME is a one-line refusal' one_line_refusal
@@ -348,12 +348,12 @@ CODE=$?
 if [[ "$CODE" -eq 2 && "$OUT" == *"git working tree"* ]]; then pass 'outside a git working tree without --root exits 2'; else fail 'outside a git working tree without --root exits 2'; fi
 
 VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${SCRIPT_DIR%/*/*/*}/.claude-plugin/plugin.json")"
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" lever_scope=non-trivial
 record="$(grep -v '^# ' "$repo/docs/conventions/discipline.yaml")"
 record_ok=0
 [[ "$CODE" -eq 0 && "$record" == $'written_against: discipline@'"$VERSION"$'\nlever_scope: non-trivial\nprovenance:\n  lever_scope: chosen'* ]] && record_ok=1
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" --default lever_scope
 default_ok=0
 [[ "$CODE" -eq 0 && "$(grep -c '^  lever_scope: default$' "$repo/docs/conventions/discipline.yaml")" -eq 1 ]] && default_ok=1

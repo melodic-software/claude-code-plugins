@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -187,5 +187,4 @@ assert_eq "json_str escapes every control character" \
 assert_eq "guard_operands keeps a name with a gawk namespace before = a file name" \
   "$(awk "$STAMP_AWK"'BEGIN { guard_operands(); print ARGV[1], operand_name(ARGV[1]) }' 'a::b=c.md')" "./a::b=c.md a::b=c.md"
 
-printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish

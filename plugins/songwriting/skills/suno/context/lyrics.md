@@ -272,7 +272,7 @@ Community guidance, untested on v6:
 ## Best practices
 
 - **Length budget (ours):** about 3,000 characters of lyrics, and scale the line count to the target length rather than to a fixed figure. One community source gives a words-and-lines target for a standard-length song and reports rushing or cut sections past it (LOW-MEDIUM, v5-era; [HookGenius formatting guide](https://hookgenius.app/learn/suno-lyrics-formatting/) "How long can Suno lyrics be?"). The field's hard limit is a live read: [style.md](style.md) holds the field-length pointer record.
-  - **Pointer**: when planning a long song, fetch [How long will my song be?](https://help.suno.com/en/articles/13924929) live for the per-generation maximum and Extend.
+  - **Pointer**: when planning a long song, fetch [How long can a song be on Suno?](https://help.suno.com/en/articles/13924929) live for the per-generation maximum and Extend.
 - Match section count to song length: **2 verses + 2 choruses + 1 bridge** is a safe default
 - **One idea per line**, as a default and not a floor: see [Line breaks cut both ways](#line-breaks-cut-both-ways-the-short-line-edge) for the short-line edge where it backfires and the prompt-layer join that fixes it
 - Reuse the **chorus verbatim** (or near-verbatim), since repetition makes a hook stick. Write it out under **every** `[Chorus]`: a bare tag with no lyrics under it is not a reliable repeat instruction. See [troubleshoot.md](troubleshoot.md#structure-and-absorption-a-section-is-missing-or-another-section-sang-its-lyrics) "Structure and absorption"

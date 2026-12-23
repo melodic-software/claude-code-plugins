@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/coupling/skills/reduce/scripts/repo_specs.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,7 +9,7 @@ SCRIPT="$(host_path "$SCRIPT_DIR/cross-repo-dups.py")"
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -124,6 +125,19 @@ OUT=$(crd "$(host_path "$A")" "$(host_path "$TEST_TMPDIR/plain")" 2>/dev/null)
 assert_exit "E2: a folder with no commit leaves one repo and exits 2" 2 $?
 assert_contains "E3: the unreadable folder is a skip row" "$OUT" $'skip\tplain\t'
 
+ERR=$(crd --repos-from "$(host_path "$TEST_TMPDIR/missing.txt")" 2>&1)
+assert_exit "E4: a missing --repos-from file exits 2" 2 $?
+assert_eq "E4: the reason is one line" 1 "$(printf '%s\n' "$ERR" | wc -l | tr -d ' ')"
+OUT=$(cd "$A" && crd "one=" "$(host_path "$B")" 2>/dev/null)
+assert_exit "E5: an empty path in LABEL=PATH is not the current repository" 2 $?
+assert_contains "E5: the empty path is a skip row" "$OUT" $'skip\tone\tnot a directory'
+
+U1=$(new_repo u1)
+git -C "$U1" commit -q --allow-empty -m fixture
+git -C "$U1" remote set-url origin "https://user:hunter2@git.example.com/repo.git"
+OUT=$(crd "$(host_path "$U1")" "$(host_path "$A")")
+assert_contains "U1: a label carries no userinfo from the origin URL" "$OUT" $'ref\tgit.example.com/repo\tHEAD'
+
 S1=$(new_repo s1)
 S2=$(new_repo s2)
 put "$S1" plugins/a/evals/case1/prompt.md 'same eval prompt'
@@ -183,7 +197,8 @@ JERR_CHECK=$(python3 -c 'import json, sys; rows = json.load(sys.stdin); assert a
 assert_eq "J4: --json error path still emits valid JSON skip row" "ok" "$JERR_CHECK"
 
 BATCH_CHECK=$(python3 -c '
-import contextlib, importlib.util, io, sys
+import contextlib, importlib.util, io, os, sys
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
 spec = importlib.util.spec_from_file_location("cross_repo_dups", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)

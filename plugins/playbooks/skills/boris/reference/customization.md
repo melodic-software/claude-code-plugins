@@ -13,7 +13,7 @@ Quick settings to make Claude Code feel right:
 - **Theme:** `/config` to set light/dark mode
 - **Notifications:** Enable notifications for iTerm2, or use a custom notifs hook
 - **Newlines:** In IDE terminal, Apple Terminal, Warp, or Alacritty, `/terminal-setup` enables shift+enter for newlines (no need to type `\`)
-- **Vim mode:** `/vim`
+- **Vim mode:** `/config` → Editor mode
 
 > **Amended:** the newline bullet is out of date. Read which terminals still need `/terminal-setup`
 > rather than this tip.

@@ -11,7 +11,7 @@ const leg = (key, name, suffix, { needs, gate, credential, extra }) => {
       ["      leg: key\n", `      leg: ${id}\n`, 1],
       [`      caller-job-id: ${key}\n`, `      caller-job-id: ${key}-${id}\n`, 1],
       extra,
-      ["      credential: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}", credential, 1],
+      ["      AGENT_CREDENTIAL: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}", credential, 1],
     ],
   };
 };
@@ -21,7 +21,7 @@ const subscription = (key, name, extra) =>
     needs: key,
     gate: `(needs.${key}.outputs.next-leg == 'subscription' || needs.select-release.outputs.next-leg == 'subscription')`,
     credential:
-      "      credential: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}\n      fallback-credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+      "      AGENT_CREDENTIAL: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}\n      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
     extra,
   });
 
@@ -29,7 +29,7 @@ const fallback = (key, name, extra) =>
   leg(key, name, "Fallback", {
     needs: `${key}-subscription`,
     gate: `needs.${key}-subscription.outputs.next-leg == 'fallback'`,
-    credential: "      credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+    credential: "      AGENT_CREDENTIAL: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
     extra,
   });
 

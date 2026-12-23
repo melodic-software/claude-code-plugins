@@ -12,6 +12,7 @@ from inventory_lib.disk_instructions import (
 )
 from inventory_lib.disk_plugins import (
     _cache_marketplaces,
+    _cached_plugin_root,
     _manifest_paths,
     load_object,
 )
@@ -26,18 +27,6 @@ def _skill_overrides(scopes: dict[str, Path]) -> dict[str, Any]:
         if isinstance(found, dict):
             merged.update(found)
     return merged
-
-
-def _cached_plugin_root(entry: Path) -> Path | None:
-    """Return the live cached plugin root, ignoring `.orphaned_at` versions."""
-    if not entry.is_dir():
-        return None
-    if (entry / ".claude-plugin").is_dir() or (entry / "skills").is_dir():
-        return entry
-    live = [
-        d for d in entry.iterdir() if d.is_dir() and not (d / ".orphaned_at").exists()
-    ]
-    return max(live, key=lambda d: (d.stat().st_mtime, d.name), default=None)
 
 
 def _skill_files(root: Path, manifest: dict[str, Any]) -> list[Path]:

@@ -3,6 +3,18 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.1] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [8.0.0] - 2026-12-23
+
+### Changed
+
+- **Breaking:** `resolve-roles.sh spec` names the mechanical-work tier `balanced` instead of `fast`, as the organization's model levels do. The model in it is still `sonnet`.
+
 ## [7.2.15] - 2026-12-23
 
 ### Changed

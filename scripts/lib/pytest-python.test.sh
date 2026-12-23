@@ -10,7 +10,7 @@ SCRIPTS_DIR="$(cd "$SELF_DIR/.." && pwd)"
 # shellcheck source=test-harness.sh
 . "$SELF_DIR/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 log="$TMP_ROOT/calls.log"
 stubs="$TMP_ROOT/stubs"

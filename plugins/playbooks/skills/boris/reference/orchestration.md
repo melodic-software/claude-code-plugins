@@ -29,7 +29,7 @@ Shipped May 28, 2026. Launch-day benchmarks, from the [launch announcement](http
 - **Recheck trigger**: that section changes how fast mode is toggled, or a Claude Code release note
   touches it.
 
-> **Superseded (Jun 9, 2026):** Fable 5 was the strongest coding model as of its launch (Section 94) and has since been succeeded. Opus 4.8 details remain accurate for that release. For the current lineup, fetch [Compare models](https://platform.claude.com/docs/en/models/overview#latest-models-comparison) and [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable) live.
+> **Superseded (Jun 9, 2026):** Fable 5 was the strongest coding model as of its launch (Section 94) and has since been succeeded. Opus 4.8 details remain accurate for that release. For the current lineup, fetch [Latest models](https://platform.claude.com/docs/en/models/overview#latest-models-comparison) and [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable) live.
 
 ## 79. High-Effort Default + xhigh + Raised Rate Limits
 
@@ -145,14 +145,14 @@ Specs and pricing are upstream-owned and not restated here.
 
 - **Pointer**: when a decision turns on this model's id, context window, output limit or
   cutoff, fetch [Claude Fable 5 specifications](https://platform.claude.com/docs/en/models/fable-5/overview#specifications)
-  live (the Compare models table lists only current models); for its rates, fetch
+  live (the Latest models table lists only current models); for its rates, fetch
   [Model pricing](https://platform.claude.com/docs/en/about-claude/pricing#model-pricing) live.
 
 <!-- ai-slop-ignore: verbatim Karpathy quotation --> Karpathy: "SOTA on everything by a margin… a major-version-bump-deserving step change… You can give it a lot more ambitious tasks — the model 'gets it' and it will just go."
 
 ## 95. What Fable 5 Changes for You
 
-- **New default for coding (historical, Fable 5 launch)**: updated Section 2 (Model Selection) and 78 (Opus 4.8 "strongest yet") at launch. Do not treat Fable as today's default; for which model a session runs on and when to pick Fable, fetch [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable) and [Compare models](https://platform.claude.com/docs/en/models/overview#latest-models-comparison) live.
+- **New default for coding (historical, Fable 5 launch)**: updated Section 2 (Model Selection) and 78 (Opus 4.8 "strongest yet") at launch. Do not treat Fable as today's default; for which model a session runs on and when to pick Fable, fetch [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable) and [Latest models](https://platform.claude.com/docs/en/models/overview#latest-models-comparison) live.
 - **"Less prompts and steers"**: lean into context minimalism (88) and delegation over guidance (65): give it the goal, not the micro-steps.
 - **Longer sessions + higher trust**: the autonomy stack (auto mode 42/68, `/goal` 77, nested subagents 91, workflows 80–86) pays off more on a base model that self-verifies better.
 - **Cost**: reach for Fable where the quality jump pays for itself. For current model economics, see [compare models on cost per task](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#compare-models-on-cost-per-task).

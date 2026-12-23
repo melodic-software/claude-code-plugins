@@ -40,9 +40,9 @@ export function resolvePaths(paths) {
 }
 
 const actorKey = (actor) =>
-  !actor?.login
-    ? ""
-    : actor.login.toLowerCase() + (actor.__typename === "Bot" && !actor.login.endsWith("[bot]") ? "[bot]" : "");
+  actor?.login
+    ? actor.login.toLowerCase() + (actor.__typename === "Bot" && !actor.login.endsWith("[bot]") ? "[bot]" : "")
+    : "";
 
 export function pathOf(pr, { identity, paths }) {
   const keys = [actorKey(pr.queue?.actor), actorKey(pr.queue?.enqueuer)].filter(Boolean);

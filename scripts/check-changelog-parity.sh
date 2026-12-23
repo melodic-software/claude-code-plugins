@@ -352,7 +352,7 @@ if [[ "$mode" == "--check-preserved" ]]; then
       changelog_at_head=1
       rev_show "$head_commit" "$changelog" head_body
       mapfile -t head_versions < <(printf '%s\n' "$head_body" | changelog_versions -)
-    elif ! head_has "${changelog%/CHANGELOG.md}"; then
+    elif [[ "$changelog" == docs/contracts/*/CHANGELOG.md || "$changelog" == docs/conventions/*/CHANGELOG.md ]] || ! head_has "${changelog%/CHANGELOG.md}"; then
       continue
     fi
 
