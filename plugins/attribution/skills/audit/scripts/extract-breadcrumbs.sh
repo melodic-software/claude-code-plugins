@@ -112,12 +112,7 @@ function jesc(s,   out, i, c) {
   out = ""
   for (i = 1; i <= length(s); i++) {
     c = substr(s, i, 1)
-    if (c == "\\") out = out "\\\\"
-    else if (c == "\"") out = out "\\\""
-    else if (c == "\t") out = out "\\t"
-    else if (c == "\r") out = out "\\r"
-    else if (c < " ") out = out " "
-    else out = out c
+    out = out (c in esc ? esc[c] : c)
   }
   return out
 }
@@ -262,6 +257,8 @@ function finish() {
 
 BEGIN {
   emitted = 0; current = ""; cur_g = 0; done_k = 0; nfiles = 0
+  for (k = 1; k < 32; k++) esc[sprintf("%c", k)] = sprintf("\\u%04x", k)
+  esc["\\"] = "\\\\"; esc["\""] = "\\\""; esc["\t"] = "\\t"; esc["\r"] = "\\r"
   stamp_init()
   ng = split(sizes, gsize, " ")
   a = 1
