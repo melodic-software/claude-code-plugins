@@ -31,7 +31,6 @@ browser_serve
 url="http://127.0.0.1:$port/"
 
 run() {
-  local n=0 line
   python3 -c '
 import json, sys
 src, dst, port, page, want, fixtures = sys.argv[1:]
@@ -41,14 +40,7 @@ for k, v in {"PORT": port, "FILE": "file://" + page, "WANT": want, "REGISTRY": r
     text = text.replace(f"__{k}__", v)
 open(dst, "w", encoding="utf-8").write(text)
 ' "$1" "$tmp/$2.js" "$port" "$d/explore-directions.html" "${3:-}" "${skill%/*/*/*/*}/lib/ui-feedback/fixtures/controls.json"
-  while IFS= read -r line; do
-    n=$((n + 1))
-    case "$line" in
-      PASS\ *) ok "$2: ${line#PASS }" ;;
-      *) bad "$2: $line" ;;
-    esac
-  done < <(code "$tmp/$2.js" | result | tr -d '\r' | grep -E '^(PASS|FAIL|ERROR) ')
-  ((n > 0)) || bad "$2: no results"
+  browser_results "$2"
 }
 
 pw open >/dev/null 2>&1
@@ -79,8 +71,4 @@ run "$here/controls-browser-alone.js" alone
 page "--card-gap" '{"placement": "top-left", "controls": ['
 run "$here/controls-browser-corner.js" corner
 
-if ((fails)); then
-  echo "controls-browser: $fails failed"
-  exit 1
-fi
-echo "controls-browser: all passed"
+browser_report controls-browser

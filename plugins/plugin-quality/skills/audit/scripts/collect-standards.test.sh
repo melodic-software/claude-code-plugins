@@ -12,14 +12,6 @@ git init -q "$WORK" >/dev/null 2>&1
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 test_helpers::contract_lane
 
-lacks() {
-  if [[ "$last_out" != *"$1"* ]]; then
-    pass "$2"
-  else
-    fail "$2 — output was: $last_out"
-  fi
-}
-
 plant_home() {
   local root="$1"
   mkdir -p "$root/docs/conventions/invocation-mode" \

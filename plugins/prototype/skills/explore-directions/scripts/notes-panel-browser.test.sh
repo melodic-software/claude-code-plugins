@@ -9,15 +9,12 @@ bridge=$(cd "$skill/../../notes-bridge" && pwd)
 source "${here%/*/*/*}/lib/browser-test-helpers.sh"
 browser_setup ed-notes-panel edp playwright-cli python3 curl
 
-marker='<!-- The bundled assets/variant-switcher.html is inlined whole here; elided from this fixture. -->'
-while IFS= read -r line; do
-  if [[ "$line" == "$marker" ]]; then cat "$skill/assets/variant-switcher.html"; else printf '%s\n' "$line"; fi
-done <"$skill/evals/fixtures/shipments-mockup.html" >"$d/explore-directions.html"
+browser_inline_switcher "$skill/evals/fixtures/shipments-mockup.html"
 
 browser_serve
 
 run() {
-  local src=$1 label=$2 out line path n=0
+  local src=$1 label=$2
   shift 2
   python3 -c '
 import sys
@@ -28,23 +25,7 @@ for pair in pairs:
     text = text.replace(f"__{k}__", v)
 open(dst, "w", encoding="utf-8").write(text)
 ' "$src" "$tmp/$label.js" "PORT=$port" "$@"
-  path=$(native "$tmp/$label.js")
-  out=$(cd "$tmp" && TMPDIR="$tmp/b" playwright-cli -s="$session" run-code --filename "$path" 2>&1) || true # prereq-ok: test-only
-  while IFS= read -r line; do
-    n=$((n + 1))
-    case "$line" in
-      PASS\ *) ok "$label: ${line#PASS }" ;;
-      *) bad "$label: $line" ;;
-    esac
-  done < <(python3 -c '
-import json, sys
-for line in sys.stdin:
-    line = line.strip()
-    if line.startswith("\""):
-        print(json.loads(line))
-        break
-' <<<"$out" | tr -d '\r' | grep -E '^(PASS|FAIL|ERROR) ')
-  ((n > 0)) || bad "$label: no results ($(printf '%s' "$out" | head -c 400))"
+  browser_results "$label"
 }
 
 pw open >/dev/null 2>&1
@@ -63,8 +44,4 @@ bash "$bridge/notes-bridge.sh" --dir "$d" apply --file "$d/ops.json" >/dev/null
 run "$here/notes-panel-browser-wait.js" handled "WANT=Handled, with a reply" "REPLY=$(python3 -c 'import json, sys; print(json.dumps([sys.argv[1]]))' "$reply")"
 run "$here/notes-panel-browser-refuse.js" refuse
 
-if ((fails)); then
-  echo "notes-panel-browser: $fails failed"
-  exit 1
-fi
-echo "notes-panel-browser: all passed"
+browser_report notes-panel-browser

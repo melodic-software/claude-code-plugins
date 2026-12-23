@@ -76,18 +76,6 @@ src, dst, port, page = sys.argv[1:]
 text = open(src, encoding="utf-8").read().replace("__PORT__", port).replace("__FILE__", "file://" + page)
 open(dst, "w", encoding="utf-8", newline="\n").write(text)
 ' "$here/notes-copyout-browser-take.js" "$tmp/take.js" "$port" "$d/explore-directions.html"
-n=0
-while IFS= read -r line; do
-  n=$((n + 1))
-  case "$line" in
-    PASS\ *) ok "take: ${line#PASS }" ;;
-    *) bad "take: $line" ;;
-  esac
-done < <(code "$tmp/take.js" | result | tr -d '\r' | grep -E '^(PASS|FAIL|ERROR) ')
-((n > 0)) || bad "take: no results"
+browser_results take
 
-if ((fails)); then
-  echo "notes-copyout-browser: $fails failed"
-  exit 1
-fi
-echo "notes-copyout-browser: all passed"
+browser_report notes-copyout-browser

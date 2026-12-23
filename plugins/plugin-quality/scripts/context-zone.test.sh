@@ -7,16 +7,9 @@ source "$SCRIPT_DIR/../lib/real-tool.sh"
 ZONE="$SCRIPT_DIR/context-zone.sh"
 FIXTURE="$SCRIPT_DIR/context-zone.fixtures.mjs"
 
-PASS=0
-FAIL=0
-fail() {
-  echo "FAIL: $*" >&2
-  FAIL=$((FAIL + 1))
-}
-ok() {
-  echo "ok: $*"
-  PASS=$((PASS + 1))
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
+test_helpers::drift_lane
 
 WORK="$(mktemp -d)"
 cleanup() { rm -rf "$WORK"; }
@@ -24,8 +17,7 @@ trap cleanup EXIT
 
 if ! command -v node >/dev/null 2>&1; then
   fail "node is needed to read $FIXTURE"
-  echo
-  echo "PASS=$PASS FAIL=$FAIL"
+  drift_report
   exit 1
 fi
 
@@ -181,6 +173,4 @@ else
   fail "fallback: expired snapshot want unknown without %()T, got '$FB_OLD'"
 fi
 
-echo
-echo "PASS=$PASS FAIL=$FAIL"
-[[ $FAIL -eq 0 ]]
+drift_report
