@@ -365,17 +365,6 @@ files_owned() {
   done
 }
 
-declare -A BIN_INVOCABLE=()
-
-binary_invocable_once() {
-  local bin="$1"
-  if [[ -z "${BIN_INVOCABLE[$bin]:-}" ]]; then
-    BIN_INVOCABLE["$bin"]=no
-    dc_binary_invocable "$@" && BIN_INVOCABLE["$bin"]=yes
-  fi
-  [[ "${BIN_INVOCABLE[$bin]}" == yes ]]
-}
-
 rebase_path_reply() {
   local root="$1" p="${2:-}"
   if [[ -z "$p" || "$p" == '-' ]]; then
@@ -441,7 +430,7 @@ analyzer_knip() {
         "${repo_owned[@]}"
       continue
     fi
-    if ! binary_invocable_once "$bin" --version; then
+    if ! dc_binary_invocable "$bin" --version; then
       analyzer_files knip "$root_rel" skipped \
         "located at $bin but invocation failed — presence is proven by invocation, never by command -v" \
         "${repo_owned[@]}"
@@ -594,7 +583,7 @@ analyzer_gopls() {
       analyzer_files gopls "$root_rel" skipped 'gopls not resolvable on PATH' "${repo_owned[@]}"
       continue
     fi
-    if ! binary_invocable_once "$bin" version; then
+    if ! dc_binary_invocable "$bin" version; then
       analyzer_files gopls "$root_rel" skipped \
         "located at $bin but invocation failed — presence is proven by invocation, never by command -v" \
         "${repo_owned[@]}"
@@ -759,13 +748,19 @@ emit_unreferenced_files() {
 
 analyzer_grep() {
   local f lang d_line d_name d_shape d_text cnt nm defs hits
-  local inspected_n emitted=0 sym_detail names_n cs_detail=''
+  local inspected_n=0 emitted=0 sym_detail names_n cs_detail=''
+  local -A INSPECTED=()
   declare -A DEFS=()
   declare -A HITS=()
   local -a DEF_FILES=()
   collect_file_ref_files
   DEF_FILES=(${SYM_FILES[@]+"${SYM_FILES[@]}"} ${STANDALONE_TS_FILES[@]+"${STANDALONE_TS_FILES[@]}"} ${CS_FILES[@]+"${CS_FILES[@]}"})
-  inspected_n=${#FILE_REF_FILES[@]}
+  for f in ${SYM_FILES[@]+"${SYM_FILES[@]}"} ${FILE_REF_FILES[@]+"${FILE_REF_FILES[@]}"}; do
+    [[ -n "$f" ]] || continue
+    [[ -n "${INSPECTED[$f]:-}" ]] && continue
+    INSPECTED["$f"]=1
+    inspected_n=$((inspected_n + 1))
+  done
   if [[ "$inspected_n" -eq 0 ]]; then
     analyzer_line grep '.' scanned-zero-files 0 \
       'no shell, PowerShell, C#, or other unreferenced-file input in candidate scope — a scan of nothing, not a clean bill'
