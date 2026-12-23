@@ -158,7 +158,7 @@ def _build_static_filter(kind: str, shape: tuple[int, int], v: float, rng: Any) 
 
 def post(spec, frames):
     """Frames through the '+'-joined filter spec, in order."""
-    steps = [
+    steps: list[tuple[str, float]] = [
         (p.rstrip("0123456789."), float(p.lstrip("abcdefghijklmnopqrstuvwxyz")))
         for p in spec.split("+")
         if p != "none"
@@ -205,7 +205,7 @@ def post(spec, frames):
 def held(work, folder):
     """A work dir's drawings in folder (its src, or a run's rep) as FPS frames, each repeated for its hold from
     d/index.json."""
-    ds = workdir.drawings(work)
+    ds: list[Any] = workdir.drawings(work)
     fi = 0
     for (k, *_), nxt in zip(ds, [*ds[1:], [None, ds[-1][2]]], strict=True):
         img = cv2.imread(str(workdir.drawing(folder, k)))

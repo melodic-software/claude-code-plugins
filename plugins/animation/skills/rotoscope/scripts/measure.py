@@ -173,7 +173,7 @@ def main(argv=None):
     ap.add_argument("--playwright-core", type=render.prereq.playwright_dir)
     a = ap.parse_args(argv)
     work = a.work.resolve()
-    ks = [k for k, *_ in workdir.drawings(work)]
+    ks: list[int] = [k for k, *_ in workdir.drawings(work)]
     if a.only and "-" in a.only:
         k0, k1 = workdir.only_range(a.only)
         ks = [k for k in ks if k0 <= k <= k1]
@@ -197,7 +197,7 @@ def main(argv=None):
                 query=q, workers=a.workers, playwright_core=a.playwright_core
             ),
         )
-    rows = [measure(k, work, out) for k in ks]
+    rows: list[dict[str, Any]] = [measure(k, work, out) for k in ks]
     lines = table(tag, rows)
     (out / f"table-{ks[0]:03d}-{ks[-1]:03d}.md").write_text(
         "\n".join(lines) + "\n", encoding="utf-8"

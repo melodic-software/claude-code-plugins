@@ -207,7 +207,7 @@ def synthetic(work):
     if not mp4.is_file():
         return 1
     extract.main([str(work / "work"), "--video", str(mp4)])
-    ds = workdir.drawings(work / "work")
+    ds: list[Any] = workdir.drawings(work / "work")
     starts = [sum(SYN_HOLDS[:k]) / 24 for k in range(len(SYN_HOLDS))]
     case(
         f"decode: {len(SYN_HOLDS)} drawings at their first frames",
