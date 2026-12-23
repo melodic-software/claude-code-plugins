@@ -2,8 +2,7 @@
 : "${CHECK:?set by the sourcing suite}"
 : "${WORK:?set by the sourcing suite}"
 : "${REAL_HOME:?set by the sourcing suite}"
-# Empty is allowed: lint.test.sh skips only its real-Biome cases when Biome is absent.
-: "${REAL_BIOME?set by the sourcing suite}"
+: "${REAL_BIOME?set by the sourcing suite, empty when Biome is absent}"
 
 PASS=0
 FAIL=0
