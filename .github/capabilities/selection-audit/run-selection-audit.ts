@@ -79,7 +79,7 @@ export function runRedReplay(
   runner: (script: string, args: readonly string[]) => number = (
     script,
     args,
-  ) => runScript(script, args, { stdio: "inherit" }).status,
+  ) => runScript(script, [...args], { stdio: "inherit" }).status,
 ): number {
   const outDir = path.join(runnerTemp, "red-replay");
   const rc = runner("scripts/selection-audit.sh", [

@@ -1,0 +1,19 @@
+{
+  "extends": "./.github/standards/tsconfig/tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowJs": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    // outside-limit: Biome's recommended useLiteralKeys asks for the dot access that this option forbids:
+    // https://biomejs.dev/linter/rules/use-literal-keys/
+    "noPropertyAccessFromIndexSignature": false,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": [".github/**/*.ts", "scripts/**/*.ts", "lib/**/*.ts"],
+  "exclude": ["**/node_modules", "lib/context-zone-reader.ts", "lib/mod-hook-enabled.ts"]
+}

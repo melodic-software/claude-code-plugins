@@ -242,9 +242,9 @@ async function handleResolvedReleaseBlocker(
 function renderReleaseBlockerSummary(outcome: ReleaseBlockerCliOutcome): string {
   const lines = ["### Release Publish Plugins: Release Blocker", ""];
   if (outcome.mode === "tripped") {
-    const issueRef = outcome.publishResult.issueNumber
-      ? ` (#${outcome.publishResult.issueNumber})`
-      : "";
+    const issueRef = outcome.publishResult.action === "disabled"
+      ? ""
+      : ` (#${outcome.publishResult.issueNumber})`;
     lines.push(
       `- **Mode:** \`tripped\``,
       `- **Blocker issue:** ${outcome.publishResult.action}${issueRef}`,

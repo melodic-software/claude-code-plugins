@@ -527,7 +527,7 @@ function formatWatchdogActionLines(report: WatchMergeQueueReport): readonly stri
   const closedIssues = report.closedFragmentBlocker?.closedIssues ?? [];
   const entries: string[] = [
     ...report.publishedBlockers.map((entry) => {
-      const issueRef = entry.result.issueNumber ? ` (#${entry.result.issueNumber})` : "";
+      const issueRef = entry.result.action === "disabled" ? "" : ` (#${entry.result.issueNumber})`;
       return `- Blocker \`${entry.dedupeKey}\`: ${entry.result.action}${issueRef}`;
     }),
     ...report.escalatedPrs.map(

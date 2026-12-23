@@ -61,12 +61,14 @@ test("dispatches release-publish-plugins.yml with action=merge for release/plugi
 
   assert.equal(result.action, "dispatched-release-workflow");
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].method, "POST");
+  const [dispatch] = calls;
+  assert.ok(dispatch);
+  assert.equal(dispatch.method, "POST");
   assert.equal(
-    calls[0].path,
+    dispatch.path,
     "/repos/melodic-software/claude-code-plugins/actions/workflows/release-publish-plugins.yml/dispatches",
   );
-  assert.deepEqual(calls[0].body, { ref: "main", inputs: { action: "merge" } });
+  assert.deepEqual(dispatch.body, { ref: "main", inputs: { action: "merge" } });
   assert.equal(JSON.parse(stdout.join("")).workflow, "release-publish-plugins.yml");
 });
 
@@ -115,8 +117,10 @@ test("publishes blocker issue with YAML-configured policy for non-release owned 
 
   assert.equal(result.action, "published-blocker");
   assert.equal(captured.length, 1);
-  assert.equal(captured[0].request.dedupeKey, "owned-branch-ejection:chore/standards-sync");
-  assert.equal(captured[0].policy.bypassLabel, "");
-  assert.match(captured[0].request.body, /Lint Repo/);
+  const [publication] = captured;
+  assert.ok(publication);
+  assert.equal(publication.request.dedupeKey, "owned-branch-ejection:chore/standards-sync");
+  assert.equal(publication.policy.bypassLabel, "");
+  assert.match(publication.request.body, /Lint Repo/);
   assert.throws(() => parseRoutePayload("{}"), /prNumber/);
 });
