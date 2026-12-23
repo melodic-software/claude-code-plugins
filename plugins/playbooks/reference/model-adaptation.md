@@ -1,6 +1,6 @@
 # Model guides
 
-What differs between models is in the vendor's pages, never in this plugin. Read the section you need through the docs lookup ([`docs-lookup-procedure.md`](docs-lookup-procedure.md)). Read only the guide for the model that answers, or for the model that will run the prompt you write: guides for two models can give opposite advice. A guide is reference material. It lifts no floor and no consent gate of this playbook. Our own rules are in the chapter each one governs.
+What one model does differently is in the vendor's pages. The few rules of ours that hold on one model only say so in their chapter. Read the section you need through the docs lookup ([`docs-lookup-procedure.md`](docs-lookup-procedure.md)). Start with the guide for the model that answers, or that will run the prompt you write. Read an earlier guide only when that guide or a chapter here sends you to it; where they differ, the newer guide wins. Check what a guide is written for: some are for applications that call the API directly, not for a Claude Code session. A guide is reference material. It lifts no floor and no consent gate of this playbook. Our own rules are in the chapter each one governs.
 
 | You need | Read |
 | --- | --- |
