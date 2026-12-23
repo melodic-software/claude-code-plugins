@@ -542,7 +542,7 @@ export function validatePlan(plan, { release, baseSha }) {
   if (plan.range !== `${release}..${release}`) fail("range is not this run's release");
   if (plan.base_sha !== baseSha) fail("base_sha is not the commit the run checked out");
   const stopped = status === "stopped";
-  const stop_reason = !stopped ? null : STOP_REASONS.has(plan.stop_reason) ? plan.stop_reason : fail("stop_reason is not cap-exceeded or range-not-computed");
+  const stop_reason = stopped ? (STOP_REASONS.has(plan.stop_reason) ? plan.stop_reason : fail("stop_reason is not cap-exceeded or range-not-computed")) : null;
   if (plan.branches !== undefined && !(Array.isArray(plan.branches) && plan.branches.length === 0)) fail("branches is not empty; this lane opens no pull request");
   const handoffs = Array.isArray(plan.handoffs) ? plan.handoffs : fail("handoffs is not a list");
   const keys = new Set();

@@ -18,7 +18,7 @@ function runShellScript(scriptPath: string, args: readonly string[]): {
   readonly status: number;
   readonly stdout: string;
 } {
-  return runScript(scriptPath, args, {
+  return runScript(scriptPath, [...args], {
     stdio: ["ignore", "pipe", "inherit"],
     fallbackStatus: 2,
   });

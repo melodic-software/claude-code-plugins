@@ -164,7 +164,7 @@ Not every label a work-items action encounters is general classification. Some a
 skill's own routing state on its own items, and this plugin is **read-only** on them. The current
 example is the `wayfind: *` axis: declared by the consuming repo's label-as-code source of truth,
 but applied and removed only by `/planning:wayfind`, on its own map sub-issues, at sub-issue
-creation ("Never create labels ad hoc from this skill", per `/planning:wayfind` `SKILL.md` "Create or
+creation ("Never create labels ad hoc from this skill", per `/planning:wayfind` `context/chart-mode.md` "Create or
 extend the map issue"). No work-items skill applies, strips, or requires a `wayfind:` value on the
 items it manages, and `list-frontier` leaves out every item carrying a `wayfind:` label, whatever
 role label it carries, so `/work-items:work` never picks one. Members and semantics belong to the declaring

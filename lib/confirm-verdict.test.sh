@@ -201,5 +201,8 @@ assert_exit "--dir naming no directory is a usage error" 1 "$?"
 bash "$SCRIPT" show --head "$HEAD_W2" --dir "$REPO" --dir "$WT" >/dev/null 2>&1
 assert_exit "--dir given twice is a usage error" 1 "$?"
 
+assert_eq "the script uses no case-modifying expansion or mapfile, which bash 3.2 lacks" "" \
+  "$(grep -nE '\$\{[^}]*(\^\^?|,,?)\}|mapfile|readarray' "$SCRIPT")"
+
 ((FAILED == 0)) || exit 1
 exit 0

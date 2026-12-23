@@ -37,8 +37,6 @@ jobs:
       issues: read
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
-    with:
-      runner: ubuntu-slim
 
   resolve-review-trigger:
     name: Resolve Review Trigger
@@ -49,7 +47,7 @@ jobs:
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'pull_request'
         || needs.verify-trigger.outputs.proceed == 'true') }}
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -84,8 +82,6 @@ jobs:
       pull-requests: write
     uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
     with:
-      agent-runner: ubuntu-24.04
-      control-runner: ubuntu-slim
       pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}
       options-json: ${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}

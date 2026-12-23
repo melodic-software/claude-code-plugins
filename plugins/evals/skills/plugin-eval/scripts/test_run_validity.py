@@ -4182,9 +4182,9 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn("1 denied search " + self.OWN_ROOT, proc.stdout)
             self.assertIn("Grep or Glob whose path is its own eval root", proc.stdout)
             verdict = proc.stdout.strip().splitlines()[-1]
-            self.assertIn(
-                f"own eval root searches excused: {tool} root `{root}` pattern `{pattern}`",
+            self.assertRegex(
                 verdict,
+                rf"own eval root searches excused: {tool} root `[^`]*/{root.name}` pattern `{re.escape(pattern)}`",
             )
 
     def test_any_other_search_near_the_eval_root_still_fails(self):

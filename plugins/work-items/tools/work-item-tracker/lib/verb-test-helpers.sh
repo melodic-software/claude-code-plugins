@@ -24,3 +24,10 @@ assert_usage_error() {
   rc=$?
   assert_eq "$name usage error → exit 2" "2" "$rc"
 }
+
+copy_adapter_with_ceiling() {
+  local src="$1" dest="$2" max="$3"
+  mkdir -p "$dest"
+  cp "$src"/*.sh "$dest/"
+  jq --argjson max "$max" '.limits.list_items_max = $max' "$src/capabilities.json" >"$dest/capabilities.json"
+}

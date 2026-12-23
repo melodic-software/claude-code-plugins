@@ -310,10 +310,24 @@ else
 fi
 
 corr_payload='{"session_id":"sess-20","prompt_id":"p-20","tool_use_id":"toolu_01ABC","agent_id":"agent-7","cwd":"/x","tool_input":{"file_path":"a.md","content":"{\"session_id\":\"decoy\"}"}}'
-corr_sink="$WORK/corr1.jsonl"
-INPUT="$corr_payload" HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"a.md","findings":[]}' 2>/dev/null
-wait_for_sink "$corr_sink" "$SINK_POLLS" || true
+corr_n=0
+corr_emit() {
+  # shellcheck disable=SC2034  # hook::emit_telemetry reads it
+  local INPUT="$1"
+  corr_sink="$WORK/corr$((++corr_n)).jsonl"
+  HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
+    hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" "$2" 2>/dev/null
+  wait_for_sink "$corr_sink" "$SINK_POLLS" || true
+}
+corr_is() {
+  if [[ "$(jq -r "$2" "$corr_sink" 2>/dev/null)" == "$3" ]]; then
+    ok "$1"
+  else
+    fail "$1: $(cat "$corr_sink" 2>/dev/null)"
+  fi
+}
+
+corr_emit "$corr_payload" '{"tool":"Write","file":"a.md","findings":[]}'
 if [[ -s "$corr_sink" ]] &&
   [[ "$(jq -r '[.session_id,.prompt_id,.tool_use_id,.agent_id] | join(" ")' "$corr_sink")" == "sess-20 p-20 toolu_01ABC agent-7" ]] &&
   [[ "$(jq -r 'keys_unsorted | join(",")' "$corr_sink")" == "schema_version,timestamp,hook,hook_event,status,duration_ms,session_id,prompt_id,tool_use_id,agent_id,data" ]] &&
@@ -323,10 +337,7 @@ else
   fail "corr (builtin): $(cat "$corr_sink" 2>/dev/null)"
 fi
 
-corr_sink="$WORK/corr2.jsonl"
-INPUT="$corr_payload" HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" $'{\n  "tool": "Write",\n  "file": "a.md",\n  "findings": []\n}' 2>/dev/null
-wait_for_sink "$corr_sink" "$SINK_POLLS" || true
+corr_emit "$corr_payload" $'{\n  "tool": "Write",\n  "file": "a.md",\n  "findings": []\n}'
 if [[ -s "$corr_sink" ]] &&
   [[ "$(jq -r '[.session_id, .prompt_id, .tool_use_id, .agent_id] | join(" ")' "$corr_sink")" == "sess-20 p-20 toolu_01ABC agent-7" ]] &&
   [[ "$(jq -r 'keys_unsorted | join(",")' "$corr_sink")" == "schema_version,timestamp,hook,hook_event,status,duration_ms,session_id,prompt_id,tool_use_id,agent_id,data" ]]; then
@@ -335,109 +346,45 @@ else
   fail "corr (jq path): $(cat "$corr_sink" 2>/dev/null)"
 fi
 
-corr_sink="$WORK/corr3.jsonl"
-INPUT='{"session_id":"../escape","prompt_id":"p 1","tool_use_id":"toolu_ok"}' HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"a.md","findings":[]}' 2>/dev/null
-wait_for_sink "$corr_sink" "$SINK_POLLS" || true
-if [[ "$(jq -r '[has("session_id"), has("prompt_id"), has("tool_use_id"), has("agent_id")] | join(" ")' "$corr_sink" 2>/dev/null)" == "false false true false" ]]; then
-  ok "corr: malformed ids dropped, well-formed one kept"
-else
-  fail "corr (malformed): $(cat "$corr_sink" 2>/dev/null)"
-fi
+corr_emit '{"session_id":"../escape","prompt_id":"p 1","tool_use_id":"toolu_ok"}' '{"tool":"Write","file":"a.md","findings":[]}'
+corr_is "corr: malformed ids dropped, well-formed one kept" \
+  '[has("session_id"), has("prompt_id"), has("tool_use_id"), has("agent_id")] | join(" ")' "false false true false"
 
-corr_sink="$WORK/corr4.jsonl"
-INPUT='{"session_id":"sess-root","tool_input":{"options":{"prompt_id":"NESTED"}}}' HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write"}' 2>/dev/null
-wait_for_sink "$corr_sink" "$SINK_POLLS" || true
-if [[ "$(jq -r '[.session_id, (.prompt_id // "absent")] | join(" ")' "$corr_sink" 2>/dev/null)" == "sess-root absent" ]]; then
-  ok "corr: nested prompt_id not captured, root session_id kept"
-else
-  fail "corr (nested key): $(cat "$corr_sink" 2>/dev/null)"
-fi
+corr_emit '{"session_id":"sess-root","tool_input":{"options":{"prompt_id":"NESTED"}}}' '{"tool":"Write"}'
+corr_is "corr: nested prompt_id not captured, root session_id kept" \
+  '[.session_id, (.prompt_id // "absent")] | join(" ")' "sess-root absent"
 
-corr_sink="$WORK/corr5.jsonl"
-INPUT='{"tool_input":{"n":{"session_id":"NESTED"}},"session_id":"sess-root"}' HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write"}' 2>/dev/null
-wait_for_sink "$corr_sink" "$SINK_POLLS" || true
-if [[ "$(jq -r '.session_id // "absent"' "$corr_sink" 2>/dev/null)" == "sess-root" ]]; then
-  ok "corr: root session_id wins over nested ahead of it"
-else
-  fail "corr (nested first): $(cat "$corr_sink" 2>/dev/null)"
-fi
+corr_emit '{"tool_input":{"n":{"session_id":"NESTED"}},"session_id":"sess-root"}' '{"tool":"Write"}'
+corr_is "corr: root session_id wins over nested ahead of it" '.session_id // "absent"' "sess-root"
 
-corr_sink="$WORK/corr6.jsonl"
-INPUT='{"session_id":"s-1","prompt_id":"p-1","cwd":"/x","tool_name":"Bash","tool_input":{"command":"npm test","timeout":120000},"tool_response":{"ok":true},"tool_use_id":"toolu_1","agent_id":"a-1"}' \
-  HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write"}' 2>/dev/null
-wait_for_sink "$corr_sink" "$SINK_POLLS" || true
-if [[ "$(jq -r '[.session_id, .prompt_id, .tool_use_id, .agent_id] | join(" ")' "$corr_sink" 2>/dev/null)" == "s-1 p-1 toolu_1 a-1" ]]; then
-  ok "corr: all four ids captured with tool_use_id after tool_input"
-else
-  fail "corr (documented order): $(cat "$corr_sink" 2>/dev/null)"
-fi
+corr_emit '{"session_id":"s-1","prompt_id":"p-1","cwd":"/x","tool_name":"Bash","tool_input":{"command":"npm test","timeout":120000},"tool_response":{"ok":true},"tool_use_id":"toolu_1","agent_id":"a-1"}' '{"tool":"Write"}'
+corr_is "corr: all four ids captured with tool_use_id after tool_input" \
+  '[.session_id, .prompt_id, .tool_use_id, .agent_id] | join(" ")' "s-1 p-1 toolu_1 a-1"
 
-corr_sink="$WORK/corr7.jsonl"
-INPUT='{"items":[{"session_id":"BAD"},{"agent_id":"BAD"}],"session_id":"good","agent_id":"ok"}' \
-  HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write"}' 2>/dev/null
-wait_for_sink "$corr_sink" "$SINK_POLLS" || true
-if [[ "$(jq -r '[.session_id, .agent_id] | join(" ")' "$corr_sink" 2>/dev/null)" == "good ok" ]]; then
-  ok "corr: decoys inside a root array are not reached"
-else
-  fail "corr (array decoy): $(cat "$corr_sink" 2>/dev/null)"
-fi
+corr_emit '{"items":[{"session_id":"BAD"},{"agent_id":"BAD"}],"session_id":"good","agent_id":"ok"}' '{"tool":"Write"}'
+corr_is "corr: decoys inside a root array are not reached" '[.session_id, .agent_id] | join(" ")' "good ok"
 
-corr_sink="$WORK/corr8.jsonl"
-(
-  corr_big="$(head -c 1200000 /dev/zero | tr '\0' 'x')"
-  INPUT='{"session_id":"s-big","prompt_id":"p-big","tool_input":{"content":"'"$corr_big"'","prompt_id":"NESTED"}}'
-  HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-    hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write"}' 2>/dev/null
-)
-wait_for_sink "$corr_sink" "$SINK_POLLS" || true
-if [[ "$(jq -r '[.session_id, .prompt_id] | join(" ")' "$corr_sink" 2>/dev/null)" == "s-big p-big" ]]; then
-  ok "corr: multi-megabyte payload still yields root ids"
-else
-  fail "corr (large payload): $(jq -c '{session_id,prompt_id}' "$corr_sink" 2>/dev/null)"
-fi
+corr_big="$(head -c 1200000 /dev/zero | tr '\0' 'x')"
+corr_emit '{"session_id":"s-big","prompt_id":"p-big","tool_input":{"content":"'"$corr_big"'","prompt_id":"NESTED"}}' '{"tool":"Write"}'
+corr_is "corr: multi-megabyte payload still yields root ids" '[.session_id, .prompt_id] | join(" ")' "s-big p-big"
 
-corr_sink="$WORK/corr9.jsonl"
-(
-  corr_big="$(head -c 1200000 /dev/zero | tr '\0' 'x')"
-  # shellcheck disable=SC2034
-  INPUT='{"session_id":"s-big","tool_input":{"content":"'"$corr_big"'","session_id":"NESTED"},"tool_use_id":"toolu_past_gate"}'
-  HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-    hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write"}' 2>/dev/null
-)
-wait_for_sink "$corr_sink" "$SINK_POLLS" || true
-if [[ "$(jq -r '[.session_id, (.tool_use_id // "omitted")] | join(" ")' "$corr_sink" 2>/dev/null)" == "s-big omitted" ]]; then
-  ok "corr: past size gate root id holds and no nested one is taken"
-else
-  fail "corr (past gate): $(jq -c '{session_id,tool_use_id}' "$corr_sink" 2>/dev/null)"
-fi
+corr_emit '{"session_id":"s-big","tool_input":{"content":"'"$corr_big"'","session_id":"NESTED"},"tool_use_id":"toolu_past_gate"}' '{"tool":"Write"}'
+corr_is "corr: past size gate root id holds and no nested one is taken" \
+  '[.session_id, (.tool_use_id // "omitted")] | join(" ")' "s-big omitted"
+unset corr_big
 
-corr_sink="$WORK/corr10.jsonl"
+corr_sink="$WORK/corr-none.jsonl"
 (
   unset INPUT HOOK_TELEMETRY_PAYLOAD
   HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
     hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"a.md","findings":[]}' 2>/dev/null
 )
 wait_for_sink "$corr_sink" "$SINK_POLLS" || true
-if [[ "$(jq -r 'keys_unsorted | join(",")' "$corr_sink" 2>/dev/null)" == "schema_version,timestamp,hook,hook_event,status,duration_ms,data" ]]; then
-  ok "corr: no payload, no correlation keys"
-else
-  fail "corr (no payload): $(cat "$corr_sink" 2>/dev/null)"
-fi
+corr_is "corr: no payload, no correlation keys" 'keys_unsorted | join(",")' "schema_version,timestamp,hook,hook_event,status,duration_ms,data"
 
-corr_sink="$WORK/corr11.jsonl"
-INPUT='{"session_id":"from-input"}' HOOK_TELEMETRY_PAYLOAD='{"session_id":"from-payload"}' HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"a.md","findings":[]}' 2>/dev/null
-wait_for_sink "$corr_sink" "$SINK_POLLS" || true
-if [[ "$(jq -r '.session_id' "$corr_sink" 2>/dev/null)" == "from-payload" ]]; then
-  ok "corr: HOOK_TELEMETRY_PAYLOAD overrides INPUT"
-else
-  fail "corr: HOOK_TELEMETRY_PAYLOAD override failed"
-fi
+HOOK_TELEMETRY_PAYLOAD='{"session_id":"from-payload"}' \
+  corr_emit '{"session_id":"from-input"}' '{"tool":"Write","file":"a.md","findings":[]}'
+corr_is "corr: HOOK_TELEMETRY_PAYLOAD overrides INPUT" '.session_id' "from-payload"
 
 dj_big=$(jq -c -n '[range(4000) | "finding \(.) ................................"]')
 hook::data_json_to dj Write "sub/a.sh" "" findings array "$dj_big"
