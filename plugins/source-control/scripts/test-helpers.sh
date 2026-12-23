@@ -15,20 +15,30 @@ if [[ -z "${RUNNER_TEMP:-}" ]]; then
   _SUITE_EXIT_TRAP=''
 
   trap() {
-    if ((BASH_SUBSHELL == 0)) && [[ "$1" != -p && "${*: -1}" == EXIT ]]; then
-      _SUITE_EXIT_TRAP="${*: -2:1}"
-      _SUITE_EXIT_TRAP="${_SUITE_EXIT_TRAP#-}"
-    else
+    if ((BASH_SUBSHELL > 0)) || [[ $# -eq 0 || "$1" == -[lpP]* ]]; then
       set -- trap "$@"
       builtin "$@"
+      return
     fi
+    [[ "$1" != -- ]] || shift
+    (($# > 1)) || set -- - "$@"
+    local action="$1" signal
+    local -a other_signals=()
+    shift
+    for signal in "$@"; do
+      case "$signal" in
+        0 | EXIT | exit) _SUITE_EXIT_TRAP="${action#-}" ;;
+        *) other_signals+=("$signal") ;;
+      esac
+    done
+    ((${#other_signals[@]} == 0)) || builtin trap -- "$action" "${other_signals[@]}"
   }
 
   _leave_suite() {
-    local suite_exit_trap="$_SUITE_EXIT_TRAP"
+    local _suite_status=$? _suite_exit_trap="$_SUITE_EXIT_TRAP"
     _SUITE_EXIT_TRAP=''
-    eval "$suite_exit_trap"
     rm -rf -- "${_PRIVATE_RUNNER_TEMP:?}"
+    if (exit "$_suite_status"); then eval "$_suite_exit_trap"; else eval "$_suite_exit_trap"; fi
   }
 
   _earlier_exit_trap="$(builtin trap -p EXIT)"

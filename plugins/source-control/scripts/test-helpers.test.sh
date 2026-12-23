@@ -104,6 +104,47 @@ assert_private_folder "an exit trap set again from trap -p" <<'SUITE'
 source "$HELPERS"
 eval "$(trap -p EXIT)"
 SUITE
+assert_private_folder "a trap that saves the exit status and exits with it" <<'SUITE'
+source "$HELPERS"
+trap 'status=$?; exit "$status"' EXIT
+SUITE
+assert_private_folder "a trap that saves the exit status, set before the helpers" <<'SUITE'
+trap 'status=$?; exit "$status"' EXIT
+source "$HELPERS"
+SUITE
+assert_private_folder "a trap that saves the exit status under errexit" <<'SUITE'
+set -euo pipefail
+source "$HELPERS"
+trap 'status=$?; exit "$status"' EXIT
+SUITE
+assert_private_folder "an exit trap named by number" <<'SUITE'
+source "$HELPERS"
+trap 'exit "$?"' 0
+SUITE
+assert_private_folder "a trap reset without an action" <<'SUITE'
+source "$HELPERS"
+trap 'echo reset traps do not run' EXIT
+trap EXIT
+SUITE
+assert_private_folder "traps listed under nounset" <<'SUITE'
+set -u
+source "$HELPERS"
+trap >/dev/null
+SUITE
+
+cat >"$TEST_TMPDIR/suite/signals.sh" <<'SUITE'
+source "$HELPERS"
+read -ra signals <<<"$SIGNALS"
+trap 'echo cleanup' "${signals[@]}"
+kill -TERM "$$"
+exit 7
+SUITE
+for signals in "INT TERM EXIT" "EXIT INT TERM"; do
+  in_suite SIGNALS="$signals" bash "$TEST_TMPDIR/suite/signals.sh"
+  assert_eq "trap $signals: the action runs for the signal and at exit" $'cleanup\ncleanup' "$OUT"
+  assert_exit "trap $signals: the suite keeps its exit status" 7 "$RC"
+  assert_eq "trap $signals: nothing is left in the shared folder" "" "$(left_behind)"
+done
 
 cat >"$TEST_TMPDIR/suite/names-folder.sh" <<'SUITE'
 [[ -z "${FIRST_ON_PATH:-}" ]] || PATH="$FIRST_ON_PATH:$PATH"

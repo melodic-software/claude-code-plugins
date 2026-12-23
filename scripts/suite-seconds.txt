@@ -458,7 +458,7 @@ plugins/planning/scripts/check-open-questions.test.sh 25
 plugins/planning/scripts/check-plan-outcome.test.sh 1
 plugins/planning/scripts/eval-scaffold.test.sh 1
 plugins/planning/scripts/goal-condition-length.test.sh 1
-# The three align-<part>.test.sh rows split the unsplit align suite's 310 s
+# The align-<part>.test.sh rows split the unsplit align suite's 310 s
 # main median (#12513) by each part's share of one local run, 223 s unsplit
 # against 94, 96 and 54 s for parts a, b and c. Part a's 131 s is split again
 # by one local run of its two sizes, 197 s for part a against 237 s for part e.
