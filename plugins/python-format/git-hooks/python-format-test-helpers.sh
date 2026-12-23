@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # CHECK, WORK and BIN come from the sourcing suite
+: "${CHECK:?set by the sourcing suite}" "${WORK:?set by the sourcing suite}"
 
 PASS=0
 FAIL=0
@@ -37,7 +37,7 @@ record() {
 check() {
   local repo="$1" out rc
   shift
-  out="$(cd "$repo" && PATH="$BIN:$PATH" bash "$CHECK" "$@" 2>"$WORK/stderr")"
+  out="$(cd "$repo" && PATH="${BIN:?set by the sourcing suite}:$PATH" bash "$CHECK" "$@" 2>"$WORK/stderr")"
   rc=$?
   printf '%s|%s|%s' "$rc" "$out" "$(cat "$WORK/stderr")"
 }
