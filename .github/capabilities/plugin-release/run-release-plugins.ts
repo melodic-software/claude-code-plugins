@@ -20,6 +20,7 @@ export interface ReleasePluginsEnv {
   readonly GH_TOKEN?: string | undefined;
   readonly GITHUB_REPOSITORY?: string | undefined;
   readonly MAIN_SHA?: string | undefined;
+  readonly REBUILD?: string | undefined;
   readonly BOOTSTRAP_DIST?: string | undefined;
   readonly DIST_PUBLISH?: string | undefined;
   readonly RELEASE_DATE?: string | undefined;
@@ -119,6 +120,7 @@ const defaultDistPipeline = (env: ReleasePluginsEnv): DistReleasePipelineResult 
       distDir: ".dist",
       date,
       bootstrapDist: env.BOOTSTRAP_DIST === "true",
+      bootstrapOnly: env.BOOTSTRAP_DIST === "true" && env.REBUILD !== "true",
       authorName: DEFAULT_DIST_AUTHOR_NAME,
       authorEmail: DEFAULT_DIST_AUTHOR_EMAIL,
     },

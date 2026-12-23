@@ -28,6 +28,7 @@ import { planRelease } from "./release-planner.ts";
 
 const FRONTMATTER_BUMP_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/u;
 const BUMP_LINE_RE = /^bump:\s*(none|patch|minor|major)\s*$/mu;
+const SHA_40_HEX_RE = /^[0-9a-f]{40}$/u;
 
 export interface DistReleasePipelineDeps {
   readonly fsPort: FsPort;
@@ -41,6 +42,7 @@ export interface DistReleasePipelineOptions {
   readonly distDir: string;
   readonly date: string;
   readonly bootstrapDist: boolean;
+  readonly bootstrapOnly?: boolean | undefined;
   readonly remote?: string | undefined;
   readonly authorName?: string | undefined;
   readonly authorEmail?: string | undefined;
@@ -157,24 +159,65 @@ const computeAssembledDigests = (
   return digests;
 };
 
-const computePriorDistDigests = (
+const readPinnedCatalogShas = (fsPort: FsPort): ReadonlyMap<string, string> => {
+  const catalogPath = ".claude-plugin/marketplace.json";
+  const pinned = new Map<string, string>();
+  if (!fsPort.exists(catalogPath)) {
+    return pinned;
+  }
+  const catalog = JSON.parse(fsPort.readTextFile(catalogPath)) as MarketplaceCatalogDocument;
+  for (const entry of catalog.plugins) {
+    if (typeof entry.source !== "object" || entry.source === null) {
+      continue;
+    }
+    const src = entry.source as { source?: unknown; sha?: unknown };
+    if (src.source === "git-subdir" && typeof src.sha === "string" && SHA_40_HEX_RE.test(src.sha)) {
+      pinned.set(entry.name, src.sha);
+    }
+  }
+  return pinned;
+};
+
+const groupPluginsByBaselineRef = (
+  pluginNames: readonly string[],
+  pinnedShas: ReadonlyMap<string, string>,
+  fallbackDistSha: string,
+): ReadonlyMap<string, readonly string[]> => {
+  const byRef = new Map<string, string[]>();
+  for (const plugin of pluginNames) {
+    const refSha = pinnedShas.get(plugin) ?? fallbackDistSha;
+    const list = byRef.get(refSha);
+    if (list) {
+      list.push(plugin);
+    } else {
+      byRef.set(refSha, [plugin]);
+    }
+  }
+  return byRef;
+};
+
+const collectTreeFilesAtRef = (
   gitPort: GitPort,
-  priorDistSha: string,
-): ReadonlyMap<string, PluginTreeDigest> => {
-  const entries = gitPort.listTreeAtRef(priorDistSha, "plugins");
+  refSha: string,
+  wantedPlugins: ReadonlySet<string>,
+): ReadonlyMap<string, TreeFileInput[]> => {
+  const entries = gitPort.listTreeAtRef(refSha, "plugins");
   const byPlugin = new Map<string, TreeFileInput[]>();
   for (const entry of entries) {
     const parts = entry.relPath.split("/");
-    if (parts.length < 3 || parts[0] !== "plugins") {
+    const plugin = parts[1] ?? "";
+    if (parts.length < 3 || parts[0] !== "plugins" || !wantedPlugins.has(plugin)) {
       continue;
     }
-    const plugin = parts[1] ?? "";
-    const relPath = parts.slice(2).join("/");
-    const content = gitPort.readBlobAtRef(priorDistSha, entry.relPath);
+    const content = gitPort.readBlobAtRef(refSha, entry.relPath);
     if (content === null) {
       continue;
     }
-    const item: TreeFileInput = { relPath, executable: entry.mode === "100755", content };
+    const item: TreeFileInput = {
+      relPath: parts.slice(2).join("/"),
+      executable: entry.mode === "100755",
+      content,
+    };
     const existing = byPlugin.get(plugin);
     if (existing) {
       existing.push(item);
@@ -182,9 +225,25 @@ const computePriorDistDigests = (
       byPlugin.set(plugin, [item]);
     }
   }
+  return byPlugin;
+};
+
+const computePriorDistDigests = (
+  deps: DistReleasePipelineDeps,
+  remote: string,
+  pluginNames: readonly string[],
+  fallbackDistSha: string,
+): ReadonlyMap<string, PluginTreeDigest> => {
+  const pinnedShas = readPinnedCatalogShas(deps.fsPort);
+  const byRef = groupPluginsByBaselineRef(pluginNames, pinnedShas, fallbackDistSha);
   const digests = new Map<string, PluginTreeDigest>();
-  for (const [plugin, files] of byPlugin) {
-    digests.set(plugin, computePluginTreeDigest(plugin, files));
+
+  for (const [refSha, plugins] of byRef) {
+    deps.ensureRefFetched?.(remote, refSha);
+    const byPlugin = collectTreeFilesAtRef(deps.gitPort, refSha, new Set(plugins));
+    for (const [plugin, files] of byPlugin) {
+      digests.set(plugin, computePluginTreeDigest(plugin, files));
+    }
   }
   return digests;
 };
@@ -342,6 +401,16 @@ export const runDistReleasePipeline = (
     };
   }
 
+  if (priorDistSha !== null && options.bootstrapOnly) {
+    return {
+      mode: "no-changes",
+      distSha: priorDistSha,
+      releasedCount: 0,
+      stdout: `refs/heads/dist already exists at ${priorDistSha}; bootstrap-dist skipped while rebuild=false.\n`,
+      stderr: "",
+    };
+  }
+
   const assembled = assemblePlugins(deps.fsPort, { outDir: options.distDir, git: deps.gitPort });
   const pluginNames = assembled.plugins.map((item) => item.plugin).sort(compareCodePoints);
 
@@ -353,8 +422,7 @@ export const runDistReleasePipeline = (
   const { snapshots, full } = readPluginManifests(deps.fsPort, pluginNames);
   const { valid: fragments, skipped } = loadPendingFragments(deps.fsPort, new Set(pluginNames));
   const assembledDigests = computeAssembledDigests(deps.fsPort, options.distDir, pluginNames);
-  deps.ensureRefFetched?.(remote, priorDistSha);
-  const priorDigests = computePriorDistDigests(deps.gitPort, priorDistSha);
+  const priorDigests = computePriorDistDigests(deps, remote, pluginNames, priorDistSha);
   const digestDiffs = diffPluginDigests(assembledDigests, priorDigests, manifest);
 
   const plan = planRelease({ fragments, digestDiffs, currentManifests: snapshots });
@@ -408,10 +476,33 @@ export const runDistReleasePipeline = (
   };
 };
 
+const assertConfinedDeletionPath = (repoRoot: string, relPath: string): string => {
+  if (relPath.startsWith("/") || /^[A-Za-z]:/u.test(relPath) || relPath.includes("\\")) {
+    throw new Error(`Refusing non-relative deletion path: ${relPath}`);
+  }
+  const normalizedRoot = path.resolve(repoRoot);
+  const absPath = path.resolve(normalizedRoot, relPath);
+  const rel = path.relative(normalizedRoot, absPath);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error(`Refusing deletion path outside repoRoot: ${relPath}`);
+  }
+  let current = normalizedRoot;
+  for (const segment of rel.split(path.sep).filter(Boolean)) {
+    current = path.join(current, segment);
+    if (!fs.existsSync(current)) {
+      break;
+    }
+    if (fs.lstatSync(current).isSymbolicLink()) {
+      throw new Error(`Refusing deletion through symbolic link segment: ${relPath}`);
+    }
+  }
+  return absPath;
+};
+
 export const createRepoFileDeleter =
   (repoRoot: string): ((relPath: string) => void) =>
   (relPath: string): void => {
-    const absPath = path.resolve(repoRoot, relPath);
+    const absPath = assertConfinedDeletionPath(repoRoot, relPath);
     if (fs.existsSync(absPath)) {
       fs.unlinkSync(absPath);
     }

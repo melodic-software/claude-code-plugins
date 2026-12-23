@@ -199,11 +199,12 @@ jobs:
         run: .github/scripts/release-publish-plugins/decide-rebuild.sh "$MAIN_SHA"
       - name: Release the pending fragments
         id: release
-        if: steps.decide.outputs.rebuild == 'true'
+        if: steps.decide.outputs.rebuild == 'true' || inputs['bootstrap-dist'] == true
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           MAIN_SHA: ${{ steps.tip.outputs.sha }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          REBUILD: ${{ steps.decide.outputs.rebuild }}
           BOOTSTRAP_DIST: ${{ inputs['bootstrap-dist'] || 'false' }}
           DIST_PUBLISH: 'true'
         run: node .github/capabilities/plugin-release/run-release-plugins.ts
