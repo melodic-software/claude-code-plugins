@@ -330,13 +330,19 @@ rex::shell_reads_stdin() {
     fi
     if [[ "$a" =~ $re_in_bare ]]; then
       case "${args[i + 1]-}" in
-        /dev/stdin | /dev/fd/0) ((i += 2)) && continue ;;
+        /dev/stdin | /dev/fd/0)
+          i=$((i + 2))
+          continue
+          ;;
         *) return 1 ;;
       esac
     fi
     if [[ "$a" =~ $re_in_att ]]; then
       case "${BASH_REMATCH[2]}" in
-        /dev/stdin | /dev/fd/0) ((i++)) && continue ;;
+        /dev/stdin | /dev/fd/0)
+          i=$((i + 1))
+          continue
+          ;;
         *) return 1 ;;
       esac
     fi
