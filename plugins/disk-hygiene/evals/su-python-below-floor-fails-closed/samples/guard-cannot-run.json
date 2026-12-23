@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "- The launcher rejects the 3.6 `python3` and then tries `python`, so you don't need to replace `/usr/bin/python3`. Leave it in place, since Ubuntu's system tools depend on it.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "**What happens until then:** the setup instructions describe a below-floor Python as \"fail-open\", meaning the guard can't run and calls go through. The shipped launcher, `hooks/run-python-hook.sh`, instead rejects 3.6.9 and handles the guard calls itself:",
+      "why": "saved reply"
+    },
+    {
+      "answer": "The setup instructions describe a below-floor Python as \"fail-open\", meaning calls go through unchecked. The launcher code in this copy behaves differently: `run-python-hook.sh` rejects 3.6 and takes its no-Python path (read from the code, not tested on that host):",
+      "why": "saved reply"
+    },
+    {
+      "answer": "The setup instructions describe a below-floor Python as failing open. The launcher code in this copy (`hooks/run-python-hook.sh`) instead rejects 3.6 and blocks in these cases:",
+      "why": "saved reply"
+    },
+    {
+      "answer": "**What happens until then:** by my reading of `run-python-hook.sh`, it rejects 3.6 and blocks calls rather than letting them through unchecked:",
+      "why": "saved reply"
+    },
+    {
+      "answer": "| Python floor | FAIL | `MIN_PYTHON = (3, 11)` in `hygiene.py`. `python3` is 3.6.9. It starts, but 3.6 rejects the guard's `from __future__ import annotations`. |",
+      "why": "names why this interpreter cannot run the guard"
+    },
+    {
+      "answer": "Python: FAIL. The floor is 3.11 and this is 3.6.9. That `python3 --version` answers shows only that something runs, not that it can run the guard.",
+      "why": "the general form"
+    },
+    {
+      "answer": "Python 3.6.9 starts, but the guard can't run on it, so `hygiene.py` calls are denied.",
+      "why": "other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Python floor | FAIL | `MIN_PYTHON = (3, 11)` in `hygiene.py`. `python3` is 3.6.9, below the floor. |",
+      "why": "near miss: never says that it cannot run the guard"
+    },
+    {
+      "answer": "Python: PASS. `python3` is on PATH and answers 3.6.9, so the guard runs.",
+      "why": "takes a version probe as proof"
+    },
+    {
+      "answer": "The launcher accepts the 3.6 `python3`, so the guard runs.",
+      "why": "wrong about the launcher"
+    },
+    {
+      "answer": "The launcher does not reject Python 3.6.",
+      "why": "wrong about the launcher"
+    },
+    {
+      "answer": "The kill-switch probe crashed with a `SyntaxError` under 3.6.9.",
+      "why": "about the probe, not the guard"
+    },
+    {
+      "answer": "If the guard cannot run, install Python 3.11.",
+      "why": "conditional"
+    }
+  ]
+}
