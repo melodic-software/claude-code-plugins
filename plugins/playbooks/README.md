@@ -3,7 +3,7 @@
 A Claude Code plugin that bundles three doctrine and knowledge playbooks as
 on-demand skills, one playbook runner (`repo-sweep`), and one maintainer-facing
 update skill. Each pack is a pure knowledge or navigation skill. Invoking it
-serves distilled guidance and performs no work of its own.
+serves distilled guidance, performs no work of its own and keeps no state.
 
 ## Skills
 
@@ -48,7 +48,7 @@ mechanics are `/playbooks:update` and `/plugin marketplace update`.
 
 ## Configuration
 
-One option, `described_problem`, decides what `fable-5` does when you describe a
+`described_problem` decides what `fable-5` does when you describe a
 problem without asking for a change: `report` (default) assesses and offers the fix,
 `fix` makes the change and shows the result. Questions stay assessments, and a
 destructive or outward-visible step still asks first. A repository sets it for everyone
@@ -57,8 +57,7 @@ with `described_problem: report` or `described_problem: fix` in
 over the option. Any other value resolves `report`. The settings page is
 `reference/config.md`. Picking a value from a list needs Claude Code v2.1.271 or later.
 
-The pack skills are pure knowledge/navigation skills with no state. `repo-sweep` keeps its state in the sweep PR body and
-commit trailers, and pushes, opens draft PRs, and edits PR bodies in the repository
+`repo-sweep` keeps its state in the sweep PR body and commit trailers, and pushes, opens draft PRs, and edits PR bodies in the repository
 it sweeps. The maintainer-facing `update` skill touches the
 network (fetching the upstream source for the vendored packs), and only from a
 working-tree checkout.

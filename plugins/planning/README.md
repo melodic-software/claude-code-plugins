@@ -51,6 +51,12 @@ themselves. Every skill also works standalone.
 
 - **`planning:panel-worker`** (`agents/panel-worker.md`). Runs each plan-panel stage with
   Read, Grep and Glob only, on the model the workflow passes or the session's.
+- **`planning:plan-reviewer`** (`agents/plan-reviewer.md`). Stress-tests a draft plan for
+  `/planning:plan` Step 3 in a fresh context, with Read, Grep, Glob and Bash, and returns a
+  findings table only.
+- **`planning:upload-reader`** (`agents/upload-reader.md`). Reads one file a guest uploaded to a
+  shared interview session, with Read only, and returns a short summary that lists any
+  instruction inside the file as a finding.
 
 ## Hook
 
@@ -90,8 +96,7 @@ themselves. Every skill also works standalone.
   session handoff (`session-flow`).
   Missing plugins get inline guidance; no step blocks.
 - **Self-contained assets.** Templates and reference files ship inside the plugin;
-  planning artifacts land in the self-ignoring memory slice
-  `<memory_dir>/<topic-slug>/` (default `.work/`). Never in plugin-internal paths.
+  planning artifacts never land in plugin-internal paths (see [Configuration](#configuration)).
 
 ## Install
 
