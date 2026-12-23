@@ -40,7 +40,10 @@ for _beside in (PLUGIN_ROOT / "scripts", PLUGIN_ROOT / "lib"):
 
 redact = importlib.import_module("redact")
 transcript_reader = importlib.import_module("transcript_reader")
-RAIL_RE: re.Pattern[str] = importlib.import_module("save_point_schema").RAIL_RE
+schema = importlib.import_module("save_point_schema")
+RAIL_RE: re.Pattern[str] = schema.RAIL_RE
+STANDING_THEN: str = schema.STANDING_THEN
+STANDING_PAGED: str = schema.STANDING_PAGED
 
 Record = dict[str, Any]
 
@@ -57,6 +60,9 @@ USERINFO_RE = re.compile(r"(?<=://)[^/\s]+@")
 OPAQUE_USERINFO_RE = re.compile(r"(?<=://)[^/:\s]+@")
 LAUNCH_RE = re.compile(r"\bclaude\b[^\n]*\s--bg\b")
 LAUNCH_NAME_RE = re.compile(r"--name[= ]+[\"']?(continue-[\w.-]+)")
+LAUNCH_ID_RE = re.compile(r"backgrounded\W+([0-9a-f]{6,})\b")
+RUNNING_STATES = {"working", "blocked"}
+ENDED_STATES = {"failed", "stopped"}
 SKIP_DIRS = {".git", "node_modules"}
 
 
@@ -77,13 +83,18 @@ class Candidate:
     delivery: str = ""
     delivered: bool = False
 
+    @property
+    def file(self) -> str:
+        """The handoff file, without the standing-rules file a role chain's directive reads first."""
+        return self.directive.rsplit(STANDING_THEN, 1)[-1]
+
 
 @dataclass
 class Launch:
     name: str
     payload: str
     tool_id: str
-    session_id: str = ""
+    short_id: str = ""
 
 
 def region_kind(line: str) -> str:
@@ -199,16 +210,13 @@ def json_entries(text: str) -> Iterator[Record]:
         yield from records_in(value)
 
 
-def note_listing(launches: list[Launch], text: str) -> None:
-    """Record the session id a later agent listing shows for a launch: proof it appeared."""
-    if "sessionId" not in text:
-        return
-    for entry in json_entries(text):
-        for launch in launches:
-            if entry.get("name") == launch.name and isinstance(
-                entry.get("sessionId"), str
-            ):
-                launch.session_id = entry["sessionId"]
+def note_launch_id(launches: list[Launch], record: Record) -> None:
+    """Record the short id a launch command printed. A later listing's name proves nothing: names repeat."""
+    tool_id = transcript_reader.tool_result_id(record)
+    launch = next((x for x in launches if tool_id and x.tool_id == tool_id), None)
+    shown = LAUNCH_ID_RE.search(transcript_reader.tool_result_text(record))
+    if launch and shown:
+        launch.short_id = shown[1]
 
 
 def read_transcript(path: Path) -> tuple[list[Candidate], list[Launch]]:
@@ -217,7 +225,7 @@ def read_transcript(path: Path) -> tuple[list[Candidate], list[Launch]]:
     written = ""
     for record in transcript_reader.iter_records(path):
         if record.get("type") == "user":
-            note_listing(launches, transcript_reader.tool_result_text(record))
+            note_launch_id(launches, record)
             continue
         if record.get("type") != "assistant":
             continue
@@ -265,7 +273,7 @@ def background_agents() -> dict[str, Record] | None:
     listing = output_of("claude", "agents", "--json", "--all")
     if listing is None:
         return None
-    return {str(e.get("sessionId")): e for e in json_entries(listing)}
+    return {str(e["id"]): e for e in json_entries(listing) if e.get("id")}
 
 
 def resume_body(candidate: Candidate) -> str:
@@ -281,11 +289,13 @@ def settle_delivery(
     if launch is None:
         return
     label = f"background launch {launch.name}"
-    if not launch.session_id:
-        candidate.delivery = f"UNKNOWN: {label}, but no listing shows it appeared; kept"
+    if not launch.short_id:
+        candidate.delivery = (
+            f"UNKNOWN: {label}, but its output shows no session id; kept"
+        )
         return
-    entry = (agents or {}).get(launch.session_id)
-    label += f", session {launch.session_id}"
+    entry = (agents or {}).get(launch.short_id)
+    label += f", id {launch.short_id}"
     if entry is None:
         why = (
             "`claude agents` could not be read"
@@ -293,17 +303,23 @@ def settle_delivery(
             else "absent even from --all"
         )
         candidate.delivery = f"UNKNOWN: {label} is {why}, which is not a failure; kept"
-    elif entry.get("state") == "done":
-        candidate.delivery, candidate.delivered = (
-            f"COMPLETED: {label}; read that session's output, do not rerun",
-            True,
+        return
+    state, status = entry.get("state"), entry.get("status")
+    if state == "done":
+        candidate.delivery = (
+            f"COMPLETED: {label}; read that session's output, do not rerun"
         )
-    elif entry.get("state"):
-        candidate.delivery = f"ENDED ({entry['state']}): {label} did not complete; kept as the restart point"
+        candidate.delivered = True
+    elif state in ENDED_STATES:
+        candidate.delivery = (
+            f"ENDED ({state}): {label} did not complete; kept as the restart point"
+        )
+    elif state in RUNNING_STATES or (status and not state):
+        candidate.delivery = f"LIVE ({state or status}): {label}; see `claude agents`"
+        candidate.delivered = True
     else:
-        candidate.delivery, candidate.delivered = (
-            f"LIVE ({entry.get('status')}): {label}; see `claude agents`",
-            True,
+        candidate.delivery = (
+            f"UNKNOWN: {label} reports state {state!r}, not one this scan knows; kept"
         )
 
 
@@ -331,8 +347,8 @@ def named_below(root: Path, name: str) -> Iterator[str]:
 
 def resolve_path(candidate: Candidate, roots: list[Path]) -> None:
     """Try the path as written, the origin's relative path, then the file name under known git roots."""
-    given = Path(candidate.directive)
-    rooted = given.is_absolute() or re.match(r"^[A-Za-z]:/", candidate.directive)
+    given = Path(candidate.file)
+    rooted = given.is_absolute() or re.match(r"^[A-Za-z]:/", candidate.file)
     tries = [given if rooted else Path(candidate.cwd or ".") / given]
     here = git_root(candidate.cwd)
     known = [*roots, *([here] if here and here not in roots else [])]
@@ -381,7 +397,7 @@ def gather(paths: list[Path], roots: list[Path]) -> tuple[list[Candidate], list[
             agents, asked = background_agents(), True
         for found in candidates:
             settle_delivery(found, launches, agents)
-            key = (found.directive, "" if found.directive else resume_body(found))
+            key = (found.file, "" if found.file else resume_body(found))
             best = kept.get(key)
             if best is None or (bool(found.regions), found.time) > (
                 bool(best.regions),
@@ -401,7 +417,7 @@ def render(number: int, c: Candidate) -> str:
     if c.path:
         out.append(f"path: {c.path}")
     elif c.directive:
-        rooted = c.directive.startswith("/") or re.match(r"^[A-Za-z]:/", c.directive)
+        rooted = c.file.startswith("/") or re.match(r"^[A-Za-z]:/", c.file)
         tried = (
             "nothing at this absolute path on this machine"
             if rooted
@@ -482,7 +498,8 @@ def redact_keeping_paths(redactor: Any, text: str, c: Candidate) -> str:
     `@` first, so the host stays readable, then the user name beside a redacted password.
     """
     homes: list[str] = []
-    for path in {c.path, c.directive, c.cwd, *c.matches}:
+    named = c.directive.replace(STANDING_PAGED, "").split(STANDING_THEN)
+    for path in {c.path, c.cwd, *named, *c.matches}:
         clean = redactor.redact(path)
         if clean.startswith("~") and clean != path and path.endswith(clean[1:]):
             homes.append(path)

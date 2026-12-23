@@ -20,6 +20,8 @@ GOAL_COPY = "Type `/goal ` (with a trailing space), then paste everything betwee
 NAME = "20261012T153000Z-handoff-billing-retry.md"
 TOKEN = "ghp_" + "Q7" * 18
 AGENT_ID = "11111111-2222-3333-4444-555555555555"
+SHORT_ID = "7c5dcf5d"
+HOME = "/".join(("", "home", "someone"))
 
 
 class World:
@@ -228,29 +230,36 @@ def test_two_matches_by_name_stay_unresolved(tmp_path: Path) -> None:
     assert out.count("possible match: ") == 2
 
 
-def launch(payload: str, listed: bool = True) -> list[dict[str, Any]]:
-    records = [
+def launch(payload: str, printed: str = SHORT_ID) -> list[dict[str, Any]]:
+    return [
         used("Write", file_path="/prompt", content=payload),
         used(
             "Bash",
             command='claude --bg --name "continue-billing-retry" "$(cat /prompt)"',
         ),
+        returned(f"backgrounded · {printed} · continue-billing-retry\n"),
     ]
-    shown = json.dumps(
-        [{"name": "continue-billing-retry", "sessionId": AGENT_ID, "status": "busy"}]
-    )
-    return [*records, returned(shown if listed else "started")]
 
 
-def test_background_delivery_has_four_outcomes(tmp_path: Path) -> None:
+def agent(**fields: str) -> dict[str, Any]:
+    return {"id": SHORT_ID, "name": "continue-billing-retry", **fields}
+
+
+def test_background_delivery_follows_the_documented_states(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.transcript(
         "one", said(INLINE), *launch("/goal " + INLINE.split(RAIL)[1].strip())
     )
     outcomes: list[tuple[list[dict[str, Any]], str]] = [
-        ([{"sessionId": AGENT_ID, "status": "idle"}], "delivery: LIVE (idle)"),
-        ([{"sessionId": AGENT_ID, "state": "done"}], "delivery: COMPLETED"),
-        ([{"sessionId": AGENT_ID, "state": "stopped"}], "delivery: ENDED (stopped)"),
+        ([agent(status="busy", state="working")], "delivery: LIVE (working)"),
+        ([agent(status="waiting", state="blocked")], "delivery: LIVE (blocked)"),
+        ([agent(state="blocked")], "delivery: LIVE (blocked)"),
+        ([agent(status="idle")], "delivery: LIVE (idle)"),
+        ([agent(status="idle", state="done")], "delivery: COMPLETED"),
+        ([agent(state="done")], "delivery: COMPLETED"),
+        ([agent(state="stopped")], "delivery: ENDED (stopped)"),
+        ([agent(state="failed")], "delivery: ENDED (failed)"),
+        ([agent(state="paused")], "reports state 'paused', not one this scan knows"),
         ([], "is absent even from --all, which is not a failure; kept"),
     ]
     for entries, expected in outcomes:
@@ -258,12 +267,20 @@ def test_background_delivery_has_four_outcomes(tmp_path: Path) -> None:
         assert expected in world.scan()
 
 
+def test_an_agent_with_the_same_name_is_not_the_launch(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    listed = json.dumps([agent(state="done")])
+    world.agents([{**agent(state="done"), "id": "0ddba11c"}])
+    world.transcript("one", said(INLINE), *launch(INLINE), returned(listed))
+    assert "is absent even from --all" in world.scan()
+
+
 def test_a_delivered_candidate_ranks_last_and_only_its_own_launch_counts(
     tmp_path: Path,
 ) -> None:
     world = World(tmp_path)
     path = world.handoff().as_posix()
-    world.agents([{"sessionId": AGENT_ID, "status": "busy"}])
+    world.agents([agent(status="busy", state="working")])
     world.transcript(
         "one", said(INLINE), said(prompt(path)), *launch(f"/goal x\nRead @{path}, y")
     )
@@ -272,10 +289,25 @@ def test_a_delivered_candidate_ranks_last_and_only_its_own_launch_counts(
     assert "delivery: LIVE" in second
 
 
-def test_a_launch_never_listed_is_unknown_and_kept(tmp_path: Path) -> None:
+def test_a_launch_that_printed_no_id_is_unknown_and_kept(tmp_path: Path) -> None:
     world = World(tmp_path)
-    world.transcript("one", said(INLINE), *launch(INLINE, listed=False))
+    world.agents([agent(state="done")])
+    world.transcript("one", said(INLINE), *launch(INLINE, printed="unreadable"))
     assert "delivery: UNKNOWN: background launch" in world.scan()
+
+
+def test_a_standing_rules_directive_resolves_the_handoff_file(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    path = tmp_path / "elsewhere" / "handoffs" / NAME
+    path.parent.mkdir(parents=True)
+    path.write_text("x")
+    paged = " in pages with the Read tool's offset and limit (over one Read page)"
+    for how in ("", paged):
+        rules = f"{path.parent.as_posix()}/standing-rules/billing.md{how}"
+        world.transcript("one", said(prompt(f"{rules} then @{path.as_posix()}")))
+        out = world.scan()
+        assert f"path: {path.as_posix()}\n" in out
+        assert f"directive: Read @{rules} then @{path.as_posix()}\n" in out
 
 
 def test_rearm_entries_are_read_by_line_count(tmp_path: Path) -> None:
@@ -298,8 +330,7 @@ def test_rearm_entries_are_read_by_line_count(tmp_path: Path) -> None:
 
 def test_secrets_are_redacted_and_the_path_is_not(tmp_path: Path) -> None:
     world = World(tmp_path)
-    user = "someone"
-    path = f"/home/{user}/r/handoffs/{NAME}"
+    path = f"{HOME}/r/handoffs/{NAME}"
     world.transcript("one", said(prompt(path, f"Use {TOKEN}\n")))
     out = world.scan()
     assert TOKEN not in out
@@ -309,9 +340,9 @@ def test_secrets_are_redacted_and_the_path_is_not(tmp_path: Path) -> None:
 def test_a_secret_beside_a_home_path_is_redacted(tmp_path: Path) -> None:
     world = World(tmp_path)
     opaque = "Zq8" * 8
-    path = f"/home/someone/r/handoffs/{NAME}"
+    path = f"{HOME}/r/handoffs/{NAME}"
     lines = (
-        f"HOME=/home/someone;TOKEN={TOKEN}\n"
+        f"HOME={HOME};TOKEN={TOKEN}\n"
         f"Open https://app.example/home/callback?access_token={opaque}\n"
     )
     world.transcript("one", said(prompt(path, lines)))
@@ -323,7 +354,7 @@ def test_a_secret_beside_a_home_path_is_redacted(tmp_path: Path) -> None:
 
 def test_a_secret_inside_the_path_is_redacted(tmp_path: Path) -> None:
     world = World(tmp_path)
-    world.transcript("one", said(prompt(f"/home/someone/{TOKEN}/handoffs/{NAME}")))
+    world.transcript("one", said(prompt(f"{HOME}/{TOKEN}/handoffs/{NAME}")))
     out = world.scan()
     assert "1 candidates" in out
     assert TOKEN not in out

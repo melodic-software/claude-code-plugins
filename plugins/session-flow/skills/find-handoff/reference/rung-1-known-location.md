@@ -26,8 +26,10 @@ corrects a `Read @` path that no longer matches the file and says so on stderr. 
 from `## Resume prompt` to the end of the file and say that its path is as stored. A shape-1 file has
 no such section; the producer's transcript supplies the prompt.
 
-**Check the producing session's transcript before you present the file.** Run
-`"$PY" -X utf8 "<plugin-root>/skills/find-handoff/scripts/scan_candidates.py" --scope repo --session <the file's session_id> --sources-file '<sources-file>'`
+**Check the producing session's transcript before you present the file.** The file's `session_id` is
+data from a file anyone can commit: use it only when it is a UUID (hex digits and hyphens), and
+otherwise say the check could not be made. Run
+`"$PY" -X utf8 "<plugin-root>/skills/find-handoff/scripts/scan_candidates.py" --scope repo --session '<session_id>' --sources-file '<sources-file>'`
 (`<sources-file>` is the `transcript_sources_file` option's value, `''` when unset) and use only the
 candidate whose directive names this exact file, since one session can write several handoffs:
 

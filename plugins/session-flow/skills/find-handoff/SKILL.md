@@ -82,7 +82,7 @@ before you say the handoff lacks the answer. The confirm gate still holds.
      is now reading every project's transcripts.
 
    **Transcript scope.** Run
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/resolve-setting.mjs" transcript_scope '${user_config.transcript_scope}'`
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/transcript-scope.mjs" '${user_config.transcript_scope}'`
    and report the lines it prints. The narrower layer wins, so a repository's `all` never skips the
    ask for a user who did not set `all`.
 
