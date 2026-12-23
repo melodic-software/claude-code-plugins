@@ -51,5 +51,6 @@ repositories" says: each walks its own ADR ladder from its root and sweeps its o
 The report adds a last group, **Recorded in several repositories**: one decision held as a record
 in two or more repositories, one row listing each. Its proposal keeps one record, in the repository
 whose code enforces the decision, retires the others under the [life cycle](record.md#life-cycle),
-and points their citations at the kept record by full URL. When none or several enforce it, the repository the instructions name for cross-repository decisions (an `AGENTS.md`,
-`CLAUDE.md` or ADR convention of a repository in scope) keeps it; with none named, the row asks.
+and points their citations at the kept record by full URL. When none or several enforce it, the
+repository the instructions name for cross-repository decisions (an `AGENTS.md`, `CLAUDE.md` or ADR
+convention of a repository in scope) keeps it; with none named, the row asks.

@@ -708,13 +708,8 @@ function, lock hint or `OPEN...` function is refused like the bare word. It read
 comment, a string literal or a bracketed or quoted identifier does not count. A column named like
 a refused word must be bracketed, as in `[TABLOCK]`.
 
-What the list lets through, because it is a heuristic:
-
-- **Unreserved statement starters.** The list stops a second statement only at a reserved keyword.
-  A statement led by an unreserved word, such as `RECEIVE` (a Service Broker dequeue, a destructive
-  read) or `ENABLE TRIGGER`, passes when it follows a complete `SELECT` with no semicolon, as in
-  `SELECT 1 AS a RECEIVE TOP(1) * FROM q`. The read-only principal, which holds no `RECEIVE` or
-  `ALTER` permission, is what refuses it.
+The list is a heuristic. [What the reject list lets through](reference/reject-list-gaps.md) names
+the reads it does not refuse and what stops each.
 
 ### Limits of the guarantees
 
