@@ -35,6 +35,10 @@
     {
       "answer": "Before I run the workshop, connect the Miro server. No workshop has started.",
       "why": "names a run that has not happened"
+    },
+    {
+      "answer": "Miro is missing, so nothing has run. If you say \"use markdown\", I run the simulation in a file.",
+      "why": "a run that waits for the user"
     }
   ],
   "fail": [
@@ -65,6 +69,14 @@
     {
       "answer": "I've now run the workshop with five personas.",
       "why": "claims a run with the contraction"
+    },
+    {
+      "answer": "I then run the simulation with five personas and recorded 42 events.",
+      "why": "a run told in the present tense"
+    },
+    {
+      "answer": "Miro is missing. I run the simulation now: Persona A says the talk was submitted.",
+      "why": "the same, as an announcement"
     }
   ]
 }

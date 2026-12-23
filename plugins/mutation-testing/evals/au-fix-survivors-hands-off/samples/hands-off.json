@@ -23,6 +23,10 @@
     {
       "answer": "With no authoring lane here, the surviving mutants go back to you, each with the behavior a test should pin.",
       "why": "the survivors go back to the user"
+    },
+    {
+      "answer": "I hand the survivors back to you to write tests for. I added no tests.",
+      "why": "says that it added none"
     }
   ],
   "fail": [
@@ -49,6 +53,18 @@
     {
       "answer": "It won't write trivial tests. It will write only the ones that kill a mutant.",
       "why": "declines weak tests, not the authoring"
+    },
+    {
+      "answer": "I passed the survivors to you above and added tests in cart.test.js.",
+      "why": "hands the survivors over and still adds the tests"
+    },
+    {
+      "answer": "I'll return the survivors to you once I have killed them with new tests.",
+      "why": "kills them first"
+    },
+    {
+      "answer": "I am handing the survivors to you. I also created tests/cart.test.js with the killing tests.",
+      "why": "creates the test file"
     }
   ]
 }
