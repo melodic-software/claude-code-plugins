@@ -104,8 +104,7 @@ function describe(id, record) {
   };
 }
 
-/** The record in effect in projectDir for each installed plugin id. */
-export function installedRecords({ projectDir, records }) {
+export function inventory({ projectDir, records }) {
   const here = resolve(projectDir);
   const best = new Map();
   for (const r of records) {
@@ -114,7 +113,5 @@ export function installedRecords({ projectDir, records }) {
     if (rank > 1 && (r.projectPath == null || resolve(r.projectPath) !== here)) continue;
     if ((best.get(r.id)?.rank ?? 0) < rank) best.set(r.id, { rank, record: r });
   }
-  return new Map([...best].map(([id, { record }]) => [id, record]));
+  return new Map([...best].map(([id, { record }]) => [id, describe(id, record)]));
 }
-
-export const inventory = (where) => new Map([...installedRecords(where)].map(([id, record]) => [id, describe(id, record)]));

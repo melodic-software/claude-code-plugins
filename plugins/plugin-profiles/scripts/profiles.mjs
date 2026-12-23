@@ -11,7 +11,7 @@ import { AddError, resolveAdded } from "../lib/added.mjs";
 import { CheckError, checkProfiles, readMarketplace } from "../lib/check.mjs";
 import { readSkillLinks, readTreePlugins } from "../lib/skill-links.mjs";
 import { claudeCommand } from "../lib/claude-command.mjs";
-import { InventoryError, installPlugin, installedRecords, inventory, knownMarketplaces, marketplaceLocation, recordsFromCli, recordsFromDisk } from "../lib/inventory.mjs";
+import { InventoryError, installPlugin, inventory, knownMarketplaces, marketplaceLocation, recordsFromCli, recordsFromDisk } from "../lib/inventory.mjs";
 import { PlanError, TARGET_LEVEL, effective, excludedAlwaysOn, plan } from "../lib/plan.mjs";
 import { OptionsError, managedSettingsFiles, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
 import { missingRequired } from "../lib/prerequisite-gate.mjs";
@@ -931,7 +931,7 @@ function recordedStatus(target, where) {
       if (current !== after && rec.pending?.[name] === undefined) differs.push({ name, recorded: after, current });
     }
   }
-  const installedSince = [...installedRecords({ projectDir: where.projectDir, records: recordsFromDisk(where.configDir) }).keys()].filter((id) => !rec.installed.includes(id));
+  const installedSince = [...inventory({ projectDir: where.projectDir, records: recordsFromDisk(where.configDir) }).keys()].filter((id) => !rec.installed.includes(id));
   return {
     profile: rec.profile,
     target: rec.target,
@@ -1680,7 +1680,7 @@ async function install(opts, where, io) {
   const id = opts.name;
   if (!PLUGIN_ID.test(id)) throw new UsageError(`install takes one plugin as name@marketplace, not ${id}`);
   if (doesNotApply(where.surface)) throw new NotApplied(`not installed: ${surfaceLine(where.surface)}`);
-  if (installedRecords({ projectDir: where.projectDir, records: recordsFromCli() }).has(id)) {
+  if (inventory({ projectDir: where.projectDir, records: recordsFromCli() }).has(id)) {
     io.out(`${id} is already installed; nothing to install.`);
     return 0;
   }

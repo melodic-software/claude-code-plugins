@@ -151,10 +151,9 @@ if ($sd.ContainsKey("CustomRulePath")) {
             }
         }
         $probed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-        $baseDirs = if ($curDir -ceq $settingsDir) { @($curDir) } else { @($curDir, $settingsDir) }
         foreach ($cand0 in $pending) {
             if ([string]::IsNullOrWhiteSpace($cand0) -or -not $probed.Add($cand0)) { continue }
-            foreach ($baseDir in $baseDirs) {
+            foreach ($baseDir in @($curDir, $settingsDir)) {
                 $base = $cand0
                 try {
                     if (-not [System.IO.Path]::IsPathRooted($base)) {
