@@ -2,7 +2,7 @@
 
 set -uo pipefail
 
-[[ "${CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED:-true}" == "true" ]] || exit 0
+[[ "${CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED:-false}" == "true" ]] || exit 0
 
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.

@@ -1,21 +1,18 @@
 # The fan-out tier
 
-Read this once [`../SKILL.md`](../SKILL.md) has chosen the fan-out tier and resolved its depth.
+Read this once [`../SKILL.md`](../SKILL.md) has chosen the fan-out tier.
 It runs in place of the inline audit and correct-forward steps: same research discipline, but it
 enumerates a typed full inventory of the session's claims and has fresh-context subagents verify
 them against primary sources, which a self-check in the context that produced the claims cannot
 do.
 
-## The depth decides the dispatch
+## Which items go to a subagent
 
-- **tiered**. Resolve trivial and non-load-bearing inventory items inline and cheaply (a quick
-  check in this context, or an already-cited source), and fan fresh-context subagents out only
-  over the load-bearing items. Most sessions want this: it spends the subagent budget where drift
-  actually matters.
-- **full**. Subagent-verify every inventory item, trivial or not. Reach for it when the cost of a
-  single wrong "trivial" item is high enough to pay for exhaustive independent checking.
+Resolve trivial and non-load-bearing inventory items inline and cheaply (a quick check in this
+context, or an already-cited source), and fan fresh-context subagents out only over the
+load-bearing items: it spends the subagent budget where drift actually matters.
 
-Report which depth ran and why (strict verification level / argument / configured / default).
+Report why the tier ran (strict verification level / argument / the request / your own judgment).
 
 ## The fan-out
 
@@ -33,11 +30,10 @@ Report which depth ran and why (strict verification level / argument / configure
    The typing makes the inventory auditable: each item carries its type, and step 5's ledger has
    exactly one row per item. Do not spot-check one, and do not silently drop an item as
    "obvious", an obvious item is a `verified` ledger row, not an omission.
-2. **Fan out, throttled. Scope set by the resolved depth.** Dispatch fresh-context subagents
+2. **Fan out, throttled, over the load-bearing items.** Dispatch fresh-context subagents
    (blind to the reasoning that produced each item) to verify each against a primary source, not
-   the same recall that produced it. Under **tiered**, the fan-out covers the load-bearing items
-   while the trivial / non-load-bearing ones are resolved inline (and still get a ledger row);
-   under **full**, every item goes through the fan-out. Dispatch per
+   the same recall that produced it. The trivial / non-load-bearing ones are resolved inline and
+   still get a ledger row. Dispatch per
    [`fan-out.md`](../../../context/fan-out.md): blind fresh-context subagents, bounded waves,
    failed-subset retry. Each brief asks for the verdict, every source consulted, how many
    independent sources agreed, and the date or version each reflects.

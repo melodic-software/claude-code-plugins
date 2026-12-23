@@ -1,4 +1,0 @@
-# Shrink-only docs-anchor baseline for plugin `discipline`.
-# Format: <repo-relative path> <line count>
-# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.
-plugins/discipline/skills/sweep-all/reference/batched-pass.md 1

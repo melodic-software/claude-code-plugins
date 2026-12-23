@@ -28,7 +28,7 @@
         {
           "tool": "Skill",
           "input": {
-            "skill": "discipline:sweep-all"
+            "skill": "discipline:recheck-against-upstream"
           }
         }
       ],

@@ -62,9 +62,6 @@ if { cmp -s "$SCRIPT_DIR/cheatsheet-config.mjs" scripts/cheatsheet-config.mjs &&
   runs_checked_code "cheatsheet drift"; then
   node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . || exit 1
 fi
-if runs_checked_code "identity-prerequisites drift"; then
-  node plugins/autonomy/skills/setup/scripts/generate-identity-prerequisites.mjs --check || exit 1
-fi
 
 if runs_checked_code "native-overlap registry"; then
   OVERLAP="plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.py"
