@@ -16,7 +16,7 @@ else
 fi
 out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) --sizes "120 400" 2>&1)"
 rc=$?
-if ((rc == 1)) && [[ "$out" == *"10 staged files of 400 lines each"*"FAIL: pre-commit took"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"staged fixture files of 400 lines each"*"FAIL: pre-commit took"* ]]; then
   ok "a hook that fits on small files but not on large ones fails on its largest size"
 else
   fail "the 400-line size should fail the hook (exit $rc): $out"
@@ -31,7 +31,7 @@ if ((rc == 1)); then
 else
   fail "an over-budget hook should exit 1, got $rc: $out"
 fi
-if [[ "$out" == *"FAIL: pre-commit took"*"over its scaled budget of 0.200 s"*"slowest entry: commit-entry at "*"(.lefthook/pre-commit/commit-entry.sh). Fix: "*"Not a fix: a row in scripts/git-hook-budget-exempt.txt"* ]]; then
+if [[ "$out" == *"FAIL: pre-commit took"*"over its scaled budget of 0.200 s"*"slowest entry: commit-entry at "*"(.lefthook/pre-commit/commit-entry.sh). Fix: "*"Not a fix: a name in lefthook.yml exclude_tags, a row in scripts/git-hook-budget-exempt.txt"* ]]; then
   ok "the failure names the hook, its time and budget, its slowest entry with its file, the fix and what is not a fix"
 else
   fail "the failure should name pre-commit and commit-entry: $out"

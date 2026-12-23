@@ -8,6 +8,8 @@ CONFIG="$REPO_ROOT/lefthook.yml"
 
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh" || exit 2
+# shellcheck source=lib/standards-cache.sh
+. "$SELF_DIR/lib/standards-cache.sh" || exit 2
 # shellcheck source=test-git-helpers.sh
 . "$SELF_DIR/test-git-helpers.sh" || exit 2
 
@@ -56,11 +58,11 @@ else
   fail "lefthook.yml must set pre-commit piped: true so formatters finish before linters"
 fi
 
-excluded="$(awk '/^pre-commit:/ { on = 1; next } /^[^ ]/ { on = 0 } on && /^  exclude_tags:/ { list = 1; next } on && list && /^    - / { print $2; next } { list = 0 }' "$CONFIG" | paste -sd ' ')"
-if [[ "$excluded" == standards-comment-lint ]]; then
-  ok "lefthook.yml leaves only the comment lint to CI"
+left_to_ci="$(standards_cache::exclude_tags "$CONFIG" | grep -vx $'pre-commit\tstandards-comment-lint' | tr '\t\n' ' ,')"
+if [[ -z "$left_to_ci" ]]; then
+  ok "lefthook.yml leaves no job but the comment lint to CI"
 else
-  fail "lefthook.yml pre-commit exclude_tags should name only standards-comment-lint, got: $excluded"
+  fail "lefthook.yml: exclude_tags also leaves these to CI: $left_to_ci Fix: take them out of exclude_tags; if a hook is then over its budget, make its slowest entry faster (scripts/check-git-hook-time-budget.sh names it). Not a fix: allowing another name in this test, unless the owner moved that check to CI."
 fi
 
 if ! grep -q 'claude-code-plugins' "$CONFIG"; then

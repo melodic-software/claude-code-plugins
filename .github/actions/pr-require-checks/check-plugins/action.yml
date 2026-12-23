@@ -167,6 +167,11 @@ runs:
     with:
       paths: lefthook.yml
       standards-ref: ${{ steps.standards.outputs.sha }}
+  - name: Install the pinned actionlint for the git hooks
+    if: inputs.run-tests == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+    with:
+      options-json: '{"paths":".github/workflows/on-pull-request-review.yml","color":"false"}'
   - name: Verify every git hook stays within its time budget
     id: git_hook_time_budget
     if: inputs.run-tests == 'true'
@@ -183,11 +188,6 @@ runs:
       DIFF_BASE: ${{ inputs.lane-base }}
     shell: bash
     run: scripts/check-excluded-hook-jobs.sh --scope-only HEAD "${DIFF_BASE:-HEAD^1}" >>"$GITHUB_OUTPUT"
-  - name: Install the pinned actionlint for the plugin git hooks
-    if: steps.hook_jobs.outputs.plugin_hooks == 'true'
-    uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-    with:
-      options-json: '{"paths":".github/workflows/on-pull-request-review.yml","color":"false"}'
   - name: Install and verify the pinned ShellCheck for the plugin git hooks
     if: steps.hook_jobs.outputs.plugin_hooks == 'true'
     uses: melodic-software/ci-workflows/.github/actions/shellcheck@main

@@ -32,7 +32,7 @@ make_repo() {
   shim demo-remote-lint lint.sh
   shim demo-remote-kept kept.sh
   # shellcheck disable=SC2016 # the fixture scripts' own text
-  printf '%s\n' 'for f in $(git diff --cached --name-only); do' '  grep -q UNFORMATTED "$f" && printf formatted >"$f" && git add "$f"' 'done' 'exit 0' >"$r/plugins/demo/git-hooks/format.sh"
+  printf '%s\n' 'for f in $(git -c core.quotePath=false diff --cached --name-only); do' '  grep -q UNFORMATTED "$f" && printf formatted >"$f" && git add "$f"' 'done' 'exit 0' >"$r/plugins/demo/git-hooks/format.sh"
   # shellcheck disable=SC2016
   printf '%s\n' '! git diff --cached | grep -q LINTFAIL' >"$r/plugins/demo/git-hooks/lint.sh"
   printf '%s\n' 'touch kept-ran' >"$r/plugins/demo/git-hooks/kept.sh"
@@ -77,7 +77,8 @@ fi
 change nested/bad.py "UNFORMATTED line"
 check HEAD base
 expect "a formatter that rewrites a staged file fails, naming the file, the job and its script" 1 \
-  "FAIL: nested/bad.py: demo-remote-format (plugins/demo/git-hooks/format.sh) rewrote it" "Fix: run that job's formatter" "Not a fix:"
+  "FAIL: nested/bad.py: demo-remote-format (plugins/demo/git-hooks/format.sh) rewrote it" "Fix: make the change below" "Not a fix:" \
+  "-UNFORMATTED line"$'\n'"+formatted"
 
 change nested/bad.py formatted
 change change.txt "LINTFAIL line"
@@ -95,14 +96,31 @@ check HEAD base
 expect "an every-change job runs on a file its glob matches, and a hook-code job still does not" 1 \
   "FAIL: nested/bad.py: demo-remote-format" "demo-remote-lint (skipped:"
 
+g "$r" reset -q --hard base
+change nested/café.py "UNFORMATTED line"
+check HEAD base
+expect "a job's glob matches a file name Git normally quotes" 1 "FAIL: nested/café.py: demo-remote-format"
+
+make_repo "$TMP/no-list"
+g "$r" branch base
+g "$r" rm -q scripts/plugin-hook-ci-jobs.txt && g "$r" commit -q -m "drop the list"
+check HEAD base
+expect "a missing list is a setup error where plugins ship git hooks" 2 "scripts/plugin-hook-ci-jobs.txt is missing" "Fix: restore the file" "Not a fix:"
+
+if grep -qE '^python-format-remote[[:space:]]+every-change([[:space:]]|$)' "$SELF_DIR/plugin-hook-ci-jobs.txt"; then
+  ok "the Python formatter runs on every change"
+else
+  fail "scripts/plugin-hook-ci-jobs.txt has no row 'python-format-remote every-change', so no CI check covers Python formatting. Fix: restore the row. It may go, with this case, when ci-workflows check-static-analysis runs ruff format --check. Not a fix: deleting this case before that."
+fi
+
 make_repo "$TMP/unknown-row"
 g "$r" branch base
 change scripts/plugin-hook-ci-jobs.txt "retired-remote-lint"
 check HEAD base
-expect "a list row that names no plugin job fails" 1 "FAIL: scripts/plugin-hook-ci-jobs.txt names retired-remote-lint" "Fix:"
+expect "a list row that names no plugin job fails" 1 "FAIL: scripts/plugin-hook-ci-jobs.txt names retired-remote-lint" "Fix:" "Not a fix:"
 change scripts/plugin-hook-ci-jobs.txt "demo-remote-lint sometimes"
 check HEAD base
-expect "a list row with an unknown condition is a setup error that shows the row" 2 "got: demo-remote-lint sometimes"
+expect "a list row with an unknown condition is a setup error that shows the row" 2 "got: demo-remote-lint sometimes" "Fix:" "Not a fix:"
 
 make_repo "$TMP/no-shim"
 g "$r" branch base
@@ -116,7 +134,7 @@ g "$r" branch base
 change docs.md "text"
 check --scope-only HEAD base
 expect "--scope-only prints plugin_hooks=false for a change outside hook code" 0 plugin_hooks=false
-for f in plugins/demo/git-hooks/x.sh lib/git-hooks/x.sh .lefthook/pre-commit/x.sh scripts/plugin-hook-ci-jobs.txt scripts/check-excluded-hook-jobs.sh; do
+for f in plugins/demo/git-hooks/x.sh plugins/demo/git-hooks/é.sh plugins/demo/lib/git-hooks/x.sh lib/git-hooks/x.sh .lefthook/pre-commit/x.sh scripts/plugin-hook-ci-jobs.txt scripts/check-excluded-hook-jobs.sh; do
   g "$r" reset -q --hard base
   change "$f" "demo-remote-lint"
   check --scope-only HEAD base
@@ -216,7 +234,7 @@ expect "an excluded standards job with no matching file is skipped" 0 "standards
 
 out="$(cd "$r" && STANDARDS_DIR="" bash "$SCRIPT" HEAD base 2>&1)"
 rc=$?
-expect "an excluded job with no standards checkout is a setup error, not a pass" 2 "no standards checkout" "lefthook install"
+expect "an excluded job with no standards checkout is a setup error, not a pass" 2 "no standards checkout" "Fix: run lefthook install" "Not a fix:"
 
 mv "$std_remote/.lefthook/pre-commit/standards-format-js.sh" "$TMP/format-js.sh"
 std
@@ -226,10 +244,10 @@ mv "$TMP/format-js.sh" "$std_remote/.lefthook/pre-commit/standards-format-js.sh"
 
 sed -i.bak 's/standards-format-js$/retired-remote-lint/' "$r/lefthook.yml"
 std
-expect "an exclude_tags name that no loaded config defines fails" 1 "FAIL: lefthook.yml: pre-commit exclude_tags names retired-remote-lint" "Fix:"
+expect "an exclude_tags name that no loaded config defines fails" 1 "FAIL: lefthook.yml: pre-commit exclude_tags names retired-remote-lint" "Fix:" "Not a fix:"
 
 sed -i.bak 's#components/lefthook/comment-lint.yaml#components/lefthook/gone.yaml#' "$r/lefthook.yml"
 std
-expect "a remote config the standards checkout does not have is a setup error" 2 "loads components/lefthook/gone.yaml"
+expect "a remote config the standards checkout does not have is a setup error" 2 "loads components/lefthook/gone.yaml" "Fix:" "Not a fix:"
 
 test_harness::report
