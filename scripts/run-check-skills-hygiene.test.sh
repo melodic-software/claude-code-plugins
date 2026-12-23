@@ -16,13 +16,13 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
 count="$(printf '%s\n' "$gates" | grep -c '[^[:space:]]')"
-if [[ "$count" -eq 12 ]]; then
-  ok "--list-gates prints all 12 consolidated check-skills hygiene gates"
+if [[ "$count" -eq 11 ]]; then
+  ok "--list-gates prints all 11 consolidated check-skills hygiene gates"
 else
-  bad "--list-gates prints all 12 consolidated check-skills hygiene gates" "got count=$count"
+  bad "--list-gates prints all 11 consolidated check-skills hygiene gates" "got count=$count"
 fi
 
-if grep -qx 'detector-findings-crosswalk' <<<"$gates" && grep -qx 'spoke-heading-cites' <<<"$gates" && grep -qx 'skill-size-ratchets' <<<"$gates" && grep -qx 'eval-cases' <<<"$gates" && grep -qx 'precompute-compose' <<<"$gates"; then
+if grep -qx 'detector-findings-crosswalk' <<<"$gates" && grep -qx 'spoke-heading-cites' <<<"$gates" && grep -qx 'skill-size-ratchets' <<<"$gates" && grep -qx 'eval-cases' <<<"$gates"; then
   ok "--list-gates includes expected skill hygiene gates"
 else
   bad "--list-gates includes expected skill hygiene gates" "$gates"
@@ -78,11 +78,7 @@ cat >"$mg_repo/scripts/check-orphaned-fixtures.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'orphaned-fixtures %s\n' "$*" >>"${GATE_LOG:?}"
 EOF
-cat >"$mg_repo/scripts/check-skill-precompute-compose.sh" <<'EOF'
-#!/usr/bin/env bash
-printf 'precompute-compose %s\n' "$*" >>"${GATE_LOG:?}"
-EOF
-chmod +x "$mg_repo/scripts/check-orphaned-fixtures.sh" "$mg_repo/scripts/check-skill-precompute-compose.sh"
+chmod +x "$mg_repo/scripts/check-orphaned-fixtures.sh"
 git -C "$mg_repo" init -q -b main
 git -C "$mg_repo" add -A
 git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "base"
@@ -96,20 +92,18 @@ mg_log="$TMP_ROOT/mg-skills-fast.log"
 : >"$mg_log"
 out="$(GATE_LOG="$mg_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-skills-out1" \
   GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-skills-sum1.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$mg_base" \
-  CHECK_SKILLS_HYGIENE_ONLY="eval-cases orphaned-fixtures precompute-compose" \
+  CHECK_SKILLS_HYGIENE_ONLY="eval-cases orphaned-fixtures" \
   bash "$mg_repo/scripts/run-check-skills-hygiene.sh" 2>&1)" && rc=0 || rc=$?
 if [[ "$rc" -eq 0 ]] &&
   grep -qxF 'eval-cases plugins/alpha/evals' "$mg_log" &&
   ! grep -q 'plugins/beta/evals' "$mg_log" &&
-  ! grep -q '^orphaned-fixtures' "$mg_log" &&
-  grep -qxF "precompute-compose $mg_base" "$mg_log"; then
-  ok "merge_group diff-scopes check-skills gates to touched plugin and base ref"
+  ! grep -q '^orphaned-fixtures' "$mg_log"; then
+  ok "merge_group diff-scopes check-skills gates to touched plugin"
 else
-  bad "merge_group diff-scopes check-skills gates to touched plugin and base ref" "rc=$rc log=$(cat "$mg_log") out=$out"
+  bad "merge_group diff-scopes check-skills gates to touched plugin" "rc=$rc log=$(cat "$mg_log") out=$out"
 fi
 
 printf '\n# validator changed\n' >>"$mg_repo/plugins/evals/skills/validate/scripts/validate-cases.py"
-printf '\n# precompute changed\n' >>"$mg_repo/scripts/check-skill-precompute-compose.sh"
 printf '\n# fixtures changed\n' >>"$mg_repo/scripts/check-orphaned-fixtures.sh"
 git -C "$mg_repo" add -A
 git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "validators changed"
@@ -118,13 +112,12 @@ fb_log="$TMP_ROOT/mg-skills-fb.log"
 : >"$fb_log"
 out="$(GATE_LOG="$fb_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-skills-out2" \
   GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-skills-sum2.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$mg_base" \
-  CHECK_SKILLS_HYGIENE_ONLY="eval-cases orphaned-fixtures precompute-compose" \
+  CHECK_SKILLS_HYGIENE_ONLY="eval-cases orphaned-fixtures" \
   bash "$mg_repo/scripts/run-check-skills-hygiene.sh" 2>&1)" && rc=0 || rc=$?
 if [[ "$rc" -eq 0 ]] &&
   grep -qxF 'eval-cases plugins/alpha/evals' "$fb_log" &&
   grep -qxF 'eval-cases plugins/beta/evals' "$fb_log" &&
-  grep -q '^orphaned-fixtures' "$fb_log" &&
-  grep -qxF 'precompute-compose --all' "$fb_log"; then
+  grep -q '^orphaned-fixtures' "$fb_log"; then
   ok "merge_group falls back to whole-repo check-skills scan when validators change"
 else
   bad "merge_group falls back to whole-repo check-skills scan when validators change" "rc=$rc log=$(cat "$fb_log") out=$out"

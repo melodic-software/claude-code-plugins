@@ -842,7 +842,6 @@ scripts/check-silent-skips.test.sh 1
 scripts/check-skill-count-claims.test.sh 1
 scripts/check-skill-leaf-names.test.sh 1
 scripts/check-skill-portability.test.sh 2
-scripts/check-skill-precompute-compose.test.sh 1
 scripts/check-spoke-plugin-root.test.sh 1
 scripts/check-stale-base-overlap.test.sh 1
 scripts/check-standards-contract-bump.test.sh 2

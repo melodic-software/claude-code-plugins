@@ -76,7 +76,6 @@ REGISTRY=(
   "check-skill-links.sh|python3|-|-"
   "check-skill-leaf-names.sh|-|-|-"
   "check-skill-portability.sh|-|-|-"
-  "check-skill-precompute-compose.sh|-|-|-"
   "check-skill-prose-rules.sh|python3|-|-"
   "check-skill-size-ratchets.sh|python3|-|-"
   "check-spoke-heading-cites.sh|python3|-|-"
