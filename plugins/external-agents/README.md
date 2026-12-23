@@ -8,11 +8,6 @@ It replaces OpenAI's `codex@openai-codex` plugin
 ([openai/codex-plugin-cc](https://github.com/openai/codex-plugin-cc), read as the upstream source;
 none of its text or code is copied).
 
-## Status
-
-In progress: `run`, `review`, `status`, `result`, `cancel`, `update`, `models` and `usage` work, and
-`/external-agents:codex` and `/external-agents:antigravity` drive them.
-
 ## Surface
 
 - **`external-agents`**, on the Bash `PATH` while the plugin is enabled: `run`, `review`, `status`,
