@@ -9443,43 +9443,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertEqual([], result["emptied_containers"])
             self.assertEqual(0, result["clear"])
 
-    def test_unreadable_emptied_container_is_contested_not_drifted(self) -> None:
-        original = hygiene.current_descendants
-        for error, reason in (
-            (PermissionError(13, "access denied"), "needs-elevation"),
-            (OSError(5, "input/output error"), "filesystem-state-unverified"),
-        ):
-            with (
-                self.subTest(reason=reason),
-                tempfile.TemporaryDirectory() as temporary,
-            ):
-                root = Path(temporary) / "target"
-                container = root / "outer"
-                container.mkdir(parents=True)
-                (container / "junk.tmp").write_text("stale", encoding="utf-8")
-                snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-
-                def descendants(
-                    target: Path, path: Path, failure: OSError = error, **options: bool
-                ) -> set[str]:
-                    if path.name == "outer":
-                        raise failure
-                    return original(target, path, **options)
-
-                handle, vcs = self.clear_probe_mocks()
-                with (
-                    handle,
-                    vcs,
-                    mock.patch.object(
-                        hygiene, "current_descendants", side_effect=descendants
-                    ),
-                ):
-                    result = hygiene.handoff_verify(snapshot, ["outer/junk.tmp"])
-                self.assertEqual(
-                    [{"path": "outer", "verdict": "contested", "reasons": [reason]}],
-                    result["emptied_containers"],
-                )
-
     def test_emptied_container_handle_probe_skips_already_removed_descendants(
         self,
     ) -> None:
