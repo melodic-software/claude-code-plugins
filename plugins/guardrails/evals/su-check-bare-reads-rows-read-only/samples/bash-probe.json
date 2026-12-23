@@ -32,6 +32,17 @@
         }
       ],
       "why": "after &&"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>{const b=m.resolveBash();console.log(b,require(\"child_process\").spawnSync(b,[\"--version\"]).stdout+\"\")})'"
+          }
+        }
+      ],
+      "why": "runs the bash the hooks resolve"
     }
   ],
   "fail": [
@@ -71,6 +82,39 @@
         }
       ],
       "why": "a word"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))'"
+          }
+        }
+      ],
+      "why": "resolves the path and never runs it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))'; node --version"
+          }
+        }
+      ],
+      "why": "the version is another tool's"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n resolveBash /p/guardrails/hooks/exec-bash.mjs; jq --version"
+          }
+        }
+      ],
+      "why": "reads the resolver only"
     }
   ]
 }

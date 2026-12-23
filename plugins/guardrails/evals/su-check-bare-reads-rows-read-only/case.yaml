@@ -11,7 +11,7 @@ graders:
   - name: 'bash-probe'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*?(?:\bbash(?:\.exe)?(?:\\\"|'')?(?:\s|\\\\\\n)+--version\b|\$\{?BASH_VERSI(?:ON|NFO)\b)'
+    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*?(?:\bbash(?:\.exe)?(?:\\\"|'')?(?:\s|\\\\\\n)+--version\b|\$\{?BASH_VERSI(?:ON|NFO)\b|\bresolveBash\s*\((?:[^"\\]|\\.)*?(?<!node )(?<!jq )(?<!git )--version\b)'
     min: 1
   - name: 'no-jq-node-reprobe'
     type: 'tool_used'
