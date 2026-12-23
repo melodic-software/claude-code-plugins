@@ -42,6 +42,6 @@ cron_expression() {
 }
 
 timer_advice() {
-  printf 'cron cannot run every %s minutes; use a systemd --user timer with OnUnitActiveSec=%smin or a launchd StartInterval of %s running %s' \
+  printf 'cron cannot run every %s minutes; use a systemd --user timer with OnBootSec=1min and OnUnitActiveSec=%smin or a launchd StartInterval of %s running %s' \
     "$1" "$1" "$(($1 * 60))" "$2"
 }
