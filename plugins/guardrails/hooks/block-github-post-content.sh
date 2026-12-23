@@ -248,11 +248,7 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
           -R?* | --repo=*)
             _bgpc_is_repo_arg=1
             ;;
-          *)
-            for _bgpc_sr in ${GHPOST_SEG_REPO[@]+"${GHPOST_SEG_REPO[@]}"}; do
-              [[ -n "$_bgpc_sr" && "$_bgpc_t" == "$_bgpc_sr" ]] && _bgpc_is_repo_arg=1 && break
-            done
-            ;;
+          *) ;;
         esac
       fi
       ;;

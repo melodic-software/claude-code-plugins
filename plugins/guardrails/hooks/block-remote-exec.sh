@@ -70,6 +70,22 @@ rex::basename_cmd() {
   _rex_cmd="$w"
 }
 
+rex::_launcher_takes_arg() {
+  case "$1:$2" in
+    sudo:-u | sudo:-g | sudo:-C | sudo:-D | sudo:-h | sudo:-p | sudo:-r | sudo:-t | sudo:-T | sudo:-U | sudo:-R | \
+      sudo:--user | sudo:--group | sudo:--close-from | sudo:--chdir | sudo:--host | sudo:--prompt | sudo:--role | \
+      sudo:--type | sudo:--command-timeout | sudo:--other-user | sudo:--chroot | \
+      doas:-u | doas:-C | \
+      env:-u | env:-C | env:-S | env:--unset | env:--chdir | env:--split-string | \
+      nice:-n | nice:--adjustment | \
+      timeout:-k | timeout:-s | timeout:--kill-after | timeout:--signal | \
+      exec:-a)
+      return 0
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 rex::unwrap_cmd() {
   local -a w=("$@")
   local i=0 n=${#w[@]} _rex_cmd=""
@@ -88,28 +104,24 @@ rex::unwrap_cmd() {
     fi
     rex::basename_cmd "${w[i]}"
     case "$_rex_cmd" in
-      command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk | '!' | '{' | do | then | else | elif)
+      '&' | '!' | '{' | do | then | else | elif)
+        ((i++))
+        ;;
+      command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk)
         ((i++))
         while ((i < n)); do
-          case "${w[i]}" in
-            --)
-              ((i++))
-              break
-              ;;
-            -u | -g | -C | -D | -k | -s | -n | -S)
-              ((i += 2))
-              ;;
-            -*)
-              ((i++))
-              ;;
-            *)
-              if [[ "$_rex_cmd" == timeout && "${w[i]}" =~ ^[0-9]+(\.[0-9]+)?[smhd]?$ ]]; then
-                ((i++))
-              else
-                break
-              fi
-              ;;
-          esac
+          if [[ "${w[i]}" == -- ]]; then
+            ((i++))
+            break
+          elif rex::_launcher_takes_arg "$_rex_cmd" "${w[i]}"; then
+            ((i += 2))
+          elif [[ "${w[i]}" == -* ]]; then
+            ((i++))
+          elif [[ "$_rex_cmd" == timeout && "${w[i]}" =~ ^[0-9]+(\.[0-9]+)?[smhd]?$ ]]; then
+            ((i++))
+          else
+            break
+          fi
         done
         ;;
       *) break ;;
@@ -393,6 +405,10 @@ rex::scan() {
         elif [[ "$next" == '&' ]]; then
           rex::_flush_stage 0
           ((i += 2))
+        elif [[ "$TOOL_NAME" == PowerShell ]]; then
+          rex::_flush_tok
+          cur+=("&")
+          ((i++))
         else
           rex::_flush_stage 0
           ((i++))

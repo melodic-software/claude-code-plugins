@@ -75,6 +75,22 @@ bsc::is_control_lead() {
   esac
 }
 
+bsc::_launcher_takes_arg() {
+  case "$1:$2" in
+    sudo:-u | sudo:-g | sudo:-C | sudo:-D | sudo:-h | sudo:-p | sudo:-r | sudo:-t | sudo:-T | sudo:-U | sudo:-R | \
+      sudo:--user | sudo:--group | sudo:--close-from | sudo:--chdir | sudo:--host | sudo:--prompt | sudo:--role | \
+      sudo:--type | sudo:--command-timeout | sudo:--other-user | sudo:--chroot | \
+      doas:-u | doas:-C | \
+      env:-u | env:-C | env:-S | env:--unset | env:--chdir | env:--split-string | \
+      nice:-n | nice:--adjustment | \
+      timeout:-k | timeout:-s | timeout:--kill-after | timeout:--signal | \
+      exec:-a)
+      return 0
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 bsc::unwrap_cmd() {
   local -a w=("$@")
   local i=0 n=${#w[@]} tok
@@ -97,28 +113,24 @@ bsc::unwrap_cmd() {
     tok="${tok,,}"
     tok="${tok%.exe}"
     case "$tok" in
-      command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk | '!' | '{')
+      '&' | '!' | '{')
+        ((i++))
+        ;;
+      command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk)
         ((i++))
         while ((i < n)); do
-          case "${w[i]}" in
-            --)
-              ((i++))
-              break
-              ;;
-            -u | -g | -C | -D | -k | -s | -n | -S)
-              ((i += 2))
-              ;;
-            -*)
-              ((i++))
-              ;;
-            *)
-              if [[ "$tok" == timeout && "${w[i]}" =~ ^[0-9]+(\.[0-9]+)?[smhd]?$ ]]; then
-                ((i++))
-              else
-                break
-              fi
-              ;;
-          esac
+          if [[ "${w[i]}" == -- ]]; then
+            ((i++))
+            break
+          elif bsc::_launcher_takes_arg "$tok" "${w[i]}"; then
+            ((i += 2))
+          elif [[ "${w[i]}" == -* ]]; then
+            ((i++))
+          elif [[ "$tok" == timeout && "${w[i]}" =~ ^[0-9]+(\.[0-9]+)?[smhd]?$ ]]; then
+            ((i++))
+          else
+            break
+          fi
         done
         ;;
       *) break ;;
@@ -409,6 +421,10 @@ bsc::scan() {
         elif [[ "$next" == '&' ]]; then
           bsc::_flush_stmt "&&"
           ((i += 2))
+        elif [[ "$TOOL_NAME" == PowerShell ]]; then
+          bsc::_flush_tok
+          cur+=("&")
+          ((i++))
         else
           bsc::_flush_stmt "&"
           ((i++))

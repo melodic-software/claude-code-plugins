@@ -47,6 +47,9 @@ run_case "semicolon before 2>&1 redirection then git push" 'npm test; 2>&1 git p
 run_case "semicolon before spaced 2> redirection then git push" 'npm test; 2> /dev/null git push' 2
 run_case "semicolon before &>/dev/null redirection then git commit" 'npm test; &>/dev/null git commit -m ok' 2
 run_case "semicolon before sudo/command/timeout git push" 'make test; timeout 30 git push origin main' 2
+run_case "semicolon before sudo -n git push" 'npm test; sudo -n git push' 2
+run_case "semicolon before doas -n git push" 'npm test; doas -n git push' 2
+run_case "semicolon before nice -n 10 git push" 'npm test; nice -n 10 git push' 2
 run_case "semicolon before gh -R pr create" 'git push; gh -R org/repo pr create --fill' 2
 run_case "semicolon followed by newline then git push" $'npm test;\ngit push origin main' 2
 run_case "semicolon followed by comment then git push" $'npm test; # push anyway\ngit push' 2
@@ -57,6 +60,8 @@ run_case "inside for loop body semicolon before git push" 'for x in a b; do npm 
 run_case "inside if branch semicolon before git commit" 'if true; then npm test; git commit -m ok; fi' 2
 run_case "inside bash -c semicolon before git push" "bash -c 'npm test; git push'" 2
 run_case "PowerShell command semicolon git push" 'dotnet test; git push origin main' 2 PowerShell
+run_case "PowerShell command semicolon call-operator & git push" 'dotnet test; & git push' 2 PowerShell
+run_case "PowerShell command semicolon call-operator & quoted git push" 'dotnet test; & "git" push' 2 PowerShell
 run_case "PowerShell command semicolon gh pr create" 'git push; gh pr create --fill' 2 PowerShell
 
 run_case "safe && chain before git commit" 'npm run lint && git commit -m "fix: ok"' 0
@@ -89,6 +94,7 @@ run_case "semicolon before gh issue list (not gh pr)" 'echo hi; gh issue list' 0
 run_case "brace group with single git commit" '{ git commit -m ok; }' 0
 run_case "PowerShell pure env assignment semicolon git commit" '$env:GIT_EDITOR="true"; git commit --amend --no-edit' 0 PowerShell
 run_case "PowerShell pure spaced assignment semicolon git push" '$env:FOO = "bar"; git push' 0 PowerShell
+run_case "PowerShell && chain with call-operator & git push" 'dotnet test && & git push' 0 PowerShell
 
 run_case "kill switch false disables the guard" 'npm test; git push' 0 Bash \
   CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED=false

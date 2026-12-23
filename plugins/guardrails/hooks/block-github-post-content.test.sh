@@ -265,6 +265,12 @@ GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   quiet "env var respects word boundaries (no substring FP)" "gh pr comment 12 --body 'See my-private-repository-docs'"
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   quiet "env var ignores -R target repository flag when body is clean" "gh pr comment 12 -R org/my-private-repo --body 'Looks good.'"
+GH="gh"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var ignores leading --repo flag when body is clean" "$GH pr --repo org/my-private-repo comment 12 --body 'Looks good.'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "env var blocks private repo name in second segment body even if first segment targeted it" \
+  "$GH pr --repo org/my-private-repo comment 1 --body ok && $GH pr --repo org/public comment 2 --body org/my-private-repo" term
 quiet "unconfigured blocked terms allows arbitrary repo name" "gh pr comment 12 --body 'See my-private-repo for details'"
 
 rc=0
