@@ -2,4 +2,6 @@
 bump: none
 ---
 
-Tests only: shared the setup helpers, with the same cases and assertions.
+### Changed
+
+- Tests only: shared the setup helpers, with the same cases and assertions.
