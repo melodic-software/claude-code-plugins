@@ -60,6 +60,8 @@ run "$R"
 check "neither set: exits 0" test "$RC" -eq 0
 check "neither set: layer default, no directory" test "$(got '"\(.layer) \(.registry_dir) \(.data_dir) \(.path)"')" == "default null null null"
 check "neither set: no errors" test "$(got '.errors | length')" -eq 0
+TMPDIR="$TEST_TMPDIR/absent" run "$R"
+check "no usable temporary directory: exits 0" test "$RC" -eq 0
 
 run "$R" 'tools/registry'
 check "userConfig only: layer userConfig" test "$(got '"\(.layer) \(.registry_dir)"')" == "userConfig tools/registry"
