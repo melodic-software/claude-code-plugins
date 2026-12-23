@@ -305,7 +305,7 @@ function decline(p, reason) {
   declined++
 }
 function json_str(s,    out, i, c) {
-  if (s !~ /[\\"\t\r]/) return "\"" s "\""
+  if (s !~ /[\\"\001-\037]/) return "\"" s "\""
   out = ""
   for (i = 1; i <= length(s); i++) {
     c = substr(s, i, 1)
@@ -313,6 +313,7 @@ function json_str(s,    out, i, c) {
     else if (c == "\"") c = "\\\""
     else if (c == "\t") c = "\\t"
     else if (c == "\r") c = "\\r"
+    else if (c in control) c = sprintf("\\u%04x", control[c])
     out = out c
   }
   return "\"" out "\""
@@ -324,6 +325,7 @@ function json_array(items, n,    i, out) {
   return out "\n  ]"
 }
 BEGIN {
+  for (k = 1; k < 32; k++) control[sprintf("%c", k)] = k
   compile(0, ENVIRON["LC_VENDOR_GLOB"])
   nglobs = split(ENVIRON["LC_GLOBS"], globs, "\n")
   split(ENVIRON["LC_REASONS"], reasons, "\n")

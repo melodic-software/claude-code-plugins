@@ -10,12 +10,19 @@ source "$_CFG_LIB/opt-value.sh"
 
 json_str_to() {
   local -n _js_dest="$1"
-  local _js="$2"
+  local _js="$2" _js_code _js_hex _js_char
   _js="${_js//\\/\\\\}"
   _js="${_js//\"/\\\"}"
   _js="${_js//$'\t'/\\t}"
   _js="${_js//$'\r'/\\r}"
   _js="${_js//$'\n'/\\n}"
+  if [[ "$_js" == *[[:cntrl:]]* ]]; then
+    for _js_code in {1..31}; do
+      printf -v _js_hex '%02x' "$_js_code"
+      printf -v _js_char '%b' "\\x$_js_hex"
+      _js="${_js//"$_js_char"/\\u00$_js_hex}"
+    done
+  fi
   # shellcheck disable=SC2034  # nameref: writes the caller's variable
   _js_dest="\"$_js\""
 }
@@ -155,6 +162,17 @@ function stamp_init() {
   MONTH_RE = "(january|february|march|april|june|july|august|september|october|november|december)"
   ABBR_RE = "(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[^a-z]"
   WORD_EDGE = "[^a-z]"
+}
+
+function guard_operands(   i) {
+  for (i = 1; i < ARGC; i++) {
+    if (ARGV[i] !~ /^[A-Za-z_][A-Za-z0-9_]*=/) continue
+    guarded["./" ARGV[i]] = ARGV[i]
+    ARGV[i] = "./" ARGV[i]
+  }
+}
+function operand_name(name) {
+  return (name in guarded) ? guarded[name] : name
 }
 
 # bmatch(s, re, edge): match(s, re), but only where re starts a word: at the

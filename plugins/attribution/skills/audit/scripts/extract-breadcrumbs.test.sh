@@ -383,5 +383,13 @@ PATH="$SHIM_DIR:$PATH" bash "$EXTRACT" --files "$DIR_A/notes.md" "$DIR_B/sibling
 assert_eq "four directory groups are extracted in a single awk pass" \
   "$(wc -l <"$TEST_TMPDIR/awk-calls" | tr -d ' ')" "1"
 
+CONTROL_DIR="$TEST_TMPDIR/"$'control\x01dir'
+mkdir -p "$CONTROL_DIR"
+printf '%s\n' 'Verified 2020-01-01 against the page.' >"$CONTROL_DIR/a=b.md"
+assert_eq "a file name shaped like an awk assignment is read and reported as given" \
+  "$(cd "$CONTROL_DIR" && bash "$EXTRACT" --files a=b.md | jq -c '[.directories[0].files[0].file, .counts.stamp_lines]')" '["a=b.md",1]'
+bash "$EXTRACT" --dir "$CONTROL_DIR" | jq -e '.counts.files == 1' >/dev/null
+assert_exit "a directory name holding a control character is valid JSON" "$?" "0"
+
 printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]]

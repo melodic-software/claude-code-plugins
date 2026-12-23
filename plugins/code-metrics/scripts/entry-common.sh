@@ -66,7 +66,7 @@ cm_abs_forwarded_args() {
         CM_NORMALIZED_ARGS+=("$@")
         break
         ;;
-      --scope-file | --ladder | --config | --scope-json)
+      --scope-file | --ladder | --config | --scope-json | --scope-list)
         if [[ $# -ge 2 ]]; then
           CM_NORMALIZED_ARGS+=("$1" "$(cm_abs_path "$2")")
           shift 2
@@ -142,6 +142,20 @@ cm_enter_repo() {
     export CODE_METRICS_USER_FILE
   fi
   cd "$target" || exit 2
+}
+
+cm_default_branch() {
+  local ref
+  if ref="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)"; then
+    printf '%s\n' "$ref"
+    return 0
+  fi
+  for ref in origin/main origin/master main master; do # portability-ok: probed only after the origin/HEAD symbolic-ref read above finds nothing; --base overrides
+    if git rev-parse --verify --quiet "$ref" >/dev/null; then
+      printf '%s\n' "$ref"
+      return 0
+    fi
+  done
 }
 
 cm_set_user_file() {

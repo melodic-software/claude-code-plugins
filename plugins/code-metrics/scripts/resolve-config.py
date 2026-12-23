@@ -200,10 +200,11 @@ def _invalid(
     return None
 
 
-def _drop(node: dict[str, Any], parts: list[str]) -> None:
-    for part in parts[:-1]:
-        node = node[part]
-    del node[parts[-1]]
+def _drop(node: dict[str, Any], key: str) -> None:
+    node.pop(key, None)
+    for name, child in node.items():
+        if isinstance(child, dict) and key.startswith(f"{name}."):
+            _drop(child, key[len(name) + 1 :])
 
 
 def _reset(
@@ -348,9 +349,8 @@ def _sanitize_override(
             f"{path}: {key} = {value!r}: {reason}; this layer's value is "
             "dropped and the key resolves from a higher layer or the bundled default"
         )
-        parts = key.split(".")
-        _drop(cleaned, parts)
-        dropped.append(parts)
+        _drop(cleaned, key)
+        dropped.append(key.split("."))
     return cleaned, dropped
 
 

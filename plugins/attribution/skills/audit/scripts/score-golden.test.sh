@@ -195,5 +195,11 @@ RUN_A="$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
 RUN_B="$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
 assert_eq "repeat runs produce identical output" "$RUN_A" "$RUN_B"
 
+LARGE_GOLDEN="$TEST_TMPDIR/large-golden"
+mkdir -p "$LARGE_GOLDEN"/{a,b}
+jq -n '{findings: [], negatives: true, notes: ("x" * 100000)}' | tee "$LARGE_GOLDEN/a/expected.json" >"$LARGE_GOLDEN/b/expected.json"
+assert_eq "a golden set longer than one command-line argument may be is scored" \
+  "$(run --golden "$LARGE_GOLDEN" --actual "$NOFIND" 2>/dev/null | jq -r '.cases')" "2"
+
 printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]]

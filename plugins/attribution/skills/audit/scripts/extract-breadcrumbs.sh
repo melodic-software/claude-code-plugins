@@ -122,21 +122,6 @@ function jesc(s,   out, i, c) {
   return out
 }
 
-# The "dir" value, quoted with the same escapes as lib.sh json_str().
-function jstr(s,   out, i, c) {
-  out = ""
-  for (i = 1; i <= length(s); i++) {
-    c = substr(s, i, 1)
-    if (c == "\\") out = out "\\\\"
-    else if (c == "\"") out = out "\\\""
-    else if (c == "\t") out = out "\\t"
-    else if (c == "\r") out = out "\\r"
-    else if (c == "\n") out = out "\\n"
-    else out = out c
-  }
-  return "\"" out "\""
-}
-
 function trim(s) {
   sub(/^[ \t\r]+/, "", s)
   sub(/[ \t\r]+$/, "", s)
@@ -246,7 +231,7 @@ function reset_file(name) {
 
 function open_group(g) {
   printf("%s    {\n", g == 1 ? "\n" : ",\n")
-  printf("      \"dir\": %s,\n", jstr(gdir[g]))
+  printf("      \"dir\": \"%s\",\n", jesc(gdir[g]))
   printf("      \"files\": [\n")
   emitted = 0
 }
@@ -286,6 +271,7 @@ BEGIN {
       nfiles++; fname[nfiles] = ARGV[a]; fgroup[nfiles] = g; a++
     }
   }
+  guard_operands()
   printf("{\n")
   printf("  \"directories\": [")
   if (nfiles == 0) { finish(); skip_end = 1; exit }
@@ -293,9 +279,10 @@ BEGIN {
 
 FNR == 1 {
   emit_file(); current = ""
-  for (k = done_k + 1; k < nfiles && fname[k] != FILENAME; k++) ;
+  name = operand_name(FILENAME)
+  for (k = done_k + 1; k < nfiles && fname[k] != name; k++) ;
   advance_to(k)
-  reset_file(FILENAME)
+  reset_file(name)
 }
 
 {

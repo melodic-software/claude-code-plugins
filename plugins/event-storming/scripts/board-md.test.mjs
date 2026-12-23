@@ -189,6 +189,8 @@ check("an unknown kind is refused", apply(`${work}/r.md`, [{ op: "add", section:
 check("empty text is refused", apply(`${work}/r.md`, [{ op: "add", section: "Problems", kind: "event", text: " \n " }]).status === 1);
 check("the generated legend is not writable", apply(`${work}/r.md`, [{ op: "add", section: "Legend", kind: "event", text: "x" }]).status === 1);
 check("a vote on a missing target is refused", apply(`${work}/r.md`, [{ op: "add", section: "Votes", kind: "vote", text: "x", on: "s99" }]).status === 1);
+check("a kind named after an Object member is refused", apply(`${work}/r.md`, [{ op: "add", section: "Problems", kind: "constructor", text: "x" }]).stderr.includes("unknown kind constructor"));
+check("an op named after an Object member is refused", apply(`${work}/r.md`, [{ op: "constructor" }]).stderr.includes("unknown op"));
 check("a failed batch leaves the file unchanged", readFileSync(`${work}/r.md`, "utf8") === handWrittenBoard);
 check("a malformed ops file exits 2", (writeFileSync(`${work}/bad.json`, "{"), run("apply", `${work}/r.md`, `${work}/bad.json`).status) === 2);
 
@@ -285,6 +287,10 @@ const scan = run("check", `${work}/c.md`).stdout;
 check("the content scan flags long, prefixed and emoji text", scan.includes("warn: over 5 words: s20") && scan.includes("warn: type prefix: s21") && scan.includes("warn: emoji: s22"));
 check("a five-word sticky is not flagged", !scan.includes("over 5 words: s6"));
 check("a duplicate id fails check", run("check", (writeFileSync(`${work}/d.md`, handWrittenBoard.replace("{#s9}", "{#s1}")), `${work}/d.md`)).stdout.includes("error: duplicate id: s1"));
+writeFileSync(`${work}/member.md`, handWrittenBoard.replace("[event] Lesson Started", "[constructor] Lesson Started").replace("- #s4\n", "- #z1\n"));
+const memberFindings = run("check", `${work}/member.md`).stdout;
+check("check fails a kind named after an Object member", memberFindings.includes("error: unknown kind [constructor]: s7"), memberFindings);
+check("a reference to a zone is reported as pointing at a zone", memberFindings.includes("points at zone z1") && !memberFindings.includes("missing z1"), memberFindings);
 check("check exits 2 on a missing file", run("check", `${work}/none.md`).status === 2 && !existsSync(`${work}/none.md`));
 
 const tree = () => JSON.stringify(readdirSync(base, { recursive: true }).filter((p) => !p.startsWith("repo/.git")).sort());

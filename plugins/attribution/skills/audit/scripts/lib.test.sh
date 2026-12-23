@@ -181,5 +181,8 @@ printf '%s\n' 'stamp_expiry_days: 5' >"$NONREPO/docs/conventions/attribution.yam
 cfg_layers_init "$NONREPO"
 assert_eq "a non-repo root has no team layer" "${#CFG_LAYERS[@]}" "0"
 
+assert_eq "json_str escapes every control character" \
+  "$(json_str $'a\x1b[0m\x01\tb' | jq -c .)" '"a\u001b[0m\u0001\tb"'
+
 printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]]

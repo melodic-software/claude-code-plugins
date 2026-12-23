@@ -35,7 +35,7 @@ class _PersonalLayers(NamedTuple):
 
 def run(
     *args: str, env: dict | None = None, cwd: str | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     merged = dict(os.environ)
     if env:
         merged.update(env)
@@ -190,6 +190,15 @@ class PositionalLayerTests(unittest.TestCase):
                 d["_provenance"]["complexity.cyclomatic.reference"],
                 {"value": 18, "layer": "local"},
             )
+
+    def test_an_invalid_value_under_a_dotted_key_is_dropped_by_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            team = Path(tmp) / "team.yaml"
+            team.write_text('"size.file_lines": "many"\n', encoding="utf-8")
+            result = run(USER, str(team))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("size.file_lines", result.stderr)
+        self.assertNotIn("size.file_lines", json.loads(result.stdout))
 
     def test_a_scalar_exclude_is_dropped_not_read_as_a_glob_per_character(
         self,

@@ -117,7 +117,17 @@ if [[ -n "$EXPIRY_OVERRIDE" && ! "$EXPIRY_OVERRIDE" =~ ^[0-9]+$ ]]; then
   echo "check-stamps.sh: --expiry-days takes a whole number of days" >&2
   exit 2
 fi
-if [[ -n "$AS_OF" && ! "$AS_OF" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+is_iso_date() {
+  [[ "$1" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})$ ]] || return 1
+  local y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]})) last=31
+  case "$m" in
+    4 | 6 | 9 | 11) last=30 ;;
+    2) last=$((y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) ? 29 : 28)) ;;
+    *) ;;
+  esac
+  ((m >= 1 && m <= 12 && d >= 1 && d <= last))
+}
+if [[ -n "$AS_OF" ]] && ! is_iso_date "$AS_OF"; then
   echo "check-stamps.sh: --as-of takes an ISO 8601 date (YYYY-MM-DD)" >&2
   exit 2
 fi
@@ -192,25 +202,19 @@ cfg_layers_init "$CONFIG_ROOT"
 
 DEFAULT_EXPIRY_DAYS=180
 EXPIRY_DAYS="" TRIGGER_LESS=""
-cfg_scalar EXPIRY_DAYS stamp_expiry_days
+cfg_scalar EXPIRY_DAYS stamp_expiry_days '^[0-9]+$' "$DEFAULT_EXPIRY_DAYS"
 EXPIRY_FROM="$CFG_SOURCE"
-if [[ ! "$EXPIRY_DAYS" =~ ^[0-9]+$ ]]; then
-  EXPIRY_DAYS="$DEFAULT_EXPIRY_DAYS"
-  EXPIRY_FROM=""
-fi
 if [[ -n "$EXPIRY_OVERRIDE" ]]; then
   EXPIRY_DAYS="$EXPIRY_OVERRIDE"
   EXPIRY_FROM="--expiry-days"
 fi
+[[ "$EXPIRY_DAYS" =~ ^0*([0-9]+)$ ]] && EXPIRY_DAYS="${BASH_REMATCH[1]}"
 
-cfg_scalar TRIGGER_LESS trigger_less_stamp_check
+cfg_scalar TRIGGER_LESS trigger_less_stamp_check '^(true|false)$' false
 TRIGGER_LESS_FROM="$CFG_SOURCE"
 if [[ "$TRIGGER_LESS_FLAG" -eq 1 ]]; then
   TRIGGER_LESS=true
   TRIGGER_LESS_FROM="--trigger-less"
-elif [[ "$TRIGGER_LESS" != "true" && "$TRIGGER_LESS" != "false" ]]; then
-  TRIGGER_LESS=false
-  TRIGGER_LESS_FROM=""
 fi
 
 if [[ "$SHOW_CONFIG" -eq 1 ]]; then
@@ -329,10 +333,11 @@ BEGIN {
   today = days_from_civil(a[1] + 0, a[2] + 0, a[3] + 0)
   max_year = a[1] + 0
   stamp_init()
+  guard_operands()
   current = ""
 }
 
-FNR == 1 { flush(); reset(FILENAME) }
+FNR == 1 { flush(); reset(operand_name(FILENAME)) }
 
 # A recheck trigger anywhere on the surface clears every stamp in it.
 # Interval expressions ({0,4}) are avoided throughout this program: mawk panics
