@@ -39,8 +39,8 @@ parent contract's "The worker's model and effort are the parent's call": pass th
 routed `model` and `effort` that `/multi-agent:route` (if enabled) resolves for the intent-tracer's
 role on every spawn; the agent's frontmatter pins are the fallback when route does not resolve.
 
-**Run inline instead** for tight turn-by-turn iteration, for cost, or when the invoking context is
-already a subagent, and inline runs the identical discipline; the escape hatch relaxes nothing
+**Run inline instead** for tight turn-by-turn iteration, for cost (one review thread or ticket you
+can already name answers the question), or when the invoking context is already a subagent, and inline runs the identical discipline; the escape hatch relaxes nothing
 below. **An un-runnable gate is not one of the three reasons**: probe `--help` on the artifact
 checker before dispatching, and a denied or errored probe **halts** rather than routing you inline.
 All three reasons in full, and the halt rule: [`context/dispatch.md`](context/dispatch.md).

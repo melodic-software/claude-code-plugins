@@ -137,36 +137,13 @@ Conventions carry expectations only. A convention that reads like an instruction
 seats on sight") makes a finding appear; it never causes a change. Any write stays in the user's
 hands per the plugin's change-routing posture.
 
-## Dated caveats (re-verify live)
+## Newer surfaces to check
 
-Constraints observed at research time. Each is qualitative, each is dated, and each must be
-re-checked live before you rely on it. Billing mechanics have historically shifted within weeks.
+Resolve current controls, fields and gates live through the ladder.
 
-- As of 2026-07 (official billing docs), some billing surfaces varied by account type, with the
-  higher levels reachable differently from personal and organization levels, or not reachable the
-  same way at all. Re-verify the current per-level surface live before assuming one level's
-  answer holds at another.
-- As of 2026-07 (official billing docs), some billing surfaces required a migration to the current
-  billing-platform generation, and superseded surfaces returned a "this has moved" signal rather
-  than data. Treat that signal as a live migration marker to diagnose, and re-confirm the current
-  generation's surface before concluding.
-- As of 2026-07 (official billing docs), certain billing data was obtainable only as an exported
-  usage report rather than an interactive read, and export availability itself varied by level.
-  Re-verify whether the needed data is directly readable or export-only for the target level.
-- As of 2026-07 (official billing docs), several billing and licensing surfaces were settings-UI
-  only, with no read or change path outside the interface. Re-verify UI-only status live per the
-  ladder's rung-4 detection before reporting a surface as unreachable.
-- As of 2026-07 (official billing docs), some higher-level billing surfaces accepted only specific
-  credential modalities and rejected others. Re-verify the accepted modality for the target surface
-  live before attributing a failure to anything else.
-- As of 2026-07 (official billing and product docs), the retention window for historical usage data
-  was bounded and the finest available time granularity had been reduced from an earlier state.
-  Re-verify the current retention window and granularity before relying on older or fine-grained
-  usage history.
-- As of 2026-11 (official billing docs and live probes), the enhanced billing platform exposed
-  direct per-product usage-summary reads (including Actions usage summaries) on supported
-  organizations without requiring a separate paid add-on. Re-verify the current summary endpoint,
-  product filters, and role/modality gates live through the ladder before relying on this.
+- As of 2026-11: the enhanced billing platform's direct per-product usage-summary reads, Actions
+  usage included, on supported organizations and without a separate paid add-on. Recheck when: the
+  official changelog names a billing read.
 
 ## Doc pointers
 

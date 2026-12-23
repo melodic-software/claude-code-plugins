@@ -1183,7 +1183,7 @@ lib/lane-instance-collision-check.md -> plugins/source-control/skills/babysit-lo
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
-lib/paused-wait.md -> plugins/source-control/skills/babysit-loop/reference/paused-wait.md plugins/work-items/skills/work-loop/reference/paused-wait.md
+lib/paused-wait.md -> plugins/source-control/skills/babysit-loop/reference/paused-wait.md plugins/work-items/skills/work-loop/reference/paused-wait.md plugins/docs-hygiene/skills/extract-ssot/context/paused-wait.md
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/cli-version-check.mjs.

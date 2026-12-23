@@ -23,7 +23,7 @@ as of 2026-10-03, Claude Code 2.1.288); re-verify the cloud/remote-session obser
 inside cloud or remote-session containers, the producer the "Documented residual" paragraph below
 names as the path to proactive mode there; and re-verify the `account` field's source under "Snapshot
 file shape" below, and the
-consumer read in the floor's "Account switch" bullet, if `.oauthAccount.emailAddress` moves or is
+consumer read in the "Account switch" rule, if `.oauthAccount.emailAddress` moves or is
 renamed in `~/.claude.json`. That key is internal CLI state, observed in `~/.claude.json` on
 2026-12-08 with Claude Code 2.1.339 (`jq -e '.oauthAccount | has("emailAddress")'` prints `true`,
 without printing the address), and the writer treats a missing or unrecognized value as "cannot attribute": this
@@ -54,11 +54,8 @@ when [Settings](https://code.claude.com/docs/en/settings) or
   `resets_at`
 - **Staleness rule:** a snapshot whose `captured_at` is older than **10 minutes** is stale. Treat
   the windows as **unknown** (reactive-only) for that decision; a `resets_at` already latched from a
-  fresh snapshot stays valid through the pause unless the account changes (see **Account switch**;
-  no refresh happens while paused). While paused, a consumer **must** arm a session Monitor on the
-  snapshot file and re-evaluate on every write: the file carries an **`account.email` field when the
-  writer could attribute the observation**, so a write is still the signal that the windows changed
-  under you (account switch, another session's refresh).
+  fresh snapshot stays valid through the pause unless the account changes (no refresh happens while
+  paused).
 - **Drain-then-pause:** for an opted-in lane, on a trip, finish in-flight work, stop claiming new
   work, pause until the pause end, and report; a hard stop happens only on explicit user request.
   Without the opt-in, a window at or above 95 never pauses, slows, or stops the lane and never
@@ -66,6 +63,14 @@ when [Settings](https://code.claude.com/docs/en/settings) or
   `used_percentage` and `resets_at`, and the operator's options: continue, switch accounts (a
   human action a lane never performs or scripts;
   the link is the rate-limits `account_switch_url` option), or opt in to pausing.
+
+These two rules bind only a paused consumer, so only one that opted in. A consumer keeps them in the
+reference it reads while paused:
+
+- **Monitor while paused:** a paused consumer **must** arm a session Monitor on the snapshot file
+  and re-evaluate on every write: the file carries an **`account.email` field when the writer could
+  attribute the observation**, so a write is still the signal that the windows changed under you
+  (account switch, another session's refresh).
 - **Account switch:** while paused, a consumer reads `.oauthAccount.emailAddress` directly
   from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot file: it names an account only as of
   a session's last API response, and a paused lane's Monitor ticks never write it, so after a switch it

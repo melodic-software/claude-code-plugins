@@ -47,7 +47,7 @@ sent, so no question waits for it.
 A question whose answer, recommendation or option set a running lookup could change is held until
 that lookup returns. A lookup the user says is running elsewhere (another session, a colleague
 checking) holds the same way. Ask every other question now: the hold never holds the round
-([`loop.md`](loop.md) "Out-of-band drift").
+([`loop-closeout.md`](loop-closeout.md) "Out-of-band drift").
 
 A held question takes no id and no register row while it waits: the round header's `Open:` line
 names it in plain words with what it waits on (`Open: the alert threshold, waiting on the
@@ -55,7 +55,7 @@ principle map`; [`lane-terminal.md`](lane-terminal.md) "The round header"), in e
 asked and gets no recommendation until then; then it is asked alone, in full, in the next message
 that presents questions, which opens the next round, taking its `Q<N>` and its `open` row there,
 and leaves the `Open:` line. That message re-sends none of the questions still waiting for the
-user's reply ([`loop.md`](loop.md) "Out-of-band drift").
+user's reply ([`loop-closeout.md`](loop-closeout.md) "Out-of-band drift").
 
 A recommendation is never shown before its facts are in. A draft recommendation with no fact to
 cite, or a consequential one whose `Basis:` fails the re-grounding check ([`replies.md`](replies.md)
@@ -102,5 +102,5 @@ ask the question again under a new id:
 
 With no Bash, make the same ledger edits by hand, by the rules of `reopen` in
 [`../../../surface/README.md`](../../../surface/README.md). A fact that contradicts the
-recommendation of a question not yet answered is loop.md "Out-of-band drift" outcome 2, not a
+recommendation of a question not yet answered is loop-closeout.md "Out-of-band drift" outcome 2, not a
 reopen.

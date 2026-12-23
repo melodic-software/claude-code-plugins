@@ -1,17 +1,19 @@
-"""Read each evidence capture's text with OCR and leak-scan it before the comment posts.
+"""Leak-scan the evidence comment's text, and each capture's text by OCR, before the comment posts.
 
+  python3 evidence-ocr.py [--mask-stdin] --text <file>
   python3 evidence-ocr.py [--mpdecimate-hi <n>] [--mask-stdin] <capture>...
 
-The step that runs this is ../reference/evidence.md step 5. An image, or each frame ffmpeg's
+The step that runs this is ../reference/evidence.md step 5. --text scans the file as written and
+needs neither tesseract nor ffmpeg. An image, or each frame ffmpeg's
 mpdecimate keeps from a video or GIF, is upscaled and read by tesseract twice: as captured and
 inverted, so dark-theme text also reaches tesseract as dark text on a light background. The text
 goes through the evidence step's leak scan: the credential pattern, and with --mask-stdin the mask
 values read from stdin, one per line, held in memory only. A hit names its capture and kind, never
 the matched text. Everything runs on this machine; no image leaves it.
 
-Exit: 0 every capture read and scanned clean, with the image and pass counts and the seconds taken;
-1 ffmpeg or tesseract failed on a capture; 2 usage; 5 the leak scan found something; 6 a capture
-yielded no text; 7 tesseract or ffmpeg is not installed.
+Exit: 0 the text, or every capture, read and scanned clean, with the image and pass counts and the seconds taken;
+1 ffmpeg or tesseract failed on a capture, or the text file could not be read; 2 usage; 5 the leak scan found something; 6 a capture
+or the text file yielded no text; 7 tesseract or ffmpeg is not installed.
 A refusal writes one `evidence-ocr: refused <code>: <detail>` line to stderr.
 """
 
@@ -55,10 +57,10 @@ def squeeze(text: str) -> str:
     return re.sub(r"[\s|]", "", text).lower()
 
 
-def findings(text: str, masks: list[str]) -> list[str]:
+def findings(text: str, masks: list[str], *, ocr: bool = True) -> list[str]:
     """The kinds of leak in `text`; `masks` are mask values already squeezed.
 
-    SECRET_STRICT: The evidence step's body-scan shape, applied to each OCR line as read.
+    SECRET_STRICT: applied to each line as read and, for text no OCR read, across line wraps too.
     SECRET_LOOSE:
     OCR spaces around the separator, or a key and value tesseract's sparse mode put on separate
     lines, match only a value that holds a digit: a label beside a plain word is no secret.
@@ -67,12 +69,30 @@ def findings(text: str, masks: list[str]) -> list[str]:
     joined = LINE_WRAP.sub("", flat)
     views = (flat, joined)
     kinds = {kind for kind, shape in CREDENTIAL for view in views if shape.search(view)}
-    if SECRET_STRICT.search(flat) or any(SECRET_LOOSE.search(view) for view in views):
+    strict_views = (flat,) if ocr else views
+    if any(SECRET_STRICT.search(view) for view in strict_views) or any(
+        SECRET_LOOSE.search(view) for view in views
+    ):
         kinds.add("secret assignment")
     squeezed = squeeze(flat)
     if any(mask in squeezed for mask in masks):
         kinds.add("mask value")
     return sorted(kinds)
+
+
+def scan_text(path: Path, masks: list[str]) -> str:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RefusalError(
+            1, "text", f"{path.name} could not be read ({type(exc).__name__})"
+        ) from None
+    if not text.strip():
+        raise RefusalError(6, "no-text", f"{path.name} is empty")
+    kinds = findings(text, masks, ocr=False)
+    if kinds:
+        raise RefusalError(5, "scan", "; ".join(f"{path.name}: {k}" for k in kinds))
+    return f"evidence-ocr: clean: {path.name}"
 
 
 def tool(name: str) -> str:
@@ -197,13 +217,16 @@ def main(argv: list[str]) -> int:
     )
     parser.add_argument("--mpdecimate-hi", type=int, default=DEFAULT_HI)
     parser.add_argument("--mask-stdin", action="store_true")
-    parser.add_argument("captures", nargs="+")
+    parser.add_argument("--text", type=Path)
+    parser.add_argument("captures", nargs="*")
     a = parser.parse_args(argv)
     try:
         if not 1 <= a.mpdecimate_hi <= MAX_HI:
             raise RefusalError(
                 2, "usage", f"--mpdecimate-hi must be a whole number from 1 to {MAX_HI}"
             )
+        if bool(a.text) == bool(a.captures):
+            raise RefusalError(2, "usage", "give --text <file> or captures, not both")
         captures = [Path(c).resolve() for c in a.captures]
         for capture in captures:
             if not capture.is_file() or capture.suffix.lower() not in MOVING | STILL:
@@ -213,7 +236,10 @@ def main(argv: list[str]) -> int:
         masks = []
         if a.mask_stdin:
             masks = [m for m in map(squeeze, sys.stdin.read().splitlines()) if m]
-        print(scan(captures, a.mpdecimate_hi, masks))
+        if a.text:
+            print(scan_text(a.text, masks))
+        else:
+            print(scan(captures, a.mpdecimate_hi, masks))
         return 0
     except RefusalError as refusal:
         print(

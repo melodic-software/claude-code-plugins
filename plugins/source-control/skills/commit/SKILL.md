@@ -37,14 +37,29 @@ Run the 3 repo-scoped probes as separate calls using quoted repo-root magic path
 
 Run **for every commit** in a session (commands, not memory):
 
-1. **Resolve** subject convention + `trailer_policy` across layers.
-2. **Stage** surgically by explicit path after checking the 4 preconditions below.
-3. **Format** scoped to this commit's paths, re-staging fixes ([reference/format-check.md](reference/format-check.md)).
-4. **Exec-bit** (`exec-bit-check.sh --fix -- <paths>`) **after** step 3.
-5. **Pre-check** drafted subject against resolved pattern.
-6. **Fragments** (for fragment-mode repos per [reference/changelog-fragments.md](reference/changelog-fragments.md)): pipe message to `write-changelog-fragments.sh` and stage printed paths.
-7. **Commit** via Bash tool (`git commit -F - --cleanup=verbatim` with single-quoted heredoc + `--trailer` per `trailer_policy`).
-8. **Report** resulting SHA + subject.
+1. **Resolve** the subject convention and `trailer_policy` across layers, and survey the tree (`git status`, `git diff --cached --stat`).
+2. **Stage** with `git add <specific-files>`, never `git add -A` or `git add .`. First run `git status --porcelain -uall -- <path>...`, since a blanket add silently overwrites each of these states ([reference/staging-preconditions.md](reference/staging-preconditions.md)):
+   - **Staged deletion** (`D` in the first column, or the old side of an `R` line), often beside a `??` line for the same path: skip the path.
+   - **Untracked files under a directory** (`??`): stop and name the intended files.
+   - **Partly staged** (a letter in both columns, such as `MM` or `AM`): leave as-is.
+3. **Format** this commit's paths and re-stage the fixes ([reference/format-check.md](reference/format-check.md)). Skip a path the repository's pre-commit hook formats itself.
+4. **Exec-bit**, **after** step 3 (pathspec required; exit 2 if omitted; pass `--all` only for deliberate whole-index sweep; [reference/exec-bit.md](reference/exec-bit.md)):
+
+   ```bash
+   bash "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/exec-bit-check.sh" --fix -- <path>...
+   ```
+
+5. **Draft** a subject and optional body scoped to the staged diff, then regex-match the subject against the resolved pattern. On a mismatch, show the convention name and examples and ask. The project's `commit-msg` hook remains authoritative.
+6. **Fragments**, in fragment-mode repos ([reference/changelog-fragments.md](reference/changelog-fragments.md)): pipe the drafted message from the repo root and `git add` the printed paths (on exit 2, rerun with `--level major|minor|patch|none`):
+
+   ```bash
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/write-changelog-fragments.sh" <<'EOF'
+   <the drafted message>
+   EOF
+   ```
+
+7. **Commit** with the canonical form below, adding `--trailer` only when `trailer_policy` calls for one.
+8. **Report** the resulting SHA and subject.
 
 ## Purpose
 
@@ -64,34 +79,6 @@ Resolve in order:
 
 Examples: `feat(auth): add OAuth login flow`, `fix(api): handle null user in /me endpoint`, `docs: clarify rebase guidance`, `refactor(skills)!: rename /simplify to /code-review`. Point to `/source-control:setup` when unconfigured and uninferable.
 
-## Task
-
-1. Survey working tree (`git status`, `git diff --cached --stat`).
-2. Before `git add <path>...`, check each path against 4 silent-overwrite preconditions ([reference/staging-preconditions.md](reference/staging-preconditions.md)):
-   - **Staged deletion** (`git diff --cached --name-status -- <path>` = `D`): skip path.
-   - **Staged rename old side** (`R<score> <old> <new>`): skip `<old>`.
-   - **Untracked files under directory** (`git status --porcelain -- <path>` shows `??`): stop and enumerate explicit files.
-   - **Partial-staging split** (both `git diff --cached --stat -- <path>` and `git diff --stat -- <path>` non-empty): leave as-is.
-3. Run [format-check.md](reference/format-check.md) scoped to this commit's paths and re-stage fixes.
-4. Run exec-bit check **after** step 3 (pathspec required; exit 2 if omitted; pass `--all` only for deliberate whole-index sweep; [reference/exec-bit.md](reference/exec-bit.md)):
-
-   ```bash
-   bash "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/exec-bit-check.sh" --fix -- <path>...
-   ```
-
-5. Draft subject + optional body scoped to the staged diff.
-6. Pre-check the drafted subject against the resolved pattern (on mismatch, show convention + examples and ask).
-7. For fragment-mode repos ([reference/changelog-fragments.md](reference/changelog-fragments.md)), pipe drafted message from repo root and `git add` printed paths (on exit 2, rerun with `--level major|minor|patch|none`):
-
-   ```bash
-   bash "${CLAUDE_PLUGIN_ROOT}/scripts/write-changelog-fragments.sh" <<'EOF'
-   <the drafted message>
-   EOF
-   ```
-
-8. Commit via Bash tool heredoc (`git commit -F - --cleanup=verbatim`), adding `--trailer` only when `trailer_policy` calls for one.
-9. Report commit SHA + subject.
-
 ## Canonical bash form
 
 ```bash
@@ -107,10 +94,6 @@ EOF
 
 Hard rules: Bash tool only (never PowerShell `@'...'@`); single-quoted `<<'EOF'`; `--cleanup=verbatim`; never write messages inside `.git/` (use `mktemp` if a file is unavoidable). Dirty shared index pathspec `--only` form lives in [reference/pathspec-commits.md](reference/pathspec-commits.md). **Windows `core.filemode=false` caveat:** pathspec `--only` drops `100755` exec bits back to `100644`; commit newly-added shebang files with the **plain index form** and confirm via `git ls-tree HEAD -- <path>`.
 
-## Pre-check
-
-Regex-match drafted subject before `git commit`; on mismatch, surface convention name + examples and ask (shape-only fast-fail; project `commit-msg` hook remains authoritative).
-
 ## Trailer resolution
 
 Default template: `Co-authored-by: Claude <model> <noreply@anthropic.com>` (optional context clause like `(1M context)` only when known and distinguishing). Fill `<model>` from running session knowledge (if uncertain, ask the person to check `/status`; never guess; [commands](https://code.claude.com/docs/en/commands#all-commands), [skill access](https://code.claude.com/docs/en/skills#restrict-claude%E2%80%99s-skill-access)).
@@ -125,10 +108,6 @@ Default template: `Co-authored-by: Claude <model> <noreply@anthropic.com>` (opti
 ## Unrelated uncommitted changes
 
 Classify and present out-of-scope unstaged/untracked files per [create.md §2.3.1](../pull-request/reference/create.md#231-unrelated-uncommitted-changes-check-mandatory) (leave another session's WIP untouched; never sweep in; do not call `/source-control:pull-request create`).
-
-## Staging discipline
-
-Always `git add <specific-files>`, never `git add -A` or `git add .`, followed immediately by formatter then exec-bit check.
 
 ## Composition policy
 

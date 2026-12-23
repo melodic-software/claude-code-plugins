@@ -148,7 +148,7 @@ Load [review-venue.md](reference/review-venue.md) when invoked with `review-venu
 - **Max 3 CI fix iterations** per monitor run.
 - **Findings triage:**
   - **Bot VALID (small/scoped <~50 LOC):** auto-fix + test + 👍 + D5 reply, push batched fixes + D7 reply ([monitor-loop-and-fixes.md](reference/monitor-loop-and-fixes.md) §3.3.2). Pause for cross-cutting refactors.
-  - **Bot INCORRECT:** 👎 + research-backed reply (never ignore).
+  - **Bot INCORRECT:** 👎 + evidence-backed reply (never ignore).
   - **Human comments:** always pause for user approval before reacting or fixing. A user asking you to close out or resolve a person's thread approves a reply citing the fix, never the resolve.
 - **Non-code diffs:** `prep` reduces to lint; `ready` still reviews instruction-surface diffs ([ready-for-review-publish.md](reference/ready-for-review-publish.md#docs-only-and-instruction-surfaces)).
 

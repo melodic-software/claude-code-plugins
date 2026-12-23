@@ -100,7 +100,6 @@ fixed_headings=(
   "## Credential-and-gate preflight"
   "## Audit-question checklist"
   "## Drift comparison against declared conventions"
-  "## Dated caveats (re-verify live)"
   "## Doc pointers"
 )
 for r in "${recipes[@]}"; do

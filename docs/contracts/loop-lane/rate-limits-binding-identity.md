@@ -45,7 +45,7 @@ from assuming nothing is missing.
 `account.email` field naming the account whose windows a snapshot describes, present whenever the
 writer could attribute the observation and absent rather than wrong when it could not
 (`plugins/rate-limits/reference/reader-contract.md`, "Snapshot file shape"). Reader-side
-invalidation of latched state is **required** in the inlined floor's "Account switch" bullet: a paused
+invalidation of latched state is **required** in the paused-only "Account switch" rule: a paused
 lane records the account of the snapshot that tripped the pause (not the account `.claude.json`
 names at pause entry, because the snapshot can be as old as the floor's staleness rule allows), reads
 `.oauthAccount.emailAddress` directly from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json` at pause entry

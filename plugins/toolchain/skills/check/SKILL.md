@@ -52,32 +52,15 @@ All commands use absolute paths. Never `cd` and lose context.
 
 ### 1. Detect ecosystems
 
-First add each ecosystem the repo's instructions state or its files infer, per the ladder's "Covered ecosystems". With an ecosystem argument, use it; with `all`, run every covered ecosystem. Otherwise match the changed files from `git status --porcelain` against each covered ecosystem's resolved `globs`. When another skill calls this one with a changed-file list, use that list instead. Skip any ecosystem whose resolved `enabled` is `false`, even under `all`.
+First add each ecosystem the repo's instructions state or its files infer, per the ladder's "Covered ecosystems". With an ecosystem argument, use it; with `all`, run every covered ecosystem. Otherwise match the changed files from the command below against each covered ecosystem's resolved `globs`. When another skill calls this one with a changed-file list, use that list instead. Skip any ecosystem whose resolved `enabled` is `false`, even under `all`.
 
-If the working tree is clean, fall back to the branch diff, so work already committed at green checkpoints still gets classified. Detect the default branch, never hardcode `main` or `master`, with this script as written:
+This prints the changed files: the working tree's, or when it is clean the branch's own commits, so work already committed at green checkpoints still gets classified. Standard error names which:
 
 ```bash
-REMOTE="" DEFAULT_BRANCH=""
-TRACKED=$(git config "branch.$(git branch --show-current | tr -d '\r').remote" 2>/dev/null | tr -d '\r')
-[[ "$TRACKED" == "." ]] && TRACKED=""
-CANDIDATES=$( { [[ -n "$TRACKED" ]] && echo "$TRACKED"; git remote | grep -qx origin && echo origin; git remote; } | awk 'NF && !seen[\$0]++' )
-while IFS= read -r CANDIDATE; do
-  BRANCH=$(git symbolic-ref --short "refs/remotes/$CANDIDATE/HEAD" 2>/dev/null)
-  BRANCH=${BRANCH#"$CANDIDATE/"}
-  BRANCH=${BRANCH:-$(git ls-remote --symref --end-of-options "$CANDIDATE" HEAD 2>/dev/null | awk '/^ref:/{sub(/refs\/heads\//,"",\$2); print \$2; exit}')}
-  if [[ -n "$BRANCH" ]] && git rev-parse --verify --quiet "refs/remotes/$CANDIDATE/$BRANCH" >/dev/null; then
-    REMOTE=$CANDIDATE DEFAULT_BRANCH=$BRANCH
-    break
-  fi
-done <<< "$CANDIDATES"
-if [[ -n "$REMOTE" ]]; then
-  git diff --name-only "$(git merge-base "refs/remotes/$REMOTE/$DEFAULT_BRANCH" HEAD)..HEAD"
-else
-  echo "branch diff unavailable (could not detect default branch)"
-fi
+node "${CLAUDE_PLUGIN_ROOT}/skills/check/scripts/lane-record.mjs" changed --repo "$REPO_ROOT"
 ```
 
-It tries the remote the current branch tracks, then `origin`, then the rest, and accepts the first whose own `HEAD` names a default branch with a local tracking ref. When none does, skip the branch diff rather than guess.
+The default branch comes from the remote the current branch tracks, then `origin`, then the rest. When it reports the branch diff unavailable, do not guess a base.
 
 If neither path yields changes and no `$ARGUMENTS`: report "No changes found (working tree clean, no branch diff vs the default branch). Use `/toolchain:check all` to verify the full repo, or `/toolchain:check <ecosystem>` for a specific ecosystem." and exit.
 

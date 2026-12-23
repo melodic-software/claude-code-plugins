@@ -79,12 +79,24 @@ check_configured() {
     FAIL=$((FAIL + 1))
   fi
 }
-check_configured "configured heading present" PASS $'## Notes\nwritten' Notes
-check_configured "configured heading only in a fence" FAIL $'```\n## Notes\nwritten\n```' Notes
-check_configured "resolved none checks nothing" PASS ""
-check_configured "configured heading with ? present" PASS $'## What changed?\nwritten' 'What changed?'
-check_configured "configured heading with ( ) present" PASS $'## Fix (details)\nwritten' 'Fix (details)'
-check_configured "? does not make a letter optional" FAIL $'## What change\nwritten' 'What changed?'
+check_configured "configured heading present" PASS $'Closes #1\n\n## Notes\nwritten' Notes
+check_configured "configured heading only in a fence" FAIL $'Closes #1\n\n```\n## Notes\nwritten\n```' Notes
+check_configured "resolved none checks no section" PASS $'Closes #1\n'
+check_configured "resolved none still needs a linkage line" FAIL ""
+check_configured "a bare Refs without a colon is not linkage" FAIL $'Refs #1\n'
+check_configured "a Refs: line is linkage" PASS $'Refs: #1\n'
+check_configured "a No related issue line is linkage" PASS $'No related issue: cleanup\n'
+check_configured "a closing keyword inside a fence is not linkage" FAIL $'```\nCloses #1\n```\n'
+check_configured "a negated closing keyword fails" FAIL $'Refs: #1\n\nDoes not fix #2\n'
+# shellcheck disable=SC2034  # read by the evaluated create.md block
+CLOSES_LINE="Closes ENG-123"
+check_configured "a tracker's own link line is linkage" PASS $'Closes ENG-123\n'
+check_configured "a tracker's link line must stand alone" FAIL $'See Closes ENG-123 there\n'
+# shellcheck disable=SC2034  # read by the evaluated create.md block
+CLOSES_LINE=""
+check_configured "configured heading with ? present" PASS $'Closes #1\n\n## What changed?\nwritten' 'What changed?'
+check_configured "configured heading with ( ) present" PASS $'Closes #1\n\n## Fix (details)\nwritten' 'Fix (details)'
+check_configured "? does not make a letter optional" FAIL $'Closes #1\n\n## What change\nwritten' 'What changed?'
 
 check_contract() {
   local name="$1" want="$2" body="$3" got

@@ -182,7 +182,7 @@ plugins/planning/skills/audit-answers/SKILL.md 339
 plugins/planning/skills/brainstorm/SKILL.md 341
 plugins/planning/skills/design-handoff/SKILL.md 316
 plugins/planning/skills/design/SKILL.md 412
-plugins/planning/skills/devils-advocate/SKILL.md 344
+plugins/planning/skills/devils-advocate/SKILL.md 337
 plugins/planning/skills/draft-goal-condition/SKILL.md 347
 plugins/planning/skills/interview/SKILL.md 392
 plugins/planning/skills/plan/SKILL.md 350

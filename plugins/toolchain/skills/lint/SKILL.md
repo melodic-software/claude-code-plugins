@@ -78,30 +78,13 @@ Parse `$ARGUMENTS` for:
 
 ### 1. Detect ecosystems
 
-First add each ecosystem the repo's instructions state or its files infer, per the ladder's "Covered ecosystems" in [`${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md`](${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md). Then, if an ecosystem filter was provided, use it; if `all`, run every covered ecosystem. Otherwise, classify changed files from `git status --porcelain` against each ecosystem's `globs` list; when the working tree is clean, fall back to the branch diff so checkpoint-committed work still gets classified. Resolve the default branch by **detection, not assumption**, never a hardcoded `main`/`master`, and assign it before use:
+First add each ecosystem the repo's instructions state or its files infer, per the ladder's "Covered ecosystems" in [`${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md`](${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md). Then, if an ecosystem filter was provided, use it; if `all`, run every covered ecosystem. Otherwise, match the changed files this prints (the working tree's, or when it is clean the branch's own commits, as `/toolchain:check` step 1 describes) against each ecosystem's `globs` list:
 
 ```bash
-REMOTE="" DEFAULT_BRANCH=""
-TRACKED=$(git config "branch.$(git branch --show-current | tr -d '\r').remote" 2>/dev/null | tr -d '\r')
-[[ "$TRACKED" == "." ]] && TRACKED=""
-CANDIDATES=$( { [[ -n "$TRACKED" ]] && echo "$TRACKED"; git remote | grep -qx origin && echo origin; git remote; } | awk 'NF && !seen[\$0]++' )
-while IFS= read -r CANDIDATE; do
-  BRANCH=$(git symbolic-ref --short "refs/remotes/$CANDIDATE/HEAD" 2>/dev/null)
-  BRANCH=${BRANCH#"$CANDIDATE/"}
-  BRANCH=${BRANCH:-$(git ls-remote --symref --end-of-options "$CANDIDATE" HEAD 2>/dev/null | awk '/^ref:/{sub(/refs\/heads\//,"",\$2); print \$2; exit}')}
-  if [[ -n "$BRANCH" ]] && git rev-parse --verify --quiet "refs/remotes/$CANDIDATE/$BRANCH" >/dev/null; then
-    REMOTE=$CANDIDATE DEFAULT_BRANCH=$BRANCH
-    break
-  fi
-done <<< "$CANDIDATES"
-if [[ -n "$REMOTE" ]]; then
-  git diff --name-only "$(git merge-base "refs/remotes/$REMOTE/$DEFAULT_BRANCH" HEAD)..HEAD"
-else
-  echo "branch diff unavailable (could not detect default branch)"
-fi
+node "${CLAUDE_PLUGIN_ROOT}/skills/check/scripts/lane-record.mjs" changed --repo "$REPO_ROOT"
 ```
 
-The loop probes candidate remotes in priority order, the remote the current branch tracks (`branch.<name>.remote`) first, then `origin` if present, then the rest, and selects the first one whose default branch resolves to a locally available tracking ref, never a hardcoded remote name. This handles an unpushed feature branch (no tracking remote) in a repo cloned with a different remote name (e.g. `git clone -o vendor`), and skips a remote that was added but never fetched (its default branch has no local `refs/remotes/<remote>/<branch>` to diff against) in favor of a later remote that does, the candidate is accepted only when `git rev-parse` confirms the tracking ref exists locally. Each candidate's default branch comes from that remote's own `HEAD` (not the current branch's upstream, which on a pushed feature branch points at the feature branch itself and would make `merge-base` equal `HEAD`, yielding an empty diff), falling back to a `git ls-remote --symref` query when the local `HEAD` symref is absent. `merge-base` is taken against the fully-qualified remote-tracking ref `refs/remotes/$REMOTE/$DEFAULT_BRANCH`, which resolves without a local branch of that name and, like the `rev-parse` verify, cannot be misparsed as an option when the remote name begins with a dash (`git clone --origin=-x`); the `git ls-remote` probe terminates option parsing with `--end-of-options` for the same reason. If no candidate yields a locally available default branch, skip the branch-diff path rather than guessing. A caller passing an explicit changed-file list (e.g. `/verification:confirm` (if enabled)) overrides both detection paths. Cross-cutting runs alongside detected ecosystems when any text file changed and the repository records or states a cross-cutting command.
+When it reports the branch diff unavailable, do not guess a base. A caller passing an explicit changed-file list (e.g. `/verification:confirm` (if enabled)) overrides it. Cross-cutting runs alongside detected ecosystems when any text file changed and the repository records or states a cross-cutting command.
 
 Auto-detection algorithm:
 

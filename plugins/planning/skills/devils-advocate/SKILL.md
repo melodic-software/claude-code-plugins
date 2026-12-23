@@ -1,5 +1,5 @@
 ---
-description: "Stress-test a plan or proposal adversarially before code: assumptions, evidence, failure scenarios, operational gotchas; `incumbent` attacks status quo (better way, should we still use X). Use to poke holes ('devil's advocate', 'stress test', 'what could go wrong') before deps, CI/build, cross-module arch. Not for bugs or pre-PR verification."
+description: "Stress-test a plan or proposal adversarially before code: assumptions, evidence, failure scenarios, operational gotchas; `incumbent` attacks status quo (better way, should we still use X). Use to poke holes ('devil's advocate', 'stress test', 'what could go wrong') before a high blast-radius change. Not for bugs or pre-PR verification."
 argument-hint: "[deep|shallow] [incumbent [target]|<plan text or file path>]"
 user-invocable: true
 disable-model-invocation: false
@@ -52,16 +52,9 @@ same-vendor sub-agent as the stated fallback, never a route to a command that ma
 
 ## When to Use
 
-**Proactively (autonomous invocation):**
-
-- Before exiting plan mode on plans involving infrastructure, hooks, CI/CD, build config, or
-  cross-cutting changes
-- Before presenting architecture decisions that affect multiple projects
-- Before proposing new conventions or enforcement mechanisms
-- When a plan has 3+ implementation steps and touches mechanisms with undocumented behavior
-
-Skip single-file edits and simple config changes with well-understood behavior, where prior
-research validation suffices. The trigger is complexity and blast radius, not every plan.
+**Unasked:** when the blast radius of the plan or proposal is HIGH or CRITICAL, as `/planning:plan`'s
+[stress-test-triggers.md](../plan/context/stress-test-triggers.md) "How to assess blast radius" rates
+it, or when a skill routes here. Otherwise only on request.
 
 **On request (user invocation):**
 

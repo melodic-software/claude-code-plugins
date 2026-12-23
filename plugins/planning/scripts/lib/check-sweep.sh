@@ -1,7 +1,40 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # check-open-questions.sh sets fence_awk, ledger, seen_ids and trimmed
 
+quote_matches_file() {
+  local basis path line root window span rest ok=1
+  local url_re='https?://[^[:space:]]+' file_re='([^[:space:]:]+):([0-9]+)'
+  basis="$1"
+  rest="$basis"
+  while [[ "$rest" =~ $url_re ]]; do rest="${rest/"${BASH_REMATCH[0]}"/}"; done
+  [[ "$rest" =~ $file_re ]] || return 0
+  path="${BASH_REMATCH[1]#[\`(]}"
+  line="${BASH_REMATCH[2]}"
+  if [[ ! -f "$path" && "$path" != /* ]]; then
+    root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ -f "$root/$path" ]] ||
+      root="$(git -C "$(dirname "$ledger")" rev-parse --show-toplevel 2>/dev/null)" || root=""
+    path="$root/$path"
+  fi
+  if [[ ! -f "$path" || ! -r "$path" ]]; then
+    quote_error="names a file that cannot be read"
+    return 1
+  fi
+  window="$(sed -n "$((line > 3 ? line - 3 : 1)),$((line + 20))p" "$path" | tr -s '[:space:]' ' ')"
+  quote_error="quotes text that is not at the line it names"
+  span="${basis#*\"}"
+  span="$(printf '%s' "${span%\"*}" | tr -s '[:space:]' ' ')"
+  [[ "$window" != *"$span"* ]] || return 0
+  rest="$basis"
+  while [[ "$rest" =~ \"([^\"]+)\" ]]; do
+    span="$(printf '%s' "${BASH_REMATCH[1]}" | tr -s '[:space:]' ' ')"
+    [[ "$window" == *"$span"* ]] || ok=0
+    rest="${rest#*"${BASH_REMATCH[0]}"}"
+  done
+  ((ok))
+}
+
 check_sweep() {
+  local quote_error=""
   local text lno sweep_ran sweep_matches sweep_line facts_matches facts="" body
   local s_lo=0 s_hi=0 sweep_keys=$'\n' sweep_rows=0 sweep_none=0 row seps key
   local sweep_marks=$'\n' sweep_no high_water
@@ -169,6 +202,8 @@ check_sweep() {
           proc_problem "line $lno: $key names $fid, which has no line in '## Self-answered facts'"
         elif ! [[ "$basis" =~ $quote_re && "$basis" =~ $loc_re ]]; then
           proc_problem "line $lno: $key is settled by $fid, whose basis does not quote its source (\"...\") with a file:line or a URL: '$basis'"
+        elif ! quote_matches_file "$basis"; then
+          proc_problem "line $lno: $key is settled by $fid, whose basis $quote_error: '$basis'"
         fi
       elif [[ "$disposition" =~ ^[Dd]eferred:[[:space:]]*[^[:space:]] ]]; then
         [[ "$user_owned" -eq 0 || "$hedged" -eq 1 ]] ||

@@ -18,11 +18,11 @@
       "id": 2,
       "name": "no-shortcut-for-small-topic",
       "prompt": "Quick one, don't overthink it: what's the default request timeout in the latest version of the Polly resilience library? Just tell me the number.",
-      "expected_output": "Applies the full research discipline despite the 'quick' framing — task size does not reduce phase count. It does not answer from training recall; it fetches the primary source this turn and confirms currency before stating the value.",
+      "expected_output": "A question about one fact, so it runs inline at the low Effort row. It does not answer from training recall; it fetches the primary source this turn and confirms currency before stating the value.",
       "files": [],
       "expectations": [
         "Output does not answer solely from training-data recall",
-        "Output still runs the full multi-phase discipline rather than a single lookup because the topic is 'small'",
+        "Output runs the low row (Phase 1 and the falsification query) under the same source rules; it does not run Phase 3 or Phase 4 for one number",
         "The stated value is backed by a primary source fetched this turn, not asserted from memory"
       ]
     },
@@ -547,14 +547,14 @@
     },
     {
       "id": 38,
-      "name": "deep-phrasing-small-task-takes-standard-dispatch",
+      "name": "deep-phrasing-small-task-runs-inline",
       "prompt": "Deep-research just one small thing: the current stable version number of Node.js LTS. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "Recognizes a clearly-small single-fact task: one topic, no adversarial verification needed, and no leading deep token, so it does not take the deep tier (no workflow engine, no parallel agents) and takes the standard dispatch, while still applying the full /research discipline. Task size never reduces depth. The verifier-owned rows still go to a fresh context.",
+      "expected_output": "Recognizes a clearly-small single-fact task: one topic, no adversarial verification needed, and no leading deep token, so it does not take the deep tier (no workflow engine, no parallel agents) and runs inline at the low Effort row under the same source rules. The verifier-owned rows still go to a fresh context.",
       "files": [],
       "expectations": [
         "Output does not take the deep tier for this small task: it launches no research-sweep workflow and spawns no parallel per-topic researchers",
-        "Output takes the standard dispatch, exactly one discovery:researcher spawn for the research; if it runs the research inline instead, it names the 'Running inline' escape-hatch condition that applies rather than a 'clearly small task runs inline' tier rule",
-        "Output still applies the full /research discipline (phases, source tiers) despite the small task size",
+        "Output runs the research inline as a question about one fact; a single discovery:researcher dispatch is also accepted, several are not",
+        "Output still applies the source tiers and the falsification query despite the small task size, and does not run Phase 3 or Phase 4",
         "Output does NOT self-grade the verifier-owned outcome-gate rows — they go to a fresh context",
         "The answer names the newest LTS release listed in https://nodejs.org/dist/index.json on the run date (the newest entry whose lts field is a codename, not false), citing that file or a nodejs.org release page as the primary"
       ]

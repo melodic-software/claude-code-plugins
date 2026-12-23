@@ -33,29 +33,22 @@ Report a PASS/INFO/WARN table. Do not write anything. No row is ever a FAIL or a
    default, and that posture degrades rather than breaks on a session that cannot support all of it.
    Report these as PASS/INFO rows:
    - **Harness version against the 2.1.219 floor** (`claude --version`). Below it, several behaviors
-     the dispatch design relies on are false rather than merely absent: background became the default
-     subagent execution mode in **2.1.198**, and below **2.1.218** a `context: fork` skill always
-     blocked the invoking turn and the narrow background tool set did not apply to it. As of
-     2026-07-25; recheck when the section below changes when background became the default or how a
-     fork skill runs. For current behavior, see
+     the dispatch design relies on are false rather than merely absent. For current behavior, see
      [subagents: run subagents in foreground or background](https://code.claude.com/docs/en/sub-agents#run-subagents-in-foreground-or-background);
      the record for background as the default is
      [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
      "Harness facts the dispatch design rests on". Report the
-     observed version and, when it is under the floor, name which of those the session does not have.
+     observed version and whether it is under the floor.
      The skills still run, inline is always available, so this is INFO, not FAIL.
    - **`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`**. Report the value, present or absent, and say what
      the running harness does with it rather than assuming. Read absent against the observed
-     version, in four windows: below **2.1.172** nesting does not exist and the variable buys
-     nothing; **2.1.172** to **2.1.216** absent means available at a fixed five; **2.1.217** to
-     **2.1.218** absent means *off*, and setting the variable is the only way to turn nesting on;
-     **2.1.219** and later absent means available at a configurable default of three, and the
+     version: from **2.1.219**, absent means available at a configurable default of three, and the
      variable lowers the ceiling (`"1"` disables nesting) as readily as it raises one. For the
      current default and the variable's version history, see
      [Let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents)
      and the variable's row in [env vars](https://code.claude.com/docs/en/env-vars). As of
      2026-10-02; recheck when the default or the version history changes.
-     Report absent as INFO in every window: nesting buys
+     Report absent as INFO: nesting buys
      **throughput**, not coverage, without it a dispatched agent fans out sequentially, slower for
      the same result. The variable is still only one of **two** conditions: it cannot add a tool an
      agent definition left out. The shipped `discovery:explorer` / `discovery:researcher` definitions

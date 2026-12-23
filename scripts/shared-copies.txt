@@ -1,5 +1,4 @@
-# Shared-library copies (ADR 0019): one `<canonical> <copy>` per line, repo-relative. Edit
-# only the canonical; register a copy here, then run scripts/sync-shared-copies.sh.
+# Shared-library copies (ADR 0019), `<canonical> <copy>` per line, repo-relative. Edit only the canonical, then run scripts/sync-shared-copies.sh.
 lib/html-escape.mjs plugins/architecture/lib/html-escape.mjs
 lib/html-escape.mjs plugins/debugging/lib/html-escape.mjs
 lib/html-escape.mjs plugins/discovery/lib/html-escape.mjs
@@ -1320,6 +1319,7 @@ lib/lane-instance-collision-check.md plugins/source-control/skills/babysit-loop/
 lib/lane-instance-collision-check.md plugins/work-items/skills/work-loop/reference/lane-instance-collision-check.md
 lib/paused-wait.md plugins/source-control/skills/babysit-loop/reference/paused-wait.md
 lib/paused-wait.md plugins/work-items/skills/work-loop/reference/paused-wait.md
+lib/paused-wait.md plugins/docs-hygiene/skills/extract-ssot/context/paused-wait.md
 lib/cli-version-check.mjs plugins/context7/lib/cli-version-check.mjs
 lib/cli-version-check.mjs plugins/firecrawl/lib/cli-version-check.mjs
 lib/cli-version-check.mjs plugins/playwright/lib/cli-version-check.mjs

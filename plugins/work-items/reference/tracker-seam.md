@@ -3,7 +3,7 @@
 The work-items skills share one tracker
 seam, one label taxonomy, one canonical-role remap, and one memory-tier write rule. Those invariants
 live here so each skill states them once by reference rather than restating them. Read this document
-(and the references it links) at the start of any work-items skill invocation.
+at the start of any work-items skill invocation; read a reference it links when a step needs it.
 
 ## Contents
 

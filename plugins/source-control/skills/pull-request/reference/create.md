@@ -114,7 +114,7 @@ Before staging, run `git status --porcelain` and classify every modified/untrack
 
 ### 2.3.2 Stage and commit PR changes
 
-Stage specific files (never `git add -A`), then invoke `/source-control:commit` via the Skill tool (this plugin's sibling skill) for the commit. It owns message drafting, the Conventional Commits regex pre-check, the `Co-authored-by` trailer, and the canonical bash heredoc form. **Wait for user approval on the proposed commit message inside `/source-control:commit`.** Do not bypass it by running `git commit` directly from this phase: the heredoc, trailer and pre-check live there.
+**The commit message is a human checkpoint, and this phase owns it.** Stage specific files (never `git add -A`), draft the message, show it, and wait for the user's approval. An unattended run commits without waiting and reports the message. Then invoke `/source-control:commit` via the Skill tool (this plugin's sibling skill) with the approved message. It owns the subject pre-check, the `Co-authored-by` trailer, and the canonical bash heredoc form. When its pre-check changes the subject, show the new one before it commits. Do not bypass it by running `git commit` directly from this phase: the heredoc, trailer and pre-check live there.
 
 **When not to delegate:** if `/source-control:commit` is unavailable (e.g. skill discovery broken), inline the same heredoc form (`git commit -F - --cleanup=verbatim <<'EOF' ... EOF`), proceed, and note the fallback to the user.
 

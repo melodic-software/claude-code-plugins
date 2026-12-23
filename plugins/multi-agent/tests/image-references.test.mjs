@@ -11,7 +11,7 @@ const readFlat = (relPath) =>
   readFileSync(path.join(REPO_ROOT, relPath), "utf8").replace(/\s+/g, " ");
 
 test("route step 10 states Codex-only local reference-image boundary with no delegate flag", () => {
-  const route = readFlat("plugins/multi-agent/skills/route/SKILL.md");
+  const route = readFlat("plugins/multi-agent/skills/route/context/vendors.md");
   const step10 = route.split("10. **Image work and auto-delegation**")[1].split("11. **After reviewing")[0];
 
   assert.match(step10, /Reference images \(Codex only, for both automatic runs and the printed manual command\)/);

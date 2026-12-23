@@ -40,7 +40,16 @@ BULLETS=(
   "**Pause end:**"
   "**Staleness rule:**"
   "**Drain-then-pause:**"
+)
+
+PAUSED_MARKER='- **Monitor while paused:**'
+PAUSED_BULLETS=(
+  "**Monitor while paused:**"
   "**Account switch:**"
+)
+PAUSED_COPIES=(
+  "exact lib/paused-wait.md"
+  "values prompts/loops/parked-decisions-prompt.md"
 )
 
 MARKER='- **Snapshot file (fixed path):**'
@@ -64,7 +73,7 @@ extract_block() {
       if (line ~ /^[[:blank:]]*$/) { exit }
       print line
     }
-  ' marker="$MARKER" "$1"
+  ' marker="${2:-$MARKER}" "$1"
 }
 
 count_markers() {
@@ -126,6 +135,13 @@ for bullet in "${BULLETS[@]}"; do
   fi
 done
 SRC_NORM="$(printf '%s\n' "$SRC_BLOCK" | norm)"
+PAUSED_BLOCK="$(extract_block "$SOURCE" "$PAUSED_MARKER")"
+for bullet in "${PAUSED_BULLETS[@]}"; do
+  if [[ "$PAUSED_BLOCK" != *"$bullet"* ]]; then
+    echo "check-loop-lane-floor-drift: source $SOURCE is missing the paused-only '$bullet' rule" >&2
+    exit 2
+  fi
+done
 
 CARRIERS="$(discover_carriers)"
 if ! grep -Fxq "$SOURCE" <<<"$CARRIERS"; then
@@ -233,6 +249,17 @@ for entry in "${CONSUMERS[@]}"; do
   diff -u <(printf '%s\n' "$SRC_NORM" | tr ' ' '\n') \
     <(printf '%s\n' "$block" | norm | tr ' ' '\n') |
     sed "s|^--- .*|--- $SOURCE (normalized)|; s|^+++ .*|+++ $path (normalized)|" >&2 || true
+done
+
+for entry in "${PAUSED_COPIES[@]}"; do
+  path="${entry#* }"
+  want="$PAUSED_BLOCK"
+  block="$(extract_block "$path" "$PAUSED_MARKER" 2>/dev/null)"
+  if [[ "${entry%% *}" == values ]]; then
+    want="$(printf '%s\n' "$want" | norm)"
+    block="$(printf '%s\n' "$block" | norm)"
+  fi
+  [[ "$block" == "$want" ]] || report "DRIFT (paused-only rules): $path does not match $SOURCE."
 done
 
 if ((errors != 0)); then

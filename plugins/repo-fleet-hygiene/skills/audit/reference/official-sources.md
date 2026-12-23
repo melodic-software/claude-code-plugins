@@ -152,3 +152,18 @@ Each entry: claim, basis, as-of date, recheck trigger.
   explicitly; GraphQL merge evidence admits `query` documents only (never `mutation`).
 - Worktree and branch inventories carry the producing Git command's status. Failed or partial output
   is not evidence and degrades to `UNKNOWN` without a successful-repository count.
+
+## Remote branch families
+
+| Family | Branch name | Source |
+|---|---|---|
+| `agent` | `agent-` followed by hex digits only | Claude Code subagent worktrees |
+| `claude` | `claude/*` | Claude Code cloud sessions (on the web, routine runs) |
+| `plan` | `plan/*` | named by hand |
+| `stranded` | `stranded/*` | named by hand |
+| `pre-wipe` | `pre-wipe/*` | ad hoc safety pushes made before a reimage |
+
+| Claim | Basis | As of | Recheck |
+|---|---|---|---|
+| `agent-<hex>` branches come from Claude Code subagent worktrees. | `plugins/source-control/scripts/worktree-create.sh` uses the harness-supplied name verbatim as the branch. | 2026-09-29 | The harness stops supplying `agent-<hex>` names, or that script changes how it names the branch. |
+| `claude/*` branches come from Claude Code cloud sessions. | Observed on fleet remotes (no probe recorded). Pointer: the routine-run branch prefix is in <https://code.claude.com/docs/en/routines#repositories-and-branch-permissions>; <https://code.claude.com/docs/en/claude-code-on-the-web> names none. | 2026-10-11 | That routines section changes the prefix or is renamed, the web page names a prefix, or a `claude/*` branch turns up with another origin. |

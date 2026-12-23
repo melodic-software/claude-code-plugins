@@ -142,27 +142,12 @@ can actually see.
    ladder's disambiguation have ruled out visibility, role, plan, and modality causes. Anything
    still ambiguous is reported as a gate to resolve, not as a violation.
 
-## Dated caveats (re-verify live)
+## Newer surfaces to check
 
-Constraints observed at research time (2026-07 and 2026-11), from official GitHub docs and live
-CLI/API probes. Each is a starting expectation, not a current fact. The mechanics move on a
-weeks-scale timescale.
+Resolve current controls, fields and gates live through the ladder.
 
-- Some ruleset types and some enforcement behavior on private repositories appeared to be
-  plan-gated, and one non-enforcing evaluation mode appeared tied to the highest tier. The exact
-  tiers had already shifted at least once before research time. Re-verify live before relying on it.
-- Legacy branch protections and newer rulesets coexisted, with layered evaluation semantics that the
-  official docs own, not this recipe. Which layer wins in a given conflict is doc-owned and was
-  changing. Re-verify live before relying on it.
-- Full rule detail and bypass-list contents were only returned to sufficiently privileged callers,
-  so an under-privileged read could understate a ruleset's real configuration. Re-verify live before
-  relying on it.
-- Some organization-governance surfaces required elevated or specific credentials, and native CLI
-  coverage of this area was uneven versus the underlying API. Which operations had first-class CLI
-  support was drifting release to release. Re-verify live before relying on it.
-- Immutable-release enablement and org-wide enforcement controls (and their CLI, REST API, and
-  settings-UI reachability) were newer repository-governance surfaces as of 2026-11. Resolve current
-  controls and gates live through the ladder. Re-verify live before relying on it.
+- As of 2026-11: immutable-release enablement and its org-wide enforcement controls. Recheck when:
+  the official changelog names them.
 
 ## Doc pointers
 

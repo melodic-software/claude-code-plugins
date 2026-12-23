@@ -95,7 +95,7 @@ The skeleton's outer fence is four backticks so the `shape` fence inside stays q
 
 PLAN.md has no open-questions section of its own. A question the plan raises is an Open Decision settled before the plan body (plan Step 1); a deferred question stays in the Brief's `### Deferred questions`: the plan resolves an `arbiter: /planning:plan` one with a "Decisions made (gate-passed)" row, and Step 5 asks the user to resolve each open `USER-RESERVED` one.
 
-An early-exit design (`design-resolution.md`) writes `## Design` as one line naming the early
+An early exit writes `## Design` as one line: `No design needed: <reason>`, or for Tier B the early
 exit and its reason; a Tier B early exit adds a `### Contracts` subsection quoting its type sketch. `## Design` is how the design decisions reach a cleared session, a dispatched
 worker's brief, and the published plan; the design directory itself is never published. A phase
 cites the subsection it implements rather than paraphrasing it.

@@ -9,7 +9,8 @@ DEFAULT_REGISTRY="$PLUGIN_ROOT/reference/benchmarks.json"
 usage() {
   cat <<'EOF'
 fetch-boards: fetch enabled benchmark registry pages via scripts/fetch-docs.sh.
-Fetches only rows that can lead (status not support-only, provider_own false).
+Fetches only rows that can lead (status not support-only, provider_own false), and with
+--task-type none when those rows hold fewer than two distinct task sets.
 
 Usage:
   fetch-boards --out <dir> [--manifest <file>] [--registry <file>]
@@ -241,15 +242,22 @@ jq -r --arg wt "$TASK_TYPE" --slurpfile src "$SOURCES_JSON" '
   | select($en == true)
   | select($wt == "" or ((.workloads | index($wt)) != null))
   | select((.status // "permanent") != "support-only" and (.provider_own // false) != true)
-  | [.id, .link, ((.freshness_seconds // 86400) | tostring), (.expect // "")]
+  | [.id, .link, ((.freshness_seconds // 86400) | tostring), (.task_set // .id | ascii_downcase | gsub("^\\s+|\\s+$"; "")), (.expect // "")]
   | @tsv
 ' "$MERGED_REGISTRY" >"$ROWS_TSV" || die "failed to read rows from $REGISTRY"
 
 BOARDS_JSONL="$WORK/boards.jsonl"
 : >"$BOARDS_JSONL"
 
+if [[ -n "$TASK_TYPE" && "$(cut -f4 "$ROWS_TSV" | tr -d '\r' | sort -u | grep -c .)" -lt 2 ]]; then
+  jq -Rc 'split("\t") | {source_id: .[0], url: .[1], state: "unread", stale: false,
+    reason: "not-fetched: fewer than two independent sources can lead", parsed_rows: 0}' \
+    "$ROWS_TSV" >"$BOARDS_JSONL" || die "cannot record the skipped boards"
+  : >"$ROWS_TSV"
+fi
+
 idx=0
-while IFS=$'\t' read -r row_id row_link row_max_age row_expect; do
+while IFS=$'\t' read -r row_id row_link row_max_age _ row_expect; do
   row_id="${row_id%$'\r'}"
   row_link="${row_link%$'\r'}"
   row_max_age="${row_max_age%$'\r'}"

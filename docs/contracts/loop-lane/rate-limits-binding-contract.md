@@ -34,11 +34,15 @@ quality.
 [claude-code-account-rotation](https://github.com/melodic-software/claude-code-account-rotation)
 tool switches only on a human click, and its README lists running the loop lanes while rotating as
 outside its first version: a lane whose operator switches accounts relies on the floor's
-**Account switch** bullet and the known gaps in [rate-limits-binding-gaps.md](rate-limits-binding-gaps.md).
+**Account switch** rule and the known gaps in [rate-limits-binding-gaps.md](rate-limits-binding-gaps.md).
+
+**The two rules that bind only a paused lane are not inlined.** The Monitor and account-switch rules
+sit in the reader contract below the floor block and in `lib/paused-wait.md`, whose synced copies the
+lanes read while paused. The launch-prompt template has no file beside it, so it carries both.
 
 **A named check enforces the rule.** `scripts/check-loop-lane-floor-drift.sh` extracts the floor
 block from the reader contract and compares it against an explicit registry of every surface that
-inlines it: the three lane bodies, the `docs-hygiene` `extract-ssot` orchestrated mode, the
+inlines it (and the paused-only block against `lib/paused-wait.md` and the prompt template): the three lane bodies, the `docs-hygiene` `extract-ssot` orchestrated mode, the
 `source-control` `pull-request` watch handoff, and the launch-prompt template
 `prompts/loops/parked-decisions-prompt.md`. The five prose copies must match byte for byte; the
 prompt template carries the floor inside a blockquote re-wrapped to a narrower column, so its
