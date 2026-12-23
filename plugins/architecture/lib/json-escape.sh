@@ -16,3 +16,8 @@ json_escape() {
   # shellcheck disable=SC2034 # read by the scripts that source this file
   JSON_ESC="$s"
 }
+
+json_escaped() {
+  json_escape "$1"
+  printf '%s' "$JSON_ESC"
+}

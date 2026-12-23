@@ -4,6 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FACTS="$SCRIPT_DIR/portfolio-facts.sh"
 EDGES="$SCRIPT_DIR/reference-edges.sh"
+# shellcheck source=plugins/architecture/lib/json-escape.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
 
@@ -180,17 +182,16 @@ emit_array() {
   printf '  ]%s\n' "$3"
 }
 
-json_escape() {
-  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
-}
+json_escape "$remote_text"
+remote_json="$JSON_ESC"
 
 if [[ -z "$compare_to" ]]; then
   printf '{\n'
   printf '  "schema_version": 1,\n'
   printf '  "generated_on": "%s",\n' "$(date -u +%Y-%m-%d)"
-  printf '  "discovery_source": "%s",\n' "$(json_escape "$source_text")"
-  printf '  "remote": "%s",\n' "$(json_escape "$remote_text")"
-  printf '  "subject_owner": "%s",\n' "$(json_escape "$subject_owner")"
+  printf '  "discovery_source": "%s",\n' "$(json_escaped "$source_text")"
+  printf '  "remote": "%s",\n' "$remote_json"
+  printf '  "subject_owner": "%s",\n' "$(json_escaped "$subject_owner")"
   emit_array repositories "$(printf '%s\n' "$facts_out" | awk "$SPLIT_AWK"'
     NF {
       n = split_object($0, k, v)
@@ -274,8 +275,8 @@ done < <(
 )
 
 old_remote="$(sed -n 's/^[[:space:]]*"remote"[[:space:]]*:[[:space:]]*"\(.*\)".*$/\1/p' "$compare_to" | head -1)"
-if [[ "$old_remote" != "$remote_text" ]]; then
-  report="$report"'  NOT COMPARABLE: the committed record was built with remote "'"$old_remote"'" and this run declares "'"$remote_text"'".'$'\n'
+if [[ "$old_remote" != "$remote_json" ]]; then
+  report="$report"'  NOT COMPARABLE: the committed record was built with remote "'"$old_remote"'" and this run declares "'"$remote_json"'".'$'\n'
   report="$report"'  Repositories present only in the record are reported below, but a posture mismatch, not their removal, may explain them.'$'\n'
 fi
 
