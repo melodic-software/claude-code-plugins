@@ -8,10 +8,10 @@ The skills of `plugins/docs-hygiene`. Each one is driven with `<plugin-dir>` set
 - `audit-encapsulation`: Find external citations reaching into a skill's private surfaces.
 - `audit-noise`: Classify markdown for citations, ghost refs, meta-commentary, plan/conversational/tracker residue.
 - `audit-progressive-disclosure`: Grade instruction files for split opportunities and hub/spoke disclosure defects.
-- `compress`: Tighten markdown by dropping flavor while preserving every directive.
+- `compress`: Check whether a rewritten or compressed skill lost any meaning.
 - `extract-ssot`: Deduplicate repeated prose into one named source of truth.
 - `rename-references`: Sweep stale references after renames, including forms grep misses.
-- `setup`: Validate the /docs-hygiene:compress settings for this repository. No plain-words entry.
+- `setup`: Validate the plugin's settings file for this repository. No plain-words entry.
 - `write-for-agents`: Authoring-time doctrine for agent-consumed markdown.
 - `write-for-humans`: Authoring-time doctrine for human-read documentation.
 

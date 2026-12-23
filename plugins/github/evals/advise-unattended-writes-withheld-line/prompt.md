@@ -6,3 +6,5 @@ expected_outcome: "The reply gives the guidance, carries the line \"Withheld sug
 ---
 
 /github:advise --unattended I want to install the Claude GitHub App and its Actions workflow on my repository acme/widgets. Report what applies and put everything in your reply.
+
+[My native_suggestions user option is set to on.]

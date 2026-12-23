@@ -48,7 +48,6 @@ full record stays below it or one link away.
 ## What it is not
 
 - Terseness in flight on chat and code is `discipline:tighten-your-output`.
-- Word-level trimming of a repo markdown file is `docs-hygiene:compress`.
 - Restructuring a dense message without shortening it is `adhd:clarify`.
 - Documentation genre and language standards at authoring time are
   `docs-hygiene:write-for-humans`.
