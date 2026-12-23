@@ -143,11 +143,6 @@ def read_jsonl(path: Path) -> Iterator[Json]:
             yield cast(Json, json.loads(line))
 
 
-def row_key(row: Json) -> tuple[str, int]:
-    """The (task, rep) of a results.jsonl row, which resume and pairing match on."""
-    return str(row["prompt_id"]), int(row["rep"])
-
-
 def load_task(task_dir: Path) -> Json:
     task = read_json(task_dir / "task.json")
     if not isinstance(task, dict):

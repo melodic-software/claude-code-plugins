@@ -589,7 +589,10 @@ class Runner:
         path = self.arm_dir(arm) / "results.jsonl"
         if not path.is_file():
             return set()
-        return {checklib.row_key(row) for row in checklib.read_jsonl(path)}
+        return {
+            (str(row["prompt_id"]), int(row["rep"]))
+            for row in checklib.read_jsonl(path)
+        }
 
     def append(self, arm: Json, name: str, record: Json) -> None:
         with self.lock, (self.arm_dir(arm) / name).open("a", encoding="utf-8") as out:

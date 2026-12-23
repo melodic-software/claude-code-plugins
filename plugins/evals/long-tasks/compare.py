@@ -38,17 +38,18 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-
-import checklib  # noqa: E402
-
 Json = dict[str, Any]
 Key = tuple[str, int]
 Pair = tuple[Key, Json, Json]
 
 MIN_PYTHON = (3, 12)
-NOISE_REPORT = HERE.parent / "skills" / "plugin-eval" / "scripts" / "noise-report.py"
+NOISE_REPORT = (
+    Path(__file__).resolve().parents[1]
+    / "skills"
+    / "plugin-eval"
+    / "scripts"
+    / "noise-report.py"
+)
 RATIO_METRICS = (
     "output_tokens",
     "input_tokens",
@@ -91,7 +92,12 @@ def load_rows(arm_dir: str | Path) -> dict[Key, Json]:
     path = Path(arm_dir) / "results.jsonl"
     if not path.is_file():
         raise ValueError(f"{arm_dir} has no results.jsonl")
-    return {checklib.row_key(row): row for row in checklib.read_jsonl(path)}
+    rows: dict[Key, Json] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            row = cast(Json, json.loads(line))
+            rows[(str(row["prompt_id"]), int(row["rep"]))] = row
+    return rows
 
 
 def metric_value(row: Json, metric: str) -> float | None:
