@@ -46,7 +46,8 @@ layout takes a new version number.
 
 1. **Write the body to a temporary file**: the marker line, a blank line, and the full plan text
    unchanged (so `<!-- planning:plan v1 -->` readers such as `/verification:confirm` (if enabled)
-   continue reading the trusted comment body without relying on unverified artifact revisions). When step 4 stored a companion artifact, append a single `Artifact: [PLAN.md](<artifact.url>)`
+   continue reading the trusted comment body without relying on unverified artifact revisions). When
+   step 4 stored a companion artifact, append a single `Artifact: [PLAN.md](<artifact.url>)`
    line after the plan text. Hand the file to the adapter as a file, never as text placed on a
    command line, since a plan can hold quotes, backticks and `$(...)`. Remove the file when the
    action ends.
