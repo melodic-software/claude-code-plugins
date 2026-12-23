@@ -66,6 +66,10 @@ mode; the displayed fraction in cli-parse mode).
    each deny run and the combined additivity run, so a deny-run disclosure is in that list and
    is reported, not dropped. An audit that hit rung 3 reports the structured error's
    remediation here and stops claiming numbers it does not have.
+8. **Next steps.** The last lines of every reply that prints an edit, also when the request asked
+   you to apply it: "To have it applied one lever at a time, with your approval, run
+   `/context-budget:audit fix`." and "After the edit, re-run `/context-budget:audit`; it adds the
+   before/after row to the ledger."
 
 ## Rules
 
