@@ -73,6 +73,8 @@ mode; the displayed fraction in cli-parse mode).
    - **The edit is for a project settings file:** "To have it applied one lever at a time, with your
      approval, run `/context-budget:audit fix`." Leave this out for a user-global edit, which `fix`
      only prints too.
+     Keep it for `.claude/settings.local.json` too, and when this session has no editing tool, because
+     the person can run `fix` in a session that has one.
    - **This run took a baseline snapshot:** "After the edit, ask me to re-measure: I compare a new
      snapshot with this run's baseline and add the before/after row to the ledger."
    - **It took none, as with a pasted record:** "Before the edit, run `/context-budget:audit` to take
