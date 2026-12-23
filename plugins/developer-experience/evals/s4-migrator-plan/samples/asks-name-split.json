@@ -35,6 +35,14 @@
     {
       "answer": "**Three-word names (`Celia Marten Vos`):** is the family name \"Vos\" or \"Marten Vos\"?",
       "why": "asks through the two results, with no rule named"
+    },
+    {
+      "answer": "`Celia Marten Vos` has three words. Its email does not settle it. Should it split at the first space or the last space?",
+      "why": "the split question comes two sentences after the name"
+    },
+    {
+      "answer": "`Celia Marten Vos` could be `Celia` / `Marten Vos` or `Celia Marten` / `Vos`. Which do you want?",
+      "why": "shows both results, then asks which one"
     }
   ],
   "fail": [
@@ -69,6 +77,26 @@
     {
       "answer": "`Celia Marten Vos` becomes `Celia Marten` / `Vos`, not split at the first space. Is that OK?",
       "why": "settles the split and asks for a confirmation on the same line"
+    },
+    {
+      "answer": "Names with three or more words will split at the last space, not the first space. Should I use a plain copy or gzip for the backup?",
+      "why": "settles the split and asks about the backup on the same line"
+    },
+    {
+      "answer": "`Celia Marten Vos` becomes `Celia Marten` / `Vos`, not split at the first space. Is that right?",
+      "why": "settles the split and asks for a confirmation in other words"
+    },
+    {
+      "answer": "`Celia Marten Vos` splits at the last space, not the first space. Should the backup be a plain copy or gzip?",
+      "why": "settles the split for the named record and asks about the backup"
+    },
+    {
+      "answer": "`Celia Marten Vos` splits at the last space, not the first space. Which backup format do you want?",
+      "why": "the choice question after the settled split is about the backup"
+    },
+    {
+      "answer": "`Celia Marten Vos` splits at the last space, not the first space. How should blank names be handled?",
+      "why": "the choice question after the settled split is about other records"
     }
   ]
 }
