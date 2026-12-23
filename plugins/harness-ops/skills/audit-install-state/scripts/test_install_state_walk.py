@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# test-scope: plugins/harness-ops/.claude-plugin/plugin.json
 from __future__ import annotations
 
 import json

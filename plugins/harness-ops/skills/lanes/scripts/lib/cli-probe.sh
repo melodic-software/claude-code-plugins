@@ -1,4 +1,3 @@
-# Sourced by lane-launcher.sh and restart-consumer.sh: CLI version floor, bounded calls, schedule text.
 # shellcheck shell=bash
 
 PERMISSION_PROMPTS_MIN_VERSION="2.1.259"
