@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# test-scope: plugins/code-tidying/scripts/ps-tokens.ps1
 """Black-box tests for commented-out-code.py.
 
 Each language gets a prose comment that must NOT be flagged and a commented-out

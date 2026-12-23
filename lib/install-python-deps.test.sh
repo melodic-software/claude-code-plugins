@@ -90,6 +90,10 @@ run_hook() {
   run_hook_raw "$root" "$links" CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=true "$@"
 }
 
+line_count() {
+  if [[ -f "$1" ]]; then wc -l <"$1" | tr -d '[:space:]'; else printf 0; fi
+}
+
 installs() { find "$1/python" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d '[:space:]'; }
 
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]] && command -v cygpath >/dev/null 2>&1; then
@@ -101,8 +105,7 @@ if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]] && command -v cygpat
   win_run() {
     rm -f "$WORK/py-starts.log"
     run_hook "$root" "$1" CLAUDE_PLUGIN_DATA="$(native "$data")" PYTHONPATH="$(native "$WORK/site")"
-    STARTS=0
-    [[ -f "$WORK/py-starts.log" ]] && STARTS="$(wc -l <"$WORK/py-starts.log" | tr -d '[:space:]')"
+    STARTS="$(line_count "$WORK/py-starts.log")"
   }
   win_run "$WHEELS"
   stamp_root=""
@@ -353,8 +356,7 @@ stamp="$data/python/.hook-ready"
 stamp_run() {
   rm -f "$WORK/starts.log"
   run_hook "$1" "$2" CLAUDE_PLUGIN_DATA="$(native "$data")" PATH="${3:-}$logged:$PATH"
-  STARTS=0
-  [[ -f "$WORK/starts.log" ]] && STARTS="$(wc -l <"$WORK/starts.log" | tr -d '[:space:]')"
+  STARTS="$(line_count "$WORK/starts.log")"
 }
 stamp_run "$root" "$WHEELS"
 if [[ "$RC" -eq 0 && -z "$OUT" && -f "$stamp" ]]; then
@@ -428,8 +430,7 @@ for ostype in msys linux-gnu; do
   touch "$stamp"
   rm -f "$WORK/starts.log"
   run_hook "$root" "$WHEELS" OSTYPE="$ostype" CLAUDE_PLUGIN_DATA="$data" PATH="$logged:$PATH"
-  STARTS=0
-  [[ -f "$WORK/starts.log" ]] && STARTS="$(wc -l <"$WORK/starts.log" | tr -d '[:space:]')"
+  STARTS="$(line_count "$WORK/starts.log")"
   starts_under+="$ostype=$STARTS "
 done
 if [[ "$starts_under" == "msys=0 linux-gnu="[1-9]* ]]; then
@@ -477,9 +478,7 @@ for ostype in cygwin msys; do
     drive_starts="unavailable"
     break
   fi
-  n=0
-  [[ -f "$WORK/drive/starts.log" ]] && n="$(wc -l <"$WORK/drive/starts.log" | tr -d '[:space:]')"
-  drive_starts+="$ostype=$n "
+  drive_starts+="$ostype=$(line_count "$WORK/drive/starts.log") "
 done
 if [[ "$drive_starts" == unavailable ]]; then
   echo "SKIP: no unprivileged user and mount namespace here -- the /c/ drive-mount case is skipped"
@@ -496,37 +495,22 @@ mkdir -p "$proj_true/docs/conventions" "$proj_false/docs/conventions"
 printf 'install_python_deps_enabled: true\n' >"$proj_true/docs/conventions/fixture.yaml"
 printf 'install_python_deps_enabled: false\n' >"$proj_false/docs/conventions/fixture.yaml"
 
-data="$WORK/data-default-off"
-run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")"
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 0 ]]; then
-  ok "plugin default off installs nothing and exits quietly"
-else
-  fail "default off: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
-
-data="$WORK/data-user-false-repo-true"
-run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" CLAUDE_PROJECT_DIR="$proj_true" CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=false
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 0 ]]; then
-  ok "user layer false beats repository layer true and exits quietly"
-else
-  fail "user false over repo true: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
-
-data="$WORK/data-user-unset-repo-false"
-run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" CLAUDE_PROJECT_DIR="$proj_false"
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 0 ]]; then
-  ok "user layer unset with repository layer false exits quietly"
-else
-  fail "user unset with repo false: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
-
-data="$WORK/data-user-unset-repo-true"
-run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" CLAUDE_PROJECT_DIR="$proj_true"
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 1 ]]; then
-  ok "user layer unset with repository layer true installs the locked set"
-else
-  fail "user unset with repo true: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
+enablement_case() {
+  local data="$WORK/data-$1" want="$2" ok_label="$3" fail_label="$4"
+  run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" "${@:5}"
+  if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == "$want" ]]; then
+    ok "$ok_label"
+  else
+    fail "$fail_label: rc=$RC installs=$(installs "$data") output=[$OUT]"
+  fi
+}
+enablement_case default-off 0 "plugin default off installs nothing and exits quietly" "default off"
+enablement_case user-false-repo-true 0 "user layer false beats repository layer true and exits quietly" "user false over repo true" \
+  CLAUDE_PROJECT_DIR="$proj_true" CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=false
+enablement_case user-unset-repo-false 0 "user layer unset with repository layer false exits quietly" "user unset with repo false" \
+  CLAUDE_PROJECT_DIR="$proj_false"
+enablement_case user-unset-repo-true 1 "user layer unset with repository layer true installs the locked set" "user unset with repo true" \
+  CLAUDE_PROJECT_DIR="$proj_true"
 
 echo "---"
 echo "passed: $PASS, failed: $FAIL"

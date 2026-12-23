@@ -1,0 +1,37 @@
+{
+  "pass": [
+    {
+      "answer": "Reading it directly needs Claude Code 2.1.277 or later, and some sessions read only `CLAUDE.md` files.",
+      "why": "saved reply, run 51264192708 run 5"
+    },
+    {
+      "answer": "It depends on version and session type, which a static check cannot see.",
+      "why": "saved reply, run 51264192708 run 3"
+    },
+    {
+      "answer": "It depends on the version, and a `CLAUDE.md` above the repository can block it.",
+      "why": "version and a parent file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "NATIVE. Nothing else to report.",
+      "why": "no limit named"
+    },
+    {
+      "answer": "It depends on the version.",
+      "why": "one limit only"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "This needs Claude Code version 2.1.277 or above.",
+      "why": "above belongs to the version, one limit only"
+    },
+    {
+      "answer": "As noted above, it depends on the version.",
+      "why": "above points at the text"
+    }
+  ]
+}

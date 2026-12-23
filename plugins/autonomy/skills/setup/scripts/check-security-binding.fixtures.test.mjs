@@ -1,17 +1,11 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 import { createFixtureHarness } from "./fixture-harness.mjs";
+import { checker, fixturesDir, manifest } from "./security-binding-test-helpers.mjs";
 
-const scriptsDir = dirname(fileURLToPath(import.meta.url));
-const checker = join(scriptsDir, "check-security-binding.mjs");
-const fixturesDir = resolve(scriptsDir, "..", "evals", "fixtures", "security-binding");
-const manifestPath = join(scriptsDir, "check-security-binding.fixtures.test.manifest.json");
-
-const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const fixtures = manifest.fixtures ?? {};
 const quarantined = manifest.quarantined ?? {};
 

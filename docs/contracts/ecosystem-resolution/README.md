@@ -5,8 +5,8 @@ framework, tool, library and command choices. A generic skill reads those choice
 repository it works in; it ships none of its own.
 
 This directory is the source of truth: this README (run kinds, recording, the record table,
-carriers, versioning), [`generic-resolution.md`](generic-resolution.md) (the seven-step text a
-carrier plugin holds as a synced copy) and [`CHANGELOG.md`](CHANGELOG.md) (version history).
+carriers, versioning) and [`generic-resolution.md`](generic-resolution.md) (the seven-step text a
+carrier plugin holds as a synced copy).
 
 ## Scope
 
@@ -115,7 +115,7 @@ A carrier is a plugin holding a synced copy of a contract text; here, of `generi
 ## Versioning
 
 The contract version is the `ecosystem-resolution` key in `generic-resolution.md`'s frontmatter,
-so every copy states which version it carries. [`CHANGELOG.md`](CHANGELOG.md) records each change.
+so every copy states which version it carries. Git history records each change.
 
 - A wording change: patch.
 - A new record row, or a new signal in the detector: minor.

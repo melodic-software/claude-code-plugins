@@ -50,17 +50,18 @@ LISTED="$(WIT_STORAGE_DIR="$STORE" bash "$FS" --label "area: ci")"
 assert_eq "--label past an unlabeled ceiling → exit 0" "0" "$?"
 assert_eq "--label lists the labeled item only" "local-markdown:local/markdown#5" "$(jq -r '[.items[].id] | join(",")' <<<"$LISTED")"
 assert_eq "--label listing under the ceiling is complete" "false" "$(jq -c '.truncated' <<<"$LISTED")"
+assert_eq "a created item carries a UTC created_at" "true" \
+  "$(jq -r '.items[0].created_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")' <<<"$LISTED")"
 LISTED="$(WIT_STORAGE_DIR="$STORE" bash "$FS" --label "area")"
 assert_eq "--label matches whole label names, not substrings" "0" "$(jq '.items | length' <<<"$LISTED")"
 assert_usage_error "$S" --label
 
-assert_eq "a created item carries a UTC created_at" "true" \
-  "$(jq -r '.items[0].created_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")' <<<"$(WIT_STORAGE_DIR="$STORE" bash "$FS" --label "area: ci")")"
 grep -v '^created_at: ' "$STORE/5.md" >"$STORE/5.md.old"
 mv "$STORE/5.md.old" "$STORE/5.md"
+LISTED="$(WIT_STORAGE_DIR="$STORE" bash "$FS" --label "area: ci")"
 assert_eq "an item without the field reads created_at null" "null" \
-  "$(jq -c '.items[0].created_at' <<<"$(WIT_STORAGE_DIR="$STORE" bash "$FS" --label "area: ci")")"
+  "$(jq -c '.items[0].created_at' <<<"$LISTED")"
 assert_eq "a row carries milestone as null: this adapter has no milestones" "true" \
-  "$(jq -c '.items[0] | has("milestone") and .milestone == null' <<<"$(WIT_STORAGE_DIR="$STORE" bash "$FS" --label "area: ci")")"
+  "$(jq -c '.items[0] | has("milestone") and .milestone == null' <<<"$LISTED")"
 
 [[ $FAILED -eq 0 ]] || exit 1

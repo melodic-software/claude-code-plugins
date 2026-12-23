@@ -3,6 +3,28 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.14.2] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [2.14.1] - 2026-12-23
+
+### Fixed
+
+- `/code-tidying:batch-simplify` shows the result of each group's checks in the report table of a time-window or branch run. It could show `verification: skipped (light)` there, which belongs to repo mode.
+
+## [2.14.0] - 2026-12-23
+
+### Added
+
+- `comment-policy.schema.json` accepts `doc_scope` and `doc_max_lines`, two keys for a comment lint that judges doc comments.
+
+### Changed
+
+- Repaired a dead section link in `audit-dead-code`. Behavior is unchanged.
+
 ## [2.13.3] - 2026-12-23
 
 ### Changed

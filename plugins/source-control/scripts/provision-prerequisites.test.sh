@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v node >/dev/null 2>&1 || skip_suite "node not available"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 fake_bin="$TEST_TMPDIR/fake-npm-bin"

@@ -108,4 +108,4 @@ workflows, labels, or sections:
 
 ### Output and posting contracts
 
-[lane-output-format.md](lane-output-format.md), [posting-lanes.md](posting-lanes.md), [CHANGELOG.md](CHANGELOG.md)
+[lane-output-format.md](lane-output-format.md), [posting-lanes.md](posting-lanes.md)

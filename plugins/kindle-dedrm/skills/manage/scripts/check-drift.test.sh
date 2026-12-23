@@ -69,11 +69,11 @@ assert_file "shipped sources.md sits next to the script" \
 TMP="$(mktemp -d)"
 trap 'rm -rf "${TMP}"' EXIT
 
-awk '
-  /^pin\(\)/ { keep = 1 }
-  keep { print }
-  keep && /^}$/ { exit }
-' "${SUT}" >"${TMP}/pin.sh"
+load_sut_function() {
+  sed -n "/^$1()/,/^}\$/p" "${SUT}" >"${TMP}/$1.sh"
+  # shellcheck source=/dev/null
+  source "${TMP}/$1.sh"
+}
 
 cat >"${TMP}/versions.md" <<'EOF'
 ## Kindle for PC
@@ -90,8 +90,7 @@ cat >"${TMP}/versions.md" <<'EOF'
 | Installer URL | `https://example.test/other.exe` |
 EOF
 
-# shellcheck source=/dev/null
-source "${TMP}/pin.sh"
+load_sut_function pin
 got="$(pin "${TMP}/versions.md" "Kindle for PC" "Installer URL")"
 assert_eq "pin() reads the labeled row in the named section" \
   "https://example.test/kindle.exe" "${got}"
@@ -108,13 +107,7 @@ fi
 assert_contains "missing-pin error names the file" "$(cat "${TMP}/pin.err")" \
   "${TMP}/versions.md"
 
-awk '
-  /^http_status\(\)/ { keep = 1 }
-  keep { print }
-  keep && /^}$/ { exit }
-' "${SUT}" >"${TMP}/http_status.sh"
-# shellcheck source=/dev/null
-source "${TMP}/http_status.sh"
+load_sut_function http_status
 
 mkdir -p "${TMP}/bin-ok" "${TMP}/bin-down"
 printf '#!/usr/bin/env bash\nprintf 200\n' >"${TMP}/bin-ok/curl"

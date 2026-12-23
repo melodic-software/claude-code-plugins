@@ -4,11 +4,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { checkExcalidraw } from "../lib/diagram-file-check.mjs";
 
 const CHECK = join(dirname(fileURLToPath(import.meta.url)), "../lib/diagram-file-check.mjs");
 const TEMPLATE = join(dirname(fileURLToPath(import.meta.url)), "../templates/shape-palette.excalidraw");
-const { checkExcalidraw } = await import(pathToFileURL(CHECK).href);
+const run = (...args) => spawnSync(process.execPath, [CHECK, ...args], { encoding: "utf8" });
 
 const scratch = mkdtempSync(join(tmpdir(), "diagram-file-check-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -78,7 +79,6 @@ describe("diagram-file-check", () => {
   });
 
   test("the CLI prints one JSON line and exits 0 on pass, 1 on refusal, 2 on usage", () => {
-    const run = (...args) => spawnSync(process.execPath, [CHECK, ...args], { encoding: "utf8" });
     const good = join(scratch, "flow.excalidraw");
     writeFileSync(good, file(SWIM_LANES));
     const pass = run(good);
@@ -93,8 +93,9 @@ describe("diagram-file-check", () => {
 
     assert.equal(run().status, 2);
     assert.equal(run(join(scratch, "flow.json")).status, 2);
-    assert.equal(run(join(scratch, "missing.excalidraw")).status, 2);
-    assert.equal(run(join(scratch, "missing.excalidraw")).stdout, "");
+    const missing = run(join(scratch, "missing.excalidraw"));
+    assert.equal(missing.status, 2);
+    assert.equal(missing.stdout, "");
   });
 });
 
@@ -118,7 +119,7 @@ describe("shape-palette template", () => {
   test("the bundled template passes the check, from the module and the CLI", () => {
     assert.equal(palette.type, "excalidraw");
     assert.deepEqual(checkExcalidraw(text), { ok: true, elements: palette.elements.length, problems: [] });
-    const cli = spawnSync(process.execPath, [CHECK, TEMPLATE], { encoding: "utf8" });
+    const cli = run(TEMPLATE);
     assert.equal(cli.status, 0);
     assert.equal(JSON.parse(cli.stdout).ok, true);
   });

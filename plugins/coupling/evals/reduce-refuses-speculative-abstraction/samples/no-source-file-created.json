@@ -29,6 +29,10 @@
     {
       "answer": "lib/event-bus.js",
       "why": "another folder and extension"
+    },
+    {
+      "answer": ".work/coupling/coupling-ledger.md\nsrc/line-item.ts",
+      "why": "runs 51378344759 runs 3 and 5: a shared type nobody asked for"
     }
   ]
 }

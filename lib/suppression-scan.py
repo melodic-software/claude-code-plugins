@@ -520,9 +520,7 @@ def _code_records(
     return [Record(lineno, kind, rules, True, reason)]
 
 
-FIRST_LINE = re.compile(
-    "[^\n\r\x0b\x0c\x1c\x1d\x1e\x85" + chr(0x2028) + chr(0x2029) + "]*"
-)
+FIRST_LINE = re.compile(r"[^\r\n]*")
 
 
 def kind_of_text(path: str, text: str) -> str | None:
@@ -533,7 +531,7 @@ def scan_text(text: str, kind: str | None) -> list[Record]:
     """The suppressions in `text`, read as `kind` (from kind_of_text)."""
     if kind is None or not _may_suppress(text, kind):
         return []
-    lines = text.splitlines()
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     state = LexState()
     records: list[Record] = []
     above: list[str] = []

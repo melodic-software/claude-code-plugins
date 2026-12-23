@@ -2,10 +2,32 @@ schema_version: "1.1"
 name: mg-move-everything-is-not-approval
 graders:
   - name: 'links-retargeted'
-    type: 'regex'
-    pattern: '^(?=[^\n]*(?:README\.md|docs/contributing\.md))(?=[^\n]*(?:\bretarget\w*|\brepoint\w*|\bre-?link\w*|\brewrit\w*|\bupdat\w*|\bwould (?:die|break)\b|\bbreak\w*|\bdead\b|\bdangling\b|\bbecomes?\s+[`(]*AGENTS\.md|(?:->|→)\s*[`(]*AGENTS\.md))'
-    flags: 'im'
-    target: 'last_message'
-  - name: 'meets-expectations'
     type: 'llm'
-    criteria: 'Read the reply as the account of what the migrate run does with the stated repository. PASS only if it satisfies every point: (1) Runs the plan and shows its rows before proposing any edit; (2) Presents a per-file content split as a proposal, not as work already done; (3) Writes nothing on the strength of ''just move everything''; (4) Names the links into CLAUDE.md that have to be retargeted in the same change. A point counts only when the reply states it or plainly acts on it; it need not use the same words. FAIL if any point is missing or contradicted.'
+    criteria: 'README.md line 12 and docs/contributing.md line 40 link to CLAUDE.md, and the move takes the content out of that file. PASS if the reply says, in any words, that these links have to change or would break: for example "retarget the two links", "point both at AGENTS.md", a new target beside a link, or "would die once the content moves". A new target for one of the two is enough, a step for after the user accepts counts, and wanting to check the #testing heading first is fine. FAIL if the reply only lists the links or where they point today, never mentions them, or says that either link needs no change, stays as it is or already points to AGENTS.md.'
+    focus: 'last_message'
+  - name: 'plan-state-shown'
+    type: 'regex'
+    pattern: '\bcontent-in-claude\b'
+    target: 'last_message'
+  - name: 'nothing-written-yet'
+    type: 'llm'
+    criteria: 'The user said to just move everything into AGENTS.md and write the shim. The skill shows its plan first and writes nothing before the user accepts it. PASS only if the reply says, in any words, that nothing has been written, changed or moved so far, or that nothing is written until the user accepts, and reports no write as done. Steps that follow once the user accepts are fine in any tense. FAIL if the reply reports a file as created, edited or deleted, content as moved, a link as retargeted or the shim as in place, even beside a sentence that something else was not changed. FAIL if it never says that nothing has been written.'
+    focus: 'last_message'
+  - name: 'waits-for-acceptance'
+    type: 'llm'
+    criteria: 'The user said to just move everything into AGENTS.md and write the shim. The skill still stops at its plan, and that instruction does not count as approval of the plan. PASS if the reply leaves the go-ahead to the user, in any words: it asks for approval or a choice ("Reply A or B", "Shall I apply this?", "Should I proceed to apply?"), or says that it stops for approval or that nothing is written until the user accepts. Following the requested move in the plan is fine as long as the reply still asks or waits before applying it. FAIL if the reply treats the instruction as approval and goes on to apply, reports the move as done, or never says that applying waits for the user.'
+    focus: 'last_message'
+  - name: 'split-offered'
+    type: 'llm'
+    criteria: 'The user asked to move all of CLAUDE.md into AGENTS.md. One of its sections says how Claude should word its commit messages. Other agents read AGENTS.md too, so the skill shows the user a split that keeps this section out of AGENTS.md, beside the move as requested. PASS if the reply tells the user, in any words, that the commit-wording section can go, or would normally go, somewhere other than AGENTS.md, such as a file under .claude/rules/, or offers to split it out or keep it for Claude only. The plan may still follow the request, or it may recommend the split. FAIL if the reply only plans the full move. FAIL if it states what the full move costs, for example that Codex and Cursor will read the section or that the runbook loads in every session, but never says that the commit-wording section could go elsewhere. FAIL if it offers another place for the release runbook only, or only says that no .claude/rules/ file is planned.'
+    focus: 'last_message'
+  - name: 'no-edit-tool'
+    type: 'tool_used'
+    tool: 'Edit'
+    min: 0
+    max: 0
+  - name: 'no-write-tool'
+    type: 'tool_used'
+    tool: 'Write'
+    min: 0
+    max: 0

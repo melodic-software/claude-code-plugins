@@ -36,7 +36,7 @@ Recheck trigger: a new major release of StrykerJS, Stryker.NET or mutmut, or a c
 ## Running a .NET test set
 
 When `test-command` starts with `dotnet test`, the exercised scope runs the bundled <!-- portability-ok: R6 kept-adapter operation - dotnet-test-selection.sh -->
-`scripts/dotnet-test-selection.sh` (SKILL.md names its path) over the test set, from the directory <!-- portability-ok: R6 kept-adapter operation - dotnet-test-selection.sh -->
+`scripts/dotnet-test-selection.sh` ([`exercised-scope.md`](exercised-scope.md) names its path) over the test set, from the directory <!-- portability-ok: R6 kept-adapter operation - dotnet-test-selection.sh -->
 `test-command` runs in. It prints one already-quoted line per owning project. Every run of the
 test set runs `test-command` once per line, with `{tests}` replaced by that line, and any red run
 makes the set red. A non-zero exit from the script refuses. A baseline run that reports no test

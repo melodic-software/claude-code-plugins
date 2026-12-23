@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.3] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
 ## [6.0.2] - 2026-12-23
 
 ### Changed

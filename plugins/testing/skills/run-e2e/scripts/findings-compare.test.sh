@@ -5,12 +5,8 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CMP="$HERE/findings-compare.sh"
 SCHEMA="$HERE/../schemas/findings.schema.json"
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
+# shellcheck source=plugins/testing/lib/test-pass-fail.sh
+source "${HERE%/*/*/*}/lib/test-pass-fail.sh"
 same() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected '$3', got '$2'"; fi; }
 
 command -v jq >/dev/null 2>&1 || {

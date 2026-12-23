@@ -11,6 +11,8 @@ const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => readFileSync(join(PLUGIN, path), "utf8");
 const schema = JSON.parse(read("reference/team.schema.json"));
 const defaults = parse(read("reference/defaults.yaml"));
+const resolveWith = (overrides = {}) =>
+  resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user"), ...overrides });
 
 const CONTRACT = {
   version: 1,
@@ -140,14 +142,14 @@ test("every css_* userConfig default equals the shipped default it mirrors", () 
 });
 
 test("the shipped defaults validate against team.schema.json with no error", () => {
-  const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+  const { values, layers } = resolveWith();
   assert.deepEqual(layers[0], { name: "defaults", path: null, state: "loaded", errors: [], error_keys: [] });
   assert.deepEqual(values, CONTRACT);
 });
 
 test("the nested-radius gap limit takes an integer of at least 0 and keeps 24 otherwise", () => {
   const gapWith = (raw) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { css_concentric_radius_max_gap_px: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { css_concentric_radius_max_gap_px: raw } });
     return { gap: values.css.concentric_radius.max_gap_px, error_keys: layers[1].error_keys };
   };
   assert.deepEqual(gapWith("30"), { gap: 30, error_keys: [] });
@@ -158,7 +160,7 @@ test("the nested-radius gap limit takes an integer of at least 0 and keeps 24 ot
 
 test("the gradient count takes an integer of at least 0 and keeps 1 otherwise", () => {
   const countWith = (raw) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { color_gradient_max_per_screen: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { color_gradient_max_per_screen: raw } });
     return { count: values.color.gradient_max_per_screen, error_keys: layers[1].error_keys };
   };
   assert.deepEqual(countWith("2"), { count: 2, error_keys: [] });
@@ -170,7 +172,7 @@ test("the gradient count takes an integer of at least 0 and keeps 1 otherwise", 
 test("the long-form reading size takes an integer of at least 16 and keeps 18 otherwise", () => {
   assert.equal(schema.properties.typography.properties.long_form_body_px.minimum, 16);
   const sizeWith = (raw) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { typography_long_form_body_px: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { typography_long_form_body_px: raw } });
     return { size: values.typography.long_form_body_px, error_keys: layers[1].error_keys };
   };
   assert.deepEqual(sizeWith("20"), { size: 20, error_keys: [] });
@@ -181,7 +183,7 @@ test("the long-form reading size takes an integer of at least 16 and keeps 18 ot
 
 test("the check height takes an integer of at least 1 and keeps 629 otherwise", () => {
   const heightWith = (raw) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { touch_check_height_px: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { touch_check_height_px: raw } });
     return { height: values.touch.check_height_px, error_keys: layers[1].error_keys };
   };
   assert.deepEqual(heightWith("667"), { height: 667, error_keys: [] });
@@ -192,7 +194,7 @@ test("the check height takes an integer of at least 1 and keeps 629 otherwise", 
 
 test("the scroll-reveal switch takes one of its four values and keeps on-request otherwise", () => {
   const revealWith = (raw) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { animation_scroll_reveal: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { animation_scroll_reveal: raw } });
     return { reveal: values.animation.scroll_reveal, error_keys: layers[1].error_keys };
   };
   for (const value of ["on-request", "conditional", "ask", "off"]) assert.deepEqual(revealWith(value), { reveal: value, error_keys: [] });
@@ -201,7 +203,7 @@ test("the scroll-reveal switch takes one of its four values and keeps on-request
 
 test("the recorded reveal width ships empty and takes a whole number of px", () => {
   const widthWith = (raw) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { animation_scroll_reveal_min_width_px: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { animation_scroll_reveal_min_width_px: raw } });
     return { width: values.animation.scroll_reveal_min_width_px, error_keys: layers[1].error_keys };
   };
   assert.deepEqual(widthWith(undefined), { width: null, error_keys: [] });
@@ -212,7 +214,7 @@ test("the recorded reveal width ships empty and takes a whole number of px", () 
 
 test("the both-axes activation takes one of its two approaches and keeps tap-to-activate otherwise", () => {
   const activationWith = (raw) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { touch_both_axes_activation: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { touch_both_axes_activation: raw } });
     return { activation: values.touch.both_axes_activation, error_keys: layers[1].error_keys };
   };
   assert.deepEqual(activationWith("always-active"), { activation: "always-active", error_keys: [] });
@@ -223,7 +225,7 @@ test("the both-axes activation takes one of its two approaches and keeps tap-to-
 
 test("the cleanup order takes a list of the four pass names and refuses anything else", () => {
   const errorKeysWith = (order) => {
-    const { layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults: { ...defaults, animation: { ...defaults.animation, cleanup_order: order } }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { layers } = resolveWith({ defaults: { ...defaults, animation: { ...defaults.animation, cleanup_order: order } } });
     return layers[0].error_keys;
   };
   assert.deepEqual(errorKeysWith(["performance", "opportunities", "review", "removal"]), []);
@@ -235,7 +237,7 @@ test("the cleanup order takes a list of the four pass names and refuses anything
 
 test("the exit factor takes a fraction from 0 to 1 and keeps 0.8 otherwise", () => {
   const factorWith = (raw) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { animation_duration_ms_exit_factor: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { animation_duration_ms_exit_factor: raw } });
     return { factor: values.animation.duration_ms.exit_factor, error_keys: layers[1].error_keys };
   };
   assert.deepEqual(factorWith("0.5"), { factor: 0.5, error_keys: [] });
@@ -247,7 +249,7 @@ test("the exit factor takes a fraction from 0 to 1 and keeps 0.8 otherwise", () 
 
 test("the press scale takes a fraction from 0 to 1 and keeps 0.97 otherwise", () => {
   const scaleWith = (raw) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { animation_scale_press: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { animation_scale_press: raw } });
     return { scale: values.animation.scale.press, error_keys: layers[1].error_keys };
   };
   assert.deepEqual(scaleWith("0.9"), { scale: 0.9, error_keys: [] });
@@ -258,7 +260,7 @@ test("the press scale takes a fraction from 0 to 1 and keeps 0.97 otherwise", ()
 
 test("the control padding takes two CSS length strings and refuses any other list", () => {
   const errorKeysWith = (padding) => {
-    const { layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults: { ...defaults, spacing: { ...defaults.spacing, control_padding: padding } }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { layers } = resolveWith({ defaults: { ...defaults, spacing: { ...defaults.spacing, control_padding: padding } } });
     return layers[0].error_keys;
   };
   assert.deepEqual(errorKeysWith(["0.5rem", "1rem"]), []);
@@ -269,7 +271,7 @@ test("the control padding takes two CSS length strings and refuses any other lis
 
 test("a floor-bounded key refuses a value below its floor and keeps its default", () => {
   const withValue = (name, raw, path) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { [name]: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { [name]: raw } });
     return { value: path.split(".").reduce((o, k) => o[k], values), error_keys: layers[1].error_keys };
   };
   assert.deepEqual(withValue("touch_target_desktop_px", "24", "touch.target_desktop_px"), { value: 24, error_keys: [] });
@@ -282,7 +284,7 @@ test("a floor-bounded key refuses a value below its floor and keeps its default"
 
 test("the press-scale lower limit takes a fraction from 0 to 1 and keeps 0.95 otherwise", () => {
   const limitWith = (raw) => {
-    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { animation_scale_press_min: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    const { values, layers } = resolveWith({ userConfig: { animation_scale_press_min: raw } });
     return { limit: values.animation.scale.press_min, error_keys: layers[1].error_keys };
   };
   assert.deepEqual(limitWith("0.9"), { limit: 0.9, error_keys: [] });

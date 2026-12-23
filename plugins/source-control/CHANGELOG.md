@@ -3,6 +3,44 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.6.8] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+- Extracted the generated `HOLD_PATH_CLASSES` table from `merge-holds.mjs` into sibling `hold-path-classes.json` (synced between `.github/scripts/pr-merge/` and `plugins/source-control/lib/`), tightening the `merge-holds.mjs` line-count ratchets and unblocking `diff_risk.py` modularization.
+
+## [21.6.7] - 2026-12-23
+
+### Changed
+
+- An approval no longer carries over to a push that changes `.github/standards-sync-review-exempt.json`, the list of standards sync files that need no review.
+
+### Fixed
+
+- The commit and worktree references no longer say that a git line in a pre-compute block breaks a worktree session. Git reads stay in body calls because a failed pre-computed command keeps the skill from loading.
+
+## [21.6.6] - 2026-12-23
+
+### Changed
+
+- Removed unused code and repeated logic from the `babysit-prs` scripts.
+
+- The merge hold covers `.github/workflows/on-claude-code-release.yml`, which reads model credentials, and no longer lists the workflows of the deleted `measure-skill-edit` lane.
+
+- Worktree cleanup and reaping skip the full file scan of worktrees used within the last day. Results are the same.
+
+- Section pointers in the config reference and the `babysit-loop` references open the file that holds the section, not the file it was split from.
+
+- The pull request readiness gate and the worktree audit and cleanup instructions now point to the files that hold the review thread reader and the worktree root convention.
+
+- Corrected stale file, section and identifier references in the `babysit-prs` safety and stuck-check reference files.
+
+- Broken pointers in the `pull-request` reference files now name the file that holds the text, and the `gh-artifacts.sh` path resolves from an installed plugin.
+
+- `/source-control:babysit-prs` and `/source-control:babysit-loop`: reference links and names that pointed at moved sections, removed script comments or a wrong setting name now point at the current ones.
+
 ## [21.6.5] - 2026-12-23
 
 ### Changed

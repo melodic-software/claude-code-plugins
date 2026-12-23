@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/dead-code-scan.sh"
 FIXTURES="$SCRIPT_DIR/../evals/fixtures"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -522,16 +522,14 @@ assert_not_contains "clean is not scanned-zero-files" "$clean_out" "scanned-zero
 assert_contains "clean has zero findings" "$clean_out" "Summary total: files-with-findings=0 T1=0 T2=0 T3=0"
 assert_contains "scanned-zero-files has zero findings too" "$zero_out" "Summary total: files-with-findings=0 T1=0 T2=0 T3=0"
 
-knip_rc1="$(cd "$TS_REPO" && FAKE_KNIP_OUT="$FIXTURES/knip-report.json" FAKE_KNIP_EXIT=1 bash "$SCAN" --analyzer knip 2>/dev/null)"
 knip_rc0="$(cd "$TS_REPO" && FAKE_KNIP_OUT="$FIXTURES/knip-report.json" FAKE_KNIP_EXIT=0 bash "$SCAN" --analyzer knip 2>/dev/null)"
 knip_rc2="$(cd "$TS_REPO" && FAKE_KNIP_OUT="$FIXTURES/knip-report.json" FAKE_KNIP_EXIT=2 bash "$SCAN" --analyzer knip 2>/dev/null)"
-assert_equal "knip exit 1 and exit 0 give the same report" "$knip_rc1" "$knip_rc0"
+assert_equal "knip exit 1 and exit 0 give the same report" "$knip_out" "$knip_rc0"
 assert_equal "knip exit 2 and exit 0 give the same report" "$knip_rc2" "$knip_rc0"
 
-vul_rc3="$(cd "$PY_REPO" && FAKE_VULTURE_OUT="$FIXTURES/vulture-report.txt" FAKE_VULTURE_EXIT=3 bash "$SCAN" --analyzer vulture 2>/dev/null)"
 vul_rc0="$(cd "$PY_REPO" && FAKE_VULTURE_OUT="$FIXTURES/vulture-report.txt" FAKE_VULTURE_EXIT=0 bash "$SCAN" --analyzer vulture 2>/dev/null)"
 vul_rc1="$(cd "$PY_REPO" && FAKE_VULTURE_OUT="$FIXTURES/vulture-report.txt" FAKE_VULTURE_EXIT=1 bash "$SCAN" --analyzer vulture 2>/dev/null)"
-assert_equal "vulture exit 3 and exit 0 give the same report" "$vul_rc3" "$vul_rc0"
+assert_equal "vulture exit 3 and exit 0 give the same report" "$vul_out" "$vul_rc0"
 assert_equal "vulture exit 1 alone does not degrade the analyzer" "$vul_rc1" "$vul_rc0"
 
 knip_rc1_empty="$(cd "$TS_REPO" && FAKE_KNIP_EXIT=1 bash "$SCAN" --analyzer knip 2>/dev/null)"

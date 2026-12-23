@@ -164,6 +164,6 @@ An adopter with a switch for account-bound tools names it `account_tools_enabled
 
 ## Versioning
 
-This contract is versioned in [`CHANGELOG.md`](CHANGELOG.md). Changing a required row field, the
+This contract is versioned in git history. Changing a required row field, the
 detect rule, the team-file operations or the degradation rule is a major bump; additive guidance is
 a minor bump; docs-only clarification is a patch.
