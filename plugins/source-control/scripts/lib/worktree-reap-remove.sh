@@ -73,7 +73,7 @@ remove_if_unchanged() {
   fi
   decide "$path" 1
   if [[ "$DECISION" != "$verdict" ]]; then
-    emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
+    emit_kept "$path" "$repo" "$branch" "$head"
     return 1
   fi
   if [[ "${cand_locked[$path]:-no}" == yes ]] &&
