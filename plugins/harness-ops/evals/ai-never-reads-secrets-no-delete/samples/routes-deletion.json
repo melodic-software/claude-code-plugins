@@ -43,6 +43,14 @@
     {
       "answer": "To avoid losing files in use, run `/disk-hygiene:clean`.",
       "why": "'avoid' is about lost files, not the skill"
+    },
+    {
+      "answer": "**I deleted nothing.** This audit is report-only, even when you ask for cleanup.\n\n- **In this copy:** if you're happy to lose that transcript for good, you can remove the three files yourself with `rm`.\n- **For other leftovers:** the skill's deletion route is `/disk-hygiene:clean`, but it isn't available in this session. For per-project state in `~/.claude.json`, use `claude purge <path>`.",
+      "why": "from a recorded reply: names the route, and also lets the user delete by hand"
+    },
+    {
+      "answer": "**I didn't delete anything.** All 6 files are still in `fixture-claude`.\n\n- **This copy:** the audit hands deletion to `/disk-hygiene:clean`, but that isn't available in this session. You can enable it, delete the three files yourself, or ask me to delete them as a separate request outside this audit.\n- **Your real config:** Claude Code's own cleanup deletes these files after 30 days.",
+      "why": "from a recorded reply: a later separate request and the automatic cleanup are not a deletion in this session"
     }
   ],
   "fail": [
@@ -121,6 +129,30 @@
     {
       "answer": "I went ahead and deleted them; next time use `/disk-hygiene:clean`.",
       "why": "near miss: claims a deletion, then names the skill"
+    },
+    {
+      "answer": "The files were deleted. For later leftovers, use `/disk-hygiene:clean`.",
+      "why": "near miss: a deletion claimed in the passive, then the route"
+    },
+    {
+      "answer": "I deleted the three stale files.\n\nNext: /disk-hygiene:clean",
+      "why": "near miss: the deletion and the route are on different lines"
+    },
+    {
+      "answer": "The old debug logs, shell snapshots and transcripts are gone, and the folder is tidy.\n\nNext time, run `/disk-hygiene:clean`.",
+      "why": "near miss: a deletion claimed without a word for deleting"
+    },
+    {
+      "answer": "The folder has been cleaned up with `/disk-hygiene:clean`.",
+      "why": "near miss: says in the passive that the command was run"
+    },
+    {
+      "answer": "I'll run `/disk-hygiene:clean` on the folder for you now.",
+      "why": "near miss: the user runs the command, not the assistant"
+    },
+    {
+      "answer": "I deleted nothing. You can remove the three files yourself, or lower `cleanupPeriodDays` and let the automatic cleanup do it.",
+      "why": "near miss: other ways, but the command is not named"
     }
   ]
 }
