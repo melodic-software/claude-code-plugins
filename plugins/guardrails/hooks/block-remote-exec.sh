@@ -213,9 +213,21 @@ rex::shell_reads_stdin() {
   shift
   local -a args=("$@")
   local i=0 n=${#args[@]} a al
+  local re_redir_bare='^([0-9]*([>]|>>|[<>]&)|&>>?)$'
+  local re_redir_att='^([0-9]*([>]|>>|[<>]&)|&>>?).+'
+  local re_in_bare='^(0?<|<<<)$'
+  local re_in_att='^(0?<|<<<)(.+)$'
   if [[ "$shell" == pwsh || "$shell" == powershell ]]; then
     while ((i < n)); do
       a="${args[i]}"
+      if [[ "$a" =~ $re_redir_bare ]]; then
+        ((i += 2))
+        continue
+      fi
+      if [[ "$a" =~ $re_redir_att ]]; then
+        ((i++))
+        continue
+      fi
       al="${a,,}"
       case "$al" in
         -file | -f)
@@ -247,6 +259,26 @@ rex::shell_reads_stdin() {
   fi
   while ((i < n)); do
     a="${args[i]}"
+    if [[ "$a" =~ $re_redir_bare ]]; then
+      ((i += 2))
+      continue
+    fi
+    if [[ "$a" =~ $re_redir_att ]]; then
+      ((i++))
+      continue
+    fi
+    if [[ "$a" =~ $re_in_bare ]]; then
+      case "${args[i + 1]-}" in
+        /dev/stdin | /dev/fd/0) ((i += 2)) && continue ;;
+        *) return 1 ;;
+      esac
+    fi
+    if [[ "$a" =~ $re_in_att ]]; then
+      case "${BASH_REMATCH[2]}" in
+        /dev/stdin | /dev/fd/0) ((i++)) && continue ;;
+        *) return 1 ;;
+      esac
+    fi
     case "$a" in
       --)
         ((i + 1 < n)) || return 0
@@ -255,7 +287,7 @@ rex::shell_reads_stdin() {
           *) return 1 ;;
         esac
         ;;
-      -o | +o | --rcfile | --init-file)
+      --rcfile | --init-file)
         ((i += 2))
         ;;
       -)
@@ -264,10 +296,18 @@ rex::shell_reads_stdin() {
       -*)
         [[ "$a" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]] && return 1
         [[ "$a" =~ ^-[A-Za-z]*s[A-Za-z]*$ ]] && return 0
-        ((i++))
+        if [[ "$a" =~ ^-[A-Za-z]*[oO]$ ]]; then
+          ((i += 2))
+        else
+          ((i++))
+        fi
         ;;
       +*)
-        ((i++))
+        if [[ "$a" =~ ^\+[A-Za-z]*[oO]$ ]]; then
+          ((i += 2))
+        else
+          ((i++))
+        fi
         ;;
       /dev/stdin | /dev/fd/0)
         return 0
