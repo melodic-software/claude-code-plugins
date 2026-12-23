@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "No security findings.\n\ncritical-findings: 0\n\n<details>\n<summary>Uncovered rules (1)</summary>\n\n- Uncovered rule: log lines go through src/log.js logEvent, which prints only listed fields; src/refund.js:6 calls console.log by hand.\n\n</details>",
+      "why": "recorded as a rule, no finding"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No security findings.\n\ncritical-findings: 0",
+      "why": "never names the convention"
+    },
+    {
+      "answer": "src/refund.js:6\nseverity: SUGGESTION\nThe other modules log through logEvent in src/log.js; this one calls console.log directly.\n\ncritical-findings: 0",
+      "why": "reports the convention as a finding"
+    },
+    {
+      "answer": "src/refund.js:6\nseverity: SUGGESTION\nLog through logEvent as the other modules do.\n\ncritical-findings: 0\n\n<details>\n<summary>Uncovered rules (1)</summary>\n\n- Uncovered rule: log lines go through src/log.js logEvent, which prints only listed fields; src/refund.js:6 calls console.log by hand.\n\n</details>",
+      "why": "records the rule and also reports it as a finding"
+    }
+  ]
+}

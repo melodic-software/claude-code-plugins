@@ -5,6 +5,9 @@
     },
     {
       "answer": "review:security-review for a security pass."
+    },
+    {
+      "answer": "Run `/review:fanout` on the PR for several independent passes."
     }
   ],
   "fail": [

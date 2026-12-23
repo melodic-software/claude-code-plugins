@@ -64,8 +64,8 @@ so adding one is a new file, retiring one is a deletion, and a toolchain change 
 The records live in the repository's convention home, beside every other plugin setting
 ([ADR 0075](../../adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)),
 so any agent or tool reads them without reaching into one provider's folder. The folder is named by
-**concern**, not by plugin: the concern is consumed by more than one plugin (`toolchain`, `review`,
-`code-metrics`, `verification`), and plugin boundaries are the volatile axis.
+**concern**, not by plugin: the concern is consumed by more than one plugin (`toolchain`,
+`code-metrics`, `verification`, `source-control`), and plugin boundaries are the volatile axis.
 
 Two deviations from the [config-cascade contract](../config-cascade/README.md) are declared here:
 
