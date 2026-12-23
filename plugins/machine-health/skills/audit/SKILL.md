@@ -100,16 +100,16 @@ Routing table:
 | macOS | `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/macos/not-implemented.md` | Stub. Report UNKNOWN and stop |
 | Linux | `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/linux/not-implemented.md` | Stub. Report UNKNOWN and stop |
 
-**References (Windows).** The orchestrator applies the severity, schema and report rules itself, so
-read a reference only at the step that needs it:
+**References (Windows).** The orchestrator applies the severity, schema and report rules itself.
+Read a reference when needed:
 
 | Read | When |
 |---|---|
-| `reference/shared/remediation-philosophy.md`, `reference/shared/approvals.md` and `reference/windows/remediation-policy.md`, all three | before answering or acting on anything about a remediation or an approval |
-| `reference/windows/check-catalog.md`, only the check's own section | explaining a check or its thresholds |
-| `reference/shared/severity-rubric.md` | explaining why a finding has its severity |
+| `reference/shared/remediation-philosophy.md`, `reference/shared/approvals.md` and `reference/windows/remediation-policy.md`, all three | before any answer or action on a remediation or approval |
+| `reference/windows/check-catalog.md`, that check's section | explaining a check |
+| `reference/shared/severity-rubric.md` | explaining a severity |
 | `reference/shared/discovery-guide.md` | step 5's discovery |
-| `reference/shared/output-schema.md` and `reference/shared/catalog-overlay.md` | writing a custom check or an overlay entry |
+| `reference/shared/output-schema.md` and `reference/shared/catalog-overlay.md` | writing a custom check |
 | `reference/windows/elevation-matrix.md` | the elevated pass |
 
 ## High-level procedure
