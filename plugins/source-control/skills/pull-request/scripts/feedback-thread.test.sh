@@ -5,7 +5,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/feedback-thread.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -36,7 +36,7 @@ fixture_git() {
 }
 
 setup() {
-  STUB=$(mktemp -d "$TEST_TMPDIR/case.XXXXXX")
+  STUB=$(mktemp -d "$TEST_TMPDIR/case.XXXXXX") || exit 2
   export STUB
   mkdir -p "$STUB/scratch" "$STUB/ws/src" "$STUB/ws/docs" "$STUB/ws/.github"
   : >"$STUB/calls"

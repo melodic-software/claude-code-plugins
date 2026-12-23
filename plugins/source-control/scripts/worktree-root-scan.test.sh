@@ -11,8 +11,8 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
-TEST_TMPDIR="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR" "$UNRELATED"' EXIT
 
 RC=0
@@ -28,8 +28,8 @@ row_for() {
   printf '%s\n' "$OUT" | awk -F'\t' -v n="/$1" 'substr($1, length($1) - length(n) + 1) == n'
 }
 
-REPO_A="$(mkrepo)"
-REPO_B="$(mkrepo)"
+REPO_A="$(mkrepo)" || exit 2
+REPO_B="$(mkrepo)" || exit 2
 ROOT="$TEST_TMPDIR/root"
 mkdir -p "$ROOT"
 
@@ -45,11 +45,11 @@ git -C "$REPO_A" worktree add -q -b husk-content "$ROOT/husk-content" >/dev/null
 rm -rf "$REPO_A/.git/worktrees/husk-content"
 printf 'x\n' >"$ROOT/husk-content/precious.txt"
 
-REPO_MOVED="$(mkrepo)"
+REPO_MOVED="$(mkrepo)" || exit 2
 git -C "$REPO_MOVED" worktree add -q -b moved "$ROOT/moved-main" >/dev/null 2>&1
 printf 'x\n' >"$ROOT/moved-main/precious.txt"
 mv "$REPO_MOVED" "$REPO_MOVED.away"
-REPO_GONE="$(mkrepo)"
+REPO_GONE="$(mkrepo)" || exit 2
 git -C "$REPO_GONE" worktree add -q -b gone "$ROOT/deleted-main" >/dev/null 2>&1
 rm -rf "$REPO_GONE"
 mkdir "$ROOT/module-pointer"
@@ -124,7 +124,7 @@ fi
 chmod 755 "$UNREADABLE_ROOT/unreadable"
 assert_file_exists "unreadable directory content survives the scan" "$UNREADABLE_ROOT/unreadable/precious.txt"
 
-NESTED_REPO="$(mkrepo)"
+NESTED_REPO="$(mkrepo)" || exit 2
 mkdir -p "$NESTED_REPO/wt-root/inner"
 printf 'x\n' >"$NESTED_REPO/wt-root/inner/f"
 run_scan --root "$NESTED_REPO/wt-root" --repo-dir "$NESTED_REPO"
