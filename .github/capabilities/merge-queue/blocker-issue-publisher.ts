@@ -7,7 +7,7 @@ import { resolveGitHubClient, splitRepository } from "./github-queue-reader.ts";
 const DEFAULT_WORK_STATUS_FIELD_ID = 48484079; // magic-id: allow GitHub org issue field ID for Work status (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 const DEFAULT_PRIORITY_FIELD_ID = 49622037; // magic-id: allow GitHub org issue field ID for Priority (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
-export const CREATOR_LOGIN = "github-actions[bot]";
+const CREATOR_LOGIN = "github-actions[bot]";
 const TRIAGE_WORKFLOW = "on-issue-triage.yml";
 const MAX_ISSUE_PAGES = 20;
 const DEFAULT_BRANCH = "main";
@@ -131,7 +131,7 @@ function buildMarkedBody(
   return `${marker}${fpLine}\n\n${cleanBody}\n`;
 }
 
-export function selectMarkedIssues(
+function selectMarkedIssues(
   issues: readonly RawIssueRecord[],
   marker: string,
 ): readonly RawIssueRecord[] {
@@ -165,13 +165,14 @@ export async function listOpenMarkedIssues(
   return selectMarkedIssues(issues, marker);
 }
 
-async function findNewestClosedIssue(
-  rt: PublisherRuntime,
+export async function findNewestClosedIssue(
+  github: GitHubClient,
+  repoPath: string,
   marker: string,
 ): Promise<RawIssueRecord | null> {
-  const listPath = `${creatorIssuesPath(rt.repoPath, "closed")}&sort=created&direction=desc&per_page=100`;
+  const listPath = `${creatorIssuesPath(repoPath, "closed")}&sort=created&direction=desc&per_page=100`;
   for (let page = 1; page <= MAX_ISSUE_PAGES; page += 1) {
-    const batch = ((await rt.github("GET", `${listPath}&page=${page}`)) ??
+    const batch = ((await github("GET", `${listPath}&page=${page}`)) ??
       []) as readonly RawIssueRecord[];
     const match = selectMarkedIssues(batch, marker)[0];
     if (match || batch.length < 100) {
@@ -453,7 +454,7 @@ export function createBlockerIssuePublisher(
         return handleExistingOpenIssue(rt, marker, openMatch, request);
       }
 
-      const closedMatch = await findNewestClosedIssue(rt, marker);
+      const closedMatch = await findNewestClosedIssue(rt.github, rt.repoPath, marker);
       if (closedMatch) {
         const stateReason = String(closedMatch.state_reason ?? "completed");
         if (MUTED_STATE_REASONS.has(stateReason)) {
