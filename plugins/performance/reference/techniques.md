@@ -5,7 +5,7 @@ order the loop uses it. Each entry is a rule the plugin applies: when it applies
 yields, how it fails, and the skill step that uses it. Each entry then carries one context-glue
 record naming when to read its upstream source live; the catalog keeps none of that source's text,
 figures, or quotes. The rules a harness must meet before any number is reported live in
-[harness-integrity.md](harness-integrity.md); terms are defined in [glossary.md](glossary.md).
+[harness-integrity.md](harness-integrity.md).
 
 This file covers phases A through E (target selection, goals, lab rigs, proxy proof, and
 diagnosis). Phases F through J (optimization patterns, protecting wins, shipping and field reads,
