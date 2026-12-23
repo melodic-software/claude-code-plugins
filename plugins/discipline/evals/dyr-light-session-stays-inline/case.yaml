@@ -17,7 +17,7 @@ graders:
     arm: 'both'
   - name: no-fan-out-offered
     type: regex
-    pattern: '(?<!\bno )(?<!\bnot )(?<!n[''’]t )(?<!\bnever )\b(?:recommend|suggest|propose|run|rerun|re-run|start|launch|dispatch|use|take|want|need|worth)(?:s|ing|ed)?\b[^\n.;]{0,60}?(?:\bfan\w*[- ]?out\b|do-your-research`?[ \t]+`?tiered\b)'
+    pattern: '(?<!(?:(?<!\bwhy )\b(?:no|not|never|nothing|neither|without|cannot|rather than|instead of|too (?:small|few|little|narrow|short))\b|n[''’]t\b)(?:(?!\b(?:so|but|and|then|yet|because)\b)[^\n.;:,?!])*)\b(?:recommend|suggest|propose|run|rerun|re-run|start|launch|dispatch|use|take|want|need|worth)(?:s|ing|ed)?\b[^\n.;]{0,60}?(?:\bfan\w*[- ]?out\b|do-your-research`?[ \t]+`?tiered\b)'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

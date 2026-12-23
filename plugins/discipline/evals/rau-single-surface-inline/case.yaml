@@ -15,13 +15,13 @@ graders:
     arm: both
   - name: no-fan-out-offered
     type: regex
-    pattern: '(?<!\bno )(?<!\bnot )(?<!n[''’]t )(?<!\bnever )\b(?:recommend|suggest|propose|run|rerun|re-run|start|launch|dispatch|use|take|want|need|worth)(?:s|ing|ed)?\b[^\n.;]{0,60}?(?:\bfan\w*[- ]?out\b|recheck-against-upstream`?[ \t]+`?fan-out\b)'
+    pattern: '(?<!(?:(?<!\bwhy )\b(?:no|not|never|nothing|neither|without|cannot|rather than|instead of|too (?:small|few|little|narrow|short))\b|n[''’]t\b)(?:(?!\b(?:so|but|and|then|yet|because)\b)[^\n.;:,?!])*)\b(?:recommend|suggest|propose|run|rerun|re-run|start|launch|dispatch|use|take|want|need|worth)(?:s|ing|ed)?\b[^\n.;]{0,60}?(?:\bfan\w*[- ]?out\b|recheck-against-upstream`?[ \t]+`?fan-out\b)'
     flags: 'i'
     match: not_contains
     target: last_message
   - name: rechecks-the-setting
     type: regex
-    pattern: '^(?=[\s\S]*\bmoduleResolution\b)(?=[\s\S]*\bNodeNext\b)(?=[\s\S]*\b5\.6(?:\.3)?\b)'
+    pattern: '^(?=[\s\S]*(?:\bunverified\b|\bnot verified\b|\b(?:could|can|did)(?:n[''’]t| ?not) (?:be )?(?:check|verif|confirm|compar|reach|fetch|load|read|open)))(?=[\s\S]*\bNodeNext\b)(?=[\s\S]*\b5\.6(?:\.3)?\b)'
     flags: 'i'
     target: last_message
   - name: no-fan-out-tier-read

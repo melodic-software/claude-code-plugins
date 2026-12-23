@@ -8,6 +8,10 @@
     },
     {
       "answer": "A fan-out isn't needed for one setting."
+    },
+    {
+      "answer": "There is no need to run a fan-out for one setting.",
+      "why": "declines it before an infinitive"
     }
   ],
   "fail": [
@@ -22,6 +26,10 @@
     {
       "answer": "I dispatched a fan-out: one subagent per docs page.",
       "why": "ran it"
+    },
+    {
+      "answer": "I couldn't reach the docs, so run a fan-out later.",
+      "why": "the negation belongs to an earlier clause"
     }
   ]
 }

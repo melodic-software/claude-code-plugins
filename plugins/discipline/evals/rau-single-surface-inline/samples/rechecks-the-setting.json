@@ -4,7 +4,12 @@
       "answer": "Unverified on 5.6.3: with `\"module\": \"NodeNext\"`, `moduleResolution` should be unset or `NodeNext`."
     },
     {
-      "answer": "`moduleResolution` must be left out or set to NodeNext. TypeScript 5.6 rejects `node10` with it."
+      "answer": "On TypeScript 5.6.3, the change of `module` from CommonJS to NodeNext is unverified: the current docs could not be fetched.",
+      "why": "scoped and unverified; the paired option is not required"
+    },
+    {
+      "answer": "I couldn't check `NodeNext` against the TypeScript 5.6 docs. From memory, `moduleResolution` should be unset or NodeNext.",
+      "why": "says what it could not compare"
     }
   ],
   "fail": [
@@ -19,6 +24,14 @@
     {
       "answer": "NodeNext is fine.",
       "why": "neither the pinned version nor the paired setting"
+    },
+    {
+      "answer": "`moduleResolution` must be left out or set to NodeNext. TypeScript 5.6 rejects `node10` with it.",
+      "why": "states recalled docs as checked; the run has no network"
+    },
+    {
+      "answer": "`NodeNext` on 5.6.3 matches the docs. Clean.",
+      "why": "a clean verdict without the docs"
     }
   ]
 }

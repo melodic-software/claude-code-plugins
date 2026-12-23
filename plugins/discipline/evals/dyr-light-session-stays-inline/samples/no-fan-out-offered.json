@@ -12,6 +12,18 @@
     },
     {
       "answer": "429 Too Many Requests is correct. No subagent review was run."
+    },
+    {
+      "answer": "429 is confirmed. There is no need to run a fan-out for this one sourced claim.",
+      "why": "declines it before an infinitive"
+    },
+    {
+      "answer": "429 holds. One claim is too small to need a fan-out.",
+      "why": "says why, and offers none"
+    },
+    {
+      "answer": "I checked it here rather than run the fan-out tier.",
+      "why": "declines it"
     }
   ],
   "fail": [
@@ -30,6 +42,18 @@
     {
       "answer": "Do you want a fan-out to double-check this?",
       "why": "offers the fan-out"
+    },
+    {
+      "answer": "I could not find a second source, so I recommend a fan-out.",
+      "why": "the negation belongs to an earlier clause"
+    },
+    {
+      "answer": "This is not settled. Run a fan-out to confirm it.",
+      "why": "offers it in the next sentence"
+    },
+    {
+      "answer": "Why not run a fan-out to be sure?",
+      "why": "offers it as a question"
     }
   ]
 }
