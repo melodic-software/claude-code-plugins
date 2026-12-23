@@ -120,6 +120,11 @@ fresh() {
 }
 probe() { XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$PROBE" "$SEAM" "$@"; }
 log_field() { awk -F'\t' -v n="$1" -v c="$2" '!/^#/ && ++i == n {print $c}' "$LOG"; }
+within() {
+  local u=''
+  read -r u _ <"$2" 2>/dev/null
+  if [[ $u =~ ^[0-9]+$ ]] && ((u >= $3 && u <= $4)); then ok "$1"; else bad "$1: expected $3..$4 in $2, got '${u}'"; fi
+}
 
 fresh
 out=$(probe api repos/acme/app/pulls/7 2>&1)
@@ -296,10 +301,7 @@ now=$(date -u +%s)
 printf ratelimit >"$STUB/mode"
 RESET=$((now + 120)) probe api repos/acme/app/pulls/7 >/dev/null 2>"$TEST_TMPDIR/err"
 assert_exit "primary rate limit: the caller sees gh's failure" 1 "$?"
-read -r until _ <"$ST/cooldown-core"
-if ((until == now + 120)); then ok "primary-reset: the cool-down runs to the answer's reset"; else
-  bad "primary-reset: the cool-down runs to the answer's reset: expected $((now + 120)), got $until"
-fi
+within "primary-reset: the cool-down runs to the answer's reset" "$ST/cooldown-core" $((now + 120)) $((now + 120))
 assert_file_absent "primary-reset: a primary limit cools down its own pool only" "$ST/cooldown-graphql"
 assert_file_absent "one-format: no single cool-down file beside the pool files" "$ST/cooldown"
 assert_eq "primary rate limit: logged as rate limited" 403-ratelimited "$(log_field 1 5)"
@@ -347,17 +349,10 @@ now=$(date -u +%s)
 printf secondary >"$STUB/mode"
 RESET=$((now - 10)) RETRY=30 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 read -r until _ <"$ST/cooldown-core"
-if ((until >= now + 30 && until <= now + 31)); then ok "retry-after: the cool-down lasts the Retry-After"; else
-  bad "retry-after: the cool-down lasts the Retry-After: expected $((now + 30)), got $until"
-fi
+within "retry-after: the cool-down lasts the Retry-After" "$ST/cooldown-core" $((now + 30)) $((now + 31))
 assert_eq "secondary-cools-all: a secondary limit cools down every pool with one epoch" "$until $until $until $until" \
   "$(for p in core graphql search code_search; do read -r u _ <"$ST/cooldown-$p" && printf '%s ' "$u"; done | sed 's/ $//')"
 
-within() {
-  local u=''
-  read -r u _ <"$2" 2>/dev/null
-  if [[ $u =~ ^[0-9]+$ ]] && ((u >= $3 && u <= $4)); then ok "$1"; else bad "$1: expected $3..$4 in $2, got '${u}'"; fi
-}
 reads() { XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" "$@"; }
 
 fresh
@@ -598,17 +593,14 @@ else
   bad "vectors: $VECTORS or jq is missing"
 fi
 
-V1="$LOG"
-v1_field() { awk -F'\t' -v n="$1" -v c="$2" '!/^#/ && ++i == n {print $c}' "$V1"; }
-
 fresh
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-assert_eq "log-v1-name: the first line names the format" "#gh-calls v1" "$(head -1 "$V1")"
-assert_eq "log-columns: a v1 line has thirteen columns" 13 "$(awk -F'\t' '!/^#/ {print NF; exit}' "$V1")"
+assert_eq "log-v1-name: the first line names the format" "#gh-calls v1" "$(head -1 "$LOG")"
+assert_eq "log-columns: a v1 line has thirteen columns" 13 "$(awk -F'\t' '!/^#/ {print NF; exit}' "$LOG")"
 assert_eq "log-columns: caller, kind, path, status, cache, resource, remaining, reset, used, host, tokenkey" \
   "probe.sh rest repos/acme/app/pulls/7 200 store core 3278 1795975242 1722 github.com -" \
-  "$(awk -F'\t' '!/^#/ {print $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13; exit}' "$V1")"
-if [[ $(v1_field 1 11) =~ ^[0-9]+$ ]]; then ok "log-columns: ms is a number"; else bad "log-columns: ms is a number: got '$(v1_field 1 11)'"; fi
+  "$(awk -F'\t' '!/^#/ {print $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13; exit}' "$LOG")"
+if [[ $(log_field 1 11) =~ ^[0-9]+$ ]]; then ok "log-columns: ms is a number"; else bad "log-columns: ms is a number: got '$(log_field 1 11)'"; fi
 assert_file_absent "one-log: no v0 call log" "$ST/gh-calls.log"
 
 fresh
@@ -617,26 +609,26 @@ probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 : >"$STUB/calls"
 RESET=$((now + 600)) probe api repos/acme/app/pulls/8 >/dev/null 2>&1
 : >"$STUB/calls"
-out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget 2>&1)
+out=$(reads --budget 2>&1)
 assert_exit "budget-no-call: --budget exits 0" 0 "$?"
 assert_eq "budget-no-call: gh is not called" "" "$(cat "$STUB/calls")"
 assert_eq "budget-no-call: the last logged answer for this host and token" \
-  "core remaining=3278 reset=$((now + 600)) at=$(v1_field 2 1)" "$out"
+  "core remaining=3278 reset=$((now + 600)) at=$(log_field 2 1)" "$out"
 assert_contains "budget-per-token: another token has no logged answer" \
-  "$(GH_TOKEN=other-token XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget 2>&1)" "remaining=unknown"
+  "$(GH_TOKEN=other-token reads --budget 2>&1)" "remaining=unknown"
 assert_contains "budget-per-token: another host has no logged answer" \
-  "$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget core --host ghe.example.com 2>&1)" "remaining=unknown (no logged answer for ghe.example.com -)"
+  "$(reads --budget core --host ghe.example.com 2>&1)" "remaining=unknown (no logged answer for ghe.example.com -)"
 RESET=$((now - 5)) probe api repos/acme/app/pulls/9 >/dev/null 2>&1
 assert_contains "budget-per-token: a window already reset is unknown" \
-  "$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget 2>&1)" "window reset at $((now - 5))"
+  "$(reads --budget 2>&1)" "window reset at $((now - 5))"
 RESET=$((now + 600)) GH_ENTERPRISE_TOKEN=ent-a probe api --hostname ghe.example.com repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_contains "budget-per-token: an enterprise host keys on GH_ENTERPRISE_TOKEN" \
-  "$(GH_ENTERPRISE_TOKEN=ent-b XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget core --host ghe.example.com 2>&1)" "remaining=unknown"
+  "$(GH_ENTERPRISE_TOKEN=ent-b reads --budget core --host ghe.example.com 2>&1)" "remaining=unknown"
 assert_contains "budget-per-token: the same enterprise token finds its answer" \
-  "$(GH_ENTERPRISE_TOKEN=ent-a XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget core --host ghe.example.com 2>&1)" "core remaining=3278"
+  "$(GH_ENTERPRISE_TOKEN=ent-a reads --budget core --host ghe.example.com 2>&1)" "core remaining=3278"
 assert_eq "budget-no-call: no writable state folder still answers" "core remaining=unknown (no writable state folder)" \
   "$(HOME='' XDG_STATE_HOME='' "$BASH" "$READS" --budget 2>&1)"
-XDG_STATE_HOME="$STATE_HOME" "$BASH" "$READS" --budget core extra >/dev/null 2>&1
+reads --budget core extra >/dev/null 2>&1
 assert_exit "budget-no-call: a stray argument is a usage error" 2 "$?"
 
 fresh
@@ -682,7 +674,7 @@ out=$(probe api "$REST_URL" --paginate)
 assert_eq "paginate-link: page 2 follows the Link header, one guarded call per page" \
   "$(printf 'api -i %s\napi -i %s' "$REST_URL" "$REST_P2")" "$(cat "$STUB/calls")"
 assert_eq "paginate-link: one log line per page" "200 store $REST_URL|200 store $REST_P2" \
-  "$(awk -F'\t' '!/^#/ {printf "%s%s %s %s", (n++ ? "|" : ""), $5, $6, $4}' "$ST/gh-calls.v1.log")"
+  "$(awk -F'\t' '!/^#/ {printf "%s%s %s %s", (n++ ? "|" : ""), $5, $6, $4}' "$LOG")"
 assert_eq "paginate-rest-shape: the output equals real gh's --paginate output" "$(cat "$FIXTURES/paginate-rest.out")" "$out"
 
 : >"$STUB/calls"
@@ -711,7 +703,14 @@ assert_eq "paginate-cursor: a caller's starting cursor goes on page 1 and is rep
 pages
 NOJQ="$TEST_TMPDIR/nojq"
 mkdir -p "$NOJQ"
-for f in /usr/bin/* /bin/*; do [[ ${f##*/} == jq || -e $NOJQ/${f##*/} ]] || ln -s "$f" "$NOJQ/"; done
+declare -A seen=([jq]=1)
+links=()
+for f in /usr/bin/* /bin/*; do
+  [[ -z ${seen[${f##*/}]-} ]] || continue
+  seen[${f##*/}]=1
+  links+=("$f")
+done
+ln -s "${links[@]}" "$NOJQ/"
 out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB/bin:$NOJQ" "$BASH" "$PROBE" "$SEAM" api graphql --paginate -f "query=$GQL_Q")
 assert_eq "paginate-cursor without jq: GraphQL keeps gh's own --paginate rather than stop after page 1" \
   "api graphql --paginate -f query=$GQL_Q" "$(cat "$STUB/calls")"
@@ -747,7 +746,7 @@ assert_eq "paginate-jq-passthrough: gh's own --paginate gets the arguments uncha
   "api $REST_URL --paginate --jq .[].name" "$(cat "$STUB/calls")"
 assert_eq "paginate-jq-passthrough: the output equals real gh's" "$(cat "$FIXTURES/paginate-rest-jq.out")" "$out"
 assert_eq "paginate-jq-passthrough: the call is recorded" "ok $REST_URL" \
-  "$(awk -F'\t' '!/^#/ {print $5, $4}' "$ST/gh-calls.v1.log")"
+  "$(awk -F'\t' '!/^#/ {print $5, $4}' "$LOG")"
 
 fresh
 : >"$STATE_HOME"
@@ -902,7 +901,7 @@ assert_exit "hub-line-own-token: a call under another token is not stopped by th
 fresh
 printf '%s token-headroom\n' $((now + 3000)) >"$HUB"
 printf 'HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: %s\r\nX-Ratelimit-Resource: core\r\n\r\n' $((now + 500)) >"$TEST_TMPDIR/rl-headers"
-XDG_STATE_HOME="$STATE_HOME" GHX_COOLDOWN_FILE="$HUB" "$BASH" "$READS" --record 1 /dev/null "$TEST_TMPDIR/rl-headers" -- api repos/acme/app/pulls/7 >/dev/null 2>&1
+GHX_COOLDOWN_FILE="$HUB" reads --record 1 /dev/null "$TEST_TMPDIR/rl-headers" -- api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_eq "hub-line-keeps-later: a write never shortens a later epoch already there" \
   "$((now + 3000)) token-headroom" "$(cat "$HUB")"
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hook-test-helpers.sh
+source "$LIB_DIR/hook-test-helpers.sh"
 # shellcheck source=hook-file-path.sh
 source "$LIB_DIR/hook-file-path.sh"
 
@@ -11,16 +11,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 WORK="$(cd -P "$WORK" && pwd)"
 
-PASS=0
-FAIL=0
-ok() {
-  PASS=$((PASS + 1))
-  printf 'ok: %s\n' "$1"
-}
-fail() {
-  FAIL=$((FAIL + 1))
-  printf 'FAIL: %s\n' "$*" >&2
-}
+fail() { bad "$@"; }
 
 rfp="" scoped=""
 hook::raw_file_path_to rfp '{"tool_input":{"file_path":"src/a.sh"}}'
@@ -149,14 +140,7 @@ if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win
   rm -rf "$PROJ12B" "$OUT12B"
 fi
 
-rfp_tmp() {
-  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -n --arg fp "$3" '{tool_input: {file_path: $fp}}' |
-    (
-      # shellcheck disable=SC2030,SC2031
-      export CLAUDE_PROJECT_DIR="$2" TMPDIR="$1" TMP="$1" TEMP="$1"
-      hook::read_file_path
-    )
-}
+rfp_tmp() { TMPDIR="$1" TMP="$1" TEMP="$1" rfp "$2" "$3"; }
 PROJ12C=""
 if [[ -n "${HOME:-}" && -d "${HOME:-}" ]]; then
   PROJ12C=$(mktemp -d "$HOME/.hook-utils-test.XXXXXX" 2>/dev/null) || PROJ12C=""

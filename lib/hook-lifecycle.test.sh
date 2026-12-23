@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hook-test-helpers.sh
+source "$LIB_DIR/hook-test-helpers.sh"
 # shellcheck source=hook-lifecycle.sh
 source "$LIB_DIR/hook-lifecycle.sh"
 # shellcheck source=hook-test-sink.sh
@@ -13,16 +13,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 WORK="$(cd -P "$WORK" && pwd)"
 
-PASS=0
-FAIL=0
-ok() {
-  PASS=$((PASS + 1))
-  printf 'ok: %s\n' "$1"
-}
-fail() {
-  FAIL=$((FAIL + 1))
-  printf 'FAIL: %s\n' "$*" >&2
-}
+fail() { bad "$@"; }
 
 R="$WORK/repo"
 mkdir -p "$R/src"
