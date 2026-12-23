@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/scripts/transcript_reader.py plugins/session-flow/scripts/transcript_dirs.sh plugins/session-flow/scripts/redact.py plugins/session-flow/scripts/save_point_schema.py plugins/session-flow/lib/claude_projects.py plugins/session-flow/lib/python-probe.sh plugins/session-flow/vendor/gitleaks/gitleaks-rules.json
+# test-scope: plugins/session-flow/scripts/transcript_reader.py plugins/session-flow/scripts/transcript_dirs.sh plugins/session-flow/scripts/redact.py plugins/session-flow/scripts/save_point_schema.py plugins/session-flow/lib/claude_projects.py plugins/session-flow/lib/python-probe.sh plugins/session-flow/vendor/gitleaks/gitleaks-rules.json plugins/session-flow/lib/claude_config_dir.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/transcript_sources.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/handoff_fit.py
 from __future__ import annotations
 
 import json
