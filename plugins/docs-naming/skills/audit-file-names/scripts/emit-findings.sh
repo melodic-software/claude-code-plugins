@@ -4,8 +4,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=plugins/docs-naming/lib/load-config.sh
-. "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
+# shellcheck source=plugins/docs-naming/lib/root-scopes.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
 
 die() {
   printf 'emit-findings: %s\n' "$1" >&2
@@ -102,7 +102,11 @@ if [[ -n "$collisions" ]]; then
   exit 1
 fi
 
-BRANCH="$(checkout_branch)"
+BRANCH="$(git -C "$ROOT" branch --show-current 2>/dev/null)"
+if [[ -z "$BRANCH" ]]; then
+  short="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || printf 'unknown')"
+  BRANCH="detached-$short"
+fi
 HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || printf 'unknown')"
 if [[ -z "$OUT" ]]; then
   case "$MEMORY_ROOT" in

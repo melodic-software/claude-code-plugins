@@ -8,8 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$SCRIPT_DIR/../templates/docs-naming.json"
 # shellcheck source=plugins/docs-naming/lib/layer-yaml.sh
 . "${SCRIPT_DIR%/*/*/*}/lib/layer-yaml.sh"
-# shellcheck source=plugins/docs-naming/lib/load-config.sh
-. "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
+# shellcheck source=plugins/docs-naming/lib/root-scopes.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
 LEGACY_REL=".claude/docs-naming.json"
 
 die() {

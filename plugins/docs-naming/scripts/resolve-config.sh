@@ -7,8 +7,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$SCRIPT_DIR/../skills/setup/templates/docs-naming.json"
 # shellcheck source=../lib/layer-yaml.sh
 . "$SCRIPT_DIR/../lib/layer-yaml.sh"
-# shellcheck source=../lib/load-config.sh
-. "$SCRIPT_DIR/../lib/load-config.sh"
+# shellcheck source=../lib/root-scopes.sh
+. "$SCRIPT_DIR/../lib/root-scopes.sh"
 
 SCHEMA=1
 NEAREST_WINS=" rule regex redirect_map "

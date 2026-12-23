@@ -105,6 +105,10 @@ resolve_git_root
 
 load_config
 
+generated_rows() {
+  printf '%s' "$CONFIG" | jq -r '.file_names.generated[] | [.path, (.regenerate // "")] | @tsv'
+}
+
 GENERATED_PATHS=" $(cfg '.file_names.generated[].path' | tr '\n' ' ')"
 
 if [[ "$REGEN_ONLY" -eq 1 ]]; then
@@ -122,7 +126,10 @@ EOF
 fi
 
 PLAN_BRANCH="$(awk -F': ' '/^branch: /{print $2; exit}' "$ARTIFACT")"
-NOW_BRANCH="$(checkout_branch)"
+NOW_BRANCH="$(git -C "$ROOT" branch --show-current 2>/dev/null)"
+if [[ -z "$NOW_BRANCH" ]]; then
+  NOW_BRANCH="detached-$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || printf unknown)"
+fi
 [[ "$PLAN_BRANCH" == "$NOW_BRANCH" ]] ||
   blocked "the plan was written on branch '$PLAN_BRANCH' and this checkout is on '$NOW_BRANCH'; re-audit here"
 
@@ -155,8 +162,16 @@ check_regenerators() {
       *) continue ;;
     esac
     [[ -n "$gcmd" && "$gcmd" != "null" ]] || blocked "generated file '$gpath' declares no regenerate command"
-    target="$(regenerator_target "$gcmd")"
-    regenerator_resolves "$target" ||
+    first="${gcmd%% *}"
+    rest="${gcmd#* }"
+    target="$first"
+    case "$first" in
+      bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
+        [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
+        ;;
+      *) ;;
+    esac
+    command -v "$target" >/dev/null 2>&1 || [[ -e "$ROOT/$target" ]] ||
       blocked "the regenerator for '$gpath' resolves to nothing: $target"
   done <<EOF
 $(generated_rows)

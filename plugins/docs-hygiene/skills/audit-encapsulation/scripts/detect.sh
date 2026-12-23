@@ -298,7 +298,7 @@ DOTDOT_PATTERN='(\.\./)+([A-Za-z0-9_.-]+/)+([A-Za-z0-9_.-]+/|SKILL\.md#|[A-Za-z0
 while IFS= read -r line; do
   [[ -z "$line" ]] && continue
   split_hit "$line"
-  [[ "$text" == *"/skills/"* ]] && continue
+  [[ "$text" == *"/skills/"* || "$text" == skills/* ]] && continue
   # shellcheck disable=SC2310  # lex_resolve returns status; continue is the handled miss
   resolved="$(lex_resolve "$(dirname "$file")/$text")" || continue
   # shellcheck disable=SC2310  # is_private_skill_path is a pure predicate; both branches handled

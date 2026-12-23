@@ -149,7 +149,8 @@ md_links() {
         *) continue ;;
       esac
       ctx=""
-      [[ "${2:-}" == no-ctx ]] || ctx="$(line_ctx "$1" "$ln")"
+      # shellcheck disable=SC2310  # an unreadable excerpt still leaves the link to report
+      [[ "${2:-}" == no-ctx ]] || ctx="$(line_ctx "$1" "$ln")" || :
       printf '%s\t%s\tlink\t%s\n' "$ln" "$target" "$ctx"
     done
 }
@@ -173,7 +174,8 @@ backtick_paths() {
         *) continue ;;
       esac
       ctx=""
-      [[ "${2:-}" == no-ctx ]] || ctx="$(line_ctx "$1" "$ln")"
+      # shellcheck disable=SC2310  # an unreadable excerpt still leaves the link to report
+      [[ "${2:-}" == no-ctx ]] || ctx="$(line_ctx "$1" "$ln")" || :
       printf '%s\t%s\ttick\t%s\n' "$ln" "$target" "$ctx"
     done
 }

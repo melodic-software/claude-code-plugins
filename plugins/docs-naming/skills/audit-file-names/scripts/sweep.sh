@@ -213,7 +213,7 @@ read_hit() {
 
 tier_file=""
 read_tier() {
-  [[ "$file" != "$tier_file" ]] || return 0
+  [[ -z "$file" || "$file" != "$tier_file" ]] || return 0
   tier_file="$file"
   tinfo="$(tier_of "$file")"
   tname="${tinfo%%	*}"

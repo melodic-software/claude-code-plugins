@@ -7,6 +7,8 @@ RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh"
 ROOT_SCOPES="${SCRIPT_DIR%/*/*/*}/scripts/root-scopes.jq"
 # shellcheck source=plugins/docs-naming/lib/load-config.sh
 . "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
+# shellcheck source=plugins/docs-naming/lib/root-scopes.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
 
 die() {
   printf 'emit-gate: %s\n' "$1" >&2
