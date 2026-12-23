@@ -59,7 +59,7 @@ Each recommendation (a library, a layout, a default) carries a `Basis:` line per
    official docs first, the basis labeled.
 4. **Ask or pick** each choice the repository and research leave open, the request's own options
    included.
-   - **Ask** when it is hard to undo (unrecoverable data), touches security, adds a team-wide
+   - **Ask** when it is hard to undo (such as lost data), touches security, adds a team-wide
      dependency, or changes the resulting data or behavior for the user; when unsure, ask. The plan
      asks with the options and the evidence to settle it, and nothing else: no recommendation,
      default, "easiest to undo" or word on what an unanswered yes would build. Never settle it on
