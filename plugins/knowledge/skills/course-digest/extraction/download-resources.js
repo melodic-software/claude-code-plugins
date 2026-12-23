@@ -130,10 +130,6 @@ function fileKey(dir, name) {
   return `${dir}/${name}`.toLowerCase();
 }
 
-/**
- * Give each resource its own file. A file stays with the URL recorded for it, whatever the
- * list order; an unrecorded file is reused only when a single resource wants its name.
- */
 function assignFiles(items, { courseDir, recordedSources }) {
   const sources = new Map(Object.entries(recordedSources));
   const wanted = items.map(({ dir, filename }) => fileKey(dir, filename));

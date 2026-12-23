@@ -105,8 +105,8 @@ describe("resource CLIs", () => {
     });
     onTestFinished(() => void server.close());
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { port } = /** @type {import("node:net").AddressInfo} */ (server.address());
-    return `http://127.0.0.1:${port}`;
+    const address = server.address();
+    return `http://127.0.0.1:${typeof address === "object" ? address?.port : address}`;
   }
 
   function writeDownloads(root, lessonPath, downloads) {
