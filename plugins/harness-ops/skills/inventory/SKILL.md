@@ -64,7 +64,7 @@ Read `integrity` lane by lane (`builtin_commands`, `bundled_skills`, `bundled_wo
 
 | Status | Do |
 |---|---|
-| `degraded` | Report counts as **floors** (`at least <n>`) and say that the docs name part of the built-ins; quote any lane `advisories` (a page served stale) |
+| `degraded` | Report counts as **floors** (`at least <n>`) and say that the docs name part of the built-ins; quote any lane `advisories` (a page served stale, or rows of another kind counted here) |
 | `broken` | **Withhold EVERY number for that lane** (Summary and heading included; never report even caveated or list-length counts): write `withheld (lane broken: <cause>)` quoting `problems` verbatim, and list none of its rows; other lanes' counts stand |
 
 One broken lane leaves the top level at `degraded`; top-level `broken` means every lane broke.

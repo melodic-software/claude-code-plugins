@@ -18,6 +18,7 @@ import unittest
 
 import inventory as inv
 from inventory_lib import disk_plugins, skills_index
+from inventory_lib.frontmatter import frontmatter
 
 
 def _skill(path: pathlib.Path, name: str, description: str, extra: str = "") -> None:
@@ -26,6 +27,21 @@ def _skill(path: pathlib.Path, name: str, description: str, extra: str = "") -> 
         f"---\nname: {name}\ndescription: {description}\n{extra}---\n\nBody.\n",
         encoding="utf-8",
     )
+
+
+class TestFrontmatter(unittest.TestCase):
+    def test_multi_line_values(self) -> None:
+        for value, want in (
+            (">\n  one\n  two\n", "one two"),
+            (">-\n  one\n\n  two\n", "one two"),
+            ("|\n  one\n  two\n", "one\ntwo"),
+            ("one\n  two\n", "one two"),
+            ("'one\n  two'\n", None),
+        ):
+            with self.subTest(value=value):
+                got = frontmatter(f"---\ndescription: {value}name: x\n---\nBody.\n")
+                self.assertEqual(got.get("description"), want)
+                self.assertEqual(got["name"], "x")
 
 
 class TestSkillsIndex(unittest.TestCase):

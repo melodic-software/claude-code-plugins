@@ -198,16 +198,13 @@ def _settings_scopes(root: Path, project_root: Path) -> dict[str, Path]:
 
 def _enabled_plugin_maps(
     scopes: dict[str, Path],
-) -> tuple[dict[str, dict[str, Any]], dict[str, list[str]]]:
+) -> dict[str, dict[str, Any]]:
+    """Each scope's `enabledPlugins`; a scope holding a non-Boolean value is empty."""
     enabled: dict[str, dict[str, Any]] = {}
-    rejected: dict[str, list[str]] = {}
     for scope, path in scopes.items():
         data = _load_json(path)
         found = data.get("enabledPlugins") if isinstance(data, dict) else None
         found = found if isinstance(found, dict) else {}
-        bad = sorted(k for k, v in found.items() if not isinstance(v, bool))
-        if bad:
-            rejected[scope] = bad
-            found = {}
-        enabled[scope] = found
-    return enabled, rejected
+        valid = all(isinstance(v, bool) for v in found.values())
+        enabled[scope] = found if valid else {}
+    return enabled

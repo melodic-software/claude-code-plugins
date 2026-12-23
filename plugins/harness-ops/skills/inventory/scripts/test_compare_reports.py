@@ -13,8 +13,11 @@ import pathlib
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import compare_reports as cr
+import docs_builtins
+import inventory
 
 
 def _report(**agent: object) -> dict:
@@ -60,6 +63,34 @@ class TestClassification(unittest.TestCase):
             age_seconds=900, stale=True, reason="http-503"
         )
         self.assertEqual(cr.compare(_report(), new)["changes"], [])
+
+    def test_a_page_served_stale_is_no_change_in_a_real_report(self) -> None:
+        def report(directory: str, name: str, extra: dict) -> dict:
+            page = (
+                "## All commands\n\n| `/add-dir` | Add a directory |\n",
+                None,
+                extra,
+            )
+            out = pathlib.Path(directory) / name
+            with (
+                mock.patch.object(docs_builtins, "fetch_text", return_value=page),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                code = inventory.main(["--builtins-only", "--out", str(out)])
+            self.assertEqual(code, 0)
+            return json.loads(out.read_text(encoding="utf-8"))
+
+        stale = {"age_seconds": 90000, "stale": True, "reason": "http-503"}
+        with tempfile.TemporaryDirectory() as d:
+            fresh_report = report(d, "a.json", {"age_seconds": 1, "stale": False})
+            stale_report = report(d, "b.json", stale)
+        self.assertIn(
+            "commands page served stale (http-503)",
+            stale_report["integrity"]["lanes"]["builtin_commands"]["advisories"],
+        )
+        self.assertEqual(cr.compare(fresh_report, stale_report)["changes"], [])
+        stale_report["integrity"]["lanes"]["builtin_commands"]["status"] = "ok"
+        self.assertTrue(cr.compare(fresh_report, stale_report)["failed"])
 
     def test_metadata_keys_outside_sources_are_compared(self) -> None:
         old, new = _report(file="/a"), _report(file="/b")

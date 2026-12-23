@@ -224,7 +224,7 @@ def _config_scope_skill_records(
 def skills_index(root: Path, project_root: Path) -> list[dict[str, Any]]:
     """Build one record per skill from caches, marketplaces, and config scopes."""
     scopes = _settings_scopes(root, project_root)
-    enabled, _ = _enabled_plugin_maps(scopes)
+    enabled = _enabled_plugin_maps(scopes)
     cache = root / "plugins" / "cache"
     records, catalogued = _marketplace_skill_records(root, cache, enabled)
     records.extend(_uncataloged_cache_records(cache, catalogued, enabled))

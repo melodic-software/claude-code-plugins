@@ -272,10 +272,22 @@ class TestAgentsPage(unittest.TestCase):
         self.assertEqual(
             dc.parse_builtin_agents(AGENTS_DOCS),
             {
-                "Explore": {"summary": "A fast agent for searching codebases."},
-                "general-purpose": {"summary": "A capable agent for complex tasks."},
-                "claude": {"summary": "When a task fits no other agent"},
-                "statusline-setup": {"summary": "When you run `/statusline`"},
+                "Explore": {
+                    "summary": "A fast agent for searching codebases.",
+                    "part": "tabs",
+                },
+                "general-purpose": {
+                    "summary": "A capable agent for complex tasks.",
+                    "part": "tabs",
+                },
+                "claude": {
+                    "summary": "When a task fits no other agent",
+                    "part": "helper table",
+                },
+                "statusline-setup": {
+                    "summary": "When you run `/statusline`",
+                    "part": "helper table",
+                },
             },
         )
 
@@ -338,6 +350,38 @@ class TestReadBuiltins(unittest.TestCase):
         self.assertIn("layout changed", lanes["builtin_agents"]["problems"][0])
         self.assertEqual(lanes["builtin_commands"]["status"], "degraded")
         self.assertEqual(got["integrity"]["status"], "degraded")
+
+    def test_a_changed_marker_breaks_its_lane_and_is_named_on_the_commands(
+        self,
+    ) -> None:
+        got = self.read(commands=DOCS.replace("**[Skill]", "**[Bundled skill]"))
+        lanes = got["integrity"]["lanes"]
+        self.assertIn("code-review", got["builtin_commands"])
+        self.assertEqual(lanes["bundled_skills"]["status"], "broken")
+        self.assertIn("no bundled_skills row", lanes["bundled_skills"]["problems"][0])
+        self.assertEqual(lanes["bundled_workflows"]["status"], "degraded")
+        self.assertEqual(lanes["builtin_commands"]["status"], "degraded")
+        self.assertEqual(
+            lanes["builtin_commands"]["advisories"],
+            ["no bundled_skills row parsed, so this lane may include theirs"],
+        )
+
+    def test_either_half_of_the_agent_list_missing_breaks_the_lane(self) -> None:
+        for part, page in (
+            ("tabs", AGENTS_DOCS.replace("[tab]", "[panel]")),
+            ("helper table", AGENTS_DOCS.replace("| Agent | Model", "| Name | Model")),
+        ):
+            with self.subTest(missing=part):
+                lane = self.read(agents=page)["integrity"]["lanes"]["builtin_agents"]
+                self.assertEqual(lane["status"], "broken")
+                self.assertIn(f"from the {part} of", lane["problems"][0])
+
+    def test_one_page_failure_is_one_top_level_problem(self) -> None:
+        got = self.read(commands="# No such section\n")
+        self.assertEqual(
+            got["integrity"]["problems"],
+            ["no rows parsed from the commands page - its layout changed"],
+        )
 
     def test_nothing_read_is_broken_at_the_top(self) -> None:
         with mock.patch.object(dc, "find_bash", return_value=None):

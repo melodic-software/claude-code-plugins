@@ -4264,6 +4264,7 @@
       "reason": "The Agent tool launches a subagent; ours writes agent-consumed markdown. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "881d2b84cecba7d6969b73fd230b2da9",
         "component": "a0906cd53716a55ca7bf840e72d3760c"
@@ -4282,6 +4283,7 @@
       "reason": "The Agent tool launches a Claude subagent; ours delegates a task to Google's Antigravity CLI as a background job. Different executors, shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "881d2b84cecba7d6969b73fd230b2da9",
         "component": "99230ef69550bac20d1fe1401f4a0d59"
@@ -4300,6 +4302,7 @@
       "reason": "The Agent tool launches a Claude subagent; ours delegates a task to OpenAI's Codex CLI as a background job. Different executors, shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "881d2b84cecba7d6969b73fd230b2da9",
         "component": "678ffa0218ddb01ec53eebbe04fe79fa"
@@ -4318,6 +4321,7 @@
       "reason": "The Agent tool launches a subagent; ours decides whether a task runs as a workflow, subagents or inline and launches nothing. Complementary, not duplicated. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "881d2b84cecba7d6969b73fd230b2da9",
         "component": "20886e5189bd421b1eeabdc8d82355ca"
@@ -4336,6 +4340,7 @@
       "reason": "The Agent tool launches a subagent; ours resolves which model and effort each agent role gets and launches nothing. Complementary, not duplicated. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "881d2b84cecba7d6969b73fd230b2da9",
         "component": "be7c2d5d18088c388ac3d62d82f2d286"
@@ -4408,6 +4413,7 @@
       "reason": "The Bash tool runs shell commands; ours sets up the shell-script formatter hook. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "23b58f1572c7e81b932a2d6e757973a3",
         "component": "f76473123c1f90973de6953410ac0a01"
@@ -4516,6 +4522,7 @@
       "reason": "The Explore agent locates code; ours builds throwaway UI variations. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "6304c5bdf7526dee365bb7ee97b30907",
         "component": "e84b72de31ebd5702df219395e5cef68"
@@ -4588,6 +4595,7 @@
       "reason": "The Plan agent drafts an implementation approach; this agent stress-tests a written plan for /planning:plan. The Plan pair is recorded against planning:plan. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
       "as_of": "2.1.285",
       "date": "2026-09-29",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "39b17f4d8f2fa6d9c8e91217c75dc79a",
         "component": "3c83c0f287dd47abdc539f0cb0a2c186"
@@ -4606,6 +4614,7 @@
       "reason": "The Plan agent drafts an implementation approach; ours plans tests for a change by regression risk. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "39b17f4d8f2fa6d9c8e91217c75dc79a",
         "component": "052c84ddb1b6811857700ef95a3c7799"
@@ -4624,6 +4633,7 @@
       "reason": "The PowerShell tool runs PowerShell commands; ours sets up the PowerShell formatter hook. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "50611f099ead6da5984ea1a6cdc71167",
         "component": "4678b18177063ceb3ddb2ca1d7f47974"
@@ -4642,6 +4652,7 @@
       "reason": "REPL runs code in a sandboxed interpreter; ours preflights, prices and reads a claude plugin eval run. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "452e88ca1c56a74fe741d0c0cb7a7a44",
         "component": "af3a672fdcae39f23480e05dcee767de"
@@ -4660,6 +4671,7 @@
       "reason": "The Read tool reads a local file; the agent is a read-only worker its dispatching skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "c6148f6521d74725db4187c687ffaffe",
         "component": "abaeb32c15a98918d10425e8ffc51549"
@@ -4678,6 +4690,7 @@
       "reason": "The Read tool reads a local file; the agent is a read-only worker its dispatching skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "c6148f6521d74725db4187c687ffaffe",
         "component": "7aa103b4d4344e26dac4db05facfd7b9"
@@ -4696,6 +4709,7 @@
       "reason": "The Read tool reads a local file; the agent is a read-only worker its dispatching skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "c6148f6521d74725db4187c687ffaffe",
         "component": "3111892836602d4803f3050575d476f9"
@@ -4714,6 +4728,7 @@
       "reason": "The Read tool reads a local file; ours reads an X post through third-party converters. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "c6148f6521d74725db4187c687ffaffe",
         "component": "64824a696dd4e0a44663252180eabf30"
@@ -4732,6 +4747,7 @@
       "reason": "ReadNotifications reads queued external notifications (webhooks, triggers); ours verifies the desktop-notification hook's prerequisites and channels. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "62e20a8ca4df618a47b2e94ae51d4bad",
         "component": "d355ac2d4acb93dcab227f9e4b5ce3e6"
@@ -4750,6 +4766,7 @@
       "reason": "ReportFindings renders code-review findings in the host UI when review instructions ask for it; ours is the return contract dispatched agents report in. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "394547c4dfc65935d54d4cf67f41b518",
         "component": "7f39a23bc27909dc1fb4ffd47bab9cfd"
@@ -4768,6 +4785,7 @@
       "reason": "ReportFindings renders code-review findings in the host UI when review instructions ask for it; ours ranks improvement work across a codebase. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "394547c4dfc65935d54d4cf67f41b518",
         "component": "59680a74facea60e1d2a64a835a923a0"
@@ -4786,6 +4804,7 @@
       "reason": "ReportFindings renders code-review findings in the host UI; the agent tries to prove or refute one finding for the skill that dispatches it. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "394547c4dfc65935d54d4cf67f41b518",
         "component": "3858c1294ecbcb4bc843dda7b2b8e7df"
@@ -4858,6 +4877,7 @@
       "reason": "The TaskUpdate tool updates a task-list entry; ours drift-checks the firecrawl wrapper against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "6391d09948f725b78ac72807e9e64194",
         "component": "99dc002004516da8bec5513085013ef7"
@@ -4876,6 +4896,7 @@
       "reason": "The TaskUpdate tool updates a task-list entry; ours drift-checks and syncs the playbooks plugin's vendored packs. Shared word only, surfaced by a change in scoring weights, not by the built-in plugin lane. Ruled 2026-12-01 on owner direction.",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "6391d09948f725b78ac72807e9e64194",
         "component": "28759af8c9acb50dd9ab5585c972d530"
@@ -4894,6 +4915,7 @@
       "reason": "TodoWrite updates the session task checklist; ours sweeps source comments for TODO/FIXME markers. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "fe24bbb52e7c2c150d75ac9ef55258c1",
         "component": "2c56d8cb3f4706a0e4be78503b7ad898"
@@ -4912,6 +4934,7 @@
       "reason": "WaitForMcpServers waits for connecting MCP servers; ours re-pitches a message the reader did not follow. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "7219f3a585492e65b2eb925da6f2991a",
         "component": "10a7ce9f600556c8d29d6a4d5cd1fe37"
@@ -4930,6 +4953,7 @@
       "reason": "The WebFetch tool fetches a page; the agent is a fetch worker its dispatching skill sends, and it uses the fetch tools. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4d99eea372f41a79ef7feed416d83a1b",
         "component": "7f228df4cd95e07181c8973832e1a940"
@@ -4948,6 +4972,7 @@
       "reason": "The WebFetch tool fetches a page; the agent is a fetch worker its dispatching skill sends, and it uses the fetch tools. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4d99eea372f41a79ef7feed416d83a1b",
         "component": "3f7595fbd2373da8dd3e3d50bff7c41b"
@@ -4966,6 +4991,7 @@
       "reason": "The WebFetch tool fetches a page; the agent reads benchmark registry pages for the skill that dispatches it, using the fetch tools. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4d99eea372f41a79ef7feed416d83a1b",
         "component": "2bd4c497715383f17e34fe40cfcb269d"
@@ -4984,6 +5010,7 @@
       "reason": "The Workflow tool runs a workflow script; ours routes the next stage of a staged workflow. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "0498785bc7a1c109bc4512f1eca18e3e",
         "component": "99f80f9ecc678cf30232c9741cc3760e"
@@ -5002,6 +5029,7 @@
       "reason": "The Workflow tool runs a workflow script; ours routes a songwriting session. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "0498785bc7a1c109bc4512f1eca18e3e",
         "component": "fa6406dad5e7a4d1f4a1f7e00f014ede"
@@ -5020,6 +5048,7 @@
       "reason": "The Write tool writes a file; ours drafts a structured bug report. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4367185ceeffce43450a06c92a5b203f",
         "component": "b8ac790c55dd41de52ac4a24b711ed0a"
@@ -5038,6 +5067,7 @@
       "reason": "The Write tool writes a file; ours authors agent-consumed markdown. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4367185ceeffce43450a06c92a5b203f",
         "component": "a0906cd53716a55ca7bf840e72d3760c"
@@ -5056,6 +5086,7 @@
       "reason": "The Write tool writes a file; ours authors human-facing prose. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4367185ceeffce43450a06c92a5b203f",
         "component": "df3052188875beb3f0c29cd37b1a38ff"
@@ -5074,6 +5105,7 @@
       "reason": "/agents now only points to the subagent files (agents docs page, 2026-11-01; registration reads \"(removed)\"); ours writes agent-consumed markdown. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "30509c8b5b76988b40118b047ad2c143",
         "component": "a0906cd53716a55ca7bf840e72d3760c"
@@ -5092,6 +5124,7 @@
       "reason": "/agents now only points to the subagent files (agents docs page, 2026-11-01; registration reads \"(removed)\"); ours decides whether a task runs as a workflow, subagents or inline. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "30509c8b5b76988b40118b047ad2c143",
         "component": "20886e5189bd421b1eeabdc8d82355ca"
@@ -5110,6 +5143,7 @@
       "reason": "/agents now only points to the subagent files (registration reads \"(removed)\"); the agent reads guidance for a drift audit. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "30509c8b5b76988b40118b047ad2c143",
         "component": "7aa103b4d4344e26dac4db05facfd7b9"
@@ -5128,6 +5162,7 @@
       "reason": "/agents now only points to the subagent files (agents docs page, 2026-11-01; registration reads \"(removed)\"); ours resolves the model and effort per agent role. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "30509c8b5b76988b40118b047ad2c143",
         "component": "be7c2d5d18088c388ac3d62d82f2d286"
@@ -5164,6 +5199,7 @@
       "reason": "A cloud session that pushes fixes to a PR versus a local HTML explainer of a PR's diff. Shared PR vocabulary only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "6c63677b40875f0ec6dfde5587c1194c",
         "component": "6ce9489ea9b47387afafaf9e6361b8f6"
@@ -5182,6 +5218,7 @@
       "reason": "Parallel worktree agents executing one large change, each opening a PR, versus a simplification sweep over changed files. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "444c5659dfb3831bd56e9dd593948a70",
         "component": "dabc4e13e2e4f24bdca8ad40d5a06b56"
@@ -5272,6 +5309,7 @@
       "reason": "/bug reports a Claude Code bug to Anthropic; ours configures the bugs plugin for a repository. The reporting overlap is recorded against bugs:write. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "8372d4924872db6b25ff724a74c22734",
         "component": "fafa70d0a1b7d77da8bd60eb2e984ea1"
@@ -5452,6 +5490,7 @@
       "reason": "The bundled skill reviews for correctness bugs; ours is the CI security lane. The security pair is recorded as security-review -> review:security-review. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "ef5bac8fd1ebbf176e1c36630646dc27",
         "component": "86393ee038081abb869e8094559ca657"
@@ -5506,6 +5545,7 @@
       "reason": "/config opens the preferences UI (theme, model, output style); ours audits settings files for correctness and drift. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "085a8ddcc496670e1780688f2883c0f6",
         "component": "d271f362d3f07ccea47039fbabd18b0e"
@@ -5524,6 +5564,7 @@
       "reason": "/config opens the settings UI; ours audits permission grants for portability and auto-mode durability. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "085a8ddcc496670e1780688f2883c0f6",
         "component": "e1bf87529d6c8afad93f821dfc84ad49"
@@ -5542,6 +5583,7 @@
       "reason": "/config opens the preferences UI; ours reports the effective permission rules across scopes. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "085a8ddcc496670e1780688f2883c0f6",
         "component": "aea02ba4dd763fcdd4ee78404e078481"
@@ -5560,6 +5602,7 @@
       "reason": "/config opens the preferences UI; ours drafts autoMode classifier rules. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "085a8ddcc496670e1780688f2883c0f6",
         "component": "d312dfebe4ffe12cc02ee84362ad1229"
@@ -5578,6 +5621,7 @@
       "reason": "/context shows context-window usage; ours charts a C4 system context from configuration. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "edfc34ab4df184a0886e0935fd96e91d",
         "component": "eab9f9966f99cd66a5997564bc582ad8"
@@ -5596,6 +5640,7 @@
       "reason": "/context shows what fills the context window; ours configures the context-budget plugin. The measurement pair is recorded against context-budget:audit. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "edfc34ab4df184a0886e0935fd96e91d",
         "component": "fe370a5b8c1d84308c257f2fa69326ae"
@@ -5614,6 +5659,7 @@
       "reason": "/context shows what fills the context window; ours configures the context-usage plugin's zone thresholds. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "edfc34ab4df184a0886e0935fd96e91d",
         "component": "820476c3225a5f24f7c3bcced9ad8a9e"
@@ -5632,6 +5678,7 @@
       "reason": "/copy puts the last response on the clipboard; ours is a pointer-over-copy writing discipline. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "145e1b1fea0f359a7e95c44ddab9084e",
         "component": "476671587514c1499f1a1b1840437e5a"
@@ -5650,6 +5697,7 @@
       "reason": "The workflow researches a new question on the web; ours verifies the session's own claims against primary sources, in its fan-out tier. The research pair is recorded against discovery:research. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "d12122d408fb778913b7af925c9cc9d5",
         "component": "e0a50374ec062b803fee5745ff63929a"
@@ -5668,6 +5716,7 @@
       "reason": "An agent that grades one research artifact's outcome rows for the discovery skills that dispatch it. The research pair is recorded against discovery:research. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "d12122d408fb778913b7af925c9cc9d5",
         "component": "5c048240ade4006c1965de0cb10d8b58"
@@ -5686,6 +5735,7 @@
       "reason": "The agent sweeps sources for the discovery skills that dispatch it. The research pair is recorded against discovery:research. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "d12122d408fb778913b7af925c9cc9d5",
         "component": "9e10dcc8326a07c6c2e58c369bd169a3"
@@ -5704,6 +5754,7 @@
       "reason": "The bundled design skill grants or revokes Claude's access to the person's Design projects; ours designs an LLM evaluation suite. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "deb92df15822250cbf0076cf0a33b963",
         "component": "b395cbf8948dbabacafaaf84c527bf28"
@@ -5722,6 +5773,7 @@
       "reason": "The bundled design skill grants or revokes Claude's access to the person's Design projects; ours resolves types, contracts and module boundaries. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "deb92df15822250cbf0076cf0a33b963",
         "component": "e06b85e3ee68d51d360d95af872ed61c"
@@ -5740,6 +5792,7 @@
       "reason": "The bundled design skill grants or revokes Claude's access to the person's Design projects; ours gates a finished code design for planning. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "deb92df15822250cbf0076cf0a33b963",
         "component": "263d18ef3d980ddfe9c2cb268c24cd5c"
@@ -5758,6 +5811,7 @@
       "reason": "The bundled design skill grants or revokes Claude's access to the person's Design projects; ours designs and builds UI in code. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "deb92df15822250cbf0076cf0a33b963",
         "component": "32338c2bec163b0d3071689aec19f45a"
@@ -5794,6 +5848,7 @@
       "reason": "Uploads a React design system to Claude Design versus resolving types, contracts and module boundaries. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4f1150670e3e164d69cae1f1682596a9",
         "component": "e06b85e3ee68d51d360d95af872ed61c"
@@ -5812,6 +5867,7 @@
       "reason": "Uploads a React design system to Claude Design versus fast-forwarding a fleet of repository checkouts. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4f1150670e3e164d69cae1f1682596a9",
         "component": "2a455e04bb843ab80201ac683502d994"
@@ -5830,6 +5886,7 @@
       "reason": "Uploads a React design system's component code to Claude Design; ours designs and builds UI in code and never uploads. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4f1150670e3e164d69cae1f1682596a9",
         "component": "32338c2bec163b0d3071689aec19f45a"
@@ -5848,6 +5905,7 @@
       "reason": "Publishes a repository's React design system to claude.ai as a Design System artifact; ours picks and renders a visual form for conversation content and publishes no design system. No overlap. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\").",
       "as_of": "2.1.333",
       "date": "2026-12-02",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4f1150670e3e164d69cae1f1682596a9",
         "component": "897277dcc24b57737df684451415e234"
@@ -5866,6 +5924,7 @@
       "reason": "/desktop moves the session to the Desktop app; ours checks the desktop-notification hook's prerequisites. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "69a78efb7d78bb000baac8ddf42ddecb",
         "component": "d355ac2d4acb93dcab227f9e4b5ce3e6"
@@ -5884,6 +5943,7 @@
       "reason": "/diff views uncommitted changes and per-turn diffs; ours tidies a change's lines before commit. Viewer versus editor, shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "beb1ee0307bcd6fcd95b92527c37d179",
         "component": "d3cc613a1ee30d20b0a53b3ec7e0b520"
@@ -5920,6 +5980,7 @@
       "reason": "/fast toggles fast mode for Opus; ours sweeps the development process for speedups. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "40d075cb6e052c0aa604f74b8ee5bffb",
         "component": "7a824e1727863a90b02fb6c25f6322aa"
@@ -5938,6 +5999,7 @@
       "reason": "/fast toggles fast mode for Opus; the agent sweeps the development process for speedups for the skill that dispatches it. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "40d075cb6e052c0aa604f74b8ee5bffb",
         "component": "6748799fbe02d47b73c978e50199b662"
@@ -5956,6 +6018,7 @@
       "reason": "/goal sets a session completion condition; ours constructs a measurable performance target. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "db6d53b6cf75cb6d5ffd553265f776c6",
         "component": "fef8e4514d509d6a670d78632c815849"
@@ -5992,6 +6055,7 @@
       "reason": "Installs the Claude GitHub App versus a read-only audit of GitHub settings. The setup overlap is recorded against github:advise. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4487c777292ff845b268c755882a5a7d",
         "component": "b77cb238637302e08ea96e27847ec91a"
@@ -6010,6 +6074,7 @@
       "reason": "Not an overlap: ours is the cycle body launched through /loop, and its description already names /loop as the launcher. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "379c6356895a7f8dbb81a2df2ca580a5",
         "component": "fd5fa0ae08bc5b5faae8f7d3341bf596"
@@ -6028,6 +6093,7 @@
       "reason": "Not an overlap: ours is the cycle body launched through /loop, and its description already names /loop as the launcher. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "379c6356895a7f8dbb81a2df2ca580a5",
         "component": "4198ab8fa14d9c2c965509dcdb3b393e"
@@ -6046,6 +6112,7 @@
       "reason": "/mcp manages server connections and OAuth; ours audits MCP tool definition quality and server instructions size in source. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "a4ab672c2f750231e703b97bd6136e72",
         "component": "c95877fde648c942c57fa9c4bdc5a31e"
@@ -6064,6 +6131,7 @@
       "reason": "/mcp manages server connections and OAuth; ours audits configured servers' supply-chain posture without connecting to any. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "a4ab672c2f750231e703b97bd6136e72",
         "component": "58356acf301724d4abb31f1752622765"
@@ -6082,6 +6150,7 @@
       "reason": "/memory opens CLAUDE.md files for editing; ours audits the instruction layer against a checklist. The auto-memory toggle overlap is recorded against harness-memory:stateless. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "f71f8171e1f01f7309b0398bd7e495cc",
         "component": "92674be471ecd3276d2a9524d4cf11a2"
@@ -6118,6 +6187,7 @@
       "reason": "Shared word only: /output-style switches Claude Code's response style; learn-style studies an art style for the animation plugin. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "c62a583f70fe6d5595599baf3c93fefc",
         "component": "0108d7420938382143cc13d8aa6b0a80"
@@ -6136,6 +6206,7 @@
       "reason": "/plan enters plan mode; the agent stress-tests a written plan for /planning:plan. The plan-mode pair is recorded against planning:plan. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "6b791a67c377e01e6fd9a8699e39ed14",
         "component": "3c83c0f287dd47abdc539f0cb0a2c186"
@@ -6154,6 +6225,7 @@
       "reason": "/plan enters plan mode; ours writes a test plan for a change. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "6b791a67c377e01e6fd9a8699e39ed14",
         "component": "052c84ddb1b6811857700ef95a3c7799"
@@ -6172,6 +6244,7 @@
       "reason": "The built-in plugin-authoring skill teaches writing a mod, a plugin of function hooks; ours is the skill-authoring playbook. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "4169194a63d7b1bcea1756ffe8c163f1",
         "component": "1475bf69224a8e7969a696aa6392b82d"
@@ -6226,6 +6299,7 @@
       "reason": "/rename renames the conversation; ours sweeps stale references after a file or symbol rename. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "3445e1066c3448b9c336667de8a66bb2",
         "component": "5075b6bac6fc55a7c79228ab4afc1b19"
@@ -6244,6 +6318,7 @@
       "reason": "/rename renames the conversation; ours audits a docs tree's file names. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "3445e1066c3448b9c336667de8a66bb2",
         "component": "0bbd43c7dff8a51bdf8dd9fd3fc5fcc8"
@@ -6262,6 +6337,7 @@
       "reason": "/rename renames the conversation; ours applies a file rename plan. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "3445e1066c3448b9c336667de8a66bb2",
         "component": "d507c763e4284f71006be6ea51dde0f4"
@@ -6280,6 +6356,7 @@
       "reason": "/rename renames the conversation; ours generates names for code and domain terms. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "3445e1066c3448b9c336667de8a66bb2",
         "component": "77b8df96e57c133508afe94af8564ab0"
@@ -6316,6 +6393,7 @@
       "reason": "/restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the firecrawl wrapper against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "d73825ad5bbbe5c3415e7951d93863a4",
         "component": "99dc002004516da8bec5513085013ef7"
@@ -6334,6 +6412,7 @@
       "reason": "/restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the playbooks plugin's vendored packs. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "d73825ad5bbbe5c3415e7951d93863a4",
         "component": "28759af8c9acb50dd9ab5585c972d530"
@@ -6352,6 +6431,7 @@
       "reason": "/resume reopens a previous conversation; ours launches a new detached session to carry the current work. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "a5effcd02d0d093dcc83dc06ed444d9c",
         "component": "b0874808f58b2c254adcf3e734614632"
@@ -6370,6 +6450,7 @@
       "reason": "The bundled skill writes a project's run-<unit> skill for launching its app; ours builds a throwaway, tunable generator for an artifact prompting cannot hit. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "dd7d7716ab8cf029ec66731f2f310ea2",
         "component": "00a278934173526f63c56f57dcb24a02"
@@ -6388,6 +6469,7 @@
       "reason": "Ours is the CI code-review lane and leaves security to its own lane. The security pair is recorded against review:security-review. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "cfd6aa4ffc20b84d7deaa215026b84a1",
         "component": "838c114e2900b7704c1bdb12d25d2cbd"
@@ -6406,6 +6488,7 @@
       "reason": "The code-reviewer agent leaves security to security-reviewer by its own description. The security pair is recorded against review:security-reviewer. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "cfd6aa4ffc20b84d7deaa215026b84a1",
         "component": "6eabb177bbc212840821c44a47f32c2c"
@@ -6478,6 +6561,7 @@
       "reason": "steward watches the current branch's open PR until it merges; ours routes and runs a spec container's work items. Shared words only. The PR pair is recorded against source-control:pull-request. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "87d3fa1efbf2690ef311ecbc143a8694",
         "component": "be790244107c9802d825535deb92f75d"
@@ -6496,6 +6580,7 @@
       "reason": "/stop ends a background session; ours sweeps repositories for unpushed work before the machine goes away. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "ee5ddcc21c277299d622bc8a442acd85",
         "component": "3aa8a4fc21175fa38decad7df67d43f5"
@@ -6514,6 +6599,7 @@
       "reason": "Edits Claude Code settings.json versus drift-checking the firecrawl wrapper against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "ee73729e101caa137e36cfd6ef50d2ef",
         "component": "99dc002004516da8bec5513085013ef7"
@@ -6532,6 +6618,7 @@
       "reason": "The bundled verify skill exercises a code change end to end; ours writes and checks formal models. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "67a5b4fff1169d557bc17cbf5e1b5a22",
         "component": "3621bbad0091c5e3da5ba1db5185f9b2"
@@ -6550,6 +6637,7 @@
       "reason": "Exercises a code change end to end versus re-deriving a performance measurement in a fresh context. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "67a5b4fff1169d557bc17cbf5e1b5a22",
         "component": "ac99eb2830bff9dd501fba7640e7aa27"
@@ -6568,6 +6656,7 @@
       "reason": "The bundled verify skill exercises a code change end to end before committing; verification:setup reports where the verification plugin's artifacts land. Both are user-only, so no routing exists. Shared words only. Ruled 2026-12-01 on owner direction.",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "67a5b4fff1169d557bc17cbf5e1b5a22",
         "component": "732a084e929c853a828f7af377814cae"
@@ -6586,6 +6675,7 @@
       "reason": "The web-fetch agent stands in for WebFetch in sessions without it; ours is a fetch worker its dispatching skill sends. Both are workers, not a routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "65c2457648d9a1c0640df5195ea5d357",
         "component": "7f228df4cd95e07181c8973832e1a940"
@@ -6604,6 +6694,7 @@
       "reason": "The web-fetch agent stands in for WebFetch in sessions without it; ours is a fetch worker its dispatching skill sends. Both are workers, not a routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "65c2457648d9a1c0640df5195ea5d357",
         "component": "3f7595fbd2373da8dd3e3d50bff7c41b"
@@ -6622,6 +6713,7 @@
       "reason": "The web-fetch agent stands in for WebFetch in sessions without it; ours reads benchmark registry pages for the skill that dispatches it. Both are workers, not a routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "65c2457648d9a1c0640df5195ea5d357",
         "component": "2bd4c497715383f17e34fe40cfcb269d"
@@ -6730,6 +6822,7 @@
       "reason": "Reference for Workflow tool scripts versus SKILL.md authoring guidance. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "2d508534b16916b60055d62c3d2784b0",
         "component": "1475bf69224a8e7969a696aa6392b82d"
@@ -6748,6 +6841,7 @@
       "reason": "Reference for Workflow tool scripts versus a songwriting situation router. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "2d508534b16916b60055d62c3d2784b0",
         "component": "fa6406dad5e7a4d1f4a1f7e00f014ede"
@@ -6802,6 +6896,7 @@
       "reason": "/workflows browses Workflow tool runs; ours navigates staged engineering work. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "b312ab2e66feeb13c6a61d56f8261f5f",
         "component": "99f80f9ecc678cf30232c9741cc3760e"
@@ -6820,6 +6915,7 @@
       "reason": "/workflows browses Workflow tool runs; ours routes a songwriting session. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
       "as_of": "2.1.333",
       "date": "2026-12-01",
+      "native_rebaselined": "2026-12-22",
       "fingerprint": {
         "native": "b312ab2e66feeb13c6a61d56f8261f5f",
         "component": "fa6406dad5e7a4d1f4a1f7e00f014ede"

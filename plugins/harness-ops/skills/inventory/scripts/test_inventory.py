@@ -89,6 +89,101 @@ class TestOutFailure(unittest.TestCase):
         self.assertIn("cannot write --out", err.getvalue())
 
 
+class TestCliHalves(unittest.TestCase):
+    """`--builtins-only` and `--disk-only` each run one half of the report."""
+
+    PAGES: ClassVar[dict[str, str]] = {
+        "--docs-file": "## All commands\n\n"
+        "| `/add-dir` | Add a directory |\n"
+        "| `/verify` | **[Skill](/s).** Check a change |\n"
+        "| `/deep-research` | **[Workflow](/w).** Search widely |\n",
+        "--tools-docs-file": "| Tool | Description |\n| :- | :- |\n| `Bash` | Runs |\n",
+        "--agents-docs-file": "## Built-in subagents\n\n[tab] Explore\n\nSearches.\n\n"
+        "| Agent | Model | Use |\n| :- | :- | :- |\n| claude | Any | Other work |\n",
+        "--changelog-file": "## 9.9.9\n\n- Added `/add-dir`\n",
+    }
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = pathlib.Path(tmp.name)
+
+    def run_main(self, *argv: str) -> dict:
+        out = io.StringIO()
+        with (
+            mock.patch.object(report, "managed_policy_dir", return_value=None),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(inv.main(list(argv)), 0)
+        return json.loads(out.getvalue())
+
+    def test_the_two_halves_are_mutually_exclusive(self) -> None:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = inv.main(["--builtins-only", "--disk-only"])
+        self.assertEqual(code, 2)
+        self.assertIn("mutually exclusive", err.getvalue())
+
+    def test_builtins_only_reads_each_page_from_its_own_flag(self) -> None:
+        argv = ["--builtins-only"]
+        for flag, text in self.PAGES.items():
+            path = self.base / f"{flag.strip('-')}.md"
+            path.write_text(text, encoding="utf-8")
+            argv += [flag, str(path)]
+        got = self.run_main(*argv)
+        self.assertEqual(
+            {k: v["file"] for k, v in got["sources"]["docs"].items()},
+            dict(
+                zip(
+                    ("commands", "tools", "agents", "changelog"),
+                    argv[2::2],
+                    strict=True,
+                )
+            ),
+        )
+        self.assertEqual(
+            {
+                lane: sorted(got[lane])
+                for lane in (
+                    "builtin_commands",
+                    "bundled_skills",
+                    "bundled_workflows",
+                    "builtin_tools",
+                    "builtin_agents",
+                )
+            },
+            {
+                "builtin_commands": ["add-dir"],
+                "bundled_skills": ["verify"],
+                "bundled_workflows": ["deep-research"],
+                "builtin_tools": ["Bash"],
+                "builtin_agents": ["Explore", "claude"],
+            },
+        )
+        history = got["builtin_commands"]["add-dir"]["changelog"]
+        self.assertEqual(history["first_mentioned"], "9.9.9")
+        self.assertNotIn("disk", got)
+        self.assertNotIn("disk", got["sources"])
+
+    def test_disk_only_reads_no_docs_page_and_writes_nothing(self) -> None:
+        for name in ("config", "project"):
+            (self.base / name).mkdir()
+        with mock.patch.object(report, "read_builtins") as read:
+            got = self.run_main(
+                "--disk-only",
+                "--config-dir",
+                str(self.base / "config"),
+                "--project-dir",
+                str(self.base / "project"),
+            )
+        read.assert_not_called()
+        self.assertEqual(got["sources"], {"disk": {"available": True}})
+        self.assertNotIn("integrity", got)
+        self.assertEqual(
+            sorted(p.name for p in self.base.rglob("*")), ["config", "project"]
+        )
+
+
 class TestInstructionFiles(unittest.TestCase):
     """Instruction files Claude Code loads, per the memory page's file table:
     user CLAUDE.md and rules, project CLAUDE.md and rules, CLAUDE.local.md,

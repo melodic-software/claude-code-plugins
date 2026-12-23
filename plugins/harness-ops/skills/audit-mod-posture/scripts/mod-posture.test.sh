@@ -204,6 +204,15 @@ assert_eq "an empty turn-off cell reads can_disable unknown" unknown "$(field cc
 assert_eq "only table rows inside the name grammar are listed" 3 "$(printf '%s\n' "$OUT" | grep -c '@builtin')"
 assert_contains "built-in rows are marked as names only" "$OUT" "# not read: built-in tier: names come from the mods overview page"
 
+printf '# Mods\n\n| Mod | Purpose |\n| :- | :- |\n| diff | Takes over |\n' >"$FIX/reshaped.md"
+run_mp --overview "$FIX/reshaped.md"
+assert_contains "a page with no built-in rows is named in a footer" "$OUT" \
+  "# not read: built-in tier: no Built-in mods table rows found on the overview page"
+assert_eq "a reshaped page lists no built-in rows" 0 "$(printf '%s\n' "$OUT" | grep -c '@builtin')"
+run_mp --overview "$FIX/missing.md"
+assert_contains "a missing --overview file is named in a footer" "$OUT" "# not read: built-in tier: --overview file not found"
+assert_eq "a missing page lists no built-in rows" 0 "$(printf '%s\n' "$OUT" | grep -c '@builtin')"
+
 run_mp --no-fetch
 assert_contains "--no-fetch is named in a footer" "$OUT" "# not read: built-in tier: --no-fetch"
 assert_eq "no built-in rows without the page" 0 "$(printf '%s\n' "$OUT" | grep -c '@builtin')"

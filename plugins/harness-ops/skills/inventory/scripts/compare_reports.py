@@ -9,7 +9,9 @@ Classes, per changed leaf (a JSON pointer, RFC 6901):
   added / removed  the key or list item exists on one side only
 
 Run metadata is ignored: `/host`, and a docs page's cache fields (`age_seconds`,
-`stale`, `reason`, `file`) anywhere under `/sources`.
+`stale`, `reason`, `file`) anywhere under `/sources`, and the `advisories` under
+`/integrity`, which name a page served stale. A lane's `status` and `problems` are
+compared.
 
 Allow file: a JSON list of {"pointer": "/a/b", "reason": "..."}. An entry
 allows a value->value change at that pointer or under it.
@@ -41,6 +43,9 @@ def _escape(key: str) -> str:
 
 def _ignored(pointer: str, key: str) -> bool:
     if pointer == "" and key == "host":
+        return True
+    under_integrity = pointer == "/integrity" or pointer.startswith("/integrity/")
+    if under_integrity and key == "advisories":
         return True
     under_sources = pointer == "/sources" or pointer.startswith("/sources/")
     return under_sources and key in METADATA_KEYS

@@ -41,7 +41,6 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import hashlib
 import json
 import re
 import shutil
@@ -57,6 +56,14 @@ if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
 import discover  # noqa: E402  (sibling module; the script's own directory is on sys.path)
+from dismissals import (  # noqa: E402  (sibling module)
+    FINGERPRINT_LEN,
+    REASON_MAX,
+    RESURFACED,
+    dismissal_drift,
+    fingerprint,
+    resurfaced_evidence,
+)
 from registrations import registrations_of  # noqa: E402  (path set above; plugin-bundled module)
 
 MIN_PYTHON = (3, 11)
@@ -177,10 +184,7 @@ DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 AS_OF_RE = re.compile(r"\d+\.\d+\.\d+")
 SEGMENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 NATIVE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._: -]*")
-REASON_MAX = 300
-FINGERPRINT_LEN = 32
 FINGERPRINT_RE = re.compile(rf"[0-9a-f]{{{FINGERPRINT_LEN}}}")
-RESURFACED = "resurfaced: description changed"
 BARE_DATE_TRIGGER_RE = re.compile(
     r"^\W*(?:by|after|before|on|from)?\W*\d{4}(?:-\d{2}(?:-\d{2})?)?\W*$", re.IGNORECASE
 )
@@ -204,13 +208,6 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 def _fail(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
-
-
-def fingerprint(text: str | None) -> str | None:
-    if text is None:
-        return None
-    normalized = " ".join(text.split())
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:FINGERPRINT_LEN]
 
 
 def pair_key(name: Any, component: dict[str, Any]) -> tuple[str, str, str, str]:
@@ -416,19 +413,6 @@ def _store_dismissals(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
             continue
         dismissals[key] = entry
     return dismissals
-
-
-def dismissal_drift(
-    dismissal: dict[str, Any], native_text: str | None, component_text: str | None
-) -> list[str]:
-    recorded = dismissal.get("fingerprint")
-    recorded = recorded if isinstance(recorded, dict) else {}
-    drift: list[str] = []
-    for side, text in (("native", native_text), ("component", component_text)):
-        current = fingerprint(text)
-        if current is not None and current != recorded.get(side):
-            drift.append(side)
-    return drift
 
 
 def current_cli_version() -> str | None:
@@ -786,6 +770,9 @@ def validate_dismissal(entry: Any, index: int) -> list[str]:
         )
     if not DATE_RE.fullmatch(str(entry.get("date", ""))):
         problems.append(f"{label}: `date` must be YYYY-MM-DD")
+    rebaselined = entry.get("native_rebaselined")
+    if rebaselined is not None and not DATE_RE.fullmatch(str(rebaselined)):
+        problems.append(f"{label}: `native_rebaselined` must be YYYY-MM-DD")
     prints = entry.get("fingerprint")
     if not isinstance(prints, dict) or not all(
         FINGERPRINT_RE.fullmatch(str(prints.get(side, "")))
@@ -1401,17 +1388,6 @@ def _native_block(name: str, klass: str, seen: dict[str, Any] | None) -> dict[st
     }
 
 
-def _resurfaced_evidence(resurfaced: dict[str, Any] | None) -> list[str]:
-    if resurfaced is None:
-        return []
-    dismissed = resurfaced["dismissed"]
-    return [
-        f"{RESURFACED} ({' and '.join(resurfaced['sides'])} side) since the "
-        f"dismissal of {dismissed['date']} against {dismissed['as_of']}: "
-        f"{str(dismissed['reason'])[:REASON_MAX]}"
-    ]
-
-
 def _keyed_scores(
     scored: list[discover.Scored],
 ) -> dict[tuple[str, str, str, str], Any]:
@@ -1519,6 +1495,8 @@ class _DetectContext:
             "as_of": entry.get("as_of"),
             "date": entry.get("date"),
         }
+        if entry.get("native_rebaselined"):
+            dismissed["native_rebaselined"] = entry["native_rebaselined"]
         if not drift:
             self.suppressed.append(
                 {
@@ -1560,7 +1538,7 @@ class _DetectContext:
                     *registration_evidence(spec.registrations),
                     spec.scored_line,
                     *notes,
-                    *_resurfaced_evidence(spec.resurfaced),
+                    *resurfaced_evidence(spec.resurfaced),
                 ],
             }
         )
@@ -1608,7 +1586,7 @@ class _DetectContext:
             suppress, resurfaced = self.dismissal_state(key, klass, registrations)
             if suppress:
                 continue
-            evidence.extend(_resurfaced_evidence(resurfaced))
+            evidence.extend(resurfaced_evidence(resurfaced))
             block = _native_block(name, klass, seen)
             block["seeded_class"] = native.get("class")
             self.candidates.append(

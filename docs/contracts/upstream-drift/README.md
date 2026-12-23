@@ -617,12 +617,12 @@ puts `needs-human` on the drift issue, and the owner decides it there.
 `docs/upstream/claude-code.md` uses the `changelog through` marker, which
 `scripts/check-upstream-drift.sh` skips. Its trigger, a release newer than that marker, is detected
 by `.github/workflows/upstream-apply-changelog.yml`: every hour it takes the newest unread
-release not yet done and files each handoff row
-as its own issue from the lanes App, labeled `source: upstream-apply-changelog`, so intake triage
-and admission judge each row. A row whose key is already on an open lanes App
-issue files nothing. A replace row is filed as a nomination for `/harness-ops:audit-native-overlap`
-with a `Hold:` line, so it has no issue-lane path; a docs-lag row, an upstream docs gap, is named
-in the run summary only. A plan with a stop reason also files one stop notice, with no row and no
+release not yet done and files that release's handoff rows together in one tracking issue from the
+lanes App, with one checklist entry per row and no label. A row whose key is already on an open
+lanes App issue is not filed again. A replace row is a nomination for
+`/harness-ops:audit-native-overlap`: when the batch holds one, the whole issue carries a `Hold:`
+line, so it has no issue-lane path. A docs-lag row, an upstream docs gap, is named in the run
+summary only. A plan with a stop reason also files one stop notice, with no row and no
 label, for a person. A release with no handoffs and no stop reason files no issue.
 
 ## Enforceability

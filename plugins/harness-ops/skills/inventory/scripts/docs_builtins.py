@@ -342,10 +342,11 @@ def parse_builtin_agents(text: str) -> dict[str, dict[str, Any]]:
         row = _row_rest(_AGENT_ROW_RE, line) if in_table else None
         if row:
             rows[row[0].group("name")] = {
-                "summary": _summary(row[1].rpartition("|")[2])
+                "summary": _summary(row[1].rpartition("|")[2]),
+                "part": "helper table",
             }
         elif tab and not line.startswith("|"):
-            rows[tab] = {"summary": _summary(line)}
+            rows[tab] = {"summary": _summary(line), "part": "tabs"}
             tab = None
     rows.pop("Other", None)
     return rows
@@ -391,6 +392,37 @@ def _command_lanes(
                 "changelog": (changelog or {}).get(name),
             }
     return out
+
+
+def _mark_missing_kinds(
+    lanes: dict[str, dict[str, Any]],
+    commands: dict[str, dict[str, dict[str, Any]]],
+    agents: dict[str, dict[str, Any]],
+) -> None:
+    """Break a lane whose page parsed but whose own kind of row did not. An
+    unread **Skill** or **Workflow** marker leaves its rows with the commands,
+    so that lane says its count may include them."""
+    empty = [
+        lane
+        for lane in _COMMAND_LANES.values()
+        if lanes[lane]["status"] != "broken" and not commands[lane]
+    ]
+    for lane in empty:
+        lanes[lane]["status"] = "broken"
+        lanes[lane]["problems"] = [
+            f"no {lane} row parsed from the commands page - its marker changed, or it lists none"
+        ]
+    if empty and "builtin_commands" not in empty:
+        lanes["builtin_commands"]["advisories"].append(
+            f"no {' or '.join(empty)} row parsed, so this lane may include theirs"
+        )
+    parts = {row["part"] for row in agents.values()}
+    if agents and len(parts) == 1:
+        missing = "helper table" if "tabs" in parts else "tabs"
+        lanes["builtin_agents"]["status"] = "broken"
+        lanes["builtin_agents"]["problems"] = [
+            f"no row parsed from the {missing} of the agents page - its layout changed"
+        ]
 
 
 def read_builtins(files: dict[str, str | None] | None = None) -> dict[str, Any]:
@@ -440,9 +472,11 @@ def read_builtins(files: dict[str, str | None] | None = None) -> dict[str, Any]:
         advisories += _stale("changelog", sources["changelog"])
         history = parse_changelog(text, set(commands))
 
+    command_lanes = _command_lanes(commands, history)
+    _mark_missing_kinds(lanes, command_lanes, agents)
     broken = [lane for lane, state in lanes.items() if state["status"] == "broken"]
     return {
-        **_command_lanes(commands, history),
+        **command_lanes,
         "builtin_tools": {
             name: {
                 "name": name,
@@ -465,7 +499,9 @@ def read_builtins(files: dict[str, str | None] | None = None) -> dict[str, Any]:
         "integrity": {
             "status": "broken" if len(broken) == len(lanes) else "degraded",
             "lanes": lanes,
-            "problems": [p for lane in broken for p in lanes[lane]["problems"]],
+            "problems": list(
+                dict.fromkeys(p for lane in broken for p in lanes[lane]["problems"])
+            ),
             "advisories": advisories,
         },
         "sources": sources,
