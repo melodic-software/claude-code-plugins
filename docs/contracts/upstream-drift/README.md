@@ -108,9 +108,10 @@ named exception is [old-patterns mapping tables](#old-patterns-mapping-tables)).
    note beside that pointer.
 
 A pointer carries no as-of date and no recheck trigger. A dead link or a moved anchor is caught by
-the link checks: `pr-require-checks.yml` checks local links and anchors, and
-`maintenance-check-links-online.yml` checks every external link weekly, anchors included except
-the script-rendered ones the `lychee.toml` in `melodic-software/standards` rewrites. Changed
+the link checks: `pr-require-checks.yml` checks local anchors and the external links a pull request
+adds or changes, and `maintenance-check-links-online.yml` checks every external
+link weekly, anchors included except the script-rendered ones the `lychee.toml` in
+`melodic-software/standards` rewrites. Changed
 content is seen by whoever fetches the link, and git history records when the line changed.
 
 In a `docs/upstream/` record, a citation into this repository is a permalink pinned to a commit
@@ -611,7 +612,7 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 
 | Judgment | Tier |
 |---|---|
-| A pointer's link resolves and its section anchor exists | **Deterministic**, built: the weekly external link check named under [required parts](#required-parts); the pull request check covers local links and anchors only. An anchor a page renders by script is rewritten away by that `lychee.toml`, so a moved anchor of that kind is caught only when a reader fetches it. |
+| A pointer's link resolves and its section anchor exists | **Deterministic**, built: the per-PR and weekly link checks named under [required parts](#required-parts). An anchor a page renders by script is rewritten away by that `lychee.toml`, so a moved anchor of that kind is caught only when a reader fetches it. |
 | A pointer carries no as-of date or recheck trigger | **Detect-then-judge**, not built: a stamp beside a pointer is greppable, and whether the record holds a number or string copied or measured from upstream is a judgment. |
 | Every stored-value stamp carries a recheck trigger | **Deterministic** by nature (a presence check) once stamps and triggers use greppable forms. The check, flagging a dated stamp in a file that states no trigger, is **built, off by default, repo override enabled**: `/attribution:audit` runs it when `trigger_less_stamp_check` is true, the shipped default is false, and this repository sets it true in `docs/conventions/attribution.yaml`. It was built after its build trigger, a trigger-less stamp landing on `main` again, fired. |
 | The trigger clears the observability bar | **Reasoning-only**. Whether an event is decidable from evidence is a judgment about meaning. |
