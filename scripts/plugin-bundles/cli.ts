@@ -113,9 +113,9 @@ function parseCliArgs(argv: readonly string[]): ParsedArgs {
     mode: state.mode,
     plugins: state.plugins,
     strictNoCommittedCopies: state.strictNoCommittedCopies,
-    ...(state.manifestPath !== undefined ? { manifestPath: state.manifestPath } : {}),
-    ...(state.outDir !== undefined ? { outDir: state.outDir } : {}),
-    ...(state.rootDir !== undefined ? { rootDir: state.rootDir } : {}),
+    ...(state.manifestPath === undefined ? {} : { manifestPath: state.manifestPath }),
+    ...(state.outDir === undefined ? {} : { outDir: state.outDir }),
+    ...(state.rootDir === undefined ? {} : { rootDir: state.rootDir }),
   };
 }
 
@@ -134,7 +134,7 @@ function executeAction(
     }
     case "check": {
       const result = checkBundles(fsPort, {
-        ...(parsed.manifestPath !== undefined ? { manifestPath: parsed.manifestPath } : {}),
+        ...(parsed.manifestPath === undefined ? {} : { manifestPath: parsed.manifestPath }),
         strictNoCommittedCopies: parsed.strictNoCommittedCopies,
       });
       if (!result.ok) {
@@ -153,8 +153,8 @@ function executeAction(
       const gitPort = createNodeGitPort(rootDir);
       const result = assemblePlugins(fsPort, {
         ...(mode === "plugin" ? { plugins: parsed.plugins } : {}),
-        ...(parsed.manifestPath !== undefined ? { manifestPath: parsed.manifestPath } : {}),
-        ...(parsed.outDir !== undefined ? { outDir: parsed.outDir } : {}),
+        ...(parsed.manifestPath === undefined ? {} : { manifestPath: parsed.manifestPath }),
+        ...(parsed.outDir === undefined ? {} : { outDir: parsed.outDir }),
         git: gitPort,
       });
       io.stdout(

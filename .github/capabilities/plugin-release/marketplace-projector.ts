@@ -217,8 +217,8 @@ export const projectMarketplaceCatalog = (
     }
     return projectMarketplaceEntry(manifest, {
       sha,
-      ...(options.repoUrl !== undefined ? { repoUrl: options.repoUrl } : {}),
-      ...(options.ref !== undefined ? { ref: options.ref } : {}),
+      ...(options.repoUrl === undefined ? {} : { repoUrl: options.repoUrl }),
+      ...(options.ref === undefined ? {} : { ref: options.ref }),
       existingEntry: entry,
     });
   });
