@@ -112,10 +112,10 @@ for bin in jq node; do
     exit 4
   }
 done
-PLUGIN_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_LIB="${PLUGIN_LIB%/*/*/*}/lib"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_LIB="${_sd%/*/*/*}/lib"
 # shellcheck source=plugins/harness-ops/lib/gh.sh
-. "$PLUGIN_LIB/gh.sh"
+. "${_sd%/*/*/*}/lib/gh.sh"
 gh_present || {
   err "gh not found (required)"
   exit 4
