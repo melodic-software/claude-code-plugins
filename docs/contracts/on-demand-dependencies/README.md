@@ -1,7 +1,7 @@
 # On-demand dependencies: install pinned packages, never vendor them
 
-Version: 2.5.0
-Last updated: 2026-12-20
+Version: 2.6.0
+Last updated: 2026-12-23
 
 A marketplace-wide rule for **third-party packages a plugin needs at run time**: commit the pinned
 manifest and lockfile, install from them on demand into the plugin's data directory, and fail
@@ -62,9 +62,9 @@ On the first run that needs the packages, the component copies `package.json` an
 rely on reading it from its environment when Claude runs it through the Bash tool. Resolve the
 install base in this order and record which rule chose it:
 
-1. An explicit flag (the inventory's `--deps-dir`). A skill body may pass
-   `--deps-dir "${CLAUDE_PLUGIN_DATA}"`, since that reference is substituted inline in skill
-   content; the inventory's `SKILL.md` does.
+1. An explicit flag (the control-claude-code driver's `--deps-dir`). A skill body may pass
+   `"${CLAUDE_PLUGIN_DATA}"` as its value, since that reference is substituted inline in skill
+   content.
 2. `$CLAUDE_PLUGIN_DATA` from the environment, accepted only when its last path segment names the
    plugin: a skill subprocess has been observed holding another plugin's value (recorded in
    `plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py`,

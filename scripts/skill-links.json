@@ -1260,7 +1260,7 @@
     "harness-ops:inventory": {
       "next": [
         "/harness-ops:audit-native-overlap",
-        "It reads this inventory's invocability, argument-hint, and workflow fields to find where local skills duplicate a native surface."
+        "It reads this inventory's built-in lanes to find where local skills duplicate a native surface."
       ],
       "related": [
         "Installed and built-in mod posture: /harness-ops:audit-mod-posture",
