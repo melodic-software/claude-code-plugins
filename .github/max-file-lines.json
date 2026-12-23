@@ -49,7 +49,7 @@
       "reason": "Legacy oversize test suite pending split"
     },
     ".github/scripts/pr-merge/merge-holds.mjs": {
-      "maxLines": 1991,
+      "maxLines": 1681,
       "reason": "Legacy oversize source file pending split"
     },
     ".github/scripts/pr-merge/merge-holds.test.mjs": {
@@ -953,7 +953,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/source-control/lib/merge-holds.mjs": {
-      "maxLines": 1993,
+      "maxLines": 1683,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/source-control/lib/prerequisites.mjs": {
