@@ -175,10 +175,12 @@ from babysit_merge_policy_dependabot_files import gate_entries as gate_entries
 from babysit_merge_policy_dependabot_files import (
     is_dependabot_pull_request as is_dependabot_pull_request,
 )
+from babysit_merge_policy_diff import COMPARE_FILES as COMPARE_FILES
 from babysit_merge_policy_diff import base_merge_carry as base_merge_carry
 from babysit_merge_policy_diff import base_merges_only as base_merges_only
 from babysit_merge_policy_diff import diff_covers as diff_covers
 from babysit_merge_policy_diff import diff_files as diff_files
+from babysit_merge_policy_diff import exact_base_carry as exact_base_carry
 from babysit_merge_policy_diff import merged_parents as merged_parents
 from babysit_merge_policy_diff import needs_diff as needs_diff
 from babysit_merge_policy_diff import same_net_change as same_net_change

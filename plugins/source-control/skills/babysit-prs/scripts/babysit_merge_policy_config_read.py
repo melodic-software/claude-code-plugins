@@ -7,8 +7,7 @@ import binascii
 import re
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, fields
-from functools import cache, cached_property
-from pathlib import Path
+from functools import cached_property
 from typing import Any, cast
 
 import babysit_merge_policy_gh as _gh
@@ -782,10 +781,7 @@ def _default_file_reader(
     owner: str, name: str, base_sha: str
 ) -> Callable[[str, str], str | None]:
     root = next(_history._clones_holding(base_sha), None)
-
-    @cache
-    def checkout() -> Path | None:
-        return _history._config_checkout(base_sha)
+    checkout = _history._config_checkout(base_sha)
 
     def reader(path: str, sha: str) -> str | None:
         if root is not None:
@@ -793,9 +789,9 @@ def _default_file_reader(
                 return _history._git_file_at(root, path, sha)
             except _types._SymlinkAt:
                 pass
-        if sha == base_sha and (top := checkout()) is not None:
+        if checkout is not None and sha == base_sha:
             try:
-                return _history._git_file_at(top, path, sha)
+                return _history._git_file_at(checkout, path, sha)
             except _types.PolicyReadError:
                 pass
         return _file_at(owner, name, path, sha)

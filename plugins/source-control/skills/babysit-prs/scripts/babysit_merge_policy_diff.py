@@ -15,6 +15,9 @@ from typing import Any
 import babysit_merge_holds_cli as _cli
 from babysit_util import is_json_array
 
+# https://docs.github.com/en/rest/commits/commits#compare-two-commits
+COMPARE_FILES = 300
+
 
 def same_net_change(decided: Any, current: Any, diffs: Any = None) -> bool:
     """Whether two compare answers (base...head) show the same net change
@@ -103,11 +106,31 @@ def base_merge_carry(*args: Any, **kwargs: Any) -> bool:
     )
 
 
+def exact_base_carry(
+    merges: Any, based: Any, trees: Any = None, diffs: Any = None
+) -> bool:
+    """Whether the merges brought exactly the base's changes
+    (merge-holds.mjs `exactBaseCarry`)."""
+    return bool(
+        _cli.merge_holds_eval(
+            "exact-base-carry",
+            {
+                "merges": merges,
+                "based": based,
+                "trees": trees,
+                "diffs": diffs if is_json_array(diffs) else None,
+            },
+        )
+    )
+
+
 __all__ = (
+    "COMPARE_FILES",
     "base_merge_carry",
     "base_merges_only",
     "diff_covers",
     "diff_files",
+    "exact_base_carry",
     "merged_parents",
     "needs_diff",
     "same_net_change",
