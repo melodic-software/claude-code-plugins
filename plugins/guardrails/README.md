@@ -1201,9 +1201,6 @@ warmup on a host `spawn_probe` characterized as measurable (min 0.5 ms, spread
 | `source …/ps-command.sh` (`bash -x`) | 5 | 0 |
 | Wall p50 / p95 (n=20) | 51.9 / 53.8 ms | 46.8 / 48.1 ms |
 
-The remaining five execs are still the primed `jq` payload parse and the git
-probes the classification guards run on a `git` command.
-
 **0.32.6, remaining `dirname`/`sed` execs on the Bash dispatcher.** 2026-09-05,
 Linux CI host. The 0.31.1 paired table still carries the pre-cut figures for the
 whole Bash dispatcher (52.6 spawn-equivalents); this entry supersedes that
@@ -1373,7 +1370,10 @@ reaches the change. The other two rows do reproduce: the second pass put PostToo
 `Write` at 307.5 and 341.9 against the 289.1 above, and PreToolUse `Bash` at 10.1 and
 11.5 against 20.2, the pair in each case being the sink unset and the sink set.
 
-The per-guard subshell this version left was removed in 0.34.0.
+Three further cuts were measured and declined, as costing more in risk or churn than they returned:
+priming `hook::repo_root` (about 1 spawn-equivalent per calling guard), replacing each guard's
+`$(dirname ...)` (under the noise floor) and merging the two `git rev-parse` probes in
+`hardcoded-path-check` (a scope rework to save one process). 0.34.0 removed the per-guard subshell.
 
 **0.31.0, the dispatcher.** Measured with the fleet's hook fan-out harness
 (`dotfiles/common/measure-claude-hook-fanout.sh`, one hook process per line, median of
@@ -1810,7 +1810,7 @@ destructive-removal engine; where a row's expected exit differs from the engine 
 names, the difference is deliberate. A protected tree is refused ahead of
 every allowed root, so a throwaway clone under temp is refused too, as a directory holding a `.git`.
 The registered worktree roots are the first 256, read from the repository's `worktrees/*/gitdir`
-files. A glob in the `.work` holding a `.work/reaped` is refused when its matches reach that store.
+files. Anything in `.work/reaped` is refused, as is a glob in its `.work` whose matches reach it.
 Claude Code's temp tree is `<temp>/claude-<uid>` (`%TEMP%\claude` on Windows) or the base the payload
 scratchpad sits in; inside a temp root that lies in that tree, only another session's scratchpad is
 refused. A glob whose matches hold a protected tree is refused like a directory holding one. A glob
