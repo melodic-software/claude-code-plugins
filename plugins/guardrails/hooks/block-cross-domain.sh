@@ -104,7 +104,6 @@ BCD_AZ_SET=""
 BCD_AZ=""
 BCD_WRITES=0
 BCD_IDFILES=()
-BCD_IDFILE_NAMES=()
 BCD_WRITE_DENY=()
 
 # shellcheck disable=SC2016  # a jq program: its $names are jq variables
@@ -353,6 +352,13 @@ bcd::named() {
   BCD_DENY+=("$1")
 }
 
+bcd::bounded() {
+  case "$1" in
+    "$2" | "$2"[!a-z0-9._-]* | *[!a-z0-9._-]"$2" | *[!a-z0-9._-]"$2"[!a-z0-9._-]*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 bcd::names() {
   local t="$1" n i
   for ((i = 0; i < ${#BCD_NEEDLE[@]}; i++)); do
@@ -364,10 +370,7 @@ bcd::names() {
         *) continue ;;
       esac
     else
-      case "$t" in
-        "$n" | "$n"[!a-z0-9._-]* | *[!a-z0-9._-]"$n" | *[!a-z0-9._-]"$n"[!a-z0-9._-]*) ;;
-        *) continue ;;
-      esac
+      bcd::bounded "$t" "$n" || continue
     fi
     if ((BCD_NEEDLE_PATH[i] == 2 && BCD_DOTDOT == 0)) && [[ -n "$BCD_CWD_DOMAIN" && " ${BCD_NEEDLE_FROM[i]} " == *" $BCD_CWD_DOMAIN "* ]]; then
       bcd::spend_open "$n" "${BCD_NEEDLE_DOMAIN[i]}"
@@ -476,10 +479,7 @@ bcd::foreign_marker() {
     [[ "${BCD_NEEDLE_DOMAIN[i]}" != "$BCD_CWD_DOMAIN" ]] || continue
     n=${BCD_NEEDLE[i]}
     [[ "$t" == *"$n"* && "$BCD_OWN_MARKERS" != *$'\n'"$n"$'\n'* ]] || continue
-    case "$t" in
-      "$n" | "$n"[!a-z0-9._-]* | *[!a-z0-9._-]"$n" | *[!a-z0-9._-]"$n"[!a-z0-9._-]*) return 0 ;;
-      *) ;;
-    esac
+    bcd::bounded "$t" "$n" && return 0
   done
   return 1
 }
@@ -889,7 +889,7 @@ bcd::auth_deny() {
 bcd::write_prefilter() {
   local n
   [[ "$BCD_SUBJECT" == *git* && "$BCD_SUBJECT" == *config* ]] && return 0
-  for n in ${BCD_IDFILE_NAMES[@]+"${BCD_IDFILE_NAMES[@]}"}; do
+  for n in ${BCD_IDFILES[@]+"${BCD_IDFILES[@]##*/}"}; do
     [[ -n "$n" && "$BCD_SUBJECT" == *"$n"* ]] && return 0
   done
   return 1
@@ -1154,7 +1154,6 @@ for BCD_REC in ${BCD_RECORDS[@]+"${BCD_RECORDS[@]}"}; do
     idfile)
       bcd::dir_to BCD_VAL "$BCD_VAL"
       BCD_IDFILES+=("$BCD_VAL")
-      BCD_IDFILE_NAMES+=("${BCD_VAL##*/}")
       ;;
     *) ;;
   esac

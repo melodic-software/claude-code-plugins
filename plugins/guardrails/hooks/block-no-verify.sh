@@ -47,9 +47,6 @@ TOOL_NAME="${HOOK_JQ_FIELDS[1]:-Bash}"
 
 MAX_COMMAND_LEN=16384
 
-SUBJECT=""
-hook::extract_bash_subject_to SUBJECT "$TOOL_NAME" "$COMMAND"
-
 HM_ALT=""
 IFS=',' read -ra _hm_list <<<"${CLAUDE_PLUGIN_OPTION_BLOCK_NO_VERIFY_HOOK_MANAGER_PREFIXES:-lefthook,husky,pre_commit,simple_git_hooks}"
 for _hm in "${_hm_list[@]}"; do
@@ -64,8 +61,9 @@ PS_HM_ENV_DISABLED=0
 emit_tel() {
   [[ -n "$start" ]] || return 0
   hook::telemetry_enabled || return 0
-  local data
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$SUBJECT" form "$2"
+  local data subject
+  hook::extract_bash_subject_to subject "$TOOL_NAME" "$COMMAND"
+  hook::json_str_object_to data tool "$TOOL_NAME" subject "$subject" form "$2"
   hook::emit_telemetry "block-no-verify" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
 }
 
@@ -297,10 +295,8 @@ check_segment() {
           m | F | c | C | t | u | S | G)
             if ((ch + 1 < ${#rest})); then
               ((k++))
-            elif ((k + 1 < nseg)); then
-              ((k += 2))
             else
-              ((k++))
+              ((k += 2))
             fi
             continue 2
             ;;
@@ -339,11 +335,15 @@ ps_env_disables_hook_manager() {
   head="\\\$(\\{env:|env:)(${HM_ALT})[_a-z0-9]*\\}?[[:space:]]*="
   tail="[[:space:]]*${q}(0|false)${q}([^[:alnum:]_]|\$)"
   [[ "$scan" =~ $head ]] && [[ "$lc" =~ ${head}${tail} ]] && return 0
-  [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_disables "$lc"
+  [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_any ps_item_disables_manager "$lc"
 }
 
-ps_set_item_disables() {
-  local rest="$1" tok name want path val
+ps_item_disables_manager() {
+  [[ "$1" =~ ^env:[\\/]?(${HM_ALT})[_a-z0-9]*$ && "$2" =~ ^(0|false)$ ]]
+}
+
+ps_set_item_any() {
+  local pred="$1" rest="$2" tok name want path val
   local -a toks
   local re=$'(^|[^[:alnum:]_-])(set-item|si)[[:space:]]+([^;|&)}\r\n]*)'
   while [[ "$rest" =~ $re ]]; do
@@ -373,7 +373,7 @@ ps_set_item_disables() {
         val="$tok"
       fi
     done
-    [[ "$path" =~ ^env:[\\/]?(${HM_ALT})[_a-z0-9]*$ && "$val" =~ ^(0|false)$ ]] && return 0
+    "$pred" "$path" "$val" && return 0
   done
   return 1
 }
@@ -388,42 +388,8 @@ ps_is_falsy_skip_val() {
   esac
 }
 
-ps_set_item_sets_plugin_skip() {
-  local rest="$1" tok name want path val
-  local -a toks
-  local re=$'(^|[^[:alnum:]_-])(set-item|si)[[:space:]]+([^;|&)}\r\n]*)'
-  while [[ "$rest" =~ $re ]]; do
-    read -ra toks <<<"${BASH_REMATCH[3]}"
-    rest="${rest#*"${BASH_REMATCH[0]}"}"
-    path="" val="" want=""
-    for tok in ${toks[@]+"${toks[@]}"}; do
-      tok="${tok//[\'\"]/}"
-      if [[ -n "$want" ]]; then
-        [[ "$want" == path ]] && path="$tok" || val="$tok"
-        want=""
-      elif [[ "$tok" =~ ^-([a-z]+)(:(.*))?$ ]]; then
-        name="${BASH_REMATCH[1]}"
-        want=""
-        if [[ value == "$name"* ]]; then
-          want=value
-        elif [[ literalpath == "$name"* ]] || { [[ path == "$name"* ]] && ((${#name} > 1)); }; then
-          want=path
-        fi
-        if [[ -n "$want" && -n "${BASH_REMATCH[2]}" ]]; then
-          [[ "$want" == path ]] && path="${BASH_REMATCH[3]}" || val="${BASH_REMATCH[3]}"
-          want=""
-        fi
-      elif [[ -z "$path" ]]; then
-        path="$tok"
-      else
-        val="$tok"
-      fi
-    done
-    if [[ "$path" =~ ^env:[\\/]?skip_plugin_git_hooks$ ]]; then
-      ps_is_falsy_skip_val "$val" || return 0
-    fi
-  done
-  return 1
+ps_item_sets_plugin_skip() {
+  [[ "$1" =~ ^env:[\\/]?skip_plugin_git_hooks$ ]] && ! ps_is_falsy_skip_val "$2"
 }
 
 # shellcheck disable=SC2016  # regex text matching a literal PowerShell $env: name, not an expansion
@@ -444,7 +410,7 @@ ps_env_sets_plugin_hook_skip() {
     done
     ((matched_any)) || return 0
   fi
-  [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_sets_plugin_skip "$lc" && return 0
+  [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_any ps_item_sets_plugin_skip "$lc" && return 0
   local sev_re=$'setenvironmentvariable\\([[:space:]]*[\'"]skip_plugin_git_hooks[\'"][[:space:]]*,[[:space:]]*([^,\\)\r\n]*)'
   if [[ "$scan" == *setenvironmentvariable* ]] && [[ "$lc" =~ $sev_re ]]; then
     ps_is_falsy_skip_val "${BASH_REMATCH[1]}" || return 0
