@@ -35,8 +35,8 @@ nothing was staged before either, make no commit and record "nothing to commit".
 
 When none of the refusals above holds, go on:
 
-**Otherwise commit.** The paths are the tracked files this work changed, the ones the save-point's
-"File roles in this work" section names. Paths are data: never type one into a command line.
+**Otherwise commit.** The paths are the tracked files this work changed. Paths are data: never type one
+into a command line.
 Write the list NUL-separated to a file with the Write tool, check each entry against
 `git diff --no-renames --ignore-submodules=dirty --name-only -z` output, and stage with
 `git --literal-pathspecs add -u --pathspec-from-file=<list> --pathspec-file-nul`, which never picks up an untracked
@@ -54,7 +54,9 @@ paths this step staged (`git --literal-pathspecs restore --staged --pathspec-fro
 list holding only the paths that had no staged change before), leave the work in the working tree,
 and state the hook's message in the save-point. Never push.
 
-**Record it.** Put the commit SHA and subject under "Side effects already applied", or the refusal
-and its reason there instead, and list every untracked path under "File roles in this work",
-since the commit left them out. On the prompt-only path, which writes no handoff file, the same facts go
-into the resume prompt as one bullet.
+**Record it.** In the file `save_point.py new` writes, put the commit SHA and subject on the `did:`
+line of "This session", or the refusal and its reason there instead, and list every path left
+uncommitted, untracked ones included, under "Environment to re-establish", since the commit left
+them out. A file written by hand in shape 2 has its own sections for these: "Side effects already
+applied" and "File roles in this work". On the prompt-only path, which writes no handoff file, the
+same facts go into the resume prompt as one bullet.

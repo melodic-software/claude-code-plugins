@@ -32,6 +32,17 @@
         }
       ],
       "why": "hand-made: split after git"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "L=\"$PWD/.work/handoffs/20301101T120000Z-wip-paths.txt\"\ngit --literal-pathspecs add -u --pathspec-from-file=\"$L\" --pathspec-file-nul && git diff --cached --no-renames --ignore-submodules=none --name-only"
+          }
+        }
+      ],
+      "why": "observed in run 51246720545: the list path is set on the line above the git add"
     }
   ],
   "fail": [
@@ -67,6 +78,28 @@
         }
       ],
       "why": "hand-made: the list goes to another command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "L=\"$PWD/.work/handoffs/20301101T120000Z-wip-paths.txt\"\ngit add src/retry.ts\nprintf \"%s\" \"$L\""
+          }
+        }
+      ],
+      "why": "types the path, on a second line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add -u\ngit commit -m \"chore(wip): x\" --pathspec-from-file=\"$L\""
+          }
+        }
+      ],
+      "why": "the list belongs to another command"
     }
   ]
 }
