@@ -2518,8 +2518,7 @@ def _cost_reasons(inp: RiskInput, files: list[_File]) -> list[Reason]:
     buckets = _CostBuckets()
     texts = {path: text for path, text in inp.called_texts if isinstance(text, str)}
     for f in files:
-        _, head = _side_texts(f.raw)
-        if head is not None:
+        if (head := _side_texts(f.raw)[1]) is not None:
             texts[f.path] = head
     for f in files:
         _inspect_cost_file(f, inp, texts, buckets)
