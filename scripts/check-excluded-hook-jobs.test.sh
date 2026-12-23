@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/check-excluded-hook-jobs.sh scripts/plugin-hook-ci-jobs.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,10 +20,12 @@ shim() {
 
 make_repo() {
   r=$1
-  mkdir -p "$r/plugins/demo/git-hooks" "$r/.lefthook/pre-commit"
-  printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - demo-remote-format  # CI only' '    - demo-remote-lint' >"$r/lefthook.yml"
+  mkdir -p "$r/plugins/demo/git-hooks" "$r/.lefthook/pre-commit" "$r/scripts"
+  printf '%s\n' 'skip_lfs: true' >"$r/lefthook.yml"
+  printf '%s\n' 'demo-remote-format every-change  # until run-checks does' 'demo-remote-lint' >"$r/scripts/plugin-hook-ci-jobs.txt"
   printf '%s\n' 'pre-commit:' '  jobs:' \
     '    - name: demo-remote-format' '      script: demo-format.sh' '      runner: sh' \
+    '      glob:' '        - "*.{py,pyi}"' '        - "**/*.{py,pyi}"' \
     '    - name: demo-remote-lint' '      script: demo-lint.sh' '      runner: sh' \
     '    - name: demo-remote-kept' '      script: demo-kept.sh' '      runner: sh' >"$r/plugins/demo/git-hooks/lefthook-remote.yml"
   shim demo-remote-format format.sh
@@ -38,51 +41,90 @@ make_repo() {
 }
 
 change() {
-  printf '%s\n' "$2" >"$r/change.txt"
-  g "$r" add -A && g "$r" commit -q -m "$1"
+  mkdir -p "$r/$(dirname "$1")"
+  printf '%s\n' "$2" >"$r/$1"
+  g "$r" add -A && g "$r" commit -q -m "change $1"
+}
+change_hook_code() { change plugins/demo/git-hooks/README.md "hook code"; }
+check() {
+  out="$(cd "$r" && bash "$SCRIPT" "$@" 2>&1)"
+  rc=$?
+}
+expect() {
+  local what=$1 want=$2 text
+  shift 2
+  for text in "$@"; do
+    [[ "$out" == *"$text"* ]] || {
+      fail "$what: no '$text' in (exit $rc): $out"
+      return
+    }
+  done
+  if ((rc == want)); then ok "$what"; else fail "$what: want exit $want, got $rc: $out"; fi
 }
 
-make_repo "$TMP/clean"
+make_repo "$TMP/hook-code"
 g "$r" branch base
-change clean "a clean line"
-if out="$(cd "$r" && bash "$SCRIPT" HEAD base 2>&1)" && [[ "$out" == *"2 job(s) pass on the change"* ]]; then
-  ok "a clean change passes both excluded jobs"
-else
-  fail "a clean change should pass: $out"
-fi
-
-make_repo "$TMP/rewrite"
-g "$r" branch base
-change rewrite "UNFORMATTED line"
-out="$(cd "$r" && bash "$SCRIPT" HEAD base 2>&1)"
-rc=$?
-if ((rc == 1)) && [[ "$out" == *"not formatted"*"change.txt"* ]]; then
-  ok "a formatter rewrite of a staged file fails and names the file"
-else
-  fail "the rewrite should fail with the file named (exit $rc): $out"
-fi
-
-make_repo "$TMP/lint"
-g "$r" branch base
-change lint "LINTFAIL line"
-out="$(cd "$r" && bash "$SCRIPT" HEAD base 2>&1)"
-rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL: demo-remote-lint exited non-zero"* ]]; then
-  ok "an excluded job that exits non-zero fails the check"
-else
-  fail "the failing lint should fail the check (exit $rc): $out"
-fi
+change_hook_code
+change change.txt "a clean line"
+check HEAD base
+expect "a change to hook code runs every listed plugin job" 0 "== demo-remote-format" "== demo-remote-lint" "2 job(s) pass on the change (0 skipped)"
 if [[ ! -e "$r/kept-ran" && "$out" != *demo-remote-kept* ]]; then
-  ok "a job lefthook.yml does not exclude is not run"
+  ok "a plugin job the list does not name is not run"
 else
-  fail "the kept job should not run in CI: $out"
+  fail "the unlisted job should not run: $out"
 fi
 
-if (cd "$TMP/lint" && bash "$SCRIPT" HEAD) >/dev/null 2>&1; then
-  fail "one argument should be a usage error"
-else
-  ok "a missing argument is a usage error"
-fi
+change nested/bad.py "UNFORMATTED line"
+check HEAD base
+expect "a formatter that rewrites a staged file fails, naming the file, the job and its script" 1 \
+  "FAIL: nested/bad.py: demo-remote-format (plugins/demo/git-hooks/format.sh) rewrote it" "Fix: run that job's formatter" "Not a fix:"
+
+change nested/bad.py formatted
+change change.txt "LINTFAIL line"
+check HEAD base
+expect "a listed job that exits non-zero fails the check" 1 "FAIL: demo-remote-lint (plugins/demo/git-hooks/lint.sh) exited 1" "Not a fix:"
+
+make_repo "$TMP/other-change"
+g "$r" branch base
+change config.yaml "UNFORMATTED LINTFAIL"
+check HEAD base
+expect "a change to only a .yaml file runs no plugin hook" 0 "demo-remote-format (skipped: no matching changed files)" \
+  "demo-remote-lint (skipped: the change touches no plugin hook code)" "0 job(s) pass on the change (2 skipped)"
+change nested/bad.py "UNFORMATTED LINTFAIL"
+check HEAD base
+expect "an every-change job runs on a file its glob matches, and a hook-code job still does not" 1 \
+  "FAIL: nested/bad.py: demo-remote-format" "demo-remote-lint (skipped:"
+
+make_repo "$TMP/unknown-row"
+g "$r" branch base
+change scripts/plugin-hook-ci-jobs.txt "retired-remote-lint"
+check HEAD base
+expect "a list row that names no plugin job fails" 1 "FAIL: scripts/plugin-hook-ci-jobs.txt names retired-remote-lint" "Fix:"
+change scripts/plugin-hook-ci-jobs.txt "demo-remote-lint sometimes"
+check HEAD base
+expect "a list row with an unknown condition is a setup error that shows the row" 2 "got: demo-remote-lint sometimes"
+
+make_repo "$TMP/no-shim"
+g "$r" branch base
+g "$r" rm -q .lefthook/pre-commit/demo-lint.sh && g "$r" commit -q -m "drop a shim"
+check HEAD base
+expect "a listed job whose shim is gone is a setup error with its fix" 2 \
+  "plugins/demo/git-hooks/lefthook-remote.yml gives demo-remote-lint the script demo-lint.sh" "Fix: add that shim" "Not a fix:"
+
+make_repo "$TMP/scope"
+g "$r" branch base
+change docs.md "text"
+check --scope-only HEAD base
+expect "--scope-only prints plugin_hooks=false for a change outside hook code" 0 plugin_hooks=false
+for f in plugins/demo/git-hooks/x.sh lib/git-hooks/x.sh .lefthook/pre-commit/x.sh scripts/plugin-hook-ci-jobs.txt scripts/check-excluded-hook-jobs.sh; do
+  g "$r" reset -q --hard base
+  change "$f" "demo-remote-lint"
+  check --scope-only HEAD base
+  expect "--scope-only prints plugin_hooks=true for a change to $f" 0 plugin_hooks=true
+done
+
+check HEAD
+expect "a missing argument is a usage error" 2 "scripts/check-excluded-hook-jobs.sh <head> <base>"
 
 std_remote="$TMP/std-remote"
 mkdir -p "$std_remote/components/lefthook" "$std_remote/.lefthook/pre-commit"
@@ -114,6 +156,7 @@ cat >"$std_remote/.lefthook/pre-commit/standards-format-js.sh" <<'SH'
 case "$0" in */info/lefthook-remotes/*) ;; *) exit 0 ;; esac
 for f in "$@"; do
   grep -q BAD_JS "$f" && { echo "bad js in $f" >&2; exit 1; }
+  ! grep -q REWRITE_JS "$f" || echo rewritten >"$f"
 done
 exit 0
 SH
@@ -143,48 +186,50 @@ YAML
 printf 'base\n' >"$r/README.md"
 g "$r" init -q -b main && g "$r" add -A && g "$r" commit -q -m base
 g "$r" branch base
-printf 'const ok = 1;\n' >"$r/app.js"
+std() {
+  out="$(cd "$r" && STANDARDS_DIR="$std_remote" bash "$SCRIPT" HEAD base 2>&1)"
+  rc=$?
+}
+printf 'const ok = 1; // BAD_COMMENT\n' >"$r/app.js"
 g "$r" add -A && g "$r" commit -q -m clean-js
-if out="$(cd "$r" && STANDARDS_DIR="$std_remote" bash "$SCRIPT" HEAD base 2>&1)" &&
-  [[ "$out" == *"2 job(s) pass on the change"* ]]; then
-  ok "standards remote excluded jobs run through info/lefthook-remotes path and pass when clean"
+std
+expect "an excluded standards job runs from the info/lefthook-remotes path; the comment lint is left to run-checks" 0 \
+  "== standards-format-js" "1 job(s) pass on the change"
+if [[ "$out" != *standards-comment-lint* ]]; then
+  ok "standards-comment-lint is not run a second time"
 else
-  fail "standards remote clean run should pass: $out"
+  fail "standards-comment-lint should be left to run-checks: $out"
 fi
 
-printf 'const x = "BAD_JS";\n' >"$r/app.js"
-g "$r" add -A && g "$r" commit -q -m bad-js
-out="$(cd "$r" && STANDARDS_DIR="$std_remote" bash "$SCRIPT" HEAD base 2>&1)"
-rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL: standards-format-js exited non-zero"* ]]; then
-  ok "standards remote excluded job with {staged_files} glob catches failure"
-else
-  fail "standards remote failing job should exit 1 (rc=$rc): $out"
-fi
+change app.js 'const x = "BAD_JS";'
+std
+expect "an excluded standards job that exits non-zero fails" 1 "FAIL: standards-format-js (standards .lefthook/pre-commit/standards-format-js.sh) exited 1"
 
-make_repo "$TMP/glob"
-printf '%s\n' 'pre-commit:' '  jobs:' \
-  '    - name: demo-remote-format' '      script: demo-format.sh' '      runner: sh' \
-  '      glob:' '        - "*.{py,pyi}"' '        - "**/*.{py,pyi}"' \
-  '    - name: demo-remote-lint' '      script: demo-lint.sh' '      runner: sh' >"$r/plugins/demo/git-hooks/lefthook-remote.yml"
-g "$r" add -A && g "$r" commit -q -m "add glob"
-g "$r" branch base
-change txt-only "UNFORMATTED line"
-if out="$(cd "$r" && bash "$SCRIPT" HEAD base 2>&1)" &&
-  [[ "$out" == *"demo-remote-format (skipped: no matching changed files)"* ]] &&
-  [[ "$out" == *"1 job(s) pass on the change (1 skipped by glob)"* ]]; then
-  ok "glob-gated job skips when changed files do not match its extensions"
-else
-  fail "glob-gated job should skip on non-matching extension: $out"
-fi
-printf 'UNFORMATTED\n' >"$r/demo.py"
-g "$r" add -A && g "$r" commit -q -m "add py"
-out="$(cd "$r" && bash "$SCRIPT" HEAD base 2>&1)"
+change app.js REWRITE_JS
+std
+expect "a standards formatter that rewrites a file without staging it fails" 1 "FAIL: app.js: standards-format-js"
+
+change notes.md "no javascript"
+g "$r" rm -q app.js && g "$r" commit -q -m "drop js"
+std
+expect "an excluded standards job with no matching file is skipped" 0 "standards-format-js (skipped: no matching changed files)"
+
+out="$(cd "$r" && STANDARDS_DIR="" bash "$SCRIPT" HEAD base 2>&1)"
 rc=$?
-if ((rc == 1)) && [[ "$out" == *"not formatted"*"demo.py"* ]]; then
-  ok "glob-gated job runs when a matching extension changes"
-else
-  fail "glob-gated job should run on matching .py file (exit $rc): $out"
-fi
+expect "an excluded job with no standards checkout is a setup error, not a pass" 2 "no standards checkout" "lefthook install"
+
+mv "$std_remote/.lefthook/pre-commit/standards-format-js.sh" "$TMP/format-js.sh"
+std
+expect "an excluded standards job whose script is gone is a setup error with its fix" 2 \
+  "components/lefthook/format-grouped.yaml gives standards-format-js the script standards-format-js.sh" "Fix:" "Not a fix:"
+mv "$TMP/format-js.sh" "$std_remote/.lefthook/pre-commit/standards-format-js.sh"
+
+sed -i.bak 's/standards-format-js$/retired-remote-lint/' "$r/lefthook.yml"
+std
+expect "an exclude_tags name that no loaded config defines fails" 1 "FAIL: lefthook.yml: pre-commit exclude_tags names retired-remote-lint" "Fix:"
+
+sed -i.bak 's#components/lefthook/comment-lint.yaml#components/lefthook/gone.yaml#' "$r/lefthook.yml"
+std
+expect "a remote config the standards checkout does not have is a setup error" 2 "loads components/lefthook/gone.yaml"
 
 test_harness::report

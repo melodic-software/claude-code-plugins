@@ -56,10 +56,11 @@ else
   fail "lefthook.yml must set pre-commit piped: true so formatters finish before linters"
 fi
 
-if grep -qE '^[[:space:]]+-[[:space:]]+standards-format-js$' "$CONFIG"; then
-  ok "lefthook.yml excludes no-op standards-format-js"
+excluded="$(awk '/^pre-commit:/ { on = 1; next } /^[^ ]/ { on = 0 } on && /^  exclude_tags:/ { list = 1; next } on && list && /^    - / { print $2; next } { list = 0 }' "$CONFIG" | paste -sd ' ')"
+if [[ "$excluded" == standards-comment-lint ]]; then
+  ok "lefthook.yml leaves only the comment lint to CI"
 else
-  fail "lefthook.yml must exclude standards-format-js"
+  fail "lefthook.yml pre-commit exclude_tags should name only standards-comment-lint, got: $excluded"
 fi
 
 if ! grep -q 'claude-code-plugins' "$CONFIG"; then
