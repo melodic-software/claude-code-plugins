@@ -49,6 +49,8 @@ jobs:
       is-fork: ${{ steps.resolve.outputs['is-fork'] }}
       is-draft: ${{ steps.resolve.outputs['is-draft'] }}
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Resolve main's tip
         id: tip
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main

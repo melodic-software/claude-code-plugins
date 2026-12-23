@@ -12,6 +12,8 @@ inputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Python

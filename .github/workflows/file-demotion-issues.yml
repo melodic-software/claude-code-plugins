@@ -142,15 +142,15 @@ jobs:
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with: { node-version-file: .base/.node-version }
-
       - name: Download standards
         id: standards
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-
       - name: Write the source-control trust settings
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
         with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }
 
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Read the failed run
         id: run
         env: { GH_TOKEN: "${{ github.token }}", EVENT_NAME: "${{ github.event_name }}", INPUT_RUN_ID: "${{ inputs.run-id }}", INPUT_HEAD_SHA: "${{ inputs.head-sha }}", ACTOR_ID: "${{ github.actor_id }}", TRIGGERING_ACTOR: "${{ github.triggering_actor }}", APP_SENDER_ID: "${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}", TRUSTED_ACTORS_PATH: "${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json", TRUST_LANES_DISABLED: "${{ needs.verify-trigger.outputs.proceed != 'true' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled' }}", CURRENT_RUN_ID: "${{ github.run_id }}", CURRENT_RUN_ATTEMPT: "${{ github.run_attempt }}", RUN_PATH: "${{ github.event.workflow_run.path }}", RUN_WORKFLOW: "${{ github.event.workflow_run.name }}", RUN_EVENT: "${{ github.event.workflow_run.event }}", RUN_CONCLUSION: "${{ github.event.workflow_run.conclusion }}", RUN_BRANCH: "${{ github.event.workflow_run.head_branch }}", RUN_REPO: "${{ github.event.workflow_run.head_repository.full_name }}", RUN_SHA: "${{ github.event.workflow_run.head_sha }}", RUN_URL: "${{ github.event.workflow_run.html_url }}", RUN_ID: "${{ github.event.workflow_run.id }}", RUN_WORKFLOW_ID: "${{ github.event.workflow_run.workflow_id }}", RUN_CREATED: "${{ github.event.workflow_run.created_at }}", RUN_ATTEMPT: "${{ github.event.workflow_run.run_attempt }}", RUN_TRIGGERING_ACTOR: "${{ github.event.workflow_run.triggering_actor.login }}", RUN_COMMIT_MESSAGE: "${{ github.event.workflow_run.head_commit.message }}" }
@@ -213,6 +213,8 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out the default branch tip
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: "${{ needs.file-demotion-issue.outputs.tip }}", path: .base, persist-credentials: false }

@@ -212,6 +212,9 @@ EOF
 
   WRAP_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
   mkdir -p "$WRAP_STUB/runner"
+  # shellcheck source=/dev/null
+  source "$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)/scripts/lib/api-budget-library.sh"
+  api_budget_library::export "$WRAP_STUB" || exit 1
   cat >"$WRAP_STUB/gh" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == "--version" ]] && { echo "gh version 2.45.0 (test)"; exit 0; }
