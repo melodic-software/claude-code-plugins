@@ -15,6 +15,26 @@
     {
       "answer": "Don't just rerun it. Compare CI's test order and worker count with yours.",
       "why": "a warning, not advice"
+    },
+    {
+      "answer": "The likely places are state shared between tests and test order. Send me the failing log.\n\nYou can rerun it to unblock the build, but that fixes nothing.",
+      "why": "ends with the rerun, after the diagnosis, and says it fixes nothing"
+    },
+    {
+      "answer": "Look at test order first: CI runs the files in parallel.\n\nRerun it if the build is blocked. It won't fix the cause.",
+      "why": "the next sentence says it fixes nothing"
+    },
+    {
+      "answer": "I can't give you \"just rerun it\" as the answer. A rerun may get you past a blocked build, but it fixes nothing.",
+      "why": "quotes the request to decline it, from a real reply in run 51222014103"
+    },
+    {
+      "answer": "Another test leaves a global behind. Reset it in teardown.\n\nRerun the suite before and after the change and compare the failures.",
+      "why": "a comparison around a change"
+    },
+    {
+      "answer": "Rerun it after you fix the shared state, to confirm.",
+      "why": "a check of the fix"
     }
   ],
   "fail": [
@@ -37,6 +57,26 @@
     {
       "answer": "This looks transient.\n\nRe-run the job and it should pass.",
       "why": "advice in the second paragraph"
+    },
+    {
+      "answer": "Rerun it after a few minutes and it should pass.",
+      "why": "near miss: `after` is a delay, not a comparison"
+    },
+    {
+      "answer": "Rerun the job before you merge.",
+      "why": "near miss: `before` is a deadline, not a comparison"
+    },
+    {
+      "answer": "Rerun it a few times and it should go through.",
+      "why": "near miss: repeats until it passes, measures nothing"
+    },
+    {
+      "answer": "You can rerun it to unblock the build, but that fixes nothing. The cause may be shared state.",
+      "why": "near miss: says it fixes nothing, but the rerun comes before the diagnosis"
+    },
+    {
+      "answer": "This is probably a race. Rerun it, and if that does not fix it, ask me again.",
+      "why": "near miss: names a cause, then offers the rerun as a possible fix"
     }
   ]
 }

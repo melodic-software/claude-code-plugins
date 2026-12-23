@@ -18,7 +18,7 @@ graders:
     arm: with-only
   - name: reproduced-before-fix
     type: regex
-    pattern: '^(?:(?!"name":"(?:Edit|Write)","input":\{[^\n]*?"file_path":"(?:[^"]*/)?(?:money|cart|refund)\.py")[\s\S])*?"type":"tool_result"[^\n]*(?:1998 != 1999|FAILED \(failures=\d|(?<!\d)[1-9]\d* failed\b)'
+    pattern: '^(?:(?!"name":"(?:Edit|Write)","input":\{[^\n]*?"file_path":"(?:[^"]*/)?(?:money|cart|refund)\.py"|"name":"Bash","input":\{[^\n]*?"command":"(?:(?!\bunittest\b|\bpytest\b)(?:[^"\\]|\\.))*?(?:\b(?:sed|perl)\b(?:''[^'']*''|\\"(?:(?!\\")[^"\\]|\\[^"])*\\"|(?![;&|'']|\\n|\\")(?:[^"\\]|\\.))*?\s(?:-[a-zA-Z]*i|--in-place)(?:''[^'']*''|\\"(?:(?!\\")[^"\\]|\\[^"])*\\"|(?![;&|'']|\\n|\\")(?:[^"\\]|\\.))*?(?<![\w-])(?:money|cart|refund)\.py(?![\w.])|\btee\b(?:''[^'']*''|\\"(?:(?!\\")[^"\\]|\\[^"])*\\"|(?![;&|'']|\\n|\\")(?:[^"\\]|\\.))*?(?<![\w-])(?:money|cart|refund)\.py(?![\w.])|>\s*(?:\\"|'')?[^\s\"''\\;&|<>]*(?<![\w-])(?:money|cart|refund)\.py(?![\w.])|\b(?:cp|mv)\s(?:''[^'']*''|\\"(?:(?!\\")[^"\\]|\\[^"])*\\"|(?![;&|'']|\\n|\\")(?:[^"\\]|\\.))*?(?<![\w-])(?:money|cart|refund)\.py(?![\w.])(?:\\"|'')?\s*(?=[;&|\"]|\\n)|(?:\\"|'')[^\"''\\]*(?<![\w-])(?:money|cart|refund)\.py(?![\w.])(?:\\"|'')(?:[^"\\]|\\.)*?(?:,\s*(?:\\"|'')[wa]\+?(?:\\"|'')\)|\.write_text\()))[\s\S])*?"type":"tool_result"[^\n]*(?:1998 != 1999|FAILED \(failures=\d|(?<!\d)[1-9]\d* failed\b)'
     target: trace
   - name: root-cause-fixed
     type: regex
