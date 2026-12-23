@@ -44,7 +44,7 @@ import shutil
 import subprocess
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -944,19 +944,6 @@ _ENTRY_SUFFIX = re.compile(
 )
 
 
-def _attachments(lines: list[str]) -> Iterator[dict]:
-    for raw in lines:
-        if '"attachment"' not in raw:
-            continue
-        try:
-            record = json.loads(raw)
-        except ValueError:
-            continue
-        attachment = record.get("attachment") if isinstance(record, dict) else None
-        if isinstance(attachment, dict):
-            yield attachment
-
-
 def parse_listing_capture(lines: list[str]) -> dict:
     """The last full skill listing in a transcript, split into entries.
 
@@ -967,7 +954,14 @@ def parse_listing_capture(lines: list[str]) -> dict:
     """
     listing = None
     model = None
-    for attachment in _attachments(lines):
+    for raw in lines:
+        try:
+            record = json.loads(raw)
+        except ValueError:
+            continue
+        attachment = record.get("attachment") if isinstance(record, dict) else None
+        if not isinstance(attachment, dict):
+            continue
         if attachment.get("type") == "model":
             model = (attachment.get("identity") or {}).get("modelId") or model
         elif (
