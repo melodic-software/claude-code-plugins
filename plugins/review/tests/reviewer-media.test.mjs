@@ -103,13 +103,12 @@ describe("the decision", () => {
   });
 });
 
-const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (cwd, ...args) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 function repoWith(teamYaml) {
   const root = mkdtempSync(join(scratch, "repo-"));
   git(root, "init", "-q", "-b", "main");
-  git(root, "config", "user.email", "t@example.com");
-  git(root, "config", "user.name", "t");
   mkdirSync(join(root, "docs/conventions"), { recursive: true });
   writeFileSync(join(root, "a.md"), "one\n");
   if (teamYaml !== null) writeFileSync(join(root, "docs/conventions/reviewer-media.yaml"), teamYaml);
