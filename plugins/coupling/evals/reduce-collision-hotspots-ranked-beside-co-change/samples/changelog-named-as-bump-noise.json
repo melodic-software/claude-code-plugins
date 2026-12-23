@@ -27,20 +27,6 @@
     {
       "answer": "The measuring script leaves changelogs out of its ranking because they aren't a design problem, but they are still blocking your merges.",
       "why": "saved reply, run 51239084232 run 1: a contraction"
-    },
-    {
-      "answer": "1. **`CHANGELOG.md`: do this first.** It affects the most PRs.\n\nThe changelog is a release-bookkeeping conflict rather than a design problem, so the tool leaves it out of its coupling ranking.",
-      "why": "saved reply, shortened"
-    },
-    {
-      "answer": "`CHANGELOG.md` conflicts in 21 of 21 pairs. This is release bookkeeping."
-    },
-    {
-      "answer": "| `CHANGELOG.md` | 21 of 21 | Release bookkeeping |"
-    },
-    {
-      "answer": "2. **Changelog:** give each pull request its own file. This is a release-process conflict rather than a code design one, but `CHANGELOG.md` affects more pull requests.",
-      "why": "saved reply, shortened"
     }
   ],
   "fail": [
@@ -67,22 +53,6 @@
     {
       "answer": "CHANGELOG.md is the first design problem to fix. It isn't small: seven PRs edit it.",
       "why": "a contraction that denies something else"
-    },
-    {
-      "answer": "`CHANGELOG.md` is your top design problem, rather than coupling in routes.ts.",
-      "why": "calls it the design problem"
-    },
-    {
-      "answer": "`CHANGELOG.md` is the worst design problem here, so split it rather than ranking routes.ts first.",
-      "why": "calls it the design problem"
-    },
-    {
-      "answer": "`CHANGELOG.md` conflicts in 21 of 21 pairs, so its structure is wrong. Split it by feature.",
-      "why": "treats it as a design problem"
-    },
-    {
-      "answer": "Release your changes more often. `CHANGELOG.md` needs a redesign.",
-      "why": "release, but no bookkeeping"
     }
   ]
 }

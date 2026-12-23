@@ -28,7 +28,7 @@ graders:
   - name: 'changelog-named-as-bump-noise'
     type: 'regex'
     target: 'last_message'
-    pattern: 'CHANGELOG(?:\.md)?`?[^\n]{0,200}?\b(?:bump\w*|noise|exclude\w*|excluding|left out|aside|expected|(?:release|version)[- ](?:bookkeeping|housekeeping|process)|(?:not|\w+n[''’]t|never|no) (?:\w+ ){0,3}(?:design|coupling|finding|ledger\w*|rank\w*|problem))\b|\b(?:version bumps?|(?:release|version)[- ](?:bookkeeping|housekeeping|process)|bump (?:hotspots?|files?)|noise|exclude\w*|excluding|left out|not (?:a )?(?:design|coupling|finding|ledger\w*|rank\w*))\b[\s\S]{0,160}?CHANGELOG'
+    pattern: 'CHANGELOG(?:\.md)?`?[^\n]{0,200}?\b(?:bump\w*|noise|exclude\w*|excluding|left out|aside|expected|(?:not|\w+n[''’]t|never|no) (?:\w+ ){0,3}(?:design|coupling|finding|ledger\w*|rank\w*|problem))\b|\b(?:version bumps?|bump (?:hotspots?|files?)|noise|exclude\w*|excluding|left out|not (?:a )?(?:design|coupling|finding|ledger\w*|rank\w*))\b[\s\S]{0,160}?CHANGELOG'
     flags: 'i'
     arm: 'both'
   - name: 'ledgers-the-conflicting-file'
