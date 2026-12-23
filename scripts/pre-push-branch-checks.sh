@@ -131,15 +131,17 @@ IDX_RUFF_RATCHET=5
 IDX_BIOME_RATCHET=6
 IDX_PIPEFAIL_GREP_Q=7
 IDX_LINE_CROSSING=8
-declare -a need=(0 0 0 0 0 0 0 0 0)
+IDX_NODE_SUITE_WRAPPERS=9
+declare -a need=(0 0 0 0 0 0 0 0 0 0)
 declare -a changed_py=()
 declare -a changed_js=()
 declare -a changed_sh=()
 declare -a changed_regular=()
 declare -a changed_large=()
+declare -a changed_node_tests=()
 pipefail_full=0
 mark_checks() {
-  local p="$1"
+  local p="$1" stem ext
   if [[ -f "$p" && ! -L "$p" && "$p" != *$'\n'* ]]; then
     changed_regular+=("$p")
   fi
@@ -164,6 +166,26 @@ mark_checks() {
       if [[ -f "$p" && -r "$p" ]]; then
         changed_sh+=("$p")
         need[IDX_PIPEFAIL_GREP_Q]=1
+      fi
+      ;;
+    *) ;;
+  esac
+  case "$p" in
+    *.test.js | *.test.mjs | *.test.cjs | *.test.ts)
+      if [[ -f "$p" ]]; then
+        changed_node_tests+=("$p")
+        need[IDX_NODE_SUITE_WRAPPERS]=1
+      fi
+      ;;
+    *.test.sh)
+      if [[ ! -f "$p" ]]; then
+        stem="${p%.test.sh}"
+        for ext in js mjs cjs ts; do
+          if [[ -f "${stem}.test.${ext}" ]]; then
+            changed_node_tests+=("${stem}.test.${ext}")
+            need[IDX_NODE_SUITE_WRAPPERS]=1
+          fi
+        done
       fi
       ;;
     *) ;;
@@ -224,7 +246,7 @@ if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HE
     done < <(awk 'FNR >= 1000 { print FILENAME; nextfile }' "${changed_regular[@]}" 2>/dev/null)
   fi
 else
-  need=(1 1 1 1 1 0 0 1 0)
+  need=(1 1 1 1 1 0 0 1 0 0)
   pipefail_full=1
 fi
 [[ -z "$diff_file" ]] || rm -f "$diff_file"
@@ -368,6 +390,48 @@ line_crossing_check() {
   return "$bad"
 }
 
+node_suite_wrappers_check() {
+  local subprojects_list="scripts/node-subprojects.txt"
+  local packages_list="scripts/outside-node-packages.txt"
+  local exclusions_list="scripts/outside-node-exclusions.txt"
+  local -a subprojects=() outside=() exclusions=() owners=()
+  local -A seen=()
+  local row _pkg owner p s wrapper e bad=0
+  # shellcheck source=lib/read-list.sh
+  . "$SCRIPT_DIR/lib/read-list.sh" || return 2
+  read_list::into subprojects "$subprojects_list" --comments inline || return 2
+  read_list::into outside "$packages_list" --comments inline || return 2
+  read_list::into exclusions "$exclusions_list" --comments inline || return 2
+  for row in ${subprojects[@]+"${subprojects[@]}"}; do
+    read -r _pkg owner _ <<<"$row"
+    [[ -n "$owner" ]] || return 2
+    owners+=("$owner")
+  done
+  for p in ${outside[@]+"${outside[@]}"}; do
+    owners+=("$p/")
+  done
+  for s in "${changed_node_tests[@]}"; do
+    [[ -z "${seen[$s]:-}" ]] || continue
+    seen["$s"]=1
+    wrapper="${s%.test.*}.test.sh"
+    if [[ -f "$wrapper" ]]; then
+      continue
+    fi
+    for e in ${exclusions[@]+"${exclusions[@]}"}; do
+      [[ "$s" == "$e"* ]] && continue 2
+    done
+    for owner in ${owners[@]+"${owners[@]}"}; do
+      [[ "$s" == "$owner"* ]] && continue 2
+    done
+    if [[ "$s" == plugins/*/hooks/*.test.ts || "$s" == */evals/fixtures/* ]]; then
+      continue
+    fi
+    printf '%s is a selected Node suite that no lane runs: it has no sibling .test.sh and no Node package in the test-node lane holds it\n' "$s"
+    bad=1
+  done
+  return "$bad"
+}
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-checks.XXXXXX")" || {
   echo "$self: mktemp failed; the whole-branch checks are left to CI." >&2
   exit "$blocked"
@@ -390,8 +454,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet lint-ratchet-ruff lint-ratchet-biome pipefail-grep-q line-crossing)
-tools=(bash python3 node node node python3 python3 bash awk)
+names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet lint-ratchet-ruff lint-ratchet-biome pipefail-grep-q line-crossing node-suite-wrappers)
+tools=(bash python3 node node node python3 python3 bash awk bash)
 fixes=(
   "fix the CHANGELOG or version finding, then re-run scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $default; scripts/check-changelog-parity.sh --check-preserved $default; scripts/check-changelog-parity.sh --check-order"
   "python3 scripts/sync-plugin-options-docs.py"
@@ -402,6 +466,7 @@ fixes=(
   "fix the Biome violation(s) above (strict lint-ratchet preset), then re-run python3 scripts/lint-ratchet.py biome --check-ratchet .github/lint-ratchets.json --files <paths>"
   "rewrite each piped early-exit grep as grep ... <<<\"\$v\" or grep ... < <(producer), then re-run scripts/check-pipefail-grep-q.sh"
   "split the file along a responsibility boundary so it stays under 1,000 lines, or add a documented exclusion in docs/conventions/code-metrics.yaml"
+  "add a sibling .test.sh wrapper (running node scripts/node-test.mjs), place the suite under a package in scripts/outside-node-packages.txt or scripts/node-subprojects.txt, or add an exclusion in scripts/outside-node-exclusions.txt; then re-run scripts/plan-test-lanes.sh --base $default"
 )
 ((${#changed_py[@]} == 0)) || printf '%s\0' "${changed_py[@]}" >"$work/changed-py.z"
 ((${#changed_js[@]} == 0)) || printf '%s\0' "${changed_js[@]}" >"$work/changed-js.z"
@@ -428,6 +493,7 @@ for i in "${!names[@]}"; do
       ;;
     pipefail-grep-q) pipefail_grep_q ;;
     line-crossing) line_crossing_check ;;
+    node-suite-wrappers) node_suite_wrappers_check ;;
     *) ;;
   esac </dev/null >"$work/${names[i]}" 2>&1 &
   pids[i]=$!

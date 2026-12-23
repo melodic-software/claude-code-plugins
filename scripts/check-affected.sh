@@ -851,6 +851,25 @@ else
   run_check test-scope-globs "scripts/affected-tests.sh --allow-unmapped ${scoped_suites[*]}" scope_globs "${scoped_suites[@]}"
 fi
 
+plan_test_lanes() {
+  local rc=0
+  env -u CHECK_DATA_ROOT bash "$tools/scripts/plan-test-lanes.sh" --base "$base" >/dev/null || rc=$?
+  ((rc == 0)) && return 0
+  ((rc == 2)) && grep -qE 'is a selected Node suite that no lane runs|which is no suite kind this planner knows|scripts/affected-tests\.sh exited 1|declares test-scope globs that match no file|a suite path carries a quote or a backslash|has no rows|has no owner directory|names a job and no step key' "$out" && return 1
+  return 2
+}
+if ((halt)); then
+  skip plan-test-lanes "$halt_why"
+elif ((foreign)); then
+  skip plan-test-lanes "checker scans its own script tree; skipped in foreign mode"
+elif [[ ! -f "$tools/scripts/plan-test-lanes.sh" ]]; then
+  skip plan-test-lanes "no scripts/plan-test-lanes.sh in this repository"
+elif [[ -z "$all_raw" ]]; then
+  skip plan-test-lanes "no changed files"
+else
+  run_check plan-test-lanes "scripts/plan-test-lanes.sh --base $base" plan_test_lanes
+fi
+
 if ((run_tests && halt)); then
   skip tests "$halt_why"
 elif ((run_tests && foreign && ! snapshot)); then
