@@ -17,7 +17,8 @@
 
 Provenance record for everything this marketplace takes from Emil Kowalski's paid course "AI for UI"
 (`aiforui.dev`): its lessons, vocabulary page, vault, skill pages, and the course skills installed
-from it at the as-of date. Only this record names the course: no skill, action or file name carries it. Provenance lives here and in plugin changelog
+from it at the as-of date. Only pages in `docs/upstream/` name the course: no skill, action or file
+name carries it. Provenance lives here and in plugin changelog
 fragments, never in skill text. The public repository
 [emilkowalski/skills](https://github.com/emilkowalski/skills) is a separate source with its own
 record, [emilkowalski-skills.md](emilkowalski-skills.md).

@@ -520,9 +520,8 @@ Record the run whatever the outcome. A run that is not written down gets re-deri
 - **[ADR 0052](../../adr/0052-adopt-claude-code-mods.md)**: leave it alone while its decisions and
   verdict hold. If a re-derivation changes either, rewrite the record, or replace it with a new one
   and delete it.
-- **[sources.md](sources.md)** gains a
-  row for any external URL a rerun newly relies on, and a refreshed `Fetched` column for rows it
-  re-fetched.
+- **[sources.md](sources.md)** gains a row for any external URL a rerun newly relies on, and a
+  refreshed `Fetched` column for rows it re-fetched.
 
 **Guard conversion is a parity question, not a criterion.** ADR 0052 sets one rule on
 converting a guard hook to a mod: a guard moves into a mod
