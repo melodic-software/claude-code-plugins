@@ -184,10 +184,6 @@ while true; do
   exit 1
 done
 
-if [[ -z $fields ]]; then
-  echo "::error::pull request #$PR did not read"
-  exit 1
-fi
 read -r state repo base head held <<<"$fields"
 if [[ $state != open || $repo != "$GITHUB_REPOSITORY" || $base != "$DEFAULT_BRANCH" ]]; then
   echo "::error::pull request #$PR is not an open pull request from this repository into $DEFAULT_BRANCH"
