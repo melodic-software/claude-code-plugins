@@ -3,16 +3,14 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
-SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/skill-version.sh"
-TMP="$(mktemp -d)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$HERE/skill-version.sh"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/test-helpers.sh
-source "${_sd%/*/*/*}/lib/test-helpers.sh"
-unset _sd
+source "${HERE%/*/*/*}/lib/test-helpers.sh"
 
-gitf() { git -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
 repo="$TMP/repo"
 mkdir -p "$repo"
 gitf -C "$repo" init --quiet
@@ -125,8 +123,4 @@ assert_eq "--dir with no skill after it: usage error" "2" "$?"
 run_in "$repo" --dir >/dev/null 2>&1
 assert_eq "--dir with no value: usage error" "2" "$?"
 
-if ((FAILED)); then
-  printf '%d FAILED\n' "$FAILED" >&2
-  exit 1
-fi
-printf 'skill-version.test.sh: all passed\n'
+finish skill-version.test.sh

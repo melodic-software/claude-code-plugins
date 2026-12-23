@@ -18,9 +18,9 @@ Env   : CHECK_ALL_OUTPUT_DIR  use this directory verbatim, unkeyed. An explicit
 Default output dir:
   <CLAUDE_PLUGIN_DATA>/check-all-output/<state-key>
   (when CLAUDE_PLUGIN_DATA does not name harness-ops, the data directory is
-  ~/.claude/plugins/data/harness-ops-<marketplace> for an installed copy, or
-  harness-ops-inline outside the plugin cache; <state-key> comes from
-  lib/state-key.sh and is <repo-identity>/<worktree-discriminator>).
+  plugins/data/harness-ops-<marketplace> under $CLAUDE_CONFIG_DIR, else ~/.claude,
+  for an installed copy, or harness-ops-inline outside the plugin cache; <state-key>
+  comes from lib/state-key.sh and is <repo-identity>/<worktree-discriminator>).
 
 Exit  : 0  every row was attempted; a row whose lookup failed is a FETCH_FAILED
            row in the results file, not a failure of the run
@@ -70,7 +70,7 @@ seg="${seg##*[/\\]}"
 if [[ "$seg" == harness-ops || "$seg" == harness-ops-* ]]; then
   DATA_DIR="$CLAUDE_PLUGIN_DATA"
 else
-  DATA_DIR="$HOME/.claude/plugins/data/$(plugin_data_id "$PLUGIN_ROOT")"
+  DATA_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/data/$(plugin_data_id "$PLUGIN_ROOT")"
 fi
 COMPONENT_DIR="$DATA_DIR/check-all-output"
 

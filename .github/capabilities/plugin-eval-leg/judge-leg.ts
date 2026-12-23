@@ -87,6 +87,7 @@ function hasFailingSuiteVerdict(
     const { result } = summarize(doc, {
       plugin,
       base: path.dirname(path.resolve(resultPath)),
+      effort: undefined,
     });
     if (result !== "PASS") return true;
   }
@@ -94,7 +95,7 @@ function hasFailingSuiteVerdict(
 }
 
 function parseVerdictText(text: string, suites: string): EvalLegVerdict {
-  const fields = parseKeyValueLines(text);
+  const fields: Readonly<Record<string, string | undefined>> = parseKeyValueLines(text);
   return {
     handoff: fields.handoff === "true",
     handoffReason: fields["handoff-reason"] ?? "",

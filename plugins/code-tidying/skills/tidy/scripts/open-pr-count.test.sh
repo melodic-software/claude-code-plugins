@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/open-pr-count.sh"
 # shellcheck source=plugins/code-tidying/lib/gh-seam-test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/gh-seam-test-helpers.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0

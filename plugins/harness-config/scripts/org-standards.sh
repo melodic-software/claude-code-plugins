@@ -144,7 +144,7 @@ org_dir() {
   local cache REDIRECT_NOTE="$repo answered with a redirect (for example, it was renamed or moved), which is not followed; set standards_repository to its new location"
   cache="$CACHE/$repo"
   clear_links "$cache" || return 4
-  local stamp="$cache/.git/org-standards-fetched" ttl="${ORG_STANDARDS_TTL:-3600}" now
+  local stamp="$cache/.git/org-standards-fetched" ttl="${ORG_STANDARDS_TTL:-3600}" now fetched=""
   local url="${ORG_STANDARDS_GIT_BASE:-https://github.com}/$repo.git"
   now=$(date +%s)
   if [[ -d "$cache/.git" ]] && { [[ -n "$(find "$cache" -path "$cache/.git" -prune -o -type l -print -quit 2>/dev/null)" ]] ||
@@ -156,7 +156,8 @@ org_dir() {
     rm -rf "${old:?}"
   fi
   if [[ -d "$cache/.git" ]]; then
-    if [[ -f "$stamp" ]] && [[ $((now - $(cat "$stamp"))) -lt "$ttl" ]]; then
+    if [[ -f "$stamp" ]]; then read -r fetched <"$stamp" || true; fi
+    if [[ "$fetched" =~ ^[0-9]+$ ]] && [[ $((now - fetched)) -lt "$ttl" ]]; then
       printf '%s\n' "$cache"
       return 0
     fi
@@ -539,14 +540,16 @@ END {
   for (k in keyseen) if (k ~ /(^|\.)(trusted_owners|standards_repositories)$/) print (index(k, ".") ? ".nested" : ".key") "\t" k "\t" keyseen[k]
 }'
 parse_yaml() { awk -f <(printf '%s\n' "$NUMBERED") -f "$1"; }
+key_at() { awk -F'\t' -v k="$2" '$1 == ".key" && $2 == k { print $3 }' <<<"$1"; }
+error_field() { awk -F'\t' -v n="$2" '$1 == "error" { print $n; exit }' <<<"$1"; }
 
 key_line() {
   local text=$2 parsed status at err
   while :; do
     status=0
     parsed=$(printf '%s\n' "$text" | parse_yaml "$1") || status=$?
-    at=$(printf '%s\n' "$parsed" | awk -F'\t' -v k="$3" '$1 == ".key" && $2 == k { print $3 }')
-    err=$(printf '%s\n' "$parsed" | awk -F'\t' '$1 == "error" { print $2; exit }')
+    at=$(key_at "$parsed" "$3")
+    err=$(error_field "$parsed" 2)
     if [[ -n "$at" || "$status" -eq 0 || ! "$err" =~ ^[1-9][0-9]*$ ]]; then
       printf '%s' "$at"
       return 0
@@ -714,15 +717,15 @@ subscription() {
 read_list() {
   local file=$1 text=$2 ranges="" parsed status=0 list_at errline msg range starts
   parsed=$(printf '%s\n' "$text" | parse_yaml "$awkf") || status=$?
-  list_at=$(printf '%s\n' "$parsed" | awk -F'\t' '$1 == ".key" && $2 == "standards_repositories" { print $3 }')
+  list_at=$(key_at "$parsed" standards_repositories)
   [[ -z "$list_at" ]] || ranges=$(printf '%s\n' "$text" | list_ranges "$list_at")
   if [[ "$ranges" == not-block ]]; then
     note "subscriptions not read: $file:$list_at: standards_repositories is not a block list; write each entry as a block mapping"
     return 1
   fi
   while [[ "$status" -ne 0 ]]; do
-    errline=$(printf '%s\n' "$parsed" | awk -F'\t' '$1 == "error" { print $2; exit }')
-    msg=$(printf '%s\n' "$parsed" | awk -F'\t' '$1 == "error" { print $3; exit }')
+    errline=$(error_field "$parsed" 2)
+    msg=$(error_field "$parsed" 3)
     range=$(printf '%s\n' "$ranges" | awk -v l="$errline" '$1 <= l + 0 && l + 0 <= $2 { print; exit }')
     if [[ -z "$range" ]]; then
       note "subscriptions not read: $file:$errline: $msg"
@@ -898,13 +901,13 @@ case "$cmd" in
       status=0
       org=$(org_dir) || status=$?
       [[ "$status" -eq 0 ]] || [[ "$status" -eq 3 ]] || [[ "$status" -eq 4 ]] || exit "$status"
-      if [[ "$status" -eq 0 ]] && [[ -f "$org/REVIEW.md" ]] && ! inside "$org" "$org/REVIEW.md"; then
-        note "$org/REVIEW.md resolves outside its checkout; not read"
-        status=3
-      fi
       if [[ "$status" -eq 0 ]] && [[ -f "$org/REVIEW.md" ]]; then
-        parts=("$org/REVIEW.md" "$org" "$(review_drops "$org" "$org/REVIEW.md")")
-        ! cmp -s "$org/REVIEW.md" "$local_file" || local_file=""
+        if inside "$org" "$org/REVIEW.md"; then
+          parts=("$org/REVIEW.md" "$org" "$(review_drops "$org" "$org/REVIEW.md")")
+          ! cmp -s "$org/REVIEW.md" "$local_file" || local_file=""
+        else
+          note "$org/REVIEW.md resolves outside its checkout; not read"
+        fi
       fi
     fi
     [[ ! -f "$local_file" ]] || parts+=("$local_file" "$root" "")

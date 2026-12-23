@@ -36,22 +36,11 @@ assert_not_contains() {
   esac
 }
 
-FIXTURE_LIST="$(mktemp)"
-# shellcheck disable=SC2329  # invoked indirectly via the EXIT trap below
-cleanup_fixtures() {
-  local d
-  while IFS= read -r -d '' d; do
-    [[ -n "$d" ]] && rm -rf "$d"
-  done <"$FIXTURE_LIST"
-  rm -f "$FIXTURE_LIST"
-}
-trap cleanup_fixtures EXIT
+TEST_TMPDIR="$(mktemp -d)"
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 fixture_dir() {
-  local d
-  d="$(mktemp -d)"
-  printf '%s\0' "$d" >>"$FIXTURE_LIST"
-  printf '%s' "$d"
+  mktemp -d "$TEST_TMPDIR/dir.XXXXXX"
 }
 
 out="$(bash "$SCRIPT" --help 2>&1)"
@@ -112,7 +101,6 @@ assert_contains "unplaceable file is unknown" "$(printf '%s\n' "$out" | grep 'no
 assert_contains "pointer emitted with ctx" "$out" "pointer	$d/skill/SKILL.md	7	context/spec.md	resolved=yes"
 
 d2="$(fixture_dir)"
-mkdir -p "$d2"
 {
   printf '# Hub\n\n[missing](gone.md) and [site](https://example.com/x.md) and [anchor](#local)\n'
 } >"$d2/hub.md"

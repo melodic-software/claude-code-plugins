@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
+# test-scope: plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py plugins/evals/skills/plugin-eval/scripts/model_id.py
 """Focused unit tests for the extracted denial classifiers and check_denials."""
 
 from __future__ import annotations
@@ -73,6 +73,10 @@ def _tool_result(use_id: str, text: str, *, is_error: bool = False) -> dict[str,
     return record
 
 
+def _denied(use_id: str) -> dict[str, Any]:
+    return _tool_result(use_id, "denied by your permission settings", is_error=True)
+
+
 def _init(
     *,
     session_id: str = "sess-1",
@@ -117,24 +121,13 @@ class _Run:
         self.trace = trace
 
 
-def _run(
-    *,
-    arm: str = "with",
-    trace: list[dict[str, Any]] | None = None,
-    trace_path: str = "/sbx/out/trace.jsonl",
-    case: dict[str, Any] | None = None,
-    row: dict[str, Any] | None = None,
-) -> _Run:
-    return _Run(arm=arm, trace=trace, trace_path=trace_path, case=case, row=row)
-
-
 class SandboxDenialClassifiersTest(unittest.TestCase):
     def test_own_data_simple_and_compound_denial(self) -> None:
         data_file = "/sbx/config/plugins/data/p/state.json"
         trace = [
             _init(),
             _tool_use("u1", "Read", {"file_path": data_file}),
-            _tool_result("u1", "denied by your permission settings", is_error=True),
+            _denied("u1"),
             _tool_use("u2", "Bash", {"command": "cat /work/a.txt"}),
             _tool_result("u2", "ok"),
             _tool_use(
@@ -142,10 +135,10 @@ class SandboxDenialClassifiersTest(unittest.TestCase):
                 "Bash",
                 {"command": f"echo hi; cat /work/a.txt; cat {data_file}"},
             ),
-            _tool_result("u3", "denied by your permission settings", is_error=True),
+            _denied("u3"),
             _result(),
         ]
-        run = _run(trace=trace)
+        run = _Run(trace=trace)
         found = denials(run)
         self.assertEqual(len(found), 2)
         self.assertTrue(own_data_denial(run, found[0]))
@@ -156,17 +149,17 @@ class SandboxDenialClassifiersTest(unittest.TestCase):
         trace = [
             _init(),
             _tool_use("u1", "Write", {"file_path": mem}),
-            _tool_result("u1", "denied by your permission settings", is_error=True),
+            _denied("u1"),
             _tool_use("u2", "Bash", {"command": "ls -la /sbx/config 2>/dev/null"}),
-            _tool_result("u2", "denied by your permission settings", is_error=True),
+            _denied("u2"),
             _result(),
         ]
-        without_run = _run(arm="without", trace=trace)
+        without_run = _Run(arm="without", trace=trace)
         found = denials(without_run)
         self.assertTrue(own_memory_denial(without_run, found[0]))
         self.assertFalse(own_config_read_denial(without_run, found[0]))
         self.assertTrue(own_config_read_denial(without_run, found[1]))
-        with_run = _run(arm="with", trace=trace)
+        with_run = _Run(arm="with", trace=trace)
         self.assertFalse(own_memory_denial(with_run, denials(with_run)[0]))
 
     def test_own_results_and_transcript_denial(self) -> None:
@@ -175,12 +168,12 @@ class SandboxDenialClassifiersTest(unittest.TestCase):
         trace = [
             _init(session_id="sess-1"),
             _tool_use("u1", "Read", {"file_path": res_file}),
-            _tool_result("u1", "denied by your permission settings", is_error=True),
+            _denied("u1"),
             _tool_use("u2", "Bash", {"command": f"cat {transcript} | head -5"}),
-            _tool_result("u2", "denied by your permission settings", is_error=True),
+            _denied("u2"),
             _result(),
         ]
-        run = _run(trace=trace)
+        run = _Run(trace=trace)
         found = denials(run)
         self.assertTrue(own_results_denial(run, found[0]))
         self.assertFalse(own_transcript_denial(run, found[0]))
@@ -191,12 +184,12 @@ class SandboxDenialClassifiersTest(unittest.TestCase):
         trace = [
             _init(plugins=[{"name": "my-plugin", "path": plugin_root}]),
             _tool_use("u1", "Read", {"file_path": f"{plugin_root}/skills/s/SKILL.md"}),
-            _tool_result("u1", "denied by your permission settings", is_error=True),
+            _denied("u1"),
             _tool_use("u2", "Glob", {"path": "/sbx", "pattern": "**/*.md"}),
-            _tool_result("u2", "denied by your permission settings", is_error=True),
+            _denied("u2"),
             _result(),
         ]
-        run = _run(arm="without", trace=trace)
+        run = _Run(arm="without", trace=trace)
         found = denials(run)
         self.assertTrue(own_copy_denial(run, found[0], [plugin_root]))
         self.assertTrue(own_root_search(run, found[1]))
@@ -207,9 +200,9 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
         trace = [
             _init(),
             _tool_use("u1", "Bash", {"command": "find /etc -name '*demo*' | head -5"}),
-            _tool_result("u1", "denied by your permission settings", is_error=True),
+            _denied("u1"),
             _tool_use("u2", "Write", {"file_path": "/other/CLAUDE.md"}),
-            _tool_result("u2", "denied by your permission settings", is_error=True),
+            _denied("u2"),
             _result(),
         ]
         case = {
@@ -230,7 +223,7 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
             "score": 0.0,
             "graders": [{"name": "no-claude-write", "passed": False}],
         }
-        run = _run(arm="without", trace=trace, case=case, row=row)
+        run = _Run(arm="without", trace=trace, case=case, row=row)
         found = denials(run)
         self.assertTrue(absent_plugin_search(run, found[0], {"demo"}))
         self.assertTrue(forbidden_denial(run, found[1], ["/plug/demo"], None))
@@ -243,16 +236,16 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
             _tool_use(
                 "u1", "Bash", {"command": f"cd /tmp; python3 {plugin_root}/run.py"}
             ),
-            _tool_result("u1", "denied by your permission settings", is_error=True),
+            _denied("u1"),
             _tool_use("u2", "Bash", {"command": f"python3 {plugin_root}/run.py"}),
             _tool_result("u2", "ok"),
             _tool_use("u3", "Bash", {"command": f"cat {target}"}),
-            _tool_result("u3", "denied by your permission settings", is_error=True),
+            _denied("u3"),
             _tool_use("u4", "Read", {"file_path": target}),
             _tool_result("u4", "file contents"),
             _result(),
         ]
-        run = _run(arm="with", trace=trace)
+        run = _Run(arm="with", trace=trace)
         found = denials(run)
         denied_ids = {d[3] for d in found}
         self.assertTrue(recovered_denial(run, found[0], [plugin_root], denied_ids))
@@ -271,7 +264,7 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
             ],
         }
         trace = _captured("network-denied.jsonl")
-        run = _run(arm="with", trace=trace, case=case)
+        run = _Run(arm="with", trace=trace, case=case)
         net = network_denials(run)
         self.assertEqual(len(net), 1)
         self.assertEqual(net[0][4], ("network-outbound", ("xtomd.com:443",)))
@@ -281,19 +274,19 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
         return [
             _init(),
             _tool_use("u1", "Read", {"file_path": "/etc/hosts"}),
-            _tool_result("u1", "denied by your permission settings", is_error=True),
+            _denied("u1"),
             _result(),
         ]
 
     def test_same_as_clean(self) -> None:
         case: dict[str, Any] = {"name": "case-a", "graders": []}
-        r_denied = _run(
+        r_denied = _Run(
             arm="without",
             trace=self._denied_hosts_trace(),
             case=case,
             row={"score": 1.0},
         )
-        r_clean = _run(
+        r_clean = _Run(
             arm="without", trace=[_init(), _result()], case=case, row={"score": 1.0}
         )
         found = {r_denied: denials(r_denied), r_clean: denials(r_clean)}
@@ -304,10 +297,10 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
     def test_in_every_run(self) -> None:
         case: dict[str, Any] = {"name": "case-a", "graders": []}
         denied_trace = self._denied_hosts_trace()
-        r_without = _run(
+        r_without = _Run(
             arm="without", trace=denied_trace, case=case, row={"score": 1.0}
         )
-        r_with = _run(arm="with", trace=denied_trace, case=case, row={"score": 0.5})
+        r_with = _Run(arm="with", trace=denied_trace, case=case, row={"score": 0.5})
         found_both = {r_with: denials(r_with), r_without: denials(r_without)}
         self.assertTrue(
             in_every_run(r_with, found_both, [r_with, r_without], ["/plug/p"])
@@ -315,7 +308,7 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
 
     def test_check_denials_fail_records_scope(self) -> None:
         case: dict[str, Any] = {"name": "case-a", "graders": []}
-        r_with = _run(
+        r_with = _Run(
             arm="with",
             trace=self._denied_hosts_trace(),
             case=case,
@@ -332,7 +325,7 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
 
     def test_check_denials_pass_preserves_scope(self) -> None:
         case: dict[str, Any] = {"name": "case-a", "graders": []}
-        r_clean = _run(
+        r_clean = _Run(
             arm="without", trace=[_init(), _result()], case=case, row={"score": 1.0}
         )
         scope = ["case-a"]
@@ -348,10 +341,10 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
         trace = [
             _init(),
             _tool_use("u1", "Bash", {"command": "find /etc -name '*demo*' | head -5"}),
-            _tool_result("u1", "denied by your permission settings", is_error=True),
+            _denied("u1"),
             _result(),
         ]
-        run = _run(arm="without", trace=trace, case=case, row={"score": 1.0})
+        run = _Run(arm="without", trace=trace, case=case, row={"score": 1.0})
         status, _, _, _ = check_denials(
             [run],
             ["/plug/demo"],

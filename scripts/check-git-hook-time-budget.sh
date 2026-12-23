@@ -211,52 +211,7 @@ fi
 jobs_of() {
   local src="$ROOT/$1"
   [[ "$1" == remote:* ]] && src="$std_dir/${1#remote:}"
-  awk -v cfg="$1" '
-    function flush() {
-      if (kind != "") printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", cfg, ev, (name == "" ? val : name), runner, kind, val, (gind >= 0 ? cfg ":" gname : ""), piped, gpar, args, globs, excludes
-      name = ""; runner = ""; kind = ""; val = ""; args = ""; globs = ""; excludes = ""
-    }
-    function value(line) { sub(/^[^:]*:[ \t]*/, "", line); sub(/[ \t]+#.*/, "", line); gsub(/^["\047]|["\047][ \t]*$/, "", line); return line }
-    BEGIN { gind = -1; piped = 0; gpar = 0; in_list = "" }
-    /^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); gind = -1; piped = 0; gpar = 0; in_list = ""; next }
-    ev != "pre-commit" && ev != "pre-push" { next }
-    /^[ \t]*(#|$)/ { next }
-    in_list != "" {
-      match($0, /^[ \t]*/)
-      if (RLENGTH >= list_ind && $0 ~ /^[ \t]*-[ \t]+/) {
-        v = $0
-        sub(/^[ \t]*-[ \t]+/, "", v)
-        sub(/[ \t]+#.*/, "", v)
-        gsub(/^["\047]|["\047][ \t]*$/, "", v)
-        if (in_list == "glob" && v != "") globs = (globs == "" ? v : globs "\036" v)
-        else if (in_list == "exclude" && v != "") excludes = (excludes == "" ? v : excludes "\036" v)
-        next
-      }
-      in_list = ""
-    }
-    /^[ \t]*-[ \t]/ {
-      flush(); match($0, /^[ \t]*/); item = RLENGTH
-      if (gind >= 0 && item <= gind) { gind = -1; piped = 0; gpar = 0 }
-      sub(/-/, " ")
-    }
-    /^[ \t]+group:/ { gname = name; gind = item; piped = 0; gpar = 0; name = ""; next }
-    /^[ \t]+piped:[ \t]*true/ { if (gind >= 0) piped = 1; next }
-    /^[ \t]+parallel:[ \t]*true/ { if (gind >= 0) gpar = 1; next }
-    /^[ \t]+(tags|glob|exclude|skip):/ {
-      match($0, /^[ \t]*/); list_ind = RLENGTH
-      k = $0; sub(/^[ \t]+/, "", k); sub(/:.*/, "", k)
-      v = value($0)
-      if (v == "") { in_list = k }
-      else if (k == "glob") { globs = (globs == "" ? v : globs "\036" v) }
-      else if (k == "exclude") { excludes = (excludes == "" ? v : excludes "\036" v) }
-      next
-    }
-    /^[ \t]+name:/ { name = value($0); next }
-    /^[ \t]+runner:/ { runner = value($0); next }
-    /^[ \t]+args:/ { args = value($0); next }
-    /^[ \t]+(script|run):/ { kind = ($0 ~ /^[ \t]+script:/ ? "script" : "run"); val = value($0); next }
-    END { flush() }
-  ' "$src"
+  standards_cache::hook_jobs "$1" "$src"
 }
 
 jobs=()
@@ -267,7 +222,7 @@ for c in "${configs[@]}"; do
 done
 declare -A excluded=()
 while IFS= read -r x; do excluded[$x]=1; done < <(standards_cache::exclude_tags "$config")
-excluded_here() { [[ -n "${excluded[$1$'\t'$2]:-}" || (-n "$3" && -n "${excluded[$1$'\t'${3#*:}]:-}") ]]; }
+excluded_here() { [[ -n "${excluded[$1$'\t'$2]:-}" || (-n "$3" && -n "${excluded[$1$'\t'${3##*:}]:-}") ]]; }
 declare -A exempt=()
 if [[ -f "$ROOT/scripts/git-hook-budget-exempt.txt" ]]; then
   while read -r x _; do [[ -z "$x" || "$x" == \#* ]] || exempt[$x]=1; done <"$ROOT/scripts/git-hook-budget-exempt.txt"
@@ -371,7 +326,7 @@ not_timed() {
   echo "WARNING: lefthook.yml: $what, so their time is not measured. $fix"
 }
 ((${#unread[@]} == 0)) || not_timed "this gate can read no hook entry in ${unread[*]}" \
-  "Fix: write a remote as '- git_url: <url>' with 'configs:' and one '- <path>' a line under it. For a file in a form jobs_of in scripts/check-git-hook-time-budget.sh does not read, such as extends, teach jobs_of that form. Not a fix: removing the remote or the file."
+  "Fix: write a remote as '- git_url: <url>' with 'configs:' and one '- <path>' a line under it. For a file in a form standards_cache::hook_jobs in scripts/lib/standards-cache.sh does not read, such as extends, teach it that form. Not a fix: removing the remote or the file."
 ((${#other_remotes[@]} == 0)) || not_timed "it loads hooks from ${other_remotes[*]}, and this gate times only the melodic-software/standards remote" \
   "Fix: move the hooks to melodic-software/standards, or make this gate find that remote. Not a fix: a form of the remote this gate does not see."
 if ((${#not_found[@]})) && [[ -n "$std_dir" ]]; then
@@ -463,7 +418,7 @@ fi
 PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$(awk -v d="${deadline_ms:-$budget_ms}" -v r="$ratio_push" 'BEGIN { printf "%.0f", d * r }')"
 export PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS
 tracer="$(awk '/^TracerPid:/ { print $2 }' /proc/$$/status 2>/dev/null)"
-g() { git -C "$fx" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
+g() { git -C "$fx" -c user.name=fixture -c user.email=fixture@noreply.github.com -c commit.gpgsign=false "$@"; }
 g init -q -b main
 mkdir -p "$fx/.git/no-hooks" "$fx/.git/info/lefthook-remotes" "$fx/docs/conventions"
 g config core.hooksPath "$fx/.git/no-hooks"
@@ -540,7 +495,8 @@ write_fixture() {
   wdir=$1 lines=$2
   write_file src/one.sh 'echo "value %d of %d"' '#!/usr/bin/env bash'
   write_file src/two.sh 'printf "%%s\\n" "line %d of %d"' '#!/usr/bin/env bash'
-  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh"
+  write_file src/shell-tool 'echo "value %d of %d"' '#!/usr/bin/env bash'
+  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh" "$wdir/src/shell-tool"
   write_file src/three.py 'print("line %d of %d")' ''
   write_file src/four.js 'export const value%d = "item-%d";' ''
   write_file src/five.ts 'export const total%d: number = %d;' ''
@@ -818,9 +774,9 @@ time_hook() {
 echo "S, one no-op bash -c : spawn, median of 21: $(awk -v us="$S" 'BEGIN { printf "%.2f ms", us / 1e3 }')"
 echo "$ref_line"
 pp_remote="$(git -C "$ROOT" remote get-url origin 2>/dev/null || echo https://example.invalid/repo.git)"
-p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
+p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@noreply.github.com -c commit.gpgsign=false "$@"; }
 head_sha="$(git -C "$ROOT" rev-parse HEAD)" || exit 2
-git clone -q --shared --no-checkout "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
+git clone -q --shared --no-checkout -c commit.gpgsign=false "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
 if [[ -n "$std_dir" ]]; then
   link_remote_dir "$pp/repo/.git/info/lefthook-remotes/standards" "$std_dir" || {
     echo "GIT HOOK TIME BUDGET: could not link standards remote $std_dir into the push clone." >&2

@@ -8,7 +8,7 @@ approval. `W` is `.work/repo-sweep/` in the worktree root (create it when filing
    arguments. Record their answer as given. Add only the `guard.sh` stop lines the step printed,
    quoted from `W` or the PR checklist; add nothing you observed yourself, so the session that ran
    the step does not grade its own work.
-2. Dispatch a separate reviewer agent (Task tool or subagent). It must not be the session that
+2. Dispatch a separate reviewer agent (Agent tool or subagent). It must not be the session that
    ran the step. Give it only:
    - repo-sweep procedure files (`reference/next.md`, this file, the step skill's SKILL.md and
      references it used),

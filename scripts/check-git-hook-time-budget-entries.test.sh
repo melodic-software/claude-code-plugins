@@ -26,10 +26,10 @@ if [[ "$out" == *"skip-entry"*"skipped: no-such-tool is not installed"* ]]; then
 else
   fail "the skipped entry should be named with its tool: $out"
 fi
-if [[ "$(cat "$r/rec/staged" 2>/dev/null)" == 11 ]]; then
-  ok "the pre-commit entry sees the fixture's 11 files staged"
+if [[ "$(cat "$r/rec/staged" 2>/dev/null)" == 12 ]]; then
+  ok "the pre-commit entry sees the fixture's 12 files staged"
 else
-  fail "the pre-commit entry should see 11 staged files, saw: $(cat "$r/rec/staged" 2>/dev/null)"
+  fail "the pre-commit entry should see 12 staged files, saw: $(cat "$r/rec/staged" 2>/dev/null)"
 fi
 if [[ "$(cat "$r/rec/args" 2>/dev/null)" == "origin https://example.invalid/repo.git" ]]; then
   ok "the pre-push entry gets the remote name and URL"
@@ -71,8 +71,8 @@ for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/wide/f$i.txt"; d
 g "$r" add -A
 g "$r" commit -q -m "a 1500-file change past origin/main"
 gate --root "$r" --force --runs 1 >/dev/null 2>&1
-if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 11 ]]; then
-  ok "a 1500-file change past origin/main still gives the pre-push entry only the fixture commit's 11 files"
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 12 ]]; then
+  ok "a 1500-file change past origin/main still gives the pre-push entry only the fixture commit's 12 files"
 else
   fail "the pre-push range should hold the one fixture file whatever the change's size, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
@@ -85,10 +85,10 @@ printf '%s\n' '#!/usr/bin/env bash' 'default_deadline_ms=1200' 'exit 0' >"$r/scr
 g "$r" add -A
 g "$r" commit -q -m "a root with the branch checks script"
 gate --root "$r" --force --runs 1 >/dev/null 2>&1
-if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 12 ]] && [[ "$(g "$r" diff --name-only)" == "" ]]; then
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 13 ]] && [[ "$(g "$r" diff --name-only)" == "" ]]; then
   ok "where the root has the branch checks script, the fixture commit also changes it, so the push runs every whole-branch check"
 else
-  fail "the fixture commit should add scripts/pre-push-branch-checks.sh to the 11 fixture files and leave the root untouched, held: $(cat "$r/rec/range" 2>/dev/null)"
+  fail "the fixture commit should add scripts/pre-push-branch-checks.sh to the 12 fixture files and leave the root untouched, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
 if [[ "$(cat "$r/rec/deadline" 2>/dev/null)" == 1200 ]]; then
   ok "the gate gives the branch checks that script's own default deadline, scaled by the push ratio"
@@ -137,10 +137,10 @@ for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/wide/f$i.txt"; d
 g "$r" add -A
 g "$r" commit -q -m "a 1500-file change past origin/main"
 gate --root "$r" --force --runs 1 >/dev/null 2>&1
-if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 11 ]]; then
-  ok "a run: entry whose script checks its own tree runs from the push clone, so it sees only the fixture commit's 11 files"
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 12 ]]; then
+  ok "a run: entry whose script checks its own tree runs from the push clone, so it sees only the fixture commit's 12 files"
 else
-  fail "the run: entry should check the push clone's 11-file fixture range, not the real checkout's change, held: $(cat "$r/rec/range" 2>/dev/null)"
+  fail "the run: entry should check the push clone's 12-file fixture range, not the real checkout's change, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
 
 r="$TMP/standards-remote"
@@ -206,6 +206,14 @@ if ((rc == 0)) && [[ "$out" == *"group standards-format (parallel):"* && "$out" 
   ok "cached standards remote hooks are timed with parallel groups, {staged_files} globs, and exclude_tags while shipped plugin hooks stay outside root total"
 else
   fail "cached standards remote timing unexpected (rc=$rc): $out"
+fi
+sed -i.bak 's/- standards-format-js$/- standards-format/' "$r/lefthook.yml"
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"
+mv "$r/lefthook.yml.bak" "$r/lefthook.yml"
+if [[ "$out" == *"standards-format-shell"*"outside the total: lefthook.yml exclude_tags skips it here"*"standards-format-js"* ]]; then
+  ok "a standards remote's group named under exclude_tags stays outside the total"
+else
+  fail "the excluded standards group should stay outside the total: $out"
 fi
 
 out="$(STANDARDS_DIR="" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"

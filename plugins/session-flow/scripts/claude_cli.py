@@ -7,6 +7,7 @@ The gate lives here so the two cannot drift. Stdlib only; Python 3.10+.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import shutil
@@ -69,8 +70,9 @@ def org_id_from_handoff(text: str) -> tuple[str | None, str]:
     return None, "handoff records no account line"
 
 
+@functools.cache
 def auth_status_text(claude: str = "claude") -> tuple[str | None, str]:
-    """Whole stdout of `claude auth status --json`, or None and the reason."""
+    """Whole stdout of `claude auth status --json`, read once per process, or None and the reason."""
     resolved = shutil.which(claude)
     if resolved is None:
         return None, f"{claude} is not on PATH"

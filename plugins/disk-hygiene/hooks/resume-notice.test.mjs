@@ -18,6 +18,17 @@ function scratch(t) {
   return dir
 }
 
+function scratchWithTmp(t) {
+  const data = scratch(t)
+  const tmp = join(data, 'tmp')
+  mkdirSync(tmp)
+  return { data, env: { TMPDIR: tmp } }
+}
+
+function runNotice(dataRoot, input, script = join(here, 'resume-notice.mjs')) {
+  return spawnSync('node', [script, '--marker-root', dataRoot], { input, encoding: 'utf8' })
+}
+
 function mark(root, session) {
   mkdirSync(join(root, SUBDIR), { recursive: true })
   writeFileSync(join(root, SUBDIR, `${session}.launched`), '')
@@ -108,10 +119,7 @@ function run(row, dataRoot, payload, env = {}) {
 }
 
 test('the registered rows: the notice fires only after /disk-hygiene:clean expanded in that session', (t) => {
-  const data = scratch(t)
-  const tmp = join(data, 'tmp')
-  mkdirSync(tmp)
-  const env = { TMPDIR: tmp }
+  const { data, env } = scratchWithTmp(t)
   const expansion = registered('UserPromptExpansion', 'engine_context.py')
   const resume = registered('SessionStart', 'resume-notice.mjs')
   assert.match(resume.command, /^sh "\$\{CLAUDE_PLUGIN_ROOT\}\/lib\/node-or-skip\.sh" /)
@@ -144,10 +152,7 @@ test('the registered rows: the notice fires only after /disk-hygiene:clean expan
 })
 
 test('the registered rows: a model load of /disk-hygiene:clean arms the notice, another skill does not', (t) => {
-  const data = scratch(t)
-  const tmp = join(data, 'tmp')
-  mkdirSync(tmp)
-  const env = { TMPDIR: tmp }
+  const { data, env } = scratchWithTmp(t)
   const skillRow = hooksJson.hooks.PreToolUse.find((group) => group.matcher === 'Skill').hooks[0]
   const resume = registered('SessionStart', 'resume-notice.mjs')
   const load = (skill) =>
@@ -176,10 +181,11 @@ test('a launch through a symlinked plugin path still prints the notice', (t) => 
   mark(data, 'sess-link')
   const link = join(data, 'plugin-link')
   symlinkSync(pluginRoot, link, 'junction')
-  const r = spawnSync('node', [join(link, 'hooks', 'resume-notice.mjs'), '--marker-root', data], {
-    input: JSON.stringify({ session_id: 'sess-link', source: 'resume' }),
-    encoding: 'utf8',
-  })
+  const r = runNotice(
+    data,
+    JSON.stringify({ session_id: 'sess-link', source: 'resume' }),
+    join(link, 'hooks', 'resume-notice.mjs'),
+  )
   assert.equal(r.status, 0, r.stderr)
   assert.equal(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, NOTICE)
 })
@@ -202,10 +208,7 @@ test('a payload whose pipe stays open is handled without waiting for EOF', async
 })
 
 test('a malformed payload exits 0 and prints nothing', () => {
-  const r = spawnSync('node', [join(here, 'resume-notice.mjs'), '--marker-root', '/nonexistent'], {
-    input: 'not json',
-    encoding: 'utf8',
-  })
+  const r = runNotice('/nonexistent', 'not json')
   assert.equal(r.status, 0)
   assert.equal(r.stdout, '')
 })
@@ -215,10 +218,7 @@ test('SessionStart resume-notice row blocks the first turn and emits a single-li
   assert.equal(row.async, undefined)
   const data = scratch(t)
   mark(data, 'sess-row')
-  const r = spawnSync('node', [join(here, 'resume-notice.mjs'), '--marker-root', data], {
-    input: JSON.stringify({ session_id: 'sess-row', source: 'resume' }),
-    encoding: 'utf8',
-  })
+  const r = runNotice(data, JSON.stringify({ session_id: 'sess-row', source: 'resume' }))
   assert.equal(r.status, 0, r.stderr)
   const lines = r.stdout.trim().split('\n')
   assert.equal(lines.length, 1, 'the hook must emit a single line')

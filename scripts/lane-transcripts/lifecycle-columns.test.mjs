@@ -145,6 +145,8 @@ test("when the newest 100 runs hold no record, a larger --runs lists the next pa
       return Buffer.from(JSON.stringify(paginatedBody(route, page, gated)));
     },
   };
+  run(["work", "--repo", REPO, "--until", "2026-11-28", "--runs", "1"], { deps });
+  assert.ok(!calls.some((url) => url.includes("upstream-apply-changelog.yml/runs?") && url.endsWith("page=2")), "no page is listed once enough runs are tried");
   const report = JSON.parse(run(["work", "--repo", REPO, "--until", "2026-11-28", "--runs", "21"], { deps }).out);
   assert.ok(calls.some((url) => url.includes("upstream-apply-changelog.yml/runs?") && url.endsWith("page=2")), "the second page of the window is listed");
   assert.deepEqual(report.tasks.map((t) => t.cell), ["101 runs, median 1 min per run; per run, median of 1 read: 12 turns, 1.5 min in the model, 1k tokens, 6 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"]);
@@ -272,6 +274,7 @@ test("a missing or relative sink, an unknown flag or a reversed window is a usag
   assert.equal(run(["work", "--sink", "/tmp/x"]).code, 2);
   assert.equal(run(["work", "--since", "2026-11-28", "--until", "2026-11-01"]).code, 2);
   assert.equal(run(["decrypt"]).code, 2);
+  assert.match(run(["toString", "--x", "y"]).err, /^usage: /);
 });
 
 test("gh calls spawn LANE_TRANSCRIPTS_GH when it is set, else gh", () => {

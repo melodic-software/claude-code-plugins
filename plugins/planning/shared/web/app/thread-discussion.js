@@ -6,7 +6,7 @@ const kindLabel = kind => KIND_LABEL[kind] || "Research";
 export function initThreadDiscussion(ctx) {
   const {
     Core, E, ui, btn, ibtn, lbtn, claudeAv, Kit, dictBtn, flash, fail,
-    disp, isMe, youOr, since, av, whoLine, notes, inbox, notOpenYet, closedToMe, swRow, genReq, setRich,
+    disp, isMe, youOr, since, av, whoLine, paintWho, notes, inbox, notOpenYet, closedToMe, swRow, genReq, setRich,
     clampBox, fillClamp, attRowEl, fillAtts, paintSlot, attWaits, attExtra,
     webChip, audPick, guestKind, askPh, askNoteText, makeSelfActs, fillSelfActs,
     reqActs, resActs, paintResActs, paintReqActs, rstat, GEN_Q,
@@ -249,7 +249,7 @@ export function initThreadDiscussion(ctx) {
     const k = li._k; li._r = r;
     k.kind.textContent = KIND_REQ[r.kind] || r.kind;
     k.kind.className = "vf-chip " + (r.kind === "research" ? "vf-chip-accent" : "vf-chip-quiet");
-    const w = whoLine(r.cid, r.name, r.ts); w[1].textContent += " asked"; setKids(k.who, w);
+    paintWho(k.who, r.cid, r.name, r.ts, " asked");
     k.status.textContent = `${rstat(r)}${r.edited ? ", edited by host" : ""}${r.reason ? `: ${r.reason}` : ""}`;
     li.dataset.stat = r.status;
     k.ans.hidden = r.status !== "running" && r.status !== "pending";

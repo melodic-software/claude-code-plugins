@@ -9,7 +9,6 @@ import {
   ctxLines,
   isSentStatus,
   sendLabel,
-  setKids,
   sync,
 } from "./dom-utils.js";
 import { GEN_LABEL } from "./inbox.js";
@@ -41,7 +40,7 @@ export function initHostView(ctx) {
     Core, E, ui, on,
     btn, ibtn, lbtn, Kit, countChips, showMore,
     clampBox, fillClamp, attRowEl, fillAtts, makeUpRow, fillUpRow,
-    curRound, roundOf, qById, isMe, disp, youOr, since, av, whoLine,
+    curRound, roundOf, qById, isMe, disp, youOr, since, av, paintWho,
     presState, presWord, presDot, awayFor, workingFor,
     inbox, failWaits, laterItems, laterLine,
     flash, fail, guarded,
@@ -200,7 +199,7 @@ export function initHostView(ctx) {
     k.chip.textContent = QT[it.t];
     k.chip.className = "vf-chip " + ({ request: "vf-chip-accent", ready: "vf-chip-brass" }[it.t] || "vf-chip-quiet");
     const person = ITEM[it.t].from(it);
-    setKids(k.who, whoLine(person[0], person[1], it.ts));
+    paintWho(k.who, person[0], person[1], it.ts);
     const qid = it.qid || it.r?.qid || it.u?.qid || it.f?.ctx.qid || "", q = qid && qById(qid);
     const general = !!it.r && !it.r.qid;
     k.qref.hidden = !q && !general;
@@ -433,7 +432,7 @@ export function initHostView(ctx) {
       const k = li._k; li._i = i;
       fillClamp(k.t, "lt:" + i.id, i.text, `Later, from ${disp(i.name)}`, "");
       k.why.textContent = i.reason ? `Why later: ${i.reason}` : ""; k.why.hidden = !i.reason;
-      setKids(k.from, whoLine(i.cid, i.name, i.ts));
+      paintWho(k.from, i.cid, i.name, i.ts);
       k.acts.hidden = !mod;
     });
     laterEmpty.hidden = later.length > 0;

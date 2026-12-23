@@ -1587,10 +1587,6 @@
         "Full inventory of invocable Claude Code surfaces: /harness-ops:inventory"
       ]
     },
-    "miro:setup": {
-      "next": [],
-      "related": []
-    },
     "multi-agent:assess": {
       "next": [
         "workflow: /multi-agent:route all session=<alias>.",
@@ -2581,10 +2577,6 @@
         "Run repo-configured spell-checkers on request: /toolchain:lint",
         "Persist a custom spelling lint-cmd record: /toolchain:setup"
       ]
-    },
-    "sql-server:setup": {
-      "next": [],
-      "related": []
     },
     "tdd:principles": {
       "next": [

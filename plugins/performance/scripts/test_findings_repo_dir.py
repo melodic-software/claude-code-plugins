@@ -47,6 +47,14 @@ def _init_repo(repo: Path) -> None:
     )
 
 
+def _repo_and_outside(tmp_path: Path) -> tuple[Path, Path]:
+    repo = tmp_path / "target-repo"
+    outside = tmp_path / "outside"
+    _init_repo(repo)
+    outside.mkdir()
+    return repo, outside
+
+
 def _write_gh_shim(shim_dir: Path, body: str) -> dict[str, str]:
     shim_dir.mkdir(parents=True, exist_ok=True)
     gh = shim_dir / "gh"
@@ -58,12 +66,9 @@ def _write_gh_shim(shim_dir: Path, body: str) -> dict[str, str]:
 
 
 def test_status_timing_repo_dir_matches_in_repo_run(tmp_path: Path) -> None:
-    repo = tmp_path / "target-repo"
-    outside = tmp_path / "outside"
+    repo, outside = _repo_and_outside(tmp_path)
     data_in = tmp_path / "data-in"
     data_out = tmp_path / "data-out"
-    _init_repo(repo)
-    outside.mkdir()
 
     inside = _run(
         ["status-timing", "--data", str(data_in), "--runs", "2"],
@@ -123,10 +128,7 @@ def test_status_timing_repo_dir_matches_in_repo_run(tmp_path: Path) -> None:
 
 
 def test_pr_timing_repo_dir_runs_gh_in_target_repo(tmp_path: Path) -> None:
-    repo = tmp_path / "target-repo"
-    outside = tmp_path / "outside"
-    _init_repo(repo)
-    outside.mkdir()
+    repo, outside = _repo_and_outside(tmp_path)
 
     cwd_log = tmp_path / "gh-cwd.txt"
     pr_fixture = FIXTURES / "gh-pr-list.json"
@@ -160,10 +162,7 @@ def test_pr_timing_repo_dir_runs_gh_in_target_repo(tmp_path: Path) -> None:
 def test_ci_timing_keeps_owner_repo_and_reads_timeouts_from_repo_dir(
     tmp_path: Path,
 ) -> None:
-    repo = tmp_path / "target-repo"
-    outside = tmp_path / "outside"
-    _init_repo(repo)
-    outside.mkdir()
+    repo, outside = _repo_and_outside(tmp_path)
 
     wf_dir = repo / ".github" / "workflows"
     wf_dir.mkdir(parents=True)
@@ -216,10 +215,7 @@ def test_ci_timing_keeps_owner_repo_and_reads_timeouts_from_repo_dir(
 
 
 def test_permission_counts_and_lint_catalog_accept_repo_dir(tmp_path: Path) -> None:
-    repo = tmp_path / "target-repo"
-    outside = tmp_path / "outside"
-    _init_repo(repo)
-    outside.mkdir()
+    repo, outside = _repo_and_outside(tmp_path)
 
     settings_dir = repo / ".claude"
     settings_dir.mkdir()

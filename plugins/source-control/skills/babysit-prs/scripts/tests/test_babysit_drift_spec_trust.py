@@ -164,34 +164,30 @@ class FakeGitHub:
     def _ok(self, args: list[str], answer: Any) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
 
+    def _file(self, args: list[str], text: str) -> subprocess.CompletedProcess[str]:
+        content = base64.b64encode(text.encode()).decode()
+        return self._ok(args, {"encoding": "base64", "content": content})
+
     def _serve_contents(
         self, args: list[str]
     ) -> subprocess.CompletedProcess[str] | None:
         page = f"repos/{REPO}/contents/"
         if args == ["api", f"{page}{ve.VENDORED_REPORT_PATH}?ref={MAIN_TIP}"]:
             self.page_reads.append(ve.VENDORED_REPORT_PATH)
-            content = base64.b64encode(ROWS.encode()).decode()
-            return self._ok(args, {"encoding": "base64", "content": content})
+            return self._file(args, ROWS)
         if len(args) == 2 and args[1].startswith(f"{page}plugins/"):
             path, _, ref = args[1].removeprefix(page).partition("?ref=")
             text = self.texts.get(f"{ref}:{path}")
             if text is None:
                 return subprocess.CompletedProcess(args, 1, "", "HTTP 404")
-            return self._ok(
-                args,
-                {
-                    "encoding": "base64",
-                    "content": base64.b64encode(text.encode()).decode(),
-                },
-            )
+            return self._file(args, text)
         if len(args) == 2 and args[1].startswith(page) and "docs/upstream/" in args[1]:
             path, _, ref = args[1].removeprefix(page).partition("?ref=")
             assert ref == MAIN_TIP, ref
             self.page_reads.append(path)
             if path not in PAGES:
                 return subprocess.CompletedProcess(args, 1, "", "HTTP 404")
-            content = base64.b64encode(PAGES[path].encode()).decode()
-            return self._ok(args, {"encoding": "base64", "content": content})
+            return self._file(args, PAGES[path])
         return None
 
     def _serve_policy_files(

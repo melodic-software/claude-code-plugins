@@ -206,7 +206,7 @@ twitter: { card: "summary_large_image" },
 ```
 
 - **Pointer**: Meta for Developers, Images in link shares, "Requirements",
-  <https://developers.facebook.com/docs/sharing/webmasters/images#requirements>
+  <https://developers.facebook.com/documentation/sharing/webmasters/images#requirements>
 
 If no OG image exists in the repo, report it for a person to supply: it can't be invented. Blog
 posts and docs pages get per-page images when the project already has a generator; otherwise the

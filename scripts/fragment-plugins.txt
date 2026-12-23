@@ -62,7 +62,6 @@ knowledge
 machine-health
 markdown-format
 mcp-tools
-miro
 multi-agent
 mutation-testing
 naming
@@ -77,7 +76,6 @@ plugin-diagnostics
 plugin-profiles
 plugin-quality
 powershell-format
-pr-pipeline
 prototype
 python-format
 rate-limits
@@ -91,7 +89,6 @@ songwriting
 source-control
 speech
 spelling
-sql-server
 tdd
 testing
 testing-hooks

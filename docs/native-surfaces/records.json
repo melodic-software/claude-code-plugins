@@ -4222,13 +4222,12 @@
         "skill": "write-for-agents",
         "kind": "skill"
       },
-      "reason": "The Agent tool launches a subagent; ours writes agent-consumed markdown. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The Agent tool launches a subagent; ours writes agent-consumed markdown. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "881d2b84cecba7d6969b73fd230b2da9",
-        "component": "a0906cd53716a55ca7bf840e72d3760c"
+        "component": "c15747c010738d78c5852c8ecb89f006"
       }
     },
     {
@@ -4480,13 +4479,12 @@
         "skill": "explore-directions",
         "kind": "skill"
       },
-      "reason": "The Explore agent locates code; ours builds throwaway UI variations. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The Explore agent searches and analyzes code; ours builds throwaway UI variants. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "6304c5bdf7526dee365bb7ee97b30907",
-        "component": "e84b72de31ebd5702df219395e5cef68"
+        "component": "b995ea40dbcfe4e7dc5d098037cdb7d5"
       }
     },
     {
@@ -4553,13 +4551,12 @@
         "skill": "plan-reviewer",
         "kind": "agent"
       },
-      "reason": "The Plan agent drafts an implementation approach; this agent stress-tests a written plan for /planning:plan. The Plan pair is recorded against planning:plan. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The Plan agent drafts an implementation approach; this agent stress-tests a written plan for /planning:plan. The Plan pair is recorded against planning:plan. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "39b17f4d8f2fa6d9c8e91217c75dc79a",
-        "component": "3c83c0f287dd47abdc539f0cb0a2c186"
+        "component": "ee20f1e9f816277367a2b3f6866cc4c9"
       }
     },
     {
@@ -4610,13 +4607,12 @@
         "skill": "plugin-eval",
         "kind": "skill"
       },
-      "reason": "REPL runs code in a sandboxed interpreter; ours preflights, prices and reads a claude plugin eval run. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "REPL runs the JavaScript that Claude writes in Code Mode; ours preflights, prices and reads a claude plugin eval run. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "452e88ca1c56a74fe741d0c0cb7a7a44",
-        "component": "af3a672fdcae39f23480e05dcee767de"
+        "component": "a623bf66a608cdaadf24935216eb40e9"
       }
     },
     {
@@ -4629,13 +4625,12 @@
         "skill": "board-reader",
         "kind": "agent"
       },
-      "reason": "The Read tool reads a local file; the agent is a read-only worker its dispatching skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The Read tool reads a local file; the agent is a read-only worker its skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "c6148f6521d74725db4187c687ffaffe",
-        "component": "abaeb32c15a98918d10425e8ffc51549"
+        "component": "794c4f6d1a3a7aa1f1df861682e966a3"
       }
     },
     {
@@ -4648,13 +4643,12 @@
         "skill": "drift-reader",
         "kind": "agent"
       },
-      "reason": "The Read tool reads a local file; the agent is a read-only worker its dispatching skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The Read tool reads a local file; the agent is a read-only worker its workflow sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "c6148f6521d74725db4187c687ffaffe",
-        "component": "7aa103b4d4344e26dac4db05facfd7b9"
+        "component": "50e5e7fdf9e0e10b7baa2d352665bb85"
       }
     },
     {
@@ -4667,13 +4661,12 @@
         "skill": "upload-reader",
         "kind": "agent"
       },
-      "reason": "The Read tool reads a local file; the agent is a read-only worker its dispatching skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The Read tool reads a local file; the agent is a read-only worker its skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "c6148f6521d74725db4187c687ffaffe",
-        "component": "3111892836602d4803f3050575d476f9"
+        "component": "74e6a62d942ffb744bf7044a5f30584a"
       }
     },
     {
@@ -4762,13 +4755,12 @@
         "skill": "finding-prover",
         "kind": "agent"
       },
-      "reason": "ReportFindings renders code-review findings in the host UI; the agent tries to prove or refute one finding for the skill that dispatches it. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "ReportFindings lists code-review findings for the host UI; the agent tries to refute one finding for the review skill that sends it. Shared words only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "394547c4dfc65935d54d4cf67f41b518",
-        "component": "3858c1294ecbcb4bc843dda7b2b8e7df"
+        "component": "6807156d31c99dcd5f9ca8379c2b8281"
       }
     },
     {
@@ -4911,13 +4903,12 @@
         "skill": "docs-fetcher",
         "kind": "agent"
       },
-      "reason": "The WebFetch tool fetches a page; the agent is a fetch worker its dispatching skill sends, and it uses the fetch tools. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "WebFetch fetches a page for any task; the agent does one raw page read for its workflow through docs-raw.sh and holds no web tools. A workflow step, not a routing choice. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "4d99eea372f41a79ef7feed416d83a1b",
-        "component": "7f228df4cd95e07181c8973832e1a940"
+        "component": "ecffa6f1c60351342938083be0b4f297"
       }
     },
     {
@@ -4930,13 +4921,12 @@
         "skill": "docs-fetcher",
         "kind": "agent"
       },
-      "reason": "The WebFetch tool fetches a page; the agent is a fetch worker its dispatching skill sends, and it uses the fetch tools. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "WebFetch fetches a page for any task; the agent does one raw page read for its workflow through docs-raw.sh and holds no web tools. A workflow step, not a routing choice. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "4d99eea372f41a79ef7feed416d83a1b",
-        "component": "3f7595fbd2373da8dd3e3d50bff7c41b"
+        "component": "42c4a37536efc45feb820ca59b4b21e0"
       }
     },
     {
@@ -4949,13 +4939,12 @@
         "skill": "registry-fetcher",
         "kind": "agent"
       },
-      "reason": "The WebFetch tool fetches a page; the agent reads benchmark registry pages for the skill that dispatches it, using the fetch tools. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "WebFetch fetches a page for any task; the agent does one raw benchmark registry page read for its workflow through docs-raw.sh and holds no web tools. A workflow step, not a routing choice. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "4d99eea372f41a79ef7feed416d83a1b",
-        "component": "2bd4c497715383f17e34fe40cfcb269d"
+        "component": "dad25866216789f098681be57a566808"
       }
     },
     {
@@ -5025,13 +5014,12 @@
         "skill": "write-for-agents",
         "kind": "skill"
       },
-      "reason": "The Write tool writes a file; ours authors agent-consumed markdown. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The Write tool writes a file; ours authors agent-consumed markdown. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "4367185ceeffce43450a06c92a5b203f",
-        "component": "a0906cd53716a55ca7bf840e72d3760c"
+        "component": "c15747c010738d78c5852c8ecb89f006"
       }
     },
     {
@@ -5044,13 +5032,12 @@
         "skill": "write-for-humans",
         "kind": "skill"
       },
-      "reason": "The Write tool writes a file; ours authors human-facing prose. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The Write tool writes a file; ours authors human-facing prose. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "4367185ceeffce43450a06c92a5b203f",
-        "component": "df3052188875beb3f0c29cd37b1a38ff"
+        "component": "285eebedcbcba34ff954e487f06196dc"
       }
     },
     {
@@ -5063,13 +5050,12 @@
         "skill": "write-for-agents",
         "kind": "skill"
       },
-      "reason": "/agents now only points to the subagent files (agents docs page, 2026-11-01; registration reads \"(removed)\"); ours writes agent-consumed markdown. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "/agents prints a reminder to ask Claude to manage subagents or edit their files; ours writes agent-consumed markdown. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "30509c8b5b76988b40118b047ad2c143",
-        "component": "a0906cd53716a55ca7bf840e72d3760c"
+        "component": "c15747c010738d78c5852c8ecb89f006"
       }
     },
     {
@@ -5101,13 +5087,12 @@
         "skill": "drift-reader",
         "kind": "agent"
       },
-      "reason": "/agents now only points to the subagent files (registration reads \"(removed)\"); the agent reads guidance for a drift audit. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "/agents prints a reminder to ask Claude to manage subagents or edit their files; the agent reads repository claims for a drift audit. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "30509c8b5b76988b40118b047ad2c143",
-        "component": "7aa103b4d4344e26dac4db05facfd7b9"
+        "component": "50e5e7fdf9e0e10b7baa2d352665bb85"
       }
     },
     {
@@ -5176,13 +5161,12 @@
         "skill": "batch-simplify",
         "kind": "skill"
       },
-      "reason": "Parallel worktree agents executing one large change, each opening a PR, versus a simplification sweep over changed files. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "/batch splits any large change into 5 to 30 agents that each open a PR or report back; ours only simplifies existing code and ends a repository run in one PR or in place. They meet on repository-wide cleanup; delivery differs by design. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "444c5659dfb3831bd56e9dd593948a70",
-        "component": "dabc4e13e2e4f24bdca8ad40d5a06b56"
+        "component": "313d14c86ae15f0d69b6deb3fcf977e8"
       }
     },
     {
@@ -5267,13 +5251,12 @@
         "skill": "setup",
         "kind": "skill"
       },
-      "reason": "/bug reports a Claude Code bug to Anthropic; ours configures the bugs plugin for a repository. The reporting overlap is recorded against bugs:write. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "/bug reports a Claude Code bug or shares the conversation; ours configures the bugs plugin for a repository. The reporting overlap is recorded against bugs:write. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "8372d4924872db6b25ff724a74c22734",
-        "component": "fafa70d0a1b7d77da8bd60eb2e984ea1"
+        "component": "5a11cf47bc028275508bfc9ee6b1001b"
       }
     },
     {
@@ -5376,12 +5359,12 @@
         "skill": "be-concise",
         "kind": "skill"
       },
-      "reason": "The built-in responsive-mode mod has Claude reply with one sentence before thinking or tools; ours reshapes prose bottom line first. Different jobs, no routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "reason": "The built-in responsive-mode mod has Claude reply with one sentence before thinking or tools; ours reshapes prose bottom line first. Different jobs, no routing choice. Ruled 2026-12-23 on owner direction.",
       "as_of": "2.1.333",
-      "date": "2026-12-01",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "bfa770e1af773794616be8660313e71f",
-        "component": "43a832b09c3392e7511e8ef523f7b07d"
+        "component": "8da01c8da44ae40dc3664293edaa0c8c"
       }
     },
     {
@@ -5655,13 +5638,12 @@
         "skill": "do-your-research",
         "kind": "skill"
       },
-      "reason": "The workflow researches a new question on the web; ours verifies the session's own claims against primary sources, in its fan-out tier. The research pair is recorded against discovery:research. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The workflow researches a question on the web; ours checks the session's own claims against primary sources. The research pair is recorded against discovery:research. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "d12122d408fb778913b7af925c9cc9d5",
-        "component": "e0a50374ec062b803fee5745ff63929a"
+        "component": "fe607354cfcb6de001b9d29c6505a911"
       }
     },
     {
@@ -5674,13 +5656,12 @@
         "skill": "research-verifier",
         "kind": "agent"
       },
-      "reason": "An agent that grades one research artifact's outcome rows for the discovery skills that dispatch it. The research pair is recorded against discovery:research. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The agent grades one research artifact's outcome rows for /discovery:research. The research pair is recorded against discovery:research. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "d12122d408fb778913b7af925c9cc9d5",
-        "component": "5c048240ade4006c1965de0cb10d8b58"
+        "component": "c8d06cd8698381074b73ba7c25c8b754"
       }
     },
     {
@@ -5693,13 +5674,12 @@
         "skill": "researcher",
         "kind": "agent"
       },
-      "reason": "The agent sweeps sources for the discovery skills that dispatch it. The research pair is recorded against discovery:research. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The agent runs the research discipline for /discovery:research, which sends it. The research pair is recorded against discovery:research. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "d12122d408fb778913b7af925c9cc9d5",
-        "component": "9e10dcc8326a07c6c2e58c369bd169a3"
+        "component": "97fc7d64d914f559bfeb01c406f761f2"
       }
     },
     {
@@ -5957,13 +5937,12 @@
         "skill": "go-faster-sweeper",
         "kind": "agent"
       },
-      "reason": "/fast toggles fast mode for Opus; the agent sweeps the development process for speedups for the skill that dispatches it. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "/fast toggles fast mode; the agent sweeps the development process for speedups for the skill that sends it. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "40d075cb6e052c0aa604f74b8ee5bffb",
-        "component": "6748799fbe02d47b73c978e50199b662"
+        "component": "ffa8430a3a7fc4c930032b3d4c428d5c"
       }
     },
     {
@@ -6164,13 +6143,12 @@
         "skill": "plan-reviewer",
         "kind": "agent"
       },
-      "reason": "/plan enters plan mode; the agent stress-tests a written plan for /planning:plan. The plan-mode pair is recorded against planning:plan. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "/plan has Claude write a plan before it starts; the agent stress-tests a written plan for /planning:plan. The plan-mode pair is recorded against planning:plan. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "6b791a67c377e01e6fd9a8699e39ed14",
-        "component": "3c83c0f287dd47abdc539f0cb0a2c186"
+        "component": "ee20f1e9f816277367a2b3f6866cc4c9"
       }
     },
     {
@@ -6195,20 +6173,19 @@
     {
       "native": {
         "name": "plugin-authoring",
-        "class": "plugin-backed-builtin"
+        "class": "builtin-command"
       },
       "component": {
         "plugin": "playbooks",
         "skill": "skill-authoring",
         "kind": "skill"
       },
-      "reason": "The built-in plugin-authoring skill teaches writing a mod, a plugin of function hooks; ours is the skill-authoring playbook. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "/plugin-authoring loads the reference for writing a mod; ours is the skill-authoring playbook. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "4169194a63d7b1bcea1756ffe8c163f1",
-        "component": "1475bf69224a8e7969a696aa6392b82d"
+        "component": "f85da41f8b8fab34ab4c0051a7fae27b"
       }
     },
     {
@@ -6408,13 +6385,12 @@
         "skill": "build-generator",
         "kind": "skill"
       },
-      "reason": "The bundled skill writes a project's run-<unit> skill for launching its app; ours builds a throwaway, tunable generator for an artifact prompting cannot hit. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The bundled skill records how to launch a project's app as a run-<name> skill; ours builds a throwaway, tunable generator for an artifact prompting cannot hit. Shared words only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "dd7d7716ab8cf029ec66731f2f310ea2",
-        "component": "00a278934173526f63c56f57dcb24a02"
+        "component": "92513d3da6661995915e214da49a2dc7"
       }
     },
     {
@@ -6519,13 +6495,12 @@
         "skill": "clean-stop",
         "kind": "skill"
       },
-      "reason": "/stop ends a background session; ours sweeps repositories for unpushed work before the machine goes away. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "/stop stops a background session; ours sweeps repositories for unpushed work before the machine goes away. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "ee5ddcc21c277299d622bc8a442acd85",
-        "component": "3aa8a4fc21175fa38decad7df67d43f5"
+        "component": "5ea85cbe84839df24395bdb4e8896354"
       }
     },
     {
@@ -6595,13 +6570,12 @@
         "skill": "setup",
         "kind": "skill"
       },
-      "reason": "The bundled verify skill exercises a code change end to end before committing; verification:setup reports where the verification plugin's artifacts land. Both are user-only, so no routing exists. Shared words only. Ruled 2026-12-01 on owner direction.",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "/verify runs the project's app to confirm a change; ours configures verification.yaml and reports where artifacts land. The verify pair is recorded against verification:confirm. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "67a5b4fff1169d557bc17cbf5e1b5a22",
-        "component": "732a084e929c853a828f7af377814cae"
+        "component": "c1dbac24ab3763e8813353582d14d4b9"
       }
     },
     {
@@ -6614,13 +6588,12 @@
         "skill": "docs-fetcher",
         "kind": "agent"
       },
-      "reason": "The web-fetch agent stands in for WebFetch in sessions without it; ours is a fetch worker its dispatching skill sends. Both are workers, not a routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The web-fetch agent stands in for WebFetch in sessions that use it; ours does one raw page read for its workflow. Both are workers, not a routing choice. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "65c2457648d9a1c0640df5195ea5d357",
-        "component": "7f228df4cd95e07181c8973832e1a940"
+        "component": "ecffa6f1c60351342938083be0b4f297"
       }
     },
     {
@@ -6633,13 +6606,12 @@
         "skill": "docs-fetcher",
         "kind": "agent"
       },
-      "reason": "The web-fetch agent stands in for WebFetch in sessions without it; ours is a fetch worker its dispatching skill sends. Both are workers, not a routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The web-fetch agent stands in for WebFetch in sessions that use it; ours does one raw page read for its workflow. Both are workers, not a routing choice. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "65c2457648d9a1c0640df5195ea5d357",
-        "component": "3f7595fbd2373da8dd3e3d50bff7c41b"
+        "component": "42c4a37536efc45feb820ca59b4b21e0"
       }
     },
     {
@@ -6652,13 +6624,12 @@
         "skill": "registry-fetcher",
         "kind": "agent"
       },
-      "reason": "The web-fetch agent stands in for WebFetch in sessions without it; ours reads benchmark registry pages for the skill that dispatches it. Both are workers, not a routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "The web-fetch agent stands in for WebFetch in sessions that use it; ours does one raw benchmark registry page read for its workflow. Both are workers, not a routing choice. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "65c2457648d9a1c0640df5195ea5d357",
-        "component": "2bd4c497715383f17e34fe40cfcb269d"
+        "component": "dad25866216789f098681be57a566808"
       }
     },
     {
@@ -6761,13 +6732,12 @@
         "skill": "skill-authoring",
         "kind": "skill"
       },
-      "reason": "Reference for Workflow tool scripts versus SKILL.md authoring guidance. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "native_rebaselined": "2026-12-22",
+      "reason": "Reference for Workflow tool scripts versus SKILL.md authoring guidance. Shared word only. Ruled 2026-12-23 on owner direction.",
+      "as_of": "2.1.357",
+      "date": "2026-12-23",
       "fingerprint": {
         "native": "2d508534b16916b60055d62c3d2784b0",
-        "component": "1475bf69224a8e7969a696aa6392b82d"
+        "component": "f85da41f8b8fab34ab4c0051a7fae27b"
       }
     },
     {

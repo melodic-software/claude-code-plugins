@@ -624,15 +624,6 @@ export function createRateLimitLatch(options = {}) {
     throw stop;
   }
 
-  function parseObserveOptions(optionsOrToken, rest) {
-    if (rest.length === 0 && optionsOrToken && typeof optionsOrToken === "object") {
-      const { token, resend = false, floorGraceMs = 0 } = optionsOrToken;
-      return { token, resend, floorGraceMs };
-    }
-    const [resend = false, floorGraceMs = 0] = rest;
-    return { token: optionsOrToken, resend, floorGraceMs };
-  }
-
   function appendStopFiles(key, fallback) {
     if (!stopFile) return "";
     try {
@@ -719,8 +710,7 @@ export function createRateLimitLatch(options = {}) {
     if (!holds) fail();
   }
 
-  async function observe(url, response, method = "GET", optionsOrToken = undefined, ...rest) {
-    const { token, resend, floorGraceMs } = parseObserveOptions(optionsOrToken, rest);
+  async function observe(url, response, method = "GET", { token, resend = false, floorGraceMs = 0 } = {}) {
     const pool = poolOf(url);
     const classifiesBody = SIGNALS.statuses.includes(response.status) || pool === "graphql";
     const needsBody = classifiesBody || response.status >= 500;

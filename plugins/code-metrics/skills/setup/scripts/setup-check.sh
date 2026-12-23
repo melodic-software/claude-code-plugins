@@ -266,7 +266,7 @@ check_collector() {
     return
   fi
   if [[ "$PROJECT_BOUND" == *" $name "* ]]; then
-    row WARN "collector $name" "$version; probe only: resolves from the project's node_modules and needs its configuration, which a bundled fixture cannot supply"
+    row WARN "collector $name" "$version; probe only: needs the project's configuration, which a bundled fixture cannot supply"
     return
   fi
   if [[ -z "$files" ]]; then
@@ -275,14 +275,15 @@ check_collector() {
   fi
   local -a fx
   read -ra fx <<<"$files"
-  local work="$LIVE/$name" proj="$PWD" f rc rows err on="${fx[0]}"
+  local work="$LIVE/$name" search="$PATH" f rc rows err on="${fx[0]}"
+  [[ "${CODE_METRICS_REPOSITORY_TOOLS:-}" == 1 ]] && search+=":$PWD/node_modules/.bin"
   [[ ${#fx[@]} -gt 1 ]] && on+=" +$((${#fx[@]} - 1))"
   mkdir -p "$work"
   for f in "${fx[@]}"; do
     mkdir -p "$work/$(dirname "$f")"
     cp "$FIXTURES/$f" "$work/$f"
   done
-  (cd "$work" && PATH="$proj/node_modules/.bin:$PATH" "${PY[@]}" "$adapter" collect "$language" "$measure" "${fx[@]}" >"$LIVE/$name.out" 2>"$LIVE/$name.err")
+  (cd "$work" && PATH="$search" "${PY[@]}" "$adapter" collect "$language" "$measure" "${fx[@]}" >"$LIVE/$name.out" 2>"$LIVE/$name.err")
   rc=$?
   rows="$(grep -c '^{' "$LIVE/$name.out" || true)"
   err="$(head -n 1 "$LIVE/$name.err" | tr -d '\r')"

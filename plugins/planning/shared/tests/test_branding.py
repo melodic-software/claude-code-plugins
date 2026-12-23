@@ -1,4 +1,4 @@
-# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/lib/branding_helper.py plugins/planning/lib/view-settings.mjs plugins/planning/reference/html-tokens.css plugins/planning/shared/server.py plugins/planning/shared/web/app.css plugins/planning/shared/web/app.js plugins/planning/shared/web/app/*.js plugins/planning/shared/web/index.html plugins/planning/shared/web/proto-pin.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py
+# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/lib/branding_helper.py plugins/planning/lib/view-settings.mjs plugins/planning/reference/html-tokens.css plugins/planning/shared/server.py plugins/planning/shared/web/app.css plugins/planning/shared/web/app.js plugins/planning/shared/web/app/*.js plugins/planning/shared/web/index.html plugins/planning/shared/web/proto-pin.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/yaml-subset.mjs
 """Shared interview server branding integration tests."""
 
 from __future__ import annotations
@@ -30,11 +30,13 @@ def init_branded_repo(
 ) -> Path:
     git = shutil.which("git") or "git"
     root.mkdir(parents=True, exist_ok=True)
-    subprocess.run([git, "-C", str(root), "init", "-q", "-b", "main"], check=True)  # noqa: S603
-    subprocess.run(  # noqa: S603
-        [git, "-C", str(root), "config", "user.email", "test@example.com"], check=True
-    )
-    subprocess.run([git, "-C", str(root), "config", "user.name", "Test"], check=True)  # noqa: S603
+
+    def run_git(*args: str) -> None:
+        subprocess.run([git, "-C", str(root), *args], check=True)  # noqa: S603
+
+    run_git("init", "-q", "-b", "main")
+    run_git("config", "user.email", "test@example.com")
+    run_git("config", "user.name", "Test")
     conv = root / "docs" / "conventions"
     conv.mkdir(parents=True, exist_ok=True)
     (conv / "rendered-views.yaml").write_text(yaml_body, encoding="utf-8")
@@ -42,28 +44,32 @@ def init_branded_repo(
         dst = root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(content)
-    subprocess.run([git, "-C", str(root), "add", "."], check=True)  # noqa: S603
-    subprocess.run(  # noqa: S603
-        [
-            git,
-            "-C",
-            str(root),
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-q",
-            "-m",
-            "seed",
-        ],
-        check=True,
-    )
+    run_git("add", ".")
+    run_git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed")
     return root
+
+
+def write_brand_settings(path: Path, label: str) -> None:
+    options = {"branding": json.dumps({"logo": {"label": label}})}
+    doc = {"pluginConfigs": {"planning@melodic-software": {"options": options}}}
+    path.write_text(json.dumps(doc), encoding="utf-8")
 
 
 WOFF2_STUB = b"wOF2" + b"A" * 16
 
 
 class TestSharedServerBranding(unittest.TestCase):
+    def serve(self, data_dir: Path) -> server.App:
+        app = server.App(data_dir, watch_tunnel=False)
+        app.serve()
+        self.addCleanup(app.shutdown)
+        return app
+
+    def get(self, port: int, path: str):
+        code, headers, body = call(port, "GET", path)
+        self.assertEqual(code, 200)
+        return headers, body
+
     def test_serves_shared_tokens_and_branding_css_and_logo_slot(self):
         base = tmpdir(self)
         repo = init_branded_repo(
@@ -84,30 +90,24 @@ class TestSharedServerBranding(unittest.TestCase):
         )
         data_dir = repo / ".work" / "topic" / "shared" / "po"
         with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(repo)}):
-            app = server.App(data_dir, watch_tunnel=False)
-            app.serve()
-            self.addCleanup(app.shutdown)
+            app = self.serve(data_dir)
             port = app.guest_port
 
-            code, _, tokens = call(port, "GET", "/html-tokens.css")
-            self.assertEqual(code, 200)
+            _, tokens = self.get(port, "/html-tokens.css")
             self.assertIn(b"--bg: var(--ivory);", tokens)
 
-            code, _, brand_css = call(port, "GET", "/branding.css")
-            self.assertEqual(code, 200)
+            _, brand_css = self.get(port, "/branding.css")
             self.assertIn(b"--accent: #1A4D2E;", brand_css)
             self.assertIn(b".rv-brand", brand_css)
             self.assertIn(b"url('/branding-font/0.woff2') format('woff2')", brand_css)
             self.assertNotIn(b"data:font/", brand_css)
 
-            code, font_headers, font_bytes = call(port, "GET", "/branding-font/0.woff2")
-            self.assertEqual(code, 200)
+            font_headers, font_bytes = self.get(port, "/branding-font/0.woff2")
             self.assertEqual(font_headers.get("Content-Type"), "font/woff2")
             self.assertEqual(font_headers.get("X-Content-Type-Options"), "nosniff")
             self.assertEqual(font_bytes, WOFF2_STUB)
 
-            code, headers, index_html = call(port, "GET", "/")
-            self.assertEqual(code, 200)
+            headers, index_html = self.get(port, "/")
             self.assertEqual(headers.get("Content-Security-Policy"), server.PAGE_CSP)
             self.assertNotIn("font-src", headers.get("Content-Security-Policy", ""))
             self.assertIn(b"/html-tokens.css", index_html)
@@ -120,8 +120,7 @@ class TestSharedServerBranding(unittest.TestCase):
             self.assertNotIn(b"accent picker", index_html.lower())
             self.assertNotIn(b"palette picker", index_html.lower())
 
-            code, _, app_js = call(port, "GET", "/app.js")
-            self.assertEqual(code, 200)
+            _, app_js = self.get(port, "/app.js")
             self.assertIn(b'E("div", "rv-theme")', app_js)
             self.assertIn(b'["system", "System"]', app_js)
             self.assertIn(b'["light", "Light"]', app_js)
@@ -131,8 +130,7 @@ class TestSharedServerBranding(unittest.TestCase):
             self.assertIn(b'discTa.id = "rv-comment-text"', app_js)
             self.assertIn(b'discTa.dataset.rvNote = "comment"', app_js)
 
-            code, _, app_css = call(port, "GET", "/app.css")
-            self.assertEqual(code, 200)
+            _, app_css = self.get(port, "/app.css")
             self.assertIn(b".rv-theme", app_css)
             self.assertIn(b".rv-comment", app_css)
             self.assertIn(b"--on-accent: var(--bg);", app_css)
@@ -161,13 +159,10 @@ class TestSharedServerBranding(unittest.TestCase):
         )
         data_dir = repo / ".work" / "topic" / "shared" / "po"
         with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(repo)}):
-            app = server.App(data_dir, watch_tunnel=False)
-            app.serve()
-            self.addCleanup(app.shutdown)
+            app = self.serve(data_dir)
             port = app.guest_port
 
-            code, _, brand_css = call(port, "GET", "/branding.css")
-            self.assertEqual(code, 200)
+            _, brand_css = self.get(port, "/branding.css")
             self.assertIn(b"--accent: #1A4D2E;", brand_css)
             self.assertNotIn(b"#CCCCCC", brand_css.upper())
 
@@ -201,17 +196,13 @@ class TestSharedServerBranding(unittest.TestCase):
         with mock.patch.object(
             server._BRANDING_MOD, "resolve_branding", return_value=cached
         ) as resolve_mock:
-            app = server.App(data_dir, watch_tunnel=False)
-            app.serve()
-            self.addCleanup(app.shutdown)
+            app = self.serve(data_dir)
             port = app.guest_port
 
             for _ in range(3):
-                code, _, css = call(port, "GET", "/branding.css")
-                self.assertEqual(code, 200)
+                _, css = self.get(port, "/branding.css")
                 self.assertIn(b"--accent: #1A4D2E;", css)
-                code, _, index_html = call(port, "GET", "/")
-                self.assertEqual(code, 200)
+                _, index_html = self.get(port, "/")
                 self.assertIn(b'class="rv-brand"', index_html)
 
             self.assertEqual(resolve_mock.call_count, 1)
@@ -221,17 +212,13 @@ class TestSharedServerBranding(unittest.TestCase):
         data_dir = base / "data"
         env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
         with mock.patch.dict(os.environ, env, clear=True):
-            app = server.App(data_dir, watch_tunnel=False)
-            app.serve()
-            self.addCleanup(app.shutdown)
+            app = self.serve(data_dir)
             port = app.guest_port
 
-            code, _, brand_css = call(port, "GET", "/branding.css")
-            self.assertEqual(code, 200)
+            _, brand_css = self.get(port, "/branding.css")
             self.assertEqual(brand_css, None)
 
-            code, _, index_html = call(port, "GET", "/")
-            self.assertEqual(code, 200)
+            _, index_html = self.get(port, "/")
             self.assertNotIn(b'class="rv-brand"', index_html)
             self.assertNotIn(b"%%BRANDING_LOGO%%", index_html)
 
@@ -239,57 +226,12 @@ class TestSharedServerBranding(unittest.TestCase):
         base = tmpdir(self)
         cfg_dir = base / "user-cfg"
         cfg_dir.mkdir()
-        (cfg_dir / "settings.json").write_text(
-            json.dumps(
-                {
-                    "pluginConfigs": {
-                        "planning@melodic-software": {
-                            "options": {
-                                "branding": json.dumps(
-                                    {"logo": {"label": "User Brand"}}
-                                )
-                            }
-                        }
-                    }
-                }
-            ),
-            encoding="utf-8",
-        )
+        write_brand_settings(cfg_dir / "settings.json", "User Brand")
         managed_dir = base / "managed"
         dropin_dir = managed_dir / "managed-settings.d"
         dropin_dir.mkdir(parents=True)
-        (managed_dir / "managed-settings.json").write_text(
-            json.dumps(
-                {
-                    "pluginConfigs": {
-                        "planning@melodic-software": {
-                            "options": {
-                                "branding": json.dumps(
-                                    {"logo": {"label": "Managed Base"}}
-                                )
-                            }
-                        }
-                    }
-                }
-            ),
-            encoding="utf-8",
-        )
-        (dropin_dir / "10-brand.json").write_text(
-            json.dumps(
-                {
-                    "pluginConfigs": {
-                        "planning@melodic-software": {
-                            "options": {
-                                "branding": json.dumps(
-                                    {"logo": {"label": "Managed Dropin"}}
-                                )
-                            }
-                        }
-                    }
-                }
-            ),
-            encoding="utf-8",
-        )
+        write_brand_settings(managed_dir / "managed-settings.json", "Managed Base")
+        write_brand_settings(dropin_dir / "10-brand.json", "Managed Dropin")
         env = {
             k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_OPTION_BRANDING"
         }

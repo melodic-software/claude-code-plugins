@@ -285,6 +285,20 @@ class GateCase(unittest.TestCase):
         result = self.run_gate()
         self.assertEqual(result.returncode, 2)
 
+    def test_malformed_registry_shape_refuses(self) -> None:
+        for registry in ("[]", REGISTRY.replace('"hint"', '"note"')):
+            with self.subTest(registry=registry):
+                self.registry.write_text(registry, encoding="utf-8")
+                result = self.run_gate()
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_surface_that_is_not_utf8_refuses(self) -> None:
+        (self.root / "canonical.md").write_bytes(b"\xff")
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_invalid_qualifier_regex_refuses(self) -> None:
         self.registry.write_text(
             REGISTRY.replace('"be blue"', '"be (blue"'), encoding="utf-8"

@@ -3,6 +3,12 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.26.4] - 2026-12-23
+
+### Changed
+
+- Pointers in the audit skill's context files to the exercised-scope steps and script commands now name `exercised-scope.md`, where they live.
+
 ## [0.26.3] - 2026-12-23
 
 ### Changed

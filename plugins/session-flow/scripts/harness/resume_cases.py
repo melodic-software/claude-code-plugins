@@ -108,7 +108,7 @@ SPEC_NUMBER_RE = re.compile(
 
 def reserved_numbers(case_spec: dict) -> frozenset[int]:
     """Every PR, issue or run number in the case's own text."""
-    body = {k: v for k, v in case_spec.items() if k != "_dir"}
+    body = {k: v for k, v in case_spec.items() if k != "case_dir"}
     return frozenset(int(m) for m in SPEC_NUMBER_RE.findall(json.dumps(body)))
 
 

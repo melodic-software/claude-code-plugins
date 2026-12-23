@@ -842,7 +842,6 @@ scripts/check-silent-skips.test.sh 1
 scripts/check-skill-count-claims.test.sh 1
 scripts/check-skill-leaf-names.test.sh 1
 scripts/check-skill-portability.test.sh 2
-scripts/check-skill-precompute-compose.test.sh 1
 scripts/check-spoke-plugin-root.test.sh 1
 scripts/check-stale-base-overlap.test.sh 1
 scripts/check-standards-contract-bump.test.sh 2
@@ -905,6 +904,4 @@ plugins/knowledge/skills/video-digest/extraction 12
 plugins/knowledge/vendor/node-launcher 1
 plugins/knowledge/vendor/repo-analysis 1
 plugins/knowledge/vendor/video-digestion 1
-plugins/miro/server 11
-plugins/sql-server 1
 scripts/lane-transcripts 1

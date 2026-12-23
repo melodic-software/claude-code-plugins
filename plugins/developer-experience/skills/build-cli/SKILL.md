@@ -57,20 +57,22 @@ Each recommendation (a library, a layout, a default) carries a `Basis:` line per
    it has none, research the choice from official docs at run time: through
    `/discovery:research` (if enabled); otherwise in this session,
    official docs first, the basis labeled.
-4. **Withhold what you cannot settle.** A choice the user left open, or a consequential one
-   (data that cannot be recovered, security, a new dependency for the whole team) that the
-   repository and research do not settle, is withheld: the plan asks it as a question, with the
-   options and the evidence that would settle it, and nothing else: no recommendation, no default,
-   no "easiest to undo", no word on what a yes without an answer would build. Never make it on
-   `Basis: judgment`, and never pass it to the tool's callers as a required flag: every normal
-   run would then fail until someone answers a question the user left open.
+4. **Ask or pick** each choice the repository and research leave open, the request's own options
+   included.
+   - **Ask** when it is hard to undo (such as lost data), touches security, adds a team-wide
+     dependency, or changes the resulting data or behavior for the user; when unsure, ask. The plan
+     asks with the options and the evidence to settle it, and nothing else: no recommendation,
+     default, "easiest to undo" or word on what an unanswered yes would build. Never settle it on
+     `Basis: judgment` or hand it to callers as a required flag: every normal run would fail.
+   - **Otherwise pick**, on its own line in the plan: what you chose, the alternative, and that the
+     user can change it with the yes.
 5. **Plan, then wait.** Show the files to create or change, the command's interface (arguments,
-   flags, exit codes, JSON shape, dry-run), which helper it calls, and the open questions. Write
-   nothing until the user says yes.
-6. **Write.** A yes that leaves an open question unanswered approves the plan, not an option: only
-   now pick the option easiest to undo, build it as an overridable default and report it as
-   unconfirmed, naming the flag that changes it. When no option can be undone (data that cannot be
-   recovered, security), ask that question again and write only what it does not decide. Then
+   flags, exit codes, JSON shape, dry-run), which helper it calls, the picks and open questions.
+   Write nothing until the user says yes.
+6. **Write.** A yes that leaves a question unanswered approves the plan and its picks, not an
+   option: only now pick the option easiest to undo, build it as an overridable default and report
+   it as unconfirmed, naming the flag that changes it. When no option can be undone (unrecoverable
+   data, security), ask that question again and write only what it does not decide. Then
    record each new or changed command in the conventions file's Tools section: how it is run, what
    it does, whether it reads from the terminal, its non-interactive flags. This is the one
    conventions edit this skill makes; anything else goes through `/developer-experience:setup`.
