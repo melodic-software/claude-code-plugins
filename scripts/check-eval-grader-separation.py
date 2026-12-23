@@ -574,6 +574,25 @@ def _record_modified_case_pair(
         touched_case_pairs.add((new_cd, new_cd))
 
 
+def _case_existed_at_base(reader: RepoReader, case_dir: str) -> bool:
+    return (
+        reader.read_base(f"{case_dir}/case.yaml") is not None
+        or reader.read_base(f"{case_dir}/prompt.md") is not None
+    )
+
+
+def _record_added_case_file(
+    reader: RepoReader,
+    ev: EvalDiff,
+    touched_case_pairs: set[tuple[str, str]],
+) -> None:
+    if not ev.new_eroot or not _is_case_definition_path(ev.entry.new_path):
+        return
+    new_cd = _case_dir_for_eval_file(ev.entry.new_path, ev.new_eroot)
+    if new_cd and _case_existed_at_base(reader, new_cd):
+        touched_case_pairs.add((new_cd, new_cd))
+
+
 def _collect_plugin_weakenings(
     reader: RepoReader,
     eval_diffs: list[EvalDiff],
@@ -614,6 +633,8 @@ def _collect_plugin_weakenings(
                         "changed eval artifact file type (symlink/mode replacement)",
                     )
                 )
+        elif status == "A":
+            _record_added_case_file(reader, ev, touched_case_pairs)
         elif status in ("M", "R"):
             _record_modified_case_pair(ev, case_renames, touched_case_pairs)
             weakenings.extend(_check_modified_eval_file(reader, ev))
@@ -748,6 +769,12 @@ def _check_eval_dir_repoint(
             missing += 1
             continue
         preserved.add(bp)
+        synthetic_move = EvalDiff(
+            DiffEntry("R", bp, hp, None),
+            base_root,
+            head_root,
+        )
+        weakenings.extend(_check_modified_eval_file(reader, synthetic_move))
         case_dir = _case_dir_for_eval_file(bp, base_root)
         if case_dir and case_dir not in checked_cases:
             checked_cases.add(case_dir)

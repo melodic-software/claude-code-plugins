@@ -95,6 +95,12 @@ def _compare_tool_used(
     label: str, base_g: dict[str, Any], head_g: dict[str, Any]
 ) -> list[str]:
     reasons: list[str] = []
+    base_tool = str(base_g.get("tool") or "").strip()
+    head_tool = str(head_g.get("tool") or "").strip()
+    if base_tool != head_tool:
+        reasons.append(
+            f"{label}: changed tool_used tool ('{base_tool}' -> '{head_tool}')"
+        )
     base_max = to_int(base_g.get("max"))
     head_max = to_int(head_g.get("max"))
     default_base_min = 0 if base_max == 0 else 1

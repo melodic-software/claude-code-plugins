@@ -181,4 +181,92 @@ assert_eq "--working-tree verbatim eval-dir rename with nested case exits 0" "$R
 assert_eq "--working-tree verbatim eval-dir rename prints no stderr" "$ERR" ""
 assert_contains "--working-tree prints clean summary on stdout" "$OUT" "0 separation violations"
 
+r="$TMP/tool-used-tool-swap"
+seed_repo "$r" || exit 2
+cat >"$r/plugins/alpha/evals/group/sub/nested-case/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: nested-case
+graders:
+  - name: no-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+  - name: must-bash
+    type: tool_used
+    tool: Bash
+    min: 1
+YAML
+commit_all "$r" "seed tool_used graders for tool swap test"
+git_test_config "$r" branch -f base_swap >/dev/null || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/group/sub/nested-case/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: nested-case
+graders:
+  - name: no-write
+    type: tool_used
+    tool: NotebookEdit
+    min: 0
+    max: 0
+  - name: must-bash
+    type: tool_used
+    tool: Read
+    min: 1
+YAML
+commit_all "$r" "swap tool names on max:0 prohibition and required tool_used"
+run_sep "$r" base_swap
+assert_eq "swapping tool_used tool names exits 1" "$RC" "1"
+assert_contains "catches prohibition tool swap" "$ERR" "changed tool_used tool ('Write' -> 'NotebookEdit')"
+assert_contains "catches required tool swap" "$ERR" "changed tool_used tool ('Bash' -> 'Read')"
+
+r="$TMP/add-case-yaml-lowers-runs"
+seed_repo "$r" || exit 2
+mkdir -p "$r/plugins/alpha/evals/prompt-only"
+printf -- '---\nname: prompt-only\n---\nRun demo.\n' >"$r/plugins/alpha/evals/prompt-only/prompt.md"
+commit_all "$r" "seed prompt-only case"
+git_test_config "$r" branch -f base_po >/dev/null || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+printf 'schema_version: "1.1"\nname: prompt-only\nruns: 1\n' >"$r/plugins/alpha/evals/prompt-only/case.yaml"
+commit_all "$r" "add case.yaml with runs: 1 to prompt-only case"
+run_sep "$r" base_po
+assert_eq "adding case.yaml with runs: 1 to existing prompt-only case exits 1" "$RC" "1"
+assert_contains "catches lowered runs from added case.yaml" "$ERR" "lowered case runs (3 -> 1)"
+
+r="$TMP/add-prompt-md-lowers-runs"
+seed_repo "$r" || exit 2
+mkdir -p "$r/plugins/alpha/evals/yaml-only"
+printf 'schema_version: "1.1"\nname: yaml-only\nruns: 5\n' >"$r/plugins/alpha/evals/yaml-only/case.yaml"
+commit_all "$r" "seed case.yaml-only case with runs: 5"
+git_test_config "$r" branch -f base_yo >/dev/null || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+printf -- '---\nname: yaml-only\nruns: 1\n---\nRun demo.\n' >"$r/plugins/alpha/evals/yaml-only/prompt.md"
+commit_all "$r" "add prompt.md with runs: 1 overriding case.yaml runs: 5"
+run_sep "$r" base_yo
+assert_eq "adding prompt.md with runs: 1 to existing runs: 5 case exits 1" "$RC" "1"
+assert_contains "catches lowered runs from added prompt.md" "$ERR" "lowered case runs (5 -> 1)"
+
+r="$TMP/brand-new-runs-1-case"
+seed_repo "$r" || exit 2
+printf '# Demo Skill\nAdded rule.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+mkdir -p "$r/plugins/alpha/evals/brand-new"
+printf 'schema_version: "1.1"\nname: brand-new\nruns: 1\n' >"$r/plugins/alpha/evals/brand-new/case.yaml"
+commit_all "$r" "add brand-new case with runs: 1"
+run_sep "$r" base
+assert_eq "brand-new case with runs: 1 alongside skill edit exits 0" "$RC" "0"
+
+r="$TMP/repoint-gutted-matchers"
+seed_repo "$r" || exit 2
+printf '{"cmd-check":[{"use":"command_position"},{"use":"check_script"}]}\n' >"$r/plugins/alpha/evals/group/sub/nested-case/matchers.json"
+commit_all "$r" "seed matchers.json"
+git_test_config "$r" branch -f base_rm >/dev/null || exit 2
+printf '{"name":"alpha","experimental":{"evals":"alt-evals"}}\n' >"$r/plugins/alpha/.claude-plugin/plugin.json"
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+mv "$r/plugins/alpha/evals" "$r/plugins/alpha/alt-evals"
+printf '{}\n' >"$r/plugins/alpha/alt-evals/group/sub/nested-case/matchers.json"
+commit_all "$r" "repoint experimental.evals and gut matchers.json"
+run_sep "$r" base_rm
+assert_eq "repointing experimental.evals while gutting matchers.json exits 1" "$RC" "1"
+assert_contains "catches gutted matchers.json across repoint" "$ERR" "removed matcher entry for grader 'cmd-check'"
+
 test_harness::report
