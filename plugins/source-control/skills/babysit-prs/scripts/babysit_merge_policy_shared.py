@@ -216,9 +216,7 @@ class SharedPostMerge:
 
 def newest_config_commit(repo: str, sha: str) -> str:
     local = _history._local_history(sha)
-    if local is not None:
-        newest = local[1][0][0] if local[1] else ""
-    else:
+    if local is None:
         owner, name = _gh._split_repo(repo)
         status, commits = _gh._get(
             f"repos/{owner}/{name}/commits?sha={sha}"
@@ -229,6 +227,8 @@ def newest_config_commit(repo: str, sha: str) -> str:
             if status == 200 and is_json_array(commits) and commits
             else ""
         )
+    else:
+        newest = local[1][0][0] if local[1] else ""
     if not _types.SHA_RE.fullmatch(newest):
         raise _types.PolicyReadError(
             f"{_types.CONFIG_PATH} history at {sha} could not be read"
