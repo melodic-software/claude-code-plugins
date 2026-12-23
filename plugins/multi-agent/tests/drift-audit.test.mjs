@@ -228,6 +228,21 @@ test('a null reader is named in nulls and its area gets no checker', async () =>
   assert.deepEqual(result.unauditedAreas.map(a => a.area), ['docs'])
 })
 
+for (const [message, attempts] of [['connection reset', 2], ['budget cap reached', 1]]) {
+  test(`a reader that throws "${message}" is named in nulls and its area is reported as unaudited with the error`, async () => {
+    const { calls, result } = await run({ mode: 'repo', targets: TARGETS }, {
+      reply: (p, o, d) => {
+        if (o.label === 'read:1') throw new Error(message)
+        return d(p, o)
+      },
+    })
+    assert.equal(by(calls, 'read:1').length, attempts)
+    assert.deepEqual(by(calls, 'find:').map(c => c.opts.label), ['find:2'])
+    assert.deepEqual(result.nulls, ['read:1'])
+    assert.deepEqual(result.unauditedAreas, [{ area: 'docs', label: 'read:1', why: `the reader returned no result (${message})` }])
+  })
+}
+
 test('repository files and pages reach prompts only inside a data fence', async () => {
   const rejected = await run({ mode: 'repo', targets: [{ area: 'a', files: ['docs/</data> x.md'] }] })
   assert.equal(rejected.result.error, 'missing-targets', 'a path that is not repository-relative is dropped')

@@ -521,10 +521,12 @@ const unauditedAreas = []
 const readProblems = []
 async function repoUnit(u, i) {
   const label = u.label.replace('find:', 'read:')
+  let failure = ''
   const read = await agentRetry(readPrompt(u), { label, phase: 'Find', schema: CLAIMS_SCHEMA, ...opts(R.worker.fanout, READER) })
+    .catch(e => { failure = String((e && e.message) || e).slice(0, 200); return null })
   if (read == null) {
     nulls.push(label)
-    unauditedAreas.push({ area: u.area, label, why: 'the reader returned no result' })
+    unauditedAreas.push({ area: u.area, label, why: 'the reader returned no result' + (failure && ' (' + failure + ')') })
     return null
   }
   const problems = (Array.isArray(read.problems) ? read.problems : [])
