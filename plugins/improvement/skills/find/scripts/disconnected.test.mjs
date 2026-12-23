@@ -1,23 +1,17 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { toRelPosixPath } from "./stage1-lib.mjs";
-import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
+import { assertValidCandidateHandoff, createFixtureDir, scriptRunner, snapshotTree } from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const SCRIPT = fileURLToPath(new URL("./disconnected.mjs", import.meta.url));
 
-function runCli(args) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], {
-    encoding: "utf8",
-    env: makeCleanEnv(),
-  });
-}
+const runCli = scriptRunner(SCRIPT);
 
 test("disconnected exits 0 with status=gap on empty directory or unrecognized language files", () => {
   const fx = createFixtureDir("disconnected-gap-");
