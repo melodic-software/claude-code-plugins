@@ -45,7 +45,7 @@ until one of those exits rather than finishing.
 > where an agent's frontmatter does not already bind the tier: `opus` for
 > conflict resolution and all security-surface work, unconditionally (the frontier tier);
 > the strong tier (`opus`) for CI fixes, review-comment work, and any judgment call; the
-> fast tier (`sonnet`) for mechanical log pulls. Those aliases follow the
+> balanced tier (`sonnet`) for mechanical log pulls. Those aliases follow the
 > loop-lane convention ("Capability tiers" and "Alias binding", whose note on
 > Agent dispatches is why the frontier work above names `opus`), and the
 > `model` values an Agent call takes are listed at

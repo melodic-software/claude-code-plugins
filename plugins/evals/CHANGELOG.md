@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.40.1] - 2026-12-23
+
+### Added
+
+- The guide to calibrating a judge says which suites to calibrate again after the judge gets a new version: only those whose judged score decides something.
+
 ## [0.40.0] - 2026-12-23
 
 ### Added

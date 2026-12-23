@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.43.4] - 2026-12-23
+
+### Removed
+
+- The Sonnet 5.5 and 5.6 chapters no longer say that the `fast` capability tier differs from fast mode. That tier is now called `balanced`.
+
 ## [0.43.3] - 2026-12-23
 
 ### Changed

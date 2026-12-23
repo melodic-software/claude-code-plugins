@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.2] - 2026-12-23
+
+### Changed
+
+- The `scoped-implementer` agent names its capability tier `balanced` instead of `fast`. Its model is unchanged.
+
 ## [1.5.1] - 2026-12-23
 
 ### Changed
