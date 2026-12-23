@@ -132,7 +132,7 @@ assert_contains "the refusal names the bad entry" "BENCH_PERCENTILES entry '0'" 
 ORDER_DIR="$(mktemp -d)"
 ORDER_FIXTURE="$ORDER_DIR/order-bytes"
 ORDER_LOG="$ORDER_DIR/arm-log"
-trap 'rm -f "$ORDER_FIXTURE" "$ORDER_LOG"; rmdir "$ORDER_DIR" 2>/dev/null' EXIT
+trap 'rm -rf "$ORDER_DIR"' EXIT
 printf '\000\001\001\000\003\003\002\004\005\006\007\007\010\012\011\013\014\015\016\016' >"$ORDER_FIXTURE"
 EXPECTED_ORDER="arm_order=AB BA BA AB BA BA AB AB BA AB BA BA AB AB BA BA AB BA AB AB"
 # shellcheck disable=SC2016  # $AB_TEST_LOG belongs to the inner `bash -c`, not to this shell
@@ -170,6 +170,26 @@ else
   fail "the default source records one AB or BA per iteration" "arm_order= with 6 tokens" "$RUN_OUT"
 fi
 # spellchecker:on
+
+run_ab --a "$NOOP" --b "$NOOP" --iterations 08 --warmup 00 --min-pairs 8
+assert_eq "a count with a leading zero is decimal" "0" "$RUN_RC"
+assert_contains "the leading-zero count runs every iteration" "n=8" "$RUN_OUT"
+
+run_ab --b "$NOOP" --a
+assert_eq "an option with no value is refused" "2" "$RUN_RC"
+assert_contains "the refusal names the option" "--a needs a value" "$RUN_OUT"
+
+mkdir "$ORDER_DIR/live"
+cat >"$ORDER_DIR/writer" <<'EOF'
+touch "$AB_LIVE/$$"
+ls "$AB_LIVE" | grep -c . >>"$AB_LIVE.peak"
+sleep 0.2
+rm "$AB_LIVE/$$"
+EOF
+capture env AB_LIVE="$ORDER_DIR/live" bash "$AB" --a "bash '$ORDER_DIR/writer'" --b "bash '$ORDER_DIR/writer'" \
+  --iterations 3 --warmup 0 --concurrency 3
+assert_eq "a concurrent writer run exits 0" "0" "$RUN_RC"
+assert_eq "no more than --concurrency writers run at once" "3" "$(sort -n "$ORDER_DIR/live.peak" | tail -1)"
 
 [[ "${FAILED:-0}" -eq 0 ]] || exit 1
 echo "OK: ab interleaving and refusals"

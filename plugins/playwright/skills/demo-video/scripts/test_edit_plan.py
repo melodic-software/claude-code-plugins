@@ -186,6 +186,40 @@ class EditPlan(pipeline.PipelineCase):
                 before[-1]["rect"], [0.0, 0.0, float(pipeline.W), float(pipeline.H)]
             )
 
+    def test_a_loading_capture_the_video_never_shows_does_not_refuse_the_plan(self):
+        def edit(ev: Any) -> None:
+            settled = next(
+                e for e in ev if e["name"] == "settled" and e["step"] == "search"
+            )
+            settled["t"] = 1011.13
+            ev.append({"name": "loading", "step": "search", "t": 1010.75, "t1": 1010.9})
+
+        capture = self.variant_capture("capture-loading", edit)
+        pillow: Any = pipeline
+        stripes = pillow.Image.new("RGB", (pipeline.W, pipeline.H), (255, 255, 255))
+        draw = pillow.ImageDraw.Draw(stripes)
+        for x in range(0, pipeline.W, 8):
+            draw.rectangle([x, 0, x + 3, pipeline.H], fill=(0, 0, 0))
+        stripes.save(capture / "frames" / "loading.png")
+        tl = json.loads((capture / "timeline.json").read_text())
+        for f in tl["frames"]:
+            if 1010.6 <= f["t"] < 1011.1:
+                f.update(file="frames/loading.png", digest="loading")
+        (capture / "timeline.json").write_text(json.dumps(tl))
+        r, edl = self.build(capture, "loading")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn([1010.55, 1011.1], edl["forbidden_source"])
+
+    def test_a_typing_shot_is_checked_against_the_page_it_shows(self):
+        capture = self.tmp / "capture-unmarked-modal"
+        pipeline.make_capture(capture, modal=True)
+        tl = json.loads((capture / "timeline.json").read_text())
+        for e in tl["events"]:
+            e.pop("modal", None)
+        (capture / "timeline.json").write_text(json.dumps(tl))
+        r, _ = self.build(capture, "unmarked-modal")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_edl_plan_keeps_navigation_cuts_at_one_x(self):
         edl = json.loads(self.edl.read_text())
         self.assertEqual(len(edl["nav_cuts"]), 2)

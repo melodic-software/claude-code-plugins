@@ -412,6 +412,13 @@ zerobyte="$WORK/zero-byte.md"
 run 2 "a zero-byte file is not gradeable" "$zerobyte"
 has "no top-level suppressions: mapping" "the empty file is named as ungradeable"
 
+inline="$WORK/inline.md"
+printf 'suppressions: {846675cd2cbd91bd: {check: x}}\n' >"$inline"
+run 2 "a non-empty inline mapping is not gradeable" "$inline"
+has "suppressions: is not a block mapping" "the refusal names the inline mapping"
+printf 'suppressions: {} # none yet\n' >"$inline"
+run 0 "an empty mapping with a comment is a clean pass" "$inline"
+
 norecord="$WORK/no-mapping.md"
 printf '# Notes\n\nNo mapping here.\n' >"$norecord"
 run 2 "a file with no suppressions mapping fails closed" "$norecord"
@@ -438,6 +445,11 @@ has "ok 846675cd2cbd91bd" "the stdin record's entries are graded"
 
 run_stdin 1 "a failing record on stdin exits 1" "$unknown"
 has "unknown-kind a9bd6eb74943144f" "the stdin failure names the entry"
+
+mkdir "$WORK/buffers"
+TMPDIR="$WORK/buffers" bash "$SUT" - - <"$valid" >/dev/null 2>&1
+check_exit 0 "stdin named twice is graded" "$?"
+if [[ -z "$(ls -A "$WORK/buffers")" ]]; then pass "stdin buffers are removed"; else fail "stdin buffers are removed"; fi
 
 hostile="$WORK/proposed-suppression.md"
 sentinel="$WORK/ran"

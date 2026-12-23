@@ -20,6 +20,7 @@ interface OverlapItem {
   content: string;
   x: number;
   y: number;
+  parentId?: string | undefined;
 }
 
 interface OverlapPair {
@@ -33,6 +34,7 @@ export function detectOverlaps(items: OverlapItem[], threshold: number): Overlap
   const overlaps: OverlapPair[] = [];
   for (const [i, a] of items.entries()) {
     for (const b of items.slice(i + 1)) {
+      if (a.parentId !== b.parentId) continue;
       const dx = Math.abs(a.x - b.x);
       const dy = Math.abs(a.y - b.y);
       if (dx < threshold && dy < threshold) {
@@ -48,14 +50,14 @@ function truncate(s: string): string {
   return s.slice(0, TRUNCATE_LENGTH - ELLIPSIS.length) + ELLIPSIS;
 }
 
-function formatItem(item: OverlapItem) {
-  return { ...item, content: truncate(item.content) };
+function formatItem({ id, content, x, y }: OverlapItem) {
+  return { id, content: truncate(content), x, y };
 }
 
 export function registerOverlapTools(server: McpServer, api: MiroApi): void {
   server.tool(
     "miro_detect_overlaps",
-    "Find sticky notes that cover each other on a Miro board. Use this after placing many notes, for example after miro_bulk_create_sticky_notes, then move the overlapping ones with miro_update_sticky_note. Returns { total_items, overlap_count, overlaps }, each overlap a pair a/b of { id, content, x, y } (content cut to 60 characters) with their center distances dx and dy. A pair overlaps when its centers are closer than threshold on both axes. Scans at most max_items notes (default 500, max 2000) and does not say whether more exist: if total_items equals max_items, raise max_items if it is below 2000; at 2000, notes past the cap are not checked, so overlaps among them go unreported. The default threshold of 195px fits square notes (~199px wide); raise it on boards with many rectangle notes (~350px wide).",
+    "Find sticky notes that cover each other on a Miro board. Use this after placing many notes, for example after miro_bulk_create_sticky_notes, then move the overlapping ones with miro_update_sticky_note. Returns { total_items, overlap_count, overlaps }, each overlap a pair a/b of { id, content, x, y } (content cut to 60 characters) with their center distances dx and dy. A pair overlaps when its centers are closer than threshold on both axes. Positions inside a frame are relative to that frame, so notes are compared only within one frame, or among the notes in no frame. Scans at most max_items notes (default 500, max 2000) and does not say whether more exist: if total_items equals max_items, raise max_items if it is below 2000; at 2000, notes past the cap are not checked, so overlaps among them go unreported. The default threshold of 195px fits square notes (~199px wide); raise it on boards with many rectangle notes (~350px wide).",
     {
       board_id: boardIdSchema,
       threshold: z
@@ -78,8 +80,15 @@ export function registerOverlapTools(server: McpServer, api: MiroApi): void {
       const items = await collectUpTo(source, max_items, (item): OverlapItem | undefined => {
         const pos = item.position as { x?: number; y?: number } | undefined;
         const data = item.data as { content?: string } | undefined;
+        const { parent } = item as { parent?: { id?: string } };
         if (pos?.x == null || pos?.y == null) return undefined;
-        return { id: item.id ?? "", content: data?.content ?? "", x: pos.x, y: pos.y };
+        return {
+          id: item.id ?? "",
+          content: data?.content ?? "",
+          x: pos.x,
+          y: pos.y,
+          parentId: parent?.id,
+        };
       });
 
       const overlaps = detectOverlaps(items, threshold);

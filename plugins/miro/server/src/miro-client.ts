@@ -25,8 +25,9 @@ function unavailable<T extends object>(): T {
 }
 
 export function createMiroClients(token = process.env["MIRO_API_TOKEN"]): MiroClients {
-  if (token === undefined || isTokenUnset(token)) {
+  const value = token?.trim();
+  if (value === undefined || isTokenUnset(value)) {
     return { api: unavailable<MiroApi>(), lowLevel: unavailable<MiroLowlevelApi>() };
   }
-  return { api: new MiroApi(token), lowLevel: new MiroLowlevelApi(token) };
+  return { api: new MiroApi(value), lowLevel: new MiroLowlevelApi(value) };
 }

@@ -77,7 +77,7 @@ from edl_focus import (
     contains,
     parse_layers,
 )
-from edl_segments import PlanOptions, SegmentPlan
+from edl_segments import PlanOptions, SegmentPlan, forbidden_windows
 from edl_steps import Replay
 from edl_timeline import OutputTimeline, load_clips
 
@@ -271,6 +271,7 @@ class _EdlContext:
     replay: Replay
     steps: list[dict[str, Any]] = field(default_factory=list)
     content_masks: list[dict[str, Any]] = field(default_factory=list)
+    forbidden: list[tuple[float, float]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.captures = first_captures(self.cap, self.frames)
@@ -282,6 +283,10 @@ class _EdlContext:
     def ink_at(self, t: float, mask: Any) -> Ink:
         """The content of the capture at source time `t`; shared, so never change it."""
         return self._ink(self.capture_at(t), tuple(mask) if mask else None)
+
+    def ink_shown(self, t: float, mask: Any) -> Ink:
+        """The content of the capture the video shows for source time `t`; shared, so never change it."""
+        return self._ink(self.shown_at(t), tuple(mask) if mask else None)
 
     def shot_near(
         self, ink: Ink, pill_w: int, zrange: tuple[float, float], center: Any
@@ -298,6 +303,9 @@ class _EdlContext:
 
     def capture_at(self, t: float) -> Path:
         return self.captures[max(0, bisect.bisect_right(self.ftimes, t) - 1)]
+
+    def shown_at(self, t: float) -> Path:
+        return self.captures[capture_index(self.ftimes, self.forbidden, t)]
 
     def mask_at(self, t: float) -> Any:
         return next(
@@ -470,8 +478,8 @@ def _plan_click_shot(
         [
             (ctx.capture_at(ck["t"]), ctx.mask_at(ck["t"])),
             *(
-                (path, ctx.mask_at(t))
-                for t, path in zip(ctx.ftimes, ctx.captures, strict=True)
+                (ctx.shown_at(t), ctx.mask_at(t))
+                for t in ctx.ftimes
                 if ck["t"] < t <= t_end
             ),
         ],
@@ -525,11 +533,10 @@ def _plan_type_shot(
     typ, st, mask = stp["typ"], stp["st"], stp["type_mask"]
     if stp["navigates"]:
         res_box = mask or typ["box"]
-        t_ink = ctx.replay.first(stp["id"], "typed")["t"]
+        ink_r = ctx.ink_at(ctx.replay.first(stp["id"], "typed")["t"], mask)
     else:
         res_box = mask or st.get("box") or typ.get("modal") or typ["box"]
-        t_ink = st["t"]
-    ink_r = ctx.ink_at(t_ink, mask)
+        ink_r = ctx.ink_shown(st["t"], mask)
     r = focus_rect(
         FocusPage(ink=ink_r, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=pw),
         FocusRequest(
@@ -541,7 +548,7 @@ def _plan_type_shot(
             exit_budget=1.0 if stp["navigates"] else None,
         ),
     )[0]
-    stp["type_rect"] = r
+    stp["type_rect"], stp["type_ink"] = r, ink_r
     stp["type_move"] = move_duration(cur, r, 0.0, ctx.width, mot_cfg) if r else 0.0
     return r or cur
 
@@ -553,7 +560,7 @@ def _plan_land_shot(
     nxt = ctx.steps[k + 1] if k + 1 < len(ctx.steps) else None
     if not ctx.layers["camera"]:
         return ctx.full
-    ink_l = ctx.ink_at(stp["st"]["t"], None)
+    ink_l = ctx.ink_shown(stp["st"]["t"], None)
     lpw = max(pw, pill_width(nxt["caption"], ctx.cfg, ctx.args.font)) if nxt else pw
     land_page = FocusPage(
         ink=ink_l, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=lpw
@@ -576,7 +583,7 @@ def _plan_land_shot(
             budget=1.0,
         )
     r = focus_rect(land_page, req)[0]
-    stp["land_rect"] = r
+    stp["land_rect"], stp["land_ink"] = r, ink_l
     return r or ctx.full
 
 
@@ -677,6 +684,7 @@ def main(argv=None):
     end_t = next(e["t"] for e in ev if e["name"] == "end")
     moves = [e for e in ev if e["name"] == "move"]
     ctx.steps = _validate_steps(ctx, crop)
+    ctx.forbidden = forbidden_windows(ctx.replay, ctx.steps)
     ctx.content_masks = _build_content_masks(ctx, end_t)
     _plan_all_step_shots(ctx)
 

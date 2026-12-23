@@ -21,6 +21,10 @@ describe("createMiroClients", () => {
     expect(createMiroClients("abc123").api).toBeInstanceOf(MiroApi);
   });
 
+  it("drops whitespace around the token", () => {
+    expect(createMiroClients(" abc123\n").lowLevel.accessToken).toBe("abc123");
+  });
+
   it("returns clients whose calls throw the setup guidance when the token is unset", () => {
     const { api, lowLevel } = createMiroClients("");
     expect(() => api.getBoard("b")).toThrow(MISSING_TOKEN_MESSAGE);

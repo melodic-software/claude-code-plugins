@@ -130,6 +130,23 @@ describe("tools that page through Miro results", () => {
     expect(source.pulled).toBe(4);
   });
 
+  it("miro_detect_overlaps compares notes only inside the same frame", async () => {
+    const position = { x: 0, y: 0 };
+    const source = countedSource([
+      { id: "1", position, parent: { id: "f1" } },
+      { id: "2", position, parent: { id: "f2" } },
+      { id: "3", position },
+      { id: "4", position, parent: { id: "f1" } },
+    ]);
+    const report = await callTool(boardApi({ getAllItems: source.read }), "miro_detect_overlaps", {
+      board_id: "b1",
+    });
+    const note = { content: "", x: 0, y: 0 };
+    expect(report.overlaps).toEqual([
+      { a: { id: "1", ...note }, b: { id: "4", ...note }, dx: 0, dy: 0 },
+    ]);
+  });
+
   it("send Miro no item filter except the type", async () => {
     const source = countedSource([]);
     const api = boardApi({

@@ -159,9 +159,12 @@ parse_record() {
       if (substr(body, 1, 1) == "\t") { err("tab indentation is not YAML"); next }
 
       if (!found) {
-        if (cur_indent == 0 && body ~ /^suppressions:[ \t]*(\{\}[ \t]*)?$/) {
+        if (cur_indent == 0 && body ~ /^suppressions:[ \t]*(\{\}[ \t]*)?([ \t]#.*)?$/) {
           found = 1
-          if (body ~ /\{\}/) done = 1
+          if (body ~ /^suppressions:[ \t]*\{\}/) done = 1
+        } else if (cur_indent == 0 && body ~ /^suppressions:/) {
+          printf "F%s%s\n", tab, "suppressions: is not a block mapping:  " body
+          found = done = 1
         }
         next
       }
@@ -329,8 +332,10 @@ for record in "${records[@]}"; do
   printf 'record %s\n' "$record"
   path="$record"
   if [[ "$record" == "-" ]]; then
-    stdin_copy="$(mktemp)" || die "cannot buffer stdin"
-    cat >"$stdin_copy"
+    if [[ -z "$stdin_copy" ]]; then
+      stdin_copy="$(mktemp)" || die "cannot buffer stdin"
+      cat >"$stdin_copy"
+    fi
     path="$stdin_copy"
   elif [[ ! -e "$record" ]]; then
     printf 'absent %s\n' "$record"

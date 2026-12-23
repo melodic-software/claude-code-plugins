@@ -2,7 +2,7 @@
 """Source-in: the one decode path for a video, a frame folder or a rotoscope work dir, the repeat-drawing rule, and
 the gray modes every measure reads.
 
-  probe(video)         -> (w, h, [pts_time, ...]) of the first video stream
+  probe(video)         -> (w, h, [pts_time, ...]) of the first video stream, w and h as displayed
   frames(film, fps)    yield (rgb, t) for every stored frame (a video, a frame folder played at fps, a work dir's
                        src/dNNN.png timed by d/index.json, or any iterable of (rgb, t) passed through)
   is_repeat(prev, rgb) a frame repeats the previous drawing when fewer than DUP_PX pixels (per_area of the frame)
@@ -58,7 +58,11 @@ def _ffprobe(video, entries):
 
 def probe(video):
     prereq.require(TOOLS)
-    w, h = map(int, _ffprobe(video, "stream=width,height").strip().split(",")[:2])
+    entries = "stream=width,height:stream_side_data=rotation"
+    size = _ffprobe(video, entries).replace("\n", ",").split(",")
+    w, h, *turn = (round(float(x)) for x in size if x)
+    if turn and turn[0] % 180 == 90:
+        w, h = h, w
     pts = _ffprobe(video, "frame=pts_time")
     return w, h, [float(t) for t in pts.replace(",", " ").split()]
 
