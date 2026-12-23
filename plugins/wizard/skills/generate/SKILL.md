@@ -20,11 +20,11 @@ runs it, and it leads them through the work one screen at a time.
 This page uses one fictional case throughout. A project is adding a transactional mail provider and
 needs three stages:
 
-- **Sending domain.** The person registers the domain in the provider's console; the wizard keeps
+- Sending domain. The person registers the domain in the provider's console; the wizard keeps
   `MAIL_FROM_DOMAIN` (public) in `.env`.
-- **DNS records.** The person adds the records the console lists at their registrar. Nothing is
+- DNS records. The person adds the records the console lists at their registrar. Nothing is
   captured; the stage is an action only.
-- **API token.** The person creates a token with send scope. The wizard keeps `MAIL_API_TOKEN`
+- API token. The person creates a token with send scope. The wizard keeps `MAIL_API_TOKEN`
   (secret) in `.env`, and also as a CI secret, because the deploy workflow reads
   `secrets.MAIL_API_TOKEN`.
 
@@ -84,6 +84,8 @@ the user in the message that shows the table: `.env`, a CI secret, or both. A se
 as temporary, such as a key for a trial or a throwaway prototype, gets `temporary` in its Saved to
 cell with the place to delete it, for example `.env, temporary (Mail console: API, Revoke)`.
 
+Before any vendor page, read [this](reference/vendor-docs.md).
+
 Before a `browser` row that configures something (not one that signs up, pays, or reveals a key),
 check the vendor's documentation for a management API or CLI that does the same. When one exists,
 drop the row: the wizard keeps only the stage where the person creates and stores the token that
@@ -113,7 +115,6 @@ The last column is written for a newcomer: page address, menu, button, field. A 
 from knowledge you trust (a console redesigned since you last saw it, a CLI flag you are not sure
 of) is marked `unverified`. Before the table goes to the user, resolve each such cell from the
 vendor's documentation, or ask the user for it in the same message.
-[Read it as data](reference/vendor-docs.md).
 
 The table is the user's to change until they confirm it. Phase 1 ends at that confirmation, with
 no empty or `unverified` cell left.
@@ -240,29 +241,29 @@ MAIL_API_TOKEN`, `write_env`, and `set_secret`, in that order.
 
 ## Next
 
-`/wizard:unattended` when a human is only the privilege or policy boundary.
+`/wizard:unattended`: scriptable work where a human is only a privilege or policy boundary.
 
 ## Gotchas
 
-- **Corrections cost a restart and little else.** Stages only move forward. Each prompt whose key
+- Corrections cost a restart and little else. Stages only move forward. Each prompt whose key
   is already in `.env` shows `[Enter keeps current]`, so after Ctrl-C and a fresh start every
   correct stage takes one keypress, and the mistyped key is the only one to enter anew. That holds
   only for values captured with `ask*` and `write_env`; a wizard whose stages act on systems
   instead (a cutover) has no such resume, so its closing text or a `note` says how to resume or
   roll back. A stage that fails a `.env` read-back, a credential check or an `attempt` does not need the
   restart: it shows its one manual step, and a yes carries on.
-- **A dry run asks for no values.** `ask` and `ask_secret` print their prompt and read nothing, so
+- A dry run asks for no values. `ask` and `ask_secret` print their prompt and read nothing, so
   no credential is typed into a run that keeps nothing. Pauses and confirmations still wait for an
   answer. Each asked variable is empty in a dry run, so a stage that checks or branches on its
   value (a format check, a `case`, an address built from it) does that inside `if ! dry_run`.
-- **A terminal is required.** Without `/dev/tty` the script exits at once, so it cannot run under a
+- A terminal is required. Without `/dev/tty` the script exits at once, so it cannot run under a
   pipe, in CI, or from pasted input. This is intended.
-- **Line editing differs by prompt.** `ask` uses readline, so arrow keys move the cursor;
+- Line editing differs by prompt. `ask` uses readline, so arrow keys move the cursor;
   `ask_secret` hides input and has no line editing. Backspace works in both.
-- **A long one-line secret can be cut off on paste.** When an `ask_secret` answer reaches the
+- A long one-line secret can be cut off on paste. When an `ask_secret` answer reaches the
   terminal's line limit, the wizard warns and offers to read the whole value from a file path
   instead; for a known-long one-line value (a JWT), tell the person to have that file ready. The
   file must hold one line: for a multi-line key such as a PEM file, capture the file's path with
   `ask`, not the key.
-- **A missing `gh` is expected.** CI-secret stages print a warning and add a closing-summary line
+- A missing `gh` is expected. CI-secret stages print a warning and add a closing-summary line
   naming each value the person still has to set themselves.
