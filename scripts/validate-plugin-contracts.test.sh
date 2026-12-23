@@ -158,6 +158,18 @@ else
   fail "a registered tracked-config owner should not reach the carve-out: $out"
 fi
 
+OPTIONAL_POLICY='Check-only. The policy file `disk-hygiene.yaml` is optional; `check` reports.'
+for shape in "disk-hygiene pass $OPTIONAL_POLICY" 'disk-hygiene fail Check-only: `check` reports.' "alpha fail $OPTIONAL_POLICY"; do
+  read -r owner want body <<<"$shape"
+  reset_fixture
+  write_registry "$owner"
+  make_plugin "$owner" ''
+  write_setup_skill "$owner" '[check]' <<<"$body"
+  out="$(run_fixture)"
+  if has_fail_line "$OWNS_TRACKED_CONFIG"; then got=fail; else got=pass; fi
+  if [[ "$got" == "$want" ]]; then ok "check-only $owner: $want ($body)"; else fail "check-only $owner should $want: $out"; fi
+done
+
 reset_fixture
 mkdir -p "$TMP/docs/contracts/config-cascade"
 {
@@ -180,8 +192,6 @@ fi
 
 reset_fixture
 write_registry alpha
-mkdir -p "$TMP/docs/contracts"
-mv "$TMP/docs/conventions/config-cascade" "$TMP/docs/contracts/config-cascade"
 mkdir -p "$TMP/docs/conventions/config-cascade"
 printf '# Consumer config cascade (moved)\n\nThis contract now lives at docs/contracts/config-cascade/.\n' \
   >"$TMP/docs/conventions/config-cascade/README.md"
@@ -224,29 +234,17 @@ else
   fail "an advertised-but-undocumented apply should fail the gate: $out"
 fi
 
-reset_fixture
-make_plugin alpha ''
-carve_out_body | write_setup_skill alpha '[check]'
-out="$(run_fixture)"
-if has_fail_line "$NO_USER_CONFIG"; then
-  ok "claiming the userConfig-only carve-out with no declared userConfig fails the gate"
-else
-  fail "an unbacked userConfig-only claim should fail the gate: $out"
-fi
-
-reset_fixture
-make_plugin alpha ''
-write_setup_skill alpha '[check]' <<'BODY'
-## Purpose
-
-Check-only under the native `userConfig` surface: `check` reports readiness.
-BODY
-out="$(run_fixture)"
-if has_fail_line "$NO_USER_CONFIG"; then
-  ok "doctrine wording that names userConfig without a manifest declaration fails the gate"
-else
-  fail "a native-userConfig-surface claim with no userConfig should fail: $out"
-fi
+for claim in "$(carve_out_body)" 'Check-only under the native `userConfig` surface: `check` reports readiness.'; do
+  reset_fixture
+  make_plugin alpha ''
+  write_setup_skill alpha '[check]' <<<"$claim"
+  out="$(run_fixture)"
+  if has_fail_line "$NO_USER_CONFIG"; then
+    ok "a userConfig claim with no declared userConfig fails the gate"
+  else
+    fail "an unbacked userConfig claim should fail the gate: $out"
+  fi
+done
 
 reset_fixture
 make_plugin alpha ''
