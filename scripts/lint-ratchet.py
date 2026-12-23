@@ -316,7 +316,6 @@ def measure_pyright(root: Path) -> Counter[str]:
     cmd, extra_env = resolve_pyright()
     with tempfile.TemporaryDirectory() as tmp_venv:
         venv_dir = Path(tmp_venv)
-        # Links keep an interrupted run from leaving copies of the interpreter behind.
         venv.create(venv_dir, with_pip=False, symlinks=os.name != "nt")
         py_bin = venv_python_path(venv_dir)
         result = run_tool(
