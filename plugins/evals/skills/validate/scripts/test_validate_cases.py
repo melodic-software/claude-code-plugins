@@ -130,7 +130,6 @@ class ValidatorTestCase(unittest.TestCase):
         return run_validator(str(self.eval_dir), *args)
 
     def validate_without_node(self) -> "subprocess.CompletedProcess[str]":
-        """Run with an empty PATH, so only the offline Python check grades."""
         return run_validator(str(self.eval_dir), env={"PATH": ""})
 
     def plugins_case(self, plugins: str) -> "subprocess.CompletedProcess[str]":
@@ -152,7 +151,6 @@ class ValidatorTestCase(unittest.TestCase):
         return directory
 
     def validate_on_path(self, directory, *args):
-        """Run with `directory` as the whole PATH, so only its engines run."""
         return run_validator(
             str(self.eval_dir), *args, env=dict(os.environ, PATH=str(directory))
         )
