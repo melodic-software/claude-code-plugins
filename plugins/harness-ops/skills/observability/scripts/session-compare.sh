@@ -46,13 +46,11 @@ command -v duckdb >/dev/null 2>&1 || die "duckdb not found"
 
 err="$(mktemp)"
 trap 'rm -f "$err"' EXIT
-rows="$(CC_OTEL_STORE="$SCRIPT_DIR/.no-store" duckdb -list -noheader -separator $'\t' -nullvalue '' \
-  -init "$(sql_path "$OTEL_DIR/cc-otel.sql")" \
-  -c "SET VARIABLE metrics_src = '$(sql_path "$store/cc-metrics.json")';
+rows="$(otel_query "SET VARIABLE metrics_src = '$(sql_path "$store/cc-metrics.json")';
 SET VARIABLE logs_src = '$(sql_path "$store/cc-logs.json")';
 SET VARIABLE a = '${ids[0]}';
 SET VARIABLE b = '${ids[1]}';
-$(cat "$OTEL_DIR/session-compare.sql")" 2>"$err" | tr -d '\r')"
+$(cat "$OTEL_DIR/session-compare.sql")" 2>"$err")"
 if [[ "$(grep -c '^cost'$'\t' <<<"$rows")" != 2 ]] || ! grep -q '^checked'$'\t' <<<"$rows"; then
   tail -n 5 "$err" >&2
   die "duckdb query failed"

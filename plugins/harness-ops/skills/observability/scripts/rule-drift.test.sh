@@ -55,6 +55,15 @@ assert_contains "CRLF blank line still ends the paragraph a plugin qualifier cov
   "DRIFT: crlf.md cites hooks/hooks.json"
 rm "$REPO/.claude/rules/crlf.md"
 
+cat >"$REPO/.claude/rules/forms.md" <<'EOF'
+Tracked: `./scripts/present.sh` and `docs/../docs/guide.md`. Untracked: `./scripts/gone.sh`.
+Outside: `../../elsewhere.md`. In a tracked owner: `docs/none.md` in `docs/guide.md`.
+EOF
+out="$(bash "$SUT" --root "$REPO" 2>&1 | grep -F forms.md)"
+assert_eq "dotted path forms resolve and an out-of-tree path is drift" \
+  "$(printf 'DRIFT: forms.md cites %s: not tracked\n' ./scripts/gone.sh ../../elsewhere.md docs/none.md)" "$out"
+rm "$REPO/.claude/rules/forms.md"
+
 rm "$REPO/.claude/rules/tracked.md" "$REPO/.claude/rules/foreign.md"
 out="$(bash "$SUT" --root "$REPO")"
 rc=$?

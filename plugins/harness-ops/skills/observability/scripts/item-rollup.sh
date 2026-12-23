@@ -131,12 +131,10 @@ fi
 
 err="$(mktemp)"
 trap 'rm -f "$err"' EXIT
-rows="$(CC_OTEL_STORE="$SCRIPT_DIR/.no-store" duckdb -list -noheader -separator $'\t' -nullvalue '' \
-  -init "$(sql_path "$OTEL_DIR/cc-otel.sql")" \
-  -c "SET VARIABLE metrics_src = '$(sql_path "$store/cc-metrics.json")';
+rows="$(otel_query "SET VARIABLE metrics_src = '$(sql_path "$store/cc-metrics.json")';
 SET VARIABLE logs_src = '$(sql_path "$store/cc-logs.json")';
 $map_sql
-$(cat "$OTEL_DIR/item-rollup.sql")" 2>"$err" | tr -d '\r')"
+$(cat "$OTEL_DIR/item-rollup.sql")" 2>"$err")"
 if ! grep -q '^checked'$'\t' <<<"$rows" || ! grep -q '^done'$'\t' <<<"$rows"; then
   tail -n 5 "$err" >&2
   if ((json_mode == 1)); then
@@ -145,19 +143,26 @@ if ! grep -q '^checked'$'\t' <<<"$rows" || ! grep -q '^done'$'\t' <<<"$rows"; th
   die "duckdb query failed"
 fi
 
-if ((json_mode == 0)); then
-  printf '%s\n' "$rows" | STORE="$store" awk -F'\t' '
-function width(s, w) { return length(s) > w ? length(s) : w }
+# shellcheck disable=SC2016 # awk program, not shell expansion
+readonly AWK_ITEMS='
 function label(s) { return s == "" ? "(no item)" : s }
-$1 == "temporality" { bad = bad sprintf("  %s: aggregationTemporality %s\n", $2, $3) }
 $1 == "item" {
   n++; row[n] = $0
   it = label($2)
   if (!(it in seen)) { seen[it] = 1; ni++; order[ni] = it }
-  iw = width(it, iw)
   sessions[it] += $4; turns[it] += $5
   for (i = 6; i <= 9; i++) tok[it, i] += $i
-  if ($3 != "") { cloud[it]++; nc++; cw = width($3, cw) }
+  if ($3 != "") cloud[it]++
+}
+'
+
+if ((json_mode == 0)); then
+  printf '%s\n' "$rows" | STORE="$store" awk -F'\t' "$AWK_ITEMS"'
+function width(s, w) { return length(s) > w ? length(s) : w }
+$1 == "temporality" { bad = bad sprintf("  %s: aggregationTemporality %s\n", $2, $3) }
+$1 == "item" {
+  iw = width(it, iw)
+  if ($3 != "") { nc++; cw = width($3, cw) }
 }
 $1 == "ambiguous" { amb = amb " " $2 }
 END {
@@ -194,17 +199,8 @@ END {
   exit $?
 fi
 
-agg="$(printf '%s\n' "$rows" | awk -F'\t' '
-function label(s) { return s == "" ? "(no item)" : s }
+agg="$(printf '%s\n' "$rows" | awk -F'\t' "$AWK_ITEMS"'
 $1 == "temporality" { bad = bad (bad ? "; " : "") $2 " aggregationTemporality=" $3 }
-$1 == "item" {
-  n++; row[n] = $0
-  it = label($2)
-  if (!(it in seen)) { seen[it] = 1; ni++; order[ni] = it }
-  sessions[it] += $4; turns[it] += $5
-  for (i = 6; i <= 9; i++) tok[it, i] += $i
-  if ($3 != "") { cloud[it]++; nc++ }
-}
 $1 == "ambiguous" { na++; amb_list[na] = $2 }
 END {
   if (bad != "") {

@@ -186,6 +186,18 @@ OUT="$(run_consumer check --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "check reports what would restart" "$OUT" "| work | would-restart |"
 assert_eq "check launched nothing" "" "$(cat "$LAUNCH_LOG")"
 
+for pair in 951782400=2000-02-29T00:00:00Z 1709251199=2024-02-29T23:59:59Z 4102444799=2099-12-31T23:59:59Z 08=1970-01-01T00:00:08Z; do
+  OUT="$(bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" --data-dir "$DATA" \
+    --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now "${pair%%=*}" \
+    --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+  assert_contains "the report header prints epoch ${pair%%=*} as UTC" "$OUT" " at ${pair#*=} "
+done
+
+TEL_NOISE="$TMP/tel-noise.json"
+jq '.work = [{body: "plain comment"}, {body: null}] + .work' "$TEL" >"$TEL_NOISE"
+OUT="$(run_consumer check --telemetry-json "$TEL_NOISE" --agents-json "$AGENTS_NONE")"
+assert_contains "comments without a sentinel do not hide a later request" "$OUT" "| work | would-restart |"
+
 DATA_DRY="$TMP/data-dry"
 : >"$LAUNCH_LOG"
 OUT="$(bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_DRY" \
