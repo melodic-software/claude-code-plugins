@@ -115,8 +115,13 @@ def _compare_tool_used(
         reasons.append(f"{label}: raised tool_used max ({base_max} -> {head_max})")
     base_im = str(base_g.get("input_match") or "").strip()
     head_im = str(head_g.get("input_match") or "").strip()
-    if base_im and not head_im:
+    is_prohibition = eff_base_min == 0 and base_max is not None
+    if base_im and not head_im and not is_prohibition:
         reasons.append(f"{label}: removed tool_used input_match constraint")
+    elif not base_im and head_im and is_prohibition:
+        reasons.append(
+            f"{label}: narrowed prohibited tool_used with input_match filter"
+        )
     return reasons
 
 

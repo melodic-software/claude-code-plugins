@@ -1,17 +1,4 @@
-"""Check that a git diff does not both edit skill/instruction files and weaken evals.
-
-Enforces separation of duties per plugin: modifying a plugin's skill, agent,
-command, reference, or context instructions while simultaneously deleting or
-weakening eval cases, graders, assertions, rubrics, matchers, or samples in
-the same plugin fails with exit 1 and actionable remediation guidance.
-
-Exit codes:
-  0  Clean (or no applicable changes)
-  1  Separation-of-duties violation found (details on stderr)
-  2  Usage or environment error (diagnostic on stderr)
-
-Python 3.10+, standard library only.
-"""
+"""Fail when a diff edits plugin instructions and weakens evals in the same plugin."""
 
 from __future__ import annotations
 
@@ -528,49 +515,174 @@ def _collect_plugin_weakenings(
     return _dedupe_weakenings(weakenings, deleted_cases)
 
 
+def _eval_artifact_role(rel_path: str, eval_root: str | None) -> str | None:
+    if eval_root is None:
+        return None
+    prefix = eval_root + "/"
+    if not rel_path.startswith(prefix):
+        return None
+    inner = rel_path[len(prefix) :].split("/")
+    if inner == ["evals.json"]:
+        return "evals-json"
+    if len(inner) == 2 and inner[1] in ("case.yaml", "prompt.md", "matchers.json"):
+        return inner[1]
+    if len(inner) == 3 and inner[1] == "graders" and inner[2].endswith(".md"):
+        return "grader"
+    if len(inner) == 3 and inner[1] == "samples" and inner[2].endswith(".json"):
+        return "sample"
+    if is_rubric_file(rel_path):
+        return "rubric"
+    return None
+
+
+def _classify_rename_entry(
+    entry: DiffEntry,
+    old_plugin: str | None,
+    new_plugin: str | None,
+    old_eval_dir: str | None,
+    new_eval_dir: str | None,
+) -> tuple[list[tuple[str, str]], list[tuple[str, DiffEntry, str]]]:
+    inst_hits: list[tuple[str, str]] = []
+    eval_hits: list[tuple[str, DiffEntry, str]] = []
+    old_inst = is_instruction_path(entry.old_path)
+    new_inst = is_instruction_path(entry.new_path)
+    if (old_inst or new_inst) and not (
+        old_inst and new_inst and entry.similarity == 100
+    ):
+        target_plugin = new_plugin or old_plugin
+        if target_plugin is not None:
+            inst_hits.append((target_plugin, entry.new_path))
+
+    old_eroot = (
+        eval_root_of(entry.old_path, old_eval_dir) if old_eval_dir is not None else None
+    )
+    new_eroot = (
+        eval_root_of(entry.new_path, new_eval_dir) if new_eval_dir is not None else None
+    )
+    old_role = _eval_artifact_role(entry.old_path, old_eroot)
+    new_role = _eval_artifact_role(entry.new_path, new_eroot)
+    if old_plugin is not None and old_eroot is not None and old_role is not None:
+        same_plugin = old_plugin == new_plugin
+        same_role = same_plugin and old_role == new_role
+        if not same_role:
+            eval_hits.append(
+                (
+                    old_plugin,
+                    DiffEntry("D", entry.old_path, entry.old_path, None),
+                    old_eroot,
+                )
+            )
+        elif old_role == "grader":
+            old_cd = _case_dir_for_eval_file(entry.old_path, old_eroot)
+            new_cd = (
+                _case_dir_for_eval_file(entry.new_path, new_eroot)
+                if new_eroot is not None
+                else None
+            )
+            if old_cd != new_cd:
+                eval_hits.append(
+                    (
+                        old_plugin,
+                        DiffEntry("D", entry.old_path, entry.old_path, None),
+                        old_eroot,
+                    )
+                )
+            elif entry.similarity != 100:
+                eval_hits.append((old_plugin, entry, old_eroot))
+        elif entry.similarity != 100:
+            eval_hits.append((old_plugin, entry, old_eroot))
+    return inst_hits, eval_hits
+
+
+@dataclass
+class _DiffBuckets:
+    retired_plugins: set[str]
+    allowed_plugins: frozenset[str]
+    inst_by_plugin: dict[str, set[str]]
+    eval_by_plugin: dict[str, list[tuple[DiffEntry, str]]]
+    eval_dir_cache: dict[str, str]
+
+
+def _get_eval_dir(
+    reader: RepoReader, buckets: _DiffBuckets, plugin: str | None
+) -> str | None:
+    if plugin is None:
+        return None
+    if plugin not in buckets.eval_dir_cache:
+        buckets.eval_dir_cache[plugin] = resolve_eval_dir_name(reader, plugin)
+    return buckets.eval_dir_cache[plugin]
+
+
+def _is_active_plugin(buckets: _DiffBuckets, plugin: str | None) -> bool:
+    return (
+        plugin is not None
+        and plugin not in buckets.retired_plugins
+        and plugin not in buckets.allowed_plugins
+    )
+
+
+def _ingest_diff_entry(
+    reader: RepoReader, entry: DiffEntry, buckets: _DiffBuckets
+) -> None:
+    old_plugin = plugin_of(entry.old_path)
+    new_plugin = plugin_of(entry.new_path)
+    if entry.status == "R":
+        inst_hits, eval_hits = _classify_rename_entry(
+            entry,
+            old_plugin,
+            new_plugin,
+            _get_eval_dir(reader, buckets, old_plugin),
+            _get_eval_dir(reader, buckets, new_plugin),
+        )
+        for p, path in inst_hits:
+            if _is_active_plugin(buckets, p):
+                buckets.inst_by_plugin[p].add(path)
+        for p, ev_entry, eroot in eval_hits:
+            if _is_active_plugin(buckets, p):
+                buckets.eval_by_plugin[p].append((ev_entry, eroot))
+        return
+
+    plugin = new_plugin or old_plugin
+    if not _is_active_plugin(buckets, plugin) or plugin is None:
+        return
+    eval_dir = _get_eval_dir(reader, buckets, plugin) or "evals"
+    if is_instruction_path(entry.new_path) or is_instruction_path(entry.old_path):
+        buckets.inst_by_plugin[plugin].add(entry.new_path)
+        return
+    eroot = eval_root_of(entry.new_path, eval_dir) or eval_root_of(
+        entry.old_path, eval_dir
+    )
+    if eroot is not None:
+        buckets.eval_by_plugin[plugin].append((entry, eroot))
+
+
 def analyze_diff(
     reader: RepoReader,
     entries: list[DiffEntry],
     allowed_plugins: frozenset[str],
 ) -> list[PluginFindings]:
     retired_plugins, retired_skills = _collect_retirements(entries)
-    inst_by_plugin: dict[str, set[str]] = collections.defaultdict(set)
-    eval_entries_by_plugin: dict[str, list[tuple[DiffEntry, str]]] = (
-        collections.defaultdict(list)
+    buckets = _DiffBuckets(
+        retired_plugins=retired_plugins,
+        allowed_plugins=allowed_plugins,
+        inst_by_plugin=collections.defaultdict(set),
+        eval_by_plugin=collections.defaultdict(list),
+        eval_dir_cache={},
     )
-    eval_dir_cache: dict[str, str] = {}
-
     for entry in entries:
-        plugin = plugin_of(entry.new_path) or plugin_of(entry.old_path)
-        if plugin is None or plugin in retired_plugins or plugin in allowed_plugins:
-            continue
-        if plugin not in eval_dir_cache:
-            eval_dir_cache[plugin] = resolve_eval_dir_name(reader, plugin)
-        eval_dir = eval_dir_cache[plugin]
-
-        if entry.status == "R" and entry.similarity == 100:
-            continue
-
-        if is_instruction_path(entry.new_path) or is_instruction_path(entry.old_path):
-            inst_by_plugin[plugin].add(entry.new_path)
-            continue
-
-        eroot = eval_root_of(entry.new_path, eval_dir) or eval_root_of(
-            entry.old_path, eval_dir
-        )
-        if eroot is not None:
-            eval_entries_by_plugin[plugin].append((entry, eroot))
+        _ingest_diff_entry(reader, entry, buckets)
 
     findings: list[PluginFindings] = []
-    for plugin in sorted(set(inst_by_plugin) & set(eval_entries_by_plugin)):
+    shared = sorted(set(buckets.inst_by_plugin) & set(buckets.eval_by_plugin))
+    for plugin in shared:
         weakenings = _collect_plugin_weakenings(
-            reader, eval_entries_by_plugin[plugin], retired_skills
+            reader, buckets.eval_by_plugin[plugin], retired_skills
         )
         if weakenings:
             findings.append(
                 PluginFindings(
                     plugin=plugin,
-                    instruction_paths=tuple(sorted(inst_by_plugin[plugin])),
+                    instruction_paths=tuple(sorted(buckets.inst_by_plugin[plugin])),
                     weakenings=tuple(weakenings),
                 )
             )

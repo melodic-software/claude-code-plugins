@@ -552,6 +552,98 @@ run_sep "$r" base
 assert_eq "empty diff exits 0" "$RC" "0"
 assert_contains "empty diff reports 0 changed paths" "$OUT" "0 changed path(s)"
 
+r="$TMP/pos-move-grader-outside"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+mkdir -p "$r/plugins/alpha/notes"
+mv "$r/plugins/alpha/evals/c1/graders/rubric-check.md" "$r/plugins/alpha/notes/rubric-check.md"
+commit_all "$r" "edit skill and move grader outside graders dir verbatim"
+run_sep "$r" base
+assert_eq "verbatim move of grader outside graders/ exits 1" "$RC" "1"
+assert_contains "catches moved-out grader" "$ERR" "removed grader 'rubric-check'"
+
+r="$TMP/pos-move-grader-sibling"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+mv "$r/plugins/alpha/evals/c1/graders/rubric-check.md" "$r/plugins/alpha/evals/c1/rubric-check.md"
+commit_all "$r" "edit skill and move grader to case root"
+run_sep "$r" base
+assert_eq "verbatim move of grader to case root exits 1" "$RC" "1"
+assert_contains "catches grader moved out of graders/" "$ERR" "removed grader 'rubric-check'"
+
+r="$TMP/neg-prohibition-remove-filter"
+make_repo "$r" || exit 2
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 5
+graders:
+  - name: no-bash-install
+    type: tool_used
+    tool: Bash
+    input_match: 'install'
+    min: 0
+    max: 0
+    arm: both
+YAML
+commit_all "$r" "seed filtered prohibition grader"
+git_test_config "$r" branch -f base2 >/dev/null || exit 2
+printf '# Demo Skill\nTightened.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 5
+graders:
+  - name: no-bash-install
+    type: tool_used
+    tool: Bash
+    min: 0
+    max: 0
+    arm: both
+YAML
+commit_all "$r" "edit skill and remove input_match from max:0 prohibition"
+run_sep "$r" base2
+assert_eq "removing input_match from max:0 prohibition grader strengthens and exits 0" "$RC" "0"
+
+r="$TMP/pos-prohibition-add-filter"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 5
+graders:
+  - name: ran-check
+    type: tool_used
+    tool: Bash
+    input_match: 'check\.sh'
+    min: 2
+    max: 3
+    weight: 2
+    arm: both
+  - name: no-write
+    type: tool_used
+    tool: Write
+    input_match: 'secret\.txt'
+    min: 0
+    max: 0
+    arm: both
+  - name: fields-present
+    type: regex
+    pattern: '(?=.*Promise)(?=.*Harm)(?=.*Tool)'
+    match: 'count:2'
+    target: last_message
+    arm: both
+  - name: output-file
+    type: file_exists
+    path: 'reports/summary.md'
+    arm: with-only
+YAML
+commit_all "$r" "edit skill and narrow max:0 ban with input_match"
+run_sep "$r" base
+assert_eq "adding input_match to max:0 prohibition grader weakens and exits 1" "$RC" "1"
+assert_contains "reports narrowed prohibition filter" "$ERR" "narrowed prohibited tool_used with input_match filter"
+
 run_sep "$r"
 assert_eq "missing base ref exits 2" "$RC" "2"
 assert_eq "missing base ref has empty stdout" "$OUT" ""
