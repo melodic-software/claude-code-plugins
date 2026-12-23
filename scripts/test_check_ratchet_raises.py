@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for check-ratchet-raises.py against throwaway git repositories."""
-
 from __future__ import annotations
 
 import json
