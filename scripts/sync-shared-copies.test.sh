@@ -97,6 +97,9 @@ expect "--check-bump passes once every carrier bumped" 0 $? "$out"
 git -C "$root" checkout -q -- .
 out="$(run --check-bump "$base")"
 expect "--check-bump passes when no canonical changed" 0 $? "$out"
+touch -t 200301010000 "$root/lib/esc.mjs"
+out="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.autoRefreshIndex GIT_CONFIG_VALUE_0=false run --check-bump "$base")"
+expect "--check-bump ignores a canonical whose timestamp alone changed" 0 $? "$out"
 out="$(run --check-bump no-such-ref)"
 expect "--check-bump rejects a base that does not resolve" 2 $? "$out"
 

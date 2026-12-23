@@ -422,7 +422,7 @@ fragment_hint() {
 }
 
 check_bump() {
-  local base="$1" src copy rest plugin manifest base_version head_version stale=0 changed=0 src_changed rc mb path
+  local base="$1" src copy rest plugin manifest base_version head_version stale=0 changed=0 src_changed rc mb path listed=1
   local -a stale_plugins=() stale_srcs=()
   local -A stale_seen=() src_seen=() diffed=()
   gate_entry::require_base "$base" "error: base ref $base does not resolve to a commit."
@@ -430,10 +430,7 @@ check_bump() {
     echo "error: 'git merge-base $base HEAD' failed (no common ancestor, or history not fetched deeply enough); refusing to pass without checking." >&2
     exit 2
   fi
-  if ! git diff --name-only -z --no-renames "$mb" -- >"$diff_list"; then
-    echo "error: 'git diff $mb' failed; refusing to pass without checking." >&2
-    exit 2
-  fi
+  git diff --name-only -z --no-renames "$mb" -- >"$diff_list" 2>/dev/null || listed=0
   while IFS= read -r -d '' path; do
     diffed["$path"]=1
   done <"$diff_list"
@@ -441,7 +438,8 @@ check_bump() {
     src_changed=0
     while IFS= read -r copy; do
       [[ -n "$copy" ]] || continue
-      [[ -n "${diffed[$src]:-}${diffed[$copy]:-}" ]] || continue
+      if ((listed)) && [[ -z "${diffed[$src]:-}${diffed[$copy]:-}" ]]; then continue; fi
+      git diff --quiet "$mb" -- "$src" "$copy" && continue
       src_changed=1
       rest="${copy#plugins/}"
       plugin="${rest%%/*}"

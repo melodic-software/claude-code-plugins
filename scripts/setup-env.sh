@@ -112,17 +112,25 @@ find_toolcache_python() {
     done
   done
 }
-cached_ld_lib=""
+had_ld_lib=0
+orig_ld_lib=""
+if [[ -v LD_LIBRARY_PATH ]]; then
+  had_ld_lib=1
+  orig_ld_lib=$LD_LIBRARY_PATH
+fi
 if [[ -f "$venv/.ld-library-path" ]]; then
   IFS= read -r cached_ld_lib <"$venv/.ld-library-path" || true
+  prepend_ld_library_path "$cached_ld_lib"
 fi
 key="$want $(hash_of .github/requirements-ci.txt)"
-# shellcheck disable=SC2310  # the exit status is the answer
-if [[ -f "$venv/.setup-env" && "$(<"$venv/.setup-env")" == "$key" ]] &&
-  (prepend_ld_library_path "$cached_ld_lib" && "$bin/python" -I -c "") 2>/dev/null; then
-  prepend_ld_library_path "$cached_ld_lib"
+if [[ -f "$venv/.setup-env" && "$(<"$venv/.setup-env")" == "$key" ]] && "$bin/python" -I -c "" 2>/dev/null; then
   echo "setup-env: Python $want venv is current: $venv"
 else
+  if ((had_ld_lib)); then
+    export LD_LIBRARY_PATH=$orig_ld_lib
+  else
+    unset LD_LIBRARY_PATH
+  fi
   py=""
   tc_lib=""
   for candidate in "python$want" python3 python; do
