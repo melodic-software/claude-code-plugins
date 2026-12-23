@@ -844,6 +844,13 @@ if grep -q -- --rcfile <<<"$(shellcheck --help 2>&1)"; then
   check "on a workstation the same run skips shellcheck, naming why" \
     '[[ $ERR == *"SKIP"*"shellcheck (no .shellcheckrc here, and the standards org layer could not be read)"* ]]'
   rm -f "$repo/lint-me.sh"
+  printf 'enable=require-double-brackets\n' >"$repo/.shellcheckrc"
+  printf '#!/usr/bin/env -S bash -eu\nif [ -n "${1:-}" ]; then echo hi; fi\n' >"$repo/tool"
+  printf 'usage: tool [ -n name ]\n' >"$repo/USAGE"
+  run -- --uncommitted
+  check "a changed file with no extension is linted when its first line names a shell, and only then" \
+    '[[ $RC == 1 && $ERR == *"FAIL shellcheck"*"--rcfile "*"/.shellcheckrc tool"$'"'\\n'"'* && $ERR == *"SC2292"* ]]'
+  rm -f "$repo/.shellcheckrc" "$repo/tool" "$repo/USAGE"
 else
   ok "SKIP --uncommitted shellcheck case (no shellcheck with --rcfile here)"
 fi

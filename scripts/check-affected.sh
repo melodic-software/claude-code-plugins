@@ -276,6 +276,14 @@ if ((${#changed[@]})) && ! git diff --quiet HEAD -- "${changed[@]}"; then
   exit 0
 fi
 
+extensionless_shell_shebang='^#![[:blank:]]*/([^[:space:]]*/)?(env[[:blank:]]+(-S[[:blank:]]+)?([^[:space:]]*/)?)?(sh|bash|dash)([[:space:]]|$)'
+is_extensionless_shell() {
+  local first_line=""
+  [[ "${1##*/}" != *.* && -f "$1" && ! -L "$1" ]] || return 1
+  IFS= read -r -n 256 first_line <"$1" || true
+  [[ "$first_line" =~ $extensionless_shell_shebang ]]
+}
+
 declare -a md=() sh=() py=() plugins=() test_files=() code_files=()
 skill_touched=0
 drift_touched=0
@@ -308,7 +316,12 @@ for f in ${changed[@]+"${changed[@]}"}; do
       ratchet_touched=1
       ;;
     *.go) code_files+=("$f") ;;
-    *) ;;
+    *)
+      if is_extensionless_shell "$f"; then
+        sh+=("$f")
+        code_files+=("$f")
+      fi
+      ;;
   esac
   case "$f" in
     *.test.sh | *.test.mjs | *.test.js | *.test.cjs | *.test.ts | test_*.py | */test_*.py | *_test.py | *.Tests.ps1)
