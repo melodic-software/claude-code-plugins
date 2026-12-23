@@ -3,6 +3,14 @@
 All notable changes to the `testing-hooks` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.1.10] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Scan test files for tests that cannot fail with less repeated work per shell and script line; findings and exit codes are unchanged.
+
 ## [0.1.9] - 2026-12-21
 
 ### Changed

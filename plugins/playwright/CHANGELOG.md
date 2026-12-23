@@ -3,6 +3,17 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.12] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Hooks read their on/off option slightly faster; option names and results are unchanged.
+
+- Demo video planning and rendering read each identical screenshot once, and quality control uses less memory; plans, videos and reports are unchanged.
+
 ## [3.1.11] - 2026-12-23
 
 ### Changed
