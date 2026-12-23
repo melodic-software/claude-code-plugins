@@ -413,7 +413,7 @@ ALLOWLIST = [
     ),
     phrase(
         "tier-precedence",
-        r"\b(model|strong|frontier|capability|cheap|fast)(:`)?[- ]tiers?\b|\bmodel:<tier>",
+        r"\b(model|strong|frontier|balanced|capability|cheap|fast)(:`)?[- ]tiers?\b|\bmodel:<tier>",
         "The model tier overrides the default.",
     ),
     *eval_rows("tier-precedence", TIER_LINE),
