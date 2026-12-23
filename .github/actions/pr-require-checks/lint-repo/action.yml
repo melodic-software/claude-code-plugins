@@ -104,6 +104,8 @@ runs:
     with:
       path: ~/.npm
       key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+  - name: Install lychee
+    uses: melodic-software/ci-workflows/.github/actions/install-lychee@main
   - name: Run repository hygiene gates
     id: repo_hygiene
     continue-on-error: true
