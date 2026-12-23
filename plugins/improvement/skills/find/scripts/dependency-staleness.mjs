@@ -128,6 +128,10 @@ export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
   const addEol = (runtime, version, eolDate, path, line) => {
     eolFindings.push({ runtime, version: String(version), eolDate, path, line });
   };
+  const reportIfEol = (runtime, version, path, line) => {
+    const eolDate = isEol(runtime, String(version), nowMs);
+    if (eolDate) addEol(runtime, version, eolDate, path, line);
+  };
 
   for (const rf of runtimeFiles) {
     const content = readTextSafe(rf.full);
@@ -136,30 +140,18 @@ export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
 
     if (base === ".nvmrc" || base === ".node-version") {
       const m = /v?(\d+)/.exec(content.trim());
-      if (m) {
-        const d = isEol("node", m[1], nowMs);
-        if (d) addEol("node", m[1], d, rf.rel, 1);
-      }
+      if (m) reportIfEol("node", m[1], rf.rel, 1);
     } else if (base === ".python-version" || base === "runtime.txt") {
       const m = /(\d+\.\d+)/.exec(content.trim());
-      if (m) {
-        const d = isEol("python", m[1], nowMs);
-        if (d) addEol("python", m[1], d, rf.rel, 1);
-      }
+      if (m) reportIfEol("python", m[1], rf.rel, 1);
     } else if (base === ".ruby-version") {
       const m = /(\d+\.\d+)/.exec(content.trim());
-      if (m) {
-        const d = isEol("ruby", m[1], nowMs);
-        if (d) addEol("ruby", m[1], d, rf.rel, 1);
-      }
+      if (m) reportIfEol("ruby", m[1], rf.rel, 1);
     } else if (base === "global.json") {
       try {
         const parsed = JSON.parse(content);
         const m = /^(\d+\.\d+)/.exec(String(parsed?.sdk?.version ?? ""));
-        if (m) {
-          const d = isEol("dotnet", m[1], nowMs);
-          if (d) addEol("dotnet", m[1], d, rf.rel, 1);
-        }
+        if (m) reportIfEol("dotnet", m[1], rf.rel, 1);
       } catch {
       }
     } else if (base === ".tool-versions" || base === "mise.toml" || base === ".mise.toml") {
@@ -171,8 +163,7 @@ export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
         if (!m) continue;
         const tool = m[1].toLowerCase() === "nodejs" ? "node" : m[1].toLowerCase() === "golang" ? "go" : m[1].toLowerCase();
         const key = tool === "node" ? m[2].split(".")[0] : m[2];
-        const d = isEol(tool, key, nowMs);
-        if (d) addEol(tool, key, d, rf.rel, i + 1);
+        reportIfEol(tool, key, rf.rel, i + 1);
       }
     }
   }
@@ -197,21 +188,15 @@ export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
             targetMajor = trimmed.includes("<=") ? Number(upperMatch[1]) : Number(upperMatch[1]) - 1;
           }
           if (targetMajor !== null) {
-            const d = isEol("node", String(targetMajor), nowMs);
-            if (d) {
-              const idx = content.indexOf('"node"');
-              addEol("node", targetMajor, d, mf.rel, idx >= 0 ? lineNumberAt(content, idx) : 1);
-            }
+            const idx = content.indexOf('"node"');
+            reportIfEol("node", targetMajor, mf.rel, idx >= 0 ? lineNumberAt(content, idx) : 1);
           }
         }
       } catch {
       }
     } else if (base === "go.mod") {
       const m = /^go\s+(\d+\.\d+)/m.exec(content);
-      if (m) {
-        const d = isEol("go", m[1], nowMs);
-        if (d) addEol("go", m[1], d, mf.rel, lineNumberAt(content, m.index));
-      }
+      if (m) reportIfEol("go", m[1], mf.rel, lineNumberAt(content, m.index));
     } else if (base === "pyproject.toml") {
       const m = /requires-python\s*=\s*["']([^"']+)["']/.exec(content);
       if (m) {
@@ -221,18 +206,14 @@ export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
         let targetPy = null;
         if (pinned) targetPy = pinned[1];
         else if (upper && Number(upper[2]) > 0) targetPy = `${upper[1]}.${Number(upper[2]) - 1}`;
-        if (targetPy) {
-          const d = isEol("python", targetPy, nowMs);
-          if (d) addEol("python", targetPy, d, mf.rel, lineNumberAt(content, m.index));
-        }
+        if (targetPy) reportIfEol("python", targetPy, mf.rel, lineNumberAt(content, m.index));
       }
     } else if (base.endsWith(".csproj") || base.endsWith(".fsproj")) {
       for (const m of content.matchAll(/<TargetFrameworks?>([^<]+)<\/TargetFrameworks?>/gi)) {
         for (const tfm of m[1].split(";")) {
           const net = /^net(\d+\.\d+)$/i.exec(tfm.trim());
           if (net) {
-            const d = isEol("dotnet", net[1], nowMs);
-            if (d) addEol("dotnet", net[1], d, mf.rel, lineNumberAt(content, m.index));
+            reportIfEol("dotnet", net[1], mf.rel, lineNumberAt(content, m.index));
           } else if (/^netcoreapp\d+\.\d+$/i.test(tfm.trim())) {
             addEol("dotnet", tfm.trim(), "2022-12-13", mf.rel, lineNumberAt(content, m.index));
           }
@@ -319,6 +300,25 @@ export function checkWorkflowsAndContainers(workflows, containers, nowMs) {
     const eol = findImageEol(image, nowMs);
     if (eol) eolFindings.push({ ...eol, path, line });
   };
+  const checkAction = (target, path, line) => {
+    if (target.startsWith("docker://")) {
+      checkImage(target.slice("docker://".length), path, line);
+      return;
+    }
+    if (target.startsWith("./") || target.startsWith("../")) return;
+    const atIdx = target.lastIndexOf("@");
+    if (atIdx === -1) return;
+    const actionName = target.slice(0, atIdx).toLowerCase();
+    const ref = target.slice(atIdx + 1);
+    if (FLOATING_ACTION_REFS.has(ref.toLowerCase())) {
+      addUnpinned(path, { line, ref: target, reason: `floating @${ref} branch/tag` });
+      return;
+    }
+    const vm = /^v(\d+)/i.exec(ref);
+    if (!vm) return;
+    if (!actionVersions.has(actionName)) actionVersions.set(actionName, []);
+    actionVersions.get(actionName).push({ major: Number(vm[1]), path, line, ref: target });
+  };
 
   for (const wf of workflows) {
     const content = readTextSafe(wf.full);
@@ -329,28 +329,7 @@ export function checkWorkflowsAndContainers(workflows, containers, nowMs) {
       const lineNo = i + 1;
 
       const usesMatch = /^\s*-?\s*uses:\s*["']?([^\s"']+)["']?/.exec(stripped);
-      if (usesMatch) {
-        const target = usesMatch[1];
-        if (target.startsWith("docker://")) {
-          checkImage(target.slice("docker://".length), wf.rel, lineNo);
-        } else if (!target.startsWith("./") && !target.startsWith("../")) {
-          const atIdx = target.lastIndexOf("@");
-          if (atIdx !== -1) {
-            const actionName = target.slice(0, atIdx).toLowerCase();
-            const ref = target.slice(atIdx + 1);
-            if (FLOATING_ACTION_REFS.has(ref.toLowerCase())) {
-              addUnpinned(wf.rel, { line: lineNo, ref: target, reason: `floating @${ref} branch/tag` });
-            } else {
-              const vm = /^v(\d+)/i.exec(ref);
-              if (vm) {
-                const major = Number(vm[1]);
-                if (!actionVersions.has(actionName)) actionVersions.set(actionName, []);
-                actionVersions.get(actionName).push({ major, path: wf.rel, line: lineNo, ref: target });
-              }
-            }
-          }
-        }
-      }
+      if (usesMatch) checkAction(usesMatch[1], wf.rel, lineNo);
 
       const imageMatch = /^\s*-?\s*image:\s*["']?([^\s"']+)["']?/.exec(stripped);
       if (imageMatch) checkImage(imageMatch[1], wf.rel, lineNo);
