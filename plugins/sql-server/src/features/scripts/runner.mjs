@@ -4,7 +4,7 @@ import {
   calledProcedures,
   commitCount,
   createdProcedures,
-  moduleTransactionControl,
+  inspectModule,
   potentialServerTriggerEvents,
   validateServerTriggerEvents,
 } from './statement.mjs';
@@ -40,6 +40,9 @@ export const SERVER_TRIGGER_REFUSAL = Object.freeze({
   text: 'the write login lacks VIEW ANY DEFINITION on the server, so the module check cannot read every server-level trigger',
 });
 
+const throwGuard = ({ number, text }) => `THROW ${number}, N'${text}', 1;`;
+const isRefusal = (error, { number, text }) => error?.number === number && error?.message === text;
+
 /** Server-level triggers and their subscribed events, read through sp_executesql so the batch still compiles where the views do not exist. */
 const SERVER_TRIGGERS =
   "IF SERVERPROPERTY('EngineEdition') <> 5 EXEC sys.sp_executesql N'SELECT N''S'', t.name, t.type, m.definition, e.type_desc, e.event_group_type " +
@@ -70,21 +73,20 @@ export const probeBatch = (lockTimeoutMs) =>
  * @param {{ unapproved?: boolean, first?: boolean }} [options]
  */
 export function precheckBatch(procedures, { unapproved = false, first = true } = {}) {
-  const { number, text } = LINKED_SERVER_REFUSAL;
   const names = Array.from({ length: procedures }, (_, i) => `@p${i}`);
   const called =
     "SELECT N'C', o.name, o.type, m.definition FROM sys.objects AS o LEFT JOIN sys.sql_modules AS m ON m.object_id = o.object_id " +
     `WHERE o.type IN ('P', 'FN', ${UNREADABLE_TYPES.map((type) => `'${type}'`).join(', ')}) AND UPPER(o.name) IN (${names.join(', ')})`;
   return [
-    ...(first && unapproved ? [`IF EXISTS (SELECT 1 FROM sys.servers WHERE server_id <> 0) THROW ${number}, N'${text}', 1;`] : []),
-    ...(first ? [`IF HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') <> 1 THROW ${VIEW_DEFINITION_REFUSAL.number}, N'${VIEW_DEFINITION_REFUSAL.text}', 1;`] : []),
     ...(first
       ? [
-          `IF SERVERPROPERTY('EngineEdition') <> 5 AND HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DEFINITION') <> 1 THROW ${SERVER_TRIGGER_REFUSAL.number}, N'${SERVER_TRIGGER_REFUSAL.text}', 1;`,
+          ...(unapproved ? [`IF EXISTS (SELECT 1 FROM sys.servers WHERE server_id <> 0) ${throwGuard(LINKED_SERVER_REFUSAL)}`] : []),
+          `IF HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') <> 1 ${throwGuard(VIEW_DEFINITION_REFUSAL)}`,
+          `IF SERVERPROPERTY('EngineEdition') <> 5 AND HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DEFINITION') <> 1 ${throwGuard(SERVER_TRIGGER_REFUSAL)}`,
           SERVER_TRIGGERS,
+          "SELECT N'T', t.name, t.type, m.definition FROM sys.triggers AS t LEFT JOIN sys.sql_modules AS m ON m.object_id = t.object_id",
         ]
       : []),
-    ...(first ? ["SELECT N'T', t.name, t.type, m.definition FROM sys.triggers AS t LEFT JOIN sys.sql_modules AS m ON m.object_id = t.object_id"] : []),
     ...(names.length === 0 ? [] : [first ? `UNION ALL ${called}` : called]),
     ';',
   ].join('\n');
@@ -163,10 +165,10 @@ async function checkModules(lease, batches, { unapproved, timeoutMs }) {
     const next = new Set();
     const newDefinitions = [];
     const inspectReadable = (kind, name, definition) => {
-      const control = moduleTransactionControl(definition);
+      const { control, calls } = inspectModule(definition);
       if (control !== undefined) throw moduleRefusal(`${moduleLabel(kind, name)} holds its own transaction control (${control})`);
       newDefinitions.push(definition);
-      for (const called of calledProcedures([{ text: definition }], { strict: false })) if (!seen.has(called)) next.add(called);
+      for (const called of calls) if (!seen.has(called)) next.add(called);
     };
     for (const trigger of groupServerTriggers(rows)) {
       if (isReadableDefinition(trigger.definition)) {
@@ -212,11 +214,11 @@ const unknown = (message, cause) =>
  * any other is the session's own outcome or failed-before-send.
  */
 function beforeSend(error) {
-  if (error?.number === LINKED_SERVER_REFUSAL.number && error?.message === LINKED_SERVER_REFUSAL.text) {
+  if (isRefusal(error, LINKED_SERVER_REFUSAL)) {
     return new OutcomeError('the server has a linked server, so a script that runs without approval is refused; nothing was sent', { code: 'refused', sent: true });
   }
   for (const guard of [VIEW_DEFINITION_REFUSAL, SERVER_TRIGGER_REFUSAL]) {
-    if (error?.number === guard.number && error?.message === guard.text) {
+    if (isRefusal(error, guard)) {
       return new OutcomeError(`${guard.text}; the script was refused and nothing was sent`, { code: 'refused', sent: true });
     }
   }
