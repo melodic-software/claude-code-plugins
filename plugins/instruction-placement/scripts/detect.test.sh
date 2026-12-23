@@ -15,19 +15,7 @@ SCRIPT="$SCRIPT_DIR/detect.sh"
 # shellcheck source=../lib/test-helpers.sh
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-assert_has() {
-  if [[ $'\n'"$2"$'\n' == *$'\n'"$3"$'\n'* ]]; then pass "$1"; else fail "$1" "row: $3" "$2"; fi
-}
-assert_lacks_sub() {
-  if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "must not contain: $3" "$2"; fi
-}
-
 run() { bash "$SCRIPT" "$@" 2>&1; }
-
-commit_all() {
-  git -C "$1" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
-  git -C "$1" -c user.email=t@t -c user.name=t commit -qm t >/dev/null 2>&1
-}
 
 out="$(run --help)"
 assert_has "--help prints usage" "$(printf '%s' "$out" | head -1)" "detect.sh — deterministic fact emitter for instruction-placement's audit."
@@ -67,7 +55,7 @@ assert_has "a section ends where the next heading begins" "$out" "$(printf 'SECT
 assert_has "the final section runs to end of file" "$out" "$(printf 'SECTION\tCLAUDE.md\t14\t16\t3\tNested detail')"
 
 assert_has "normative markers are counted and named" "$out" "$(printf 'SIGNAL\tCLAUDE.md\t9\t2\tmust')"
-assert_lacks_sub "a section with no normative language emits no SIGNAL" \
+assert_not_contains "a section with no normative language emits no SIGNAL" \
   "$(printf '%s\n' "$out" | grep '^SIGNAL' | grep "$(printf '\t5\t')" || true)" "SIGNAL"
 
 sig="$(mktemp -d "$TMP/x.XXXX")" || exit 2
@@ -103,8 +91,8 @@ Closing prose.
 EOF
 commit_all "$fence"
 out_f="$(run --root "$fence" -- AGENTS.md)"
-assert_lacks_sub "frontmatter words do not count as normative signal" "$out_f" "$(printf 'SIGNAL\tAGENTS.md\t')"
-assert_lacks_sub "an extension inside a fence is not a hint" "$out_f" ".fake"
+assert_not_contains "frontmatter words do not count as normative signal" "$out_f" "$(printf 'SIGNAL\tAGENTS.md\t')"
+assert_not_contains "an extension inside a fence is not a hint" "$out_f" ".fake"
 
 hint="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$hint" init -q .
@@ -125,8 +113,8 @@ assert_has "a dotted run also emits its final segment" "$out_h" "$(printf 'HINT\
 assert_has "a quoted directory becomes a dir hint" "$out_h" "$(printf 'HINT\tAGENTS.md\t1\tdir\tsrc/api/')"
 assert_has "a named language maps to its extension" "$out_h" "$(printf 'HINT\tAGENTS.md\t1\tlang\t.cs')"
 assert_has "a second named language also maps" "$out_h" "$(printf 'HINT\tAGENTS.md\t1\tlang\t.py')"
-assert_lacks_sub "a dot inside a word is not an extension" "$out_h" "$(printf 'ext\t.md')"
-assert_lacks_sub "an abbreviation like e.g. is not an extension" "$out_h" "$(printf 'ext\t.g')"
+assert_not_contains "a dot inside a word is not an extension" "$out_h" "$(printf 'ext\t.md')"
+assert_not_contains "an abbreviation like e.g. is not an extension" "$out_h" "$(printf 'ext\t.g')"
 
 rules="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$rules" init -q .
@@ -176,20 +164,18 @@ commit_all "$excl"
 out_x="$(run --root "$excl")"
 assert_has "a rule inside an excluded tree is skipped" "$out_x" \
   "$(printf 'SKIP\tvendor/pkg/.claude/rules/v.md\texcluded by corpus rules')"
-assert_lacks_sub "and the backfill does not re-admit it" "$out_x" \
+assert_not_contains "and the backfill does not re-admit it" "$out_x" \
   "$(printf 'FILE\tvendor/pkg/.claude/rules/v.md')"
 
 out_core="$(run --root "$corp" --tier core)"
 assert_has "core tier keeps the instruction layer" "$out_core" "$(printf 'FILE\tCLAUDE.md\tcore\t1')"
 assert_has "core tier skips ordinary documentation" "$out_core" "$(printf 'SKIP\tdocs/guide.md\toutside the core tier')"
-assert_lacks_sub "core tier emits no FILE row for docs" "$out_core" "$(printf 'FILE\tdocs/guide.md')"
+assert_not_contains "core tier emits no FILE row for docs" "$out_core" "$(printf 'FILE\tdocs/guide.md')"
 
-a="$(run --root "$rules")"
-b="$(run --root "$rules")"
-assert_eq "output is byte-identical across runs" "$a" "$b"
+assert_eq "output is byte-identical across runs" "$out_r" "$(run --root "$rules")"
 
-assert_lacks_sub "no awk panic reaches the output" "$out" "panic"
-assert_lacks_sub "no awk syntax error reaches the output" "$out" "syntax error"
+assert_not_contains "no awk panic reaches the output" "$out" "panic"
+assert_not_contains "no awk syntax error reaches the output" "$out" "syntax error"
 sections="$(printf '%s\n' "$out" | grep -c '^SECTION' || true)"
 assert_eq "a headed file yields a non-zero section count" "4" "$sections"
 
@@ -230,9 +216,7 @@ out="$(ident --file docs/deployment.md --start 3 --direction promote --destinati
 assert_eq "identity: nested promote golden vector" \
   "$(printf 'IDENTITY\tdocs/deployment.md\t3\tinstruction-placement/audit/promote\tunloaded-convention:nested-agents-md\tf2146d4b\t3f63ad6cc4466c0a\tDeployment > Release checklist')" "$out"
 
-a="$(ident --file docs/deployment.md --start 3 --direction promote --destination nested-agents-md)"
-b="$(ident --file docs/deployment.md --start 3 --direction promote --destination nested-agents-md)"
-assert_eq "identity: output is byte-identical across runs" "$a" "$b"
+assert_eq "identity: output is byte-identical across runs" "$out" "$(ident --file docs/deployment.md --start 3 --direction promote --destination nested-agents-md)"
 
 cat >"$idr/CLAUDE.md" <<'EOF'
 ## Test conventions
@@ -299,10 +283,11 @@ printf '# Guide\n\n## Reviews\n\nNever merge without a review.\n\n## History\n\n
 printf '# Contributing\n\nThanks for helping.\n' >"$ho/CONTRIBUTING.md"
 commit_all "$ho"
 
+out_ho="$(run --root "$ho")"
 assert_eq "--repo reads the named directory, like --root" \
-  "$(run --root "$ho")" "$(cd "$TMP" && run --repo "$ho")"
+  "$out_ho" "$(cd "$TMP" && run --repo "$ho")"
 assert_eq "--unattended without --json leaves the TSV unchanged" \
-  "$(run --root "$ho")" "$(run --repo "$ho" --unattended)"
+  "$out_ho" "$(run --repo "$ho" --unattended)"
 run --repo "$TMP/nonexistent-xyz" --json >/dev/null 2>&1
 assert_eq "an unusable --repo with --json is a usage error" "2" "$?"
 assert_eq "an unusable --repo prints no envelope on stdout" "" \
@@ -421,9 +406,9 @@ printf -- '---\npaths: x\n---\n# Second\n\nYou must run `*.py` checks.\n' >"$mul
 printf '# Tail\n\nNo trailing newline here' >"$multi/d.md"
 out="$(run --root "$multi" -- a.md b.md c.md d.md)"
 assert_has "an unterminated fence in the first file ends that file only" "$out" "$(printf 'SECTION\ta.md\t1\t4\t1\tOpen')"
-assert_lacks_sub "fence state does not leak into the next file" "$(grep '^SIGNAL' <<<"$out" | grep -v 'c.md' || true)" "SIGNAL"
+assert_not_contains "fence state does not leak into the next file" "$(grep '^SIGNAL' <<<"$out" | grep -v 'c.md' || true)" "SIGNAL"
 assert_has "an empty file between non-empty files still gets its FILE row" "$out" "$(printf 'FILE\tb.md\tother\t0')"
-assert_lacks_sub "an empty file gets no SECTION row" "$out" "$(printf 'SECTION\tb.md')"
+assert_not_contains "an empty file gets no SECTION row" "$out" "$(printf 'SECTION\tb.md')"
 assert_has "frontmatter in a later file is skipped from that file's line 1" "$out" "$(printf 'SECTION\tc.md\t4\t6\t1\tSecond')"
 assert_has "per-file line numbers restart in each file" "$out" "$(printf 'SIGNAL\tc.md\t4\t1\tmust')"
 assert_has "per-file hints restart in each file" "$out" "$(printf 'HINT\tc.md\t4\text\t.py')"

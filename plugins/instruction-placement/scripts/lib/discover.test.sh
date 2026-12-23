@@ -42,24 +42,12 @@ assert_lists() {
     fail "$1" "$2 ($want entries)" "$3 ($actual entries)"
   fi
 }
-assert_has() {
-  if [[ $'\n'"$2"$'\n' == *$'\n'"$3"$'\n'* ]]; then
-    pass "$1"
-  else
-    fail "$1" "list contains: $3" "$2"
-  fi
-}
 assert_lacks() {
   if [[ $'\n'"$2"$'\n' != *$'\n'"$3"$'\n'* ]]; then
     pass "$1"
   else
     fail "$1" "list must NOT contain: $3" "$2"
   fi
-}
-
-commit_all() {
-  git -C "$1" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
-  git -C "$1" -c user.email=t@t -c user.name=t commit -qm t >/dev/null 2>&1
 }
 
 rule_file() {
@@ -222,35 +210,25 @@ assert_lacks "an UNTRACKED nested instruction file is excluded" "$out" "pkg/AGEN
 assert_lacks "a GITIGNORED vendor tree is excluded" "$out" "vendor/thirdparty/AGENTS.md"
 assert_lacks "node_modules is excluded" "$out" "node_modules/dep/CLAUDE.md"
 
-fixt="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$fixt" init -q .
-rule_file "$fixt/.claude/rules/real.md" '**/*.cs' 'Real rule'
-rule_file "$fixt/plugins/demo/evals/fixtures/consumer/.claude/rules/one.md" 'src/**' 'Fixture rule'
-mkdir -p "$fixt/svc"
-printf '# Fixture consumer\n' >"$fixt/plugins/demo/evals/fixtures/consumer/CLAUDE.md"
-printf '# Service\n' >"$fixt/svc/AGENTS.md"
-commit_all "$fixt"
-out="$(ip_discover_rules "$fixt")"
-assert_has "a rule outside an eval fixture is discovered" "$out" ".claude/rules/real.md"
-assert_lacks "a rule inside an evals/fixtures tree is excluded" "$out" "plugins/demo/evals/fixtures/consumer/.claude/rules/one.md"
-out="$(ip_discover_nested_instructions "$fixt")"
-assert_has "a nested file outside an eval fixture is discovered" "$out" "svc/AGENTS.md"
-assert_lacks "a nested file inside an evals/fixtures tree is excluded" "$out" "plugins/demo/evals/fixtures/consumer/CLAUDE.md"
-
-tfixt="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$tfixt" init -q .
-rule_file "$tfixt/.claude/rules/real.md" '**/*.cs' 'Real rule'
-rule_file "$tfixt/plugins/demo/tests/fixtures/home/.claude/rules/one.md" 'src/**' 'Fixture rule'
-mkdir -p "$tfixt/svc"
-printf '# Fixture home\n' >"$tfixt/plugins/demo/tests/fixtures/home/AGENTS.md"
-printf '# Service\n' >"$tfixt/svc/AGENTS.md"
-commit_all "$tfixt"
-out="$(ip_discover_rules "$tfixt")"
-assert_has "a rule outside a tests/fixtures tree is discovered" "$out" ".claude/rules/real.md"
-assert_lacks "a rule inside a tests/fixtures tree is excluded" "$out" "plugins/demo/tests/fixtures/home/.claude/rules/one.md"
-out="$(ip_discover_nested_instructions "$tfixt")"
-assert_has "a nested file outside a tests/fixtures tree is discovered" "$out" "svc/AGENTS.md"
-assert_lacks "a nested file inside a tests/fixtures tree is excluded" "$out" "plugins/demo/tests/fixtures/home/AGENTS.md"
+assert_fixture_tree_excluded() {
+  local home="plugins/demo/$1" doc="$2" outside="$3" inside="$4" dir out
+  dir="$(mktemp -d "$TMP/x.XXXX")" || exit 2
+  git -C "$dir" init -q .
+  rule_file "$dir/.claude/rules/real.md" '**/*.cs' 'Real rule'
+  rule_file "$dir/$home/.claude/rules/one.md" 'src/**' 'Fixture rule'
+  mkdir -p "$dir/svc"
+  printf '# Fixture\n' >"$dir/$home/$doc"
+  printf '# Service\n' >"$dir/svc/AGENTS.md"
+  commit_all "$dir"
+  out="$(ip_discover_rules "$dir")"
+  assert_has "a rule outside $outside is discovered" "$out" ".claude/rules/real.md"
+  assert_lacks "a rule inside $inside is excluded" "$out" "$home/.claude/rules/one.md"
+  out="$(ip_discover_nested_instructions "$dir")"
+  assert_has "a nested file outside $outside is discovered" "$out" "svc/AGENTS.md"
+  assert_lacks "a nested file inside $inside is excluded" "$out" "$home/$doc"
+}
+assert_fixture_tree_excluded evals/fixtures/consumer CLAUDE.md "an eval fixture" "an evals/fixtures tree"
+assert_fixture_tree_excluded tests/fixtures/home AGENTS.md "a tests/fixtures tree" "a tests/fixtures tree"
 
 sfixt="$(mktemp -d "$TMP/x.XXXX")" || exit 2
 git -C "$sfixt" init -q .
@@ -384,23 +362,13 @@ commit_all "$nativeroot"
 ip_index_target_loaded "$nativeroot" "docs-index.md" >/dev/null 2>&1
 assert_eq "a target under another name is still unreachable" "1" "$?"
 
-ip_index_target_loaded "$chain" "$chain/AGENTS.md" >/dev/null 2>&1
-assert_eq "an absolute target that exists is reachable" "0" "$?"
 reason="$(ip_index_target_loaded "$chain" "$chain/AGENTS.md" 2>&1)"
-if [[ "$reason" == *"does not exist"* ]]; then
-  fail "an absolute target is not reported missing" "no 'does not exist'" "$reason"
-else
-  pass "an absolute target is not reported missing"
-fi
+assert_eq "an absolute target that exists is reachable" "0" "$?"
+assert_not_contains "an absolute target is not reported missing" "$reason" "does not exist"
 
-ip_index_target_loaded "$chain" "$chain/nope.md" >/dev/null 2>&1
-assert_eq "an absolute target that is absent is still unreachable" "1" "$?"
 reason="$(ip_index_target_loaded "$chain" "$chain/nope.md" 2>&1)"
-if [[ "$reason" == *"does not exist"* ]]; then
-  pass "and the reason is that it does not exist"
-else
-  fail "and the reason is that it does not exist" "contains: does not exist" "$reason"
-fi
+assert_eq "an absolute target that is absent is still unreachable" "1" "$?"
+assert_contains "and the reason is that it does not exist" "$reason" "does not exist"
 
 if host_makes_symlinks; then
   symlinked="$(mktemp -d "$TMP/x.XXXX")" || exit 2
