@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "../lib/yaml-subset.mjs";
 
 export const RECORD_DIRS = ["docs/conventions/ecosystems", ".claude/ecosystems"];
+const ORG_SUFFIX = ".org.yaml";
 const LOCKFILES = new Set(["package-lock.json", "npm-shrinkwrap.json"]);
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -48,13 +49,42 @@ function recordFiles(root, warn) {
   return [...dirOf].map(([file, rel]) => ({ file, rel }));
 }
 
+const declaresInstall = (text) => /^\s*(- )?install:/m.test(text);
+
+function withoutOverriddenKeys(orgRecord, overrides) {
+  const kept = { ...orgRecord };
+  if (overrides.some((record) => "gates" in record)) delete kept.gates;
+  if (isObject(kept.requires)) {
+    const overridden = new Set(overrides.flatMap((record) => (isObject(record.requires) ? Object.keys(record.requires) : [])));
+    kept.requires = Object.fromEntries(Object.entries(kept.requires).filter(([command]) => !overridden.has(command)));
+  }
+  return kept;
+}
+
+function recordsOver(orgFile, files, root, warn) {
+  const ecosystem = orgFile.slice(0, -ORG_SUFFIX.length);
+  return files
+    .filter(({ file }) => file === `${ecosystem}.yaml` || file === `${ecosystem}.local.yaml`)
+    .flatMap(({ file, rel }) => {
+      const text = readFileSync(path.join(root, rel, file), "utf8");
+      try {
+        const record = parse(text);
+        return isObject(record) ? [record] : [];
+      } catch (err) {
+        if (!declaresInstall(text)) warn(`${rel}/${file}: not read (${err.message}); it overrides nothing in ${orgFile}`);
+        return [];
+      }
+    });
+}
+
 export function listInstalls(root, warn = () => {}) {
   const byDir = new Map();
   let declared = 0;
-  for (const { file, rel } of recordFiles(root, warn)) {
+  const files = recordFiles(root, warn);
+  for (const { file, rel } of files) {
     const where = `${rel}/${file}`;
     const text = readFileSync(path.join(root, rel, file), "utf8");
-    if (!/^\s*(- )?install:/m.test(text)) continue;
+    if (!declaresInstall(text)) continue;
     let record;
     try {
       record = parse(text);
@@ -63,6 +93,7 @@ export function listInstalls(root, warn = () => {}) {
       warn(`${where}: not read (${err.message}); its install entries are skipped`);
       continue;
     }
+    if (file.endsWith(ORG_SUFFIX)) record = withoutOverriddenKeys(record, recordsOver(file, files, root, warn));
     for (const entry of entriesOf(record)) {
       if (!("install" in entry)) continue;
       declared++;

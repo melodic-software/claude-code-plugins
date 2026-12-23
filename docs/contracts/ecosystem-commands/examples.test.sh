@@ -4,6 +4,7 @@ set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 ROOT="$(cd "$DIR/../../.." && pwd)" || exit 2
 SCHEMA="$ROOT/docs/contracts/ecosystem-commands/ecosystem.schema.json"
+OVERRIDE_SCHEMA="$ROOT/docs/contracts/ecosystem-commands/ecosystem-override.schema.json"
 EXAMPLES=(
   docs/contracts/ecosystem-commands/examples/bash.yaml
   docs/contracts/ecosystem-commands/examples/dotnet.yaml
@@ -58,6 +59,18 @@ write_requires check-cmd "$probe"'      install:\n        manager: npm\n' instal
 write_requires check-cmd "$probe"'      install:\n        manager: npm\n        lockfile: ../package-lock.json\n' install-escapes
 write_requires check-cmd "$probe"'      install:\n        manager: npm\n        lockfile: /package-lock.json\n' install-absolute
 reject_all "$tmp/" .yaml "${cases[@]}"
+
+grep -v '^globs:' "$tmp/requires-ok.yaml" >"$tmp/override-ok.yaml"
+printf 'test-cmd: "bats tests"\nrequires:\n  check-cmd: null\n' >"$tmp/override-clears-requires.yaml"
+printf 'test-cmd: ["bats", "tests"]\n' >"$tmp/override-bad-type.yaml"
+write_requires check-cmd '      hint: "npm ci in tools/"\n' override-no-probe
+SCHEMA="$OVERRIDE_SCHEMA" accept_all "$tmp/" .yaml override-ok override-clears-requires requires-ok
+SCHEMA="$OVERRIDE_SCHEMA" reject_all "$tmp/" .yaml override-bad-type override-no-probe
+if "$validator" --schemafile "$SCHEMA" "$tmp/override-clears-requires.yaml" >/dev/null 2>&1; then
+  bad "a file with no globs validates as a complete record"
+else
+  ok "a file with no globs is rejected as a complete record"
+fi
 
 printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
 ((fail == 0))

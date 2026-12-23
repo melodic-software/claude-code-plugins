@@ -108,7 +108,7 @@ function validateAgainstSchema(record) {
   const problems = [];
   for (const key of schema.required) if (!Object.hasOwn(record, key)) problems.push(`missing ${key}`);
   for (const [key, value] of Object.entries(record)) {
-    const spec = schema.properties[key];
+    const spec = schema.$defs.layer.properties[key];
     if (!spec) continue;
     const types = [spec.type].flat();
     const actual = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
@@ -170,6 +170,61 @@ describe("write mode", needsGit, () => {
     const { status, stderr } = write(root, [...THREE, "assumed: typescript.requires=make build (Makefile:1)"]);
     assert.equal(status, 1);
     assert.match(stderr, /not a command key/);
+  });
+
+  it("reads a line the org record holds as already recorded and proposes only the rest", () => {
+    const org = "docs/conventions/ecosystems/typescript.org.yaml";
+    const root = repoFixture({ ...BASE_FILES, [org]: 'globs: ["**/*.ts"]\nbuild-cmd: "make build"\n' });
+    const recorded = `assumed: typescript.build-cmd=make build (${org}:2)`;
+    const { status, out, stderr } = write(root, [recorded, THREE[1]]);
+    assert.equal(status, 0, stderr);
+    assert.match(stderr, /note: .*typescript\.org\.yaml:2.*already recorded, not proposed/);
+    assert.deepEqual(parseRecord(readFileSync(out, "utf8")).values, { "test-cmd": "npm test" });
+  });
+
+  describe("beside an org record", () => {
+    const ORG = "docs/conventions/ecosystems/typescript.org.yaml";
+    const DIFFERENCE = 'test-cmd: "npm test"\n';
+    const orgFixture = () => repoFixture({ ...BASE_FILES, [ORG]: 'globs: ["**/*.ts"]\n' });
+    const writeWithoutGlob = (root) => {
+      const out = join(root, "typescript.yaml");
+      const args = ["write", "--ecosystem", "typescript", "--out", out, "--repo", root];
+      return { ...run(args, `${THREE[1]}\n`), out };
+    };
+
+    it("writes only the difference when no --glob is given", () => {
+      const { status, out, stderr } = writeWithoutGlob(orgFixture());
+      assert.equal(status, 0, stderr);
+      assert.equal(readFileSync(out, "utf8"), DIFFERENCE);
+    });
+
+    it("still needs --glob when no org record exists", () => {
+      const { status, out, stderr } = writeWithoutGlob(repoFixture(BASE_FILES));
+      assert.equal(status, 1);
+      assert.equal(existsSync(out), false);
+      assert.match(stderr, /give at least one non-empty --glob/);
+    });
+
+    const verifyText = (root, text) => {
+      const record = join(root, "typescript.yaml");
+      writeFileSync(record, text);
+      return run(["verify", "--record", record, "--base", "HEAD", "--repo", root], `${THREE[1]}\n`);
+    };
+
+    it("verifies a record with no globs, and refuses an empty globs list", () => {
+      const root = orgFixture();
+      const passed = verifyText(root, DIFFERENCE);
+      assert.equal(passed.status, 0, passed.stderr);
+      const refused = verifyText(root, `globs: []\n${DIFFERENCE}`);
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /no non-empty globs list/);
+    });
+
+    it("refuses a record with no globs when the base holds no org record", () => {
+      const refused = verifyText(repoFixture(BASE_FILES), DIFFERENCE);
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /no non-empty globs list/);
+    });
   });
 
   it("leaves a gate's line out of the record with a note", () => {
@@ -757,7 +812,7 @@ describe("parsing", () => {
 
   it("knows every command key the schema defines", () => {
     const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
-    const schemaCommands = Object.keys(schema.properties).filter((key) => key.endsWith("-cmd"));
+    const schemaCommands = Object.keys(schema.$defs.layer.properties).filter((key) => key.endsWith("-cmd"));
     assert.deepEqual([...COMMAND_KEYS].sort(), schemaCommands.sort());
   });
 });

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { toRelPosixPath } from "./stage1-lib.mjs";
+import { readRecordedEcosystems, toRelPosixPath } from "./stage1-lib.mjs";
 import { assertValidCandidateHandoff, createFixtureDir, scriptRunner, snapshotTree } from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -446,4 +446,20 @@ test("disconnected resolves non-identifier config keys and imports used on eithe
   assert.deepEqual([badMax.status, badMax.stderr], [2, 'error: --max-files "0" must be an integer between 1 and 50000\n']);
   const noNow = runCli(["--now", "2026-01-01"]);
   assert.deepEqual([noNow.status, noNow.stderr], [2, 'error: unknown argument "--now"\n']);
+});
+
+test("readRecordedEcosystems names each ecosystem once, whichever layers record it", () => {
+  const fx = createFixtureDir("recorded-ecosystems-");
+  try {
+    for (const name of ["python.org.yaml", "python.yaml", "python.local.yaml", "go.org.yaml", "bash.yaml"]) {
+      fx.write(`docs/conventions/ecosystems/${name}`, 'globs: ["*"]\n');
+    }
+    assert.deepEqual(readRecordedEcosystems(fx.dir), [
+      { ecosystem: "bash", rel: "docs/conventions/ecosystems/bash.yaml" },
+      { ecosystem: "go", rel: "docs/conventions/ecosystems/go.org.yaml" },
+      { ecosystem: "python", rel: "docs/conventions/ecosystems/python.yaml" },
+    ]);
+  } finally {
+    fx.cleanup();
+  }
 });

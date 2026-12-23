@@ -18,7 +18,7 @@ const ECOSYSTEM_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ASSUMED_LINE = /^\s*assumed:\s*([a-z0-9]+(?:-[a-z0-9]+)*)\.(\S+?)=(.+) \(([^()]+):([1-9]\d*)\)\s*$/;
 const LINE_BREAK = /\r\n|\r|\n/;
 const RECORDS_FOLDER = /^(?:docs\/conventions|\.claude)\/ecosystems(?:\/|$)/i;
-const RECORD_FILE = /^(?:docs\/conventions|\.claude)\/ecosystems\/([^/]+?)(?:\.local)?\.yaml$/;
+const RECORD_FILE = /^(?:docs\/conventions|\.claude)\/ecosystems\/([^/]+?)(?:\.(?:org|local))?\.yaml$/;
 const SHELL_WORD = /^[A-Za-z0-9._:@/-]+$/;
 
 const UNSAFE_RANGES = [
@@ -490,7 +490,7 @@ export function checkSource(entry, src) {
 }
 
 export function renderRecord(globs, values) {
-  const out = ["globs:", ...globs.map((g) => `  - ${JSON.stringify(g)}`)];
+  const out = globs.length ? ["globs:", ...globs.map((g) => `  - ${JSON.stringify(g)}`)] : [];
   for (const key of COMMAND_KEYS) {
     if (Object.hasOwn(values, key)) out.push(`${key}: ${JSON.stringify(values[key])}`);
   }
@@ -507,7 +507,9 @@ function quotedString(text) {
   }
 }
 
-export function parseRecord(text) {
+const hasOrgRecord = (ecosystem, src) => src.read(`docs/conventions/ecosystems/${ecosystem}.org.yaml`) !== null;
+
+export function parseRecord(text, { globsOptional = false } = {}) {
   const lines = text.split(LINE_BREAK);
   const values = {};
   const errors = [];
@@ -560,13 +562,13 @@ export function parseRecord(text) {
     }
     values[key] = value;
   }
-  if (!globs || globs.length === 0) errors.push("record has no non-empty globs list");
+  if (globs ? globs.length === 0 : !globsOptional) errors.push("record has no non-empty globs list");
   return { globs: globs ?? [], values, errors };
 }
 
 export function verifyRecord(recordText, assumedText, { ecosystem, src }) {
   const { entries, errors } = parseAssumed(assumedText);
-  const record = parseRecord(recordText);
+  const record = parseRecord(recordText, { globsOptional: hasOrgRecord(ecosystem, src) });
   errors.push(...record.errors);
   for (const [key, value] of Object.entries(record.values)) {
     const candidates = entries.filter((e) => e.ecosystem === ecosystem && e.key === key && e.value === value);
@@ -603,7 +605,7 @@ export function buildRecord(assumedText, { ecosystem, globs, src }) {
     values[entry.key] = entry.value;
   }
   if (!errors.length && !Object.keys(values).length) errors.push(`no assumed: line for ${ecosystem} to propose`);
-  if (!globs.length || globs.some((g) => !g || hasUnsafe(g))) errors.push("give at least one non-empty --glob");
+  if ((!globs.length && !hasOrgRecord(ecosystem, src)) || globs.some((g) => !g || hasUnsafe(g))) errors.push("give at least one non-empty --glob");
   if (errors.length) return { errors, notes };
   const text = renderRecord(globs, values);
   const recheck = verifyRecord(text, assumedText, { ecosystem, src });
@@ -642,8 +644,9 @@ function outRefusal(repo, out) {
 }
 
 const USAGE = `Usage:
-  node lane-record.mjs write --ecosystem <id> --glob <pattern> [--glob <pattern>...] --out <file> [--base <ref>] [--repo <dir>] [--lines <file>]
+  node lane-record.mjs write --ecosystem <id> [--glob <pattern>...] --out <file> [--base <ref>] [--repo <dir>] [--lines <file>]
   node lane-record.mjs verify --record <file> --base <ref> [--ecosystem <id>] [--repo <dir>] [--lines <file>]
+write needs a --glob, and verify a globs list, unless --base holds docs/conventions/ecosystems/<id>.org.yaml.
 The assumed: lines come from --lines, else standard input. --repo must be the root of a git work tree.
 Each cited file is read at --base <ref>; write mode defaults to the merge-base with the default branch.
 Exit 0: written or verified. Exit 1: refused, nothing written. Exit 2: usage or I/O error.

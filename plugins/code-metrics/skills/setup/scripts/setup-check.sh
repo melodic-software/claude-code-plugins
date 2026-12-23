@@ -168,6 +168,7 @@ for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/
   language="${eco##*/}"
   language="${language%.yaml}"
   language="${language%.local}"
+  language="${language%.org}"
   ecos+=("$eco")
   languages+=("$language")
 done

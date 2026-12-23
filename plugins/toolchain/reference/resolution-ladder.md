@@ -36,6 +36,21 @@ needs beyond its tool on `PATH`, each entry a `name`, a read-only `probe`, an op
 `anchor`), `<project-dir>` (each root from `project-discovery`), `$REPO_ROOT`
 (`git rev-parse --show-toplevel`).
 
+## Org layer
+
+`docs/conventions/ecosystems/<ecosystem>.org.yaml` is the organization's baseline for the
+repository, written by a sync. It is a rung-1 layer between user-global and team. A key the team
+file or the personal override sets wins over it, a list is replaced whole, and every key they leave
+out comes from the org file.
+
+- An org file is a record of the repository's own. With only `<ecosystem>.org.yaml` the ecosystem is
+  recorded, and the repository is not one "with no ecosystem record of its own".
+- A layer that does not parse is reported and read as absent; the layers that parse still resolve.
+- Nothing writes the org file here. A difference goes in `<ecosystem>.yaml`, which then holds only
+  the keys that differ.
+- For `/toolchain:check --propose-records`, an org file alone does not stop a draft. Pass `write` no
+  `--glob` then: the draft holds only the keys the org record leaves out.
+
 ## Covered ecosystems
 
 No closed list decides which ecosystem ids a run accepts. An id is **covered** when any of these
@@ -80,6 +95,7 @@ order; stop at the first rung that yields it:
    in the consuming repo. Layer additively, **per key**, in this order. A later layer overrides
    earlier layers key-by-key and never replaces the base wholesale:
    `~/.claude/ecosystems/<ecosystem>.yaml` (user-global) →
+   `docs/conventions/ecosystems/<ecosystem>.org.yaml` (org, when present) →
    `docs/conventions/ecosystems/<ecosystem>.yaml` (team) →
    `docs/conventions/ecosystems/<ecosystem>.local.yaml` (personal override). Use the resolved
    values. A team or personal file absent there is read from the legacy `.claude/ecosystems/`;

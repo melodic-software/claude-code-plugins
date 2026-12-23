@@ -28,7 +28,8 @@ Sources, one adapter each:
               .claude/ecosystems/*.yaml of a name not there: each command line
               of check-cmd is an analyzer-pack-rule, of test-cmd a
               behavior-test, of build-cmd a compiler-setting, of fix-cmd a
-              formatter
+              formatter. A command of an <ecosystem>.org.yaml counts only while
+              the team's <ecosystem>.yaml does not set its key
   test files  tracked files named *.test.*, *.spec.*, *_test.*, test_*.* or
               *Tests.*, outside fixtures and testdata directories, one
               behavior-test row per file (a unit of files, not of test cases)
@@ -300,7 +301,15 @@ for f in docs/conventions/ecosystems/*.yaml .claude/ecosystems/*.yaml; do
   eco_n=$((eco_n + 1))
   name="${f##*/}"
   name="${name%.yaml}"
+  team=""
+  if [[ "$name" == *.org ]]; then
+    name="${name%.org}"
+    for team in "docs/conventions/ecosystems/$name.yaml" ".claude/ecosystems/$name.yaml" ""; do
+      [[ -r "$team" ]] && break
+    done
+  fi
   while IFS=$'\t' read -r key cmd; do
+    [[ -n "$team" ]] && grep -q "^$key:" "$team" && continue
     case "$key" in
       check-cmd) rung=analyzer-pack-rule ;;
       test-cmd) rung=behavior-test ;;

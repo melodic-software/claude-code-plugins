@@ -210,6 +210,10 @@ printf 'globs:\n  - "**/*.rs"\n' >"$eco_repo/docs/conventions/ecosystems/rust.ya
 out="$(bash "$SCRIPT" --repo-root "$eco_repo" --home "$fake")"
 assert_row "a record at the convention home is honored" "$out" "PASS  ecosystem rust.yaml +parses; its globs and enabled key are honored for language detection"
 assert_row "a legacy record the convention home shadows asks for its removal" "$out" "WARN  ecosystem .claude/ecosystems/rust.yaml +is not read: docs/conventions/ecosystems/rust.yaml takes its place; delete it"
+mv "$eco_repo/docs/conventions/ecosystems/rust.yaml" "$eco_repo/docs/conventions/ecosystems/rust.org.yaml"
+rm "$eco_repo/.claude/ecosystems/rust.yaml"
+out="$(bash "$SCRIPT" --repo-root "$eco_repo" --home "$fake")"
+assert_row "an org record alone is honored for its language" "$out" "PASS  ecosystem rust.org.yaml +parses; its globs and enabled key are honored for language detection"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

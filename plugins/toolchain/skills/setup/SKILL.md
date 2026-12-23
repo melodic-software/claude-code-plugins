@@ -36,6 +36,22 @@ Write only inside `$REPO_ROOT/docs/conventions/ecosystems/`, plus moving legacy
 plugin data directory; configuration lives in the consumer's tracked files. Also read the legacy
 `$REPO_ROOT/.claude/ecosystems/`.
 
+## Org baseline
+
+`$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.org.yaml`, when present, is the organization's
+record, written by a sync (the ladder's "Org layer"). It changes both actions:
+
+- **`check`** reports an ecosystem with only an org file as configured, and names the file each
+  resolved key comes from. The org file is validated as a complete record. The team file beside it
+  is validated against the contract's `ecosystem-override.schema.json`, which requires no key. INFO
+  each team key that repeats the org value, with "delete the key" as the remediation.
+- **`apply`** writes to `<ecosystem>.yaml` only the keys whose accepted value differs from the org
+  record, `globs` included. When none differs, write no file and say that the org record covers the
+  ecosystem. When a changed command has a `requires` entry in the org record, write that entry too,
+  `null` when the new command needs none.
+- **Never write, move or delete the org file.** The next sync undoes the edit. Say that a wrong
+  value there is corrected in the organization's standards repository.
+
 ## `check` (read-only)
 
 The contract schema (`ecosystem.schema.json`) is the single source of truth for the file shape.
