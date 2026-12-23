@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.6] - 2026-12-23
+
+### Changed
+
+- The audit scripts check each config file once per run instead of once per setting; findings and output are unchanged.
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
 ## [0.25.5] - 2026-12-23
 
 ### Changed
