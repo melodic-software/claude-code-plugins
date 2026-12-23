@@ -586,7 +586,7 @@ END {
     }
   }
   if (nentries == 0 && unbound != "") {
-    refuse("refused: the route's handler is a lambda or not exactly one method declaration in the tree; this adapter cannot bind it. Name the handler as Type.Method: " unbound)
+    refuse("refused: the route's handler is a lambda or not exactly one method declaration in the tree; this adapter cannot bind it. Name the handler as Type.Method, or for a lambda name a method it calls: " unbound)
     exit 3
   }
   if (nentries == 0) {
