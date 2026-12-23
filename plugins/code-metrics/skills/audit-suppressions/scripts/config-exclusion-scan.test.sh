@@ -297,8 +297,8 @@ printf '%s\n' \
   '"tests/**" = ["S105"]' \
   >"$LINE_REPO/pyproject.toml"
 printf '%s\n' 'exclude = [' '  "gen/[ab]*",' '  "dist/**",' ']' 'extend-exclude = ["[xy]/**",' '  "tmp/**"]' >"$LINE_REPO/ruff.toml"
-printf '%s\n' 'linters:' '  disable: [errcheck, gosec] # covered by review' '  exclude-dirs: ["third_party"]' >"$LINE_REPO/.golangci.yml"
-printf '%s\n' 'AllCops:' '  Exclude: ["db/schema.rb"]' >"$LINE_REPO/.rubocop.yml"
+printf '%s\n' 'linters:' '  disable: [errcheck, gosec] # covered by review' '  exclude-dirs: ["third_party"]' '  exclude-files: ["gen_[0-9]{1,2}.go$", plain.go]' >"$LINE_REPO/.golangci.yml"
+printf '%s\n' 'AllCops:' '  Exclude: ["db/schema.rb"]' 'Style/Foo:' "  Exclude: ['{vendor,db}/**/*', bin/setup]" >"$LINE_REPO/.rubocop.yml"
 line_summary="$(python3 "$SCANNER" --repo "$LINE_REPO" --json | python3 -c '
 import json, sys
 doc = json.load(sys.stdin)
@@ -311,9 +311,13 @@ assert_eq "editorconfig severities, ignore files, inline YAML lists and multi-li
 .golangci.yml:2 golangci-lint rule-disable errcheck - covered by review
 .golangci.yml:2 golangci-lint rule-disable gosec - covered by review
 .golangci.yml:3 golangci-lint path-exclusion - third_party -
+.golangci.yml:4 golangci-lint path-exclusion - gen_[0-9]{1,2}.go$ -
+.golangci.yml:4 golangci-lint path-exclusion - plain.go -
 .prettierignore:2 prettier path-exclusion - vendor/ vendored
 .prettierignore:4 prettier path-exclusion - dist/ build output
 .rubocop.yml:2 rubocop path-exclusion - db/schema.rb -
+.rubocop.yml:4 rubocop path-exclusion - bin/setup -
+.rubocop.yml:4 rubocop path-exclusion - {vendor,db}/**/* -
 pyproject.toml:3 ruff rule-disable E501 - long tables
 pyproject.toml:4 ruff rule-disable S101 - -
 pyproject.toml:7 ruff per-file-ignore S105 tests/** -

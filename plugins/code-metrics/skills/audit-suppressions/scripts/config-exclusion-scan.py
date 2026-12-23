@@ -471,7 +471,10 @@ def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionR
 
 
 def _inline_yaml_list(val: str) -> list[str]:
-    return [v.strip().strip("\"'") for v in val.strip("[]").split(",") if v.strip()]
+    items = re.findall(
+        r'"(?:\\.|[^"\\])*"|\'(?:[^\']|\'\')*\'|[^\s,][^,]*', val.strip("[]")
+    )
+    return [item.strip().strip("\"'") for item in items]
 
 
 _YAML_PATH_KEYS = frozenset(
