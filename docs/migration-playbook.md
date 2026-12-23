@@ -580,11 +580,11 @@ approval) and appear as standard tools. The connect cost differs by transport: a
 costs a **local process spawn on every session that enables the plugin**, used or not; an **HTTP/SSE/WS**
 server spawns no local process but still auto-connects (its trust prompt + tool-schema context cost).
 Tool-search deferral hides the tool *schema* from context until first use but does **not** defer the
-stdio spawn or the connect. That auto-start cost is why the default is **not** to ship MCP: exactly
-one marketplace plugin ships one (`miro`, the dedicated Miro board capability),
-and the discriminator below keeps it rare, reserved for a plugin genuinely useless without its server. A
-credentialed SHIP additionally ships `defaultEnabled: false`, so its server does not auto-start for
-consumers who never opt in.
+stdio spawn or the connect. That auto-start cost is why **no** marketplace plugin ships MCP:
+first-party custom servers (`miro`, `sql-server`) live in
+[`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers), and third-party
+remote HTTP servers (like Suno) are registered directly by users. A credentialed SHIP additionally
+ships `defaultEnabled: false`, so its server does not auto-start for consumers who never opt in.
 
 **Uniform discriminator, applied to every server with no exemptions:**
 
@@ -604,11 +604,11 @@ consumers who never opt in.
    `node <server>`, which sidesteps #58510 entirely. The plugin ships the server's own source with
    its `package.json` and `package-lock.json`, and the server installs its third-party packages on
    first launch, as [on-demand dependencies](contracts/on-demand-dependencies/README.md) requires.
-   Commit no `node_modules` and no bundle of third-party code. `miro` is the reference:
-   `node server/src/launch.ts` runs `npm ci --omit=dev --ignore-scripts` into a directory under
-   `${CLAUDE_PLUGIN_DATA}` keyed by the lockfile, and starts the server from there. When the install
-   fails it exits with the cause and the repair command on stderr. CI starts the server over stdio
-   twice and checks that it lists its tools and that the second start reuses the install.
+   Commit no `node_modules` and no bundle of third-party code: launch the server with
+   `npm ci --omit=dev --ignore-scripts` under `${CLAUDE_PLUGIN_DATA}` keyed by the lockfile, exit
+   with cause and repair command on failure, and verify two stdio starts in CI. (First-party custom
+   MCP servers moved to
+   [`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers).)
 
    A SHIP that connects to a **credentialed external service** ships `defaultEnabled: false`. It
    installs disabled and the consumer opts in, so enabling the marketplace does not auto-start a
@@ -657,26 +657,21 @@ and its total size is limited ([user configuration](https://code.claude.com/docs
 So the `.nvmrc`/fnm layer stays repo-bound, but the Windows-`npx` concern travels with any
 `npx`-spawning SHIP.
 
-**Consuming a sibling plugin's MCP tools (first instance: `event-storming` → `miro`).** When plugin A's
-skill drives plugin B's bundled MCP server, three rules hold:
+**Consuming a sibling plugin's MCP tools.** When plugin A's skill drives plugin B's bundled server
+(standalone servers in [`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers)
+register directly under their own server key, e.g. `mcp__miro__…`), three rules hold:
 
 - **Namespaced tool names.** A plugin-bundled server's tools are callable as
-  `mcp__plugin_<plugin>_<server>__<tool>`, so for `miro` that is `mcp__plugin_miro_miro__miro_create_board`
-  ([mcp reference](https://code.claude.com/docs/en/mcp)). A bare `miro_*` name, or a bare-server-key
-  `mcp__miro__…`, does **not** resolve for a plugin-bundled server. Any *declarative* reference
-  (a skill's `allowed-tools`, a permission rule, a subagent `tools` field, a hook matcher) must use the
-  full prefixed form; a matcher against the bare server key never fires. In model-facing prose the
-  runtime resolves the tool the model actually calls, so a skill may name tools by their bare
-  conceptual `<tool>` **provided it states once** that those names denote the provider's tools under
-  the `mcp__plugin_<plugin>_<server>__` prefix (`simulation` does this in its availability gate).
-- **Availability gate probes the prefixed form.** The consumer detects the capability by checking a
-  prefixed tool (`mcp__plugin_miro_miro__miro_list_boards`), not a bare name. Otherwise the gate can
-  never fire and the consumer silently stays in its degraded default forever.
-- **Soft dependency, never bundle-or-fork.** The consumer does not bundle the provider's server nor
-  hard-depend on it: it keeps its no-server default (here structured-markdown), documents that the
-  enhanced path requires the separately-enabled provider plugin, and degrades gracefully when the
-  provider's tools are absent. This is the cross-plugin form of the "swap the MCP server, not a
-  pluggable abstraction; declare the dependency, don't fork" rule above.
+  `mcp__plugin_<plugin>_<server>__<tool>`
+  ([mcp reference](https://code.claude.com/docs/en/mcp)); bare `<tool>` or `mcp__<server>__…` names
+  do **not** resolve. Declarative references (`allowed-tools`, permission rules, subagent `tools`,
+  hook matchers) must use the full prefixed form; prose may name conceptual `<tool>` after stating
+  the live prefix once.
+- **Availability gate probes the prefixed form.** Detect the capability via a prefixed tool (or
+  `__<tool>` suffix across any prefix), never a bare name.
+- **Soft dependency, never bundle-or-fork.** Keep a no-server default (e.g. `event-storming`'s
+  markdown default), document the separately configured MCP server, and degrade gracefully when
+  absent.
 
 ## Plugin-form caveats (works in-repo, breaks as a plugin)
 
@@ -810,10 +805,10 @@ interpolation, or what a plugin may bundle.
      outright: it is arbitrary code execution in a workspace the consumer never trusted.
      `harness-config:audit-permission-grants` check P1 detects exactly these shapes and is the
      mechanical half of this criterion.
-2. **MCP servers: `.mcp.json` / inline in `plugin.json`.** `miro` is the only plugin that ships a
-   **local** `stdio`, bundled server (its record in
-   [the review log](plugin-acceptance-security-reviews.md#review-record-miro-first-party-mcp-server-accept-2026-07-12));
-   no plugin ships a **remote** server, which remains the higher-scrutiny case. A plugin's MCP server **starts automatically when the plugin is enabled**
+2. **MCP servers: `.mcp.json` / inline in `plugin.json`.** No marketplace plugin currently ships a
+   local or remote MCP server (first-party custom MCP servers live in
+   [`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers)); a remote
+   server remains the higher-scrutiny case. A plugin's MCP server **starts automatically when the plugin is enabled**
    (subject to per-server approval), unless it ships `defaultEnabled: false`. Check: the server host/URL and who runs it (first-party vs a third party you're delegating trust
    to); transport (local `stdio` vs remote `http`/`sse`/`ws`); **what data leaves the machine**, since a remote
    server receives whatever Claude sends and, if it returns external content, is a prompt-injection vector

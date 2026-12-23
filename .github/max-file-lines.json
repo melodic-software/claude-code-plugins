@@ -588,10 +588,6 @@
       "maxLines": 1371,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/miro/lib/prerequisites.mjs": {
-      "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/multi-agent/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -1099,22 +1095,6 @@
     "plugins/spelling/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/sql-server/lib/prerequisites.mjs": {
-      "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/sql-server/README.md": {
-      "maxLines": 1087,
-      "reason": "Legacy oversize reference/documentation file pending split"
-    },
-    "plugins/sql-server/test/mcp/hot-reload.test.mjs": {
-      "maxLines": 1037,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/sql-server/test/mcp/server.test.mjs": {
-      "maxLines": 1011,
-      "reason": "Legacy oversize test suite pending split"
     },
     "plugins/testing-hooks/lib/prerequisites.mjs": {
       "maxLines": 1031,
