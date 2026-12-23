@@ -50,10 +50,10 @@ sections that no longer matches this record.
 
 *Claim:* settings alone never evidence `L1` on native Windows. `sandbox.enabled` and
 `sandbox.failIfUnavailable` both default to `false`. With `sandbox.enabled: true` on an
-unsupported platform the sandbox cannot start (the Get started warning treats an unsupported
+unsupported platform the sandbox cannot start (the `sandbox.failIfUnavailable` section treats an unsupported
 platform as that case). From Claude Code 2.1.328, with `failIfUnavailable` not `true`, the next
 sandboxed Bash command is refused with a message that the sandbox is off for the session. That
-changelog entry does not say what later commands do, and the Get started warning still says
+changelog entry does not say what later commands do, and the `sandbox.failIfUnavailable` section still says
 commands run unsandboxed. Either reading leaves no OS boundary: the refusal adds none, and a
 reported degrade is still a degrade, so with no `L2` substrate the ladder's fail-closed rule
 blocks autonomous dispatch. What `failIfUnavailable: true` does at startup, locally and in an
