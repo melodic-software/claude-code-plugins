@@ -96,6 +96,7 @@ psf__anchor() {
 psf__to_pwsh() {
   local i a
   PSF__P="$1"
+  [[ -n "$1" ]] || return 0
   psf__has_cygpath || return 0
   for i in "${!PSF_ANCHORS[@]}"; do
     a="${PSF_ANCHORS[i]}"
@@ -122,11 +123,8 @@ psf_init() {
   fi
   [[ "$PSF_HERE" == /* || "$PSF_HERE" == [A-Za-z]:[\\/]* ]] || PSF_HERE="$PWD/$PSF_HERE"
   psf__anchor "$PSF_STATE" "$1" "$PSF_HERE" "${CHECKS_TMP:-}"
-  PSF_STATE_ARG=""
-  if [[ -n "$PSF_STATE" ]]; then
-    psf__to_pwsh "$PSF_STATE"
-    PSF_STATE_ARG="$PSF__P"
-  fi
+  psf__to_pwsh "$PSF_STATE"
+  PSF_STATE_ARG="$PSF__P"
   psf__to_pwsh "$1"
   PSF_ROOT_ARG="$PSF__P"
   psf__to_pwsh "$PSF_HERE/psscriptanalyzer.ps1"
@@ -163,17 +161,13 @@ psf_settings_rel() {
 }
 
 psf_run() {
-  local dir="$RT_DIR" rc ranges="" go="" settings
+  local dir="$RT_DIR" rc ranges go settings
   RT_DIR="$1"
   shift
-  if [[ -n "${PSF_RANGES:-}" ]]; then
-    psf__to_pwsh "$PSF_RANGES"
-    ranges="$PSF__P"
-  fi
-  if [[ -n "${PSF_GO:-}" ]]; then
-    psf__to_pwsh "$PSF_GO"
-    go="$PSF__P"
-  fi
+  psf__to_pwsh "${PSF_RANGES:-}"
+  ranges="$PSF__P"
+  psf__to_pwsh "${PSF_GO:-}"
+  go="$PSF__P"
   psf__to_pwsh "$dir/$PSF_SETTINGS"
   settings="$PSF__P"
   PATH="$PSF_PATH" RT_BIN="$PSF_BIN" PSF_PS1="$PSF_PS1_ARG" PSSA_RANGES="$ranges" PSSA_GO="$go" \
@@ -184,17 +178,7 @@ psf_run() {
 }
 
 psf_module_missing() {
-  if checks_skip_listed PSScriptAnalyzer; then
-    printf 'SKIPPED: PSScriptAnalyzer (missing)\n' >&2
-    return 1
-  fi
-  if checks_is_agent; then
-    printf 'FAIL: PSScriptAnalyzer missing. Install: %s\n' "$PSF_INSTALL_MOD" >&2
-    printf 'To skip only while PSScriptAnalyzer is missing: git -c checks.skipmissing=PSScriptAnalyzer %s ...\n' "$(checks_git_verb)" >&2
-    return 2
-  fi
-  printf 'NOTICE: PSScriptAnalyzer missing, so this check did not run. Install: %s\n' "$PSF_INSTALL_MOD" >&2
-  return 1
+  RT_BIN="" RT_TOOL=PSScriptAnalyzer RT_INSTALL="$PSF_INSTALL_MOD" rt_require
 }
 
 psf_trust_notice() {
@@ -207,9 +191,7 @@ psf_trust_notice() {
         verdict=GATE
         marker="${line#PSSA_TRUST GATE }"
         ;;
-      "PSSA_TRUST NOSTORE") verdict=NOSTORE ;;
-      "PSSA_TRUST UNVERIFIABLE") verdict=UNVERIFIABLE ;;
-      "PSSA_TRUST UNPINNABLE") verdict=UNPINNABLE ;;
+      "PSSA_TRUST "*) verdict="${line#PSSA_TRUST }" ;;
       *) ;;
     esac
   done <"$1"

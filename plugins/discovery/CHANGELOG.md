@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.5.4] - 2026-12-23
+
+### Changed
+
+- Simplified the slice-check scripts, the turn report and the research-sweep workflow; their results and output are unchanged.
+
 ## [4.5.3] - 2026-12-23
 
 ### Changed

@@ -1,4 +1,4 @@
-import type { Look } from './sky.js'
+import type { Look, Stop } from './sky.js'
 
 /** One part of the scene. Every field is an SVG fragment string (style is CSS text, with no tags). */
 export type Part = {
@@ -52,10 +52,29 @@ export function pts(points: readonly (readonly [number, number])[]): string {
   return points.map(([x, y]) => `${f(x)},${f(y)}`).join(' ')
 }
 
-/** Inches on the back-wall plane to viewBox units. */
-export function inch(v: number): number {
-  return v * U
+/** `f` without the zero before the decimal point. */
+export const fShort = (v: number): string => f(v).replace(/^(-?)0\./, '$1.')
+
+/** Two decimal places, without the zero before the decimal point of a positive number. */
+export const num2 = (v: number): string => String(Math.round(v * 100) / 100).replace(/^0\./, '.')
+
+export const stops = (list: readonly Stop[]): string =>
+  list.map(([o, c, a]) => `<stop offset="${num2(o)}" stop-color="${c}"${a === undefined ? '' : ` stop-opacity="${num2(a)}"`}/>`).join('')
+
+export const rect = (x: number, y: number, w: number, h: number, fill: string, extra = ''): string =>
+  `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${fill}"${extra}/>`
+export const ell = (cx: number, cy: number, rx: number, ry: number, fill: string, extra = ''): string =>
+  `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${fill}"${extra}/>`
+export const poly = (p: readonly (readonly [number, number])[], fill: string, extra = ''): string => `<polygon points="${pts(p)}" fill="${fill}"${extra}/>`
+export const path = (d: string, fill: string, extra = ''): string => `<path d="${d}" fill="${fill}"${extra}/>`
+
+type Rgb = readonly [number, number, number]
+export function hexToRgb(c: string): Rgb {
+  const byte = (i: number): number => parseInt(c.slice(i, i + 2), 16)
+  return [byte(1), byte(3), byte(5)]
 }
+export const rgbToHex = (v: Rgb): string =>
+  '#' + v.map(x => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('')
 
 /** What the person has switched on. Every part draws itself for any combination. */
 export type State = {

@@ -122,6 +122,7 @@ scopes::installed_registry_to INSTALLED_JSON "${HOOK_COVERAGE_INSTALLED_JSON:-}"
 
 SCOPES=()
 SCOPE_LABELS=()
+declare -A SCOPE_FILE=()
 add_scope() {
   [[ -f "$1" ]] || return 0
   if ! jq empty "$1" 2>/dev/null; then
@@ -132,12 +133,12 @@ add_scope() {
   fi
   SCOPES+=("$1")
   SCOPE_LABELS+=("$2")
+  SCOPE_FILE[$2]="$1"
 }
 
 PARTIAL=0
 UNREADABLE=()
 LEVER_STATE=complete
-declare -A BAD_CATALOG=()
 
 add_scope "${PROJECT_ROOT%/}/.claude/settings.json" "project"
 add_scope "${PROJECT_ROOT%/}/.claude/settings.local.json" "local"
@@ -249,20 +250,12 @@ for i in "${!SCOPES[@]}"; do
 done
 
 declare -A ENABLED_STATE=()
-merge_enabled_plugins() {
-  local label="$1" i
-  for i in "${!SCOPE_LABELS[@]}"; do
-    if [[ "${SCOPE_LABELS[$i]}" == "$label" ]]; then
-      while IFS=$'\t' read -r pk pv; do
-        [[ -z "$pk" ]] && continue
-        ENABLED_STATE[$pk]="$pv"
-      done < <(jqs -r '(.enabledPlugins // {}) | to_entries[] | [.key, (.value | tostring)] | @tsv' "${SCOPES[$i]}")
-      return 0
-    fi
-  done
-}
 for label in user project local; do
-  merge_enabled_plugins "$label"
+  [[ -n "${SCOPE_FILE[$label]:-}" ]] || continue
+  while IFS=$'\t' read -r pk pv; do
+    [[ -z "$pk" ]] && continue
+    ENABLED_STATE[$pk]="$pv"
+  done < <(jqs -r '(.enabledPlugins // {}) | to_entries[] | [.key, (.value | tostring)] | @tsv' "${SCOPE_FILE[$label]}")
 done
 ENABLED=()
 for pk in "${!ENABLED_STATE[@]}"; do
@@ -363,22 +356,20 @@ canon_dir_to() {
 }
 
 resolve_marketplace_dir_to() {
-  local _name="$2" label i base rel known
+  local _name="$2" label base rel known
   for label in project local user; do
-    for i in "${!SCOPE_LABELS[@]}"; do
-      [[ "${SCOPE_LABELS[$i]}" == "$label" ]] || continue
-      # shellcheck disable=SC2016  # $n is a jq --arg binding, not a shell variable
-      rel="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg n "$_name" '
-        ((.extraKnownMarketplaces // {})[$n] // {})
-        | (.source // {})
-        | select(type == "object" and .source == "directory")
-        | .path // empty | tostring
-      ' <"${SCOPES[$i]}")"
-      [[ -n "$rel" ]] || continue
-      if [[ "$label" == "user" ]]; then base="$(dirname "$USER_DIR")"; else base="$PROJECT_ROOT"; fi
-      join_path_to "$1" "$base" "$rel" || return 3
-      return 0
-    done
+    [[ -n "${SCOPE_FILE[$label]:-}" ]] || continue
+    # shellcheck disable=SC2016  # $n is a jq --arg binding, not a shell variable
+    rel="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg n "$_name" '
+      ((.extraKnownMarketplaces // {})[$n] // {})
+      | (.source // {})
+      | select(type == "object" and .source == "directory")
+      | .path // empty | tostring
+    ' <"${SCOPE_FILE[$label]}")"
+    [[ -n "$rel" ]] || continue
+    if [[ "$label" == "user" ]]; then base="$(dirname "$USER_DIR")"; else base="$PROJECT_ROOT"; fi
+    join_path_to "$1" "$base" "$rel" || return 3
+    return 0
   done
   [[ -n "$USER_DIR" ]] || return 1
   known="$USER_DIR/plugins/known_marketplaces.json"
@@ -405,7 +396,8 @@ load_marketplace() {
   catalog="${mdir%/}/.claude-plugin/marketplace.json"
   [[ -f "$catalog" ]] || return 0
   if ! tr -d '\r' <"$catalog" | jq empty 2>/dev/null; then
-    MKT_STATE[$mkt]=bad
+    UNREADABLE+=("marketplace:$mkt: its .claude-plugin/marketplace.json is not valid JSON; plugins it lists resolve through the registry cache instead")
+    PARTIAL=1
     return 0
   fi
   MKT_DIR[$mkt]="$mdir"
@@ -431,7 +423,6 @@ marketplace_plugin_path_to() {
   _mkt="${_key##*@}"
   [[ -n "${MKT_STATE[$_mkt]+x}" ]] || load_marketplace "$_mkt"
   case "${MKT_STATE[$_mkt]}" in
-    bad) return 2 ;;
     network) return 3 ;;
     ok) ;;
     *) return 1 ;;
@@ -448,14 +439,6 @@ REGISTRY_FALLBACKS=0
 for key in ${ENABLED+"${ENABLED[@]}"}; do
   marketplace_plugin_path_to mpath "$key"
   mrc=$?
-  if [[ $mrc -eq 2 ]]; then
-    bad_mkt="${key##*@}"
-    if [[ -z "${BAD_CATALOG[$bad_mkt]:-}" ]]; then
-      BAD_CATALOG[$bad_mkt]=1
-      UNREADABLE+=("marketplace:$bad_mkt: its .claude-plugin/marketplace.json is not valid JSON; plugins it lists resolve through the registry cache instead")
-      PARTIAL=1
-    fi
-  fi
   if [[ $mrc -eq 3 ]]; then
     PLUGIN_STATUS+=("$key	NOT-CHECKED	its marketplace or plugin folder is a network path	")
     UNREADABLE+=("plugin:$key: its marketplace or plugin folder is a network path, so it was not checked")

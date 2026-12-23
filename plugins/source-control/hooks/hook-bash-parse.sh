@@ -94,6 +94,10 @@ def bind:
 | if any($all[]; risky) or $nlit > 0 or ($na + $nf) != 1 or ($b | length) != 1 or any($uses[]; . <= $b[0].at) then empty
   else ($b[0].k, $b[0].v[]) end'
 
+hook::_bps_find_shfmt() {
+  hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; }
+}
+
 hook::bash_binding() {
   HOOK_BIND_KIND=""
   HOOK_BIND_VALUES=()
@@ -103,7 +107,7 @@ hook::bash_binding() {
   [[ "$1" =~ $__hb_re ]] || return 1
   __hb_n=${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}
   [[ "$__hb_n" =~ $HOOK_BIND_SPECIAL_RE ]] && return 1
-  hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || return 1
+  hook::_bps_find_shfmt || return 1
   hash jq 2>/dev/null || return 1
   __hb_sh=$(hash -t shfmt) || return 1
   command -v timeout >/dev/null 2>&1 && __hb_to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
@@ -259,7 +263,7 @@ hook::_bps_shfmt_to() {
       fi
     done
   fi
-  hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || {
+  hook::_bps_find_shfmt || {
     HOOK_BPS_FAIL="shfmt is not on PATH"
     hook::_bps_install_note
     return 1
@@ -463,7 +467,7 @@ hook::_bps_tree_word() {
 
 # shellcheck disable=SC2154,SC2034  # the __hu_b* names are hook::bash_parse_segments_shfmt's
 hook::_bps_tree_decode() {
-  local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bps __hu_bnl __hu_bstrip __hu_bquoted __hu_bsub __hu_bempty __hu_bfirst
+  local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bps __hu_bnl __hu_bstrip __hu_bquoted __hu_bsub __hu_bempty __hu_bfirst __hu_bwin
   local __hu_bcn=${#__hu_bcmd}
   __hu_bp=0 __hu_bps=0
   while ((__hu_bi < __hu_bn)); do
@@ -521,9 +525,15 @@ hook::_bps_tree_decode() {
         __hu_be=$__hu_bs
         __hu_bc=0
         __hu_bfirst=1
+        __hu_bwin=""
         while ((__hu_be < __hu_bcn)); do
-          __hu_bl=${__hu_bcmd:__hu_be}
-          __hu_bl=${__hu_bl%%$'\n'*}
+          if [[ "$__hu_bwin" != *$'\n'* ]]; then
+            __hu_bwin=${__hu_bcmd:__hu_be:4096}
+            [[ "$__hu_bwin" == *$'\n'* ]] || __hu_bwin=${__hu_bcmd:__hu_be}
+          fi
+          __hu_bl=${__hu_bwin%%$'\n'*}
+          __hu_bwin=${__hu_bwin:${#__hu_bl}+1}
+          ((${#__hu_bwin} > 4096)) && __hu_bwin=""
           __hu_be=$((__hu_be + ${#__hu_bl} + 1))
           if ((__hu_bstrip)); then
             while [[ "$__hu_bl" == $'\t'* ]]; do __hu_bl=${__hu_bl#?}; done
@@ -602,16 +612,15 @@ hook::_bps_tree_decode() {
   done
 }
 
-hook::_bps_hd_check() {
-  local __hu_km=$1 __hu_ke __hu_kh __hu_ks __hu_kn __hu_ki __hu_kc __hu_kf=0 __hu_kb=0
-  shift 2
+# shellcheck disable=SC2154  # __hu_bsoft is hook::bash_parse_segments_shfmt's
+hook::_bps_give_up() {
+  ((__hu_bsoft)) && return 1
+  hook::_bps_refuse
+}
+
+hook::_bps_hd_known() {
+  local __hu_ke __hu_kh __hu_ks __hu_kn __hu_ki __hu_kc __hu_kf
   for __hu_ke in ${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}; do
-    __hu_kb=$((__hu_kb + 1))
-    [[ "$__hu_km" == joined ]] && ((__hu_kb == 1)) && continue
-    [[ "$__hu_km" == map ]] || {
-      __hu_kf=0
-      break
-    }
     __hu_ks=${__hu_ke%% *}
     __hu_ke=${__hu_ke#* }
     __hu_kn=${__hu_ke%% *}
@@ -628,13 +637,20 @@ hook::_bps_hd_check() {
         break
       }
     done
-    ((__hu_kf)) || break
+    ((__hu_kf)) || return 1
   done
-  ((__hu_kb == 0 || __hu_kf)) && return 0
-  [[ "$__hu_km" == joined ]] && ((__hu_kb == 1)) && return 0
+}
+
+hook::_bps_hd_check() {
+  local __hu_km=$1
+  shift
+  case "$__hu_km" in
+    none) ((${#HOOK_HEREDOC_BODIES[@]} == 0)) && return 0 ;;
+    joined) ((${#HOOK_HEREDOC_BODIES[@]} <= 1)) && return 0 ;;
+    *) hook::_bps_hd_known "$@" && return 0 ;;
+  esac
   HOOK_BPS_FAIL="a here-doc only a second reading of the command sees"
-  ((__hu_bsoft)) && return 1
-  hook::_bps_refuse
+  hook::_bps_give_up
 }
 
 # shellcheck disable=SC2034  # HOOK_SEG_* are read by the callback's caller
@@ -650,23 +666,15 @@ hook::bash_parse_segments_shfmt() {
   HOOK_BPS_PARSES=$((${HOOK_BPS_PARSES:-0} + 1))
   if ((HOOK_BPS_PARSES > HOOK_BPS_MAX_PARSES)); then
     HOOK_BPS_FAIL="more than $HOOK_BPS_MAX_PARSES parses for one command (nested second readings)"
-    ((__hu_bsoft)) && return 1
-    hook::_bps_refuse
+    hook::_bps_give_up || return 1
   fi
   local -a __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
-  if ! hook::_bps_shfmt_to __hu_bout "$__hu_bcmd"; then
-    ((__hu_bsoft)) && return 1
-    hook::_bps_refuse
-  fi
+  hook::_bps_shfmt_to __hu_bout "$__hu_bcmd" || hook::_bps_give_up || return 1
   eval "__hu_bt=($__hu_bout)"
-  hook::_c_locale hook::_bps_tree_decode || {
-    ((__hu_bsoft)) && return 1
-    hook::_bps_refuse
-  }
+  hook::_c_locale hook::_bps_tree_decode || hook::_bps_give_up || return 1
   if ((__hu_bext)); then
     HOOK_BPS_FAIL="an extglob pattern, which shfmt and bash do not read the same way"
-    ((__hu_bsoft)) && return 1
-    hook::_bps_refuse
+    hook::_bps_give_up || return 1
   fi
   local __hu_s __hu_w=0 __hu_r=0 __hu_a __hu_c __hu_x __hu_hm __hu_hl
   local -a __hu_argv=()
@@ -693,7 +701,7 @@ hook::bash_parse_segments_shfmt() {
   if [[ -n "$__hu_sp" ]]; then
     HOOK_HEREDOC_BODIES=()
     hook::bash_parse_segments_shfmt "$__hu_sp" "$__hu_bcb" "$__hu_bsoft" "$__hu_bspan" || return 1
-    hook::_bps_hd_check map "$__hu_sp" ${__hu_spins[@]+"${__hu_spins[@]}"} || return 1
+    hook::_bps_hd_check map ${__hu_spins[@]+"${__hu_spins[@]}"} || return 1
   fi
   for __hu_x in ${__hu_bt_more[@]+"${__hu_bt_more[@]}"}; do
     HOOK_HEREDOC_BODIES=()
@@ -704,7 +712,7 @@ hook::bash_parse_segments_shfmt() {
       __hu_hl="an unquoted here-doc body, its backslash-newlines joined, after a \`: <<DELIMITER\` first line"
     fi
     hook::bash_parse_segments_shfmt "$__hu_x" "$__hu_bcb" "$__hu_bsoft" "$__hu_hl" || return 1
-    hook::_bps_hd_check "$__hu_hm" "$__hu_x" || return 1
+    hook::_bps_hd_check "$__hu_hm" || return 1
   done
   # Set last: a callback's own parse would overwrite it.
   # shellcheck disable=SC2034  # result global is consumed by the sourcing guard

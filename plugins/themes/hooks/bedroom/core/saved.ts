@@ -37,6 +37,7 @@ export type Saved = {
 /** The sound's volume when none is saved, 0 to 100. */
 export const DEFAULT_VOLUME = 70
 export const volumeOf = (kept: Saved): number => kept.volume ?? DEFAULT_VOLUME
+export const objectsOn = (kept: Saved): boolean => kept.objects ?? true
 
 /** The window's width over its height. The backdrop fills the whole app window, so a click is mapped with it. */
 export const DEFAULT_ASPECT = 2000 / 1062
@@ -49,7 +50,8 @@ export function current(): Saved {
 }
 
 const number = (value: unknown, fallback: number): number => (typeof value === 'number' && Number.isFinite(value) ? value : fallback)
-const TITLE_KEYS = ['console', 'tape', 'pennant', 'pennant-top'] as const
+/** The places in the room a title is kept for. */
+export const TITLE_KEYS = ['console', 'tape', 'pennant', 'pennant-top'] as const
 
 function titlesOf(value: unknown): Titles {
   if (typeof value !== 'object' || value === null) return {}

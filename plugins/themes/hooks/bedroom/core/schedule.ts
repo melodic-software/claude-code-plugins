@@ -44,8 +44,12 @@ export function shaderStartedAt(): number | undefined {
   return shaderFrom
 }
 
-/** From a hurry flip sent to the shader taking it: the app eases screen about 510 ms after the redraw, then holds ACCEPT.screen s. */
-const HURRY_TAKEN_MS = 510 + ACCEPT.screen * 1000
+/** The app starts easing a value about this long after a redraw is asked. */
+export const APP_EASE_MS = 510
+/** From a screen code sent to the shader taking it: the app's delay, then the ACCEPT.screen s the code must hold still. */
+export const SCREEN_TAKEN_MS = APP_EASE_MS + ACCEPT.screen * 1000
+/** From the tick to the shader taking the minute it sends: the clock column takes a minute once it has stood still 0.4 s. */
+export const TAKEN_MS = APP_EASE_MS + 400
 
 /**
  * Whether the shader runs one of its own timed events (a scheduled strike, the hallway's pass or light) that falls at
@@ -54,7 +58,7 @@ const HURRY_TAKEN_MS = 510 + ACCEPT.screen * 1000
  */
 export function scheduledEventShows(at: number, hurrySentAt: number): boolean {
   if (shaderFrom === undefined || at < shaderFrom + EVENTS.after * 1000) return false
-  return at >= hurrySentAt + HURRY_TAKEN_MS + HURRY.seconds * 1000
+  return at >= hurrySentAt + SCREEN_TAKEN_MS + HURRY.seconds * 1000
 }
 
 /**

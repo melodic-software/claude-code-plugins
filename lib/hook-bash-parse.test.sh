@@ -52,6 +52,36 @@ rc=0
 HOOK_BPS_MAX_PARSES=0 hook::bash_parse_segments_shfmt 'echo ok' collect 1 >/dev/null 2>&1 || rc=$?
 if [[ "$rc" -eq 1 ]]; then ok "bash_parse_segments_shfmt soft mode returns 1 on max parses"; else fail "soft mode max parses rc=$rc"; fi
 
+printf -v long '%5000s' ''
+long=${long// /é}
+printf -v many 'line %s\n' {1..1500}
+hd_want() {
+  local LC_ALL=C pre=$1 body=$2 delim=$3
+  printf '%s %s 1 1 %s' "${#pre}" "$((${#pre} + ${#body} + ${#delim} + $4))" "$delim"
+}
+hd_check() {
+  local label=$1 cmd=$2 i same=1
+  shift 2
+  hook::bash_parse_segments_shfmt "$cmd" collect 1 || same=0
+  ((${#HOOK_HEREDOC_BODIES[@]} == $#)) || same=0
+  for ((i = 0; same && i < $#; i++)); do
+    [[ "${HOOK_HEREDOC_BODIES[i]}" == "${*:i+1:1}" ]] || same=0
+  done
+  if ((same)); then ok "$label"; else fail "$label: ${HOOK_HEREDOC_BODIES[*]} want $*"; fi
+}
+hd_open=$'cat <<\'EOF\'\n'
+hd_check "a here-doc body of many lines keeps its offsets" "$hd_open$many"$'EOF\necho x' "$(hd_want "$hd_open" "$many" EOF 1)"
+hd_body="a"$'\n'"$long"$'\n'"$many$long$long"$'\nb\n'
+hd_check "a here-doc body with long lines keeps its offsets" "${hd_open}${hd_body}EOF" "$(hd_want "$hd_open" "$hd_body" EOF 0)"
+hd_first="$hd_open$many"$'EOF\n'
+hd_check "a second here-doc is read from its own start" "$hd_first$hd_open$hd_body"$'EOF\n' \
+  "$(hd_want "$hd_open" "$many" EOF 1)" "$(hd_want "$hd_first$hd_open" "$hd_body" EOF 1)"
+
+printf -v wide '%0120000d\n' 0
+TIMEFORMAT=%U
+cpu=$({ time hook::bash_parse_segments_shfmt "$hd_open$wide"$'EOF\necho x' collect 1 >/dev/null 2>&1; } 2>&1) || cpu="failed $cpu"
+if [[ "$cpu" =~ ^[0-3][.,] ]]; then ok "a 120000-character here-doc line is read in linear time"; else fail "120000-character here-doc line: $cpu s of CPU, want under 4"; fi
+
 rc=0
 out=$(hook::bash_parse_segments 'for row in 1 2; do cs=$(echo a b); for c in ${=cs}; do echo "$c"; done; done' collect 2>&1) || rc=$?
 if [[ "$rc" -eq 2 && "$out" == *"parses as zsh"* && "$out" == *'${=NAME}, zsh word splitting'* && "$out" == *"read -ra"* ]]; then
