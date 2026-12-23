@@ -20,10 +20,6 @@ import { basename, dirname, join, relative, sep } from "node:path";
 
 export const GLOBAL_SHARD = "_global";
 
-function compareStrings(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
 export function shardNameForPath(rel) {
   const parts = rel.split("/");
   if (parts.length >= 3 && parts[0] === "plugins" && parts[1]) {
@@ -103,7 +99,7 @@ export function loadShardedBaseline(baselinePath, options) {
 
   const names = readdirSync(baselinePath)
     .filter((name) => name.endsWith(suffix))
-    .sort(compareStrings);
+    .sort();
   for (const name of names) {
     const filePath = join(baselinePath, name);
     if (!statSync(filePath).isFile()) continue;
@@ -151,7 +147,7 @@ export function writeShardedBaseline(baselinePath, entries, options) {
     bucket.set(key, value);
   }
 
-  for (const shard of [...grouped.keys()].sort(compareStrings)) {
+  for (const shard of [...grouped.keys()].sort()) {
     const target = join(baselinePath, `${shard}${suffix}`);
     if (changedShards !== null && !changedShards.has(shard) && existsSync(target)) {
       continue;
@@ -159,7 +155,7 @@ export function writeShardedBaseline(baselinePath, entries, options) {
     writeIfChanged(target, formatShard(shard, grouped.get(shard)));
   }
 
-  for (const name of readdirSync(baselinePath).sort(compareStrings)) {
+  for (const name of readdirSync(baselinePath).sort()) {
     if (!name.endsWith(suffix)) continue;
     const shard = name.slice(0, -suffix.length);
     if (!grouped.has(shard)) {
