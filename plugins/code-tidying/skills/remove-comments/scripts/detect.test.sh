@@ -149,10 +149,6 @@ printf '%s\n' "$CLEAN" >"$PATHS"
 pf_out="$(bash "$DETECT" --paths-file "$PATHS")"
 assert_contains "paths-file target audited" "$pf_out" "Summary file: $CLEAN"
 
-missing_val_exit=0
-timeout 10 bash "$DETECT" --paths-file >/dev/null 2>&1 || missing_val_exit=$?
-assert_exit "--paths-file with missing value exits 2" 2 "$missing_val_exit"
-
 REPO8="$TEST_TMPDIR/repo8"
 SUBDIR="$REPO8/sub/nested"
 mkdir -p "$SUBDIR"
@@ -752,19 +748,21 @@ assert_not_contains "a hand-written 'do not edit the order below' gets no upstre
 assert_contains "the hand-written file's finding still counts" "$marker_out" "Summary file: $REPOUP/order.py | T1=1"
 
 printf '%s\n' '# comment' '' 'synced.py' 'gen/*' >"$REPOUP/excludes.txt"
-ex_out="$(cd "$REPOUP" && bash "$DETECT" --exclude-from excludes.txt synced.py plain.py gen/out.js)"
-assert_contains "--exclude-from reports the excluded count" "$ex_out" "Note: excluded 2 file(s) by --exclude-from"
+ex_out="$(cd "$REPOUP" && bash "$DETECT" --exclude-from excludes.txt synced.py synced.py plain.py gen/out.js)"
+assert_contains "--exclude-from counts each excluded file once" "$ex_out" "Note: excluded 2 file(s) by --exclude-from"
 assert_not_contains "--exclude-from skips a matching file" "$ex_out" "Summary file: $REPOUP/synced.py"
 assert_not_contains "--exclude-from skips a matching glob" "$ex_out" "Summary file: $REPOUP/gen/out.js"
 assert_contains "--exclude-from keeps a non-matching file" "$ex_out" "Summary file: $REPOUP/plain.py"
 assert_contains "--exclude-from leaves the summary counting the rest" "$ex_out" "Summary total: files=1 T1=1 T2=0 T3=0"
 
-ex_missing_exit=0
-(cd "$REPOUP" && bash "$DETECT" --exclude-from nope.txt plain.py >/dev/null 2>&1) || ex_missing_exit=$?
-assert_exit "--exclude-from with a missing file exits 2" 2 "$ex_missing_exit"
-ex_noval_exit=0
-timeout 10 bash "$DETECT" --exclude-from >/dev/null 2>&1 || ex_noval_exit=$?
-assert_exit "--exclude-from with no value exits 2" 2 "$ex_noval_exit"
+for file_flag in --exclude-from --paths-file; do
+  missing_exit=0
+  (cd "$REPOUP" && bash "$DETECT" "$file_flag" nope.txt plain.py >/dev/null 2>&1) || missing_exit=$?
+  assert_exit "$file_flag with a missing file exits 2" 2 "$missing_exit"
+  noval_exit=0
+  timeout 10 bash "$DETECT" "$file_flag" >/dev/null 2>&1 || noval_exit=$?
+  assert_exit "$file_flag with no value exits 2" 2 "$noval_exit"
+done
 
 WORK="$TEST_TMPDIR/workaround.sh"
 cat >"$WORK" <<'EOF'

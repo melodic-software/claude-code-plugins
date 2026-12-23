@@ -59,12 +59,15 @@ printf 'changed\n' >>"$REPO/committed.ts"
 printf 'new\n' >"$REPO/untracked.py"
 printf 'changed\n' >>"$REPO/notes.txt"
 git -C "$REPO" mv old.go new.go >/dev/null 2>&1
+mkdir "$REPO/newdir"
+printf 'new\n' >"$REPO/newdir/inner.py"
 
 out=$(cd "$REPO" && bash "$SCRIPT" 2>&1)
 rc=$?
 assert_exit "mixed tree exits 0" 0 "$rc"
 assert_contains "modified code file listed" "$out" "committed.ts"
 assert_contains "untracked code file listed" "$out" "untracked.py"
+assert_contains "file in an untracked directory listed" "$out" "newdir/inner.py"
 assert_contains "rename lists destination" "$out" "new.go"
 assert_absent "rename origin excluded" "$out" "old.go"
 assert_absent "non-code file excluded" "$out" "notes.txt"
@@ -74,6 +77,12 @@ rc=$?
 line_count=$(printf '%s\n' "$out" | grep -c .)
 assert_exit "capped run exits 0" 0 "$rc"
 assert_equal "cap of 1 emits 1 line" 1 "$line_count"
+
+mkdir "$TEST_TMPDIR/no-awk"
+printf '#!/usr/bin/env bash\nexit 127\n' >"$TEST_TMPDIR/no-awk/awk"
+chmod +x "$TEST_TMPDIR/no-awk/awk"
+out=$(cd "$REPO" && PATH="$TEST_TMPDIR/no-awk:$PATH" bash "$SCRIPT" 2>&1)
+assert_contains "changed files are listed without a working awk" "$out" "committed.ts"
 
 MANY="$TEST_TMPDIR/many"
 make_repo "$MANY"

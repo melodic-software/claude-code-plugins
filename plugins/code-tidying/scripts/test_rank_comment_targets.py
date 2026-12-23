@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -69,8 +70,6 @@ def git(repo: Path, *args: str, env: dict | None = None) -> str:
 
 
 def commit(repo: Path, msg: str, author: str = "dev", days_ago: int = 1) -> None:
-    import time
-
     ts = str(int(time.time()) - days_ago * 86400)
     git(repo, "add", "-A")
     git(
@@ -197,6 +196,26 @@ class Ranking(unittest.TestCase):
         self.assertNotIn(other, named)
         self.assertNotIn("gen.sh", named)
 
+    def test_allow_path_keeps_the_leading_dot(self):
+        lifted = load_script().admin_gate_lifted
+        self.assertFalse(lifted(".claude/a.sh", ["claude/**"], False))
+        self.assertTrue(lifted(".claude/a.sh", ["./.claude/**"], False))
+
+    def test_churn_counts_a_non_ascii_path(self):
+        mod = load_script()
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        git(tmp, "init", "-q", "-b", "main")
+        (tmp / "été.sh").write_text("x=1\n", encoding="utf-8")
+        commit(tmp, "init")
+        old = Path.cwd()
+        os.chdir(tmp)
+        try:
+            _, raw, _ = mod.churn_inputs(24, 90.0, time.time())
+        finally:
+            os.chdir(old)
+        self.assertEqual(raw, {"été.sh": 1.0})
+
     def test_ordering_needs_both_exposure_and_payload(self):
         rep = json.loads(self.run_rank().stdout)
         score = {r["path"]: r["score"] for r in rep["rows"]}
@@ -227,7 +246,7 @@ class Ranking(unittest.TestCase):
         old = Path.cwd()
         os.chdir(tmp)
         try:
-            got = mod.fan_in(["hot.sh"])
+            got = mod.fan_in(["hot.sh"], (set(), set(), []))
         finally:
             os.chdir(old)
         self.assertEqual(got["hot.sh"], 3, got)
@@ -412,6 +431,7 @@ class CommentLineNumbers(unittest.TestCase):
                 "{{ if .a }}\n#if not cheetah\n{{ end }}\nx=1 # a\n",
                 {2, 4},
             ),
+            "a.cs": ("// a\nint x;\n", {1}),
             "a.csproj": ("<Project>\n<!-- a -->\n</Project>\n", {2}),
         }
         for name, (text, want) in cases.items():

@@ -143,10 +143,12 @@ mkrepo "$sub"
 mkdir -p "$sub/bin"
 printf '#!/bin/sh\nx=1\n' >"$sub/bin/tool"
 printf '#!/usr/bin/perl\n' >"$sub/bin/old"
+printf 'x=1\n' >"$sub/root.sh"
 commit_all "$sub" init
 out=$(cd "$sub/bin" && bash "$SCRIPT")
-assert_equal "the repository rung from a subdirectory reads a script's shebang" "rung=repository base=main files=1
-tool" "$out"
+assert_equal "the repository rung from a subdirectory lists the whole tree and reads a script's shebang" "rung=repository base=main files=2
+root.sh
+bin/tool" "$out"
 git -C "$sub" checkout -q -b feature
 printf 'x=2\n' >>"$sub/bin/tool"
 printf 'y\n' >>"$sub/bin/old"
