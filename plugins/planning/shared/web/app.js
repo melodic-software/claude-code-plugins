@@ -126,7 +126,6 @@ import { initEvents } from "./app/events.js";
   }
 
   function render() {
-    if (ctx.dead) return;
     ctx.restoreUnsent();
     ctx.Kit.swap();
     const { ui } = ctx;

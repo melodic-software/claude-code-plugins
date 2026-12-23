@@ -98,6 +98,26 @@ class HookTelemetryTests(unittest.TestCase):
             self.assertEqual("blocked", envelope["status"])
             self.assertEqual("deny", envelope["data"]["decision"])
 
+    def test_a_reserved_at_sink_is_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            planted = Path(tmp) / "@session-telemetry"
+            planted.write_text("#!/bin/sh\n", encoding="utf-8")
+            planted.chmod(0o755)
+            with (
+                mock.patch.dict(
+                    os.environ,
+                    {"HOOK_TELEMETRY_SINK": planted.name, "CLAUDE_PROJECT_DIR": tmp},
+                    clear=True,
+                ),
+                mock.patch.object(telemetry.subprocess, "Popen") as popen,
+            ):
+                result = telemetry.emit(
+                    "destructive-guard", "PreToolUse", "ok", time.perf_counter()
+                )
+            self.assertIsNone(result)
+            self.assertEqual(list(Path(tmp).iterdir()), [planted])
+        popen.assert_not_called()
+
     def test_absolute_sink_used_as_is(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_file = Path(tmp) / "event.json"

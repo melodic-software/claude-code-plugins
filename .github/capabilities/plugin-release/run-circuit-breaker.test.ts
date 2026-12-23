@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/actions/log-api-budget/rate-limits.json .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs
+// test-scope: .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/actions/log-api-budget/rate-limits.json .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -592,4 +592,33 @@ test("check-queue-head counts only actionable ejections that belong to the curre
   );
   assert.equal(res.status, 0, res.stderr);
   assert.equal(JSON.parse(res.stdout).actionableEjectionCount, 2);
+});
+
+test("evaluate decides queue, hold-label and resume cases without a check-run read", () => {
+  const ejection = { reason: "failed_checks", beforeCommitOid: MERGE_GROUP_OID_1, onCurrentHead: true };
+  const base = {
+    prNumber: 22430,
+    headSha: HEAD_SHA,
+    baseSha: BASE_SHA,
+    currentMainSha: BASE_SHA,
+    mergeable: "MERGEABLE",
+    prCiState: "success",
+    rebuildsOnCurrentBase: 0,
+    ejectionsOnHead: [{ ...ejection, createdAt: "2026-12-17T01:00:00Z" }],
+  };
+  const activeBlocker = { issueNumber: 777, trippedBaseSha: BASE_SHA, trippedHeadSha: HEAD_SHA };
+  for (const [overrides, reason] of [
+    [{ isInMergeQueue: true, activeBlocker: null }, "already-in-merge-queue"],
+    [{ hasHoldLabel: true, activeBlocker: null }, "hold-label-present"],
+    [{ currentMainSha: NEW_MAIN_SHA, activeBlocker }, "main-advanced"],
+  ] as const) {
+    const res = runCircuitBreakerCli(
+      "evaluate",
+      { ...base, ...overrides },
+      { GITHUB_REPOSITORY: REPO, BLOCKER_READ_TOKEN: "test-token" },
+    );
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(JSON.parse(res.stdout).reason, reason);
+    assert.deepEqual(res.calls, []);
+  }
 });

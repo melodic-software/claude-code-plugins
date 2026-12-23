@@ -163,6 +163,39 @@ def capped_close(*args: Any, **kwargs: Any) -> dict[str, Any]:
     }
 
 
+def capped_close_options(
+    repo: str,
+    config: Any,
+    roles: tuple[str, ...],
+    read_hold_states: Callable[[str], tuple[str, ...]],
+) -> dict[str, Any]:
+    """`capped_close`'s issue holds, Work status and admission label under
+    `config`, the hold role names `roles` and the tracker binding, whose
+    `hold_states` are read only when Work status is set. An unreadable binding
+    raises `PostMergeReadError`: a default could miss the mapped label."""
+    ve = _ve()
+    mp = ve.merge_policy
+    pm = ve.postmerge
+    owner, _, name = repo.partition("/")
+    seam_holds = pm._hold_labels(owner, name)
+    options: dict[str, Any] = {
+        "issue_holds": mp.issue_hold_labels(config, roles, seam_holds)
+    }
+    admission = pm._role_label(
+        owner, name, strict=True, role=mp.ADMISSION_ROLE, default=AGENT_READY
+    )
+    if admission != AGENT_READY:
+        options["admission"] = admission
+    if isinstance(status := config.issue_status, mp.IssueStatusConfig):
+        options["issue_status"] = mp.with_hold_roles(
+            status,
+            roles,
+            read_hold_states(repo),
+            mp.seam_unset_holds(config, roles, seam_holds),
+        )
+    return options
+
+
 def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
     """`capped-close`: `capped_close` under the config at `--base-sha` and
     the default branch, as one JSON line; exit 1 with `error` on failure."""
@@ -176,16 +209,11 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
         config = mp.with_default_branch(args.repo, base)
         reader = ve._capped_close_reader(args, config, now)
         holds = tuple(h for h in args.hold_label if h)
-        owner, _, name = args.repo.partition("/")
-        roles = ve.hold_roles(args.repo)
-        seam_holds = pm._hold_labels(owner, name)
-        issue_holds = mp.issue_hold_labels(config, roles, seam_holds)
-        admission = pm._role_label(
-            owner,
-            name,
-            strict=True,
-            role=mp.ADMISSION_ROLE,
-            default=AGENT_READY,
+        options = capped_close_options(
+            args.repo,
+            config,
+            ve.hold_roles(args.repo),
+            lambda repo: importlib.import_module("babysit_merge").hold_states(repo),
         )
         result = ve.capped_close(
             reader,
@@ -193,21 +221,8 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
             args.head,
             attempts=config.verify_cap_attempts,
             holds=holds,
-            issue_holds=issue_holds,
             reason=args.reason,
-            **(
-                {
-                    "issue_status": mp.with_hold_roles(
-                        status,
-                        roles,
-                        importlib.import_module("babysit_merge").hold_states(args.repo),
-                        mp.seam_unset_holds(config, roles, seam_holds),
-                    )
-                }
-                if isinstance(status := config.issue_status, mp.IssueStatusConfig)
-                else {}
-            ),
-            **({"admission": admission} if admission != AGENT_READY else {}),
+            **options,
         )
     except (RuntimeError, mp.PolicyReadError, pm.PostMergeReadError) as exc:
         print(json.dumps({"closed": False, "error": str(exc)}))
@@ -216,4 +231,4 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
     return 0
 
 
-__all__ = ["_capped_close_main", "capped_close"]
+__all__ = ["_capped_close_main", "capped_close", "capped_close_options"]

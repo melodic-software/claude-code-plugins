@@ -202,7 +202,8 @@ rt__record_note() {
   local id
   RT__NOTE=""
   for id in $RT_IDS; do
-    [[ -f "$1/docs/conventions/ecosystems/$id.yaml" || -f "$1/docs/conventions/ecosystems/$id.local.yaml" ||
+    [[ -f "$1/docs/conventions/ecosystems/$id.org.yaml" || -f "$1/docs/conventions/ecosystems/$id.yaml" ||
+      -f "$1/docs/conventions/ecosystems/$id.local.yaml" ||
       -f "$1/.claude/ecosystems/$id.yaml" || -f "$1/.claude/ecosystems/$id.local.yaml" || -f "${HOME:-}/.claude/ecosystems/$id.yaml" ]] || continue
     RT__NOTE+="${RT__NOTE:+; }the $id record is not run by hooks; /toolchain:lint and /toolchain:check run it"
   done

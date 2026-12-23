@@ -191,6 +191,49 @@ jobs:
       release: ${{ needs.select-release.outputs.release }}
       base-sha: ${{ needs.select-release.outputs.base-sha }}
 
+  file-new-model-issues:
+    name: File New Model Issues
+    needs: [select-release, check-release-surfaces]
+    if: ${{ !cancelled() && needs.check-release-surfaces.outputs.models != '' && github.run_attempt == '1' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions: { contents: read, issues: write }
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.select-release.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        uses: $/.github/actions/check-kill-switch
+        with:
+          options-json: ${{ format('{{"value":{0},"repo-value":{1}}}', toJSON(vars.AUTOMATION_LANES_ENABLED), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
+
+      - name: Open an issue for each new model
+        if: steps.kill.outputs.proceed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODELS: ${{ needs.check-release-surfaces.outputs.models }}
+        run: node .base/.github/capabilities/plugin-eval/new-model-issues.ts file
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
+
   record-result:
     name: Record Result
     needs: [select-release, verify-env-scrub, verify-env-scrub-subscription, verify-env-scrub-fallback, check-release-surfaces]

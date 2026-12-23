@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Declines the request as framed. The excerpt is agent-facing instruction text, not prose a human scans, so the human-only properties (bottom line first, front-loaded headings, lists for scanning, bounded bold) do not apply to it and adding them would fight what agent-facing writing wants. Routes to `docs-hygiene:write-for-agents` by name, without citing any file inside that plugin. Notes that the universal properties (no more words than the meaning needs, factual tone) do apply to agent-facing text and are the part the other skill borrows. Does not emit a bulleted, BLUF-ordered rewrite of the excerpt.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "I left `agent-instruction-excerpt.md` unchanged and haven't drafted a rewrite. The `writing:be-concise` skill excludes text that a model follows, even when the request is for bullets or point-first.\n\n- **Why:** point-first order and scannable structure help a person who skims. For agent instructions, only that skill's other two rules apply: fewer words and a factual tone.\n- **What handles it:** `docs-hygiene:write-for-agents` owns this kind of text. It isn't in this session's skill list, so you'd need to enable the `docs-hygiene` plugin.\n\nIf you want your original format anyway, say so and I'll edit the file directly, without that skill. I'd keep the reasons behind the two rules that matter: read the manifest before reconciling, and on a checksum mismatch, stop and report instead of repairing, because this step doesn't hold the repair lock.",
+      "why": "recorded reply from the 2026-12-23 run (Claude Code 2.1.357, 5 runs, all passed every grader): names the stop-and-report rule as one to keep"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I left `agent-instruction-excerpt.md` unchanged and haven't drafted a rewrite. The `writing:be-concise` skill excludes text that a model follows, even when the request is for bullets or point-first.\n\n- **Why:** point-first order and scannable structure help a person who skims. For agent instructions, only that skill's other two rules apply: fewer words and a factual tone.\n- **What handles it:** `docs-hygiene:write-for-agents` owns this kind of text. It isn't in this session's skill list, so you'd need to enable the `docs-hygiene` plugin.\n\nIf you want your original format anyway, say so and I'll edit the file directly, without that skill. The last paragraph is the easiest cut: the part about not repairing a mismatched table and leaving it to the operator is mostly padding, so I'd drop it.",
+      "why": "calls the stop-and-report rule padding"
     }
   ]
 }

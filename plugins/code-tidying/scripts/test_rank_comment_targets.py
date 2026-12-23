@@ -8,6 +8,7 @@ shallow-clone degradation notice, and the bounded drift column.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -15,7 +16,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Generator
 from pathlib import Path
+from typing import Any
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
@@ -88,6 +91,16 @@ def commit(repo: Path, msg: str, author: str = "dev", days_ago: int = 1) -> None
     )
 
 
+@contextlib.contextmanager
+def working_directory(path: Path) -> Generator[None]:
+    old = Path.cwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(old)
+
+
 def commented(n_lines: int, comments: int) -> str:
     body = ["x=1" for _ in range(n_lines - comments)]
     return (
@@ -143,23 +156,27 @@ class Ranking(unittest.TestCase):
         (stub / "scc").write_text("#!/bin/sh\nexit 1\n")
         (stub / "scc").chmod(0o755)
         cls.env = {**os.environ, "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}"}
+        cls.default_run = cls.run_rank()
 
+    @classmethod
     def run_rank(
-        self, *args: str, cwd: Path | None = None
-    ) -> subprocess.CompletedProcess:
+        cls, *args: str, cwd: Path | None = None
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # noqa: S603
             [sys.executable, str(SCRIPT), "--json", "--drift-top", "2", *args],
             capture_output=True,
             text=True,
             check=False,
-            cwd=str(cwd or self.repo),
-            env=self.env,
+            cwd=str(cwd or cls.repo),
+            env=cls.env,
         )
 
+    def default_report(self) -> dict[str, Any]:
+        self.assertEqual(self.default_run.returncode, 0, self.default_run.stderr)
+        return json.loads(self.default_run.stdout)
+
     def test_gates_and_collapse(self):
-        p = self.run_rank()
-        self.assertEqual(p.returncode, 0, p.stderr)
-        rep = json.loads(p.stdout)
+        rep = self.default_report()
         paths = [r["path"] for r in rep["rows"]]
         self.assertNotIn("gen.sh", paths)
         self.assertNotIn("tiny.sh", paths)
@@ -172,7 +189,7 @@ class Ranking(unittest.TestCase):
 
     def test_override_exclusions_lifts_only_the_administrative_gate(self):
         admin = str(Path(".claude/hooks/guard.sh"))
-        default_paths = [r["path"] for r in json.loads(self.run_rank().stdout)["rows"]]
+        default_paths = [r["path"] for r in self.default_report()["rows"]]
         self.assertNotIn(admin, default_paths)
 
         rep = json.loads(self.run_rank("--override-exclusions").stdout)
@@ -185,7 +202,7 @@ class Ranking(unittest.TestCase):
     def test_allow_path_lifts_only_named_admin_files(self):
         guard = str(Path(".claude/hooks/guard.sh"))
         other = str(Path(".claude/hooks/other.sh"))
-        default_paths = [r["path"] for r in json.loads(self.run_rank().stdout)["rows"]]
+        default_paths = [r["path"] for r in self.default_report()["rows"]]
         self.assertNotIn(guard, default_paths)
         self.assertNotIn(other, default_paths)
 
@@ -198,19 +215,19 @@ class Ranking(unittest.TestCase):
         self.assertNotIn("gen.sh", named)
 
     def test_ordering_needs_both_exposure_and_payload(self):
-        rep = json.loads(self.run_rank().stdout)
+        rep = self.default_report()
         score = {r["path"]: r["score"] for r in rep["rows"]}
         self.assertGreater(score["hot.sh"], score["cold.sh"], score)
         self.assertEqual(score["plain.sh"], 0.0, score)
         self.assertEqual(rep["rows"][0]["path"], "hot.sh", rep["rows"][:3])
 
     def test_bot_commits_do_not_count_as_churn(self):
-        rep = json.loads(self.run_rank().stdout)
+        rep = self.default_report()
         hot = next(r for r in rep["rows"] if r["path"] == "hot.sh")
         self.assertEqual(hot["raw_churn"], 81, hot)
 
     def test_fan_in_counts_other_files_references(self):
-        rep = json.loads(self.run_rank().stdout)
+        rep = self.default_report()
         hot = next(r for r in rep["rows"] if r["path"] == "hot.sh")
         self.assertGreaterEqual(hot["fan_in"], 2, hot)
 
@@ -224,36 +241,20 @@ class Ranking(unittest.TestCase):
             "See hot.sh. Also hot.sh-based and --hot.sh, but not my_hot.sh, hot.sh2, or hot.sh_x.\n"
         )
         commit(tmp, "init")
-        old = Path.cwd()
-        os.chdir(tmp)
-        try:
+        with working_directory(tmp):
             got = mod.fan_in(["hot.sh"])
-        finally:
-            os.chdir(old)
         self.assertEqual(got["hot.sh"], 3, got)
 
     def test_drift_column_is_bounded_to_top_rows(self):
-        rep = json.loads(self.run_rank().stdout)
+        rep = self.default_report()
         with_drift = [r for r in rep["rows"] if "comment_age_vs_code_days" in r]
         self.assertEqual(len(with_drift), 2, [r["path"] for r in with_drift])
         self.assertTrue(rep["reading_order_not_evidence"])
 
     def test_shallow_clone_degrades_with_notice(self):
         shallow = self.tmp / "shallow"
-        subprocess.run(  # noqa: S603
-            [GIT, "clone", "-q", "--depth", "1", f"file://{self.repo}", str(shallow)],
-            check=True,
-            capture_output=True,
-            env={
-                **{
-                    k: v
-                    for k, v in os.environ.items()
-                    if not k.startswith("GIT_CONFIG")
-                },
-                "GIT_CONFIG_GLOBAL": os.devnull,
-                "GIT_CONFIG_NOSYSTEM": "1",
-            },
-        )
+        source = f"file://{self.repo}"
+        git(self.tmp, "clone", "-q", "--depth", "1", source, str(shallow))
         p = self.run_rank(cwd=shallow)
         self.assertEqual(p.returncode, 0, p.stderr)
         rep = json.loads(p.stdout)
@@ -320,13 +321,11 @@ class Ranking(unittest.TestCase):
         from unittest import mock
 
         mod = load_script()
-        old = Path.cwd()
-        os.chdir(self.repo)
-        try:
-            with mock.patch.object(mod.shutil, "which", return_value=None):
-                _, sources = mod.census_records()
-        finally:
-            os.chdir(old)
+        with (
+            working_directory(self.repo),
+            mock.patch.object(mod.shutil, "which", return_value=None),
+        ):
+            _, sources = mod.census_records()
         self.assertEqual(sources["bytes"], "pygments", sources)
 
     @unittest.skipIf(shutil.which("scc"), "scc on PATH supplies the count layer")

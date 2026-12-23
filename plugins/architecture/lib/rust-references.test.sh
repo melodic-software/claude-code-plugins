@@ -12,9 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=rust-references.sh
 source "$LIB"
 
-ran="$(bash "$LIB" 2>&1)"
-assert_equals "the shared reader is not a command" "$?" "2"
-assert_contains "the shared reader says it is sourced" "$ran" "sourced"
+assert_sourced_only "$LIB"
 
 T=$'\t'
 toml="$TEST_TMPDIR/Cargo.toml"
@@ -125,5 +123,4 @@ assert_contains "an unterminated array is unread" "$(rust_manifest_records "$TES
 
 assert_equals "a missing file gives nothing" "$(rust_manifest_records "$TEST_TMPDIR/absent")" ""
 
-printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish_cases

@@ -1,17 +1,16 @@
 import { readFileSync } from "node:fs";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
+import { runCli } from "../../scripts/lib/step-runtime.mjs";
 import type {
   MergeQueueEjectionDecision,
   MergeQueueEjectionSnapshot,
 } from "./classify-ejection.ts";
-import { classifyMergeQueueEjection } from "./classify-ejection.ts";
+import { checkMergeGroupRun, classifyMergeQueueEjection } from "./classify-ejection.ts";
 import type { MergeQueuePolicy } from "./config.ts";
-import { FAILURE_CONCLUSIONS, resolvePipelineMergeQueueConfig } from "./config.ts";
+import { resolvePipelineMergeQueueConfig } from "./config.ts";
 import type { MergeQueueSnapshotReader } from "./github-queue-reader.ts";
 import { createGitHubQueueReader, isForeignPullRequest } from "./github-queue-reader.ts";
-import { parseMergeQueueBranch } from "./queue-ref.ts";
 
 interface ClassifyEjectionCliEnv {
   readonly GITHUB_REPOSITORY?: string | undefined;
@@ -138,27 +137,13 @@ function validateMergeGroupEnv(
   const wrHeadSha = (env.WR_HEAD_SHA ?? "").trim();
   const runId = parsePositiveInt(env.WR_RUN_ID);
 
-  if (wrEvent !== "merge_group") {
-    return { ignore: buildIgnoreOutput(0, "not-merge-group", `workflow run event is "${wrEvent}"`) };
-  }
-  if (!FAILURE_CONCLUSIONS.has(wrConclusion.toLowerCase())) {
-    return {
-      ignore: buildIgnoreOutput(
-        0,
-        "non-failure-conclusion",
-        `workflow run conclusion is "${wrConclusion}"`,
-      ),
-    };
-  }
-  const parsedRef = parseMergeQueueBranch(wrHeadBranch);
-  if (!parsedRef) {
-    return {
-      ignore: buildIgnoreOutput(
-        0,
-        "invalid-queue-ref",
-        `head branch "${wrHeadBranch}" is not a valid gh-readonly-queue ref`,
-      ),
-    };
+  const run = checkMergeGroupRun({
+    event: wrEvent,
+    conclusion: wrConclusion,
+    headBranch: wrHeadBranch,
+  });
+  if (run.ignore !== null) {
+    return { ignore: buildIgnoreOutput(0, run.ignore.reason, run.ignore.detail) };
   }
   if (runId === null) {
     throw new Error("Missing or invalid WR_RUN_ID for merge_group classification");
@@ -172,8 +157,8 @@ function validateMergeGroupEnv(
       wrHeadBranch,
       wrHeadSha,
       runId,
-      prNumber: parsedRef.prNumber,
-      baseSha: parsedRef.baseSha,
+      prNumber: run.ref.prNumber,
+      baseSha: run.ref.baseSha,
     },
   };
 }
@@ -261,21 +246,10 @@ async function evaluateMergeGroupEjectionCli(
 async function runClassifyEjectionCli(
   env: ClassifyEjectionCliEnv = process.env,
   deps: ClassifyEjectionCliDeps = {},
-): Promise<number> {
+): Promise<void> {
   const writeStdout = deps.writeStdout ?? ((text) => process.stdout.write(text));
   const output = await evaluateMergeGroupEjectionCli(env, deps);
   writeStdout(`${JSON.stringify(output)}\n`);
-  return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runClassifyEjectionCli()
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`run-classify-ejection: ${message}\n`);
-      process.exitCode = 1;
-    });
-}
+runCli(import.meta.url, "run-classify-ejection", runClassifyEjectionCli);
