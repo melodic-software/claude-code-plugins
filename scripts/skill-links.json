@@ -1863,7 +1863,7 @@
       "related": [
         "Metric hill-climb on runtime speed or counters: /performance:goal",
         "Hill-climb against an eval suite: /evals:methodology",
-        "Multi-window backlog already decomposed: /work-items:work"
+        "Multi-window backlog, decomposed: /work-items:work"
       ]
     },
     "planning:interview": {

@@ -14,10 +14,11 @@ heading (Boundaries, Scope boundary, Siblings, Routing, Handoff, Composition, In
 position, What this skill does not do) to another of those names or to Next or Related.
 
 A letter-case or emphasis edit in a skill, agent or reference Markdown file runs nothing: a hunk
-whose words are the same once plain words are lowercased and `*` or `_` emphasis marks are dropped,
+whose words are the same once plain words are lowercased and `*` emphasis marks are dropped,
 re-wrapped or not. Frontmatter lines, fenced code, code spans, double-quoted text, link targets,
-`<placeholders>`, `$` references, paths and identifiers must stay byte for byte, since a reader can
-copy or run them. Case files under the plugin's eval directory keep the rules above.
+`<placeholders>`, `$` references, paths, flags, `_` marks and identifiers must stay byte for byte,
+since a reader can copy or run them. A literal that wraps over lines protects each of its lines; an
+all-capitals or capitalized name in plain text reads as a word, so check that edit by eye. Case files under the plugin's eval directory keep the rules above.
 
 A decided-term swap or a comment-line deletion runs nothing anywhere: a hunk, frontmatter value,
 eval case file or renamed path whose only difference swaps a term for the word the repository

@@ -95,6 +95,43 @@ class SelectCasesWordingTest(unittest.TestCase):
                 )
                 _git(self.repo, "reset", "-q", "--hard", "base")
 
+    def test_letter_case_edit_inside_a_wrapped_literal_still_cuts(self) -> None:
+        body = (
+            '\n## Rules\n\nEnd the reply with "Review\nState: Blocked By Owner" exactly.\n'
+            "\nRun `git Log\nStatus Now` first.\n"
+            '\nLeave a 5" gap.\nThen write "All\nClear" LAST.\n'
+            "\nKeep this line PLAIN.\n"
+        )
+        path = self._base_with_body(body)
+        for old, new in (
+            ('State: Blocked By Owner"', 'state: blocked by owner"'),
+            ("Status Now`", "status now`"),
+            ('Clear" LAST', 'clear" LAST'),
+        ):
+            with self.subTest(old=old):
+                block = self._edit_and_select(path, old, new)
+                self.assertEqual(
+                    "control-no-fire one-basic one-trigger", block.get("cases")
+                )
+                _git(self.repo, "reset", "-q", "--hard", "base")
+        block = self._edit_and_select(path, "line PLAIN.", "line plain.")
+        self.assertNotIn("cases", block)
+
+    def test_name_flag_and_glob_edits_still_cut(self) -> None:
+        for old, new in (
+            ("Create __init__.py first.", "Create init.py first."),
+            ("Define __init__ first.", "Define init first."),
+            ("Match *test*.py files.", "Match test.py files."),
+            ("Pass --Force last.", "Pass --force last."),
+            ("Call AskUserQuestion once.", "Call askuserquestion once."),
+        ):
+            with self.subTest(old=old):
+                path = self._base_with_body(f"\n## Rules\n\n{old}\n")
+                block = self._edit_and_select(path, old, new)
+                self.assertEqual(
+                    "control-no-fire one-basic one-trigger", block.get("cases")
+                )
+
     def test_letter_case_edit_with_a_changed_word_still_cuts(self) -> None:
         path = self._base_with_body("\n## Rules\n\nYou MUST stop.\n")
         block = self._edit_and_select(path, "You MUST stop.", "You may stop.")

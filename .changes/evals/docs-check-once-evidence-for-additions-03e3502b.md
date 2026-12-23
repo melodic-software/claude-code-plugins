@@ -8,4 +8,4 @@ bump: minor
 
 ### Changed
 
-- `select-cases.py` no longer selects cases for a change that only alters letter case or `*`, `_` emphasis outside code.
+- `select-cases.py` no longer selects cases for a change that only alters letter case or `*` emphasis in plain text. Code, quoted text, flags and names still count as a change.

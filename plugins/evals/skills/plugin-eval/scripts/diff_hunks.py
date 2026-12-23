@@ -77,7 +77,7 @@ class Hunk:
 
     def is_case_edit(self, literal_lines: frozenset[int] | None) -> bool:
         """Only letter case, emphasis marks or wrapping changes, on no line in `literal_lines` (a
-        Markdown file's frontmatter and fenced code); None allows none."""
+        Markdown file's frontmatter, fenced code and wrapped literals); None allows none."""
         start, count = self.span[:2]
         return (
             literal_lines is not None

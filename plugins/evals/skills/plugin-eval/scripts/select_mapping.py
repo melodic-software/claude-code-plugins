@@ -281,7 +281,7 @@ def _markdown_literal_lines(rel_path, base_text):
     any other file."""
     if not rel_path.endswith(".md"):
         return None
-    return case_text.fenced_line_numbers(base_text) | frozenset(
+    return case_text.literal_line_numbers(base_text) | frozenset(
         range(1, _frontmatter_end_line(base_text) + 1)
     )
 
