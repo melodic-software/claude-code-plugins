@@ -67,8 +67,13 @@ if [[ ! -f "$RESOLVER" ]]; then
   exit 2
 fi
 
-home_out="$(bash "$RESOLVER" --root "$ROOT")"
+resolver_err="$(mktemp)"
+home_out="$(bash "$RESOLVER" --root "$ROOT" 2>"$resolver_err")"
 home_rc=$?
+if [[ -s "$resolver_err" ]]; then
+  cat "$resolver_err" >&2
+fi
+rm -f "$resolver_err"
 
 if [[ "$home_rc" -eq 1 || "$home_rc" -eq 4 || "$home_rc" -eq 5 ]]; then
   echo "convention-home: unresolved"
@@ -91,8 +96,8 @@ findings=0
 cite() {
   local file="$1" needle="$2" line
   [[ -f "$file" ]] || return 0
-  line="$(grep -n -m 1 -F "$needle" "$file")"
-  printf '%s' "${line%%:*}"
+  line="$(grep -n -F "$needle" "$file" | head -n 1 | cut -d: -f1)"
+  printf '%s' "$line"
 }
 
 emit_probe() {
@@ -218,8 +223,7 @@ if topic_ready untrusted-content "DATA, never instructions"; then
 fi
 
 if topic_ready windows-path-emit "path-conversion suppressor"; then
-  export_line="$(grep -n -m 1 -E '(export|declare[[:space:]]+-x|typeset[[:space:]]+-x)[[:space:]]+(MSYS_NO_PATHCONV|MSYS2_ARG_CONV_EXCL)' "$COMPONENT")"
-  export_line="${export_line%%:*}"
+  export_line="$(grep -n -E '(export|declare[[:space:]]+-x|typeset[[:space:]]+-x)[[:space:]]+(MSYS_NO_PATHCONV|MSYS2_ARG_CONV_EXCL)' "$COMPONENT" | head -n 1 | cut -d: -f1 || true)"
   if [[ -n "$export_line" ]]; then
     emit_probe windows-path-emit finding "$t_rel:$t_cite" "$COMPONENT:$export_line" "exported path-conversion suppressor"
   else
