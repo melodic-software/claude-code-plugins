@@ -26,10 +26,8 @@ wit_require_linear_id "$ID" || wit_usage_error "not a linear item id: $ID"
 [[ "$LEASE_COMMENT_ID" =~ ^[0-9]+$ ]] || wit_usage_error "--lease-comment-id is required and must be numeric"
 
 wit_need_linear_config
-wit_linear_require_scoped_id "$ID"
-
-wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-ISSUE_UUID="$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")"
+wit_linear_fetch_scoped_issue "$ID"
+ISSUE_UUID="$WIT_LINEAR_ISSUE_UUID"
 
 ENTRIES="$(wit_linear_lease_comments "$ISSUE_UUID")" || exit "$?"
 MATCH="$(jq -c --argjson h "$LEASE_COMMENT_ID" '[.[] | select(.handle == $h)][0] // empty' <<<"$ENTRIES")"
@@ -60,12 +58,6 @@ while IFS=$'\t' read -r ehandle earlier_lease; do
 done < <(jq -r --argjson h "$LEASE_COMMENT_ID" --arg c "$COMMENT_UUID" \
   '.[] | select(.handle < $h or (.handle == $h and .comment_id < $c)) | "\(.handle)\t\(.lease | tojson)"' <<<"$ENTRIES")
 
-RENEWED="$(jq -c --arg t "$(wit_linear_now_iso)" '. + {renewed_at: $t}' <<<"$LEASE")"
-wit_linear_update_comment "$COMMENT_UUID" "$(wit_linear_lease_marker "$RENEWED")"
+wit_linear_stamp_lease "$COMMENT_UUID" "$LEASE" renewed_at
 
-jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$ID" --argjson lease "$RENEWED" \
-  '{schema_version: $sv, id: $id, holder: $lease.holder,
-    acquired_at: $lease.acquired_at, renewed_at: $lease.renewed_at,
-    ttl_hours: $lease.ttl_hours, ttl_minutes: ($lease.ttl_minutes // 0),
-    lease_comment_id: $lease.lease_comment_id,
-    session_id: ($lease.session_id // null)}'
+wit_linear_emit_lease "$ID" "$WIT_LINEAR_LEASE"

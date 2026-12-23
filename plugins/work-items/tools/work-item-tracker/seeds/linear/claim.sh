@@ -73,8 +73,7 @@ _wit_linear_claim_rollback() {
     _rb="$(wit_linear_lease_comments "$ISSUE_UUID")" || exit 0
     _wit_linear_other_live_lease "$_rb" && exit 0
     wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-    [[ "$(jq -r '.assignee.displayName // .assignee.email // ""' <<<"$WIT_LINEAR_ISSUE")" == "$HOLDER" ]] || exit 0
-    wit_linear_set_assignee "$ISSUE_UUID" ""
+    wit_linear_unassign_if_held "$ISSUE_UUID" "$HOLDER"
   ) >/dev/null 2>&1 || true
 }
 trap _wit_linear_claim_rollback EXIT
@@ -109,8 +108,7 @@ done < <(jq -c '.[]' <<<"$AFTER")
 
 if [[ -n "$LOSER" ]]; then
   trap - EXIT
-  SUPERSEDED="$(jq -c --arg t "$(wit_linear_now_iso)" '. + {superseded_at: $t}' <<<"$LEASE")"
-  wit_linear_update_comment "$COMMENT_UUID" "$(wit_linear_lease_marker "$SUPERSEDED")"
+  wit_linear_stamp_lease "$COMMENT_UUID" "$LEASE" superseded_at
   LOSER_LIVE=""
   wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
   if AFTER2="$(wit_linear_lease_comments "$ISSUE_UUID")"; then
@@ -119,19 +117,11 @@ if [[ -n "$LOSER" ]]; then
     LOSER_LIVE="unknown"
     printf 'linear: could not re-read lease state on %s — leaving the assignee alone rather than risking a live claim\n' "$ID" >&2
   fi
-  if [[ -z "$LOSER_LIVE" ]] &&
-    [[ "$(jq -r '.assignee.displayName // .assignee.email // ""' <<<"$WIT_LINEAR_ISSUE")" == "$HOLDER" ]]; then
-    wit_linear_set_assignee "$ISSUE_UUID" ""
-  fi
+  [[ -n "$LOSER_LIVE" ]] || wit_linear_unassign_if_held "$ISSUE_UUID" "$HOLDER"
   printf 'linear: lost the claim race on %s to %s — backed off\n' "$ID" "$LOSER" >&2
   exit "$EX_CONFLICT"
 fi
 
 trap - EXIT
 
-jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$ID" --argjson lease "$LEASE" \
-  '{schema_version: $sv, id: $id, holder: $lease.holder,
-    acquired_at: $lease.acquired_at, renewed_at: $lease.renewed_at,
-    ttl_hours: $lease.ttl_hours, ttl_minutes: $lease.ttl_minutes,
-    lease_comment_id: $lease.lease_comment_id,
-    session_id: ($lease.session_id // null)}'
+wit_linear_emit_lease "$ID" "$LEASE"
