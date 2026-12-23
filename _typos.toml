@@ -27,6 +27,11 @@ extend-ignore-re = ['"(?:[a-z_]*id|obfuscation)": "[A-Za-z0-9_-]+"']
 [type.github-commits-capture]
 extend-glob = ["until_per_page_1.json", "standards-list-commits.json"]
 extend-ignore-re = ['"node_id": ?"[A-Za-z0-9_=-]+"']
+# reader: the legacy-fail loader matches head refs that carry an agent's random hex id:
+# https://github.com/melodic-software/claude-code-plugins/blob/main/.github/verify-legacy-fails.json
+[type.verify-legacy-fails]
+extend-glob = ["verify-legacy-fails.json"]
+extend-ignore-re = ['"head_ref": "agent-[0-9a-f]+"']
 # reader: the Windows ACL tests read SDDL's two-letter SID aliases such as BA:
 # https://learn.microsoft.com/en-us/windows/win32/secauthz/sid-strings
 [type.windows-acl-sddl]

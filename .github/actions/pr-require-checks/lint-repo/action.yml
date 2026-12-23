@@ -76,7 +76,7 @@ runs:
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/typos@main
     with:
-      options-json: ${{ format('{{"standards-ref":{0},"paths":{1},"exclude":"vendor/gitleaks/gitleaks-rules.json plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/** .github/verify-legacy-fails.json"}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main'), toJSON(steps.typos_paths.outputs.paths)) }}
+      options-json: ${{ format('{{"standards-ref":{0},"paths":{1},"exclude":"vendor/gitleaks/gitleaks-rules.json plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/**"}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main'), toJSON(steps.typos_paths.outputs.paths)) }}
   - name: Scan for secrets
     id: gitleaks
     continue-on-error: true
