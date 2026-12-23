@@ -28,6 +28,9 @@ verification_skills:
 Where the verifier is the product (a scan whose findings are the verifier's output), `light`
 emits the results labeled unverified instead of skipping them. Where the table below says so, the main
 session judges them instead, and the report says that the context that produced them judged them.
+This is the one exception to the
+[fresh-eyes rule](../../plugin-philosophy.md#fresh-eyes-checkpoints) that a non-author gives every
+verdict: at `light` only, for the skills the table names, and always disclosed.
 
 ## Resolution
 

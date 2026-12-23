@@ -177,7 +177,8 @@ lane; transcript only_`, and Hooks carries the transcript table alone.
 - **Cache health is reported, never graded.** Upstream documents the read-to-creation direction but
   publishes no threshold, so any HIGH/MEDIUM cutoff would be invented here rather than sourced
 - **Token / cost and Cache health are the two tables `scripts/usage-tables.sh` prints, pasted
-  unchanged.** Run it with `--since "$SINCE_ISO"`, or `--session <id>`. When it exits 2 or 3 (no
+  unchanged, with its `Source:` line under them.** Run it with `--since "$SINCE_ISO"`. The `all`
+  scope covers only what the store still holds, and the `Source:` line gives its first day. When it exits 2 or 3 (no
   store, metrics that are not delta, or a store that starts after the scope does), take Token / cost from ccusage by model with the
   Effort column left out, and render Cache health as no data. The 5-hour blocks always come from ccusage
 - **The Token / cost caveat line is fixed copy.** Claude Code documents the same list-rate
@@ -215,5 +216,5 @@ Reports are working artifacts. Copy one into the consumer project only if it is 
 ## What this template intentionally omits
 
 - Recommendations / action items: `/harness-ops:observability` surfaces signals, user decides what to act on
-- Per-session token and cost drill-down: the per-session skeleton covers hooks and events; use the `compare` action or ccusage MCP for a session's tokens
+- Per-session token and cost drill-down: the per-session skeleton covers hooks and events; run `scripts/usage-tables.sh --session <id>` for one session's tokens, or the `compare` action for two
 - Cross-repo data: out of scope; observability is project-local

@@ -24,11 +24,13 @@ pass never dispatches, and only when the bundled `claude-api` skill also resolve
   <https://code.claude.com/docs/en/memory#audit-your-instruction-files>.
 
 **It is closed on the spot and asks for no `--resume`.** Append these two records with `guarded-append`,
-so the report lists the handoff in `skipped` and no lane stays open:
+so the report lists both handoffs in `skipped` and no lane stays open. Where `/doctor` does not
+resolve, or the gate for `prompt-audit` does not, that entry's reason is instead
+`absent: <the prerequisite that failed>`:
 
 ```json
 {"record": "start", "attempt": {"lane": "doctor", "ordinal": <n>}}
-{"record": "terminator", "attempt": {"lane": "doctor", "ordinal": <n>}, "state": "complete", "verification": "skipped", "skipped": [{"surface": "/doctor prompt-audit", "reason": "operator handoff: run /doctor prompt-audit in this project"}]}
+{"record": "terminator", "attempt": {"lane": "doctor", "ordinal": <n>}, "state": "complete", "verification": "skipped", "skipped": [{"surface": "/doctor", "reason": "operator handoff: run /doctor in this project for the CLAUDE.md trim"}, {"surface": "/doctor prompt-audit", "reason": "operator handoff: run /doctor prompt-audit in this project"}]}
 ```
 
 `/doctor` reports to the operator directly. A resume to file its output would re-run every lane whose

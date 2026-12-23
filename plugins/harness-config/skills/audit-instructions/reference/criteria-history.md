@@ -15,8 +15,8 @@ criteria.md.
   verification instructions, and on our reading the section below backs the lines this row would
   remove. Pointer: [Sonnet 5.5 guide, verification on coding
   tasks](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#verification-on-coding-tasks);
-  the probe covered the whole of [Prompting Claude Fable
-  5.1](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1),
+  the probe covered the whole of Prompting Claude Fable
+  5.1 (`https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1`),
   so it names no section. Recheck trigger: a current model's guide stating that
   verification instructions cause over-verification.
 - **Considered for `haiku-5-5` on 2026-10-10 and declined**, on the same ground as `sonnet-5-5`:
@@ -39,10 +39,10 @@ criteria.md.
   which flags the refused pairings and not this directive.
   Pointer: [Sonnet 5.5 guide, running without up-front
   thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#running-without-up-front-thinking).
-  For the Claude Code negative, our probe read [model
-  configuration](https://code.claude.com/docs/en/model-config),
-  [settings](https://code.claude.com/docs/en/settings), [settings
-  reference](https://code.claude.com/docs/en/settings-reference) and [environment
+  For the Claude Code negative, our probe read model
+  configuration (`https://code.claude.com/docs/en/model-config`),
+  settings (`https://code.claude.com/docs/en/settings`), settings
+  reference (`https://code.claude.com/docs/en/settings-reference`) and [environment
   variables](https://code.claude.com/docs/en/env-vars#variables) whole as raw markdown and found
   no control for that setting (no artifact stored). Recheck trigger: Claude
   Code gains a `between_tools` control, or the Sonnet 5.5 guide states the claim outside
@@ -81,16 +81,16 @@ criteria.md.
   Claude Code can still put a session on either model (see "Tokens of models that are no longer
   current"). Our probe of the Opus 5.5 and Sonnet 5.5 guides on 2026-10-01 (each
   read whole as raw markdown; no artifact stored) found no statement of the short-turn claim, so
-  the row does not widen to them. Pointer: [Prompting Claude Opus
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5)
-  and [Prompting Claude Sonnet
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5),
+  the row does not widen to them. Pointer: Prompting Claude Opus
+  5.5 (`https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5`)
+  and Prompting Claude Sonnet
+  5.5 (`https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5`),
   whole pages, since the probe is a negative over every section. Recheck trigger: either guide
   gains a section on turn length.
 - **Considered for `haiku-5-5` on 2026-10-10 and declined.** Our read of the Haiku 5.5 guide that
   day (whole page, raw markdown; no artifact stored) found no statement of the short-turn claim.
-  Pointer: [Prompting Claude Haiku
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5),
+  Pointer: Prompting Claude Haiku
+  5.5 (`https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5`),
   the whole page, since the probe is a negative over every section. Recheck trigger: that guide
   gains a section on turn length.
 - **Considered for `fable-5-2` on 2026-11-09 and declined.** Our read of both Fable 5.2 pages that
@@ -131,8 +131,8 @@ criteria.md.
   whole as raw markdown; no artifact stored) found no thinking-off coupling. Tool-discouraging text
   on that target is I36's. Pointer: [model configuration: extended
   thinking](https://code.claude.com/docs/en/model-config#extended-thinking) for the no-effect set;
-  [Prompting Claude Sonnet
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5),
+  Prompting Claude Sonnet
+  5.5 (`https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5`),
   the whole page, for the negative. Recheck trigger: Sonnet 5.5 leaves the
   no-effect set, or its guide states a thinking-off tool-reach coupling.
 - **Considered for `haiku-5-5` on 2026-10-10 and declined.** On our reading the section below is
@@ -153,16 +153,16 @@ criteria.md.
   results on that target is I37's subject, and our probe of the Opus 5.5 and Sonnet 5.5 guides on
   2026-10-01 (each read whole as raw markdown; no artifact stored) found no statement of this row's
   claim.
-  Pointer: [Prompting Claude Opus
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5)
-  and [Prompting Claude Sonnet
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5),
+  Pointer: Prompting Claude Opus
+  5.5 (`https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5`)
+  and Prompting Claude Sonnet
+  5.5 (`https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5`),
   whole pages, since the probe is a negative over every section. Recheck trigger: either guide
   states this row's claim, which meets the promotion gate.
 - **Considered for `haiku-5-5` on 2026-10-10 and declined.** Our read of the Haiku 5.5 guide that
   day (whole page, raw markdown; no artifact stored) found no statement of this row's claim.
-  Pointer: [Prompting Claude Haiku
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5),
+  Pointer: Prompting Claude Haiku
+  5.5 (`https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5`),
   the whole page, since the probe is a negative over every section. Recheck trigger: that guide
   states this row's claim, which meets the promotion gate.
 - **Considered for `fable-5-2` on 2026-11-09 and declined.** The Fable 5.2 guide's nearest item is

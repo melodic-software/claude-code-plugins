@@ -5,7 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { managedSettingsFiles, resolveInstall } from "./plugin-options.mjs";
 
-const TEAM_FILE_OPTIONS = new Set(["block_dangerous_git_unpinned_lease", "deny_on_crash"]);
+const TEAM_FILE_OPTIONS = new Set(["block_dangerous_git_unpinned_lease", "block_fix_request_post_enabled", "deny_on_crash"]);
 
 const WINDOWS_DEFAULTS = { shfmt_parse_timeout_seconds: 15 };
 
