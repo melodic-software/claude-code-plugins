@@ -4,6 +4,8 @@ set -euo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/playbooks/skills/repo-sweep/scripts/step-outcomes.sh
+. "$_sd/step-outcomes.sh"
 unset _sd
 
 case ${REPO_SWEEP_OSTYPE:-${OSTYPE-}} in
@@ -90,7 +92,7 @@ printf '%s\n' "$body" | awk -v BINMODE=3 -v id="$id" -v mode="$mode" -v done_tex
     rest = substr($0, 7); i = index(rest, ": ")
     if (i && substr(rest, 1, i - 1) == id) {
       hit = 1; tail = substr(rest, i + 2)
-      if (substr($0, 4, 1) ~ /[xX]/ && tail ~ /(, committed [0-9a-f]+|, no findings|, no fix-eligible findings \([0-9]+ report-only\)|, findings declined \([0-9]+\)|, filed [^ ,]+)(, partial coverage: .+)?$|(^|, )not applicable: .+$/) { done = 1; exit }
+      if (substr($0, 4, 1) ~ /[xX]/ && tail ~ ENVIRON["REPO_SWEEP_DONE_RE"]) { done = 1; exit }
       $0 = mode == "in-progress" ? "- [~] " id ": " tail : "- [x] " id ": " done_text
       print > newf
     }

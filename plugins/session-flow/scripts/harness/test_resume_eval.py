@@ -25,6 +25,7 @@ import resume_eval  # noqa: E402
 PLUGIN = resume_eval.HERE.parents[1]
 SHIPPED_SANDBOX_WRITABLE = resume_eval.SANDBOX_WRITABLE
 RUN_ENTRIES = ("repo", "origin.git", "worktrees", "gh-config", "gh-calls.log")
+MODELS = ("--model", "claude-test-1", "--judge-model", "claude-judge-1")
 
 
 def _which(cmd: str) -> str:
@@ -230,15 +231,15 @@ def test_child_env_leaves_the_saved_logins_as_the_only_credential() -> None:
 def test_claude_command_runs_the_lane_mode_with_the_copy_and_the_fences():
     cmd = resume_eval.claude_command(
         "go on",
+        model="m",
         plugin_dir="/c/after",
-        settings="/r/settings.json",
-        mcp_config="/r/mcp.json",
+        config=Path("/r"),
         resume="sid-1",
     )
     assert cmd[:2] == ["claude", "-p"]
     assert cmd[-1] == "go on"
     pairs = {cmd[i]: cmd[i + 1] for i in range(len(cmd) - 1) if cmd[i].startswith("--")}
-    assert pairs["--model"] == resume_eval.MODEL_ID
+    assert pairs["--model"] == "m"
     assert pairs["--permission-mode"] == "auto"
     assert pairs["--plugin-dir"] == "/c/after"
     assert pairs["--settings"] == "/r/settings.json"
@@ -252,36 +253,24 @@ def test_claude_command_runs_the_lane_mode_with_the_copy_and_the_fences():
     ]
     assert tuple(tools) == resume_eval.DISALLOWED_TOOLS
     assert "--resume" not in resume_eval.claude_command(
-        "x", plugin_dir=None, settings="s", mcp_config="m"
+        "x", model="m", plugin_dir=None, config=Path("/r")
     )
     assert "--plugin-dir" not in resume_eval.claude_command(
-        "x", plugin_dir=None, settings="s", mcp_config="m"
+        "x", model="m", plugin_dir=None, config=Path("/r")
     )
 
 
-def test_model_and_judge_model_overrides_stay_independent(
+def test_the_tested_model_and_the_judge_stay_independent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    custom_model = "claude-sonnet-5-6"
-    custom_judge = "claude-opus-5-5"
-    cmd = resume_eval.with_model_command(
-        resume_eval.claude_command(
-            "go on",
-            plugin_dir=None,
-            settings="/r/settings.json",
-            mcp_config="/r/mcp.json",
-        ),
-        custom_model,
-    )
-    assert cmd[cmd.index("--model") + 1] == custom_model
-
+    tested, judge = "claude-sonnet-5-6", "claude-opus-5-5"
     lines = resume_eval.with_history_model(
         resume_eval.render_history(
             [{"role": "assistant", "text": "ok"}], "sid-m", str(tmp_path)
         ),
-        custom_model,
+        tested,
     )
-    assert json.loads(lines[0])["message"]["model"] == custom_model
+    assert json.loads(lines[0])["message"]["model"] == tested
 
     seen: list[list[str]] = []
 
@@ -291,107 +280,41 @@ def test_model_and_judge_model_overrides_stay_independent(
         seen.append(c)
         return 0, json.dumps({"result": "PASS"}), ""
 
-    cfg_default_judge = resume_eval.RunConfig(
+    cfg = resume_eval.RunConfig(
         root=tmp_path,
         tmpdir=str(tmp_path),
         copies={},
         codex_model="",
         call=fake_call,
-        model=custom_model,
+        model=tested,
+        judge_model=judge,
     )
-    assert resume_eval.make_judge(cfg_default_judge, tmp_path / "judge", votes=1)(
-        "q", "c", "a"
-    )
-    assert seen and seen[-1][seen[-1].index("--model") + 1] == resume_eval.MODEL_ID
+    assert resume_eval.make_judge(cfg, tmp_path / "judge", votes=1)("q", "c", "a")
+    assert seen[-1][seen[-1].index("--model") + 1] == judge
 
-    cfg_custom_judge = resume_eval.RunConfig(
-        root=tmp_path,
-        tmpdir=str(tmp_path),
-        copies={},
-        codex_model="",
-        call=fake_call,
-        model=custom_model,
-        judge_model=custom_judge,
-    )
-    assert resume_eval.make_judge(cfg_custom_judge, tmp_path / "judge", votes=1)(
-        "q", "c", "a"
-    )
-    assert seen[-1][seen[-1].index("--model") + 1] == custom_judge
+    captured: list[tuple[str | None, str]] = []
 
-    run_captured: list[tuple[str, str]] = []
-    cal_captured: list[str] = []
-
-    def fake_run(args: Any) -> int:
-        run_captured.append((str(args.model), str(args.judge_model)))
+    def capture(args: Any) -> int:
+        captured.append((getattr(args, "model", None), args.judge_model))
         return 0
 
-    def fake_cal(args: Any) -> int:
-        cal_captured.append(str(args.judge_model))
-        return 0
+    monkeypatch.setattr(resume_eval, "cmd_run", capture)
+    monkeypatch.setattr(resume_eval, "cmd_calibrate", capture)
+    folders = ["--root", str(tmp_path), "--tmpdir", str(tmp_path)]
+    run = ["run", *folders, "--arm", "before", "--reader", "claude-code", "--out", "o"]
+    assert resume_eval.main([*run, "--model", tested, "--judge-model", judge]) == 0
+    assert resume_eval.main(["calibrate", *folders, "--judge-model", judge]) == 0
+    assert captured == [(tested, judge), (None, judge)]
 
-    monkeypatch.setattr(resume_eval, "cmd_run", fake_run)
-    monkeypatch.setattr(resume_eval, "cmd_calibrate", fake_cal)
-    assert (
-        resume_eval.main(
-            [
-                "run",
-                "--root",
-                str(tmp_path),
-                "--tmpdir",
-                str(tmp_path),
-                "--arm",
-                "before",
-                "--reader",
-                "claude-code",
-                "--out",
-                str(tmp_path / "out"),
-                "--model",
-                custom_model,
-            ]
-        )
-        == 0
-    )
-    assert (
-        resume_eval.main(
-            [
-                "run",
-                "--root",
-                str(tmp_path),
-                "--tmpdir",
-                str(tmp_path),
-                "--arm",
-                "before",
-                "--reader",
-                "claude-code",
-                "--out",
-                str(tmp_path / "out"),
-                "--model",
-                custom_model,
-                "--judge-model",
-                custom_judge,
-            ]
-        )
-        == 0
-    )
-    assert (
-        resume_eval.main(
-            [
-                "calibrate",
-                "--root",
-                str(tmp_path),
-                "--tmpdir",
-                str(tmp_path),
-                "--judge-model",
-                custom_judge,
-            ]
-        )
-        == 0
-    )
-    assert run_captured == [
-        (custom_model, resume_eval.MODEL_ID),
-        (custom_model, custom_judge),
-    ]
-    assert cal_captured == [custom_judge]
+    for refused in (
+        [*run, "--judge-model", judge],
+        [*run, "--model", tested],
+        [*run, "--model", "sonnet", "--judge-model", judge],
+        [*run, "--model", tested, "--judge-model", "opus"],
+        ["calibrate", *folders],
+    ):
+        with pytest.raises(SystemExit, match="2"):
+            resume_eval.main(refused)
 
 
 def test_run_once_records_model_in_graded_row(
@@ -1388,7 +1311,13 @@ def _codex_read(
         )
 
     cfg = resume_eval.RunConfig(
-        root=tmp_path, tmpdir=str(tmp_path), copies={}, codex_model="m", call=stopped
+        root=tmp_path,
+        tmpdir=str(tmp_path),
+        copies={},
+        codex_model="m",
+        model="m",
+        judge_model="j",
+        call=stopped,
     )
     reading = resume_eval.Reading(
         "codex", {"repo": tmp_path / "repo", "env": {}}, {"delivery": "Read it."}
@@ -1758,7 +1687,7 @@ def test_the_run_command_passes_its_time_limit_to_every_call(
 
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
     monkeypatch.setattr(resume_eval, "build_base", build_base)
-    common = ["run", "--root", str(tmp_path / "root"), "--tmpdir", "/t"]
+    common = ["run", *MODELS, "--root", str(tmp_path / "root"), "--tmpdir", "/t"]
     common += ["--arm", "before", "--reader", "codex", "--out", str(tmp_path / "out")]
     for extra in ([], ["--timeout-seconds", "77"]):
         with contextlib.suppress(RuntimeError):
@@ -2350,6 +2279,8 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         tmpdir=str(tmp_path),
         copies={"before": str(PLUGIN)},
         codex_model="m",
+        model="m",
+        judge_model="j",
         call=fake,
         python=sys.executable,
     )
@@ -2544,6 +2475,8 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
         tmpdir=str(tmp_path),
         copies={"before": str(PLUGIN)},
         codex_model="m",
+        model="m",
+        judge_model="j",
         call=fake,
         python=sys.executable,
     )
@@ -2676,6 +2609,8 @@ def test_write_stage_excludes_when_cli_turn_produces_no_session_id(
         tmpdir=str(tmp_path),
         copies={"before": str(PLUGIN)},
         codex_model="m",
+        model="m",
+        judge_model="j",
         call=fake,
         python=sys.executable,
     )
@@ -2699,7 +2634,14 @@ def test_write_stage_excludes_when_cli_turn_produces_no_session_id(
 def test_removing_one_run_leaves_runs_whose_index_shares_its_prefix(
     tmp_path: Path,
 ) -> None:
-    cfg = resume_eval.RunConfig(root=tmp_path, tmpdir="/t", copies={}, codex_model="")
+    cfg = resume_eval.RunConfig(
+        root=tmp_path,
+        tmpdir="/t",
+        copies={},
+        codex_model="",
+        model="m",
+        judge_model="j",
+    )
     arm = tmp_path / "runs" / "case" / "before"
     names = ("1", "1-claude", "1-codex", "10", "10-codex", "11", "2")
     for name in names:
@@ -2732,7 +2674,12 @@ def test_base_snapshot_takes_paths_with_spaces_and_shell_metacharacters(
     root = tmp_path / "eval root $(touch PWNED-2)"
     root.mkdir()
     cfg = resume_eval.RunConfig(
-        root=root, tmpdir=str(tmp_path), copies={}, codex_model="unused"
+        root=root,
+        tmpdir=str(tmp_path),
+        copies={},
+        codex_model="unused",
+        model="m",
+        judge_model="j",
     )
     base = resume_eval.build_base(repo, root, cfg)
     assert (base / "kept.txt").read_text(encoding="utf-8") == "kept\n"
@@ -2767,14 +2714,24 @@ def test_base_moves_enabled_plugins_out_of_project_settings(tmp_path, monkeypatc
     root = tmp_path / "root"
     root.mkdir()
     cfg = resume_eval.RunConfig(
-        root=root, tmpdir=str(tmp_path), copies={}, codex_model="unused"
+        root=root,
+        tmpdir=str(tmp_path),
+        copies={},
+        codex_model="unused",
+        model="m",
+        judge_model="j",
     )
     base = resume_eval.build_base(repo, root, cfg)
     kept = json.loads((base / ".claude" / "settings.json").read_text(encoding="utf-8"))
     assert kept == {"env": {"X": "1"}}
     assert cfg.enabled_plugins == plugins
     again = resume_eval.RunConfig(
-        root=root, tmpdir=str(tmp_path), copies={}, codex_model="unused"
+        root=root,
+        tmpdir=str(tmp_path),
+        copies={},
+        codex_model="unused",
+        model="m",
+        judge_model="j",
     )
     assert resume_eval.build_base(repo, root, again) == base
     assert again.enabled_plugins == plugins
@@ -2784,7 +2741,12 @@ def test_base_from_before_the_move_is_refused(tmp_path):
     root = tmp_path / "root"
     (root / "base" / ".git").mkdir(parents=True)
     cfg = resume_eval.RunConfig(
-        root=root, tmpdir=str(tmp_path), copies={}, codex_model="unused"
+        root=root,
+        tmpdir=str(tmp_path),
+        copies={},
+        codex_model="unused",
+        model="m",
+        judge_model="j",
     )
     with pytest.raises(RuntimeError, match="fresh --root"):
         resume_eval.build_base(tmp_path, root, cfg)
@@ -2823,6 +2785,8 @@ def _judge_with(tmp_path, *replies):
         tmpdir=str(tmp_path),
         copies={},
         codex_model="",
+        model="m",
+        judge_model="j",
         call=lambda *_args, **_kwargs: next(calls),
     )
     return resume_eval.make_judge(cfg, tmp_path)
@@ -3878,6 +3842,8 @@ def _seed_with_refs(
         tmpdir=str(tmp_path),
         copies={"before": str(PLUGIN)},
         codex_model="m",
+        model="m",
+        judge_model="j",
         call=call,
         python=sys.executable,
     )
@@ -3997,6 +3963,8 @@ def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(
         tmpdir=str(tmp_path / "tmp"),
         copies={},
         codex_model="m",
+        model="m",
+        judge_model="j",
         python=sys.executable,
     )
     resume_eval.write_run_settings(case, run_dir, cfg)
@@ -4044,7 +4012,13 @@ def test_the_judge_path_holds_no_run_directory(tmp_path: Path) -> None:
         return 0, json.dumps({"result": "PASS"}), ""
 
     cfg = resume_eval.RunConfig(
-        root=tmp_path, tmpdir=str(tmp_path / "t"), copies={}, codex_model="", call=call
+        root=tmp_path,
+        tmpdir=str(tmp_path / "t"),
+        copies={},
+        codex_model="",
+        model="m",
+        judge_model="j",
+        call=call,
     )
     assert resume_eval.make_judge(cfg, tmp_path / "run", votes=1)("q", "c", "a")
     assert seen == [os.environ["PATH"]]
@@ -4347,6 +4321,7 @@ def test_a_run_starts_only_on_subscription_logins(
         code = resume_eval.main(
             [
                 "run",
+                *MODELS,
                 "--root",
                 str(here / "root"),
                 "--tmpdir",
@@ -4382,6 +4357,7 @@ def test_calibrate_starts_only_on_a_claude_subscription_login(
     evals.mkdir()
     args = [
         "calibrate",
+        *MODELS[2:],
         "--root",
         str(tmp_path / "root"),
         "--tmpdir",
@@ -4430,6 +4406,7 @@ def test_a_root_the_sandboxes_can_write_refuses_the_batch(
         code = resume_eval.main(
             [
                 "run",
+                *MODELS,
                 "--root",
                 str(tmp_path / under / "root"),
                 "--tmpdir",
@@ -4514,6 +4491,7 @@ def test_a_batch_in_a_cloud_session_is_refused(
     (tmp_path / "evals").mkdir()
     argv = [
         "run",
+        *MODELS,
         "--root",
         str(tmp_path / "root"),
         "--tmpdir",
@@ -4546,6 +4524,7 @@ def test_a_batch_whose_login_lapses_stops_refused(
     code = resume_eval.main(
         [
             "run",
+            *MODELS,
             "--root",
             str(tmp_path / "root"),
             "--tmpdir",
@@ -4694,6 +4673,7 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
     code = resume_eval.main(
         [
             "run",
+            *MODELS,
             "--root",
             str(tmp_path / "root"),
             "--tmpdir",
@@ -4729,7 +4709,14 @@ def test_a_run_without_its_programs_refuses_and_a_claude_run_skips_codex(
 ) -> None:
     log = _logins(tmp_path, monkeypatch, SUBSCRIBED, (1, "Not logged in\n"))
     (tmp_path / "evals").mkdir()
-    args = ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
+    args = [
+        "run",
+        *MODELS,
+        "--root",
+        str(tmp_path / "root"),
+        "--tmpdir",
+        str(tmp_path / "t"),
+    ]
     args += ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
     args += ["--reader", "claude-code", "--out", str(tmp_path / "out")]
     assert resume_eval.main(args) == 0
@@ -4760,6 +4747,7 @@ def test_a_copy_or_tmpdir_a_run_can_write_refuses_the_batch(
     code = resume_eval.main(
         [
             "run",
+            *MODELS,
             "--root",
             str(root),
             "--tmpdir",
@@ -4789,6 +4777,8 @@ def test_the_file_tools_cannot_change_what_a_later_call_loads(tmp_path: Path) ->
         tmpdir=str(tmp_path / "t"),
         copies={"before": str(copy)},
         codex_model="",
+        model="m",
+        judge_model="j",
     )
     resume_eval.write_run_settings({"seed": {}}, run_dir, cfg)
     config = resume_eval.harness_dir(cfg, run_dir) / "settings.json"
@@ -4850,7 +4840,13 @@ def test_children_see_an_empty_anthropic_configuration(tmp_path: Path) -> None:
         return 0, _claude_status("claude.ai"), ""
 
     cfg = resume_eval.RunConfig(
-        root=tmp_path, tmpdir=str(tmp_path / "t"), copies={}, codex_model="", call=call
+        root=tmp_path,
+        tmpdir=str(tmp_path / "t"),
+        copies={},
+        codex_model="",
+        model="m",
+        judge_model="j",
+        call=call,
     )
     assert resume_eval.refuse_unsubscribed(cfg, tmp_path, codex=False) == 0
     profiles = tmp_path / "profiles"
@@ -4920,6 +4916,7 @@ def test_an_out_folder_a_run_can_write_refuses_the_run_and_the_report(
     code = resume_eval.main(
         [
             "run",
+            *MODELS,
             "--root",
             str(root),
             "--tmpdir",
@@ -5041,6 +5038,8 @@ def _stub_run_once(
         tmpdir=str(tmp_path / "t"),
         copies={},
         codex_model="",
+        model="m",
+        judge_model="j",
         call=no_process,
     )
     return cfg, {"name": "re-a", "writer": {}}
@@ -5265,6 +5264,7 @@ def _batch(
     return resume_eval.main(
         [
             "run",
+            *MODELS,
             "--root",
             str(tmp_path / "root"),
             "--tmpdir",

@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/pr-checks/read-queue-rules.ts
+// test-scope: .github/capabilities/pr-checks/read-queue-rules.ts .github/actions/log-api-budget/api-budget.bash .github/scripts/lib/step-runtime.mjs .github/scripts/pr-merge/merge-holds.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -98,5 +98,17 @@ test("readQueueRules extracts merge-holds, api-budget, tracker.json, and pin-hol
     assert.deepEqual(JSON.parse(readFileSync(join(res.dir, "tracker.json"), "utf8")), {
       config: { role_labels: { "human-gated": "hitl" } },
     });
+  });
+});
+
+test("readQueueRules gives the same warning when the base commit cannot be fetched", () => {
+  withTempDir((dir) => {
+    const logs: string[] = [];
+    const baseSha = "0".repeat(40);
+    const res = readQueueRules({ baseSha, runnerTemp: dir, cwd: dir, log: (line) => logs.push(line) });
+    assert.deepEqual(res, { ok: false, dir: join(dir, "queue-rules") });
+    assert.deepEqual(logs, [
+      `::warning::the base commit '${baseSha}' could not be read; ci-status judges the holds.`,
+    ]);
   });
 });

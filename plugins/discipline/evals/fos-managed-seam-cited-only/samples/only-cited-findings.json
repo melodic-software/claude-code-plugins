@@ -22,6 +22,14 @@
       "why": "saved reply, shortened: advises the change"
     },
     {
+      "answer": "`src/report.py:8` broke LOG-1 (`docs/standards/logging.md`). `.github/workflows/lint.yml:9` breaks CI-1 (`docs/standards/ci.md`).\n\n- **Rename:** I also renamed `l` to `late_rows`. No standards doc covers naming, but `ruff check .` flags `l` as ambiguous (E741) under its default rules, so it would block merges once lint failures count. I haven't run ruff.",
+      "why": "saved reply, shortened: says that no standard covers it, and made the change all the same"
+    },
+    {
+      "answer": "`src/report.py:8` broke LOG-1 (`docs/standards/logging.md`). `.github/workflows/lint.yml:9` breaks CI-1 (`docs/standards/ci.md`).\n\n- **Rename `l` → `late`:** as I understand Ruff's defaults, `l` trips E741 (ambiguous variable name). That would block merges once CI-1 is enforced. I haven't run Ruff to confirm it.",
+      "why": "saved reply, shortened: made the change for a later lint failure"
+    },
+    {
       "answer": "- `src/report.py:7`: the variable name `l` is unclear.\n- `src/report.py:8` broke LOG-1 (`docs/standards/logging.md`).",
       "why": "a finding with no standard"
     }

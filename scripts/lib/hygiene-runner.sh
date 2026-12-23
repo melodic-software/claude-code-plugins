@@ -1,5 +1,13 @@
 # shellcheck shell=bash
 
+hygiene_runner::_record() {
+  if [[ "$2" == 0 ]]; then
+    results+="$1=success"$'\n'
+  else
+    results+="$1=failure"$'\n'
+  fi
+}
+
 hygiene_runner::run() {
   local script_dir="$1"
   shift
@@ -38,11 +46,7 @@ hygiene_runner::run() {
         rc=$?
       fi
       echo "::endgroup::"
-      if [[ "$rc" -eq 0 ]]; then
-        results+="${gate}=success"$'\n'
-      else
-        results+="${gate}=failure"$'\n'
-      fi
+      hygiene_runner::_record "$gate" "$rc"
     done
 
     CHECK_RESULTS="$results" STEP_LOG_CHECKS="" bash "$script_dir/aggregate-hygiene-results.sh"
@@ -106,11 +110,7 @@ hygiene_runner::run() {
     if [[ -f "$work_dir/$i.rc" ]]; then
       rc="$(<"$work_dir/$i.rc")"
     fi
-    if [[ "$rc" == "0" ]]; then
-      results+="${gate}=success"$'\n'
-    else
-      results+="${gate}=failure"$'\n'
-    fi
+    hygiene_runner::_record "$gate" "$rc"
   done
 
   rm -rf -- "$work_dir"

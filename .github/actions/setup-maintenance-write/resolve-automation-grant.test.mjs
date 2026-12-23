@@ -509,3 +509,26 @@ test("parseMaintenanceOptions and main expand options-json with defaults and fai
   assert.equal(parsed["mint-token"], "false");
   assert.equal(parsed["verify-max-bytes"], "1048576");
 });
+
+test("main writes every output in order, for an applied and for a disabled grant with options", () => {
+  const dir = tempDir("automation-grant-order-");
+  const capabilities = structuredClone(BESPOKE_CAPABILITIES);
+  capabilities["file-demotion-issues"].enabled = false;
+  writeFileSync(join(dir, "automation.json"), JSON.stringify({ schemaVersion: 1, capabilities }));
+  const written = (LANE, ACTIVITY) => {
+    const outFile = join(dir, `${LANE}.out`);
+    main({ BASE_PATH: dir, LANE, ACTIVITY, RUNNER_TEMP: "/rt", OPTIONS_JSON: '{"release":"1.2.3"}', GITHUB_OUTPUT: outFile });
+    return readFileSync(outFile, "utf8");
+  };
+  const options =
+    "broker-url=\nbroker-audience=\nrelease=1.2.3\nartifact-id=\nartifact-dir=/rt/plan\nverify-file-1=\nverify-sha256-1=\n" +
+    "verify-file-2=\nverify-sha256-2=\noptional-file-2=false\nverify-max-bytes=1048576\ncheckout-edit-sha=\nmint-token=true\n";
+  assert.equal(
+    written("measure-skill-edit", "publish-skill-edit-pr"),
+    `applies=true\neffect=pull-request-write\ncontents=read\npull-requests=write\nissues=write\nactions=\nactions-variables=\n${options}`,
+  );
+  assert.equal(
+    written("file-demotion-issues", "push-red-main-revert"),
+    `applies=false\neffect=\ncontents=\npull-requests=\nissues=\nactions=\nactions-variables=\n${options}`,
+  );
+});
