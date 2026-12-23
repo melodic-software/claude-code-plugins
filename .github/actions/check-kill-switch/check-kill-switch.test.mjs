@@ -730,7 +730,7 @@ const budgetJobs = () =>
 
 test("budget jobs are found", () => {
   const jobs = budgetJobs();
-  assert.ok(jobs.length >= 1, `${jobs.length} budget jobs`);
+  assert.ok(jobs.length >= 2, `${jobs.length} budget jobs`);
   for (const { file, job, steps } of jobs) {
     assert.ok(steps?.some((step) => KILL_STEP.test(step)), `${file} ${job}: its steps hold the gate`);
   }

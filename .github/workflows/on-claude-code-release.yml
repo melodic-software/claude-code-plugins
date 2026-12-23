@@ -95,6 +95,25 @@ jobs:
         with:
           options-json: ${{ format('{{"leg":"start","role":"issue-lane","key-job":"model","window-hours":{0},"reset-at":{1},"probe-minutes":"0"}}', toJSON(vars.KEY_CREDIT_WINDOW_HOURS), toJSON(vars.KEY_CREDIT_RESET_AT)) }}
 
+      - name: Report the credit skip
+        if: steps.credit.outputs.next-leg == 'subscription'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          ORIGIN_RUN: ${{ steps.credit.outputs.origin-run }}
+          RELEASE: ${{ steps.gate.outputs.release }}
+        run: |
+          line="ISSUE_LANE_CLAUDE_API_KEY hit a credit stop in run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$ORIGIN_RUN; release $RELEASE runs on the subscription token, and the key is skipped until the credit gate's window ends"
+          echo "::notice::$line"
+          echo "$line" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Report the skipped key leg
+        if: steps.credit.outputs.next-leg == 'subscription'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
+        with:
+          options-json: ${{ format('{{"core-engine":"automation","pipeline-name":"on-claude-code-release","task-name":"on-claude-code-release","stage":"on-claude-code-release","lane":"on-claude-code-release","capability":"on-claude-code-release","leg-id":"key","task-result":"skipped","failure-class":"credit-stop","handoff":"true","handoff-reason":{0},"entity-kind":"repo","entity-id":{1},"provider":"anthropic","provider-system":"anthropic","harness":"claude-code","credential":"ISSUE_LANE_CLAUDE_API_KEY","artifact-name":{2},"file-stem":{3},"write-summary":"false","retention-days":"7"}}', toJSON(steps.credit.outputs.next-reason || 'credit-stop'), toJSON(github.repository), toJSON(format('automation-otel-on-claude-code-release-skipped-{0}-{1}', github.run_id, github.run_attempt)), toJSON(format('on-claude-code-release-skipped-{0}-{1}', github.run_id, github.run_attempt))) }}
+
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
@@ -187,9 +206,10 @@ jobs:
           SCRUB_PASSED: ${{ needs.verify-env-scrub.outputs.passed == 'true' || needs.verify-env-scrub-subscription.outputs.passed == 'true' || needs.verify-env-scrub-fallback.outputs.passed == 'true' }}
           SCRUB_FAILED: ${{ needs.verify-env-scrub.outputs.failed == 'true' || needs.verify-env-scrub-subscription.outputs.failed == 'true' || needs.verify-env-scrub-fallback.outputs.failed == 'true' }}
           FLAGS_PASSED: ${{ needs.check-release-surfaces.outputs.passed == 'true' }}
+          FLAGS_FAILED: ${{ needs.check-release-surfaces.outputs.failed == 'true' }}
         run: |
           result=unfinished
-          if [[ "$SCRUB_PASSED" == "true" || "$SCRUB_FAILED" == "true" ]]; then result=failed; fi
+          if [[ "$SCRUB_FAILED" == "true" || "$FLAGS_FAILED" == "true" ]]; then result=failed; fi
           if [[ "$SCRUB_PASSED" == "true" && "$FLAGS_PASSED" == "true" ]]; then result=passed; fi
           jq -n --arg r "$RELEASE" --arg s "$SCRUB_PASSED" --arg f "$FLAGS_PASSED" '{release:$r,scrub_passed:$s,flags_passed:$f}' >"$RUNNER_TEMP/result.json"
           echo "result=$result" >>"$GITHUB_OUTPUT"
