@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.13.1] - 2026-12-23
+
+### Changed
+
+- The effort-pin scan, plugin drift check and state digest scripts start fewer processes. Their output and exit codes are the same.
+
 ## [7.13.0] - 2026-12-23
 
 ### Changed

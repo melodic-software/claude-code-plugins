@@ -31,7 +31,7 @@ hook::jq_fields "$INPUT" '.tool_name' '.tool_use_id' '.tool_input.old_string' '.
 tool="${HOOK_JQ_FIELDS[0]}" call="${HOOK_JQ_FIELDS[1]}"
 
 testing::data_dir
-mkdir -p "$DATA/marks" 2>/dev/null
+[[ -d "$DATA/marks" ]] || mkdir -p "$DATA/marks" 2>/dev/null
 if [[ -n "$call" ]] && ! (set -o noclobber && : >"$DATA/marks/weaken-$call") 2>/dev/null; then exit 0; fi
 today=""
 # printf %(fmt)T needs bash 4.2: https://tiswww.case.edu/php/chet/bash/NEWS

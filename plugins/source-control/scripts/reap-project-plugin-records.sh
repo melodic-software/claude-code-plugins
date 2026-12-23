@@ -86,13 +86,14 @@ case "$(uname -s 2>/dev/null)" in
 esac
 
 norm_path() {
-  local p="$1"
-  p="$(printf '%s' "$p" | tr -d '\r' | tr "\134" '/' | tr -s '/')"
+  local p="${1//$'\r'/}"
+  p="${p//\\//}"
+  while [[ "$p" == *//* ]]; do p="${p//\/\///}"; done
   while [[ "$p" == */ && ${#p} -gt 1 ]]; do p="${p%/}"; done
   if [[ "$windows_shell" == "true" ]]; then
     p="$(printf '%s' "$p" | tr '[:upper:]' '[:lower:]')"
   fi
-  printf '%s' "$p"
+  NORM_PATH="$p"
 }
 
 resolve_dir() {
@@ -126,7 +127,8 @@ cd "$arg_native" 2>/dev/null || {
   exit 2
 }
 here_native="$(native_pwd)"
-here_key="$(norm_path "$here_native")"
+norm_path "$here_native"
+here_key="$NORM_PATH"
 
 have claude || {
   printf 'warn: claude CLI not on PATH — project-scope install records for this directory cannot be reaped.\n'
@@ -157,7 +159,8 @@ collect_matches() {
   printf '%s\n' "$rows" | while IFS=$'\t' read -r id path scope; do
     [[ -n "$id" ]] || continue
     [[ -n "$path" ]] || continue
-    [[ "$(norm_path "$path")" == "$here_key" ]] || continue
+    norm_path "$path"
+    [[ "$NORM_PATH" == "$here_key" ]] || continue
     printf '%s\t%s\n' "$id" "$scope"
   done | sort -u
 }

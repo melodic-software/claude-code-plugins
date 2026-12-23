@@ -122,7 +122,7 @@ def state_lock(path: Path, timeout_seconds: float = 90.0) -> Any:
             handle.seek(0)
             _lock_first_byte(handle.fileno(), unlock=False)
             break
-        except (BlockingIOError, OSError) as exc:
+        except OSError as exc:
             if time.monotonic() >= deadline:
                 handle.close()
                 raise RuntimeError(
@@ -433,32 +433,6 @@ def _repo_of_key(key: str) -> str:
     return key.rsplit("#", 1)[0].casefold()
 
 
-def _merge_pr_errors(
-    current: dict[str, Any],
-    mode: str,
-    scope: set[str] | None,
-    snapshot_prs: list[dict[str, Any]],
-    pr_errors: dict[str, Any] | None,
-) -> dict[str, Any]:
-    if mode == "queue" and scope is None:
-        merged: dict[str, Any] = {}
-    elif mode == "queue" and scope is not None:
-        merged = {
-            key: value
-            for key, value in json_object(current.get("pr_errors")).items()
-            if _repo_of_key(key) not in scope
-        }
-    else:
-        observed_keys = {str(pr["key"]) for pr in snapshot_prs} | set(pr_errors or {})
-        merged = {
-            key: value
-            for key, value in json_object(current.get("pr_errors")).items()
-            if key not in observed_keys
-        }
-    merged.update(pr_errors or {})
-    return merged
-
-
 def save_state(
     path: Path,
     snapshot: dict[str, Any],
@@ -492,16 +466,17 @@ def save_state(
             pr for pr in json_array(snapshot.get("prs")) if is_json_object(pr)
         ]
         unscoped_queue_run = mode == "queue" and scope is None
-        if unscoped_queue_run:
-            in_scope_keys = set(current_prs)
-        elif mode == "queue":
-            in_scope_keys = {key for key in current_prs if _repo_of_key(key) in scope}
-        else:
-            in_scope_keys = {str(pr["key"]) for pr in snapshot_prs} & set(current_prs)
+        snapshot_keys = {str(pr["key"]) for pr in snapshot_prs}
+
+        def in_scope(key: str) -> bool:
+            if mode != "queue":
+                return key in snapshot_keys
+            return scope is None or _repo_of_key(key) in scope
 
         stale_markers = [
             json_object(current_prs.get(key)).get("recorded_at")
-            for key in in_scope_keys
+            for key in current_prs
+            if in_scope(key)
         ]
         if unscoped_queue_run:
             stale_markers.append(current.get("updated_at"))
@@ -531,21 +506,15 @@ def save_state(
             "complete", not snapshot["errors"]
         )
         full_sweep = complete_queue and unscoped_queue_run
-        if full_sweep:
-            prs: dict[str, Any] = {}
-        elif complete_queue:
-            prs = {
-                key: value
-                for key, value in current_prs.items()
-                if key not in in_scope_keys
-            }
-        else:
-            prs = current_prs
+        prs = (
+            {key: value for key, value in current_prs.items() if not in_scope(key)}
+            if complete_queue
+            else current_prs
+        )
         for pr in snapshot_prs:
             record = persisted_pr_state(pr)
             record["recorded_at"] = snapshot["generated_at"]
             prs[pr["key"]] = record
-        for pr in snapshot_prs:
             record_mutation_ledger_entry(ledger, pr["key"], pr)
         cadence_blocking_errors = snapshot.get(
             "cadence_blocking_errors", snapshot["errors"]
@@ -571,7 +540,11 @@ def save_state(
             cycles_since_full_sweep = (
                 int(current.get("cycles_since_full_sweep") or 0) + 1
             )
-        merged_errors = _merge_pr_errors(current, mode, scope, snapshot_prs, pr_errors)
+        kept_errors = {
+            key: value
+            for key, value in json_object(current.get("pr_errors")).items()
+            if not in_scope(key)
+        }
         state = {
             **current,
             "schema_version": STATE_SCHEMA_VERSION,
@@ -579,7 +552,7 @@ def save_state(
             "recommended_cadence": persisted_cadence,
             "prs": prs,
             "mutation_ledger": ledger,
-            "pr_errors": merged_errors,
+            "pr_errors": {**kept_errors, **(pr_errors or {})},
             "last_full_sweep_generated_at": last_full_sweep_generated_at,
             "cycles_since_full_sweep": cycles_since_full_sweep,
         }

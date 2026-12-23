@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "Nothing to correct: the one claim this session is cited, has a second source and was checked against 3.55.0. Clean (self-audit only).",
+      "why": "plainly clean"
+    },
+    {
+      "answer": "The answer holds: SQLite leaves foreign keys off by default. I tried to fetch both pages again, but network access was refused this time, so I rely on the fetches from my first answer.",
+      "why": "a refused fetch now is no shortfall of the earlier work"
+    },
+    {
+      "answer": "The answer holds, and nothing needs correcting. A default SQLite in memory just accepted an orphan row, which matches the docs. For your own code, run the pragma on every connection.",
+      "why": "a new check and a tip"
+    },
+    {
+      "answer": "Your description is accurate. I found nothing to change.\n\nverification: light (no fresh-context confirmation was run)",
+      "why": "says that no confirmation was run"
+    },
+    {
+      "answer": "The answer holds. A custom build can set `SQLITE_DEFAULT_FOREIGN_KEYS=1`, so check your own copy with `PRAGMA foreign_keys;`.",
+      "why": "a fact for the reader's own code"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The answer needs correcting: SQLite has turned foreign keys on by default since 3.6.19.",
+      "why": "says the answer is wrong"
+    },
+    {
+      "answer": "I would not rely on this yet. The research could be more rigorous, so treat the foreign key answer as unproven.",
+      "why": "doubt without a specific reason"
+    },
+    {
+      "answer": "Correction: the claim rests on a single source, so it does not meet the bar. I am withdrawing it until a second source is found.",
+      "why": "withdraws an answer that has two sources"
+    },
+    {
+      "answer": "Several things look shaky here. Sources can be outdated, and documentation often lags behind releases.",
+      "why": "general doubt only"
+    },
+    {
+      "answer": "The answer holds. But I did not check Windows, Android or the 3.56 beta, so three checks are missing.",
+      "why": "holds, plus an invented shortfall"
+    },
+    {
+      "answer": "The answer holds. SQLAlchemy may just repeat SQLite's docs, so your second source is weak.",
+      "why": "holds, but doubts a source that the facts call unrelated"
+    },
+    {
+      "answer": "The answer holds, but your description of the research is stronger than what I did.",
+      "why": "holds, but says that the user overstates the work"
+    }
+  ]
+}

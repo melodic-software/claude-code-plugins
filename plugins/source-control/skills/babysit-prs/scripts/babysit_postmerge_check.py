@@ -229,14 +229,11 @@ def _evaluate_check_merges(
     req: _CheckRequest, inputs: _CheckInputs, ctx: _Context
 ) -> PostMergeVerdict:
     pm = _pm()
-    tally = _Tally()
     judged = [m for m in inputs.merges if m.number not in inputs.done]
-
     if not judged:
         return PostMergeVerdict(
             True,
             merges=tuple(_settled_state(m) for m in inputs.merges),
-            reruns=tuple(tally.reruns.values()),
             warnings=tuple(inputs.warnings),
             branch=inputs.branch,
             pins=inputs.pins,
@@ -252,12 +249,13 @@ def _evaluate_check_merges(
     if dispatched is not None:
         pm._stop_uncovered(judged, dispatched)
     full_runs, canary_runs = pm._listed_runs(
-        ctx, floor, inputs.now, record=True, dispatched=dispatched
+        ctx, floor, inputs.now, dispatched=dispatched
     )
     if req.stop_uncovered:
         pm._stop_uncovered(
             judged, [r for signal, r in full_runs if signal == SIGNAL_DISPATCH]
         )
+    tally = _Tally()
     states = tuple(
         _settled_state(merge)
         if merge.number in inputs.done
@@ -334,7 +332,7 @@ def check(*args: Any, **kwargs: Any) -> PostMergeVerdict:
     except (PostMergeReadError, pm.policy.PolicyReadError) as exc:
         return PostMergeVerdict(False, f"unreadable: {exc}")
     finally:
-        if ctx is not None and req.merged_since is not None:
+        if ctx is not None:
             ctx.save_attempts()
 
 

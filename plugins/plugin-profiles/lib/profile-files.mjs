@@ -6,9 +6,13 @@ export class ProfileError extends Error {}
 
 export const ALWAYS_ON = "always-on";
 export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const LISTS = { plugins: "plugins", optional: "optional", remove: "remove", exclude: "exclude", hide_skills: "hideSkills" };
-const IDS = new Set(["plugins", "optional", "remove", "exclude"]);
-const EMPTY = { description: null, alwaysOn: null, plugins: [], optional: [], remove: [], exclude: [], hideSkills: [] };
+export const nameOf = (id) => id.slice(0, id.lastIndexOf("@"));
+export const marketplaceOf = (id) => id.slice(id.lastIndexOf("@") + 1);
+export const installCommand = (id) => `claude plugin install ${id}`;
+/** Each list key of a profile file, and the field it is read into. */
+export const LISTS = { plugins: "plugins", optional: "optional", remove: "remove", exclude: "exclude", hide_skills: "hideSkills" };
+/** The lists that hold plugin ids. */
+export const ID_LISTS = ["plugins", "optional", "remove", "exclude"];
 
 export function profileLevels({ pluginRoot, configDir, projectDir, conventionHome = "docs/conventions" }) {
   return [
@@ -34,7 +38,7 @@ function validateProfile(doc, where) {
       out.alwaysOn = value;
     } else if (key in LISTS) {
       if (!Array.isArray(value) || !value.every((v) => typeof v === "string" && v)) fail(`${key} must be a list of names`);
-      const bad = IDS.has(key) ? value.filter((v) => !PLUGIN_ID.test(v)) : [];
+      const bad = ID_LISTS.includes(key) ? value.filter((v) => !PLUGIN_ID.test(v)) : [];
       if (bad.length) fail(`${key} names ${bad.join(", ")}; write every plugin as name@marketplace`);
       out[LISTS[key]] = value;
     } else {
@@ -154,13 +158,23 @@ export function resolveCatalog(files) {
       : def;
     resolved.set(name, extend(resolved.get(name), kept, name, { repository, ignored }));
   }
-  const alwaysOn = resolved.get(ALWAYS_ON) ?? extend(null, EMPTY, ALWAYS_ON);
+  const alwaysOn = resolved.get(ALWAYS_ON) ?? emptyProfile(ALWAYS_ON);
   resolved.delete(ALWAYS_ON);
   return { alwaysOn, profiles: resolved };
 }
 
 /** The profiles an apply of profile merges: always-on and the profile, or the profile alone when it sets always_on: false. */
 export const sourcesOf = (catalog, profile) => (profile.keepsAlwaysOn && profile !== catalog.alwaysOn ? [catalog.alwaysOn, profile] : [profile]);
+
+/** What an apply of profile merges: all(field) lists a field over the sources, leftOut the always-on members a standalone profile drops, governed the marketplaces it decides for. */
+export function mergeOf(catalog, profile) {
+  const { alwaysOn } = catalog;
+  const sources = sourcesOf(catalog, profile);
+  const all = (field) => sources.flatMap((p) => [...p[field]]);
+  const leftOut = sources.includes(alwaysOn) ? [] : [...alwaysOn.plugins, ...alwaysOn.optional];
+  const governed = new Set([...all("plugins"), ...all("optional"), ...all("exclude"), ...leftOut].map(marketplaceOf));
+  return { sources, all, leftOut, governed };
+}
 
 /** Every profile of a catalog, always-on first. */
 export const everyProfile = (catalog) => [catalog.alwaysOn, ...catalog.profiles.values()];

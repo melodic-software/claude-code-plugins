@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.4] - 2026-12-23
+
+### Changed
+
+- The clean skill says "when `disk_hygiene_enabled` is false" where it said that the kill switch is off. The option and its effect stay the same.
+
 ## [4.0.3] - 2026-12-23
 
 ### Changed

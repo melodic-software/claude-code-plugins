@@ -241,6 +241,7 @@ function scriptsBlock(lines) {
 
 function manifestScript(entry, ctx) {
   if (ctx.rel !== "package.json") return "cites a package.json outside the repository root, which no plain run command reaches";
+  const notAScript = "the cited line is not a package.json script";
   let manifest;
   try {
     manifest = JSON.parse(ctx.content);
@@ -252,15 +253,15 @@ function manifestScript(entry, ctx) {
   const block = scriptsBlock(ctx.lines);
   const index = entry.line - 1;
   if (!m || !scripts || typeof scripts !== "object" || !block || index <= block.start || index > block.end) {
-    return "the cited line is not a package.json script";
+    return notAScript;
   }
   let name;
   try {
     name = JSON.parse(`"${m[1]}"`);
   } catch {
-    return "the cited line is not a package.json script";
+    return notAScript;
   }
-  if (!Object.hasOwn(scripts, name)) return "the cited line is not a package.json script";
+  if (!Object.hasOwn(scripts, name)) return notAScript;
   if (!SHELL_WORD.test(name)) return "the script name holds characters a shell would read";
   const kept = ctx.src.tracked(Object.keys(LOCKFILES));
   if (!kept) return "git could not list the lockfiles, so the package manager is unknown";
@@ -383,8 +384,10 @@ function gitToplevel(dir) {
   }
 }
 
+const isCommit = (root, ref) => runGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status === 0;
+
 function requireCommit(root, ref) {
-  if (ref.startsWith("-") || runGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status !== 0) {
+  if (ref.startsWith("-") || !isCommit(root, ref)) {
     throw new Error(`${ref} is not a commit in ${root}`);
   }
 }
@@ -396,7 +399,7 @@ function remoteDefaultRef(root, remote) {
   const m = listed.status === 0 ? listed.stdout.match(/^ref: refs\/heads\/(\S+)\tHEAD$/m) : null;
   if (!m) return "";
   const ref = `refs/remotes/${remote}/${m[1]}`;
-  return runGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status === 0 ? ref : "";
+  return isCommit(root, ref) ? ref : "";
 }
 
 function defaultBranchBase(root) {
@@ -418,10 +421,18 @@ function gitRoot(dir) {
   return root;
 }
 
-export function baseRevision(repo, ref, name = ref) {
-  const root = gitRoot(repo);
+function remembered(load) {
+  const known = new Map();
+  return (key) => {
+    if (!known.has(key)) known.set(key, load(key));
+    return known.get(key);
+  };
+}
+
+function baseRevision(root, ref, name) {
   requireCommit(root, ref);
-  const listTree = (paths) => runGit(root, ["ls-tree", "-z", ref, "--", ...paths]);
+  const listTreeOf = remembered((pathsJson) => runGit(root, ["ls-tree", "-z", ref, "--", ...JSON.parse(pathsJson)]));
+  const listTree = (paths) => listTreeOf(JSON.stringify(paths));
   const regularFiles = (stdout) =>
     stdout
       .split("\0")
@@ -432,18 +443,17 @@ export function baseRevision(repo, ref, name = ref) {
     return listed.status === 0 && regularFiles(listed.stdout).includes(rel);
   };
   return {
-    root,
     name,
     locate(file) {
       const rel = posix.normalize(file).replace(/^\.\//, "");
       if (rel === "." || rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return { reason: "cites a file outside the repository" };
       return { rel };
     },
-    read(rel) {
+    read: remembered((rel) => {
       if (!regularFile(rel)) return null;
       const shown = runGit(root, ["cat-file", "blob", `${ref}:${rel}`]);
       return shown.status === 0 ? shown.stdout : null;
-    },
+    }),
     tracked(paths) {
       const listed = listTree(paths);
       if (listed.status !== 0) return null;
@@ -458,8 +468,7 @@ export function checkSource(entry, src) {
   const located = src.locate(entry.file);
   if (located.reason) return located;
   const { rel } = located;
-  const cited = posix.normalize(entry.file).replace(/^\.\//, "");
-  if (CI_FILES.some((re) => re.test(rel) || re.test(cited))) return { reason: "cites a CI workflow file" };
+  if (CI_FILES.some((re) => re.test(rel))) return { reason: "cites a CI workflow file" };
   if (hasUnsafe(entry.value)) return { reason: "the command holds a control or invisible character" };
   const install = installReason(entry.value);
   if (install) return { reason: install };
@@ -488,14 +497,14 @@ export function renderRecord(globs, values) {
   return `${out.join("\n")}\n`;
 }
 
+const safeString = (value) => (typeof value === "string" && value && !hasUnsafe(value) ? value : undefined);
+
 function quotedString(text) {
-  let parsed;
   try {
-    parsed = JSON.parse(text);
+    return safeString(JSON.parse(text));
   } catch {
     return undefined;
   }
-  return typeof parsed === "string" && parsed && !hasUnsafe(parsed) ? parsed : undefined;
 }
 
 export function parseRecord(text) {
@@ -523,7 +532,7 @@ export function parseRecord(text) {
         } catch {
           parsed = null;
         }
-        const items = Array.isArray(parsed) ? parsed.map((g) => quotedString(JSON.stringify(g))) : [undefined];
+        const items = Array.isArray(parsed) ? parsed.map(safeString) : [undefined];
         if (items.includes(undefined)) errors.push(`record line ${i + 1}: globs is not a list of double-quoted strings`);
         else globs.push(...items);
         continue;
@@ -654,7 +663,7 @@ function parseArgs(args) {
   return { mode, opts };
 }
 
-export async function main(args, stdinText) {
+export async function main(args) {
   if (args.includes("-h") || args.includes("--help")) {
     process.stdout.write(USAGE);
     return 0;
@@ -684,7 +693,7 @@ export async function main(args, stdinText) {
   }
   let input;
   try {
-    input = stdinText ?? readFileSync(opts.lines ?? 0, "utf8");
+    input = readFileSync(opts.lines ?? 0, "utf8");
   } catch (error) {
     return usage(`cannot read the assumed: lines: ${error.message}`);
   }

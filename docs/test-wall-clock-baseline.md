@@ -18,8 +18,8 @@ row per suite after the run. With no suite argument it runs the whole shell
 corpus; a suite argument is a repo-relative path. Seconds are whole, the same
 number the `TIME: <suite> <n>s` line prints.
 
-- **Linux CI.** Every `test-bash (<n>)` job of a whole-tree `pr-require-checks`
-  run on main prints a `TIME:` line per suite. Read each job's log with
+- **Linux CI.** Every `Test Bash (<partition>)` job of a whole-tree
+  `pr-require-checks` run on main prints a `TIME:` line per suite. Read each job's log with
   `gh run view --log --job <job-id>` and keep its `TIME:` lines; the legs
   together cover the shell corpus. The log read needs an authenticated `gh`.
 - **Windows Git Bash.** Run

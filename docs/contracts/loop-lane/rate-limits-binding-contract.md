@@ -46,7 +46,8 @@ registration compares the block after normalization. Normalization strips blockq
 backticks and emphasis, and flattens whitespace runs, so **line breaks and markup are free in that
 mode while every word is still asserted**: bolding `10 minutes` or not is invisible to the check,
 dropping `either` from the pause threshold or weakening `must` to `may` is not. The check
-runs in CI as the `loop-lane-floor-drift-gate` lane, with its own suite
+runs in CI as the `loop-lane-floor-drift` gate of `scripts/run-lint-repo-hygiene.sh`
+(`Lint Repo` job), with its own suite
 `scripts/check-loop-lane-floor-drift.test.sh`.
 
 **What gets checked comes from the tracked files, not from the registry.** Before comparing anything, the

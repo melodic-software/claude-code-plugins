@@ -388,7 +388,6 @@ def resolve_associated_reactions(
         if signal.get("scope") == "trigger_comment"
         and str(signal.get("comment_id") or "") in known_trigger_comment_ids
     )
-    associated_reaction_ids.intersection_update(reaction_ids)
     return [
         signal for signal in reactions if _signal_id(signal) in associated_reaction_ids
     ]

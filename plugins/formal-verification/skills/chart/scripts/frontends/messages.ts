@@ -1,4 +1,4 @@
-import type { Message, Part } from "../ir.ts";
+import { EC, type Message, type Part, type TraceState } from "../ir.ts";
 import { linesOf, parseState } from "./dot.ts";
 
 const START = /@!@!@STARTMSG (\d+):(\d+) @!@!@$/;
@@ -49,4 +49,12 @@ export const messageState = (m: Message) => {
   const body: string[] = [];
   for (let i = 1; i < lines.length && lines[i].trim(); i++) body.push(lines[i]);
   return parseState(body.join("\n"));
+};
+
+export const traceStateOf = (m: Message): TraceState | undefined => {
+  const action = m.code === EC.TLC_STATE_PRINT2 ? actionOf(m) : undefined;
+  if (action !== undefined) return { action, vars: messageState(m) };
+  if (m.code === EC.TLC_INVARIANT_VIOLATED_INITIAL || m.code === EC.TLC_PROPERTY_VIOLATED_INITIAL)
+    return { action: "", vars: messageState(m) };
+  return undefined;
 };

@@ -1,13 +1,13 @@
 import { minuteOfHalfDay } from '../core/clock.js'
 import type { Ctx, Piece } from '../core/piece.js'
-import { cueRefusal, scheduledEventShows, shaderStartedAt } from '../core/schedule.js'
+import { TAKEN_MS, cueRefusal, scheduledEventShows, shaderStartedAt } from '../core/schedule.js'
 import { CUES } from '../core/signals.gen.js'
 import { worldMove } from '../core/values.js'
 
 const SHOWS_S = 4.5
 /** How long the hall light stays on, as the shader holds it. */
 export const HALL_LIGHT_MS = 180_000
-const OWN_LIGHT_MS = 910 + 20_000
+const OWN_LIGHT_MS = TAKEN_MS + 20_000
 
 let lit: { from: number; until: number } | undefined
 

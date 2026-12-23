@@ -148,7 +148,7 @@ def consumer_protection_matches(
 ) -> list[dict[str, str]]:
     relative = _relative_subject(path, target)
     absolute = path.as_posix()
-    absolute_subjects = (absolute, absolute.replace("\\", "/"))
+    absolute_subjects = {absolute, absolute.replace("\\", "/")}
     matches: list[dict[str, str]] = []
     for entry in globs:
         match = protection_glob_entry(entry)
@@ -156,7 +156,7 @@ def consumer_protection_matches(
             continue
         pattern = match["glob"]
         if protection_glob_is_absolute(pattern):
-            patterns = (pattern, pattern.replace("\\", "/"))
+            patterns = {pattern, pattern.replace("\\", "/")}
             covered = any(
                 glob_matches(subject, candidate)
                 for subject in absolute_subjects
@@ -251,12 +251,6 @@ def baseline_protected_names(baseline_path: Path = BASELINE_POLICY) -> frozenset
     return load_baseline_snapshot(baseline_path).protected_exact_names
 
 
-def baseline_protected_names_casefolded(
-    baseline_path: Path = BASELINE_POLICY,
-) -> frozenset[str]:
-    return load_baseline_snapshot(baseline_path).protected_exact_names_casefolded
-
-
 def baseline_protected_name_globs(
     baseline_path: Path = BASELINE_POLICY,
 ) -> tuple[str, ...]:
@@ -339,6 +333,7 @@ def user_policy_path(raw: str | None, warnings: list[str]) -> Path | None:
             f"the {POLICY_FILE_OPTION} option names {path}, which is not a file, "
             "so it supplies no layer"
         )
+        return None
     return path
 
 
@@ -360,12 +355,10 @@ def standing_policy_paths(
     home_dir = Path.home() if home is None else home
     layers: list[Path] = []
     user = user_policy_path(user_policy, warnings)
-    if user is not None and user.is_file():
+    if user is not None:
         layers.append(user)
     old_user = home_dir / ".claude" / "disk-hygiene.json"
-    if old_user.is_file() and not (
-        user is not None and user.is_file() and same_file(user, old_user)
-    ):
+    if old_user.is_file() and not (user is not None and same_file(user, old_user)):
         warnings.append(
             f"retired policy file {old_user} is not read; protections in it no longer apply "
             f"(configure the {POLICY_FILE_OPTION} option and remove the old file)"
@@ -379,10 +372,8 @@ def standing_policy_paths(
         old_project = project_dir / ".claude" / "disk-hygiene.json"
         if (
             old_project.is_file()
-            and not (old_user.is_file() and same_file(old_user, old_project))
-            and not (
-                user is not None and user.is_file() and same_file(user, old_project)
-            )
+            and not same_file(old_user, old_project)
+            and not (user is not None and same_file(user, old_project))
         ):
             warnings.append(
                 f"retired policy file {old_project} is not read; protections in it no longer apply "
@@ -390,8 +381,7 @@ def standing_policy_paths(
             )
     unique: dict[Path, Path] = {}
     for path in layers:
-        if path.is_file():
-            unique.setdefault(path.resolve(), path)
+        unique.setdefault(path.resolve(), path)
     return list(unique.values())
 
 

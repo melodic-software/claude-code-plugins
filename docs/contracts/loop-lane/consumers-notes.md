@@ -11,6 +11,6 @@ A lane launched below the floor keeps the loop but loses both properties
 [consumers-table.md](consumers-table.md)'s self-paced rule depends on: idle backoff cannot lengthen the
 wake, and the lane cannot end itself, so a **drain** lane there deadlocks on the first unanswered
 escalation exactly as [invariants-pacing.md](invariants-pacing.md)'s terminal state exists to prevent, and runs until stopped by hand or until
-[invariants-pacing.md](invariants-pacing.md)'s `/loop` expiry (30 days for a loop created on 2.1.330 or later, 7 days for an older one). No
+[invariants-pacing.md](invariants-pacing.md)'s `/loop` expiry. No
 lane detects the provider or the version today, so this is recorded as a known gap rather than left
 as an unstated assumption, on the model [rate-limits-binding-identity.md](rate-limits-binding-identity.md) uses for the single-account assumption.
