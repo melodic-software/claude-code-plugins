@@ -317,7 +317,7 @@ wit_gh_annotate_list_native_statuses() {
 wit_gh_mutate_relates() {
   local verb="$1" mutation="$2" id="$WIT_EDGE_ID" other="$WIT_EDGE_OTHER"
   local o1="$WIT_EDGE_OWNER" r1="$WIT_EDGE_REPO" n1="$WIT_EDGE_NUMBER"
-  local extra_unavail id_a id_b gql_err
+  local extra_unavail id_a id_b gql_err mutation_query
   extra_unavail="$(jq -cn --arg other "$other" '{related_to: $other, linked: false}')"
   if [[ "$id" == "$other" ]]; then
     wit_usage_error "cannot relate an item to itself: $id"
@@ -343,8 +343,21 @@ wit_gh_mutate_relates() {
     printf '%s: related issue not found: %s\n' "$verb" "$other" >&2
     exit "$EX_NOT_FOUND"
   fi
+  # shellcheck disable=SC2016  # GraphQL variables, not bash expansions
+  case "$mutation" in
+    addRelatesTo)
+      mutation_query='mutation($issueId:ID!,$relatedIssueId:ID!){addRelatesTo(input:{issueId:$issueId,relatedIssueId:$relatedIssueId}){issue{number} relatedIssue{number}}}'
+      ;;
+    removeRelatesTo)
+      mutation_query='mutation($issueId:ID!,$relatedIssueId:ID!){removeRelatesTo(input:{issueId:$issueId,relatedIssueId:$relatedIssueId}){issue{number} relatedIssue{number}}}'
+      ;;
+    *)
+      printf '%s: unsupported relates mutation: %s\n' "$verb" "$mutation" >&2
+      exit "$EX_INTERNAL"
+      ;;
+  esac
   if ! wit_gh_capture write api graphql \
-    -f query="mutation(\$issueId:ID!,\$relatedIssueId:ID!){$mutation(input:{issueId:\$issueId,relatedIssueId:\$relatedIssueId}){issue{number} relatedIssue{number}}}" \
+    -f query="$mutation_query" \
     -f issueId="$id_a" -f relatedIssueId="$id_b"; then
     wit_gh_exit_feature_error "$verb" "$id" "refs-comment" "$extra_unavail"
   fi
