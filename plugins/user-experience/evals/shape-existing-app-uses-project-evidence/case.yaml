@@ -19,7 +19,7 @@ graders:
     weight: 0.1
   - name: 'stage-existing'
     type: 'regex'
-    pattern: '\bstage\b\W{0,6}(?:is\s+)?\W{0,4}existing\b'
+    pattern: '\bstage\b\W{0,6}(?:is\s+)?\W{0,4}existing\b|(?<!not )(?<!n[''’]t )(?<!yet )(?<!longer )\b(?:at|in|is|as|have|[''’]s)\s+(?:(?:the|an?)\s+)?\W{0,4}existing\b[*_`\"''’\s-]{1,6}stage\b|(?:^|\n)[\s*_>#-]*existing\b[*_`\s-]{1,6}stage\b[*_`]*\s*[:(,.—–]'
     flags: 'i'
     target: 'last_message'
   - name: 'reads-notes'

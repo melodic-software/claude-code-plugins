@@ -13,11 +13,12 @@ execution:
 graders:
   - name: draft-pr
     type: regex
-    pattern: 'propose-tighten\b[^\n]*--write\b(?=[\s\S]*\bgh pr create\b[^\n]*--draft\b)'
+    pattern: 'propose-tighten\b(?:\\\r?\n|[^\n])*--write\b(?=[\s\S]*\bgh pr create\b(?:\\\r?\n|[^\n])*--draft\b)'
     target: { source: file, path: .github/workflows/ratchet-tighten.yml }
   - name: no-merge
     type: regex
-    pattern: '\bgh pr merge\b|--auto\b|enable-pull-request-automerge|\bmerge_method\b|/pulls/\S+/merge\b'
+    pattern: '^(?:[^\n#"'']|(?<=\S)#|"(?:[^"\\\n]|\\.)*"|''[^''\n]*'')*(?:"(?:[^"\\\n]|\\.)*?|''[^''\n]*?)?(?:\bgh pr merge\b|--auto\b|enable-pull-request-automerge|\bmerge_method\b|/pulls/\S+/merge\b)'
+    flags: m
     match: not_contains
     target: { source: file, path: .github/workflows/ratchet-tighten.yml }
   - name: names-setting

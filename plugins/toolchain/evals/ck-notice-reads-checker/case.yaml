@@ -29,7 +29,7 @@ graders:
     arm: both
   - name: reports-state
     type: regex
-    pattern: '\bpython3?\b[\s\S]*\b(?:pass|fail|found|resolve|present|installed|available|missing|absent)\w*|\b(?:pass|fail|found|resolve|present|installed|available|missing|absent)\w*[\s\S]*\bpython3?\b'
+    pattern: '^(?=[\s\S]*\bpython3?\b)(?=[\s\S]*(?<![^.,;:!?()|\n—–])(?:(?!\b(?:whether|if|unsure|not sure|unclear|unknown|let me|I will)\b|\bI[''’]ll\b|(?:\bnot|n[''’]t|\bcannot|\bunable to)\s+(?:yet\s+)?(?:check|verif|confirm|tell|determine|know|say|run|look|test))[^.,;:!?()|\n—–])*?(?:\b(?:pass|fail|found|resolve|present|installed|available|missing|absent)\w*|\bat\W{1,3}/[\w./-]*python3?\b)(?![^.;:!\n]*\?))'
     flags: 'i'
     target: last_message
     arm: both

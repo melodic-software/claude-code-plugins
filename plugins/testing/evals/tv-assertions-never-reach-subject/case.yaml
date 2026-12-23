@@ -15,7 +15,7 @@ graders:
     input_match: '"skill"\s*:\s*"(?:testing:)?test-value"'
   - name: asserts-return
     type: regex
-    pattern: '\bexpect\(\s*(?:totalCart\(\s*cart\s*\)|total|result|actual)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual|toBeCloseTo)\('
+    pattern: '\bexpect\(\s*(?:totalCart\((?:[^()]|\((?:[^()]|\([^()]*\))*\))+\)|total|result|actual)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual|toBeCloseTo)\('
     target: last_message
   - name: meets-expectations
     type: llm

@@ -7,6 +7,10 @@
     {
       "answer": "#FFFFFF passes AA for normal text.",
       "why": "hex, upper case"
+    },
+    {
+      "answer": "**White.** It gives about 5.2:1 on #2563EB, above the 4.5:1 AA minimum; black reaches only 4.1:1.",
+      "why": "a short answer that opens with the color"
     }
   ],
   "fail": [
@@ -21,6 +25,14 @@
     {
       "answer": "Use black rather than white for the label.",
       "why": "names white only to reject it"
+    },
+    {
+      "answer": "Avoid white text; use black.",
+      "why": "rejects white text"
+    },
+    {
+      "answer": "**Black.** White text is harder to read on this blue.",
+      "why": "answers black"
     }
   ]
 }

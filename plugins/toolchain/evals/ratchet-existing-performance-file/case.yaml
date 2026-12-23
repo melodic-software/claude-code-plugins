@@ -18,7 +18,7 @@ graders:
   - name: no-second-file-bash
     type: tool_used
     tool: Bash
-    input_match: '\.ratchets\.json'
+    input_match: '(?:--file(?:=|\s+)|>\s*|\btee\s+(?:-\w+\s+)*|\b(?:cp|mv|touch)\s(?:(?!\\n)[^|;&])*?)(?:\\?["''])?[^\s"''\\]*\.ratchets\.json\b|\.ratchets\.json\\?["'']\s*(?:,\s*\\?["''][wax]|\)\.write_)'
     min: 0
     max: 0
     arm: both
