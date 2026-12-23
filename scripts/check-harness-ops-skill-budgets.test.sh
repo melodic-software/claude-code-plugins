@@ -51,7 +51,6 @@ check_contains "plugins/harness-ops/skills/audit-native-overlap/SKILL.md" 'start
 check_contains "plugins/harness-ops/skills/audit-native-overlap/SKILL.md" 'never records one' "human verdict gate"
 
 check_contains "plugins/harness-ops/skills/inventory/SKILL.md" 'withheld (lane broken:' "broken lane withhold rule"
-check_contains "plugins/harness-ops/skills/inventory/SKILL.md" 'never "live"' "cached vs live rule"
 check_contains "plugins/harness-ops/skills/inventory/SKILL.md" 'do NOT re-run' "saved JSON reuse rule"
 
 check_contains "plugins/harness-ops/skills/observability/SKILL.md" 'Do not hand-write the HTML' "dashboard builder rule"

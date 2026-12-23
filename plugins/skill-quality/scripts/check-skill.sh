@@ -1195,7 +1195,7 @@ for fe_file in "${FRESH_EYES_FILES[@]}"; do
         note "fresh-eyes: judgment language at $fe_rel:$fe_ln — exemption directive declared nearby"
         ;;
       HIT_NONE)
-        warn "same-context judgment language with no fresh-context delegation or exemption directive within $FRESH_EYES_PROXIMITY_LINES lines ($fe_rel:$fe_ln) — declaration may live in a referenced spoke — hand-verify; drop the review when the step comes before completion (spec: skill-quality plugin, skills/check/reference/fresh-eyes-declarations.md)"
+        warn "same-context judgment language with no fresh-context delegation or exemption directive within $FRESH_EYES_PROXIMITY_LINES lines ($fe_rel:$fe_ln) — declaration may live in a referenced spoke — hand-verify; drop the review when the step comes before completion, unless it guards a merge, a security finding, a destructive, irreversible or outward-facing action, or untrusted input, or produces the skill's own deliverable (spec: skill-quality plugin, skills/check/reference/fresh-eyes-declarations.md)"
         ;;
       DIRECTIVE_STALE)
         warn "stale fresh-eyes-exempt directive ($fe_rel:$fe_ln) — no judgment-language hit within $FRESH_EYES_PROXIMITY_LINES lines; the heuristic list, not the directive, may be the gap — verify before removing"

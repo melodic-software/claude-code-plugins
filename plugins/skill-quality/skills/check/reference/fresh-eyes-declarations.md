@@ -91,7 +91,10 @@ Rows evaluate top-down; the first match wins per detection site.
   matched rather than `read back`, which far more often names a mechanical read of written data.
   Curation policy: this plugin owns the list; update triggers are a
   confirmed false hit, a valid exemption directive reading stale, or a fleet regression.
-  Disposition ladder for any WARN during triage: false hit → regex fix; genuine hit → delegate or
+  Disposition ladder for any WARN during triage: false hit → regex fix; genuine hit → drop the
+  review when the step comes before completion, unless it guards a merge, a security finding, a
+  destructive, irreversible or outward-facing action, or untrusted input, or it produces the skill's
+  own deliverable (those checks stay at every point), else delegate or
   add a directive; declaration-in-spoke gap → hand-verified note, no code change.
 
 ## Parsing contract
@@ -142,7 +145,7 @@ contract exists to stop:
   before `<` is structurally ambiguous for directive hard verdicts and is skipped by the Form 1 and
   judgment detectors. The scanner does not pair spans, carry openers across lines, or resolve
   escapes. Literal directive examples in inline code therefore neither FAIL nor satisfy proximity;
-  a `\<!-- ... -->` sequence is not distinguished from a real comment opener.
+  a `\<!-- ... -->` sequence is not distinguished from a real comment opener. <!-- portability-ok: prose about a Markdown escape -->
 - **Reference definitions, HTML blocks, setext headings, and link/image syntax** are not interpreted
   at all; they are scanned as ordinary prose.
 

@@ -122,9 +122,9 @@
     "upstream-apply-changelog-plan-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/upstream-apply-changelog.yml push-branches and publish download it by id, same run"
+        ".github/workflows/upstream-apply-changelog.yml publish downloads it by id, same run"
       ],
-      "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after its scans of the plan, the branch diffs and the publish text are clean.",
+      "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after its scans of the plan and the publish text are clean.",
       "scan": "plaintext"
     },
     "upstream-apply-changelog-done-*": {

@@ -84,7 +84,8 @@ lenses" says, against these inputs and with these changes:
   it do what the lane's prompt asked, stay inside the permissions and scope the lane gives it, stop
   where the contract says to stop, and report in the shape the lane reads?
 - **One lens, fresh context.** When session mode dispatches one fresh-context subagent, that subagent
-  also returns a proposed score and note per Step 5 dimension, and you write the scores from them.
+  also returns a proposed score and note per run and Step 5 dimension, and you write the scores from them.
+  Its brief carries the Step 5 table and anchors.
 - **2C does not run.** A lane leg has no human turns, so there is no feedback a person gave for this
   session to repeat or ignore; the report states "2C skipped: a CI lane leg has no human turns".
 - Across legs of one run, compare a fallback or subscription leg with the leg that handed off to it,
@@ -103,7 +104,8 @@ apply nothing: every finding is unapplied and goes to the findings buffer as Pha
 
 ## Step 5: Summary and scores
 
-Session mode's Phase 5, then a score per run, read from the merged findings:
+Session mode's Phase 5, then a score per run, read from the one-lens subagent's proposal, else
+from the merged findings:
 
 | Dimension (/10) | For a CI run |
 |---|---|
