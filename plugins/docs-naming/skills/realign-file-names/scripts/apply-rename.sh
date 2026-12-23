@@ -105,10 +105,6 @@ resolve_git_root
 
 load_config
 
-generated_rows() {
-  printf '%s' "$CONFIG" | jq -r '.file_names.generated[] | [.path, (.regenerate // "")] | @tsv'
-}
-
 GENERATED_PATHS=" $(cfg '.file_names.generated[].path' | tr '\n' ' ')"
 
 if [[ "$REGEN_ONLY" -eq 1 ]]; then
@@ -162,16 +158,8 @@ check_regenerators() {
       *) continue ;;
     esac
     [[ -n "$gcmd" && "$gcmd" != "null" ]] || blocked "generated file '$gpath' declares no regenerate command"
-    first="${gcmd%% *}"
-    rest="${gcmd#* }"
-    target="$first"
-    case "$first" in
-      bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
-        [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
-        ;;
-      *) ;;
-    esac
-    command -v "$target" >/dev/null 2>&1 || [[ -e "$ROOT/$target" ]] ||
+    target="$(regenerator_target "$gcmd")"
+    regenerator_resolves "$target" ||
       blocked "the regenerator for '$gpath' resolves to nothing: $target"
   done <<EOF
 $(generated_rows)

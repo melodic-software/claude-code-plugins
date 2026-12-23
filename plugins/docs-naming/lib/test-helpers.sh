@@ -38,3 +38,15 @@ assert_absent() {
     *) pass "$1" ;;
   esac
 }
+
+crlf_jq_dir() {
+  local dir
+  dir="$(mktemp -d "$1/crlf-jq.XXXXXX")"
+  printf '#!/usr/bin/env bash\nREAL=%q\n' "$(command -v jq)" >"$dir/jq"
+  cat >>"$dir/jq" <<'EOF'
+set -o pipefail
+"$REAL" "$@" | sed $'s/$/\r/'
+EOF
+  chmod +x "$dir/jq"
+  printf '%s' "$dir"
+}

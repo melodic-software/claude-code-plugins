@@ -183,6 +183,14 @@ excl="$(bash "$SUT" --root "$root3" --pairs "$TEST_TMPDIR/pairs.tsv" | view)"
 assert_contains "a per-site exclusion is reported as skipped" "$excl" "README.md:github-url:current:skip"
 assert_contains "its neighbors on other lines are unaffected" "$excl" "README.md:md-link:current:edit"
 
+root5="$(new_fixture)"
+printf 'See [Alpha](../Alpha-One.md).\n' >"$root5/docs/adr/é: note.md"
+printf '\0Alpha-One\n' >"$root5/docs/blob.bin"
+git -C "$root5" add -A
+odd="$(bash "$SUT" --root "$root5" --pairs "$TEST_TMPDIR/pairs.tsv")"
+assert_contains "a path with a colon and a non-ASCII letter keeps its name, line and tier" "$odd" "docs/adr/é: note.md	1	md-link	historical	edit"
+assert_lacks "a binary file is not a reference site" "$odd" "blob.bin"
+
 assert_contains "each declared tier reports how many files it claimed" "$out" "TIER	historical	links-and-paths	1"
 assert_contains "the released tier is reported too" "$out" "TIER	released	none	1"
 assert_contains "the site total is reported" "$out" "SITES	"

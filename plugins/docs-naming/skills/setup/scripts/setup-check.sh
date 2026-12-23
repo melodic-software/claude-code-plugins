@@ -7,6 +7,10 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh"
+# shellcheck source=plugins/docs-naming/lib/load-config.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
+# shellcheck source=plugins/docs-naming/lib/root-scopes.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
 KNOWN_RULES=" lower-kebab "
 KNOWN_FORMS=" all links-and-paths none "
 GITIGNORE_LINE='*.local.*'
@@ -68,11 +72,7 @@ done
 
 [[ -f "$RESOLVER" ]] || die "resolver missing at $RESOLVER"
 
-if [[ -z "$ROOT" ]]; then
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
-  [[ -n "$ROOT" ]] || die "not inside a git repository and no --root given"
-fi
-[[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
+resolve_root
 
 resolver() {
   bash "$RESOLVER" "$@" --root "$ROOT" --home "$HOME_DIR"
@@ -139,10 +139,6 @@ if ! CONFIG="$(resolver resolve 2>/dev/null)"; then
 fi
 row PASS "resolve" "every present layer parses and declares this contract's schema"
 
-get() {
-  printf '%s' "$CONFIG" | jq -r "$1" 2>/dev/null
-}
-
 shape_errors="$(printf '%s' "$CONFIG" | jq -r '
   .file_names as $f
   | [
@@ -182,13 +178,13 @@ else
   row PASS "key shape" "every key carries the type this contract declares"
 fi
 
-rule="$(get '.file_names.rule')"
+rule="$(cfg '.file_names.rule')"
 case "$KNOWN_RULES" in
   *" $rule "*) row PASS "rule" "$rule" ;;
   *) row FAIL "rule" "'$rule' is not a rule this version implements (known:${KNOWN_RULES%?})" ;;
 esac
 
-regex="$(get '.file_names.regex')"
+regex="$(cfg '.file_names.regex')"
 if grep -Eq "$regex" <<<'probe.md' >/dev/null 2>&1; then
   row PASS "regex" "compiles under grep -E and accepts a lower-kebab probe"
 elif [[ $? -eq 1 ]]; then
@@ -202,7 +198,7 @@ case "$regex" in
   *) row PASS "regex quoting" "free of the single quote the gate emitter cannot inline" ;;
 esac
 
-tier_names="$(get '.file_names.tiers[].name')"
+tier_names="$(cfg '.file_names.tiers[].name')"
 dupes="$(printf '%s\n' "$tier_names" | sort | uniq -d | tr '\n' ' ')"
 if [[ -n "${dupes// /}" ]]; then
   row FAIL "tier names" "duplicated: $dupes"
@@ -218,7 +214,7 @@ while IFS= read -r form; do
     *) bad_forms="$bad_forms $form" ;;
   esac
 done <<EOF
-$(get '.file_names.tiers[].forms')
+$(cfg '.file_names.tiers[].forms')
 EOF
 if [[ -n "$bad_forms" ]]; then
   row FAIL "tier forms" "unknown:$bad_forms (known:${KNOWN_FORMS%?})"
@@ -226,7 +222,7 @@ else
   row PASS "tier forms" "every tier names a form this version applies"
 fi
 
-gen_count="$(get '.file_names.generated | length')"
+gen_count="$(cfg '.file_names.generated | length')"
 if [[ "$gen_count" == "0" ]]; then
   row INFO "generated" "no generated file declared; nothing is regenerated after a move"
 else
@@ -236,22 +232,14 @@ else
       row FAIL "generated $gpath" "no regenerate command; the realign would leave it stale"
       continue
     fi
-    first="${gcmd%% *}"
-    rest="${gcmd#* }"
-    target="$first"
-    case "$first" in
-      bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
-        [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
-        ;;
-      *) ;;
-    esac
-    if command -v "$target" >/dev/null 2>&1 || [[ -e "$ROOT/$target" ]]; then
+    target="$(regenerator_target "$gcmd")"
+    if regenerator_resolves "$target"; then
       row PASS "generated $gpath" "regenerator resolves: $target"
     else
       row FAIL "generated $gpath" "regenerator '$target' resolves to nothing on PATH or under the root"
     fi
   done <<EOF
-$(printf '%s' "$CONFIG" | jq -r '.file_names.generated[] | [.path, (.regenerate // "")] | @tsv')
+$(generated_rows)
 EOF
 fi
 

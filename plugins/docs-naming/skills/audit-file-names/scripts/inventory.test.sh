@@ -201,6 +201,13 @@ assert_eq "an unreadable --repo is a usage error" "2" "$(
   printf '%s' "$?"
 )"
 
+root="$(new_fixture)"
+printf 'x\n' >"$root/docs/é_A.md"
+git -C "$root" add -A
+crlf_jq="$(crlf_jq_dir "$TEST_TMPDIR")"
+out="$(PATH="$crlf_jq:$PATH" bash "$SUT" --root "$root" 2>&1)"
+assert_contains "a non-ASCII name is reported as written, with a CRLF jq" "$out" "OFFENDER	docs/é_A.md	docs/é-a.md"
+
 root="$TEST_TMPDIR/scale"
 mkdir -p "$root/docs/frozen" "$root/tools/kept"
 jq '.file_names.roots = ["docs", {"path": "tools", "extensions": ["md"], "exempt_paths": ["tools/kept/**"]}]' \
