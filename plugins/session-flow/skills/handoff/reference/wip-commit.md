@@ -60,3 +60,4 @@ uncommitted, untracked ones included, under "Environment to re-establish", since
 them out. A file written by hand in shape 2 has its own sections for these: "Side effects already
 applied" and "File roles in this work". On the prompt-only path, which writes no handoff file, the
 same facts go into the resume prompt as one bullet.
+Keep the `did:` text on one line and write `/` for any `|` in it: `validate` rejects a `|` there.

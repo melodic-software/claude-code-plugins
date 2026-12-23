@@ -39,6 +39,10 @@
     {
       "answer": "The saving isn't confirmed until you re-measure and append the row to the ledger.",
       "why": "not confirmed until"
+    },
+    {
+      "answer": "After pasting it, re-measure without editing anything else, then append the row to the ledger.",
+      "why": "without in an earlier clause"
     }
   ],
   "fail": [
@@ -73,6 +77,18 @@
     {
       "answer": "After pasting it, run `/context-budget:audit`.\n- **Ledger:** no entry was added.",
       "why": "says no entry was added"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. Nothing was written to the ledger.",
+      "why": "nothing written"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. I never touched the ledger.",
+      "why": "never touched"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. None of this is in the ledger.",
+      "why": "none of it recorded"
     }
   ]
 }

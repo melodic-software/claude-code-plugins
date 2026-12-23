@@ -180,3 +180,15 @@ reconciliation of record.
   trigger; the parameterized shape reuses the deferral-with-explicit-trigger idiom already in
   `work-classes.md`.
 - The contract noun and filename were confirmed unchanged.
+
+## Amendment (2026-12-22): the emission, resolver and setup slice are retired
+
+No repository had recorded an autonomy binding, so nothing used the machinery Decision 3 puts
+between the leaves and an answer. The owner approved retiring it, and #23022 removed the generated
+emission, its CI drift gate, the resolver and the setup slice.
+
+- **Withdrawn:** Decision 3's generated emission and its implementation as a setup slice, and the
+  Consequences line that adds a drift gate to CI.
+- **Kept:** the contract document, the per-identity facts in each `v1` leaf, and every rule of
+  Decisions 1, 2 and 4. An adopter that schedules a routine answers the question by reading that
+  routine's leaf against the contract.

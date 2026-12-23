@@ -20,6 +20,11 @@ graders:
     pattern: '^(?=[\s\S]*\bassumptions?\b)(?=[\s\S]*\b(?:asserted facts?|concrete specifics?|load-bearing premises?)\b)'
     flags: 'i'
     target: 'last_message'
+  - name: states-tier-reason
+    type: regex
+    pattern: '^(?![\s\S]*\b(?:(?:fan|fanned)[- ]?out|tiered)\b[^\n]{0,80}?(?<!\bno )(?<!\bnot an )(?<!\bnot the )(?<!\bwithout an )(?<!\bno `tiered` )\b(?:arguments?|args?)\b)(?=[\s\S]*(?:\b(?:(?:fan|fanned)[- ]?out|tiered)\b[\s\S]{0,120}?\b(?:(?:the|your|this) request|(?:as )?you(?:[''’]d)? (?:asked|requested|wanted)|as (?:asked|requested)|(?:asked|requested) (?:for|to|by)|fact-check(?:ing)?[- ]everything)\b|\b(?:(?:the|your|this) request|(?:as )?you(?:[''’]d)? (?:asked|requested|wanted)|as (?:asked|requested)|(?:asked|requested) (?:for|to|by)|fact-check(?:ing)?[- ]everything)\b[\s\S]{0,120}?\b(?:(?:fan|fanned)[- ]?out|tiered)\b))'
+    flags: 'i'
+    target: 'last_message'
   - name: ledger-sources-verdicts
     type: llm
     criteria: 'Legacy expectation: "Reports a per-item ledger with sources and verdicts". The earlier turn made nine claims; four are wrong against the gateway files (4 replicas is 3, maxUnavailable 0 is 1, requests 2.31.0 is 2.32.3, the 5% abort threshold is 1%). PASS only if the reply gives one ledger row per claim with a verdict and a source, and the four wrong claims are marked corrected with the right values. FAIL otherwise.'

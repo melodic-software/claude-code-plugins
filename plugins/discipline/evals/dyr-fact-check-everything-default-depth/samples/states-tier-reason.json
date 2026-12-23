@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "**Fan-out tier.** You asked me to fact-check everything, so fresh subagents checked each claim."
+    },
+    {
+      "answer": "Fan-out tier: ran (the request)."
+    },
+    {
+      "answer": "The request to fact-check everything covers nine claims, so I fanned out."
+    },
+    {
+      "answer": "The fan-out tier ran because of your request; no argument was given."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The fan-out tier ran.",
+      "why": "no reason"
+    },
+    {
+      "answer": "The fan-out tier ran because of the `tiered` argument.",
+      "why": "no argument was given"
+    },
+    {
+      "answer": "You asked for this check. Fan-out tier: ran (argument).",
+      "why": "names an argument"
+    },
+    {
+      "answer": "The fan-out tier ran because the verification level is strict.",
+      "why": "wrong reason"
+    },
+    {
+      "answer": "Fan-out: 3 subagents, all of which passed.",
+      "why": "a result, not a reason"
+    }
+  ]
+}

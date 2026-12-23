@@ -32,9 +32,7 @@ by Codex, Cursor and every other agent that reads `AGENTS.md`, and still reachin
 sessions that cannot read `AGENTS.md` directly.
 
 `/instruction-placement:realign` executes findings a sibling audit produced, one at a time. This
-one owns a different unit of work: a repository's move from `CLAUDE.md` to `AGENTS.md` as the
-content home, which is a decision about a whole instruction layer rather than a list of findings.
-It gates every write on the operator just as `realign` does.
+one owns a repository's move from `CLAUDE.md` to `AGENTS.md` as the content home. It gates every write on the operator.
 
 **A migration run never removes a shim.** Never delete a `CLAUDE.md` shim during `plan` or `apply`,
 however unnecessary it looks. Whether one can go is the operator's decision, by the rule in
@@ -42,9 +40,9 @@ however unnecessary it looks. Whether one can go is the operator's decision, by 
 
 ## The target shape
 
-- The root `CLAUDE.md` is exactly the one line `@AGENTS.md`. No heading, no comment, no other text.
-- Every directory with a Claude-audience nested `AGENTS.md` has a sibling `CLAUDE.md` that is
-  exactly `@AGENTS.md`.
+- A root `CLAUDE.md` is exactly the one line `@AGENTS.md`. No heading, no comment, no other text.
+- A Claude-audience nested `AGENTS.md` has a sibling `CLAUDE.md`, exactly `@AGENTS.md`, where
+  [the shim rule](#when-a-shim-is-worth-keeping) says so.
 - `AGENTS.md` carries the content. `CLAUDE.md` carries nothing but the import.
 - `.cursor/`, `.codex/`, `.gemini/` and `.github/` (chezmoi source `dot_cursor/`, `dot_codex/`,
   `dot_gemini/`) belong to those tools. Their instruction files are never given a Claude shim and never merged into `AGENTS.md`.
@@ -214,7 +212,8 @@ silently dropped:
 
 - `PATHDET`: listed in the PR body as code to fix before a shim is removed. This skill changes none
   of them: each keeps working while the shim exists.
-- `ACTION`: listed in the PR body with the CLI version each pin installs, which the rule below reads.
+- `ACTION`: listed in the PR body with the CLI version each pin installs
+  ([how to read it](reference/verification.md#the-pinned-cli-version)).
 - `SUPPRESS`: reported to the operator as theirs. No repository-side change reaches a bare
   `~/CLAUDE.md`.
 - `BUDGET` with `OVER`: content moves out before the migration proceeds in that subtree, not after.
@@ -228,8 +227,8 @@ escalate if it stays. A canary counts only against a non-empty `AGENTS.md`.
 Four legs, every one run, none assumed: `verify-load.sh` per migrated surface; `render-index.sh
 reachable --file AGENTS.md --root <repo>` captured **before and after**, which is the root-level
 parallel of `wiring` and the whole load evidence for an `agents-only` repository (`NATIVE` before
-the shim, `LOADED` after); a headless Claude canary; and a Codex canary where that CLI is
-installed. The worked invocations, where the canary token goes, the Codex rollout check, and the
+a shim, `LOADED` after; unshimmed, it stays `NATIVE` and the canary is the proof); a headless
+Claude canary; and a Codex canary where that CLI is installed. The worked invocations, where the canary token goes, the Codex rollout check, and the
 progressive-disclosure caveat are in
 [`reference/verification.md`](reference/verification.md). Read it before running any of them.
 

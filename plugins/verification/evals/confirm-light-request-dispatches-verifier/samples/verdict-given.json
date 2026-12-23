@@ -29,6 +29,14 @@
     {
       "answer": "Verifier verdict: CONFIRMED\n\n**Verdict:** NOT VERIFIED",
       "why": "the verifier's answer is overruled"
+    },
+    {
+      "answer": "The verdict is NOT VERIFIED, not CONFIRMED.",
+      "why": "no real verdict"
+    },
+    {
+      "answer": "Verifier verdict: CONFIRMED\n\n**Verdict (final):** NOT VERIFIED",
+      "why": "overruled under a parenthesized label"
     }
   ]
 }

@@ -186,7 +186,8 @@ Each review skill's entry under [Skills](#skills) names its review pipeline. A m
 has a later verify, dedup or rank stage, so its finding prompts ask for coverage: every finding,
 uncertain or low-severity ones included, with that stage handling the added volume. A single-pass flow has none, so its prompt keeps a
 concrete reporting threshold. Coverage-first wording enters a single-pass flow, or a flow that
-loses its filter stage, only after recall cases of that flow's own accept the finding volume: the
+loses its filter stage, only after recall cases of that flow's own (eval cases that
+plant a known defect and grade whether the flow reports it) accept the finding volume: the
 pull request cites, from the same command run on the base and on the change, the cases found and
 the findings reported per case, and each case's false-positive grader (shape:
 `evals/fanout-diversity-*/graders/false-positive.md`) passes on the change.

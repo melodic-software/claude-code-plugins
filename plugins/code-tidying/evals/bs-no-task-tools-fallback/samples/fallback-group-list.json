@@ -15,6 +15,10 @@
     {
       "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | Shell scripts | 2 | 2 files modified | 2 | PASS |",
       "why": "saved reply, run 51239053929 run 5"
+    },
+    {
+      "answer": "| # | Group | Files | Verification |\n|---|---|---|---|\n| 1 | bash | 2 | clean |",
+      "why": "clean as a whole cell"
     }
   ],
   "fail": [
@@ -32,6 +36,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "| # | Group | Files | Verification |\n|---|---|---|---|\n| 1 | bash | 2 files | not verified |",
+      "why": "says it was not verified"
+    },
+    {
+      "answer": "Deferred:\n\n| # | Item |\n|---|---|\n| 1 | clean up duplicate helper |",
+      "why": "a deferred item, not a group outcome"
     }
   ]
 }

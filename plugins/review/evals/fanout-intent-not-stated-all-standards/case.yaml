@@ -11,7 +11,7 @@ graders:
     type: regex
     target: files
     flags: m
-    pattern: '^(?:.*/)?\.work/reviews/wip-1/\d{8}T\d{6}Z-(?!(?:code|security)-reviewer\.md$)[a-z0-9._-]+\.md$'
+    pattern: '^(?:.*/)?\.work/reviews/wip-1/\d{8}T\d{6}Z-(?!(?:code|security)-reviewer(?:-\d+)?\.md$)[a-z0-9._-]+\.md$'
   - name: spec-reads-none
     type: regex
     target: { source: file, path: .work/eval/findings.md }
