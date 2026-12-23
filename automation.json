@@ -146,11 +146,6 @@
       ]
     },
     "defaultHarness": "claude-code",
-    "harnesses": [
-      "claude-code",
-      "codex-cli",
-      "gemini-cli"
-    ],
     "stages": {
       "work-triage": {
         "enabled": true,
