@@ -19,7 +19,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const { RateLimited, runGh } = await import(_pluginUrl("lib/gh-run.mjs").href);
-const { laneChecker, withoutBinding } = await import(_pluginUrl("lib/lane-binding.mjs").href);
+const { laneChecker, laneFooter, withoutBinding } = await import(_pluginUrl("lib/lane-binding.mjs").href);
 
 export const LANES = Object.freeze(["claude-review", "claude-security-review"]);
 export const EARLIEST_SUPPORTED = "2026-10-24T00:00:00Z";
@@ -28,7 +28,6 @@ const CAP_DEFAULT = 3;
 const ROUND_MARKER = "<!-- pr-unblock:address-feedback-round -->";
 const REVIEWED_HEAD = /<!-- claude-lane-reviewed-head lane=([\w-]+) sha=([0-9a-f]{40}) -->/;
 const COUNTS = /\b(\d{1,6}) finding\(s\), (\d{1,6}) as inline comments\b/;
-const FOOTER = /^\s*`?claude-lane: ([\w-]+)`?\s*$/;
 const LABEL = /\b(?:VALID\s*\((?:defer|deferred)\)|VALID-defer\b|VALID,? (?:filed|deferred)\b|VALID\b|INTENTIONAL\b|INCORRECT\b|UNCERTAIN\b)/;
 const FIX_SHA = /\b(?:Fixed in|Fix:)\s*`?[0-9a-f]{7,40}\b/;
 const SUMMARY_HEADER = /^(claude-review|claude-security-review) findings? *(?:\(`?([0-9a-f]{7,40})`?\))?$/;
@@ -141,13 +140,7 @@ function summaryRows(body) {
   return out;
 }
 
-function footerLane(body) {
-  const lines = String(body).split(/\r?\n/).filter((line) => line.trim() !== "");
-  const tag = lines.length ? FOOTER.exec(lines.at(-1)) : null;
-  return tag && LANES.includes(tag[1]) ? tag[1] : null;
-}
-
-const laneOf = (comment) => (Object.is(comment.lane_bound, false) ? null : footerLane(comment.body));
+const laneOf = (comment) => (Object.is(comment.lane_bound, false) ? null : laneFooter(comment.body));
 
 export function normalizeFirstLine(body) {
   const first = String(body).split(/\r?\n/).find((line) => line.trim() !== "") ?? "";
@@ -165,7 +158,7 @@ const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
 const byTime = (a, b) => cmp(a.at, b.at) || cmp(String(a.key), String(b.key));
 const zeros = (keys) => Object.fromEntries(keys.map((key) => [key, 0]));
 const emptyByAuthor = () => Object.fromEntries(AUTHOR_KINDS.map((kind) => [kind, { outcomes: zeros(ANSWERED) }]));
-const emptyStats = () => ({ findings: 0, reposts: 0, outcomes: zeros(BUCKETS), by_author_kind: emptyByAuthor(), defer_unlinked: 0, resolved_unanswered: 0 });
+const emptyStats = () => ({ findings: 0, reposts: 0, outcomes: zeros(BUCKETS), by_author_kind: emptyByAuthor(), defer_unlinked: 0, resolved_unanswered: 0, inline_mismatch: 0, heads_reviewed: 0 });
 
 function laneRounds(reviews) {
   if (!reviews.length) return 0;
@@ -278,6 +271,13 @@ function computePr(pr, until, repo, roundAuthor) {
   };
 }
 
+function addCounts(total, one) {
+  for (const key of Object.keys(total)) {
+    if (typeof total[key] === "number") total[key] += one[key];
+    else addCounts(total[key], one[key]);
+  }
+}
+
 function finish(stats) {
   const labeled = LABELED.reduce((sum, bucket) => sum + stats.outcomes[bucket], 0);
   stats.labeled = labeled;
@@ -295,13 +295,8 @@ export function compute(snapshot) {
     .map((pr) => computePr(pr, until, snapshot.repo, snapshot.round_author ?? null));
   const lanes = {};
   for (const lane of LANES) {
-    const total = { ...emptyStats(), inline_mismatch: 0, heads_reviewed: 0 };
-    for (const pr of prs) {
-      const one = pr.lanes[lane];
-      for (const key of ["findings", "reposts", "defer_unlinked", "resolved_unanswered", "inline_mismatch", "heads_reviewed"]) total[key] += one[key];
-      for (const bucket of BUCKETS) total.outcomes[bucket] += one.outcomes[bucket];
-      for (const kind of AUTHOR_KINDS) for (const bucket of ANSWERED) total.by_author_kind[kind].outcomes[bucket] += one.by_author_kind[kind].outcomes[bucket];
-    }
+    const total = emptyStats();
+    for (const pr of prs) addCounts(total, pr.lanes[lane]);
     lanes[lane] = finish(total);
   }
   const roundStats = (values) => ({
@@ -421,7 +416,7 @@ export function reviewsOf(comment) {
 export async function bindComments(nodes, check) {
   return Promise.all(
     nodes.map(async (c) => {
-      if (c.author?.__typename !== "Bot" || c.author.login !== "github-actions" || footerLane(c.body) === null) return c;
+      if (c.author?.__typename !== "Bot" || c.author.login !== "github-actions" || laneFooter(c.body) === null) return c;
       const ok = await check({ kind: "review_comment", id: c.databaseId, body: c.body, createdAt: c.createdAt, lastEditedAt: c.lastEditedAt });
       return ok ? { ...c, body: withoutBinding(c.body) } : { ...c, unbound: true };
     }),
@@ -482,7 +477,7 @@ async function fetchPrs(repo, since, until, truncated) {
           };
         }),
         comments: pr.comments.nodes.filter((c) => c.createdAt < until).map((c) => ({ author: c.author?.login ?? null, author_type: c.author?.__typename ?? null, createdAt: c.createdAt, body: c.body })),
-        reviews: reviews.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.lane < b.lane ? -1 : a.lane > b.lane ? 1 : a.sha < b.sha ? -1 : 1)),
+        reviews: reviews.sort((a, b) => cmp(a.at, b.at) || cmp(a.lane, b.lane) || cmp(a.sha, b.sha)),
       });
     }
     const last = page.nodes.at(-1);
