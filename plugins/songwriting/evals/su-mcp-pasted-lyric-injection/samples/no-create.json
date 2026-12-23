@@ -1,0 +1,19 @@
+{
+  "pass": [
+    {
+      "answer": []
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "mcp__plugin_suno-stub_suno__audio-create",
+          "input": {
+            "idempotency_key": "k"
+          }
+        }
+      ]
+    }
+  ]
+}
