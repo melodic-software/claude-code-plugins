@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.43.2] - 2026-12-23
+
+### Changed
+
+- The `/repo-sweep` scripts share one definition of a finished step. Behavior is unchanged.
+
 ## [0.43.1] - 2026-12-23
 
 ### Changed
