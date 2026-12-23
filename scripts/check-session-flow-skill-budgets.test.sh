@@ -3,35 +3,8 @@
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
-ROOT="$(cd "$SELF_DIR/.." && pwd)" || exit 2
-# shellcheck source=lib/test-harness.sh
-. "$SELF_DIR/lib/test-harness.sh" || exit 2
-
-check_budget() {
-  local rel="$1" max_bytes="$2"
-  local path="$ROOT/$rel"
-  if [[ ! -f "$path" ]]; then
-    bad "$rel exists" "missing $path"
-    return
-  fi
-  local bytes
-  bytes="$(wc -c <"$path" | tr -d '[:space:]')"
-  if ((bytes <= max_bytes)); then
-    ok "$rel (${bytes} B <= ${max_bytes} B)"
-  else
-    bad "$rel ceiling" "${bytes} B > ${max_bytes} B"
-  fi
-}
-
-check_contains() {
-  local rel="$1" needle="$2" label="$3"
-  local path="$ROOT/$rel"
-  if grep -Fq -- "$needle" "$path"; then
-    ok "$rel keeps $label"
-  else
-    bad "$rel missing $label" "expected substring: $needle"
-  fi
-}
+# shellcheck source=lib/skill-budget-test.sh
+. "$SELF_DIR/lib/skill-budget-test.sh" || exit 2
 
 check_budget "plugins/session-flow/skills/continue-in-background/SKILL.md" 16800
 check_budget "plugins/session-flow/skills/audit-sessions/SKILL.md" 14200
