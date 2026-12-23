@@ -42,6 +42,7 @@ UNKNOWN_VERSION = "unknown-version"
 DUP_MIN_TOKENS = "50"
 DUP_MIN_LINES = "5"
 REPOSITORY_TOOLS = "CODE_METRICS_REPOSITORY_TOOLS"
+WINDOWS_WHICH_SKIPS_CWD = "NODEFAULTCURRENTDIRECTORYINEXEPATH"
 VERSION = re.compile(r"(\d+\.\d+(?:\.\d+)?)")
 
 
@@ -83,18 +84,18 @@ def files_from(args: list[str]) -> list[str]:
     return files
 
 
+os.environ[WINDOWS_WHICH_SKIPS_CWD] = "1"
+
+
 def argv_path(path: str) -> str:
-    """`path` spelled so that no tool can read it as an option."""
     return path if Path(path).is_absolute() else f"./{path}"
 
 
 def repository_tool(name: str) -> str | None:
-    """The audited repository's own `name`, when the user allows running it."""
     return local_bin(name) if os.environ.get(REPOSITORY_TOOLS) == "1" else None
 
 
 def no_tool(name: str) -> str:
-    """Why `name` did not resolve, short enough for the dispatcher's run row."""
     if local_bin(name) is None:
         return f"{name} not on PATH"
     return (

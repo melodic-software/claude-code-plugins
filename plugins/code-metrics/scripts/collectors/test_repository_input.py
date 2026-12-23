@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/code-metrics/scripts/collectors/*.py
-"""The audited repository's file names and tools, at each adapter's command line."""
-
 from __future__ import annotations
 
 import contextlib
@@ -23,6 +21,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 OPT_IN = "CODE_METRICS_REPOSITORY_TOOLS"
 OPTION_NAMES = ("--output_file=x.py", "--output_file=/tmp/x.py")
 RUN_ROW_REASON_LIMIT = 200
+WINDOWS_WHICH_SKIPS_CWD = "NODEFAULTCURRENTDIRECTORYINEXEPATH"
 
 ESLINT_OUTPUT = """
 printf '[{"filePath": "%s/%s", "messages": [{"ruleId": "RULE", "line": 1,
@@ -168,6 +167,12 @@ class RepositoryToolTests(ScratchRepository):
                         result = self.run_collector(name, *args, opt_in=opt_in)
                         self.assertNotEqual(result.returncode, 0)
                         self.assertFalse(self.marker.exists())
+
+    def test_the_windows_tool_lookup_skips_the_audited_directory(self) -> None:
+        with mock.patch.dict(os.environ):
+            os.environ.pop(WINDOWS_WHICH_SKIPS_CWD, None)
+            runpy.run_path(str(SCRIPT_DIR / "adapter_paths.py"))
+            self.assertIn(WINDOWS_WHICH_SKIPS_CWD, os.environ)
 
     def test_the_probe_names_the_skipped_tool_and_the_opt_in(self) -> None:
         for name, (tool, _, _) in REPOSITORY_TOOL_COLLECTORS.items():

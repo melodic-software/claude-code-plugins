@@ -287,7 +287,7 @@ def measures() -> None:
 
 
 INSTALL_HINT = (
-    "type-coverage: npm install -g type-coverage, or npm install --save-dev type-coverage "
+    "type-coverage: npm install -g type-coverage typescript@6, or npm install --save-dev type-coverage "
     f"and set {REPOSITORY_TOOLS}=1; the repository needs typescript in its node_modules "
     "(https://github.com/plantain-00/type-coverage)"
 )
