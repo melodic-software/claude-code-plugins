@@ -12,7 +12,7 @@ repository file after validating it; `/verification:setup check` validates it.
 |---|---|---|---|---|
 | `proof_level` | `path`, `live`, `strict` | `path` | `/verification:confirm` (Stage 2 step 1) | stricter wins (`path` < `live` < `strict`); the repository value is read from the default branch |
 | `live_workers` | a whole number, at least `1` | `1` | `/verification:confirm` (Stage 2 step 1) | per user (`userConfig.live_workers`) and per repository (`docs/conventions/verification.yaml`); the later layer wins: repository file over user option over default; the repository value is read from the default branch ([Resolving `live_workers`](#resolving-live_workers)) |
-| `native_suggestions` | `on`, `off` | `on` | `/verification:confirm` (Routing, `/verify` offer) | per user (`userConfig.native_suggestions`) and per repository (`docs/conventions/verification.yaml`); the later layer wins: repository file over user option over default; the repository value is read from the default branch (`setup-apply.mjs --check --ref origin/<default>`); a value other than `on` or `off` is named with its file or option, the key and the value, and that layer is dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value; a run called with `--unattended` never offers `/verify`, and writes `Withheld suggestion (unattended): /verify` instead only when the value is `on`; `off` writes neither |
+| `native_suggestions` | `on`, `off` | `off`, or before Claude Code 2.1.334 `on` | `/verification:confirm` (Routing, `/verify` offer) | per user (`userConfig.native_suggestions`) and per repository (`docs/conventions/verification.yaml`); the later layer wins: repository file over user option over default; the repository value is read from the default branch (`setup-apply.mjs --check --ref origin/<default>`); a value other than `on` or `off` is named with its file or option, the key and the value, and that layer is dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value; a run called with `--unattended` never offers `/verify`, and writes `Withheld suggestion (unattended): /verify` instead only when the value is `on`; `off` writes neither |
 | `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/verification:confirm` (Independence of the verdict), through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
 
 ## What each level requires
@@ -113,7 +113,7 @@ repository value wins over the user option, which wins over the default. A value
 that is not a whole number of at least 1 (`0`, `2.5`, `-1`, a quoted `"2"`, a word) is named with
 its file or option, the key and the value, and that layer is dropped: a valid higher layer still
 wins, otherwise the key resolves `1`. A lower layer's value is never used in its place, so an
-invalid repository value resolves `1` even when the user option is valid (ADR 0064 Decision 7). An
+invalid repository value resolves `1` even when the user option is valid. An
 invalid value never stops the run, and an invalid `live_workers` never changes `proof_level`: the
 reader still prints `PASS proof_level` for a valid committed level.
 

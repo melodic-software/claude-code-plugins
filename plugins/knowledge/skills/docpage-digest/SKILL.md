@@ -233,10 +233,10 @@ digest presented without it is unverified, which is the state this phase exists 
 **The verification level** decides whether the two verifier arms run. Resolve it once before the
 pin with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin knowledge --skill docpage-digest`
 and copy its line into the checklist ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
-`standard` and `strict` run both arms. Under `light`, and `off`, which acts as `light` here,
+`standard` and `strict` run both arms (the Batch path has only arm A). Under `light`, and `off`, which acts as `light` here,
 dispatch neither arm and never verify the digests inline in their place: the pin and the standing
 gates still run, Phase 4 is ticked with `verification: skipped (<level>)`, and the slice goes out
-labeled unverified. The Batch path below runs both arms whatever the level.
+labeled unverified. The Batch path takes the same level as its `verification` argument.
 
 From the pin until every verifier arm has returned, nothing edits the slice, and that includes
 the orchestrating session itself. Hold corrections until the arms are back, apply them, re-pin,
@@ -295,7 +295,7 @@ self-contained prompt naming the slug, the first unticked checklist phase, and t
 ## Batch path
 
 Several pages from one session run through the `knowledge:docpage-digest-batch` workflow. Our rule:
-the workflow script itself dispatches each Phase 3 digest agent and both Phase 4 arms as separate
+the workflow script itself dispatches each Phase 3 digest agent and Phase 4's verifier A as separate
 agents, and no stage spawns its own, and every stage is pointed at this file and its `context/`
 spokes. Pointer: [When to use a workflow](https://code.claude.com/docs/en/workflows#when-to-use-a-workflow).
 It runs no correction rounds and no resume: a page whose verifiers fail is
@@ -327,8 +327,6 @@ A gate only covers what it parses; its blind spot is where defects live. Unparse
 the attack surface. Presence-non-empty is not finished: unsubstituted placeholders pass a parity
 gate. Phrase-greps miss fluent-prose instances entirely.
 
-- **Quote gate** (campaign `check-quotes.py`, per-line `.strip()`): indented-fence corruption and
-  trailing-space loss pass; Prompt snippets are unparsed.
 - **`check-fences-exact.py`:** only `**CN.**` + the following column-0 fence under Key claims.
   Blind to Prompt snippets, prose quotes, unlabeled fences, tag correctness, join-convention
   honesty, and the `## Figure claims` section, which `check-html-rows.py` covers.
@@ -339,8 +337,6 @@ gate. Phrase-greps miss fluent-prose instances entirely.
   with the mechanism-only rule and the verifiers.
 - **`check-html-rows.py`** (only when digests carry `**FN.**` rows quoted from `source.html`):
   only those rows' fences. Blind to `**CN.**` rows and to a JOIN row's line order.
-- **Command-replay:** first number of each `→ N lines, M files` pair; POSIX-quoted commands
-  replayed through cmd.exe.
 - **Presence-non-empty / parity:** unsubstituted placeholders pass; blank inventories can print
   OK.
 

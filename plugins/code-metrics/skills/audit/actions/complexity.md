@@ -38,7 +38,7 @@ this run" table (language, measure, collector, status, reason), then the referen
 provenance and layer, then one row per function or file: every collector's numbers for a function
 sit on that one line, a Labels column carries `start-line-only`, `file-level`, and
 `multimetric-approximation` where they apply, and rows over a reference come first, the furthest
-past it at the top. The table stops at 200 rows; its last line and the summary name the file the
+past it at the top. Below those come the next 20 rows. The table stops at 200 rows; its last line and the summary name the file the
 whole `code-metrics/v3` document was written to (under
 `<CLAUDE_PLUGIN_DATA>/reports/<state-key>/` when that value names code-metrics, else `~/.claude/plugins/data/code-metrics/reports/<state-key>/`), so the numbers past the cap are on disk without a
 second run. Pass that document, or a `--json` run's output, to `/verification:measure metrics`

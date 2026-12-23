@@ -2768,10 +2768,6 @@ class TestDocsCrosscheck(unittest.TestCase):
             )
         self.assertEqual(block["status"], "broken")
 
-    def test_without_the_binary_there_is_nothing_to_check(self) -> None:
-        block = self.dc.build_crosscheck({"sources": {}}, docs_file="unused")
-        self.assertEqual(block["status"], "unavailable")
-
 
 class TestOutFailure(unittest.TestCase):
     def test_unwritable_out_is_a_clean_usage_error(self) -> None:
@@ -2910,8 +2906,11 @@ class TestToolsDocsCrosscheck(unittest.TestCase):
         )
 
     def test_no_tools_lane_is_unavailable_without_fetching(self) -> None:
-        block = self.dc.build_tools_crosscheck({"sources": {}}, "unused")
+        report = {"sources": {"binary": {"available": True}}}
+        with mock.patch.object(self.dc, "fetch_text") as fetch:
+            block = self.dc.build_tools_crosscheck(report)
         self.assertEqual(block["status"], "unavailable")
+        fetch.assert_not_called()
 
     def test_the_parent_block_carries_it_without_changing_its_status(self) -> None:
         with tempfile.TemporaryDirectory() as d:

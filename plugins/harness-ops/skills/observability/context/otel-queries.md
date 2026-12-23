@@ -51,31 +51,11 @@ WITH latest AS (
 SELECT model, COALESCE(effort, 'unset') AS effort, attr_type, sum(value)::BIGINT AS tokens
 FROM cc_metrics JOIN latest USING (session_id)
 WHERE metric_name = 'claude_code.token.usage' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
-
--- cache health by model and effort over the requested scope — the grain the report's Cache
--- health section renders. Consume the scope workflow's cutoff (data-sources.md derives SINCE_ISO
--- per scope; `all` maps to epoch so the predicate still holds). For `session` scope, replace the
--- cutoff line with:  AND session_id = '<session_id>'  (the workflow requires the session filter
--- there).
-SELECT model, COALESCE(effort, 'unset') AS effort,
-       sum(value) FILTER (WHERE attr_type = 'cacheRead')::BIGINT     AS cache_read,
-       sum(value) FILTER (WHERE attr_type = 'cacheCreation')::BIGINT AS cache_creation
-FROM cc_metrics
-WHERE metric_name = 'claude_code.token.usage'
-  AND event_time >= TIMESTAMP '<SINCE_ISO>'
-GROUP BY 1, 2 ORDER BY cache_creation DESC;
-
--- tokens and cost by model and effort over the requested scope — the grain of the report's
--- Token / cost table (claude_code.cost.usage is Claude Code's estimate, not a bill)
-SELECT model, COALESCE(effort, 'unset') AS effort,
-       sum(value) FILTER (WHERE metric_name = 'claude_code.token.usage' AND attr_type = 'input')::BIGINT  AS input,
-       sum(value) FILTER (WHERE metric_name = 'claude_code.token.usage' AND attr_type = 'output')::BIGINT AS output,
-       sum(value) FILTER (WHERE metric_name = 'claude_code.cost.usage')                                AS cost_usd
-FROM cc_metrics
-WHERE metric_name IN ('claude_code.token.usage', 'claude_code.cost.usage')
-  AND event_time >= TIMESTAMP '<SINCE_ISO>'
-GROUP BY 1, 2 ORDER BY 1, 2;
 ```
+
+The report's Token / cost and Cache health tables come from
+[`scripts/usage-tables.sh`](../scripts/usage-tables.sh), which reads both tiers; do not write those
+queries by hand.
 
 Every attribute the monitoring docs list is a typed column on `cc_logs`, `cc_metrics` and
 `cc_spans` (`.` in a key becomes `_`: `user.email` is `user_email`); `*_attributes_raw` keeps

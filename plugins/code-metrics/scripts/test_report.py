@@ -796,12 +796,12 @@ class RenderTests(unittest.TestCase):
         ]
         result = run("render", stdin=json.dumps(self._size_doc(rows)))
         self.assertIn(
-            "50 more rows; re-run with --json for the full document; the 200 shown "
+            "230 more rows; re-run with --json for the full document; the 20 shown "
             "are those over a reference first, then the top by lines_non_blank",
             result.stdout,
         )
         self.assertIn("| f0249.md |", result.stdout)
-        self.assertNotIn("| f0049.md |", result.stdout)
+        self.assertNotIn("| f0229.md |", result.stdout)
         self.assertIn("Files: 250. Over reference: none.", result.stdout)
 
     def test_measures_table_lists_value_keys_and_over_reference(self) -> None:
@@ -854,7 +854,7 @@ class RenderTests(unittest.TestCase):
         self.assertIn("Over reference: file_lines 1.", result.stdout)
 
     def test_capped_coverage_table_leads_with_the_highest_crap_function(self) -> None:
-        """Under the 200-row cap the first function row is the highest CRAP in scope,
+        """In the capped table the first function row is the highest CRAP in scope,
         function rows with a null CRAP follow, and file rows come after them, least
         covered first with a null percentage last, whatever the file names sort to."""
 
@@ -918,7 +918,7 @@ class RenderTests(unittest.TestCase):
             if line.startswith("| ") and not line.startswith("| File |")
         ]
         measure_rows = [line for line in table if line.startswith(("| zzz/", "| a/"))]
-        self.assertEqual(len(measure_rows), 200)
+        self.assertEqual(len(measure_rows), 20)
         self.assertTrue(
             measure_rows[0].startswith(
                 "| zzz/join.py | join | python |  | 0 | 3 | 3192 |"
@@ -926,7 +926,7 @@ class RenderTests(unittest.TestCase):
             measure_rows[0],
         )
         self.assertIn(
-            "| 55 more rows; re-run with --json for the full document |", result.stdout
+            "| 235 more rows; re-run with --json for the full document |", result.stdout
         )
         self.assertIn("| 9 |", measure_rows[1])
         self.assertNotIn("| zzz/join.py | empty |", result.stdout)

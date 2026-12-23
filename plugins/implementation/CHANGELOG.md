@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.7] - 2026-12-23
+
+### Fixed
+
+- The option description, schema and README say what the default `light` verification level does: no verifier runs. At `standard` one verifier checks the run at completion.
+
 ## [1.4.6] - 2026-12-22
 
 ### Fixed

@@ -26,25 +26,26 @@ chmod +x "$TMP/repo/scripts/select-shell-lint-files.sh"
 : >"$TMP/out"
 (
   cd "$TMP/repo" || exit 1
-  DIFF_BASE="abc" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT"
+  DIFF_BASE="abc" RUNNER_TEMP="$TMP" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT"
 )
 rc=$?
-if [[ "$rc" -eq 0 && "$(cat "$TMP/arg.txt")" == "abc" ]] && grep -qxF 'scripts/a.sh' "$TMP/out" && grep -qxF 'scripts/b.sh' "$TMP/out"; then
-  ok "writes multiline SHELL_FILES output from select-shell-lint-files.sh"
+list="$(sed -n 's/^files-from=//p' "$TMP/out")"
+if [[ "$rc" -eq 0 && "$(cat "$TMP/arg.txt")" == "abc" && -f "$list" && "$(cat "$list")" == $'scripts/a.sh\nscripts/b.sh' ]]; then
+  ok "writes the selection to a file and outputs only its path"
 else
-  bad "writes multiline SHELL_FILES output from select-shell-lint-files.sh" "rc=$rc out=$(cat "$TMP/out")"
+  bad "writes the selection to a file and outputs only its path" "rc=$rc out=$(cat "$TMP/out")"
 fi
 
 : >"$TMP/out"
 (
   cd "$TMP/repo" || exit 1
-  FAIL_SELECT=1 DIFF_BASE="abc" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT"
+  FAIL_SELECT=1 DIFF_BASE="abc" RUNNER_TEMP="$TMP" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT"
 )
 rc=$?
-if [[ "$rc" -eq 0 ]] && [[ "$(cat "$TMP/out")" == $'files<<SHELL_FILES\n\nSHELL_FILES' ]]; then
-  ok "degrades to empty files list when select-shell-lint-files.sh fails"
+if [[ "$rc" -eq 0 ]] && [[ "$(cat "$TMP/out")" == 'files-from=' ]]; then
+  ok "outputs no list, so the whole tree is linted, when select-shell-lint-files.sh fails"
 else
-  bad "degrades to empty files list when select-shell-lint-files.sh fails" "rc=$rc out=$(cat "$TMP/out")"
+  bad "outputs no list, so the whole tree is linted, when select-shell-lint-files.sh fails" "rc=$rc out=$(cat "$TMP/out")"
 fi
 
 test_harness::report

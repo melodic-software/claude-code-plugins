@@ -1,6 +1,6 @@
 # test-scope: .github/scripts/lib/admission-rules.json .github/scripts/lib/issue-status-events.mjs .github/scripts/lib/admission-record.mjs
 """The gate's own-agent trust rule (`babysit_verify_evidence._trusted_spec`)
-takes the filings intake admission admits (ADR 0111): an issue an identity in
+takes our own agents' filings: an issue an identity in
 `own-agents.identities` wrote, no other account edited, carrying exactly one
 `source: <producer>` label, sized small or medium by a listed human or the
 lanes App. github-actions[bot] never counts, whatever the list says. The

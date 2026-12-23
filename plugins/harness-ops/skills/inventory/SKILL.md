@@ -15,7 +15,9 @@ metadata:
 
 ## Purpose
 
-Enumerate **what this machine can actually invoke and where each surface came from**, separating binary extraction (complete source for built-ins; `--docs` cross-checks docs) from on-disk plugin state. Pure inventory, never judgment.
+Enumerate **what this machine can actually invoke and where each surface came from**, separating binary extraction (complete source for built-ins through 2.1.338) from on-disk plugin state. Pure inventory, never judgment.
+
+From 2.1.339 the binary yields none: add `--docs` to the command and report its names as a floor.
 
 ## What this skill does not do
 

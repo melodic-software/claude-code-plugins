@@ -58,8 +58,7 @@ the rule it wanted.
 1. **Scope the corpus.** `${CLAUDE_SKILL_DIR}/scripts/list-corpus.sh [target]` gives tracked
    markdown minus the categorical carve-outs, plus a declined block naming what was excluded and
    why. Report the declined counts; never silently skip. Write the file list to a temp path with
-   `jq -r '.files[]'` so later steps read a list rather than re-deriving one. A target form runs
-   this flow once per repository, per [Several repositories](#several-repositories).
+   `jq -r '.files[]'` so later steps read a list rather than re-deriving one.
 
 2. **Inventory breadcrumbs, per directory.**
    `${CLAUDE_SKILL_DIR}/scripts/extract-breadcrumbs.sh --dir <D>` for each directory in scope.
@@ -135,6 +134,9 @@ the rule it wanted.
    neutral labels, lens diversity, unanimity, a split to the human) with a floor of 3 samples
    whatever `judge_samples` says, and it needs no fetched source: a restated-fact candidate whose
    source search ended `not-found` still goes to it.
+
+   Before the first judge starts, tell the user how many candidates go to judgment and how many judge
+   runs that makes.
 
    The panel runs at every verification level, `light` and `off` included: that setting skips
    step 9's review and refutation passes and nothing in this step.
@@ -370,8 +372,7 @@ fired on an identifier, a test runner exiting non-zero without failing.
 
 ## What this skill does not do
 
-- **Does not fix on bare invocation.** Mutation rides only the explicit `fix` or `sweep`
-  argument.
+- **Does not fix on bare invocation.** Only `fix` or `sweep` edits.
 - **Does not put judgment verdicts in the findings file, with one exception.** A finding at
   `vendored-snapshot`, `source-fetched-similar`, `llm-suspected`, or `not-found` reaches the human report only: those
   tiers have no crosswalk row to look a tier up from, and a relay row is an instruction to a

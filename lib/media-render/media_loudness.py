@@ -53,7 +53,8 @@ def levels(measured):
 
 
 def defects(measured, target):
-    integrated, true_peak = float(measured["input_i"]), float(measured["input_tp"])
+    now = levels(measured)
+    integrated, true_peak = now["integrated_lufs"], now["true_peak_dbtp"]
     out = []
     if abs(integrated - target["integrated_lufs"]) > target["tolerance_lu"]:
         out.append(

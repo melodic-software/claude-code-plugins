@@ -485,6 +485,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_supersede.py", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py", "gate"],
+  [".github/workflows/on-red-main-recovery.yml", "gate"],
   [".github/workflows/_measure-skill-edit-pass.yml", "gate"],
   [".github/workflows/_measure-skill-edit-propose.yml", "gate"],
   [".github/workflows/_upstream-apply-changelog-leg.yml", "gate"],
@@ -518,8 +519,7 @@ export const REVIEW_FLOOR = Object.freeze(HOLD_PATH_CLASSES.filter(([, kind]) =>
 
 export const pathHold = (files, holdPaths, on = true) => pathHoldKind(files, holdPaths, on)?.reason ?? null;
 
-/** Hold-switch defaults generated from docs/conventions/pr-pipeline/pr-pipeline.schema.json by scripts/sync-hold-floor.py. */
-// #region hold-switches HOLD_SWITCHES
+// #region hold-switches HOLD_SWITCHES: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 export const HOLD_SWITCHES = Object.freeze({
   "merge.diff-check.high-path-floor": false,
   "merge.diff-check.path-holds": false,

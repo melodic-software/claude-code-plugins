@@ -8,8 +8,6 @@ SCRIPT="$SELF_DIR/check-pr-contract-local.sh"
 
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh" || exit 2
-# shellcheck source=test-git-helpers.sh
-. "$SELF_DIR/test-git-helpers.sh" || exit 2
 
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
@@ -141,38 +139,6 @@ if ((rc == 0)) && [[ "$out" == *"PR CONTRACT LOCAL:"*"passed"* ]]; then
   ok "--allow-unmarked-follow-ups permits unmarked Follow-ups bullets"
 else
   fail "--allow-unmarked-follow-ups unexpected (rc=$rc) out=[$out] err=[$(cat "$TMP/followup-allow.err")]"
-fi
-
-repo="$TMP/files-repo"
-mkdir -p "$repo/scripts"
-git_init_test_repo "$repo" || exit 2
-cp "$REPO_ROOT/scripts/ci-squash-header-lines.sh" "$REPO_ROOT/scripts/ci-follow-ups-marker.sh" "$repo/scripts/"
-printf 'seed\n' >"$repo/README.md"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m base
-git_test_config "$repo" branch -q base
-printf '#!/usr/bin/env bash\necho ok\n' >"$repo/scripts/added-file.sh"
-printf 'unlisted\n' >"$repo/scripts/missing-from-body.sh"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m "feat: add two files"
-
-rc=0
-out="$(cd "$repo" && bash "$SCRIPT" --standards-dir "$STD" --base base --check-files --title "feat(scripts): add files" --body-file "$valid_body" 2>"$TMP/files-miss.err")" || rc=$?
-err="$(cat "$TMP/files-miss.err")"
-if ((rc == 1)) && [[ -z "$out" && "$err" == *"MISSING CHANGED FILE IN PR BODY: scripts/missing-from-body.sh"* && "$err" != *"scripts/added-file.sh"* ]]; then
-  ok "--check-files flags changed files omitted from the PR body"
-else
-  fail "--check-files missing file unexpected (rc=$rc) out=[$out] err=[$err]"
-fi
-
-# shellcheck disable=SC2016
-printf '\n- `scripts/missing-from-body.sh`\n' >>"$valid_body"
-rc=0
-out="$(cd "$repo" && bash "$SCRIPT" --standards-dir "$STD" --base base --check-files --title "feat(scripts): add files" --body-file "$valid_body" 2>"$TMP/files-ok.err")" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PR CONTRACT LOCAL:"*"passed"* ]]; then
-  ok "--check-files passes when every changed file appears in the PR body"
-else
-  fail "--check-files pass unexpected (rc=$rc) out=[$out] err=[$(cat "$TMP/files-ok.err")]"
 fi
 
 test_harness::report

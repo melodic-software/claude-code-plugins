@@ -20,7 +20,7 @@ read as the `repo` scope or a path. What differs here:
   repository's convention creates, never its main checkout. [context/repo-mode.md](repo-mode.md)
   "Delivery" applies inside each repository. The confirmation gate lists every repository's
   inventory and takes one answer per repository.
-- **Run state per repository.** Each repository's checklist and repo-mode run state go in that
+- **Run state per repository.** Each repository's repo-mode run state goes in that
   repository's working-notes location, so a resume reads only its own groups.
 - **One report.** Phase 8 merges the per-repository reports: one results table with a repository
   column, the remaining deferrals each carrying its repository, and the repositories that failed

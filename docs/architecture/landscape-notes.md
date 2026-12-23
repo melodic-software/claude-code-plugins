@@ -10,7 +10,6 @@ freely; the renderer appends it and never overwrites it.
 | `ci-workflows` | The reusable workflows and composite actions every lane here calls. |
 | `standards` | The engineering conventions this repository restates and defers to. |
 | `github-iac` | GitHub organization and repository configuration as code. |
-| `medley` | An application repository that consumes these plugins. |
 | `provisioning` | Machine provisioning. |
 | `dotfiles` | Developer environment setup. |
 | `knowledge-corpus` | Source material the writing and research skills draw on. |

@@ -125,12 +125,6 @@ ALLOWLIST = [
         RUNG_LINE,
     ),
     *eval_rows("rung", RUNG_LINE),
-    path(
-        "rung",
-        "plugins/review/evals/revert-*/fixtures/pr-context.md.txt",
-        "plugins/review/evals/revert-1-x/fixtures/pr-context.md.txt",
-        RUNG_LINE,
-    ),
     phrase(
         "rung", r"\bfetch-route rungs?\b", "Read the page by the fetch-route rungs."
     ),
@@ -145,7 +139,6 @@ ALLOWLIST = [
         for file in (
             "plugins/attribution/prerequisites.json",
             "plugins/attribution/skills/audit/reference/source-fetch.md",
-            "plugins/instruction-placement/skills/migrate/reference/sources.md",
             "plugins/plugin-quality/README.md",
             "plugins/plugin-quality/agents/auditor.md",
             "plugins/plugin-quality/prerequisites.json",

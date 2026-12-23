@@ -446,40 +446,6 @@ const canonical = (value) =>
           .join(",")}}`
       : JSON.stringify(value);
 
-export const INSTALL_SCRIPT_PINS = Object.freeze(["@anthropic-ai/claude-code"]);
-const EXACT_VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
-
-export function pinnedVersion(manifest, name) {
-  const specs = new Set(DEPENDENCY_SECTIONS.map((key) => manifest?.[key]).filter(isObject).filter((section) => Object.hasOwn(section, name)).map((section) => section[name]));
-  const [spec] = specs;
-  return specs.size === 1 && typeof spec === "string" && EXACT_VERSION.test(spec) ? spec : null;
-}
-
-export function allowScriptsRefusal(old, now) {
-  const was = old?.allowScripts;
-  const is = now?.allowScripts;
-  if (!isObject(was) || !isObject(is)) return "allow-scripts-shape";
-  const gone = Object.keys(was).filter((key) => !Object.hasOwn(is, key));
-  const added = Object.keys(is).filter((key) => !Object.hasOwn(was, key));
-  if (gone.length !== 1 || added.length !== 1) return "allow-scripts-not-one-pin";
-  const kept = Object.keys(was).filter((key) => key !== gone[0]);
-  if (kept.some((key) => canonical(was[key]) !== canonical(is[key]))) return "allow-scripts-other-key";
-  const name = INSTALL_SCRIPT_PINS.find((pin) => gone[0].startsWith(`${pin}@`) && added[0].startsWith(`${pin}@`));
-  if (!name) return "allow-scripts-package";
-  if (canonical(was[gone[0]]) !== canonical(is[added[0]])) return "allow-scripts-value";
-  const version = pinnedVersion(old, name);
-  if (version === null || pinnedVersion(now, name) !== version || added[0] !== `${name}@${version}`) return "allow-scripts-version";
-  return null;
-}
-
-export function installScriptPinRefusal(before, after) {
-  const old = parseJson(before);
-  const now = parseJson(after);
-  if (!old || !now) return "package-json-unreadable";
-  const other = allKeys(old, now).find((key) => key !== "allowScripts" && canonical(old[key]) !== canonical(now[key]));
-  return other ? `package-json-key:${other}` : allowScriptsRefusal(old, now);
-}
-
 function dependencySectionRefusal(key, was, is) {
   if (!isObject(was) || !isObject(is)) return `package-json-key:${key}`;
   const names = Object.keys(was).sort();
@@ -496,7 +462,7 @@ export function packageJsonRefusal(before, after) {
   if (!old || !now) return "package-json-unreadable";
   for (const key of allKeys(old, now)) {
     if (!DEPENDENCY_SECTIONS.includes(key)) {
-      if (canonical(old[key]) !== canonical(now[key]) && (key !== "allowScripts" || allowScriptsRefusal(old, now))) return `package-json-key:${key}`;
+      if (canonical(old[key]) !== canonical(now[key])) return `package-json-key:${key}`;
       continue;
     }
     const why = dependencySectionRefusal(key, old[key], now[key]);

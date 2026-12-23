@@ -31,7 +31,7 @@ says when one exists.
   rewrites the file the call named and prints nothing. A file that only a `Read` named is never
   rewritten. The `//**/` prefix matches the file at any path, inside or outside the working
   directory. Parallel edits to one file in a single batch can see a rewrite between them; see
-  [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
+  [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
 - **Config opt-in.** A file is touched only when a markdownlint config that
   `markdownlint-cli2` discovers on its own exists between the file's directory and the
   repository root. A config the tool reads only when a flag points it there does not open
@@ -157,8 +157,8 @@ checks.skipmissing=markdownlint-cli2 commit` skips it once.
   target escapes the repository's `node_modules` tree. The plugin never falls back to
   `npx`, installs a package, or touches the network.
 
-With harness-ops enabled, a missing `markdownlint-cli2` or `jq` is reported once per session by
-this plugin's `lib/prerequisites.mjs probe`, which harness-ops' `SessionStart` runner starts and
+With plugin-diagnostics enabled, a missing `markdownlint-cli2` or `jq` is reported once per session by
+this plugin's `lib/prerequisites.mjs probe`, which plugin-diagnostics' `SessionStart` runner starts and
 which also reports a missing, stale or edited git-hook entry. The runner skips it while
 `markdown_format_enabled` is false. The probe reports `markdownlint-cli2` only where a
 markdownlint config sits in the project directory or above it or is tracked anywhere in its

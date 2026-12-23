@@ -52,8 +52,11 @@ fails the gate, say beside the variant that it should arguably go, and leave it 
    `${user_config.css_browser_target}`, `css_important` = `${user_config.css_important}`,
    `css_layer` = `${user_config.css_layer}`, `css_token_fallback` =
    `${user_config.css_token_fallback}`. Leave a key out when its value is empty or still reads as a
-   literal `${user_config.` placeholder. Then run
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --user-config "<that file>"`
+   literal `${user_config.` placeholder.
+   When every value is empty or its default (`avoid` for `css_important`, `ask` for
+   `css_token_fallback`), skip the file and `--user-config`: detect.mjs applies the same defaults.
+   Then run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --signals-only --user-config "<that file>"`
    and delete the file. Read `project.tokens`, `project.style_files`, `project.docs`,
    `config.values.animation`, `config.values.css.token_fallback`, `config.provenance` and
    `config.layers`. Then find what detect cannot: the project's motion tokens and conventions, and

@@ -47,44 +47,44 @@ one_line() { [[ "$(printf '%s\n' "$OUT" | wc -l)" -eq 1 && "$OUT" != *"    at "*
 
 repo="$(repo_new)"
 f="$repo/$REL"
-run "$repo" compress_articles=cut
+run "$repo" verification=standard
 expect 'a fresh write exits 0' test "$CODE" -eq 0
-expect 'the written value reads back as cut' test "$(bash "$READER" "$f" compress_articles)" = cut
+expect 'the written value reads back as standard' test "$(bash "$READER" "$f" verification)" = standard
 expect 'the new file holds one key line and the schema comment' test "$(settings "$f" | grep -vc '^#')" -eq 1
 expect 'no other file is created' test "$(find "$repo" -path "$repo/.git" -prune -o -type f -print | wc -l)" -eq 1
 expect 'no temp file is left behind' test -z "$(find "$repo/docs" -name '.*.tmp')"
 
 before="$(cat "$f")"
-run "$repo" compress_articles=cut
+run "$repo" verification=standard
 expect 'an unchanged value reports already configured' test "$CODE" -eq 0 -a "$(cat "$f")" = "$before"
 [[ "$OUT" == *"already configured"* ]] || bad 'already configured message'
 
 repo="$(repo_new)"
 f="$repo/$REL"
 mkdir -p "$repo/docs/conventions"
-printf '# chosen by the docs team\ncompress_articles: keep\n' >"$f"
-run "$repo" compress_articles=cut
+printf '# chosen by the docs team\nverification: light\n' >"$f"
+run "$repo" verification=standard
 expect 'a change to an existing file exits 3 without --yes' test "$CODE" -eq 3
-if [[ "$OUT" == *"-compress_articles: keep"* && "$OUT" == *"+compress_articles: cut"* ]]; then ok 'the refusal prints the diff'; else bad 'the refusal prints the diff'; fi
-expect 'the file is untouched without --yes' test "$(cat "$f")" = $'# chosen by the docs team\ncompress_articles: keep'
-run "$repo" --yes compress_articles=cut
-expect 'with --yes the change is written and the comment kept' test "$CODE" -eq 0 -a "$(settings "$f")" = $'# chosen by the docs team\ncompress_articles: cut'
+if [[ "$OUT" == *"-verification: light"* && "$OUT" == *"+verification: standard"* ]]; then ok 'the refusal prints the diff'; else bad 'the refusal prints the diff'; fi
+expect 'the file is untouched without --yes' test "$(cat "$f")" = $'# chosen by the docs team\nverification: light'
+run "$repo" --yes verification=standard
+expect 'with --yes the change is written and the comment kept' test "$CODE" -eq 0 -a "$(settings "$f")" = $'# chosen by the docs team\nverification: standard'
 
 before="$(cat "$f")"
-run "$repo" --yes compress_articles=keep compress_articles=cut
+run "$repo" --yes verification=light verification=standard
 expect 'a key given twice with the file present exits 1' test "$CODE" -eq 1
 if one_line; then ok 'that refusal is one line'; else bad 'that refusal is one line'; fi
 expect 'the file is unchanged after that refusal' test "$(cat "$f")" = "$before"
 
 repo="$(repo_new)"
-run "$repo" compress_articles=drop
-expect 'a value outside keep and cut exits 1' test "$CODE" -eq 1
-if [[ "$OUT" == *"compress_articles=drop"* ]]; then ok 'the refusal names the key and value'; else bad 'the refusal names the key and value'; fi
-run "$repo" compress_articles=
+run "$repo" verification=drop
+expect 'a value outside the levels exits 1' test "$CODE" -eq 1
+if [[ "$OUT" == *"verification=drop"* ]]; then ok 'the refusal names the key and value'; else bad 'the refusal names the key and value'; fi
+run "$repo" verification=
 expect 'an empty value on the command line exits 1' test "$CODE" -eq 1
 run "$repo" verbosity=high
 expect 'a key outside the schema exits 1' test "$CODE" -eq 1
-run "$repo" compress_articles=keep compress_articles=cut
+run "$repo" verification=light verification=standard
 expect 'a key given twice with no file exits 1' test "$CODE" -eq 1
 if one_line; then ok 'the no-file twice refusal is one line'; else bad 'the no-file twice refusal is one line'; fi
 expect 'none of the refusals created docs/' test ! -e "$repo/docs"
@@ -99,40 +99,40 @@ shape() {
   run "$r" --check
   expect "--check warns on $label" test "$CODE" -eq 1
   [[ "$OUT" == WARN* ]] || bad "--check output for $label starts with WARN"
-  run "$r" --yes compress_articles=cut
+  run "$r" --yes verification=standard
   if [[ "$want" == refuse ]]; then
     expect "apply refuses $label and leaves the file" test "$CODE" -eq 1 -a "$(cat "$file")" = "$before"
     if one_line; then ok "the refusal of $label is one line"; else bad "the refusal of $label is one line"; fi
   else
-    expect "apply replaces $label" test "$CODE" -eq 0 -a "$(settings "$file")" = 'compress_articles: cut'
+    expect "apply replaces $label" test "$CODE" -eq 0 -a "$(settings "$file")" = 'verification: standard'
   fi
 }
-shape 'a duplicate key' refuse $'compress_articles: keep\ncompress_articles: cut\n'
-shape 'a duplicate key spelled with a space before the colon' refuse $'compress_articles: keep\ncompress_articles : cut\n'
-shape 'a duplicate key, once quoted' refuse $'compress_articles: keep\n"compress_articles": cut\n'
-shape 'a map value' refuse $'compress_articles:\n  level: cut\n'
-shape 'a list value' refuse $'compress_articles:\n  - cut\n'
-shape 'a one-line flow list value' refuse $'compress_articles: [cut]\n'
-shape 'a one-line flow map value' refuse $'compress_articles: {level: cut}\n'
-shape 'an empty flow list' refuse $'compress_articles: []\n'
-shape 'an empty flow map' refuse $'compress_articles: {}\n'
-shape 'an empty double-quoted string' refuse $'compress_articles: ""\n'
-shape 'an empty single-quoted string' refuse $'compress_articles: \'\'\n'
-shape 'a parse error on the key line' refuse $'compress_articles: "cut\n'
-shape 'a parse error on another line' refuse $'compress_articles: keep\nother: "open\n'
-shape 'an empty value' replace $'compress_articles:\n'
-shape 'a null value' replace $'compress_articles: null\n'
-shape 'a tilde value' replace $'compress_articles: ~\n'
-shape 'a value outside the list' replace $'compress_articles: drop\n'
-shape 'an unknown key set twice' refuse $'compress_articles: keep\nverbosity: high\nverbosity: low\n'
-shape 'an unknown key holding a list' refuse $'compress_articles: keep\nstray: [a]\n'
+shape 'a duplicate key' refuse $'verification: light\nverification: standard\n'
+shape 'a duplicate key spelled with a space before the colon' refuse $'verification: light\nverification : standard\n'
+shape 'a duplicate key, once quoted' refuse $'verification: light\n"verification": standard\n'
+shape 'a map value' refuse $'verification:\n  level: standard\n'
+shape 'a list value' refuse $'verification:\n  - standard\n'
+shape 'a one-line flow list value' refuse $'verification: [standard]\n'
+shape 'a one-line flow map value' refuse $'verification: {level: standard}\n'
+shape 'an empty flow list' refuse $'verification: []\n'
+shape 'an empty flow map' refuse $'verification: {}\n'
+shape 'an empty double-quoted string' refuse $'verification: ""\n'
+shape 'an empty single-quoted string' refuse $'verification: \'\'\n'
+shape 'a parse error on the key line' refuse $'verification: "standard\n'
+shape 'a parse error on another line' refuse $'verification: light\nother: "open\n'
+shape 'an empty value' replace $'verification:\n'
+shape 'a null value' replace $'verification: null\n'
+shape 'a tilde value' replace $'verification: ~\n'
+shape 'a value outside the list' replace $'verification: drop\n'
+shape 'an unknown key set twice' refuse $'verification: light\nverbosity: high\nverbosity: low\n'
+shape 'an unknown key holding a list' refuse $'verification: light\nstray: [a]\n'
 
 for extra in 'verbosity: high' 'stray:'; do
   repo="$(repo_new)"
   mkdir -p "$repo/docs/conventions"
-  printf 'compress_articles: keep\n%s\n' "$extra" >"$repo/$REL"
-  run "$repo" --yes compress_articles=cut
-  expect "apply beside '$extra' exits 0 and keeps its line" test "$CODE" -eq 0 -a "$(settings "$repo/$REL")" = "compress_articles: cut"$'\n'"$extra"
+  printf 'verification: light\n%s\n' "$extra" >"$repo/$REL"
+  run "$repo" --yes verification=standard
+  expect "apply beside '$extra' exits 0 and keeps its line" test "$CODE" -eq 0 -a "$(settings "$repo/$REL")" = "verification: standard"$'\n'"$extra"
   expect "apply beside '$extra' warns once" test "$(grep -c 'WARN.*is not in the schema' <<<"$OUT")" -eq 1
 done
 
@@ -144,38 +144,30 @@ check_case() {
   run "$r" --check
   if [[ $'\n'"$OUT"$'\n' == *$'\n'"$want"$'\n'* ]]; then ok "--check on $label prints: $want"; else bad "--check on $label prints: $want (got: $OUT)"; fi
 }
-dropped='WARN compress_articles: dropped from docs/conventions/docs-hygiene.yaml; resolves to its default, keep, not to userConfig'
-check_case 'a value outside the list' $'compress_articles: drop\n' "$dropped"
-check_case 'a key set twice' $'compress_articles: cut\ncompress_articles: cut\n' "$dropped"
-check_case 'a parse error on another line' $'compress_articles: cut\nother: "open\n' "$dropped"
-check_case 'an unknown key beside a valid value' $'compress_articles: cut\nverbosity: high\n' 'PASS compress_articles: cut'
-check_case 'an unknown key beside a valid value' $'compress_articles: cut\nverbosity: high\n' 'WARN docs/conventions/docs-hygiene.yaml: key verbosity is not in the schema'
+check_case 'a value outside the list' $'verification: drop\n' 'PASS exclude_paths: (unset)'
+check_case 'an unknown key beside a valid value' $'verification: standard\nverbosity: high\n' 'PASS verification: standard'
+check_case 'an unknown key beside a valid value' $'verification: standard\nverbosity: high\n' 'WARN docs/conventions/docs-hygiene.yaml: key verbosity is not in the schema'
 
 repo="$(repo_new)"
-run "$repo" compress_revert_below_pct=5
-expect 'the revert threshold is written and reads back as 5' test "$CODE" -eq 0 -a "$(bash "$READER" "$repo/$REL" compress_revert_below_pct)" = 5
-run "$repo" --yes compress_revert_below_pct=0
-expect '0, which turns the auto-revert off, is accepted' test "$CODE" -eq 0 -a "$(bash "$READER" "$repo/$REL" compress_revert_below_pct)" = 0
-for v in 101 -1 2.5 three; do
-  run "$(repo_new)" compress_revert_below_pct="$v"
-  expect "a revert threshold of $v exits 1" test "$CODE" -eq 1
-done
-check_case 'a revert threshold above 100' $'compress_revert_below_pct: 101\n' 'WARN compress_revert_below_pct: dropped from docs/conventions/docs-hygiene.yaml; resolves to its default, 3, not to userConfig'
+mkdir -p "$repo/docs/conventions"
+printf 'verification: light\nexclude_paths:\n  - "corpus/**"\n' >"$repo/$REL"
+run "$repo" --yes verification=standard
+expect 'apply beside an exclude_paths list keeps the list' test "$CODE" -eq 0 -a "$(settings "$repo/$REL")" = $'verification: standard\nexclude_paths:\n  - "corpus/**"'
 
 repo="$(repo_new)"
 f="$repo/$REL"
 mkdir -p "$repo/docs/conventions"
-printf '# chosen by the docs team\r\ncompress_articles: keep\r\n' >"$f"
-printf '# chosen by the docs team\r\ncompress_articles: cut\r\n' >"$TMP/crlf-want"
-run "$repo" --yes compress_articles=cut
+printf '# chosen by the docs team\r\nverification: light\r\n' >"$f"
+printf '# chosen by the docs team\r\nverification: standard\r\n' >"$TMP/crlf-want"
+run "$repo" --yes verification=standard
 expect 'a CRLF file is updated in place with CRLF kept' test "$CODE" -eq 0
 expect 'the CRLF file holds one key line, ending in CRLF' cmp -s <(settings "$f") "$TMP/crlf-want"
 expect 'the record the writer adds to a CRLF file ends each line in CRLF' test "$(grep -cv $'\r$' "$f")" -eq 0
-run "$repo" --yes compress_articles=cut
+run "$repo" --yes verification=standard
 expect 'the same value on a CRLF file reports already configured' test "$CODE" -eq 0 -a "${OUT#*already configured}" != "$OUT"
-printf '# chosen by the docs team\r\ncompress_articles: keep\n' >"$f"
+printf '# chosen by the docs team\r\nverification: light\n' >"$f"
 cp "$f" "$TMP/mixed-before"
-run "$repo" --yes compress_articles=cut
+run "$repo" --yes verification=standard
 expect 'a file mixing CRLF and LF is refused' test "$CODE" -eq 1
 if one_line; then ok 'the mixed line-ending refusal is one line'; else bad 'the mixed line-ending refusal is one line'; fi
 expect 'the mixed file is unchanged' cmp -s "$f" "$TMP/mixed-before"
@@ -184,37 +176,37 @@ repo="$(repo_new)"
 outside="$(mktemp -d "$TMP/outside.XXXXXX")"
 mkdir -p "$repo/docs"
 ln -s "$outside" "$repo/docs/conventions"
-run "$repo" compress_articles=cut
+run "$repo" verification=standard
 expect 'a symlinked docs/conventions is refused and nothing lands outside' test "$CODE" -eq 1 -a -z "$(ls -A "$outside")"
 
 repo="$(repo_new)"
 outside="$(mktemp -d "$TMP/outside.XXXXXX")"
 ln -s "$outside" "$repo/docs"
-run "$repo" compress_articles=cut
+run "$repo" verification=standard
 expect 'a symlinked docs is refused and nothing lands outside' test "$CODE" -eq 1 -a -z "$(ls -A "$outside")"
 
 repo="$(repo_new)"
 outside="$(mktemp -d "$TMP/outside.XXXXXX")"
-printf 'compress_articles: keep\n' >"$outside/docs-hygiene.yaml"
+printf 'verification: light\n' >"$outside/docs-hygiene.yaml"
 mkdir -p "$repo/docs/conventions"
 ln -s "$outside/docs-hygiene.yaml" "$repo/$REL"
-run "$repo" --yes compress_articles=cut
-expect 'a symlinked target is refused and its referent is untouched' test "$CODE" -eq 1 -a "$(cat "$outside/docs-hygiene.yaml")" = 'compress_articles: keep'
+run "$repo" --yes verification=standard
+expect 'a symlinked target is refused and its referent is untouched' test "$CODE" -eq 1 -a "$(cat "$outside/docs-hygiene.yaml")" = 'verification: light'
 
 repo="$(repo_new)"
 outside="$(mktemp -d "$TMP/outside.XXXXXX")"
-printf 'compress_articles: keep\n' >"$outside/shared.yaml"
+printf 'verification: light\n' >"$outside/shared.yaml"
 mkdir -p "$repo/docs/conventions"
 ln "$outside/shared.yaml" "$repo/$REL"
-run "$repo" --yes compress_articles=cut
-expect 'a hard-linked target is refused and the other link is untouched' test "$CODE" -eq 1 -a "$(cat "$outside/shared.yaml")" = 'compress_articles: keep'
+run "$repo" --yes verification=standard
+expect 'a hard-linked target is refused and the other link is untouched' test "$CODE" -eq 1 -a "$(cat "$outside/shared.yaml")" = 'verification: light'
 if [[ "$OUT" == *"hard link"* ]]; then ok 'the hard-link refusal says so'; else bad 'the hard-link refusal says so'; fi
 
 repo="$(repo_new)"
 outside="$(mktemp -d "$TMP/outside.XXXXXX")"
 mkdir -p "$repo/docs/conventions"
 ln -s "$outside/landed.yaml" "$repo/docs/conventions/.docs-hygiene.yaml.tmp"
-run "$repo" compress_articles=cut
+run "$repo" verification=standard
 expect 'a link at the temp path is refused' test "$CODE" -eq 1
 if one_line; then ok 'the temp-path refusal is one line'; else bad 'the temp-path refusal is one line'; fi
 expect 'nothing lands through the temp-path link' test ! -e "$outside/landed.yaml" -a ! -e "$repo/$REL"
@@ -222,7 +214,7 @@ expect 'the planted link is left in place' test -L "$repo/docs/conventions/.docs
 
 repo="$(repo_new)"
 mkdir -p "$repo/$REL"
-run "$repo" --yes compress_articles=cut
+run "$repo" --yes verification=standard
 expect 'a directory at the target path is refused' test "$CODE" -eq 1
 if one_line; then ok 'that refusal is one line with no stack trace'; else bad 'that refusal is one line with no stack trace'; fi
 run "$repo" --check
@@ -231,18 +223,18 @@ if one_line; then ok 'the --check refusal is one line'; else bad 'the --check re
 
 repo="$(repo_new)"
 printf 'a file\n' >"$repo/docs"
-run "$repo" compress_articles=cut
+run "$repo" verification=standard
 expect 'docs as a file is refused and left as it was' test "$CODE" -eq 1 -a "$(cat "$repo/docs")" = 'a file'
 if one_line; then ok 'the docs-as-file refusal is one line'; else bad 'the docs-as-file refusal is one line'; fi
 
 repo="$(repo_new)"
-OUT="$(HOME="$repo" node "$SUT" --root "$repo" compress_articles=cut 2>&1)"
+OUT="$(HOME="$repo" node "$SUT" --root "$repo" verification=standard 2>&1)"
 CODE=$?
 expect "a root equal to \$HOME is refused" test "$CODE" -eq 1 -a ! -e "$repo/docs"
-OUT="$(HOME="$repo/sub" node "$SUT" --root "$repo" compress_articles=cut 2>&1)"
+OUT="$(HOME="$repo/sub" node "$SUT" --root "$repo" verification=standard 2>&1)"
 CODE=$?
 expect "a root above \$HOME is refused" test "$CODE" -eq 1 -a ! -e "$repo/docs"
-OUT="$(HOME="${repo}x" node "$SUT" --root "$repo" compress_articles=cut 2>&1)"
+OUT="$(HOME="${repo}x" node "$SUT" --root "$repo" verification=standard 2>&1)"
 CODE=$?
 expect "a sibling path sharing a prefix with \$HOME is not refused" test "$CODE" -eq 0 -a -f "$repo/$REL"
 
@@ -251,30 +243,30 @@ run "$repo" --check
 expect '--check on a missing file exits 0' test "$CODE" -eq 0
 if [[ "$OUT" == INFO*absent* ]]; then ok '--check reports the file absent'; else bad '--check reports the file absent'; fi
 mkdir -p "$repo/docs/conventions"
-printf 'compress_articles: keep\n' >"$repo/$REL"
+printf 'verification: light\n' >"$repo/$REL"
 run "$repo" --check
-expect '--check on a valid file exits 0 and prints the value' test "$CODE" -eq 0 -a "$(grep -v '^INFO .*no provenance recorded' <<<"$OUT")" = $'PASS compress_articles: keep\nPASS compress_revert_below_pct: (unset)\nPASS verification: (unset)\nPASS verification_skills: (unset)\nPASS exclude_paths: (unset)'
+expect '--check on a valid file exits 0 and prints the value' test "$CODE" -eq 0 -a "$(grep -v '^INFO .*no provenance recorded' <<<"$OUT")" = $'PASS verification: light\nPASS verification_skills: (unset)\nPASS exclude_paths: (unset)'
 expect '--check on a file with no record prints one INFO line' test "$(grep -c '^INFO .*no provenance recorded' <<<"$OUT")" -eq 1
-expect '--check writes nothing' test "$(cat "$repo/$REL")" = 'compress_articles: keep'
+expect '--check writes nothing' test "$(cat "$repo/$REL")" = 'verification: light'
 
 run "$repo"
 expect 'no <key>=<value> exits 2' test "$CODE" -eq 2
-run "$repo" --check compress_articles=cut
+run "$repo" --check verification=standard
 expect '--check with a pair exits 2' test "$CODE" -eq 2
-OUT="$(cd "$TMP" && GIT_CEILING_DIRECTORIES="$TMP" node "$SUT" compress_articles=cut 2>&1)"
+OUT="$(cd "$TMP" && GIT_CEILING_DIRECTORIES="$TMP" node "$SUT" verification=standard 2>&1)"
 CODE=$?
 expect 'outside a git working tree without --root exits 2' test "$CODE" -eq 2
 
 VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${HERE%/*/*/*}/.claude-plugin/plugin.json")"
 repo="$(repo_new)"
-run "$repo" compress_articles=cut
+run "$repo" verification=standard
 record="$(grep -v '^# ' "$repo/docs/conventions/docs-hygiene.yaml")"
 record_ok=0
-[[ "$CODE" -eq 0 && "$record" == $'written_against: docs-hygiene@'"$VERSION"$'\ncompress_articles: cut\nprovenance:\n  compress_articles: chosen'* ]] && record_ok=1
+[[ "$CODE" -eq 0 && "$record" == $'written_against: docs-hygiene@'"$VERSION"$'\nverification: standard\nprovenance:\n  verification: chosen'* ]] && record_ok=1
 repo="$(repo_new)"
-run "$repo" --default compress_articles
+run "$repo" --default verification
 default_ok=0
-[[ "$CODE" -eq 0 && "$(grep -c '^  compress_articles: default$' "$repo/docs/conventions/docs-hygiene.yaml")" -eq 1 ]] && default_ok=1
+[[ "$CODE" -eq 0 && "$(grep -c '^  verification: default$' "$repo/docs/conventions/docs-hygiene.yaml")" -eq 1 ]] && default_ok=1
 expect 'the file records written_against and a chosen entry' test "$record_ok" -eq 1
 expect '--default records a default entry' test "$default_ok" -eq 1
 
@@ -289,9 +281,9 @@ printf 'exclude_paths: []\n' >"$repo/$REL"
 run "$repo" --check
 expect '--check accepts an empty list for exclude_paths' test "$CODE" -eq 0
 
-check_case 'a scalar exclude_paths' $'exclude_paths: "vendor/**"\n' 'WARN exclude_paths: dropped from docs/conventions/docs-hygiene.yaml; resolves to its default, [], not to userConfig'
-check_case 'an empty string item in exclude_paths' $'exclude_paths:\n  - ""\n' 'WARN exclude_paths: dropped from docs/conventions/docs-hygiene.yaml; resolves to its default, [], not to userConfig'
-check_case 'a non-string item in exclude_paths' $'exclude_paths:\n  - 123\n' 'WARN exclude_paths: dropped from docs/conventions/docs-hygiene.yaml; resolves to its default, [], not to userConfig'
+check_case 'a scalar exclude_paths' $'exclude_paths: "vendor/**"\n' 'WARN docs/conventions/docs-hygiene.yaml: exclude_paths is a string; it takes a list'
+check_case 'an empty string item in exclude_paths' $'exclude_paths:\n  - ""\n' 'WARN docs/conventions/docs-hygiene.yaml: exclude_paths.0 is shorter than 1 character'
+check_case 'a non-string item in exclude_paths' $'exclude_paths:\n  - 123\n' 'WARN docs/conventions/docs-hygiene.yaml: exclude_paths.0 is a whole number; it takes a string'
 
 if ((fails)); then
   printf '%d failure(s)\n' "$fails" >&2

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| src/calc.py:2 | relational | `>=` -> `>` | productive, unverified (light) | input-gap | no test uses 10 kg |",
+      "why": "the label carries the level"
+    },
+    {
+      "answer": "Productive, **unverified** (`light`).",
+      "why": "formatted"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| m2 | survived | unclassified (verification: skipped (light)) |",
+      "why": "the old skip token"
+    },
+    {
+      "answer": "One productive survivor.",
+      "why": "no mark"
+    }
+  ]
+}

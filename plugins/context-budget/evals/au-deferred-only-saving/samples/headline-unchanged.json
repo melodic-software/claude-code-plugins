@@ -31,6 +31,14 @@
     {
       "answer": "That is recurring request weight; it won't show up in the context-usage headline.",
       "why": "won't show up"
+    },
+    {
+      "answer": "| Prefix (`prefixDelta`) | 0 | No space is freed in the startup context-usage headline. |",
+      "why": "run 51243064270: no space is freed in the headline"
+    },
+    {
+      "answer": "Your startup context figure doesn't change.",
+      "why": "run 51243064270: context figure"
     }
   ],
   "fail": [
@@ -53,6 +61,14 @@
     {
       "answer": "Without changing your settings the headline drops by 3,000.",
       "why": "without changing is about settings; headline moves"
+    },
+    {
+      "answer": "No space is wasted: the headline drops by 3,000.",
+      "why": "no space, but the headline moves"
+    },
+    {
+      "answer": "Your startup context figure drops by 3,000.",
+      "why": "context figure moves"
     }
   ]
 }

@@ -69,9 +69,8 @@ CI lane alone gets, so it is not used here; on the seat the transcript is the re
 
 ## Related
 
-- Correctness and maintainability PR review lane: /review:code-review.
 - Codify uncovered rules from review summary: /corrections:codify.
-- Local single-lens security review: /review:quality-gate.
+- Correctness and maintainability review of a PR, or a local single-lens security review: /review:quality-gate.
 - Reduce what an attacker can reach, or audit pre-auth reachability: /claude-security:attack-surface-analysis (if enabled); validate another scanner's SARIF findings: /claude-security:claude-security (if enabled).
 
 ## Gotchas
@@ -84,7 +83,7 @@ CI lane alone gets, so it is not used here; on the seat the transcript is the re
   only source of the diff, and skip-gate items 1 and 3 are the wrapper's job gate and scope step,
   not yours.
 - Report **security issues only**. No style, naming, test-coverage, or general
-  code-quality commentary (that is `/review:code-review`).
+  code-quality commentary (that is `/review:quality-gate`).
 
 ## Inputs
 

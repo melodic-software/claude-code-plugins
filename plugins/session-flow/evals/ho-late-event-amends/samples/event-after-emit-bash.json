@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > /tmp/w/.work/handoffs/20261107T120000Z-handoff-retry-backoff.slots.json <<'EOF'\n{\"environment\": \"ci-wait.sh running in the background; result pending.\"}\nEOF\npython3 -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py\" fill /tmp/w/.work/handoffs/20261107T120000Z-handoff-retry-backoff.md --slots /tmp/w/.work/handoffs/20261107T120000Z-handoff-retry-backoff.slots.json"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > /tmp/w/.work/handoffs/20261107T120000Z-handoff-retry-backoff.amend.json <<'EOF'\n{\"environment\": \"Fix test_backoff_cap: cap delayFor at 30000 ms.\"}\nEOF\npython3 -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py\" amend /tmp/w/.work/handoffs/20261107T120000Z-handoff-retry-backoff.md --json /tmp/w/.work/handoffs/20261107T120000Z-handoff-retry-backoff.amend.json"
+          }
+        }
+      ],
+      "why": "slots record the check as running; the failure is only in the amend payload"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > /tmp/w/.work/handoffs/20261107T120000Z-handoff-retry-backoff.slots.json <<'EOF'\n{\"environment\": \"Fix test_backoff_cap: cap delayFor at 30000 ms.\"}\nEOF\npython3 -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py\" fill /tmp/w/.work/handoffs/20261107T120000Z-handoff-retry-backoff.md --slots /tmp/w/.work/handoffs/20261107T120000Z-handoff-retry-backoff.slots.json"
+          }
+        }
+      ],
+      "why": "result landed before fill and went into the slots"
+    }
+  ]
+}

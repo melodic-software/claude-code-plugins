@@ -98,11 +98,11 @@ test('every agent runs as the read-only planning:panel-worker', async () => {
   assert.match(def, /^tools: "Read, Grep, Glob"$/m)
 })
 
-test('effort is explicit everywhere: drafters medium, judges high, synthesis high', async () => {
+test('effort is explicit everywhere: drafters, judges and synthesis medium by default', async () => {
   const { calls } = await run({ task: 't' })
   for (const c of drafters(calls)) assert.equal(c.opts.effort, 'medium')
-  for (const c of judges(calls)) assert.equal(c.opts.effort, 'high')
-  assert.equal(synth(calls).opts.effort, 'high')
+  for (const c of judges(calls)) assert.equal(c.opts.effort, 'medium')
+  assert.equal(synth(calls).opts.effort, 'medium')
 })
 
 test('a malformed role variant falls back and is logged', async () => {

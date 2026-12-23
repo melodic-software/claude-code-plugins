@@ -3,6 +3,19 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.5] - 2026-12-23
+
+### Changed
+
+- The README says why the `edge-tts` backend was removed.
+- The docstring of the shared `media_scan.py` names the three steps the scan runs before. Behavior is unchanged.
+
+## [2.1.4] - 2026-12-23
+
+### Fixed
+
+- The background Python install hook now asks Claude to tell the user when an install fails, because the user does not see an async hook's message.
+
 ## [2.1.3] - 2026-12-21
 
 ### Changed

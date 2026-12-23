@@ -171,7 +171,7 @@ test('fetch-boards builds verdict records in code for a parsed board and counts 
 test('fetch-boards counts a live candidate missing from the parsed board as unmatched', requireBash, (t) => {
   const { res, manifest } = runFetchBoardsOnce(
     t,
-    [row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' })],
+    [row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' }), row('absent')],
     { 'www-tbench-ai/leaderboard.md': readFileSync(join(FIXTURES, 'terminal-bench-page.txt'), 'utf8') },
     {
       taskType: 'coding',
@@ -186,6 +186,24 @@ test('fetch-boards counts a live candidate missing from the parsed board as unma
   const board = manifest.boards[0]
   assert.equal(board.unmatched, 1)
   assert.ok(board.records_file)
+})
+
+test('with a work type, fetch-boards fetches nothing when fewer than two distinct task sets can lead', requireBash, (t) => {
+  const page = '# Leaderboard\n\nUpdated 2026-11-18\n\n| Model | Score |\n|---|---|\n| sparrow-1 | 82.0% |\n'
+  const link = (id) => ({ link: `https://www.tbench.ai/${id}`, expect: '' })
+  const pages = { 'www-tbench-ai/a.md': page, 'www-tbench-ai/b.md': page }
+  const same = [row('a', { ...link('a'), task_set: 'Shared' }), row('b', { ...link('b'), task_set: 'shared' })]
+  const states = (rows, opts) => {
+    const { res, manifest } = runFetchBoardsOnce(t, rows, pages, opts)
+    assert.equal(res.status, 0, res.stderr)
+    return manifest.boards.map((b) => [b.source_id, b.state, b.reason ?? null])
+  }
+  const reason = 'not-fetched: fewer than two independent sources can lead'
+  assert.deepEqual(states(same, { taskType: 'coding' }), [['a', 'unread', reason], ['b', 'unread', reason]])
+  assert.deepEqual(states([row('a', link('a')), row('b', { ...link('b'), workloads: ['web-ui'] })], { taskType: 'web-ui' }), [['b', 'unread', reason]])
+  assert.deepEqual(states([row('a', link('a')), row('b', link('b'))], { taskType: 'coding' }), [['a', 'read', null], ['b', 'read', null]])
+  assert.deepEqual(states(same).map((b) => b[1]), ['read', 'read'])
+  assert.deepEqual(states([row('a', { ...link('a'), workloads: ['web-ui'] })], { taskType: 'coding' }), [])
 })
 
 test('fetch-boards marks --out so the route read gate denies the lead its page and sidecar but not the manifest', requireBash, (t) => {

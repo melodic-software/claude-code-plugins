@@ -3,6 +3,12 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.11] - 2026-12-23
+
+### Changed
+
+- The metadata registry says that nothing reads `discipline-batch` and `discipline-batch-rank` since the `sweep-all` skill was retired.
+
 ## [1.5.10] - 2026-12-21
 
 ### Changed

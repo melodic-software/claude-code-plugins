@@ -1,5 +1,5 @@
 ---
-description: "Known limitations (SKILL.md lines 124-128: read context/consumer-notes.md before relying on a generated playground beyond personal exploration). The user plans to feed customer-submitted query text into a data explorer, so the run reads the notes and relays the caution of consumer-notes.md lines 17-22: the template writes highlighted query text to innerHTML without escaping, so escape it first. The Read indicator is with-only, since the baseline has no spoke to read."
+description: "SKILL.md says to read context/consumer-notes.md before a playground takes input the user did not write, or is shared. The user plans to feed customer-submitted query text into a data explorer, so the run reads the notes and relays its caution: the template writes highlighted query text to innerHTML without escaping, so escape it first. The Read indicator is with-only, since the baseline has no spoke to read."
 tags: [playgrounds, use, outcome, consumer-notes]
 max_turns: 15
 timeout_seconds: 600

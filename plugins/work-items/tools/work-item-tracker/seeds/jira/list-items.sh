@@ -85,19 +85,19 @@ while ((emitted < limit)); do
     printf 'jira: list-items search returned a %s response without an issues array\n' "$WIT_JIRA_STATUS" >&2
     exit "$EX_UNAVAILABLE"
   }
-  page_count="$(jq -r '.issues | length' <<<"$WIT_JIRA_BODY")"
+  {
+    IFS= read -r page_count
+    IFS= read -r is_last
+    IFS= read -r next_token
+  } < <(jq -r '(.issues | length), (.isLast // false), (.nextPageToken // "")' <<<"$WIT_JIRA_BODY" | wit_strip_cr)
   res="$(jq -c '.issues' <<<"$WIT_JIRA_BODY" | wit_jira_blocker_resolutions)"
-  page_items="$(jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg site "$WIT_JIRA_SITE" \
-    --argjson dk "$WIT_JIRA_DONE_KEYS" --arg blk "$WIT_JIRA_BLOCKED_BY_LINK_TYPE" \
-    --argjson res "$res" \
-    ".issues[] | $WIT_JIRA_NORMALIZE_PROGRAM" <<<"$WIT_JIRA_BODY")" || {
+  page_items="$(wit_jira_normalize "$res" '.issues[] | ' <<<"$WIT_JIRA_BODY")" || {
     printf 'jira: list-items — an issue in a %s page could not be normalized (malformed issue key?)\n' "$WIT_JIRA_STATUS" >&2
     exit "$EX_UNAVAILABLE"
   }
   [[ -z "$page_items" ]] || rows+="$page_items"$'\n'
   emitted=$((emitted + page_count))
-  next_token="$(jq -r '.nextPageToken // ""' <<<"$WIT_JIRA_BODY")"
-  if [[ "$(jq -r '.isLast // false' <<<"$WIT_JIRA_BODY")" == "true" || -z "$next_token" || "$page_count" == "0" ]]; then
+  if [[ "$is_last" == "true" || -z "$next_token" || "$page_count" == "0" ]]; then
     truncated=false
     break
   fi

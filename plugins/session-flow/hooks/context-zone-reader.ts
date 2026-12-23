@@ -31,12 +31,10 @@ export const RANK_OF_WORD: Readonly<Record<string, number>> = Object.freeze({
 })
 
 const CONTRACT_DIR = 'context-usage'
-const EARLIER_DIR = 'context-guard'
 const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/
 const ISO_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
 
-export const snapshotPath = (home: string, sid: string, dir: string = CONTRACT_DIR) =>
-  `${home}/.claude/${dir}/context/${sid}.json`
+export const snapshotPath = (home: string, sid: string) => `${home}/.claude/${CONTRACT_DIR}/context/${sid}.json`
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -74,7 +72,6 @@ export async function readZone($: EngineInterface, sid: string, nowMs: number): 
   if (!SESSION_ID.test(sid)) return undefined
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
   if (!home) return undefined
-  const read = (path: string) => $.fs.read(path).then(String).catch(() => null)
-  const text = (await read(snapshotPath(home, sid))) ?? (await read(snapshotPath(home, sid, EARLIER_DIR)))
+  const text = await $.fs.read(snapshotPath(home, sid)).then(String).catch(() => null)
   return text === null ? undefined : parseZone(text, sid, nowMs)
 }

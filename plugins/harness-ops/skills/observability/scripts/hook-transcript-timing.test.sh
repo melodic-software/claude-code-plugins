@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/harness-ops/skills/observability/scripts/redact.jq
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
 # test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
@@ -95,6 +96,14 @@ assert_not_contains "a short flag token is never printed" "$out" "ghp_shortvalue
 assert_contains "token assignment redacted" "$out" "GITHUB_TOKEN=[redacted] bash x.sh"
 assert_not_contains "token value never printed" "$out" "ghp_secretvalue"
 assert_not_contains "control bytes stripped" "$out" $'\e'
+cat >"$TMP/home.jsonl" <<'EOF'
+{"type":"system","subtype":"stop_hook_summary","hookInfos":[{"durationMs":3000,"command":"bash /Srv/Agent2/Projects/webapp/scripts/lint-hook.sh"},{"durationMs":4000,"command":"bash \"/Srv/Agent2/Projects/webapp/scripts/test-hook.sh\" --key Ab3/Ab3/Ab3/Ab3/Ab3/Ab3/Ab3/Ab3/Ab3/"}]}
+EOF
+run "$TMP/home.jsonl"
+assert_contains "a hook under a mixed-case folder keeps its script name" "$out" "3000${TAB}complete${TAB}bash .../lint-hook.sh"
+assert_contains "and its neighbor keeps its own, the key beside it redacted" "$out" "4000${TAB}complete${TAB}bash \".../test-hook.sh\" --key [redacted-token]"
+out="$(bash "$SCRIPT" --repo "$TMP" --json --unattended "$TMP/home.jsonl" 2>/dev/null)"
+assert_eq "the two hooks get two finding ids" 2 "$(jq '[.candidates[].id] | unique | length' <<<"$out" | tr -d '\r')"
 run "$FIXTURE" --enabled "$TMP/enabled.tsv"
 assert_eq "--enabled after the transcript, as the usage table writes it, exits 0" 0 "$rc"
 assert_contains "and is read as the enabled list" "$out" "PostToolUse${TAB}bash fmt.sh"

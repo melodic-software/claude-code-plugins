@@ -46,7 +46,6 @@ are fixed upstream, never in this sweep; filter them out before fixing.
 - skill: testing:audit
 - args: .
 - applies-when: repo has tests in JavaScript, TypeScript, Python, or C# <!-- portability-ok: R6 kept-adapter language applicability for testing:audit -->
-- prime: false
 - checked: true
 
 ### scan-todos
@@ -352,28 +351,6 @@ Stay on the current branch. Do not create a branch or a pull request, and do not
 
 Name each human-facing file explicitly. Never pass agent-instruction files.
 
-### compress
-
-- skill: docs-hygiene:compress
-- args: audit `<markdown files>`
-- applies-when: repo has prose markdown the be-concise step did not cover
-- checked: false
-- fleet-audit: true
-
-#### Notes
-
-Exclude always-loaded instruction files (`CLAUDE.md`, `AGENTS.md`, `.claude/rules/**`, `**/SKILL.md`) from the file list.
-Run only on files the be-concise step did not edit.
-When no files remain, tick `not-applicable` during `next` instead of running the step.
-The audit scan classifies each file; only COMPRESS-classified targets go on to compression.
-
-Claim: `docs-hygiene:compress` has a read-only `audit` action that classifies each file SKIP,
-COMPRESS, or UNCERTAIN, and compression of the COMPRESS targets is a separate, confirmed step.
-Basis: `docs-hygiene` 0.23.16 `skills/compress/SKILL.md` (action table `audit [target]` row and the
-audit-first step). As of: 2026-09-29. Recheck: compress renames or removes `audit`, changes its
-classes, or lets `audit` write files; prefer the classes `audit` prints over this note when they
-differ.
-
 ### ai-slop
 
 - skill: ai-slop:audit
@@ -398,7 +375,6 @@ read-only and `fix` is an explicit separate action. Basis: `ai-slop` 0.11.4 `ski
 - skill: toolchain:lint
 - args: all --fix
 - applies-when: always
-- prime: false
 - checked: true
 
 #### Notes
@@ -419,7 +395,6 @@ default changes, or `all` stops widening the file list.
 - skill: skill-quality:check
 - args: check
 - applies-when: repo has skills
-- prime: false
 - checked: true
 
 ### evals-validate
@@ -427,7 +402,6 @@ default changes, or `all` stops widening the file list.
 - skill: evals:validate
 - args: `<eval suite paths>`
 - applies-when: repo has plugin eval suites
-- prime: false
 - checked: true
 
 ### verify

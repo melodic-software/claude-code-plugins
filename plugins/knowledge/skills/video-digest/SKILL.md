@@ -66,7 +66,7 @@ Read a spoke **only when its condition holds**. These are mutually exclusive by 
 | `context/output-contract.md` | when about to write or stage slice artifacts, or when a non-default `library_dir` work root is configured |
 | `context/quality-gates.md` | when grading a phase or a finished slice against binary criteria |
 | `context/synthesis-contract.md` | when harvesting decks, or when applying the frame promotion bar |
-| `templates/vision-json-shapes.md` | when briefing a vision subagent to write a sheet triage, promotion-decisions or quality-audit JSON file. Each file's keys and the rules its validators enforce |
+| `templates/vision-json-shapes.md` | when briefing a vision subagent to write a sheet triage or promotion-decisions JSON file. Each file's keys and the rules its validators enforce |
 | `context/companion-primary-sources.md` | when the operator supplied companion primary source URL(s) with the queue or watch |
 | `context/gotchas.md` | when a run failed and you need the recovery path |
 
@@ -123,8 +123,8 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs" --data-dir "
    resolved strategy cannot run, the digest proceeds without a transcript and the reason is
    recorded in the `transcriptDegradation` provenance field, never silently.
 4. **Parse**. WebVTT → `[M:SS]` paragraph `transcript.txt`
-5. **Write**. `.work/<watch-epic>/<video-slug>/transcript.txt` + `README.md` stub (journey
-   template: `templates/readme-journey.md`)
+5. **Write**. `.work/<watch-epic>/<video-slug>/source/transcript.txt` + `<video-slug>/README.md` stub
+   (journey template: `templates/readme-journey.md`)
 
 Per-source caption flags, rung order, caption class, and strategy default:
 `reference/sources/youtube.md` / `reference/sources/x.md`.
@@ -178,7 +178,7 @@ model in `context/watch-pipeline.md`)
 - **Phase 3. Claim inventory**. `research/claim-inventory.md` before any research agenda
 - **Phases 3b and 4b. Staged deck harvest**. Type harvested URLs; fetch decks; feed pass-1 triage
 - **Phases 4 to 6. Vision absorption (three-pass)**. Sheet triage (4), detail reads (5),
-  transcript alignment, vision-gated promote and post-promotion audit (6)
+  transcript alignment, vision-gated promote (6)
 - **High-volume advisory** (no phase of its own). Delegate vision work to subagents when `highVolume` or
   the context-cost read-count trigger makes it worthwhile
 - **Phase 7. Research stage** (default-on). Gate on `check-research-complete.js` exit 0

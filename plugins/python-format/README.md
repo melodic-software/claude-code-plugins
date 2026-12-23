@@ -25,7 +25,7 @@ The plugin ships no rules of its own.
     and so on), so Claude Code starts no process for any other tool call, and at most one for a
     matching edit. The `//**/` prefix matches the file at any path, inside or outside the working directory.
   - Parallel edits to one file in a single batch can see a rewrite between them; see
-    [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
+    [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **Ruff adapter opt-in.** The adapter walks up from the file to the repository root for a Ruff
@@ -76,7 +76,7 @@ marketplace repository.
   on Windows, walking up from the edited file) or `PATH`, and never downloads it; when it is absent
   the session hook skips the file. **Ruff 0.12+ is recommended** for the adapter (tested against
   0.17.4).
-- A SessionStart probe reports a missing `ruff` once per session, from `prerequisites.json`, only
+- With plugin-diagnostics enabled, a SessionStart probe reports a missing `ruff` once per session, from `prerequisites.json`, only
   where a Ruff config sits in the project directory or above it or is tracked anywhere in its
   repository, and a drifted git-hook entry.
   Run `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` to see what resolves; it

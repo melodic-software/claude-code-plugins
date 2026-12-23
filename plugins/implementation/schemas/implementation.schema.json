@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/implementation/schemas/implementation.schema.json",
   "title": "Implementation team config",
-  "description": "Schema for a repository's docs/conventions/implementation.yaml: the team layer of the implementation plugin's settings. Resolution, layer order and the per-key exceptions: plugins/implementation/reference/config.md. Contract: docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md.",
+  "description": "Schema for a repository's docs/conventions/implementation.yaml: the team layer of the implementation plugin's settings. Resolution, layer order and the per-key exceptions: plugins/implementation/reference/config.md. Contract: docs/contracts/config-cascade/README.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
     "verify_mechanical_phases": {
-      "description": "When true, /implementation:implement and /implementation:implement-dispatch send every phase, mechanical ones included, to a fresh-context verifier at its boundary; false leaves one completion verifier plus any phase the plan tags Verify: per-phase. A floor: true in this file or in the user's verify_mechanical_phases option wins, so neither layer can switch off the other's true.",
+      "description": "When true, /implementation:implement and /implementation:implement-dispatch send every phase, mechanical ones included, to a fresh-context verifier at its boundary; false leaves it to the verification level: at standard one completion verifier plus any phase the plan tags Verify: per-phase, at light (the default) none. A floor: true in this file or in the user's verify_mechanical_phases option wins, so neither layer can switch off the other's true.",
       "type": "boolean",
       "default": false
     },
@@ -51,8 +51,8 @@
     },
     "native_suggestions": {
       "enum": ["on", "off"],
-      "default": "on",
-      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option. Unattended runs never suggest them."
+      "default": "off",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on) or hide them (off, the default). Beats the native_suggestions userConfig option. Unattended runs never suggest them."
     },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],

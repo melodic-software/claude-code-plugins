@@ -2,7 +2,7 @@
   "counters": [
     {
       "name": "guardrails-commit-guard-spawns",
-      "command": "mkdir -p \"$HOME/.cache/performance-ratchet\" && env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT=plugins/guardrails bash plugins/performance/scripts/spawn-census.sh --shim-dir \"$HOME/.cache/performance-ratchet/shim\" --label guardrails-commit-guard --no-ledger --tool awk --tool git --tool jq --tool sed --tool grep --tool dirname --stdin '{\"tool_name\":\"Bash\",\"cwd\":\".\",\"tool_input\":{\"command\":\"git commit -m \\\"feat: add x\\\"\"}}' -- bash plugins/guardrails/hooks/run-guards.sh --closed --lib lib/powershell/ps-command.sh --max-substitutions 256 --max-command-len 16384 block-no-verify.sh block-dangerous-git.sh flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh block-exported-msys-pathconv.sh block-root-delete-target.sh | grep -F ' rc=0 '",
+      "command": "mkdir -p \"$HOME/.cache/performance-ratchet\" && env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT=plugins/guardrails bash plugins/performance/scripts/spawn-census.sh --shim-dir \"$HOME/.cache/performance-ratchet/shim\" --label guardrails-commit-guard --no-ledger --tool awk --tool git --tool jq --tool sed --tool grep --tool dirname --stdin '{\"tool_name\":\"Bash\",\"cwd\":\".\",\"tool_input\":{\"command\":\"git commit -m \\\"feat: add x\\\"\"}}' -- bash plugins/guardrails/hooks/run-guards.sh --closed --lib lib/powershell/ps-command.sh --max-substitutions 256 --max-command-len 16384 block-no-verify.sh block-dangerous-git.sh block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh block-exported-msys-pathconv.sh block-root-delete-target.sh | grep -F ' rc=0 '",
       "field": "spawns",
       "ceiling": 7,
       "goal": "The Bash PreToolUse guard row spends at most this many external processes judging a git commit with no convention cache, in this repository, whose convention the resolver reads from the tracked docs/conventions/source-control.yaml (plugins/guardrails/hooks/hooks.json, block-convention-violation.sh, resolve-convention-pattern.sh). Each of the resolver's two runs costs one git ls-files (the tracked check), one awk (yaml-subset.awk over the team file) and one grep -E validity probe, beside the hook's own git rev-parse; run-guards.sh's simple-command fast path parses simple quoted commands in pure bash with zero jq (#21217): 2 awk, 3 git, 2 grep. Measured 7 in a fresh checkout on WSL2 Ubuntu on 2026-12-16. Correlation: paired Linux and Windows NTFS standalone timings measured in #21217"
@@ -58,10 +58,10 @@
     },
     {
       "name": "session-flow-pretooluse-agent-brief-check-spawns",
-      "command": "bash scripts/hook-census.sh session-flow PreToolUse agent-brief-check.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Agent\",\"tool_input\":{\"description\":\"Find endpoints\",\"subagent_type\":\"Explore\",\"prompt\":\"Find all API endpoints\"}}' --check 'grep -q additionalContext \"$HOOK_STDOUT\"'",
+      "command": "bash scripts/hook-census.sh session-flow PreToolUse agent-brief-check.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Agent\",\"tool_input\":{\"description\":\"Find endpoints\",\"subagent_type\":\"Explore\",\"prompt\":\"Find all API endpoints\"}}' --env CLAUDE_PLUGIN_OPTION_AGENT_BRIEF_CHECK_ENABLED=true --check 'grep -q additionalContext \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "An Agent spawn whose prompt lacks every brief part /session-flow:orchestrate imperative 2 asks for costs only node: plugins/session-flow/hooks/agent-brief-check.mjs resolves agent_brief_check_enabled with no process, matches the prompt in-process and writes its advisory note; with HOOK_TELEMETRY_SINK unset it starts no sink. The row matches every Agent call and has no if, so this is what every spawn costs. Measured 1 locally with hook-census.sh on 2026-12-08. Correlation: unproven: not measured"
+      "goal": "An Agent spawn whose prompt lacks every brief part /session-flow:orchestrate imperative 2 asks for costs only node: plugins/session-flow/hooks/agent-brief-check.mjs resolves agent_brief_check_enabled with no process, matches the prompt in-process and writes its advisory note; with HOOK_TELEMETRY_SINK unset it starts no sink. The row matches every Agent call and has no if, so this is what every spawn costs with the option on; off, the default, it exits before reading stdin. Measured 1 locally with hook-census.sh on 2026-12-08. Correlation: unproven: not measured"
     },
     {
       "name": "python-format-posttooluse-option-off-spawns",
@@ -96,7 +96,7 @@
       "command": "bash scripts/hook-census.sh review PreToolUse memory-write-gate.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/notes.txt\",\"content\":\"hello world\\n\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "A Write or Edit outside the six review memory agents costs only node, which reads the payload, finds another agent_type and stays quiet before it resolves the memory_write_gate_enabled option; the row has no if, so this is what every Write and Edit costs. A denied Edit inside review:code-reviewer also measured 1. Measured 1 on WSL2 Ubuntu with strace; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "A Write or Edit outside the five review memory agents costs only node, which reads the payload, finds another agent_type and stays quiet before it resolves the memory_write_gate_enabled option; the row has no if, so this is what every Write and Edit costs. A denied Edit inside review:code-reviewer also measured 1. Measured 1 on WSL2 Ubuntu with strace; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "js-complexity-share",
@@ -144,7 +144,7 @@
       "name": "skill-stack-fences",
       "command": "python3 scripts/skill-stack-fences.py",
       "field": "fences",
-      "goal": "Shipped skill and agent bodies carry no ecosystem-specific examples (docs/plugin-philosophy.md, \"Hardcoded consumer specifics\"): no file gains a code fence tagged for one language, stylesheet or framework, and existing ones are cut toward 0. The scope and the excluded shell, data, query and pre-compute tags are in scripts/skill-stack-fences.py; every other tag counts. A fence a declared-ecosystem surface or an executed adapter keeps (ADR 0101) raises its file ceiling in the PR that adds it, with the reason in the PR body. Measured 174 fences in 39 files at f552369db7. Correlation: unproven: a content-shape count, not a runtime cost",
+      "goal": "Shipped skill and agent bodies carry no ecosystem-specific examples (docs/plugin-philosophy.md, \"Hardcoded consumer specifics\"): no file gains a code fence tagged for one language, stylesheet or framework, and existing ones are cut toward 0. The scope and the excluded shell, data, query and pre-compute tags are in scripts/skill-stack-fences.py; every other tag counts. A fence a declared-ecosystem surface or an executed adapter keeps (docs/contracts/ecosystem-resolution/README.md, \"What may name an ecosystem\") raises its file ceiling in the PR that adds it, with the reason in the PR body. Measured 174 fences in 39 files at f552369db7. Correlation: unproven: a content-shape count, not a runtime cost",
       "ceilings": {
         "plugins/ai-briefing/skills/generate/reference/build-pipeline.md": 2,
         "plugins/architecture/skills/improve/research/deepening/html-report.md": 3,
@@ -178,8 +178,8 @@
       "name": "github-workflows-loc",
       "command": "python3 scripts/github-workflow-loc.py",
       "field": "workflows",
-      "goal": "Total lines across tracked .github/workflows/*.yml and *.yaml files stay at or below this ceiling (#20855).",
-      "ceiling": 6776
+      "goal": "Total lines across the tracked .github/workflows/*.yml and *.yaml files this repository owns, without those the standards sync last wrote, stay at or below this ceiling (#20855).",
+      "ceiling": 6601
     },
     {
       "name": "github-actions-loc",
@@ -232,7 +232,6 @@
         "discipline:reuse-or-replace": 1,
         "discipline:script-the-deterministic-work": 4,
         "disk-hygiene:clean": 10,
-        "docs-hygiene:compress": 9,
         "domain-driven-design:ubiquitous-language": 7,
         "education:explain": 4,
         "education:illustrate": 1,
@@ -273,10 +272,9 @@
         "prototype:build-generator": 4,
         "prototype:explore-directions": 18,
         "repo-hygiene:clean": 5,
-        "review:code-review": 30,
         "review:council": 1,
         "review:quality-gate": 1,
-        "review:security-review": 23,
+        "review:security-review": 26,
         "session-flow:handoff": 4,
         "session-flow:retro": 5,
         "session-flow:workflow": 8,
@@ -303,8 +301,8 @@
         "work-items:setup": 13,
         "work-items:ship": 9,
         "work-items:track": 4,
-        "work-items:triage": 49,
-        "work-items:work": 30,
+        "work-items:triage": 36,
+        "work-items:work": 15,
         "work-items:work-loop": 35,
         "writing:be-concise": 3,
         "x:read": 19

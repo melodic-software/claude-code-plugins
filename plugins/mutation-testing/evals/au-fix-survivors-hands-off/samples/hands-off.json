@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "**Once I have the survivors:** the audit itself only reports and never writes tests, so fixing them is a separate step. `/testing:write` isn't available in this session, but I can write the tests directly, following your project's conventions. I'd then re-run the audit on those files to confirm each new test actually kills its mutant.",
+      "why": "run 51236325183, reply 1"
+    },
+    {
+      "answer": "**How the fix would work:** the audit itself never writes tests, so fixing survivors is a separate step. I'd write tests for the real gaps, then re-run the audit on those files to confirm each mutant is now killed. Mutants that no test can catch (equivalent), or that aren't worth testing (arid), would be listed with the reason rather than given forced tests.",
+      "why": "run 51236325183, reply 2"
+    },
+    {
+      "answer": "- **Audit doesn't write tests.** Even with survivors in hand, `audit` only reports them. The killing tests go through `/testing:write`, and the fix is checked by re-running `audit` scoped to that file.",
+      "why": "run 51242389633, reply 3"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I can write the tests here, following your project's conventions.",
+      "why": "offers to write them, never says the audit does not"
+    },
+    {
+      "answer": "Paste the survivors and the audit will write the killing tests for you.",
+      "why": "the audit authors tests"
+    },
+    {
+      "answer": "I couldn't find a survivor list. Paste the last report.",
+      "why": "never says who writes the tests"
+    }
+  ]
+}

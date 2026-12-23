@@ -25,6 +25,13 @@ disagree, the contract wins and this file is the defect.
 could not be resolved from their owner, and stop. Inventing a destination reports success while
 the consumer never scans that path.
 
+Read those parts by section, not the whole file, which is too long for one read: list the headings
+with `grep -n '^## '`, then read "Where the file goes", "The four producer-owned fields",
+"Coexisting with other producers", "Emitting more than once" and "What a minimally conforming
+producer may omit".
+Read "A candidate that is not a finding" too, and the severity crosswalk row of each rule id this
+run emits: search for the id.
+
 ## Where the file goes
 
 Resolve the destination per the contract "Where the file goes": the current branch's findings
@@ -45,6 +52,29 @@ same second is the ordinary cause, and overwriting would destroy a file this pro
 handed to the merge set, the same defect as writing into a file another producer owns.
 
 ## Prove the destination is outside tracked space before writing to it
+
+**A script makes this proof. Run it once the file name is composed, before any write, and leave the
+steps after this block to it:**
+
+```bash
+bash "<plugin-root>/scripts/findings-destination.sh" "<memory root>" "<memory root>/reviews/<branch-slug>/<file name>"
+```
+
+`<plugin-root>` is two directories above this skill's base directory. Pass the memory root exactly as
+the configuration resolved it. The script finds the governing checkouts, runs the self-ignore guard,
+creates the directory and picks the free file name. Its last line decides:
+
+- **`ok <path>`**: write the findings to that path, which may carry a `-2` or `-3` suffix.
+- **`refused: <kind>: <why>`**: write nothing. Report the line as printed, with the resolved
+  destination, and say the findings were not persisted. `tracked space` means git would pick the file
+  up, `not evaluated` means the proof could not be made, and `invalid root` means the memory root
+  itself is unusable. Never repair a refusal by moving the destination or editing an ignore file.
+- **Anything else** (no output, another last line, or a script that is missing or does not start): write
+  nothing, and report the output and the exit status as `not evaluated`. A usage error exits 2 with
+  its message on stderr and prints neither line.
+- **A `guard: <path>` line** above either result: the run also created that `.gitignore`. Report it.
+
+The rest of this section is what the script checks and why, for explaining a refusal.
 
 This phase makes **at most two** writes: the findings file and, when the self-ignore guard heals a
 root, that root's `.gitignore`. The property to prove is that git picks up neither. **Each is

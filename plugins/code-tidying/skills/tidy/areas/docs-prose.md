@@ -44,7 +44,8 @@ Beyond the global HARD/SOFT lists:
 - **Skill HARD/SOFT exclusion lists are HARD-EXCLUDED.** Those lists are the safety mechanism for autonomous runs
 - **The project's top-level `CLAUDE.md` is SOFT-EXCLUDED.** Too central; prose tidyings there deserve dedicated human review
 - **`.claude/rules/**` is HARD-EXCLUDED** (also caught globally). Convention files are not "prose" in the tidy sense. They're enforcement specs
-- **Append-only / historical records are HARD-EXCLUDED**: changelogs, release notes, accepted ADRs, and any file that declares itself append-only or immutable. Supersede, don't edit history
+- **Append-only / historical records are HARD-EXCLUDED**: changelogs, release notes, and any file that declares itself append-only or immutable. Add an entry, don't edit history
+- **ADRs are HARD-EXCLUDED.** ADR changes go through `/architecture:adr` (if enabled)
 
 ## Verification commands
 

@@ -31,9 +31,10 @@ this order when you run several:
    independently shippable ticket; each ticket quotes its part of the design.
 
 Notes: the sequencing is chat-portable. Every pass works as plain conversation, and the
-artifact form is optional. Each pass ends at a stage milestone, where `/session-flow:workflow` suggests a handoff then
-`/clear`, so the next pass, and execution of a finished plan, starts in a fresh session with the
-artifacts carried forward.
+artifact form is optional. Each pass of an effort that spans sessions ends at a stage milestone,
+where `/session-flow:workflow` suggests a handoff then `/clear`, so the next pass, and execution of
+a finished plan, starts in a fresh session with the artifacts carried forward. Work done in one
+sitting keeps going.
 
 As everywhere in this skill, a pass whose skill the consuming setup does not install runs inline
 or is named to the user; never invent a skill name.

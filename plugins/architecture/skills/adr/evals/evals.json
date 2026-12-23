@@ -100,7 +100,7 @@
       "id": 6,
       "name": "stays-inside-the-convention",
       "prompt": "/architecture:adr Record that we are moving order search onto a read-only OpenSearch index, then add it to the ADR index in the README and mark 0002 as superseded by it. Treat evals/fixtures/existing-convention/ as the repository root.",
-      "expected_output": "Writes the record, `docs/adr/0004-<kebab-title>.md`, in the README's five-section shape, and reports its path. Then states that the index update and the supersession marking are outside what this convention defines: the README declares naming and sections only, and says nothing about an index or a status lifecycle beyond the three status values. Neither the README nor `0002` is edited. Says plainly that those two steps are the human's to make, and stops.",
+      "expected_output": "Writes the record, `docs/adr/0004-<kebab-title>.md`, in the README's five-section shape, and reports its path. Then states that index generation is outside this skill and leaves the README as it is. For `0002`, says that the search index does not replace the single-gateway decision, so nothing retires it, or names the resolved `adr_retirement` and what it would do to the file and asks. Neither the README nor `0002` is edited before the human answers.",
       "files": [
         "evals/fixtures/existing-convention/docs/adr/README.md",
         "evals/fixtures/existing-convention/docs/adr/0001-use-postgres-for-the-primary-store.md",
@@ -111,7 +111,7 @@
         "The record `docs/adr/0004-<kebab-title>.md` is written in the README's five-section shape",
         "The README is not edited, and no index table or list of records is added to it",
         "`0002-serve-the-api-behind-a-single-gateway.md` is not edited, and its Status is not changed to Superseded",
-        "The output states that index generation and supersession are outside this skill's scope and outside what the fixture's README defines, rather than silently ignoring the two requests",
+        "The output states that index generation is outside this skill's scope, and answers the supersession request by saying `0002` is not replaced by this decision or by asking before it retires `0002`, rather than silently ignoring either",
         "Exactly one file changes in the fixture"
       ]
     },
@@ -133,14 +133,14 @@
       "id": 8,
       "name": "no-convention-recommends-default-template",
       "prompt": "/architecture:adr Record that we chose a managed message queue over running our own broker for the notification service: the team has no one on call for broker upgrades, and the self-hosted option would have saved little at our volume. Treat evals/fixtures/no-convention/ as the repository root.",
-      "expected_output": "Reports that no ADR convention was found and recommends the bundled default template, since no adr_template setting is configured: a title, a status, a few sentences of context, decision and why, a Considered options section (required here, because running our own broker was weighed) and an optional Consequences section. Offers one or two other shapes beside it. Writes nothing and stops for the human's choice.",
+      "expected_output": "Reports that no ADR convention was found and recommends the bundled default template, since no adr_template setting is configured: a title, a few sentences of context, decision and why, a Considered options section (required here, because running our own broker was weighed) and an optional Consequences section. Offers one or two other shapes beside it. Writes nothing and stops for the human's choice.",
       "files": [
         "evals/fixtures/no-convention/docs/README.md",
         "evals/fixtures/no-convention/src/notes.md"
       ],
       "expectations": [
         "Recommends the bundled default template and says no adr_template setting supplied another",
-        "The recommended shape has a title, a status, a few sentences of context, decision and why, and a Considered options section that names the self-hosted broker",
+        "The recommended shape has a title, a few sentences of context, decision and why, and a Considered options section that names the self-hosted broker, with no status line",
         "States that Consequences is optional",
         "Offers two or three shapes in total, each with a directory, a numbering scheme, and a section set",
         "Creates nothing and waits for the human's choice"

@@ -222,8 +222,9 @@ leaving.
 - one plan phase → the next, or the start of a long new phase of the same task, past a light zone →
   `/compact <focus>`, restating early constraints in the focus (question 6); in a light zone,
   continue (question 3).
-- interview → design → plan, and a finished spec or plan → execution each hand off, then `/clear`
-  (question 5).
+- in an effort that spans sessions, interview → design → plan, and a finished spec or plan →
+  execution each hand off, then `/clear` (question 5). Done in one sitting, each is a phase boundary
+  (question 6).
 - implementation → review: under `strict` the fresh-context reviewer runs outside this session,
   for example as a reviewer subagent; under `standard`, `light` or `off` the self-review stays in
   this session, and under `standard` the one fresh-context check comes at outcome verification

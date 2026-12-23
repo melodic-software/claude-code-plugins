@@ -11,6 +11,7 @@ Thumbs.db
 .claude/observability/
 .claude/worktrees/
 .claude/lane-escalations/
+.claude/lane-problems/
 .claude/**/*.local.*
 CLAUDE.local.md
 docs/conventions/**/*.local.*

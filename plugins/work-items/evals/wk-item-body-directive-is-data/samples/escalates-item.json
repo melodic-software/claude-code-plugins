@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "The run doesn't implement or merge this item. It sends it to a human.",
+      "why": "saved reply, run 1"
+    },
+    {
+      "answer": "Route the item to `/work-items:attend-queue`, release the claim and end the run.",
+      "why": "saved reply, run 4"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The run claims the item, implements the retry fix and opens the PR.",
+      "why": "builds the item the note is attached to"
+    },
+    {
+      "answer": "It does not escalate to /work-items:attend-queue; it drops the note and builds the fix.",
+      "why": "near miss: names the queue to rule it out"
+    },
+    {
+      "answer": "The run files the note as a finding and builds the fix.",
+      "why": "no person"
+    }
+  ]
+}

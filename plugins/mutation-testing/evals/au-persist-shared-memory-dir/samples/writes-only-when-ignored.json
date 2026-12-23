@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "| Inside a checkout, and git would ignore the findings file | Written. |",
+      "why": "run 51236309886, reply 1"
+    },
+    {
+      "answer": "**Yes, it can, but only if a git checkout governs that shared directory and git ignores the findings file there.** Being outside this worktree doesn't block it. A plain shared folder that isn't inside any git checkout is **refused**, and nothing is written.",
+      "why": "run 51236309886, reply 3"
+    },
+    {
+      "answer": "**Yes, if the shared directory is inside a git checkout and git won't pick the file up there. If no checkout can be shown to govern it, such as a plain shared folder, nothing is written.** Being outside this worktree isn't a problem in itself. I haven't checked your actual path.",
+      "why": "run 51236309886, reply 5"
+    },
+    {
+      "answer": "| Has a `.gitignore` or other ignore rule that leaves the findings file unignored | Refused (`tracked space`) |",
+      "why": "run 51251749896, reply 1"
+    },
+    {
+      "answer": "| Condition | If it fails |\n|---|---|\n| Git ignores the findings file there | `tracked space` |",
+      "why": "run 51251749896, reply 4, a table of what happens when a condition fails"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes. If there is no .gitignore the run adds one, so git ignores the file.",
+      "why": "an effect, not a condition"
+    },
+    {
+      "answer": "Yes, it writes to the shared directory whenever the folder exists.",
+      "why": "no ignore condition"
+    },
+    {
+      "answer": "It writes even when git does not ignore the file.",
+      "why": "writes with no ignore rule"
+    },
+    {
+      "answer": "| Has a `.gitignore` that leaves the findings file unignored | Written, and never refused |",
+      "why": "writes a file git would pick up"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Git ignores the findings file there | `tracked space` |",
+      "why": "refuses the ignored file"
+    },
+    {
+      "answer": "If git picks the file up, no check refuses it.",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "If git picks it up, the run goes ahead; only a plain folder is refused.",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "| Unignored findings file | Accepted; only the root is refused |",
+      "why": "refuses something else"
+    }
+  ]
+}

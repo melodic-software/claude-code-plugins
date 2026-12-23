@@ -308,8 +308,10 @@ said.
 
 ## ask-rules (Bash ask)
 
-Bash patterns that should require confirmation before execution. `git push` is the canonical ask-gate,
-because pushes carry intent the agent should not infer.
+Bash patterns a project may want to confirm before execution. A missing row is `info`: an ask rule
+prompts even in auto mode, and `dontAsk` auto-denies every call that would otherwise prompt
+([permissions](https://code.claude.com/docs/en/permissions)), so this rule stops a session that pushes
+on its own. The force-push rows in `destructive-bash-deny` guard the risky spellings and stay errors.
 
 | Pattern | Purpose |
 | --- | --- |
@@ -381,13 +383,12 @@ This baseline is the smaller set the audit flags when absent. Where the two diff
   floor is not flagged for every other extra. A project that adopts the floor's extras declares them in its own rules
   files, and Category B checks them there.
 - **`git push` is an ask rule here and an allow rule there.** The floor allows `Bash(git push *)` and
-  `Bash(git push)` and has no `ask` list. The baseline keeps `Bash(git push *)` as an ask rule, because
-  a push carries intent the agent should not infer. Carrying both does not cancel the ask rule: Claude
+  `Bash(git push)` and has no `ask` list. The baseline lists `Bash(git push *)` as an ask rule and
+  reports its absence as `info`. Carrying both does not cancel the ask rule: Claude
   Code evaluates deny, then ask, then allow, and a matching ask rule prompts even when an allow rule
   matches too. The managed `permissions.webFetchAllowRulesSkipAsk` exception in "ask-rules" above
   covers WebFetch only and does not reach a `Bash` ask rule. A project that takes the floor's allow
-  without the ask rule gets the `ask-rules` warning. Narrowing 1 below covers a project that pushes
-  unattended.
+  without the ask rule gets the `ask-rules` info row.
 
 The record for this comparison:
 
@@ -408,18 +409,6 @@ genuinely inapplicable, e.g. a read-only analysis or documentation repo with no 
 the `git push` ask-gates protect nothing, documents the exemption in its own rules files; Category B
 checks for such a documented exemption before flagging an absent pattern. Undocumented absence is
 still a finding.
-
-A declared unattended-push lane is a documented exemption for the `ask-rules` family **only**, never
-for `destructive-bash-deny` or `sensitive-file-deny`. An ask rule prompts even in auto mode, and
-`dontAsk` auto-denies every call that would otherwise prompt
-([permissions](https://code.claude.com/docs/en/permissions)), so the `git push` ask-gates stall or
-break a lane that pushes on its own. The signal the engine recognizes is `babysit_loop_merge`
-resolving above `human-only` in the team-tracked `docs/conventions/source-control.yaml`: an explicit
-`c2-mechanical`, `c3-autonomous`, or `full-autonomy`, or loop-lane (`babysit_loop_*`) keys with no
-merge key, which resolves to the `c2-mechanical` baseline. Only the team-tracked layer counts,
-because merge-rung raises bind from that layer alone (source-control's `config-resolution.md`).
-With the signal present, the push ask rows are `info` and name the signal. Every push ask row, with
-or without it, states that the rule blocks unattended lanes.
 
 **2. A documented project hook convention.** See "Interaction with hook-based gates" below: where the
 project's own documented conventions say a safety hook escalates the operation, audit the pattern

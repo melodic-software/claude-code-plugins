@@ -168,8 +168,8 @@ The table follows the Before text from its first word to its last:
 - **Repeated the same prose in another file. Even a second occurrence, or a recap of an SSOT that
   already exists?** Invoke `/docs-hygiene:extract-ssot` via the Skill tool. A new shared home
   still waits for the third occurrence; below that it remedies the repetition in place.
-- **The draft is over-long rather than misshapen?** Invoke `/docs-hygiene:compress` via the Skill
-  tool; it trims flavor behind a semantic-diff guard instead of rewriting.
+- **The draft is over-long rather than misshapen?** Invoke `/writing:be-concise` (if enabled)
+  via the Skill tool; it shortens the draft and keeps every decision, number and ask.
 - **Writing markdown an agent will load instead?** That is `/docs-hygiene:write-for-agents`.
 
 ## What this skill does NOT do
@@ -199,7 +199,6 @@ The table follows the Before text from its first word to its last:
 
 - Check finished prose for AI-writing tells: /ai-slop:audit.
 - Repeated prose across files: /docs-hygiene:extract-ssot.
-- Trim an over-long draft without rewriting: /docs-hygiene:compress.
 - Reshape existing prose for scanning readers: /writing:be-concise.
 - Writing agent-loaded markdown instead: /docs-hygiene:write-for-agents.
 

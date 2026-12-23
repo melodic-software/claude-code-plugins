@@ -35,8 +35,8 @@ skill's job; `/instruction-placement:check` asks the same question again on ever
 
 This skill treats the root `AGENTS.md` as shadowed wherever a `CLAUDE.md`, `.claude/CLAUDE.md` or
 `CLAUDE.local.md` sits in the working directory or above it, and treats direct `AGENTS.md` reading
-as dependent on the CLI floor and session recorded in `skills/migrate/reference/sources.md`, "The
-minimum CLI version". A CI canary observed the shadowing (same file, "The CI canary").
+as dependent on the CLI floor and session in records MS-20 and MS-21 of
+`../../context/verified-mechanics.md`, whose first-party finding 3 observed the shadowing.
 
 - **Pointer**: for when Claude Code reads `AGENTS.md` and when that support is unavailable, see
   <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md> and
@@ -62,7 +62,7 @@ root `CLAUDE.md`), then verify reachability:
 | Verdict | Meaning | Say |
 |---|---|---|
 | `LOADED` | Claude Code reaches it | Name the file and the path it was reached by |
-| `NATIVE` | nothing in the repository blocks it | Report it as **unblocked, never as loaded**: no `CLAUDE.md` on its path displaces it, and whether Claude Code read it also depends on version and session kind, which no static check sees. `verify-load.sh` relies on `InstructionsLoaded` (`skills/migrate/reference/sources.md`, "What the loss means for measuring the cutover"; check [InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded) live for version coverage), so across mixed-version fleets the token canary in `skills/migrate/reference/verification.md`, "Asking Claude", is what proves it loaded |
+| `NATIVE` | nothing in the repository blocks it | Report it as **unblocked, never as loaded**: no `CLAUDE.md` on its path displaces it, and whether Claude Code read it also depends on version and session kind, which no static check sees. `verify-load.sh` relies on `InstructionsLoaded` (`../../context/verified-mechanics.md`, "What a shim still changes"; check [InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded) live for version coverage), so across mixed-version fleets the token canary in `skills/migrate/reference/verification.md`, "Asking Claude", is what proves it loaded |
 | `UNREACHABLE` | it exists and is never read | **The headline finding.** Name the missing import |
 | target absent | no index home yet | Not a failure. Say which file `apply` would propose |
 

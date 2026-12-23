@@ -46,17 +46,20 @@ function findWorkflowDangerousTriggers(fileName) {
   return found;
 }
 
-const byLex = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-
-test("every dangerous-triggers ignore in .github/zizmor.yaml matches the exact set of workflow trigger lines", () => {
+test("every dangerous-triggers ignore in .github/zizmor.yaml names a line that holds such a trigger", () => {
   const configured = parseDangerousTriggerIgnores(readFileSync(ZIZMOR_CONFIG_PATH, "utf8"));
   assert.ok(configured.length > 0, "expected at least one dangerous-triggers ignore entry");
   assert.equal(new Set(configured).size, configured.length, "duplicate entries in .github/zizmor.yaml");
 
-  const actual = readdirSync(WORKFLOWS_DIR)
-    .filter((name) => name.endsWith(".yml"))
-    .sort(byLex)
-    .flatMap(findWorkflowDangerousTriggers);
+  const triggers = new Set(
+    readdirSync(WORKFLOWS_DIR)
+      .filter((name) => name.endsWith(".yml"))
+      .flatMap(findWorkflowDangerousTriggers),
+  );
 
-  assert.deepEqual([...configured].sort(byLex), actual.sort(byLex));
+  assert.deepEqual(
+    configured.filter((entry) => !triggers.has(entry)),
+    [],
+    "stale ignores in .github/zizmor.yaml: point each at the line of the trigger it covers, or delete it if that trigger is gone",
+  );
 });

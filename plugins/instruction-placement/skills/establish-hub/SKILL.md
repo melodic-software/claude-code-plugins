@@ -146,3 +146,6 @@ nothing was written.
   work runs there, that repository's own `AGENTS.md` governs it, read from its default branch.
 - **An unresolved repository map is a result, not a gap to fill.** A hand-written list goes stale
   the day a repository is added; report the map unresolved and leave the section's pointer out.
+- **Do not put one shared `AGENTS.md` in the directory that holds every clone.** No repository
+  versions it, and a worktree checked out outside that directory never loads it. Shared session
+  instructions go in the hub.

@@ -23,11 +23,14 @@ Write the userConfig values to
 through a shell command, as one JSON object: `css_browser_target` =
 `${user_config.css_browser_target}`, `css_important` = `${user_config.css_important}`, `css_layer` =
 `${user_config.css_layer}`, `css_token_fallback` = `${user_config.css_token_fallback}`. Leave a key
-out when its value is empty or still reads as a literal `${user_config.` placeholder. Then run from
-the project root, and delete the file:
+out when its value is empty or still reads as a literal `${user_config.` placeholder.
+When every value is empty or its default (`avoid` for `css_important`, `ask` for
+`css_token_fallback`), skip the file and `--user-config`: detect.mjs applies the same defaults.
+When `${user_config.account_tools_enabled}` reads `false`, add `--account-tools false`.
+Then run from the project root, and delete the file:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --config --user-config "<that file>"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --config --choices --user-config "<that file>"
 ```
 
 Every measurement a spoke names by key is picked and written as
@@ -35,6 +38,12 @@ Every measurement a spoke names by key is picked and written as
 
 It prints JSON:
 
+- `choices`: for each concern, the rows left after the team and personal files, Step 4's tests and
+  those under "Offer a better route", in rank order. `use` holds the rows this session can take,
+  `offer` the ones it may offer to install, each with its `pointer`, and `dropped` the ids left out,
+  by reason. `check` on a row lists what is yours to confirm. `may_need_sign_in` marks a row whose
+  `reachable` is `null`, and `source: team file` one the project chose. `--choices` prints it in place
+  of the `routes` and `reachable` described below.
 - `routes`: the routing rows to use, the plugin's bundled routing rows with the team file's
   `routing` already applied (an overriding row, an added row, `disable` and `deny`) and the
   personal file's `routing.deny`. Step 4 routes from these.
@@ -96,6 +105,10 @@ file, it is already loaded: do not read it again through the concern table.
 
 ## Step 4: Route each concern
 
+With `choices` from Step 1, take the first row in the concern's `use` list whose every `check`
+holds, tell the user they may need to sign in when it has `may_need_sign_in`, and name once each
+route `dropped` as installed but not connected. The tests below are for a run with no `choices`.
+
 Use the `routes` from Step 1 (without them, because detect could not run, read
 `${CLAUDE_PLUGIN_ROOT}/reference/routing.json` and say the team routing was not applied). For each
 concern the request touches, take its rows in rank order and use the first one for which all of
@@ -137,6 +150,10 @@ the user its slash command. Say which route you took and why.
   without the user's yes.
 
 ## Offer a better route
+
+With `choices` from Step 1, offer the first row in the concern's `offer` list that ranks above the
+route Step 4 picked (any row when it picked none) and whose every `check` holds. The tests below are
+for a run with no `choices`.
 
 After Step 4 picks a route for a concern, or finds none, read the concern's rows ranked above the
 route it picked (all of them when it picked none). Offer the highest-ranked row that meets all of

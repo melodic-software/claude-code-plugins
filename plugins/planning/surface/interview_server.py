@@ -298,7 +298,7 @@ class Settings:
 
     Problems (an unreadable file, an unknown or restricted key, an invalid value) are noted on
     stderr once each. An invalid team or personal value drops that layer and the key resolves its
-    default, never the team value (ADR 0075's invalid-value rule); an invalid user or session
+    default, never the team value (the config-cascade contract's invalid-value rule); an invalid user or session
     value leaves the layer below in place.
     """
 

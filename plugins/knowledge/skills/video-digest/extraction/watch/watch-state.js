@@ -461,7 +461,6 @@ ${state.tempSession ? `- Frames temp: \`${normalizePortableTempPath(state.tempSe
 - Triage: a vision verdict per contact sheet → \`key-frames/triage/batches/sheet_NNN.json\` (agentic \`model\` on every sheet)
 - Merge: \`merge-triage-json.js\` → \`validate-triage-json.js\` → \`render-triage-log.js\`
 - Promote: agent writes \`key-frames/promotion-decisions.json\` from PNG reads → \`vision-gated-promote.js\`
-- Audit: \`key-frame-quality-audit.json\` with honest pass/fail → delete failures
 - Close: \`check-watch-outcomes.js --write-report\` must exit 0
 
 ## Instructions
@@ -577,7 +576,8 @@ async function markReadmeComplete(sliceDir, readFile = fs.readFile, writeFile = 
  * Close the slice: the only writer of `status: "complete"`, in `watch.json` and in the
  * slice README's frontmatter. Marks synthesis
  * when unmarked, runs the outcome checks against that state on disk, and sets
- * `complete` only when they pass. After writing `complete`, removes the directories
+ * `complete` only when they pass. After writing `complete`, removes the resume prompt,
+ * which a closed slice no longer needs, and the directories
  * recorded in this slice's `tempSession`, best-effort, so a directory that cannot be
  * removed warns without failing the close. A failed close leaves status unchanged
  * with synthesis marked, and leaves those directories in place, so a re-run
@@ -617,6 +617,7 @@ export async function runClose(
   await markReadmeComplete(sliceDir, readFile, writeFile);
   await writeWatchState(sliceDir, { ...closing, status: "complete" }, writeFile, mkdir);
   writeStdout("close: outcome checks passed, status complete\n");
+  await fs.rm(continuationPromptPath(sliceDir), { force: true });
   await removeRecordedTempSessionDirs(closing.tempSession);
   return 0;
 }

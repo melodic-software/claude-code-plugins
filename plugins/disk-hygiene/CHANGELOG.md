@@ -3,6 +3,30 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.2] - 2026-12-23
+
+### Fixed
+
+- `setup`: the check no longer says a missing or too-old Python makes the guard fail open. It says what the launcher does: deny `hygiene.py` commands and the clean skill's guarded calls, block `/disk-hygiene:clean`, and let other commands through unchecked with a notice. The check still reports a FAIL. The Windows `python3` alias probe's message is corrected the same way.
+
+## [4.0.1] - 2026-12-23
+
+### Changed
+
+- The README says when `disk_hygiene_enabled` is false where it said that the kill switch is off.
+
+## [4.0.0] - 2026-12-23
+
+### Removed
+
+- **Breaking:** `/disk-hygiene:setup apply`. It wrote nothing and only repeated the advice from `check`. Run `/disk-hygiene:setup` or `/disk-hygiene:setup check`, which now names the fix for each FAIL. Setup still writes no `disk-hygiene.yaml`: that policy file is optional and has no sensible default content.
+
+## [3.1.7] - 2026-12-23
+
+### Fixed
+
+- After `--resume`, the notice that the clean skill's belt is gone now arrives before the first turn. Its hook ran in the background, so it could arrive late.
+
 ## [3.1.6] - 2026-12-21
 
 ### Changed

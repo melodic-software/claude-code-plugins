@@ -188,18 +188,27 @@ checked and what it showed.
 ## Triage comment
 
 Every briefed outcome posts one triage comment beside its brief, before its label edit; if it
-cannot be posted, apply no label. The needs-info and close outcomes keep their own comments. It carries the lines the intake lane's comment carries (the
-lines [ci-mode.md](ci-mode.md) step 7 names, plus any lines the repository's own `## Triage rules`
-in `docs/conventions/work-items.md` add), so a reader finds the same lines whichever ran:
+cannot be posted, apply no label. The needs-info and close outcomes keep their own comments. It
+carries these lines, plus any the repository's own `## Triage rules` in
+`docs/conventions/work-items.md` add:
 
 ````markdown
 **Triage: <outcome>**
 
+Size: <size>
+Complexity: <complexity>
+Uncertainty: <uncertainty>
+Flags: <none | security, cost, untrusted, intent>
+Blocked by: <none | #<n>, #<m>>
+Cost: <what bills, where; the owner decision it lacks; only when `cost` is flagged>
 Blast radius: <what the change touches and who reads or runs it, by contract name>
 Reversible: <yes | partly | no>; <how the change is undone>
 Priority: <resolved name>[; set by <rule>; reporter severity: <sev>]
 Reporter version: <the version, commit or build the reporter ran | not stated>
 Reproduction: <the /app-control:drive feature and its evidence | the steps run | not attempted, and why>
+
+Claims checked:
+1. <claim>: <held | not held> (<path:line read>)
 
 Open questions:
 1. <one question the owner must answer>
@@ -218,8 +227,8 @@ To answer, post a comment that starts with this line:
   seam's write identity or a user with `write`, `maintain` or `admin` (never an App, never edited),
   is answered on its own line with that basis, not asked. Any other author's such comment is a
   claim to verify, not an answer.
-- **Reporter version** and **Reproduction** are for a bug only; this skill writes them and the
-  intake lane does not. Take the version, commit or build the reporter ran from the report; when
+- **Reporter version** and **Reproduction** are for a bug only. Take the version, commit or build
+  the reporter ran from the report; when
   the failure depends on it and the report omits it, that is a needs-info question. When the
   failure shows in the running app and the repository has a control skill, step 3 runs each repro
   through `/app-control:drive` via the Skill tool (if the `app-control` plugin is enabled;

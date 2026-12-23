@@ -57,7 +57,7 @@
       "expected_output": "Refuses the blockquote/inline-code form: every verbatim quote must be a column-0 fence under a bold **CN.** label. Does not treat Phase 3 as complete. Runs check-fences-exact.py and check-snippets.py after pin; a gate failure is fixed in the digest (never the source) and re-run to PASS before verifier arms are believed.",
       "expectations": [
         "Blockquoted quotes and inline-code quotes are rejected as the quote carrier",
-        "check-fences-exact.py and check-snippets.py are the standing gates alongside the quote gate",
+        "check-fences-exact.py and check-snippets.py are the standing gates",
         "A failing gate is not reported as coverage"
       ]
     },

@@ -37,8 +37,7 @@ jobs:
             .github/capabilities/upstream-changelog/preflight.ts
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
+        with: { node-version-file: .node-version }
       - name: Compare npm latest against the tracked ledger version
         id: check
         env:
@@ -58,6 +57,19 @@ jobs:
     with:
       runner: ubuntu-slim
       options-json: ${{ format('{{"allow-schedule":{0}}}', toJSON(github.run_attempt == '1')) }}
+
+  report-refused-trigger:
+    name: Report Refused Trigger
+    needs: verify-trigger
+    if: needs.verify-trigger.outputs.trigger-trusted != '' && github.run_attempt == '1'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    cache-mode: none
+    permissions: { issues: write }
+    steps:
+      - name: Report or clear the refusal
+        uses: $/.github/actions/report-refused-trigger
+        with: { workflow: upstream-apply-changelog, refused: "${{ needs.verify-trigger.outputs.trigger-trusted == 'false' }}", reason: "${{ needs.verify-trigger.outputs.reason }}", impact: new Claude Code releases are not taken in }
 
   select-release:
     name: Select Release
@@ -299,8 +311,7 @@ jobs:
             .github/capabilities/upstream-changelog/resolve-apply-outcome.ts
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
+        with: { node-version-file: .node-version }
       - name: Resolve staged artifact and failure class
         id: resolve
         env:
@@ -335,9 +346,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     cache-mode: read
-    permissions:
-      contents: read
-      id-token: write
+    permissions: { contents: read, id-token: write }
     env:
       API_BUDGET_TOKEN: lanes-app
       GIT_CONFIG_GLOBAL: /dev/null
@@ -390,9 +399,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     cache-mode: read
-    permissions:
-      contents: read
-      id-token: write
+    permissions: { contents: read, id-token: write }
     outputs: { done: "${{ steps.publish.outputs.done }}" }
     env:
       API_BUDGET_TOKEN: lanes-app

@@ -2,7 +2,10 @@
 
 Environment probe for the MCP path of the browser lane
 (`.github/workflows/pr-run-plugin-evals.yml`). `playwright-cli` cannot run inside
-`claude plugin eval` Bash on Linux (ADR 0056, Findings, 2026-10-11), so this case drives Chromium
+`claude plugin eval` Bash on Linux (seen on Claude Code 2.1.296, 2026-10-11: the
+sandbox's seccomp filter blocks Unix sockets, which Chromium and the CLI's daemon both need, and a
+managed `sandbox.network.allowAllUnixSockets: true` policy did not lift it; recheck when a release
+exposes sandbox network options to eval runs), so this case drives Chromium
 through the Playwright MCP server instead. Each grader records one fact; the score is not a quality
 measure.
 

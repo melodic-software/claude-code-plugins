@@ -48,6 +48,13 @@ that stay on, with why. No other profile may exclude an `always-on` member; drop
 such a `remove` or `exclude` line, or `always_on: false`, and its preview names it, along with what
 only a repository file switches on or hides.
 
+Profiles are files because people can write, copy and share them, and because a profile can switch
+plugins off without uninstalling them, which a bundle plugin that lists the set as dependencies
+cannot. Members carry their marketplace because two marketplaces can use the same plugin name.
+The user folder is a deliberate exception to the
+[config-cascade contract](../../docs/contracts/config-cascade/README.md#deviations)'s rule against user-global
+files, because a profile is a named file people write, copy and share, not one person's setting value.
+
 ## Set up with the skill
 
 `/plugin-profiles:profile` runs every action below for you and shows each change before it makes
@@ -272,7 +279,8 @@ reset cannot tell whether the stopped reset wrote it: it keeps the record and as
 file, default no (`--finish-cut-off <file>`, `--keep-cut-off <file>`); the yes puts back only the
 entries still at the profile's values and leaves every entry changed by hand. A file with no entry
 left at the profile's value is left as it is and its record removed. One reset writes each file
-from one record only. When a profile was applied at a moved repository's new place, reset first
+from one record only, as an ordinary single-record restore: every rule tried for folding several
+records into one write met a case it did not cover. When a profile was applied at a moved repository's new place, reset first
 puts back that newest record, to the values from before that profile was applied, and keeps the
 older one waiting, saying so; it exits 3 and says to run reset again, and the next run offers the
 file from the older record. An apply at the new place says so in its preview, naming each older

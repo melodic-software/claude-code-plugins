@@ -79,9 +79,9 @@ const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent)
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const FALLBACK_ROLES = {
-  orchestrator: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },
+  orchestrator: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
   worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
-  verifier: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },
+  verifier: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
   retrieval: { single: { model: 'sonnet', effort: 'medium' }, fanout: { model: 'sonnet', effort: 'medium' } },
 }
 const passed = input.roles && typeof input.roles === 'object' ? input.roles : {}
@@ -105,26 +105,16 @@ function opts(variant, agentType = AGENT_TYPE) {
     : { agentType, model: variant.model, effort: variant.effort }
 }
 
-const STARTED_AT = typeof input.startedAt === 'string' && input.startedAt.trim() ? input.startedAt.trim() : null
-const DEADLINE_AT = typeof input.deadlineAt === 'string' && input.deadlineAt.trim() ? input.deadlineAt.trim() : null
-const TIME_BUDGET_MIN = Number.isInteger(input.timeBudgetMinutes) && input.timeBudgetMinutes > 0 ? input.timeBudgetMinutes : null
-const TIME_NOTE = (STARTED_AT || DEADLINE_AT || TIME_BUDGET_MIN)
-  ? 'Time budget: ' + [
-      STARTED_AT ? 'started_at=' + STARTED_AT : null,
-      DEADLINE_AT ? 'deadline_at=' + DEADLINE_AT : null,
-      TIME_BUDGET_MIN ? 'budget=' + TIME_BUDGET_MIN + 'm' : null,
-    ].filter(Boolean).join(', ') +
-    '. Prioritize verified primary-source coverage cleanly within the budget.'
-  : ''
-
 async function agentRetry(prompt, o) {
-  const fullPrompt = TIME_NOTE ? prompt + '\n\n' + TIME_NOTE : prompt
   for (let attempt = 1; ; attempt++) {
     try {
-      return await agent(fullPrompt, o)
+      return await agent(prompt, o)
     } catch (e) {
       const msg = String((e && e.message) || e)
-      if (attempt >= 2 || /cap reached|budget/i.test(msg)) throw e
+      if (attempt >= 2 || /cap reached|budget/i.test(msg)) {
+        log(o.label + ': no result (' + msg.slice(0, 200) + ')')
+        throw e
+      }
       log(o.label + ': dispatch failed (' + msg.slice(0, 120) + '), retrying once')
     }
   }
@@ -334,7 +324,10 @@ const SOURCE = {
 }
 const SWEEP_SCHEMA = {
   type: 'object',
-  properties: { sources: { type: 'array', items: SOURCE } },
+  properties: {
+    sources: { type: 'array', items: SOURCE },
+    problems: { type: 'array', items: { type: 'string' }, description: 'each search that failed, with the error' },
+  },
   required: ['sources'],
 }
 const READ_SCHEMA = {
@@ -469,7 +462,8 @@ const swept = await inWaves(searchers.map(s => () => agentRetry(
   'Stage: search. Search the web for the question below from the given angle only, and return the ' +
   'sources most likely to settle it, best first: up to 8. Prefer the publisher\'s own pages over anyone ' +
   'describing them. Give each source its URL, title, publisher, tier, publication date and one line on ' +
-  'why it bears on the question. Do not answer the question.' + TIERS + DATED +
+  'why it bears on the question. Do not answer the question. Name in problems any search that failed, with ' +
+  'the error.' + TIERS + DATED +
   fence('question', QUESTION) + fence('angle', s.angle),
   { label: s.label, phase: 'Sweep', schema: SWEEP_SCHEMA, ...opts(R.worker.fanout) }
 )), MAX_CONCURRENT)
@@ -486,6 +480,18 @@ swept.forEach((r, i) => {
     else byUrl.set(src.url, { ...src, seed: false, angles: [searchers[i].label] })
   }
 })
+const sweepGaps = searchers.flatMap((s, i) => {
+  const r = swept[i]
+  if (r == null) return []
+  const problems = (Array.isArray(r.problems) ? r.problems : []).filter(p => typeof p === 'string' && p.trim())
+    .slice(0, 5).map(p => p.trim().slice(0, 300))
+  const none = !(Array.isArray(r.sources) && r.sources.some(x => x && isPublicUrl(x.url)))
+  if (!none && !problems.length) return []
+  return [{
+    gap: s.label + (none ? ' returned no usable source' : ' reported a failed search') + ' for the angle: ' + s.angle,
+    why: problems.join('; ') || 'the searcher gave no reason',
+  }]
+})
 const ranked = [...byUrl.values()].sort((a, b) =>
   (b.seed - a.seed) || ((a.tier ?? 3) - (b.tier ?? 3)) || (b.angles.length - a.angles.length))
 const selected = ranked.slice(0, Math.max(READ_CAP, SEEDS.length))
@@ -497,7 +503,7 @@ if (!selected.length) {
   return {
     error: 'no-sources',
     next: 'Every searcher returned nothing usable. Check WebSearch availability, or pass args.sources.',
-    question: QUESTION, nulls, ran: searchers.map(s => s.label),
+    question: QUESTION, gaps: sweepGaps, nulls, ran: searchers.map(s => s.label),
   }
 }
 
@@ -608,11 +614,13 @@ phase('Critique')
 
 const critique = await agentRetry(
   'Stage: critic. You are the completeness critic. From the run record below, name what this run is ' +
-  'missing: a search angle not run, a source type not read (official docs, changelog, issue tracker), ' +
-  'a claim the answer needs that nothing verified, a version or platform not covered. For each gap say ' +
+  'missing: a search angle not run, or one in searchGaps or failedSearches, a source type not read ' +
+  '(official docs, changelog, issue tracker), a claim the answer needs that nothing verified, a version or platform not covered. For each gap say ' +
   'why it matters and what would close it. Fetch nothing.' + fence('question', QUESTION) +
   fence('run-record', {
     angles: ANGLES,
+    searchGaps: sweepGaps,
+    failedSearches: searchers.filter((_, i) => swept[i] == null).map(s => s.angle),
     read: fetchLog.filter(f => f.fetched).map(f => f.url),
     notFetched: fetchLog.filter(f => !f.fetched).map(f => f.url),
     notReadCap: unread,
@@ -623,7 +631,7 @@ const critique = await agentRetry(
   { label: 'critic', phase: 'Critique', schema: CRITIC_SCHEMA, ...opts(R.verifier.single) }
 )
 if (critique == null) nulls.push('critic')
-const gaps = critique && Array.isArray(critique.gaps) ? critique.gaps : []
+const gaps = sweepGaps.concat(critique && Array.isArray(critique.gaps) ? critique.gaps : [])
 
 phase('Synthesize')
 

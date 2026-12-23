@@ -80,8 +80,6 @@ def listed_percentiles() -> list[float]:
 
 def percentile_floor(p: float) -> int:
     """Smallest sample count from which percentile `p` is expressible at all."""
-    if not 0.0 <= p < 100.0:
-        fail(f"percentile {p} is out of range")
     return math.ceil(100 / (100 - Fraction(str(p))))
 
 
@@ -98,9 +96,7 @@ def nearest_rank(ordered: list[int], p: float) -> int:
 
 
 def load(path: str) -> tuple[list[int], list[int]]:
-    resolved, note = pathfix.resolve_existing(path)
-    if note:
-        print(f"NOTE: {note}", file=sys.stderr)
+    resolved = pathfix.resolve_reported(path)
     try:
         with resolved.open(encoding="utf-8") as handle:
             raw = handle.read()

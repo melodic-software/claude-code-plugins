@@ -3,6 +3,46 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.0] - 2026-12-23
+
+### Changed
+
+- `/architecture:map-flow` labels a `Publish` or `Send` arrow `handoff` and no longer names a skill there. The record is unchanged.
+
+### Removed
+
+- **BREAKING: the `map-events` skill of the `architecture` plugin is gone**, with its collect and render scripts and the `events` view of `build-view.mjs`. It read one shape only, MassTransit calls in tracked C#. To name who publishes and who consumes a message, ask in plain words and ask for the file and line of each. An `events.json` or `events.md` you already committed is not touched, and the other `map-*` skills still do not read it as a source. To keep the skill, copy `skills/map-events/` from the last 7.x version of this plugin.
+
+## [7.4.2] - 2026-12-23
+
+### Changed
+
+- `/architecture:improve` reads a small scope itself; it sends one scan subagent per area when the scope is too large to read in one context.
+
+## [7.4.1] - 2026-12-23
+
+### Changed
+
+- `/architecture:adr audit` gives a record superseded in part one verdict: when a later record already holds the changed part, it is stale text, rewritten in place under its own number, not contradicted.
+- The `adr_retirement` option description covers every record the life cycle retires, not only a fully reversed one.
+
+### Fixed
+
+- `/architecture:map-flow` says how to name a handler written as a lambda when it refuses an entry point it cannot find.
+
+## [7.4.0] - 2026-12-22
+
+### Changed
+
+- **`/architecture:adr` keeps only current records.** `actions/record.md` now holds the one life cycle: a decision that stands but whose text is stale is rewritten in place under its own number; a decision that changes, in whole or in part, gets one new record for the whole and the old one is retired, in place of a superseded-in-part status; and several records of one decision become one.
+- `audit` also judges records already marked superseded, retired or amended (it skips wholly superseded ones only under `adr_retirement: supersede`), adds "Already retired", "Same decision" and "Stale text" verdicts, and a reason "stated elsewhere" must name a live file that is not itself a retire candidate. `prune` handles rewrites too, and still asks record by record.
+- Retiring a record also finds tests and checks that read it or require numbering without gaps, searches sibling repositories, and moves a reason found nowhere else to a live file first.
+- A record is two to four sentences plus one line per option: it copies the headings of existing records, never their length.
+
+### Removed
+
+- The bundled ADR template has no status line, and `/architecture:adr` no longer proposes a git-history note in the ADR folder.
+
 ## [7.3.4] - 2026-12-21
 
 ### Changed

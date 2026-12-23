@@ -3,6 +3,18 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.1] - 2026-12-23
+
+### Fixed
+
+- The `light` and `off` rule in `/verification:confirm` reads as one sentence again, and says that step 6 holds the exceptions. The config schema says that `light` skips the verifier unless a person asked for the check.
+
+## [0.33.0] - 2026-12-23
+
+### Changed
+
+- `/verification:confirm` runs its fresh-context verifier at `verification: light`, the default, when you ask for the check yourself, so it can answer `CONFIRMED` or `NEEDS WORK`. It ended every such run `NOT VERIFIED` before. PR prep, other skills' steps and `--unattended` runs keep the skip, and `off` always skips. The owner approved this on 2026-12-22 in place of the #15867 rule.
+
 ## [0.32.6] - 2026-12-22
 
 ### Changed

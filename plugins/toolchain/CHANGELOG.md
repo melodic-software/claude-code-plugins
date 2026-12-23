@@ -3,6 +3,12 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.6.5] - 2026-12-23
+
+### Changed
+
+- In the default `advisory` mode the turn-end result gate says nothing when no check or lint result is recorded. It still reports a recorded result that is not a pass, and `enforce` is unchanged.
+
 ## [3.6.4] - 2026-12-21
 
 ### Changed

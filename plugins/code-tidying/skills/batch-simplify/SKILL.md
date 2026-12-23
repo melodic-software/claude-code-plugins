@@ -72,10 +72,6 @@ HARD path exclusions: `${user_config.hard_exclusions}` (unexpanded, empty, or an
 
 Automate running simplification across changed code files, or every code file in the repository, grouped so each pass has tight focus and ecosystem-appropriate context. Replaces the manual process of remembering to run `/simplify` after each task.
 
-## Checkpointing (multi-wave repo mode only)
-
-For multi-wave `repo` mode runs, copy `templates/checklist.md` into your project's working-notes location so resume state survives compaction. Skip the checklist file for diff-scoped (`time-window` and `branch`) or single-group runs.
-
 ## Arguments
 
 `$ARGUMENTS`: `[<scope>] [<path>...] [docs] [--unattended] [override] [in-place[=commit]]`. Strip flags token-wise (exact token match, case-insensitive except `--unattended`, never by substring) before reading scope and paths. Decide scope from the **first** remaining token before resolving paths (spell a directory literally named `repo` or `branch` as `./repo` or `./branch`):
@@ -115,7 +111,7 @@ Requires being on a non-default branch. If on the default branch, report the err
 { git log --since="${NORMALIZED_TIME_WINDOW} ago" --diff-filter=ACDMR --name-only --pretty=format:""; git diff --diff-filter=ACDMR --name-only HEAD; } | sort -u | grep -v '^$'
 ```
 
-**Repo mode**, the file universe is `git -C "$(git rev-parse --show-toplevel)" ls-files --cached --others --exclude-standard [-- <path>...]`, with any `<path>` converted to repo-root-relative first (the `-C` makes the pathspec root-anchored, so a path typed relative to a subdirectory would otherwise be read against the wrong base), anchored to the repo root so a run started in a subdirectory still sweeps the whole tree. Refuse to start if any file in that universe carries tracked modifications, naming them; scope that check to the swept universe and exclude the working-notes location from both the check and the sweep, a whole-tree refusal would block the checklist this skill writes as its own first step, and would block every resume.
+**Repo mode**, the file universe is `git -C "$(git rev-parse --show-toplevel)" ls-files --cached --others --exclude-standard [-- <path>...]`, with any `<path>` converted to repo-root-relative first (the `-C` makes the pathspec root-anchored, so a path typed relative to a subdirectory would otherwise be read against the wrong base), anchored to the repo root so a run started in a subdirectory still sweeps the whole tree. Refuse to start if any file in that universe carries tracked modifications, naming them; scope that check to the swept universe and exclude the working-notes location from both the check and the sweep, a whole-tree refusal would block on the run state this mode keeps there, and would block every resume.
 
 ### Phase 2: Filter to code files
 
@@ -137,39 +133,40 @@ Exclude non-code files. Keep only files that benefit from code simplification:
 - Skill/agent definition prose (`SKILL.md`, agent markdown), `README.md`, `CLAUDE.md`
 - Generated or vendored code, and any directory the consuming repo documents as externally managed or sync-generated, a local edit there is silently overwritten on the next sync, so it is a read-only deferred class rather than a sweep target ([context/repo-mode.md](context/repo-mode.md))
 
-**Append-only / historical-record protection** (applies even when the `docs` flag is set):
+**Append-only and decision-record protection** (applies even when the `docs` flag is set):
 
-- **Filename patterns** (case-insensitive): `CHANGELOG.md`, `CHANGELOG.txt`, `HISTORY.md`, `RELEASES.md`, `NEWS.md`. ADR filenames matching `[0-9]{3,4}-*.md` under any `decisions/` or `adr/` directory (immutable post-acceptance by convention. Supersede, do not edit the body).
+- **Filename patterns** (case-insensitive): `CHANGELOG.md`, `CHANGELOG.txt`, `HISTORY.md`, `RELEASES.md`, `NEWS.md`. ADR filenames matching `[0-9]{3,4}-*.md` under any `decisions/` or `adr/` directory (ADR changes go through `/architecture:adr` (if enabled)).
 - **Body-text declaration**: any file whose first 20 lines contain a case-insensitive match for `append-only`, `append only`, `historical record`, `do not edit historical entries`, or `immutable`. The declaration is the file declaring its own policy. Honor it.
-- **Why hard-excluded** (not a default-with-flag-override): a bulk find-replace on a changelog or accepted ADR rewrites history. Readers diffing the file later see what entries say now, not what they said when written. If a genuine update is needed, make a manual edit with explicit user authorization. Do not bulk-include via the simplifier.
+- **Why hard-excluded** (not a default-with-flag-override): a bulk find-replace on a changelog rewrites history. Readers diffing the file later see what entries say now, not what they said when written. If a genuine update is needed, make a manual edit with explicit user authorization (an ADR, through `/architecture:adr` (if enabled)). Do not bulk-include via the simplifier.
 
 ### Group and track (multi-group runs)
 
-Drop any deleted/non-existent files from the filtered list; if none remain, report `"No code files changed in {scope}"` (mentioning `/code-tidying:batch-simplify repo` when the scope was a diff, without entering it) and exit. Group surviving files by project/ecosystem relatedness in dependency order ([context/reference.md](context/reference.md) "Grouping & dependency order (Phase 4)"). For multi-group runs, track each group's file list, ecosystem, and dependency notes using `TaskCreate`/`TaskUpdate` when present, or the repo-mode checklist when absent ([Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability)); single-group runs need no task tracking.
+Drop any deleted/non-existent files from the filtered list; if none remain, report `"No code files changed in {scope}"` (mentioning `/code-tidying:batch-simplify repo` when the scope was a diff, without entering it) and exit. Group surviving files by project/ecosystem relatedness in dependency order ([context/reference.md](context/reference.md) "Grouping & dependency order (Phase 4)"). For multi-group runs, track each group's file list, ecosystem, and dependency notes using `TaskCreate`/`TaskUpdate` when present, or a per-group list in your replies (repo mode: its run state) when absent ([Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability)); single-group runs need no task tracking.
 
 ### Phase 6: Run simplification waves
 
 **The verification level** decides the Phase 6.1 refutation verifier; it never changes Phase 7. Resolve it before the first spawn with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin code-tidying --skill batch-simplify` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). `standard` is repo mode's mandatory verifier and the diff-scoped exemption under Phase 7. `strict` drops that exemption: in the time-window and branch modes too, each group, the Phase 6.5 wave's included, gets the refutation verifier with the brief and verifier tier of [context/repo-mode.md](context/repo-mode.md) "Refutation verifier". Under `light`, and `off`, which acts as `light` here, repo mode dispatches no refutation verifier and none is replaced by a self-check: each group's `Verification` cell reads `verification: skipped (<level>)`. The diff-scoped modes, which run no verifier at `standard`, are unchanged, and Phase 7 still runs and gates in every mode.
 
-**Before spawning any agents**, ground the run: if the `discovery` plugin is enabled, invoke `/discovery:explore` (if enabled) via the Skill tool on the batch scope and `/discovery:research` (if enabled) via the Skill tool covering idioms relevant to the dominant ecosystems in the wave; otherwise read representative files per group and do a focused inline research pass on the ecosystems' current idioms.
+**Before spawning any agents**, read enough of each group and the project's conventions to brief its agent. Look an idiom up only when a change depends on a fact the repository cannot confirm.
 
 Waves can run in parallel when groups touch non-overlapping files and ecosystems. Launch independent groups in a single message with multiple Agent tool calls; serialize only when groups have direct dependencies. Groups the Native step runs over are always serialized.
 
 For each group:
 
-1. **Mark the group's entry in progress**: `TaskUpdate` when the task tools are present, else the checklist entry
+1. **Mark the group's entry in progress**: `TaskUpdate` when the task tools are present, else its line in the per-group list
 
 2. **Spawn a simplifier agent** via the `Agent` tool, or, when the Native step applies (see **Native step: simplify** above), invoke `simplify` on the group's file list instead. Pick `subagent_type` from this ladder (first match wins): `code-simplifier:code-simplifier` when the `code-simplifier` plugin is enabled; else `pr-review-toolkit:code-simplifier` when `pr-review-toolkit` is enabled; else any other available agent whose leaf name is `code-simplifier`; else `general-purpose`. Ladder record: the first two ids match the `name` field of each plugin's `agents/code-simplifier.md` (`code-simplifier` in `claude-plugins-official`, and `pr-review-toolkit` in the same marketplace), read in the local plugin caches and marketplace clone on 2026-09-29; upstream: [`code-simplifier`](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/code-simplifier/agents/code-simplifier.md) and [`pr-review-toolkit`](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/pr-review-toolkit/agents/code-simplifier.md); recheck when either plugin is renamed or a marketplace lists another simplifier. The third rung is a fallback, not a sourced fact. **Model and effort:** a named rung keeps the model and effort its own definition sets, unless that definition inherits the model and pins no effort; such a rung, and `general-purpose`, are routed. Run `/multi-agent:route all session=<this session's model alias>` (if enabled) once per run and pass the `worker` role's `fanout` variant: its model unless `omit_model` is true, and its effort always. When it does not resolve, omit the model so the agent inherits the session's, except when the session model is frontier or unknown, where pass `opus`; pass effort `medium`. That fallback is this skill's stand-in for the `worker` role map and fan-out guard in `/multi-agent:route` (if enabled), not an upstream default; say once in the report that enabling the multi-agent plugin makes this routing configurable. The prompt includes:
    - The complete list of files in the group (absolute paths)
    - The ecosystem and the consuming project's relevant convention files (its `CLAUDE.md` / `.claude/rules` paths), when they exist
    - Instructions to read each file and check for redundancy/inconsistency/dead code/simplification opportunities
    - Instructions to preserve every observable behavior: exit codes, output format, public API, CLI args
+   - For a group with code files, the residue pass of step 3, to run after the simplifications: the path of [generated-code-residue.md](${CLAUDE_PLUGIN_ROOT}/skills/tidy-diff/reference/generated-code-residue.md), to read in full, and step 3's dispositions
    - The ecosystem-specific verification commands to run after changes (see context/reference.md)
    - A stopping point: *"You are done when every file in your list has been read, each simplification you found is applied or recorded under `## Deferred`, and the verification commands pass."*
    - An escalation clause: *"If you discover mid-task that the requested change is wrong, conflicts with project conventions, or requires touching files outside your file list, stop and report back instead of improvising."*
    - **Fix-first deferral contract (required):** *"Apply every simplification you identify. Deferral is the exception, and each deferral must name one of these grounds: (a) HUMAN-DECISION, the change turns on a judgment only a human can make (a behavior or public-API question, an ambiguous contract, product intent); (b) TOO-LARGE, a genuinely huge refactor whose scope would dwarf this sweep (a redesign spanning ecosystems, a breaking API migration); (c) CROSS-GROUP, the change requires editing files outside your file list (a later resolution wave in this same run will take it); (d) PROTECTED, the target is in a Phase 2 excluded class. 'Out of scope', 'would dilute the diff', or 'could be a follow-up' are not grounds; if you can do it safely and verify it, do it now. Record each deferral in a `## Deferred` section of your final report with this shape per item: `- <path>:<line or range> — <one-line description>. Ground: <HUMAN-DECISION|TOO-LARGE|CROSS-GROUP|PROTECTED>. Reason: <why that ground applies>. Scope: <trivial|small|medium|large>. Category: <refactor|dedup|modernize|perf|cleanup>.` Do not silently skip, if you noticed it, list it. 'Already idiomatic' or 'preserves documented contract' do not need to appear. Only candidates you considered actionable but set aside."*
 
-3. **Run the residue step** over the group's code files once step 2 returns, whichever simplifier ran: `simplify` has no residue pass and the simplifier agent is not briefed on one. Spawn one agent with step 2's routing and model, the group's file list and the fix-first deferral contract; its instructions are the pass in [generated-code-residue.md](${CLAUDE_PLUGIN_ROOT}/skills/tidy-diff/reference/generated-code-residue.md), read in full. Read that file's `In tidy-diff` column as this step's dispositions: a `proposal` is recorded under `## Deferred` with Ground: HUMAN-DECISION and never applied, except a generic name, which is a proposal there only because tidy-diff renames nothing: rename it here when it is private, you can show every use of it is in the group's files, and nothing reads it as a string (a serialized field, a log key); a proposal about a comment, step-comment extraction included, is named in the group's report and not edited; a `report` or `pass 2` finding is named in the group's report and not edited here; every other cell applies as written.
+3. **The residue step** covers the group's code files. The step 2 agent runs it after its simplifications. Only when the bundled `simplify` ran for the group, which has no residue pass, spawn one agent for it with step 2's routing and model, the group's file list, the residue file and the fix-first deferral contract. Read that file's `In tidy-diff` column as this step's dispositions: a `proposal` is recorded under `## Deferred` with Ground: HUMAN-DECISION and never applied, except a generic name, which is a proposal there only because tidy-diff renames nothing: rename it here when it is private, you can show every use of it is in the group's files, and nothing reads it as a string (a serialized field, a log key); a proposal about a comment, step-comment extraction included, is named in the group's report and not edited; a `report` or `pass 2` finding is named in the group's report and not edited here; every other cell applies as written.
 
 4. **Collect deferred items**, when each agent returns, extract the `## Deferred` section verbatim into a running list keyed by group number. Do not lose or paraphrase these items. A group `simplify` ran records "no `## Deferred` (simplify ran)" for that step.
 
@@ -219,7 +216,7 @@ conflated whenever the request is "run simplify":
   What it reviews and which targets it takes are in the pointer records in
   [context/bundled-simplify.md](context/bundled-simplify.md#decision-records).
 - **This skill (marketplace plugin).** Sweeps a time window, a branch, or the whole repository in
-  waves, grouped by ecosystem in dependency order, with a checklist, a deferred-items contract,
+  waves, grouped by ecosystem in dependency order, with a deferred-items contract,
   and a docs mode for factual staleness.
 
 **Routing.** When the bundled `simplify` skill resolves in this session, prefer it for one
@@ -229,8 +226,7 @@ or path of AI-written code is to be cleaned (`repo <path>`).
 
 **Mutation gate.** Both edit the working tree. Each group gets one simplifier pass, `simplify`
 through the Native step or this skill's simplifier agent, never both; two simplifier passes over
-one file in one sweep would mix their diffs. The residue step (Phase 6 step 3) is a separate pass
-after it.
+one file in one sweep would mix their diffs. The residue step (Phase 6 step 3) comes after it.
 
 **Availability is never assumed.** This section states what to do when a bundled surface
 resolves, never that it is present. The pointer records, including what can turn a bundled skill

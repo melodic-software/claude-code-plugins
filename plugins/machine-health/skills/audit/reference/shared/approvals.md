@@ -136,7 +136,9 @@ check reads it.
 ## Finding mutes (`mutes.json`)
 
 Muted finding items live in their own file, `<StateBase>/state/mutes.json`, beside
-`approvals.json`; mutes never go in `approvals.json`. Schema:
+`approvals.json`; mutes never go in `approvals.json`. The
+approvals schema rejects unknown keys, so a mute stored there would make a plugin build older than
+the feature FAIL `setup check`. Schema:
 [`catalog/schemas/mutes.schema.json`](../../catalog/schemas/mutes.schema.json).
 
 ```json

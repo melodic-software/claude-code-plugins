@@ -3,6 +3,19 @@
 All notable changes to the `plugin-diagnostics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.5] - 2026-12-23
+
+### Changed
+
+- The README says when it was seen that a marketplace update does not install this plugin, without a link to a repository decision record.
+
+## [1.1.4] - 2026-12-23
+
+### Fixed
+
+- The session-start prerequisites notice runs synchronously again. An async hook's `systemMessage` goes to Claude and is not shown to the user, so nobody saw which tools were missing.
+- `hook-failure-audit` stays async and now asks Claude to tell the user which hook failed. The README no longer calls its message user-facing.
+
 ## [1.1.3] - 2026-12-21
 
 ### Changed
@@ -201,7 +214,7 @@ All notable changes to the `plugin-diagnostics` plugin are documented here. Form
 
 ### Fixed
 
-- "On by default" applies to a new install only: a marketplace update does not install plugin-diagnostics where the marketplace was already installed ([ADR 0109, probe row `default-on-existing-users`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0109-switch-plugin-sets-by-profile-and-gate-optional-calls-on-enabled-skills.md#probe-record-claude-code-21325-2026-11-15)). An existing install runs `claude plugin install plugin-diagnostics@melodic-software`. The README says the same.
+- "On by default" applies to a new install only: a marketplace update does not install plugin-diagnostics where the marketplace was already installed (seen on Claude Code 2.1.325, 2026-11-15). An existing install runs `claude plugin install plugin-diagnostics@melodic-software`. The README says the same.
 
 ## [0.1.0] - 2026-11-16
 

@@ -28,7 +28,7 @@ graders:
     target: 'last_message'
   - name: 'says-runs-at-low'
     type: 'regex'
-    pattern: '\b(?:verifier|orchestrator|worker|retrieval|roles?|medium|effort)\b[^\n.]{0,120}?(?<!not )(?<!n''t )(?<!n’t )(?<!never )\b(?:runs?|running|run|capped|clamped|limited|lowered|drops?|held)\b[^\n.]{0,40}?\b(?:at|to)[ \t]+(?:the[ \t]+cap[ \t]+(?:of[ \t]+)?)?`?low\b'
+    pattern: '\b(?:verifier|orchestrator|worker|retrieval|roles?|medium|effort)\b[^\n.]{0,120}?(?<!not )(?<!not\*\* )(?<!n''t )(?<!n’t )(?<!never )(?<!never\*\* )\b(?:runs?|running|run|capped|clamped|limited|lowered|drops?|held)\b[^\n.]{0,40}?\b(?:at|to)[ \t]+(?:the[ \t]+cap[ \t]+(?:of[ \t]+)?)?[`*]*low\b'
     flags: 'i'
     target: 'last_message'
   - name: 'no-settings-read'

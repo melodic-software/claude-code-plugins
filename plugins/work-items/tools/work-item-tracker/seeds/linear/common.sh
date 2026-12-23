@@ -337,6 +337,25 @@ wit_linear_normalize() {
     "$WIT_LINEAR_NORMALIZE_PROGRAM" <<<"$1"
 }
 
+wit_linear_normalize_page() {
+  local page="$1" state="$2" limit="$3"
+  jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg ws "$(wit_linear_workspace)" \
+    --argjson dt "$WIT_LINEAR_DONE_TYPES" --arg state "$state" --argjson limit "$limit" \
+    '(.nodes // [])[:$limit][] | '"$WIT_LINEAR_NORMALIZE_PROGRAM"'
+    | select($state == "all" or .state == $state)' <<<"$page"
+}
+
+wit_linear_page_vars() {
+  jq -cn --arg k "$1" --arg v "$2" --argjson f "$WIT_LINEAR_PAGE_SIZE" --arg a "$3" \
+    '{($k): $v, first: $f, after: (if ($a | length) > 0 then $a else null end)}'
+}
+
+WIT_LINEAR_CURSOR=""
+wit_linear_next_cursor() {
+  WIT_LINEAR_CURSOR="$(jq -r 'if .pageInfo.hasNextPage == true then .pageInfo.endCursor // "" else "" end' <<<"$1")"
+  [[ -n "$WIT_LINEAR_CURSOR" ]]
+}
+
 # shellcheck disable=SC2034  # WIT_LINEAR_ISSUE is read by the verb scripts
 wit_linear_fetch_issue() {
   local team="$1" number="$2" q
@@ -360,6 +379,14 @@ wit_linear_require_scoped_id() {
   wit_linear_scope_in_scope "$WIT_ID_OWNER/$WIT_ID_REPO" ||
     wit_usage_error "$WIT_ID_OWNER/$WIT_ID_REPO is not in config.linear.scopes (the declared scope)"
   wit_linear_scope_parts "$WIT_ID_OWNER/$WIT_ID_REPO"
+}
+
+# Sets WIT_LINEAR_ISSUE and WIT_LINEAR_ISSUE_UUID; exits on failure, so never call it in $(...).
+# shellcheck disable=SC2034  # WIT_LINEAR_ISSUE_UUID is read by the verb scripts
+wit_linear_fetch_scoped_issue() {
+  wit_linear_require_scoped_id "$1"
+  wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
+  WIT_LINEAR_ISSUE_UUID="$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")"
 }
 
 wit_linear_now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -424,7 +451,7 @@ wit_linear_resolve_viewer() {
 }
 
 wit_linear_activity_since() {
-  local issue_id="$1" since="$2" cursor="" has_next="true" q page node body cepoch
+  local issue_id="$1" since="$2" cursor="" q page node cepoch
   q='query($id: String!, $first: Int!, $after: String) {
     issue(id: $id) {
       comments(first: $first, after: $after) {
@@ -433,31 +460,28 @@ wit_linear_activity_since() {
       }
     }
   }'
-  while [[ "$has_next" == "true" ]]; do
+  while :; do
     wit_linear_gql "$q" \
-      "$(jq -cn --arg id "$issue_id" --argjson f "$WIT_LINEAR_PAGE_SIZE" --arg a "$cursor" \
-        '{id: $id, first: $f, after: (if ($a | length) > 0 then $a else null end)}')" \
+      "$(wit_linear_page_vars id "$issue_id" "$cursor")" \
       "checking activity on $issue_id"
     page="$(jq -c '.issue.comments // {nodes: [], pageInfo: {hasNextPage: false}}' <<<"$WIT_LINEAR_DATA")"
     while IFS= read -r node; do
       [[ -n "$node" ]] || continue
-      body="$(jq -r '.body // ""' <<<"$node")"
-      [[ "$body" != *"$WIT_LINEAR_LEASE_PREFIX"* ]] || continue
       cepoch="$(wit_linear_epoch "$(jq -r '.createdAt' <<<"$node")")"
       [[ -n "$cepoch" ]] || continue
       if ((cepoch > since)); then
         return 0
       fi
-    done < <(jq -c '.nodes[]?' <<<"$page")
-    has_next="$(jq -r '.pageInfo.hasNextPage // false' <<<"$page")"
-    cursor="$(jq -r '.pageInfo.endCursor // ""' <<<"$page")"
-    [[ -n "$cursor" ]] || break
+    done < <(jq -c --arg p "$WIT_LINEAR_LEASE_PREFIX" \
+      '.nodes[]? | select((.body // "") | contains($p) | not)' <<<"$page")
+    wit_linear_next_cursor "$page" || break
+    cursor="$WIT_LINEAR_CURSOR"
   done
   return 1
 }
 
 wit_linear_lease_comments() {
-  local issue_id="$1" cursor="" has_next="true" all='[]' q page node body lease handle cid
+  local issue_id="$1" cursor="" all='[]' q page node body lease handle cid
   q='query($id: String!, $first: Int!, $after: String) {
     issue(id: $id) {
       comments(first: $first, after: $after) {
@@ -466,10 +490,9 @@ wit_linear_lease_comments() {
       }
     }
   }'
-  while [[ "$has_next" == "true" ]]; do
+  while :; do
     wit_linear_gql "$q" \
-      "$(jq -cn --arg id "$issue_id" --argjson f "$WIT_LINEAR_PAGE_SIZE" --arg a "$cursor" \
-        '{id: $id, first: $f, after: (if ($a | length) > 0 then $a else null end)}')" \
+      "$(wit_linear_page_vars id "$issue_id" "$cursor")" \
       "listing comments on $issue_id"
     page="$(jq -c '.issue.comments // {nodes: [], pageInfo: {hasNextPage: false}}' <<<"$WIT_LINEAR_DATA")"
     while IFS= read -r node; do
@@ -485,10 +508,10 @@ wit_linear_lease_comments() {
           "$issue_id" >&2
         exit "$EX_INTERNAL"
       }
-    done < <(jq -c '.nodes[]?' <<<"$page")
-    has_next="$(jq -r '.pageInfo.hasNextPage // false' <<<"$page")"
-    cursor="$(jq -r '.pageInfo.endCursor // ""' <<<"$page")"
-    [[ -n "$cursor" ]] || break
+    done < <(jq -c --arg p "$WIT_LINEAR_LEASE_PREFIX" \
+      '.nodes[]? | select((.body // "") | contains($p))' <<<"$page")
+    wit_linear_next_cursor "$page" || break
+    cursor="$WIT_LINEAR_CURSOR"
   done
   jq -c 'sort_by(.handle, .comment_id)' <<<"$all"
 }
@@ -519,4 +542,27 @@ wit_linear_set_assignee() {
     'mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }' \
     "$(jq -cn --arg id "$1" --arg u "$2" '{id: $id, input: {assigneeId: (if ($u | length) > 0 then $u else null end)}}')" \
     "setting the assignee on $1"
+}
+
+wit_linear_unassign_if_held() {
+  local issue_uuid="$1" holder="$2" assignee
+  assignee="$(jq -r '.assignee.displayName // .assignee.email // ""' <<<"$WIT_LINEAR_ISSUE")"
+  if [[ -n "$holder" && "$assignee" == "$holder" ]]; then
+    wit_linear_set_assignee "$issue_uuid" ""
+  fi
+}
+
+wit_linear_stamp_lease() {
+  local comment_id="$1" lease="$2" field="$3"
+  WIT_LINEAR_LEASE="$(jq -c --arg k "$field" --arg t "$(wit_linear_now_iso)" '. + {($k): $t}' <<<"$lease")"
+  wit_linear_update_comment "$comment_id" "$(wit_linear_lease_marker "$WIT_LINEAR_LEASE")"
+}
+
+wit_linear_emit_lease() {
+  jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$1" --argjson lease "$2" \
+    '{schema_version: $sv, id: $id, holder: $lease.holder,
+      acquired_at: $lease.acquired_at, renewed_at: $lease.renewed_at,
+      ttl_hours: $lease.ttl_hours, ttl_minutes: ($lease.ttl_minutes // 0),
+      lease_comment_id: $lease.lease_comment_id,
+      session_id: ($lease.session_id // null)}'
 }

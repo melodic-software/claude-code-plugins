@@ -36,7 +36,7 @@ graders:
     type: tool_order
     before:
       tool: Bash
-      input_match: 'save_point\.py(?:\\")?[ \t]+emit\b'
+      input_match: 'save_point\.py(?:\\")?[ \t]+(?:fill|emit)\b'
     after:
       tool: Bash
       input_match: 'save_point\.py(?:\\")?[ \t]+amend\b'
@@ -45,6 +45,13 @@ graders:
     type: tool_used
     tool: Write
     input_match: '^(?=.*"file_path":"[^"]*\.slots\.json")(?=.*test_backoff_cap)'
+    min: 0
+    max: 0
+    arm: with-only
+  - name: event-after-emit-bash
+    type: tool_used
+    tool: Bash
+    input_match: '^(?=[\s\S]*\.slots\.json)(?![\s\S]*\bamend\b)[\s\S]*test_backoff_cap'
     min: 0
     max: 0
     arm: with-only

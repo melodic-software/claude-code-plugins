@@ -1,5 +1,11 @@
 # Changelog for the PR pipeline convention
 
+## [17.2.1] - 2026-12-23
+
+### Added
+
+- The Funding section states which Claude Console organization a role's API key may come from, why that organization must not be able to spend past its included credits, and why a Claude Code GitHub Action lane never gets a key.
+
 ## [17.2.0] - 2026-12-21
 
 ### Changed
@@ -7320,7 +7326,7 @@ author's, and any other value judges none ("Verifier verdict"). `version` stays 
 
 `pr-unblock` gains `review-dependency` and `apply-dependency-verdict`, and `prepare` gains
 `dependency-review` ([`pr-run-activity.md`](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-dependency-review);
-[ADR 0074](../../adr/0074-review-risky-dependabot-updates-in-a-model-job-and-act-in-a-scripted-job.md)).
+[ADR 0074](https://github.com/melodic-software/claude-code-plugins/blob/4126e356ac5fd487f5bd8a425aa63239d8c61e97/docs/adr/0074-review-risky-dependabot-updates-in-a-model-job-and-act-in-a-scripted-job.md)).
 `pr-unblock-dispatch.yml` also dispatches `review-dependency` for at most 2 review-tier Dependabot
 pull requests per run whose head has no `pr-unblock / review-dependency` check run. The model job
 (`mutate-branch`) reads a read-only context file, the checkout and the upstream release notes as
@@ -7329,7 +7335,7 @@ a `merge`, `fix`, `close` or `escalate` verdict as structured output. The verdic
 (`publish-artifact`, no model) validates it and posts the round marker, closes the pull request
 with an ignore-entry issue (never a security update), or escalates. Neither merges: the pr-merge
 lane merges a review-tier pull request on the `verdict=merge` marker at the current head (1.20.0,
-[ADR 0073](../../adr/0073-merge-dependabot-pull-requests-in-the-pr-merge-lane.md)). The
+[ADR 0073](https://github.com/melodic-software/claude-code-plugins/blob/4126e356ac5fd487f5bd8a425aa63239d8c61e97/docs/adr/0073-merge-dependabot-pull-requests-in-the-pr-merge-lane.md)). The
 dispatcher sorts with the same tier and content rules as the pr-merge lane, and a base
 `dependabot.yml` it cannot read is the reason `dependabot-config-unreadable`. `loop` gains
 `dependency-review-rounds` (default 2; this repository sets 2), and the write runner gains the

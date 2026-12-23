@@ -38,6 +38,7 @@ an SQL error, or (retainers) an <idx> that is not a node.
 
 import argparse
 import collections
+import contextlib
 import math
 import sqlite3
 import sys
@@ -89,24 +90,20 @@ class OneLineParser(argparse.ArgumentParser):
         raise RefusedError(f"{self.prog}: {message}")
 
 
+@contextlib.contextmanager
 def open_heap(path):
     if not path.is_file():
         raise RefusedError(f"database not found: {path}")
     try:
-        con = connect_read_only(path)
-        try:
+        with contextlib.closing(connect_read_only(path)) as con:
             row = con.execute(
                 "SELECT value FROM meta WHERE key = ?", ("format",)
             ).fetchone()
-        except sqlite3.Error:
-            con.close()
-            raise
+            if row is None or row[0] != "heapsnapshot":
+                raise RefusedError(f"{path} is not a heapsnapshot database")
+            yield con
     except sqlite3.Error as exc:
         raise RefusedError(f"{path}: {exc}") from exc
-    if row is None or row[0] != "heapsnapshot":
-        con.close()
-        raise RefusedError(f"{path} is not a heapsnapshot database")
-    return con
 
 
 def type_counts(con):
@@ -126,13 +123,8 @@ def compare(argv):
         raise RefusedError("--limit must not be negative")
     counts = []
     for path in (args.before, args.after):
-        con = open_heap(path)
-        try:
+        with open_heap(path) as con:
             counts.append(type_counts(con))
-        except sqlite3.Error as exc:
-            raise RefusedError(f"{path}: {exc}") from exc
-        finally:
-            con.close()
     before, after = counts
     rows = []
     for kind, name in before.keys() | after.keys():
@@ -143,7 +135,7 @@ def compare(argv):
     return [
         "type\tname\tbefore_n\tafter_n\tdelta_n\tbefore_bytes\tafter_bytes\tdelta_bytes",
         *("\t".join(map(str, row)) for row in rows[: args.limit]),
-    ], 0
+    ]
 
 
 def retainers(argv):
@@ -151,8 +143,7 @@ def retainers(argv):
     parser.add_argument("db", type=Path)
     parser.add_argument("idx", type=int)
     args = parser.parse_args(argv)
-    con = open_heap(args.db)
-    try:
+    with open_heap(args.db) as con:
         node = "SELECT idx, node_id, type, name FROM nodes WHERE idx = ?"
         if con.execute(node, (args.idx,)).fetchone() is None:
             raise RefusedError(f"no node with idx {args.idx} in {args.db}")
@@ -181,11 +172,7 @@ def retainers(argv):
         for depth, idx in enumerate(reversed(chain)):
             info = con.execute(node, (idx,)).fetchone()
             lines.append("\t".join(map(str, (depth, *info, reached[idx][1]))))
-    except sqlite3.Error as exc:
-        raise RefusedError(f"{args.db}: {exc}") from exc
-    finally:
-        con.close()
-    return lines, 0
+    return lines
 
 
 SUBCOMMANDS = {"compare": compare, "retainers": retainers}
@@ -195,9 +182,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     try:
         if argv and argv[0] in SUBCOMMANDS:
-            lines, code = SUBCOMMANDS[argv[0]](argv[1:])
-            print(*lines, sep="\n")
-            return code
+            print(*SUBCOMMANDS[argv[0]](argv[1:]), sep="\n")
+            return 0
         return run_sql(argv)
     except RefusedError as exc:
         print(f"query_profile: {exc}", file=sys.stderr)
