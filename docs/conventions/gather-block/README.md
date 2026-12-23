@@ -40,15 +40,15 @@ calls, one command per call, where each is screened on its own.
   [Errors: command blocked by the worktree isolation checks](https://code.claude.com/docs/en/errors#command-blocked-by-the-worktree-isolation-checks)
   live.
 - [`scripts/check-skill-precompute-compose.sh`](../../../scripts/check-skill-precompute-compose.sh)
-  in this repository is the gate that encodes the observed behavior. It refuses a skill whose
-  pre-compute block holds a git command together with more than one injection line, which is the
-  shape that breaks only in isolated agents while continuous integration stays green.
+  in this repository encodes the observed behavior. It warns about a skill whose pre-compute block
+  holds a git command together with more than one injection line, which is the shape that breaks
+  only in isolated agents while continuous integration stays green. It fails only under `--strict`.
 
 **Verified.** The composition half, 2026-09-06, against Claude Code 2.1.263 and the skills page.
 
 **Recheck trigger.** Any of these: the skills page gains or loses a statement about how a block's
 commands are submitted to the shell; a release note names skill shell injection or worktree
-isolation; or `check-skill-precompute-compose.sh` stops refusing the git-plus-multiple-lines shape.
+isolation; or `check-skill-precompute-compose.sh` stops reporting the git-plus-multiple-lines shape.
 
 **Scope.** The composition claim is the half this record has to defend. The isolation half is documented
 upstream and stands on the worktrees page alone.
