@@ -9,18 +9,20 @@ worktree_claim_guard() {
   worktree_claim_guard_at "$common"
 }
 
+worktree_flock() {
+  if command -v flock >/dev/null 2>&1; then
+    flock -n "$1"
+  else
+    perl -MFcntl=:flock -e 'open(my $fh, ">&=", $ARGV[0]) or exit 2; flock($fh, LOCK_EX | LOCK_NB) or exit 1' "$1" 2>/dev/null
+  fi
+}
+
 worktree_claim_guard_at() {
   local file="$1/worktree-claim.guard"
   [[ -f "$1/HEAD" && -d "$1/objects" ]] || return 1
   [[ ! -L "$file" && (! -e "$file" || -f "$file") ]] || return 1
   exec 8>>"$file" || return 1
-  if command -v flock >/dev/null 2>&1; then
-    flock -n 8
-  elif command -v perl >/dev/null 2>&1; then
-    perl -MFcntl=:flock -e 'open(my $fh, ">&=", 8) or exit 2; flock($fh, LOCK_EX | LOCK_NB) or exit 1'
-  else
-    return 1
-  fi
+  worktree_flock 8
 }
 
 worktree_operation_idle() {

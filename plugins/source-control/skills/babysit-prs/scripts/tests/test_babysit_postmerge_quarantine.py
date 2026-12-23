@@ -393,6 +393,16 @@ class AffectedSet(AffectedBase):
         self.assertEqual([f.signal for f in verdict.failures], ["dispatch"])
         self.assertEqual(verdict.quarantines, ())
 
+    def test_a_demotion_filed_before_a_failed_write_is_counted(self) -> None:
+        self.red_dispatch(bash_log((TOUCHED, False)))
+        verdict = self.check()
+        failed = pm.PostMergeWriteError("type not set")
+        with mock.patch.object(pm, "_set_bug_type", side_effect=failed):
+            report = self.remediate(verdict)
+        self.assertEqual(report["issues"], [9001])
+        self.assertEqual(report["errors"], ["demotion issue: type not set"])
+        self.assertEqual(report["telemetry"], {"demotion_events": 1})
+
     def test_an_open_quarantine_takes_an_out_of_set_sighting(self) -> None:
         self.quarantine_issue(FLAKY, "2026-10-10T09:00:00Z")
         self.red_dispatch(bash_log((FLAKY, False)))

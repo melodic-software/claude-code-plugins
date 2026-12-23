@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/source-control/scripts/worktree-reap.sh plugins/source-control/scripts/lib/worktree-cleanup-ops.sh plugins/source-control/scripts/lib/worktree-recovery-unregistered.sh
+# test-scope: plugins/source-control/scripts/worktree-reap.sh plugins/source-control/scripts/worktree-cleanup.sh plugins/source-control/scripts/lib/worktree-cleanup-ops.sh plugins/source-control/scripts/lib/worktree-recovery-unregistered.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -79,5 +79,11 @@ EOF
 else
   skip_case "no timeout or util-linux script for the terminal-stop case"
 fi
+
+reap_env env PATH="$HANG_BIN:$NO_GNU_PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_FETCH_TIMEOUT=1 \
+  bash "$SCRIPT_DIR/worktree-cleanup.sh" --root "$ROOT_HANG" --no-log --no-pr-proof --no-unregistered \
+  --manifest "$TEST_TMPDIR/hang-cleanup.jsonl" >/dev/null 2>&1
+assert_eq "shell watchdog: a cleanup counts a fetch past the timeout as fetch-failed" "keep fetch-failed" \
+  "$(jq -r '"\(.verdict) \(.reason)"' "$TEST_TMPDIR/hang-cleanup.jsonl")"
 
 [[ $FAILED -eq 0 ]] || exit 1

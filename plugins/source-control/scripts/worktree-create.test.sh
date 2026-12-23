@@ -423,6 +423,8 @@ printf '{"env":{"DISK_HYGIENE_GUARD_WATCHDOG_SECONDS":"50"}}\n' >"$repo/.claude/
 root="$TEST_TMPDIR/wtroot-settings"
 out=$(bash "$HELPER" --name feat/settings --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_file_exists "settings.local.json copied into the worktree" "$out/.claude/settings.local.json"
+out=$(bash "$HELPER" --name feat/settings-linked --root "$root" --repo-dir "$out" 2>/dev/null)
+assert_file_exists "settings.local.json copied from the main checkout of a linked worktree" "$out/.claude/settings.local.json"
 
 for flag in --name --root --base-ref --repo-dir --session-id; do
   code=0
@@ -1185,15 +1187,13 @@ fi
 libless="$TEST_TMPDIR/libless/scripts"
 mkdir -p "$libless/lib"
 cp "$HELPER" "$libless/worktree-create.sh"
-cp "$SCRIPT_DIR/lib/worktree-facts.sh" "$libless/lib/"
-code=0
-err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null) || code=$?
-assert_exit "missing worktree-root-resolve.sh exits 4" 4 "$code"
+cp "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/run-capped.sh" "$libless/lib/"
+err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null)
+assert_exit "missing worktree-root-resolve.sh exits 4" 4 "$?"
 assert_contains "missing worktree-root-resolve.sh names it" "$err" "cannot load worktree-root-resolve.sh"
 cp "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$libless/"
-code=0
-err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null) || code=$?
-assert_exit "missing hooks/worktree-path-lib.sh exits 4" 4 "$code"
+err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null)
+assert_exit "missing hooks/worktree-path-lib.sh exits 4" 4 "$?"
 assert_contains "missing hooks/worktree-path-lib.sh names it" "$err" "cannot load hooks/worktree-path-lib.sh"
 
 mkinputs() {

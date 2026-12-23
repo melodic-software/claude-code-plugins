@@ -382,4 +382,9 @@ run_inc diff "$WT_ABS" --main-root "$REPO_CE" --worktree-only
 assert_exit "absent-only: --worktree-only exits 0 when every row would be ABSENT" 0 "$?"
 assert_silent "absent-only: --worktree-only prints nothing for ABSENT-only rows" "$OUT"
 
+mkdir "$TEST_TMPDIR/include-tmp"
+TMPDIR="$TEST_TMPDIR/include-tmp" run_inc sync-back "$WT_ABS" --main-root "$REPO_CE" --copy ../outside
+assert_exit "temp files: a refused sync-back exits 2" 2 "$?"
+assert_silent "temp files: a refused sync-back leaves none behind" "$(ls -A "$TEST_TMPDIR/include-tmp")"
+
 [[ $FAILED -eq 0 ]] || exit 1

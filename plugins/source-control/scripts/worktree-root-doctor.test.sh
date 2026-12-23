@@ -291,6 +291,9 @@ if fgit -C "$NEST_A/clone" worktree add -q "$NEST_A/clone/.work/x" -b feat/clone
   run "$EMPTY_GCFG" "$NEST_A/clone"
   assert_not_contains "an own-tree worktree of a nested clone is not flagged" "$OUT" \
     "sits inside the work tree of a different repository"
+  clone_out="$OUT"
+  run "$EMPTY_GCFG" "$NEST_A/clone/.work"
+  assert_eq "a subdirectory gets the findings of its repository's top level" "$clone_out" "$OUT"
 else
   skip_case "worktree add unavailable for the nested-clone fixture"
 fi

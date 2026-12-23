@@ -109,6 +109,10 @@ worktree_last_touch_epoch() {
   printf '%s' "$max_ts"
 }
 
+worktree_epoch_aged() {
+  [[ "$1" =~ ^[0-9]+$ ]] && (($2 >= $1 && ($2 - $1) / 86400 >= $3))
+}
+
 worktree_age_days() {
   local epoch="$1" now="$2"
   [[ "$epoch" =~ ^[0-9]+$ && "$now" =~ ^[0-9]+$ ]] || return 1

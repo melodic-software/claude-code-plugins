@@ -1,36 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2154 # sourced by worktree-cleanup.sh which owns shared cleanup state and arrays
 
-run_bounded_pool() {
-  local max_jobs="$1" active=0
-  shift
-  local fn="$1"
-  shift
-  if ((max_jobs <= 1 || $# <= 1)); then
-    local item
-    for item in "$@"; do
-      "$fn" "$item"
-    done
-    return 0
-  fi
-  local item
-  for item in "$@"; do
-    { "$fn" "$item" || true; } &
-    active=$((active + 1))
-    if ((active >= max_jobs)); then
-      local wrc=0
-      wait -n 2>/dev/null || wrc=$?
-      if ((wrc == 127 || wrc == 2)); then
-        wait
-        active=0
-      else
-        active=$((active - 1))
-      fi
-    fi
-  done
-  wait
-}
-
 manifest_emit() {
   local p="$1" repo="$2" branch="$3" head="$4" uncomm="$5" unpushed="$6" age="$7" verdict="$8" reason="$9" src="${10:-}"
   local jp jrepo jbr jhd jv jr jsrc
@@ -173,18 +143,29 @@ cleanup_removal_guard() {
   worktree_removal_guard "$@"
 }
 
+cleanup_probe_guards() {
+  local p="$1" inc_out="" h_out=""
+  inc_rc=0 inc_st="" h_rc=0 h_new="" h_aged=no
+  inc_out="$(bash "$scripts/worktree-include.sh" diff "$p" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
+  ((inc_rc == 1)) && inc_st="$(cut -f1 <<<"${inc_out%%$'\n'*}")"
+  ((inc_rc == 0 || inc_rc == 1)) || return 0
+  h_out="$(bash "$scripts/worktree-held-files.sh" "$p" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || h_rc=$?
+  h_new="$(printf '%s\n' "$h_out" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
+  worktree_held_files_aged "$h_rc" "$h_new" "$now" "$release_days" && h_aged=yes
+  return 0
+}
+
+cleanup_apply_guards() {
+  local p="$1"
+  worktree_apply_carried_facts "$p" "$inc_rc" "$inc_st"
+  ((inc_rc != 0 && inc_rc != 1)) || worktree_apply_held_facts "$p" "$h_rc" "$h_new" "$h_aged"
+}
+
 cleanup_recheck_before_remove() {
-  local p="$1" br="$2" expected_v="$3" inc_out="" inc_rc=0 inc_st="" h_out="" h_rc=0 h_new="" h_aged=no
+  local p="$1" br="$2" expected_v="$3" inc_rc inc_st h_rc h_new h_aged
   if ! worktree_skip_guard_checks "$p" "$br"; then
-    inc_out="$(bash "$scripts/worktree-include.sh" diff "$p" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
-    ((inc_rc == 1)) && inc_st="$(cut -f1 <<<"${inc_out%%$'\n'*}")"
-    worktree_apply_carried_facts "$p" "$inc_rc" "$inc_st"
-    if ((inc_rc == 0 || inc_rc == 1)); then
-      h_out="$(bash "$scripts/worktree-held-files.sh" "$p" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || h_rc=$?
-      h_new="$(printf '%s\n' "$h_out" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
-      worktree_held_files_aged "$h_rc" "$h_new" "$now" "$release_days" && h_aged=yes
-      worktree_apply_held_facts "$p" "$h_rc" "$h_new" "$h_aged"
-    fi
+    cleanup_probe_guards "$p"
+    cleanup_apply_guards "$p"
   fi
   decide "$p" 1
   if [[ "$DECISION" != "$expected_v" ]]; then
@@ -234,7 +215,7 @@ cleanup_orphaned_branches() {
     if [[ "$reflog_ts" =~ ^[0-9]+$ ]] && ((reflog_ts > br_age_ts)); then
       br_age_ts="$reflog_ts"
     fi
-    if ((now >= br_age_ts && (now - br_age_ts) / 86400 >= stale_days)); then
+    if worktree_epoch_aged "$br_age_ts" "$now" "$stale_days"; then
       is_merged=false
       if [[ -n "$base_ref" ]] && git -C "$repo" merge-base --is-ancestor "$tip" "$base_ref" 2>/dev/null; then
         is_merged=true
@@ -407,13 +388,13 @@ cleanup_unregistered_entries() {
     if [[ -f "$entry" ]]; then
       # portability-ok: GNU stat first, BSD fallback
       ft="$(stat -c %Y -- "$entry" 2>/dev/null || stat -f %m -- "$entry" 2>/dev/null)" || ft=""
-      if [[ "$ft" =~ ^[0-9]+$ ]] && ((now >= ft && (now - ft) / 86400 >= stale_days)); then
+      if worktree_epoch_aged "$ft" "$now" "$stale_days"; then
         if $dry_run; then
           printf '  would delete loose file %s (with recovery archive)\n' "$entry"
         elif _unregistered_entry_live_guard "$entry" "$canon_e" && [[ ! -L "$entry" && -f "$entry" ]]; then
           # portability-ok: GNU stat first, BSD fallback
           ft="$(stat -c %Y -- "$entry" 2>/dev/null || stat -f %m -- "$entry" 2>/dev/null)" || ft=""
-          if [[ ! "$ft" =~ ^[0-9]+$ ]] || ((now < ft || (now - ft) / 86400 < stale_days)); then
+          if ! worktree_epoch_aged "$ft" "$now" "$stale_days"; then
             printf '  kept loose file %s (touched before removal)\n' "$entry"
             continue
           fi
@@ -453,7 +434,7 @@ cleanup_unregistered_entries() {
       should_rm=true
     else
       ut="$(worktree_last_touch_epoch "$entry" 2>/dev/null)" || ut=""
-      if [[ "$ut" =~ ^[0-9]+$ ]] && ((now >= ut && (now - ut) / 86400 >= stale_days)); then
+      if worktree_epoch_aged "$ut" "$now" "$stale_days"; then
         should_rm=true
       fi
     fi
@@ -488,7 +469,7 @@ cleanup_unregistered_entries() {
           fi
         else
           ut="$(worktree_last_touch_epoch "$entry" 2>/dev/null)" || ut=""
-          if [[ ! "$ut" =~ ^[0-9]+$ ]] || ((now < ut || (now - ut) / 86400 < stale_days)); then
+          if ! worktree_epoch_aged "$ut" "$now" "$stale_days"; then
             printf '  kept unregistered folder %s (touched before removal)\n' "$entry"
             continue
           fi

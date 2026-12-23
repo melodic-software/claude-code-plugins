@@ -229,6 +229,15 @@ assert_eq "extracted mixed tree preserves permissions and empty leaf dir" "mixed
   "$(cat "$extract_mixed/private-dir/data.txt"):$(mode_of "$extract_mixed/private-dir"):$(mode_of "$extract_mixed/private-dir/empty-leaf")"
 rm -f -- "$empty_sub_arch" "$mixed_arch"
 
+git init -q "$repo/inner" && printf 'x\n' >"$repo/inner/f"
+mkdir "$TEST_TMPDIR/list-tmp"
+(
+  find() { return 1; }
+  TMPDIR="$TEST_TMPDIR/list-tmp" recovery_list_files "$repo" "$TEST_TMPDIR/listed"
+)
+assert_exit "recovery_list_files fails when a nested folder cannot be listed" 1 "$?"
+assert_eq "a failed recovery_list_files leaves no temp file" "" "$(ls -A "$TEST_TMPDIR/list-tmp")"
+
 mkdir -p "$unreg_src/bare-empty"
 recovery_write_unregistered "$unreg_src/bare-empty" dir "$unreg_dir" "$((old + 12))" 2 1
 assert_exit "recovery_write_unregistered archives a folder with no entries" 0 "$?"

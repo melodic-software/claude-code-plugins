@@ -131,4 +131,10 @@ REPORT_WORK="$(bash "$REAP" --report "$RUN_WORK" 2>&1)"
 assert_contains "report: prints the stale .work items" "$REPORT_WORK" "stale .work: 1 item(s)"
 assert_contains "report: prints the phase times" "$REPORT_WORK" "phases: fetch="
 
+printf '%s\n' '{"type":"lane","judged":3,"release":0,"keep":3,"schema_invalid":0,"skipped":{"verdicted":2,"dirty":1},"errors":{},"stopped_on":"","keeps":{"held-draft":3}}' >>"$RUN_WORK"
+NO_JQ="$TEST_TMPDIR/path-no-jq"
+path_without "$NO_JQ" jq
+assert_eq "report: the python3 renderer prints what the jq renderer prints" "$(bash "$REAP" --report "$RUN_WORK" 2>&1)" \
+  "$(PATH="$NO_JQ" bash "$REAP" --report "$RUN_WORK" 2>&1)"
+
 [[ $FAILED -eq 0 ]] || exit 1

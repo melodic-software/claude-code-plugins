@@ -34,7 +34,7 @@ for line in open(sys.argv[1]):
     if d.get("type") == "worktree": w.append(d)
     elif d.get("type") == "run": r = d
     elif d.get("type") == "lane": l = d
-def kv(m): return " ".join("%s=%s" % x for x in sorted((m or {}).items())) or "none"
+def kv(m): return " ".join("%s=%s" % x for x in (m or {}).items()) or "none"
 def counts(rows, key):
     c = {}
     for x in rows: c[x[key]] = c.get(x[key], 0) + 1

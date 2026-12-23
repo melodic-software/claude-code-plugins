@@ -660,4 +660,29 @@ assert_eq "lane: env effort outranks --effort in status line" \
   'low|2.1.353 (Claude Code)' \
   "$(lane_line '"\(.effort // "MISSING")|\(.cli_version // "MISSING")"' | tr -d '"')"
 
+mkwt seq "$OLD_TS"
+mkdir "$(git -C "$ROOT/seq" rev-parse --absolute-git-dir)/sequencer"
+write_run seq
+reset_stub keep
+lane --cap 1
+assert_eq "lane: a worktree partway through a multi-commit cherry-pick is skipped" '{"dirty":1}' "$(lane_line .skipped)"
+
+NO_TOOLS="$TEST_TMPDIR/path-no-tools"
+path_without "$NO_TOOLS" timeout gtimeout flock
+write_run st-old
+reset_stub keep
+(
+  exec 8>"$STATE/lane.lock"
+  lock_fd8
+  PATH="$NO_TOOLS" lane --cap 1
+)
+assert_contains "lane: without flock a held lane lock still ends the run" "$(cat "$STUB/out")" "another lane run holds"
+PATH="$NO_TOOLS" lane --cap 1
+assert_contains "lane: without a timeout tool the judge still reads the prompt" "$(cat "$STUB/prompt.1" 2>/dev/null)" "## Lane verdicts"
+git -C "$REPO" remote set-url origin https://github.com/acme/demo.git
+reset_stub keep
+lane --cap 1
+assert_contains "lane: the prompt carries the pull requests GHX_BIN lists" "$(cat "$STUB/prompt.1")" \
+  $'gh pr list --head feat/st-old --state all\n[]\n</evidence>'
+
 [[ $FAILED -eq 0 ]] || exit 1
