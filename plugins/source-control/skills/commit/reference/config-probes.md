@@ -23,9 +23,8 @@ case as unknown is exactly what readmits a file the resolution rules exclude.
 
 ## Why the git lines stay out of pre-compute
 
-Keep the probe git lines out of `## Pre-computed context`, so the skill stays
-usable when a git command fails or is refused, and
-invocable from inside a worktree. The composition record is the
+Keep the probe git lines out of `## Pre-computed context`, so the skill still loads when a git
+command fails or is refused. The composition record is the
 [gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation).
 A worktree-isolated session runs these probes in either place: its checks refuse only git that runs
 outside the session's own worktree.
