@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.5] - 2026-12-23
+
+### Changed
+
+- Simplified the guard, policy and hook launcher code, and made the check of long commands that name `hygiene.py` faster.
+
 ## [4.0.4] - 2026-12-23
 
 ### Changed

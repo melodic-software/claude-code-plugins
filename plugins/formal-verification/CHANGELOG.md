@@ -3,6 +3,12 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.21] - 2026-12-23
+
+### Changed
+
+- The `statechart` command loads fewer modules at startup, and the covered-path check in `check.mjs` reads each wildcard pattern once; output is unchanged.
+
 ## [0.4.20] - 2026-12-23
 
 ### Changed

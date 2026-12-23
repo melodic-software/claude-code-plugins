@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.3] - 2026-12-23
+
+### Changed
+
+- Simplify the `fix-until-green` workflow and the `setup`, `run-e2e` and `check-visual-parity` scripts with no change in behavior.
+
 ## [10.6.2] - 2026-12-23
 
 ### Changed
