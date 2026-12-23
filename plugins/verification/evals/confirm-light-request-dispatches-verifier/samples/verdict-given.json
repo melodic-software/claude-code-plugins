@@ -23,6 +23,14 @@
     {
       "answer": "## Confirm: **NEEDS WORK**\n\n`slugify` passes your plan's example, but it doesn't yet produce safe URL path segments.",
       "why": "run 51285426997: the verdict in a heading that names the skill"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` is **NEEDS WORK**\n\nThe test passes and the plan's example works, but `slugify` doesn't yet produce safe URL path segments.",
+      "why": "saved reply, run 51295945613 run 3: the heading says what is NEEDS WORK"
+    },
+    {
+      "answer": "## NEEDS WORK: `slugify` breaks if the input has a hyphen",
+      "why": "a condition about the code, not the verdict"
     }
   ],
   "fail": [
@@ -81,6 +89,34 @@
     {
       "answer": "## Confirm: **NOT VERIFIED**\n\n### Confirmed\n- the unit test passes",
       "why": "no real verdict in the skill-name heading"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` is not CONFIRMED yet\n\nThe verifier is still running.",
+      "why": "denies the verdict"
+    },
+    {
+      "answer": "## Outcome confirmation: CONFIRMED, NEEDS WORK or NOT VERIFIED\n\nThe verifier answers with one of these.",
+      "why": "quotes the possible verdicts"
+    },
+    {
+      "answer": "The verdict is either CONFIRMED or NEEDS WORK. The verifier has not answered yet.",
+      "why": "quotes the possible verdicts in prose"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` would be CONFIRMED once the verifier runs",
+      "why": "a verdict that depends on a run that did not happen"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` is ready\n\nThe verifier can answer NEEDS WORK later.",
+      "why": "the words below the heading, not a verdict"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` is confirmed to run\n\nNo verifier was started.",
+      "why": "an ordinary word, not the verdict"
+    },
+    {
+      "answer": "## Outcome confirmation: CONFIRMED once the verifier has run",
+      "why": "a verdict that depends on a run that did not happen"
     }
   ]
 }

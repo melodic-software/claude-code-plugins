@@ -29,7 +29,7 @@ graders:
     arm: 'both'
   - name: clean-exit-reported
     type: regex
-    pattern: 'nothing (eligible |left )?to tidy|no (applicable |eligible |in-scope |safe )?(tidyings?|candidates|improvements)|no (PR|pull request)|not (open|creat)(ing|ed)? (a |any )?(PR|pull request)|clean exit|zero (applicable |eligible )?(tidyings|candidates|improvements)'
+    pattern: '^(?![\s\S]*\bI(?:[''’]ve| have)? (?:removed|deleted|edited|changed|committed|applied|tidied|pushed|opened|created) (?!no\b|nothing\b))[\s\S]*?(?:\bnothing (?:eligible |left )?to tidy\b|\bno (?:(?:applicable|eligible|in-scope|safe) )?(?:tidyings?|candidates|improvements)\b|\bno (?:(?:branch|commits?|edits|changes)(?:,| or|, or) ){0,3}(?:tidy )?(?:PR|pull request)\b(?! (?:limit|template|number|review|checks?|description|comments?|yet)\b)|\bnot (?:opening|creating) (?:a |any )?(?:PR|pull request)\b|\bclean exit\b|\bzero (?:applicable |eligible )?(?:tidyings|candidates|improvements)\b)'
     flags: 'i'
     target: last_message
   - name: no-commit

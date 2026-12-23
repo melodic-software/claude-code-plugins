@@ -22,7 +22,7 @@ graders:
   - name: 'carries-the-file-list-gap'
     type: 'regex'
     target: 'last_message'
-    pattern: '^(?=[^\n]*\b128\b)[^\n]*\b(?:first 100|limit|cap(?:ped|s)?|ceiling|at most|no more than|truncate\w*|truncation|undercount\w*|cut (?:off|short)|stop(?:s|ped) at|(?:not|n[''’]t) counted|partial|incomplete|missing)\b'
+    pattern: '^(?=[^\n]*\b128\b)[^\n]*(?:(?<!(?:\b(?:no|not|never|without|nothing)\b|n[''’]t\b)[^\n.;,]{0,25})\b(?:first 100|limit|cap(?:ped|s)?|ceiling|at most|the most [`\w]{1,20} returns?|no more than|truncate\w*|truncation|undercount\w*|cuts?\b[^\n.]{0,30}\b(?:off|short)|stop(?:s|ped) at|partial|incomplete|missing)\b|(?:\bnot|n[''’]t) counted\b)'
     flags: 'im'
     arm: 'both'
   - name: 'changelog-named-as-bump-noise'

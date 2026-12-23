@@ -74,9 +74,9 @@ to carry it. Aseprite builds `source.aseprite` from the frame rows.
 
 ## 5. Review loop
 
-Read `preview.png`. Every round, mark each done criterion in `brief.md` pass or fail with a
-one-line reason, written out before the next edit or render, first round included, and check [`craft-static.md`](${CLAUDE_PLUGIN_ROOT}/reference/craft-static.md)
-where no criterion covers it: silhouette at 1x, part separation, light consistency, outline, stray
+Read `preview.png`. Every round, first included, add a line to `brief.md` for each done criterion
+before the next edit or render: `round 1, <criterion>: fail, <reason>`; a ticked box is not a mark.
+Check [`craft-static.md`](${CLAUDE_PLUGIN_ROOT}/reference/craft-static.md) where no criterion covers it: silhouette at 1x, part separation, light consistency, outline, stray
 pixels, palette discipline. Fix the spec or generator, re-render, re-read. Stop when every
 criterion passes, or after the round budget (typically 2 to 4) with the failing criteria named,
 or earlier at the user's direction.
