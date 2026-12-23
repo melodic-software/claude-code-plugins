@@ -118,6 +118,21 @@ digest_from_entries() {
   done | sha256_stdin
 }
 
+read_list_to_temp() {
+  local list="$1" tmp
+  tmp=$(mktemp) || die "could not create a temporary file"
+  if [[ "$list" == "-" ]]; then
+    cat >"$tmp"
+  else
+    [[ -r "$list" ]] || {
+      rm -f "$tmp"
+      die "--list is not readable: $list"
+    }
+    cat "$list" >"$tmp"
+  fi
+  printf '%s' "$tmp"
+}
+
 cmd_digest() {
   local list="" excludes=() configs=() arg key value
   while [[ $# -gt 0 ]]; do
@@ -147,13 +162,8 @@ cmd_digest() {
   fi
 
   local src entries
-  mk_temp
-  src="$MK_TEMP"
-  if [[ "$list" == "-" ]]; then
-    cat >"$src"
-  else
-    cat "$list" >"$src"
-  fi
+  src=$(read_list_to_temp "$list")
+  TEMP_FILES+=("$src")
   mk_temp
   entries="$MK_TEMP"
 
