@@ -317,6 +317,12 @@ expect_both "foreground Bash single gh pr view (no loop)" 0 --command 'gh pr vie
 expect_both "foreground Bash for over a literal list" 0 --command 'for pr in 7 8 9; do gh pr view "$pr"; sleep 1; done'
 expect_both "foreground Bash finite batch for over gh pr list" 0 \
   --command 'for pr in $(gh pr list --json number -q ".[].number"); do gh pr view "$pr"; sleep 1; done'
+expect_both "foreground Bash finite batch for over quoted gh pr list" 0 \
+  --command 'for pr in "$(gh pr list --json number -q ".[].number")"; do gh pr view "$pr"; sleep 1; done'
+expect_both "foreground Bash finite batch for over array expansion" 0 \
+  --command 'for pr in "${prs[@]}"; do gh pr view "$pr"; sleep 1; done'
+expect_both "foreground Bash finite batch for over variable expansion" 0 \
+  --command 'for pr in $PRS; do gh pr view "$pr"; sleep 1; done'
 expect_both "foreground Bash finite batch while read loop" 0 \
   --command 'while IFS= read -r pr; do gh pr view "$pr"; sleep 1; done <<< "$prs"'
 expect_both "foreground Bash finite batch while read with quoted space IFS" 0 \
@@ -331,8 +337,16 @@ deny "foreground Bash nested while true after for do" \
   --command 'for pr in 7 8; do while true; do gh pr checks $pr; sleep 60; done; done'
 deny "foreground Bash until after if then" \
   --command 'if true; then until gh pr checks 7; do sleep 30; done; fi'
-expect_both "foreground Bash cat heredoc writing a poll script passes" 0 \
-  --command $'cat > poll.sh <<'\''EOF'\''\nwhile true; do\n  gh pr checks 7\n  sleep 60\ndone\nEOF'
+deny "foreground Bash loop inside bash -c" \
+  --command "bash -c 'while true; do gh pr checks 7; sleep 60; done'"
+deny "foreground Bash real poll loop containing a heredoc" \
+  --command $'while true; do gh pr checks 7; cat <<\'EOF\'\nhi\nEOF\nsleep 60; done'
+for via in direct dispatched; do
+  guard_invoke --via "$via" --command $'cat > poll.sh <<\'EOF\'\nwhile true; do\n  gh pr checks 7\n  sleep 60\ndone\nEOF'
+  assert_exit "foreground Bash cat heredoc writing a poll script passes ($via)" 0 "$GUARD_RC"
+  assert_eq "foreground Bash cat heredoc writing a poll script produces no stdout ($via)" "" "$GUARD_OUT"
+  assert_eq "foreground Bash cat heredoc writing a poll script produces no stderr ($via)" "" "$GUARD_ERR"
+done
 expect_both "PowerShell tool" 0 --tool PowerShell --command "$CHECKS"
 
 expect_both "kill switch off: allowed" 0 --tool Monitor --command "$CHECKS" \

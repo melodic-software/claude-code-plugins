@@ -239,10 +239,11 @@ _prp_strip_heredocs_to() {
     fi
     out+="$line$PRP_NL"
     if [[ "$line" =~ $re_hd ]]; then
+      local hd_dash="${BASH_REMATCH[2]}" hd_delim="${BASH_REMATCH[3]}"
       local pre="${line%%<<*}"
       if [[ ! "$pre" =~ $re_shell ]]; then
-        [[ "${BASH_REMATCH[2]}" == "-" ]] && strip_tabs=1 || strip_tabs=0
-        delim="${BASH_REMATCH[3]}"
+        [[ "$hd_dash" == "-" ]] && strip_tabs=1 || strip_tabs=0
+        delim="$hd_delim"
       fi
     fi
   done <<<"$2"
@@ -304,16 +305,22 @@ if [[ "$PRP_TOOL" == Bash ]]; then
   [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || PRP_FG_BASH=1
 fi
 PRP_SCAN="$PRP_COMMAND"
+PRP_FG_SHELL_C=0
+PRP_SHELL_C_RE='(^|[;&|[:space:]])(sh|bash|zsh|dash|ksh|mksh)[[:space:]]+-[A-Za-z]*c([[:space:]]|$)'
 if ((PRP_FG_BASH)); then
   [[ "$PRP_SCAN" == *'<<'* ]] && _prp_strip_heredocs_to PRP_SCAN "$PRP_SCAN"
-  _prp_strip_quotes_comments_to PRP_SCAN "$PRP_SCAN"
+  if [[ "$PRP_SCAN" =~ $PRP_SHELL_C_RE ]]; then
+    PRP_FG_SHELL_C=1
+  else
+    _prp_strip_quotes_comments_to PRP_SCAN "$PRP_SCAN"
+  fi
 fi
 PRP_KW_PRE="(^|[;&|(${PRP_NL}])[[:space:]]*((do|then|else|time|!|\\{)[[:space:]]+)*"
 PRP_FG_WHILE_RE="${PRP_KW_PRE}(while|until)[[:space:]]"
 PRP_DO_RE="(^|[;&|${PRP_NL}[:space:]])do([[:space:];${PRP_NL}]|$)"
 PRP_WHILE_READ_RE="${PRP_KW_PRE}while[[:space:]]+([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*read([[:space:]]|\$)"
-PRP_LIST_CMD_RE='gh[[:space:]]+(pr|issue)[[:space:]]+list'
-if ((PRP_FG_BASH)); then
+PRP_COUNT_FOR_RE='(\$\([[:space:]]*seq([[:space:]]|$)|`[[:space:]]*seq([[:space:]]|$)|\{[^}]*\.\.[^}]*\})'
+if ((PRP_FG_BASH && ! PRP_FG_SHELL_C)); then
   if [[ "$PRP_SCAN" =~ $PRP_FG_WHILE_RE && "$PRP_SCAN" =~ $PRP_DO_RE ]]; then
     PRP_WHILE_REM="$PRP_SCAN"
     while [[ "$PRP_WHILE_REM" =~ $PRP_WHILE_READ_RE ]]; do
@@ -331,11 +338,14 @@ if ((! PRP_LOOP)); then
     PRP_REST="$PRP_SCAN"
     while [[ "$PRP_REST" =~ $PRP_FOR_RE ]]; do
       PRP_LIST="${BASH_REMATCH[2]}"
-      if [[ "$PRP_LIST" == *'$'* || "$PRP_LIST" == *'`'* || "$PRP_LIST" =~ $PRP_RANGE_RE ]]; then
-        if ((! PRP_FG_BASH)) || ! [[ "$PRP_LIST" =~ $PRP_LIST_CMD_RE ]]; then
+      if ((PRP_FG_BASH && ! PRP_FG_SHELL_C)); then
+        if [[ "$PRP_LIST" =~ $PRP_COUNT_FOR_RE ]]; then
           PRP_LOOP=1
           break
         fi
+      elif [[ "$PRP_LIST" == *'$'* || "$PRP_LIST" == *'`'* || "$PRP_LIST" =~ $PRP_RANGE_RE ]]; then
+        PRP_LOOP=1
+        break
       fi
       PRP_REST="${PRP_REST#*"${BASH_REMATCH[0]}"}"
     done
