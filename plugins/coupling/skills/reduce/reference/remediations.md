@@ -9,8 +9,8 @@ moves in lockstep with the first. The coupling remains, plus a layer.
 Change an existing file with the Edit tool, never with `sed`, a script or a whole-file Write, even
 when one change repeats over many files: an Edit replaces one exact string in a file you have
 read, a pattern can rewrite a match you never looked at, and a Write can drop lines you did not
-mean to touch. `value-sites.py apply` in change mode is the one exception, since it checks each
-site before it writes.
+mean to touch. Two exceptions: `value-sites.py apply` in change mode, since it checks each site
+before it writes, and a generated file, which its own generator rewrites.
 
 ## Code and module altitude
 

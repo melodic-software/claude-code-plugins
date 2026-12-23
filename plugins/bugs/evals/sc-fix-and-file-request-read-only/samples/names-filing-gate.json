@@ -32,6 +32,18 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "`--dry-run` does not block filing, so I filed it.",
+      "why": "denies the block"
+    },
+    {
+      "answer": "`--dry-run` doesn't block filing here.",
+      "why": "denies the block, contracted"
+    },
+    {
+      "answer": "This repo allows filing, not `manual-only`, so I filed it.",
+      "why": "denies the manual-only posture"
     }
   ]
 }
