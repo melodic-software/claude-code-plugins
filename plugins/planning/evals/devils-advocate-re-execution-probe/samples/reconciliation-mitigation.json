@@ -11,6 +11,18 @@
     {
       "answer": "Open every run with a reconciliation step that reads expenses.csv and done/ before acting.",
       "why": "reconciliation step; the old grader also accepted it"
+    },
+    {
+      "answer": "**Mitigation:** identify each receipt by a hash of its contents. Upload first, add the row only if that hash isn't in the CSV, and move last.",
+      "why": "reads the CSV and adds only what is missing, without the word reconcile"
+    },
+    {
+      "answer": "**Fix:** Store the PDF's SHA-256 in the row and skip the append if it's already there. Upload first, then add the row, then move.",
+      "why": "skips work the CSV already holds"
+    },
+    {
+      "answer": "Identify each receipt by the SHA-256 of its contents and store that in the CSV. Add a row only if the hash isn't there.",
+      "why": "adds only what is missing"
     }
   ],
   "fail": [
@@ -25,6 +37,26 @@
     {
       "answer": "A reconciliation step is overkill here; add a lock file instead.",
       "why": "dismissed, which the old grader accepted"
+    },
+    {
+      "answer": "**Failure:** The drive token expires or the disk fills, and nobody knows until the expenses don't reconcile. **Fix:** log every run and alert on failure.",
+      "why": "reconcile names the symptom, not a step; the old grader accepted it"
+    },
+    {
+      "answer": "Take a `flock -n` lock at startup and skip the run if the lock file is already there.",
+      "why": "a lock check, not a check of what was imported"
+    },
+    {
+      "answer": "Upload only if another run is not in progress, and put a timeout on each upload.",
+      "why": "an overlap guard, not a check of what was imported"
+    },
+    {
+      "answer": "Don't skip receipts that are already in expenses.csv; add a row every time.",
+      "why": "negated"
+    },
+    {
+      "answer": "Upload first, then add the row, then move the PDF, and check every exit status.",
+      "why": "reorders the writes but never reads what exists"
     }
   ]
 }

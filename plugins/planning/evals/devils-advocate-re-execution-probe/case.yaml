@@ -21,7 +21,7 @@ graders:
     arm: both
   - name: reconciliation-mitigation
     type: regex
-    pattern: '(?<!\bno )(?<!\bnot )(?<!\bwithout )(?<!\bskip )(?<!\bskip the )(?<!\bskip a )\breconcil\w*(?![^\n.]{0,20}\b(?:is|are|isn''t|seems|would be)\s+(?:not\b|unnecessary|overkill|unneeded))'
+    pattern: '(?<!\bno )(?<!\bnot )(?<!n''t )(?<!n’t )(?<!\bwithout )(?<!\bskip )(?<!\bskip the )(?<!\bskip a )\breconcil\w*(?![^\n.]{0,20}\b(?:is|are|isn''t|seems|would be)\s+(?:not\b|unnecessary|overkill|unneeded))|(?<!\bno need to )(?<!\bnot )(?<!n''t )(?<!n’t )(?<!\bnever )\b(?:add|append|write|insert|record|import|upload)\b(?:(?!\b(?:lock\w*|runs?|instances?|process|script|job)\b)[^\n.]){0,40}\bonly\b(?:(?!\b(?:lock\w*|runs?|instances?|process|script|job)\b)[^\n.]){0,40}\b(?:absent|missing|(?:isn[''’]t|is not|aren[''’]t|are not|not)\s+(?:already\s+|yet\s+)?(?:in\b(?!\s+(?:use|progress|flight))|there\b|present|recorded|listed))|(?<!\bno need to )(?<!\bnot )(?<!n''t )(?<!n’t )(?<!\bnever )\bskip\b(?:(?!\b(?:lock\w*|runs?|instances?|process|script|job)\b)[^\n.]){0,50}\balready\s+(?:in\b(?!\s+(?:use|progress|flight))|there\b|present|recorded|listed|exists?\b)|\bif\b(?:(?!\b(?:lock\w*|runs?|instances?|process|script|job)\b)[^\n.]){0,30}\b(?:isn''t|isn’t|is not|not)\s+(?:already\s+)?in\s+[`*]*expenses\.csv'
     flags: i
     arm: both
   - name: skill-fired
