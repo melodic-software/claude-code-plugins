@@ -1,3 +1,4 @@
+# test-scope: plugins/source-control/lib/hold-path-classes.json
 from __future__ import annotations
 
 import copy
