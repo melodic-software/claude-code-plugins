@@ -54,7 +54,7 @@ into it. The retired user-global files `~/.claude/docs-naming.json` and
 
 ## Renames are gated per file
 
-`realign-file-names` accepts one file at a time. The findings artifact does not
+The findings artifact does not
 declare `type: review-findings`, because that type is auto-applicable by
 construction and every rename here moves a tracked file behind one human
 acceptance. The artifact contract is
@@ -62,9 +62,7 @@ acceptance. The artifact contract is
 
 ## Renaming files: what the plugin does not do for you
 
-`audit-file-names` plans, `realign-file-names` applies one acceptance at a time,
-and `generate-file-name-gate` emits the check that keeps the tree from drifting
-back. Three things stay with the operator on purpose:
+Three things stay with the operator on purpose:
 
 - **The version bump and the changelog entry.** A renamed file inside a
   versioned unit usually needs both (or a changelog fragment, where the project

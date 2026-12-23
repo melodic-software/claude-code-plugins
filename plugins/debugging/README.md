@@ -65,9 +65,6 @@ file:line with the loop output, and changes no code.
 
 Plugin option `medium` sets where the post-mortem view goes; the shared medium
 resolver reads it beside the repository's `rendered-views` files (options reference below).
-Plugin option `native_suggestions` (`off` or `on`, default `off`) sets whether the skill suggests
-the Claude Code command `/debug`, which only you can run; a repository's `native_suggestions` in
-`debugging.yaml` beats it, and a personal `debugging.local.yaml` beats that.
 The options declare fixed lists of values, which needs Claude Code v2.1.271 or later.
 The only plugin data written is the resolver's record of which retired-file notices it has
 already shown for a project.
