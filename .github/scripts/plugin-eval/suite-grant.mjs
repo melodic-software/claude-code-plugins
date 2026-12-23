@@ -60,13 +60,13 @@ function parseGlobTokens(glob) {
       tokens.push({ kind: "star" });
     } else if (char === "?") {
       tokens.push({ kind: "any" });
-    } else if (close !== -1) {
+    } else if (close === -1) {
+      tokens.push({ kind: "literal", char });
+    } else {
       const body = glob.slice(i + 1, close);
       const negate = body.startsWith("!");
       tokens.push({ kind: "class", negate, spec: negate ? body.slice(1) : body });
       i = close;
-    } else {
-      tokens.push({ kind: "literal", char });
     }
   }
   return tokens;
@@ -104,12 +104,12 @@ function matchesGlobTokens(tokens, value) {
     } else if (ti < tokens.length && matchesGlobToken(tokens[ti], value[vi])) {
       ti += 1;
       vi += 1;
-    } else if (starTi !== -1) {
+    } else if (starTi === -1) {
+      return false;
+    } else {
       starVi += 1;
       vi = starVi;
       ti = starTi + 1;
-    } else {
-      return false;
     }
   }
   while (ti < tokens.length && tokens[ti].kind === "star") ti += 1;
