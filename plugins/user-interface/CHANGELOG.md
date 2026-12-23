@@ -3,6 +3,24 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.1] - 2026-12-23
+
+### Changed
+
+- `/user-interface:setup` names the config-cascade contract as the owner of the layer order, merge rules and locations.
+
+## [0.33.0] - 2026-12-23
+
+### Changed
+
+- `write-css`, `write-animation` and `setup` run `detect.mjs --signals-only`, which makes no `claude` CLI calls and prints no routing.
+- `design` takes its routes and its install offers from `detect.mjs --choices`, which applies the routing tests. The written tests stay for a run where detect cannot start.
+- `write-css`, `write-animation` and `design` write no options file when every CSS option is at its default, so a default is no longer reported as set by the user.
+
+### Removed
+
+- `scripts/detect.mjs`: the `--concern` flag, which no skill uses.
+
 ## [0.32.0] - 2026-12-23
 
 ### Added

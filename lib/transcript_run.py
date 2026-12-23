@@ -15,33 +15,32 @@ stdin:
    directory name leaves the reading host, and the policy is `session_record.stored_policy` of the stored record, so a
    session is skipped only under `session_record.is_unchanged`.
 
+The modules and fingerprints go over stdin, not in the command: a bundle in argv hits ARG_MAX and
+remote-shell quoting, and fingerprints in the script text need escaping and stop stdin from streaming.
+
 The header's `args` hold `config_dir`, the record policy (`collector_digest`, `excerpt_chars`,
-`excerpt_words`; an unset excerpt limit is 0), `force` (re-read every session, still listing
-what is gone), `since` and `cutoff` (epoch seconds: a transcript
-modified before `since` is passed over, one before `cutoff` or ending before it is counted
-`skipped_expired`; with `retention_floor` set the child moves `cutoff` back to its own
-`cleanupPeriodDays`), `sessions` (only these ids), `history`, `v1` (an old store to carry over,
+`excerpt_words`; an unset excerpt limit is 0), `force` (re-read every session, still listing what is gone),
+`since` and `cutoff` (epoch seconds: a transcript modified before `since` is passed over, one before `cutoff`
+or ending before it is counted `skipped_expired`; with `retention_floor` set the child moves `cutoff` back to
+its own `cleanupPeriodDays`), `sessions` (only these ids), `history`, `v1` (an old store to carry over,
 below), `list_only` (list and carry over, read no transcript), and the lock and limit settings.
 
-The child reads all of stdin before it takes the host lock, so a stalled caller holds no lock. It
-writes JSON lines to stdout, each discriminated by `kind`: first
-`{"kind": "hello", "protocol": 1, ...}` carrying the `HELLO_FIELDS` the host reports about itself
-and `mounted_platform` (`session_record.mounted_platform`: `windows` when a WSL reader finds the
-configuration directory under its automount root),
-then `listing`, `carried_over`, `record`, `history_prompt`, `diag` and `gap` lines, and last a
-`diag` line whose `event` is `end`. Before it reads any transcript the child lists them all and
-sends one `listing` line: `gone`, the held `[project, session_id]` pairs whose transcript is no
-longer there, and `unlisted`, the projects whose directory could not be listed (each also an
-`unreadable` gap; no held session in one is named gone). With `v1`
-(`{"store", "schema", "own"}`: an old store's sessions directory on the reading host and its
-record schema) the child then reads that store, without writing to it, sends each old record the
-caller must keep as a `carried_over` line shaped like a `record` line, and accounts for every
-file in one `v1` line: the `V1_TALLY` counts, `rebuild_keys` and the `entries` it accounted for
-(`v1_entries`; `_carry_over` holds the rule); a
+The child reads all of stdin before it takes the host lock, so a stalled caller holds no lock. It writes JSON
+lines to stdout, each discriminated by `kind`: first `{"kind": "hello", "protocol": 1, ...}` carrying the
+`HELLO_FIELDS` the host reports about itself and `mounted_platform` (`session_record.mounted_platform`:
+`windows` when a WSL reader finds the configuration directory under its automount root), then `listing`,
+`carried_over`, `record`, `history_prompt`, `diag` and `gap` lines, and last a `diag` line whose `event` is
+`end`. Before it reads any transcript the child lists them all and sends one `listing` line: `gone`, the held
+`[project, session_id]` pairs whose transcript is no longer there, and `unlisted`, the projects whose
+directory could not be listed (each also an `unreadable` gap; no held session in one is named gone). With `v1`
+(`{"store", "schema", "own"}`: an old store's sessions directory on the reading host and its record schema)
+the child then reads that store, without writing to it, sends each old record the caller must keep as a
+`carried_over` line shaped like a `record` line, and accounts for every file in one `v1` line: the `V1_TALLY`
+counts, `rebuild_keys` and the `entries` it accounted for (`v1_entries`; `_carry_over` holds the rule); a
 store that is not the caller's own adds a `diag` `info` line, `V1_PENDING`. With `history` set and every
-project listed it then sends a `history_prompt` for each `history.jsonl` prompt whose session has no transcript
-(`session_record.history_prompts`). Nothing is written on the reading host. A session the child cannot read becomes an `unreadable` gap naming
-only the exception type.
+project listed it then sends a `history_prompt` for each `history.jsonl` prompt whose session has no
+transcript (`session_record.history_prompts`). Nothing is written on the reading host. A session the child
+cannot read becomes an `unreadable` gap naming only the exception type.
 
 Once it holds the lock the child enforces its limits through `apply_limits` (the `limits` arg, a
 `transcript_sources.HostLimits` as a dict) and reports them in a `diag` line whose `event` is

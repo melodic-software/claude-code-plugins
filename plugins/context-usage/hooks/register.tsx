@@ -6,7 +6,6 @@ import { alias, basisFrom, effectiveEdges, RANK, readBands, tokenShape, usedPerc
 import { ZONE_DEFAULTS } from './zone-defaults.js'
 
 const CONTRACT_DIR = 'context-usage'
-const EARLIER_DIR = 'context-guard'
 const PREFIX = 'context-usage: '
 const NEXT_ZONE: Partial<Record<Zone, Zone>> = { light: 'moderate', moderate: 'heavy' }
 const SESSION_ID = /^[A-Za-z0-9_-]+$/
@@ -340,13 +339,8 @@ function toastClamp($: EngineInterface, st: State, threshold: number) {
 
 async function loadSettings($: EngineInterface, st: State, home: string | undefined) {
   if (home === undefined) return st.settings
-  let path = `${home}/.claude/${CONTRACT_DIR}/zones.json`
-  let stat = await $.fs.stat(path).catch(() => undefined)
-  if (stat === undefined) {
-    const earlier = `${home}/.claude/${EARLIER_DIR}/zones.json`
-    const found = await $.fs.stat(earlier).catch(() => undefined)
-    if (found !== undefined) [path, stat] = [earlier, found]
-  }
+  const path = `${home}/.claude/${CONTRACT_DIR}/zones.json`
+  const stat = await $.fs.stat(path).catch(() => undefined)
   st.zonesPath = path
   const key = stat === undefined ? 'absent' : `${path}:${stat.mtimeMs}:${stat.size}`
   if (key !== st.zonesKey) {
@@ -423,7 +417,6 @@ async function refresh($: EngineInterface, st: State) {
   }
   if (!s.compacted && home !== undefined && SESSION_ID.test(sid)) {
     s.compacted = await $.fs.exists(`${home}/.claude/${CONTRACT_DIR}/context/${sid}.compacted`).catch(() => false)
-      || await $.fs.exists(`${home}/.claude/${EARLIER_DIR}/context/${sid}.compacted`).catch(() => false)
     if (s.compacted) s.restate = true
   }
   const w = body.context_window

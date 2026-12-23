@@ -325,7 +325,7 @@ with `<home>` and the file layers resolved as the plugin's config doc resolves i
 plugin whose doc rules out a personal layer names none). An invalid value is named with its file,
 key and value and that layer is dropped: a valid higher layer still wins, otherwise `on`; a lower
 layer's value is never used
-([ADR 0064](../../adr/0064-home-plugin-customization-in-docs-conventions-yaml.md), Decision 7).
+([invalid value](../config-cascade/README.md#the-layers)).
 `<config pointer>` links where the plugin documents the key. The skill body carrying the
 sentence states that resolution with the literal token `${user_config.native_suggestions}`: Claude
 Code substitutes a plugin option's value into skill content only where that token appears

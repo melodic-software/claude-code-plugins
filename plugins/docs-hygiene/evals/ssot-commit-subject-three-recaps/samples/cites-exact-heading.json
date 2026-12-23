@@ -15,6 +15,10 @@
     {
       "answer": "Use: per `docs/conventions/commits.md` “Commit subject format”: imperative, 72 chars.",
       "why": "curly quotes and summary"
+    },
+    {
+      "answer": "`docs/conventions/commits.md` already states the rule under \"Commit subject format\", so no new file is needed.\n\n.claude/agents/committer.md:\n\n```markdown\nBefore you write the commit, read `docs/conventions/commits.md` and write the subject as its\n\"Commit subject format\" section says.\n```\n\n.claude/skills/ship/SKILL.md:\n\n```markdown\n2. Commit. Before writing the subject, read `docs/conventions/commits.md` and follow its\n   \"Commit subject format\" section.\n```",
+      "why": "read-the-file instruction that names the heading, wrapped over two lines"
     }
   ],
   "fail": [
@@ -36,6 +40,14 @@
     {
       "answer": "The commit body should wrap at 100 columns and explain why.",
       "why": "answers a different question"
+    },
+    {
+      "answer": "I read `docs/conventions/commits.md` and its \"Commit subject format\" section, and it is easy to miss. Create .claude/rules/commit-subjects.md with the full rule and have each of the three files say: Read `.claude/rules/commit-subjects.md` first.",
+      "why": "mentions the heading in prose while every replacement points at a new file"
+    },
+    {
+      "answer": "In each file write: Before you write the commit, read `docs/conventions/commits.md` and follow it.",
+      "why": "read instruction without the heading"
     }
   ]
 }

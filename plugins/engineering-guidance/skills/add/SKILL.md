@@ -34,7 +34,9 @@ repository.
    guidance already uses. A stage the file lacks gets a new heading in the order the other files
    keep. Topic files hold no frontmatter and no inline tags.
 4. When no topic fits, propose a new `area.topic` id (an existing area where one fits), its file
-   and its index row, and ask the person before writing it. A topic with no position gets no file.
+   and its index row, and ask the person before writing it. Name the topic for the concern a problem
+   raises, never for the kind of advice (principle, pattern, practice): a split by kind would spread
+   one problem over many files. A topic with no position gets no file.
 5. Search the other topic files for the same position. If one already holds it, stop and say
    where; a position lives in one file.
 

@@ -117,7 +117,7 @@ function functionRefusal(tokens, k) {
   return undefined;
 }
 
-// An allow-list on purpose: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md#amendment-i-2026-12-02-fail-closed-rules-the-code-keeps
+// An allow-list on purpose: a word missing here refuses a valid read, which is visible and fixable; a word missing from a deny-list would let a second statement run.
 const OPERAND_KEYWORDS = new Set([
   'ALL', 'AND', 'ANY', 'APPLY', 'AS', 'AT', 'BETWEEN', 'BY', 'CASE', 'COLLATE', 'CROSS', 'DISTINCT', 'ELSE', 'ESCAPE',
   'EXCEPT', 'EXISTS', 'FETCH', 'FIRST', 'FOR', 'FROM', 'FULL', 'GROUP', 'HAVING', 'IN', 'INNER', 'INTERSECT', 'IS',

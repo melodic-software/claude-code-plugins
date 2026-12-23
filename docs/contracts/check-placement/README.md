@@ -3,8 +3,8 @@
 Owner doc for where an automated check (formatter, linter, scanner, guard) runs: a Claude Code
 hook, a git `pre-commit`, `pre-push` or `commit-msg` hook, or CI. It holds the placement rubric,
 the git-hook registration contract every check plugin's setup follows, and the duration budgets
-each placement is measured against. The decision and the alternatives it rejected are in
-[ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md).
+each placement is measured against. The options it rejected are in
+[Alternatives rejected](#alternatives-rejected).
 
 Status: the rubric applies now. The registration contract is specified here and implemented by the
 rollout of the check plugins' git-hook entries; until a plugin's entry ships, its setup has no
@@ -32,8 +32,8 @@ and what reaches the model.
    request opens) or CI. `pre-push`, within its own 3 s budget, holds guardrails
    `pre-push-content`, the secrets and machine-path scan of the pushed commits, whose failure
    cannot be undone once the commits reach a public repository, plus this repository's
-   `branch-checks` entry ([ADR 0072, 2026-11-24 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-a-changelog-fragment-entry-in-pre-push)). Basis: a course
-   instructor's 3 s guidance ([ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md)) and the [measured timings](#duration-budgets).
+   `branch-checks` entry. Basis: a course
+   instructor's 3 s guidance and the [measured timings](#duration-budgets).
 4. **Report-only findings never reach the model per edit.** A shipped hook must not send a
    report-only check's findings to the model on a per-edit `PostToolUse` event. A per-edit report fires on
    in-between states the model is about to change anyway, and it can lead the model to make
@@ -54,7 +54,7 @@ and what reaches the model.
 
 - In session, a formatter runs from `PostToolUse` handlers on `Write|Edit`, one per tool and
   file extension, each gated by an `if` such as `Edit(//**/*.py)`, so no other tool call starts
-  it ([ADR 0072, 2026-12-03 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit)).
+  it ([Alternatives rejected](#alternatives-rejected)).
   It rewrites the edited file and sends no model-facing output. Claude Code shows the model the
   rewritten file itself. The hook stays only while its median per fire is at most 1 s (the
   in-session formatter ceiling); over it, the plugin runs at `pre-commit` only.
@@ -102,6 +102,32 @@ Dissent: Lydia Hallie's talk "Rethinking Claude Code Best Practices"
 ([video](https://www.youtube.com/watch?v=vlfCjWuv4es)) runs each task's tests on `TaskCompleted`
 and the full suite on `Stop`. Owner decision of 2026-11-12.
 
+## Alternatives rejected
+
+- **A Claude Code hook filtered by `if: Bash(git commit *)` in place of a git hook.** In probes the
+  filter missed `git -C <dir> commit`, `git -c <key>=<value> commit` and `sh -c 'git commit'`, and it
+  covers no human or other agent. A git `pre-commit` hook caught every form probed.
+- **Formatters once per batch, from `PostToolBatch`.** That event takes no matcher, and a hook with
+  `if` set never runs on it, so every formatter started a process on every tool batch, reads
+  included: 132 to 206 ms each on a Windows host. The accepted cost of `PostToolUse` is that a rewrite
+  can land between parallel edits to one file and break the later ones, as it did for 2 to 3 of 5
+  batched edits in the probes.
+- **An environment variable as the skip for a missing tool.** Every child process inherits it, so one
+  exported variable would silently turn checks off for later commits. `SKIP_PLUGIN_GIT_HOOKS` was
+  added later as the way past a slow or broken entry without `--no-verify`. It prints each skip,
+  guardrails blocks agents from setting it, and the secret and machine-path scans ignore it.
+- **An install recipe the agent follows in each plugin.** A SessionStart hook cannot run a recipe, so
+  drift detection needs a script anyway. A recipe also has no unit test and would repeat in every
+  plugin.
+
+Pointer: [hooks: `PostToolBatch`](https://code.claude.com/docs/en/hooks#posttoolbatch) and
+[the `if` field](https://code.claude.com/docs/en/hooks#common-fields). As of 2026-10-15 (probes on
+Claude Code 2.1.300 to 2.1.301) and 2026-12-03 (the Windows timings). Recheck when a Claude Code
+release changes `if` matching or gives `PostToolBatch` a matcher or `if`, or when a batch of edits to
+one formatted file fails on `old_string` after a rewrite. Rule 4 of the rubric rests on Sonnet 5.5
+probes and the [spelling pilot](#spelling-pilot-2026-10-15), so recheck it when sessions use another
+model.
+
 ## The registration contract
 
 Rule D1, split between script and agent: scripts only detect, list, diff, render snippets, verify,
@@ -131,7 +157,7 @@ runs `verify`. Setup:
 - migrates local to shared on request, as an agent decision (D1).
 
 The rollout ships the installer as the vendored `lib/git-hooks/install.mjs` (canonical in `lib/`,
-copied into each check plugin per [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6) and the check helpers as the vendored
+copied into each check plugin per [ADR 0154](../../adr/0154-share-code-between-plugins-as-generated-copies-of-one-source.md)) and the check helpers as the vendored
 `lib/git-hooks/check-lib.sh`; this section is the contract they implement. The check lib also
 provides the partly-staged refusal helper: every rewriting check calls it before it
 rewrites, so a file with unstaged changes fails with the Rewrites message below and is left alone.
@@ -258,7 +284,7 @@ page's note.
 
 ### The skip key: `checks.skipmissing`
 
-The only way to skip a check is one git config key, defined here once:
+The only way to skip a check for a missing tool is one git config key, defined here once:
 
 ```sh
 git -c checks.skipmissing=<tool>[,<tool>] commit ...
@@ -268,9 +294,10 @@ git -c checks.skipmissing=<tool>[,<tool>] commit ...
 - It is honored only for a tool the script finds absent. Naming a tool that is installed changes
   nothing: the check still runs.
 - Every skip prints `SKIPPED: <tool> (missing)` on stderr.
-- No environment marker loosens it, and there is no other skip: no environment variable, no
-  `--no-verify`, no `core.hooksPath` redirect. Guardrails allows exactly this key and keeps
-  blocking the other two.
+- No environment marker loosens it, and `--no-verify` and a `core.hooksPath` redirect are not
+  accepted skips: guardrails allows this key and blocks both. `SKIP_PLUGIN_GIT_HOOKS` is a separate
+  bypass for a named entry, which guardrails blocks agents from setting: see
+  [Named bypass without `--no-verify`](adopting-git-hooks.md#named-bypass-without---no-verify).
 - No `Skipped-Checks` commit trailer is written, since CI re-runs every check on the change.
 
 An agent's missing tool is provisioned first: setup installs it locally, and a cloud
@@ -478,16 +505,18 @@ Each row is measured on the host named in its row. Other hosts re-measure. When 
 a git-hook config or a script a hook entry calls, CI times every shipped `pre-commit` and
 `pre-push` entry on a fixed fixture and fails a hook over its budget, or a plugin entry this
 repository excludes that is over it alone
-(`scripts/check-git-hook-time-budget.sh`, ADR 0072 addendum 2026-11-24); Claude Code hooks keep
+(`scripts/check-git-hook-time-budget.sh`); Claude Code hooks keep
 count budgets ([hook-budget](../hook-budget/README.md)). Placement shipped by this marketplace
-comes from these rows. A hook over or near its budget follows the "Over or near budget" order in
-[ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-ci-times-the-git-hooks).
+comes from these rows. When a hook is over its budget or within 10% of it, work in this order:
+measure it on the gate's fixture; confirm every entry reads only the staged files (`pre-commit`) or
+the pushed range (`pre-push`); make it faster; and only if it still risks the budget, move the check
+to CI.
 
 | Budget | Value | Basis |
 | --- | --- | --- |
 | In-session formatter (`PostToolUse`, per matching edit) | 1 s median per fire | judgment from the measured spread; revisit after per-edit measurements on a Windows host |
-| Commit (`pre-commit` set) | 3 s for every shipped `pre-commit` entry run in a row, measured on a 10-file commit | a course instructor's 3 s guidance ([ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md)); measured timings: 0.91 s on 1 file and 1.91 s on 10 for the 11-entry set of 2026-11-16 (per-check timings below). Over it, the pre-PR check or CI |
-| Push (`pre-push`) | 3 s for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` ([ADR 0072, 2026-11-24 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-a-changelog-fragment-entry-in-pre-push)) | the same guidance; `pre-push-content` measured 0.17 s on a 28-file push. Over it, the order in that addendum |
+| Commit (`pre-commit` set) | 3 s for every shipped `pre-commit` entry run in a row, measured on a 10-file commit | a course instructor's 3 s guidance; measured timings: 0.91 s on 1 file and 1.91 s on 10 for the 11-entry set of 2026-11-16 (per-check timings below). Over it, the pre-PR check or CI |
+| Push (`pre-push`) | 3 s for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` | the same guidance; `pre-push-content` measured 0.17 s on a 28-file push. Over it, the order above. The whole-branch checks in `branch-checks` stop at 1.5 s and leave the rest to CI, because the secrets and machine-path scan runs after them in the same 3 s and took 1.44 s at p90 over 146 pushes (one WSL2 host, 2026-12-14; recheck when the scan's work changes) |
 
 ### Measured rows
 

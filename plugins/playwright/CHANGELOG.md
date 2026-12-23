@@ -3,6 +3,12 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.10] - 2026-12-23
+
+### Changed
+
+- `/playwright:playwright` uses the snapshot each command already returns, and takes another only when the page changed on its own or a ref is refused. The `update` action now maps every upstream section to the page that holds it.
+
 ## [3.1.9] - 2026-12-23
 
 ### Fixed

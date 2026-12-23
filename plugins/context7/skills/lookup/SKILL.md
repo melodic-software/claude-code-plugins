@@ -47,6 +47,11 @@ ctx7 library "<name>" "<question>"
 MSYS_NO_PATHCONV=1 ctx7 docs "<libraryId>" "<question>"
 ```
 
+When the CLI is not installed and no MCP server is configured, run the same commands with
+`npx ctx7@latest` in place of `ctx7`. A missing global install is not a miss: Context7 has missed
+only when these commands fail or do not answer the question.
+Tell the user that `npx` downloads the CLI to run it.
+
 Or through the MCP server, when configured: `mcp__context7__resolve-library-id`, then
 `mcp__context7__query-docs` with the resolved ID.
 
@@ -55,7 +60,7 @@ Or through the MCP server, when configured: `mcp__context7__resolve-library-id`,
 
 - Always resolve first; the docs step rejects anything but a resolved ID, unless the user supplied one in `/org/project` form.
 - One concept per query; run a separate lookup per independent topic, and at most 3 lookup commands per topic. When Context7 does not cover it, read the library's official docs or source (`/discovery:read-docs` (if enabled), or the web) and cite it; when that fails too, answer from training knowledge and say so.
-- Never put API keys, passwords or other credentials in a query: it is sent to the Context7 backend.
+- Never put API keys, passwords or other credentials in a query: it is sent to the Context7 backend. When the request contains one, tell the user you left it out of the query.
 - Keep the two steps above as the default. `ctx7 search "<question>"` is an option for a question that spans several libraries or names none, only when `ctx7 --help` lists it. When to choose it and where its behavior is read: [context/cli.md](context/cli.md#commands).
 
 Both paths read the same backend. Prefer the MCP server for conversational lookups: it returns clean markdown, needs no `MSYS_NO_PATHCONV`, and is discoverable from your tool list ([context/mcp.md](context/mcp.md)). Use the CLI to pipe or save output (`grep`, `jq`, `> docs.md`), in scripts and loops, for `--json` extraction, or when no MCP server is configured or `mcp.context7.com` is blocked. Flags and errors: [context/cli.md](context/cli.md).

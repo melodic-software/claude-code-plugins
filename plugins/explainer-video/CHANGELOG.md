@@ -3,6 +3,20 @@
 All notable changes to the `explainer-video` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.7] - 2026-12-23
+
+### Changed
+
+- The docstring of the shared `media_size.py` no longer cites a repository decision record.
+- The docstring of `media_timeline.py` states the storyboard fields and what the producer refuses, and `/explainer-video:produce` points there.
+- The docstring of the shared `media_scan.py` names the three steps the scan runs before. Behavior is unchanged.
+
+## [4.0.6] - 2026-12-23
+
+### Fixed
+
+- `produce`: the introduction says the fresh-context check of the frames runs at standard or strict verification, not on every render.
+
 ## [4.0.5] - 2026-12-23
 
 ### Fixed

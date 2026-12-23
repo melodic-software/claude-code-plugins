@@ -3,6 +3,12 @@
 All notable changes to the `github` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.1] - 2026-12-23
+
+### Removed
+
+- The billing, Actions policy and ruleset recipes no longer list general warnings about newer surfaces; each keeps one short check. The security-posture recipe drops its copy.
+
 ## [0.8.0] - 2026-12-19
 
 ### Changed

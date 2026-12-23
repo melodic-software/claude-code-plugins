@@ -9,6 +9,10 @@ goes through the evidence step's leak scan: the credential pattern, and with --m
 values read from stdin, one per line, held in memory only. A hit names its capture and kind, never
 the matched text. Everything runs on this machine; no image leaves it.
 
+mpdecimate, not scene detection, picks the frames because a token changes only a few blocks, which
+barely move a whole-frame score. Its hi is 256, below ffmpeg's default of 64*12, because that
+default dropped dim text in a synthetic recording; no value has been measured on real recordings.
+
 Exit: 0 every capture read and scanned clean, with the image and pass counts and the seconds taken;
 1 ffmpeg or tesseract failed on a capture; 2 usage; 5 the leak scan found something; 6 a capture
 yielded no text; 7 tesseract or ffmpeg is not installed.

@@ -1,5 +1,27 @@
 # Changelog: session-flow plugin
 
+## [11.12.2] - 2026-12-23
+
+### Removed
+
+- The context-zone reader reads snapshots only from `~/.claude/context-usage/`, no longer from `~/.claude/context-guard/`, which the `context-usage` plugin used before its rename. If you still run that plugin under its old name, install `context-usage@melodic-software` in its place; until then the zone reads as unknown.
+
+### Fixed
+
+- The handoff eval expectations no longer ask for a ticked checklist box. They ask for the outcome in the reply, which a checklist and outcome lines both satisfy.
+
+## [11.12.1] - 2026-12-23
+
+### Changed
+
+- The shared `session-attended.env` says that Claude Code documents neither attendance variable, and when to check them again.
+- `reference/gather.md` says why the `surface` probe reads a terminal session mirrored by Remote Control as `terminal`: no documented variable names the viewing client.
+- The `transcript_run.py` docstring says why its modules and fingerprints travel over stdin.
+
+### Fixed
+
+- The `fh-confirms-before-resume` eval case no longer counts a redaction such as `sed "s/…/<REDACTED>/g"` as a file write. Real redirects are still caught.
+
 ## [11.12.0] - 2026-12-23
 
 ### Changed

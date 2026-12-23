@@ -3,6 +3,13 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.7] - 2026-12-23
+
+### Changed
+
+- `/testing:write` runs its checklist once, before reporting done, instead of after every cycle.
+- `/testing:fix-failing` looks for shared state behind a test that fails only sometimes, and never answers with a rerun.
+
 ## [10.5.6] - 2026-12-23
 
 ### Changed

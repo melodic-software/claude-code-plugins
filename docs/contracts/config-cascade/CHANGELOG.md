@@ -23,8 +23,8 @@ is.
   so `contract_version` stays.
 - **Resolution algorithm step 1 names its start directory.** Absent an explicit root, every
   reader anchors at the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that
-  is unset), never `CLAUDE_PROJECT_DIR` itself, which extends ADR 0075 fix 13 from hooks and lanes
-  to every reader. The anchor shapes that diverge from it are recorded as undeclared deviations.
+  is unset), never `CLAUDE_PROJECT_DIR` itself, hooks and lanes
+  included. The anchor shapes that diverge from it are recorded as undeclared deviations.
   Layers and precedence are unchanged, so `contract_version` stays.
 
 - **`lib/config-root.sh` anchors at Resolution algorithm step 1.** `config_root_resolve` returns
@@ -206,7 +206,7 @@ is unchanged, and no surface has to change.
   and `.claude/<name>` stay readable until #5906 migrates each surface. The layers table lists
   `userConfig` below the three file layers, and the Expression doctrine names the YAML file as a
   policy floor's dedicated team-layer file.
-  [ADR 0064](../../adr/0064-home-plugin-customization-in-docs-conventions-yaml.md) records the
+  [ADR 0064](https://github.com/melodic-software/claude-code-plugins/blob/4126e356ac5fd487f5bd8a425aa63239d8c61e97/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md) records the
   decision.
 
 ## [1.5] - 2026-10-01
@@ -221,7 +221,7 @@ unchanged, `.claude/<name>` stays a supported location, and no surface has to ch
   prints one warning naming both paths when both exist. Two blocks in one file is an invalid
   layer. The Expression doctrine's structured-data bullet points at the axis, and every other
   plugin's `.claude/*` surface is listed for later adoption.
-  [ADR 0044](../../adr/0044-default-structured-team-config-to-a-docs-convention-file-with-a-claude-fallback.md)
+  [ADR 0044](https://github.com/melodic-software/claude-code-plugins/blob/4126e356ac5fd487f5bd8a425aa63239d8c61e97/docs/adr/0044-default-structured-team-config-to-a-docs-convention-file-with-a-claude-fallback.md)
   records the decision. `testing` (`audit`, `test-scan`) is the first adopter and declares a hard
   stop on an unusable layer where rule 5 degrades soft.
 

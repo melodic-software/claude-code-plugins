@@ -1,10 +1,9 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
 """Agent-side babysit reads go through lib/gh-reads.sh, the seam gh.sh uses.
 
-Expected values come from lib/gh.sh (the seam runs for every call outside CI;
-GHX_BIN names the CLI), lib/gh-reads.sh (exit 75 and its `until epoch <n>`
-message) and ADR 0143 (CI keeps its own stop file, so a job with RUNNER_TEMP
-never runs the seam).
+Expected values come from lib/gh.sh (the seam runs for every call outside CI, so
+a job with RUNNER_TEMP never runs it; GHX_BIN names the CLI) and lib/gh-reads.sh
+(exit 75 and its `until epoch <n>` message).
 """
 
 from __future__ import annotations

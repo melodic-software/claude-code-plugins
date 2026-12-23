@@ -97,8 +97,8 @@ reason, and covers the rest.
   `referenced_image_paths` after `Read` pre-inspection and unchanged-upload disclosure, with no
   `--image` or `-i` flag on `delegate`: a flag would widen `delegate`, `external-agents` and the
   Codex provider record without narrowing what Codex's `workspace-write` sandbox can read; not
-  supported for Antigravity, whose write mode has no network isolation and whose image tool
-  documents no directory limit; see route step 10).
+  supported for Antigravity, because its docs do not say which folders its image tool may read; see
+  route step 10).
 
 ## Benchmarks and trust model
 

@@ -154,7 +154,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `antigravity_uses_task_mode` | string | `"read-only"` | read-only (default): /external-agents:antigravity task runs cannot edit files. write: task runs may write, fenced by agy's terminal sandbox, in every repository. A repository's docs/conventions/external-agents.yaml or .local.yaml antigravity.uses.task.mode wins over this option. |
-| `antigravity_uses_investigate_mode` | string | `"read-only"` | Default and ceiling for agy investigate runs on this machine, in every repository. read-only (default) or write; agy write mode has no network isolation. A repository's team or personal external-agents.yaml overrides it. |
+| `antigravity_uses_investigate_mode` | string | `"read-only"` | Default and ceiling for agy investigate runs on this machine, in every repository. read-only (default) or write; agy's terminal sandbox fences a write run's shell commands unless the run passes --unsandboxed auto. A repository's team or personal external-agents.yaml overrides it. |
 | `codex_uses_task_mode` | string | `"write"` | Default and ceiling for Codex task runs on this machine, in every repository. write (default) or read-only. A repository's team or personal external-agents.yaml overrides it. |
 | `codex_uses_investigate_mode` | string | `"read-only"` | Default and ceiling for Codex investigate runs on this machine, in every repository. read-only (default) or write. A repository's team or personal external-agents.yaml overrides it. |
 

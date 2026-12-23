@@ -33,9 +33,9 @@ fi
 # shellcheck disable=SC2016 # the script is node's, not the shell's
 LAYOUT_ONE='
   import { mkdirSync, writeFileSync } from "node:fs";
-  const [, root, sid, zone, minutes, dir] = process.argv;
+  const [, root, sid, zone, minutes] = process.argv;
   const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-  const at = `${root}/.claude/${dir || "context-usage"}/context`;
+  const at = `${root}/.claude/context-usage/context`;
   mkdirSync(at, { recursive: true });
   writeFileSync(`${at}/${sid}.json`, JSON.stringify({
     captured_at: iso(Date.now()), valid_until: iso(Date.now() + Number(minutes) * 60000), session_id: sid, zone,
@@ -81,7 +81,7 @@ FX_LAYOUT='
   const cases = (await import(pathToFileURL(fixture).href)).default;
   const out = [];
   cases.forEach((c, i) => {
-    const at = `${root}/${i}/.claude/${c.dir ?? "context-usage"}/context`;
+    const at = `${root}/${i}/.claude/context-usage/context`;
     mkdirSync(at, { recursive: true });
     const body = (s) => ("raw" in s ? s.raw : JSON.stringify(s));
     if (c.snapshot !== null) writeFileSync(`${at}/${c.sid}.json`, body(c.snapshot));
@@ -111,11 +111,6 @@ layout "$H" live moderate 5
 expect "live clock: valid_until 5 min ahead" moderate "$H" live
 layout "$H" gone moderate -1
 expect "live clock: valid_until 1 min behind" unknown "$H" gone
-
-HB="$WORK/h-both"
-layout "$HB" b1 light 5 context-guard
-layout "$HB" b1 heavy 5
-expect "snapshot under both directories: the new one wins" heavy "$HB" b1
 
 for sid in live gone nosuchsession; do
   OUT="$(resolve "$H" "$sid" 2>/dev/null)"

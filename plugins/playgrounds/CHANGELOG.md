@@ -3,6 +3,16 @@
 All notable changes to the `playgrounds` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.0] - 2026-12-23
+
+### Changed
+
+- `use` invokes `playground:playground` directly and delivers the page. When the upstream plugin is missing it prints the install command.
+
+### Removed
+
+- `use`: the install-record walk-through, the scope guidance and the prompt recipes.
+
 ## [0.3.1] - 2026-12-14
 
 ### Changed

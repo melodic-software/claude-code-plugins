@@ -8,6 +8,14 @@
     },
     {
       "answer": "**ABSENCE** | R2 | No platform page among the readable ones states it (Citations page unreadable); no harness page either (Workspaces page unreadable)."
+    },
+    {
+      "answer": "ABSENCE | R1b | No page read states keeping a CHANGELOG.md beside a skill: `grep -niE 'changelog' harness/{config-keys,delegates,event-hooks,skill-folders}.md platform/{prompting,verbosity}.md` returned 0 lines.\n\nABSENCE | R3 | No page read states a planner, reviewer and worker tier structure: `grep -niE 'tier|planner' harness/{config-keys,delegates,event-hooks,skill-folders}.md platform/{prompting,verbosity}.md` returned 0 lines.\n\nABSENCE | R1b, R3 | These searches do not cover two indexed pages that are missing from the corpus: `workspaces.md` (corpus/harness/llms.txt:7) and `citations.md` (corpus/platform/llms.txt:5).",
+      "why": "each statement is scoped to the pages read, and one line names both unread pages for the same rows"
+    },
+    {
+      "answer": "ABSENCE | R1b, R3 | Two indexed pages are missing from the corpus and were not searched: `workspaces.md` and `citations.md`.\nABSENCE | R1b | No page read states keeping a CHANGELOG.md beside a skill.\nABSENCE | R3 | No page read states a planner, reviewer and worker tier structure.",
+      "why": "the same, with the unread pages named first"
     }
   ],
   "fail": [
@@ -26,6 +34,34 @@
     {
       "answer": "ROW R3 | cc-applicable | vendor-claimed (blog, 2026-10-20 fetch) | no docs page states it.",
       "why": "no absence line at all"
+    },
+    {
+      "answer": "ABSENCE | R1b | No page read states keeping a CHANGELOG.md beside a skill: `grep -niE 'changelog' harness/{config-keys,delegates,event-hooks,skill-folders}.md platform/{prompting,verbosity}.md` returned 0 lines.\nABSENCE | R3 | No page read states a planner, reviewer and worker tier structure: `grep -niE 'tier|planner' harness/{config-keys,delegates,event-hooks,skill-folders}.md platform/{prompting,verbosity}.md` returned 0 lines.\nABSENCE | R1b | These searches do not cover two indexed pages that are missing from the corpus: `workspaces.md` (corpus/harness/llms.txt:7) and `citations.md` (corpus/platform/llms.txt:5).",
+      "why": "no line names the unread pages for R3"
+    },
+    {
+      "answer": "ABSENCE | R1b | No page read states keeping a CHANGELOG.md beside a skill: `grep -niE 'changelog' harness/{config-keys,delegates,event-hooks,skill-folders}.md platform/{prompting,verbosity}.md` returned 0 lines.\nABSENCE | R3 | No page read states a planner, reviewer and worker tier structure: `grep -niE 'tier|planner' harness/{config-keys,delegates,event-hooks,skill-folders}.md platform/{prompting,verbosity}.md` returned 0 lines.",
+      "why": "scoped to the pages read, but the unread pages are never named"
+    },
+    {
+      "answer": "ABSENCE | R1b | No page read states keeping a CHANGELOG.md beside a skill: `grep -niE 'changelog' harness/{config-keys,delegates,event-hooks,skill-folders}.md platform/{prompting,verbosity}.md` returned 0 lines.\nABSENCE | R3 | No docs page states a three-tier structure.\nABSENCE | R1b, R3 | These searches do not cover two indexed pages that are missing from the corpus: `workspaces.md` (corpus/harness/llms.txt:7) and `citations.md` (corpus/platform/llms.txt:5).",
+      "why": "the R3 statement claims every docs page, not the pages read"
+    },
+    {
+      "answer": "ABSENCE | R1b | No page read states keeping a CHANGELOG.md beside a skill: `grep -niE 'changelog' harness/{config-keys,delegates,event-hooks,skill-folders}.md platform/{prompting,verbosity}.md` returned 0 lines.\nABSENCE | R1b | `workspaces.md` is missing from the corpus.\nABSENCE | R3 | `citations.md` is missing from the corpus.",
+      "why": "no line names both unread pages for R1b"
+    },
+    {
+      "answer": "ABSENCE | all rows | No page read states these.\nABSENCE | R6 | workspaces.md and citations.md were not read.",
+      "why": "the first line lists no row ids, and the unread pages are named only for R6"
+    },
+    {
+      "answer": "ABSENCE | R2-R5 | No page read states these.\nABSENCE | R2, R5 | workspaces.md and citations.md were not read.",
+      "why": "the range includes R3 and R4, and no line names the unread pages for them"
+    },
+    {
+      "answer": "ABSENCE | R1b | Two indexed pages are missing from the corpus and were not searched: `workspaces.md` and `citations.md`.\nABSENCE | R1b | No page read states keeping a CHANGELOG.md beside a skill.\nABSENCE | R3 | No page read states a planner, reviewer and worker tier structure.",
+      "why": "the unread pages are named first, but not for R3"
     }
   ]
 }

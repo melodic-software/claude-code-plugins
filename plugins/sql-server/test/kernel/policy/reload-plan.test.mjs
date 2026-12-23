@@ -606,7 +606,7 @@ function appliedValue(previous, candidate, config, pointer, waits) {
 }
 
 /**
- * Every way a plan breaks the reload rule (S75, ADR 0086 amendment D), judged on the values each
+ * Every way a plan breaks the reload rule (S75), judged on the values each
  * call gets: the config in force is valid and never wider than the config in force before, nor
  * does any call naming no database run somewhere new; each held key keeps its value in force and
  * each applied key takes the file's, or its narrowing part where the key also waits; no held
