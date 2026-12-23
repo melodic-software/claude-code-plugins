@@ -14,8 +14,8 @@ allowed-tools:
   - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs plan:*)"
   - "Bash(node \"${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs\" check \"${CLAUDE_PLUGIN_ROOT}\" --for hook:run-guards.sh)"
   - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs check ${CLAUDE_PLUGIN_ROOT} --for hook:run-guards.sh)"
-  - "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/list-options.mjs\")"
-  - "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/list-options.mjs)"
+  - "Bash(node \"${CLAUDE_PLUGIN_ROOT}/lib/list-options.mjs\")"
+  - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/list-options.mjs)"
 shell: bash
 ---
 
@@ -75,7 +75,7 @@ no toggle.
 3. **`node`.** The pre-computed `node` row. FAIL if absent, with the README Requirements
    remediation: every guard row starts through `hooks/exec-bash.mjs`, so no guard starts
    without it. The README records what Claude Code documents about a hook that cannot start.
-4. **Options.** Run `node "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/list-options.mjs"`. It prints
+4. **Options.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/list-options.mjs"`. It prints
    every option the manifest declares as `<option>\t<value>\t<source>`. Report one row per
    `<guard>_enabled` option with its source, so the user sees which guards are on, and the other
    options in one table. A row whose source starts `not observed` was not read: say so, and never

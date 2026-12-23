@@ -98,7 +98,7 @@ owns.
 | `modified` | `file` is a locally edited copy, or a hook at the dispatcher's path that carries its sentinel line but is not the dispatcher. Show how it differs from the plugin's version; overwrite with `copy --force` only on the user's yes. |
 | `unsafe-path` | `file` is a symlink on the way to a file `copy` writes, so a write could land outside the repository; `copy` reports `unsafe-path` and writes nothing for that entry. Show the user where the link points and ask them to remove it; never write through it. |
 | `migrate` | After the shared entry verifies `ok`, remove the listed local copies, their `<event>.d/` markers and any `lefthook-local` job, on the user's yes. With `from: shared` (a remote plan), remove `dir` (`.githooks/<plugin>/`), the listed `jobs` from the lefthook config, and any exclusion that names `dir`; these are committed changes, made on the user's yes. |
-| `superseded`, with or without `retired: true` | Something an earlier plugin or entry name installed is still here. Read [git-hook-superseded.md](git-hook-superseded.md) and follow it. |
+| `superseded`, with or without `retired: true` | Something an earlier plugin or entry name installed is still here. Follow the `steps` of the `superseded-steps` decision beside it, the one whose `retired` matches. |
 | `declined` | This clone declined the entry. In an attended run ask whether to install it (an install clears the decline); unattended, leave it. |
 | `missing-tool` | Report `install` as the way to get the tool; never install it yourself. |
 | `no-ci-rerun` | Tell the user no CI workflow in this repository runs `tool`, so a skipped or human-passed commit is not re-checked anywhere. |

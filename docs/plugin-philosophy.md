@@ -703,8 +703,7 @@ the plugin ships. A `setup` skill's prose is a second copy of that account and g
 saying so, which is why `check` asks the artifact: it runs the shipped command that reports the answer
 (a resolver, the prerequisites checker, the git-hook `verify`), or reads the artifact first where no
 command does, then reports a PASS/FAIL/INFO table with one remediation line per FAIL, modifying
-nothing. Where the check reads an artifact that names several files, it reads all of them: an entry script that sources a library will not by itself
-tell the reader what runs.
+nothing. An artifact that names several files is read in full: an entry script hides what it sources.
 
 The readback is a property of the `setup` skill, not of the `apply` verb: it belongs to whichever
 action made or routed the change, so a check-only skill (below) carries it in `check`. Where the

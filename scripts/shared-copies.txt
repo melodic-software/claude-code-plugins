@@ -1,5 +1,4 @@
-# Shared-library copies (ADR 0019): one `<canonical> <copy>` per line, repo-relative. Edit
-# only the canonical; register a copy here, then run scripts/sync-shared-copies.sh.
+# Shared-library copies (ADR 0019): one `<canonical> <copy>` per line, repo-relative. Edit only the canonical; register a copy here, then run scripts/sync-shared-copies.sh.
 lib/html-escape.mjs plugins/architecture/lib/html-escape.mjs
 lib/html-escape.mjs plugins/debugging/lib/html-escape.mjs
 lib/html-escape.mjs plugins/discovery/lib/html-escape.mjs
@@ -1029,16 +1028,6 @@ lib/git-hooks/git-hook-decisions.md plugins/powershell-format/skills/setup/refer
 lib/git-hooks/git-hook-decisions.md plugins/actionlint/skills/setup/reference/git-hook-decisions.md
 lib/git-hooks/git-hook-decisions.md plugins/instruction-placement/skills/setup/reference/git-hook-decisions.md
 lib/git-hooks/git-hook-decisions.md plugins/code-tidying/skills/setup/reference/git-hook-decisions.md
-lib/git-hooks/git-hook-superseded.md plugins/spelling/skills/setup/reference/git-hook-superseded.md
-lib/git-hooks/git-hook-superseded.md plugins/python-format/skills/setup/reference/git-hook-superseded.md
-lib/git-hooks/git-hook-superseded.md plugins/bash-format/skills/setup/reference/git-hook-superseded.md
-lib/git-hooks/git-hook-superseded.md plugins/go-format/skills/setup/reference/git-hook-superseded.md
-lib/git-hooks/git-hook-superseded.md plugins/javascript-format/skills/setup/reference/git-hook-superseded.md
-lib/git-hooks/git-hook-superseded.md plugins/markdown-format/skills/setup/reference/git-hook-superseded.md
-lib/git-hooks/git-hook-superseded.md plugins/powershell-format/skills/setup/reference/git-hook-superseded.md
-lib/git-hooks/git-hook-superseded.md plugins/actionlint/skills/setup/reference/git-hook-superseded.md
-lib/git-hooks/git-hook-superseded.md plugins/instruction-placement/skills/setup/reference/git-hook-superseded.md
-lib/git-hooks/git-hook-superseded.md plugins/code-tidying/skills/setup/reference/git-hook-superseded.md
 lib/parse-concern-value.sh plugins/ai-slop/lib/parse-concern-value.sh
 lib/yaml-subset.awk plugins/ai-slop/lib/yaml-subset.awk
 lib/resolve-convention-home.sh plugins/ai-slop/lib/resolve-convention-home.sh
