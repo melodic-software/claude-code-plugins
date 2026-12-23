@@ -1,10 +1,13 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { SCRAPE_REGEX_SOURCES, scrapeCurriculumInBrowser } from "./build-course-json.js";
 
 const tempDirs = [];
 const tempDir = (prefix) => {
@@ -60,11 +63,106 @@ function courseDirWith(course) {
 
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 
+describe("scrapeCurriculumInBrowser", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads the course slug, the instructor and a duration of an hour or more", () => {
+    const element = (tagName, textContent, extra = {}) => ({
+      tagName,
+      textContent,
+      closest: () => null,
+      ...extra,
+    });
+    const title = element("H3", "Core");
+    const link = element("A", "Core (1:02:03)", {
+      href: "https://courses.example.test/courses/stub-course/lectures/333",
+      querySelector: () => title,
+    });
+    const heading = element("H2", "01 - Intro");
+    vi.stubGlobal("document", {
+      querySelectorAll: () => [heading, link],
+      querySelector: (selector) => (selector === "h2" ? heading : element("H3", " Ada ")),
+    });
+
+    const scraped = scrapeCurriculumInBrowser({
+      sources: SCRAPE_REGEX_SOURCES,
+      instructorFragment: "instructor",
+      instructorSelector: ".instructor h3",
+    });
+
+    expect(scraped).toMatchObject({ courseSlug: "stub-course", instructor: "Ada" });
+    expect(scraped.modules[0].lessons[0]).toMatchObject({ lectureId: "333", duration: "1h 02m 03s" });
+  });
+});
+
+describe("resource CLIs", () => {
+  it("download-resources follows relative redirects and keeps every file inside its directory", async () => {
+    const server = createServer((req, res) => {
+      if (req.url === "/loop") res.writeHead(302, { location: "/loop" }).end();
+      else if (req.url.startsWith("/old")) res.writeHead(302, { location: `/new${req.url}` }).end();
+      else res.end(req.url);
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${/** @type {import("node:net").AddressInfo} */ (server.address()).port}`;
+    const root = courseDirWith({ title: "Downloads", modules: [] });
+    const lessonDir = path.join(root, "modules", "01-intro", "01-welcome");
+    mkdirSync(lessonDir, { recursive: true });
+    const downloads = [
+      { label: "../../escape.zip", href: `${origin}/old/1` },
+      { label: "Source.zip", href: `${origin}/2` },
+      { label: "Source.zip", href: `${origin}/3` },
+      { label: "loop.zip", href: `${origin}/loop` },
+    ];
+    writeFileSync(path.join(lessonDir, "resources.json"), JSON.stringify({ downloads }));
+
+    const child = spawn(process.execPath, [
+      path.join(dir, "download-resources.js"),
+      "--course-dir",
+      root,
+    ]);
+    let output = "";
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (text) => (output += text));
+    const status = await new Promise((resolve) => child.on("close", resolve));
+    server.close();
+
+    const target = path.join(root, "code", "downloads");
+    const contents = readdirSync(target).map((f) => [f, readFileSync(path.join(target, f), "utf8")]);
+    expect(Object.fromEntries(contents)).toEqual({
+      "..-..-escape.zip": "/new/old/1",
+      "Source.zip": "/2",
+      "Source (2).zip": "/3",
+    });
+    expect(output).toContain("FAIL: loop.zip — More than 5 redirects");
+    expect(status).toBe(0);
+  });
+
+  it("analyze-code-repo keeps the blank lines between README sections", () => {
+    const root = courseDirWith({
+      title: "Repo",
+      modules: [],
+      resources: { githubUrl: "https://github.com/org/repo" },
+    });
+    mkdirSync(path.join(root, "code"));
+    const result = spawnSync(
+      process.execPath,
+      [path.join(dir, "analyze-code-repo.js"), "--course-dir", root, "--skip-clone"],
+      { encoding: "utf8", timeout: 20000 },
+    );
+
+    expect(result.status).toBe(0);
+    expect(readFileSync(path.join(root, "code", "README.md"), "utf8")).toContain(
+      "\n\n## Files\n\nTotal: 0\n\nSee ",
+    );
+  });
+});
+
 describe("browser-driven CLIs write their artifact through a stubbed playwright", () => {
   it("build-course-json writes course.json from the scraped curriculum", () => {
     const out = path.join(tempDir("cli-browser-out-"), "course");
     const curriculum = {
       title: "Stub Curriculum",
+      instructor: "Ada Instructor",
+      courseSlug: "stub-course",
       modules: [
         {
           position: 1,
@@ -72,7 +170,7 @@ describe("browser-driven CLIs write their artifact through a stubbed playwright"
           slug: "01-intro",
           lessons: [lesson(1, "Welcome", "111", "1m 30s"), lesson(2, "Setup", "222", "2m 0s")],
         },
-        { position: 2, title: "Deep Dive", slug: "02-deep-dive", lessons: [lesson(1, "Core", "333", "3m 0s")] },
+        { position: 2, title: "Deep Dive", slug: "02-deep-dive", lessons: [lesson(1, "Core", "333", "1h 3m 0s")] },
       ],
     };
     const { result, output } = runBrowserCli(
@@ -87,7 +185,13 @@ describe("browser-driven CLIs write their artifact through a stubbed playwright"
     expect(course.platform).toBe("teachable");
     expect(course.courseId).toBe("2518872");
     expect(course.totalLessons).toBe(3);
-    expect(course.duration).toBe("0h 6m");
+    expect(course.duration).toBe("1h 6m");
+    expect(course).toMatchObject({ slug: "course", instructor: "Ada Instructor" });
+    expect(course.platformConfig).toMatchObject({
+      baseUrl: "https://courses.example.test",
+      courseSlug: "stub-course",
+      loginUrl: "https://courses.example.test/sign_in",
+    });
     expect(course.modules.map((m) => m.slug)).toEqual(["01-intro", "02-deep-dive"]);
   });
 
@@ -95,13 +199,13 @@ describe("browser-driven CLIs write their artifact through a stubbed playwright"
     const root = courseDirWith({
       title: "Discovery Course",
       platform: "teachable",
-      platformConfig,
+      platformConfig: { ...platformConfig, skipLessonTitles: ["Survey"] },
       url: "https://courses.example.test/courses/enrolled/1",
       modules: [
         {
           position: 1,
           title: "Intro",
-          lessons: [lesson(1, "Welcome", "111"), lesson(2, "Rate this course", "999", "")],
+          lessons: [lesson(1, "Welcome", "111"), lesson(2, "Survey", "999")],
         },
         { position: 2, title: "Deep Dive", lessons: [lesson(1, "Core", "333")] },
       ],
@@ -154,6 +258,7 @@ describe("browser-driven CLIs write their artifact through a stubbed playwright"
       { when: "?? null", value: "Ada Instructor" },
       { when: "querySelector(sel)", value: true },
     ]);
+    expect(output).toContain("Preflight: hotmart=✓ lectureContent=✓ attachments=0");
     expect(output).toContain("Done (metadata only)");
     expect(result.status).toBe(0);
     const course = readJson(path.join(root, "course.json"));

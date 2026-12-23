@@ -1,12 +1,14 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join, parse } from "node:path";
 
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 
 import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./utils.js";
+
+const UNSAFE_FILENAME_CHARS = /[\\/\p{Cc}]+/gu;
 
 let args;
 let log;
@@ -41,12 +43,26 @@ function bindCli() {
  * @property {CollectedResource[]} allArticles
  */
 
-function download(url, destPath, timeout = 30000) {
+const MAX_REDIRECTS = 5;
+
+function followRedirect(location, { url, destPath, timeout, redirectsLeft }) {
+  if (redirectsLeft === 0) throw new Error(`More than ${MAX_REDIRECTS} redirects`);
+  return download(new URL(location, url).href, destPath, {
+    timeout,
+    redirectsLeft: redirectsLeft - 1,
+  });
+}
+
+function download(url, destPath, { timeout = 30000, redirectsLeft = MAX_REDIRECTS } = {}) {
   return new Promise((resolve, reject) => {
     const client = url.startsWith("https") ? https : http;
     const req = client.get(url, { timeout }, (/** @type {ClientResponse} */ res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        download(res.headers.location, destPath, timeout).then(resolve).catch(reject);
+      const { location } = res.headers;
+      if (res.statusCode >= 300 && res.statusCode < 400 && location) {
+        res.resume();
+        Promise.resolve()
+          .then(() => followRedirect(location, { url, destPath, timeout, redirectsLeft }))
+          .then(resolve, reject);
         return;
       }
       if (res.statusCode !== 200) {
@@ -101,7 +117,22 @@ function walkModules(dir, buckets) {
 }
 
 function resourceFilename(resource) {
-  return resource.label || basename(new URL(resource.href).pathname);
+  const name = resource.label || basename(new URL(resource.href).pathname);
+  return name.replace(UNSAFE_FILENAME_CHARS, "-").replace(/^\.+$/, "") || "download";
+}
+
+function withUniquePaths(items) {
+  const taken = new Set();
+  return items.map(({ href, filename, targetDir }) => {
+    const { name, ext } = parse(filename);
+    let unique = filename;
+    for (let n = 2; taken.has(join(targetDir, unique).toLowerCase()); n++) {
+      unique = `${name} (${n})${ext}`;
+    }
+    const destPath = join(targetDir, unique);
+    taken.add(destPath.toLowerCase());
+    return { href, filename: unique, destPath };
+  });
 }
 
 function uniqueByHref(resources) {
@@ -115,18 +146,19 @@ function buildDownloadItems({
   slidesDir,
   resourcesDir,
 }) {
-  return [
+  return withUniquePaths([
     ...uniqueDownloads.map((d) => {
       const filename = resourceFilename(d);
       const ext = extname(filename).toLowerCase();
       const targetDir = ext === ".sql" || ext === ".json" ? resourcesDir : downloadsDir;
-      return { href: d.href, filename, destPath: join(targetDir, filename) };
+      return { href: d.href, filename, targetDir };
     }),
-    ...uniquePdfs.map((p) => {
-      const filename = resourceFilename(p);
-      return { href: p.href, filename, destPath: join(slidesDir, filename) };
-    }),
-  ];
+    ...uniquePdfs.map((p) => ({
+      href: p.href,
+      filename: resourceFilename(p),
+      targetDir: slidesDir,
+    })),
+  ]);
 }
 
 async function downloadOneItem(item, stats) {

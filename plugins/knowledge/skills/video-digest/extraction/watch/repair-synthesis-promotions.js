@@ -24,7 +24,7 @@ import {
 import { readJsonFile, writeJsonFile } from "../lib/watch-frame-index.js";
 import { parseSessionsFromClaimInventory } from "../lib/watch-slice-sessions.js";
 import { listSynthesisPngs } from "../lib/watch-vision-validation.js";
-import { slugifyTitle } from "../transcript/derive-video-slug.js";
+import { capSlug } from "../transcript/derive-video-slug.js";
 import { renderKeyFramesManifest } from "./render-key-frames-manifest.js";
 
 /**
@@ -67,9 +67,9 @@ function resolveSessionForSource(index, sourceFile) {
   }
   const ts = frame.timestampSec;
   const session = index.sessions.find(
-    (s) => ts >= s.startSec && (s.endSec === null || ts < s.endSec),
+    (s) => ts >= s.startSec && (s.endSec === null || ts <= s.endSec),
   );
-  return session ? slugifyTitle(session.name).slice(0, 32) : "misc";
+  return session ? capSlug(session.name, 32) : "misc";
 }
 
 /**
@@ -138,17 +138,17 @@ function applyFileRenames(synthesisDir, renamePairs) {
 }
 
 /**
- * @param {string} synthesisDir
+ * @param {string} absSlice
  * @param {PromotionDecisionsDoc} doc
  */
-function pruneUnpromotedSynthesisFiles(synthesisDir, doc) {
+function pruneUnpromotedSynthesisFiles(absSlice, doc) {
   const promotedNames = new Set(
     promotedDecisions(doc).map((d) => normalizeSynthesisDestName(d.destName)),
   );
 
-  for (const name of fs.readdirSync(synthesisDir)) {
-    if (name.endsWith(".png") && !promotedNames.has(name)) {
-      fs.unlinkSync(path.join(synthesisDir, name));
+  for (const name of listSynthesisPngs(absSlice)) {
+    if (!promotedNames.has(name)) {
+      fs.unlinkSync(lanePath(absSlice, LANES.keyFrames, "frames", name));
     }
   }
 }
@@ -241,7 +241,7 @@ export function repairSynthesisPromotions(sliceDir, { dryRun = false } = {}) {
   if (!dryRun) {
     writeJsonFile(decisionsPath, doc);
     applyFileRenames(synthesisDir, renamePairs);
-    pruneUnpromotedSynthesisFiles(synthesisDir, doc);
+    pruneUnpromotedSynthesisFiles(absSlice, doc);
     writePromotionArtifacts(absSlice, doc);
   }
 

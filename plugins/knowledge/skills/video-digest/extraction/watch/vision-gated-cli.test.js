@@ -195,6 +195,27 @@ describe("visionGatedPromote", () => {
     expect(fs.existsSync(path.join(dir, "key-frames", "frames", "demo-slide.png"))).toBe(true);
   });
 
+  it("lists only the surviving name when two promoted frames are identical", async () => {
+    const { dir } = makeVisionSliceDir();
+    const decisionsPath = path.join(dir, "key-frames", "promotion-decisions.json");
+    const doc = JSON.parse(fs.readFileSync(decisionsPath, "utf8"));
+    doc.decisions.push({
+      ...doc.decisions[0],
+      sourceFile: "anchor_00000001_0001.png",
+      destName: "demo-slide-again.png",
+    });
+    fs.writeFileSync(decisionsPath, JSON.stringify(doc));
+
+    const { promoted } = await visionGatedPromote(dir);
+
+    const map = JSON.parse(
+      fs.readFileSync(path.join(dir, "key-frames", "promotion-map.json"), "utf8"),
+    );
+    expect(promoted).toHaveLength(1);
+    expect(fs.readdirSync(path.join(dir, "key-frames", "frames"))).toEqual(promoted);
+    expect(Object.keys(map)).toEqual(promoted);
+  });
+
   it("refuses a sourceFile that climbs out of the frames directory and copies nothing", async () => {
     const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "vision-outside-"));
     tempDirs.push(outsideDir);
