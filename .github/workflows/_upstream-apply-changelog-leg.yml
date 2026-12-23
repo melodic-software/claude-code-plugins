@@ -115,24 +115,24 @@ jobs:
           options-json: ${{ format('{{"leg":{0},"role":"issue-lane","credential-set":{1},"fallback-set":{2},"key-off":{3},"reason":{4}}}', toJSON(inputs.leg), toJSON(secrets.credential != ''), toJSON(secrets.fallback-credential != ''), toJSON(steps.key-switch.outputs.key-off != 'false'), toJSON(inputs.prev-reason)) }}
 
       - name: Stage the base plugins
-        if: steps.models.outcome == 'success'
+        if: steps.credential.outputs.present == 'true'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
         run: node .base/.github/capabilities/upstream-changelog/stage-plugins.ts
 
       - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success'
+        if: steps.credential.outputs.present == 'true'
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
-        if: steps.models.outcome == 'success'
+        if: steps.credential.outputs.present == 'true'
         uses: melodic-software/ci-workflows/.github/actions/install-subprocess-isolation@main
         with:
           install-bwrap: "true"
           remove-sudo: "true"
 
       - name: Check out main with history
-        if: steps.models.outcome == 'success'
+        if: steps.credential.outputs.present == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.base-sha }}
@@ -142,7 +142,7 @@ jobs:
 
       - name: Prepare the working tree
         id: prepare
-        if: steps.models.outcome == 'success'
+        if: steps.credential.outputs.present == 'true'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
           RELEASE: ${{ inputs.release }}

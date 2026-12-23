@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/install-root-tools.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh .github/scripts/lib/install-pinned-shfmt.sh .github/scripts/lib/install-pinned-typos.sh
+# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/install-root-tools.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/plugin-eval/print-bash-traces.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh .github/scripts/lib/install-pinned-shfmt.sh .github/scripts/lib/install-pinned-typos.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,6 +49,11 @@ if [[ "$(cat "$T/out2")" == $'go=true\nlist<<EOF\nplugins/foo\nEOF' ]]; then
 else
   fail "choose-plugins wrote [$(cat "$T/out2")]"
 fi
+
+mkdir -p "$T/traces/demo"
+printf '{"cases":[{"name":"c1","arms":{"with":[{"tracePath":"%s"}]}}]}' "$T/absent.jsonl" >"$T/traces/demo/results.json"
+expect "an unknown trace mode is refused" 2 "unknown mode: all" \
+  "$P" OUT="$T/traces" -- "$S/plugin-eval/print-bash-traces.sh" all
 
 expect "a plugin with no eval suite is skipped" 0 "::notice::plugins/none has no eval suite; skipped." \
   "$P" LIST=plugins/none ROOT="$T/root" DETERMINISTIC=false GITHUB_OUTPUT="$T/out3" -- "$S/plugin-eval/stage-suites.sh"

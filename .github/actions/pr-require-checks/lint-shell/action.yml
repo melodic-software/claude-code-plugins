@@ -24,6 +24,7 @@ runs:
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the pinned YAML reader
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
