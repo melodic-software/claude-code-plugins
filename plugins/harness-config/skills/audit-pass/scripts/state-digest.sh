@@ -62,7 +62,9 @@ resolve_sha256() {
 }
 
 sha256_stdin() {
-  "${SHA256_CMD[@]}" | cut -d' ' -f1
+  local out
+  out=$("${SHA256_CMD[@]}") || return
+  printf '%s\n' "${out%% *}"
 }
 
 sha256_string() {
@@ -85,10 +87,7 @@ collect_entries() {
   local list="$1"
   shift
   local excludes=("$@")
-  local line surface path seen_file ex
-
-  mk_temp
-  seen_file="$MK_TEMP"
+  local line surface path ex seen=$'\n'
 
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ -z "$line" ]] && continue
@@ -103,13 +102,11 @@ collect_entries() {
       [[ "$surface" == "$ex" ]] && continue 2
     done
 
-    grep -qxF -- "$surface" "$seen_file" 2>/dev/null && continue
-    printf '%s\n' "$surface" >>"$seen_file"
+    [[ "$seen" == *$'\n'"$surface"$'\n'* ]] && continue
+    seen+="$surface"$'\n'
 
     printf '%s\t%s\n' "$surface" "$(hash_path "$path")"
   done <"$list"
-
-  rm -f "$seen_file"
 }
 
 digest_from_entries() {
@@ -119,21 +116,6 @@ digest_from_entries() {
     printf '%s%s%s%s' "$sep" "${line%%$'\t'*}" "$US" "${line#*$'\t'}"
     sep="$RS"
   done | sha256_stdin
-}
-
-read_list_to_temp() {
-  local list="$1" tmp
-  tmp=$(mktemp) || die "could not create a temporary file"
-  if [[ "$list" == "-" ]]; then
-    cat >"$tmp"
-  else
-    [[ -r "$list" ]] || {
-      rm -f "$tmp"
-      die "--list is not readable: $list"
-    }
-    cat "$list" >"$tmp"
-  fi
-  printf '%s' "$tmp"
 }
 
 cmd_digest() {
@@ -165,8 +147,13 @@ cmd_digest() {
   fi
 
   local src entries
-  src=$(read_list_to_temp "$list")
-  TEMP_FILES+=("$src")
+  mk_temp
+  src="$MK_TEMP"
+  if [[ "$list" == "-" ]]; then
+    cat >"$src"
+  else
+    cat "$list" >"$src"
+  fi
   mk_temp
   entries="$MK_TEMP"
 
@@ -187,7 +174,6 @@ cmd_digest() {
   done
 
   digest_from_entries "$entries"
-  rm -f "$src" "$entries"
 }
 
 cmd_dirty() {
@@ -218,7 +204,6 @@ cmd_dirty() {
     detail=$(tr '\n' ' ' <"$err")
     die "git status failed in $target (exit $rc): ${detail% }"
   fi
-  rm -f "$err"
 
   local field status path expect_rename_src=0
   while IFS= read -r -d '' field; do
@@ -236,7 +221,6 @@ cmd_dirty() {
       *) : ;;
     esac
   done <"$raw"
-  rm -f "$raw"
 }
 
 cmd_hash_file() {
