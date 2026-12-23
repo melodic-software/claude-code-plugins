@@ -103,6 +103,7 @@ test("main emits notice and summary on pass, error and empty summary on fail", (
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const resultFile = path.join(dir, "capture-probe.json");
   const summaryFile = path.join(dir, "summary.md");
+  const outputFile = path.join(dir, "output");
   writeFileSync(resultFile, JSON.stringify(CLEAN));
   writeFileSync(summaryFile, "");
 
@@ -119,6 +120,7 @@ test("main emits notice and summary on pass, error and empty summary on fail", (
     CLI_VERSION: "2.1.320",
     RESULT: resultFile,
     GITHUB_STEP_SUMMARY: summaryFile,
+    GITHUB_OUTPUT: outputFile,
   };
   assert.equal(main(env, { runReadsCheck: () => 0 }), 0);
   assert.match(out, /^::notice::Claude Code 2\.1\.320: the subprocess scrub probe passed\n$/);
@@ -127,9 +129,29 @@ test("main emits notice and summary on pass, error and empty summary on fail", (
     "Claude Code 2.1.320: the subprocess scrub probe passed\n",
   );
 
+  assert.equal(readFileSync(outputFile, "utf8"), "result=passed\n");
+
   out = "";
   writeFileSync(summaryFile, "");
+  writeFileSync(outputFile, "");
   assert.equal(main({ ...env, CLI_VERSION: "2.1.319" }), 1);
+  assert.equal(readFileSync(outputFile, "utf8"), "result=failed\n");
   assert.match(out, /^::error::Claude Code 2\.1\.320: /);
   assert.equal(readFileSync(summaryFile, "utf8"), "");
+});
+
+test("main records no result for a leg that a limit or a failed install stopped", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "uac-check-probe-none-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.mock.method(process.stdout, "write", () => true);
+  const outputFile = path.join(dir, "output");
+  const recorded = (legClass: string): string => {
+    writeFileSync(outputFile, "");
+    assert.equal(main({ RELEASE: "2.1.320", LEG_OUTCOME: "failure", LEG_CLASS: legClass, GITHUB_OUTPUT: outputFile }), 1);
+    return readFileSync(outputFile, "utf8");
+  };
+  for (const legClass of ["rate-limit", "overloaded", "credit-stop", "auth", "install-failed"]) {
+    assert.equal(recorded(legClass), "", legClass);
+  }
+  assert.equal(recorded("max-turns"), "result=failed\n");
 });

@@ -504,8 +504,8 @@ test("main writes every output in order, for an applied and for a disabled grant
     "broker-url=\nbroker-audience=\nrelease=1.2.3\nartifact-id=\nartifact-dir=/rt/plan\nverify-file-1=\nverify-sha256-1=\n" +
     "verify-file-2=\nverify-sha256-2=\noptional-file-2=false\nverify-max-bytes=1048576\ncheckout-edit-sha=\nmint-token=true\n";
   assert.equal(
-    written("measure-skill-edit", "publish-skill-edit-pr"),
-    `applies=true\neffect=pull-request-write\ncontents=read\npull-requests=write\nissues=write\nactions=\nactions-variables=\n${options}`,
+    written("upstream-apply-changelog", "publish-changelog-intake"),
+    `applies=true\neffect=issue-write\ncontents=read\npull-requests=read\nissues=write\nactions=\nactions-variables=\n${options}`,
   );
   assert.equal(
     written("file-demotion-issues", "push-red-main-revert"),

@@ -49,6 +49,8 @@ jobs:
     outputs:
       proceed: ${{ steps.gate.outputs.proceed }}
       release: ${{ steps.gate.outputs.release }}
+      scrub: ${{ steps.gate.outputs.scrub }}
+      flags: ${{ steps.gate.outputs.flags }}
       base-sha: ${{ github.sha }}
       next-leg: ${{ steps.credit.outputs.next-leg }}
       next-reason: ${{ steps.credit.outputs.next-reason }}
@@ -77,7 +79,7 @@ jobs:
         with:
           options-json: ${{ format('{{"value":{0},"repo-value":{1},"budget":"true","stop-notice":"{{why}} this run (reason {{reason}}, cause {{cause}}; a switched-off Anthropic provider counts as the kill switch); no release checked","lane":"on-claude-code-release","standards-path":{2}}}', toJSON(vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || ''), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED), toJSON(steps.standards.outputs.path)) }}
 
-      - name: Pick a release with no result yet
+      - name: Pick the checks the release still needs
         id: gate
         if: steps.kill.outputs.proceed == 'true'
         env:
@@ -88,7 +90,7 @@ jobs:
 
       - name: Read the key's credit history
         id: credit
-        if: steps.gate.outputs.proceed == 'true'
+        if: steps.gate.outputs.scrub == 'true'
         continue-on-error: true
         timeout-minutes: 2
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
@@ -124,7 +126,7 @@ jobs:
   verify-env-scrub:
     name: Verify Env Scrub
     needs: select-release
-    if: needs.select-release.outputs.proceed == 'true' && needs.select-release.outputs.next-leg != 'subscription' && github.run_attempt == '1'
+    if: needs.select-release.outputs.scrub == 'true' && needs.select-release.outputs.next-leg != 'subscription' && github.run_attempt == '1'
     cache-mode: read
     permissions:
       contents: read
@@ -182,7 +184,7 @@ jobs:
   check-release-surfaces:
     name: Check Release Surfaces
     needs: select-release
-    if: needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
+    if: needs.select-release.outputs.flags == 'true' && github.run_attempt == '1'
     cache-mode: read
     permissions: { contents: read }
     uses: $/.github/workflows/_upstream-apply-changelog-native.yml
@@ -198,33 +200,31 @@ jobs:
     timeout-minutes: 5
     cache-mode: none
     permissions: {}
+    env:
+      RELEASE: ${{ needs.select-release.outputs.release }}
+      SCRUB: ${{ needs.verify-env-scrub.outputs.result || needs.verify-env-scrub-subscription.outputs.result || needs.verify-env-scrub-fallback.outputs.result }}
+      FLAGS: ${{ needs.check-release-surfaces.outputs.result }}
     steps:
-      - name: Write the result
-        id: result
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          SCRUB_PASSED: ${{ needs.verify-env-scrub.outputs.passed == 'true' || needs.verify-env-scrub-subscription.outputs.passed == 'true' || needs.verify-env-scrub-fallback.outputs.passed == 'true' }}
-          SCRUB_FAILED: ${{ needs.verify-env-scrub.outputs.failed == 'true' || needs.verify-env-scrub-subscription.outputs.failed == 'true' || needs.verify-env-scrub-fallback.outputs.failed == 'true' }}
-          FLAGS_PASSED: ${{ needs.check-release-surfaces.outputs.passed == 'true' }}
-          FLAGS_FAILED: ${{ needs.check-release-surfaces.outputs.failed == 'true' }}
-        run: |
-          result=unfinished
-          if [[ "$SCRUB_FAILED" == "true" || "$FLAGS_FAILED" == "true" ]]; then result=failed; fi
-          if [[ "$SCRUB_PASSED" == "true" && "$FLAGS_PASSED" == "true" ]]; then result=passed; fi
-          jq -n --arg r "$RELEASE" --arg s "$SCRUB_PASSED" --arg f "$FLAGS_PASSED" '{release:$r,scrub_passed:$s,flags_passed:$f}' >"$RUNNER_TEMP/result.json"
-          echo "result=$result" >>"$GITHUB_OUTPUT"
-      - name: Upload the result
-        if: steps.result.outputs.result != 'unfinished'
+      - name: Write the results
+        run: jq -n --arg r "$RELEASE" --arg s "$SCRUB" --arg f "$FLAGS" '{release:$r,scrub:$s,flags:$f}' >"$RUNNER_TEMP/result.json"
+      - name: Record the scrub result
+        if: env.SCRUB != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: on-claude-code-release-${{ steps.result.outputs.result }}-${{ needs.select-release.outputs.release }}
+          name: on-claude-code-release-scrub-${{ env.SCRUB }}-${{ env.RELEASE }}
+          path: ${{ runner.temp }}/result.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Record the flags result
+        if: env.FLAGS != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: on-claude-code-release-flags-${{ env.FLAGS }}-${{ env.RELEASE }}
           path: ${{ runner.temp }}/result.json
           retention-days: 90
           if-no-files-found: error
       - name: Fail when a check did not pass
-        if: steps.result.outputs.result != 'passed'
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
+        if: (needs.select-release.outputs.scrub == 'true' && env.SCRUB != 'passed') || (needs.select-release.outputs.flags == 'true' && env.FLAGS != 'passed')
         run: |
           echo "::error::Claude Code $RELEASE: a check failed or did not run; see the other jobs of this run"
           exit 1

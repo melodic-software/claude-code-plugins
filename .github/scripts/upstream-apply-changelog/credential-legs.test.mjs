@@ -121,6 +121,7 @@ function newChain(chain, s) {
   const ctx = {
     "github.run_attempt": "1",
     "needs.select-release.outputs.proceed": s.proceed,
+    "needs.select-release.outputs.scrub": s.proceed,
     ...Object.fromEntries(["next-leg", "next-reason"].map((n) => [`needs.select-release.outputs.${n}`, value(gateOutputs[n], prefixed("steps.credit.outputs", gate))])),
     [`secrets.${KEY}`]: s.key ? "set" : "",
     [`secrets.${TOKEN}`]: s.sub ? "set" : "",

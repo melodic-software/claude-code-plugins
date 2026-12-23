@@ -76,13 +76,22 @@
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
     },
-    "on-claude-code-release-*": {
+    "on-claude-code-release-scrub-*": {
       "retention-days": "max",
       "readers": [
-        ".github/capabilities/upstream-changelog/select-unchecked-release.ts skips a release that passed once or failed twice"
+        ".github/capabilities/upstream-changelog/select-unchecked-release.ts skips a check of a release that passed once or failed twice"
       ],
       "max-reader": ".github/capabilities/upstream-changelog/select-unchecked-release.ts",
-      "reason": "The artifact is the only record that a release was checked: once it expires a schedule run checks the release again, so it keeps the longest retention. A permissions: {} job writes the release and two booleans, never model text, so it is not scanned.",
+      "reason": "The artifact is the only record that a release was checked: once it expires a schedule run does that check again, so it keeps the longest retention. A permissions: {} job writes the release and the two results, never model text, so it is not scanned.",
+      "scan": "none"
+    },
+    "on-claude-code-release-flags-*": {
+      "retention-days": "max",
+      "readers": [
+        ".github/capabilities/upstream-changelog/select-unchecked-release.ts skips a check of a release that passed once or failed twice"
+      ],
+      "max-reader": ".github/capabilities/upstream-changelog/select-unchecked-release.ts",
+      "reason": "The artifact is the only record that a release was checked: once it expires a schedule run does that check again, so it keeps the longest retention. A permissions: {} job writes the release and the two results, never model text, so it is not scanned.",
       "scan": "none"
     },
     "upstream-apply-changelog-started": {

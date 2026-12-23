@@ -12,12 +12,9 @@ on:
         required: true
         type: string
     outputs:
-      passed:
-        description: "`true` when the check ran and passed."
-        value: ${{ jobs.check-claude-function-flags.outputs.passed }}
-      failed:
-        description: "`true` when the check ran and failed; an install that failed is no result."
-        value: ${{ jobs.check-claude-function-flags.outputs.failed }}
+      result:
+        description: "`passed` or `failed` when the check ran; empty when it did not, such as after an install that failed."
+        value: ${{ jobs.check-claude-function-flags.outputs.result }}
 
 permissions: {}
 
@@ -34,8 +31,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      passed: ${{ steps.check.outcome == 'success' }}
-      failed: ${{ steps.check.outcome == 'failure' }}
+      result: ${{ steps.check.outcome == 'success' && 'passed' || steps.check.outcome == 'failure' && 'failed' || '' }}
     env:
       npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:

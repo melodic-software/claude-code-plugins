@@ -18,7 +18,8 @@ export interface SelectDeps {
 }
 
 export interface Selection {
-  readonly proceed: boolean;
+  readonly scrub: boolean;
+  readonly flags: boolean;
   readonly release: string;
   readonly message: string;
 }
@@ -46,7 +47,7 @@ export async function selectRelease(
     throw new Error("the release is not one MAJOR.MINOR.PATCH");
   }
   if (isManual) {
-    return { proceed: true, release, message: `Claude Code ${release}: started by hand` };
+    return { scrub: true, flags: true, release, message: `Claude Code ${release}: started by hand` };
   }
 
   const list = deps.listArtifacts ?? ((path: string) => api(path));
@@ -56,18 +57,19 @@ export async function selectRelease(
         `/repos/${env.GITHUB_REPOSITORY ?? ""}/actions/artifacts?per_page=100&name=on-claude-code-release-${result}-${release}`,
       ),
     ).length;
-  if ((await count("passed")) > 0) {
-    return { proceed: false, release, message: `Claude Code ${release} already passed its checks` };
-  }
-  const failures = await count("failed");
-  if (failures >= FAILURE_STRIKE_LIMIT) {
-    return {
-      proceed: false,
-      release,
-      message: `::notice::Claude Code ${release} failed its checks ${String(failures)} times; start this workflow by hand to check it again`,
-    };
-  }
-  return { proceed: true, release, message: `Claude Code ${release} has no passed check yet` };
+  const needs = async (check: string): Promise<boolean> =>
+    (await count(`${check}-passed`)) === 0 && (await count(`${check}-failed`)) < FAILURE_STRIKE_LIMIT;
+  const scrub = await needs("scrub");
+  const flags = await needs("flags");
+  const open = [scrub && "scrub", flags && "flags"].filter(Boolean).join(", ");
+  return {
+    scrub,
+    flags,
+    release,
+    message: open
+      ? `Claude Code ${release} still needs: ${open}`
+      : `::notice::Claude Code ${release}: each check passed once or failed ${String(FAILURE_STRIKE_LIMIT)} times; start this workflow by hand to check it again`,
+  };
 }
 
 export async function main(
@@ -75,9 +77,14 @@ export async function main(
   deps: SelectDeps = {},
 ): Promise<number> {
   try {
-    const { proceed, release, message } = await selectRelease(env, deps);
+    const { scrub, flags, release, message } = await selectRelease(env, deps);
     process.stdout.write(`${message}\n`);
-    appendGithubKeyValues(env.GITHUB_OUTPUT, { proceed: String(proceed), release });
+    appendGithubKeyValues(env.GITHUB_OUTPUT, {
+      proceed: String(scrub || flags),
+      release,
+      scrub: String(scrub),
+      flags: String(flags),
+    });
     return 0;
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);

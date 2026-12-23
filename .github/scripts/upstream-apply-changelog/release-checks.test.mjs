@@ -24,7 +24,7 @@ const CHECK_STEP = "Check the probe";
 test("the scrub probe runs once per release the gate takes, on a read-only token, and only the result record waits on it", () => {
   const job = releaseWf.job(PROBE_JOB);
   assert.match(job, /^ {4}needs: select-release$/m);
-  assert.match(job, /^ {4}if: needs\.select-release\.outputs\.proceed == 'true' && needs\.select-release\.outputs\.next-leg != 'subscription' && github\.run_attempt == '1'$/m);
+  assert.match(job, /^ {4}if: needs\.select-release\.outputs\.scrub == 'true' && needs\.select-release\.outputs\.next-leg != 'subscription' && github\.run_attempt == '1'$/m);
   assert.match(job, /^ {4}cache-mode: read$/m);
   assert.deepEqual(/^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(job)[1].trim().split("\n").map((line) => line.trim().split(" #")[0]), ["contents: read"]);
   assert.deepEqual(/^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(scrubWf.job(PROBE_JOB))[1].trim().split("\n").map((line) => line.trim().split(" #")[0]), ["contents: read"]);
@@ -35,7 +35,7 @@ test("the scrub probe runs once per release the gate takes, on a read-only token
 test("the claude function flag check runs once per release the gate takes, against that release's CLI, and only the result record waits on it", () => {
   const caller = releaseWf.job("check-release-surfaces");
   assert.match(caller, /^ {4}needs: select-release$/m);
-  assert.match(caller, /^ {4}if: needs\.select-release\.outputs\.proceed == 'true' && github\.run_attempt == '1'$/m);
+  assert.match(caller, /^ {4}if: needs\.select-release\.outputs\.flags == 'true' && github\.run_attempt == '1'$/m);
   assert.match(caller, /^ {6}release: \$\{\{ needs\.select-release\.outputs\.release \}\}$/m);
   assert.match(nativeWf.stepNamed("check-claude-function-flags", "Install the release's CLI outside the checkout and verify its registry signatures").text, /^ {10}RELEASE: \$\{\{ inputs\.release \}\}$/m);
   assert.match(nativeWf.stepNamed("check-claude-function-flags", "Check the claude function's flags").text, /^ {8}run: node \.base\/\.github\/scripts\/upstream-apply-changelog\/check-claude-function-flags\.mjs "\$CLAUDE_BIN"$/m);
