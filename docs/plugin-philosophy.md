@@ -698,8 +698,8 @@ the hook script and the libraries it sources, the bundled scripts, or the skill 
 the plugin ships. A `setup` skill's prose is a second copy of that account and goes stale without
 saying so, which is why `check` reads the artifact first, probes what it actually does, and reports a
 PASS/FAIL/INFO table with one remediation line per FAIL, modifying nothing. Where the artifact names
-several files, the check reads all of them: an entry script that sources a library will not by itself
-tell the reader what runs.
+several files, the check reads all of them, since an entry script hides what it sources, or runs the
+shipped command that reports from them (guardrails' `lib/list-options.mjs`).
 
 The readback is a property of the `setup` skill, not of the `apply` verb: it belongs to whichever
 action made or routed the change, so a check-only skill (below) carries it in `check`. Where the

@@ -88,6 +88,8 @@ still tries an unavailable command until `node` is installed or the plugin regis
    inert (INFO, not FAIL), matching the README's "ships no policy of its own" stance.
 6. **Hook toggle.** Report the effective `eol_normalizer_enabled` value:
    `${user_config.eol_normalizer_enabled}` (unexpanded or empty means default `true`).
+   Report `eol_normalizer_lint_gitignored` too: `${user_config.eol_normalizer_lint_gitignored}`
+   (unexpanded or empty means default `false`: the hook skips files the repository gitignores).
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 

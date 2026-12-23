@@ -21,12 +21,13 @@ verification_skills:
 | Level | What an adopting skill does |
 |---|---|
 | `off` | everything `light` does, and also skips the skill's own real-check steps that its text names as `off`-skippable |
-| `light` | the default: skips the verifier dispatch and writes `verification: skipped (light)` where the verdict would go; it never checks inline in its place |
+| `light` | the default: skips the verifier dispatch and writes `verification: skipped (light)` where the verdict would go; it checks inline in its place only where the table below says so |
 | `standard` | runs the verifier dispatches the skill's text describes, its optional passes left optional |
 | `strict` | always runs the verifier passes that `standard` leaves optional, such as a carve-out for mechanical, behavior-preserving changes |
 
 Where the verifier is the product (a scan whose findings are the verifier's output), `light`
-emits the results labeled unverified instead of skipping them.
+emits the results labeled unverified instead of skipping them. Where the table below says so, the main
+session judges them instead, and the report says that the context that produced them judged them.
 
 ## Resolution
 
@@ -103,7 +104,7 @@ runs at every level.
 | `/education:quiz-me` | the fresh-context answer-key pass |
 | `/planning:plan` | the plan-reviewer dispatch in Step 3; `strict` dispatches it for every plan, which `plan_stress_test`'s `auto` otherwise skips on LOW plans; under `light` and `off` the user's own request for a plan review or stress-test still dispatches it |
 | `/session-flow:orchestrate`, `/session-flow:workflow`, `/session-flow:retro` | imperative 3's completion check in a primed session; pre-PR step 7's fresh-context completion check (defects and outcome on the final diff), with `strict` adding step 2's fresh-context reviewer, without which Stage 10 is not done under `strict`; retro's single-pass analysis and scoring under `retro_lenses: 1` |
-| `/harness-config:audit-automation-gaps` | the fresh-context refusal gate (2.3), whose verdicts `light` lists as `unverified`, and the Phase 4 step 5 reviewer |
+| `/harness-config:audit-automation-gaps` | where the refusal gate (2.3), the product, runs: a fresh context under `standard` and `strict`, the main session under `light`, which says so in the report; and the Phase 4 step 5 reviewer |
 | `/harness-config:audit-instructions` | the Phase C verifiers (per lane, B2 and I33) |
 | `/harness-config:audit-pass` | the Phase 5 apply-verify dispatch and the Phase 6 main-session verification |
 | `/harness-config:audit-prompting-postures` | the Phase D verifier, on proposals and on verdicts |

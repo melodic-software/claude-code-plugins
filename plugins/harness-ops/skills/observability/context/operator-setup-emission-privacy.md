@@ -99,9 +99,10 @@ which can include secrets pasted into prompts. Barriers:
 - **Retention**: `/harness-ops:observability clean` (or `otel/prune-otel-store.sh` in this skill)
   prunes the store to `CC_OTEL_RETENTION_DAYS` (default 7; `api_*_body` records age out at
   `CC_OTEL_BODY_RETENTION_DAYS`, default 2), bounding the full-capture exposure window. The
-  cold Parquet tier keeps structure only, with no `api_*_body` rows and prompts scrubbed unless
-  `CC_OTEL_COLD_KEEP_USER_PROMPTS=1`, so content exposure stays bounded by the hot windows.
-  Cold files are deleted `CC_OTEL_COLD_RETENTION_DAYS` (default 30) after their compaction.
+  cold Parquet tier drops `api_*_body` rows and scrubs prompts, but by default keeps every other
+  captured field (response text, tool payloads, command strings, error text, email, absolute paths) for
+  `CC_OTEL_COLD_RETENTION_DAYS` (default 30) more days. Set `CC_OTEL_COLD_KEEP_CONTENT=0` to scrub those
+  too ([privacy.md](privacy.md#otel-cold-tier-content-boundary)).
   See [operator-setup-retention.md](operator-setup-retention.md) "Pruning the store (retention): two tiers".
 
 ## Reverting to structure-only

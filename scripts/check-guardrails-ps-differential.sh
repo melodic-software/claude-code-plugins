@@ -103,7 +103,7 @@ if ((HARVEST)); then
     awk '$0 == ENVIRON["PS_DIFF_ANCHOR"] { print ENVIRON["PS_DIFF_RECORD"] } { print }' "$hu" >"$hu.new" &&
     mv "$hu.new" "$hu" || exit 2
   pids=()
-  for suite in "${CONSUMERS[@]}" flag-commit-pr-skill-bypass block-windows-drive-tmp block-exported-msys-pathconv run-guards; do
+  for suite in "${CONSUMERS[@]}" block-windows-drive-tmp block-exported-msys-pathconv run-guards; do
     PS_DIFF_HARVEST_LOG="$WORK/harvest-$suite.seq" \
       bash "$WORK/harvest/plugins/guardrails/hooks/$suite.test.sh" >/dev/null 2>&1 &
     pids+=($!)

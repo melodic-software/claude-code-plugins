@@ -115,6 +115,11 @@ or `modified` entry): the entry runs at commit outside Claude Code and reads no 
    `/toolchain:check` (if enabled) can run them on request.
 5. **Hook toggle.** Report the effective `python_format_enabled` value:
    `${user_config.python_format_enabled}` (unexpanded or empty means default `true`).
+   Report `python_format_lint_gitignored` too: `${user_config.python_format_lint_gitignored}`
+   (unexpanded or empty means default `false`: the hook skips files the repository gitignores).
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`). The session-start probe belongs to the `plugin-diagnostics` plugin: without
+   that plugin enabled there is no session-start notice, for a missing tool or a stale git-hook copy.
 6. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 7. **Node.js.** Run `command -v node` via Bash. FAIL when absent: every hook launch goes

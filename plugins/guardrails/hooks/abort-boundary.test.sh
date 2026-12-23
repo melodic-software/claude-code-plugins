@@ -54,9 +54,7 @@ run_hook() {
     cd "$TEST_TMPDIR" || exit 99
     export GIT_CEILING_DIRECTORIES="${TEST_TMPDIR%/*}"
     unset HOOK_TELEMETRY_SINK CLAUDE_PLUGIN_OPTION_DENY_ON_CRASH
-    export CLAUDE_PROJECT_DIR='' \
-      CLAUDE_PLUGIN_OPTION_FLAG_COMMIT_PR_SKILL_BYPASS_ENABLED=true \
-      CLAUDE_PLUGIN_OPTION_WORKFLOW_RESILIENCE_CHECK_ENABLED=true
+    export CLAUDE_PROJECT_DIR=''
     ((${#envs[@]})) && export "${envs[@]}"
     "$@"
   ) >"$TEST_TMPDIR/out" 2>"$TEST_TMPDIR/err" || rc=$?

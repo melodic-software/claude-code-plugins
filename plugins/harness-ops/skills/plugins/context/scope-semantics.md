@@ -175,7 +175,7 @@ Two consequences:
 
 **Empirically verified on Claude Code 2.1.228 and re-verified unchanged on 2.1.261.** `-s project`
 has no path flag. It acts on the current directory, and it means that literally. Installing from
-`<checkout>/nested/subdir` recorded `projectPath: <checkout>\nested\subdir` and created a fresh
+`<checkout>/nested/subdir` recorded `projectPath: <checkout>\nested\subdir` and created a fresh <!-- portability-ok: a Windows path in prose, not a regex -->
 `nested/subdir/.claude/settings.json`, rather than resolving up to the checkout root. The 2.1.261
 re-run also confirmed the checkout root's own committed settings file stayed untouched.
 
@@ -202,7 +202,7 @@ CLI picks the first matching record is unverified). A `converge` `update` of the
 `already at the latest version`, and the main checkout's records stayed behind. `converge-plan.sh`
 therefore does not default to `update` for a main-checkout row when any linked worktree holds a record
 of the id and user scope holds the highest version: it defaults to `uninstall --keep-data` with the
-tracked settings restore ([converge.md](converge.md) Step 2). `uninstall` from a main checkout leaves
+tracked settings restore ([converge-rules.md](converge-rules.md)). `uninstall` from a main checkout leaves
 a sibling worktree's record alone (verified on 2.1.228). Do not trust the cwd to select the record: read the record
 back after the call, per [converge.md](converge.md) Step 4 and the in-repo step in
 [sync-update-sweep.md](sync-update-sweep.md#step-2-in-repo-update-the-primary-value-path). The same applies to `-s local`. **Recheck trigger**: a Claude Code release note
@@ -256,7 +256,7 @@ path.
 
 `fleet-state.sh` also annotates the same records and entries with `projectPathIsHome: true|false|null`.
 `true` means the `projectPath` is a user home: the current `$HOME`, `/home/<name>`, `/Users/<name>`,
-`C:\Users\<name>`, or the WSL view of a Windows home, `/mnt/<drive>/Users/<name>` (`Users` and the
+`C:\Users\<name>`, or the WSL view of a Windows home, `/mnt/<drive>/Users/<name>` (`Users` and the <!-- portability-ok: a Windows path in prose, not a regex -->
 drive letter match case-insensitively). A project-scope install run from a home directory records
 that home as its `projectPath`, and the home's `.claude/settings.json` is the user-scope file.
 Under a home (`/home/<name>/repos/app`) is an ordinary project and reads `false`.
