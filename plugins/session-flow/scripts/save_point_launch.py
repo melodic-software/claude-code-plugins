@@ -9,7 +9,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from save_point_chain import _git_toplevel, _write_atomic
+import plugin_paths
+from save_point_chain import _git_toplevel
 from save_point_doc import Doc, _die
 from save_point_rails import _rail_regions
 from save_point_schema import (
@@ -302,7 +303,7 @@ def _emit_relay(lines: list[str], doc: Doc, req: RelayRequest) -> None:
         req.shell,
         goal_condition=_goal_condition(prompt),
     )
-    if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
+    if exc := plugin_paths.write_error(prompt_file, prompt):
         raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
     display = ["```", launch, "```"] if req.markdown else [launch]
     header = [
@@ -323,7 +324,7 @@ def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) 
     try:
         launch = _launch_command(checkout, command, prompt_file, shell)
         prompt = _extract_copy_prompt(lines)
-        if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
+        if exc := plugin_paths.write_error(prompt_file, prompt):
             raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
     except ValueError:
         lines[:0] = [f"Start command for the new session: {command}"]

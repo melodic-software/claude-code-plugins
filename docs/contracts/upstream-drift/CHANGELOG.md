@@ -4,6 +4,15 @@ Notable changes to the upstream-drift contract (SemVer). Changing a required par
 name, or an enforceability verdict is a major bump; additive guidance is a minor bump; docs-only
 clarification is a patch.
 
+## [6.9.0] - 2026-12-23
+
+Changed guidance; minor under this contract's own rule. No required part, canonical name, or
+enforceability tier changes.
+
+Claude Code release intake opens no pull request. "Claude Code release intake" now says what the
+lane files: one tracking issue per release, with one checklist entry per handoff row and no label,
+held as a whole when it contains a replace row.
+
 ## [6.8.2] - 2026-12-22
 
 Docs-only clarification, patch. "History is never rewritten" no longer lists ADR sections: ADR

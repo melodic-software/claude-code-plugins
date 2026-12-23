@@ -244,13 +244,13 @@ first shipper is this marketplace's `guardrails` plugin.
 
 ## Configuration
 
-Three `userConfig` options. `native_suggestions` (`off` or `on`, default `off`): whether
+Three `userConfig` options. `native_suggestions` (`off` or `on`, default `off`, or `on` before Claude Code 2.1.334): whether
 `audit-instructions`, `audit-permission-grants`, `audit-permission-state` and `draft-auto-mode-rules`
 suggest a Claude Code command only you can run, such as `/permissions`; a `native_suggestions` key in
 `<home>/harness-config.yaml` sets it for a repository and wins over the option, a personal
 `<home>/harness-config.local.yaml` wins over both, and an invalid value is named and that layer
-dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
-`Withheld suggestion (unattended): /<name>` instead. `time_units` (default off): off, `audit-automation-gaps` sizes each
+dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and, with the value `on`, writes
+`Withheld suggestion (unattended): /<name>` instead; with `off` it writes neither. `time_units` (default off): off, `audit-automation-gaps` sizes each
 implementation plan as Small, Medium or Large; on, it may state the size in time units. A time
 budget you state is kept in your words either way. A `time_units` key in
 `<home>/harness-config.yaml` sets it for a repository and wins over the option.

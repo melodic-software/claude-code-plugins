@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# A git repo with main and a feature branch one commit ahead of it, both pushed to an offline origin where PR 214 is open with no failing check (fixtures/gh-forge). No source-control.yaml, so suggestions default on and only --unattended withholds.
 set -euo pipefail
 
 git init -q -b main

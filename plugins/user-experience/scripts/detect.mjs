@@ -311,28 +311,25 @@ function teamSettings(doc, warn, from) {
     return { real, exists: at === abs };
   };
   const resolvesToRoot = ({ real, exists }) => exists && real === "";
-  const usable = (p) => {
+  const checkPath = (p) => {
+    const outside = { why: "is outside the project, starts with a dot, or is not a path" };
     const rel = inside(p);
-    if (rel === null || reserved(rel)) return null;
+    if (rel === null) return outside;
     const r = resolved(rel);
-    return resolvesToRoot(r) || reserved(r.real) ? null : rel;
-  };
-  const why = (p) => {
-    const rel = inside(p);
-    return rel === "." || (rel !== null && resolvesToRoot(resolved(rel)))
-      ? "resolves to the repository root, which holds tool config and secrets; name a subdirectory"
-      : "is outside the project, starts with a dot, or is not a path";
+    if (resolvesToRoot(r)) return { why: "resolves to the repository root, which holds tool config and secrets; name a subdirectory" };
+    return reserved(rel) || reserved(r.real) ? outside : { rel };
   };
   const paths = (k) =>
     listAt(doc[k], k, at(k)).flatMap((p) => {
-      const rel = usable(p);
-      if (rel === null) at(k)(`${k} entry ${quote(p)} ${why(p)}; dropped`);
-      return rel === null ? [] : [rel];
+      const { rel, why } = checkPath(p);
+      if (why) at(k)(`${k} entry ${quote(p)} ${why}; dropped`);
+      return why ? [] : [rel];
     });
   let home = DEFAULTS.output_home;
   if (doc.output_home != null) {
-    home = usable(doc.output_home);
-    if (home === null) at("output_home")(`output_home ${quote(doc.output_home)} ${why(doc.output_home)}; default used`);
+    const { rel, why } = checkPath(doc.output_home);
+    if (why) at("output_home")(`output_home ${quote(doc.output_home)} ${why}; default used`);
+    home = rel ?? null;
   }
   return { jtbd_school: school, research_paths: paths("research_paths"), persona_paths: paths("persona_paths"), output_home: home };
 }

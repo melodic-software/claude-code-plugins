@@ -141,8 +141,8 @@ Absent sections are absent, never empty.
 
 - `convention_source`: not read. The pointer was a `## convention_source` H2 of the retired
   `.claude/source-control.md`, and the team YAML has no such key (the schema allows no other key).
-  The guardrails resolver reads the git-tracked `docs/conventions/source-control/commit-convention.yml`
-  only for a key the team YAML lacks. Its rungs and fail-closed contract are owned by the
+  The guardrails resolver reads the git-tracked `docs/conventions/source-control/commit-convention.yml`,
+  then the commit convention the named `standards_repository` ships, only for a key the team YAML lacks. Its rungs and fail-closed contract are owned by the
   [commit-convention enforcement README](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/commit-convention/README.md).
 
 ## YAML keys (`docs/conventions/source-control.yaml`)
@@ -211,8 +211,8 @@ reads the file itself, through a script where the key names one below.
   key in the personal `docs/conventions/source-control.local.yaml`, which wins. Read by the skill
   from the working tree. A value other than `on` or `off` is named with its file, key and value, and
   that layer is dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's
-  value. Under `--unattended` a skill writes
-  `Withheld suggestion (unattended): /autofix-pr` instead of the suggestion.
+  value. Under `--unattended` with the value `on` a skill writes
+  `Withheld suggestion (unattended): /autofix-pr` instead of the suggestion. With `off` it writes neither.
 - `pr_body_format_gate`: `true` or `false`, default `true`, whether the guardrails plugin's
   `block-body-format-violation` hook refuses a pull request body that breaks the format this
   repository declares: the `pr_body_required_sections` sections, and the opener line where

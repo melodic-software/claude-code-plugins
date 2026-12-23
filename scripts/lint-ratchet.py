@@ -316,7 +316,7 @@ def measure_pyright(root: Path) -> Counter[str]:
     cmd, extra_env = resolve_pyright()
     with tempfile.TemporaryDirectory() as tmp_venv:
         venv_dir = Path(tmp_venv)
-        venv.create(venv_dir, with_pip=False)
+        venv.create(venv_dir, with_pip=False, symlinks=os.name != "nt")
         py_bin = venv_python_path(venv_dir)
         result = run_tool(
             [*cmd, "--pythonpath", str(py_bin), "--warnings", "--outputjson"],
