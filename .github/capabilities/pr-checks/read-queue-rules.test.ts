@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/pr-checks/read-queue-rules.ts
+// test-scope: .github/capabilities/pr-checks/read-queue-rules.ts .github/actions/log-api-budget/api-budget.bash .github/scripts/lib/step-runtime.mjs .github/scripts/pr-merge/merge-holds.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

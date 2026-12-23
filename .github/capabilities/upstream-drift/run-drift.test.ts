@@ -1,3 +1,4 @@
+// test-scope: .github/scripts/lib/step-runtime.mjs scripts/upstream-drift-vendored-report.sh
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";

@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/pr-checks/record-runner-tail.ts
+// test-scope: .github/capabilities/pr-checks/record-runner-tail.ts .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
