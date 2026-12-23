@@ -432,19 +432,36 @@ def registration_evidence(registrations: list[dict[str, Any]]) -> list[str]:
     return evidence
 
 
-def _store_entries(
-    store: Any, field: str
-) -> dict[tuple[str, str, str, str], dict[str, Any]]:
-    """The store's well-formed `field` entries by pair key; a malformed one is skipped."""
-    entries = store.get(field) if isinstance(store, dict) else None
-    keyed: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+def _store_verdicts(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
+    store, _error = load_json(store_path)
+    rows = store.get("rows") if isinstance(store, dict) else None
+    verdicts: dict[tuple[str, str, str, str], Any] = {}
+    for row in rows if isinstance(rows, list) else []:
+        try:
+            component = row["component"]
+            key = (
+                str(row["native"]["name"]),
+                str(component["plugin"]),
+                str(component["skill"]),
+                str(component.get("kind", "skill")),
+            )
+        except (KeyError, TypeError):
+            continue
+        verdicts[key] = row.get("verdict")
+    return verdicts
+
+
+def _store_dismissals(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
+    store, _error = load_json(store_path)
+    entries = store.get("dismissals") if isinstance(store, dict) else None
+    dismissals: dict[tuple[str, str, str, str], Any] = {}
     for entry in entries if isinstance(entries, list) else []:
         try:
             key = pair_key(entry["native"]["name"], entry["component"])
         except (KeyError, TypeError, AttributeError):
             continue
-        keyed[key] = entry
-    return keyed
+        dismissals[key] = entry
+    return dismissals
 
 
 def dismissal_drift(
@@ -1511,13 +1528,8 @@ class _DetectContext:
         self.lanes: dict[str, Any] | None = lanes if isinstance(lanes, dict) else None
         self.lane_payloads = _lane_payloads(inventory)
         self.native_index = build_native_index(inventory, self.lane_payloads)
-        store, _error = load_json(Path(args.store))
-        self.store_verdicts = {
-            key: row.get("verdict")
-            for key, row in _store_entries(store, "rows").items()
-            if {"plugin", "skill"} <= row["component"].keys()
-        }
-        self.store_dismissals = _store_entries(store, "dismissals")
+        self.store_verdicts = _store_verdicts(Path(args.store))
+        self.store_dismissals = _store_dismissals(Path(args.store))
         self.corpus = load_components(repo)
         self.surfaces = native_surfaces(self.lane_payloads)
         self.component_text = {
