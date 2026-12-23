@@ -670,9 +670,10 @@ and neither is a preference:
   check rather than recording a decision: it reports `REGISTRY STALE` and exits 1. Verified by adding
   one such line and running `--check`.
 
-And no emitter **code** is shared. Each producer's emitter is its own, whether an
-`emit-findings.sh` under its own skill or prose a model executes from its own plugin's context
-file, and no two plugins carry a byte-identical copy at the same path-within-plugin. A byte-identity check has no subject.
+And no emitter **code** is shared. Each producer's emitter is its own, whether a script under its
+own skill (`harness-config:audit-instructions` and `docs-hygiene:audit-noise` each ship an
+`emit-findings.sh`) or prose a model executes from its own plugin's context file, and no two plugins
+carry a byte-identical copy at the same path-within-plugin. A byte-identity check has no subject.
 
 **What prevents drift is that each mechanic has exactly one owner, reached by pointer:**
 
