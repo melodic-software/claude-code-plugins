@@ -124,7 +124,7 @@ every run.
 | `/explainer-video:produce` | the fresh-context frame judge on the delivery render: `light` reports the frames as not independently judged |
 | `/animation:produce` | the step 9 fresh-context film reviewer and its SHIP gate: `light` delivers the film reported as not independently judged; the pack check and the builder's 1:1 read run at every level |
 | `/knowledge:video-digest` | the 9.4 vision fidelity spot-check: `light` reports the slice structural complete only |
-| `/knowledge:docpage-digest` | the Phase 4 verifier arms on the single-page path, the product: `light` labels the slice unverified; the batch workflow runs both arms at every level |
+| `/knowledge:docpage-digest` | the Phase 4 verifier arms, the product: `light` labels the slice unverified; the batch workflow has only verifier A and takes the level as its `verification` argument |
 | `/event-storming:simulation` | the fresh-context rubric scorer ("How to Run an Evaluation", step 3), the product: `light` leaves every criterion `unscored` |
 | `/architecture:improve` | the deepening lens's Phase 1.5 reproduction, the product: `light` presents those claims `unverified`; the conventions lens is not governed |
 | `/multi-agent:audit-defaults` | the `drift-audit` workflow's skeptic panel, the product: `light` reports every finding `unverified` and proposes no diff |

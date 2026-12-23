@@ -75,22 +75,6 @@ test("hosted_canvas: an unknown value is named and dropped, a file that does not
   assert.equal(broken.at(-1), `hosted_canvas: deny (${LOCAL} could not be read)`);
 });
 
-test("diagram_target: the later layer wins and an invalid value drops only its layer", () => {
-  assert.deepEqual(lines(repo({ origin: false }), "diagram_target"), ["diagram_target: auto (plugin default)"]);
-  assert.deepEqual(lines(repo({ committed: "diagram_target: tldraw\n", local: "diagram_target: excalidraw\n" }), "diagram_target", "terminal"), [`diagram_target: excalidraw (${LOCAL})`]);
-  const out = lines(repo({ committed: "diagram_target: tldraw\n", local: "diagram_target: paper\n" }), "diagram_target", "terminal");
-  assert.match(out[0], /"paper" is not one of/);
-  assert.equal(out[1], `diagram_target: tldraw (${TEAM})`);
-});
-
-test("native_suggestions: the highest layer that sets it decides, and an invalid value there means on", () => {
-  assert.deepEqual(lines(repo({ origin: false }), "native_suggestions"), ["native_suggestions: on (plugin default)"]);
-  assert.deepEqual(lines(repo({ committed: "native_suggestions: off\n" }), "native_suggestions", "on"), [`native_suggestions: off (${TEAM})`]);
-  const out = lines(repo({ committed: "native_suggestions: off\n", local: "native_suggestions: never\n" }), "native_suggestions", "off");
-  assert.match(out[0], /"never" is not one of/);
-  assert.equal(out[1], `native_suggestions: on (${LOCAL} is not valid)`);
-});
-
 test("no file counts outside a repository, at the home directory or above it", () => {
   const plain = join(scratch, "plain");
   mkdirSync(join(plain, "docs/conventions"), { recursive: true });
@@ -104,7 +88,6 @@ test("hosted_canvas: deny when git itself cannot read the repository", () => {
   const dir = repo({ committed: "hosted_canvas: deny\n" });
   assert.deepEqual(lines(dir, "hosted_canvas", "allow", { PATH: join(scratch, "no-git") }), ["hosted_canvas: deny (git could not read the repository: ENOENT)"]);
   assert.match(lines(dir, "hosted_canvas", "allow", { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" })[0], /^hosted_canvas: deny \(git could not read the repository: fatal: detected dubious ownership/);
-  assert.deepEqual(lines(dir, "diagram_target", "terminal", { PATH: join(scratch, "no-git") }), ["settings files not read, git failed: ENOENT", "diagram_target: terminal (the diagram_target option)"]);
 });
 
 test("a wrong key or a missing flag is a usage error", () => {

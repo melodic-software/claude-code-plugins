@@ -14,7 +14,6 @@ import { parse as parseYaml } from "./lib/yaml-subset.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROUTING = join(ROOT, "reference/routing.json");
-const CONCERNS = join(ROOT, "reference/concerns.json");
 const PLUGIN = "user-interface";
 const DEFAULT_HOME = "docs/conventions";
 
@@ -48,7 +47,6 @@ const COMPONENT_EXT = { ".vue": "vue", ".svelte": "svelte", ".astro": "astro" };
 /**
  * `--signals-only` makes no `claude` call and prints no routing. `--choices` prints the routing rows
  * filtered per concern in place of `routes`; `--account-tools false` drops those that need an account.
- * `--concern <id>` prints that row of concerns.json as `concern`, or null with every id.
  */
 const { values: opts } = parseArgs({
   options: {
@@ -62,7 +60,6 @@ const { values: opts } = parseArgs({
     "signals-only": { type: "boolean", default: false },
     choices: { type: "boolean", default: false },
     "account-tools": { type: "string", default: "true" },
-    concern: { type: "string" },
   },
 });
 
@@ -505,12 +502,5 @@ function routingOutput() {
   return { ...rows, ...(resolved && { skipped, ...(notes.length && { routing_notes: notes }) }) };
 }
 
-function concernRow() {
-  if (opts.concern === undefined) return {};
-  const { concerns } = JSON.parse(readFileSync(CONCERNS, "utf8"));
-  const concern = concerns.find((c) => c.id === opts.concern) ?? null;
-  return { concern, ...(!concern && { concern_ids: concerns.map((c) => c.id) }) };
-}
-
 const routing = opts["signals-only"] ? {} : routingOutput();
-console.log(JSON.stringify({ project, ...concernRow(), ...(resolved && { config: resolved }), ...routing }));
+console.log(JSON.stringify({ project, ...(resolved && { config: resolved }), ...routing }));

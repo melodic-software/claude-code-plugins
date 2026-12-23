@@ -54,7 +54,7 @@ Or through the MCP server, when configured: `mcp__context7__resolve-library-id`,
   [Context7: MCP Tools](https://github.com/upstash/context7#mcp-tools) live.
 
 - Always resolve first; the docs step rejects anything but a resolved ID, unless the user supplied one in `/org/project` form.
-- One concept per query; run a separate lookup per independent topic, and at most 3 lookup commands per topic. When Context7 does not cover it, answer from training knowledge and say so.
+- One concept per query; run a separate lookup per independent topic, and at most 3 lookup commands per topic. When Context7 does not cover it, read the library's official docs or source (`/discovery:read-docs` (if enabled), or the web) and cite it; when that fails too, answer from training knowledge and say so.
 - Never put API keys, passwords or other credentials in a query: it is sent to the Context7 backend.
 - Keep the two steps above as the default. `ctx7 search "<question>"` is an option for a question that spans several libraries or names none, only when `ctx7 --help` lists it. When to choose it and where its behavior is read: [context/cli.md](context/cli.md#commands).
 

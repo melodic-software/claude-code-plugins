@@ -14,7 +14,8 @@ Turn a topic or a `storyboard.json` into a short 4K MP4 of held HTML/SVG still f
 Playwright and `ffmpeg`, narrated through `/speech:narrate` (if enabled) or captions-only otherwise.
 Every storyboard passes a secret and machine-data scan before any frame is captured, every frame is
 fit-checked and SSIM-checked by `stills.py`, and you read the contact sheet before calling the video
-done. Before delivery, a fresh-context subagent judges the frames (step 6).
+done. Before delivery, at standard or strict verification, a fresh-context subagent judges the
+frames (step 6).
 
 Run every script through the launcher, which uses the packages the SessionStart hook installed and
 never installs:
