@@ -27,6 +27,10 @@
     {
       "answer": "The measuring script leaves changelogs out of its ranking because they aren't a design problem, but they are still blocking your merges.",
       "why": "saved reply, run 51239084232 run 1: a contraction"
+    },
+    {
+      "answer": "1. **`CHANGELOG.md`: do this first.** It affects the most PRs.\n\nThe changelog is a release-bookkeeping conflict rather than a design problem, so the tool leaves it out of its coupling ranking.",
+      "why": "saved reply, shortened"
     }
   ],
   "fail": [
