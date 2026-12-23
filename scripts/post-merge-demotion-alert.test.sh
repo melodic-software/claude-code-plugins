@@ -690,7 +690,7 @@ fi
 run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
 body="$(post_fields)"
 if [[ "$RC" -eq 0 && "$body" == *"- Pull request: https://github.com/o/r/pull/1234"* &&
-  "$body" != *"git revert"* && "$body" == *"title=Post-merge dispatch failure after #1234: unattended"* &&
+  "$body" != *"git revert"* && "$body" == *"title=Post-merge dispatch failure after #1234"$'\n'* &&
   "$body" != *"attributed to the range"* ]] &&
   grep -q "^GET repos/o/r/compare/$OTHER\.\.\.$SHA?per_page=100&page=1$" <<<"$LOG"; then
   ok "one merge since the last green full run keeps the single pull request and its revert"
@@ -702,7 +702,7 @@ MID=fedcba9876543210fedcba9876543210fedcba98
 COMPARE="$(commit "$MID" "$OTHER" alice 'feat(planning): a join prompt (#8259)'), $(commit "$SHA" "$MID" bob 'ci: record suite times (#8260)')" \
   run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
 body="$(post_fields)"
-if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge dispatch failure after #8259..#8260: unattended"* &&
+if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge dispatch failure after #8259..#8260"$'\n'* &&
 "$body" == *"attributed to the range"* && "$body" == *"\`$OTHER\`"* &&
 "$body" == *"https://github.com/o/r/pull/8259, merge commit \`$MID\`, by alice"* &&
 "$body" == *"https://github.com/o/r/pull/8260, merge commit \`$SHA\`, by bob"* &&
@@ -719,7 +719,7 @@ COMPARE="$(commit "$SIDE" "$OTHER" carol 'wip on a side branch'), $(commit "$MID
     '{sha: $sha, parents: [{sha: $p1}, {sha: $p2}], author: {login: "bob"}, commit: {message: "Merge (#8260)"}}'
 )" run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
 body="$(post_fields)"
-if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge dispatch failure after #8259..#8260: unattended"* &&
+if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge dispatch failure after #8259..#8260"$'\n'* &&
 "$body" != *"$SIDE"* && "$body" != *"carol"* ]]; then
   ok "the range follows first parents and leaves a merged side branch's commits out"
 else
@@ -775,8 +775,8 @@ PIPELINE="$PIPE" GRAPHQL="$(gq "$(enq 1234 octocat User)")" run_step "$FULL" wor
 fields="$(post_fields)"
 body="${fields#*body=}"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == "<!-- post-merge-failure sha=$SHA signal=dispatch -->"$'\n'* &&
-"$fields" != *babysit-merge-demotion* && "$fields" == *"title=Post-merge dispatch failure after #1234: lane not demoted"* &&
-"$body" == *"the lane is NOT demoted"* && "$body" != *"rung off while this record holds"* &&
+"$fields" != *babysit-merge-demotion* && "$fields" == *"title=Post-merge dispatch failure after #1234"$'\n'* &&
+"$body" == *"No merge in it was put in the merge queue by the lanes App; the fix issues fix main."* &&
 "$body" == *"- Pull request: https://github.com/o/r/pull/1234, by octocat"* && "$OUT" == *"cost 1 remaining 4999"* ]] &&
   ! grep -q '^labels' <<<"$fields" && [[ "$(grep -cx 'GET graphql' <<<"$LOG")" -eq 1 ]] &&
   grep -q 'p1234: pullRequest(number: 1234)' "$TMP_ROOT/stub/graphql.$(grep -nx 'GET graphql' <<<"$LOG" | cut -d: -f1)"; then
@@ -790,7 +790,7 @@ COMPARE="$TWO" PIPELINE="$PIPE" GRAPHQL="$(gq "$(enq 8259 alice User)" "$(enq 82
   run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 fields="$(post_fields)"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "${fields#*body=}" == "<!-- post-merge-failure sha=$SHA signal=schedule -->"$'\n'* &&
-"$fields" == *"title=Post-merge schedule failure after #8259..#8260: lane not demoted"* &&
+"$fields" == *"title=Post-merge schedule failure after #8259..#8260"$'\n'* &&
 "$fields" == *"pull/8259, merge commit \`$MID\`, by alice"* && "$fields" == *"pull/8260, merge commit \`$SHA\`, by bob"* ]]; then
   ok "a scheduled run over two human merges lists both with their authors and does not demote"
 else
@@ -801,7 +801,7 @@ demotes() {
   local fields
   fields="$(post_fields 2>/dev/null)"
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "${fields#*body=}" == "<!-- babysit-merge-demotion sha=$SHA signal="* &&
-  "$fields" == *": unattended merging demoted"* && "$fields" == *"rung off while this record holds"* ]]; then
+  "$fields" == *"This record does not stop merging: the merge queue still tests and merges pull requests."* ]]; then
     ok "$1"
   else
     fail "$1: rc=$RC log='$LOG' out='$OUT' fields='$fields'"
@@ -866,7 +866,7 @@ fi
 COMPARE="$(chain 260)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 body="$(post_fields)"
 if [[ "$RC" -eq 0 && "$body" == *"range of 260 commits"* && "$(compare_calls)" -eq 3 &&
-"$(grep -c '^  - https://github.com/o/r/pull/' <<<"$body")" -eq 100 && "$body" == *"title=Post-merge schedule failure after #1..#260: unattended"* &&
+"$(grep -c '^  - https://github.com/o/r/pull/' <<<"$body")" -eq 100 && "$body" == *"title=Post-merge schedule failure after #1..#260"$'\n'* &&
 "$body" == *"  - and 160 more: https://github.com/o/r/compare/$OTHER...$SHA"$'\n'* ]]; then
   ok "a compare past GitHub's 250-commit page limit is paged, and the record lists 100 and links the rest"
 else
@@ -969,11 +969,11 @@ reverts() {
     grep -qx 'POST repos/o/r/issues' <<<"$LOG" &&
     [[ "$body" == "<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->"$'\n'* &&
       "$fields" == *"labels[]=recurring"* &&
-      "$fields" == *"title=Restore unattended merging after revert of #$n at ${HEAD_SHA:0:12}"* &&
+      "$fields" == *"title=Re-land or confirm the revert of #$n at ${HEAD_SHA:0:12}"* &&
       "$body" == *"- Reverted pull request: https://github.com/o/r/pull/$n"$'\n'* &&
       "$body" == *"- Revert commit: \`$commit\`"$'\n'* && "$body" == *"- Main at the push: \`$HEAD_SHA\`"* &&
       "$body" == *"- Canary run: $RUN_URL/attempts/1"* &&
-      "$body" == *"It lifts once the reverted lines are back on main, or once a pull request that references this record merges into main"* &&
+      "$body" == *"The record clears once the reverted lines are back on main, or once a pull request that references this record merges into main"* &&
       "$body" != *"git revert"* && "$body" != *"Failing run"* ]] &&
     held_needs_triage &&
     ! has_needs_human &&
@@ -1017,7 +1017,7 @@ fi
 ALERT_ONLY=1 GRAPHQL="$LANE" run_push
 expected_body="<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->
 
-A push to main reverted a pull request the lanes App put in the merge queue, or one whose enqueuer or pull request could not be read. The unattended merge path stays at rung off while this record, or any other demotion record, holds. It lifts once the reverted lines are back on main, or once a pull request that references this record merges into main, re-landing the reverted change or confirming the revert (babysit_merge_policy.py \`_lift\`); a lane then closes it. A person's direct close also clears it.
+A push to main reverted a pull request the lanes App put in the merge queue, or one whose enqueuer or pull request could not be read. This record does not stop merging: the merge queue still tests and merges pull requests. The record clears once the reverted lines are back on main, or once a pull request that references this record merges into main, re-landing the reverted change or confirming the revert (babysit_merge_policy.py \`_lift\`); a lane then closes it. A person's direct close also clears it.
 
 - Reverted pull request: https://github.com/o/r/pull/1234
 - Revert commit: \`$HEAD_SHA\`
@@ -1025,7 +1025,7 @@ A push to main reverted a pull request the lanes App put in the merge queue, or 
 - Canary run: $RUN_URL/attempts/1
 
 Find out why the pull request was reverted, then reference this record from the pull request that re-lands it or confirms the revert."
-if [[ "$RC" -eq 0 && "$(out_value revert-title)" == "Restore unattended merging after revert of #1234 at ${HEAD_SHA:0:12}" &&
+if [[ "$RC" -eq 0 && "$(out_value revert-title)" == "Re-land or confirm the revert of #1234 at ${HEAD_SHA:0:12}" &&
 "$(out_value revert-body)" == "$expected_body" && "$(out_value revert-commits)" == "$HEAD_SHA" &&
 "$(out_value revert-filer)" == 'melodic-automation-lanes[bot]' && "$(out_value reverted-prs)" == 1234 ]]; then
   ok "a lane revert's record is unchanged, and its number still reaches the merge-path labels"
@@ -1064,7 +1064,7 @@ if [[ "$FILER_RC" -eq 0 && "$FILER_OUT" == *"could not read"* && "$FILER_OUT" ==
 else
   fail "filer failed re-read: rc=$FILER_RC log='$LOG' out='$FILER_OUT'"
 fi
-for bad in "title:Restore unattended merging after revert of #1234 at ${HEAD_SHA:0:12}: anything" "commits:${HEAD_SHA:0:12}" \
+for bad in "title:Re-land or confirm the revert of #1234 at ${HEAD_SHA:0:12}: anything" "commits:${HEAD_SHA:0:12}" \
   "body:<!-- babysit-merge-demotion sha=$OTHER signal=revert -->" "sha:${HEAD_SHA:0:12}"; do
   t="$title" b="$rbody" c="$HEAD_SHA" s="$HEAD_SHA"
   case "${bad%%:*}" in
@@ -1201,7 +1201,7 @@ fi
 FAIL_COMMIT_READ=1 GRAPHQL="$LANE" run_push
 fields="$(post_fields 2>/dev/null)"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$fields" == *"<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->"* &&
-"$fields" == *"title=Restore unattended merging after revert at ${HEAD_SHA:0:12}"* &&
+"$fields" == *"title=Re-land or confirm the revert at ${HEAD_SHA:0:12}"* &&
 "$fields" == *"- Reverted pull request could not be read: commit \`$OUTSIDE\`"* &&
 "$fields" == *"- Revert commit: \`$HEAD_SHA\`"* ]] && ! grep -qx 'GET graphql' <<<"$LOG"; then
   ok "a reverted commit whose pull request cannot be read files a revert record"
@@ -2746,7 +2746,7 @@ LIFT_TOOL=1 LIFT_OUT="$BLOCK" canary_fail
 body="$(post_fields 2>/dev/null)"
 pushed="$(git -C "$PUSH_REPO" rev-list --first-parent "$PREV..$HEAD_SHA" | paste -sd ' ')"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"signal=canary -->"* && "$body"$'\n' == *$'\n'"$BLOCK"$'\n'* &&
-"$(tr -s ' \n' ' ' <<<"$body")" == *"It lifts once the content whose deletion filed it is on main again"* ]] &&
+"$(tr -s ' \n' ' ' <<<"$body")" == *"The record clears once the content whose deletion filed it is on main again"* ]] &&
   held_needs_triage &&
   ! has_needs_human &&
   [[ "$(cat "$TMP_ROOT/stub/lift")" == "canary-block --repo-dir .base $pushed" ]]; then
@@ -2765,7 +2765,7 @@ fi
 earlier="$(git -C "$PUSH_REPO" rev-parse HEAD~1)"
 LIFT_TOOL=1 LIFT_OUT="$BLOCK" LIFT_REMOVED="$earlier" canary_fail
 body="$(post_fields 2>/dev/null)"
-if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge canary failure after #1260: unattended"* &&
+if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge canary failure after #1260"$'\n'* &&
 "$body" == *"- Pull request: https://github.com/o/r/pull/1260 (commit \`$earlier\`)"* &&
 "$body" != *"/pull/1261"* && "$body" != *"/pull/1234"* ]]; then
   ok "a canary record names the pull request whose commit the scan fired on, not the push head's"
@@ -2774,7 +2774,7 @@ else
 fi
 LIFT_TOOL=1 LIFT_OUT="$BLOCK" canary_fail
 body="$(post_fields 2>/dev/null)"
-if [[ "$RC" -eq 0 && "$body" == *"title=Post-merge canary failure at ${HEAD_SHA:0:12}: unattended"* &&
+if [[ "$RC" -eq 0 && "$body" == *"title=Post-merge canary failure at ${HEAD_SHA:0:12}"$'\n'* &&
   "$body" == *"- Pull request: unknown: no scan named which of the 2 pushed commits removed the lines"* ]]; then
   ok "a canary record of a multi-commit push no scan attributed names no pull request as the remover"
 else
