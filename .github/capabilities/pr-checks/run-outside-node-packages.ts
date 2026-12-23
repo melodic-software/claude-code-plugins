@@ -23,13 +23,7 @@ export function selectOutsidePackages(packagesEnv: string, listContent: string):
       .map((line) => line.trim())
       .filter((line) => line.length > 0 && !line.startsWith("#")),
   );
-  const selected: string[] = [];
-  for (const pkg of packagesEnv.split(/\s+/u)) {
-    if (pkg.length > 0 && allowed.has(pkg)) {
-      selected.push(pkg);
-    }
-  }
-  return selected;
+  return packagesEnv.split(/\s+/u).filter((pkg) => allowed.has(pkg));
 }
 
 export function runOutsideNodePackages(options: RunOutsideNodePackagesOptions): number {

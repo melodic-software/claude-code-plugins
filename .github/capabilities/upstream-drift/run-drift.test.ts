@@ -141,3 +141,37 @@ test("fileCombinedDriftIssues and guards match real upstream-drift-vendored-repo
   );
   assert.equal(checkUnreachableUpstreams({ RUNNER_TEMP: temp }).ok, false);
 });
+
+test("the check modes print the finding and exit 1, and exit 0 silently when clean", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "drift-cli-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const dir = path.join(temp, "drift");
+  fs.mkdirSync(dir);
+  const runMode = (mode: string) => {
+    const { status, stdout } = spawnSync(
+      process.execPath,
+      [path.join(import.meta.dirname, "run-drift-file.ts"), mode],
+      { encoding: "utf8", env: { ...process.env, RUNNER_TEMP: temp } },
+    );
+    return { status, stdout };
+  };
+  const write = (records: string, broken: string) => {
+    fs.writeFileSync(path.join(dir, "records.txt"), records, "utf8");
+    fs.writeFileSync(path.join(dir, "broken-contract.txt"), broken, "utf8");
+  };
+
+  write(PINNED_CLEAN_ROW, "");
+  assert.deepEqual(runMode("check-unreachable"), { status: 0, stdout: "" });
+  assert.deepEqual(runMode("check-contracts"), { status: 0, stdout: "" });
+
+  write(PINNED_UNREACHABLE_ROW, "scripts/bad.sh\n");
+  for (const [mode, check] of [
+    ["check-unreachable", checkUnreachableUpstreams],
+    ["check-contracts", checkBrokenContracts],
+  ] as const) {
+    assert.deepEqual(runMode(mode), {
+      status: 1,
+      stdout: `${check({ RUNNER_TEMP: temp }).message}\n`,
+    });
+  }
+});

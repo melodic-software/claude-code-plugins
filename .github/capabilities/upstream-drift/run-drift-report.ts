@@ -10,25 +10,25 @@ export interface DriftReportEnv {
   readonly GITHUB_STEP_SUMMARY?: string | undefined;
 }
 
+export function driftDirectory(env: DriftReportEnv): string {
+  return path.join(env.RUNNER_TEMP || "/tmp", "drift");
+}
+
 function runShellScript(scriptPath: string, args: readonly string[]): {
   readonly status: number;
   readonly stdout: string;
 } {
-  const result = runScript(scriptPath, args, {
+  return runScript(scriptPath, args, {
     stdio: ["ignore", "pipe", "inherit"],
     fallbackStatus: 2,
   });
-  return {
-    status: result.status,
-    stdout: result.stdout,
-  };
 }
 
 export function runPinnedDriftReport(
   env: DriftReportEnv = process.env,
   runner: typeof runShellScript = runShellScript,
 ): number {
-  const driftDir = path.join(env.RUNNER_TEMP || "/tmp", "drift");
+  const driftDir = driftDirectory(env);
   fs.mkdirSync(driftDir, { recursive: true });
   const recordsFile = path.join(driftDir, "records.txt");
   const { status, stdout } = runner("scripts/check-upstream-drift.sh", [
@@ -58,7 +58,7 @@ export function runVendoredDriftReport(
     process.stdout.write(chunk);
   },
 ): number {
-  const driftDir = path.join(env.RUNNER_TEMP || "/tmp", "drift");
+  const driftDir = driftDirectory(env);
   fs.mkdirSync(driftDir, { recursive: true });
   const vendoredFile = path.join(driftDir, "vendored.txt");
   const brokenFile = path.join(driftDir, "broken-contract.txt");

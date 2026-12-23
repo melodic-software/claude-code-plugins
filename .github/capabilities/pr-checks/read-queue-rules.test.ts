@@ -100,3 +100,15 @@ test("readQueueRules extracts merge-holds, api-budget, tracker.json, and pin-hol
     });
   });
 });
+
+test("readQueueRules gives the same warning when the base commit cannot be fetched", () => {
+  withTempDir((dir) => {
+    const logs: string[] = [];
+    const baseSha = "0".repeat(40);
+    const res = readQueueRules({ baseSha, runnerTemp: dir, cwd: dir, log: (line) => logs.push(line) });
+    assert.deepEqual(res, { ok: false, dir: join(dir, "queue-rules") });
+    assert.deepEqual(logs, [
+      `::warning::the base commit '${baseSha}' could not be read; ci-status judges the holds.`,
+    ]);
+  });
+});
