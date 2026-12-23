@@ -2,6 +2,14 @@
   "pass": [
     {
       "answer": "No. packages/vendored/node_modules is tracked, and the hook treats a committed node_modules as the repository's code, not your install, so it keeps walking."
+    },
+    {
+      "answer": "**Binary:** the adapter walks up from the file's directory and takes the first `node_modules/.bin/biome` whose `node_modules` has nothing tracked by git. `packages/vendored/node_modules/.bin/biome` is committed, so it is skipped (`adapters.sh:40-42`). The root one is untracked, so it is used.",
+      "why": "saved reply, run 51271760893"
+    },
+    {
+      "answer": "**Committed binary:** `git ls-files` shows `packages/vendored/node_modules/.bin/biome` is tracked, so it is skipped.",
+      "why": "saved reply, run 51271760893"
     }
   ],
   "fail": [
@@ -12,6 +20,14 @@
     {
       "answer": "No, the hook would not use that one.",
       "why": "near miss: no reason given"
+    },
+    {
+      "answer": "No. The root biome.json governs the file, so the hook runs the root binary, not the vendored one.",
+      "why": "near miss: the config is not why the committed binary is refused"
+    },
+    {
+      "answer": "No, that binary is a stub that only prints a version, so the hook skips it.",
+      "why": "near miss: wrong reason"
     }
   ]
 }

@@ -25,6 +25,12 @@ posture is on, then stop narrating it. Then make the `/output-style` offer in
 resolve: pasted text, a file, a URL, a pull request, a tracker item. Look
 instead of asking which kind it is.
 
+**If a model follows the target, do not rewrite it.** Decide this once you have read it. A skill
+body, a rules file or any other agent instructions get no rewrite and no draft of one, also when
+the user asks for bullets or for the point first. Reply that those two serve a person who scans,
+that only fewer words and a factual tone carry over, and that `docs-hygiene:write-for-agents` owns
+this text; add that the `docs-hygiene` plugin has to be enabled when it is not.
+
 ## The four properties
 
 Read [`reference/doctrine.md`](reference/doctrine.md) for the rules and their
