@@ -40,6 +40,12 @@ guard_adapter = _load_module(
     "destructive_guard_adapter", SCRIPT_DIR / "destructive_guard.py"
 )
 
+_CORE_MODULES = (
+    SCRIPT_DIR / "destructive_guard_core.py",
+    LIB_DIR / "guard_shell_rules.py",
+    LIB_DIR / "guard_powershell_rules.py",
+)
+
 _FORBIDDEN_HARNESS_TOKENS = (
     "hookSpecificOutput",
     "permissionDecision",
@@ -54,29 +60,19 @@ class CoreIsolationTests(unittest.TestCase):
     """Verify core evaluation modules carry zero Claude Code hook coupling."""
 
     def test_core_modules_contain_no_claude_hook_envelope_tokens(self) -> None:
-        targets = (
-            SCRIPT_DIR / "destructive_guard_core.py",
-            LIB_DIR / "guard_shell_rules.py",
-            LIB_DIR / "guard_powershell_rules.py",
-        )
-        for path in targets:
+        for path in _CORE_MODULES:
             text = path.read_text(encoding="utf-8")
             for token in _FORBIDDEN_HARNESS_TOKENS:
                 with self.subTest(file=path.name, token=token):
                     self.assertNotIn(token, text)
 
     def test_core_modules_do_not_import_claude_hook_adapter_or_telemetry(self) -> None:
-        targets = (
-            SCRIPT_DIR / "destructive_guard_core.py",
-            LIB_DIR / "guard_shell_rules.py",
-            LIB_DIR / "guard_powershell_rules.py",
-        )
         forbidden_imports = {
             "destructive_guard",
             "hook_telemetry",
             "guard_decision_log",
         }
-        for path in targets:
+        for path in _CORE_MODULES:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             imported: set[str] = set()
             for node in ast.walk(tree):
