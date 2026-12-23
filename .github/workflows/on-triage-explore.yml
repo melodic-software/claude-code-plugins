@@ -88,7 +88,7 @@ jobs:
 
   explore:
     name: Explore
-    needs: [verify-trigger, resolve-handoff]
+    needs: [resolve-handoff]
     if: >-
       !cancelled() &&
       needs.resolve-handoff.outputs['should-invoke'] == 'true' &&
@@ -117,7 +117,7 @@ jobs:
 
   research:
     name: Research
-    needs: [verify-trigger, resolve-handoff]
+    needs: [resolve-handoff]
     if: >-
       !cancelled() &&
       needs.resolve-handoff.outputs['should-invoke'] == 'true' &&
