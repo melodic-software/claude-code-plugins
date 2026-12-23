@@ -163,27 +163,31 @@ LC_ALL=C awk \
       fid[idf[1]] = idf[2]
     }
     close(idmap)
+
+    rule("I28-a", "scan", "IMPORTANT", "", "harness-config/audit-instructions/rule-coercive-emphasis")
+    rule("I28-b", "scan", "IMPORTANT", "", "harness-config/audit-instructions/rule-blanket-tool-default")
+    rule("I29-a", "scan", "IMPORTANT", "description-restatement", "harness-config/audit-instructions/rule-description-restatement")
+    rule("I29-b", "scan", "IMPORTANT", "sibling-section-restatement", "harness-config/audit-instructions/rule-sibling-restatement")
+    rule("I30", "lane", "IMPORTANT", "stamp-without-recheck-trigger", "harness-config/audit-instructions/rule-trigger-less-stamp")
+    rule("I31", "lane", "IMPORTANT", "migration-relative-phrasing", "harness-config/audit-instructions/rule-migration-relative-phrasing")
+    rule("I32", "lane", "IMPORTANT", "", "harness-config/audit-instructions/rule-route-to-absent-skill")
+    rule("I33", "lane", "SUGGESTION", "spoke-self-description", "harness-config/audit-instructions/rule-spoke-self-description")
   }
-  function rule_id(id) {
-    if (id == "I28-a") return "harness-config/audit-instructions/rule-coercive-emphasis"
-    if (id == "I28-b") return "harness-config/audit-instructions/rule-blanket-tool-default"
-    if (id == "I29-a") return "harness-config/audit-instructions/rule-description-restatement"
-    if (id == "I29-b") return "harness-config/audit-instructions/rule-sibling-restatement"
-    if (id == "I30") return "harness-config/audit-instructions/rule-trigger-less-stamp"
-    if (id == "I31") return "harness-config/audit-instructions/rule-migration-relative-phrasing"
-    if (id == "I32") return "harness-config/audit-instructions/rule-route-to-absent-skill"
-    if (id == "I33") return "harness-config/audit-instructions/rule-spoke-self-description"
-    return ""
+  function rule(id, source, tier_name, shape, full_id) {
+    rule_order[++nrules] = id
+    rule_source[id] = source
+    rule_tiers[id] = tier_name
+    rule_shape[id] = shape
+    rule_ids[id] = full_id
   }
-  function lane_rule(id) { return id ~ /^I3[0-3]$/ }
+  function rule_id(id) { return (id in rule_ids) ? rule_ids[id] : "" }
+  function lane_rule(id) { return rule_source[id] == "lane" }
   # Tier mirror of the severity crosswalk (docs/contracts/detector-findings). I32 is
   # CRITICAL on the marketplace arm (a path under plugins/, catalog severity
   # error) and IMPORTANT on the user and project arm (catalog severity warning).
   # I33 is SUGGESTION, and every other emitted rule is IMPORTANT.
   function rule_tier(id, loc) {
-    if (id == "I32") return (loc ~ /^plugins\//) ? "CRITICAL" : "IMPORTANT"
-    if (id == "I33") return "SUGGESTION"
-    return "IMPORTANT"
+    return (id == "I32" && loc ~ /^plugins\//) ? "CRITICAL" : rule_tiers[id]
   }
   function tier_rank(t) { return (t == "CRITICAL") ? 0 : (t == "IMPORTANT") ? 1 : 2 }
   # Where history cut from a spoke belongs: the owning plugin CHANGELOG, or the
@@ -350,7 +354,7 @@ LC_ALL=C awk \
   function win_long(p,   out, cmd) {
     if (p in wincache) return wincache[p]
     out = ""
-    if (cygpath_bin != "" && cygpath_io != "") {
+    if (cygpath_bin != "") {
       printf "%s\n", p > cygpath_io
       close(cygpath_io)
       cmd = cygpath_bin " -l -m -f " "\047" cygpath_io "\047" " 2>/dev/null"
@@ -475,9 +479,6 @@ LC_ALL=C awk \
       for (i = 1; i <= n; i++) if (index(tolower(text), pats_b[i]) > 0) return "phrase=\"" pats_b[i] "\""
       return "phrase=(blanket tool default)"
     }
-    if (id == "I29-a") return "shape=\"description-restatement\""
-    if (id == "I30") return "shape=\"stamp-without-recheck-trigger\""
-    if (id == "I31") return "shape=\"migration-relative-phrasing\""
     if (id == "I32") {
       # With more than one candidate the writer cannot tell which one is absent.
       t = text
@@ -489,8 +490,7 @@ LC_ALL=C awk \
         return "target=\"" substr(text, RSTART + 1, RLENGTH - 2) "\""
       return "shape=\"route-to-absent-skill\""
     }
-    if (id == "I33") return "shape=\"spoke-self-description\""
-    return "shape=\"sibling-section-restatement\""
+    return "shape=\"" rule_shape[id] "\""
   }
 
   # A body line that quotes a trigger phrase also present in the description or
@@ -595,21 +595,20 @@ LC_ALL=C awk \
     print "## Surfaces"
     print ""
     how = ""
-    ranids = ""
-    if (have_scan != "") {
-      how = "instruction-scan.sh --body-only"
-      ranids = "I28-a I28-b I29-a I29-b"
-    }
+    if (have_scan != "") how = "instruction-scan.sh --body-only"
     if (lane_file != "") {
-      how = how (how == "" ? "" : "; ") "model lanes: I30, I31, I32, I33"
-      ranids = ranids (ranids == "" ? "" : " ") "I30 I31 I32 I33"
+      lane_ids = ""
+      for (i = 1; i <= nrules; i++)
+        if (lane_rule(rule_order[i])) lane_ids = lane_ids (lane_ids == "" ? "" : ", ") rule_order[i]
+      how = how (how == "" ? "" : "; ") "model lanes: " lane_ids
     }
     ran = "Ran: [harness-config:audit-instructions (" how ")]."
     zero = ""
-    nz = split(ranids, zids, " ")
-    for (i = 1; i <= nz; i++)
-      if (!(zids[i] in seen))
-        zero = zero (zero == "" ? "" : ", ") rule_id(zids[i])
+    for (i = 1; i <= nrules; i++) {
+      id = rule_order[i]
+      if (!(id in seen) && (lane_rule(id) ? lane_file : have_scan) != "")
+        zero = zero (zero == "" ? "" : ", ") rule_id(id)
+    }
     if (zero != "") ran = ran " Returned no result: [" zero "]."
     print ran
     printf "Scan rows read: %d. Emitted: %d.\n", nrows, nemit

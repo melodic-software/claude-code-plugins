@@ -178,18 +178,20 @@ TIER_SECTION = {
     "note": "notes",
 }
 
-lane_states = {}
+lanes = []
 for lane, (ordinal, term) in sorted(terminated.items()):
     state = term.get("state", "complete")
-    lane_states[lane] = {
+    verification = term.get("verification", "skipped")
+    lanes.append({
         "lane": lane,
         "attempt": ordinal,
         "state": state,
         # `open` is an ASSEMBLY TERMINATOR, not a completion: it lets assembly
         # render the lane while leaving it incomplete so --resume re-runs it.
         "complete": state not in ("open", "skipped"),
-        "verification": term.get("verification", "skipped"),
-    }
+        "verification": verification,
+    })
+    sections["verification"].append({"lane": lane, "mode": verification})
     for key in ("skipped", "suppressed", "inventory"):
         sections[key].extend(term.get(key) or [])
 
@@ -206,9 +208,6 @@ for row in rows:
     tier = "note" if kind == "note" else row.get("tier", "judged")
     sections[TIER_SECTION.get(tier, "behavioral")].append(row)
 
-for lane, info in sorted(lane_states.items()):
-    sections["verification"].append({"lane": lane, "mode": info["verification"]})
-
 doc = {
     "ownership": OWNERSHIP,
     "schemaVersion": SCHEMA_VERSION,
@@ -216,7 +215,7 @@ doc = {
     "target": meta.get("target", "unknown"),
     "epoch": epoch,
     "partialScope": bool(meta.get("partialScope", False)),
-    "lanes": sorted(lane_states.values(), key=lambda r: r["lane"]),
+    "lanes": lanes,
     "superseded": superseded,
     "gate": meta.get("gate", {"verdict": "unknown"}),
     "comparability": meta.get("comparability", {"verdict": "unknown"}),
@@ -270,7 +269,7 @@ def one_line(value):
 def code(value):
     """A row can quote the audited files, so each value goes in as one line of
     code and cannot add report markup."""
-    return "`%s`" % " ".join(one_line(value).replace("`", "'").split())
+    return "`%s`" % one_line(value).replace("`", "'")
 
 
 def cell(value):
