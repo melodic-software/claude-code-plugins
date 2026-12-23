@@ -50,10 +50,11 @@ function fm_strip_comment(v,   n, q, i, ch) {
 # shellcheck disable=SC2016,SC2034 # false-positive: awk source, read by the scripts that source this file
 SKILL_FENCE_AWK='
 function fence_line(   mark) {
-  if ($0 !~ /^[[:space:]]*(```|~~~)/) return 0
-  mark = ($0 ~ /^[[:space:]]*```/) ? "b" : "t"
+  if (!match($0, /^[[:space:]]*(```+|~~~+)/)) return 0
+  mark = substr($0, 1, RLENGTH)
+  gsub(/[[:space:]]/, "", mark)
   if (!fence) fence = mark
-  else if (mark == fence) fence = ""
+  else if (index(mark, fence) == 1 && substr($0, RLENGTH + 1) ~ /^[[:space:]]*$/) fence = ""
   return 1
 }
 '

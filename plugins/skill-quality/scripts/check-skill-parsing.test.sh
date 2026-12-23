@@ -73,4 +73,26 @@ else
   fail "#N inside a backtick fence should stay unread: $out"
 fi
 
+check fence-length "Do a thing. Use when: 'a thing' is needed." "" '````text
+```text
+inside, issue #12
+```
+````'
+if grep -q 'INFO: no history references in the SKILL.md body' <<<"$out"; then
+  pass "a shorter fence line does not end a longer fence"
+else
+  fail "#N inside a four-backtick fence should stay unread: $out"
+fi
+
+check fence-info "Do a thing. Use when: 'a thing' is needed." "" '```text
+```bash
+```
+
+Prose cites #14.'
+if grep -q "cites this repository's history (#N) on line(s) 12:" <<<"$out"; then
+  pass "a fence line with an info string does not end the fence"
+else
+  fail "#N in prose after the fence should be reported: $out"
+fi
+
 ((fails == 0)) || exit 1
