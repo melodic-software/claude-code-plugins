@@ -2,7 +2,7 @@
 # test-scope: plugins/evals/skills/*/SKILL.md
 # test-scope: plugins/evals/evals/*
 # test-scope: plugins/evals/scripts/case_skills.py
-# test-scope: plugins/evals/scripts/case_covers.py
+# test-scope: plugins/evals/scripts/case_covers.py .github/standards/tsconfig/tsconfig.json tsconfig.json
 """Fixture suite for validate-cases.py.
 
 Every fixture is built in a temporary directory from the inline strings here, so

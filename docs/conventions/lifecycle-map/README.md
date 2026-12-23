@@ -178,11 +178,11 @@ otherwise they run only in a person's own Claude Code session:
 `discipline`, `discovery`, `disk-hygiene`, `display-redaction`, `docs-hygiene`, `docs-naming`, `domain-driven-design`,
 `education`, `engineering-guidance`, `eol-normalizer`, `event-storming`, `explainer-video`, `external-agents`, `fleet`,
 `gaming`, `github`, `go-format`, `harness-config`, `harness-memory`, `implementation`, `improvement`,
-`javascript-format`, `kindle-dedrm`, `knowledge`, `machine-health`, `markdown-format`, `mcp-tools`, `miro`,
+`javascript-format`, `kindle-dedrm`, `knowledge`, `machine-health`, `markdown-format`, `mcp-tools`,
 `multi-agent`, `mutation-testing`, `naming`, `overengineering`, `pixel-art`, `planning`, `playgrounds`, `plugin-diagnostics`,
 `plugin-profiles`, `plugin-quality`, `powershell-format`, `prototype`, `python-format`,
 `repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `review`, `songwriting`,
-`speech`, `spelling`, `sql-server`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
+`speech`, `spelling`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
 `verification`, `visualization`, `wizard`, `work-items`, `writing`, `x`.
 
 ## Simplify pass on every pull request

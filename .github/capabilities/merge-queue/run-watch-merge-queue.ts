@@ -605,9 +605,9 @@ export async function runWatchMergeQueueCli(
   const openPrs = await fetchOpenPullRequestsForWatchdog(reader, options);
   const trustedActorIds = loadTrustedActorIdSet(env);
   const oldestUnconsumedFragment =
-    deps.oldestFragment !== undefined
-      ? deps.oldestFragment
-      : findOldestActionableFragment(options.repoRoot, deps.readFileCommitTimestamp);
+    deps.oldestFragment === undefined
+      ? findOldestActionableFragment(options.repoRoot, deps.readFileCommitTimestamp)
+      : deps.oldestFragment;
 
   const healthInput = buildWatchdogHealthInput(openPrs, trustedActorIds, policy, {
     repository: options.repository,

@@ -121,7 +121,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "lib/ui-feedback/test_notes_bridge.py": {
-      "maxLines": 1081,
+      "maxLines": 1046,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/actionlint/lib/prerequisites.mjs": {
@@ -588,10 +588,6 @@
       "maxLines": 1371,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/miro/lib/prerequisites.mjs": {
-      "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/multi-agent/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -1045,7 +1041,7 @@
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_cost.py": {
-      "maxLines": 1077,
+      "maxLines": 1054,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_policy_readers.py": {
@@ -1099,22 +1095,6 @@
     "plugins/spelling/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/sql-server/lib/prerequisites.mjs": {
-      "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/sql-server/README.md": {
-      "maxLines": 1087,
-      "reason": "Legacy oversize reference/documentation file pending split"
-    },
-    "plugins/sql-server/test/mcp/hot-reload.test.mjs": {
-      "maxLines": 1037,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/sql-server/test/mcp/server.test.mjs": {
-      "maxLines": 1011,
-      "reason": "Legacy oversize test suite pending split"
     },
     "plugins/testing-hooks/lib/prerequisites.mjs": {
       "maxLines": 1031,
