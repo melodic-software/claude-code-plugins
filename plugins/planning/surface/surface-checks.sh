@@ -38,7 +38,7 @@ fi
 cd "$here" || exit 1
 if [[ "$part" == main || "$part" == all ]]; then
   files=()
-  for f in interview_server.py file_replace.py round.py round.sh watch.sh wake.sh index.html exporters.py schema.py schema/*.schema.json tests/*.js; do
+  for f in interview_server.py interview_store.py interview_responses.py interview_state.py file_replace.py round.py round.sh watch.sh wake.sh index.html exporters.py schema.py schema/*.schema.json tests/*.js; do
     [[ -f "$f" ]] && files+=("$f")
   done
 
