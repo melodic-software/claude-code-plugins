@@ -71,7 +71,6 @@ def _cache_marketplaces(cache: Path) -> list[Path]:
 
 
 def _install_ranks(entry: Path) -> dict[str, int]:
-    """Rank each version `installed_plugins.json` records: user scope 2, any other 1."""
     plugins = load_object(entry.parents[2] / "installed_plugins.json").get("plugins")
     records = (
         plugins.get(f"{entry.name}@{entry.parent.name}")

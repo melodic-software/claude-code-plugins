@@ -706,9 +706,11 @@ time_again() {
 }
 
 unit_time() {
-  local parallel=$1
+  local parallel=$1 k
+  local -a files=()
   shift
-  paste "$@" | awk -v parallel="$parallel" '{ s = 0; m = 0; for (f = 1; f <= NF; f++) { s += $f; if ($f + 0 > m) m = $f + 0 } print (parallel ? m : s) }' | median
+  for k in "$@"; do files+=("$fx/.git/m$k.us"); done
+  paste "${files[@]}" | awk -v parallel="$parallel" '{ s = 0; m = 0; for (f = 1; f <= NF; f++) { s += $f; if ($f + 0 > m) m = $f + 0 } print (parallel ? m : s) }' | median
 }
 
 unit_outcome() {
@@ -721,14 +723,14 @@ unit_outcome() {
 }
 
 time_total_again() {
-  local row a b parallel first at outcome files name us parts
+  local row a b parallel first at outcome entries name us parts
   echo "  the total of $(secs "$total") is over the $(secs "$limit_us") budget: counted entries timed again, each judged on its lower time"
   total=0 slow_us=0
   for row in "${units[@]}"; do
-    IFS=$'\037' read -r a b parallel first at outcome files name <<<"$row"
+    IFS=$'\037' read -r a b parallel first at outcome entries name <<<"$row"
     time_rows "$a" "$b" "$@"
-    IFS=' ' read -r -a parts <<<"$files"
-    us="$(unit_time "$parallel" "${parts[@]}")"
+    IFS=' ' read -r -a parts <<<"$entries"
+    us="$(unit_time "$parallel" "${parts[@]}")" || us=$first
     echo "  $name timed again: $(secs "$us")"
     if ((us > first)) || [[ "$(unit_outcome "$a" "$b")" != "$outcome" ]]; then us=$first; fi
     total=$((total + us))
@@ -808,7 +810,7 @@ time_hook() {
       elif [[ -n "${exempt[$name]:-}" && "$size_now" == "$size_max" ]]; then
         ((counted)) && echo "    outside the total: exempt from the hook budget (scripts/git-hook-budget-exempt.txt)"
       elif ((counted)); then
-        parts+=("$fx/.git/m$k.us")
+        parts+=("$k")
         us="$(median <"$fx/.git/m$k.us")"
         if ((us > part_us)); then
           part_us=$us unit_at=$(entry_file "$cfg" "$ev" "$kind" "$val")

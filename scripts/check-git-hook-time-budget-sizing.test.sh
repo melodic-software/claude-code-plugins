@@ -140,10 +140,11 @@ make_root "$r" ':' ':'
 printf '%s\n' 'pre-commit:' '  jobs:' '    - name: runnerless-entry' '      run: sleep 1' >"$r/plugins/dummy/git-hooks/extra.yml"
 g "$r" add -A
 g "$r" commit -q -m runnerless
-out="$(gate --root "$r" --force --runs 1 --budget-ms 500 2>&1)"
+mkdir "$TMP/with spaces"
+out="$(TMPDIR="$TMP/with spaces" gate --root "$r" --force --runs 1 --budget-ms 500 2>&1)"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"FAIL: pre-commit took"*"slowest entry: runnerless-entry"* ]]; then
-  ok "a runner-less run: entry is timed, so a 1 s sleep fails a 0.5 s budget"
+  ok "a runner-less run: entry is timed, so a 1 s sleep fails a 0.5 s budget, also when TMPDIR contains a space"
 else
   fail "expected the runner-less sleep 1 to fail the 0.5 s budget (rc $rc): $out"
 fi
