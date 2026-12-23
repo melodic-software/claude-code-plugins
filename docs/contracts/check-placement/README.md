@@ -295,8 +295,10 @@ git -c checks.skipmissing=<tool>[,<tool>] commit ...
   nothing: the check still runs.
 - Every skip prints `SKIPPED: <tool> (missing)` on stderr.
 - No environment marker loosens it, and `--no-verify` and a `core.hooksPath` redirect are not
-  accepted skips: guardrails allows this key and blocks both. `SKIP_PLUGIN_GIT_HOOKS` is a separate
-  bypass for a named entry, which guardrails blocks agents from setting: see
+  accepted skips: guardrails allows this key and blocks both. `SKIP_PLUGIN_GIT_HOOKS` is the only
+  environment skip. It skips entries that a plugin installs, never the guardrails content scans, and
+  guardrails blocks agents from setting it. The jobs of the standards lefthook remote do not read
+  it. See
   [Named bypass without `--no-verify`](adopting-git-hooks.md#named-bypass-without---no-verify).
 - No `Skipped-Checks` commit trailer is written, since CI re-runs every check on the change.
 
