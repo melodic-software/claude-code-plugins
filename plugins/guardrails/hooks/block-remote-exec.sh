@@ -104,7 +104,7 @@ rex::unwrap_cmd() {
     fi
     rex::basename_cmd "${w[i]}"
     case "$_rex_cmd" in
-      '&' | '!' | '{' | do | then | else | elif)
+      '&' | '!' | '{' | if | while | until | do | then | else | elif)
         ((i++))
         ;;
       command)
@@ -190,7 +190,7 @@ rex::check_npx() {
   if ((has_pkg && ! has_no_install)); then
     # shellcheck disable=SC2016  # literal backticks in refusal text; single-quoted so prerequisite scanner does not see a command
     rex::block "npx-auto-install" \
-      'BLOCKED: `npx` without `--no-install` (or `--no`) downloads and executes unpinned remote packages on the fly. Pass `npx --no-install <cmd>` or `npx --no <cmd>` to run only a locally installed binary, or install a pinned dependency first.'
+      'BLOCKED: `npx` without `--no-install` (or `--no`) downloads and executes remote packages on the fly. Pass `npx --no-install <cmd>` or `npx --no <cmd>` to run only a locally installed binary, or install a pinned dependency first.'
   fi
 }
 
@@ -206,6 +206,78 @@ rex::is_shell_sink() {
     sh | bash | zsh | dash | ksh | mksh | pwsh | powershell) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+rex::shell_reads_stdin() {
+  local shell="$1"
+  shift
+  local -a args=("$@")
+  local i=0 n=${#args[@]} a al
+  if [[ "$shell" == pwsh || "$shell" == powershell ]]; then
+    while ((i < n)); do
+      a="${args[i]}"
+      al="${a,,}"
+      case "$al" in
+        -file | -f)
+          return 1
+          ;;
+        -encodedcommand | -e | -ec)
+          return 1
+          ;;
+        -command | -c)
+          ((i + 1 < n)) || return 0
+          [[ "${args[i + 1]}" == - ]] && return 0
+          return 1
+          ;;
+        -executionpolicy | -ep | -inputformat | -outputformat | -windowstyle | -workingdirectory | -wd | -settingsfile | -configurationname)
+          ((i += 2))
+          ;;
+        -)
+          return 0
+          ;;
+        -*)
+          ((i++))
+          ;;
+        *)
+          return 1
+          ;;
+      esac
+    done
+    return 0
+  fi
+  while ((i < n)); do
+    a="${args[i]}"
+    case "$a" in
+      --)
+        ((i + 1 < n)) || return 0
+        case "${args[i + 1]}" in
+          - | /dev/stdin | /dev/fd/0) return 0 ;;
+          *) return 1 ;;
+        esac
+        ;;
+      -o | +o | --rcfile | --init-file)
+        ((i += 2))
+        ;;
+      -)
+        return 0
+        ;;
+      -*)
+        [[ "$a" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]] && return 1
+        [[ "$a" =~ ^-[A-Za-z]*s[A-Za-z]*$ ]] && return 0
+        ((i++))
+        ;;
+      +*)
+        ((i++))
+        ;;
+      /dev/stdin | /dev/fd/0)
+        return 0
+        ;;
+      *)
+        return 1
+        ;;
+    esac
+  done
+  return 0
 }
 
 rex::shell_c_of() {
@@ -235,7 +307,7 @@ rex::scan() {
   local n=${#s} i=0 ch next
   local nl=$'\n' tab=$'\t'
   local -a cur=()
-  local tok="" has_tok=0 pipe_has_dl=""
+  local tok="" has_tok=0 pipe_has_dl="" last_dl=""
   local hd_delim="" hd_strip=0
   local re_hd='^<<(-?)[[:space:]]*('\''([A-Za-z0-9_.-]+)'\''|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+)|([A-Za-z0-9_.-]+))'
 
@@ -247,8 +319,119 @@ rex::scan() {
     fi
   }
 
+  rex::_skip_cmdsubst() {
+    local sub_depth=1 sub_hd="" sub_strip=0 c2 n2 rest2 inner2 line2 cmp2
+    tok+="\$("
+    ((i += 2))
+    while ((i < n && sub_depth > 0)); do
+      c2="${s:i:1}"
+      n2="${s:i+1:1}"
+      if [[ -n "$sub_hd" && "$c2" == "$nl" ]]; then
+        tok+="$nl"
+        ((i++))
+        while ((i < n)); do
+          rest2="${s:i}"
+          if [[ "$rest2" == *"$nl"* ]]; then
+            line2="${rest2%%"$nl"*}"
+            tok+="$line2$nl"
+            i=$((i + ${#line2} + 1))
+          else
+            line2="$rest2"
+            tok+="$line2"
+            i=$n
+          fi
+          cmp2="$line2"
+          ((sub_strip)) && cmp2="${cmp2#"${cmp2%%[!"$tab"]*}"}"
+          [[ "$cmp2" == "$sub_hd" ]] && break
+        done
+        sub_hd=""
+        sub_strip=0
+        continue
+      fi
+      case "$c2" in
+        "\\")
+          if [[ "$TOOL_NAME" != PowerShell && $((i + 1)) -lt n ]]; then
+            tok+="${s:i:2}"
+            ((i += 2))
+          else
+            tok+="$c2"
+            ((i++))
+          fi
+          ;;
+        "'")
+          tok+="'"
+          ((i++))
+          rest2="${s:i}"
+          if [[ "$rest2" == *"'"* ]]; then
+            inner2="${rest2%%"'"*}"
+            tok+="$inner2'"
+            i=$((i + ${#inner2} + 1))
+          else
+            tok+="$rest2"
+            i=$n
+          fi
+          ;;
+        '"')
+          tok+='"'
+          ((i++))
+          while ((i < n)); do
+            c2="${s:i:1}"
+            if [[ "$c2" == '"' ]]; then
+              tok+='"'
+              ((i++))
+              break
+            elif [[ "$TOOL_NAME" != PowerShell && "$c2" == "\\" && $((i + 1)) -lt n ]]; then
+              tok+="${s:i:2}"
+              ((i += 2))
+            elif [[ "$TOOL_NAME" == PowerShell && "$c2" == '`' && $((i + 1)) -lt n ]]; then
+              tok+="${s:i:2}"
+              ((i += 2))
+            else
+              tok+="$c2"
+              ((i++))
+            fi
+          done
+          ;;
+        '<')
+          if [[ "${s:i:3}" == '<<<' ]]; then
+            tok+='<<<'
+            ((i += 3))
+          elif [[ "$n2" == '<' ]]; then
+            rest2="${s:i}"
+            if [[ "$rest2" =~ $re_hd ]]; then
+              [[ -n "${BASH_REMATCH[1]}" ]] && sub_strip=1
+              sub_hd="${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}${BASH_REMATCH[6]}"
+              tok+="${BASH_REMATCH[0]}"
+              i=$((i + ${#BASH_REMATCH[0]}))
+              continue
+            fi
+            tok+="$c2"
+            ((i++))
+          else
+            tok+="$c2"
+            ((i++))
+          fi
+          ;;
+        '(')
+          ((sub_depth++))
+          tok+='('
+          ((i++))
+          ;;
+        ')')
+          ((sub_depth--))
+          tok+=')'
+          ((i++))
+          ;;
+        *)
+          tok+="$c2"
+          ((i++))
+          ;;
+      esac
+    done
+  }
+
   rex::_flush_stage() {
-    local is_pipe="$1"
+    local mode="$1"
     rex::_flush_tok
     if ((${#cur[@]} > 0)); then
       local -a _rex_out=()
@@ -259,12 +442,15 @@ rex::scan() {
         if [[ "$_rex_cmd" == npx ]]; then
           rex::check_npx "${_rex_out[@]}"
         fi
-        if [[ -n "$pipe_has_dl" ]] && rex::is_shell_sink "$_rex_cmd"; then
+        if [[ -n "$pipe_has_dl" ]] && rex::is_shell_sink "$_rex_cmd" && rex::shell_reads_stdin "$_rex_cmd" "${_rex_out[@]:1}"; then
           rex::block "pipe-to-shell" \
             "BLOCKED: \`$pipe_has_dl\` piped directly into \`$_rex_cmd\` executes unverified remote code. Download the script to a file, inspect or verify its checksum, and run it explicitly."
         fi
-        if ((is_pipe)) && rex::is_downloader "$_rex_cmd"; then
-          pipe_has_dl="$_rex_cmd"
+        if rex::is_downloader "$_rex_cmd"; then
+          last_dl="$_rex_cmd"
+          [[ "$mode" == pipe ]] && pipe_has_dl="$_rex_cmd"
+        else
+          last_dl=""
         fi
         if ((depth < 2)); then
           local _rex_nested=""
@@ -274,8 +460,26 @@ rex::scan() {
         fi
       fi
       cur=()
+      case "$mode" in
+        pipe) ;;
+        rparen) ;;
+        *)
+          pipe_has_dl=""
+          last_dl=""
+          ;;
+      esac
+    else
+      case "$mode" in
+        pipe)
+          [[ -z "$pipe_has_dl" && -n "$last_dl" ]] && pipe_has_dl="$last_dl"
+          ;;
+        nl | lparen | rparen) ;;
+        *)
+          pipe_has_dl=""
+          last_dl=""
+          ;;
+      esac
     fi
-    ((is_pipe)) || pipe_has_dl=""
   }
 
   while ((i < n)); do
@@ -300,7 +504,7 @@ rex::scan() {
       done
       hd_delim=""
       hd_strip=0
-      rex::_flush_stage 0
+      rex::_flush_stage nl
       continue
     fi
 
@@ -310,7 +514,7 @@ rex::scan() {
         ((i++))
         ;;
       "$nl")
-        rex::_flush_stage 0
+        rex::_flush_stage nl
         ((i++))
         ;;
       '#')
@@ -329,7 +533,11 @@ rex::scan() {
         fi
         ;;
       "\\")
-        if [[ "$next" == "$nl" ]]; then
+        if [[ "$TOOL_NAME" == PowerShell ]]; then
+          tok+="\\"
+          has_tok=1
+          ((i++))
+        elif [[ "$next" == "$nl" ]]; then
           ((i += 2))
         elif ((i + 1 < n)); then
           tok+="$next"
@@ -360,7 +568,9 @@ rex::scan() {
           if [[ "$c" == '"' ]]; then
             ((i++))
             break
-          elif [[ "$c" == "\\" && $((i + 1)) -lt n ]]; then
+          elif [[ "$TOOL_NAME" != PowerShell && "$c" == '$' && "${s:i+1:1}" == '(' ]]; then
+            rex::_skip_cmdsubst
+          elif [[ "$TOOL_NAME" != PowerShell && "$c" == "\\" && $((i + 1)) -lt n ]]; then
             tok+="${s:i+1:1}"
             ((i += 2))
           elif [[ "$TOOL_NAME" == PowerShell && "$c" == '`' && $((i + 1)) -lt n ]]; then
@@ -373,7 +583,7 @@ rex::scan() {
         done
         ;;
       '$')
-        if [[ "$next" == "'" ]]; then
+        if [[ "$TOOL_NAME" != PowerShell && "$next" == "'" ]]; then
           has_tok=1
           ((i += 2))
           while ((i < n)); do
@@ -397,18 +607,18 @@ rex::scan() {
         ;;
       '|')
         if [[ "$next" == '|' ]]; then
-          rex::_flush_stage 0
+          rex::_flush_stage sep
           ((i += 2))
         elif [[ "$next" == '&' ]]; then
-          rex::_flush_stage 1
+          rex::_flush_stage pipe
           ((i += 2))
         else
-          rex::_flush_stage 1
+          rex::_flush_stage pipe
           ((i++))
         fi
         ;;
       ';')
-        rex::_flush_stage 0
+        rex::_flush_stage sep
         ((i++))
         [[ "$next" == ';' || "$next" == '&' ]] && ((i++))
         ;;
@@ -422,14 +632,14 @@ rex::scan() {
             ((i++))
           fi
         elif [[ "$next" == '&' ]]; then
-          rex::_flush_stage 0
+          rex::_flush_stage sep
           ((i += 2))
         elif [[ "$TOOL_NAME" == PowerShell ]]; then
           rex::_flush_tok
           cur+=("&")
           ((i++))
         else
-          rex::_flush_stage 0
+          rex::_flush_stage sep
           ((i++))
         fi
         ;;
@@ -444,8 +654,12 @@ rex::scan() {
           ((i++))
         fi
         ;;
-      '(' | ')')
-        rex::_flush_stage 0
+      '(')
+        rex::_flush_stage lparen
+        ((i++))
+        ;;
+      ')')
+        rex::_flush_stage rparen
         ((i++))
         ;;
       '<')
@@ -455,7 +669,13 @@ rex::scan() {
           ((i += 2))
           continue
         fi
-        if [[ "$next" == '<' && "${s:i+2:1}" != '<' ]]; then
+        if [[ "${s:i:3}" == '<<<' ]]; then
+          tok+='<<<'
+          has_tok=1
+          ((i += 3))
+          continue
+        fi
+        if [[ "$next" == '<' ]]; then
           local rest="${s:i}"
           if [[ "$rest" =~ $re_hd ]]; then
             [[ -n "${BASH_REMATCH[1]}" ]] && hd_strip=1
@@ -476,7 +696,7 @@ rex::scan() {
         ;;
     esac
   done
-  rex::_flush_stage 0
+  rex::_flush_stage sep
 }
 
 rex::scan "$COMMAND" 0

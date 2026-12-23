@@ -215,12 +215,16 @@ _bgpc_strip_to() {
 _bgpc_texts=()
 _bgpc_term_texts=()
 _bgpc_skip_repo_val=0
+_bgpc_expect_content_val=0
+_bgpc_re_gh_url='^https?://([^/]*\.)?github\.com/|^https?://[^/]+/api/(v3|graphql)(/|$)'
+_bgpc_re_gh_ep='^/?(repos/[^/]+/[^/]+/|orgs/[^/]+/)[^=[:space:]]*$'
 for _bgpc_i in "${!GHPOST_BODY[@]}"; do
   _bgpc_t="${GHPOST_BODY[_bgpc_i]}"
-  _bgpc_is_repo_arg=0
+  _bgpc_is_target_arg=0
   case "${GHPOST_BODY_KIND[_bgpc_i]}" in
     command)
       _bgpc_skip_repo_val=0
+      _bgpc_expect_content_val=0
       continue
       ;;
     word)
@@ -238,22 +242,32 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
       done
       if ((_bgpc_skip_repo_val)); then
         _bgpc_skip_repo_val=0
-        _bgpc_is_repo_arg=1
+        _bgpc_is_target_arg=1
+      elif ((_bgpc_expect_content_val)); then
+        _bgpc_expect_content_val=0
       else
         case "$_bgpc_t" in
           -R | --repo)
             _bgpc_skip_repo_val=1
-            _bgpc_is_repo_arg=1
+            _bgpc_is_target_arg=1
             ;;
           -R?* | --repo=*)
-            _bgpc_is_repo_arg=1
+            _bgpc_is_target_arg=1
             ;;
-          *) ;;
+          -b | --body | -t | --title | -f | --raw-field | -F | --field | -d | --data | --data-raw | --data-ascii | --data-binary | --json | --data-urlencode | --expand-data | --form-string)
+            _bgpc_expect_content_val=1
+            ;;
+          *)
+            if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url || "$_bgpc_t" =~ $_bgpc_re_gh_ep ]]; then
+              _bgpc_is_target_arg=1
+            fi
+            ;;
         esac
       fi
       ;;
     attach)
       _bgpc_skip_repo_val=0
+      _bgpc_expect_content_val=0
       _bgpc_b="${_bgpc_t##*/}"
       if [[ "$_bgpc_t" == *'#'* ]]; then
         if [[ "${_bgpc_t#*#}" == *[/\\]* ]]; then
@@ -265,10 +279,13 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
         _bgpc_t="$_bgpc_b"
       fi
       ;;
-    *) _bgpc_skip_repo_val=0 ;;
+    *)
+      _bgpc_skip_repo_val=0
+      _bgpc_expect_content_val=0
+      ;;
   esac
   _bgpc_texts+=("$_bgpc_t")
-  ((_bgpc_is_repo_arg)) || _bgpc_term_texts+=("$_bgpc_t")
+  ((_bgpc_is_target_arg)) || _bgpc_term_texts+=("$_bgpc_t")
 done
 _bgpc_fsp=()
 for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do

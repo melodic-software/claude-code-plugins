@@ -132,9 +132,11 @@ run_ps "PowerShell: Get-Content an ssh key" 'Get-Content $HOME\.ssh\id_rsa' 2
 
 BS="\\"
 run "reg query HKCU /s (broad hive dump)" 'reg query HKCU /s' 2
+run "reg query HKCU //s (MSYS double-slash)" 'reg query HKCU //s' 2
 run "reg query HKEY_CURRENT_USER /s" 'reg query HKEY_CURRENT_USER /s' 2
 run "reg query HKLM SOFTWARE /s" "reg query HKLM${BS}SOFTWARE /s" 2
 run "reg query HKLM SAM /s" "reg query HKLM${BS}SAM /s" 2
+run "reg query HKLM doubled-backslash SAM /s" "reg query HKLM${BS}${BS}SAM /s" 2
 run "reg query HKLM SECURITY /s" "reg query HKLM${BS}SECURITY /s" 2
 run "reg query HKCU Environment /s" "reg query HKCU${BS}Environment /s" 2
 run "reg query OAuth subtree /s" "reg query \"HKCU${BS}Software${BS}MyApp${BS}OAuth\" /s" 2
@@ -148,6 +150,7 @@ run "reg query single value without /s allowed" "reg query \"HKCU${BS}Software${
 run "reg query Windows version without /s allowed" "reg query \"HKLM${BS}SOFTWARE${BS}Microsoft${BS}Windows NT${BS}CurrentVersion\" /v ProductName" 0
 run "reg query narrow non-auth key with /s /v InstallDir allowed" "reg query \"HKCU${BS}Software${BS}Vendor${BS}App\" /s /v InstallDir" 0
 run "reg query narrow non-auth preferences with /s allowed" "reg query \"HKCU${BS}Software${BS}Vendor${BS}App${BS}Preferences\" /s" 0
+run "reg query hardware CentralProcessor /s allowed (no sso substring FP)" "reg query \"HKLM${BS}HARDWARE${BS}DESCRIPTION${BS}System${BS}CentralProcessor\" /s" 0
 run "echo mentioning reg query HKCU /s allowed" 'echo "reg query HKCU /s"' 0
 run "commit message mentioning reg query /s allowed" 'git commit -m "block reg query HKCU /s"' 0
 

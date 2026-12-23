@@ -271,6 +271,18 @@ GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   deny "env var blocks private repo name in second segment body even if first segment targeted it" \
   "$GH pr --repo org/my-private-repo comment 1 --body ok && $GH pr --repo org/public comment 2 --body org/my-private-repo" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var ignores gh api endpoint path when body is clean" \
+  "gh api repos/org/my-private-repo/issues/1/comments -f body='Looks good.'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var ignores PR URL target operand when body is clean" \
+  "gh pr comment https://github.com/org/my-private-repo/pull/12 --body 'Looks good.'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "env var ignores curl GitHub API URL when body is clean" \
+  "curl -X POST https://api.github.com/repos/org/my-private-repo/issues/1/comments -d '{\"body\":\"Looks good.\"}'"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "env var still blocks private repo URL inside --body" \
+  "gh pr comment 12 --body 'https://github.com/org/my-private-repo/pull/12'" term
 quiet "unconfigured blocked terms allows arbitrary repo name" "gh pr comment 12 --body 'See my-private-repo for details'"
 
 rc=0

@@ -75,6 +75,13 @@ bsc::is_control_lead() {
   esac
 }
 
+bsc::is_control_opener() {
+  case "$1" in
+    do | then | else | elif) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 bsc::_launcher_takes_arg() {
   case "$1:$2" in
     sudo:-u | sudo:-g | sudo:-C | sudo:-D | sudo:-h | sudo:-p | sudo:-r | sudo:-t | sudo:-T | sudo:-U | sudo:-R | \
@@ -278,6 +285,117 @@ bsc::scan() {
     fi
   }
 
+  bsc::_skip_cmdsubst() {
+    local sub_depth=1 sub_hd="" sub_strip=0 c2 n2 rest2 inner2 line2 cmp2
+    tok+="\$("
+    ((i += 2))
+    while ((i < n && sub_depth > 0)); do
+      c2="${s:i:1}"
+      n2="${s:i+1:1}"
+      if [[ -n "$sub_hd" && "$c2" == "$nl" ]]; then
+        tok+="$nl"
+        ((i++))
+        while ((i < n)); do
+          rest2="${s:i}"
+          if [[ "$rest2" == *"$nl"* ]]; then
+            line2="${rest2%%"$nl"*}"
+            tok+="$line2$nl"
+            i=$((i + ${#line2} + 1))
+          else
+            line2="$rest2"
+            tok+="$line2"
+            i=$n
+          fi
+          cmp2="$line2"
+          ((sub_strip)) && cmp2="${cmp2#"${cmp2%%[!"$tab"]*}"}"
+          [[ "$cmp2" == "$sub_hd" ]] && break
+        done
+        sub_hd=""
+        sub_strip=0
+        continue
+      fi
+      case "$c2" in
+        "\\")
+          if [[ "$TOOL_NAME" != PowerShell && $((i + 1)) -lt n ]]; then
+            tok+="${s:i:2}"
+            ((i += 2))
+          else
+            tok+="$c2"
+            ((i++))
+          fi
+          ;;
+        "'")
+          tok+="'"
+          ((i++))
+          rest2="${s:i}"
+          if [[ "$rest2" == *"'"* ]]; then
+            inner2="${rest2%%"'"*}"
+            tok+="$inner2'"
+            i=$((i + ${#inner2} + 1))
+          else
+            tok+="$rest2"
+            i=$n
+          fi
+          ;;
+        '"')
+          tok+='"'
+          ((i++))
+          while ((i < n)); do
+            c2="${s:i:1}"
+            if [[ "$c2" == '"' ]]; then
+              tok+='"'
+              ((i++))
+              break
+            elif [[ "$TOOL_NAME" != PowerShell && "$c2" == "\\" && $((i + 1)) -lt n ]]; then
+              tok+="${s:i:2}"
+              ((i += 2))
+            elif [[ "$TOOL_NAME" == PowerShell && "$c2" == '`' && $((i + 1)) -lt n ]]; then
+              tok+="${s:i:2}"
+              ((i += 2))
+            else
+              tok+="$c2"
+              ((i++))
+            fi
+          done
+          ;;
+        '<')
+          if [[ "${s:i:3}" == '<<<' ]]; then
+            tok+='<<<'
+            ((i += 3))
+          elif [[ "$n2" == '<' ]]; then
+            rest2="${s:i}"
+            if [[ "$rest2" =~ $re_hd ]]; then
+              [[ -n "${BASH_REMATCH[1]}" ]] && sub_strip=1
+              sub_hd="${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}${BASH_REMATCH[6]}"
+              tok+="${BASH_REMATCH[0]}"
+              i=$((i + ${#BASH_REMATCH[0]}))
+              continue
+            fi
+            tok+="$c2"
+            ((i++))
+          else
+            tok+="$c2"
+            ((i++))
+          fi
+          ;;
+        '(')
+          ((sub_depth++))
+          tok+='('
+          ((i++))
+          ;;
+        ')')
+          ((sub_depth--))
+          tok+=')'
+          ((i++))
+          ;;
+        *)
+          tok+="$c2"
+          ((i++))
+          ;;
+      esac
+    done
+  }
+
   bsc::_flush_stmt() {
     local next_sep="$1"
     bsc::_flush_tok
@@ -286,13 +404,15 @@ bsc::scan() {
       prev=("${cur[@]}")
       if bsc::is_ps_pure_assign "${prev[@]}"; then
         prev_ok=0
-      elif [[ ${#prev[@]} -eq 1 ]] && bsc::is_control_lead "${prev[0]}"; then
+      elif [[ ${#prev[@]} -eq 1 ]] && bsc::is_control_opener "${prev[0]}"; then
         prev_ok=0
       else
         prev_ok=1
       fi
       cur=()
       sep="$next_sep"
+    elif [[ "$next_sep" == "(" && "$sep" == ";" && "$prev_ok" -eq 1 ]]; then
+      :
     elif [[ "$next_sep" != "$nl" || "$sep" != ";" ]]; then
       [[ "$next_sep" == "(" || "$next_sep" == "{" ]] && prev_ok=0
       sep="$next_sep"
@@ -350,7 +470,11 @@ bsc::scan() {
         fi
         ;;
       "\\")
-        if [[ "$next" == "$nl" ]]; then
+        if [[ "$TOOL_NAME" == PowerShell ]]; then
+          tok+="\\"
+          has_tok=1
+          ((i++))
+        elif [[ "$next" == "$nl" ]]; then
           ((i += 2))
         elif ((i + 1 < n)); then
           tok+="$next"
@@ -381,7 +505,9 @@ bsc::scan() {
           if [[ "$c" == '"' ]]; then
             ((i++))
             break
-          elif [[ "$c" == "\\" && $((i + 1)) -lt n ]]; then
+          elif [[ "$TOOL_NAME" != PowerShell && "$c" == '$' && "${s:i+1:1}" == '(' ]]; then
+            bsc::_skip_cmdsubst
+          elif [[ "$TOOL_NAME" != PowerShell && "$c" == "\\" && $((i + 1)) -lt n ]]; then
             tok+="${s:i+1:1}"
             ((i += 2))
           elif [[ "$TOOL_NAME" == PowerShell && "$c" == '`' && $((i + 1)) -lt n ]]; then
@@ -394,7 +520,7 @@ bsc::scan() {
         done
         ;;
       '$')
-        if [[ "$next" == "'" ]]; then
+        if [[ "$TOOL_NAME" != PowerShell && "$next" == "'" ]]; then
           has_tok=1
           ((i += 2))
           while ((i < n)); do
@@ -503,7 +629,13 @@ bsc::scan() {
           ((i += 2))
           continue
         fi
-        if [[ "$next" == '<' && "${s:i+2:1}" != '<' ]]; then
+        if [[ "${s:i:3}" == '<<<' ]]; then
+          tok+='<<<'
+          has_tok=1
+          ((i += 3))
+          continue
+        fi
+        if [[ "$next" == '<' ]]; then
           local rest="${s:i}"
           if [[ "$rest" =~ $re_hd ]]; then
             [[ -n "${BASH_REMATCH[1]}" ]] && hd_strip=1

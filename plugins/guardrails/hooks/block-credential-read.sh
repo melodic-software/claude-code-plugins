@@ -129,7 +129,7 @@ match_shapes() {
   fi
 
   if ! allowed registry-secret-dump && registry_secret_dump "$s" "$lead" "$pre"; then
-    block registry-secret-dump "an unfiltered recursive Windows registry dump (reg query /s) of a broad or auth/token hive" \
+    block registry-secret-dump "a recursive Windows registry dump (reg query /s) of a broad or auth/token hive" \
       "query a single non-secret value without /s (reg query <key> /v <value>)"
   fi
 }
@@ -137,12 +137,13 @@ match_shapes() {
 registry_secret_dump() {
   local s="$1" lead="$2" pre="$3" sp='[[:space:]]' nl=$'\n' sq="'" dq='"'
   local re_reg="${lead}${pre}reg(\\.exe)?${sp}+query${sp}+"
-  local re_rec="(^|${sp})[/-]s(${sp}|[\"'\\)]|\$)"
+  local re_rec="(^|${sp})(//?|-)[s](${sp}|[\"'\\)]|\$)"
   local re_broad='^(hkcu|hkey_current_user|hklm|hkey_local_machine|hku|hkey_users|hkcr|hkey_classes_root|hkcc|hkey_current_config)(\\(software|sam|security|system))?\\?$'
   local re_env='\\environment\\?$'
-  local re_auth='(token|oauth|cred|secret|auth|password|passwd|vault|identity|login|session|cookie|apikey|api_key|privatekey|private_key|cert|ssh|gpg|pgp|azure|aws|gcloud|github|anthropic|openai|claude|account|sso|kerberos|lsa|dpapi|protect|crypt)'
-  local re_vflag="(^|${sp})[/-]v${sp}+(${sq}[^${sq}]*${sq}|${dq}[^${dq}]*${dq}|[^[:space:]]+)"
-  local re_fflag="(^|${sp})[/-]f${sp}+(${sq}[^${sq}]*${sq}|${dq}[^${dq}]*${dq}|[^[:space:]]+)"
+  local re_auth_stem='(token|oauth|credential|secret|password|passwd|apikey|api_key|privatekey|private_key|identitycrl|kerberos|dpapi|github|anthropic|openai|claude|gcloud)'
+  local re_auth_word='(^|[\\_.-])(cred|creds|auth|vault|identity|login|session|sessions|cookie|cookies|cert|certs|ssh|gpg|pgp|azure|aws|account|accounts|sso|lsa|protect|crypt)($|[\\_.-])'
+  local re_vflag="(^|${sp})(//?|-)v${sp}+(${sq}[^${sq}]*${sq}|${dq}[^${dq}]*${dq}|[^[:space:]]+)"
+  local re_fflag="(^|${sp})(//?|-)f${sp}+(${sq}[^${sq}]*${sq}|${dq}[^${dq}]*${dq}|[^[:space:]]+)"
   local rest seg key vname fname
   while [[ "$s" =~ $re_reg ]]; do
     rest="${s#*"${BASH_REMATCH[0]}"}"
@@ -155,16 +156,18 @@ registry_secret_dump() {
       continue
     fi
     key="${key//\//\\}"
-    if [[ "$key" =~ $re_broad || "$key" =~ $re_env || "$key" =~ $re_auth ]]; then
+    local dbs="\\\\"
+    while [[ "$key" == *"$dbs"* ]]; do key="${key//"$dbs"/\\}"; done
+    if [[ "$key" =~ $re_broad || "$key" =~ $re_env || "$key" =~ $re_auth_stem || "$key" =~ $re_auth_word ]]; then
       return 0
     fi
     if [[ "$seg" =~ $re_fflag ]]; then
-      fname="${BASH_REMATCH[2]//[\"\']/}"
-      [[ "$fname" =~ $re_auth ]] && return 0
+      fname="${BASH_REMATCH[3]//[\"\']/}"
+      [[ "$fname" =~ $re_auth_stem || "$fname" =~ $re_auth_word ]] && return 0
     fi
     if [[ "$seg" =~ $re_vflag ]]; then
-      vname="${BASH_REMATCH[2]//[\"\']/}"
-      [[ "$vname" =~ $re_auth ]] && return 0
+      vname="${BASH_REMATCH[3]//[\"\']/}"
+      [[ "$vname" =~ $re_auth_stem || "$vname" =~ $re_auth_word ]] && return 0
     fi
   done
   return 1

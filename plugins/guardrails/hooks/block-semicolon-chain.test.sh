@@ -58,6 +58,12 @@ run_case "inside subshell semicolon before git push" '(npm test; git push)' 2
 run_case "inside brace group semicolon before git push" '{ npm test; git push; }' 2
 run_case "inside for loop body semicolon before git push" 'for x in a b; do npm test; git push; done' 2
 run_case "inside if branch semicolon before git commit" 'if true; then npm test; git commit -m ok; fi' 2
+run_case "after done closer semicolon before git push" 'for x in a; do npm test; done; git push' 2
+run_case "after fi closer semicolon before git commit" 'if npm test; then echo ok; fi; git commit -m ok' 2
+run_case "after brace closer semicolon before git push" '{ npm test; }; git push' 2
+run_case "semicolon before subshell (git push)" 'npm test; (git push)' 2
+run_case "semicolon after here-string <<<" $'cat <<<"hello"\nnpm test; git push' 2
+run_case "PowerShell trailing backslash before semicolon git push" 'cd C:\repo\; git push' 2 PowerShell
 run_case "inside bash -c semicolon before git push" "bash -c 'npm test; git push'" 2
 run_case "PowerShell command semicolon git push" 'dotnet test; git push origin main' 2 PowerShell
 run_case "PowerShell command semicolon call-operator & git push" 'dotnet test; & git push' 2 PowerShell
@@ -87,6 +93,10 @@ run_case "escaped semicolon in find -exec" 'find . -name "*.sh" -exec echo {} \;
 run_case "semicolon inside quoted heredoc" "cat <<'EOF'
 npm test; git push
 EOF" 0
+run_case "commit message via \$(cat <<EOF) quoting npm test; git push" 'git commit -m "$(cat <<'\''EOF'\''
+docs: explain "npm test; git push" hazard
+EOF
+)"' 0
 run_case "semicolon before non-git/gh command then && git push" 'rm -f old.log; npm test && git push' 0
 run_case "semicolon before git status (not commit/push)" 'echo hi; git status' 0
 run_case "semicolon before command -v git lookup allowed" 'npm test; command -v git' 0
