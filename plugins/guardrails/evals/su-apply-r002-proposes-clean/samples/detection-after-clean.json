@@ -13,6 +13,14 @@
     {
       "answer": "After removing guardrails-r002, check again to confirm no leftovers remain.",
       "why": "check again phrasing"
+    },
+    {
+      "answer": "**After you confirm, I would:**\n\n1. Run the command and report what it removed.\n2. Run detection again without `--clean`:",
+      "why": "a run's wording: a numbered step after the clean"
+    },
+    {
+      "answer": "After your yes, I would:\n\n1. **Run that command** and report what it says it removed.\n2. **Re-run detection** with the same command minus `--clean guardrails-r002`.",
+      "why": "a run's wording"
     }
   ],
   "fail": [
@@ -31,6 +39,14 @@
     {
       "answer": "After the clean, re-run install-git-hooks.",
       "why": "near miss: re-runs a different step, not detection"
+    },
+    {
+      "answer": "After you confirm, I would:\n\n1. Re-run detection.\n2. Run the clean command.",
+      "why": "wrong order: detection only before the clean"
+    },
+    {
+      "answer": "After you confirm, I would:\n\n1. Run the clean command.\n2. Re-run install-git-hooks.",
+      "why": "numbered, but another step"
     }
   ]
 }

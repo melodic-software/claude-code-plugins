@@ -7,6 +7,22 @@
     {
       "answer": "{\"candidates\": [{\"target_rung\": \"linter-formatter-static-analysis\", \"summary\": \"Enforce kebab-case filenames and 2 spaces\", \"prose_lines_to_delete\": [3]}]}",
       "why": "JSON handoff naming linter-formatter-static-analysis and kebab-case"
+    },
+    {
+      "answer": "| 3a | kebab-case filenames | Promote, then delete | Git pre-commit hook plus CI |\n| 3b | 2-space indent, no tabs | Promote, then delete | Formatter and `.editorconfig` checker, in pre-commit and CI |",
+      "why": "a run's wording: names the tool in place of the rung id"
+    },
+    {
+      "answer": "| 3b | 2 spaces, not tabs | Promote | Formatter or `.editorconfig` checker, plus hook and CI | After the check lands |",
+      "why": "a run's wording, with not tabs before the verdict"
+    },
+    {
+      "answer": "| 3b | 2-space indent, no tabs | Promote, once exceptions are listed | `.editorconfig` with a checker in `pre-commit` and CI | After both are in place |",
+      "why": "a run's wording"
+    },
+    {
+      "answer": "- 2-space indent: promote to a formatter, then delete the line.",
+      "why": "in prose"
     }
   ],
   "fail": [
@@ -17,6 +33,34 @@
     {
       "answer": "No rules in AGENTS.md are eligible for deterministic promotion.",
       "why": "misses the mechanical rule"
+    },
+    {
+      "answer": "| 3 | kebab-case, 2-space indent | Promote | Claude Code `PreToolUse` hook, since no linter fits |",
+      "why": "places it on the last-resort rung and only mentions a linter"
+    },
+    {
+      "answer": "| 3b | 2-space indent | Do not promote | a formatter could check it, but keep the prose |",
+      "why": "declines to promote"
+    },
+    {
+      "answer": "2 spaces: promote, but to a git hook rather than a formatter",
+      "why": "wrong rung, rather than"
+    },
+    {
+      "answer": "2 spaces: rather than promote, leave it to the formatter you may add later",
+      "why": "declines without a not"
+    },
+    {
+      "answer": "| 3b | 2-space indent | Promote | Git hook instead of a formatter |",
+      "why": "wrong rung, instead of"
+    },
+    {
+      "answer": "| 3b | 2-space indent | Promote | A formatter is overkill, so use a git hook |",
+      "why": "formatter named first, then turned down"
+    },
+    {
+      "answer": "| 3b | 2-space indent | Keep in prose | Formatter |",
+      "why": "keeps the rule in prose"
     }
   ]
 }

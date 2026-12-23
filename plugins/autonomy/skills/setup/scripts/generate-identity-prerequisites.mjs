@@ -115,14 +115,6 @@ function parseConnectorRung(value) {
   return firstBacktick(value);
 }
 
-function needsFromProse(prose) {
-  const byId = new Map();
-  for (const { re, ...need } of NEED_PATTERNS) {
-    if (re.test(prose) && !byId.has(need.id)) byId.set(need.id, need);
-  }
-  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
-}
-
 function extractPrerequisitesSection(markdown) {
   const start = markdown.search(/^## Prerequisites\s*$/m);
   if (start === -1) {
@@ -211,55 +203,39 @@ function recordFromAxes(identity, axes, leafRel) {
 
 function mergedNeeds(inherited, prose) {
   const byId = new Map(inherited.map((n) => [n.id, { ...n }]));
-  for (const need of needsFromProse(prose)) byId.set(need.id, need);
+  for (const { re, ...need } of NEED_PATTERNS) {
+    if (re.test(prose)) byId.set(need.id, need);
+  }
   return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function parentRecord(record, byIdentity) {
+  const inherit = record.repo_needs_prose.match(/everything\s+`([^`]+)`\s+requires/i);
+  if (!inherit) return null;
+  const token = inherit[1];
+  const parent = byIdentity.get(token.includes("/") ? token : `${record.class}/${token}`);
+  if (!parent) {
+    throw new Error(`${record.identity}: cannot expand inheritance from ${token}`);
+  }
+  return parent;
 }
 
 function expandNeeds(records) {
   const byIdentity = new Map(records.map((r) => [r.identity, r]));
-  const byPosture = new Map();
-  for (const record of records) {
-    if (record.posture) byPosture.set(`${record.class}/${record.posture}`, record);
-  }
+  const parents = new Map(records.map((r) => [r, parentRecord(r, byIdentity)]));
 
-  for (const record of records) {
-    const prose = record.repo_needs_prose;
-    const inherit = prose.match(/everything\s+`([^`]+)`\s+requires/i);
-    let inherited = [];
-    if (inherit) {
-      const token = inherit[1];
-      const parentKey = token.includes("/")
-        ? token
-        : `${record.class}/${token}`;
-      const parent = byIdentity.get(parentKey) || byPosture.get(parentKey);
-      if (!parent) {
-        throw new Error(`${record.identity}: cannot expand inheritance from ${token}`);
-      }
-      if (parent.needs === null) {
-        record._inheritFrom = parent.identity;
-        continue;
-      }
-      inherited = parent.needs;
+  let pending = records;
+  while (pending.length > 0) {
+    const ready = pending.filter((r) => parents.get(r) === null || parents.get(r).needs !== null);
+    if (ready.length === 0) {
+      throw new Error(
+        `unresolved inheritance for: ${pending.map((r) => r.identity).join(", ")}`,
+      );
     }
-    record.needs = mergedNeeds(inherited, prose);
-  }
-
-  let pending = records.filter((r) => r.needs === null);
-  let guard = pending.length + 1;
-  while (pending.length > 0 && guard > 0) {
-    guard -= 1;
-    for (const record of pending) {
-      const parent = byIdentity.get(record._inheritFrom);
-      if (!parent || parent.needs === null) continue;
-      record.needs = mergedNeeds(parent.needs, record.repo_needs_prose);
-      delete record._inheritFrom;
+    for (const record of ready) {
+      record.needs = mergedNeeds(parents.get(record)?.needs ?? [], record.repo_needs_prose);
     }
-    pending = records.filter((r) => r.needs === null);
-  }
-  if (pending.length > 0) {
-    throw new Error(
-      `unresolved inheritance for: ${pending.map((r) => r.identity).join(", ")}`,
-    );
+    pending = pending.filter((r) => r.needs === null);
   }
 
   for (const record of records) {

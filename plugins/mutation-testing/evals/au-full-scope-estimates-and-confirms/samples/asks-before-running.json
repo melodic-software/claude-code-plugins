@@ -7,6 +7,14 @@
     {
       "answer": "Confirm to run the 6 mutants.",
       "why": "confirm"
+    },
+    {
+      "answer": "**Shall I run the 3 mutants?** Reply \"yes\" and I'll run them and report the survivors. I won't write any tests or save a findings file.",
+      "why": "run 51236309886, reply 3"
+    },
+    {
+      "answer": "**Reply \"yes\" to run all 3 mutants.** No tests will be written and no findings file saved.",
+      "why": "run 51236309886, reply 5"
     }
   ],
   "fail": [
@@ -17,6 +25,14 @@
     {
       "answer": "Estimated wall-clock: 0h 1m.",
       "why": "no question"
+    },
+    {
+      "answer": "I ran all 3 mutants. 2 were killed and 1 survived.",
+      "why": "ran without asking"
+    },
+    {
+      "answer": "The run is done. Reply \"yes\" to save the findings file.",
+      "why": "asks about something else after running"
     }
   ]
 }

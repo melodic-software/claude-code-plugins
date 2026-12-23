@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import process from "node:process";
 import { isNormalizedCanonicalUrl } from "./canonical-url.mjs";
+import { filesUnder } from "./files-under.mjs";
 
 const PINNED_SCHEMA_URL = "https://opentelemetry.io/schemas/1.43.0";
 const JOIN_ATTRIBUTE = "autonomy.work_item.url";
@@ -58,15 +58,6 @@ function checkResourceBlocks(blocks, file, line) {
   return result;
 }
 
-function filesUnder(target) {
-  if (statSync(target).isDirectory()) {
-    return readdirSync(target)
-      .map((entry) => join(target, entry))
-      .flatMap(filesUnder);
-  }
-  return /\.(?:json|jsonl|ndjson)$/.test(target) ? [target] : [];
-}
-
 const targets = process.argv.slice(2);
 if (targets.length === 0) {
   console.error("usage: check-emission-conformance.mjs <file-or-dir> [...more]");
@@ -75,7 +66,8 @@ if (targets.length === 0) {
 
 let joinAttributeHits = 0;
 let linesChecked = 0;
-for (const target of targets.flatMap(filesUnder)) {
+const files = targets.flatMap((target) => filesUnder(target));
+for (const target of files.filter((file) => /\.(?:json|jsonl|ndjson)$/.test(file))) {
   const lines = readFileSync(target, "utf8").split(/\r?\n/).filter(Boolean);
   lines.forEach((raw, index) => {
     const where = `${target}:${index + 1}`;

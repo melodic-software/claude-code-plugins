@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { runJsonScript } from "./run-json-script.mjs";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const CHECKER = join(SCRIPT_DIR, "check-prerequisite-resolution.mjs");
@@ -41,18 +41,9 @@ function readJson(path) {
 }
 
 function runCheck(repo, surface) {
-  const args = [CHECKER, "--repo", repo];
+  const args = ["--repo", repo];
   if (surface) args.push("--surface", surface);
-  const result = spawnSync(process.execPath, args, {
-    encoding: "utf8",
-    maxBuffer: 10 * 1024 * 1024,
-    timeout: 60_000,
-  });
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    throw new Error(result.stderr.trim() || `check exit ${result.status}`);
-  }
-  return JSON.parse(result.stdout);
+  return runJsonScript(CHECKER, args, (stderr, status) => stderr || `check exit ${status}`);
 }
 
 function* identityRows(check) {

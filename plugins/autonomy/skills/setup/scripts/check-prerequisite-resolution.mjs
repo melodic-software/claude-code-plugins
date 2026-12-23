@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { runJsonScript } from "./run-json-script.mjs";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const RESOLVER = join(SCRIPT_DIR, "resolve-prerequisites.mjs");
@@ -55,18 +55,11 @@ function surfaceIds(binding) {
 }
 
 function runResolver(repo, surface) {
-  const result = spawnSync(
-    process.execPath,
-    [RESOLVER, "--repo", repo, "--surface", surface],
-    { encoding: "utf8", maxBuffer: 10 * 1024 * 1024, timeout: 60_000 },
+  return runJsonScript(
+    RESOLVER,
+    ["--repo", repo, "--surface", surface],
+    (stderr, status) => `resolver failed for surface ${surface}: ${stderr || `exit ${status}`}`,
   );
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    throw new Error(
-      `resolver failed for surface ${surface}: ${result.stderr.trim() || `exit ${result.status}`}`,
-    );
-  }
-  return JSON.parse(result.stdout);
 }
 
 function main() {

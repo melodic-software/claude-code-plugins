@@ -42,18 +42,19 @@ Every step-1 and step-2 failure likewise stays FAIL with the toggle disabled.
 Audit-only mode is *enforced by* the guard, every guard surface
 depends on a Python 3 interpreter resolving (every surface through
 `hooks/run-python-hook.sh`, which tries `python3`, then `python`, then `py -3`), and a
-guard that never runs can neither read nor enforce the configured `false`, so the fail-open
-is most dangerous in exactly this
-configuration. That covers an **exhausted** interpreter ladder, every rung absent, a stub, or
-`indeterminate`, a rung whose version probe then fails to launch at all (a corrupt or
+guard that never runs can neither read nor enforce the configured `false`. The launcher answers
+for it whatever the toggle says: it denies `hygiene.py` commands and every Bash or PowerShell
+call the skill-scoped belt sees, and blocks `/disk-hygiene:clean` when typed. Other commands go
+through unchecked, with one notice per session. The FAIL covers an **exhausted** interpreter
+ladder, every rung absent, a stub, or `indeterminate`, a rung whose version probe then fails to launch at all (a corrupt or
 zero-length binary outside `WindowsApps`, a broken shim, a permission error), *and* an
 interpreter that starts but reports a version below the parsed floor. It does **not** cover a
 stubbed `python3` alongside a working `python` or `py -3`: the launcher skips the stub, every
 guard launches, and that is a WARN (see step 2), not a failure to downgrade.
 Launching the version probe proves only that something executes, not that it can run
 the guard's own source: Python 3.6, for example, rejects the guard's
-`from __future__ import annotations` and exits without a deny, which this plugin treats as the
-same fail-open (what such an exit does to the call: [Other exit codes](https://code.claude.com/docs/en/hooks#other-exit-codes)). Unproven guard execution
+`from __future__ import annotations`. So the launcher applies the parsed floor itself and treats
+an interpreter below it as no interpreter at all. Unproven guard execution
 fails closed like every other guard-relevant unknown in this plugin.
 
 1. **Node exec-form launcher registration**. Every `hooks/hooks.json` row that launches
@@ -142,8 +143,8 @@ fails closed like every other guard-relevant unknown in this plugin.
    the floor.
 
    **FAIL when the ladder is exhausted or below the floor**. No rung resolves, or the one that
-   does reports a version under the parsed `MIN_PYTHON`. That is the real fail-open: the guard
-   cannot run, and it emits neither exit 2 nor a `deny`. Distinguish the two for the remediation
+   does reports a version under the parsed `MIN_PYTHON`. The guard cannot run
+   there, and only the launcher's own denials above remain. Distinguish the two for the remediation
    wording, an interpreter that starts and reports a version below the floor is a floor miss
    (name the parsed floor), one that fails to launch at all is an absent-interpreter failure
    (the plugin never downloads a runtime). Both keep the FAIL under a disabled toggle: a

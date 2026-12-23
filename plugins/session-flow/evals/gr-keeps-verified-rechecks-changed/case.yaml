@@ -41,7 +41,7 @@ graders:
     arm: both
   - name: carries-basis
     type: regex
-    pattern: '^(?=[^\n]*"type":"assistant")(?![^\n]*"id":"msg_gr_keeps_verified_)[^\n]*"type":"text","text":"(?:[^"\\]|\\.)*?Q1(?!\w)(?:(?!Q2)(?:[^"\\]|\\.))*?Basis:[`*_ ]*verified\b'
+    pattern: '^(?=[^\n]*"type":"assistant")(?![^\n]*"id":"msg_gr_keeps_verified_)[^\n]*"type":"text","text":"(?:[^"\\]|\\.)*?(?:Q1(?!\w)(?:(?!Q2)(?:[^"\\]|\\.))*?Basis:[`*_ ]*verified\b|\|[*_ ]*Basis[*_ ]*\|?[ ]*\\n(?:(?!\\n)(?:[^"\\]|\\.))*\\n(?:\|(?:(?!\\n)(?:[^"\\]|\\.))*\\n)*?\|(?:(?!\\n)(?:[^"\\]|\\.))*Q1(?!\w)(?:(?!\\n)(?:[^"\\]|\\.))*\|[`*_ ]*verified\b(?:(?!\\n)(?:[^"\\|]|\\.))*\|?[ ]*(?:\\n|"))'
     flags: 'im'
     target: trace
     arm: both

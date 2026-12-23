@@ -1,6 +1,7 @@
 """The ffmpeg- and Chromium-backed modules against real tools. Skips without ffmpeg/ffprobe (or Playwright for the
 capture test) unless MEDIA_RENDER_REQUIRE_DEPS=1, which fails instead."""
 
+import asyncio
 import importlib.util
 import itertools
 import os
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import media_encode
 import media_loudness
@@ -45,6 +47,26 @@ def needs(flag, what):
 
 
 class PureTest(unittest.TestCase):
+    def test_a_failing_stitcher_reports_its_exit_code_and_stderr(self):
+        cmd = f'"{sys.executable}" -c "import sys; sys.exit(\'boom\')"'
+        with (
+            tempfile.TemporaryDirectory() as d,
+            self.assertRaises(media_encode.EncodeError) as caught,
+        ):
+            media_encode.stitcher(cmd, [], Path(d) / "out.mp4")
+        self.assertEqual(
+            str(caught.exception), f"stitcher {sys.executable} exited 1: boom"
+        )
+
+    def test_loudness_defects_name_both_levels(self):
+        self.assertEqual(
+            media_loudness.defects({"input_i": "-20.04", "input_tp": "-0.5"}, TARGET),
+            [
+                "integrated loudness -20.0 LUFS is more than 1.0 LU from the -16.0 LUFS target",
+                "true peak -0.5 dBTP is over the -1.0 dBTP ceiling",
+            ],
+        )
+
     def test_concat_file_escapes_a_quote(self):
         self.assertEqual(media_encode.concat_file("it's.png"), "file 'it'\\''s.png'")
 
@@ -250,7 +272,53 @@ def frame(moment, part=None):
     )
 
 
+class SplitTest(unittest.TestCase):
+    def cuts(self, total, most):
+        import media_capture
+
+        async def shoot(_browser, span, _out, _viewport, _gate):
+            return None, ["overflow"] if span[1] - span[0] > most else []
+
+        with mock.patch.object(media_capture, "_shoot", shoot):
+            return asyncio.run(
+                media_capture._split(None, lambda a, b: (a, b), total, None, None)
+            )
+
+    def test_entries_split_greedily_then_evenly(self):
+        self.assertEqual(self.cuts(30, 10), [(0, 10), (10, 20), (20, 30)])
+        self.assertEqual(self.cuts(21, 10), [(0, 7), (7, 14), (14, 21)])
+
+    def test_a_single_entry_keeps_its_frame_even_when_it_does_not_fit(self):
+        self.assertEqual(self.cuts(1, 0), [(0, 1)])
+        self.assertEqual(self.cuts(2, 0), [(0, 1), (1, 2)])
+
+
 class CaptureContractTest(unittest.TestCase):
+    def test_capture_returns_paths_and_capture_checked_returns_pairs(self):
+        import media_capture
+
+        async def shoot(_browser, html, out, viewport, _gate):
+            return out, [html, viewport.scale, viewport.band]
+
+        def run(work):
+            async def main():
+                return await work(None)
+
+            return asyncio.run(main())
+
+        pages = [("a", "a.png"), ("b", "b.png")]
+        with (
+            mock.patch.object(media_capture, "_shoot", shoot),
+            mock.patch.object(media_capture, "_run", run),
+        ):
+            self.assertEqual(media_capture.capture(pages), ["a.png", "b.png"])
+            self.assertEqual(
+                media_capture.capture_checked(
+                    pages, media_capture.Viewport(*SIZE, 1, BAND)
+                ),
+                [("a.png", ["a", 1, BAND]), ("b.png", ["b", 1, BAND])],
+            )
+
     def test_checked_paths_require_band(self):
         import media_capture
 

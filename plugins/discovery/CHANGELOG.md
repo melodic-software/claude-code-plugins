@@ -1,5 +1,19 @@
 # Changelog: discovery plugin
 
+## [4.5.1] - 2026-12-23
+
+### Changed
+
+- The shared rendered-view reference no longer lists the `events` record of the retired `map-events` skill of the `architecture` plugin.
+
+## [4.5.0] - 2026-12-23
+
+### Changed
+
+- `/discovery:research` answers a question about one documented fact (a version, default, flag or limit) itself, from the first-party page and release notes, with links. It starts no sub-agent and writes no `RESEARCH.md` for that question.
+- `/discovery:trace-intent` answers directly when one record that is already named states the reason, with the quoted reason, its author and its link.
+- Both still run in full when the team's verification level is `strict` or the answer will be quoted outside the session. `/discovery:trace-intent` also does so when an agent wrote the record.
+
 ## [4.4.10] - 2026-12-23
 
 ### Changed

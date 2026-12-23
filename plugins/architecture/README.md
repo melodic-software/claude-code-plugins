@@ -132,11 +132,6 @@ reads no dialect key.
 that graph. When `dependency-graph.json` is already present it renders that file.
 Otherwise it runs `dependency-graph.sh`. The picture is `diagram_dialect.system`.
 
-`/architecture:map-events` charts who publishes which message and who consumes it.
-The shipped adapter is C# in the MassTransit shape. Orphan publishers and
-consumers are findings. The picture is a mermaid flowchart and reads no dialect
-key.
-
 `/architecture:map-flow` traces one C# route, `Type.Method` or method name. Every
 hop cites a tracked call site, and a call is followed only through its receiver's
 declared type. An interface, service locator, reflection, or outside-the-tree call
@@ -240,7 +235,6 @@ at the plan. With no rule recorded it writes nothing and points at the
 /architecture:map-landscape --root /path/to/code-root
 /architecture:map-dependencies
 /architecture:map-components
-/architecture:map-events
 /architecture:map-flow <entry>
 /architecture:map-containers
 /architecture:map-context
@@ -258,7 +252,7 @@ conventions", "do files that change together live together", "co-change layout",
 "map our
 landscape", "system landscape", "what systems do we have", "application
 portfolio", "who owns which repo", "map
-dependencies", "component diagram", "map events", "trace this route", "map
+dependencies", "component diagram", "trace this route", "map
 containers", "system context", "entity relationship", "deployment diagram".
 
 ## Consumer configuration
@@ -269,7 +263,7 @@ topic doc at your repository's convention home, `<home>/architecture/README.md`.
 landscape picture alone. The components, context, containers, and deployment
 views read `diagram_dialect.system` (`likec4` or `c4-plantuml`, no default: unset
 draws no C4 view) and `map-data` reads `diagram_dialect.data`, both from the
-authoring-formats topic doc. Flow, events, and dependencies are mermaid
+authoring-formats topic doc. Flow and dependencies are mermaid
 and read no dialect key.
 Optional `component_layers` is the outside-to-inside list
 `/architecture:map-components --group-by layer` reads. The contract, including

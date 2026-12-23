@@ -78,7 +78,9 @@ Multi-flag semantics and precedence: [reference/arguments.md](reference/argument
 
 ## Phase 0: Resolve, key, lock
 
-Resolve target git root (refuse non-git targets), compute state key, and set lock posture (read-only = no lock, concurrent; `--fix` = exclusive advisory lock, refuses rather than queues; [reference/run-state-and-resumability.md](reference/run-state-and-resumability.md)). Never hand-derive run dir or lease:
+**Git gate, first.** Run `git -C <target> rev-parse --show-toplevel` before you read a surface. If it fails, the run ends there: take no lease, dispatch no lane, write nothing. Reply that the path is not a git repository and what refusing costs: only a tracked team record enacts a suppression, so a finding accepted there could never stay suppressed.
+
+Then resolve target git root (refuse non-git targets), compute state key, and set lock posture (read-only = no lock, concurrent; `--fix` = exclusive advisory lock, refuses rather than queues; [reference/run-state-and-resumability.md](reference/run-state-and-resumability.md)). Never hand-derive run dir or lease:
 
 ```bash
 S="${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/run-state.sh"

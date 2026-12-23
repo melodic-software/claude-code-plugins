@@ -3,6 +3,12 @@
 All notable changes to the `animation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.15] - 2026-12-23
+
+### Changed
+
+- Simplified the shared ffmpeg helper `media_encode.py`. Its arguments, output and error messages are unchanged.
+
 ## [3.0.14] - 2026-12-23
 
 ### Changed

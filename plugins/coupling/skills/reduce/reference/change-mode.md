@@ -110,6 +110,9 @@ new config key, a new placeholder table) is a proposal the human confirms, not a
 
 ## Apply
 
+A run without `apply` ends its report by naming `/coupling:reduce change apply '<old>' '<new>'` as
+the command that makes the edits.
+
 Only `change apply` edits, and only after the human confirms the classified site list:
 
 1. Run `find` and present the summary, every non-setup row, and every skip row.

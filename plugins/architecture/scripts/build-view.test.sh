@@ -71,7 +71,7 @@ const hostileRecord = {
   nodes: [{ id: hostile, name: hostile }],
   edges: [{ from: hostile, to: hostile, evidence: hostile }],
 };
-const kinds = ["landscape", "containers", "components", "dependencies", "data", "events", "flow", "context", "deployment"];
+const kinds = ["landscape", "containers", "components", "dependencies", "data", "flow", "context", "deployment"];
 
 const write = (name, data) => {
   const path = `${work}/${name}.json`;
