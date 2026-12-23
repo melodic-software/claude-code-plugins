@@ -38,14 +38,18 @@ if ((${#files[@]} == 0)); then
   exit 2
 fi
 
+production=()
+for f in "${files[@]}"; do
+  case "$f" in
+    *.test.sh | */evals/* | */fixtures/*) ;;
+    *) production+=("$f") ;;
+  esac
+done
 candidates=()
-mapfile -d '' -t candidates < <(printf '%s\0' "${files[@]}" | xargs -0 grep -lsE --null -- "$GH_AT_COMMAND_POSITION")
+((${#production[@]} == 0)) ||
+  mapfile -d '' -t candidates < <(printf '%s\0' "${production[@]}" | xargs -0 grep -lsE --null -- "$GH_AT_COMMAND_POSITION")
 findings=()
 for f in ${candidates[@]+"${candidates[@]}"}; do
-  case "$f" in
-    *.test.sh | */evals/* | */fixtures/*) continue ;;
-    *) ;;
-  esac
   grep -q '^# GENERATED from ' < <(head -3 -- "$f") && continue
   code=$(grep -v '^[[:space:]]*#' -- "$f") || true
   grep -Eq -- "$GH_AT_COMMAND_POSITION" <<<"$code" || continue
