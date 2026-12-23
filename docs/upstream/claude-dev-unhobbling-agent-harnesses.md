@@ -11,8 +11,7 @@
 - [Correlating later posts](#correlating-later-posts)
 
 This is the provenance record for acting on the claude.dev post about removing harness structure
-that newer models no longer need. It follows the record shape of
-[claude-dev-spending-your-effort-blog.md](claude-dev-spending-your-effort-blog.md) and the
+that newer models no longer need. It follows the
 [upstream-drift](../contracts/upstream-drift/README.md#required-parts) convention. Each row is our
 decision in our own words; no row restates the post or a docs page. This record lists no figure from
 the post and no version number for any command.

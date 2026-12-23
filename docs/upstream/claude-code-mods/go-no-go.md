@@ -10,7 +10,8 @@ their 2026-09-19 baselines, E7 and E8 from the 2026-10-02 run, the Desktop probe
 by hand (a user-authored mod loads in Desktop's Code tab, 2026-09-19, `OBSERVED`; the flag-unset,
 cloud-session, Cowork and UI-drawing arms stay untested), and the manual probes that are still
 open; [sources.md](sources.md) indexes every external link both files rely on;
-[research-2026-09-19/](research-2026-09-19/) is the frozen evidence, dated and never current state.
+the [2026-09-19 research report](https://github.com/melodic-software/claude-code-plugins/tree/cfd5c1ea0dd58f30eeb0c0300b8c85e190348954/docs/upstream/claude-code-mods/research-2026-09-19)
+is the frozen evidence, dated and never current state.
 
 ## The verdict rule
 
@@ -401,7 +402,7 @@ State on 2026-09-19 is three things and must be recorded as three:
   [#91870](https://github.com/anthropics/claude-code/issues/91870) between 2026-09-03 and 2026-09-08
   and settled on "construct fail-closed yourself with `.catch`" rather than on a default. Full
   evidence:
-  [research-security-and-semantics.md](research-2026-09-19/research-security-and-semantics.md).
+  [research-security-and-semantics.md](https://github.com/melodic-software/claude-code-plugins/blob/cfd5c1ea0dd58f30eeb0c0300b8c85e190348954/docs/upstream/claude-code-mods/research-2026-09-19/research-security-and-semantics.md).
 
 **Met when:** Anthropic's official documentation on `code.claude.com` states the throw and timeout
 semantics **and** the engine's default on an uncaught throw is settled upstream, not when the
@@ -519,8 +520,7 @@ Record the run whatever the outcome. A run that is not written down gets re-deri
 - **[ADR 0052](../../adr/0052-adopt-claude-code-mods.md)**: leave it alone while its decisions and
   verdict hold. If a re-derivation changes either, rewrite the record, or replace it with a new one
   and delete it.
-- **[research-2026-09-19/](research-2026-09-19/)** is frozen: if the research is redone, write a new
-  dated snapshot folder beside it and never edit a dated one. **[sources.md](sources.md)** gains a
+- **[sources.md](sources.md)** gains a
   row for any external URL a rerun newly relies on, and a refreshed `Fetched` column for rows it
   re-fetched.
 

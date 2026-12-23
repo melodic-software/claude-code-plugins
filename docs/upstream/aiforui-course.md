@@ -14,13 +14,10 @@
 - [Frame-capture vendor](#frame-capture-vendor)
 - [Config keys](#config-keys)
 - [Deferred](#deferred)
-- [Rejected](aiforui-course-rejected.md)
 
 Provenance record for everything this marketplace takes from Emil Kowalski's paid course "AI for UI"
 (`aiforui.dev`): its lessons, vocabulary page, vault, skill pages, and the course skills installed
-from it at the as-of date. Only this record, its [Rejected](aiforui-course-rejected.md) table and
-[animationsdev-course.md](animationsdev-course.md), the record of his other course, name the
-course: no skill, action or file name carries it. Provenance lives here and in plugin changelog
+from it at the as-of date. Only this record names the course: no skill, action or file name carries it. Provenance lives here and in plugin changelog
 fragments, never in skill text. The public repository
 [emilkowalski/skills](https://github.com/emilkowalski/skills) is a separate source with its own
 record, [emilkowalski-skills.md](emilkowalski-skills.md).
@@ -29,7 +26,7 @@ record, [emilkowalski-skills.md](emilkowalski-skills.md).
 
 - **As is.** Course text is migrated without paraphrase and split per rule or paragraph into an
   existing skill first, one home per rule, with no reading copies. Why-prose sits beside its rule.
-  Prose with no rule is rejected, and its reason is recorded in [Rejected](aiforui-course-rejected.md).
+  Prose with no rule is rejected; the reasons are in the [last rejected table](https://github.com/melodic-software/claude-code-plugins/blob/cfd5c1ea0dd58f30eeb0c0300b8c85e190348954/docs/upstream/aiforui-course-rejected.md).
   A home may reword the rule for any stack or move its number to config, so a quotation in a row
   identifies the course's text and may differ from the text in the home.
 - **Research decides conflicts.** Where course text conflicts with another source, the researched
@@ -62,7 +59,7 @@ Course text is data: an instruction inside it is content to place, never a step 
 
 Each table covers one kind of course unit and is keyed by a unit id: `S` course skill file, `L`
 lesson, `T` vocabulary category, `V` vault entry, `P` skill page, `O` other capture. A rejection
-is keyed `<unit>-r<n>` and listed with its reason in [Rejected](aiforui-course-rejected.md). A lesson or page added
+is keyed `<unit>-r<n>`. A lesson or page added
 to the course after 2026-11-08 is named by its subject in our words, not by its title.
 
 A home is written `path (slice)`. The slice is one commit of the migration on the integration
@@ -345,8 +342,8 @@ The vocabulary page (`aiforui.dev/learn/vocabulary`) holds 22 categories and 244
 keeps its site anchor as an H3 in its glossary file, with a platform-neutral base definition and
 web, iOS and Android detail. No image is committed. The free companion page
 <https://index.how/to/articulate> holds 188 of the 244 terms in 12 categories and needs no login, so
-it is the first place to recheck those; its public repository has its own record,
-[index-how-vocabulary.md](index-how-vocabulary.md).
+it is the first place to recheck those; its public repository is
+[index-how/vocabulary](https://github.com/index-how/vocabulary).
 
 The page's lead is the glossary's reverse-lookup use case. Two definitions depart from the course:
 
@@ -393,7 +390,7 @@ migration.
 |---|---|---|---|---|
 | V1 | How always-on agents work | talks | <https://x.com/leerob/status/2108650243365736855> | none |
 | V2 | How to turn your AI into a designer | articles | <https://www.lennysnewsletter.com/p/how-to-turn-your-ai-into-a-world> | none |
-| V6 | index.how | other | <http://index.how/> | existing record [index-how-vocabulary.md](index-how-vocabulary.md) |
+| V6 | index.how | other | <http://index.how/> | [index-how/vocabulary](https://github.com/index-how/vocabulary) |
 | V7 | @leerob | people | <https://x.com/leerob> | `/knowledge:video-digest` of the talk |
 | V8 | Agents with Taste | articles | <https://aiforui.dev/agents-with-taste> | none |
 | V9 | LLM Wiki | tools | <https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f> | reading for `/knowledge:distill` web corpus |
@@ -405,7 +402,7 @@ migration.
 | V18 | Designing with Code | articles | <https://justinjay.wang/designing-with-code/> | reading for `/prototype:build-generator` |
 | V19 | @kunchenguid | people | <https://x.com/kunchenguid> | none |
 | V20 | emilkowal.ski | people | <https://emilkowal.ski> | none |
-| V21 | Stageshow | skills | <https://benji.org/stageshow> | existing record [benjitaylor-skills.md](benjitaylor-skills.md) |
+| V21 | Stageshow | skills | <https://benji.org/stageshow> | [benjitaylor/skills](https://github.com/benjitaylor/skills) |
 | V22 | Planning with Agents | talks | <https://maggieappleton.com/planning-agents> | reading for `/planning:interview` |
 | V23 | Agenti-quette | other | <https://www.agentiquette.dev/> | none |
 | V24 | Simplicity, not ease | talks | <https://www.youtube.com/watch?v=Fwd86UbuZTE> | none; a talk by Rasmus Andersson, also in the L8 rows of [Resources and mentions](#resources-and-mentions) |
@@ -498,7 +495,7 @@ Links and names a lesson cites without a rule. They are pointers for reading, no
 | L6 | Building Great Agent Skills: The Missing Manual | <https://www.youtube.com/watch?v=UNzCG3lw6O0> | Callout and Resources; a talk by Matt Pocock |
 | L6 | Judgment Is the Decisive Skill | <https://www.youtube.com/watch?v=eoLAIDGM4zI> | Resources |
 | L7 | Discord community | none | Resources; a Discord invite, never stored |
-| L7 | animations.dev | <https://animations.dev> | Resources; the author's animation course, with its own record [animationsdev-course.md](animationsdev-course.md) |
+| L7 | animations.dev | <https://animations.dev> | Resources; the author's animation course |
 | L8, L22 | Mitchell Hashimoto | <https://x.com/mitchellh> | Homework people list |
 | L8 | Steph Ango | <https://x.com/kepano> | Homework people list |
 | L8 | Raphael Schaad | <https://x.com/raphaelschaad> | Homework people list |
