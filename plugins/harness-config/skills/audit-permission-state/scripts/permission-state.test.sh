@@ -248,7 +248,7 @@ ${ADMIN_POLICY_KEY/HKLM/HKCU}" \
     bash "$SCRIPT"
 }
 LOCKED='{"allowManagedPermissionRulesOnly":true,"useAutoModeDuringPlan":false,"permissions":{"deny":["Bash(a)"]}}'
-OUT=$(managed_with_registry first-wins "$LOCKED" '{"permissions":{"allow":["Bash(b)"]}}' "")
+OUT=$(managed_with_registry first-wins "$LOCKED" '{"permissions":{"allow":["Bash(b)"]}}' "$LOCKED")
 assert_eq "an HKLM policy leaves the managed file only its cross-source key" \
   $'conf managed file useAutoModeDuringPlan false\nrule managed registry allow Bash(b)' "$(grep -E '^(rule|conf) ' <<<"$OUT")"
 assert_contains "and says the files are not in effect" "$OUT" "NOTE: The managed settings files are not in effect"
@@ -257,6 +257,11 @@ assert_contains "under merge the managed file lock is read" "$OUT" "conf managed
 assert_contains "and so are its rules" "$OUT" "rule managed file deny Bash(a)"
 OUT=$(managed_with_registry control-only "$LOCKED" '{"wslInheritsWindowsSettings":true}' "")
 assert_contains "an HKLM value with only a control key leaves the managed file in effect" "$OUT" "rule managed file deny Bash(a)"
+OUT=$(managed_with_registry control-only-hkcu "" '{"wslInheritsWindowsSettings":true}' "$LOCKED")
+assert_contains "and an HKCU policy below it is read when no managed file exists" "$OUT" "rule managed registry deny Bash(a)"
+assert_contains "with its lock" "$OUT" "conf managed registry allowManagedPermissionRulesOnly true"
+OUT=$(managed_with_registry control-only-file-hkcu '{"permissions":{"deny":["Bash(c)"]}}' '{"wslInheritsWindowsSettings":true}' "$LOCKED")
+assert_contains "but not when a managed file sets a policy" "$OUT" "managed registry not-applicable HKCU"
 OUT=$(managed_with_registry hkcu-beside-file '{"permissions":{"deny":["Bash(a)"]}}' "" "$LOCKED")
 assert_contains "an HKCU policy beside a managed file is not selected" "$OUT" "managed registry not-applicable HKCU"
 assert_not_contains "and contributes no lock" "$OUT" "conf managed registry"

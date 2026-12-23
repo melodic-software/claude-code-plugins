@@ -414,6 +414,10 @@ assert_not_contains "a quoted false is read as false" "$OUT" "ignored_by=allowMa
 OUT=$(merge "$LOCKED
 conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly \"yes\"")
 assert_contains "an unreadable lock value is read as on" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
+for value in '"true"' '"yes"' 1; do
+  OUT=$(merge "${LOCKED/RulesOnly true/RulesOnly $value}")
+  assert_contains "$value as the only lock value turns the lock on" "$OUT" "ignored_by=allowManagedPermissionRulesOnly Bash(npm test)"
+done
 
 if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   on_terminal() {

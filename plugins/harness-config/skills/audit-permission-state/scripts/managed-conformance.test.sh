@@ -215,6 +215,14 @@ for value in '"true"' '"yes"' 1 null; do
 conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly $value")
   assert_contains "a later drop-in value of $value leaves the lock on" "$OUT" "managed enforced allow Bash(ls)"
 done
+for value in '"true"' '"yes"' 1; do
+  OUT=$(report "${LOCKED/RulesOnly true/RulesOnly $value}")
+  assert_contains "$value as the only lock value turns the lock on" "$OUT" "managed enforced allow Bash(ls)"
+done
+for value in false '"false"' null; do
+  OUT=$(report "${LOCKED/RulesOnly true/RulesOnly $value}")
+  assert_contains "$value as the only lock value leaves the lock off" "$OUT" "managed loosenable rule the managed allow rule Bash(ls)"
+done
 OUT=$(report "$LOCKED
 conf managed registry allowManagedPermissionRulesOnly false")
 assert_contains "a merged registry false does not loosen the file's lock" "$OUT" "managed enforced allow Bash(ls)"

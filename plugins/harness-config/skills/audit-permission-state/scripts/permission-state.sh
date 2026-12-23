@@ -273,6 +273,7 @@ else
       registry_status="present"
       reg_json="$(printf '%s\n' "$reg_value" | tr -d '\r' |
         sed -n 's/.*REG_\(EXPAND_\)\{0,1\}SZ[[:space:]]*//p' | head -1)"
+      ! jq -e "$POLICY_KEY_JQ"' type == "object" and (has_policy_key | not)' >/dev/null 2>&1 <<<"$reg_json" || continue
     else
       registry_status="unreadable"
       registry_note="Managed policy key $registry_path exists but carries no readable Settings value. Lower-priority policy keys are NOT consulted in its place — an admin-level key that exists is the source in force, so the managed registry result is unread rather than empty."
