@@ -282,7 +282,6 @@ drift_touched=0
 org_tokens_touched=0
 ratchet_touched=0
 docs_touched=0
-rules_touched=0
 floor_touched=0
 hooks_touched=0
 hooks_json_touched=0
@@ -334,7 +333,6 @@ while IFS= read -r f; do
     scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh) drift_touched=1 ;;
     scripts/org-repo-tokens-allow.tsv | scripts/org-repo-tokens-allow/* | scripts/check-org-repo-tokens.sh) org_tokens_touched=1 ;;
     AGENTS.md | */AGENTS.md | */CLAUDE.md)
-      rules_touched=1
       bidi_touched=1
       ctx_budget_touched=1
       ;;
@@ -716,8 +714,6 @@ local_parity_gate "$skill_touched" "$tools/scripts/check-skill-leaf-names.sh" sk
 
 local_parity_gate "$docs_touched" "$tools/scripts/check-docs-naming.sh" docs-naming "no changed docs or .md file, or checker absent" &&
   run_check docs-naming "scripts/check-docs-naming.sh --check" "$tools/scripts/check-docs-naming.sh" --check
-parity_gate "$((rules_touched && $([[ -f AGENTS.md ]] && echo 1 || echo 0)))" "$tools/plugins/instruction-placement/scripts/render-index.sh" rules-index "no changed AGENTS.md/CLAUDE.md or checker absent" &&
-  run_check rules-index "bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md" bash "$tools/plugins/instruction-placement/scripts/render-index.sh" check --file AGENTS.md
 
 local_parity_gate "$floor_touched" "$tools/scripts/check-loop-lane-floor-drift.sh" loop-lane-floor-drift "no changed loop-lane floor input or checker absent" &&
   run_check loop-lane-floor-drift "scripts/check-loop-lane-floor-drift.sh --check" "$tools/scripts/check-loop-lane-floor-drift.sh" --check

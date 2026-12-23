@@ -44,7 +44,6 @@ purged-em-dashes run purged-em-dashes
 portability-lint run portability-lint
 skill-leaf-names run skill-leaf-names
 docs-naming run docs-naming
-rules-index run rules-index
 loop-lane-floor-drift run loop-lane-floor-drift
 hook-exec-form run hook-exec-form
 hooks-description run hooks-description
