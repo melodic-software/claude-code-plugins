@@ -724,8 +724,6 @@ def passing(*extra: dict[str, Any], runs: dict[int, Any] | None = None) -> FakeG
 
 
 def with_fails(names: Iterable[str], at: Any = OLDER_START) -> FakeGitHub:
-    """A pass at the head (run 1), and a FAIL under each of `names`, its run
-    numbered from 2 and judged at `at`."""
     fails = dict(enumerate(names, start=2))
     return passing(
         *(artifact(name, i) for i, name in fails.items()),
@@ -734,7 +732,6 @@ def with_fails(names: Iterable[str], at: Any = OLDER_START) -> FakeGitHub:
 
 
 def drop_during_listing(fake: FakeGitHub, dropping: dict[str, Any]) -> None:
-    """GitHub drops `dropping` once a whole listing has returned it."""
     listed = fake.listed
 
     def drops_during_the_listing() -> list[dict[str, Any]]:
@@ -747,7 +744,6 @@ def drop_during_listing(fake: FakeGitHub, dropping: dict[str, Any]) -> None:
 
 @contextlib.contextmanager
 def github(fake: FakeGitHub) -> Iterator[None]:
-    """Every read a `ve.Reader` makes is answered by `fake`."""
     with (
         mock.patch.object(postmerge, "gh_capture", side_effect=fake),
         mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
@@ -759,7 +755,6 @@ def github(fake: FakeGitHub) -> Iterator[None]:
 def read(
     fake: FakeGitHub, pr: dict[str, Any] | None = None, **options: Any
 ) -> ve.Evidence:
-    """The judgment of a `ve.Reader` built with `options`."""
     with github(fake):
         reader = ve.Reader(REPO, "main", now=NOW, **options)
         return reader.evidence(PR, HEAD, pr or pull())
@@ -771,7 +766,6 @@ BASE_CONFIG = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), N
 def pin_config(
     case: unittest.TestCase, config: policy.PipelineConfig = BASE_CONFIG
 ) -> None:
-    """Every config read in `case` returns `config`."""
     for module, name in (
         (policy_config_read, "read_config_at"),
         (policy_config, "_default_branch_config"),
@@ -1642,10 +1636,6 @@ class ARelinkByPeopleSupersedesAFailAtItsHead(SameChangeCarries, unittest.TestCa
         self.assertEqual(read(unanswered).refusal, "verify:repeated-fail")
 
     def merge_only(self, *, superseded: bool, earlier_pass: bool = True) -> FakeGitHub:
-        """The relinked FAIL and pass at EARLIER, and a head that only merged
-        main since (the same change), with a pass of its own (run 3) that
-        records issue 7; the FAIL superseded at EARLIER or not, and the pass
-        there dropped unless `earlier_pass`."""
         fake = self.relinked(EARLIER)
         if not earlier_pass:
             del fake.artifacts[0]
@@ -5151,8 +5141,6 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
     def judge(
         self, fake: FakeGitHub, page: Any = None
     ) -> tuple[ve.Reader, ve.Evidence]:
-        """`page` answers the single-page reads, `fake` with a date by default."""
-
         def dated_page(args: list[str], **kwargs: Any) -> Any:
             return fake(args, **kwargs), {"date": DATE}
 
