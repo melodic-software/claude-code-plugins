@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
+import babysit_workflow_yaml as workflow_yaml
 import diff_risk
 import diff_risk_reference as reference
 from diff_risk import (
@@ -575,7 +576,7 @@ class ReviewFindings(_Finding):
     def test_a_quote_in_a_tag_does_not_hide_the_next_line(self):
         text = 'jobs: !t\' {a: {name: "x\n  # y", permissions: {contents: write}}}\n'
         self.assertIn(
-            "contents: write", "\n".join(diff_risk._code_lines(text.split("\n")))
+            "contents: write", "\n".join(workflow_yaml.code_lines(text.split("\n")))
         )
 
     def test_a_comment_beside_the_runner_key_does_not_hide_its_list(self):
@@ -719,7 +720,7 @@ class ReviewFindings(_Finding):
                     diff_risk._new_runners(None, [line], True),
                     diff_risk._raised_retention([line], []),
                     diff_risk._new_model_legs([line], []),
-                    diff_risk._uncommented(line, ""),
+                    workflow_yaml.uncommented(line, ""),
                 )
                 self.assertLess(time.process_time() - started, 2)
                 self.assertEqual(found, (runners, [], [], (line, "")))
@@ -1630,7 +1631,7 @@ class WorkflowPrivilegeHolds(_Finding):
                 self.assert_not_held(result, SECRET_EXPOSURE_CODE)
 
 
-@unittest.skipUnless(diff_risk._yaml(), "PyYAML is not installed")
+@unittest.skipUnless(workflow_yaml.yaml_module(), "PyYAML is not installed")
 class RenamedJobPairing(_Finding):
     """With PyYAML a renamed job pairs with its old id only when the rest of
     its body is the same, and each old job pairs once."""
@@ -1658,7 +1659,7 @@ class WorkflowPrivilegeHoldsWithoutYaml(WorkflowPrivilegeHolds):
     """The same holds where PyYAML is not installed: the raw-text reading."""
 
     def setUp(self):
-        patcher = mock.patch.object(diff_risk, "_yaml", return_value=None)
+        patcher = mock.patch.object(workflow_yaml, "yaml_module", return_value=None)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -1675,57 +1676,6 @@ class LongLineNoHold(unittest.TestCase):
             )
             codes = [r.code for r in score(_input(files=files)).reasons]
             self.assertFalse([c for c in codes if c.startswith("long-line")], codes)
-
-
-class NodePropertyReadingIsLinear(unittest.TestCase):
-    """The raw-text workflow reading strips anchors and tags and finds block
-    scalar openers in one pass, so a long line of them is read in linear time."""
-
-    def test_node_properties_are_stripped_from_the_end_only(self):
-        def strip(text: str) -> str:
-            return text[: diff_risk._node_properties_start(text, len(text))]
-
-        self.assertEqual(strip("key: &a !!str "), "key: ")
-        self.assertEqual(strip("- !t"), "- ")
-        self.assertEqual(strip("key: &a value "), "key: &a value ")
-        self.assertEqual(strip("&a"), "&a")
-        self.assertEqual(strip("key:!t "), "key:!t ")
-
-    def test_block_scalar_openers(self):
-        opens = diff_risk._opens_block_scalar
-        for line in (
-            "key: |",
-            "- >-",
-            "key: &a |",
-            "  run: !t &a |2+  ",
-            "x !a- |",
-            " |",
-        ):
-            self.assertTrue(opens(line), line)
-        for line in ("key: a |", "key:|", "|", "key: &a", "key: | x", "&a |"):
-            self.assertFalse(opens(line), line)
-
-    def test_long_runs_of_properties_read_in_linear_time(self):
-        lines = (
-            " " + "! " * 20000 + "'x",
-            "a" + " !-" * 20000 + " x",
-            "a:" + " &a" * 20000 + " |",
-        )
-        start = time.perf_counter()
-        for line in lines:
-            diff_risk._uncommented(line, "")
-            diff_risk._opens_block_scalar(line)
-        self.assertLess(time.perf_counter() - start, 1)
-        with mock.patch.object(diff_risk, "_yaml", return_value=None):
-            start = time.perf_counter()
-            score(
-                _input(
-                    files=(
-                        _file(WORKFLOW, patch=_patch(*("+" + line for line in lines))),
-                    )
-                )
-            )
-            self.assertLess(time.perf_counter() - start, 2)
 
 
 class FastReadersMatchTheReference(unittest.TestCase):
@@ -1791,7 +1741,7 @@ class FastReadersMatchTheReference(unittest.TestCase):
         for line in self._lines():
             for quote in ("", "'", '"'):
                 self.assertEqual(
-                    diff_risk._uncommented(line, quote),
+                    workflow_yaml.uncommented(line, quote),
                     reference.uncommented(line, quote),
                     (line, quote),
                 )
@@ -1799,7 +1749,7 @@ class FastReadersMatchTheReference(unittest.TestCase):
     def test_block_scalar_parents_match_the_reference(self):
         for line in self._lines():
             self.assertEqual(
-                diff_risk._scalar_parent(line), reference.scalar_parent(line), line
+                workflow_yaml.scalar_parent(line), reference.scalar_parent(line), line
             )
 
     def test_model_steps_match_the_reference(self):

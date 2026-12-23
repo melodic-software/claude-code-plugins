@@ -7,23 +7,11 @@ SCRIPT="$SCRIPT_DIR/instruction-load-stats.sh"
 # shellcheck source=plugins/harness-memory/scripts/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3 in: $2" ;;
-  esac
-}
-
 mkdir -p "$TEST_TMPDIR/conf"
 export CLAUDE_CONFIG_DIR="$TEST_TMPDIR/conf"
 
-rc=0
-OUT=$(bash "$SCRIPT" --help) || rc=$?
-assert_eq "--help exits 0" 0 "$rc"
-assert_contains "--help prints usage" "$OUT" "Usage:"
-rc=0
-bash "$SCRIPT" --bogus >/dev/null 2>&1 || rc=$?
-assert_eq "a bad mode exits 2" 2 "$rc"
+assert_help "$SCRIPT"
+assert_cmd_exit "a bad mode exits 2" 2 bash "$SCRIPT" --bogus
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"
@@ -32,7 +20,7 @@ printf '@AGENTS.md\n' >"$REPO/CLAUDE.md"
   printf '# Project\n\n'
   for i in $(seq 1 201); do printf 'line %s\n' "$i"; done
 } >"$REPO/AGENTS.md"
-(cd "$REPO" && git add -A && git commit -q -m "fixture")
+commit_all "$REPO"
 
 OUT=$(cd "$REPO" && bash "$SCRIPT" --lines)
 assert_eq "--lines counts the root plus its import (1 + 202 non-blank)" "203" "$OUT"

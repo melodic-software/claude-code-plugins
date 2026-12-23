@@ -6,11 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/audit-engine.sh"
-TEST_TMPDIR="$(mktemp -d)" || TEST_TMPDIR=""
-if [[ -z "$TEST_TMPDIR" || ! -d "$TEST_TMPDIR" ]]; then
-  echo "FATAL: mktemp -d gave no directory" >&2
-  exit 2
-fi
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 TEST_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 while IFS= read -r v; do unset "$v"; done < <(compgen -e | grep -E '^SETTINGS_AUDIT_')
@@ -194,6 +190,8 @@ make_machine() {
 
 run() {
   local -a docs_args=()
+  local cache
+  cache="$(mktemp -d "$TEST_TMPDIR/cache-run.XXXXXX")" || exit 2
   if [[ -z "${DOCS_FIXTURE:-}" && -z "${RUN_FETCH:-}" && " ${*:2} " != *" --docs-dir "* ]]; then
     docs_args=(--docs-dir "$DOCS")
   fi
@@ -204,7 +202,7 @@ run() {
     SETTINGS_AUDIT_ENGINE_DEBUG_DIR="$1/debug" \
     SETTINGS_AUDIT_ENGINE_SKIP_DRIFT=1 \
     FETCH_DOCS_FIXTURE_DIR="${DOCS_FIXTURE:-$DOCS}" \
-    DOCS_CACHE_DIR="$(mktemp -d "$TEST_TMPDIR/cache-run.XXXXXX")" \
+    DOCS_CACHE_DIR="$cache" \
     SETTINGS_AUDIT_ENGINE_CLAUDE_BIN="${CLI_BIN:-$CLI}" \
     CLAUDE_CODE_DEBUG_LOGS_DIR="" \
     bash ${TRACE:+-x} "$SCRIPT" "${@:2}" ${docs_args[@]+"${docs_args[@]}"}
@@ -1279,8 +1277,10 @@ chmod +x "$m/shim/curl"
 cp "$DOCS/settings-reference.md" "$DOCS/env-vars.md" "$m/served/"
 printf '%s\n' '# Docs' '- [All settings](https://docs.test/docs/en/settings-reference.md): keys' '- [Environment variables](https://other.test/docs/en/env-vars.md): vars' >"$m/served/llms.txt"
 fetch_run() {
+  local cache
+  cache="$(mktemp -d "$m/cache.XXXXXX")" || exit 2
   env -u FETCH_DOCS_FIXTURE_DIR PATH="$m/shim:$PATH" CURL_SHIM_LOG="$m/curl.log" CURL_SHIM_SRC="$m/served" \
-    CURL_SHIM_REDIRECT="${CURL_SHIM_REDIRECT:-}" DOCS_CACHE_DIR="$(mktemp -d "$m/cache.XXXXXX")" \
+    CURL_SHIM_REDIRECT="${CURL_SHIM_REDIRECT:-}" DOCS_CACHE_DIR="$cache" \
     SETTINGS_AUDIT_ENGINE_FIXTURE_DIR="$m/project" SETTINGS_AUDIT_ENGINE_USER_DIR="$m/user" \
     SETTINGS_AUDIT_ENGINE_INSTALLED_JSON="$m/registry.json" SETTINGS_AUDIT_ENGINE_BASELINE_FILE="$BASELINE" \
     SETTINGS_AUDIT_ENGINE_DEBUG_DIR="$m/debug" SETTINGS_AUDIT_ENGINE_SKIP_DRIFT=1 CLAUDE_CODE_DEBUG_LOGS_DIR="" \

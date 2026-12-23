@@ -14,7 +14,7 @@ settings() {
 SUT="$SCRIPT_DIR/setup-apply.mjs"
 READER="$SCRIPT_DIR/parse-concern-value.sh"
 
-WORKROOT="$(mktemp -d)"
+WORKROOT="$(mktemp -d)" || exit 2
 trap 'chmod -R u+w "$WORKROOT" 2>/dev/null; rm -rf "$WORKROOT"' EXIT
 FAKE_HOME="$WORKROOT/home"
 mkdir -p "$FAKE_HOME"
@@ -29,7 +29,7 @@ check() {
 
 new_repo() {
   local dir
-  dir="$(mktemp -d "$WORKROOT/repo.XXXXXX")"
+  dir="$(mktemp -d "$WORKROOT/repo.XXXXXX")" || exit 2
   git -C "$dir" init -q
   printf '%s\n' "$dir"
 }
@@ -44,7 +44,7 @@ run() {
 }
 one_line_refusal() { [[ "$CODE" -eq 1 && "$(wc -l <<<"$OUT")" -eq 1 && "$OUT" != *"    at "* ]]; }
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 f="$repo/docs/conventions/planning.yaml"
 run "$repo" phase_order=riskiest-first plan_store=tracker
 check 'fresh write exits 0' test "$CODE" -eq 0
@@ -58,7 +58,7 @@ run "$repo" phase_order=riskiest-first
 check 'an unchanged value reports already configured and leaves the file' \
   test "$CODE" -eq 0 -a "$(cat "$f")" = "$before" -a -n "$(grep -F 'already configured' <<<"$OUT")"
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 f="$repo/docs/conventions/planning.yaml"
 mkdir -p "$repo/docs/conventions"
 printf '# team pick\nplan_store: local\nphase_order: composed\n' >"$f"
@@ -73,14 +73,14 @@ check 'with --yes the change is written' test "$CODE" -eq 0
 check 'the written file keeps the comment and plan_store' \
   test "$(settings "$f")" = $'# team pick\nplan_store: local\nphase_order: subtraction-first'
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 f="$repo/docs/conventions/planning.yaml"
 mkdir -p "$repo/docs/conventions"
 printf 'plan_store: tracker\n' >"$f"
 run "$repo" --yes phase_order=composed
 check 'a new key is appended to an existing file' test "$CODE" -eq 0 -a "$(settings "$f")" = $'plan_store: tracker\nphase_order: composed'
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" phase_order=risky-first
 if [[ "$CODE" -eq 1 && "$OUT" == *"phase_order=risky-first"* ]]; then pass 'an invalid value exits 1 and names the key and value'; else fail 'an invalid value exits 1 and names the key and value'; fi
 check 'an invalid value writes nothing' test ! -e "$repo/docs"
@@ -89,7 +89,7 @@ check 'a key outside the schema exits 1 and writes nothing' test "$CODE" -eq 1 -
 run "$repo" 'phase_order='
 check 'an empty value argument exits 1 and writes nothing' test "$CODE" -eq 1 -a ! -e "$repo/docs"
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 f="$repo/docs/conventions/planning.yaml"
 mkdir -p "$repo/docs/conventions"
 printf 'phase_order: composed\nverbosity: high\n' >"$f"
@@ -105,7 +105,7 @@ check 'an invalid existing value is replaced by a valid one' \
 
 shape_case() {
   local label="$1" want="$2" warning="$3" content="$4" repo f before
-  repo="$(new_repo)"
+  repo="$(new_repo)" || exit 2
   f="$repo/docs/conventions/planning.yaml"
   mkdir -p "$repo/docs/conventions"
   printf '%s' "$content" >"$f"
@@ -141,7 +141,7 @@ shape_case 'an unknown key set twice' refuse 'duplicate key "stray"' $'stray: a\
 shape_case 'an unknown key holding a map' refuse 'stray is not in the schema and holds a map or a list' $'stray:\n  a: 1\n'
 shape_case 'an out-of-list value on a key not being written' refuse 'plan_store=bogus is not one of' $'plan_store: bogus\n'
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 f="$repo/docs/conventions/planning.yaml"
 run "$repo" scaffold_stubs=true
 check 'scaffold_stubs=true is written and reads back as true' \
@@ -150,13 +150,13 @@ check 'scaffold_stubs is written as a bare YAML boolean' grep -qx 'scaffold_stub
 run "$repo" --yes scaffold_stubs=false
 check 'scaffold_stubs=false replaces true' test "$CODE" -eq 0 -a "$(bash "$READER" "$f" scaffold_stubs)" = false
 for v in yes on True 1 '"true"'; do
-  repo="$(new_repo)"
+  repo="$(new_repo)" || exit 2
   run "$repo" "scaffold_stubs=$v"
   if [[ "$CODE" -eq 1 && "$OUT" == *"scaffold_stubs="* && ! -e "$repo/docs" ]]; then pass "scaffold_stubs=$v is refused and nothing written"; else fail "scaffold_stubs=$v is refused and nothing written"; fi
 done
 bool_case() {
   local label="$1" want="$2" warning="$3" content="$4" repo f before
-  repo="$(new_repo)"
+  repo="$(new_repo)" || exit 2
   f="$repo/docs/conventions/planning.yaml"
   mkdir -p "$repo/docs/conventions"
   printf '%s' "$content" >"$f"
@@ -179,23 +179,23 @@ bool_case 'an empty boolean' replace 'scaffold_stubs is empty' $'scaffold_stubs:
 bool_case 'an empty quoted boolean' refuse 'scaffold_stubs is an empty string' $'scaffold_stubs: ""\n'
 bool_case 'a boolean in a flow list' refuse 'scaffold_stubs holds a map or a list' $'scaffold_stubs: [true]\n'
 shape_case 'a quoted boolean on a key not being written' refuse 'scaffold_stubs="false" is not one of true, false' $'scaffold_stubs: "false"\n'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 printf 'scaffold_stubs: false # team default\nphase_order: composed\n' >"$repo/docs/conventions/planning.yaml"
 run "$repo" --check
 if [[ "$CODE" -eq 0 && "$OUT" == *"PASS scaffold_stubs: false"* ]]; then pass '--check prints a valid boolean'; else fail '--check prints a valid boolean'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 f="$repo/docs/conventions/planning.yaml"
 mkdir -p "$repo/docs/conventions"
 printf 'phase_order: composed\n' >"$f"
 run "$repo" --yes phase_order=riskiest-first phase_order=subtraction-first
 if one_line_refusal && [[ "$(cat "$f")" == 'phase_order: composed' ]]; then pass 'a key given twice is a one-line refusal and the file is unchanged'; else fail 'a key given twice is a one-line refusal and the file is unchanged'; fi
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" --yes phase_order=composed phase_order=composed
 if one_line_refusal && [[ ! -e "$repo/docs" ]]; then pass 'a key given twice with no file is a one-line refusal and creates nothing'; else fail 'a key given twice with no file is a one-line refusal and creates nothing'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" --check
 if [[ "$CODE" -eq 0 && "$OUT" == *absent* ]]; then pass '--check on a missing file reports absent and exits 0'; else fail '--check on a missing file reports absent and exits 0'; fi
 mkdir -p "$repo/docs/conventions"
@@ -203,15 +203,15 @@ printf 'phase_order: subtraction-first\n' >"$repo/docs/conventions/planning.yaml
 run "$repo" --check
 if [[ "$CODE" -eq 0 && "$OUT" == *"PASS phase_order: subtraction-first"* && "$OUT" == *"PASS plan_store: (unset)"* ]]; then pass '--check on a valid file prints each key'; else fail '--check on a valid file prints each key'; fi
 
-repo="$(new_repo)"
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+repo="$(new_repo)" || exit 2
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 mkdir -p "$repo/docs"
 ln -s "$outside" "$repo/docs/conventions"
 run "$repo" phase_order=composed
 check 'a symlinked docs/conventions is refused and nothing lands outside' test "$CODE" -eq 1 -a -z "$(ls -A "$outside")"
 
-repo="$(new_repo)"
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+repo="$(new_repo)" || exit 2
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 printf 'phase_order: composed\n' >"$outside/shared.yaml"
 mkdir -p "$repo/docs/conventions"
 ln -s "$outside/shared.yaml" "$repo/docs/conventions/planning.yaml"
@@ -219,8 +219,8 @@ run "$repo" --yes phase_order=riskiest-first
 check 'a symlinked target is refused and its target untouched' \
   test "$CODE" -eq 1 -a "$(settings "$outside/shared.yaml")" = 'phase_order: composed'
 
-repo="$(new_repo)"
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+repo="$(new_repo)" || exit 2
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 printf 'phase_order: composed\n' >"$outside/shared.yaml"
 mkdir -p "$repo/docs/conventions"
 ln "$outside/shared.yaml" "$repo/docs/conventions/planning.yaml"
@@ -228,21 +228,21 @@ run "$repo" --yes phase_order=riskiest-first
 check 'a hard-linked target is refused and the other link is untouched' \
   test "$CODE" -eq 1 -a "$(settings "$outside/shared.yaml")" = 'phase_order: composed'
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions/planning.yaml"
 run "$repo" --yes phase_order=composed
 check 'a directory at the target path is a one-line refusal' one_line_refusal
 run "$repo" --check
 check '--check on a directory at the target path is a one-line refusal' one_line_refusal
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 printf 'not a directory\n' >"$repo/docs"
 run "$repo" phase_order=composed
 check 'docs as a file is a one-line refusal' one_line_refusal
 check 'docs as a file is left as it was' test "$(cat "$repo/docs")" = 'not a directory'
 
 if [[ "$(id -u)" -ne 0 ]]; then
-  repo="$(new_repo)"
+  repo="$(new_repo)" || exit 2
   mkdir -p "$repo/docs/conventions"
   chmod a-w "$repo/docs/conventions"
   run "$repo" phase_order=composed
@@ -251,7 +251,7 @@ if [[ "$(id -u)" -ne 0 ]]; then
   chmod u+w "$repo/docs/conventions"
 fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 OUT="$(ulimit -f 0 && HOME="$FAKE_HOME" node "$SUT" --root "$repo" phase_order=composed 2>&1)"
 CODE=$?
@@ -273,7 +273,7 @@ TRACK_TMP_FD='const open = fs.openSync, close = fs.closeSync; let tmpFd = -1; fs
 CLOSE_FAILS='fs.closeSync = (fd) => { close(fd); if (fd === tmpFd) { tmpFd = -1; throw Object.assign(new Error("EIO: i/o error, close"), { code: "EIO" }); } };'
 
 preload close-fails "$TRACK_TMP_FD" "$CLOSE_FAILS"
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 run_preloaded close-fails "$repo" phase_order=composed
 check 'a failed close is a one-line refusal' one_line_refusal
@@ -281,21 +281,21 @@ check 'a failed close removes the temp file' test -z "$(ls -A "$repo/docs/conven
 
 preload close-and-rm-fail "$TRACK_TMP_FD" "$CLOSE_FAILS" \
   'fs.rmSync = () => { throw Object.assign(new Error("EBUSY: resource busy, rm"), { code: "EBUSY" }); };'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 run_preloaded close-and-rm-fail "$repo" phase_order=composed
 check 'a failed close and a failed cleanup are one line' one_line_refusal
 
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 preload swap-docs 'const mk = fs.mkdirSync;' \
   'fs.mkdirSync = (p, ...r) => { const out = mk(p, ...r); if (String(p).endsWith("/docs")) { fs.rmdirSync(p); fs.symlinkSync(process.env.SWAP_TO, p); } return out; };'
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 OUT="$(SWAP_TO="$outside" HOME="$FAKE_HOME" node --require "$WORKROOT/swap-docs.cjs" "$SUT" --root "$repo" phase_order=composed 2>&1)"
 CODE=$?
 check 'a docs symlink swap between mkdirs is a one-line refusal' one_line_refusal
 check 'a docs symlink swap between mkdirs creates nothing outside' test -z "$(ls -A "$outside")"
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 OUT="$(HOME="$repo" node "$SUT" --root "$repo" phase_order=composed 2>&1)"
 CODE=$?
 check 'a root equal to $HOME is a one-line refusal' one_line_refusal
@@ -321,12 +321,12 @@ CODE=$?
 if [[ "$CODE" -eq 2 && "$OUT" == *"git working tree"* ]]; then pass 'outside a git working tree without --root exits 2'; else fail 'outside a git working tree without --root exits 2'; fi
 
 VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${SCRIPT_DIR%/*/*/*}/.claude-plugin/plugin.json")"
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" phase_order=riskiest-first
 record="$(grep -v '^# ' "$repo/docs/conventions/planning.yaml")"
 record_ok=0
 [[ "$CODE" -eq 0 && "$record" == $'written_against: planning@'"$VERSION"$'\nphase_order: riskiest-first\nprovenance:\n  phase_order: chosen'* ]] && record_ok=1
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" --default phase_order
 default_ok=0
 [[ "$CODE" -eq 0 && "$(grep -c '^  phase_order: default$' "$repo/docs/conventions/planning.yaml")" -eq 1 ]] && default_ok=1

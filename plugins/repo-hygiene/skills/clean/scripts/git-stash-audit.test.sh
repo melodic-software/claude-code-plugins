@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/test-helpers.sh"
 
 AUDIT="$SCRIPT_DIR/git-stash-audit.sh"
-PATH_TMPDIR="$(mktemp -d)"
+PATH_TMPDIR="$(mktemp -d)" || exit 2
 TEST_TMPDIR="$(test_native_path "$PATH_TMPDIR")"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0

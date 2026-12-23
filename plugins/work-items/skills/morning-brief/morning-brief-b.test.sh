@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/work-items/skills/morning-brief/scripts/morning-brief.sh plugins/work-items/skills/morning-brief/scripts/lib/* plugins/work-items/skills/morning-brief/morning-brief-test-lib.sh plugins/work-items/skills/morning-brief/fixtures/az-rest-la-usage-query.json plugins/work-items/skills/morning-brief/fixtures/gh-issue-view-comments.json plugins/work-items/skills/morning-brief/fixtures/gql-search-empty.json plugins/work-items/skills/morning-brief/fixtures/rest-issue-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-open-issues.json
+# test-scope: plugins/work-items/skills/morning-brief/scripts/morning-brief.sh plugins/work-items/skills/morning-brief/scripts/lib/* plugins/work-items/lib/yaml-subset.awk plugins/work-items/skills/morning-brief/morning-brief-test-lib.sh plugins/work-items/skills/morning-brief/fixtures/az-rest-la-usage-query.json plugins/work-items/skills/morning-brief/fixtures/gh-issue-view-comments.json plugins/work-items/skills/morning-brief/fixtures/gql-search-empty.json plugins/work-items/skills/morning-brief/fixtures/rest-issue-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-open-issues.json
 # shellcheck disable=SC2154  # shared fixtures and counters come from morning-brief-test-lib.sh
 # shellcheck source=morning-brief-test-lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/morning-brief-test-lib.sh"
@@ -350,6 +350,14 @@ assert_contains "touches live: the first day reads both its pages" "$TOUCH_LIVE_
 assert_contains "touches live: the second day is its own search" "$TOUCH_LIVE_SEC" \
   "  2026-07-20          0        1        1        0        1        2                     0"
 assert_contains "touches live: the page past the first is read" "$(cat "$TMP/log-touch")" "api-graphql-touch-2026-07-19-t2"
+mkdir "$TMP/gql-touch-nolane"
+cp "$TCH/api_user.json" "$TMP/gql-touch-nolane/"
+printf '{"errors": [{"message": "boom pipeline"}]}\n' >"$TMP/gql-touch-nolane/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json"
+printf '{"model": null, "pages": []}\n' >"$TMP/touch-status.json"
+OUT_TOUCH_NOLANE="$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TMP/gql-touch-nolane" run_stub gql "${FIX_ARGS[@]}" \
+  --merged-json "$TMP/merged-clean.json" --status-json "$TMP/touch-status.json")"
+assert_contains "touches live: a failed lane identity read names its reason" "$(section "$OUT_TOUCH_NOLANE" "== Owner touches")" \
+  "UNREADABLE: lane identity (docs/conventions/pr-pipeline.yaml): boom pipeline"
 OUT_TOUCH_PINNED="$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TCH" MB_GH_LOG="$TMP/log-touch-pinned" run_stub gql "${FIX_ARGS[@]}" \
   --merged-json "$TMP/merged-clean.json" --owner-login other-person --lane-identity nobody)"
 assert_contains "touches live: --owner-login and --lane-identity pin both logins" "$(section "$OUT_TOUCH_PINNED" "== Owner touches")" \

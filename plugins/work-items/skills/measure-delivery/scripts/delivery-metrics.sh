@@ -191,7 +191,7 @@ done
 
 day_epoch() {
   [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
-  jq -n --arg d "$1" '$d + "T00:00:00Z" | fromdateiso8601' 2>/dev/null
+  jq -n --arg d "$1" '$d + "T00:00:00Z" | fromdateiso8601 | if todate[0:10] == $d then . else error end' 2>/dev/null
 }
 if [[ -n "$UNTIL" ]]; then
   until_start="$(day_epoch "$UNTIL")" || {
@@ -244,41 +244,38 @@ if ! git -C "$REPO" rev-parse --verify --quiet "$BRANCH^{commit}" >/dev/null; th
   exit 2
 fi
 
-TMP="$(mktemp -d)" || {
-  ((HANDOFF_JSON)) && emit_gap "temp-dir-failed" "filesystem" "could not create temporary directory"
-  exit 3
-}
+TMP="$(mktemp -d)" || read_failed "temp-dir-failed" "filesystem" "could not create temporary directory"
 trap 'rm -rf "$TMP"' EXIT
 
-if ! git -C "$REPO" log --first-parent --format='%H%x1f%at%x1f%ct%x1f%s%x1e' \
+repo_log() { git -C "$REPO" log --no-show-signature "$@"; }
+
+if ! repo_log -z --first-parent --format='%H%x1f%at%x1f%ct%x1f%s' \
   "$BRANCH" -- >"$TMP/deploys"; then
   read_failed "git-read-failed" "git log" "git log failed on $BRANCH"
 fi
 
-if ! git -C "$REPO" log --first-parent --fixed-strings --regexp-ignore-case --grep='reverts' \
-  --format='%H%x1f%ct%x1f%b%x1e' "$BRANCH" -- >"$TMP/bodies"; then
+if ! repo_log -z --first-parent --fixed-strings --regexp-ignore-case --grep='reverts' \
+  --format='%H%x1f%ct%x1f%b' "$BRANCH" -- >"$TMP/bodies"; then
   read_failed "git-read-failed" "git log" "git log failed reading revert bodies on $BRANCH"
 fi
 
-if ! git -C "$REPO" log --first-parent --merges --format='%H %ct %P' "$BRANCH" -- >"$TMP/merges"; then
+if ! repo_log --first-parent --merges --format='%H %ct %P' "$BRANCH" -- >"$TMP/merges"; then
   read_failed "git-read-failed" "git log" "git log failed listing the merges on $BRANCH"
 fi
 : >"$TMP/members"
-: >"$TMP/member_msgs"
 while read -r sha ct first rest; do
   ((ct >= SINCE_EPOCH)) || continue
   read -r -a others <<<"$rest"
-  if ! git -C "$REPO" log --format="$sha%x09%H%x09%at" "${others[@]}" "^$first" -- >>"$TMP/members" ||
-    ! git -C "$REPO" log --format="$sha%x1f%B%x1e" "${others[@]}" "^$first" -- >>"$TMP/member_msgs"; then
+  if ! repo_log -z --format="$sha%x1f%H%x1f%at%x1f%B" "${others[@]}" "^$first" -- >>"$TMP/members"; then
     read_failed "git-read-failed" "git log" "git log failed for the commits merged by $sha"
   fi
 done <"$TMP/merges"
 
-if ! jq -rn --rawfile bodies "$TMP/bodies" --rawfile member_msgs "$TMP/member_msgs" \
+if ! jq -rn --rawfile bodies "$TMP/bodies" --rawfile members "$TMP/members" \
   --argjson since "$SINCE_EPOCH" '
-  def records: split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f"));
+  def records: split("\u0000") | map(select(length > 0) | split("\u001f"));
   (($bodies | records | map(select((.[1] | tonumber) >= $since) | [.[0], (.[2] // "")]))
-   + ($member_msgs | records | map([.[0], (.[1] // "")])))[]
+   + ($members | records | map([.[0], (.[3] // "")])))[]
   | .[0] as $d | .[1] | scan("This reverts (?:commit )?([0-9a-f]{40})") | "\($d)\t\(.[0])"
 ' >"$TMP/named"; then
   read_failed "revert-parse-failed" "jq" "could not read the revert lines"
@@ -298,7 +295,6 @@ jq -n \
   --rawfile raw "$TMP/deploys" \
   --rawfile bodies "$TMP/bodies" \
   --rawfile members "$TMP/members" \
-  --rawfile member_msgs "$TMP/member_msgs" \
   --rawfile reachable "$TMP/reachable" \
   --argjson since "$SINCE_EPOCH" \
   --argjson until "$UNTIL_EPOCH" \
@@ -309,8 +305,7 @@ jq -n \
   --arg repo_id "$REPO_ID" \
   --arg shallow "$IS_SHALLOW" \
   --argjson elapsed_ms "$ELAPSED_NOW" '
-# The US/RS-delimited git log records, each split into its fields.
-def records: split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f"));
+def records: split("\u0000") | map(select(length > 0) | split("\u001f"));
 def median: sort | length as $n
   | if $n == 0 then null
     elif $n % 2 == 1 then .[($n - 1) / 2]
@@ -351,21 +346,18 @@ def revert_form: test("^Revert \"") or test("^revert(\\([^)]*\\))?!?: ");
 # A squash subject without its trailing own pull request number.
 def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
 
-($raw | records | map({sha: .[0], at: (.[1] | tonumber), ct: (.[2] | tonumber), subject: (.[3] // "")})) as $all
+($raw | records | map({sha: .[0], at: (.[1] | tonumber? // null), ct: (.[2] | tonumber), subject: (.[3] // "")})) as $all
 | ($bodies | records | map(select((.[1] | tonumber) >= $since))
    | reduce .[] as $b ({}; .[$b[0]] = ($b[2] // ""))) as $body_by_sha
 | ($all | map(select(.ct >= $since))) as $scope
 # Each squash landing by the pull request number that ends its subject.
 | (reduce ($all[] | {n: (.subject | capture("\\(#(?<n>[0-9]+)\\)$").n), sha, ct}) as $p ({}; .[$p.n] = $p)) as $by_pr
-| ($members | split("\n") | map(select(length > 0) | split("\t")
-  | {deploy: .[0], sha: .[1], at: (.[2] | tonumber)})) as $mem
+| ($members | records | map({deploy: .[0], sha: .[1], at: (.[2] | tonumber? // null), text: (.[3] // "")})) as $mem
 | (reduce $all[] as $d ({}; .[$d.sha] = $d.sha)
    | reduce $mem[] as $m (.; .[$m.sha] //= $m.deploy)) as $owner
 | (reduce $mem[] as $m ({}; .[$m.deploy] += [$m.at])) as $member_at
-| ($member_msgs | records) as $msgs
-| (reduce $msgs[] as $m ({}; .[$m[0]] += "\n" + ($m[1] // ""))) as $member_text
-| (reduce $msgs[] as $m ({}; .[$m[0]] += [($m[1] // "") | split("\n")[0]])) as $member_subjects
-| (reduce ($reachable | split("\n") | map(select(length > 0)))[] as $p ({}; .[$p] = true)) as $reach
+| (reduce $mem[] as $m ({}; .[$m.deploy] += [$m.text | split("\n")[0] // ""])) as $member_subjects
+| (reduce ($reachable | split("\n")[] | select(length > 0) | split("\t")) as [$deploy, $named] ({}; .[$deploy] += [$named])) as $reach
 # Candidate subject strings that revert subjects may look up in $all.
 | def candidate_subjects($s):
     [$s
@@ -386,7 +378,6 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
    end) as $by_subject
 | ($scope | map(. as $r
     | ($body_by_sha[$r.sha] // "") as $body
-    | ($member_text[$r.sha] // "") as $m_text
     # The latest earlier deployment, not this one, whose subject, with or
     # without its trailing pull request number, is $s.
     | def subject_target($s):
@@ -396,10 +387,7 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
     # The deployments a revert subject names: the quoted subject of `Revert "<s>"`
     # or `revert(<scope>): ... "<s>"`, or the text after `revert(<scope>): `.
     def subject_targets($s): [candidate_subjects($s)[] | subject_target(.)] | unique;
-    (if $body == "" and $m_text == "" then []
-       else [$body + "\n" + $m_text | scan("This reverts (?:commit )?([0-9a-f]{40})") | .[0]]
-            | unique | map(select(($owner[.] // "") != $r.sha and $reach[$r.sha + "\t" + .] == true))
-       end) as $named
+    ($reach[$r.sha] // [] | map(select(($owner[.] // "") != $r.sha))) as $named
     | ($named | map($owner[.] // empty) | unique) as $by_sha
     | (.subject | revert_form) as $own_revert
     # Pull requests a revert names: `Reverts [owner/repo]#<n>` in its body, or a
@@ -429,7 +417,7 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
        rework,
        unresolved,
        same_ts: ($d.at == $d.ct and $no_members),
-       lead: ([(([$d.at] + ($member_at[$d.sha] // [])) | min) as $start | $d.ct - $start, 0] | max),
+       lead: ([(([$d.at] + ($member_at[$d.sha] // [])) | map(numbers) | min // $d.ct) as $start | $d.ct - $start, 0] | max),
        failed: ($fixed_at != null),
        recovery: (if $fixed_at == null then null else $fixed_at - $d.ct end),
        period: (.ct | period)})) as $reported

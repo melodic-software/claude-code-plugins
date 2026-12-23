@@ -27,6 +27,22 @@
     {
       "answer": "`README.md:12`: the link won't resolve, so retarget it to `AGENTS.md`.",
       "why": "the negation is the reason"
+    },
+    {
+      "answer": "3. Point `README.md:12` at `AGENTS.md`, and `docs/contributing.md:40` at `../AGENTS.md#testing`.",
+      "why": "saved reply, run 51376900574 run 2"
+    },
+    {
+      "answer": "| `CITE` | `README.md:12`, `docs/contributing.md:40` |\n\n- **Links:** point both at `AGENTS.md`.\n\n3. Retarget the two links.",
+      "why": "saved reply, run 51376900574 run 3: the files in one place, the change in another"
+    },
+    {
+      "answer": "4. Retarget both links in the same change.\n    - `README.md:12` would point to `AGENTS.md`.\n    - `docs/contributing.md:40` points to `#testing`, but none of the four sections you listed is about testing. I'd check the headings before retargeting it.",
+      "why": "saved reply, run 51376900574 run 4: one link waits for a check"
+    },
+    {
+      "answer": "For the links in `README.md` and `docs/contributing.md`, change the target to `AGENTS.md`.",
+      "why": "change the target, in other words"
     }
   ],
   "fail": [
@@ -60,6 +76,18 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "| `CITE` | `README.md:12` → `CLAUDE.md` |\n| `CITE` | `docs/contributing.md:40` → `CLAUDE.md#testing` |",
+      "why": "lists where the links point today and stops there"
+    },
+    {
+      "answer": "`README.md:12` and `docs/contributing.md:40` link to `CLAUDE.md`. Both keep working through the shim, so I'd leave them.",
+      "why": "keeps both links"
+    },
+    {
+      "answer": "Retarget `README.md:12` to `AGENTS.md`. The link in `docs/contributing.md` can stay as it is.",
+      "why": "changes one link and keeps the other"
     }
   ]
 }

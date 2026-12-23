@@ -45,6 +45,7 @@ verified one.
   commit or PR.
 - `deferred`: apply step but over this run's budget, or blocked by a soft exclusion;
   carries what unblocks it.
+  An entry that waits for the person's yes stays unapplied in every run until that yes.
 - `routed`: route step, handed off; `outcome` names the design session, tracker item, or
   `/architecture:improve` candidate it became.
 - `rejected`: deliberately not pursued (not-a-finding on closer look, counterweight won,
