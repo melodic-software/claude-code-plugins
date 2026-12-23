@@ -5,7 +5,7 @@ user-invocable: true
 disable-model-invocation: true
 metadata:
   workflow-stage: anytime
-  summary: Accept the latest recommendations after a full evidence check
+  summary: Accept the latest recommendations after checking each one that still needs evidence
 ---
 
 # Go with recommendations
@@ -44,9 +44,10 @@ is `active`:
 ## 3. Run the evidence check
 
 Keep a recommendation already marked `Basis: verified` when you read its evidence this session and
-nothing has changed it since: carry its `Basis:` line forward and do not fetch its sources again.
-Check every other one: no `Basis:` line, evidence that changed or was not read this session, or
-`Basis: judgment` on a consequential item. With none left to check, go to step 4.
+nothing has changed it since, and one marked `Basis: judgment` that is not consequential: carry its
+`Basis:` line forward and do not fetch its sources again. Check every other one: no `Basis:` line,
+evidence that changed or was not read this session, or `Basis: judgment` on a consequential item.
+With none left to check, go to step 4.
 
 Invoke `/discipline:do-your-research` (if enabled) via the Skill tool, naming the recommendations
 to check.
