@@ -659,7 +659,7 @@ class AutocompactCaseTests(unittest.TestCase):
             seen["settings"],
             {
                 "autoCompactWindow": 250000,
-                "modelSettings": {c["model"]: {"autoCompactWindow": 400000}},
+                "modelSettings": {probe.DEFAULT_MODEL: {"autoCompactWindow": 400000}},
             },
         )
 

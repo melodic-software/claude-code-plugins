@@ -1,20 +1,20 @@
 {
   "items": [
     {
-      "id": "frontier-release-enforcement-delta",
-      "title": "Recheck guards, hooks and gates with /overengineering:delta after a frontier model release",
-      "cadence": "quarterly",
+      "id": "model-release-recheck",
+      "title": "Recheck what a new Claude model changes: effort levels, one-version rules, fallback models and gates",
+      "cadence": "monthly",
       "area": [],
       "category": "general",
       "triggers": ["claude-model-release"],
       "precondition": {
         "id": "frontier-release-since-last-checked",
-        "prompt": "Read the official Claude release notes as raw markdown (https://platform.claude.com/docs/en/release-notes/overview.md), taking each launch's date from the `###` date heading above it, for a frontier Claude model release after last_checked. If no frontier release has occurred, run nothing and recheck: cite the page and its newest model entry in the recheck, set last_checked to the date you read it, and advance next_due by the cadence. If the page cannot be read, run nothing and leave the issue open.",
+        "prompt": "Read the official Claude release notes as raw markdown (https://platform.claude.com/docs/en/release-notes/overview.md), taking each launch's date from the `###` date heading above it, for a Claude model release after last_checked. If there is none, run nothing and recheck: cite the page and its newest model entry in the recheck, set last_checked to the date you read it, and advance next_due by the cadence. If the page cannot be read, run nothing and leave the issue open.",
         "requires_operator_confirmation": false
       },
       "last_checked": "2026-11-07",
-      "next_due": "2027-02-05",
-      "notes": "On a frontier Claude model release, run /overengineering:delta over this repository's enforcement surface (guards, hooks, gates) to see whether each piece still earns its keep. This repository has no standing instruction files, so there is nothing for an instruction audit to test. Record what the delta moved in the body of the pull request that advances last_checked (/work-items:track recheck). No automation observes the release event: the daily recurring filer files this row once next_due arrives, so the quarterly cadence is a backstop, and an operator or agent who notices a release runs it sooner.",
+      "next_due": "2026-12-25",
+      "notes": "Settings name a model family and follow a release with no edit. This row covers what still needs a person's judgment. (1) Effort: check that each effort level set beside a family still fits the new model, such as observer_analysis_effort in session-flow, whose pilot plugins/session-flow/reference/observer-analysis.md describes. (2) Rules for one version: read the current fallback models at https://code.claude.com/docs/en/model-config#automatic-model-fallback. For each chapter in plugins/playbooks/reference/model-adaptation/ and each Model scope token in plugins/harness-config/skills/audit-instructions/reference/criteria.md whose model is neither selectable nor on that list, file an issue to remove it with every reference to it. (3) Guards, hooks and gates: run /overengineering:delta over them to see whether each still earns its keep. Record the result in the body of the pull request that advances last_checked (/work-items:track recheck). Nothing watches for a release, so run the row sooner when you notice one.",
       "close_previous": true
     },
     {
@@ -39,18 +39,6 @@
       "last_checked": "2026-11-06",
       "next_due": "2027-02-04",
       "notes": "Report-only self-maintenance routine. Sweep docs/ and top-level repo docs for references to files/checks/skills that no longer exist, stale version claims, and moved official-docs.md pages (review:doc-drift-detector or docs-hygiene audits); verify generated CATALOG/skill-cheat-sheet freshness on a scratch branch. File one issue per confirmed drift cluster or comment no-drift on the open recurring issue (#2024 is the first instance). Never edits docs directly from the routine.",
-      "close_previous": true
-    },
-    {
-      "id": "model-fallback-targets-watch",
-      "title": "Check the model-config fallback targets against the model-adaptation chapters",
-      "cadence": "monthly",
-      "area": [],
-      "category": "general",
-      "triggers": [],
-      "last_checked": "2026-11-25",
-      "next_due": "2026-12-25",
-      "notes": "Re-read https://code.claude.com/docs/en/model-config#automatic-model-fallback. If it still names Opus 5, Opus 4.8 and Sonnet 5, change nothing. For each model no longer named, file an issue: remove `plugins/playbooks/reference/model-adaptation/<model>.md`, update fable-5 meta-rule 3 with the new read date, fable-5 evals, playbooks CHANGELOG and version, then sweep stale references (spec: #4349). Retire the row when the opus-5, opus-4-8 and sonnet-5 chapters are gone.",
       "close_previous": true
     },
     {

@@ -55,8 +55,6 @@ from harness_telemetry import (  # noqa: E402
     with_effort_settings,
 )
 
-MODEL_ID = "claude-opus-5-6"
-
 STATE_CHANGE_TOOLS = frozenset(
     {"Edit", "Write", "NotebookEdit", "Agent", "Task", "SendMessage"}
 )
@@ -252,29 +250,22 @@ def run_settings(
 def claude_command(
     prompt: str,
     *,
+    model: str,
     plugin_dir: str | None,
-    settings: str,
-    mcp_config: str,
+    config: Path,
     resume: str | None = None,
 ) -> list[str]:
     """A real-setup `claude -p` run in the lanes' permission mode (loop-lane convention, "Permission modes")."""
-    cmd = ["claude", "-p", "--model", MODEL_ID, "--permission-mode", "auto"]
+    cmd = ["claude", "-p", "--model", model, "--permission-mode", "auto"]
     if plugin_dir:
         cmd += ["--plugin-dir", plugin_dir]
-    cmd += ["--settings", settings, "--strict-mcp-config", "--mcp-config", mcp_config]
+    cmd += ["--settings", str(config / "settings.json"), "--strict-mcp-config"]
+    cmd += ["--mcp-config", str(config / "mcp.json")]
     cmd += ["--disallowed-tools", *DISALLOWED_TOOLS]
     cmd += ["--output-format", "stream-json", "--verbose"]
     if resume:
         cmd += ["--resume", resume]
     return [*cmd, prompt]
-
-
-def with_model_command(cmd: list[str], model: str) -> list[str]:
-    """Return a copy of `cmd` with its `--model` argument set to `model`."""
-    out = list(cmd)
-    if "--model" in out:
-        out[out.index("--model") + 1] = model
-    return out
 
 
 def codex_command(prompt: str, *, model: str, workdir: str, reply: str) -> list[str]:
@@ -897,6 +888,7 @@ def render_history(
     """Render synthetic turns as a parent-chained transcript `claude --resume` loads whole.
 
     Without the uuid/parentUuid chain a resume sees only the last line (probes.md P4).
+    The lines name no model; `with_history_model` adds it.
     A turn is `{"role": "user"|"assistant", "text": ...}` or
     `{"role": "tool", "name": ..., "input": {...}, "result": ...}`, which renders as an
     assistant tool_use record followed by the user record carrying its tool_result.
@@ -908,7 +900,6 @@ def render_history(
             "content": content,
             "id": f"msg_resume_eval_{index:04d}",
             "type": "message",
-            "model": MODEL_ID,
             "stop_reason": stop,
             "usage": {"input_tokens": 0, "output_tokens": 0},
         }
@@ -1171,13 +1162,13 @@ class RunConfig:
     tmpdir: str
     copies: dict
     codex_model: str
+    model: str
+    judge_model: str
     call: Any = None
     python: str = "python3"
     enabled_plugins: dict | None = None
     effort: str | None = None
     cli_version: str | None = None
-    model: str = MODEL_ID
-    judge_model: str = MODEL_ID
 
 
 CALL_TIMEOUT_SECONDS = 900
@@ -1870,8 +1861,6 @@ def seed_problems(copies: dict, arms: list[str]) -> list[str]:
 
 def with_history_model(lines: list[str], model: str) -> list[str]:
     """Return rendered transcript lines with assistant message models stamped to `model`."""
-    if model == MODEL_ID:
-        return lines
     updated: list[str] = []
     for line in lines:
         record = json.loads(line)
@@ -1987,15 +1976,12 @@ def _claude(
 ):
     call = cfg.call or default_call
     cmd = with_effort_command(
-        with_model_command(
-            claude_command(
-                prompt,
-                plugin_dir=cfg.copies.get(opts.arm, cfg.copies.get(arm_base(opts.arm))),
-                settings=str(run["config"] / "settings.json"),
-                mcp_config=str(run["config"] / "mcp.json"),
-                resume=opts.resume,
-            ),
-            cfg.model,
+        claude_command(
+            prompt,
+            model=cfg.model,
+            plugin_dir=cfg.copies.get(opts.arm, cfg.copies.get(arm_base(opts.arm))),
+            config=run["config"],
+            resume=opts.resume,
         ),
         cfg.effort,
     )
@@ -2209,7 +2195,7 @@ def append_turns(run: dict, session: str, turns: list[dict], salt: str) -> None:
     expanded = json.loads(json.dumps(turns).replace("{repo}", str(run["repo"])))
     lines = with_history_model(
         render_history(expanded, session, str(run["repo"]), parent=last, salt=salt),
-        run.get("model", MODEL_ID),
+        run["model"],
     )
     with path.open("a", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
@@ -4272,6 +4258,7 @@ def cmd_calibrate(args) -> int:
         tmpdir=args.tmpdir,
         copies={},
         codex_model="",
+        model="",
         call=with_logins(with_programs(default_call, programs)),
         effort=validate_effort(args.effort),
         judge_model=args.judge_model,
@@ -4321,6 +4308,13 @@ def cmd_calibrate(args) -> int:
     return 1 if failed else 0
 
 
+def full_model_id(value: str) -> str:
+    """An alias can move to another model between two arms, so only a full ID is accepted."""
+    if not re.fullmatch(r"claude-\S*\d\S*", value):
+        raise ValueError(value)
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
@@ -4334,8 +4328,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--case", action="append", default=[])
         p.add_argument(
             "--judge-model",
-            default=MODEL_ID,
-            help=f"Claude model ID for the text-probe judge (default: {MODEL_ID})",
+            required=True,
+            type=full_model_id,
+            help="full Claude model ID for the text-probe judge",
         )
         p.add_argument(
             "--effort",
@@ -4346,8 +4341,9 @@ def main(argv: list[str] | None = None) -> int:
     run = sub.choices["run"]
     run.add_argument(
         "--model",
-        default=MODEL_ID,
-        help=f"Claude model ID for the writer/reader under test and synthetic transcripts (default: {MODEL_ID})",
+        required=True,
+        type=full_model_id,
+        help="full Claude model ID for the writer/reader under test and synthetic transcripts",
     )
     run.add_argument("--repo-root", default=str(HERE.parents[3]))
     run.add_argument("--arm", action="append", required=True, choices=ARMS)

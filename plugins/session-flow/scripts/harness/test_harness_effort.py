@@ -427,9 +427,13 @@ class ResumeEvalEffortTests(unittest.TestCase):
                         str(root / "r"),
                         "--tmpdir",
                         str(root / "t"),
+                        "--judge-model",
+                        "claude-judge-1",
                     ]
                     if subcmd == "run":
                         argv += [
+                            "--model",
+                            "claude-test-1",
                             "--arm",
                             "before",
                             "--reader",
@@ -467,6 +471,8 @@ class ResumeEvalEffortTests(unittest.TestCase):
             tmpdir=str(root / label / "t"),
             copies={"before": str(root / label / "copy")},
             codex_model="",
+            model="m",
+            judge_model="j",
             call=capture_call,
             effort=effort,
         )
@@ -538,6 +544,8 @@ class ResumeEvalEffortTests(unittest.TestCase):
                 tmpdir=str(root / "tu"),
                 copies={},
                 codex_model="",
+                model="m",
+                judge_model="j",
                 call=call,
             )
             self.assertTrue(
@@ -551,6 +559,8 @@ class ResumeEvalEffortTests(unittest.TestCase):
                 tmpdir=str(root / "ts"),
                 copies={},
                 codex_model="",
+                model="m",
+                judge_model="j",
                 call=call,
                 effort="medium",
             )
@@ -614,6 +624,8 @@ class ResumeEvalEffortTests(unittest.TestCase):
                     tmpdir=str(root / "t"),
                     copies={},
                     codex_model="",
+                    model="m",
+                    judge_model="j",
                     effort=spec_case.effort,
                     cli_version=spec_case.cfg_version,
                 )
