@@ -6,7 +6,7 @@ import { checkVersion, claimDaily, parseVersion } from "../../lib/cli-version-ch
 import { closeBreaker } from "./breaker.mjs";
 import { pluginRoot } from "./config.mjs";
 import { query } from "./process.mjs";
-import { EXIT, guardValues, oneLine, pickBinary, setup, Stop } from "./runner.mjs";
+import { EXIT, guardValues, noticeLines, oneLine, pickBinary, setup, Stop } from "./runner.mjs";
 
 const TIMEOUT_MS = 5000;
 const PAGE_TIMEOUT_MS = 30_000;
@@ -167,12 +167,11 @@ export async function update(opts) {
     if (skipped.length) attention.push("cli facts");
 
     const source = versionSource(record, binary.path);
-    if (source) {
-      const result = await checkVersion({ stateDir: ctx.dataDir, cli: record.product, installed, source, hint: settings.update_hint ?? "", now: ctx.now(), fetch: ctx.fetch });
-      lines.push(versionLine(result, source));
-    }
-
-    const docs = await checkDocs(ctx, record.docs_index);
+    const [release, docs] = await Promise.all([
+      source ? checkVersion({ stateDir: ctx.dataDir, cli: record.product, installed, source, hint: settings.update_hint ?? "", now: ctx.now(), fetch: ctx.fetch }) : null,
+      checkDocs(ctx, record.docs_index),
+    ]);
+    if (release) lines.push(versionLine(release, source));
     lines.push(docs.line);
     if (!docs.fine) attention.push("docs index");
 
@@ -187,12 +186,11 @@ export async function update(opts) {
     const first = loggedIn
       ? `${record.product}: ready${attention.length ? ` (check: ${attention.join(", ")})` : ""}`
       : `${record.product}: unavailable: not logged in. Log in with ${record.binary.name}, then run: external-agents update ${record.product}`;
-    return { code: loggedIn ? EXIT.ok : EXIT.unavailable, stdout: `${[first, ...lines].join("\n")}\n`, stderr: state.notices.map((n) => `notice: ${n}\n`).join("") };
+    return { code: loggedIn ? EXIT.ok : EXIT.unavailable, stdout: `${[first, ...lines].join("\n")}\n`, stderr: noticeLines(state.notices) };
   } catch (error) {
     const why = oneLine(error?.message ?? error);
     if (!(error instanceof Stop)) return { code: EXIT.failed, stdout: `${product}: failed (${why})\n`, stderr: "" };
-    const code = error.kind === "refused" ? EXIT.usage : error.kind === "failed" ? EXIT.failed : EXIT.unavailable;
     const line = error.kind === "failed" ? `${product}: failed (${why})` : `${product}: ${error.kind}: ${why}`;
-    return { code, stdout: `${line}\n`, stderr: "" };
+    return { code: error.exitCode, stdout: `${line}\n`, stderr: "" };
   }
 }

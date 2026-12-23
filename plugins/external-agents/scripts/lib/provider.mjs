@@ -2,12 +2,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "../../lib/yaml-subset.mjs";
 import { pluginRoot } from "./config.mjs";
+import { isMap } from "./outcome.mjs";
 
-const PRODUCT = /^[a-z][a-z0-9-]*$/;
+export const PRODUCT = /^[a-z][a-z0-9-]*$/;
 const ENFORCEMENT = ["sandbox", "approval-denial"];
 const UNSET_MODEL = ["cli-default", "skip-with-notice"];
 const SEVERITY = ["notice", "downgrade"];
-const COMMANDS = ["run", "resume", "review"];
+export const COMMANDS = ["run", "resume", "review"];
 const REVIEW_KIND = ["native", "diff_file"];
 const UNAVAILABLE = ["auth", "usage-limit"];
 const HELP_NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -15,7 +16,6 @@ const MODEL_FORMATS = ["tab_lines", "codex_catalog"];
 const USAGE_KINDS = ["jsonrpc_stdio", "json_envelope_lines"];
 const PREFACE_TOKENS = ["{base}", "{merge_base}", "{file_count}", "{files}"];
 
-const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isText = (v) => typeof v === "string" && v !== "";
 const isStrings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string");
 const isStringMap = (v) => isMap(v) && Object.values(v).every((s) => typeof s === "string");
