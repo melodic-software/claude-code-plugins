@@ -20,9 +20,10 @@ point() {
   printf '{"timeUnixNano":"%s000000000","attributes":[%s],"asDouble":%s}' "$1" "$attrs" "$6"
 }
 metric() {
-  local name="$1" IFS=,
+  local name="$1" temporality=1 IFS=,
   shift
-  printf '{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"%s","unit":"x","sum":{"dataPoints":[%s],"aggregationTemporality":1,"isMonotonic":true}}]}]}]}\n' "$name" "$*"
+  [[ "$1" == "{"* ]] || { temporality="$1" && shift; }
+  printf '{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"%s","unit":"x","sum":{"dataPoints":[%s],"aggregationTemporality":%s,"isMonotonic":true}}]}]}]}\n' "$name" "$*" "$temporality"
 }
 run() {
   out="$(CC_OTEL_STORE="$1" bash "$SCRIPT" "${@:2}" 2>&1)"
@@ -69,6 +70,32 @@ if command -v duckdb >/dev/null 2>&1; then
   run "$TMP" --since "$early"
   assert_eq "the cold tier extends the range the store covers" 0 "$rc"
   assert_contains "cold rows are counted" "$out" "| m-c | low | 3.0K | 0 | \$0.00 |"
+
+  mkdir -p "$TMP/aged"
+  cp -r "$TMP/cold" "$TMP/aged/"
+  run "$TMP/aged" --since "$early"
+  assert_contains "a store with no hot file reads the cold tier" "$rc $out" "| m-c | low | 3.0K | 0 | \$0.00 |"
+  : >"$TMP/aged/cc-metrics.json"
+  run "$TMP/aged" --since "$early"
+  assert_eq "a hot file emptied by the prune still renders" 0 "$rc"
+  assert_contains "the cold rows are read past an empty hot file" "$out" "| m-c | low | 3.0K | 0 | \$0.00 |"
+  assert_contains "the source line names the tier that was read" "$out" "OTEL store, cold tier"
+  rm -r "$TMP/aged/cold"
+  run "$TMP/aged" --since "$early"
+  assert_eq "an empty hot file with no cold tier exits 3" 3 "$rc"
+
+  mkdir -p "$TMP/cumulative/cold"
+  metric claude_code.token.usage 2 "$(point "$now" s-cum m-a high input 1000)" >"$TMP/cumulative/cc-metrics.json"
+  metric claude_code.token.usage "$(point $((now + day)) s-delta m-a high input 10)" >>"$TMP/cumulative/cc-metrics.json"
+  run "$TMP/cumulative" --session s-cum
+  assert_eq "cumulative metrics exit 2, not an inflated total" 2 "$rc"
+  assert_contains "the refusal names the setting to change" "$out" "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta"
+  run "$TMP/cumulative" --session s-delta
+  assert_eq "a delta session in the same store renders" 0 "$rc"
+  CC_OTEL_STORE="$TMP/cumulative" duckdb -init "$SCRIPT_DIR/../otel/cc-otel.sql" -c "COPY (SELECT * FROM cc_metrics) TO '$TMP/cumulative/cold/cc-metrics-20260601T000000Z.parquet' (FORMAT parquet)" >/dev/null 2>&1
+  : >"$TMP/cumulative/cc-metrics.json"
+  run "$TMP/cumulative" --session s-cum
+  assert_eq "cumulative metrics that aged to the cold tier exit 2" 2 "$rc"
 else
   echo "skip: duckdb not found, fixture-store cases not run"
 fi

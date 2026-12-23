@@ -118,7 +118,8 @@ Two artifacts, because incremental persistence and a sectioned report want diffe
 **During the run: `findings.partial.<owner_epoch>.jsonl`.** One JSON object per line, appended as each lane
 completes. Append-only is what makes §5 real: a single JSON document would be rewritten whole on
 every append, which is exactly the operation an interrupted run leaves half-done. A lane's final
-record is its terminating record.
+record is its terminating record, except in the `doctor` lane, where pasted output may follow it
+([doctor-handoff.md](doctor-handoff.md)).
 
 **The append is `scripts/finding-identity.sh guarded-append`, not a hand-rolled redirection and not a
 bare `partial append`**, and its full form carries the writer's epoch:

@@ -56,8 +56,8 @@ cat >"$RUN_DIR/findings.partial.2.jsonl" <<'EOF'
 {"record":"start","attempt":{"lane":"conflicts","ordinal":1}}
 {"record":"terminator","attempt":{"lane":"conflicts","ordinal":1},"state":"complete","verification":"verified"}
 {"record":"start","attempt":{"lane":"doctor","ordinal":1}}
-{"record":"finding","attempt":{"lane":"doctor","ordinal":1},"lane":"doctor","tier":"delegated","severity":"info","finding_id/v1":"dddddddddddddddd","identity":{"check":"p/s/doctor","claim":"claim.doctor","sites":[{"surface":"d.md","anchor":"s:"}]}}
 {"record":"terminator","attempt":{"lane":"doctor","ordinal":1},"state":"complete","verification":"skipped","skipped":[{"surface":"/doctor prompt-audit","reason":"operator handoff"}]}
+{"record":"finding","attempt":{"lane":"doctor","ordinal":1},"lane":"doctor","tier":"delegated","severity":"info","finding_id/v1":"dddddddddddddddd","identity":{"check":"p/s/doctor","claim":"claim.doctor","sites":[{"surface":"d.md","anchor":"s:"}]}}
 {"record":"start","attempt":{"lane":"config","ordinal":1}}
 {"record":"terminator","attempt":{"lane":"config","ordinal":1},"state":"open","verification":"skipped"}
 EOF

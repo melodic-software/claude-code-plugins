@@ -71,7 +71,7 @@ For a tracked committed-enable row whose user scope holds the highest version, t
 the uninstall with the restore, so the project falls through to user scope and keeps its committed
 entry. Update is the alternative, warned that it can land on the sibling. When a `project`/`local`
 scope holds the highest version, no uninstall brings the row current, so update stays the default and
-Step 4's read-back reports a misfire.
+[converge.md](converge.md) Step 4's read-back reports a misfire.
 
 Every preview row states why its default was chosen, in a `Why:` clause, for example:
 
@@ -103,7 +103,7 @@ rollback across scopes is never a convergence.
 
 **Every `project`/`local`-scope command targets its row's own `scopes[].projectPath`, never the
 current working directory.** `-s project`/`-s local` have no path/target flag. The CLI is aimed at the *current directory's* `.claude/settings*.json`, though for `update` the aim is not
-reliable when a sibling worktree holds a record of the same id (Step 4 checks the result). A divergence row can legitimately
+reliable when a sibling worktree holds a record of the same id ([converge.md](converge.md) Step 4 checks the result). A divergence row can legitimately
 belong to a different repo than the one this session is standing in (the "elsewhere on this machine"
 rows a bulk report collapses). Never construct the proposed command as a bare
 `claude plugin uninstall|update <id> -s project`, only as
@@ -154,7 +154,7 @@ run. The record behind that decision, and the trigger to recheck it, are in
 ```text
 - <id>@<marketplace>: update is not offered here: "<projectPath>" is a linked worktree, and
   its record is at <version>. The uninstall strategy clears it, and edits that worktree's
-  tracked `.claude/settings.json` (Step 5).
+  tracked `.claude/settings.json` (converge.md Step 5).
 ```
 
 The row keeps the label `fleet-state.sh` gave it, `update ineffective, uninstall clears it`, and stays
@@ -191,4 +191,4 @@ drift the user never learns about. Report it and move on.
 
 Present every row's proposed strategy and exact CLI command before running anything. Confirm
 **every** pin individually, even when many plugins share the same strategy; consent to one pin is
-not consent to the next. Step 3 batches that confirmation by path, never across paths.
+not consent to the next. [converge.md](converge.md) Step 3 batches that confirmation by path, never across paths.

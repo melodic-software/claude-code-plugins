@@ -23,16 +23,18 @@ pass never dispatches, and only when the bundled `claude-api` skill also resolve
 - **Pointer**: for its scope, write posture and version floor, see
   <https://code.claude.com/docs/en/memory#audit-your-instruction-files>.
 
-**It is closed on the spot and asks for no `--resume`.** Append this record with `guarded-append`, so
-the report lists the handoff in `skipped` and no lane stays open:
+**It is closed on the spot and asks for no `--resume`.** Append these two records with `guarded-append`,
+so the report lists the handoff in `skipped` and no lane stays open:
 
 ```json
+{"record": "start", "attempt": {"lane": "doctor", "ordinal": <n>}}
 {"record": "terminator", "attempt": {"lane": "doctor", "ordinal": <n>}, "state": "complete", "verification": "skipped", "skipped": [{"surface": "/doctor prompt-audit", "reason": "operator handoff: run /doctor prompt-audit in this project"}]}
 ```
 
 `/doctor` reports to the operator directly. A resume to file its output would re-run every lane whose
 delegate reported no catalog version or prompt digest. If the operator pastes the output in before the
-report is assembled, append it as findings of tier `delegated` with the same `attempt`.
+report is assembled, append it as findings of tier `delegated` with the same `attempt`. Those rows
+follow the terminator, which only this lane allows: assembly selects rows by `attempt`, not by position.
 
 ## Presence, and what is actually verified
 

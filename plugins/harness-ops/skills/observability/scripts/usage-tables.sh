@@ -16,8 +16,10 @@ Usage:
   bash usage-tables.sh --since YYYY-MM-DD[THH:MM:SSZ]
   bash usage-tables.sh --session <session-id>
 
-Exit: 0 rendered, 2 cannot evaluate (bad arguments, no duckdb, no store), 3 the store holds no
-token or cost row in scope or starts after --since: take the Token / cost table from ccusage.
+Exit: 0 rendered, 2 cannot evaluate (bad arguments, no duckdb, no store, metrics that are not
+delta), 3 the store holds no token or cost row in scope or starts after --since. On 2 or 3 take the
+Token / cost table from ccusage. A cold file written before the store kept temporality is summed as
+delta.
 EOF
 }
 
@@ -41,11 +43,19 @@ esac
 
 store=""
 otel_store_to store
-[[ -f "$store/cc-metrics.json" ]] || die "no store file at $store/cc-metrics.json"
+hot="" cold=""
+[[ -s "$store/cc-metrics.json" ]] && hot="cc_metrics_from('$(sql_path "$store/cc-metrics.json")')"
+compgen -G "$store/cold/cc-metrics-*.parquet" >/dev/null && cold="cc_metrics_cold(src := '$(sql_path "$store")/cold/cc-metrics-*.parquet')"
+[[ -n "$hot$cold" || -f "$store/cc-metrics.json" ]] || die "no store file at $store/cc-metrics.json"
 command -v duckdb >/dev/null 2>&1 || die "duckdb not found"
-cold=""
-if compgen -G "$store/cold/cc-metrics-*.parquet" >/dev/null; then
-  cold="UNION ALL SELECT event_time, session_id, metric_name, model, effort, attr_type, value FROM cc_metrics_cold(src := '$(sql_path "$store")/cold/cc-metrics-*.parquet')"
+source=""
+for tier in "$hot" "$cold"; do
+  [[ -n "$tier" ]] || continue
+  source+="${source:+ UNION ALL }SELECT event_time, session_id, metric_name, model, effort, attr_type, value, temporality FROM $tier"
+done
+if [[ -z "$source" ]]; then
+  echo "usage-tables: the store is empty" >&2
+  exit 3
 fi
 
 err="$(mktemp)"
@@ -54,12 +64,16 @@ rows="$(CC_OTEL_STORE="$SCRIPT_DIR/.no-store" duckdb -list -noheader -separator 
   -init "$(sql_path "$OTEL_DIR/cc-otel.sql")" \
   -c "SET VARIABLE since = '${since%Z}'; SET VARIABLE session = '$session';
 CREATE TEMP VIEW usage_source AS
-SELECT event_time, session_id, metric_name, model, effort, attr_type, value
-FROM cc_metrics_from('$(sql_path "$store/cc-metrics.json")') $cold;
+$source;
 $(cat "$OTEL_DIR/usage-tables.sql")" 2>"$err" | tr -d '\r')"
 if ! grep -q '^done' <<<"$rows"; then
   tail -n 5 "$err" >&2
   die "duckdb query failed"
+fi
+bad="$(awk -F'\t' '$1 == "temporality" { printf "  %s: aggregationTemporality %s\n", $2, $3 }' <<<"$rows")"
+if [[ -n "$bad" ]]; then
+  echo "$bad" >&2
+  die "cannot sum metrics that are not delta. Set OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta (the documented default)"
 fi
 first="$(awk -F'\t' '$1 == "first" { print $2 }' <<<"$rows")"
 if ! grep -q '^row'$'\t' <<<"$rows"; then
@@ -90,4 +104,5 @@ END {
   printf "%s| **Total** | | **%s** | **%s** | **%s** |\n", c, n(r), n(w), ratio(r, w)
 }' <<<"$rows"
 echo
-echo "Source: OTEL store, hot$([[ -n "$cold" ]] && echo " and cold") tier, from ${first}."
+tiers="${hot:+hot}${hot:+${cold:+ and }}${cold:+cold}"
+echo "Source: OTEL store, $tiers tier, from ${first}."

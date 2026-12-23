@@ -178,7 +178,7 @@ lane; transcript only_`, and Hooks carries the transcript table alone.
   publishes no threshold, so any HIGH/MEDIUM cutoff would be invented here rather than sourced
 - **Token / cost and Cache health are the two tables `scripts/usage-tables.sh` prints, pasted
   unchanged.** Run it with `--since "$SINCE_ISO"`, or `--session <id>`. When it exits 2 or 3 (no
-  store, or a store that starts after the scope does), take Token / cost from ccusage by model with the
+  store, metrics that are not delta, or a store that starts after the scope does), take Token / cost from ccusage by model with the
   Effort column left out, and render Cache health as no data. The 5-hour blocks always come from ccusage
 - **The Token / cost caveat line is fixed copy.** Claude Code documents the same list-rate
   limitation for its own locally computed dollar figures

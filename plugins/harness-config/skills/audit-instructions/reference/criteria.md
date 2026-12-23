@@ -323,7 +323,7 @@ The operational form is `/harness-config:unhobble watch`.
   the recommended commit cites it: a before/after eval of the governed behavior that shows no loss, or
   a closed watch (its qualifying-session count met and zero attributed rows). Where an eval can
   exercise the situation, propose the eval; otherwise propose opening a watch. An owner's approval alone does not
-  clear this tier: the eval still runs, before the merge or right after it, and a loss reverts the cut.
+  clear this tier.
 
 ### I1: Line-necessity bar
 

@@ -1,9 +1,10 @@
 # The one redaction rule for observability output. Shared by redact.sh and hook-transcript-timing.sh.
-# Two token rules: 32 or more characters without `/`, one a digit; and the same length with `/` allowed when
-# it mixes upper case, lower case and digits, as a base64 key does. Lowercase paths stay readable. A 40-hex
+# Two token rules: 32 or more characters, `/` allowed, that mix upper case, lower case and digits, as a base64
+# key does; then the same length without `/`, one a digit. The first runs first, so that a key with a long
+# segment is replaced whole. Lowercase paths stay readable. A 40-hex
 # string can be a token, so it is redacted too: print short commit SHAs and session ids.
 def redact: tostring | gsub("[\\p{Cc}\\p{Cf}]"; "")
   | gsub("(?<![A-Za-z0-9_-])(?<k>DATABASE_URL|CONNECTION_STRING|(AWS|GITHUB|GH)_[A-Za-z0-9_]*|([A-Za-z0-9_]*_)?(TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIALS?|AUTH)|--?(?!(SORT|CACHE|PRIMARY|PARTITION|FOREIGN|IDEMPOTENCY|GROUP|HASH)-KEY=)([A-Za-z0-9]+[_-])*(TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIALS?|AUTH))=(\"[^\"]*\"|\\x27[^\\x27]*\\x27|[^[:space:]\"\\x27]*)"; "\(.k)=[redacted]"; "i")
   | gsub("(?<s>[A-Za-z][A-Za-z0-9+.-]*://)[^/[:space:]@]+@"; "\(.s)[redacted]@")
-  | gsub("(?=[A-Za-z+_-]*[0-9])[A-Za-z0-9+_-]{32,}={0,2}"; "[redacted-token]")
-  | gsub("(?=[A-Za-z+/_-]*[0-9])(?=[A-Z0-9+/_-]*[a-z])(?=[a-z0-9+/_-]*[A-Z])[A-Za-z0-9+/_-]{32,}={0,2}"; "[redacted-token]");
+  | gsub("(?=[A-Za-z+/_-]*[0-9])(?=[A-Z0-9+/_-]*[a-z])(?=[a-z0-9+/_-]*[A-Z])[A-Za-z0-9+/_-]{32,}={0,2}"; "[redacted-token]")
+  | gsub("(?=[A-Za-z+_-]*[0-9])[A-Za-z0-9+_-]{32,}={0,2}"; "[redacted-token]");

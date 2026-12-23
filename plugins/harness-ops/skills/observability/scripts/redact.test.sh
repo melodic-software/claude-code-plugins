@@ -21,6 +21,7 @@ same "a long lowercase branch name with a slash" "refactor/shorten-the-setup-tex
 token="$(printf 'a1%.0s' {1..20})"
 slashed="$(printf 'Ab3/%.0s' {1..10})"
 assert_eq "a 40-character key holding slashes is redacted" "key [redacted-token] end" "$(redact "key $slashed end")"
+assert_eq "a key with a short and a long segment is redacted whole" "key [redacted-token] end" "$(redact "key Zq${slashed:0:24}xW/$token end")"
 assert_eq "a full session id is redacted" "[redacted-token]" "$(redact 0a1b2c3d-1111-4222-8333-444455556666)"
 assert_eq "a run of 32 characters with a digit is redacted, a branch name included" "[redacted-token]" "$(redact worktree-fix-1234-shorten-the-setup-text)"
 assert_eq "a 40-character hex token is redacted" "key [redacted-token] end" "$(redact "key $token end")"

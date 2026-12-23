@@ -7,6 +7,8 @@ import { managedSettingsFiles, resolveInstall } from "./plugin-options.mjs";
 
 const TEAM_FILE_OPTIONS = new Set(["block_dangerous_git_unpinned_lease", "deny_on_crash"]);
 
+const WINDOWS_DEFAULTS = { shfmt_parse_timeout_seconds: 15 };
+
 const cell = (value) => String(value).replace(/\s+/g, " ");
 
 function configured(install, layers, key) {
@@ -23,15 +25,17 @@ function configured(install, layers, key) {
   return found;
 }
 
-export function optionRows(root, managedFiles) {
+export function optionRows(root, managedFiles, platform = process.platform) {
   const declared = JSON.parse(readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).userConfig ?? {};
   const install = resolveInstall(root);
   const unset = install.userSettings === null ? "default (user settings not read: not an installed copy)" : "default";
-  return Object.entries(declared).map(([key, { default: fallback }]) => {
+  return Object.entries(declared).map(([key, { default: declaredDefault }]) => {
     try {
+      const onWindows = platform === "win32" ? WINDOWS_DEFAULTS[key] : undefined;
       const layers = managedFiles().map((file) => ["managed", file]);
       if (install.userSettings !== null) layers.unshift(["user", install.userSettings]);
-      const [value, source] = configured(install, layers, key) ?? [fallback ?? "", unset];
+      const [value, source] = configured(install, layers, key) ??
+        [onWindows ?? declaredDefault ?? "", onWindows === undefined ? unset : `${unset} on Windows`];
       return [key, value, TEAM_FILE_OPTIONS.has(key) ? `${source}; docs/conventions/guardrails.yaml not read` : source];
     } catch (error) {
       return [key, "", `not observed: ${error.message}`];

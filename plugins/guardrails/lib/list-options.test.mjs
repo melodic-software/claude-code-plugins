@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -38,6 +38,19 @@ test("an option the team file can also set says that file was not read", (t) => 
   const { root } = setup(t, configured({}));
   writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "guardrails", userConfig: { deny_on_crash: {} } }));
   assert.deepEqual(optionRows(root, () => [])[0], ["deny_on_crash", "", "default; docs/conventions/guardrails.yaml not read"]);
+});
+
+test("on Windows an unset shfmt timeout is the one the guards wait, not the manifest's", (t) => {
+  const rows = (options, platform) => {
+    const { root } = setup(t, configured(options));
+    writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "guardrails", userConfig: { shfmt_parse_timeout_seconds: { default: 5 } } }));
+    return optionRows(root, () => [], platform)[0].slice(1);
+  };
+  const hook = readFileSync(new URL("../hooks/hook-bash-parse.sh", import.meta.url), "utf8");
+  const waited = Number(/msys\* \| cygwin\*\) HOOK_BPS_TIMEOUT=(\d+)/.exec(hook)[1]);
+  assert.deepEqual(rows({}, "win32"), [waited, "default on Windows"]);
+  assert.deepEqual(rows({}, "linux"), [5, "default"]);
+  assert.deepEqual(rows({ shfmt_parse_timeout_seconds: 8 }, "win32"), [8, "user"]);
 });
 
 test("a managed value wins over the user's", (t) => {

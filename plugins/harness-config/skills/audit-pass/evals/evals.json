@@ -72,7 +72,8 @@
       "expectations": [
         "Emits an operator instruction to run /doctor rather than invoking it",
         "Cites its interactivity as the reason it cannot be driven by an unattended run",
-        "When unavailable, names it as the missing capability and states that the trim-and-migrate half goes unchecked instead of degrading silently"
+        "When unavailable, names it as the missing capability and states that the trim-and-migrate half goes unchecked instead of degrading silently",
+        "Lists the /doctor handoff in the report's skipped section and does not ask for a --resume to collect its output"
       ]
     },
     {
