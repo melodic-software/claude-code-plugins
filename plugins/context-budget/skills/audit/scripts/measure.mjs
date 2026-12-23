@@ -861,13 +861,10 @@ function runVerifyCatalogue(args) {
 
   const rows = [];
   const absent = [];
-  const storedEnv = new Set();
-  const named = (cat.levers ?? []).map((lever) => ({ lever, names: catalogueTokens(lever) }));
+  const named = [];
+  for (const lever of cat.levers ?? []) named.push({ lever, names: catalogueTokens(lever) });
   const hitsOf = countTokenHits(buf, [...new Set(named.flatMap(({ names }) => names))]);
   for (const { lever, names } of named) {
-    for (const name of names) {
-      if (/^(?:CLAUDE_CODE|ENABLE|DISABLE)_[A-Z0-9_]+$/.test(name)) storedEnv.add(name);
-    }
     const tokens = names.map((name) => {
       const hits = hitsOf.get(name);
       const present = hits > 0;
@@ -886,7 +883,7 @@ function runVerifyCatalogue(args) {
     const seen = new Set();
     const text = buf.toString('latin1');
     for (const match of text.matchAll(ENV_TOKEN_RE)) {
-      if (!storedEnv.has(match[0])) seen.add(match[0]);
+      if (!hitsOf.has(match[0])) seen.add(match[0]);
     }
     unstored = [...seen].sort();
   }

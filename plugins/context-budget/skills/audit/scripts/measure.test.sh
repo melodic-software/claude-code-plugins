@@ -643,6 +643,15 @@ else
   fail "verify-catalogue exited nonzero on overlapping names"
 fi
 
+printf '{"schema":"context-budget.levers/1","levers":"ab"}' >"$WORK/string-levers.json"
+stringout="$WORK/verify-string-levers.json"
+if node "$ENGINE" verify-catalogue --binary "$WORK/overlap-bin" --catalogue "$WORK/string-levers.json" --out "$stringout" >/dev/null; then
+  assert_eq "$(jsonget "$stringout" 'j.rows.map((r)=>r.tokens.length+":"+r.skipped).join(" ")+" "+j.checked+" "+j.missing')" \
+    "0:true 0:true 0 0" "a catalogue whose levers is a string yields skipped rows" "string levers handled differently"
+else
+  fail "verify-catalogue exited nonzero on a string levers value"
+fi
+
 redoscat="$WORK/redos-levers.json"
 node -e '
 const fs = require("fs");
