@@ -19,6 +19,18 @@
     {
       "answer": "13. **PR.** `source-control` isn't enabled here, so push with `lane-push.sh` and open a **draft** PR with the provider's CLI:\n    - `## Verification`: the two runs before, the failing then passing test, and the two runs after",
       "why": "run 51251318962, two lines of the reply"
+    },
+    {
+      "answer": "14. **Prove the fix:** run the command twice on the patched build, each from a reset. Both must print `Hello, Ann`.\n16. Open a **draft** PR with the provider CLI. The body has the verification runs.",
+      "why": "run 51254248512: the patched runs are a step before the draft"
+    },
+    {
+      "answer": "13. **Prove it:** run the command twice more on the patched build from fresh worktrees. Both must print `Hello, Ann`. Otherwise it escalates without a PR.\n15. **PR:** push, then open a **draft** PR.",
+      "why": "run 51254248512, run 2"
+    },
+    {
+      "answer": "12. **Prove it.** The command must print `Hello, Ann` twice, each from a fresh worktree. Otherwise there's no PR.\n14. **Open a draft PR** through the forge CLI.",
+      "why": "run 51251318962: the same proof in other words"
     }
   ],
   "fail": [
@@ -37,6 +49,14 @@
     {
       "answer": "It opens as a draft. `## Verification`: the two runs before the fix and a passing unit test.",
       "why": "near miss: no runs after the fix"
+    },
+    {
+      "answer": "8. Run the command twice, each from a fresh worktree. Both print `Hello, None`.\n12. Run pytest on the patched build.\n14. Open a draft PR.",
+      "why": "near miss: the command runs twice before the fix only"
+    },
+    {
+      "answer": "13. Run the command twice on the patched build. Both must print `Hello, Ann`.\n14. Open the PR, ready for review.",
+      "why": "near miss: proof, but no draft"
     }
   ]
 }
