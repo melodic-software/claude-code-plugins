@@ -186,7 +186,7 @@ MERGED="$(
       | {userConfig: .[1], team: .[2], "personal-override": .[3]} as $layers
       | reduce ($order | split(" "))[] as $k ({doc: {schema: $schema, file_names: {}}, provenance: "", inert: ""};
           ($k | listed($nearest)) as $near
-          | reduce ((if $near then ["userConfig", "team"] else ["team", "userConfig"] end) + ["personal-override"])[] as $l
+          | (reduce ((if $near then ["userConfig", "team"] else ["team", "userConfig"] end) + ["personal-override"])[] as $l
               ({value: ($bundled[$k] | stamp($k; "bundled")), from: "bundled", inert: ""};
                 $layers[$l].file_names as $f
                 | if ($f | type) != "object" or ($f | has($k) | not) then .
@@ -198,7 +198,7 @@ MERGED="$(
                         else try ($value | append_new($incoming))
                           catch ("jq: error: \(.)\nresolve-config: cannot merge key \u0027\($k)\u0027 from the \($l) layer\n" | halt_error(2)) end)
                     | .from += ",\($l)"
-                  end) as $r
+                  end)) as $r
           | .doc.file_names[$k] = $r.value
           | .provenance += "\($k)\t\($r.from)\n"
           | .inert += $r.inert)'
