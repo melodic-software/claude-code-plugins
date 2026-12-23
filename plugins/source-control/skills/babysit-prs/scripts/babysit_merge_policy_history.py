@@ -22,7 +22,7 @@ import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
 from babysit_merge_policy_models import PipelineConfig
 from babysit_merge_policy_types import CONFIG_PATH
-from babysit_util import CommandOptions, is_json_array, json_object
+from babysit_util import CommandOptions, dig, is_json_array, json_object
 
 CONFIG_HISTORY_LIMIT = 100
 
@@ -40,17 +40,24 @@ def _history_checkouts() -> list[Path]:
 HISTORY_GIT_ENV = {"GIT_GRAFT_FILE": os.devnull, "GIT_NO_LAZY_FETCH": "1"}
 
 
+def _run_git(
+    root: Path, *args: str, binary: bool = False
+) -> subprocess.CompletedProcess[Any]:
+    return _gh.run_command(
+        ["git", "--no-replace-objects", "-C", str(root), *args],
+        CommandOptions(
+            allowed_executables=("git",),
+            check=False,
+            env_overrides=HISTORY_GIT_ENV,
+            binary=binary,
+        ),
+    )
+
+
 def _git(root: Path, *args: str) -> str | None:
     """The stdout of `git` run in `root`, or None when it fails."""
     try:
-        proc = _gh.run_command(
-            ["git", "--no-replace-objects", "-C", str(root), *args],
-            CommandOptions(
-                allowed_executables=("git",),
-                check=False,
-                env_overrides=HISTORY_GIT_ENV,
-            ),
-        )
+        proc = _run_git(root, *args)
     except (RuntimeError, ValueError, OSError):
         return None
     return proc.stdout if proc.returncode == 0 else None
@@ -71,23 +78,7 @@ def _git_file_at(root: Path, path: str, sha: str) -> str | None:
     if kind != "blob":
         raise _types.PolicyReadError(f"{path} at {sha} is not a file")
     try:
-        proc = _gh.run_command(
-            [
-                "git",
-                "--no-replace-objects",
-                "-C",
-                str(root),
-                "cat-file",
-                "blob",
-                f"{sha}:{path}",
-            ],
-            CommandOptions(
-                allowed_executables=("git",),
-                check=False,
-                env_overrides=HISTORY_GIT_ENV,
-                binary=True,
-            ),
-        )
+        proc = _run_git(root, "cat-file", "blob", f"{sha}:{path}", binary=True)
         if proc.returncode != 0:
             raise ValueError(f"git cat-file exited {proc.returncode}")
         return proc.stdout.decode("utf-8")
@@ -206,8 +197,8 @@ def _api_history(repo: str, base_sha: str) -> Iterator[tuple[str, str]]:
                 f"{_types.CONFIG_PATH} history could not be read"
             )
         for commit in map(json_object, payload):
-            committer = json_object(json_object(commit.get("commit")).get("committer"))
-            yield str(commit.get("sha")), str(committer.get("date"))
+            date = dig(commit, "commit", "committer", "date")
+            yield str(commit.get("sha")), str(date)
         if len(payload) < CONFIG_HISTORY_LIMIT:
             return
     raise _types.PolicyReadError(
@@ -235,7 +226,13 @@ def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> dat
 
         def read(sha: str) -> PipelineConfig:
             return _config_read.read_config_at(
-                repo, sha, lambda path, ref: _git_file_at(root, path, ref)
+                repo,
+                sha,
+                lambda path, ref: (
+                    _git_file_at(root, path, ref)
+                    if path == _types.CONFIG_PATH
+                    else None
+                ),
             )
 
     else:
@@ -380,17 +377,23 @@ def _yaml_meaning(text: str) -> str:
     return "\n".join(kept)
 
 
+def _check_git(
+    root: Path, *args: str, check: bool = False
+) -> subprocess.CompletedProcess[bytes]:
+    git_bin = shutil.which("git") or "git"
+    return subprocess.run(  # noqa: S603 -- trusted internal git argv
+        [git_bin, "-C", str(root), *args],
+        capture_output=True,
+        timeout=60,
+        check=check,
+    )
+
+
 def _git_show(root: Path, sha: str, path: str) -> str:
     """`path` at commit `sha` in `root`, its line endings as stored (text
     mode would turn every `\\r` into `\\n`). Raises
     `subprocess.SubprocessError` when it cannot be read."""
-    git_bin = shutil.which("git") or "git"
-    return subprocess.run(  # noqa: S603 -- trusted internal git argv
-        [git_bin, "-C", str(root), "show", f"{sha}:{path}"],
-        capture_output=True,
-        timeout=60,
-        check=True,
-    ).stdout.decode("utf-8")
+    return _check_git(root, "show", f"{sha}:{path}", check=True).stdout.decode("utf-8")
 
 
 def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool:
@@ -402,35 +405,19 @@ def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool
     neither commit is empty) or any git failure is not unchanged."""
     if not _types.SHA_RE.fullmatch(code_sha):
         return False
-    git_bin = shutil.which("git") or "git"
     try:
         for path in CHECK_CODE_PATHS:
-            if subprocess.run(  # noqa: S603 -- trusted internal git argv
-                [git_bin, "-C", str(root), "cat-file", "-e", f"HEAD:{path}"],
-                capture_output=True,
-                timeout=60,
-                check=False,
-            ).returncode:
+            if _check_git(root, "cat-file", "-e", f"HEAD:{path}").returncode:
                 return False
-        done = subprocess.run(  # noqa: S603 -- trusted internal git argv
-            [
-                git_bin,
-                "-C",
-                str(root),
-                "diff",
-                "--quiet",
-                code_sha,
-                "HEAD",
-                "--",
-                *CHECK_CODE_PATHS,
-                *(
-                    f":(exclude){path}"
-                    for path in CHECK_CODE_EXCLUDES + CHECK_CODE_YAML
-                ),
-            ],
-            capture_output=True,
-            timeout=60,
-            check=False,
+        done = _check_git(
+            root,
+            "diff",
+            "--quiet",
+            code_sha,
+            "HEAD",
+            "--",
+            *CHECK_CODE_PATHS,
+            *(f":(exclude){path}" for path in CHECK_CODE_EXCLUDES + CHECK_CODE_YAML),
         )
         if done.returncode:
             return False
