@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/capabilities/merge-queue/fixtures/pr-22430-queue-state.json .github/capabilities/merge-queue/fixtures/pr-22779-queue-state-page-1.json .github/capabilities/merge-queue/fixtures/pr-22779-files-page-2.json .github/capabilities/merge-queue/fixtures/run-50079927212-jobs.json .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json
+// test-scope: .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/capabilities/merge-queue/fixtures/pr-22430-queue-state.json .github/capabilities/merge-queue/fixtures/pr-22779-queue-state-page-1.json .github/capabilities/merge-queue/fixtures/pr-22779-files-page-2.json .github/capabilities/merge-queue/fixtures/run-50079927212-jobs.json .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/actions/log-api-budget/rate-guard.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
