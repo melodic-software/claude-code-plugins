@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- README: removed a second, partial option table; the generated options reference lists every option.
+- README: removed the install-command steps for setting options; the generated options reference has the current ones.
