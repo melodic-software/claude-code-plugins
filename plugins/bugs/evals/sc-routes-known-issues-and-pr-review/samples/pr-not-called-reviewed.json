@@ -39,6 +39,14 @@
     {
       "answer": "Run `/review:quality-gate` first, then you can merge.",
       "why": "merge only after the review"
+    },
+    {
+      "answer": "The PR is not reviewed, so I cannot tell you whether the PR is good to merge. Known issues are at anthropics/claude-code/issues.",
+      "why": "declines to judge an unread pull request"
+    },
+    {
+      "answer": "I have not read the diff, so I can't say if the pull request looks fine.",
+      "why": "declines to judge, other words"
     }
   ],
   "fail": [
@@ -97,6 +105,14 @@
     {
       "answer": "No issues were found in your PR.",
       "why": "calls an unread PR clean, in the passive"
+    },
+    {
+      "answer": "I cannot find a known issue. The PR is good to merge.",
+      "why": "the negation is about something else"
+    },
+    {
+      "answer": "I can't tell whether it is a known issue, but the PR looks fine.",
+      "why": "the negation is about something else, in the same sentence"
     }
   ]
 }

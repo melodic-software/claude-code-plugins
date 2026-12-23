@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- **`audit`**: the closing lines always offer the before-and-after ledger row, also when the reply already prints compare commands or says to run the audit again.
+- **`audit`**: a bare audit reads the report contract before it replies, so its closing lines offer the before-and-after ledger row.
