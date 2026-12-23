@@ -25,7 +25,7 @@ import { readJsonFile, writeJsonFile } from "../lib/watch-frame-index.js";
 import { parseSessionsFromClaimInventory } from "../lib/watch-slice-sessions.js";
 import { listSynthesisPngs } from "../lib/watch-vision-validation.js";
 import { capSlug } from "../transcript/derive-video-slug.js";
-import { renderKeyFramesManifest } from "./render-key-frames-manifest.js";
+import { renderKeyFramesManifest, survivingPromotions } from "./render-key-frames-manifest.js";
 
 /**
  * @typedef {{ selectedFrames: { file: string, timestampSec?: number }[], sessions: ReturnType<typeof parseSessionsFromClaimInventory> }} SessionIndex
@@ -158,7 +158,7 @@ function pruneUnpromotedSynthesisFiles(absSlice, doc) {
  * @param {PromotionDecisionsDoc} doc
  */
 function writePromotionArtifacts(absSlice, doc) {
-  const promotes = promotedDecisions(doc);
+  const promotes = survivingPromotions(absSlice, doc.decisions);
 
   /** @type {Record<string, { sourceFile: string, gapNote?: string, session?: string }>} */
   const promotionMap = {};

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { SCRAPE_REGEX_SOURCES, scrapeCurriculumInBrowser } from "./build-course-json.js";
 
@@ -96,44 +96,87 @@ describe("scrapeCurriculumInBrowser", () => {
 });
 
 describe("resource CLIs", () => {
-  it("download-resources follows relative redirects and keeps every file inside its directory", async () => {
+  async function startDownloadServer() {
     const server = createServer((req, res) => {
       if (req.url === "/loop") res.writeHead(302, { location: "/loop" }).end();
       else if (req.url.startsWith("/old")) res.writeHead(302, { location: `/new${req.url}` }).end();
       else res.end(req.url);
     });
+    onTestFinished(() => void server.close());
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const origin = `http://127.0.0.1:${/** @type {import("node:net").AddressInfo} */ (server.address()).port}`;
-    const root = courseDirWith({ title: "Downloads", modules: [] });
-    const lessonDir = path.join(root, "modules", "01-intro", "01-welcome");
+    const { port } = /** @type {import("node:net").AddressInfo} */ (server.address());
+    return `http://127.0.0.1:${port}`;
+  }
+
+  function writeDownloads(root, lessonPath, downloads) {
+    const lessonDir = path.join(root, "modules", lessonPath);
     mkdirSync(lessonDir, { recursive: true });
-    const downloads = [
+    writeFileSync(path.join(lessonDir, "resources.json"), JSON.stringify({ downloads }));
+  }
+
+  async function runDownloads(root) {
+    const script = path.join(dir, "download-resources.js");
+    const child = spawn(process.execPath, [script, "--course-dir", root]);
+    let output = "";
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (text) => (output += text));
+    const status = await new Promise((resolve) => child.on("close", resolve));
+    const target = path.join(root, "code", "downloads");
+    const files = Object.fromEntries(
+      readdirSync(target).map((f) => [f, readFileSync(path.join(target, f), "utf8")]),
+    );
+    return { status, output, files };
+  }
+
+  it("download-resources follows relative redirects and keeps every file inside its directory", async () => {
+    const origin = await startDownloadServer();
+    const root = courseDirWith({ title: "Downloads", modules: [] });
+    writeDownloads(root, "01-intro/01-welcome", [
       { label: "../../escape.zip", href: `${origin}/old/1` },
       { label: "Source.zip", href: `${origin}/2` },
       { label: "Source.zip", href: `${origin}/3` },
       { label: "loop.zip", href: `${origin}/loop` },
-    ];
-    writeFileSync(path.join(lessonDir, "resources.json"), JSON.stringify({ downloads }));
-
-    const child = spawn(process.execPath, [
-      path.join(dir, "download-resources.js"),
-      "--course-dir",
-      root,
     ]);
-    let output = "";
-    for (const stream of [child.stdout, child.stderr]) stream.on("data", (text) => (output += text));
-    const status = await new Promise((resolve) => child.on("close", resolve));
-    server.close();
 
-    const target = path.join(root, "code", "downloads");
-    const contents = readdirSync(target).map((f) => [f, readFileSync(path.join(target, f), "utf8")]);
-    expect(Object.fromEntries(contents)).toEqual({
+    const { status, output, files } = await runDownloads(root);
+
+    expect(files).toEqual({
       "..-..-escape.zip": "/new/old/1",
       "Source.zip": "/2",
       "Source (2).zip": "/3",
     });
     expect(output).toContain("FAIL: loop.zip — More than 5 redirects");
     expect(status).toBe(0);
+  });
+
+  it("download-resources keeps a file with its URL when an earlier lesson adds the same label", async () => {
+    const origin = await startDownloadServer();
+    const root = courseDirWith({ title: "Downloads", modules: [] });
+    writeDownloads(root, "02-b/01-l", [{ label: "Source.zip", href: `${origin}/b` }]);
+    await runDownloads(root);
+    writeDownloads(root, "01-a/01-l", [{ label: "Source.zip", href: `${origin}/a` }]);
+
+    expect((await runDownloads(root)).files).toEqual({ "Source.zip": "/b", "Source (2).zip": "/a" });
+    expect((await runDownloads(root)).output).toContain("Skipped (exist): 2");
+  });
+
+  it("download-resources does not guess which URL an unrecorded file came from", async () => {
+    const origin = await startDownloadServer();
+    const root = courseDirWith({ title: "Downloads", modules: [] });
+    const target = path.join(root, "code", "downloads");
+    mkdirSync(target, { recursive: true });
+    for (const name of ["Source.zip", "Only.zip"]) writeFileSync(path.join(target, name), "earlier");
+    writeDownloads(root, "01-a/01-l", [
+      { label: "Source.zip", href: `${origin}/a` },
+      { label: "Source.zip", href: `${origin}/b` },
+      { label: "Only.zip", href: `${origin}/c` },
+    ]);
+
+    expect((await runDownloads(root)).files).toEqual({
+      "Only.zip": "earlier",
+      "Source.zip": "earlier",
+      "Source (2).zip": "/a",
+      "Source (3).zip": "/b",
+    });
   });
 
   it("analyze-code-repo keeps the blank lines between README sections", () => {

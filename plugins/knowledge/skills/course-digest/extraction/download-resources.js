@@ -9,6 +9,9 @@ import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./utils.js";
 
 const UNSAFE_FILENAME_CHARS = /[\\/\p{Cc}]+/gu;
+const DOWNLOADS_DIR = "code/downloads";
+const SLIDES_DIR = "slides";
+const RESOURCES_DIR = "resources";
 
 let args;
 let log;
@@ -121,44 +124,50 @@ function resourceFilename(resource) {
   return name.replace(UNSAFE_FILENAME_CHARS, "-").replace(/^\.+$/, "") || "download";
 }
 
-function withUniquePaths(items) {
-  const taken = new Set();
-  return items.map(({ href, filename, targetDir }) => {
+function fileKey(dir, name) {
+  return `${dir}/${name}`.toLowerCase();
+}
+
+/**
+ * Give each resource its own file. A file stays with the URL recorded for it, whatever the
+ * list order; an unrecorded file is reused only when a single resource wants its name.
+ */
+function assignFiles(items, { courseDir, recordedSources }) {
+  const sources = new Map(Object.entries(recordedSources));
+  const wanted = items.map(({ dir, filename }) => fileKey(dir, filename));
+
+  const downloadItems = items.map(({ href, filename, dir }, index) => {
     const { name, ext } = parse(filename);
+    const contested = wanted.indexOf(wanted[index]) !== wanted.lastIndexOf(wanted[index]);
+    const isAvailable = (candidate) => {
+      const source = sources.get(fileKey(dir, candidate));
+      if (source !== undefined) return source === href;
+      return !(contested && existsSync(join(courseDir, dir, candidate)));
+    };
     let unique = filename;
-    for (let n = 2; taken.has(join(targetDir, unique).toLowerCase()); n++) {
+    for (let n = 2; !isAvailable(unique); n++) {
       unique = `${name} (${n})${ext}`;
     }
-    const destPath = join(targetDir, unique);
-    taken.add(destPath.toLowerCase());
-    return { href, filename: unique, destPath };
+    sources.set(fileKey(dir, unique), href);
+    return { href, filename: unique, destPath: join(courseDir, dir, unique) };
   });
+  return { downloadItems, sources: Object.fromEntries(sources) };
 }
 
 function uniqueByHref(resources) {
   return [...new Map(resources.map((r) => [r.href, r])).values()];
 }
 
-function buildDownloadItems({
-  uniqueDownloads,
-  uniquePdfs,
-  downloadsDir,
-  slidesDir,
-  resourcesDir,
-}) {
-  return withUniquePaths([
+function listDownloadItems(uniqueDownloads, uniquePdfs) {
+  return [
     ...uniqueDownloads.map((d) => {
       const filename = resourceFilename(d);
       const ext = extname(filename).toLowerCase();
-      const targetDir = ext === ".sql" || ext === ".json" ? resourcesDir : downloadsDir;
-      return { href: d.href, filename, targetDir };
+      const dir = ext === ".sql" || ext === ".json" ? RESOURCES_DIR : DOWNLOADS_DIR;
+      return { href: d.href, filename, dir };
     }),
-    ...uniquePdfs.map((p) => ({
-      href: p.href,
-      filename: resourceFilename(p),
-      targetDir: slidesDir,
-    })),
-  ]);
+    ...uniquePdfs.map((p) => ({ href: p.href, filename: resourceFilename(p), dir: SLIDES_DIR })),
+  ];
 }
 
 async function downloadOneItem(item, stats) {
@@ -192,9 +201,6 @@ async function main() {
   bindCli();
   const { courseDir } = loadCourseDir(args, { logger: log });
   const modulesDir = join(courseDir, "modules");
-  const downloadsDir = join(courseDir, "code", "downloads");
-  const slidesDir = join(courseDir, "slides");
-  const resourcesDir = join(courseDir, "resources");
 
   if (!existsSync(modulesDir)) {
     log.error(`Modules directory not found: ${modulesDir}`);
@@ -229,18 +235,17 @@ async function main() {
     return;
   }
 
-  const outputDirs = [downloadsDir, slidesDir, resourcesDir];
+  const outputDirs = [DOWNLOADS_DIR, SLIDES_DIR, RESOURCES_DIR].map((d) => join(courseDir, d));
   for (const dir of outputDirs) {
     mkdirSync(dir, { recursive: true });
   }
 
-  const downloadItems = buildDownloadItems({
-    uniqueDownloads,
-    uniquePdfs,
-    downloadsDir,
-    slidesDir,
-    resourcesDir,
+  const sourcesPath = join(courseDir, "download-sources.json");
+  const { downloadItems, sources } = assignFiles(listDownloadItems(uniqueDownloads, uniquePdfs), {
+    courseDir,
+    recordedSources: existsSync(sourcesPath) ? JSON.parse(readFileSync(sourcesPath, "utf-8")) : {},
   });
+  writeJson(sourcesPath, sources);
 
   log.info("\nDownloading files...\n");
   const { success, failed, skipped, totalBytes } = await downloadAllItems(downloadItems);

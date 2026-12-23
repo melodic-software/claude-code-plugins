@@ -11,6 +11,7 @@ import { mergeTriageJson } from "./merge-triage-json.js";
 import { renderKeyFramesManifest } from "./render-key-frames-manifest.js";
 import { renderQualityAudit } from "./render-quality-audit.js";
 import { renderTriageLog } from "./render-triage-log.js";
+import { repairSynthesisPromotions } from "./repair-synthesis-promotions.js";
 import { runValidatePromotionDecisions } from "./validate-promotion-decisions.js";
 import { runValidateTriageJson } from "./validate-triage-json.js";
 import { checkContainedFrame, visionGatedPromote } from "./vision-gated-promote.js";
@@ -195,25 +196,40 @@ describe("visionGatedPromote", () => {
     expect(fs.existsSync(path.join(dir, "key-frames", "frames", "demo-slide.png"))).toBe(true);
   });
 
-  it("lists only the surviving name when two promoted frames are identical", async () => {
-    const { dir } = makeVisionSliceDir();
+  it("names only the surviving frames in the map and manifest, also after a repair", async () => {
+    const { dir, framesDir } = makeVisionSliceDir();
     const decisionsPath = path.join(dir, "key-frames", "promotion-decisions.json");
     const doc = JSON.parse(fs.readFileSync(decisionsPath, "utf8"));
-    doc.decisions.push({
-      ...doc.decisions[0],
-      sourceFile: "anchor_00000001_0001.png",
-      destName: "demo-slide-again.png",
-    });
-    fs.writeFileSync(decisionsPath, JSON.stringify(doc));
-
-    const { promoted } = await visionGatedPromote(dir);
-
-    const map = JSON.parse(
-      fs.readFileSync(path.join(dir, "key-frames", "promotion-map.json"), "utf8"),
+    doc.decisions.push(
+      {
+        ...doc.decisions[0],
+        sourceFile: "anchor_00000001_0001.png",
+        destName: "demo-slide-again.png",
+      },
+      { ...doc.decisions[0], sourceFile: "anchor_00000002_0001.png", destName: "other-slide.png" },
     );
-    expect(promoted).toHaveLength(1);
-    expect(fs.readdirSync(path.join(dir, "key-frames", "frames"))).toEqual(promoted);
-    expect(Object.keys(map)).toEqual(promoted);
+    fs.writeFileSync(decisionsPath, JSON.stringify(doc));
+    fs.writeFileSync(path.join(framesDir, "anchor_00000002_0001.png"), "other-png");
+    const onDisk = () => fs.readdirSync(path.join(dir, "key-frames", "frames")).sort();
+    const mapped = () =>
+      Object.keys(
+        JSON.parse(fs.readFileSync(path.join(dir, "key-frames", "promotion-map.json"), "utf8")),
+      ).sort();
+    const listed = () =>
+      fs
+        .readFileSync(path.join(dir, "key-frames", "key-frames-manifest.md"), "utf8")
+        .match(/[\w-]+\.png/g)
+        .sort();
+
+    const promoted = (await visionGatedPromote(dir)).promoted.sort();
+    renderKeyFramesManifest(dir);
+
+    expect(promoted).toHaveLength(2);
+    expect([onDisk(), mapped(), listed()]).toEqual(Array(3).fill(promoted));
+
+    repairSynthesisPromotions(dir);
+
+    expect([onDisk(), mapped(), listed()]).toEqual(Array(3).fill(promoted));
   });
 
   it("refuses a sourceFile that climbs out of the frames directory and copies nothing", async () => {
