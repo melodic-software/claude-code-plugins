@@ -11,6 +11,12 @@ disagree, the contract wins and this file is the defect.
 could not be resolved from their owner, and stop. Inventing a destination reports success while
 the consumer never scans that path.
 
+Read those parts by section, not the whole file, which is too long for one read: list the headings
+with `grep -n '^## '`, then read "Where the file goes", "The four producer-owned fields",
+"Coexisting with other producers", "Emitting more than once" and "What a minimally conforming
+producer may omit".
+Read a severity crosswalk row only for a rule whose row you compose by hand; the script owns the rest.
+
 ## This does not loosen the read-only contract
 
 The skill body's "Read-only contract" still holds: this skill proposes, the human applies. A

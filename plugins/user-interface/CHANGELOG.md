@@ -3,6 +3,12 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.32.0] - 2026-12-23
+
+### Added
+
+- `scripts/detect.mjs` has four new flags. `--signals-only` prints the project and config facts without calling the `claude` CLI. `--choices` prints which routes to use, offer or drop for each concern in place of the raw `routes` and `reachable`. `--account-tools false` drops routes that need an account. `--concern <id>` prints that one concern's row.
+
 ## [0.31.10] - 2026-12-22
 
 ### Changed

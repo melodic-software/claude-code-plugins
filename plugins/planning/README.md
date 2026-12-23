@@ -41,8 +41,8 @@ themselves. Every skill also works standalone.
   carry `task` (required; without it the run dispatches nothing), `context`,
   `angles`, `rubric` (the `plan_panel_rubric` key), `judges` (default 3), `roles` and `maxConcurrent` (default 4).
   `roles` is the map `/multi-agent:route all` prints. Without it, built-in fallbacks run planners
-  on `opus` at `medium` effort and judges on `opus` at `high`, and the
-  synthesizer inherits the session model at `high`. It returns the plan, the
+  and judges on `opus` at `medium` effort, and the
+  synthesizer inherits the session model at `medium`. It returns the plan, the
   scores, each judge's pick and whether they split, the grafted and left-behind ideas, the dissent and every draft; the synthesized plan goes
   through the skill's reviewer and approval gate. When the Workflow tool is
   absent, `/planning:plan` formulates the single plan as before.

@@ -145,6 +145,8 @@ whole of "The run", steps 1 to 7, with its root anchored. What differs here:
    judgment. With no branch identity there is no post-run artifact: report what the audit found
    inline and end the cycle.
 5. **Compare** the post-audit spine against the step 2 baseline, per "Delta classes".
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/findings-artifact.mjs" diff <baseline> <findings.md>` prints
+   the new, closed, verdict and status moves as rows; compare member verdicts yourself.
 6. **Apply the noise budget**, and report.
 7. **Stamp `compared:`** on a consumed baseline, then **capture this run's post-audit spine over it**
    as the next cycle's baseline. A no-baseline cycle captures too. Write nothing, and leave any

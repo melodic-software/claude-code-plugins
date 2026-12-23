@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.9.11] - 2026-12-23
+
+### Changed
+
+- The plan-panel workflow's fallback judges and synthesizer run at `medium` effort, as `/multi-agent:route` routes the same roles.
+
 ## [8.9.10] - 2026-12-22
 
 ### Removed

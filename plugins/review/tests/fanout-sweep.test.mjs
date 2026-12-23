@@ -617,11 +617,11 @@ test('fan-out models keep first-seen order over orchestrator, worker, verifier, 
   assert.deepEqual(review(calls).map(c => c.opts.model), ['sonnet', 'opus'])
 })
 
-test('model leaves run at high effort when the verifier fan-out variant has none', async () => {
+test('model leaves run at medium effort when the verifier fan-out variant has none', async () => {
   const roles = routed({ model: 'opus', effort: 'high' }, { model: 'sonnet', effort: 'low' }, undefined, undefined)
   const { calls } = await run({ ...BUNDLED, diffBase: 'abc', roles, diversity: ' model ' })
   assert.equal(review(calls).length, 2)
-  for (const c of review(calls)) assert.equal(c.opts.effort, 'high')
+  for (const c of review(calls)) assert.equal(c.opts.effort, 'medium')
 })
 
 test('fable and best are dropped from model diversity with a log', async () => {

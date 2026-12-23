@@ -3,6 +3,12 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.50] - 2026-12-23
+
+### Fixed
+
+- `tileset`, `ui`, `vfx`, `animate` and `scene` state the output folder order themselves, including the `output_dir` option, instead of only pointing at `sprite`. `animate` says how to open the gallery.
+
 ## [0.7.49] - 2026-12-21
 
 ### Changed

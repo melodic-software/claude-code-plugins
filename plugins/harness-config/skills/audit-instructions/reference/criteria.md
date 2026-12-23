@@ -2734,7 +2734,7 @@ phrasing costs the same wherever it sits.
   calls rather than pre-compute lines" names two present mechanisms); a CHANGELOG or ADR; a dated
   record (pointer, as-of date, recheck trigger) whose trigger legitimately names the prior state.
 - **Remediate:** state the current rule and its reason in the present tense; move the history to
-  the CHANGELOG or an ADR.
+  the CHANGELOG.
 
 ---
 
@@ -3035,8 +3035,8 @@ is `/skill-quality:check`'s; this row covers the agents it does not read.
   surface.
 - **Pre-scan:** `instruction-scan.sh` seeds the number forms as `I40` rows on `agents/*.md` paths
   only, with the exemptions above; incident narratives are lane-only.
-- **Remediate:** state the rule in the present tense and move the history to the CHANGELOG, an ADR,
-  or the commit message. An upstream bug the line works around becomes a pointer record.
+- **Remediate:** state the rule in the present tense and move the history to the CHANGELOG or
+  the commit message. An upstream bug the line works around becomes a pointer record.
 - **Source:** `/playbooks:skill-authoring` `## Agents`, which applies its history rule to agent
   definitions; skill authoring best practices, "Avoid time-sensitive information". Pointer:
   [avoid time-sensitive

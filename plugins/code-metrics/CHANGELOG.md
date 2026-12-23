@@ -3,6 +3,12 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.0] - 2026-12-23
+
+### Changed
+
+- The report tables print every row over a reference and the next 20, instead of up to 200 rows whatever they hold, and still stop at 200. `/code-metrics:audit-suppressions` does the same with rows that lack a reason or name a correctness rule. The line that counts the rows left out and the kept document with every row are unchanged.
+
 ## [3.3.4] - 2026-12-21
 
 ### Changed

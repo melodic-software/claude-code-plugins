@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "7.4.0",
+  "version": "7.4.1",
   "userConfig": {
     "medium": {
       "type": "string",
@@ -23,7 +23,7 @@
     "adr_retirement": {
       "type": "string",
       "title": "ADR retirement",
-      "description": "How /architecture:adr retires a record a new decision reverses, after your yes. delete (default): remove the file; its number is never reused. supersede: mark it superseded. archive: move it to the ADR folder's archive folder. A repository's team or personal architecture.yaml overrides it.",
+      "description": "How /architecture:adr retires a record its life cycle says to retire, after your yes. delete (default): remove the file; its number is never reused. supersede: mark it superseded. archive: move it to the ADR folder's archive folder. A repository's team or personal architecture.yaml overrides it.",
       "default": "delete",
       "options": ["delete", "supersede", "archive"]
     },
