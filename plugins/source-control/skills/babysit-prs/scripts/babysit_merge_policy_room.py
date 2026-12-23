@@ -18,6 +18,7 @@ import babysit_merge_policy_queue as _queue
 import babysit_merge_policy_shared as _shared
 import babysit_merge_policy_types as _types
 from babysit_merge_policy_demotion import Demotion
+from babysit_merge_policy_queue import FLIGHT_COUNTED
 from babysit_merge_policy_shared import PostMergeGate, SharedPostMerge
 
 
@@ -133,38 +134,32 @@ def _kept_unverified(*args: Any, **kwargs: Any) -> bool:
         return False
 
 
-@dataclass(frozen=True)
-class _RecomputeSharedRequest:
-    repo: str
-    default: str
-    identity: str
-    self_logins: frozenset[str]
-    post_merge: Callable[[datetime, str], PostMergeGate]
-    now: datetime | None
-
-
-def _recompute_shared(*args: Any, **kwargs: Any) -> SharedPostMerge | None:
+def _recompute_shared(
+    repo: str,
+    default: str,
+    identity: str,
+    post_merge: Callable[[datetime, str], PostMergeGate],
+    now: datetime | None,
+) -> SharedPostMerge | None:
     """The run's shared answer read afresh at the default branch head, as
     `assess` reads it for a pr-merge candidate: the head, its config commit,
     the demotion, the floor, then the post-merge check, bound at a
     `computed_at` taken before them. None when the check is not readable.
     Raises `PolicyReadError`."""
-    req = _RecomputeSharedRequest(*args, **kwargs)
-    computed_at = req.now or datetime.now(UTC)
-    _, head = _gh._default_branch_head(req.repo, req.default)
-    config_sha = _shared.newest_config_commit(req.repo, head)
-    demotion = _read_demotion_as(req.repo, req.identity, req.self_logins)
-    policy_floor = _history.merged_since_floor(
-        req.repo, head, demotion, _models.PR_MERGE
-    )
-    gate = req.post_merge(policy_floor, req.identity)
+    self_logins: frozenset[str] = frozenset()
+    computed_at = now or datetime.now(UTC)
+    _, head = _gh._default_branch_head(repo, default)
+    config_sha = _shared.newest_config_commit(repo, head)
+    demotion = _read_demotion_as(repo, identity, self_logins)
+    policy_floor = _history.merged_since_floor(repo, head, demotion, _models.PR_MERGE)
+    gate = post_merge(policy_floor, identity)
     if gate.report.get("readable") is not True:
         return None
     return _shared.SharedPostMerge(
         main_sha=head,
         config_sha=config_sha,
-        identity=req.identity,
-        self_logins=req.self_logins,
+        identity=identity,
+        self_logins=self_logins,
         lane_merges_only=True,
         computed_at=computed_at,
         demotion=demotion,
@@ -258,7 +253,7 @@ def settle_shared(
         return None, f"post-merge answer {unusable}"
     try:
         fresh = _recompute_shared(
-            repo, opts.default, opts.identity, frozenset(), opts.post_merge, opts.now
+            repo, opts.default, opts.identity, opts.post_merge, opts.now
         )
     except (RuntimeError, ValueError, OSError) as exc:
         return None, f"post-merge answer {unusable}: {exc}"
@@ -337,8 +332,7 @@ def lane_room(repo: str, shared: SharedPostMerge | None, **kwargs: Any) -> LaneR
         lane_merges_only=True,
         max_in_flight=flight_cap,
     )
-    counted = str(flight.reason).startswith(FLIGHT_COUNTED)
-    if flight.queued is None or not (flight.clear or counted):
+    if flight.queued is None or not (flight.clear or flight.at_cap):
         return room(unreadable=f"in-flight:{flight.reason}", cap=flight_cap)
     return room(
         count=flight.count if flight.clear else flight_cap,
@@ -346,9 +340,6 @@ def lane_room(repo: str, shared: SharedPostMerge | None, **kwargs: Any) -> LaneR
         queued=flight.queued,
         rung=rung.rung,
     )
-
-
-FLIGHT_COUNTED = ("identity-entry-queued:", "unverified-auto-merge:")
 
 
 __all__ = (

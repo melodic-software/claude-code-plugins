@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from functools import partial
 from typing import Any
 
 import babysit_merge_policy_gh as _gh
@@ -60,9 +59,7 @@ def _merged_since(
     reached first."""
     found: list[dict[str, Any]] = []
     cursor: str | None = None
-    pages_read = 0
-    for page_num in range(1, _types.MERGED_PAGE_LIMIT + 1):
-        pages_read = page_num
+    for _ in range(_types.MERGED_PAGE_LIMIT):
         nodes, info = _merged_page(owner, name, branch, cursor)
         done = _collect_merged_nodes(nodes, since, found)
         if done or not _gh._has_next_page(info, "merged pull requests"):
@@ -74,16 +71,11 @@ def _merged_since(
             )
     else:
         return None
-    if pages_read > 1:
+    if cursor is not None:
         numbers = {pr.get("number") for pr in found}
-        for pr in _merged_page(owner, name, branch, None)[0]:
-            if _gh._time(pr.get("updatedAt")) < since:
-                break
-            if (
-                _gh._time(pr.get("mergedAt")) >= since
-                and pr.get("number") not in numbers
-            ):
-                found.append(pr)
+        again: list[dict[str, Any]] = []
+        _collect_merged_nodes(_merged_page(owner, name, branch, None)[0], since, again)
+        found += [pr for pr in again if pr.get("number") not in numbers]
     return found
 
 
@@ -173,6 +165,11 @@ def derive_auto_merge(
     )
 
 
+ENTRY_QUEUED = "identity-entry-queued:"
+MERGE_UNVERIFIED = "unverified-auto-merge:"
+FLIGHT_COUNTED = (ENTRY_QUEUED, MERGE_UNVERIFIED)
+
+
 @dataclass(frozen=True)
 class InFlight:
     """`queued` holds every merge-queue entry's pull request number, or None
@@ -185,6 +182,10 @@ class InFlight:
     queued: frozenset[int] | None = field(default=None, compare=False)
     unverified: int = field(default=0, compare=False)
     count: int = field(default=0, compare=False)
+
+    @property
+    def at_cap(self) -> bool:
+        return str(self.reason).startswith(FLIGHT_COUNTED)
 
 
 @dataclass(frozen=True)
@@ -231,7 +232,7 @@ def _count_queued_entries(
                 return (
                     queued,
                     count,
-                    InFlight(False, f"identity-entry-queued:#{number}", queued),
+                    InFlight(False, f"{ENTRY_QUEUED}#{number}", queued),
                 )
     return queued, count, None
 
@@ -240,9 +241,9 @@ def _count_unverified_merges(
     merges: list[dict[str, Any]],
     human: Callable[[Any], bool],
     opts: _InFlightOptions,
-    state: tuple[frozenset[int] | None, int],
+    queued: frozenset[int] | None,
+    count: int,
 ) -> tuple[int, int, InFlight | None]:
-    queued, count = state
     unverified = 0
     if opts.agent_identity is None:
         raise ValueError("agent_identity is required to count unverified merges")
@@ -259,7 +260,7 @@ def _count_unverified_merges(
             count += 1
             unverified += 1
             if count >= opts.max_in_flight:
-                reason = f"unverified-auto-merge:#{merge.number}"
+                reason = f"{MERGE_UNVERIFIED}#{merge.number}"
                 return (
                     count,
                     unverified,
@@ -286,15 +287,10 @@ def in_flight(repo: str, **kwargs: Any) -> InFlight:
         return InFlight(False, "merged-since-unset")
     if opts.merged_since.utcoffset() is None:
         return InFlight(False, "merged-since-not-timezone-aware")
-    human = partial(
-        _gh.is_human,
-        repo=repo,
-        agent_identity=opts.agent_identity,
-        self_logins=opts.self_logins,
-        permission=opts.permission or _gh.permission_reader(repo),
+    human = _gh.human_reader(
+        repo, opts.agent_identity, opts.self_logins, opts.permission
     )
     queued: frozenset[int] | None = None
-    unverified = 0
     try:
         queued, count, blocked = _count_queued_entries(owner, name, opts)
         if blocked is not None:
@@ -303,12 +299,12 @@ def in_flight(repo: str, **kwargs: Any) -> InFlight:
         if merges is None:
             return InFlight(False, "merged-history-truncated", queued)
         count, unverified, blocked = _count_unverified_merges(
-            merges, human, opts, (queued, count)
+            merges, human, opts, queued, count
         )
         if blocked is not None:
             return blocked
     except _types.PolicyReadError as exc:
-        return InFlight(False, f"unreadable: {exc}", queued, unverified)
+        return InFlight(False, f"unreadable: {exc}", queued)
     return InFlight(True, None, queued, unverified, count)
 
 
@@ -368,11 +364,11 @@ def _opt_in_hold(
         raise _types.PolicyReadError(f"#{pr.get('number')}: labels unreadable")
     number = int(pr.get("number") or 0)
     at = _gh._time(enqueued_at)
-    timelines: dict[int, list[dict[str, Any]]] = {}
+    reads = _issue_status.TrustReads(owner, name, human, {})
     events = sorted(
         (
             e
-            for e in _issue_status._timeline(owner, name, number, timelines)
+            for e in reads.timeline(number)
             if e.get("event") in ("labeled", "unlabeled")
             and json_object(e.get("label")).get("name") == _types.OPT_IN_LABEL
         ),
@@ -390,7 +386,7 @@ def _opt_in_hold(
     if not any(_gh._time(e.get("created_at")) > at for e in events):
         return None
     untrusted = _issue_status._label_provenance(
-        owner, name, number, _types.OPT_IN_LABEL, None, human, timelines
+        reads, number, _types.OPT_IN_LABEL, None
     )
     return f"opt-in-label:{untrusted}" if untrusted else None
 
@@ -422,13 +418,7 @@ def entry_hold(repo: str, number: int, identity: str, **kwargs: Any) -> str | No
 
     opts = _EntryHoldOptions(**kwargs)
     owner, name = _gh._split_repo(repo)
-    human = partial(
-        _gh.is_human,
-        repo=repo,
-        agent_identity=identity,
-        self_logins=opts.self_logins,
-        permission=opts.permission or _gh.permission_reader(repo),
-    )
+    human = _gh.human_reader(repo, identity, opts.self_logins, opts.permission)
     try:
         data = _gh._graphql(ENTRY_HOLD_QUERY, f"#{number}", o=owner, r=name, n=number)
         pr = json_object(json_object(data.get("repository")).get("pullRequest"))
@@ -455,6 +445,7 @@ def entry_hold(repo: str, number: int, identity: str, **kwargs: Any) -> str | No
 
 __all__ = (
     "ENTRY_HOLD_QUERY",
+    "FLIGHT_COUNTED",
     "MERGE_QUEUE",
     "RECENT_MERGES_QUERY",
     "AutoMerge",

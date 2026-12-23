@@ -2,21 +2,15 @@
 
 from __future__ import annotations
 
-import importlib
 import json
-import sys
 from dataclasses import KW_ONLY, dataclass
 from datetime import UTC, datetime
-from types import ModuleType
 from typing import Any
 
 from babysit_merge_constants import ReviewSettleConfig
+from babysit_merge_primitives import _bm
 from babysit_review_trigger import ReviewTriggerConfig, has_current_head_review
 from babysit_util import dig, is_json_object, json_array
-
-
-def _bm() -> ModuleType:
-    return sys.modules.get("babysit_merge") or importlib.import_module("babysit_merge")
 
 
 def head_committed_at(repo: str, head_sha: str) -> datetime | None:
