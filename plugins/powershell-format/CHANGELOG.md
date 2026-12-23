@@ -3,6 +3,12 @@
 All notable changes to the `powershell-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.1.3] - 2026-12-23
+
+### Fixed
+
+- The README now says that the session-start notice for missing tools comes from `plugin-diagnostics`, when that plugin is enabled.
+
 ## [4.1.2] - 2026-12-21
 
 ### Changed
