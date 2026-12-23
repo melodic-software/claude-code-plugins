@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/run-escalate-pr.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
+// test-scope: .github/capabilities/merge-queue/run-escalate-pr.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

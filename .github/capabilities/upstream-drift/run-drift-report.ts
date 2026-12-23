@@ -97,5 +97,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exitCode = runPinnedDriftReport();
   } else if (mode === "vendored") {
     process.exitCode = runVendoredDriftReport();
+  } else {
+    throw new Error(`Unknown drift-report mode '${mode ?? ""}'`);
   }
 }

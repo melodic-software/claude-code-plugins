@@ -669,3 +669,27 @@ test("writes human-readable domain summary to GITHUB_STEP_SUMMARY for healthy, a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("keeps the fragment blocker open when git cannot date an actionable fragment", async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "watch-mq-undated-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(path.join(dir, ".changes", "alpha"), { recursive: true });
+  writeFileSync(path.join(dir, ".changes", "alpha", "fix.md"), "---\nbump: patch\n---\n");
+  const refuse = async () => assert.fail("no blocker or escalation write is expected");
+
+  const report = await runWatchMergeQueueCli(
+    { GITHUB_REPOSITORY: REPO, REPO_ROOT: dir, TRUSTED_ACTOR_IDS_JSON: "[]" },
+    {
+      reader: makeReader([]),
+      blockerPublisher: { publishBlocker: refuse, closeResolvedBlocker: refuse },
+      escalationPublisher: { escalatePr: refuse },
+      readFileCommitTimestamp: () => null,
+      writeStdout: () => {},
+    },
+  );
+
+  assert.equal(report.closedFragmentBlocker, null);
+  assert.deepEqual(report.evaluation.skipped, [
+    { subject: "fragment:.changes/alpha/fix.md", reason: "invalid-timestamp" },
+  ]);
+});
