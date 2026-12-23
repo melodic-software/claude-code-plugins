@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -197,4 +197,16 @@ test("synced target-scope reference documents --top-active, --sort-by activity, 
   assert.match(doc, /--is-shallow-repository/);
   assert.match(doc, /--no-merges/);
   assert.match(doc, /repo-path-missing/);
+});
+
+test("the script runs when it is started through a symlink", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "target-scope-link-"));
+  try {
+    const link = join(dir, "link.mjs");
+    symlinkSync(fileURLToPath(new URL("./target-scope-activity.mjs", import.meta.url)), link);
+    const res = spawnSync(process.execPath, [link, "--help"], { encoding: "utf8" });
+    assert.match(res.stdout, /^usage: target-scope-activity\.mjs/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

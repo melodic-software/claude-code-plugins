@@ -62,7 +62,7 @@ assert_contains "the entry diff keeps its status token" "$OUT" "entry-diff summa
 assert_contains "the plane lint keeps its status token" "$OUT" "checks_run=12 status="
 assert_contains "the diff keeps its own DIFF-NOTE records" "$OUT" "DIFF-NOTE:"
 
-STUB_DIR="$(mktemp -d)"
+STUB_DIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$STUB_DIR"' EXIT
 for real in "$SCRIPT_DIR"/*.sh; do
   case "$(basename "$real")" in

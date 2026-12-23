@@ -1,22 +1,13 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hook-test-helpers.sh
+source "$LIB_DIR/hook-test-helpers.sh"
 # shellcheck source=hook-json.sh
 source "$LIB_DIR/hook-json.sh"
 
-PASS=0
-FAIL=0
-ok() {
-  PASS=$((PASS + 1))
-  printf 'ok: %s\n' "$1"
-}
-fail() {
-  FAIL=$((FAIL + 1))
-  printf 'FAIL: %s\n' "$*" >&2
-}
+fail() { bad "$@"; }
 
 got=$(hook::json_escape $'a"b\\c\nd\te')
 if [[ "$got" == 'a\"b\\c\nd\te' ]]; then ok "json_escape escapes quotes, backslashes, newlines, tabs"; else fail "json_escape: $got"; fi
@@ -77,7 +68,7 @@ else
   fail "json_escape_to: got '$esc_to'"
 fi
 
-tr_shim="$(mktemp -d)"
+tr_shim="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tr_shim"' EXIT
 if real_tr=$(type -P tr 2>/dev/null); then
   printf '#!/usr/bin/env bash\nprintf "tr\\n" >>%q\nexec %q "$@"\n' "$tr_shim/log" "$real_tr" >"$tr_shim/tr"

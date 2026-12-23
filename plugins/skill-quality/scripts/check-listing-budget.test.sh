@@ -11,7 +11,7 @@ fail() {
   fails=$((fails + 1))
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
@@ -383,7 +383,7 @@ else
   fail "200-file corpus took ${perf_elapsed}s or miscounted (bound 30s): $out"
 fi
 
-CACHE_TMP="$(mktemp -d)"
+CACHE_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP"' EXIT
 CACHE_SKILLS="$CACHE_TMP/marketplace/some-plugin/1.0.0/skills"
 make_skill "$CACHE_SKILLS" cache-skill "A cache-install fixture description."

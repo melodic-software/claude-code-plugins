@@ -950,11 +950,20 @@ test("the static scans report each floating reference with its line, original te
     { line: 2, ref: "Acme/Tool@HEAD", reason: "floating @HEAD branch/tag" },
     { line: 4, ref: "registry.example.com:5000/app", reason: "untagged (implicit :latest)" },
   ]);
-  const dockerfile = "FROM --platform=linux/amd64 golang:1.25 AS Build\nFROM build\nFROM scratch\nFROM Nginx:LATEST\n";
+  const dockerfile = "FROM --platform=linux/amd64 golang:1.25 AS Build\nFROM build\nFROM scratch\nFROM Nginx:LATEST AS nginx\nFROM node AS node\n";
   assert.deepEqual(analyzeContainerStatic("Dockerfile", dockerfile), [
     { line: 4, ref: "Nginx:LATEST", reason: "floating :latest tag" },
+    { line: 5, ref: "node", reason: "untagged (implicit :latest)" },
   ]);
   assert.deepEqual(analyzeContainerStatic("compose.yml", "services:\n  db:\n    image: 'postgres'\n"), [
     { line: 3, ref: "postgres", reason: "untagged (implicit :latest)" },
   ]);
+});
+
+test("a restore-keys block that repeats the exact cache key is reported", () => {
+  for (const restore of ["restore-keys: |\n            k-${{ runner.os }}", "restore-keys: k-${{ runner.os }}"]) {
+    const workflow = `jobs:\n  t:\n    steps:\n      - uses: actions/cache@v4\n        with:\n          key: k-\${{ runner.os }}\n          ${restore}\n`;
+    const { cacheIssues } = analyzeWorkflowStatic("w.yml", workflow, { repoHasDocs: false, repoHasLockfiles: false });
+    assert.deepEqual(cacheIssues.map((c) => c.kind), ["redundant-restore-key"], restore);
+  }
 });

@@ -1460,7 +1460,7 @@ raise above it stays a per-invocation override at the dispatch site). That pair 
 recheck list: the tier table's recheck trigger re-audits **every** agent-frontmatter `model` value
 in this repository, which `git grep -n '^model:' -- 'plugins/*/agents/*.md'` enumerates rather
 than any list restated here. Outside the pair, `plugins/implementation/agents/scoped-implementer.md` binds
-the fast tier at `medium` effort, the [effort floor](#effort-floor), and runs only plan-routed
+the balanced tier at `medium` effort, the [effort floor](#effort-floor), and runs only plan-routed
 well-scoped phases, dispatched with an explicit per-invocation `model`.
 
 A consumer can lose that floor under an enterprise `availableModels` allowlist. We treat no lane's tier as self-enforcing under an allowlist, so a design whose correctness

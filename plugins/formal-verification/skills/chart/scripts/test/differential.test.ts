@@ -5,11 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type * as FastCheck from "fast-check";
-import { toolArgs } from "./tlc.ts";
+import type FastCheck from "fast-check";
+import { skip, toolArgs } from "./tlc.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
 const skipOpt = { skip };
 
 const PROTOTYPE_KEYS = ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"];
@@ -42,6 +41,8 @@ const STEPS = ["you press play", ...PROTOTYPE_KEYS, "the connect fails [while of
 const GROUPS = ["paying", "a b", ...PROTOTYPE_KEYS];
 const COLORS = ["blue", "orange", "purple", "yellow"];
 
+type Atom = { v: number; i: number; not: boolean };
+
 const models = (fc: typeof FastCheck) => {
   const INT = fc.integer({ min: -3, max: 3 }).map(String);
   const STRING = fc.constantFrom(
@@ -53,12 +54,12 @@ const models = (fc: typeof FastCheck) => {
     String.raw`"two\nlines"`,
     String.raw`"__proto__"`,
   );
-  const values = (value: fc.Arbitrary<string>, maxLength = 4) =>
+  const values = (value: FastCheck.Arbitrary<string>, maxLength = 4) =>
     fc.uniqueArray(value, { minLength: 1, maxLength });
   const tuple = (items: string[]) => `<<${items.join(", ")}>>`;
 
   type Domain = string[] | { modelValues: number };
-  const DOMAIN: fc.Arbitrary<Domain> = fc.oneof(
+  const DOMAIN: FastCheck.Arbitrary<Domain> = fc.oneof(
     values(INT),
     values(STRING),
     values(fc.constantFrom("TRUE", "FALSE"), 2),
@@ -73,7 +74,6 @@ const models = (fc: typeof FastCheck) => {
   );
 
   const ATOM = fc.record({ v: fc.nat(2), i: fc.nat(3), not: fc.boolean() });
-  type Atom = { v: number; i: number; not: boolean };
 
   const MODEL = fc.record({
     module: fc.constantFrom("Model", "prototype"),
@@ -410,7 +410,7 @@ async function answer(c: Case) {
 
 test(
   "the compiler answers each rule as plain TLC does for generated models",
-  { skip },
+  skipOpt,
   async () => {
     const { default: fc } = await import("fast-check");
     const MODEL = models(fc);

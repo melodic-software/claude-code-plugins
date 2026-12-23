@@ -6,7 +6,7 @@ layers resolve is the [config cascade](../config-cascade/README.md) convention's
 points there rather than restating it. How a consumer *derives* the id and its constituents is that
 consumer's own contract, not this one's.
 
-`contract_version` for the keys below lives in [`CHANGELOG.md`](CHANGELOG.md). The cascade contract
+`contract_version` for the keys below is tracked in git history. The cascade contract
 versions independently, per its own boundary rule.
 
 ## What this is for, and what it is not

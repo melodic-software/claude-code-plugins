@@ -19,7 +19,11 @@ ASSUME_YES=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo)
-      REPO="${2:-}"
+      [[ $# -ge 2 ]] || {
+        echo "ERROR: --repo needs a value" >&2
+        exit 1
+      }
+      REPO="$2"
       shift 2
       ;;
     --dry-run)

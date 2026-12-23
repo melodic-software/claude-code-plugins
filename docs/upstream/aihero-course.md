@@ -427,10 +427,8 @@ materialization routed through `/domain-driven-design:curate-language`, whose
 convention-resolution ladder found no existing project glossary and more than one plausible
 home, so creation was deferred to a filed follow-on rather than invented in-lane
 ([#3000](https://github.com/melodic-software/claude-code-plugins/issues/3000)). That is now
-**done**: the maintainer confirmed the placement and the ADOPTED terms live in
-[`docs/glossary.md`](../glossary.md), which also records the REJECT rows below as rejected
-synonyms mapped to the terms that own their concepts. The rows here remain the decision record —
-the glossary carries the vocabulary, this table carries why.
+**done**: the maintainer confirmed the placement, [`docs/glossary.md`](../glossary.md). It keeps
+only words that no plugin defines, so the rows here are the only record of the rejected names.
 
 | Term | Verdict | Basis |
 |---|---|---|
@@ -466,11 +464,11 @@ lane and scoped to new/edited text, with the fleet normalization sweep filed as
 
 Graded outside lane 6, in the interview on Matt Pocock's "New Skills! v1.3" video
 ([#6947](https://github.com/melodic-software/claude-code-plugins/issues/6947)), under the same
-admission rule. The glossary mirrors the REJECT row.
+admission rule.
 
 | Term | Verdict | Basis |
 |---|---|---|
-| software factory | **ADOPT** (meaning widened) | Adopted as the name for every lane together, intake through post-merge and maintenance (`docs/glossary.md`, **software factory**); one lane run as a local loop stays a loop lane (`docs/contracts/loop-lane/README.md`). His dictionary [entry](https://www.aihero.dev/ai-coding-dictionary/software-factory) describes agent sessions that an event launches, with no person starting them, across the whole pipeline. As-of 2026-11-17 |
+| software factory | **ADOPT** (meaning widened) | Adopted as the name for every lane together, intake through post-merge and maintenance; one lane run as a local loop stays a loop lane (`docs/contracts/loop-lane/README.md`). His dictionary [entry](https://www.aihero.dev/ai-coding-dictionary/software-factory) describes agent sessions that an event launches, with no person starting them, across the whole pipeline. As-of 2026-11-17 |
 | dark factory | **RECORDED** (definition only) | His [entry](https://www.aihero.dev/ai-coding-dictionary/dark-factory): a software factory whose code no person ever reviews, gated only by automated checks and automated review. Recorded so the term can be matched when upstream material uses it; no project term adopted. As-of 2026-10-10 |
 
 ## Coverage index (the journey's completion gate)

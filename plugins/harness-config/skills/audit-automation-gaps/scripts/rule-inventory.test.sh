@@ -29,7 +29,7 @@ $2"; else pass "$1"; fi; }
 assert_has() { if grep -Fq -- "$3" <<<"$2"; then pass "$1"; else fail "$1" "no [$3] in:
 $2"; fi; }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf -- "$TMP"' EXIT
 export HOME="$TMP/home"
 mkdir -p "$HOME"

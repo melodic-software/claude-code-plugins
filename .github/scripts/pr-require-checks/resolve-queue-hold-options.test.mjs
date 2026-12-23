@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/merge-holds.mjs
+// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -15,6 +15,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const MERGE_HOLDS = path.join(ROOT, ".github/scripts/pr-merge/merge-holds.mjs");
+const HOLD_PATH_CLASSES = path.join(
+  ROOT,
+  ".github/scripts/pr-merge/hold-path-classes.json",
+);
 const SHA = "a".repeat(40);
 const APP_ID = "42001";
 
@@ -53,6 +57,10 @@ function seedFixture({
     const dest = path.join(baseConfig, ".github/scripts/pr-merge/merge-holds.mjs");
     if (mergeHoldsSource === null) {
       copyFileSync(MERGE_HOLDS, dest);
+      copyFileSync(
+        HOLD_PATH_CLASSES,
+        path.join(baseConfig, ".github/scripts/pr-merge/hold-path-classes.json"),
+      );
     } else {
       writeFileSync(dest, mergeHoldsSource);
     }

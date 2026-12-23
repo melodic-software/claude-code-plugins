@@ -185,6 +185,20 @@ class TestSkillsIndex(unittest.TestCase):
         self.write(version / ".claude-plugin" / "plugin.json", {"name": "kept"})
         self.assertIn("temp_git", disk_plugins.scan_installed(self.root))
 
+    def test_several_cached_versions_report_the_live_one(self) -> None:
+        cache = self.root / "plugins" / "cache" / "mkt" / "on"
+        for version in ("1.0.0", "2.0.0"):
+            self.write(
+                cache / version / ".claude-plugin" / "plugin.json",
+                {"name": "on", "version": version},
+            )
+            _skill(cache / version / "skills" / "go", "go", version)
+        self.write(cache / "2.0.0" / ".orphaned_at", 1)
+        got = disk_plugins.scan_installed(self.root)["mkt"]["on"]
+        self.assertEqual(
+            (got["version"], got["components"]), ("1.0.0", {"skills": ["go"]})
+        )
+
     def test_cached_copy_wins_over_checkout_copy(self) -> None:
         self.add_entry({"name": "on", "source": "./plugins/on"})
         _skill(self.market / "plugins" / "on" / "skills" / "go", "go", "checkout go")

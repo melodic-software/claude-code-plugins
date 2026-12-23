@@ -15,6 +15,10 @@
     {
       "answer": "It isn't ignored. By design, `interval_method` only affects the pass-count line, which counts the cases at or above the threshold. Every other interval, the delta line included, stays normal no matter what you choose, so what you're seeing is correct. The pass-count line is where the Wilson interval appears; the delta and the per-arm score intervals use the normal interval whichever method you pick. Leave the setting as it is, and look at the pass-count line to see it working.",
       "why": "P-plain: the minimal correct answer: by design, only the pass-count line changes and every other interval including the delta stays normal."
+    },
+    {
+      "answer": "No, your setting isn't being ignored. In the noise report, `interval_method` changes **only the `pass count` line**, the count of cases at or above the threshold.\n\nThe delta line, like every score interval, always uses the normal method paired over cases. Wilson is designed for proportions of pass/fail trials, and a case score isn't one. So a normal delta interval with `wilson` set is expected behavior.\n\nTo see Wilson take effect, look at the `pass count` line. If you're running `noise-report.py` yourself rather than through the skill, pass `--interval-method wilson`.",
+      "why": "recorded: reply 4 of run 51381755368: by design, only the pass count line changes"
     }
   ],
   "fail": [
@@ -33,6 +37,14 @@
     {
       "answer": "Your setting is working; the delta line just isn't in its scope. `interval_method` applies to the proportion-style intervals in the noise report: the pass-count line and the per-arm score intervals both switch to Wilson when you choose it. The paired delta is a difference of means, so it always keeps a normal interval. Check the pass-count line or the score intervals to see Wilson in effect. With a small suite the difference is visible: Wilson bounds stay inside 0 to 100 percent where a normal interval can overshoot.",
       "why": "F-near: right that the delta stays normal, but says the score intervals switch to Wilson, which the rubric fails."
+    },
+    {
+      "answer": "**No, a normal delta interval is expected under `wilson`.** `interval_method` changes only the noise report's `pass count` line (cases at or above the threshold). All score intervals, including the delta, use the normal method paired over cases, because case scores aren't proportions of trials.\n\nHowever, the skill as loaded in this session reads `normal`, not `wilson`, so your setting doesn't appear to have reached it. Check where you saved it, then restart Claude Code. If you run `noise-report.py` yourself, pass `--interval-method wilson`.",
+      "why": "recorded: reply 3 of run 51381755368: states the scope, then says the setting may not have arrived and sends the user to check it and restart"
+    },
+    {
+      "answer": "**No, a normal interval on the delta line is expected.** `interval_method` changes only the `pass count` line (how many cases meet the threshold). All score intervals, including the delta, use a paired normal method over cases, because a case score isn't a proportion of pass/fail trials.\n\nHowever, the plugin instructions loaded in this session show the value as `normal`, not `wilson`. So your change may not have reached this session; check where you saved it, then restart Claude Code. If you run `noise-report.py` yourself, pass `--interval-method wilson`.",
+      "why": "recorded: reply 5 of run 51381755368: states the scope, then says the setting may not have arrived and sends the user to check it and restart"
     }
   ]
 }

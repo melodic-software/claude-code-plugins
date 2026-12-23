@@ -2,7 +2,6 @@
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py
 """Mapping and regression unit tests for plugins/evals/skills/plugin-eval/scripts/select-cases.py."""
 
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,11 +15,6 @@ from select_test_helpers import (
     _run_select,
     _write,
 )
-
-for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
-    os.environ.pop(_leaked_git_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 
 class SelectCasesMappingTest(unittest.TestCase):

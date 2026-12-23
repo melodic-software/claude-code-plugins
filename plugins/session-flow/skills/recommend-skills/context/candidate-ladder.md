@@ -31,8 +31,8 @@ it is blind.
 
 **Rung 1 is a reuse, not a reimplementation.** `harness-ops:inventory` owns whole-fleet enumeration
 and ships a bundled script for it. Do not walk `~/.claude/plugins/cache` directly: we treat its
-`<marketplace>/<plugin>/<version>` nesting as no contract (the docs show it only inside an error
-example: [Troubleshoot plugins § Install a plugin](https://code.claude.com/docs/en/plugins/troubleshooting#install-a-plugin)),
+`<marketplace>/<plugin>/<version>` nesting as no contract (layout:
+[Find plugins on disk](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk)),
 and the version directory changes on every update. The consuming marketplace's own `skill-quality:check` refuses
 that move on exactly those grounds.
 

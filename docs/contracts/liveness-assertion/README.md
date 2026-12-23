@@ -139,7 +139,7 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 
 ## Versioning
 
-This contract is versioned in [`CHANGELOG.md`](CHANGELOG.md). Changing the core contract, a taxonomy
+This contract is versioned in git history. Changing the core contract, a taxonomy
 row's conformance bar, or an enforceability verdict is a major bump; additive guidance or new
 instance rows is a minor bump; docs-only clarification is a patch.
 

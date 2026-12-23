@@ -421,7 +421,7 @@ See `triage.md` "Verb-sense collision the blocklist cannot serve".
 - **False-positives are real, and they are the reason for the scope rule below.** "A heading that
   is the token can only be naming it" fails for an ordinary-word name: renaming a `testing`
   plugin matches this repository's `docs/catalog.md` (`## Testing`, a category heading), and
-  renaming an `architecture` plugin matches `plugins/miro/README.md` (`## Architecture`, an
+  renaming an `architecture` plugin matches another plugin's `README.md` (`## Architecture`, an
   unrelated section). Under precedence, a false Certain here is worse than a Form 2 hit, because
   it discards the safer classification.
 - **Scope rule (required), for title alternatives only.** Rate an ATX or Setext title match Certain

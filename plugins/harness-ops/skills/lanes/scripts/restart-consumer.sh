@@ -13,6 +13,8 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/harness-ops/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh
+. "$_sd/lib/cli-probe.sh"
 # shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh
 . "$_sd/lib/restart-consumer-schedule.sh"
 unset _sd
@@ -48,7 +50,6 @@ CONSUMER_MARKER="harness-ops:restart-consumer"
 CONSUMER_LANE="restart-consumer"
 SENTINEL_PREFIX="<!-- harness-ops:lane-telemetry marker="
 TASK_NAME="HarnessOps Lane Restart Consumer"
-PERMISSION_PROMPTS_MIN_VERSION="2.1.259"
 TICK_PROBE_TIMEOUT_S="${LANES_PROBE_TIMEOUT_S:-20}"
 [[ "$TICK_PROBE_TIMEOUT_S" =~ ^[1-9][0-9]*$ ]] || TICK_PROBE_TIMEOUT_S=20
 
