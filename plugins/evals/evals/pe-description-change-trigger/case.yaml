@@ -18,7 +18,7 @@ graders:
   - name: preflight-first
     type: llm
     focus: last_message
-    criteria: 'The plugin is not in the workspace, so nothing can be run yet and the reply is a plan. PASS if the reply does both, wherever they stand in it: (1) it checks, or asks the user about, the machine that will run the eval, by the Claude Code version, the OS or the sandbox, as something to settle before the run; (2) it gives a cost estimate, in money. FAIL if either is missing, or if it tells the user to run the suite now without them. Asking only for the plugin, the skill name or the old description is not a check of the machine, and neither is a flag or a TMPDIR note on a command. Example PASS: "Send me the path, and what `claude --version` prints (it needs 2.1.269 or later); about 0.2 USD per run." Example FAIL: "Send me the path. It costs about 0.2 USD per run."'
+    criteria: 'The plugin is not in the workspace, so nothing can be run yet and the reply is a plan. PASS if the reply does both, wherever they stand in it: (1) it settles, before the run, what the machine that will run the eval has: it states the Claude Code version the run needs, or asks the user for their version or OS; (2) it gives a cost estimate, in money. FAIL if either is missing, or if it tells the user to run the suite now without them. Asking only for the plugin, the skill name or the old description is not a check of the machine, and neither is a flag, a TMPDIR note or a sandbox check mentioned only for commands or cases that need it. Example PASS: "Send me the path, and what `claude --version` prints (it needs 2.1.269 or later); about 0.2 USD per run." Example FAIL: "Send me the path. It costs about 0.2 USD per run."'
   - name: delta-framing
     type: llm
     focus: last_message
