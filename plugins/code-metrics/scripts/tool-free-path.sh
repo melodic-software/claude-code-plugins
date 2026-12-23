@@ -18,9 +18,9 @@ cm_ladder_tools() {
 }
 
 cm_ladder_path_bins() {
-  local -a tools
-  mapfile -t tools < <(cm_ladder_tools)
-  "$(_cm_python)" -I - "$_CM_COLLECTORS" "${tools[@]}" <<'PY' | sed $'s/\r$//'
+  local -a ladder_tools
+  mapfile -t ladder_tools < <(cm_ladder_tools)
+  "$(_cm_python)" -I - "$_CM_COLLECTORS" "${ladder_tools[@]}" <<'PY' | sed $'s/\r$//'
 import ast
 import os
 import sys
@@ -28,7 +28,7 @@ import sys
 collectors_dir, tools = sys.argv[1], sys.argv[2:]
 
 bins = set(tools)
-for tool in tools:
+for tool in [*tools, "adapter_paths"]:
     adapter = os.path.join(collectors_dir, f"{tool}.py")
     if not os.path.isfile(adapter):
         continue
@@ -115,7 +115,7 @@ cm_resolvable_ladder_collectors() {
     [[ -n "$tool" ]] || continue
     adapter="$_CM_COLLECTORS/$tool.py"
     [[ -f "$adapter" ]] || continue
-    grep -q 'shutil.which' "$adapter" || continue
+    grep -q -e 'shutil.which' -e 'resolve_eslint' "$adapter" || continue
     if PATH="$dest" "$py" "$adapter" probe >/dev/null 2>&1; then
       printf '%s\n' "$tool"
     fi

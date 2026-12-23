@@ -81,6 +81,28 @@ case " $leaked " in
     ;;
 esac
 
+mkdir -p "$WORK/stub-bin"
+for stub in eslint mypy pmd; do
+  printf '#!/usr/bin/env bash\nprintf "9.0.0\\n"\n' >"$WORK/stub-bin/$stub"
+  chmod +x "$WORK/stub-bin/$stub"
+done
+for name in awk sed mkdir ln python3 python; do
+  for exe in "$EMPTY/$name" "$EMPTY/$name.exe"; do
+    [[ -e "$exe" ]] && cp -a "$exe" "$WORK/stub-bin/"
+  done
+done
+EMPTY_STUBS="$WORK/empty-stubs"
+PATH="$WORK/stub-bin" cm_fill_tool_free_path "$EMPTY_STUBS"
+kept=""
+for stub in eslint mypy pmd; do
+  [[ -e "$EMPTY_STUBS/$stub" ]] && kept="$kept$stub "
+done
+assert_eq "tools named only inside an adapter or its shared module stay off the tool-free PATH" "" "$kept"
+rm -f "$WORK/leak/eslint"
+cp "$WORK/stub-bin/eslint" "$WORK/leak/eslint"
+leaked="$(cm_resolvable_ladder_collectors "$WORK/leak" | grep -x 'eslint.*' | sort -u | tr '\n' ' ')"
+assert_eq "an eslint put back on the path is reported with its adapter" "eslint eslint-complexity " "$leaked"
+
 REAL_PY="$(command -v python3 || command -v python)"
 REAL_PY="$("$REAL_PY" -c 'import os, sys; print(os.path.realpath(sys.executable))')"
 mkdir -p "$WORK/shimdir" "$WORK/version-bin"
