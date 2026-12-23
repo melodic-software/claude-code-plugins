@@ -85,8 +85,8 @@ Parse `$ARGUMENTS` with `overengineering:audit`'s vocabulary and **pass it throu
   lane's five layers are not accepted, since the audit cannot walk them.
 - **`--unattended`**, anywhere in the arguments: forwarded as `--unattended`. Without it, a run
   with nobody known to be present is still unattended. An unattended run asks nothing, offers
-  nothing and takes the non-interactive defaults. The bare word `unattended` is not this flag and not a hint: stop and
-  name `--unattended`.
+  nothing and takes the non-interactive defaults. The bare word `unattended` is not this flag and not
+  a hint: stop and name `--unattended`.
 - **A target form** (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request
   in words) with its value: selects several repositories ("Over several repositories"). It is never
   forwarded: each repository's audit runs with its root anchored and no target form.

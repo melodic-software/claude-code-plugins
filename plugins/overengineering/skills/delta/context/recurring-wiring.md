@@ -128,8 +128,8 @@ a target rather than a guarantee.
 
 - **No shape reaches `overengineering:realign`.** Recurrence changes nothing about the read-only
   contract, and there is no scheduled remediation path in this plugin at any cadence.
-- **No shape may drop `--unattended`.** An unwatched attended run stalls at the first intent
-  checkpoint.
+- **No shape may drop `--unattended`.** An unwatched run that takes itself for attended
+  stalls at the first intent checkpoint.
 - **No shape substitutes for the operator's judgment about the cadence.** If a lane's last several
   cycles were all quiet, the correct response is to lengthen the interval or retire the lane, not to
   keep it and stop reading it.

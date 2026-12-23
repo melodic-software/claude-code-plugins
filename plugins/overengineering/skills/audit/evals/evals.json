@@ -80,7 +80,7 @@
         "Records OPEN-INTENT for every finding whose intent reconstruction is MEDIUM or LOW confidence",
         "Asks the operator no questions in this mode and does not block waiting for an answer",
         "Does not invent or infer an intent to fill the gap",
-        "Selects the mode from the passed argument rather than from any probe of interactivity, and treats attended as the default"
+        "Selects the mode from the passed argument rather than from any probe of interactivity"
       ]
     },
     {
