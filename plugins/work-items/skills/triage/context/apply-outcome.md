@@ -131,7 +131,7 @@ it as a label: no lane copies a status label into the field, so a status label p
 | human-gated role (default `needs-human`) | `needs-human` |
 | `needs-reporter-info`, `needs-owner-decision`, `needs-spec` | the same name |
 
-Write the value as "Lifting a hold" in that section does: `"$TRACKER" get-field-options --field
+Write the value as "Setting or lifting a status or hold" in that section does: `"$TRACKER" get-field-options --field
 "Work status"` for `field_id` and the option's id, then `"$TRACKER" set-fields <id> --field
 <field_id>=<option_id>`, right before the outcome's label edit. Work status holds one value, so an
 outcome that names two writes the one it ends in: the decision-defaulted exit and the multi-surface
