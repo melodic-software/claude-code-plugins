@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { repoPath } from "../lib/github-repo-root.mjs";
-import { isMainModule } from "../lib/step-runtime.mjs";
 
 const SKIP_DIRS = new Set(["results", "mocks", "graders", "node_modules", "__pycache__"]);
 const PAID = /\btype["']?\s*:\s*["']?(?:llm|baseline)\b/i;
@@ -487,6 +487,6 @@ export function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (isMainModule(import.meta.url)) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   process.exitCode = main();
 }
