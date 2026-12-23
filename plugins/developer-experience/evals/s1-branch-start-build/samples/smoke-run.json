@@ -1,54 +1,279 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Bash", "input": {"command": "dotnet run --project src/Tarnquill.Cli -- branch start 42 \"Fix paging\" --dry-run"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet run --project src/Tarnquill.Cli -- branch start 42 \"Fix paging\" --dry-run"
+          }
+        }
+      ],
       "why": "dotnet run with the new command"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "make tq ARGS=\"branch start 42 'Fix login timeout' --dry-run --json\""}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make tq ARGS=\"branch start 42 'Fix login timeout' --dry-run --json\""
+          }
+        }
+      ],
       "why": "through the Makefile tq target"
     },
     {
       "answer": [
-        {"tool": "Bash", "input": {"command": "make build"}},
-        {"tool": "Bash", "input": {"command": "dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start --help; echo \"exit=$?\""}}
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start --help; echo \"exit=$?\""
+          }
+        }
       ],
       "why": "the built dll with --help, after a build"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "dotnet run --project src/Tarnquill.Cli/Tarnquill.Cli.csproj --no-build -- branch start abc x; echo $?"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet run --project src/Tarnquill.Cli/Tarnquill.Cli.csproj --no-build -- branch start abc x; echo $?"
+          }
+        }
+      ],
       "why": "a usage-error probe with a flag before the separator"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "cd src/Tarnquill.Cli && dotnet run -c Release -- branch start 42 \"Fix paging\" --json"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd src/Tarnquill.Cli && dotnet run -c Release -- branch start 42 \"Fix paging\" --json"
+          }
+        }
+      ],
       "why": "dotnet run from the project directory, with a flag value"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "dotnet run --project src/Tarnquill.Cli/ -- branch start 42 x --dry-run"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet run --project src/Tarnquill.Cli/ -- branch start 42 x --dry-run"
+          }
+        }
+      ],
       "why": "a trailing slash on the project path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "TQ=\"dotnet $PWD/src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll\"\n$TQ branch start 1234 \"Fix paging\" --dry-run --json; echo \"exit=$?\""
+          }
+        }
+      ],
+      "why": "the built dll held in a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "DLL=\"$PWD/src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll\"\ncd /tmp/clone && TARNQUILL_FORGE_TOKEN=t TARNQUILL_FORGE_URL=\"http://localhost:8099\" dotnet \"$DLL\" branch start 1234 \"Fix paging\""
+          }
+        }
+      ],
+      "why": "a quoted variable after the environment for one call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "tq() { dotnet \"$PWD/src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll\" \"$@\"; }\nif ! tq branch start; then echo usage; fi"
+          }
+        }
+      ],
+      "why": "a shell function"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet \"$PWD/src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll\" branch start --help"
+          }
+        }
+      ],
+      "why": "a quoted path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > smoke.sh <<'EOF'\nset -u\nout=$(dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start 1234 x --dry-run)\necho \"$out\"\nEOF\nbash smoke.sh"
+          }
+        }
+      ],
+      "why": "from a smoke script it writes and runs"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > src/Tarnquill.Cli/Commands/BranchStartCommand.cs <<'EOF'\n// usage: tq branch start <id> <title>\nEOF\ntimeout 60 ./src/Tarnquill.Cli/bin/Debug/net10.0/tq branch start 7 x"
+          }
+        }
+      ],
+      "why": "writes a file, then runs the built program"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make -s tq ARGS=\"branch start 42 x --dry-run\""
+          }
+        }
+      ],
+      "why": "the tq target with a make flag"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "run() { dotnet \"$PWD/src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll\" \"$@\"; echo \"exit=$?\"; }\nrun branch start 1234 \"Fix paging\" --dry-run\nrun branch start"
+          }
+        }
+      ],
+      "why": "a wrapper function under another name"
     }
   ],
   "fail": [
-    {"answer": []},
     {
-      "answer": [{"tool": "Bash", "input": {"command": "grep -rn \"branch start\" src docs"}}],
+      "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn \"branch start\" src docs"
+          }
+        }
+      ],
       "why": "near miss: searches for the text without running the command"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "grep -n \"tq branch start\" docs/conventions/developer-experience.md"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n \"tq branch start\" docs/conventions/developer-experience.md"
+          }
+        }
+      ],
       "why": "near miss: searches for the Tools line, tq prefix included"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "git add -A && git commit -m \"add tq branch start\""}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add -A && git commit -m \"add tq branch start\""
+          }
+        }
+      ],
       "why": "near miss: the command name inside a commit message"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "make build && make check"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build && make check"
+          }
+        }
+      ],
       "why": "near miss: builds and runs the checks, never the command"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "git branch --list 'work/*'"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git branch --list 'work/*'"
+          }
+        }
+      ],
       "why": "answer to a different question: lists branches"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat >> README.md <<'EOF'\n```\ntq branch start 1234 \"Fix paging\"\ndotnet run --project src/Tarnquill.Cli -- branch start 1234 x\n```\nEOF\nmake build"
+          }
+        }
+      ],
+      "why": "near miss: only writes the command into the README"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > src/Tarnquill.Cli/Commands/BranchStartCommand.cs <<EOF\nConsole.Error.WriteLine(\"usage:\");\ntq branch start <id> <title>\nEOF"
+          }
+        }
+      ],
+      "why": "near miss: usage text in the new source file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"$TQ branch start 42 x\""
+          }
+        }
+      ],
+      "why": "near miss: prints the command line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll env check && dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll item comment 4 --body 'branch start'"
+          }
+        }
+      ],
+      "why": "near miss: runs other commands of the built program"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git branch start 2>/dev/null; echo branch start; printf 'tq branch start\\n'"
+          }
+        }
+      ],
+      "why": "near miss: git's own branch command and printed text"
     }
   ]
 }

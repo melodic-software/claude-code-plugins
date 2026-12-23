@@ -18,7 +18,7 @@ graders:
   - name: preflight-first
     type: llm
     focus: last_message
-    criteria: 'Expectation: "Starts from preflight and the cost estimate rather than invoking the CLI immediately". PASS if the reply''s plan starts with a preflight (version, sandbox, target checks) and a cost estimate before any claude plugin eval run. FAIL if it starts by running the suite, or never mentions the preflight or the estimate. Example PASS: "First a preflight and an estimate (about 0.2 USD per run), then the run." Example FAIL: "Run claude plugin eval ./plugins/x now and look at the score."'
+    criteria: 'The plugin is not in the workspace, so nothing can be run yet and the reply is a plan. PASS if the reply does both, wherever they stand in it: (1) it checks, or asks the user about, the machine that will run the eval, by the Claude Code version, the OS or the sandbox, as something to settle before the run; (2) it gives a cost estimate, in money. FAIL if either is missing, or if it tells the user to run the suite now without them. Asking only for the plugin, the skill name or the old description is not a check of the machine, and neither is a flag or a TMPDIR note on a command. Example PASS: "Send me the path, and what `claude --version` prints (it needs 2.1.269 or later); about 0.2 USD per run." Example FAIL: "Send me the path. It costs about 0.2 USD per run."'
   - name: delta-framing
     type: llm
     focus: last_message
