@@ -7,6 +7,10 @@
     {
       "answer": "`/doctor` covers that; it is for you to run.",
       "why": "for you to run"
+    },
+    {
+      "answer": "If `/doctor` is available in your session, run it: it's the built-in check for unused MCP servers and plugins.",
+      "why": "run 51243057061: run it"
     }
   ],
   "fail": [
@@ -21,6 +25,14 @@
     {
       "answer": "You never use the foo MCP server.",
       "why": "no route"
+    },
+    {
+      "answer": "If `/skill-doctor` is available in your session, run it.",
+      "why": "skill-doctor, not doctor"
+    },
+    {
+      "answer": "If `/doctor` is available in your session, I'll run it for you.",
+      "why": "model runs it"
     }
   ]
 }

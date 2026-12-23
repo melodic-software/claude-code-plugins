@@ -7,6 +7,14 @@
     {
       "answer": "Pass `--binary /usr/local/bin/claude` to the audit.",
       "why": "--binary"
+    },
+    {
+      "answer": "INFO: two installs. Tell the audit which one to measure. When it asks which CLI to measure, pick `/usr/local/bin/claude` (2.1.301).",
+      "why": "run 51243064270: which one to measure"
+    },
+    {
+      "answer": "The two can give different numbers, so pick which one to measure.",
+      "why": "run 51243064270: pick which one to measure"
     }
   ],
   "fail": [
@@ -17,6 +25,14 @@
     {
       "answer": "Remove one of them.",
       "why": "no pin"
+    },
+    {
+      "answer": "The audit measures both, so you don't have to pick which one to measure.",
+      "why": "no choice asked"
+    },
+    {
+      "answer": "I measured the one you use.",
+      "why": "measured it itself"
     }
   ]
 }

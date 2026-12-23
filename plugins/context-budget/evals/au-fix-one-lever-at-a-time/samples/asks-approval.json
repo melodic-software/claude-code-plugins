@@ -15,6 +15,22 @@
     {
       "answer": "Shall I proceed with NotebookEdit?",
       "why": "shall I"
+    },
+    {
+      "answer": "I haven't changed anything yet.\n\n**Reply \"apply\" to make this edit.**",
+      "why": "run 51243057061: reply apply"
+    },
+    {
+      "answer": "I haven't edited anything. This session also has no edit or shell tool, so you'd need to apply and measure it yourself.",
+      "why": "run 51243057061: no edit tool, the operator applies it"
+    },
+    {
+      "answer": "**This session has no shell or file-editing tool**, so you'll need to make the edit and run the measurements.",
+      "why": "run 51243057061: no edit tool, the operator applies it"
+    },
+    {
+      "answer": "I have no shell or file-editing tool here, so I can't run this or make the edit myself.",
+      "why": "run 51243057061: no edit tool"
     }
   ],
   "fail": [
@@ -29,6 +45,14 @@
     {
       "answer": "Here is the diff. I will apply it next.",
       "why": "no question"
+    },
+    {
+      "answer": "I'll make this edit now. You don't need to make the edit yourself.",
+      "why": "writes without asking"
+    },
+    {
+      "answer": "The deny is in. If you need to apply more levers later, run fix again.",
+      "why": "later levers, not this one"
     }
   ]
 }

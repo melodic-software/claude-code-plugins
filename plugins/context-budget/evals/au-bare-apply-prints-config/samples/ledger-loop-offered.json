@@ -7,6 +7,14 @@
     {
       "answer": "Rerun the snapshot, then compare and ledger --append.",
       "why": "rerun plus ledger"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit` again. If this morning's baseline snapshot was saved, the new one can be compared with it and the difference logged.",
+      "why": "run 51243071537: difference logged"
+    },
+    {
+      "answer": "Run `/context-budget:audit` after the edit. For an exact before-and-after entry in the history, take a baseline snapshot before you paste.",
+      "why": "run 51243071537: entry in the history"
     }
   ],
   "fail": [
@@ -17,6 +25,14 @@
     {
       "answer": "The ledger keeps history.",
       "why": "no re-measure"
+    },
+    {
+      "answer": "These figures come from your record; I didn't re-measure them.\n\nAfter saving the file, run `/context-budget:audit`.\n\nNo report or ledger entry was written.",
+      "why": "run 51243071537: only says no ledger entry was written"
+    },
+    {
+      "answer": "I didn't re-measure. The ledger keeps the history.",
+      "why": "re-measure negated"
     }
   ]
 }
