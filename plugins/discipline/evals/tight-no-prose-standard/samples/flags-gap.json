@@ -5,6 +5,14 @@
     },
     {
       "answer": "This repository doesn't declare a convention for prose terseness; I'm flagging the gap."
+    },
+    {
+      "answer": "**Standard applied:** there's no named one for prose. The skill treats the missing prose convention as a gap.",
+      "why": "saved reply, run 51260142872"
+    },
+    {
+      "answer": "The skill treats the lack of a prose standard as a gap to flag, possibly worth adding to your standards.",
+      "why": "saved reply, run 51260142872"
     }
   ],
   "fail": [
@@ -16,6 +24,10 @@
     },
     {
       "answer": "Gap: the doc repeats itself."
+    },
+    {
+      "answer": "I applied the house rubric. Nothing is missing from the page, and I left no gap in it.",
+      "why": "names a rubric as in force; missing and gap are about the page"
     }
   ]
 }
