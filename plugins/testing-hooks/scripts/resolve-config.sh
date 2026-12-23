@@ -227,12 +227,7 @@ if [[ -n "$ROOT" ]]; then
 fi
 TEAM_NEW="${CONV_HOME:+$ROOT/$CONV_HOME/testing.yaml}"
 TEAM_DOCS="${CONV_HOME:+$ROOT/$CONV_HOME/testing.md}"
-PERSONAL_NEW="${CONV_HOME:+$ROOT/$CONV_HOME/testing.local.yaml}"
-
-PERSONAL=""
-if [[ -n "$ROOT" && -f "$PERSONAL_NEW" ]]; then
-  PERSONAL="$PERSONAL_NEW"
-fi
+PERSONAL="${CONV_HOME:+$ROOT/$CONV_HOME/testing.local.yaml}"
 
 warn_retired() {
   local seen=() f prev dup
@@ -340,18 +335,16 @@ elif [[ "$MODE" == write ]]; then
 fi
 
 layers=()
-declare -A layer_seen=()
 gather() {
   local f
   layers=()
-  layer_seen=()
   for f in "$1" ${PERSONAL:+"$PERSONAL"}; do
-    [[ -f "$f" && -z "${layer_seen[$f]:-}" ]] || continue
+    [[ -f "$f" ]] || continue
     ! under_link "$f" || die "layer is a symlink or under a symlinked directory, refusing to read it: $f"
     [[ -r "$f" ]] || die "layer is not readable: $f"
-    layer_seen[$f]=1
     layers+=("$f")
   done
+  records="$(load)" || exit 2
 }
 
 load() {
@@ -360,20 +353,16 @@ load() {
 }
 if [[ -f "$TEAM_NEW" ]]; then
   gather "$TEAM_NEW"
-  records="$(load)" || exit 2
   if [[ -f "$TEAM_DOCS" && ! -L "$TEAM_DOCS" ]] && grep -q '^```yaml config[[:space:]]*$' "$TEAM_DOCS"; then
     warn "$TEAM_NEW and $TEAM_DOCS both exist; using $TEAM_NEW, ignoring the docs block"
   fi
 elif [[ -f "$TEAM_DOCS" ]]; then
   gather "$TEAM_DOCS"
-  records="$(load)" || exit 2
   if [[ "$records" != block$'\t'* ]]; then
     gather ""
-    records="$(load)" || exit 2
   fi
 else
   gather ""
-  records="$(load)" || exit 2
 fi
 [[ ${#layers[@]} -gt 0 ]] || exit 0
 
@@ -450,7 +439,8 @@ while IFS=$'\t' read -r id key val; do
   [[ "$key" == files && -z "${shipped[$id]:-}" ]] && consumer_globs+=("$val")
 done <<<"$table"
 
-mapfile -t hook_globs < <(awk -f "$LOADER" "$PLUGIN"/skills/audit/adapters/*.yaml | awk -F'\t' '$2 == "files" { print $3 }')
+hook_globs=()
+((${#consumer_globs[@]})) && mapfile -t hook_globs < <(awk -f "$LOADER" "$PLUGIN"/skills/audit/adapters/*.yaml | awk -F'\t' '$2 == "files" { print $3 }')
 declare -A reported=()
 for g in ${consumer_globs[@]+"${consumer_globs[@]}"}; do
   [[ -z "${reported[$g]:-}" ]] || continue
