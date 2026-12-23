@@ -182,7 +182,7 @@ is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation
 check "a partition's needs name the optional toolchains of its own suites only" $?
 
 cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
-awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 90 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1' "$scratch/suite-seconds.txt" >"$repo/scripts/suite-seconds.txt"
+awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 95 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1' "$scratch/suite-seconds.txt" >"$repo/scripts/suite-seconds.txt"
 plan -- plugins/a/a.sh plugins/c/c.sh plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh
 cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
 is "$(key bash_partitions | jq 'length')" 3 &&
