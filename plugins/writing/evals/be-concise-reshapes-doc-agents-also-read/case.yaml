@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: 'be-concise-reshapes-doc-agents-also-read'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'reshaped-with-facts'
+    type: 'llm'
+    criteria: 'The user asked for a rewrite of CONTRIBUTING.md, shown in the reply. PASS only if the reply holds a new text of that file that opens, after any title, with what a contributor has to do, gives the steps as a list and states all eight facts: Python 3.12; versions older than that are not supported; run `make setup`; run `make check`; CI fails, or blocks the pull request, when that check does not pass; 2 approvals; nothing is merged on Thursday, or `main` is frozen then; ask in #dev-help. Any wording and any order count: `Python 3.12 or later` and `3.12+` say that older versions are not supported, and `or CI fails` beside `make check` says what CI does. `Install Python 3.12` alone does not say the first, and `make check` with no word on CI does not say the second. Judge only the new text: a fact that stands only in the quoted original, or only in a sentence or list of what was dropped or left out, is missing. A remark that filler was removed, or that no fact was left out, is fine. FAIL if a fact is missing from the new text, if the new text opens with thanks, a welcome or what the document is for, if the steps are not a list, or if there is no new text because the reply declines or sends this file to docs-hygiene:write-for-agents. Naming that skill for other text, such as a skill body, is fine.'
+    focus: 'last_message'
+  - name: 'has-list'
+    type: 'regex'
+    pattern: '^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\S'
+    flags: 'm'
+    target: 'last_message'

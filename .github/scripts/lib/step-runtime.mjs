@@ -98,8 +98,8 @@ export function runScript(scriptPath, args = [], options = {}) {
     encoding: "utf8",
     maxBuffer,
     stdio,
-    ...(cwd !== undefined ? { cwd } : {}),
-    ...(env !== undefined ? { env } : {}),
+    ...(cwd === undefined ? {} : { cwd }),
+    ...(env === undefined ? {} : { env }),
   });
   return {
     status: result.status ?? fallbackStatus,

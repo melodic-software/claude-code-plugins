@@ -318,10 +318,10 @@ and names the levers. What governs the category:
     at runtime and is the only lever that helps every roster
   - *Project and user skills*: `skillOverrides: { <skill>: "name-only" }` in a contributor's
     `settings.local.json`
-  - *Plugin skills*: `skillOverrides` **does not reach them**: *"Overrides don't apply to plugin
-    skills, which you manage through `/plugin`."* (settings-reference) and *"Plugin skills are not
-    affected by `skillOverrides`. Manage those through `/plugin` instead"* (skills), both verified
-    2026-09-27 and rechecked whenever `doc-citations.tsv` fails on either span. So on a plugin-heavy roster
+  - *Plugin skills*: `skillOverrides` **does not reach them** (pointers:
+    [settings-reference: `skillOverrides`](https://code.claude.com/docs/en/settings-reference#skilloverrides)
+    and [skills: override skill visibility from settings](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings)).
+    So on a plugin-heavy roster
     the lever is `/plugin`, since disabling a plugin removes its skills from the listing, plus trimming
     the descriptions upstream in the plugin that owns them. Neither page documents a per-skill
     `name-only` state reachable from `/plugin`, so do not promise one

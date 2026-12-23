@@ -30,7 +30,7 @@ if [[ -z "$chrome" ]]; then
   done
 fi
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 FAILED=0

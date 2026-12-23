@@ -21,7 +21,7 @@ path is not a second instance: it dispatches a fresh conflict *worker* to resolv
 resolution role rather than a second opinion ratifying a decision a human would otherwise make. This
 is the boundary's stated justification, so the boundary is revisited when that premise changes: a
 path whose outcome stops being gate-decidable acquires the independence requirement, recorded as a
-versioned entry in [`CHANGELOG.md`](CHANGELOG.md) rather than silently.
+versioned entry in git history rather than silently.
 
 **Runtime resolution is by model alias only.** A lane names an alias (`best` / `fable` / `opus` /
 `sonnet` / `haiku`), never a dated model name, because we treat the alias as the handle that
@@ -33,4 +33,4 @@ session lacks. No lane hard-codes a model ID (Pointer: for alias semantics, see
 
 The binding is built from a live official-docs read at authoring time, never from recall. Any new
 model on Claude Code's model page re-reads the reasons under "Alias binding"; a binding that
-changes is recorded in this convention's [`CHANGELOG.md`](CHANGELOG.md).
+changes is recorded in this convention's git history.

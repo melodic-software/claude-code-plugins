@@ -77,15 +77,17 @@ test("runEscalatePrCli publishes sticky escalation comment and defaults to needs
   assert.equal(result.commentAction, "created");
   assert.equal(result.label, "needs-session");
   assert.equal(captured.length, 1);
-  assert.equal(captured[0].label, "needs-session");
-  assert.equal(captured[0].dedupeKey, "merge-queue-unblock-escalation");
+  const [escalation] = captured;
+  assert.ok(escalation);
+  assert.equal(escalation.label, "needs-session");
+  assert.equal(escalation.dedupeKey, "merge-queue-unblock-escalation");
   assert.equal(
-    captured[0].fingerprint,
+    escalation.fingerprint,
     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:protected-files:failed_checks",
   );
-  assert.match(captured[0].body, /\.github\/workflows\/ci\.yml/);
-  assert.match(captured[0].body, /Test Node/);
-  assert.match(captured[0].body, /50079927212/);
+  assert.match(escalation.body, /\.github\/workflows\/ci\.yml/);
+  assert.match(escalation.body, /Test Node/);
+  assert.match(escalation.body, /50079927212/);
   assert.equal(JSON.parse(stdout.join("")).commentId, 901);
 });
 
@@ -132,7 +134,7 @@ test("runEscalatePrCli honors configurable merge-queue.unblock.escalation-label 
       },
     );
     assert.equal(result.label, "needs-human");
-    assert.equal(captured[0].label, "needs-human");
+    assert.equal(captured[0]?.label, "needs-human");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

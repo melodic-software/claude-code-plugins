@@ -5,7 +5,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/pointer-line.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -84,7 +84,7 @@ kind() {
 
 test_absent_block_appends_block() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '# Repo\n\nTeam text.\n' >"$r/AGENTS.md"
   printf '# Repo\n\nTeam text.\n\n%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
   run check --root "$r" --path "$DEF"
@@ -97,7 +97,7 @@ test_absent_block_appends_block() {
 
 test_block_without_line_inserts() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$(dx "$DEF")" "$END" >"$r/want"
   run check --root "$r" --path "$DEF"
@@ -109,7 +109,7 @@ test_block_without_line_inserts() {
 
 test_stale_path_replaced() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$(dx old/place.md)" "$OTHER" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$OTHER" "$END" >"$r/want"
   run check --root "$r" --path "$DEF"
@@ -121,7 +121,7 @@ test_stale_path_replaced() {
 
 test_old_tail_replaced() {
   local r old
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   # shellcheck disable=SC2016 # backticks are Markdown, not command substitution
   old='- Before creating, changing or cleaning up CLIs, scripts or other developer tools, read `'"$DEF"'` and use /developer-experience:build-cli or /developer-experience:audit-tools.'
   printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$old" "$END" >"$r/AGENTS.md"
@@ -135,7 +135,7 @@ test_old_tail_replaced() {
 
 test_identical_line_no_write() {
   local r before
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   before="$(inode "$r/AGENTS.md")"
@@ -151,7 +151,7 @@ test_identical_line_no_write() {
 
 test_two_dx_lines_fail() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$(dx a.md)" "$(dx b.md)" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   run check --root "$r" --path "$DEF"
@@ -164,7 +164,7 @@ test_two_dx_lines_fail() {
 
 test_unbalanced_begin_only_fails() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Intro\n%s\n%s\n' "$BEGIN" "$OTHER" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   run apply --root "$r" --path "$DEF" --yes
@@ -175,7 +175,7 @@ test_unbalanced_begin_only_fails() {
 
 test_unbalanced_end_only_fails() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Intro\n%s\n%s\n' "$OTHER" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   run apply --root "$r" --path "$DEF" --yes
@@ -185,7 +185,7 @@ test_unbalanced_end_only_fails() {
 
 test_outside_text_and_other_lines_identical() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   # shellcheck disable=SC2016 # backticks and $ are fixture text
   printf '# Rules\n\n  indented `code` & $vars\n\n%s\n%s\n%s\n%s\n%s\nTrailing *user* text.\n\n' \
     "$BEGIN" "$OTHER" "$(dx old.md)" "$CITER" "$END" >"$r/AGENTS.md"
@@ -199,7 +199,7 @@ test_outside_text_and_other_lines_identical() {
 
 test_no_trailing_newline_kept() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\nlast line' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\nlast line' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
   run apply --root "$r" --path "$DEF" --yes
@@ -208,7 +208,7 @@ test_no_trailing_newline_kept() {
 
 test_crlf_preserved() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '# Repo\r\n%s\r\n%s\r\n%s\r\nAfter\r\n' "$BEGIN" "$OTHER" "$END" >"$r/AGENTS.md"
   printf '# Repo\r\n%s\r\n%s\r\n%s\r\n%s\r\nAfter\r\n' "$BEGIN" "$OTHER" "$(dx "$DEF")" "$END" >"$r/want"
   run apply --root "$r" --path "$DEF" --yes
@@ -218,7 +218,7 @@ test_crlf_preserved() {
 
 test_crlf_identical_recognized() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\r\n%s\r\n%s\r\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/AGENTS.md"
   run check --root "$r" --path "$DEF"
   assert_contains "crlf: current line recognized" "$OUT" "state: current"
@@ -226,7 +226,7 @@ test_crlf_identical_recognized() {
 
 test_path_with_space_rejected() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   run apply --root "$r" --path 'docs/my conventions.md' --yes
@@ -237,7 +237,7 @@ test_path_with_space_rejected() {
 
 test_path_with_backslash_rejected() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   run apply --root "$r" --path 'docs\conventions.md' --yes
@@ -247,7 +247,7 @@ test_path_with_backslash_rejected() {
 
 test_path_with_dotdot_rejected() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   run check --root "$r" --path '../outside.md'
   assert_eq "dotdot path: exits 2" 2 "$RC"
   run check --root "$r" --path '/etc/conventions.md'
@@ -256,7 +256,7 @@ test_path_with_dotdot_rejected() {
 
 test_path_under_dot_claude_rejected() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   run apply --root "$r" --path '.claude/developer-experience.md' --yes
@@ -271,7 +271,7 @@ test_path_under_dot_claude_rejected() {
 
 test_bom_kept_and_line_found() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s%s\n%s\n%s\n' "$BOM" "$BEGIN" "$(dx "$DEF")" "$END" >"$r/AGENTS.md"
   run check --root "$r" --path "$DEF"
   assert_contains "bom: marker and line found" "$OUT" "state: current"
@@ -284,7 +284,7 @@ test_bom_kept_and_line_found() {
 
 test_missing_agents_check_reports() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   run check --root "$r" --path "$DEF"
   assert_eq "missing file: check exits 1" 1 "$RC"
   assert_contains "missing file: check reports it" "$OUT" "state: missing-file"
@@ -293,7 +293,7 @@ test_missing_agents_check_reports() {
 
 test_missing_agents_apply_without_yes_writes_nothing() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   run apply --root "$r" --path "$DEF"
   assert_eq "missing file, no --yes: exits 1" 1 "$RC"
   assert_eq "missing file, no --yes: nothing created" absent "$(kind "$r/AGENTS.md")"
@@ -301,7 +301,7 @@ test_missing_agents_apply_without_yes_writes_nothing() {
 
 test_missing_agents_apply_yes_creates_and_warns() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '# Claude rules\n' >"$r/CLAUDE.md"
   cp "$r/CLAUDE.md" "$r/claude.want"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
@@ -314,7 +314,7 @@ test_missing_agents_apply_yes_creates_and_warns() {
 
 test_symlinked_agents_refused() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   mkdir "$r/shared"
   printf 'Shared text.\n' >"$r/shared/TEAM.md"
   cp "$r/shared/TEAM.md" "$r/want"
@@ -331,7 +331,7 @@ test_symlinked_agents_refused() {
 
 test_file_mode_kept() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   chmod 0640 "$r/AGENTS.md"
   if [[ "$(perms "$r/AGENTS.md")" != "-rw-r-----" ]]; then
@@ -345,7 +345,7 @@ test_file_mode_kept() {
 
 test_other_plugin_citing_dx_skill_untouched() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$CITER" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$CITER" "$(dx "$DEF")" "$END" >"$r/want"
   run apply --root "$r" --path "$DEF" --yes
@@ -355,7 +355,7 @@ test_other_plugin_citing_dx_skill_untouched() {
 
 test_draft_marker_reported_for_migration() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '<!-- BEGIN plugin-conventions -->\n%s\n<!-- END plugin-conventions -->\n' "$OTHER" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   run check --root "$r" --path "$DEF"
@@ -370,7 +370,7 @@ current_agents() { printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$1/AGE
 
 test_load_claude_md_without_import() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   printf '# Claude only\n' >"$r/CLAUDE.md"
   cp "$r/CLAUDE.md" "$r/claude.want"
@@ -386,7 +386,7 @@ test_load_claude_md_without_import() {
 
 test_load_claude_md_with_import_ok() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   printf '@AGENTS.md\n\nClaude extras.\n' >"$r/CLAUDE.md"
   run check --root "$r" --path "$DEF"
@@ -397,7 +397,7 @@ test_load_claude_md_with_import_ok() {
 # shellcheck disable=SC2016 # backticks are Markdown fences, not command substitution
 test_load_import_inside_fenced_block_ignored() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   printf '# Claude only\n\n```\n@AGENTS.md\n```\n\n~~~md\n@AGENTS.md\n~~~\n' >"$r/CLAUDE.md"
   run check --root "$r" --path "$DEF"
@@ -416,7 +416,7 @@ test_load_import_inside_fenced_block_ignored() {
 
 test_load_dot_claude_md_without_import() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   mkdir "$r/.claude"
   printf '# Claude only\n' >"$r/.claude/CLAUDE.md"
@@ -430,7 +430,7 @@ test_load_dot_claude_md_without_import() {
 
 test_load_claude_local_md_may_not_load() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   printf 'my sandbox\n' >"$r/CLAUDE.local.md"
   cp "$r/CLAUDE.local.md" "$r/local.want"
@@ -444,7 +444,7 @@ test_load_claude_local_md_may_not_load() {
 
 test_load_parent_claude_md_may_not_load() {
   local p r
-  p="$(fixture)"
+  p="$(fixture)" || exit 2
   r="$p/repo"
   mkdir "$r"
   current_agents "$r"
@@ -460,7 +460,7 @@ test_load_parent_claude_md_may_not_load() {
 
 test_load_claude_md_symlink_counts_as_loading() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   if ! ln -s AGENTS.md "$r/CLAUDE.md" 2>/dev/null || [[ ! -L "$r/CLAUDE.md" ]]; then
     skip "CLAUDE.md symlinked to AGENTS.md" "host cannot create symlinks"
@@ -480,7 +480,7 @@ stub() {
 
 test_resolver_bound_home_used() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx team/conv/developer-experience.md)" "$END" >"$r/want"
   POINTER_LINE_RESOLVER="$(stub 0 $'team/conv\n' '')"
@@ -494,7 +494,7 @@ test_resolver_bound_home_used() {
 
 test_resolver_unbound_uses_default() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
   POINTER_LINE_RESOLVER="$(stub 1 '' '')"
@@ -508,7 +508,7 @@ test_resolver_unbound_uses_default() {
 
 test_resolver_fail_stops_without_fallback() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   POINTER_LINE_RESOLVER="$(stub 3 '' 'FAIL: two pointer lines in one region')"
@@ -523,7 +523,7 @@ test_resolver_fail_stops_without_fallback() {
 
 test_resolver_internal_error_stops() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   POINTER_LINE_RESOLVER="$(stub 2 '' 'ERROR: unusable --root')"
@@ -537,7 +537,7 @@ test_resolver_internal_error_stops() {
 
 test_resolver_declined_nothing_to_point() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   POINTER_LINE_RESOLVER="$(stub 4 '' 'declined: the repository declined a home')"
@@ -556,7 +556,7 @@ test_resolver_declined_nothing_to_point() {
 
 test_resolver_not_applicable_uses_default() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
   POINTER_LINE_RESOLVER="$(stub 5 '' 'not applicable: the root is not inside a git work tree')"
@@ -570,7 +570,7 @@ test_resolver_not_applicable_uses_default() {
 
 test_real_resolver_outside_git_uses_default() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   if git -C "$r" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     skip "real resolver outside git" "the temp directory is inside a git work tree"
     return
@@ -585,7 +585,7 @@ test_real_resolver_outside_git_uses_default() {
 
 test_dry_run_shows_diff_writes_nothing() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   run apply --root "$r" --path "$DEF" --dry-run
@@ -597,7 +597,7 @@ test_dry_run_shows_diff_writes_nothing() {
 
 test_apply_without_yes_and_no_tty_declines() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   run apply --root "$r" --path "$DEF"
@@ -608,7 +608,7 @@ test_apply_without_yes_and_no_tty_declines() {
 
 test_help_and_usage_errors() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   run --help
   assert_eq "help: exits 0" 0 "$RC"
   assert_contains "help: prints usage on stdout" "$OUT" "Usage:"
@@ -632,7 +632,7 @@ test_help_and_usage_errors() {
 
 test_created_agents_note_for_dot_claude() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   mkdir "$r/.claude"
   printf '# Claude only\n' >"$r/.claude/CLAUDE.md"
   run apply --root "$r" --path "$DEF" --yes
@@ -644,7 +644,7 @@ test_created_agents_note_for_dot_claude() {
 
 test_created_agents_note_for_claude_local() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'my sandbox\n' >"$r/CLAUDE.local.md"
   run apply --root "$r" --path "$DEF" --yes
   assert_eq "created, CLAUDE.local.md: exits 0" 0 "$RC"
@@ -654,7 +654,7 @@ test_created_agents_note_for_claude_local() {
 
 test_created_agents_no_note_when_imported() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '@AGENTS.md\n' >"$r/CLAUDE.md"
   run apply --root "$r" --path "$DEF" --yes
   assert_contains "created, imported: result created" "$OUT" "result: created"
@@ -663,7 +663,7 @@ test_created_agents_no_note_when_imported() {
 
 test_missing_import_alongside_may_not_load_fails_check() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   printf '# Claude only\n' >"$r/CLAUDE.md"
   printf 'my sandbox\n' >"$r/CLAUDE.local.md"
@@ -673,7 +673,7 @@ test_missing_import_alongside_may_not_load_fails_check() {
 
 test_import_forms_recognized() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   printf 'Read this: @./AGENTS.md first.\n' >"$r/CLAUDE.md"
   run check --root "$r" --path "$DEF"
@@ -693,7 +693,7 @@ test_import_forms_recognized() {
 # shellcheck disable=SC2016 # backticks are Markdown fences, not command substitution
 test_fence_edge_cases() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   printf '   ````\n```\n@AGENTS.md\n````\n' >"$r/CLAUDE.md"
   run check --root "$r" --path "$DEF"
@@ -706,7 +706,7 @@ test_fence_edge_cases() {
 
 test_both_claude_files_missing_import() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   printf '# Claude only\n' >"$r/CLAUDE.md"
   mkdir "$r/.claude"
@@ -720,7 +720,7 @@ test_both_claude_files_missing_import() {
 
 test_parent_dot_claude_and_local_may_not_load() {
   local p r
-  p="$(fixture)"
+  p="$(fixture)" || exit 2
   r="$p/repo"
   mkdir -p "$r" "$p/.claude"
   current_agents "$r"
@@ -733,7 +733,7 @@ test_parent_dot_claude_and_local_may_not_load() {
 
 test_home_dot_claude_skipped() {
   local p r
-  p="$(fixture)"
+  p="$(fixture)" || exit 2
   r="$p/repo"
   mkdir -p "$r" "$p/.claude"
   current_agents "$r"
@@ -744,7 +744,7 @@ test_home_dot_claude_skipped() {
 
 test_root_from_claude_project_dir() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   current_agents "$r"
   OUT="$(CLAUDE_PROJECT_DIR="$r" bash "$SUT" check --path "$DEF" 2>/dev/null </dev/null)"
   assert_contains "CLAUDE_PROJECT_DIR: used as root" "$OUT" "state: current"
@@ -752,7 +752,7 @@ test_root_from_claude_project_dir() {
 
 test_dry_run_missing_file() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   run apply --root "$r" --path "$DEF" --dry-run
   assert_eq "dry run, no file: exits 0" 0 "$RC"
   assert_contains "dry run, no file: diff names the new file" "$OUT" "+++ b/AGENTS.md"
@@ -762,7 +762,7 @@ test_dry_run_missing_file() {
 
 test_stale_crlf_line_keeps_crlf() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\r\n%s\r\n%s\r\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\r\n%s\r\n%s\r\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
   run apply --root "$r" --path "$DEF" --yes
@@ -771,7 +771,7 @@ test_stale_crlf_line_keeps_crlf() {
 
 test_no_block_edge_cases() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Team text.\n\n' >"$r/AGENTS.md"
   printf 'Team text.\n\n%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
   run apply --root "$r" --path "$DEF" --yes
@@ -788,7 +788,7 @@ test_no_block_edge_cases() {
 
 test_marker_and_line_placement() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$END" "$BEGIN" "$END" >"$r/AGENTS.md"
   run check --root "$r" --path "$DEF"
   assert_eq "two blocks: check exits 3" 3 "$RC"
@@ -803,7 +803,7 @@ test_marker_and_line_placement() {
 
 test_resolver_trailing_slash_and_invalid_path() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx team/developer-experience.md)" "$END" >"$r/AGENTS.md"
   POINTER_LINE_RESOLVER="$(stub 0 'team/' '')"
   export POINTER_LINE_RESOLVER
@@ -817,7 +817,7 @@ test_resolver_trailing_slash_and_invalid_path() {
 
 test_unwritable_root_reports_write_error() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$TEST_TMPDIR/unwritable.want"
   chmod 0555 "$r"
@@ -831,6 +831,20 @@ test_unwritable_root_reports_write_error() {
   chmod 0755 "$r"
   assert_eq "unwritable root: exits 6" 6 "$RC"
   assert_file "unwritable root: nothing written" "$r/AGENTS.md" "$TEST_TMPDIR/unwritable.want"
+}
+
+test_unreadable_agents_reports_internal_error() {
+  local r
+  r="$(fixture)"
+  printf 'Team text.\n' >"$r/AGENTS.md"
+  chmod 000 "$r/AGENTS.md"
+  if [[ -r "$r/AGENTS.md" ]]; then
+    skip "unreadable AGENTS.md" "host lets this user read a mode-000 file"
+    return
+  fi
+  run check --root "$r" --path "$DEF"
+  assert_eq "unreadable AGENTS.md: check exits 6" 6 "$RC"
+  assert_absent "unreadable AGENTS.md: no empty state line" "$OUT" "state:"
 }
 
 test_absent_block_appends_block
@@ -887,6 +901,7 @@ test_no_block_edge_cases
 test_marker_and_line_placement
 test_resolver_trailing_slash_and_invalid_path
 test_unwritable_root_reports_write_error
+test_unreadable_agents_reports_internal_error
 test_resolver_declined_nothing_to_point
 test_resolver_not_applicable_uses_default
 test_real_resolver_outside_git_uses_default

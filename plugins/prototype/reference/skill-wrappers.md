@@ -7,7 +7,7 @@ that `exec`s the detector at the plugin root, `scripts/detect-ecosystems.sh`, wi
   `${CLAUDE_PLUGIN_ROOT}`, so the granted script has to sit in the skill's own directory. That is a
   repository convention: the [skills docs](https://code.claude.com/docs/en/skills) say
   `${CLAUDE_PLUGIN_ROOT}` is substituted there, but this repository ships no grant on docs alone
-  (`plugins/discovery/reference/parent-contract.md`).
+  (`plugins/discovery/reference/parent-contract-verification.md`).
 - **The detector stays single-sourced** at the plugin root and is shared by both skills. A wrapper
   holds no detection logic, and the two wrappers have identical bodies.
 - **Each wrapper locates the plugin root from its own path.** `CLAUDE_PLUGIN_ROOT` is not exported

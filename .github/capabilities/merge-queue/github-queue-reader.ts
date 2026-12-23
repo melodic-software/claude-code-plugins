@@ -284,6 +284,12 @@ export function splitRepository(repository: string): readonly [string, string] {
   return [parts[0], parts[1]] as const;
 }
 
+type CreateGitHubClient = (
+  options: Pick<GitHubAdapterConfig, "token" | "apiUrl" | "fetchImpl"> & {
+    readonly log: (line: string) => void;
+  },
+) => GitHubClient;
+
 export function resolveGitHubClient(config: GitHubAdapterConfig): GitHubClient {
   if (config.github) {
     return config.github;
@@ -291,14 +297,14 @@ export function resolveGitHubClient(config: GitHubAdapterConfig): GitHubClient {
   if (!config.token) {
     throw new Error("GitHub adapter requires either a github client or a token");
   }
-  return createGitHub({
+  return (createGitHub as CreateGitHubClient)({
     token: config.token,
     apiUrl: config.apiUrl,
     fetchImpl: config.fetchImpl,
     log: (line: string) => {
       process.stderr.write(`${line}\n`);
     },
-  }) as GitHubClient;
+  });
 }
 
 function normalizeActorLogin(actor: { readonly __typename?: string; readonly login?: string }): string {

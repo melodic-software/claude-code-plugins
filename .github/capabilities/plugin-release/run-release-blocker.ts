@@ -220,7 +220,7 @@ async function handleResolvedReleaseBlocker(
     });
   }
   const mainSha = (env.MAIN_SHA ?? "").trim();
-  const prRef = mergedPrNumber !== null ? ` (#${mergedPrNumber})` : "";
+  const prRef = mergedPrNumber === null ? "" : ` (#${mergedPrNumber})`;
   const shaNote = mainSha ? ` at \`main\` \`${mainSha.slice(0, 12)}\`` : "";
   const resolutionComment = `Resolved automatically: \`release/plugins\` pull request${prRef} merged cleanly${shaNote}.`;
   const circuitBreakerClose = await publisher.closeResolvedBlocker(
@@ -241,9 +241,9 @@ async function handleResolvedReleaseBlocker(
 function renderReleaseBlockerSummary(outcome: ReleaseBlockerCliOutcome): string {
   const lines = ["### Release Publish Plugins: Release Blocker", ""];
   if (outcome.mode === "tripped") {
-    const issueRef = outcome.publishResult.issueNumber
-      ? ` (#${outcome.publishResult.issueNumber})`
-      : "";
+    const issueRef = outcome.publishResult.action === "disabled"
+      ? ""
+      : ` (#${outcome.publishResult.issueNumber})`;
     lines.push(
       `- **Mode:** \`tripped\``,
       `- **Blocker issue:** ${outcome.publishResult.action}${issueRef}`,

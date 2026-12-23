@@ -159,13 +159,13 @@ function normalizeSha(sha: string | null | undefined): string {
 export function findLatestRemoval(
   events: readonly MergeQueueRemovalEvent[],
 ): MergeQueueRemovalEvent | null {
-  if (events.length === 0) {
+  const [first, ...later] = events;
+  if (!first) {
     return null;
   }
-  let latest = events[0];
+  let latest = first;
   let latestTime = Date.parse(latest.createdAt);
-  for (let index = 1; index < events.length; index += 1) {
-    const candidate = events[index];
+  for (const candidate of later) {
     const candidateTime = Date.parse(candidate.createdAt);
     const candidateIsNewer =
       Number.isNaN(latestTime) || (!Number.isNaN(candidateTime) && candidateTime >= latestTime);

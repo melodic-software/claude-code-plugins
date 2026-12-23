@@ -224,7 +224,7 @@ function formatHealthBullet({ c, rowName, owner, base, redact }) {
   const runs = list(c?.arms?.with);
   const invoked = slashSkill(c?.promptMarkdown);
   const h = health(runs, { plugin: owner, base, invoked });
-  const loaded = h.loaded === null ? "unknown (no kept trace lists skills)" : !h.loaded ? "no" : h.failed ? "failed" : "yes";
+  const loaded = h.loaded === null ? "unknown (no kept trace lists skills)" : h.loaded ? (h.failed ? "failed" : "yes") : "no";
   const aborted = h.failed ? `; its pre-computed command failed in ${h.failed} of ${h.kept} runs with a kept trace` : "";
   const how = invoked && ownSkill(owner)(invoked) ? `; the prompt slash-invokes ${redact ? "a plugin skill" : cell(invoked)}` : "";
   const fired = h.kept === 0 ? `no kept trace of ${runs.length} runs` : `fired in ${h.fired} of ${h.kept} runs with a kept trace (${runs.length} runs${how})`;

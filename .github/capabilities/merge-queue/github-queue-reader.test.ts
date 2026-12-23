@@ -171,7 +171,8 @@ test("readWorkflowRunJobs parses live captured run 50079927212 jobs, filters can
   ]);
 
   const withCancelled = structuredClone(RUN_JOBS_FIXTURE);
-  withCancelled.jobs[0] = { ...withCancelled.jobs[0], conclusion: "cancelled" };
+  assert.ok(withCancelled.jobs[0]);
+  withCancelled.jobs[0].conclusion = "cancelled";
   withCancelled.total_count = withCancelled.jobs.length;
   const cancelledReader = createGitHubQueueReader({
     repository: "melodic-software/claude-code-plugins",
@@ -185,6 +186,7 @@ test("readWorkflowRunJobs parses live captured run 50079927212 jobs, filters can
 
   const multiPagePaths: string[] = [];
   const sampleJob = RUN_JOBS_FIXTURE.jobs[0];
+  assert.ok(sampleJob);
   const pagedReader = createGitHubQueueReader({
     repository: "melodic-software/claude-code-plugins",
     github: async (_method, path) => {
@@ -269,6 +271,7 @@ test("readCommitCheckRuns stops at total_count on exact page boundaries and list
   let checkRunCalls = 0;
   let observedFirst: unknown = null;
   const sampleRun = COMMIT_CHECK_RUNS_FIXTURE.check_runs[0];
+  assert.ok(sampleRun);
   const reader = createGitHubQueueReader({
     repository: "melodic-software/claude-code-plugins",
     github: async (method, path, body) => {

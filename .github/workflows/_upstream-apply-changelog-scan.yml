@@ -39,7 +39,7 @@ defaults:
 jobs:
   scan:
     name: Scan
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 15
     cache-mode: read
     permissions:

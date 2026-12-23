@@ -16,10 +16,10 @@ const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CALL_BUDGET, MIN_SLICE_SECONDS, SEARCH_CAP, SLICE_DAYS, SPLIT_THRESHOLD, searchMergedSlices } from "./merge-risk-failures.mjs";
+import { CALL_BUDGET, MIN_SLICE_SECONDS, SEARCH_CAP, SLICE_DAYS, SPLIT_THRESHOLD, dayEpoch, searchMergedSlices } from "./merge-risk-failures.mjs";
 
 const { RateLimited, runGh } = await import(_pluginUrl("lib/gh-run.mjs").href);
 
@@ -424,9 +424,9 @@ export function parseArgs(argv, now = Date.now()) {
   if (!existsSync(opts.dir) || !statSync(opts.dir).isDirectory()) throw new UsageError(`--repo is not a directory: ${opts.dir}`);
   const epoch = (d, flag) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new UsageError(`${flag} must be a YYYY-MM-DD date`);
-    const ms = Date.parse(`${d}T00:00:00Z`);
-    if (!Number.isFinite(ms)) throw new UsageError(`${flag} is not a valid date`);
-    return ms / 1000;
+    const seconds = dayEpoch(d);
+    if (seconds === null) throw new UsageError(`${flag} is not a valid date`);
+    return seconds;
   };
   opts.sinceSet = seen.has("--since");
   opts.untilSet = seen.has("--until");
@@ -549,6 +549,6 @@ export function main(argv, { now = Date.now(), ghRunner = runGh, budget = CALL_B
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (existsSync(process.argv[1] ?? "") && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   process.exitCode = main(process.argv.slice(2));
 }

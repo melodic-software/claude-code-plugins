@@ -141,6 +141,13 @@ def line_list(text: str) -> Iterator[EntryList]:
     yield "lines", entries, [[w for w in WORD_SPLIT.split(e) if w] for e in entries]
 
 
+def _lists_of(text: str) -> Iterator[EntryList]:
+    try:
+        return json_lists(json.loads(text))
+    except ValueError:
+        return line_list(text)
+
+
 def _best_list(
     lists: Iterable[EntryList], base: str, names: set[str]
 ) -> ScoredList | None:
@@ -174,10 +181,9 @@ def check(rel: str, root: str, files: set[str], names: set[str]) -> list[str]:
         return [f"skip\t{esc(rel)}\tbinary"]
     text = data.decode("utf-8", "replace")
     try:
-        lists = json_lists(json.loads(text))
-    except ValueError:
-        lists = line_list(text)
-    best = _best_list(lists, posixpath.dirname(norm), names)
+        best = _best_list(_lists_of(text), posixpath.dirname(norm), names)
+    except RecursionError:
+        return [f"skip\t{esc(rel)}\tunreadable"]
     if best is None:
         return [f"no-list\t0\t0\t{esc(norm)}\t-"]
     (share, total), locator, entries, hits = best

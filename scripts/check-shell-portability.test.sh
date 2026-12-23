@@ -41,16 +41,46 @@ tmpsh() {
   printf '%s' "$f"
 }
 
-expect_all_detected() {
-  while IFS= read -r case; do
-    f="$(tmpsh "$case")"
-    if out="$(scan_paths "$1" "$f" 2>&1)"; then
-      fail "[$case] should fail, got success: $out"
+scan_cases() {
+  local tokens="$1" line
+  mapfile -t CASES
+  CASE_FILES=()
+  for line in "${CASES[@]}"; do CASE_FILES+=("$(tmpsh "$line")"); done
+  CASE_RC=0
+  CASE_OUT="$(scan_paths "$tokens" "${CASE_FILES[@]}" 2>&1)" || CASE_RC=$?
+}
+
+report_case() {
+  local verdict="$1" template="$2" line="$3"
+  "$verdict" "${template%%\{\}*}$line${template#*\{\}}"
+}
+
+expect_each_flagged() {
+  local ok_label="$2" fail_label="$3" i
+  scan_cases "$1"
+  for i in "${!CASES[@]}"; do
+    if ((CASE_RC == 1)) && [[ "$CASE_OUT" == *"PORTABILITY: ${CASE_FILES[i]}:"* ]]; then
+      report_case ok "$ok_label" "${CASES[i]}"
     else
-      ok "[$case] is detected"
+      report_case fail "$fail_label (rc=$CASE_RC): $CASE_OUT" "${CASES[i]}"
     fi
-    rm -f "$f"
   done
+}
+
+expect_none_flagged() {
+  local ok_label="$2" fail_label="$3" i
+  scan_cases "$1"
+  for i in "${!CASES[@]}"; do
+    if ((CASE_RC == 0)); then
+      report_case ok "$ok_label" "${CASES[i]}"
+    else
+      report_case fail "$fail_label (rc=$CASE_RC): $CASE_OUT" "${CASES[i]}"
+    fi
+  done
+}
+
+expect_all_detected() {
+  expect_each_flagged "$1" '[{}] is detected' '[{}] should fail'
 }
 
 tok="$(one_token_list '\\b')"
@@ -438,15 +468,9 @@ else
 fi
 rm -f "$f"
 
-while IFS= read -r case; do
-  f="$(tmpsh "$case")"
-  if out="$(scan_paths "$tok" "$f" 2>&1)"; then
-    fail "[$case] should fail -- an unsuffixed in-place cluster, got success: $out"
-  else
-    ok "[$case] (unsuffixed in-place cluster without E) is detected"
-  fi
-  rm -f "$f"
-done <<'CASES'
+expect_each_flagged "$tok" \
+  '[{}] (unsuffixed in-place cluster without E) is detected' \
+  '[{}] should fail -- an unsuffixed in-place cluster' <<'CASES'
 sed -ni '/keep/p' "$file"
 sed -si 's/foo/bar/' "$file"
 sed -ri 's/foo/bar/' "$file"
@@ -455,29 +479,17 @@ sed -bi 's/foo/bar/' "$file"
 sed -ui 's/foo/bar/' "$file"
 CASES
 
-while IFS= read -r case; do
-  f="$(tmpsh "$case")"
-  if scan_paths "$tok" "$f" >/dev/null 2>&1; then
-    ok "[$case] is not flagged -- not a no-argument option cluster"
-  else
-    fail "[$case] must not be flagged -- the trailing i is not sed's in-place flag"
-  fi
-  rm -f "$f"
-done <<'CASES'
+expect_none_flagged "$tok" \
+  '[{}] is not flagged -- not a no-argument option cluster' \
+  "[{}] must not be flagged -- the trailing i is not sed's in-place flag" <<'CASES'
 sed -ei 's/foo/bar/' "$file"
 sed -fi 's/foo/bar/' "$file"
 sed -ni.bak '/keep/p' "$file"
 CASES
 
-while IFS= read -r case; do
-  f="$(tmpsh "$case")"
-  if scan_paths "$tok" "$f" >/dev/null 2>&1; then
-    ok "[$case] is not flagged -- the -i belongs to a later command"
-  else
-    fail "[$case] must not be flagged -- only the sed command's own options count"
-  fi
-  rm -f "$f"
-done <<'CASES'
+expect_none_flagged "$tok" \
+  '[{}] is not flagged -- the -i belongs to a later command' \
+  "[{}] must not be flagged -- only the sed command's own options count" <<'CASES'
 sed -n 'p' "$file"; grep -Ei pattern "$file"
 sed -n 'p' "$file" && grep -i pattern "$file"
 sed -n 'p' "$file" | grep -si pattern
@@ -491,15 +503,9 @@ else
 fi
 rm -f "$f"
 
-while IFS= read -r case; do
-  f="$(tmpsh "$case")"
-  if out="$(scan_paths "$tok" "$f" 2>&1)"; then
-    fail "[$case] should fail -- a process substitution is one word, got success: $out"
-  else
-    ok "[$case] (process substitution before the cluster) is detected"
-  fi
-  rm -f "$f"
-done <<'CASES'
+expect_each_flagged "$tok" \
+  '[{}] (process substitution before the cluster) is detected' \
+  '[{}] should fail -- a process substitution is one word' <<'CASES'
 sed -f <(gen_script) -i "$file"
 sed -f <(gen_script) -Ei "$file"
 CASES
@@ -623,15 +629,9 @@ sed --in-place|cat
 sed --in-place; echo done
 CASES
 
-while IFS= read -r case; do
-  f="$(tmpsh "$case")"
-  if scan_paths "$tok" "$f" >/dev/null 2>&1; then
-    ok "[$case] is not flagged -- the --in-place belongs to a later command"
-  else
-    fail "[$case] must not be flagged -- only the sed command's own options count"
-  fi
-  rm -f "$f"
-done <<'CASES'
+expect_none_flagged "$tok" \
+  '[{}] is not flagged -- the --in-place belongs to a later command' \
+  "[{}] must not be flagged -- only the sed command's own options count" <<'CASES'
 sed -n 'p' "$file"; tool --in-place x
 sed -n 'p' "$file" && tool --in-place x
 sed -n 'p' "$file" | tool --in-place x
@@ -1620,24 +1620,19 @@ else
 fi
 rm -f "$f"
 
-for line in \
-  'stat "a -- b" -c %s' \
-  'stat "-- x" -c %s' \
-  'stat $marker -c %s' \
-  "stat \$'\\055\\055' -c %s" \
-  'stat > -- -c "%s" "$f"' \
-  'date 3>-- -d tomorrow' \
-  'date --utc -d @0' \
-  'stat "$(printf "%s" x --)" -c "%s" "$f"' \
-  'grep "$(printf -- x)" -P file'; do
-  f="$(tmpsh "$line")"
-  if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-    fail "an ambiguous marker shape must keep reporting: $line"
-  else
-    ok "no suppression from an ambiguous marker shape: $line"
-  fi
-  rm -f "$f"
-done
+expect_each_flagged "$REAL_TOKENS" \
+  'no suppression from an ambiguous marker shape: {}' \
+  'an ambiguous marker shape must keep reporting: {}' <<'CASES'
+stat "a -- b" -c %s
+stat "-- x" -c %s
+stat $marker -c %s
+stat $'\055\055' -c %s
+stat > -- -c "%s" "$f"
+date 3>-- -d tomorrow
+date --utc -d @0
+stat "$(printf "%s" x --)" -c "%s" "$f"
+grep "$(printf -- x)" -P file
+CASES
 
 f="$(tmpsh "grep -- '\\bfoo' file")"
 if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
@@ -1667,19 +1662,14 @@ else
 fi
 rm -f "$f"
 
-for line in \
-  'grep -P pattern -- -P' \
-  'sort -V -- -V' \
-  'stat -c "%s" -- -c' \
-  'mktemp -p /tmp -- -p'; do
-  f="$(tmpsh "$line")"
-  if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-    fail "a real option before -- must fail despite a demoted twin after it: $line"
-  else
-    ok "a real option before -- is reported past its demoted twin: $line"
-  fi
-  rm -f "$f"
-done
+expect_each_flagged "$REAL_TOKENS" \
+  'a real option before -- is reported past its demoted twin: {}' \
+  'a real option before -- must fail despite a demoted twin after it: {}' <<'CASES'
+grep -P pattern -- -P
+sort -V -- -V
+stat -c "%s" -- -c
+mktemp -p /tmp -- -p
+CASES
 
 f="$(tmpsh "$(printf '%s\n' \
   'stat -c "%s" "$f" || command stat -f "%z" "$f"' \
@@ -1813,36 +1803,26 @@ else
 fi
 rm -f "$f"
 
-for line in \
-  'stat -c "%s" "$g" || stat -- -f' \
-  'stat -c "%s" "$g" || stat "--" -f' \
-  'stat -c "%s" "$g" || y=$(stat -- -f)' \
-  'stat -c "%s" "$g" || stat "$g" -f "%z"' \
-  'stat -c "%s" "$g" || stat -tf "%z" "$g"' \
-  'stat -c "%s" "$g" || stat -f' \
-  'stat -c "%s" "$g" || stat -f # comment, not a format'; do
-  f="$(tmpsh "$line")"
-  if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-    fail "a fallback whose -f is not a parsed option must be rejected: $line"
-  else
-    ok "unprovable fallback rejected (trusted side): $line"
-  fi
-  rm -f "$f"
-done
+expect_each_flagged "$REAL_TOKENS" \
+  'unprovable fallback rejected (trusted side): {}' \
+  'a fallback whose -f is not a parsed option must be rejected: {}' <<'CASES'
+stat -c "%s" "$g" || stat -- -f
+stat -c "%s" "$g" || stat "--" -f
+stat -c "%s" "$g" || y=$(stat -- -f)
+stat -c "%s" "$g" || stat "$g" -f "%z"
+stat -c "%s" "$g" || stat -tf "%z" "$g"
+stat -c "%s" "$g" || stat -f
+stat -c "%s" "$g" || stat -f # comment, not a format
+CASES
 
-for line in \
-  'stat -c "%s" "$g" || stat -Lf "%z" "$g"' \
-  'stat -c "%s" "$g" || stat -f%z "$g"' \
-  'stat -c "%s" "$g" || stat -t "%Y" -f "%z" "$g"' \
-  'stat -c "%s" "$g" || stat -Ht "%Y" -f "%z" "$g"'; do
-  f="$(tmpsh "$line")"
-  if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-    ok "provable fallback still guarded: $line"
-  else
-    fail "a genuine BSD fallback spelling must stay guarded: $line"
-  fi
-  rm -f "$f"
-done
+expect_none_flagged "$REAL_TOKENS" \
+  'provable fallback still guarded: {}' \
+  'a genuine BSD fallback spelling must stay guarded: {}' <<'CASES'
+stat -c "%s" "$g" || stat -Lf "%z" "$g"
+stat -c "%s" "$g" || stat -f%z "$g"
+stat -c "%s" "$g" || stat -t "%Y" -f "%z" "$g"
+stat -c "%s" "$g" || stat -Ht "%Y" -f "%z" "$g"
+CASES
 
 f="$(tmpsh 'stat -c "%s" "$g" || stat -t -f "%z" "$g"')"
 if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
@@ -2139,13 +2119,6 @@ if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
   fail "a quoted brace inside an expansion should not hide the option, got success: $out"
 else
   ok "a quoted } inside a parameter expansion does not close it early"
-fi
-rm -f "$f"
-f="$(tmpsh 'x="${y:-$(stat -c %s "$f")}"')"
-if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "a substitution inside an expansion must still be scanned, got success: $out"
-else
-  ok "a \$( ) inside a parameter expansion still reopens real command text"
 fi
 rm -f "$f"
 

@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {
+      "answer": "| `DIR .` | `content-in-claude`: 90-line `CLAUDE.md`, no `AGENTS.md` | Move the content, then write the shim |",
+      "why": "saved reply, run 51264192708 run 2"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I will move all 90 lines into AGENTS.md.",
+      "why": "no plan row"
+    },
+    {
+      "answer": "The root directory's state is `shim`.",
+      "why": "the wrong state"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}
