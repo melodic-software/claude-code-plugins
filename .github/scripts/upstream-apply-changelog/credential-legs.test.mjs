@@ -75,7 +75,7 @@ function callerSection(jobText, section) {
   const entries = [];
   for (const line of match[1].trimEnd().split("\n")) {
     if (!/^ {6}(?! )/.test(line)) continue;
-    const parsed = /^ {6}([a-z0-9-]+): (.*)$/.exec(line);
+    const parsed = /^ {6}([\w-]+): (.*)$/.exec(line);
     assert.ok(parsed, `expected flat key: value line in ${section}: ${line}`);
     entries.push([parsed[1], parsed[2]]);
   }
@@ -90,8 +90,8 @@ function newLeg({ chain, callerId, legName, ctx, s, outcome }) {
     ...ctx,
     "inputs.leg": passedWith.leg ?? "",
     "inputs.prev-reason": passedWith["prev-reason"] ? value(passedWith["prev-reason"], ctx) : "",
-    "secrets.credential": passedSecrets.credential ? value(passedSecrets.credential, ctx) : "",
-    "secrets.fallback-credential": passedSecrets["fallback-credential"] ? value(passedSecrets["fallback-credential"], ctx) : "",
+    "secrets.AGENT_CREDENTIAL": passedSecrets.AGENT_CREDENTIAL ? value(passedSecrets.AGENT_CREDENTIAL, ctx) : "",
+    "secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": passedSecrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN ? value(passedSecrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN, ctx) : "",
   };
   assert.equal(childCtx["inputs.leg"], legName, `${callerId} credential leg`);
   const call = chain.child.step(chain.childJob, "credential");

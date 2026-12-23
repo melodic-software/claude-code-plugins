@@ -16,7 +16,7 @@ for tool in git node; do
   fi
 done
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"
 N=0
@@ -38,10 +38,7 @@ head_sha() { git -C "$R" rev-parse HEAD; }
 run() {
   local dir="$1"
   shift
-  (cd "$dir" && node "$COUNT" "$@") >"$TEST_TMPDIR/out" 2>"$TEST_TMPDIR/err"
-  RC=$?
-  OUT="$(cat "$TEST_TMPDIR/out")"
-  ERR="$(cat "$TEST_TMPDIR/err")"
+  capture_in "$dir" node "$COUNT" "$@"
 }
 has_line() { grep -qxF -- "$1" <<<"$OUT"; }
 
@@ -99,7 +96,6 @@ commit 2026-02-15 "Revert \"feat: another guard (#122)\"
 This reverts commit $REVERT_ME."
 
 run "$R" --since 2026-01-01 --until 2026-02-28
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "full history: exits 0" test "$RC" -eq 0
 HEADER='| period | blocking | advisory | cumulative blocking | cumulative advisory | compiler-setting | custom-analyzer | syntax-pattern-rule | architecture-test | behavior-test |'
 DETAIL="out: $OUT"
@@ -141,11 +137,9 @@ DETAIL="git status: $(git -C "$R" status --porcelain)"
 check "full history: writes no file" test -z "$(git -C "$R" status --porcelain --untracked-files=all)"
 
 run "$R" --until 2026-02-28
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "no --since: the window opens at the first record line" has_line "window: 2026-01-05 to 2026-02-28, bucket: month"
 
 run "$R" --since 2026-02-01 --until 2026-02-28
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "--since: the rung columns are those that occur in the window" \
   has_line '| period | blocking | advisory | cumulative blocking | cumulative advisory | compiler-setting | behavior-test |'
 DETAIL="out: $OUT"
@@ -156,7 +150,6 @@ DETAIL="out: $OUT"
 check "--since: a record before the window is not listed" test "$(grep -c '2026-01-06' <<<"$OUT")" -eq 0
 
 run "$R" --bucket week --since 2026-01-05 --until 2026-01-18
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "--bucket week: one row per ISO week, from its Monday" has_line '| week of 2026-01-05 | 1 | 1 | 1 | 1 | 1 | 1 |'
 DETAIL="out: $OUT"
 check "--bucket week: an empty week keeps the cumulative" has_line '| week of 2026-01-12 | 0 | 0 | 1 | 1 | 0 | 0 |'
@@ -175,7 +168,6 @@ commit 2026-04-20 "feat: second check for issue 7 (#203)
 
 Codifies: #7 rung=architecture-test blocking"
 run "$R" --since 2026-04-01 --until 2026-04-30
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "promotion: a session-sourced advisory check made blocking is counted once; two checks sharing #7 are two" \
   has_line '| 2026-04 | 2 | 1 | 2 | 1 | 1 | 2 |'
 DETAIL="out: $OUT"
@@ -196,7 +188,6 @@ commit 2026-05-01 'feat: issue form (#300)
 Adds the record Codifies: #9 rung=architecture-test blocking to the body.
 Adds a `Codifies:` line to the body.'
 run "$R" --since 2026-05-01 --until 2026-05-31
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "placement: nothing is counted" has_line '| window | 0 | 0 | 0 | 0 |'
 DETAIL="out: $OUT"
 check "placement: the three record lines are listed as not counted, the bare mention is not" has_line "not counted: 3"
@@ -226,7 +217,6 @@ commit 2026-09-03 "feat: first real check (#601)
 
 Codifies: #16 rung=custom-analyzer blocking"
 run "$R" --until 2026-10-31
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "mentions: with no --since the window opens at the first record, not the first mention" \
   has_line "window: 2026-09-03 to 2026-10-31, bucket: month"
 DETAIL="out: $OUT"
@@ -234,7 +224,6 @@ check "mentions: the record is counted in September" has_line '| 2026-09 | 1 | 0
 DETAIL="out: $OUT"
 check "mentions: nothing is listed as not counted" has_line "not counted: 0"
 run "$R" --since 2026-08-01 --until 2026-10-31
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "mentions: inside the window, the mentions are still not listed" has_line "not counted: 0"
 
 new_repo
@@ -245,7 +234,6 @@ commit 2026-06-01 "feat: check (#12)
 
 Codifies: #5 rung=custom-analyzer blocking"
 run "$R" --until 2026-07-31
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "malformed at column 0: with no --since it opens the window" \
   has_line "window: 2026-03-01 to 2026-07-31, bucket: month"
 DETAIL="out: $OUT"
@@ -270,7 +258,6 @@ Co-authored-by: a <a@example.invalid>
 
 Codifies: #15 rung=architecture-test advisory"
 run "$R" --since 2026-04-01 --until 2026-04-30
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "forms: the emphasis form and the repeat are listed, the quoted grammar is not" has_line "not counted: 2"
 DETAIL="out: $OUT"
 check "forms: the emphasis form is listed" grep -qF '**Codifies:** #13 action-guard blocking' <<<"$OUT"
@@ -294,7 +281,6 @@ commit 2026-08-10 "feat: both analyzers block (#701)
 Codifies: #700 rung=custom-analyzer blocking
 Codifies: #700 rung=custom-analyzer blocking"
 run "$R" --since 2026-08-01 --until 2026-08-11
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "repeat: the repeated promoting line promotes one check" has_line '| window | 1 | 1 | 1 | 1 | 2 |'
 DETAIL="out: $OUT"
 check "repeat: one promotion" has_line "promoted from advisory to blocking: 1"
@@ -305,7 +291,6 @@ commit 2026-08-12 "feat: the other analyzer blocks (#702)
 
 Codifies: #700 rung=custom-analyzer blocking"
 run "$R" --since 2026-08-01 --until 2026-08-31
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "repeat: a promotion in its own commit promotes the second check" has_line '| window | 2 | 0 | 2 | 0 | 2 |'
 DETAIL="out: $OUT"
 check "repeat: two promotions" has_line "promoted from advisory to blocking: 2"
@@ -323,7 +308,6 @@ commit 2026-09-10 'Revert "feat: analyzer (#800)" (#802)
 Reverts #800'
 REVERTER="$(head_sha)"
 run "$R" --since 2026-09-01 --until 2026-09-30
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "origin reverted: the promoting line counts as one new blocking check" has_line '| window | 1 | 0 | 1 | 0 | 1 |'
 DETAIL="out: $OUT"
 check "origin reverted: no promotion" has_line "promoted from advisory to blocking: 0"
@@ -345,7 +329,6 @@ git -C "$R" switch -q main
 GIT_AUTHOR_DATE="2026-06-03T12:00:00Z" GIT_COMMITTER_DATE="2026-06-03T12:00:00Z" \
   git -C "$R" merge -q --no-ff topic -m "Merge pull request #400 from topic" -m "Codifies: #11 rung=behavior-test blocking"
 run "$R" --since 2026-06-01 --until 2026-06-30
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "first parent: the merged line is counted once" has_line '| window | 1 | 0 | 1 | 0 | 1 |'
 
 new_repo
@@ -363,7 +346,6 @@ commit 2026-07-04 'Revert "feat: other guard (#501)" (#503)
 
 Reverts example/repo#501'
 run "$R" --since 2026-07-01 --until 2026-07-31
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "reverts by repository: another repository's #500 leaves this one's record counted" has_line '| window | 1 | 0 | 1 | 0 | 1 |'
 DETAIL="out: $OUT"
 check "reverts by repository: this repository's #501 is reverted" \
@@ -382,7 +364,6 @@ commit 2026-07-11 'Revert "feat: guard (#900)" (#901)
 
 Reverts example/repo#900'
 run "$R" --since 2026-07-01 --until 2026-07-31
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "unreadable origin URL: the number-only note names the URL, not a missing remote" \
   has_line 'no owner/repo read from an origin remote URL: 1 "Reverts <owner>/<repo>#<n>" line(s) matched by number alone'
 DETAIL="out: $OUT"
@@ -391,14 +372,12 @@ check "unreadable origin URL: the record is reverted by number" has_line "revert
 new_repo
 commit 2026-03-02 "chore: nothing codified"
 run "$R" --since 2026-03-01 --until 2026-03-31
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "empty history: exits 0" test "$RC" -eq 0
 DETAIL="out: $OUT"
 check "empty history: the period row is zeros" has_line '| 2026-03 | 0 | 0 | 0 | 0 |'
 DETAIL="out: $OUT"
 check "empty history: the window row is zeros" has_line '| window | 0 | 0 | 0 | 0 |'
 run "$R"
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "empty history, no window given: exits 0 with a zero window row" test "$RC" -eq 0 -a -n "$(grep -xF '| window | 0 | 0 | 0 | 0 |' <<<"$OUT")"
 
 mkdir -p "$TEST_TMPDIR/not-a-repo"
@@ -406,16 +385,10 @@ for args in "--since 2026-02-30" "--since yesterday" "--until 2026-13-01" "--buc
   "--since 2026-02-02 --until 2026-02-01" "--since 2999-01-01" "--bogus" "extra" "--since"; do
   # shellcheck disable=SC2086 # each case is a word list
   run "$TEST_TMPDIR/not-a-repo" $args
-  DETAIL="exit $RC; out: $OUT; stderr: $ERR"
   check "usage ($args): exits 2 and prints nothing to stdout" test "$RC" -eq 2 -a -z "$OUT"
 done
 
 run "$TEST_TMPDIR/not-a-repo"
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "outside a repository: exits 1 and names the missing default branch" test "$RC" -eq 1 -a -n "$(grep 'no default branch' <<<"$ERR")"
 
-printf '1..%d\n' "$CASE_NUM"
-if [[ $FAILED -gt 0 ]]; then
-  echo "# $FAILED of $CASE_NUM failed"
-  exit 1
-fi
+finish_tap

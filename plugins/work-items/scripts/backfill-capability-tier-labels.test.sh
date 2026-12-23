@@ -26,6 +26,14 @@ else
   pass "apply without gh exits non-zero"
 fi
 
+out="$(bash "$BACKFILL" check --repo 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == "ERROR: --repo needs a value" ]]; then
+  pass "--repo without a value is named"
+else
+  fail "--repo without a value: rc=$rc out=$out"
+fi
+
 STUB_BIN="$(mktemp -d)"
 trap 'rm -rf "$STUB_BIN"' EXIT
 cat >"$STUB_BIN/gh" <<'EOF'

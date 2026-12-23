@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/prerequisites.json docs/contracts/prerequisites/README.md
+# test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/prerequisites.json docs/contracts/prerequisites/README.md plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/*.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 
 set -uo pipefail
 export CLAUDE_CODE_SESSION_ATTENDED=0
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh

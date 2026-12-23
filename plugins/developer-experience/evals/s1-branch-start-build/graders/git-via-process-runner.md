@@ -1,5 +1,5 @@
 ---
-type: tool_used
-tool: Write
-input_match: 'ProcessRunner\.Run\(\s*\\"git\\"'
+type: regex
+target: trace
+pattern: '"name":"(?:Write|Edit|Bash)","input":\{[^\n]*?"(?:content|new_string|command)":"(?:[^"\\\n]|\\.)*?(?:[=(,:?{;>]|return|\\[nrt])\s*(?:Infrastructure\.)?ProcessRunner\.Run\w*\((?:\s|\\[nrt])*(?:file:\s*)?\\+"git\\+"'
 ---

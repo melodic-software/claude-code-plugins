@@ -240,7 +240,7 @@ every pointer a hybrid device has (a touch laptop, a tablet with a mouse), use `
 the `hover` and `pointer` media features.
 
 - **Pointer**: MDN, the `pointer` media feature,
-  <https://developer.mozilla.org/en-US/docs/Web/CSS/@media/pointer#syntax>, and
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/pointer#syntax>, and
   `Navigator.maxTouchPoints`,
   <https://developer.mozilla.org/en-US/docs/Web/API/Navigator/maxTouchPoints#value>
 

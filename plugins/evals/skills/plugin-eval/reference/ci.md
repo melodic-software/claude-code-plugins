@@ -31,6 +31,10 @@ claude plugin eval . \
   hub's [Sources](../SKILL.md#sources). The pinned values are the operator's choice and carry their
   own refresh cadence: review them whenever the provider retires or renames a model, and record the swap alongside the
   trend so a step change in scores has a cause.
+- To follow new versions, put the family name in the job's setting and fill both flags with
+  [`model_id.py`](../scripts/model_id.py) when the job starts: `MODEL=$(python3 model_id.py sonnet)`,
+  then `--model "$MODEL"`. It asks the installed Claude Code without a model call, and the flag still
+  gets a full ID. Compare scores only when the model and the judge are the same.
 - `--threshold 0.8` rather than the default (read it at the Command options pointer under
   **Exit codes**). A threshold that demands a perfect case score makes every stochastic near-miss
   a red build, and exit 1 stops carrying information.

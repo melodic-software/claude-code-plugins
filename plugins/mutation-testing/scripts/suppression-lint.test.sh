@@ -77,11 +77,9 @@ RECORD
 
 run 0 "a valid record passes" "$valid"
 has "ok 846675cd2cbd91bd" "the single-site entry reports ok"
-has "ok 2b9ccfdf16a06d53" "the two-site entry reports ok"
+has "ok 2b9ccfdf16a06d53" "the two-site entry reports ok, its sites hashed in sorted order, not file order"
 has "entries=2 ok=2 failed=0" "the summary counts both entries"
 lacks "accepted kinds:" "a clean run does not print the vocabulary"
-
-run 0 "sites hash in sorted order, not file order" "$valid"
 
 bytesort="$WORK/bytesort.md"
 cat >"$bytesort" <<'RECORD'
@@ -284,79 +282,35 @@ suppressions:
 ```
 RECORD
 
-baddate="$WORK/bad-date.md"
-cat >"$baddate" <<'RECORD'
-```yaml
-suppressions:
-  846675cd2cbd91bd:
-    check: mutation-testing/operator/SBR
-    claim: arid(kind=log-call)
-    sites:
-      - surface: src/pricing.ts
-        anchor/v1: "e:9f1c2a3b:4d5e6f70"
-    reason: "Structured-logging call; the suite asserts on no log emission."
-    date: yesterday
-```
-RECORD
-
-run 1 "a nonempty non-ISO date is malformed" "$baddate"
-has "malformed 846675cd2cbd91bd" "a non-ISO date names the entry"
-has "date is not ISO-8601 (YYYY-MM-DD): yesterday" "the non-ISO value is named"
-lacks "ok 846675cd2cbd91bd" "a non-ISO date is not reported ok"
-
-outofrange="$WORK/out-of-range-date.md"
-cat >"$outofrange" <<'RECORD'
-```yaml
-suppressions:
-  846675cd2cbd91bd:
-    check: mutation-testing/operator/SBR
-    claim: arid(kind=log-call)
-    sites:
-      - surface: src/pricing.ts
-        anchor/v1: "e:9f1c2a3b:4d5e6f70"
-    reason: "Structured-logging call; the suite asserts on no log emission."
-    date: 2026-13-45
-```
-RECORD
-
-run 1 "an ISO-shaped date outside the calendar ranges is malformed" "$outofrange"
-has "malformed 846675cd2cbd91bd" "an out-of-range date names the entry"
-has "date is not ISO-8601 (YYYY-MM-DD): 2026-13-45" "the out-of-range value is named"
-lacks "ok 846675cd2cbd91bd" "an out-of-range date is not reported ok"
-
-feb31="$WORK/feb-31-date.md"
-cat >"$feb31" <<'RECORD'
-```yaml
-suppressions:
-  846675cd2cbd91bd:
-    check: mutation-testing/operator/SBR
-    claim: arid(kind=log-call)
-    sites:
-      - surface: src/pricing.ts
-        anchor/v1: "e:9f1c2a3b:4d5e6f70"
-    reason: "Structured-logging call; the suite asserts on no log emission."
-    date: 2026-02-31
-```
-RECORD
-
-run 1 "an ISO-shaped date that is not a real day is malformed" "$feb31"
-has "malformed 846675cd2cbd91bd" "a February 31st names the entry"
-has "date is not ISO-8601 (YYYY-MM-DD): 2026-02-31" "the impossible day is named"
-lacks "ok 846675cd2cbd91bd" "a February 31st is not reported ok"
-
 calendar_case() {
   local record="$WORK/calendar-$2.md"
-  printf 'suppressions:\n  846675cd2cbd91bd:\n    check: mutation-testing/operator/SBR\n    claim: arid(kind=log-call)\n    sites:\n      - surface: src/pricing.ts\n        anchor/v1: "e:9f1c2a3b:4d5e6f70"\n    reason: "Structured-logging call; the suite asserts on no log emission."\n    date: %s\n' "$2" >"$record"
+  cat >"$record" <<RECORD
+\`\`\`yaml
+suppressions:
+  846675cd2cbd91bd:
+    check: mutation-testing/operator/SBR
+    claim: arid(kind=log-call)
+    sites:
+      - surface: src/pricing.ts
+        anchor/v1: "e:9f1c2a3b:4d5e6f70"
+    reason: "Structured-logging call; the suite asserts on no log emission."
+    date: $2
+\`\`\`
+RECORD
   run "$1" "$3" "$record"
   if [[ "$1" -eq 0 ]]; then
     has "ok 846675cd2cbd91bd" "$2 is reported ok"
     lacks "date is not ISO-8601" "$2 is not named as a date defect"
   else
+    has "malformed 846675cd2cbd91bd" "$2 names the entry"
     has "date is not ISO-8601 (YYYY-MM-DD): $2" "$2 is named as the date defect"
     lacks "ok 846675cd2cbd91bd" "$2 is not reported ok"
   fi
 }
 
+calendar_case 1 yesterday "a nonempty non-ISO date is malformed"
+calendar_case 1 2026-13-45 "an ISO-shaped date outside the calendar ranges is malformed"
+calendar_case 1 2026-02-31 "an ISO-shaped date that is not a real day is malformed"
 calendar_case 1 2026-04-31 "the 31st of a 30-day month is malformed"
 calendar_case 1 2023-02-29 "February 29th of a common year is malformed"
 calendar_case 0 2024-02-29 "February 29th of a leap year is a real day"

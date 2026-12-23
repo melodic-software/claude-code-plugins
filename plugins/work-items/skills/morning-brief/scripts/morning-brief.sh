@@ -6,7 +6,7 @@
 #   5  every section was unreadable; the brief carries no data
 #   6  brief rendered, but at least one section was unreadable
 
-# shellcheck disable=SC2329  # the per-section fetch functions are dispatched by name through resolve_source/gql_or_rest, which ShellCheck cannot follow
+# shellcheck disable=SC2329  # the per-section fetch functions are dispatched by name through resolve_section/gql_or_rest, which ShellCheck cannot follow
 set -uo pipefail
 
 DEFAULT_QUEUE_LABELS=(
@@ -177,6 +177,7 @@ require_percent() {
 }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
 # shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/billing-endpoint.sh
 source "$SCRIPT_DIR/lib/billing-endpoint.sh" || exit 4
 
@@ -312,7 +313,7 @@ have jq || {
 
 CONFIG_SOURCES=()
 # shellcheck source=plugins/work-items/lib/gh.sh
-source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" || exit 4
+source "$PLUGIN_ROOT/lib/gh.sh" || exit 4
 # shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/section-source.sh
 source "$SCRIPT_DIR/lib/section-source.sh" || exit 4
 config_home() {
@@ -332,7 +333,7 @@ config_layer() {
     printf 'morning-brief: %s is a symlink; that layer is skipped\n' "$file" >&2
     return 0
   fi
-  if ! out="$(awk -f "$SCRIPT_DIR/lib/yaml-subset.awk" "$file" 2>/dev/null)"; then
+  if ! out="$(awk -f "$PLUGIN_ROOT/lib/yaml-subset.awk" "$file" 2>/dev/null)"; then
     msg="$(cut -f2- <<<"$out" | tr '\t' ' ')"
     [[ "$msg" == *[[:cntrl:]]* ]] && printf -v msg '%q' "$msg"
     printf 'morning-brief: %s could not be parsed (%s); that layer is skipped\n' "$file" "$msg" >&2
@@ -345,7 +346,7 @@ binding_decision_label() {
   local out
   [[ -f "$1" && ! -L "$1" ]] || return 0
   out="$(sed -E "s/^( *[\"']?owner-decision[\"']?[[:blank:]]*:)[[:blank:]]+(null|Null|NULL|~)([[:blank:]]+#.*|[[:space:]]*)\$/\1 \"\"/" "$1" |
-    awk -f "$SCRIPT_DIR/lib/yaml-subset.awk" 2>/dev/null)" || return 0
+    awk -f "$PLUGIN_ROOT/lib/yaml-subset.awk" 2>/dev/null)" || return 0
   awk -F'\t' '$1 == "tracker.config.role_labels.owner-decision" && $2 !~ /[[:cntrl:]]/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$out"
 }
 CONFIG_TEAM=""
@@ -751,7 +752,7 @@ status_model() {
       LAST_ERR="Work status model (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
       return 1
     }
-    awk -f "$SCRIPT_DIR/lib/yaml-subset.awk" "$WORK/pipeline.yaml" >"$WORK/pipeline.flat" 2>/dev/null || {
+    awk -f "$PLUGIN_ROOT/lib/yaml-subset.awk" "$WORK/pipeline.yaml" >"$WORK/pipeline.flat" 2>/dev/null || {
       LAST_ERR="docs/conventions/pr-pipeline.yaml could not be parsed"
       return 1
     }
@@ -2048,11 +2049,7 @@ AGENT_DECIDED_UNCONFIRMED=""
 fetch_agent_decided_live() {
   local pages="$1" part="$WORK/agent-decided.part" since state
   if [[ -z "$AGENT_DECIDED_LANE_ID" ]]; then
-    fetch_pipeline || {
-      LAST_ERR="lane identity (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
-      return 1
-    }
-    AGENT_DECIDED_LANE_ID="$(fetch_lane_identity)"
+    fetch_lane_identity AGENT_DECIDED_LANE_ID || return 1
   fi
   since="$(gql_stamp "$AGENT_DECIDED_CUTOFF" 00)"
   : >"$pages"
@@ -2475,8 +2472,11 @@ fetch_touch_pages() {
 }
 
 fetch_lane_identity() {
-  fetch_pipeline || return 1
-  awk '/^[^[:space:]#]/ { top = $0 } top ~ /^merge:/ && /^[[:space:]]+agent-identity:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/["'"'"']/, ""); print; exit }' "$WORK/pipeline.yaml"
+  fetch_pipeline || {
+    LAST_ERR="lane identity (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
+    return 1
+  }
+  printf -v "$1" '%s' "$(awk '/^[^[:space:]#]/ { top = $0 } top ~ /^merge:/ && /^[[:space:]]+agent-identity:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/["'"'"']/, ""); print; exit }' "$WORK/pipeline.yaml")"
 }
 
 # shellcheck disable=SC2016  # jq program, not shell
@@ -2592,10 +2592,7 @@ fetch_touches_live() {
   fi
   TOUCHES_LANE_ID="$LANE_IDENTITY_ARG"
   if [[ -z "$TOUCHES_LANE_ID" ]]; then
-    TOUCHES_LANE_ID="$(fetch_lane_identity)" || {
-      LAST_ERR="lane identity (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
-      return 1
-    }
+    fetch_lane_identity TOUCHES_LANE_ID || return 1
   fi
   fetch_touch_pages "$pages" "$TOUCHES_FETCH_START"
 }

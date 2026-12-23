@@ -23,8 +23,8 @@ export const DENSIFICATION_SIGNALS = [
   { pattern: /\btypescript\b/i, reason: "code" },
   { pattern: /\bjavascript\b/i, reason: "code" },
   { pattern: /\bpython\b/i, reason: "code" },
-  { pattern: /\bC#\b/i, reason: "code" },
-  { pattern: /\b\.NET\b/i, reason: "code" },
+  { pattern: /\bC#/i, reason: "code" },
+  { pattern: /\.NET\b/i, reason: "code" },
 ];
 
 /**
@@ -38,14 +38,15 @@ export function findDensificationWindows(cues) {
   const windows = [];
 
   for (const cue of cues) {
-    const signal = DENSIFICATION_SIGNALS.find(({ pattern }) => pattern.test(cue.text));
-    if (!signal) continue;
-    windows.push({
-      startSec: Math.max(0, cue.startSec - DEFAULT_WINDOW_PADDING_SEC),
-      endSec: cue.endSec + DEFAULT_WINDOW_PADDING_SEC,
-      densityMultiplier: signal.multiplier ?? DEFAULT_DENSITY_MULTIPLIER,
-      reason: signal.reason,
-    });
+    for (const { pattern, reason, multiplier } of DENSIFICATION_SIGNALS) {
+      if (!pattern.test(cue.text)) continue;
+      windows.push({
+        startSec: Math.max(0, cue.startSec - DEFAULT_WINDOW_PADDING_SEC),
+        endSec: cue.endSec + DEFAULT_WINDOW_PADDING_SEC,
+        densityMultiplier: multiplier ?? DEFAULT_DENSITY_MULTIPLIER,
+        reason,
+      });
+    }
   }
 
   return mergeOverlappingWindows(windows);
@@ -68,7 +69,7 @@ export function mergeOverlappingWindows(windows) {
     if (last && current.startSec <= last.endSec) {
       last.endSec = Math.max(last.endSec, current.endSec);
       last.densityMultiplier = Math.max(last.densityMultiplier, current.densityMultiplier);
-      if (last.reason !== current.reason) {
+      if (!last.reason.split("+").includes(current.reason)) {
         last.reason = `${last.reason}+${current.reason}`;
       }
     } else {

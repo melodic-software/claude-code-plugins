@@ -13,7 +13,7 @@ fail() {
   printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
 }
 assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi
+  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi
 }
 assert_exit() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected exit $2, got $3"; fi
@@ -21,14 +21,20 @@ assert_exit() {
 assert_contains() {
   case "$2" in
     *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3" ;;
+    *) fail "$1" "expected to contain: $3 (got: $2)" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-    *"$3"*) fail "$1" "unexpected substring: $3" ;;
+    *"$3"*) fail "$1" "unexpected substring: $3 (got: $2)" ;;
     *) pass "$1" ;;
   esac
+}
+assert_file() {
+  if [[ -f "$2" ]]; then pass "$1"; else fail "$1" "no such file: $2"; fi
+}
+assert_no_path() {
+  if [[ ! -e "$2" ]]; then pass "$1"; else fail "$1" "still present: $2"; fi
 }
 report_and_exit() {
   if [[ "$FAILED" -eq 0 ]]; then

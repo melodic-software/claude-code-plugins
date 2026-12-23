@@ -110,8 +110,8 @@ gh_identity() {
     printf 'unavailable (gh not found)'
     return
   fi
-  login="$(gh api user --jq '.login' 2>/dev/null | tr -d '\r')"
-  id="$(gh api user --jq '.id' 2>/dev/null | tr -d '\r')"
+  login="$(gh api user --jq '.login' 2>/dev/null | tr -d '\r')" || login=""
+  id="$(gh api user --jq '.id' 2>/dev/null | tr -d '\r')" || id=""
   if [[ -z "$login" ]]; then
     printf 'unavailable (gh api user failed — not authenticated?)'
     return

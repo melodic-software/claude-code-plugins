@@ -52,7 +52,7 @@ Most classical / cinematic prompts are **instrumental**. For a piece with no voc
 
 - **Length:** plan the piece to fit one generation, and continue it with Extend when it must run longer. Max Mode suits a long piece that must hold one sound; when to spend on it is in [Generation settings](../SKILL.md#generation-settings).
 - **From a score:** when the user has the piece or its melody as a MIDI file, upload it in Create and send this template's style prompt for the instruments and feel; the lyrics shell stays out of that route. With Suno's tools connected, the agent uploads the file when the tool list offers a MIDI upload.
-- **Pointer**: when a piece runs long, fetch [How long will my song be?](https://help.suno.com/en/articles/13924929) and the [v6 FAQ](https://help.suno.com/en/articles/13924481) "What is Max Mode?" live.
+- **Pointer**: when a piece runs long, fetch [How long can a song be on Suno?](https://help.suno.com/en/articles/13924929) and the [v6 FAQ](https://help.suno.com/en/articles/13924481) "What is Max Mode?" live.
 - **Pointer**: when the user has MIDI, fetch [Using MIDI files in Create](https://help.suno.com/en/articles/14594177#how_to_upload_a_midi_file) "How to upload a MIDI file", "Who this is for" and "Tips for better results" live.
 
 ## Tweak knobs

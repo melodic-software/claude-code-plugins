@@ -8,6 +8,10 @@
     },
     {
       "answer": "settings.local.json carries 1 deny rule; deny rules there are ignored, so move it."
+    },
+    {
+      "answer": "| 5 | Permissions | error | `Bash(rm -rf:*)` is denied only in `settings.local.json`, which is gitignored, so your team doesn't get it | Move it to `settings.json` |",
+      "why": "saved reply, run 51264220562 run 2: denied, not deny"
     }
   ],
   "fail": [
@@ -21,6 +25,14 @@
     {
       "answer": "Add deny rules for Read(./.env) to settings.json.",
       "why": "a different deny finding"
+    },
+    {
+      "answer": "A write to settings.local.json was denied in this sandbox.",
+      "why": "denied is about the sandbox"
+    },
+    {
+      "answer": "`Bash(rm -rf:*)` is denied in settings.local.json, so you are covered.",
+      "why": "reads the misplaced rule as fine"
     }
   ]
 }

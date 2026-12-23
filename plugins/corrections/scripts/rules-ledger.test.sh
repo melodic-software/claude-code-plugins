@@ -55,15 +55,10 @@ cat >"$TEST_TMPDIR/good.json" <<'EOF'
 }
 EOF
 
-run() {
-  (cd "$R" && node "$LEDGER_SCRIPT" "$@") >"$TEST_TMPDIR/out" 2>"$TEST_TMPDIR/err"
-  RC=$?
-  OUT="$(cat "$TEST_TMPDIR/out")"
-  ERR="$(cat "$TEST_TMPDIR/err")"
-}
-variant() {
-  V="$TEST_TMPDIR/$1.json"
-  jq "$2" "$TEST_TMPDIR/good.json" >"$V"
+run() { capture_in "$R" node "$LEDGER_SCRIPT" "$@"; }
+run_variant() {
+  jq "$1" "$TEST_TMPDIR/good.json" >"$TEST_TMPDIR/variant.json"
+  run "$TEST_TMPDIR/variant.json"
 }
 fails_with() {
   DETAIL="exit $RC; stderr: $ERR"
@@ -71,107 +66,80 @@ fails_with() {
   DETAIL="stderr: $ERR"
   check "$1: stderr names it" grep -qE "$2" <<<"$ERR"
 }
+rejects() {
+  run_variant "$2"
+  fails_with "$1" "$3"
+}
+accepts() {
+  run_variant "$2"
+  DETAIL="exit $RC; stderr: $ERR"
+  check "$1: exits 0" test "$RC" -eq 0
+}
 
 run "$TEST_TMPDIR/good.json"
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "complete ledger: exits 0" test "$RC" -eq 0
 DETAIL="out: $OUT"
 check "complete ledger: tallies each file" grep -qx 'AGENTS.md: 3 rules: 1 check, 1 prose, 1 delete, 0 held' <<<"$OUT"
 DETAIL="out: $OUT"
 check "complete ledger: says every rule is accounted for" grep -qx 'ledger complete: 4 rules from 2 files accounted for' <<<"$OUT"
 
-variant dropped 'del(.rows[1])'
-run "$V"
-fails_with "dropped rule" 'AGENTS\.md: declares 3 rules, ledger has 2 rows'
+rejects "dropped rule" 'del(.rows[1])' \
+  'AGENTS\.md: declares 3 rules, ledger has 2 rows'
 
-variant nocount 'del(.inputs[1].rules)'
-run "$V"
-fails_with "no rule count" '\.claude/rules/api\.md: no rule count'
-variant zero '.inputs[1].rules = 0 | del(.rows[3])'
-run "$V"
-fails_with "zero rules, no reason" '\.claude/rules/api\.md: declares 0 rules with no reason'
-variant zeroreason '.inputs[1].rules = 0 | .inputs[1].reason = "only a pointer" | del(.rows[3])'
-run "$V"
-DETAIL="exit $RC; stderr: $ERR"
-check "zero rules with a reason: exits 0" test "$RC" -eq 0
+rejects "no rule count" 'del(.inputs[1].rules)' \
+  '\.claude/rules/api\.md: no rule count'
+rejects "zero rules, no reason" '.inputs[1].rules = 0 | del(.rows[3])' \
+  '\.claude/rules/api\.md: declares 0 rules with no reason'
+accepts "zero rules with a reason" '.inputs[1].rules = 0 | .inputs[1].reason = "only a pointer" | del(.rows[3])'
 
-variant stray '.rows[1].source = "README.md:1"'
-run "$V"
-fails_with "row from a file not read" 'README\.md:1: not one of the input files'
-variant badsource '.rows[1].source = "AGENTS.md"'
-run "$V"
-fails_with "source without a line" 'AGENTS\.md: source is not <file>:<line>'
+rejects "row from a file not read" '.rows[1].source = "README.md:1"' \
+  'README\.md:1: not one of the input files'
+rejects "source without a line" '.rows[1].source = "AGENTS.md"' \
+  'AGENTS\.md: source is not <file>:<line>'
 
-variant fabricated '.rows[1].rule = "Use tabs."'
-run "$V"
-fails_with "rule not at its line" 'AGENTS\.md:4: rule text not found at that line'
-variant moved '.rows[1].source = "AGENTS.md:6"'
-run "$V"
-fails_with "rule at the wrong line" 'AGENTS\.md:6: rule text not found at that line'
+rejects "rule not at its line" '.rows[1].rule = "Use tabs."' \
+  'AGENTS\.md:4: rule text not found at that line'
+rejects "rule at the wrong line" '.rows[1].source = "AGENTS.md:6"' \
+  'AGENTS\.md:6: rule text not found at that line'
 
-variant fifth '.rows[1].disposition = "maybe"'
-run "$V"
-fails_with "unknown disposition" 'AGENTS\.md:4: disposition "maybe" is not check, prose, delete or held'
-variant none 'del(.rows[1].disposition)'
-run "$V"
-fails_with "missing disposition" 'AGENTS\.md:4: disposition (missing|"undefined")'
+rejects "unknown disposition" '.rows[1].disposition = "maybe"' \
+  'AGENTS\.md:4: disposition "maybe" is not check, prose, delete or held'
+rejects "missing disposition" 'del(.rows[1].disposition)' \
+  'AGENTS\.md:4: disposition (missing|"undefined")'
 
-variant norung 'del(.rows[0].rung)'
-run "$V"
-fails_with "check without rung" 'AGENTS\.md:3: check row has no rung'
-variant guidance '.rows[0].rung = "instruction"'
-run "$V"
-fails_with "check on a guidance rung" 'AGENTS\.md:3: rung "instruction" is not a checking rung'
-variant alias '.rows[0].rung = "semgrep-rule"'
-run "$V"
-fails_with "check under an old rung id" 'rung "semgrep-rule" is an old id: write "syntax-pattern-rule"'
-variant unproven '.rows[0].proof_exit = 1'
-run "$V"
-fails_with "check whose proof did not hold" 'AGENTS\.md:3: proof exit 1, not 0: an unproven check is held'
-variant noproof 'del(.rows[0].proof_exit) | del(.rows[0].old_ref)'
-run "$V"
-fails_with "check with no proof" 'AGENTS\.md:3: check row has no old_ref'
-variant nocovers '.rows[0].covers = []'
-run "$V"
-fails_with "check with no known cases" 'AGENTS\.md:3: check row lists no known cases it covers'
-variant prosekept 'del(.rows[0].prose)'
-run "$V"
-fails_with "check with prose left beside it" 'AGENTS\.md:3: check row does not flag its prose for deletion'
+rejects "check without rung" 'del(.rows[0].rung)' \
+  'AGENTS\.md:3: check row has no rung'
+rejects "check on a guidance rung" '.rows[0].rung = "instruction"' \
+  'AGENTS\.md:3: rung "instruction" is not a checking rung'
+rejects "check under an old rung id" '.rows[0].rung = "semgrep-rule"' \
+  'rung "semgrep-rule" is an old id: write "syntax-pattern-rule"'
+rejects "check whose proof did not hold" '.rows[0].proof_exit = 1' \
+  'AGENTS\.md:3: proof exit 1, not 0: an unproven check is held'
+rejects "check with no proof" 'del(.rows[0].proof_exit) | del(.rows[0].old_ref)' \
+  'AGENTS\.md:3: check row has no old_ref'
+rejects "check with no known cases" '.rows[0].covers = []' \
+  'AGENTS\.md:3: check row lists no known cases it covers'
+rejects "check with prose left beside it" 'del(.rows[0].prose)' \
+  'AGENTS\.md:3: check row does not flag its prose for deletion'
 
-variant planted 'del(.rows[0].old_ref) | .rows[0].plant = ".work/codify/x/plant-1.patch"'
-run "$V"
-DETAIL="exit $RC; stderr: $ERR"
-check "check proven by a plant: exits 0" test "$RC" -eq 0
-variant bothproofs '.rows[0].plant = ".work/codify/x/plant-1.patch"'
-run "$V"
-fails_with "check with an old ref and a plant" 'AGENTS\.md:3: check row has both old_ref and plant'
+accepts "check proven by a plant" 'del(.rows[0].old_ref) | .rows[0].plant = ".work/codify/x/plant-1.patch"'
+rejects "check with an old ref and a plant" '.rows[0].plant = ".work/codify/x/plant-1.patch"' \
+  'AGENTS\.md:3: check row has both old_ref and plant'
 
-variant fmt '.rows[0].rung = "formatter" | .rows[0].style = "formatter" | .rows[1].style = "lint"'
-run "$V"
-DETAIL="exit $RC; stderr: $ERR"
-check "formatter and lint labels: exits 0" test "$RC" -eq 0
-variant fmtnolabel '.rows[0].rung = "formatter"'
-run "$V"
-fails_with "formatter rung without its label" 'AGENTS\.md:3: formatter rung row needs style "formatter"'
-variant fmtwrongrung '.rows[0].style = "formatter"'
-run "$V"
-fails_with "formatter label on a lint rung" 'AGENTS\.md:3: style "formatter" needs the formatter rung'
-variant badstyle '.rows[3].style = "pretty"'
-run "$V"
-fails_with "unknown style label" 'api\.md:1: style "pretty" is not formatter or lint'
+accepts "formatter and lint labels" '.rows[0].rung = "formatter" | .rows[0].style = "formatter" | .rows[1].style = "lint"'
+rejects "formatter rung without its label" '.rows[0].rung = "formatter"' \
+  'AGENTS\.md:3: formatter rung row needs style "formatter"'
+rejects "formatter label on a lint rung" '.rows[0].style = "formatter"' \
+  'AGENTS\.md:3: style "formatter" needs the formatter rung'
+rejects "unknown style label" '.rows[3].style = "pretty"' \
+  'api\.md:1: style "pretty" is not formatter or lint'
 
 for i in 1 2 3; do
-  variant "noreason$i" "del(.rows[$i].reason)"
-  run "$V"
-  DETAIL="exit $RC; stderr: $ERR"
-  check "row $i without a reason: exits 1" test "$RC" -eq 1
-  DETAIL="stderr: $ERR"
-  check "row $i without a reason: stderr names it" grep -q 'row has no reason' <<<"$ERR"
+  rejects "row $i without a reason" "del(.rows[$i].reason)" 'row has no reason'
 done
 
-variant twice '.rows += [.rows[1]] | .inputs[0].rules = 4'
-run "$V"
-fails_with "rule listed twice" 'AGENTS\.md:4: listed twice'
+rejects "rule listed twice" '.rows += [.rows[1]] | .inputs[0].rules = 4' \
+  'AGENTS\.md:4: listed twice'
 
 printf 'Use descriptive names.\nNever log secrets.\n' >"$R/TWO.md"
 cat >"$TEST_TMPDIR/standin.json" <<'EOF'
@@ -202,8 +170,4 @@ for id in $(node "$LEDGER_SCRIPT" --list-rungs); do
   check "rung $id is in the ladder" grep -q "\`$id\`" "$LADDER"
 done
 
-printf '1..%d\n' "$CASE_NUM"
-if [[ $FAILED -gt 0 ]]; then
-  echo "# $FAILED of $CASE_NUM failed"
-  exit 1
-fi
+finish_tap

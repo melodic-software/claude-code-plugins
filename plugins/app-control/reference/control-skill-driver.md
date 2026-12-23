@@ -211,7 +211,7 @@ counts), or with a `credential` and no `grants` or a `grants` command that does 
 capped at `attended` whatever its `read` says, and ready names which of
 the three applies. Basis: a read-only rule enforced only in the
 agent's tool can be bypassed by the text the agent sends, so the guarantee rests on the store's
-own grants, the stance ADR 0086 in the marketplace repository takes for its read tier.
+own grants.
 
 An environment's sources are those left once `extends` is resolved, inherited ones included. Each of
 the five kinds other than `conversations` with no entry there is missing, the tracker and the

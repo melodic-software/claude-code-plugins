@@ -7,7 +7,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
 RELEASE="$SCRIPT_DIR/worktree-review-release.sh"
 VERDICTS="$XDG_STATE_HOME/worktree-reap/verdicts"
 
-IFS=$'\t' read -r REPO _ORIGIN <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO _ORIGIN < <(mkrepo_with_origin) || exit 2
 ROOT="$(cd "$TEST_TMPDIR" && pwd -P)/root-own"
 mkdir -p "$ROOT"
 for n in rel nover moved unk draft rls; do
