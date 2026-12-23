@@ -18,17 +18,9 @@ fi
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-REPO="$TEST_TMPDIR/repo"
+REPO="$(mkrepo)"
 OUTSIDE="$TEST_TMPDIR/outside"
-mkdir -p "$OUTSIDE" "$REPO"
-git -C "$REPO" init -q -b main >/dev/null 2>&1
-git -C "$REPO" config user.email t@t.t
-git -C "$REPO" config user.name t
-git -C "$REPO" config commit.gpgsign false
-printf 'seed\n' >"$REPO/README"
-git -C "$REPO" add README
-git -C "$REPO" commit -q -m seed
-mkdir -p "$REPO/sub"
+mkdir -p "$OUTSIDE" "$REPO/sub"
 git -C "$REPO" config worktreeroot.path "$OUTSIDE"
 
 payload() {

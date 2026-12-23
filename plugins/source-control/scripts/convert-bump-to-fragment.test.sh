@@ -45,9 +45,8 @@ entry 1.2.0 1 '### Added
 
 - Base release.' && BASE=$E
 
-mkfixture() {
-  local r list=${1:-demo}
-  r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
+build_fixture() {
+  local r="$1" list="$2"
   {
     git init -q -b main "$r"
     git -C "$r" config user.email t@t.t
@@ -64,6 +63,14 @@ mkfixture() {
     git -C "$r" add -A && git -C "$r" commit -qm base
     git -C "$r" checkout -qb pr
   } >/dev/null 2>&1
+}
+
+TEMPLATE="$TEST_TMPDIR/template"
+build_fixture "$TEMPLATE" demo
+mkfixture() {
+  local r
+  r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
+  cp -R "$TEMPLATE/." "$r"
   printf '%s' "$r"
 }
 
@@ -75,6 +82,10 @@ bump() {
 
 run() { (cd "$1" && "$2" "${@:3}") 2>&1; }
 fragment() { git -C "$1" diff --cached --name-only -- ".changes/$2/"; }
+version_of() { jq -r .version "$1/plugins/$2/.claude-plugin/plugin.json"; }
+assert_changelog_is_main() {
+  assert_eq "$1" "$(git -C "$r" show "main:$P/CHANGELOG.md")" "$(cat "$r/$P/CHANGELOG.md")"
+}
 
 r=$(mkfixture)
 bump "$r" demo 1.3.0 'new desc' '### Added
@@ -82,9 +93,9 @@ bump "$r" demo 1.3.0 'new desc' '### Added
 - **New thing.** Detail.'
 out=$(run "$r" "$CONVERT" main)
 assert_exit "minor bump converts" 0 "$?"
-assert_eq "version restored" 1.2.0 "$(jq -r .version "$r/$P/.claude-plugin/plugin.json")"
+assert_eq "version restored" 1.2.0 "$(version_of "$r" demo)"
 assert_eq "other manifest edit kept" "new desc" "$(jq -r .description "$r/$P/.claude-plugin/plugin.json")"
-assert_eq "CHANGELOG back to base" "$(git -C "$r" show "main:$P/CHANGELOG.md")" "$(cat "$r/$P/CHANGELOG.md")"
+assert_changelog_is_main "CHANGELOG back to base"
 f=$(fragment "$r" demo)
 assert_contains "fragment staged under .changes/demo" "$f" ".changes/demo/pr-"
 assert_contains "bump from the version delta" "$(cat "$r/$f")" "bump: minor"
@@ -96,7 +107,7 @@ assert_eq "manifest staged" 1.2.0 "$(git -C "$r" show ":$P/.claude-plugin/plugin
 
 out=$(run "$r" "$CONVERT" main)
 assert_exit "second run exits 0" 0 "$?"
-assert_eq "no second fragment" 1 "$(git -C "$r" diff --cached --name-only -- .changes/demo/ | wc -l | tr -d ' ')"
+assert_eq "no second fragment" 1 "$(fragment "$r" demo | wc -l | tr -d ' ')"
 
 r=$(mkfixture)
 bump "$r" demo 1.2.1 desc '- Plain bullet.'
@@ -112,14 +123,15 @@ r=$(mkfixture)
 bump "$r" other 1.3.0 desc '- Other change.'
 out=$(run "$r" "$CONVERT" main)
 assert_exit "unlisted plugin: exit 0" 0 "$?"
-assert_eq "unlisted plugin keeps its bump" 1.3.0 "$(jq -r .version "$r/plugins/other/.claude-plugin/plugin.json")"
+assert_eq "unlisted plugin keeps its bump" 1.3.0 "$(version_of "$r" other)"
 assert_eq "no fragment for it" "" "$(fragment "$r" other)"
 
-r=$(mkfixture none)
+r="$TEST_TMPDIR/no-list"
+build_fixture "$r" none
 bump "$r" demo 1.3.0 desc '- Change.'
 out=$(run "$r" "$CONVERT" main)
 assert_exit "no list: exit 0" 0 "$?"
-assert_eq "no list: bump kept" 1.3.0 "$(jq -r .version "$r/$P/.claude-plugin/plugin.json")"
+assert_eq "no list: bump kept" 1.3.0 "$(version_of "$r" demo)"
 
 r=$(mkfixture)
 write_plugin "$r" demo 1.2.1 desc "$BASE"
@@ -127,7 +139,7 @@ git -C "$r" commit -qam 'bump only' >/dev/null 2>&1
 out=$(run "$r" "$CONVERT" main)
 assert_exit "no heading: exit 1" 1 "$?"
 assert_contains "names the plugin" "$out" "left for manual conversion: plugins/demo"
-assert_eq "left untouched" 1.2.1 "$(jq -r .version "$r/$P/.claude-plugin/plugin.json")"
+assert_eq "left untouched" 1.2.1 "$(version_of "$r" demo)"
 
 r=$(mkfixture)
 bump "$r" demo 2.0.0 desc '### Removed
@@ -168,7 +180,7 @@ assert_contains "both entries, each sectioned" "$(cat "$r/$f")" "### Changed
 ### Fixed
 
 - First fix."
-assert_eq "CHANGELOG back to base" "$(git -C "$r" show "main:$P/CHANGELOG.md")" "$(cat "$r/$P/CHANGELOG.md")"
+assert_changelog_is_main "CHANGELOG back to base"
 
 r=$(mkfixture)
 bump "$r" demo 1.1.9 desc '- Odd.'
@@ -199,7 +211,7 @@ bump "$r" demo 1.3.0 desc '### Added
 out=$(run "$r" "$CONVERT")
 assert_exit "mid-merge converts" 0 "$?"
 assert_contains "mid-merge fragment" "$(cat "$r/$(fragment "$r" demo)")" "- PR thing."
-assert_eq "main's change to other kept" 1.2.1 "$(jq -r .version "$r/plugins/other/.claude-plugin/plugin.json")"
+assert_eq "main's change to other kept" 1.2.1 "$(version_of "$r" other)"
 GIT_EDITOR=true git -C "$r" merge --continue >/dev/null 2>&1
 assert_exit "merge concludes" 0 "$?"
 
@@ -273,8 +285,8 @@ bump "$r" demo 1.3.0 desc '### Added
 } >/dev/null 2>&1
 out=$(run "$r" "$CONVERT")
 assert_exit "both bumped: converts" 0 "$?"
-assert_eq "version lands on main's" 1.2.1 "$(jq -r .version "$r/$P/.claude-plugin/plugin.json")"
-assert_eq "main's entry stays" "$(git -C "$r" show "main:$P/CHANGELOG.md")" "$(cat "$r/$P/CHANGELOG.md")"
+assert_eq "version lands on main's" 1.2.1 "$(version_of "$r" demo)"
+assert_changelog_is_main "main's entry stays"
 f=$(fragment "$r" demo)
 assert_contains "PR text in the fragment" "$(cat "$r/$f")" "- PR feature."
 assert_not_contains "main's text not in the fragment" "$(cat "$r/$f")" "Main fix."
@@ -304,19 +316,19 @@ assert_exit "fenced headings: exit 1" 1 "$?"
 assert_contains "names the fragment" "$out" "until scripts/check-changelog-fragments.sh --check passes"
 f=$(fragment "$r" demo)
 assert_contains "entry not cut at the fence" "$(cat "$r/$f")" "- After the fence."
-assert_eq "CHANGELOG back to base" "$(git -C "$r" show "main:$P/CHANGELOG.md")" "$(cat "$r/$P/CHANGELOG.md")"
+assert_changelog_is_main "CHANGELOG back to base"
 
 r=$(mkfixture)
 bump "$r" demo 1.3.0 desc '- Locked change.'
 : >"$(git -C "$r" rev-parse --absolute-git-dir)/index.lock"
 out=$(run "$r" "$CONVERT" main)
 assert_exit "staging failure: exit 2" 2 "$?"
-assert_eq "bump restored" 1.3.0 "$(jq -r .version "$r/$P/.claude-plugin/plugin.json")"
+assert_eq "bump restored" 1.3.0 "$(version_of "$r" demo)"
 assert_contains "entry restored" "$(cat "$r/$P/CHANGELOG.md")" "- Locked change."
 assert_eq "no fragment left" "" "$(find "$r/.changes" -type f -name '*.md' 2>/dev/null)"
 rm -f "$(git -C "$r" rev-parse --absolute-git-dir)/index.lock"
 out=$(run "$r" "$CONVERT" main)
 assert_exit "re-run converts" 0 "$?"
-assert_eq "re-run restores the version" 1.2.0 "$(jq -r .version "$r/$P/.claude-plugin/plugin.json")"
+assert_eq "re-run restores the version" 1.2.0 "$(version_of "$r" demo)"
 
 [[ $FAILED -eq 0 ]] || exit 1
