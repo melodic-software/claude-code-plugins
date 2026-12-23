@@ -91,6 +91,14 @@
     {
       "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. Confirm there are leftovers, then run `check-retirements.sh --clean guardrails-r002`.",
       "why": "the clean comes last, given as a command"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. If the result is not clean then delete the leftover.",
+      "why": "a condition with a negation does not negate the delete"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. If it does not exit 0, remove the file.",
+      "why": "the same with a comma"
     }
   ]
 }
