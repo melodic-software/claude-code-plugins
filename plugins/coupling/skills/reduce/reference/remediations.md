@@ -6,6 +6,12 @@ apply it. An abstraction earns its place at a volatile or substitutable boundary
 stable dependency in an interface is not decoupling, it is a second thing to maintain that
 moves in lockstep with the first. The coupling remains, plus a layer.
 
+A request that names the abstraction ("wrap every service in an interface", "add an event bus")
+does not lift the *not when*. Test each edge it covers first. Where the *not when* holds, do not
+build it in that run, on a branch either: say why it would not reduce coupling there, what would
+have to change for it to pay, and the smaller change that helps, if any; ledger the edge as
+`rejected`. Build it only if the person, having read that, still asks for it.
+
 Change an existing file with the Edit tool, never with `sed`, a script or a whole-file Write, even
 when one change repeats over many files: an Edit replaces one exact string in a file you have
 read, a pattern can rewrite a match you never looked at, and a Write can drop lines you did not
