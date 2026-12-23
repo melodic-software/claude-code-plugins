@@ -483,10 +483,7 @@ test_resolver_bound_home_used() {
   r="$(fixture)"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx team/conv/developer-experience.md)" "$END" >"$r/want"
-  POINTER_LINE_RESOLVER="$(stub 0 $'team/conv\n' '')"
-  export POINTER_LINE_RESOLVER
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 0 $'team/conv\n' '')" run apply --root "$r" --yes
   assert_eq "resolver 0: apply exits 0" 0 "$RC"
   assert_contains "resolver 0: source bound" "$OUT" "source: bound"
   assert_file "resolver 0: bound home used" "$r/AGENTS.md" "$r/want"
@@ -497,10 +494,7 @@ test_resolver_unbound_uses_default() {
   r="$(fixture)"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  POINTER_LINE_RESOLVER="$(stub 1 '' '')"
-  export POINTER_LINE_RESOLVER
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 1 '' '')" run apply --root "$r" --yes
   assert_eq "resolver 1: apply exits 0" 0 "$RC"
   assert_contains "resolver 1: source default" "$OUT" "source: default"
   assert_file "resolver 1: default path used" "$r/AGENTS.md" "$r/want"
@@ -511,10 +505,7 @@ test_resolver_fail_stops_without_fallback() {
   r="$(fixture)"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
-  POINTER_LINE_RESOLVER="$(stub 3 '' 'FAIL: two pointer lines in one region')"
-  export POINTER_LINE_RESOLVER
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 3 '' 'FAIL: two pointer lines in one region')" run apply --root "$r" --yes
   assert_eq "resolver 3: apply exits 5" 5 "$RC"
   assert_contains "resolver 3: resolver stderr relayed" "$ERR" "FAIL: two pointer lines in one region"
   assert_absent "resolver 3: no default fallback" "$OUT" "$DEF"
@@ -526,27 +517,22 @@ test_resolver_internal_error_stops() {
   r="$(fixture)"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
-  POINTER_LINE_RESOLVER="$(stub 2 '' 'ERROR: unusable --root')"
-  export POINTER_LINE_RESOLVER
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 2 '' 'ERROR: unusable --root')" run apply --root "$r" --yes
   assert_eq "resolver 2: apply exits 6" 6 "$RC"
   assert_contains "resolver 2: reports internal error" "$ERR" "internal error"
   assert_file "resolver 2: nothing written" "$r/AGENTS.md" "$r/want"
 }
 
 test_resolver_declined_nothing_to_point() {
-  local r
+  local r resolver
   r="$(fixture)"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
-  POINTER_LINE_RESOLVER="$(stub 4 '' 'declined: the repository declined a home')"
-  export POINTER_LINE_RESOLVER
-  run check --root "$r"
+  resolver="$(stub 4 '' 'declined: the repository declined a home')"
+  POINTER_LINE_RESOLVER="$resolver" run check --root "$r"
   assert_eq "resolver 4: check exits 0" 0 "$RC"
   assert_contains "resolver 4: check reports source declined" "$OUT" "source: declined"
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$resolver" run apply --root "$r" --yes
   assert_eq "resolver 4: apply exits 0" 0 "$RC"
   assert_contains "resolver 4: apply reports source declined" "$OUT" "source: declined"
   assert_contains "resolver 4: apply leaves it unchanged" "$OUT" "result: unchanged"
@@ -559,10 +545,7 @@ test_resolver_not_applicable_uses_default() {
   r="$(fixture)"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  POINTER_LINE_RESOLVER="$(stub 5 '' 'not applicable: the root is not inside a git work tree')"
-  export POINTER_LINE_RESOLVER
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 5 '' 'not applicable: the root is not inside a git work tree')" run apply --root "$r" --yes
   assert_eq "resolver 5: apply exits 0" 0 "$RC"
   assert_contains "resolver 5: source default" "$OUT" "source: default"
   assert_file "resolver 5: default path used" "$r/AGENTS.md" "$r/want"
@@ -805,13 +788,9 @@ test_resolver_trailing_slash_and_invalid_path() {
   local r
   r="$(fixture)"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx team/developer-experience.md)" "$END" >"$r/AGENTS.md"
-  POINTER_LINE_RESOLVER="$(stub 0 'team/' '')"
-  export POINTER_LINE_RESOLVER
-  run check --root "$r"
+  POINTER_LINE_RESOLVER="$(stub 0 'team/' '')" run check --root "$r"
   assert_contains "resolver trailing slash: one separator" "$OUT" "path: team/developer-experience.md"
-  POINTER_LINE_RESOLVER="$(stub 0 '../up' '')"
-  run check --root "$r"
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 0 '../up' '')" run check --root "$r"
   assert_eq "resolver invalid home: exits 2" 2 "$RC"
 }
 

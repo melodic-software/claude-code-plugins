@@ -139,11 +139,20 @@ fresh_clone() {
 run() {
   local dir="$1" listing="$2"
   shift 2
-  OUT="$(cd "$dir" && STUB_GH_JSON="$listing" PATH="$BIN:$PATH" bash "$SCRIPT" "$@" 2>&1)"
+  OUT="$(cd "$dir" && STUB_GH_JSON="$listing" PATH="${SHIM:-$BIN}:$PATH" bash "$SCRIPT" "$@" 2>&1)"
   RC=$?
+}
+run_split() {
+  local dir="$1" listing="$2"
+  shift 2
+  OUT="$(cd "$dir" && STUB_GH_JSON="$listing" PATH="$BIN:$PATH" bash "$SCRIPT" "$@" 2>"$TEST_TMPDIR/err")"
+  RC=$?
+  ERR="$(cat "$TEST_TMPDIR/err")"
 }
 ref_count() { git -C "$1" for-each-ref refs/collision-hotspots | grep -c . || true; }
 has_row() { grep -qxF "$2" <<<"$1" && echo yes || echo no; }
+has_pr1() { git -C "$1" cat-file -e "$PR1_SHA^{commit}" 2>/dev/null && echo yes || echo no; }
+SHARED_JSON='[{"conflicts":1,"pairs":3,"path":"shared.txt"}]'
 
 W="$(fresh_clone)"
 run "$W" "$LISTING" --prs 50
@@ -169,8 +178,7 @@ run "$W" "$LISTING" --prs 50 --dry-run
 assert_exit "--dry-run exits 0" 0 "$RC"
 assert_contains "--dry-run lists a pair it would replay" "$OUT" "would replay: #1 #2"
 assert_eq "--dry-run creates no ref" 0 "$(ref_count "$W")"
-if git -C "$W" cat-file -e "$PR1_SHA^{commit}" 2>/dev/null; then fetched=yes; else fetched=no; fi
-assert_eq "--dry-run fetches nothing" no "$fetched"
+assert_eq "--dry-run fetches nothing" no "$(has_pr1 "$W")"
 
 W="$(fresh_clone)"
 run "$W" "$LISTING" --prs 50 --exclude 'shared.*'
@@ -192,8 +200,7 @@ W="$(fresh_clone)"
 git -C "$W" remote set-url origin "$FORK"
 : >"$STUB_GH_LOG"
 # spellchecker:ignore-next-line
-OUT="$(cd "$W" && STUB_GH_NWO=up/stream STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 2>&1)"
-RC=$?
+STUB_GH_NWO=up/stream run "$W" "$LISTING" --prs 50
 assert_exit "a fork clone exits 0" 0 "$RC"
 assert_not_contains "a fork clone fetches every head from gh's repository" "$OUT" "could not be fetched"
 assert_eq "a fork clone ranks from gh's repository" yes "$(has_row "$OUT" "$(printf '1\t3\tshared.txt')")"
@@ -203,8 +210,7 @@ NOWHERE="$TEST_TMPDIR/nowhere.git"
 W="$(fresh_clone)"
 git -C "$W" remote set-url origin https://github.com/Octo/Demo.git
 git -C "$W" config url."$REMOTE".insteadOf https://github.com/Octo/Demo.git
-OUT="$(cd "$W" && STUB_GH_URL="$NOWHERE" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 2>&1)"
-RC=$?
+STUB_GH_URL="$NOWHERE" run "$W" "$LISTING" --prs 50
 assert_exit "origin naming gh's repository exits 0" 0 "$RC"
 assert_not_contains "origin naming gh's repository fetches every head from origin" "$OUT" "could not be fetched"
 assert_eq "origin naming gh's repository ranks" yes "$(has_row "$OUT" "$(printf '1\t3\tshared.txt')")"
@@ -212,37 +218,32 @@ assert_eq "origin naming gh's repository ranks" yes "$(has_row "$OUT" "$(printf 
 W="$(fresh_clone)"
 git -C "$W" remote set-url origin git@github.com:octo/demo
 git -C "$W" config url."$REMOTE".insteadOf git@github.com:octo/demo
-OUT="$(cd "$W" && STUB_GH_URL="$NOWHERE" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 2>&1)"
+STUB_GH_URL="$NOWHERE" run "$W" "$LISTING" --prs 50
 assert_eq "an SSH origin naming gh's repository ranks" yes "$(has_row "$OUT" "$(printf '1\t3\tshared.txt')")"
 
 W="$(fresh_clone)"
 git -C "$W" remote set-url origin git@github.com:me/fork.git
 git -C "$W" config url."$REMOTE".insteadOf git@github.com:up/stream.git
 # spellchecker:ignore-next-line
-OUT="$(cd "$W" && STUB_GH_NWO=up/stream STUB_GH_URL="$NOWHERE" STUB_GH_SSH=git@github.com:up/stream.git \
-  STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 2>&1)"
+STUB_GH_NWO=up/stream STUB_GH_URL="$NOWHERE" STUB_GH_SSH=git@github.com:up/stream.git run "$W" "$LISTING" --prs 50
 assert_eq "an SSH fork clone fetches gh's sshUrl" yes "$(has_row "$OUT" "$(printf '1\t3\tshared.txt')")"
 
 W="$(fresh_clone)"
 # spellchecker:ignore-next-line
-OUT="$(cd "$W" && STUB_GH_NWO=up/stream STUB_GH_URL="$NOWHERE" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" \
-  bash "$SCRIPT" --prs 50 2>&1)"
+STUB_GH_NWO=up/stream STUB_GH_URL="$NOWHERE" run "$W" "$LISTING" --prs 50
 assert_contains "an unfetchable head names its source and git's error" "$OUT" "gap: PR #1 head could not be fetched from $NOWHERE: "
 assert_contains "the gap line carries the error text" "$OUT" "nowhere.git"
 
 W="$(fresh_clone)"
 : >"$STUB_GH_LOG"
-(cd "$W" && STUB_GH_URL=https://ghe.example.com/octo/demo STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" \
-  bash "$SCRIPT" --prs 50 --dry-run >/dev/null 2>&1)
+STUB_GH_URL=https://ghe.example.com/octo/demo run "$W" "$LISTING" --prs 50 --dry-run
 assert_contains "a GHES repository is listed as host/owner/repo" "$(cat "$STUB_GH_LOG")" "--repo ghe.example.com/octo/demo"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$FAILBIN:$PATH" bash "$SCRIPT" --prs 50 2>&1)"
-RC=$?
+SHIM="$FAILBIN" run "$W" "$LISTING" --prs 50
 assert_exit "a failing merge-tree exits 2" 2 "$RC"
 assert_contains "the failing run reached merge-tree replay" "$OUT" "git merge-tree failed on PRs #"
-if git -C "$W" cat-file -e "$PR1_SHA^{commit}" 2>/dev/null; then fetched=yes; else fetched=no; fi
-assert_eq "the failing run did not write fetched heads into .git/objects" no "$fetched"
+assert_eq "the failing run did not write fetched heads into .git/objects" no "$(has_pr1 "$W")"
 assert_eq "run namespace is gone after a failure" 0 "$(ref_count "$W")"
 
 for compat in default 51; do
@@ -282,8 +283,7 @@ assert_exit "missing gh exits 2" 2 "$RC"
 assert_contains "missing gh names co-change mining" "$OUT" "gh not found; rank co-change"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_FAIL=1 STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 2>&1)"
-RC=$?
+STUB_GH_FAIL=1 run "$W" "$LISTING" --prs 50
 assert_exit "a failed gh read exits 2" 2 "$RC"
 
 W="$(fresh_clone)"
@@ -333,71 +333,58 @@ exec "$GIT_BIN" "\$@"
 EOF
 chmod +x "$OLDGIT/git"
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$OLDGIT:$PATH" bash "$SCRIPT" --prs 50 2>&1)"
-RC=$?
+SHIM="$OLDGIT" run "$W" "$LISTING" --prs 50
 assert_exit "git without merge-tree --write-tree exits 2" 2 "$RC"
 assert_contains "git without merge-tree --write-tree reports missing capability" "$OUT" "has no 'merge-tree --write-tree'"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json)"
-RC=$?
+run_split "$W" "$LISTING" --prs 50 --json
 assert_exit "--json exits 0" 0 "$RC"
-assert_eq "--json emits valid ranked array" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
+assert_eq "--json emits valid ranked array" "$SHARED_JSON" "$("$JQ_BIN" -c '.' <<<"$OUT")"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$HOSTILE_LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json)"
-RC=$?
+run_split "$W" "$HOSTILE_LISTING" --prs 50 --json
 assert_exit "--json handles hostile names and exits 0" 0 "$RC"
 assert_eq "--json encodes all 4 hostile paths" "4" "$("$JQ_BIN" 'length' <<<"$OUT")"
 assert_eq "--json marks a[1] with 1 conflict" "1" "$("$JQ_BIN" '[.[] | select(.path == "a[1]")][0].conflicts' <<<"$OUT")"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --exclude 'shared.*' --json)"
-RC=$?
+run_split "$W" "$LISTING" --prs 50 --exclude 'shared.*' --json
 assert_exit "--json empty result exits 0" 0 "$RC"
 assert_eq "--json empty result is []" "[]" "$("$JQ_BIN" -c '.' <<<"$OUT")"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --dry-run --json)"
-RC=$?
+run_split "$W" "$LISTING" --prs 50 --dry-run --json
 assert_exit "--dry-run --json exits 0" 0 "$RC"
 assert_eq "--dry-run --json lists 3 pairs" "3" "$("$JQ_BIN" 'length' <<<"$OUT")"
 assert_eq "--dry-run --json row shape" '{"a":1,"b":2,"shared_files":1}' \
   "$("$JQ_BIN" -c '.[] | select(.a == 1 and .b == 2)' <<<"$OUT")"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" \
-  bash "$SCRIPT" --prs 50 --exclude 'shared.*' --dry-run --json)"
-RC=$?
+run_split "$W" "$LISTING" --prs 50 --exclude 'shared.*' --dry-run --json
 assert_exit "--dry-run --json with no pair exits 0" 0 "$RC"
 assert_eq "--dry-run --json with no pair prints an empty array" "[]" "$OUT"
-OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" \
-  bash "$SCRIPT" --prs 50 --max-pairs 1 --json 2>/dev/null)"
-RC=$?
+run_split "$W" "$LISTING" --prs 50 --max-pairs 1 --json
 assert_exit "--json with no ranked file exits 0" 0 "$RC"
 assert_eq "--json with no ranked file prints an empty array" "[]" "$OUT"
 
 W="$(fresh_clone)"
 # spellchecker:ignore-next-line
-OUT="$(cd "$W" && STUB_GH_NWO=up/stream STUB_GH_URL="$NOWHERE" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" \
-  bash "$SCRIPT" --prs 50 --unattended 2>&1 >/dev/null)"
-RC=$?
+STUB_GH_NWO=up/stream STUB_GH_URL="$NOWHERE" run_split "$W" "$LISTING" --prs 50 --unattended
 assert_exit "--unattended exits 2 when no PR head can be fetched" 2 "$RC"
-assert_eq "--unattended failure emits one stderr line" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
-assert_contains "--unattended failure names the fetch error" "$OUT" "could not fetch any PR head"
+assert_eq "--unattended failure emits one stderr line" "1" "$(printf '%s\n' "$ERR" | wc -l | tr -d ' ')"
+assert_contains "--unattended failure names the fetch error" "$ERR" "could not fetch any PR head"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_FAIL=1 STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --unattended 2>&1 >/dev/null)"
-RC=$?
+STUB_GH_FAIL=1 run_split "$W" "$LISTING" --prs 50 --unattended
 assert_exit "--unattended failed gh exits 2" 2 "$RC"
-assert_eq "--unattended failed gh emits one stderr line" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
+assert_eq "--unattended failed gh emits one stderr line" "1" "$(printf '%s\n' "$ERR" | wc -l | tr -d ' ')"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --unattended --json 2>"$TEST_TMPDIR/unattended-json.err")"
-RC=$?
+run_split "$W" "$LISTING" --prs 50 --unattended --json
 assert_exit "--unattended --json succeeds on readable run" 0 "$RC"
-assert_eq "--unattended --json returns valid ranked JSON" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
-assert_contains "--json emits 100-file gap line on stderr" "$(cat "$TEST_TMPDIR/unattended-json.err")" "gap: PR #6 lists 100 files"
+assert_eq "--unattended --json returns valid ranked JSON" "$SHARED_JSON" "$("$JQ_BIN" -c '.' <<<"$OUT")"
+assert_contains "--json emits 100-file gap line on stderr" "$ERR" "gap: PR #6 lists 100 files"
 
 PARTIAL_LISTING="$TEST_TMPDIR/partial.json"
 "$JQ_BIN" -n '[
@@ -408,18 +395,16 @@ PARTIAL_LISTING="$TEST_TMPDIR/partial.json"
 ]' >"$PARTIAL_LISTING"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$PARTIAL_LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json 2>"$TEST_TMPDIR/partial-json.err")"
-RC=$?
+run_split "$W" "$PARTIAL_LISTING" --prs 50 --json
 assert_exit "--json with unfetchable PR exits 0 with partial ranking" 0 "$RC"
-assert_eq "--json with unfetchable PR emits valid JSON on stdout" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
-assert_contains "--json with unfetchable PR emits gap line on stderr" "$(cat "$TEST_TMPDIR/partial-json.err")" "gap: PR #999 head could not be fetched"
+assert_eq "--json with unfetchable PR emits valid JSON on stdout" "$SHARED_JSON" "$("$JQ_BIN" -c '.' <<<"$OUT")"
+assert_contains "--json with unfetchable PR emits gap line on stderr" "$ERR" "gap: PR #999 head could not be fetched"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$PARTIAL_LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --unattended --json 2>&1 >/dev/null)"
-RC=$?
+run_split "$W" "$PARTIAL_LISTING" --prs 50 --unattended --json
 assert_exit "--unattended exits 2 on partial PR head fetch failure" 2 "$RC"
-assert_eq "--unattended partial fetch failure emits one stderr line" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
-assert_contains "--unattended partial fetch failure reports missing head" "$OUT" "could not fetch 1 of 4 PR heads"
+assert_eq "--unattended partial fetch failure emits one stderr line" "1" "$(printf '%s\n' "$ERR" | wc -l | tr -d ' ')"
+assert_contains "--unattended partial fetch failure reports missing head" "$ERR" "could not fetch 1 of 4 PR heads"
 
 W="$(fresh_clone)"
 INC_EXTRA="$TEST_TMPDIR/inc-extra.gitconfig"
@@ -429,14 +414,12 @@ printf '[includeIf "gitdir:%s/"]\n\tpath = %s\n' "$W" "$INC_EXTRA" >"$INC_GLOBAL
 REL_EXTRA="$W/rel-extra.gitconfig"
 printf '[url "%s"]\n\tinsteadOf = https://relalias.example/octo/demo.git\n' "$REMOTE" >"$REL_EXTRA"
 git -C "$W" config --add include.path "../rel-extra.gitconfig"
-OUT="$(cd "$W" && GIT_CONFIG_GLOBAL="$INC_GLOBAL" STUB_GH_URL="https://alias.example/octo/demo.git" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json 2>/dev/null)"
-RC=$?
+GIT_CONFIG_GLOBAL="$INC_GLOBAL" STUB_GH_URL="https://alias.example/octo/demo.git" run_split "$W" "$LISTING" --prs 50 --json
 assert_exit "temp fetch honors global includeIf gitdir config" 0 "$RC"
-assert_eq "includeIf gitdir fetch ranks shared.txt" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
-OUT="$(cd "$W" && STUB_GH_URL="https://relalias.example/octo/demo.git" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json 2>/dev/null)"
-RC=$?
+assert_eq "includeIf gitdir fetch ranks shared.txt" "$SHARED_JSON" "$("$JQ_BIN" -c '.' <<<"$OUT")"
+STUB_GH_URL="https://relalias.example/octo/demo.git" run_split "$W" "$LISTING" --prs 50 --json
 assert_exit "temp fetch honors relative include.path in repo config" 0 "$RC"
-assert_eq "relative include.path fetch ranks shared.txt" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
+assert_eq "relative include.path fetch ranks shared.txt" "$SHARED_JSON" "$("$JQ_BIN" -c '.' <<<"$OUT")"
 
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 [[ "$FAILED" -eq 0 ]]

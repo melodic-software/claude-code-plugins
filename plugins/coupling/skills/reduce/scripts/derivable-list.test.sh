@@ -3,9 +3,6 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-host_path() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
-SCRIPT="$(host_path "$SCRIPT_DIR/derivable-list.py")"
-
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 TEST_TMPDIR="$(mktemp -d)"
@@ -15,11 +12,9 @@ FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+SCRIPT="$(host_path "$SCRIPT_DIR/derivable-list.py")"
 
-if ! python3 -c '' >/dev/null 2>&1; then
-  echo "SKIP: python3 not installed" >&2
-  exit 0
-fi
+require_python3
 
 dl() { MSYS_NO_PATHCONV=1 python3 "$SCRIPT" "$@"; }
 
@@ -29,15 +24,7 @@ new_fixture() {
   git -C "$fx" init -q
   printf '%s' "$fx"
 }
-put() {
-  local fx="$1" rel="$2"
-  shift 2
-  mkdir -p "$(dirname "$fx/$rel")"
-  printf '%s\n' "$@" >"$fx/$rel"
-}
 stage() { git -C "$1" add -A; }
-row() { printf '%s\n' "$2" | awk -F'\t' -v k="$1" '$1 == k' || true; }
-count_rows() { if [[ -z "$1" ]]; then echo 0; else printf '%s\n' "$1" | wc -l | tr -d ' '; fi; }
 plugin_dirs() {
   local fx="$1" n
   shift
@@ -73,7 +60,7 @@ put "$FX" list.json '["plugins/ant", "plugins/bee", "plugins/cat", "plugins/dog"
 stage "$FX"
 OUT=$(dl --root "$(host_path "$FX")" list.json)
 assert_eq "B1: four of six is below" $'below\t4\t6\tlist.json\t' "$OUT"
-assert_eq "B1: no unnamed rows for a list below the threshold" "0" "$(count_rows "$(row unnamed "$OUT")")"
+assert_eq "B1: no unnamed rows for a list below the threshold" "0" "$(row_count "$(row unnamed "$OUT")")"
 
 FX=$(new_fixture words)
 plugin_dirs "$FX" ant
@@ -205,10 +192,4 @@ assert_exit "E1: not a git work tree exits 2" 2 $?
 dl --root "$(host_path "$FX")" >/dev/null 2>&1
 assert_exit "E2: no PATH exits 2" 2 $?
 
-echo
-echo "derivable-list.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed"
-if [[ "$FAILED" -gt 0 ]]; then
-  echo "derivable-list.test.sh: $FAILED of $CASE_NUM FAILED" >&2
-  exit 1
-fi
-echo "derivable-list.test.sh: all $CASE_NUM passed"
+finish_suite derivable-list.test.sh

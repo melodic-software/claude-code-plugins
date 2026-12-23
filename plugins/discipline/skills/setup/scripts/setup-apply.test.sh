@@ -39,10 +39,14 @@ new_repo() {
   printf '%s\n' "$dir"
 }
 
-seeded_repo() {
+conventions_repo() {
   repo="$(new_repo)"
-  f="$repo/docs/conventions/discipline.yaml"
   mkdir -p "$repo/docs/conventions"
+}
+
+seeded_repo() {
+  conventions_repo
+  f="$repo/docs/conventions/discipline.yaml"
   printf '%s' "$1" >"$f"
 }
 
@@ -213,8 +217,7 @@ if [[ "$(id -u)" -ne 0 ]]; then
   chmod u+w "$repo/docs/conventions"
 fi
 
-repo="$(new_repo)"
-mkdir -p "$repo/docs/conventions"
+conventions_repo
 OUT="$(ulimit -f 0 && HOME="$FAKE_HOME" node "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
 CODE=$?
 check 'a failed write is a one-line refusal' one_line_refusal
@@ -235,22 +238,19 @@ TRACK_TMP_FD='const open = fs.openSync, close = fs.closeSync; let tmpFd = -1; fs
 CLOSE_FAILS='fs.closeSync = (fd) => { close(fd); if (fd === tmpFd) { tmpFd = -1; throw Object.assign(new Error("EIO: i/o error, close"), { code: "EIO" }); } };'
 
 preload close-fails "$TRACK_TMP_FD" "$CLOSE_FAILS"
-repo="$(new_repo)"
-mkdir -p "$repo/docs/conventions"
+conventions_repo
 run_preloaded close-fails "$repo" lever_scope=deterministic
 check 'a failed close is a one-line refusal' one_line_refusal
 check 'a failed close removes the temp file' test -z "$(ls -A "$repo/docs/conventions")"
 
 preload close-and-rm-fail "$TRACK_TMP_FD" "$CLOSE_FAILS" \
   'fs.rmSync = () => { throw Object.assign(new Error("EBUSY: resource busy, rm"), { code: "EBUSY" }); };'
-repo="$(new_repo)"
-mkdir -p "$repo/docs/conventions"
+conventions_repo
 run_preloaded close-and-rm-fail "$repo" lever_scope=deterministic
 check 'a failed close and a failed cleanup are one line' one_line_refusal
 
 preload rename-fails 'fs.renameSync = () => { throw Object.assign(new Error("EXDEV: cross-device link, rename"), { code: "EXDEV" }); };'
-repo="$(new_repo)"
-mkdir -p "$repo/docs/conventions"
+conventions_repo
 run_preloaded rename-fails "$repo" lever_scope=deterministic
 check 'a failed rename is a one-line refusal' one_line_refusal
 check 'a failed rename leaves no temp file and no target' test -z "$(ls -A "$repo/docs/conventions")"
@@ -270,16 +270,14 @@ check '--check with a failed read leaves no temp file' test -z "$(find "$repo/do
 preload realpath-fails 'const rp = fs.realpathSync;' \
   'fs.realpathSync = (p, ...r) => { if (String(p) === process.env.FAIL_REALPATH) throw Object.assign(new Error("EACCES: permission denied, realpath"), { code: "EACCES" }); return rp(p, ...r); };'
 repo="$(new_repo)"
-OUT="$(FAIL_REALPATH="$repo" HOME="$FAKE_HOME" node --require "$WORKROOT/realpath-fails.cjs" "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
-CODE=$?
+FAIL_REALPATH="$repo" run_preloaded realpath-fails "$repo" lever_scope=deterministic
 if [[ "$CODE" -ne 0 && "$(wc -l <<<"$OUT")" -eq 1 && "$OUT" != *"    at "* && ! -e "$repo/docs" ]]; then pass 'a failed realpath is a one-line refusal and writes nothing'; else fail 'a failed realpath is a one-line refusal and writes nothing'; fi
 
 outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
 preload swap-docs 'const mk = fs.mkdirSync;' \
   'fs.mkdirSync = (p, ...r) => { const out = mk(p, ...r); if (String(p).endsWith("/docs")) { fs.rmdirSync(p); fs.symlinkSync(process.env.SWAP_TO, p); } return out; };'
 repo="$(new_repo)"
-OUT="$(SWAP_TO="$outside" HOME="$FAKE_HOME" node --require "$WORKROOT/swap-docs.cjs" "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
-CODE=$?
+SWAP_TO="$outside" run_preloaded swap-docs "$repo" lever_scope=deterministic
 check 'a docs symlink swap between mkdirs is a one-line refusal' one_line_refusal
 check 'a docs symlink swap between mkdirs creates nothing outside' test -z "$(ls -A "$outside")"
 
@@ -288,25 +286,21 @@ preload swap-conventions-before-open 'const mk = fs.mkdirSync;' \
   'fs.mkdirSync = (p, ...r) => { const out = mk(p, ...r); if (String(p).endsWith("/docs/conventions")) { fs.rmdirSync(p); fs.symlinkSync(process.env.SWAP_TO, p); } return out; };' \
   'fs.rmSync = () => {};'
 repo="$(new_repo)"
-OUT="$(SWAP_TO="$outside" HOME="$FAKE_HOME" node --require "$WORKROOT/swap-conventions-before-open.cjs" "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
-CODE=$?
+SWAP_TO="$outside" run_preloaded swap-conventions-before-open "$repo" lever_scope=deterministic
 check 'a docs/conventions symlink swap before the temp file opens is a one-line refusal' one_line_refusal
 check 'a docs/conventions symlink swap before the temp file opens creates nothing outside' test -z "$(ls -A "$outside")"
 
 outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
 preload swap-conventions-before-rename 'const wr = fs.writeSync;' \
   'fs.writeSync = (fd, ...r) => { const out = wr(fd, ...r); const c = process.env.SWAP_FROM; fs.renameSync(c, process.env.SWAP_TO + "/conventions"); fs.symlinkSync(process.env.SWAP_TO + "/conventions", c); return out; };'
-repo="$(new_repo)"
-mkdir -p "$repo/docs/conventions"
-OUT="$(SWAP_FROM="$repo/docs/conventions" SWAP_TO="$outside" HOME="$FAKE_HOME" node --require "$WORKROOT/swap-conventions-before-rename.cjs" "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
-CODE=$?
+conventions_repo
+SWAP_FROM="$repo/docs/conventions" SWAP_TO="$outside" run_preloaded swap-conventions-before-rename "$repo" lever_scope=deterministic
 check 'a docs/conventions symlink swap before the rename is a one-line refusal' one_line_refusal
 check 'a docs/conventions symlink swap before the rename writes nothing outside' test -z "$(ls -A "$outside/conventions")"
 check 'a docs/conventions symlink swap before the rename creates no target' test ! -e "$outside/conventions/discipline.yaml"
 
 preload fixed-pid 'Object.defineProperty(process, "pid", { value: 4242 });'
-repo="$(new_repo)"
-mkdir -p "$repo/docs/conventions"
+conventions_repo
 foreign="$repo/docs/conventions/.discipline.yaml.4242.tmp"
 printf 'someone else\n' >"$foreign"
 run_preloaded fixed-pid "$repo" lever_scope=deterministic
@@ -316,20 +310,17 @@ check 'an existing temp file name creates no target' test ! -e "$repo/docs/conve
 
 preload count-closes "$TRACK_TMP_FD" 'let closes = 0;' \
   'fs.closeSync = (fd) => { if (fd !== -1 && fd === tmpFd) { closes++; if (closes > 1) process.stderr.write("double close\n"); close(fd); throw Object.assign(new Error("EIO: i/o error, close"), { code: "EIO" }); } return close(fd); };'
-repo="$(new_repo)"
-mkdir -p "$repo/docs/conventions"
+conventions_repo
 run_preloaded count-closes "$repo" lever_scope=deterministic
 check 'a failed close is one line and never closes the descriptor twice' one_line_refusal
 if [[ "$OUT" != *"double close"* ]]; then pass 'the temp descriptor is closed once'; else fail 'the temp descriptor is closed once'; fi
 
 repo="$(new_repo)"
-OUT="$(HOME="$repo" node "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
-CODE=$?
+FAKE_HOME="$repo" run "$repo" lever_scope=deterministic
 check 'a root equal to $HOME is a one-line refusal' one_line_refusal
 check 'a root equal to $HOME writes nothing' test ! -e "$repo/docs"
 mkdir -p "$repo/inner-home"
-OUT="$(HOME="$repo/inner-home" node "$SUT" --root "$repo" lever_scope=deterministic 2>&1)"
-CODE=$?
+FAKE_HOME="$repo/inner-home" run "$repo" lever_scope=deterministic
 check 'a root above $HOME is a one-line refusal' one_line_refusal
 
 weird="$WORKROOT/"'repo-$(touch PWNED)'

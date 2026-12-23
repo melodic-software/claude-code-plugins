@@ -5,10 +5,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR"
 while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
 
-host_path() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
-SCRIPT="$(host_path "$SCRIPT_DIR/cross-repo-cochange.py")"
-SCHEMA="$(host_path "$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json")"
-
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 TEST_TMPDIR="$(mktemp -d)"
@@ -18,11 +14,10 @@ FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+SCRIPT="$(host_path "$SCRIPT_DIR/cross-repo-cochange.py")"
+SCHEMA="$(host_path "$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json")"
 
-if ! python3 -c '' >/dev/null 2>&1; then
-  echo "SKIP: python3 not installed" >&2
-  exit 0
-fi
+require_python3
 
 ccc() { MSYS_NO_PATHCONV=1 python3 "$SCRIPT" "$@"; }
 NOW=$(date +%s)
@@ -46,7 +41,6 @@ commit_at() {
     GIT_AUTHOR_DATE="@$when +0000" GIT_COMMITTER_DATE="@$when +0000" \
     git -C "$fx" commit -qm "$msg"
 }
-row() { printf '%s\n' "$2" | awk -F'\t' -v k="$1" '$1 == k' || true; }
 paths() {
   local p out=()
   for p in "$@"; do out+=("$(host_path "$p")"); done
@@ -201,10 +195,4 @@ PY
 )
 assert_eq "J4: envelopes are schema-valid and name no person" "ok" "$JCHECK"
 
-echo
-echo "cross-repo-cochange.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed"
-if [[ "$FAILED" -gt 0 ]]; then
-  echo "cross-repo-cochange.test.sh: $FAILED of $CASE_NUM FAILED" >&2
-  exit 1
-fi
-echo "cross-repo-cochange.test.sh: all $CASE_NUM passed"
+finish_suite cross-repo-cochange.test.sh
