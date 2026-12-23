@@ -226,7 +226,6 @@ need_skills=0
 need_hooks=0
 need_bidi=0
 need_ctx_budget=0
-need_max_lines=0
 
 for p in "${existing_files[@]}"; do
   case "$p" in
@@ -291,7 +290,6 @@ for p in "${all_paths[@]}"; do
       need_bidi=1
       ;;
     .github/context-budget.json) need_ctx_budget=1 ;;
-    .github/max-file-lines.json) need_max_lines=1 ;;
     plugins/*/hooks/*) need_hooks=1 ;;
     plugins/*/skills/*) need_skills=1 ;;
     *) ;;
@@ -451,17 +449,14 @@ fi
 if ((${#sh_files[@]})) && [[ -f "$ROOT/scripts/check-pipefail-grep-q.sh" ]]; then
   register_check "pipefail-grep-q" "bash scripts/check-pipefail-grep-q.sh ${sh_files[*]}"
 fi
-if ((${#code_files[@]} && ! staged)); then
-  register_check "size-check" "bash plugins/code-metrics/skills/audit/scripts/audit-size.sh --check --base $mb"
-  if [[ -f "$ROOT/scripts/check-dead-code-diff.sh" ]]; then
-    register_check "dead-code-diff" "bash scripts/check-dead-code-diff.sh --base $mb"
-  fi
+if ((${#code_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/check-dead-code-diff.sh" ]]; then
+  register_check "dead-code-diff" "bash scripts/check-dead-code-diff.sh --base $mb"
 fi
 if ((${#existing_files[@]} && ! staged)) && has_standard "components/policy-ratchets/check-policy-ratchets.mjs"; then
   register_check "policy-ratchets" "node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref $mb --files ..."
 fi
-if ((! staged)) && { ((need_max_lines)) || pre_pr_parity::any_file_at_least_lines 1000 ${existing_files[@]+"${existing_files[@]}"}; } && has_standard "components/max-file-lines/check-max-file-lines.mjs"; then
-  register_check "max-file-lines" "node <standards>/components/max-file-lines/check-max-file-lines.mjs --root . --config .github/max-file-lines.json --base-ref $mb"
+if ((! staged)) && has_standard "components/max-file-lines/check-max-file-lines.mjs"; then
+  register_check "max-file-lines" "node <standards>/components/max-file-lines/check-max-file-lines.mjs --root . --mode enforcing --base-ref $mb"
 fi
 if ((${#md_files[@]})) && [[ -f "$ROOT/scripts/check-purged-em-dashes.sh" ]]; then
   register_check "purged-em-dashes" "bash scripts/check-purged-em-dashes.sh"
@@ -577,32 +572,6 @@ run_exec_bit() {
   return "$bad"
 }
 
-run_size_check() {
-  if [[ -z "${PRE_PR_SIZE_CHECK_BUILTIN:-}" && -f "$ROOT/plugins/code-metrics/skills/audit/scripts/audit-size.sh" ]]; then
-    bash "$ROOT/plugins/code-metrics/skills/audit/scripts/audit-size.sh" --check --base "$mb"
-    return $?
-  fi
-  local p head_lines base_lines bad=0 limit="${PRE_PR_SIZE_LIMIT:-1000}"
-  for p in "${code_files[@]}"; do
-    head_lines="$(grep -c '[^[:space:]]' "$p" 2>/dev/null || true)"
-    head_lines="${head_lines:-0}"
-    if ((head_lines < limit)); then
-      continue
-    fi
-    if git cat-file -e "$mb:$p" 2>/dev/null; then
-      base_lines="$(git show "$mb:$p" 2>/dev/null | grep -c '[^[:space:]]' || true)"
-    else
-      base_lines=0
-    fi
-    base_lines="${base_lines:-0}"
-    if ((base_lines < limit && head_lines >= limit)); then
-      printf 'FAIL: %s crossed %d non-blank lines (%d -> %d)\n' "$p" "$limit" "$base_lines" "$head_lines"
-      bad=1
-    fi
-  done
-  return "$bad"
-}
-
 run_cant_fail_scan() {
   local head_sha dirty p scan_out scan_rc worst=0
   head_sha="$(git rev-parse HEAD 2>/dev/null || true)"
@@ -703,9 +672,6 @@ run_one() {
   case "$name" in
     exec-bit)
       run_exec_bit >"$out" 2>&1 || rc=$?
-      ;;
-    size-check)
-      run_size_check >"$out" 2>&1 || rc=$?
       ;;
     lychee-offline)
       if ! command -v lychee >/dev/null 2>&1; then

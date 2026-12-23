@@ -105,7 +105,7 @@ mkdir -p "$repo/.github/workflows"
 printf 'name: ci\n' >"$repo/.github/workflows/ci.yml"
 printf 'package p\n' >"$repo/main.go"
 out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$out" == *"shfmt"* && "$out" == *"ruff-format"* && "$out" == *"ruff-lint"* && "$out" == *"biome"* && "$out" == *"markdownlint"* && "$out" == *"lychee-offline"* && "$out" == *"actionlint"* && "$out" == *"goimports"* && "$out" == *"exec-bit"* && "$out" == *"size-check"* ]]; then
+if [[ "$out" == *"shfmt"* && "$out" == *"ruff-format"* && "$out" == *"ruff-lint"* && "$out" == *"biome"* && "$out" == *"markdownlint"* && "$out" == *"lychee-offline"* && "$out" == *"actionlint"* && "$out" == *"goimports"* && "$out" == *"exec-bit"* ]]; then
   ok "--list selects all matching language checks across mixed changed files"
 else
   fail "--list for mixed files unexpected: $out"
@@ -153,7 +153,7 @@ printf 'x = 1\n' >"$repo/b.py"
 printf 'export const x = 1;\n' >"$repo/c.mjs"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main --jobs 4 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && "$out" == *"PASS  size-check"* && "$out" == *"PASS  shfmt"* && "$out" == *"PASS  shellcheck"* && "$out" == *"PASS  ruff-format"* && "$out" == *"PASS  biome"* && "$out" == *"0 failed"* ]]; then
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && "$out" == *"PASS  shfmt"* && "$out" == *"PASS  shellcheck"* && "$out" == *"PASS  ruff-format"* && "$out" == *"PASS  biome"* && "$out" == *"0 failed"* ]]; then
   ok "parallel run with passing tools exits 0 and reports PASS + timings"
 else
   fail "parallel passing run failed (rc=$rc): $out"
@@ -344,32 +344,6 @@ else
   fail "exec-bit should pass after chmod +x (rc=$rc): $out"
 fi
 
-repo="$TMP/size-crossing"
-make_repo "$repo"
-awk 'BEGIN { for (i = 1; i <= 929; i++) print "x_" i " = " i }' >"$repo/crossing.py"
-awk 'BEGIN { for (i = 1; i <= 1010; i++) print "y_" i " = " i }' >"$repo/already_over.py"
-git_test_config "$repo" add crossing.py already_over.py
-git_test_config "$repo" commit -q -m "chore: seed baseline sizes"
-git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
-awk 'BEGIN { for (i = 1; i <= 1030; i++) print "x_" i " = " i }' >"$repo/crossing.py"
-awk 'BEGIN { for (i = 1; i <= 1020; i++) print "y_" i " = " i }' >"$repo/already_over.py"
-rc=0
-out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  size-check"* && "$out" == *"crossing.py crossed 1000 non-blank lines (929 -> 1030)"* && "$out" != *"already_over.py crossed"* ]]; then
-  ok "size-check fails a file crossing 1000 lines (929 -> 1030) and ignores already-over growth under crossing rule"
-else
-  fail "size-check crossing detection unexpected (rc=$rc): $out"
-fi
-
-git_test_config "$repo" checkout -- crossing.py
-rc=0
-out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  size-check"* ]]; then
-  ok "size-check passes when no changed file crosses 1000 lines"
-else
-  fail "size-check should pass without crossing file (rc=$rc): $out"
-fi
-
 repo="$TMP/test-gates"
 make_repo "$repo"
 mkdir -p "$repo/scripts"
@@ -467,32 +441,23 @@ if (process.env.STUB_MFL_PASS === "1") {
 process.stderr.write("big-doc.txt: max-file-lines: 1005 > 1000\n");
 process.exit(1);
 EOF
-awk 'BEGIN { for (i = 1; i <= 1005; i++) print "row " i }' >"$repo/big-doc.txt"
 mfl_args_file="$TMP/mfl-args.txt"
 rc=0
 out="$(cd "$repo" && STANDARDS_DIR="$std_pr" STUB_MFL_ARGS_FILE="$mfl_args_file" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 if ((rc == 1)) && [[ "$out" == *"FAIL  max-file-lines"* && "$out" == *"big-doc.txt: max-file-lines: 1005 > 1000"* ]]; then
-  ok "max-file-lines triggers on any changed file over 1,000 lines (including non-code .txt files)"
+  ok "max-file-lines runs the cached standards CLI on any change and fails on its findings"
 else
-  fail "max-file-lines on non-code .txt unexpected (rc=$rc): $out"
+  fail "max-file-lines failure unexpected (rc=$rc): $out"
 fi
-mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
-if [[ "$mfl_args" == *"--mode advisory"* && "$mfl_args" != *"--config"* ]]; then
-  ok "max-file-lines runs in advisory mode without --config when .github/max-file-lines.json is absent"
-else
-  fail "max-file-lines advisory args unexpected: $mfl_args"
-fi
-mkdir -p "$repo/.github"
-printf '{"schemaVersion":1,"ratchets":{}}\n' >"$repo/.github/max-file-lines.json"
 rc=0
 out="$(cd "$repo" && STANDARDS_DIR="$std_pr" STUB_MFL_PASS=1 STUB_MFL_ARGS_FILE="$mfl_args_file" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
-if ((rc == 0)) && [[ "$out" == *"PASS  max-file-lines"* && "$mfl_args" == *"--mode enforcing"* && "$mfl_args" == *"--config $repo/.github/max-file-lines.json"* ]]; then
-  ok "max-file-lines switches to enforcing mode with --config when .github/max-file-lines.json exists"
+if ((rc == 0)) && [[ "$out" == *"PASS  max-file-lines"* && "$mfl_args" == "--root $repo --mode enforcing --base-ref $(git_test_config "$repo" merge-base HEAD origin/main) " ]]; then
+  ok "max-file-lines enforces against the merge base"
 else
   fail "max-file-lines enforcing args unexpected (rc=$rc, args=$mfl_args): $out"
 fi
-rm -rf "$repo/big-doc.txt" "$repo/.github/max-file-lines.json" "$mfl_args_file"
+rm -f "$mfl_args_file"
 
 repo="$TMP/shared-copies-bump"
 make_repo "$repo"
