@@ -5,7 +5,7 @@ import { tierColor, type Tiers } from './levels.js'
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
 export type DesktopChange = {
   window: string
-  event: 'quiet' | 'approach' | 'edge' | 'reset'
+  event: 'approach' | 'edge' | 'reset'
   percent: number | undefined
   resetsAt: string | undefined
   threshold: number
@@ -22,27 +22,28 @@ export const inWords = (ms: number) => {
 
 function line(Text: Elements['Text'], c: DesktopChange, nowMs: number) {
   const now = c.percent === undefined ? '' : ` (now ${c.percent}%)`
-  if (c.event === 'reset' || c.event === 'quiet')
+  if (c.event === 'reset')
     return (
       <Text key={c.window}>
         {c.window} limit{' '}
         <Text bold color="success">
-          {c.event === 'reset' ? 'reset' : `back below ${c.threshold}%`}
+          reset
         </Text>
         <Text dimColor>{now}</Text>
       </Text>
     )
   const resetsMs = c.resetsAt === undefined ? NaN : Date.parse(c.resetsAt) - nowMs
   const resets = Number.isFinite(resetsMs) && resetsMs > 0 ? ` · resets in ${inWords(resetsMs)}` : ''
+  const mark = `${c.event === 'edge' ? 'past' : 'nearing'} ${c.threshold}%`
   return (
     <Text key={c.window}>
       {c.window} limit {c.percent === undefined ? '' : 'at '}
       <Text bold color={c.percent === undefined ? (c.event === 'edge' ? 'error' : 'warning') : tierColor(c.percent, c.tiers)}>
-        {c.percent === undefined ? (c.event === 'edge' ? `past ${c.threshold}%` : `nearing ${c.threshold}%`) : `${c.percent}%`}
+        {c.percent === undefined ? mark : `${c.percent}%`}
       </Text>
       <Text dimColor>
         {' '}
-        ({c.percent === undefined ? '' : `${c.event === 'edge' ? 'past' : 'nearing'} ${c.threshold}%`}
+        ({c.percent === undefined ? '' : mark}
         {resets})
       </Text>
     </Text>

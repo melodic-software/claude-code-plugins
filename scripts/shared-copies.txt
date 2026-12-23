@@ -435,9 +435,6 @@ lib/prerequisites.ps1 plugins/machine-health/lib/prerequisites.ps1
 lib/prerequisites.mjs plugins/mcp-tools/lib/prerequisites.mjs
 lib/prerequisites.sh plugins/mcp-tools/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/mcp-tools/lib/prerequisites.ps1
-lib/prerequisites.mjs plugins/miro/lib/prerequisites.mjs
-lib/prerequisites.sh plugins/miro/lib/prerequisites.sh
-lib/prerequisites.ps1 plugins/miro/lib/prerequisites.ps1
 lib/prerequisites.mjs plugins/pixel-art/lib/prerequisites.mjs
 lib/prerequisites.sh plugins/pixel-art/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/pixel-art/lib/prerequisites.ps1
@@ -1035,9 +1032,6 @@ lib/resolve-convention-home.sh plugins/debugging/lib/resolve-convention-home.sh
 lib/prerequisites.mjs plugins/app-control/lib/prerequisites.mjs
 lib/prerequisites.sh plugins/app-control/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/app-control/lib/prerequisites.ps1
-lib/prerequisites.mjs plugins/sql-server/lib/prerequisites.mjs
-lib/prerequisites.sh plugins/sql-server/lib/prerequisites.sh
-lib/prerequisites.ps1 plugins/sql-server/lib/prerequisites.ps1
 lib/prerequisites.mjs plugins/codebase-health/lib/prerequisites.mjs
 lib/prerequisites.sh plugins/codebase-health/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/codebase-health/lib/prerequisites.ps1
@@ -1240,7 +1234,6 @@ docs/contracts/plugin-reconfiguration/README.md plugins/javascript-format/refere
 docs/contracts/plugin-reconfiguration/README.md plugins/knowledge/reference/plugin-reconfiguration.md
 docs/contracts/plugin-reconfiguration/README.md plugins/machine-health/reference/plugin-reconfiguration.md
 docs/contracts/plugin-reconfiguration/README.md plugins/markdown-format/reference/plugin-reconfiguration.md
-docs/contracts/plugin-reconfiguration/README.md plugins/miro/reference/plugin-reconfiguration.md
 docs/contracts/plugin-reconfiguration/README.md plugins/mutation-testing/reference/plugin-reconfiguration.md
 docs/contracts/plugin-reconfiguration/README.md plugins/planning/reference/plugin-reconfiguration.md
 docs/contracts/plugin-reconfiguration/README.md plugins/powershell-format/reference/plugin-reconfiguration.md

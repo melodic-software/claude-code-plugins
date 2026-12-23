@@ -9,7 +9,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/sync-run.sh"
-SUITE_TMPDIR="$(mktemp -d)"
+SUITE_TMPDIR="$(mktemp -d)" || exit 2
 TEST_TMPDIR="$SUITE_TMPDIR"
 trap 'rm -rf "$SUITE_TMPDIR"' EXIT
 

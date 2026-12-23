@@ -30,7 +30,7 @@ assert_contains() {
   esac
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 REPO="$TMP/repo"
 export CODE_METRICS_HOME="$TMP/home"

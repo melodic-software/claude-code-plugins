@@ -96,6 +96,10 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
   }
 
   const mergeHolds = gitShow(cwd, `${baseSha}:.github/scripts/pr-merge/merge-holds.mjs`);
+  const holdPathClasses = gitShow(
+    cwd,
+    `${baseSha}:.github/scripts/pr-merge/hold-path-classes.json`,
+  );
   const apiBudget = gitShow(cwd, `${baseSha}:.github/actions/log-api-budget/api-budget.bash`);
   if (mergeHolds === null || apiBudget === null) {
     return unreadable();
@@ -103,6 +107,9 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
 
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "merge-holds.mjs"), mergeHolds);
+  if (holdPathClasses !== null) {
+    writeFileSync(join(dir, "hold-path-classes.json"), holdPathClasses);
+  }
   writeFileSync(join(dir, "api-budget.bash"), apiBudget);
 
   const workItemsYaml = gitShow(cwd, `${baseSha}:docs/conventions/work-items.yaml`);

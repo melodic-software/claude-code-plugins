@@ -8,7 +8,7 @@ SCRIPT="$(host_path "$SCRIPT_DIR/derivable-list.py")"
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0

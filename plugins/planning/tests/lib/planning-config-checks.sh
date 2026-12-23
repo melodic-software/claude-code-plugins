@@ -4,7 +4,7 @@
 
 check_file() {
   local label="$1" expected="$2" text="$3" repo code
-  repo="$(mktemp -d "$WORKROOT/repo.XXXXXX")"
+  repo="$(mktemp -d "$WORKROOT/repo.XXXXXX")" || exit 2
   git -C "$repo" init -q
   mkdir -p "$repo/docs/conventions"
   printf '%s\n' "$text" >"$repo/docs/conventions/planning.yaml"

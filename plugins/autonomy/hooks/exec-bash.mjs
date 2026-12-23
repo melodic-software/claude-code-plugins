@@ -871,7 +871,7 @@ async function main() {
   if (!bash) fail(failureLine("no-bash", ctx));
   const { env, marker } = buildChildEnv(seed, parsed, ctx);
   const child = spawn(bash, [parsed.script, ...parsed.args], {
-    stdio: input !== null ? ["pipe", "inherit", "inherit"] : "inherit",
+    stdio: input === null ? "inherit" : ["pipe", "inherit", "inherit"],
     env,
     windowsHide: true,
     shell: false,

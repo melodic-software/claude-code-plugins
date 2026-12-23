@@ -23,18 +23,14 @@ run_raw() {
   fi
 }
 
-stdout_raw() {
-  local expected="$1" needle="$2" label="$3"
-  shift 3
-  local out actual ok=1
-  out="$(bash "$SUT" "$@" 2>/dev/null)"
-  actual=$?
-  if [[ "$out" != *"$needle"* ]]; then
-    fail "$label — stdout lacked '$needle': $out"
+assert_stream() {
+  local stream="$1" expected="$2" needle="$3" label="$4" ok=1
+  if [[ "$captured" != *"$needle"* ]]; then
+    fail "$label$stream lacked '$needle': $captured"
     ok=0
   fi
   if [[ "$actual" -ne "$expected" ]]; then
-    fail "$label — exit was $actual, expected $expected"
+    fail "$label${stream% *} exit was $actual, expected $expected"
     ok=0
   fi
   if [[ "$ok" -eq 1 ]]; then
@@ -42,23 +38,20 @@ stdout_raw() {
   fi
 }
 
-stderr_raw() {
-  local expected="$1" needle="$2" label="$3"
+stdout_raw() {
+  local want=("${@:1:3}") captured actual
   shift 3
-  local err actual ok=1
-  err="$(bash "$SUT" "$@" 2>&1 >/dev/null)"
+  captured="$(bash "$SUT" "$@" 2>/dev/null)"
   actual=$?
-  if [[ "$err" != *"$needle"* ]]; then
-    fail "$label: stderr lacked '$needle': $err"
-    ok=0
-  fi
-  if [[ "$actual" -ne "$expected" ]]; then
-    fail "$label: exit was $actual, expected $expected"
-    ok=0
-  fi
-  if [[ "$ok" -eq 1 ]]; then
-    pass "$label"
-  fi
+  assert_stream ' — stdout' "${want[@]}"
+}
+
+stderr_raw() {
+  local want=("${@:1:3}") captured actual
+  shift 3
+  captured="$(bash "$SUT" "$@" 2>&1 >/dev/null)"
+  actual=$?
+  assert_stream ': stderr' "${want[@]}"
 }
 
 INDEX_NAME=""

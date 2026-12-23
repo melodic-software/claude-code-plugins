@@ -14,7 +14,7 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 # shellcheck source=lib/run-marker.sh
 source "$SCRIPT_DIR/lib/run-marker.sh"
 
-TEST_ROOT="$(mktemp -d)"
+TEST_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_ROOT"' EXIT
 export CLAUDE_PLUGIN_DATA="$TEST_ROOT/repo-hygiene"
 SESSION_ID="sess-live"
@@ -385,7 +385,7 @@ for cmd in \
 done
 
 if command -v pwsh >/dev/null 2>&1; then
-  PS_FIX="$(mktemp -d)"
+  PS_FIX="$(mktemp -d)" || exit 2
   ps_git=(git -C "$PS_FIX" -c user.email=t@example.invalid -c user.name=t)
   if git init -q "$PS_FIX" 2>/dev/null &&
     "${ps_git[@]}" commit -q --allow-empty -m base 2>/dev/null; then
@@ -623,7 +623,7 @@ empty=$(
 )
 assert_exit "empty tool_input exits 0" 0 "$empty"
 
-NOJQ_DIR="$(mktemp -d)"
+NOJQ_DIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_ROOT" "$NOJQ_DIR"' EXIT
 for bin in bash cat grep sed; do
   ln -s "$(command -v "$bin")" "$NOJQ_DIR/$bin" 2>/dev/null || true

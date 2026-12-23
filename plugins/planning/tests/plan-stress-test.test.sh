@@ -14,7 +14,7 @@ PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SETUP="$PLUGIN_DIR/skills/setup/scripts/setup-apply.mjs"
 ARM="$PLUGIN_DIR/evals/fixtures/stress-arm"
 
-WORKROOT="$(mktemp -d)"
+WORKROOT="$(mktemp -d)" || exit 2
 trap 'chmod -R u+w "$WORKROOT" 2>/dev/null; rm -rf "$WORKROOT"' EXIT
 FAKE_HOME="$WORKROOT/home"
 mkdir -p "$FAKE_HOME"

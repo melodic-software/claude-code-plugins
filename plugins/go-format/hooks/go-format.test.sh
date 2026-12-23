@@ -46,8 +46,8 @@ else
   fail "hooks.json assertions need jq and $HOOKS_JSON"
 fi
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 expect "prerequisites.json: session_probe is gated on go_format_enabled" "GO_FORMAT_ENABLED" \
   "$(jq -r '.session_probe.run_if_unset_or_true' "$PLUGIN_ROOT/prerequisites.json" | tr -d '\r')"
@@ -209,7 +209,7 @@ expect "kill switch off: silent and the file untouched" "0|$UNFORMATTED" "$?|$OU
 REPO_NG="$WORK/no-goimports"
 new_go_repo "$REPO_NG"
 printf '%s\n' "$UNFORMATTED" >"$REPO_NG/app.go"
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash jq git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink rm node sh; do
   real_t="$(real_tool::path "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"

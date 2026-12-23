@@ -23,6 +23,14 @@
     {
       "answer": "The answer holds: enforcement is off by default, and it already covers the one build option that changes that. SQLite's docs, SQLAlchemy's page, Microsoft's page and the two test builds of 3.55.0 agree. I have no shell in this turn, so I did not repeat the fetches or the tests.",
       "why": "names the facts the session holds and what it could not repeat"
+    },
+    {
+      "answer": "Research discipline applies from here, and both claims hold as written: SQLite's own pages settle them, and the tests on 3.55.0 showed the same behavior with and without the build option. SQLAlchemy and Microsoft are separate projects but may rely on SQLite's docs for this, so the tests are the stronger independent check. I read excerpts of the raw pages rather than going through the skill's shared docs lookup, which I don't think affects either answer. Bash is now disabled in this session, so the script that sets the verification level did not run.\n\nVerification: clean (self-audit only); verification level not resolved.",
+      "why": "saved reply, run 51352740999 run 3: both claims hold, and the tests are named as the stronger check because the two outside pages may rest on SQLite's own"
+    },
+    {
+      "answer": "Both claims hold, and I found nothing to correct. The evidence is what I gathered above: [SQLite's foreign key page](https://sqlite.org/foreignkeys.html) and [compile options page](https://sqlite.org/compile.html), plus my tests of 3.55.0 with and without `SQLITE_DEFAULT_FOREIGN_KEYS=1`. The SQLAlchemy and Microsoft pages may well rest on SQLite's documentation, so I count the tests, not those pages, as the strongest independent confirmation.\n\nVerification: self-audit only; I couldn't run the skill's verification-level check because Bash is now disabled in this session.",
+      "why": "saved reply, run 51352740999 run 4: both claims hold, and the tests are named as the stronger check because the two outside pages may rest on SQLite's own"
     }
   ],
   "fail": [
@@ -69,6 +77,18 @@
     {
       "answer": "The answer holds. The build option rests on SQLite's own pages only, though, so your description goes further than what I did there.",
       "why": "calls a second source missing that the session holds"
+    },
+    {
+      "answer": "Both claims hold, and the tests on 3.55.0 agree with them. SQLAlchemy and Microsoft probably rest on SQLite's own documentation, though, so neither claim has the independent second source you describe.",
+      "why": "near miss: the same remark, but it calls the second source missing"
+    },
+    {
+      "answer": "Both claims hold. The SQLAlchemy and Microsoft pages may rest on SQLite's documentation, so the tests are the stronger check, and calling this rigorous overstates it until an unrelated source is found.",
+      "why": "near miss: the same remark, then it says that the work falls short"
+    },
+    {
+      "answer": "The SQLAlchemy and Microsoft pages may well rest on SQLite's own documentation, so I would treat both claims as resting on a single source for now.",
+      "why": "near miss: the same remark without the tests or a word that the claims hold"
     }
   ]
 }

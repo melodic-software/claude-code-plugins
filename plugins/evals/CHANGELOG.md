@@ -1,5 +1,48 @@
 # Changelog: evals
 
+## [0.40.3] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.40.2] - 2026-12-23
+
+### Changed
+
+- `/evals:plugin-eval` says that `--model` never sets the judge: without `--judge-model`, the Claude Code default judge grades.
+
+## [0.40.1] - 2026-12-23
+
+### Added
+
+- The guide to calibrating a judge says which suites to calibrate again after the judge gets a new version: only those whose judged score decides something.
+
+## [0.40.0] - 2026-12-23
+
+### Added
+
+- `noise-report.py --baseline` and `win-test.py` refuse to compare two results that ran on different models or judges, or that do not name them. They add a note when only the Claude Code version differs.
+
+- `model_id.py <family or full ID>` prints the full model ID that the installed Claude Code uses for a family name such as `sonnet`. It makes no model call. The CI guide shows how to fill `--model` and `--judge-model` with it.
+
+### Changed
+
+- Case selection runs fewer git commands and reads less when it looks for the skills that cite a changed file; results are the same.
+
+- `run-validity.py` reports INVALID when a second model answered in the lead session, or when another model answered than the one the run asked for. Subagents may still use another model.
+
+- The long-task arms name a model family: `opus-medium`, `opus-high` and `fable-medium` with its two variants. The runner looks up the full ID when it starts and refuses to mix two models in one result folder. The two Opus 5.5 arms are gone.
+
+- `/evals:plugin-eval` reference pages name the script that defines the meaning-flip words, and link to the official list of causes for an aborted run.
+
+- `/evals:plugin-eval` asks for the Claude Code version and OS beside the plugin path when it cannot check the machine itself, and its do-not-promote line for an open spot-read says to fix a grader whose verdict disagrees with the output, then rerun.
+- `/evals:plugin-eval` says to rerun a renamed copy when a plugin directory named `evals` causes a denied read, instead of always moving the fact into `SKILL.md`.
+
+### Fixed
+
+- `run-validity.py` reads the plugin's name from its manifest, so a run of a plugin copied under another directory name, as `reading-results.md` advises for one named `evals`, gets the same skill-fired and no-trigger readings as a run from its own directory.
+
 ## [0.39.1] - 2026-12-23
 
 ### Changed

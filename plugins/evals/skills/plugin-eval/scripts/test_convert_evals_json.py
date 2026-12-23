@@ -1,4 +1,4 @@
-# test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py
+# test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py .github/standards/tsconfig/tsconfig.json tsconfig.json
 """Fixture suite for convert-evals-json.py.
 
 Every fixture plugin is built in a temporary directory from the inline data

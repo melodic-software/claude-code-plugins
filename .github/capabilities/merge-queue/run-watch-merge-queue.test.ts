@@ -190,7 +190,7 @@ test("dry-run evaluates stale release PR, stale fragment, and stranded regular P
     makeOpenPr({
       number: 22430,
       headRefName: "release/plugins",
-      createdAt: "2026-12-17T02:00:00Z",
+      createdAt: "2026-12-16T18:00:00Z",
       author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
       removalEvents: Object.freeze([
         Object.freeze({ reason: "failed_checks", beforeCommitOid: SHA_A, createdAt: "2026-12-17T03:00:00Z" }),
@@ -218,7 +218,7 @@ test("dry-run evaluates stale release PR, stale fragment, and stranded regular P
       blockerPublisher,
       escalationPublisher,
       now: () => now,
-      oldestFragment: { path: ".changes/review/item.md", createdAt: "2026-12-16T20:00:00Z" },
+      oldestFragment: { path: ".changes/review/item.md", createdAt: "2026-12-16T06:00:00Z" },
       writeStdout: () => {},
     },
   );
@@ -273,7 +273,7 @@ test("live mode publishes blockers, escalates stranded PRs, and auto-closes frag
     makeOpenPr({
       number: 22430,
       headRefName: "release/plugins",
-      createdAt: "2026-12-17T02:00:00Z",
+      createdAt: "2026-12-16T18:00:00Z",
       author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
     }),
     makeOpenPr({
@@ -305,13 +305,13 @@ test("live mode publishes blockers, escalates stranded PRs, and auto-closes frag
 
   assert.equal(report.dryRun, false);
   assert.equal(published.length, 1);
-  assert.equal(published[0].dedupeKey, "stale-release-pr:release/plugins");
+  assert.equal(published[0]?.dedupeKey, "stale-release-pr:release/plugins");
   assert.equal(escalated.length, 1);
-  assert.equal(escalated[0].prNumber, 22455);
-  assert.equal(escalated[0].dedupeKey, "merge-queue-stranded-pr");
-  assert.equal(escalated[0].label, "needs-session");
+  assert.equal(escalated[0]?.prNumber, 22455);
+  assert.equal(escalated[0]?.dedupeKey, "merge-queue-stranded-pr");
+  assert.equal(escalated[0]?.label, "needs-session");
   assert.equal(closed.length, 1);
-  assert.equal(closed[0].dedupeKey, "stale-unconsumed-fragment");
+  assert.equal(closed[0]?.dedupeKey, "stale-unconsumed-fragment");
 });
 
 test("skips all GitHub reads and writes when watchdog.enabled is false", async () => {
@@ -356,7 +356,7 @@ test("skips all GitHub reads and writes when watchdog.enabled is false", async (
 test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and queries release branch when open PR page is full", async () => {
   const closed: CloseBlockerRequest[] = [];
   const published: PublishBlockerRequest[] = [];
-  const readerFilters: { headBranch?: string; limit?: number }[] = [];
+  const readerFilters: { headBranch: string | undefined; limit: number | undefined }[] = [];
 
   const fillerPrs = Array.from({ length: 100 }, (_, index) =>
     makeOpenPr({ number: 1000 + index, headRefName: `feat/pr-${index}` }),
@@ -364,7 +364,7 @@ test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and
   const staleReleasePr = makeOpenPr({
     number: 22430,
     headRefName: "release/plugins",
-    createdAt: "2026-12-17T01:00:00Z",
+    createdAt: "2026-12-16T18:00:00Z",
     author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
   });
 
@@ -432,11 +432,11 @@ test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and
   );
 
   assert.equal(readerFilters.length, 2);
-  assert.equal(readerFilters[1].headBranch, "release/plugins");
+  assert.equal(readerFilters[1]?.headBranch, "release/plugins");
   assert.equal(published.length, 1);
-  assert.equal(published[0].dedupeKey, "stale-release-pr:release/plugins");
+  assert.equal(published[0]?.dedupeKey, "stale-release-pr:release/plugins");
   assert.equal(closed.length, 1);
-  assert.equal(closed[0].dedupeKey, "stale-unconsumed-fragment");
+  assert.equal(closed[0]?.dedupeKey, "stale-unconsumed-fragment");
   assert.equal(report.closedFragmentBlocker?.action, "closed");
 });
 
@@ -466,7 +466,7 @@ test("watchdog evaluates stale release PR and stranded regular PR across paginat
   page1Response.data.repository.pullRequests.nodes = [
     {
       ...structuredClone(capturedReleaseNode),
-      createdAt: "2026-12-17T02:00:00Z",
+      createdAt: "2026-12-16T18:00:00Z",
       updatedAt: "2026-12-17T04:00:00Z",
       timelineItems: {
         nodes: [
@@ -506,7 +506,7 @@ test("watchdog evaluates stale release PR and stranded regular PR across paginat
     },
   ];
 
-  const graphqlCalls: { query: string; first?: number; after?: string | null }[] = [];
+  const graphqlCalls: { query: string; first: number | undefined; after: string | null }[] = [];
   const reader = createGitHubQueueReader({
     repository: REPO,
     github: async (_method, _path, body) => {
@@ -611,7 +611,7 @@ test("writes human-readable domain summary to GITHUB_STEP_SUMMARY for healthy, a
           makeOpenPr({
             number: 22430,
             headRefName: "release/plugins",
-            createdAt: "2026-12-17T02:00:00Z",
+            createdAt: "2026-12-16T18:00:00Z",
           }),
         ]),
         blockerPublisher: {

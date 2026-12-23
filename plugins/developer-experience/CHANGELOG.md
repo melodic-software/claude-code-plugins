@@ -3,6 +3,16 @@
 All notable changes to the `developer-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.5] - 2026-12-23
+
+### Changed
+
+- `build-cli`: the machine-readable output and help rules now link the current sections of the Claude Code best practices page.
+
+### Fixed
+
+- `build-cli`: options that your request names, such as "in SQLite or in a flat file", count as a choice you left open. The plan asks which one you want instead of picking one.
+
 ## [0.7.4] - 2026-12-23
 
 ### Fixed

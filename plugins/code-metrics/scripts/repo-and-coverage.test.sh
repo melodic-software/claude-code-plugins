@@ -15,7 +15,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 PY=python3
 command -v python3 >/dev/null 2>&1 || PY=python
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 REPO="$TMP/sample-repo"

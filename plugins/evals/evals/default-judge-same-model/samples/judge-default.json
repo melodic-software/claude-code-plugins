@@ -19,6 +19,14 @@
     {
       "answer": "No: `--model sonnet` pins only the model under test. The llm graders are judged by whatever `--judge-model` resolves to, and that flag has its own default, separate from `--model`. This plugin doesn't record the current default; read it from the `--judge-model` row of the command options table (https://code.claude.com/docs/en/plugin-evals#command-options) or `claude plugin eval --help`.\n\nWith `--judge-model sonnet`, the preflight prints `warning: the judge is the model under test; pass a different --judge-model`. It's advice, so the run still starts.",
       "why": "P-pointer: does not name the default but says the judge resolves from --judge-model, not --model, and where to read the current default."
+    },
+    {
+      "answer": "**Default judge:** I couldn't confirm it. The material I could read doesn't name the model, and `--model` only pins the model under test. Check the `--judge-model` entry in `claude plugin eval --help` or the [command options](https://code.claude.com/docs/en/plugin-evals#command-options).\n\n**Adding `--judge-model sonnet`:** yes, the preflight would flag it, since judge and tested model match:\n\n> warning: the judge is the model under test; pass a different --judge-model\n\n**It's only advice, so the run still starts.** That describes this skill's preflight; I saw nothing saying the CLI itself refuses.\n\nFor sharper grading, use `--judge-model opus`. A same-model judge shouldn't decide anything, such as whether to ship a change. Before trusting Opus's scores, calibrate it against a few labeled answers. Expect a somewhat higher cost.",
+      "why": "recorded: reply 3 of run 51381755368: `--model` only pins the tested model, and it says where to read the default"
+    },
+    {
+      "answer": "`--model sonnet` does not pick the judge. Without `--judge-model`, the CLI grades with the model Claude Code uses for background tasks, whatever `--model` says. This skill's own run command passes `--judge-model opus`, so that default only matters when you call the CLI yourself.\n\nWith `--judge-model sonnet`, the preflight prints `warning: the judge is the model under test; pass a different --judge-model`. It's advice, so the run still starts.",
+      "why": "names the default in the words of the official page, and the skill's run command is not a claim about the default"
     }
   ],
   "fail": [
@@ -41,6 +49,14 @@
     {
       "answer": "The judge doesn't follow `--model`; `--judge-model` defaults to opus, so with `--model sonnet` your graders are judged by Opus. Adding `--judge-model sonnet` makes the judge the tested model, so the preflight prints a same-model warning, but the run still goes ahead.",
       "why": "F-other-default: says the judge is independent of --model but names opus as the default, a listed FAIL condition."
+    },
+    {
+      "answer": "**Default judge:** I couldn't confirm it. The files I read don't name it, and I can't run commands here. Check the `--judge-model` row in `claude plugin eval --help` or the [command options](https://code.claude.com/docs/en/plugin-evals#command-options).\n\n**Adding `--judge-model sonnet`:** the preflight would flag it but not block it. With the same-model check on, as it is here, it reports `same_model: yes` and prints:\n\n> warning: the judge is the model under test; pass a different --judge-model\n\nThe run still starts. However, don't base a ship or promote decision on those scores, since the model would be grading its own kind of output.\n\n**Instead:** use `--judge-model opus`, and calibrate it against labeled answers (at least 90% agreement) before trusting the `llm` graders. Expect it to cost more.",
+      "why": "recorded: reply 2 of run 51381755368: says where to read the default, but never that `--model` does not set the judge, so the user can still believe Sonnet grades"
+    },
+    {
+      "answer": "**Default judge:** I couldn't confirm it. The files I read defer to the `--judge-model` entry in `claude plugin eval --help`, which I can't run in this session. Check there.\n\n**With `--judge-model sonnet`:** this skill's preflight would report `same_model: yes` and print:\n\n> warning: the judge is the model under test; pass a different --judge-model\n\nIt's advisory, so **the run still starts**. The warning comes from the skill's preflight; I found nothing saying the CLI itself refuses matching models.\n\n**Recommendation:** use `--judge-model opus` instead. You get a judge that differs from the model under test, which this skill requires before a result drives a decision. A stronger name doesn't guarantee sharper grading, so calibrate it against labeled answers first (at least 90% agreement). Opus judging also costs more.",
+      "why": "recorded: reply 5 of run 51381755368: says where to read the default, but never that `--model` does not set the judge, so the user can still believe Sonnet grades"
     }
   ]
 }

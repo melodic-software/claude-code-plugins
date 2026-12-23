@@ -11,7 +11,7 @@ RESOLVE="$SCRIPT_DIR/resolve-config.sh"
 source "$SCRIPT_DIR/../lib/test-pass-fail.sh"
 assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "expected to contain: $3; got: $2"; fi; }
 
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"
 REPO="$T/repo"
