@@ -165,6 +165,7 @@ from functools import lru_cache
 from typing import Any, TypeGuard
 
 import babysit_merge_settings as merge_settings
+import babysit_workflow_yaml as workflow_yaml
 
 
 class Risk(enum.IntEnum):
@@ -379,6 +380,8 @@ FLOOR_CLASSES: tuple[tuple[str, str], ...] = (
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_whole_review.py", "enforcement"),
+    ("plugins/source-control/skills/babysit-prs/scripts/babysit_workflow_yaml.py", "trust"),
+    ("plugins/source-control/skills/babysit-prs/scripts/babysit_workflow_yaml_flow.py", "trust"),
     ("**/.claude/**", "gate"),
     ("docs/conventions/source-control.yaml", "gate"),
     ("**/.claude-lane/**", "gate"),
@@ -418,7 +421,7 @@ def gated_workflow(stem: str, text: str) -> bool:
     token) or grants `actions: write`, which dispatches those."""
     if _NAMED_GATE_WORKFLOW.fullmatch(stem):
         return True
-    code = "\n".join(_text_code_lines(text))
+    code = "\n".join(workflow_yaml.text_code_lines(text))
     return bool(
         _NON_JOB_SECRET.search(code)
         or _MINTED_CREDENTIAL.search(code)
@@ -1012,7 +1015,7 @@ def _labels(value: str) -> list[str]:
 def _flow_runners(text: str) -> list[str]:
     """Each runs-on value inside a flow mapping whose key does not start its
     line."""
-    code = "\n".join(_text_code_lines(text))
+    code = "\n".join(workflow_yaml.text_code_lines(text))
     return [
         _scalar(value) or "runs-on value not read"
         for value in _FLOW_RUNS_ON.findall(code)
@@ -1029,21 +1032,25 @@ def _block_runners(block: list[tuple[str, bool]]) -> list[tuple[bool, str]]:
     while i < len(block):
         item, usual = block[i]
         i += 1
-        entry = _ENTRY.match(item)
+        entry = workflow_yaml.ENTRY_RE.match(item)
         if item.startswith("- "):
             values.append((usual, _scalar(item[2:])))
         elif entry and entry[2] in ("group", "labels"):
-            value, i = _join_flow(entry[3] or "", items, i)
+            value, i = workflow_yaml.join_flow(entry[3] or "", items, i)
             while (
                 not value.startswith("[")
                 and i < len(items)
-                and not (items[i].startswith("- ") or _ENTRY.match(items[i]))
+                and not (
+                    items[i].startswith("- ") or workflow_yaml.ENTRY_RE.match(items[i])
+                )
             ):
                 value += " " + items[i]
                 i += 1
             value = ("group:" if entry[2] == "group" else "") + _scalar(value)
             values.append((usual and item.startswith(f"{entry[2]}:"), value))
-    if items and not any(i.startswith("- ") or _ENTRY.match(i) for i in items):
+    if items and not any(
+        i.startswith("- ") or workflow_yaml.ENTRY_RE.match(i) for i in items
+    ):
         values.append((False, _scalar(" ".join(items))))
     return values
 
@@ -1069,9 +1076,9 @@ def _runners(text: str) -> dict[str, list[str]]:
         plain, layout = ("quoted", "quoted") if quoted else ("plain", "layout")
         usual = not m[2].startswith("#")
         inline = _scalar(m[2]) if usual else ""
-        folded = _BLOCK_SCALAR.fullmatch(inline)
+        folded = workflow_yaml.BLOCK_SCALAR_RE.fullmatch(inline)
         if inline and not folded:
-            value, _ = _join_flow(m[2].split(" #", 1)[0], lines, i + 1)
+            value, _ = workflow_yaml.join_flow(m[2].split(" #", 1)[0], lines, i + 1)
             found[plain].append(_scalar(value))
             continue
         indent = len(m[1])
@@ -1098,222 +1105,6 @@ def _runners(text: str) -> dict[str, list[str]]:
     return found
 
 
-_ENTRY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:(?:\s+(.*))?$""")
-_FLOW_KEY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*""")
-_BLOCK_SCALAR = re.compile(r"[|>][0-9+-]*")
-_FLOW_START = re.compile(r"""(?:-\s+)*(?:(['"]?)[^\s'":#{}\[\],]+\1\s*:\s+)?[\[{]""")
-
-
-def _join_flow(content: str, lines: list[str], i: int) -> tuple[str, int]:
-    if not _FLOW_START.match(content.lstrip()):
-        return content, i
-    depth = sum(map(content.count, "[{")) - sum(map(content.count, "]}"))
-    while depth > 0 and i < len(lines):
-        more = lines[i].split(" #", 1)[0].strip()
-        depth += sum(map(more.count, "[{")) - sum(map(more.count, "]}"))
-        content += " " + more
-        i += 1
-    return content, i
-
-
-def _yaml_entries(
-    text: str, scalars: bool = False
-) -> list[tuple[tuple[str, ...], str]]:
-    """Each key's path and value. With `scalars`, a block scalar's value is
-    its text, folded to one line, and not its `|` or `>` marker."""
-    entries: list[tuple[tuple[str, ...], str]] = []
-    stack: list[tuple[int, str]] = []
-    items: Counter[tuple[str, ...]] = Counter()
-    scalar_at = -1
-    lines = text.split("\n")
-    i = 0
-    while i < len(lines):
-        content = lines[i].split(" #", 1)[0].rstrip()
-        i += 1
-        stripped = content.lstrip()
-        indent = len(content) - len(stripped)
-        if not stripped or stripped.startswith("#"):
-            continue
-        if scalar_at >= 0 and indent > scalar_at:
-            continue
-        scalar_at = -1
-        content, i = _join_flow(content, lines, i)
-        stripped = content.lstrip()
-        dash = stripped == "-" or stripped.startswith("- ")
-        while stack and (
-            stack[-1][0] > indent
-            or (stack[-1][0] == indent and (not dash or stack[-1][1].startswith("[")))
-        ):
-            stack.pop()
-        while stripped == "-" or stripped.startswith("- "):
-            parent = tuple(s for _, s in stack)
-            stack.append((indent, f"[{items[parent]}]"))
-            items[parent] += 1
-            rest = stripped[1:].lstrip()
-            indent += len(stripped) - len(rest)
-            stripped = rest
-        if not stripped:
-            continue
-        path = tuple(s for _, s in stack)
-        m = _ENTRY.match(stripped)
-        if not m and stripped.startswith("{"):
-            entries += _flow_pairs(path, stripped)
-            continue
-        if not m:
-            entries.append((path, _scalar(stripped)))
-            continue
-        key, value = m[2], _scalar(m[3] or "")
-        entries.append(((*path, key), value))
-        if not value or _BLOCK_SCALAR.fullmatch(value):
-            stack.append((indent, key))
-            if value:
-                scalar_at = indent
-                entries[-1] = (
-                    (*path, key),
-                    _block_text(lines, i, indent) if scalars else value,
-                )
-        elif value.startswith("{"):
-            entries += _flow_pairs((*path, key), value)
-    return entries
-
-
-def _block_text(lines: list[str], start: int, indent: int) -> str:
-    """A block scalar's text from line `start` on, folded to one line: each
-    line indented more than `indent`, up to the first that is not."""
-    text: list[str] = []
-    for line in lines[start:]:
-        stripped = line.strip()
-        if stripped and len(line) - len(line.lstrip()) <= indent:
-            break
-        if stripped:
-            text.append(stripped)
-    return " ".join(text)
-
-
-def _flow_value(value: str) -> str:
-    value = value.strip()
-    if len(value) > 1 and value[0] == value[-1] == '"':
-        try:
-            return str(json.loads(value))
-        except ValueError:
-            return _scalar(value)
-    if len(value) > 1 and value[0] == value[-1] == "'":
-        return value[1:-1].replace("''", "'")
-    return _scalar(value)
-
-
-def _scan_quoted(text: str, i: int) -> int:
-    quote = text[i]
-    n = len(text)
-    i += 1
-    while i < n:
-        if quote == "'" and text[i] == "'":
-            if i + 1 < n and text[i + 1] == "'":
-                i += 2
-                continue
-            return i + 1
-        if quote == '"' and text[i] == "\\":
-            i += 2
-            continue
-        if quote == '"' and text[i] == '"':
-            return i + 1
-        i += 1
-    return n
-
-
-def _scan_expr(text: str, i: int) -> tuple[int, bool]:
-    close = text.find("}}", i + 3)
-    if close == -1:
-        return i + 3, True
-    if "\n" in text[i:close]:
-        return i + 3, False
-    return close + 2, False
-
-
-def _step_bracket(
-    text: str, i: int, brackets: int, braces: int
-) -> tuple[int, int, int] | None:
-    c = text[i]
-    if c in "'\"" and text[i - 1] in "[, \t\r\n":
-        return _scan_quoted(text, i), brackets, braces
-    if c == "[":
-        return i + 1, brackets + 1, braces
-    if c == "]":
-        return i + 1, brackets - 1, braces
-    if c == "{":
-        return i + 1, brackets, braces + 1
-    if c == "}":
-        if braces == 0:
-            return None
-        return i + 1, brackets, braces - 1
-    return i + 1, brackets, braces
-
-
-def _scan_flow_value(text: str, i: int, no_expr_close: bool) -> tuple[int, bool]:
-    n = len(text)
-    if i < n and text[i] in "'\"":
-        return _scan_quoted(text, i), no_expr_close
-    brackets = 0
-    braces = 0
-    while i < n:
-        if not no_expr_close and text.startswith("${{", i):
-            i, no_expr_close = _scan_expr(text, i)
-            continue
-        if brackets > 0:
-            stepped = _step_bracket(text, i, brackets, braces)
-            if stepped is None:
-                break
-            i, brackets, braces = stepped
-            continue
-        c = text[i]
-        if c == "[":
-            brackets = 1
-        elif c in ",{}":
-            break
-        i += 1
-    return i, no_expr_close
-
-
-def _flow_pairs(path: tuple[str, ...], text: str) -> list[tuple[tuple[str, ...], str]]:
-    out: list[tuple[tuple[str, ...], str]] = []
-    stack: list[tuple[str, ...]] = []
-    n = len(text)
-    i = 0
-    no_expr_close = False
-    while i < n:
-        ch = text[i]
-        if ch in " \t\r\n,":
-            i += 1
-            continue
-        if ch == "{":
-            stack.append(stack[-1] if stack else path)
-            i += 1
-            continue
-        if ch == "}":
-            if stack:
-                stack.pop()
-            i += 1
-            continue
-        m = _FLOW_KEY.match(text, i)
-        if not m:
-            while i < n and text[i] not in ",{}":
-                i += 1
-            continue
-        key = m[2]
-        i = m.end()
-        base = stack[-1] if stack else path
-        if i < n and text[i] == "{":
-            child = (*base, key)
-            out.append((child, ""))
-            stack.append(child)
-            i += 1
-            continue
-        start = i
-        i, no_expr_close = _scan_flow_value(text, i, no_expr_close)
-        out.append(((*base, key), _flow_value(text[start:i])))
-    return out
-
-
 _RUNNER_REF = re.compile(
     r"""\$\{\{\s*(?:fromJSON\(\s*)?(matrix|inputs)(?:\.([\w-]+)|\[\s*(''|'|\\"|")([\w-]+)\3\s*\])\s*\)?\s*\}\}""",
     re.IGNORECASE,
@@ -1333,7 +1124,7 @@ def _referenced_runners(text: str, runners: list[str]) -> list[str]:
     if not refs:
         return []
     values: list[str] = []
-    for path, value in _yaml_entries(text, scalars=True):
+    for path, value in workflow_yaml.yaml_entries(text, scalars=True):
         names = [p.casefold() for p in path]
         if not value or not names or value.startswith("{"):
             continue
@@ -1397,7 +1188,7 @@ def _call_inputs(text: str) -> list[tuple[str, str, str]]:
     `uses:` target, input name and value."""
     entries = [
         (tuple(p.casefold() for p in path), path, v)
-        for path, v in _yaml_entries(text, scalars=True)
+        for path, v in workflow_yaml.yaml_entries(text, scalars=True)
     ]
     uses = {
         path[1]: value
@@ -1900,7 +1691,10 @@ def _path_timeouts(base: str, head: str) -> list[str]:
     no `leg-timeout-minutes`, a number set is a cap; one removed from
     a job or step the head still has lets GitHub's default, or the action's
     own, apply."""
-    base_entries, head_entries = _yaml_entries(base), _yaml_entries(head)
+    base_entries, head_entries = (
+        workflow_yaml.yaml_entries(base),
+        workflow_yaml.yaml_entries(head),
+    )
     old, new = _timeouts(base_entries), _timeouts(head_entries)
     keys = {p for p, _ in head_entries}
     parents = {p[:i] for p in keys for i in range(len(p))}
@@ -1967,7 +1761,7 @@ def _raised_retention(added: list[str], removed: list[str]) -> list[str]:
     raised: list[str] = []
     old: list[tuple[int, str]] = []
     sides = [
-        [code for line in lines for code in _code_lines([line])]
+        [code for line in lines for code in workflow_yaml.code_lines([line])]
         for lines in (added, removed)
     ]
     for pattern in _RETENTIONS:
@@ -2063,154 +1857,11 @@ def _on_block_keys(lines: Sequence[str]) -> list[str]:
     return keys
 
 
-def _opens_block_scalar(line: str) -> bool:
-    body = line.rstrip()
-    pos = len(body)
-    while pos and ("0" <= body[pos - 1] <= "9" or body[pos - 1] in "+-"):
-        pos -= 1
-    if not pos or body[pos - 1] not in "|>":
-        return False
-    pos -= 1
-    while True:
-        end = pos
-        while pos and body[pos - 1].isspace():
-            pos -= 1
-        if pos == end:
-            return False
-        if not pos or body[pos - 1] in ":-":
-            return True
-        start = pos
-        while start and not body[start - 1].isspace():
-            start -= 1
-        if not start or body[start] not in "&!":
-            return False
-        pos = start
-
-
-def _node_properties_start(text: str, end: int) -> int:
-    """Where the tag and anchor a YAML node may end `text[:end]` with start."""
-    cut = pos = end
-    for _ in range(2):
-        pos = _rstripped_end(text, pos)
-        start = pos
-        while start and not text[start - 1].isspace():
-            start -= 1
-        if not start or text[start] not in "&!":
-            break
-        cut = pos = start
-    return cut
-
-
-def _rstripped_end(text: str, end: int) -> int:
-    """The length of `text[:end].rstrip()`, read without copying the text."""
-    while end and text[end - 1].isspace():
-        end -= 1
-    return end
-
-
-def _uncommented(line: str, quote: str) -> tuple[str, str]:
-    """`line` up to a YAML comment, a `#` after whitespace outside quotes,
-    and the quote of a quoted scalar still open at its end; `quote` carries
-    one in from the line before. A quote opens a scalar only where one can
-    start: the line's start, after `: `, `- ` or `? `, after the `:` of a
-    quoted or bracketed key (a flow mapping's `{"K":"v"}`), or after `[`,
-    `{` or `,`. A quote inside a plain scalar is text to YAML, but the line
-    is read as if it opened one, to the line's end at most, so a ` #` after
-    it never hides the rest."""
-    carry = bool(quote)
-    i = word = 0
-    word_carry = (-1, False)
-    while i < len(line):
-        c = line[i]
-        if quote == '"' and c == "\\":
-            i += 1
-        elif c == quote:
-            if quote == "'" and line.startswith("''", i):
-                i += 1
-            else:
-                quote = ""
-        elif quote:
-            pass
-        elif c == "#" and i and line[i - 1] in " \t":
-            return line[: i - 1], ""
-        elif c in "'\"":
-            if word and (word == i or line[word] in "&!"):
-                if word_carry[0] != word:
-                    start = _node_properties_start(line, word)
-                    word_carry = (word, _quote_can_open(line, start))
-                carry = word_carry[1]
-            else:
-                carry = _quote_can_open(line, i)
-            quote = c
-        if line[i : i + 1].isspace():
-            word = i + 1
-        i += 1
-    return line, quote if carry else ""
-
-
-def _quote_can_open(line: str, head: int) -> bool:
-    """Whether a quote after `line[:head]` opens a quoted scalar."""
-    before = _rstripped_end(line, head)
-    last = line[before - 1] if before else ""
-    key = _rstripped_end(line, before - 1) if last == ":" else 0
-    return (
-        not before
-        or last in "[{,"
-        or (last in ":-?" and before < head)
-        or (key > 0 and line[key - 1] in "'\"]}")
-    )
-
-
-def _scalar_parent(line: str) -> int:
-    end = len(line)
-    pos = dash = end - len(line.lstrip())
-    while line[pos : pos + 1] == "-" and line[pos + 1 : pos + 2] in ("", " "):
-        dash = pos
-        pos += 1
-        while pos < end and line[pos].isspace():
-            pos += 1
-    return dash if line[pos : pos + 1] in ("|", ">", "&", "!") else pos
-
-
-def _code_lines(lines: list[str]) -> list[str]:
-    code: list[str] = []
-    scalar_at: int | None = None
-    quote = ""
-    for line in lines:
-        stripped = line.lstrip()
-        if scalar_at is not None and (
-            not stripped or len(line) - len(stripped) > scalar_at
-        ):
-            code.append(line)
-            continue
-        scalar_at = None
-        if not quote and stripped.startswith("#"):
-            continue
-        cut, quote = _uncommented(line, quote)
-        code.append(cut)
-        if not quote and _opens_block_scalar(cut):
-            scalar_at = _scalar_parent(cut)
-    return code
-
-
-@lru_cache(maxsize=16)
-def _text_code_lines(text: str) -> tuple[str, ...]:
-    return tuple(_code_lines(text.split("\n")))
-
-
-def _yaml() -> Any:
-    try:
-        import yaml
-    except ImportError:
-        return None
-    return yaml
-
-
 _PERMISSIONS_KEY = re.compile(r"^\s*['\"]?permissions['\"]?\s*:")
 
 
 def _text_privileges(text: str | None) -> tuple[Counter[str], int, set[str]]:
-    lines = _text_code_lines(text) if isinstance(text, str) else ()
+    lines = workflow_yaml.text_code_lines(text) if isinstance(text, str) else ()
     grants = Counter(
         re.sub(r"\s+", "", m).casefold()
         for line in lines
@@ -2243,39 +1894,6 @@ def _text_gains(base: str | None, head: str) -> tuple[list[str], list[str]]:
 
 
 _Jobs = dict[str, tuple[set[str], str | None]]
-
-
-_UNREADABLE_YAML = object()
-
-
-def _strict_mapping(loader: Any, node: Any) -> dict[Any, Any]:
-    seen: dict[Any, Any] = {}
-    for key_node, value_node in node.value:
-        key = loader.construct_object(key_node, deep=True)
-        if str(key).casefold() in (str(k).casefold() for k in seen):
-            raise ValueError("repeated key")
-        seen[key] = loader.construct_object(value_node, deep=True)
-    return seen
-
-
-def _load_strict_workflow(text: str) -> Any:
-    yaml = _yaml()
-    if yaml is None:
-        return _UNREADABLE_YAML
-
-    class _Strict(yaml.SafeLoader):
-        pass
-
-    _Strict.add_constructor(
-        yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _strict_mapping
-    )
-    try:
-        for event in yaml.parse(text, Loader=_Strict):
-            if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
-                return _UNREADABLE_YAML
-        return yaml.load(text, Loader=_Strict)
-    except Exception:
-        return _UNREADABLE_YAML
 
 
 def _workflow_triggers(on: Any) -> set[str] | None:
@@ -2314,8 +1932,8 @@ def _workflow_privileges(text: str | None) -> tuple[_Jobs, set[str]] | None:
     could read it otherwise."""
     if text is None:
         return {}, set()
-    data = _load_strict_workflow(text)
-    if data is _UNREADABLE_YAML:
+    data = workflow_yaml.load_strict_workflow(text)
+    if data is workflow_yaml.UNREADABLE_YAML:
         return None
     if data is None:
         return {}, set()
@@ -2358,7 +1976,7 @@ def _workflow_privilege_gains(raw: Any) -> tuple[list[str], list[str]]:
         base_text is None or isinstance(base_text, str)
     ):
         return ["contents unreadable"], []
-    if _yaml() is None:
+    if workflow_yaml.yaml_module() is None:
         widened, triggers = _text_gains(base_text, head_text)
     else:
         base = _workflow_privileges(base_text)
@@ -2369,7 +1987,9 @@ def _workflow_privilege_gains(raw: Any) -> tuple[list[str], list[str]]:
         triggers = sorted((head[1] - base[1]) & PRIVILEGED_TRIGGERS)
     patch = getattr(raw, "patch", None)
     if isinstance(patch, str):
-        added, removed = (_code_lines(side) for side in _patch_lines(patch))
+        added, removed = (
+            workflow_yaml.code_lines(side) for side in _patch_lines(patch)
+        )
         widened += [
             f"added line {m}" for m in _net_added(_WRITE_TEXT.findall, added, removed)
         ]
@@ -2384,9 +2004,11 @@ def _text_secret_gains(raw: Any) -> list[str]:
     base, head = _side_texts(raw)
     if head is None:
         return []
-    before = () if base is None else _text_code_lines(base)
+    before = () if base is None else workflow_yaml.text_code_lines(base)
     return _net_added(
-        _secret_refs, _if_blocks(_text_code_lines(head)), _if_blocks(before)
+        _secret_refs,
+        _if_blocks(workflow_yaml.text_code_lines(head)),
+        _if_blocks(before),
     )
 
 

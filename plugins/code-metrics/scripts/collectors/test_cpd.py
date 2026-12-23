@@ -32,16 +32,12 @@ BETA = "internal/beta/orchard.go"
 
 
 def make_stub(
-    directory: Path,
-    version_line: str = "PMD 7.27.0",
-    capture: Path = CAPTURE,
-    exit_code: int = 4,
-    argv_log: Path | None = None,
+    directory: Path, capture: Path = CAPTURE, argv_log: Path | None = None
 ) -> None:
     log = f'printf \'%s\\n\' "$*" >>"{argv_log}"\n' if argv_log else ""
     write_stub(
         directory / "pmd",
-        version_gate(version_line) + log + f'cat "{capture}"\nexit {exit_code}\n',
+        version_gate("PMD 7.27.0") + log + f'cat "{capture}"\nexit 4\n',
     )
 
 

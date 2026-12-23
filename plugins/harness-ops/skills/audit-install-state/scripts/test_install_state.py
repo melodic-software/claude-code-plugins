@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/harness-ops/.claude-plugin/plugin.json
-# test-scope: plugins/harness-ops/skills/audit-install-state/SKILL.md
+# test-scope: plugins/harness-ops/skills/audit-install-state/SKILL.md plugins/harness-ops/lib/managed-scope.sh
 
 from __future__ import annotations
 

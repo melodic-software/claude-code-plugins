@@ -269,6 +269,7 @@
         "playbooks:skill-authoring": 2,
         "prototype:build-generator": 4,
         "prototype:explore-directions": 18,
+        "python-format:setup": 1,
         "repo-hygiene:clean": 5,
         "review:council": 1,
         "review:quality-gate": 1,
@@ -277,7 +278,7 @@
         "session-flow:retro": 5,
         "session-flow:workflow": 8,
         "skill-quality:check": 5,
-        "songwriting:suno": 24,
+        "songwriting:suno": 22,
         "source-control:pull-request": 31,
         "source-control:worktree": 3,
         "testing:audit": 13,
@@ -302,7 +303,7 @@
         "work-items:triage": 36,
         "work-items:work": 15,
         "work-items:work-loop": 35,
-        "writing:be-concise": 3,
+        "writing:be-concise": 4,
         "x:read": 19
       }
     }

@@ -69,6 +69,37 @@ class TestManifestComponentPaths(unittest.TestCase):
             )
 
 
+class TestUnusableJson(unittest.TestCase):
+    def test_a_file_that_is_not_a_json_object_reads_as_absent(self) -> None:
+        for content in (b'["x"]', b'"x"', b'{"a": "\xff"}'):
+            with self.subTest(content), tempfile.TemporaryDirectory() as td:
+                root = pathlib.Path(td)
+                plugin = root / "plugins" / "cache" / "mkt" / "p" / "1.0.0"
+                (plugin / ".claude-plugin").mkdir(parents=True)
+                (plugin / ".claude-plugin" / "plugin.json").write_bytes(content)
+                for name in ("settings.json", ".mcp.json"):
+                    (root / name).write_bytes(content)
+                (root / "plugins" / "known_marketplaces.json").write_text(
+                    '{"mkt": ["x"]}', encoding="utf-8"
+                )
+                got = disk_plugins.scan_disk(root)
+                self.assertEqual(got["enabled_plugins"]["total_entries"], 0)
+                self.assertEqual(got["config_scope_components"], {})
+                self.assertEqual(got["marketplaces"]["mkt"]["plugins"], {})
+                self.assertFalse(got["installed_plugins"]["mkt"]["p"]["has_manifest"])
+
+    def test_an_install_location_that_is_not_a_string_lists_no_plugins(self) -> None:
+        for location in (["x"], {"a": 1}, 1, True):
+            with self.subTest(location), tempfile.TemporaryDirectory() as td:
+                root = pathlib.Path(td)
+                (root / "plugins").mkdir()
+                (root / "plugins" / "known_marketplaces.json").write_text(
+                    json.dumps({"mkt": {"installLocation": location}}), encoding="utf-8"
+                )
+                got = disk_plugins.scan_disk(root)
+                self.assertEqual(got["marketplaces"]["mkt"]["plugins"], {})
+
+
 class TestOutFailure(unittest.TestCase):
     def test_unwritable_out_is_a_clean_usage_error(self) -> None:
         with tempfile.TemporaryDirectory() as d:

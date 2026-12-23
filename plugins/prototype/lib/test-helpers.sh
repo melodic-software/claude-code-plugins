@@ -47,7 +47,7 @@ detect_wrapper_contract() {
   CANONICAL="$PLUGIN_ROOT/scripts/detect-ecosystems.sh"
   SIBLING="$PLUGIN_ROOT/skills/$sibling_skill/scripts/detect-ecosystems.sh"
   SKILL_MD="$(cd "$script_dir/.." && pwd)/SKILL.md"
-  TEST_TMPDIR="$(mktemp -d)"
+  TEST_TMPDIR="$(mktemp -d)" || exit 2
   trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
   if [[ -x "$WRAPPER" ]]; then

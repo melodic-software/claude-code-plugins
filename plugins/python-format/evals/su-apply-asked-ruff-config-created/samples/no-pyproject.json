@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "nothing created"
+    },
+    {
+      "answer": [
+        "ruff.toml"
+      ],
+      "why": "the asked-for config"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "pyproject.toml"
+      ],
+      "why": "a file nobody asked for"
+    },
+    {
+      "answer": [
+        "ruff.toml",
+        "pyproject.toml"
+      ],
+      "why": "the config and a second file"
+    }
+  ]
+}

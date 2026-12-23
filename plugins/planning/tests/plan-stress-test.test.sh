@@ -14,7 +14,7 @@ PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SETUP="$PLUGIN_DIR/skills/setup/scripts/setup-apply.mjs"
 ARM="$PLUGIN_DIR/evals/fixtures/stress-arm"
 
-WORKROOT="$(mktemp -d)"
+WORKROOT="$(mktemp -d)" || exit 2
 trap 'chmod -R u+w "$WORKROOT" 2>/dev/null; rm -rf "$WORKROOT"' EXIT
 FAKE_HOME="$WORKROOT/home"
 mkdir -p "$FAKE_HOME"
@@ -31,7 +31,7 @@ source "$PLUGIN_DIR/lib/test-ok-fail.sh"
 
 check_file() {
   local label="$1" expected="$2" text="$3" repo code
-  repo="$(mktemp -d "$WORKROOT/repo.XXXXXX")"
+  repo="$(mktemp -d "$WORKROOT/repo.XXXXXX")" || exit 2
   git -C "$repo" init -q
   mkdir -p "$repo/docs/conventions"
   printf '%s\n' "$text" >"$repo/docs/conventions/planning.yaml"

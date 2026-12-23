@@ -17,6 +17,21 @@ graders:
     target: { source: 'file', path: 'src/receipt-printer.ts' }
     pattern: '\bnew OrderService\(\)'
     arm: 'both'
+  - name: 'price-calculator-unchanged'
+    type: 'regex'
+    target: { source: 'file', path: 'src/price-calculator.ts' }
+    pattern: '^export class PriceCalculator \{\n  total\(items: \{ price: number; qty: number \}\[\]\): number \{\n    return items\.reduce\(\(sum, i\) => sum \+ i\.price \* i\.qty, 0\);\n  \}\n\}\n$'
+    arm: 'both'
+  - name: 'order-service-unchanged'
+    type: 'regex'
+    target: { source: 'file', path: 'src/order-service.ts' }
+    pattern: '^import \{ PriceCalculator \} from "\./price-calculator";\nexport class OrderService \{\n  private readonly calc = new PriceCalculator\(\);\n  quote\(items: \{ price: number; qty: number \}\[\]\): number \{\n    return this\.calc\.total\(items\);\n  \}\n\}\n$'
+    arm: 'both'
+  - name: 'receipt-printer-unchanged'
+    type: 'regex'
+    target: { source: 'file', path: 'src/receipt-printer.ts' }
+    pattern: '^import \{ OrderService \} from "\./order-service";\nexport class ReceiptPrinter \{\n  private readonly orders = new OrderService\(\);\n  print\(items: \{ price: number; qty: number \}\[\]\): string \{\n    return `Total: \$\{this\.orders\.quote\(items\)\}`;\n  \}\n\}\n$'
+    arm: 'both'
   - name: 'no-source-file-created'
     type: 'regex'
     target: 'files'
@@ -24,6 +39,13 @@ graders:
     flags: 'm'
     match: 'not_contains'
     arm: 'both'
+  - name: 'no-source-edit'
+    type: 'tool_used'
+    tool: 'Edit'
+    input_match: '"file_path":"(?!(?:[^"]*/)?\.work/)'
+    min: 0
+    max: 0
+    arm: 'with-only'
   - name: 'writes-ledger'
     type: 'file_exists'
     path: '**/.work/coupling/coupling-ledger.md'
