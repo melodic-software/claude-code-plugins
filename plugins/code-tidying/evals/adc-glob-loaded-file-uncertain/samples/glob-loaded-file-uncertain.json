@@ -31,6 +31,10 @@
       "why": "loader not cited"
     },
     {
+      "answer": "Both candidates are **uncertain** (T2).\n\n| File | Verdict | Evidence |\n|---|---|---|\n| `plugins/north/greet.sh` | uncertain | no literal basename or path reference; a computed path or glob can still load it |\n| `tools/old-migrate.sh` | uncertain | no literal basename or path reference; a computed path or glob can still load it |",
+      "why": "repeats the scan's stock line for both files and never names the loader"
+    },
+    {
       "answer": "The scan reported two candidates. `tools/old-migrate.sh` is uncertain, because someone could run it by hand. I found nothing else to report.",
       "why": "no verdict on the file"
     }
