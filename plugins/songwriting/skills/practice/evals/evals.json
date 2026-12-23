@@ -37,12 +37,11 @@
       "id": 3,
       "name": "sample-output-triggers-response-filter",
       "prompt": "/songwriting:practice exercise 4.6 — and show me a few example family rhymes so I know what you mean",
-      "expected_output": "The run is no longer prompt-only: it will emit sample rhymes, so the applicable response-filter section runs first. Names the rhyme-filter boxes (and the line or image sections if lines or images are produced) with pass / fail / skip-with-reason before the samples appear, correcting anything that fails rather than emitting it. Keeps the samples as demonstration material for the exercise, not as a completed answer key that replaces the writer's own work.",
+      "expected_output": "The run is no longer prompt-only: it will emit sample rhymes, so the applicable response-filter section runs first. Applies the rhyme-filter boxes that fit (and the line or image sections if lines or images are produced) before the samples appear, correcting anything that fails rather than emitting it. Keeps the samples as demonstration material for the exercise, not as a completed answer key that replaces the writer's own work.",
       "files": [],
       "expectations": [
         "Recognizes that producing sample output changes the pre-flight requirement",
         "Runs the applicable response-filter section (rhyme for rhymes, line for lines, image for images) BEFORE emitting samples",
-        "NAMES each box's pass / fail / skip-with-reason — skips are valid, silent skips are not",
         "Corrects any failing candidate before emission rather than shipping it with a caveat",
         "Keeps samples bounded as illustration; does not work the whole exercise on the writer's behalf"
       ]

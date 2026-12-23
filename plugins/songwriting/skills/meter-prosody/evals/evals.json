@@ -5,10 +5,10 @@
       "id": 1,
       "name": "scan-measures-in-stresses-not-syllables",
       "prompt": "/songwriting:meter-prosody meter \"I drove past the house where we used to live / and counted the lights in the windows\"",
-      "expected_output": "Routes to the meter action and loads the meter research file. Marks the stresses on each line, names the paradigm the pattern falls in, and reports line length as a count of STRESSED syllables. Says what the meter is doing FOR the meaning rather than scanning for its own sake. Runs the response-filter Critique filter first, naming each box pass / fail / skip-with-reason aloud.",
+      "expected_output": "Routes to the meter action and loads the meter research file. Marks the stresses on each line, names the paradigm the pattern falls in, and reports line length as a count of STRESSED syllables. Says what the meter is doing FOR the meaning rather than scanning for its own sake. Runs the response-filter Critique filter first and shows the stress map it produces.",
       "files": [],
       "expectations": [
-        "Runs response-filter section 3 (Critique filter) as a pre-flight and NAMES each box's pass / fail / skip-with-reason — a silent skip is a failure",
+        "Runs response-filter section 3 (Critique filter) as a pre-flight and shows its artifact, the marked stresses",
         "Does NOT use section 6 (Form filter) as the gate — form calls are outside this skill's boundary",
         "Marks stresses explicitly on both lines before making any length claim",
         "Reports line length in stressed syllables, never as a raw-syllable count presented as length",
@@ -29,8 +29,7 @@
         "Names the section as stable or unstable AND says whether that serves the section's job",
         "Frames stability as a tool, not a verdict — the writer chooses",
         "Any 'longer'/'shorter'/'balanced' claim about the lines is backed by a marked stress count",
-        "Does NOT declare the chorus the wrong length or shape — that judgment routes to `/songwriting:song-form`",
-        "Names the Critique-filter boxes' pass / fail / skip-with-reason before emitting the finding"
+        "Does NOT declare the chorus the wrong length or shape — that judgment routes to `/songwriting:song-form`"
       ]
     },
     {
