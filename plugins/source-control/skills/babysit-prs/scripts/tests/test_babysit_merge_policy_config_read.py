@@ -26,7 +26,7 @@ fixtures.clear_git_env()
 import babysit_merge_policy as policy  # noqa: E402
 import babysit_merge_policy_config as policy_config  # noqa: E402
 import babysit_merge_policy_config_read as config_read  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402  # outside-limit: the import works only after the sys.path change above
 import babysit_merge_policy_models as policy_models  # noqa: E402
 import babysit_merge_policy_types as policy_types  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
