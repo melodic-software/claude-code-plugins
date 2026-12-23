@@ -32,26 +32,9 @@ const { tempDir } = await import(
 const BESPOKE_CAPABILITIES = {
   "upstream-apply-changelog": {
     enabled: true,
-    allowedEffects: ["branch-push", "pull-request-write"],
+    allowedEffects: ["issue-write"],
     activities: {
-      "apply-changelog-branches": { enabled: true, effect: "branch-push" },
-      "publish-changelog-intake": {
-        enabled: true,
-        effect: "pull-request-write",
-      },
-      "push-native-baseline-branch": { enabled: true, effect: "branch-push" },
-      "publish-native-baseline-pr": {
-        enabled: true,
-        effect: "pull-request-write",
-      },
-    },
-  },
-  "measure-skill-edit": {
-    enabled: true,
-    allowedEffects: ["branch-push", "pull-request-write"],
-    activities: {
-      "apply-skill-edit-branch": { enabled: true, effect: "branch-push" },
-      "publish-skill-edit-pr": { enabled: true, effect: "pull-request-write" },
+      "publish-changelog-intake": { enabled: true, effect: "issue-write" },
     },
   },
   "file-demotion-issues": {
@@ -70,39 +53,9 @@ const BESPOKE_CAPABILITIES = {
 const BESPOKE_CASES = [
   [
     "upstream-apply-changelog",
-    "apply-changelog-branches",
-    "branch-push",
-    { contents: "write", "pull-requests": "read", issues: "read" },
-  ],
-  [
-    "upstream-apply-changelog",
     "publish-changelog-intake",
-    "pull-request-write",
-    { contents: "read", "pull-requests": "write", issues: "write" },
-  ],
-  [
-    "upstream-apply-changelog",
-    "push-native-baseline-branch",
-    "branch-push",
-    { contents: "write", "pull-requests": "read", issues: "read" },
-  ],
-  [
-    "upstream-apply-changelog",
-    "publish-native-baseline-pr",
-    "pull-request-write",
-    { contents: "read", "pull-requests": "write", issues: "write" },
-  ],
-  [
-    "measure-skill-edit",
-    "apply-skill-edit-branch",
-    "branch-push",
-    { contents: "write", "pull-requests": "read", issues: "read" },
-  ],
-  [
-    "measure-skill-edit",
-    "publish-skill-edit-pr",
-    "pull-request-write",
-    { contents: "read", "pull-requests": "write", issues: "write" },
+    "issue-write",
+    { contents: "read", "pull-requests": "read", issues: "write" },
   ],
   [
     "file-demotion-issues",
@@ -507,8 +460,8 @@ test("parseMaintenanceOptions and main expand options-json with defaults and fai
   assert.equal(
     main({
       BASE_PATH: dir,
-      LANE: "measure-skill-edit",
-      ACTIVITY: "publish-skill-edit-pr",
+      LANE: "file-demotion-issues",
+      ACTIVITY: "open-red-main-revert-pr",
       RUNNER_TEMP: "/tmp/rt",
       OPTIONS_JSON: JSON.stringify({
         "config-path": "custom.json",
@@ -535,4 +488,27 @@ test("parseMaintenanceOptions and main expand options-json with defaults and fai
   assert.equal(parsed["artifact-dir"], "/tmp/rt/win");
   assert.equal(parsed["mint-token"], "false");
   assert.equal(parsed["verify-max-bytes"], "1048576");
+});
+
+test("main writes every output in order, for an applied and for a disabled grant with options", () => {
+  const dir = tempDir("automation-grant-order-");
+  const capabilities = structuredClone(BESPOKE_CAPABILITIES);
+  capabilities["file-demotion-issues"].enabled = false;
+  writeFileSync(join(dir, "automation.json"), JSON.stringify({ schemaVersion: 1, capabilities }));
+  const written = (LANE, ACTIVITY) => {
+    const outFile = join(dir, `${LANE}.out`);
+    main({ BASE_PATH: dir, LANE, ACTIVITY, RUNNER_TEMP: "/rt", OPTIONS_JSON: '{"release":"1.2.3"}', GITHUB_OUTPUT: outFile });
+    return readFileSync(outFile, "utf8");
+  };
+  const options =
+    "broker-url=\nbroker-audience=\nrelease=1.2.3\nartifact-id=\nartifact-dir=/rt/plan\nverify-file-1=\nverify-sha256-1=\n" +
+    "verify-file-2=\nverify-sha256-2=\noptional-file-2=false\nverify-max-bytes=1048576\ncheckout-edit-sha=\nmint-token=true\n";
+  assert.equal(
+    written("upstream-apply-changelog", "publish-changelog-intake"),
+    `applies=true\neffect=issue-write\ncontents=read\npull-requests=read\nissues=write\nactions=\nactions-variables=\n${options}`,
+  );
+  assert.equal(
+    written("file-demotion-issues", "push-red-main-revert"),
+    `applies=false\neffect=\ncontents=\npull-requests=\nissues=\nactions=\nactions-variables=\n${options}`,
+  );
 });

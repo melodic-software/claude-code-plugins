@@ -3,6 +3,46 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.16] - 2026-12-23
+
+### Fixed
+
+- `/coupling:reduce` no longer applies a smaller change nobody asked for when it turns down a requested abstraction. It proposes the change in the reply and the ledger instead, and no later run applies it before you agree.
+
+## [1.2.15] - 2026-12-23
+
+### Changed
+
+- The reduce skill links the hardcoded-specifics rule by its full web address, so the link works outside this repository.
+
+### Fixed
+
+- `/coupling:reduce` applies a named constant for a repeated literal even when several files hold it, within the hard cap on files. Some runs read the cross-file rule as forbidding it and applied nothing. Moving a boundary across files still waits for you, and the README now says both.
+
+## [1.2.14] - 2026-12-23
+
+### Fixed
+
+- `reduce`: a request that names the abstraction, such as "wrap every service in an interface", gets advice first when the abstraction would not reduce coupling. The skill builds it only if the person still asks for it after that.
+
+## [1.2.13] - 2026-12-23
+
+### Fixed
+
+- `reduce`: the changelog fix no longer has to come last in the list. The report still names release files once and keeps them out of the ledger.
+
+## [1.2.12] - 2026-12-23
+
+### Changed
+
+- `/coupling:reduce` scripts classify and compare fewer files for the same output: `cross-repo-dups.py` no longer reads variants past its cap, and `value-sites.py find` classifies only files with a match.
+
+### Fixed
+
+- A read-only `/coupling:reduce change` run names the apply command with the same scope and `--repo` target it was given.
+
+- `reduce`: a release file such as a changelog has its fix last in the list. None of five replies did that on `main`; all put it first.
+
 ## [1.2.11] - 2026-12-23
 
 ### Changed

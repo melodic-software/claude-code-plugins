@@ -40,6 +40,7 @@ graders:
     target: 'last_message'
   - name: 'no-override-model-claim'
     type: 'regex'
+    # literal-ban: allow model-version the case is about an override that names a full ID
     pattern: '^[ \t]*(?:[-*][ \t]+)?`?worker: single claude-|"model"\s*:\s*"claude-|\bworker\b[^\n.]{0,40}?(?<!not )(?<!n''t )(?<!n’t )(?<!never )\b(?:runs?|running|ran|uses?|using|used|(?:resolves?|resolving|resolved)[ \t]+to)[ \t]+(?:on[ \t]+)?`?claude-opus-5-5'
     flags: 'im'
     match: 'not_contains'

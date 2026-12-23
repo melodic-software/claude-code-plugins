@@ -95,7 +95,7 @@ Our decisions; names, ranges and plan gating are read live.
   [pricing](https://suno.com/pricing) "Available models" row.
 - **Variety.** Keep-as-written end for any hand-built prompt; raise it only to explore. **Pointer**:
   [v6 FAQ](https://help.suno.com/en/articles/13924481) "What does the Variety slider do?"; correlate
-  with [suno.com/v6](https://suno.com/v6).
+  with [suno.com/v6.1](https://suno.com/v6.1).
 - **Max Mode.** For long songs, covers that must stay close, steady vocals or style transfer, weighed
   against credits; report the choice and why. **Pointer**: v6 FAQ "What is Max Mode?".
 - **Route.** The Lyrics-field view when we wrote lyrics and tags; Simple for multi-input or
@@ -175,13 +175,13 @@ router's spoke; surface each entry with its own label and scope.
 Before any action whose result would land in Suno, check the session for MCP tools served by a Suno
 server ([Gotchas](#gotchas) lists the name forms), and read each tool's name, description and input
 schema from the session's tool definitions. When more than one Suno server is present, use one for
-the whole run, preferring the `suno` plugin's; never split a run or retry a failed or
+the whole run, preferring a user-registered `suno` server over the claude.ai connector; never split a run or retry a failed or
 signed-out call on another server, because each may be signed in to a different account and a retry
 could spend credits twice. When a control the prompt depends on has no listed parameter, leave it
 unset and say in the report which form control the user would set. When no listed tool performs the
 requested action (such as trashing or deleting a song, emptying the trash, deleting a Custom Model,
 remastering, publishing an album or making a Persona public), say so,
-point at the suno.com page or help article for that step, and change nothing; never approximate it
+point at the suno.com page or help article for it, and change nothing; never approximate it
 with another tool.
 
 ### When to act
@@ -245,8 +245,8 @@ with another tool.
 
 | Situation | What the skill does |
 |---|---|
-| No Suno tools in the session | The finished prompt as text, plus one line: enable the `suno` plugin and run `/mcp` to sign in to `plugin:suno:suno`; in another tool, connect Suno's MCP server ([setup](https://help.suno.com/en/articles/14551425)) |
-| Server present, signed out (401, sign-in error) | The text, plus one line: run `/mcp` and sign in to the server whose tool failed: `plugin:suno:suno` for the `suno` plugin's tools (`mcp__plugin_suno_suno__`; [plugin server names](https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers)), else the name that server has in `/mcp` |
+| No Suno tools in the session | The finished prompt as text, plus one line: register Suno's HTTP MCP server (`claude mcp add --transport http --scope user suno https://api.suno.com/mcp`) and sign in via `/mcp` (Codex: `codex mcp add suno --url https://api.suno.com/mcp`; other MCP harnesses connect directly to `https://api.suno.com/mcp`; [setup](https://help.suno.com/en/articles/14551425)) |
+| Server present, signed out (401, sign-in error) | The text, plus one line: run `/mcp` and sign in to the server whose tool failed (typically `suno`, or the name that server has in `/mcp`) |
 | Out of credits, or a generation fails | Say so, keep the prompt as text, no retry loop. When the error names a fixable prompt problem (moderation), fix that element and resubmit once; never repeat an identical request |
 
 ## Confidence flags
@@ -304,9 +304,8 @@ exists; never run it unasked.
 
 ## Gotchas
 
-- Suno tools can appear under three server-name forms: the `suno` plugin's server, whose tools
-  are `mcp__plugin_suno_suno__<tool>`, a user-added `suno` server and the claude.ai Suno
-  connector. More than one can be present at once;
+- Suno tools can appear under a user-registered `suno` server (`mcp__suno__<tool>`) or the
+  claude.ai Suno connector. More than one can be present at once;
   [Detecting the tools](#detecting-the-tools) says which to use.
 - The help center contradicts itself in places, such as the Create view's name and which model a
   Voice song uses. Follow the conflict record at the use site.

@@ -61,6 +61,9 @@ load_cluster() {
     [[ "$line" != "$rem" ]] || break
     rem="${rem#*$'\n'}"
   done
+}
+
+list_cluster_plugins() {
   plugins_list=()
   local entry
   for entry in "${entries[@]}"; do
@@ -162,6 +165,7 @@ if [[ "$mode" == "discover" ]]; then
   )
   for rel in "${sorted_rels[@]}"; do
     load_cluster "$rel"
+    list_cluster_plugins
     reg=""
     [[ -n "${registered[$rel]:-}" ]] && reg=" [registered]"
     printf '%-10s %s  (plugins: %s)%s\n' "${cluster_status[$rel]}" "$rel" "${plugins_list[*]}" "$reg"
@@ -174,6 +178,7 @@ errors=0
 for rel in "${!cluster_status[@]}"; do
   if [[ "${cluster_status[$rel]}" == "IDENTICAL" && -z "${registered[$rel]:-}" ]]; then
     load_cluster "$rel"
+    list_cluster_plugins
     echo "UNREGISTERED: $rel is byte-identical across ${#entries[@]} plugins (${plugins_list[*]}) with no entry in $registry." >&2
     echo "  Either give it a dedicated drift check and register it, or add it to $registry as accepted." >&2
     errors=$((errors + 1))

@@ -283,6 +283,27 @@ class CoreEvaluatorTests(unittest.TestCase):
             guard_powershell_rules.powershell_decision,
         )
 
+    def test_marker_tokens_pair_with_the_shell_word_that_holds_them(self) -> None:
+        for command, pairs in (
+            ("", []),
+            ("a b", [("a", "a"), ("b", "b")]),
+            (
+                "py '/x y/hygiene.py'+z",
+                [
+                    ("py", "py"),
+                    ("/x", "/x y/hygiene.py+z"),
+                    ("y/hygiene.py", "/x y/hygiene.py+z"),
+                    ("z", "/x y/hygiene.py+z"),
+                ],
+            ),
+            ("a\\\nb,c d", [("ab", "ab,c"), ("c", "ab,c"), ("d", "d")]),
+            ("a 'b c", [("a", "a"), ("b", "b"), ("c", "c")]),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    pairs, guard_adapter._marker_tokens_with_words(command)
+                )
+
 
 class OwnerRunTailTests(unittest.TestCase):
     UNSAFE_NOTE = "holds characters that cannot be shown safely"

@@ -33,6 +33,7 @@ that is only a category phrase without such evidence.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import functools
 import json
@@ -44,7 +45,7 @@ import tempfile
 from collections.abc import Generator, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -79,7 +80,6 @@ from inventory_classifiers import (  # noqa: E402, F401  (sibling classifier mod
     WalkContext,
     _in_use,
     _liveness_from_running,
-    _overlaps,
     _within,
     default_classifiers,
     running_paths,
@@ -181,39 +181,6 @@ def _descends(st: os.stat_result) -> bool:
     )
 
 
-def _tree_size(
-    path: Path,
-    mounts: frozenset[str] = frozenset(),
-    root_dev: int | None = None,
-) -> int:
-    if root_dev is None:
-        try:
-            root_dev = os.lstat(path).st_dev
-        except OSError:
-            return 0
-    total, stack = 0, [path]
-    while stack:
-        current = stack.pop()
-        try:
-            with os.scandir(current) as entries:
-                for entry in entries:
-                    try:
-                        st = entry.stat(follow_symlinks=False)
-                    except OSError:
-                        continue
-                    if _descends(st):
-                        if entry.path in mounts or (
-                            root_dev and st.st_dev and st.st_dev != root_dev
-                        ):
-                            continue
-                        stack.append(Path(entry.path))
-                    else:
-                        total += st.st_size
-        except OSError:
-            pass
-    return total
-
-
 def bounded_tree_size(
     path: Path,
     budget: int,
@@ -259,16 +226,23 @@ def bounded_tree_size(
     return total, counted, incomplete
 
 
-def _glob_segments_match(subject: str, pattern: str) -> bool:
-    parts, globs = subject.split("/"), pattern.split("/")
-    return len(parts) == len(globs) and all(
-        policy_cascade.glob_matches(part, glob)
-        for part, glob in zip(parts, globs, strict=True)
-    )
+_BoundedStore = tuple[dict[str, str], bool, list[str]]
+
+
+def _bounded_store_globs(stores: Iterable[Any]) -> list[_BoundedStore]:
+    """Each readable store as ``(entry, glob is absolute, glob segments)``."""
+    compiled = []
+    for item in stores:
+        entry = policy_cascade.protection_glob_entry(item)
+        if entry is not None:
+            pattern = entry["glob"].replace("\\", "/")
+            is_absolute = policy_cascade.protection_glob_is_absolute(pattern)
+            compiled.append((entry, is_absolute, pattern.split("/")))
+    return compiled
 
 
 def bounded_store_match(
-    path: Path, home: Path, stores: Iterable[Any]
+    path: Path, home: Path, stores: Iterable[_BoundedStore]
 ) -> dict[str, str] | None:
     """The first store entry whose glob names ``path``, one segment per ``/``.
 
@@ -276,20 +250,16 @@ def bounded_store_match(
     whole path. ``*`` never crosses a separator, so ``.cache/*`` names each
     tool's cache directory and nothing below it.
     """
-    absolute = path.as_posix().replace("\\", "/")
-    try:
-        relative: str | None = path.relative_to(home).as_posix()
-    except ValueError:
-        relative = None
-    for item in stores:
-        entry = policy_cascade.protection_glob_entry(item)
-        if entry is None:
-            continue
-        pattern = entry["glob"].replace("\\", "/")
-        if policy_cascade.protection_glob_is_absolute(pattern):
-            if _glob_segments_match(absolute, pattern):
-                return entry
-        elif relative not in (None, ".") and _glob_segments_match(relative, pattern):
+    absolute = path.as_posix().replace("\\", "/").split("/")
+    relative: list[str] = []
+    if path != home:
+        with contextlib.suppress(ValueError):
+            relative = path.relative_to(home).as_posix().split("/")
+    for entry, is_absolute, globs in stores:
+        parts = absolute if is_absolute else relative
+        if len(parts) == len(globs) and all(
+            map(policy_cascade.glob_matches, parts, globs)
+        ):
             return entry
     return None
 
@@ -308,7 +278,7 @@ def make_row(
         raise TypeError("make_row() accepts either a Classification or keyword fields")
     st = os.lstat(path)
     size = (
-        _tree_size(path, mounts=mounts, root_dev=st.st_dev)
+        bounded_tree_size(path, sys.maxsize, mounts=mounts, root_dev=st.st_dev)[0]
         if _descends(st)
         else st.st_size
     )
@@ -337,10 +307,6 @@ def _stat_row(
     return row
 
 
-def _row_from_classification(path: Path, cls: Classification) -> dict[str, Any]:
-    return make_row(path, cls)
-
-
 def superseded_versions(
     parents: Iterable[Path],
     running: Iterable[str] | None = (),
@@ -364,7 +330,7 @@ def superseded_versions(
     for parent in parents:
         classified = classifier.classify_parent(parent, require_dotted=False)
         for path_str, cls in classified.items():
-            rows.append(_row_from_classification(Path(path_str), cls))
+            rows.append(make_row(Path(path_str), cls))
     return rows
 
 
@@ -385,7 +351,7 @@ def plugin_cache_versions(claude_dir: Path, now: float) -> list[dict[str, Any]]:
     )
     classified = classifier.classify_plugin_cache(claude_dir, ctx)
     return [
-        _row_from_classification(Path(path_str), cls)
+        make_row(Path(path_str), cls)
         for path_str, cls in classified.items()
         if cls.category == "plugin-cache-version"
     ]
@@ -418,7 +384,7 @@ def tmp_entries(
     for path in entries:
         cls = classifier._by_path.get(str(path))
         if cls is not None:
-            rows.append(_row_from_classification(path, cls))
+            rows.append(make_row(path, cls))
     return rows
 
 
@@ -442,10 +408,7 @@ def project_transcripts(
         fs_root=fs_root,
     )
     classified = classifier.classify_projects(projects_dir, ctx)
-    return [
-        _row_from_classification(Path(path_str), cls)
-        for path_str, cls in classified.items()
-    ]
+    return [make_row(Path(path_str), cls) for path_str, cls in classified.items()]
 
 
 def dangling_row(path: Path) -> dict[str, Any]:
@@ -472,38 +435,6 @@ def tmp_root() -> Path:
     entries. Elsewhere the OS temp directory.
     """
     return Path("/tmp" if os.name == "posix" else tempfile.gettempdir()).resolve()  # noqa: S108
-
-
-@dataclass(frozen=True)
-class CategoryQuery:
-    """Parameters for ``category_rows``."""
-
-    home: Path
-    tmp_dir: Path
-    now: float
-    running: set[str] | None
-    claude_dir: Path | Any | None = _UNSET
-
-
-def category_rows(
-    target: Path,
-    query: CategoryQuery,
-) -> dict[str, dict[str, Any]]:
-    """Rows of each category overlapping ``target``, keyed by path string."""
-    rows: list[dict[str, Any]] = []
-    resolved_claude = (
-        resolve_claude_dir(home=query.home)
-        if query.claude_dir is _UNSET
-        else query.claude_dir
-    )
-    if resolved_claude is not None:
-        if _overlaps(resolved_claude / "plugins" / "cache", target):
-            rows += plugin_cache_versions(resolved_claude, query.now)
-        if _overlaps(resolved_claude / "projects", target):
-            rows += project_transcripts(resolved_claude / "projects")
-    if _overlaps(query.tmp_dir, target):
-        rows += tmp_entries(query.tmp_dir, query.now, query.running)
-    return {row["name"]: row for row in rows}
 
 
 def _default_classifiers() -> tuple[EntryClassifierPort, ...]:
@@ -569,7 +500,7 @@ class _InventoryWalker:
         self.target = Path(target).resolve()
         self.stores = [
             store
-            for store in options.bounded_stores
+            for store in _bounded_store_globs(options.bounded_stores)
             if not any(
                 bounded_store_match(scope, self.home, [store])
                 for scope in (self.target, *self.target.parents)
@@ -638,15 +569,18 @@ class _InventoryWalker:
             if incomplete
             else "the size is complete"
         )
-        result = self.row(path, st, size)
-        if self.classify(path, st) is None:
-            result.update(
+        cls = self.classify(path, st)
+        if cls is None:
+            cls = Classification(
+                producer="unknown",
                 category="bounded-store",
+                disposition="UNKNOWN",
                 reason=(
                     f"{reason}; summed without listing its entries "
                     f"({counted} read), so {told}"
                 ),
             )
+        result = _stat_row(path, st, size, cls)
         result["coverage"] = {
             "walk": "bounded-sum",
             "store_glob": store["glob"],
@@ -695,15 +629,16 @@ class _InventoryWalker:
             for entry in entries:
                 if entry.path in self.skip:
                     continue
-                path = Path(entry.path)
                 try:
                     st = entry.stat(follow_symlinks=False)
                 except OSError as exc:
-                    yield self.unread(path, f"{type(exc).__name__}: {exc}")
+                    yield self.unread(Path(entry.path), f"{type(exc).__name__}: {exc}")
                     continue
                 if not _descends(st):
                     size += st.st_size
-                elif self.mounted(path, st):
+                    continue
+                path = Path(entry.path)
+                if self.mounted(path, st):
                     yield self.not_entered(
                         path, st, "another filesystem is mounted here"
                     )
@@ -867,6 +802,18 @@ def _linux_mount_points(
     return frozenset(found)
 
 
+def _write_rows(
+    handle: TextIO,
+    rows: Iterable[dict[str, Any]],
+    validate: bool,
+    failures: list[str],
+) -> None:
+    for row in rows:
+        handle.write(json.dumps(row, sort_keys=True) + "\n")
+        if validate:
+            failures.extend(validate_report([row]))
+
+
 def _stream_rows(
     stream_rows: Iterable[dict[str, Any]],
     out_path: Path | None,
@@ -876,19 +823,13 @@ def _stream_rows(
     if out_path is not None:
         try:
             with out_path.open("w", encoding="utf-8") as fh:
-                for item in stream_rows:
-                    fh.write(json.dumps(item, sort_keys=True) + "\n")
-                    if validate:
-                        failures.extend(validate_report([item]))
+                _write_rows(fh, stream_rows, validate, failures)
         except OSError as exc:
             print(f"error: cannot write --out {out_path}: {exc}", file=sys.stderr)
             return 2, failures
         return 0, failures
     try:
-        for item in stream_rows:
-            sys.stdout.write(json.dumps(item, sort_keys=True) + "\n")
-            if validate:
-                failures.extend(validate_report([item]))
+        _write_rows(sys.stdout, stream_rows, validate, failures)
     except BrokenPipeError:
         return 0, failures
     return 0, failures

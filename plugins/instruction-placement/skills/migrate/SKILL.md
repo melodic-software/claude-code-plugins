@@ -32,9 +32,7 @@ by Codex, Cursor and every other agent that reads `AGENTS.md`, and still reachin
 sessions that cannot read `AGENTS.md` directly.
 
 `/instruction-placement:realign` executes findings a sibling audit produced, one at a time. This
-one owns a different unit of work: a repository's move from `CLAUDE.md` to `AGENTS.md` as the
-content home, which is a decision about a whole instruction layer rather than a list of findings.
-It gates every write on the operator just as `realign` does.
+one owns a repository's move from `CLAUDE.md` to `AGENTS.md` as the content home. It gates every write on the operator.
 
 **A migration run never removes a shim.** Never delete a `CLAUDE.md` shim during `plan` or `apply`,
 however unnecessary it looks. Whether one can go is the operator's decision, by the rule in
@@ -42,9 +40,9 @@ however unnecessary it looks. Whether one can go is the operator's decision, by 
 
 ## The target shape
 
-- The root `CLAUDE.md` is exactly the one line `@AGENTS.md`. No heading, no comment, no other text.
-- Every directory with a Claude-audience nested `AGENTS.md` has a sibling `CLAUDE.md` that is
-  exactly `@AGENTS.md`.
+- A root `CLAUDE.md` is exactly the one line `@AGENTS.md`. No heading, no comment, no other text.
+- A Claude-audience nested `AGENTS.md` has a sibling `CLAUDE.md`, exactly `@AGENTS.md`, where
+  [the shim rule](#when-a-shim-is-worth-keeping) says so.
 - `AGENTS.md` carries the content. `CLAUDE.md` carries nothing but the import.
 - `.cursor/`, `.codex/`, `.gemini/` and `.github/` (chezmoi source `dot_cursor/`, `dot_codex/`,
   `dot_gemini/`) belong to those tools. Their instruction files are never given a Claude shim and never merged into `AGENTS.md`.
@@ -214,7 +212,8 @@ silently dropped:
 
 - `PATHDET`: listed in the PR body as code to fix before a shim is removed. This skill changes none
   of them: each keeps working while the shim exists.
-- `ACTION`: listed in the PR body with the CLI version each pin installs, which the rule below reads.
+- `ACTION`: listed in the PR body with the CLI version each pin installs
+  ([how to read it](reference/verification.md#the-pinned-cli-version)).
 - `SUPPRESS`: reported to the operator as theirs. No repository-side change reaches a bare
   `~/CLAUDE.md`.
 - `BUDGET` with `OVER`: content moves out before the migration proceeds in that subtree, not after.
@@ -228,49 +227,47 @@ escalate if it stays. A canary counts only against a non-empty `AGENTS.md`.
 Four legs, every one run, none assumed: `verify-load.sh` per migrated surface; `render-index.sh
 reachable --file AGENTS.md --root <repo>` captured **before and after**, which is the root-level
 parallel of `wiring` and the whole load evidence for an `agents-only` repository (`NATIVE` before
-the shim, `LOADED` after); a headless Claude canary; and a Codex canary where that CLI is
-installed. The worked invocations, where the canary token goes, the Codex rollout check, and the
+a shim, `LOADED` after; unshimmed, it stays `NATIVE` and the canary is the proof); a headless
+Claude canary; and a Codex canary where that CLI is installed. The worked invocations, where the canary token goes, the Codex rollout check, and the
 progressive-disclosure caveat are in
 [`reference/verification.md`](reference/verification.md). Read it before running any of them.
 
 ## When a shim is worth keeping
 
-Claude Code reads `AGENTS.md` directly, so a `CLAUDE.md` that holds only `@AGENTS.md` earns its place
-in three cases. A migration leaves the shim in place; keep it afterwards, or add one to an
-`agents-only` directory, only where at least one is true:
+Claude Code reads `AGENTS.md` directly. A migration leaves the shim in place; keep it afterwards, or
+add one to an `agents-only` directory, only where at least one is true:
 
-- some sessions run a CLI older than 2.1.277, CI pins (the `ACTION` rows) included;
-- some sessions have the built-in `cc-plugin-agents-md` plugin disabled, or are a kind that reads
-  `CLAUDE.md` files only;
+- some sessions run a CLI older than 2.1.277 (2.1.281 on Bedrock, Vertex AI, Foundry, an LLM gateway,
+  or with telemetry off; 2.1.287, the oldest we tested, with `disableAllHooks` or
+  `allowManagedHooksOnly` set), CI pins (the `ACTION` rows) included;
+- some sessions have `cc-plugin-agents-md` disabled, set **Project instructions** to `claude-md` or
+  `managed-only`, add this repository with `--add-dir` while
+  `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` is set, or are a kind that reads `CLAUDE.md` files only;
+- an `AGENTS.md` imports a file outside the working directory: read directly, it loads that file only
+  where external imports are already approved, and never asks;
 - a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` stays in the directory or above it, a kept
-  shim included, because Claude Code then reads that file instead of the `AGENTS.md`.
+  shim included, which Claude Code then reads instead of the `AGENTS.md`.
 
-So a repository's shims go all together or not at all: a root `CLAUDE.md` of any kind stops every
+So shims go all together or not at all: a root `CLAUDE.md` of any kind stops every
 nested `AGENTS.md` without its own.
 
-Ask the operator about the first two where the repository cannot show them. If neither holds and the
-third finds only shims, say they can all go and what changes: a nested `AGENTS.md` without a shim did
-not load on a Write in its directory, only on a Read; whether a directly read file fires the
-`InstructionsLoaded` hook depends on the CLI version; and code in a `PATHDET` row stops finding the
-path. Measurements:
+Ask the operator about the first two where the repository cannot show them; no answer keeps the shim.
+If the first three do not hold and the last finds only shims, say they can all go and what changes: a
+nested `AGENTS.md` without a shim did not load on a Write in its directory, only on a Read; whether a
+directly read file fires the `InstructionsLoaded` hook depends on the CLI version; and code in a
+`PATHDET` row stops finding the path. Measurements:
 `${CLAUDE_PLUGIN_ROOT}/context/verified-mechanics.md`, "What a shim still changes".
 
-- **Pointer**: for when Claude Code reads `AGENTS.md`, when that support is unavailable, and what
-  removing a shim involves, see
-  <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md>,
-  <https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable> and
-  <https://code.claude.com/docs/en/memory#remove-an-earlier-agents-md-workaround>.
+- **Pointer**: for all of this, read <https://code.claude.com/docs/en/memory#agents-md> live.
 
 ## Boundary, the built-in `cc-plugin-agents-md` plugin
 
 `cc-plugin-agents-md` is the built-in plugin that reads `AGENTS.md` as project instructions, under its
-**Project instructions** (`instructionFiles`) option. It moves no file; this skill moves the content,
-behind its per-write operator gate. Never treat the plugin's presence on one
-machine as proof every session reads `AGENTS.md`. Verdict `complementary`, integration `route`.
+**Project instructions** (`instructionFiles`) option. Never treat the
+plugin's presence on one machine as proof every session reads `AGENTS.md`. Verdict `complementary`, integration `route`.
 
 - **Pointer**: for the plugin's settings IDs and the option's values, fetch
-  [memory § Choose which instruction files load](https://code.claude.com/docs/en/memory#choose-which-instruction-files-load)
-  live.
+  <https://code.claude.com/docs/en/memory#choose-which-instruction-files-load> live.
 
 ## Hard rules
 

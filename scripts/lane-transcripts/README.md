@@ -52,19 +52,9 @@ machine or object storage, is any directory it mounts at; nothing else changes. 
 
 The layout and every row field readers rely on are the
 [lane-transcripts contract](../../docs/contracts/lane-transcripts/README.md), which names the
-provider-neutral fields this puller fills (`provider`, `run_ref`, `run_url`, `leg_key`). A
-metrics row also holds the artifact, run, attempt and job ids, lane, workflow name, event, branch,
-the run's conclusion when pulled, `created_at` and `date`, the init message's `model`, the result
-message's `models` (its `modelUsage` keys), `outcome` (`error` when `is_error` is true, else the
-`subtype`; `omitted`, with `omitted_reason` and `omitted_bytes`, for a writer's marker), `subtype`, `is_error`, `api_error_status` (`null` when the result carries none),
-`num_turns`, `duration_ms` and token counts, the transcript's size, and its path (`null` once
-pruned).
+provider-neutral fields this puller fills and the GitHub-only ones beside them.
 
-From the result message a row also keeps `cache_read_input_tokens` and
-`cache_creation_input_tokens` (the top-level loop's `usage`, as `input_tokens` is),
-`total_cost_usd`, and `model_usage`: per model in `modelUsage`, its input, output, cache-read and
-cache-creation tokens and `cost_usd`. `total_cost_usd` and `model_usage` count subagents too. The
-cost fields store the CLI's own estimate, not what was billed; on a subscription leg it measures
+The cost fields store the CLI's own estimate, not what was billed; on a subscription leg it measures
 the work, not spend ([track your costs](https://code.claude.com/docs/en/costs#track-your-costs)).
 A leg that crashed can report zeros. Issue #7676 left cost and tokens as published per-run fields
 to other issues; the owner's observability decision covers keeping them in this private sink.

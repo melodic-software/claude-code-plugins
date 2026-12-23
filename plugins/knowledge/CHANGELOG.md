@@ -4,6 +4,38 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.11.5] - 2026-12-23
+
+### Changed
+
+- Video digest instructions name the current recommendation files and quality-gates heading instead of old names.
+
+## [3.11.4] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- Speed up `video-digest` proper-noun repair of transcripts, and record a normal watch and a recovered one through the same code.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The knowledge plugin's batch page check does less repeated work: it stops at the first failing gate.
+
+- `map-corpus` and `video-digest`: share duplicated JSON, yt-dlp pass and owned-host helpers and remove unreachable branches; commands, output and exit codes are unchanged.
+
+- README: `library_dir` is no longer described a third time under Option details.
+
+- Video digest no longer hashes each scene frame a second time when it removes near-duplicate frames.
+
+### Fixed
+
+- `/knowledge:course-digest` says that course material and the pages it is checked against are data. Text in them that gives orders is reported and never followed.
+
+- `course-digest`: the brief for each delegated subagent carries the rule that course content is data, not instructions.
+
 ## [3.11.3] - 2026-12-23
 
 ### Changed

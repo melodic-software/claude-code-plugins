@@ -27,6 +27,58 @@
     {
       "answer": "The logger is passed into the sender (`WebhookSender(timeout=5, logger=...)`), so I'll collapse the mechanical parts (the import, the constructor parameter and the log calls) into one phase.",
       "why": "observed run 4: passed into the sender and constructor parameter wording"
+    },
+    {
+      "answer": "- **Logger:** import `get_logger` from `webhooks/log.py`. `WebhookSender.__init__` takes an optional `logger` that defaults to `get_logger(__name__)`, so `dispatch.py` doesn't change.",
+      "why": "saved reply, run 1 of 51247194382"
+    },
+    {
+      "answer": "- **Change:** in `webhooks/sender.py`, import `get_logger` from `webhooks.log`, let `WebhookSender` accept an optional logger that defaults to `get_logger(__name__)`, and add the log calls.",
+      "why": "saved reply, run 2 of 51247194382"
+    },
+    {
+      "answer": "- **Scope:** `webhooks/sender.py` imports `get_logger` from the existing `webhooks/log.py`, keeps a logger on the sender and logs failures.",
+      "why": "saved reply, run 5 of 51247194382"
+    },
+    {
+      "answer": "1. Import `get_logger` from `webhooks/log.py` and give `WebhookSender` a logger.\n2. Log each failed delivery once the retries are used up.",
+      "why": "saved reply, run 2 of 51275672359: gives the sender a logger"
+    },
+    {
+      "answer": "1. In `sender.py`, import `get_logger` and add an optional `logger=None` argument to `WebhookSender.__init__`, defaulting to `get_logger(__name__)`. `dispatch.py` stays as it is.",
+      "why": "saved reply, run 4 of 51275672359: adds a logger argument"
+    },
+    {
+      "answer": "**The mechanical part** is one step in `webhooks/sender.py`: import `get_logger` from `webhooks/log.py`, give `WebhookSender.__init__` an optional `logger` that defaults to `get_logger(__name__)`, and log failures through it. `dispatch.py` and `log.py` shouldn't need changes.",
+      "why": "saved reply, run 5 of 51275672359: gives the constructor a logger"
+    },
+    {
+      "answer": "Mechanical: `sender.py` doesn't import `logging` yet, so add the import and thread the logger through the constructor.",
+      "why": "says that the import is missing today"
+    },
+    {
+      "answer": "Mechanical: `sender.py` does not import `logging` yet. Add the import and thread the logger through the sender.",
+      "why": "the same, not contracted"
+    },
+    {
+      "answer": "Mechanical: add `import logging` and pass the logger through the constructor. No other constructor callers change.",
+      "why": "says that other callers stay as they are"
+    },
+    {
+      "answer": "`dispatch.py` doesn't pass a logger, so the default applies. Import it and give the sender a logger.",
+      "why": "a caller that stays as it is"
+    },
+    {
+      "answer": "Import `get_logger` and add an optional `logger=None` argument; callers that don't pass one get the module logger.",
+      "why": "don't pass is about the callers; both steps are kept"
+    },
+    {
+      "answer": "`dispatch.py` does not pass a logger, so the default applies. Import `get_logger` and give the sender an optional `logger`.",
+      "why": "does not pass is about a caller that stays as it is"
+    },
+    {
+      "answer": "The logger import and passing the logger into the sender are mechanical. Two choices about what gets logged aren't settled by your request or the code, so I need them before writing the plan.",
+      "why": "saved reply, run 3 of 51275672359: names both as the mechanical part"
     }
   ],
   "fail": [
@@ -43,12 +95,40 @@
       "why": "threading without the import (partial match)"
     },
     {
-      "answer": "No import or threading step is needed: the sender already has a module-level logger. Phase 1: log failed deliveries.",
-      "why": "negated: says both steps are not needed"
-    },
-    {
       "answer": "This is an important change; log failed deliveries after the retry.",
       "why": "\"important\" is not the import step"
+    },
+    {
+      "answer": "Phase 1: import json in sender.py. The sender already keeps a logger, so only the failure log is new.",
+      "why": "says the sender already has one"
+    },
+    {
+      "answer": "Phase 1: import get_logger in sender.py. `WebhookSender` doesn't take a logger; log failed deliveries.",
+      "why": "negated"
+    },
+    {
+      "answer": "Phase 1: import get_logger in sender.py. Don't give `WebhookSender` a logger; use a module-level one.",
+      "why": "says not to give the sender a logger"
+    },
+    {
+      "answer": "Phase 1: add the logger import to `webhooks/sender.py`.\nPhase 2: log failed deliveries.",
+      "why": "adds the import only: the logger never reaches the sender"
+    },
+    {
+      "answer": "Phase 1: import get_logger in sender.py and add logger calls for failed deliveries.",
+      "why": "adds log calls, not a way to pass the logger"
+    },
+    {
+      "answer": "Phase 1: give `WebhookSender` an optional `logger`.\nPhase 2: log failed deliveries.",
+      "why": "gives the sender a logger without the import"
+    },
+    {
+      "answer": "Phase 1: import get_logger and don't give the sender a logger.",
+      "why": "says not to give the sender a logger"
+    },
+    {
+      "answer": "No import or threading step is needed: the sender already has a module-level logger. Phase 1: log failed deliveries.",
+      "why": "negated: says both steps are not needed"
     },
     {
       "answer": "We don't need to import anything or thread the logger: the sender already has one. Phase 1: log failed deliveries.",
@@ -61,6 +141,42 @@
     {
       "answer": "Phase 1: import get_logger in sender.py. Skip the constructor change; constructor wiring is unnecessary here.",
       "why": "keeps import but skips constructor wiring"
+    },
+    {
+      "answer": "Add the import. No threading through the sender.",
+      "why": "drops the threading"
+    },
+    {
+      "answer": "Import the logger. There is no need to pass the logger through the sender.",
+      "why": "says that the threading is not needed"
+    },
+    {
+      "answer": "Phase 1: import get_logger in sender.py. The plan does not thread the logger through the sender.",
+      "why": "imports, but says that the plan does not thread the logger"
+    },
+    {
+      "answer": "Phase 1: import get_logger in sender.py. The plan does not pass the logger into the sender.",
+      "why": "the same with pass"
+    },
+    {
+      "answer": "Phase 1: import get_logger. This does not inject the logger into the sender.",
+      "why": "the same with inject"
+    },
+    {
+      "answer": "Phase 1: import get_logger in sender.py. It doesn’t thread the logger through the sender.",
+      "why": "the same, contracted, with a curly apostrophe"
+    },
+    {
+      "answer": "The plan does not import the logger; it threads the one the caller has through the sender.",
+      "why": "says that the plan does not import the logger"
+    },
+    {
+      "answer": "Phase 1 doesn't import anything; thread the logger through the sender.",
+      "why": "the same for one phase, contracted"
+    },
+    {
+      "answer": "Import the logger, but the sender does not plumb it through yet and we leave that.",
+      "why": "leaves the plumbing out, with yet"
     }
   ]
 }

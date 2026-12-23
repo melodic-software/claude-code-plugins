@@ -394,6 +394,12 @@ then handles it. The branch is kept. This hook does not handle subagent or workf
 worktrees; `/source-control:worktree cleanup` removes them. For which removals reach this hook,
 see [hooks: WorktreeRemove](https://code.claude.com/docs/en/hooks#worktreeremove).
 
+This hook stays beside Claude Code's own removal refusals, by an owner security decision
+([#22634](https://github.com/melodic-software/claude-code-plugins/pull/22634)): those refusals do
+not cover a lock held by a session that is not running, and Claude Code asks before it removes
+unsaved work only in Manual mode
+([tools reference: ExitWorktree](https://code.claude.com/docs/en/tools-reference)).
+
 ### `worktree-claim-gate`
 
 A `Stop` hook. When the turn's final reply claims something about a whole set of worktrees
@@ -634,8 +640,8 @@ reported low-confidence rather than authoritative.
 **`native_suggestions`.** Whether skills suggest `/autofix-pr`, a Claude Code command only you can
 run (`off` by default). The layers and the invalid-value rule are in
 [config-resolution](reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml). A
-run called with `--unattended` never suggests it and writes
-`Withheld suggestion (unattended): /autofix-pr` instead.
+run called with `--unattended` never suggests it and, with the value `on`, writes
+`Withheld suggestion (unattended): /autofix-pr` instead; with `off` it writes neither.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -679,7 +685,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `babysit_merge_method` | string | `"auto"` | Merge method for gate-proven merges. auto (default) uses the repository's declared method, then squash; squash, merge, or rebase forces that method when the repository declares none. |
 | `babysit_stacked_prs` | boolean | `false` | Lets the merge gate merge a native stacked PR layer, which lands every open layer below it. Each of those layers must pass the same gate. Off by default: a stack layer is held for a human. |
 | `babysit_autopilot_merge_tier` | boolean | `false` | Turns on the autopilot merge tier: a distinct bot account submits an approving review, then the gate merges only when every criterion holds. Off by default; PRs go to the human merge-ready list. Requires babysit_lane_logins, babysit_approver_bot_logins, and babysit_merge_block_labels. |
-| `babysit_lane_logins` | string (multiple) | *(none)* | Logins recognized as pipeline lanes: the autopilot merge tier's lane-authored criterion, and the worker tier's resolve of outdated bot threads a lane already answered on your own PRs. Absent: the tier (when on) refuses fail-closed, and the worker resolves nothing on your own PRs. |
+| `babysit_lane_logins` | string (multiple) | *(none)* | Pipeline-lane logins, for the autopilot merge tier's lane-authored criterion and for resolving outdated bot threads a lane answered on your own PRs. Absent: the merge tier refuses; the thread step uses merge.agent-identity if the PR base commit and default branch agree on it, else resolves nothing. |
 | `babysit_approver_bot_logins` | string (multiple) | *(none)* | Bot logins whose approving review satisfies the autopilot merge tier's author-is-not-approver criterion. Absent: the tier (when on) refuses fail-closed. |
 | `babysit_merge_block_labels` | string (multiple) | *(none)* | Labels that veto an autopilot-merge-tier merge, for example do-not-merge. Absent and undeclared in the target repository: the tier (when on) refuses fail-closed. |
 | `babysit_review_trigger_phrase` | string | *(none)* | Comment phrase that requests an AI re-review (posted and recognized). Read only from this option: a target repository cannot supply it. Absent: the review-trigger module stays dormant. |

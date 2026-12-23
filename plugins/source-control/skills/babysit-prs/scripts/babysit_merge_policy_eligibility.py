@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
-from functools import partial
 from typing import Any
 
 import babysit_dependabot as dependabot
@@ -45,6 +44,12 @@ class _EligibilityOptions:
     admission: Callable[[], str] | None = None
 
 
+def _pull_request_node(owner: str, name: str, number: int) -> dict[str, Any]:
+    """The pull request as `ELIGIBILITY` reads it, empty when it names none."""
+    data = _gh._graphql(ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
+    return json_object(json_object(data.get("repository")).get("pullRequest"))
+
+
 def eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
     """Whether a pull request may be considered for an unattended merge at all.
 
@@ -62,42 +67,33 @@ def eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
     """
     opts = _EligibilityOptions(**kwargs)
     owner, name = _gh._split_repo(repo)
-    human = partial(
-        _gh.is_human,
-        repo=repo,
-        agent_identity=opts.agent_identity,
-        self_logins=opts.self_logins,
-        permission=opts.permission or _gh.permission_reader(repo),
+    human = _gh.human_reader(
+        repo, opts.agent_identity, opts.self_logins, opts.permission
     )
     try:
-        data = _gh._graphql(ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
-        pr = json_object(json_object(data.get("repository")).get("pullRequest"))
+        pr = _pull_request_node(owner, name, number)
         if not pr:
             return Eligibility(False, "pull-request-unreadable")
         foreign = _cost._foreign_refusal(pr, owner)
         if foreign:
             return Eligibility(False, foreign)
-        timelines: dict[int, list[dict[str, Any]]] = {}
+        reads = _issue_status.TrustReads(owner, name, human, {})
         lane_authored = _vouch._lane_authored(pr, opts.agent_identity)
-        opt_in = _vouch._opt_in_refusal(
-            owner, name, number, pr, opts.agent_identity, human, timelines
-        )
+        opt_in = _vouch._opt_in_refusal(reads, number, pr, opts.agent_identity)
         if opt_in:
             return Eligibility(False, opt_in)
         issue, linked = _linked_issue(pr, repo)
         if linked:
             return Eligibility(False, linked)
         issue_number = issue["number"]
-        untrusted = _issue_status.trust_refusal(owner, name, issue, human, timelines)
+        untrusted = _issue_status.trust_refusal(
+            owner, name, issue, human, reads.timelines
+        )
         if untrusted:
             return Eligibility(False, untrusted)
         vouch = _vouch._vouch_refusal(
-            owner,
-            name,
+            reads,
             issue,
-            _issue_status._label_names(issue) or [],
-            human,
-            timelines,
             opts.admission
             or (
                 lambda: _vouch.admission_label(owner, name, str(pr.get("baseRefName")))
@@ -217,6 +213,7 @@ __all__ = (
     "Eligibility",
     "_closing_issue",
     "_linked_issue",
+    "_pull_request_node",
     "eligibility",
     "no_issue_here",
     "refs_issue",

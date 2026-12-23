@@ -2,12 +2,13 @@ import { AV, COLOR_NAMES, COMFORT } from "./dom-utils.js";
 
 export function initPeopleCard(ctx) {
   const {
-    Core, E, root, ui, phone, store, on, btn, ibtn, lbtn, guarded, flash, fail,
+    Core, E, root, ui, store, on, btn, ibtn, lbtn, swRow, dialogEl, guarded, flash, fail,
     st, disp, isMe, youOr, since, awayFor, nameOf, removeAsk, whoLine, qById,
     prefs, setPrefs, claudePref, TTS, SR, SPEECH, offerFile, WELCOME_SEEN,
   } = ctx;
 
-  const pcard = E("div", "vf-pop vf-pcard"); pcard.setAttribute("role", "dialog"); pcard.setAttribute("aria-label", "Person"); pcard.hidden = true;
+  const pcard = dialogEl("vf-pop vf-pcard", { label: "Person" });
+  pcard._onClose = () => { ui.pcard = null; ui.renaming = false; ui.renameFor = null; ui.renameDraft = null; };
 
   function personActs(getPid, menu, onRename) {
     const c = menu ? "vf-menu-item" : "vf-btn vf-btn-ghost vf-btn-sm";
@@ -22,7 +23,7 @@ export function initPeopleCard(ctx) {
     merge.onclick = () => {
       const p = getPid();
       if (ui.pop === pcard && ui.pcard?.pid === p) { ui.mergeFrom = ui.mergeFrom === p ? "" : p; ui.mergeTo = ""; fillPcard(); return; }
-      merge.dataset.pid = p; merge.dataset.name = nameOf(p); showCard(merge, true); delete merge.dataset.pid; delete merge.dataset.name;
+      showCard(merge, true, { pid: p, name: nameOf(p) });
       ui.mergeFrom = p; ui.mergeTo = ""; fillPcard();
     };
     remove.onclick = guarded(() => !gone() && removeAsk(nameOf(getPid())), () => {
@@ -47,10 +48,10 @@ export function initPeopleCard(ctx) {
 
   let hoverT = 0, hideT = 0;
   const pidEl = t => t?.closest?.("[data-pid]");
-  function showCard(el, pinned) {
+  function showCard(el, pinned, who = el.dataset) {
     clearTimeout(hoverT); clearTimeout(hideT);
     if (pinned) ctx.fn.closePop();
-    ui.pcard = { pid: el.dataset.pid, name: el.dataset.name || "", anchor: el, pinned, sig: "" };
+    ui.pcard = { pid: who.pid, name: who.name || "", anchor: el, pinned, sig: "" };
     ui.mergeFrom = ""; ui.mergeTo = ""; ui.renaming = false; ui.renameFor = null; ui.renameDraft = null;
     pcard.hidden = false;
     fillPcard();
@@ -109,7 +110,7 @@ export function initPeopleCard(ctx) {
     hideCard();
     if (Core.me.isOwner) { ctx.fn.render(); return ctx.fn.startTour(null); }
     ui.orientHidden = false; ui.welcomeAgain = true;
-    ctx.fn.setMode("focus"); if (phone.matches) ctx.fn.setTab("answer");
+    ctx.fn.showMode("focus");
     ctx.fn.render();
     ctx.dom.scroll.scrollTop = 0;
     ctx.dom.orStart.focus({ preventScroll: true });
@@ -211,7 +212,7 @@ export function initPeopleCard(ctx) {
       });
       parts.push(E("h3", "vf-pop-sub", "Your color"), colors);
       parts.push(E("h3", "vf-pop-sub", "Your picture"), avatarControls(pid, true, k));
-      const prefVal = claudePref(), sessWant = (st().hideClaude ?? true) ? "answerFirst" : "always";
+      const prefVal = claudePref(), sessWant = st().hideClaude ? "answerFirst" : "always";
       const eff = prefVal === "session" ? sessWant : prefVal;
       const cseg = E("div", "vf-seg vf-seg-sm"); cseg.setAttribute("role", "group"); cseg.setAttribute("aria-label", "Claude's take");
       for (const [v, l] of [["answerFirst", "Answer first"], ["always", "Always show"]]) {
@@ -220,17 +221,15 @@ export function initPeopleCard(ctx) {
         cseg.append(b);
       }
       parts.push(E("h3", "vf-pop-sub", "Claude's take"), cseg);
-      const advOn = !!prefs().autoAdvance, adv = k(btn("vf-sw-row vf-advsw"), "adv");
-      adv.setAttribute("role", "switch"); adv.setAttribute("aria-checked", String(advOn));
-      adv.append(E("span", "vf-sw-txt vf-sw-label", "Go to the next question after I answer"), E("span", "vf-switch"));
+      const advOn = !!prefs().autoAdvance, adv = k(swRow("Go to the next question after I answer"), "adv");
+      adv.classList.add("vf-advsw"); adv.setAttribute("aria-checked", String(advOn));
       adv.onclick = () => { setPrefs({ autoAdvance: !advOn }); if (advOn) ctx.fn.stopAdvance(); fillPcard(); };
       const again = k(lbtn("vf-menu-item vf-menu-plain vf-tour-again", "help", "Show the tour again"), "tourAgain");
       again.onclick = showWelcomeAgain;
       parts.push(adv);
       const sw = (key, cls, isOn, text, flip) => {
-        const b = k(btn(`vf-sw-row ${cls}`), key);
-        b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(isOn));
-        b.append(E("span", "vf-sw-txt vf-sw-label", text), E("span", "vf-switch"));
+        const b = k(swRow(text), key);
+        b.classList.add(cls); b.setAttribute("aria-checked", String(isOn));
         b.onclick = () => { setPrefs(flip); fillPcard(); ctx.fn.render(); };
         return b;
       };
@@ -319,7 +318,6 @@ export function initPeopleCard(ctx) {
     if (refocus) pcard.querySelector(`[data-k="${CSS.escape(refocus)}"]`)?.focus({ preventScroll: true });
   }
 
-  Object.assign(ctx, { pcard, personActs, paintPersonActs, showCard, hideCard, roleOf, fillPcard });
   ctx.dom.pcard = pcard;
   Object.assign(ctx.fn, { personActs, paintPersonActs, showCard, hideCard, fillPcard, roleOf });
 }

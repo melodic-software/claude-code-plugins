@@ -255,10 +255,7 @@
     return o;
   }
   function elementNoteBox(t) {
-    if (t.kind !== "element" || typeof t.cssPath !== "string") return null;
-    const scope = scopeOf(t.variant, t.state);
-    let el = null;
-    try { el = scope && (t.cssPath === "" ? scope : scope.querySelector(`:scope > ${t.cssPath}`)); } catch { el = null; }
+    const el = t.kind === "element" ? elementAt(scopeOf(t.variant, t.state), t.cssPath) : null;
     return el?.getClientRects?.().length ? el.getBoundingClientRect() : null;
   }
   /** A listed note's box now, in client pixels: an element note's element while its path still finds one shown in the
@@ -568,14 +565,12 @@
     return "";
   }
   /** A listed note's element, found as noteBox finds an element note's, shown or not; null when its path finds none. */
-  function elementAt(variant, state, cssPath) {
-    const scope = scopeOf(variant, state);
+  function elementAt(scope, cssPath) {
     if (!scope || typeof cssPath !== "string") return null;
     try { return cssPath === "" ? scope : scope.querySelector(`:scope > ${cssPath}`); } catch { return null; }
   }
   function nameForTarget(t) {
-    const el = elementAt(t.variant, t.state, t.cssPath), scope = scopeOf(t.variant, t.state);
-    const to = typeof t.toPath === "string" ? elementAt(t.variant, t.state, t.toPath) : null;
+    const scope = scopeOf(t.variant, t.state), el = elementAt(scope, t.cssPath), to = elementAt(scope, t.toPath);
     return { k: t.k, text: el ? ownText(el) : "", card: el ? cardOf(el, scope) : "", toText: to ? ownText(to) : "", toCard: to ? cardOf(to, scope) : "" };
   }
   /** Each asked note's own visible text and its card's heading, by the key the host page asked with. */
@@ -630,22 +625,25 @@
     post({ type: "selected", rect: pct(r), anchor: anchorOf(el), quote, snapshot: snapshot(el) });
     hold({ left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height });
   }
+  const scrollBehavior = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  /** Ask the page's switcher to show the view `from` names, by its string values under `keys`. */
+  function showView(from, keys) {
+    const detail = Object.fromEntries(keys.filter(k => typeof from[k] === "string").map(k => [k, from[k]]));
+    document.dispatchEvent(new CustomEvent("vs:show", { detail }));
+  }
   function onSelectMessage(m) {
     selected = m.target && typeof m.target === "object" && !mode ? m.target : null;
     if (!selected) { draw(); return; }
-    const detail = {};
-    for (const k of ["variant", "state", "content"]) if (typeof selected[k] === "string") detail[k] = selected[k];
-    document.dispatchEvent(new CustomEvent("vs:show", { detail }));
+    showView(selected, ["variant", "state", "content"]);
     const b = noteBox(selected);
     post({ type: "shown", n: selected.n, found: !!b });
-    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-    if (b) scrollTo({ top: Math.max(0, b.top + scrollY - innerHeight / 3), behavior });
+    if (b) scrollTo({ top: Math.max(0, b.top + scrollY - innerHeight / 3), behavior: scrollBehavior() });
     draw();
   }
   function onFocusMessage(m) {
     const p = pins.find(x => x.n === m.n);
     if (!p) return;
-    const at = placeOf(p), behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    const at = placeOf(p), behavior = scrollBehavior();
     if (at.el) at.el.scrollIntoView({ block: "center", behavior });
     else scrollTo({ top: Math.max(0, at.y - innerHeight / 3), behavior });
   }
@@ -660,11 +658,7 @@
     markers: m => { markers = !Object.is(m.on, false); markerClicks = Object.is(m.clicks, true); draw(); },
     show: m => { hovered = m.target && typeof m.target === "object" ? m.target : null; draw(); },
     select: onSelectMessage,
-    view: m => {
-      const detail = {};
-      for (const k of ["variant", "state"]) if (typeof m[k] === "string") detail[k] = m[k];
-      document.dispatchEvent(new CustomEvent("vs:show", { detail }));
-    },
+    view: m => showView(m, ["variant", "state"]),
     bar: () => root.setAttribute("data-ui-feedback-bar", ""),
     name: m => names(m.targets),
     set: m => setControls(m.values),

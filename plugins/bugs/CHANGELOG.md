@@ -3,6 +3,25 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.1] - 2026-12-23
+
+### Changed
+
+- Two links in the settings reference now open from an installed copy of the plugin. They pointed at files that only the marketplace repository has.
+
+## [3.2.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+### Fixed
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`.
+
 ## [3.1.4] - 2026-12-23
 
 ### Changed

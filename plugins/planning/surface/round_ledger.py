@@ -18,7 +18,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import exporters as _exporters  # noqa: E402
-import interview_server as _server  # noqa: E402
+from interview_store import LINE_CAP  # noqa: E402
 from round_store import (  # noqa: E402
     EXIT_LEDGER_DIFFERS,
     TEXT_CAP,
@@ -36,8 +36,6 @@ from round_store import (  # noqa: E402
 )
 
 exporters: Any = _exporters
-_server_mod: Any = _server
-LINE_CAP: int = cast(int, _server_mod.LINE_CAP)
 
 
 def cmd_export(d: Path, a: Any) -> None:
@@ -47,9 +45,7 @@ def cmd_export(d: Path, a: Any) -> None:
         if a.into and Path(a.into).exists():
             plan = read_input(a.into, "plan", newline="")
             merged: str = cast(str, exporters.merge_brief(plan, text, a.into))
-            tmp = Path(f"{a.into}.tmp")
-            tmp.write_text(merged, encoding="utf-8", newline="")
-            tmp.replace(a.into)
+            replace_text(Path(a.into), merged)
             print(f"replaced the ## Brief section of {a.into}")
             return
     else:
@@ -82,8 +78,7 @@ def read_last_recap(path: Path) -> dict[str, str] | None:
         ):
             return cast(dict[str, str], rows)
     except (OSError, ValueError, KeyError, TypeError):
-        warn(f"cannot read the last recap {path}; listing every row")
-        return None
+        pass
     warn(f"cannot read the last recap {path}; listing every row")
     return None
 
@@ -207,7 +202,7 @@ def write_synced_ledger(d: Path, ledger: str | Path) -> list[tuple[str, str]]:
         tuple[str, list[tuple[str, str]]],
         exporters.sync_ledger(d, read_input(path, "ledger", newline=""), ledger),
     )
-    replace_text(path, text, "sync")
+    replace_text(path, text)
     print(f"synced the register rows of {ledger}")
     return notes
 
@@ -228,8 +223,11 @@ def cmd_sync_ledger(d: Path, a: Any) -> None:
     report_notes(notes, ("conflict",))
 
 
-def edit_ledger(a: Any, edit: Callable[[str, str], str]) -> None:
-    path = Path(a.ledger)
+def edit_ledger(
+    ledger: str | Path, label: str, edit: Callable[[str, str], str]
+) -> None:
+    """Back up `ledger`, write `edit(text, path)` over it and print `updated <label>`."""
+    path = Path(ledger)
     text: str = cast(str, read_input(path, "ledger", newline=""))
     new = edit(text, str(path))
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
@@ -237,8 +235,8 @@ def edit_ledger(a: Any, edit: Callable[[str, str], str]) -> None:
     while backup.exists():
         backup, n = path.with_name(f"{path.name}.{stamp}-{n}.bak"), n + 1
     shutil.copyfile(path, backup)
-    replace_text(path, new, "edit")
-    print(f"updated {a.qid} in {path} (backup {backup})")
+    replace_text(path, new)
+    print(f"updated {label} in {path} (backup {backup})")
     check = HERE.parent / "scripts" / "check-open-questions.sh"
     bash = shutil.which("bash") or "bash"
     try:
@@ -261,7 +259,8 @@ def edit_ledger(a: Any, edit: Callable[[str, str], str]) -> None:
 def cmd_supersede(_d: Path | None, a: Any) -> None:
     proposes = str(read_input(a.proposes_file, "proposal file")).strip()
     edit_ledger(
-        a,
+        a.ledger,
+        a.qid,
         lambda text, where: cast(
             str, exporters.supersede_row(text, a.qid, proposes, where)
         ),
@@ -271,7 +270,8 @@ def cmd_supersede(_d: Path | None, a: Any) -> None:
 def cmd_resolve(_d: Path | None, a: Any) -> None:
     note = str(read_input(a.note_file, "note file")).strip() if a.note_file else None
     edit_ledger(
-        a,
+        a.ledger,
+        a.qid,
         lambda text, where: cast(
             str, exporters.resolve_row(text, a.qid, a.how, note, where)
         ),
@@ -284,9 +284,9 @@ def cmd_reopen(_d: Path | None, a: Any) -> None:
             sys.exit(
                 "refused: --rechecked takes the rows to clear and --ledger, nothing else"
             )
-        a.qid = ", ".join(a.rechecked)
         edit_ledger(
-            a,
+            a.ledger,
+            ", ".join(a.rechecked),
             lambda text, where: cast(
                 str, exporters.clear_recheck(text, a.rechecked, where)
             ),
@@ -309,7 +309,7 @@ def cmd_reopen(_d: Path | None, a: Any) -> None:
         marked.extend(ids)
         return new
 
-    edit_ledger(a, edit)
+    edit_ledger(a.ledger, a.qid, edit)
     for qid in marked:
         print(f"marked {qid}")
 

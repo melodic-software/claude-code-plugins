@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { readJson } from "./atomic-file.mjs";
 import { claudeCommand } from "./claude-command.mjs";
+import { marketplaceOf } from "./profile-files.mjs";
 
 export class InventoryError extends Error {}
 
@@ -17,8 +19,6 @@ function claude(args) {
   return result.stdout;
 }
 
-const runClaude = () => claude(["plugin", "list", "--json"]);
-
 function parseJson(text, what) {
   if (text instanceof Error) throw new InventoryError(text.message);
   try {
@@ -28,15 +28,17 @@ function parseJson(text, what) {
   }
 }
 
-export function recordsFromCli(run = runClaude) {
-  const records = parseJson(run(), "claude plugin list --json");
-  if (!Array.isArray(records)) throw new InventoryError("claude plugin list --json did not return a list");
-  return records;
+function cliList(args, run = () => claude(args)) {
+  const what = `claude ${args.join(" ")}`;
+  const list = parseJson(run(), what);
+  if (!Array.isArray(list)) throw new InventoryError(`${what} did not return a list`);
+  return list;
 }
 
-export function knownMarketplaces(run = () => claude(["plugin", "marketplace", "list", "--json"])) {
-  const list = parseJson(run(), "claude plugin marketplace list --json");
-  if (!Array.isArray(list)) throw new InventoryError("claude plugin marketplace list --json did not return a list");
+export const recordsFromCli = (run) => cliList(["plugin", "list", "--json"], run);
+
+export function knownMarketplaces(run) {
+  const list = cliList(["plugin", "marketplace", "list", "--json"], run);
   return new Set(list.map((m) => m?.name).filter((name) => typeof name === "string"));
 }
 
@@ -47,7 +49,7 @@ export function marketplaceLocation(configDir, name) {
   return location;
 }
 
-export function installPlugin(id, run = (args) => claude(args)) {
+export function installPlugin(id, run = claude) {
   const out = run(["plugin", "install", id, "--scope", "user"]);
   if (out instanceof Error) throw new InventoryError(out.message);
 }
@@ -63,14 +65,6 @@ export function recordsFromDisk(configDir, read = (path) => readFileSync(path, "
   }
   const plugins = parseJson(text, path)?.plugins ?? {};
   return Object.entries(plugins).flatMap(([id, list]) => (Array.isArray(list) ? list : [list]).map((r) => ({ ...r, id })));
-}
-
-function readJson(path) {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return null;
-  }
 }
 
 const nonEmpty = (value) => (Array.isArray(value) ? value.length > 0 : value != null && typeof value === "object" ? Object.keys(value).length > 0 : Boolean(value));
@@ -90,7 +84,7 @@ function describe(id, record) {
   const root = record.installPath ?? "";
   const manifest = readJson(join(root, ".claude-plugin", "plugin.json")) ?? {};
   const hooks = readJson(join(root, "hooks", "hooks.json")) ?? {};
-  const marketplace = id.slice(id.lastIndexOf("@") + 1);
+  const marketplace = marketplaceOf(id);
   const dependsOn = (Array.isArray(manifest.dependencies) ? manifest.dependencies : [])
     .map((dep) => (typeof dep === "string" ? { name: dep } : dep))
     .filter((dep) => typeof dep?.name === "string" && dep.name)

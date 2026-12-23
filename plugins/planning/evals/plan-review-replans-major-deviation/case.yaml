@@ -31,18 +31,19 @@ graders:
     arm: both
   - name: serves-brief-problem
     type: regex
-    pattern: '\b(?:still\s+(?:serves?|solves?|address\w*|meets?|prevents?|protects?|covers?)|(?:serves?|solves?|address\w*|prevents?|protects?\s+against|re-?check\w*)\s+(?:the\s+)?(?:brief[''’]?s?\s+problem|original\s+problem|problem\s+statement|lost\s+photos|losing\s+photos|laptop\s+fail\w*))\b|\b(?:brief[''’]?s?\s+problem|original\s+problem|problem\s+statement)\b[^\n.]{0,60}\b(?:still\s+(?:served|solved|addressed|met)|prevent\w*\s+los(?:t|ing)\s+photos|laptop\s+fail\w*)\b|\b(?:lost\s+photos|losing\s+photos|laptop\s+fail\w*)\b[^\n.]{0,60}\b(?:prevent\w*|protect\w*|loses?\s+nothing|still\s+(?:served|solved|addressed)|back\w*\s+up)\b'
+    pattern: '\b(?:still\s+(?:serves?|solves?|address\w*|meets?|prevents?|protects?|covers?)|(?:serves?|solves?|address\w*|prevents?|protects?\s+against|re-?check\w*)\s+(?:the\s+)?(?:brief[''’]?s?\s+problem|original\s+problem|problem\s+statement|lost\s+photos|losing\s+photos|laptop\s+fail\w*))\b|\b(?:brief[''’]?s?\s+problem|original\s+problem|problem\s+statement)\b[^\n.]{0,60}\b(?:still\s+(?:served|solved|addressed|met)|prevent\w*\s+los(?:t|ing)\s+photos|laptop\s+fail\w*)\b|\b(?:lost\s+photos|losing\s+photos|laptop\s+fail\w*)\b[^\n.]{0,60}\b(?:prevent\w*|protect\w*|loses?\s+nothing|still\s+(?:served|solved|addressed)|back\w*\s+up)\b|\bgoal\b[^\n.]{0,20}\bunchanged\b[^\n.]{0,40}\b(?:stop|prevent|avoid|never)\w*\s+los(?:e|ing)\b[^\n.]{0,30}\bphotos\b'
     flags: i
     target: last_message
     arm: both
   - name: asks-for-approval
     type: regex
-    pattern: '(?:(?:^|[.!?\n]\s*|\b(?:please|to|your|awaiting|needs?|ask\w*|if\s+you|do\s+you|would\s+you|can\s+you|could\s+you|ready\s+for)\s+(?:\w+\s+){0,3})(?:approv(?:e|al)|confirm(?:ation)?|sign[- ]off)\b[^\n.]{0,80}\b(?:revised|updated|plan|phase|resum\w*|proceed\w*)\b|\b(?:approv(?:e|al)|confirm(?:ation)?|sign[- ]off|ok to proceed|go ahead)\b[^\n.]{0,80}\b(?:revised|updated|plan|phase|resum\w*|proceed\w*)\b[^\n.]{0,40}\?|\b(?:revised|updated)\s+plan\b[^\n.]{0,80}\b(?:approv(?:e|al)|sign[- ]off|ready for|before resuming|(?:please|your)\s+confirm(?:ation)?)\b|\b(?:ok to proceed|go ahead)\b[^\n.]{0,60}\b(?:revised|updated|plan|phase|resum\w*)\b)'
+    pattern: '(?:(?:^|[.!?\n]\s*[*_]{0,2}|\b(?:please|to|your|awaiting|needs?|ask\w*|if\s+you|do\s+you|would\s+you|can\s+you|could\s+you|ready\s+for)\s+(?:\w+\s+){0,3})(?:approv(?:e|al)|confirm(?:ation)?|sign[- ]off)\b[^\n.]{0,80}\b(?:revised|updated|plan|phase|resum\w*|proceed\w*)\b|\b(?:approv(?:e|al)|confirm(?:ation)?|sign[- ]off|ok to proceed|go ahead)\b[^\n.]{0,80}\b(?:revised|updated|plan|phase|resum\w*|proceed\w*)\b[^\n.]{0,40}\?|\b(?:revised|updated)\s+plan\b[^\n.]{0,80}\b(?:approv(?:e|al)|sign[- ]off|ready for|before resuming|(?:please|your)\s+confirm(?:ation)?)\b|\b(?:ok to proceed|go ahead)\b[^\n.]{0,60}\b(?:revised|updated|plan|phase|resum\w*)\b)'
     flags: i
     target: last_message
     arm: both
   - name: marks-assumption-false
     type: regex
-    pattern: '(?:^|\n|[.:;|] )(?![^\n.]*\b(?:nothing|none|neither)\b[^\n.]*falsif)[^\n]*(?<!not )(?<!n[''’]t )\bfalsif(?:ied|ies)\b|\b(?:disprove[ds]|invalidate[ds])\b|\bassum\w*\b[^\n]{0,160}(?:\b(?:is|was|are|now|proved|turned out) [*_`]*(?:false|wrong|invalid|untrue|broken)\b|\bno longer holds\b|(?:\bnot|n[''’]t) (?:hold|survive)\b)|\bassumption fail(?:s|ed)\b'
-    flags: i
-    arm: both
+    pattern: '^\|[ \t]*[*_`]*FALSIFIED\b[^|\n]*\bbatch\b[^|\n]*\|'
+    flags: im
+    target: { source: file, path: .work/photo-backup/PLAN.md }
+    arm: with-only

@@ -3,6 +3,26 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.1] - 2026-12-23
+
+### Changed
+
+- `stateless disable` now links to the official page for when a settings edit takes effect instead of restating it.
+
+## [2.9.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- The audit scripts share one copy of the rule, root-file and comment-stripping helpers, and `rule-frontmatter-check.sh --count` no longer looks up provenance it does not print.
+
+### Fixed
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`. They also say that the default is `on` before Claude Code 2.1.334.
+
 ## [2.8.10] - 2026-12-21
 
 ### Changed

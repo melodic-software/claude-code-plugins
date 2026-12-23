@@ -2,8 +2,8 @@
 // GENERATED from lib/exec-bash.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -39,12 +39,11 @@ const ONE_NAME = "needs the CLAUDE_PLUGIN_OPTION_ suffix (A-Z, digits, underscor
 const NAME_LIST = "needs a comma-separated list of CLAUDE_PLUGIN_OPTION_ suffixes (A-Z, digits, underscore)";
 
 function oneName(value) {
-  return value && !value.startsWith("-") && OPTION_NAME.test(value) ? [value] : null;
+  return OPTION_NAME.test(value ?? "") ? [value] : null;
 }
 
 function nameList(value) {
-  if (!value || value.startsWith("-")) return null;
-  const names = value.split(",");
+  const names = (value ?? "").split(",");
   return names.every((name) => OPTION_NAME.test(name)) ? names : null;
 }
 
@@ -161,12 +160,12 @@ function userSources(ctx) {
   return { attrs, configs };
 }
 
-function eolRules(file, ctx) {
+function eolRules(file, ctx, userSourcesOnce) {
   if (EOL_ENV_UNKNOWN.some((key) => ctx.env[key] !== undefined)) return null;
   const repo = repoSources(file, ctx);
   if (repo === null) return null;
   if (repo.configs.length === 0) return new Set();
-  const user = userSources(ctx);
+  const user = userSourcesOnce();
   if (user === null) return null;
   const configs = [...repo.configs, ...user.configs].map((f) => readKnown(f, ctx));
   if (configs.some((text) => text === null || CONFIG_REDIRECT.test(text))) return null;
@@ -183,10 +182,10 @@ function crlfOnly(body) {
   return body.every((byte, i) => byte !== 0x0a || body[i - 1] === 0x0d);
 }
 
-export function eolWorkPossible(file, ctx) {
+export function eolWorkPossible(file, ctx, userSourcesOnce = () => userSources(ctx)) {
   if (!pathApi(ctx.platform).isAbsolute(file) || !ctx.fs.isFile(file)) return true;
   const body = ctx.fs.read(file);
-  const rules = body === null ? null : eolRules(file, ctx);
+  const rules = body === null ? null : eolRules(file, ctx, userSourcesOnce);
   if (rules === null) return true;
   if (rules.size === 0 || (!rules.has("crlf") && !body.includes(0x0d))) return false;
   return rules.has("lf") || !crlfOnly(body);
@@ -199,7 +198,12 @@ export function eolWork(tools, input, ctx) {
   } catch {
     return true;
   }
-  return files.some((file) => eolWorkPossible(file, ctx));
+  let sources;
+  const userSourcesOnce = () => {
+    sources ??= userSources(ctx);
+    return sources;
+  };
+  return files.some((file) => eolWorkPossible(file, ctx, userSourcesOnce));
 }
 
 const optionValues = (names, env) => names.map((name) => env[`CLAUDE_PLUGIN_OPTION_${name}`]);
@@ -556,6 +560,7 @@ export const BPS_JQ_SHA256 = "02d93d28779d53c937a9a47417f9827c7d7431e00407118a66
 const bpsShape = (ok, what) => {
   if (!ok) throw new Error(`bps tree: unexpected ${what}`);
 };
+const present = (v) => v !== null && v !== undefined;
 const bpsNum = (v) => {
   bpsShape(typeof v === "number" && Number.isFinite(v), "offset");
   return v;
@@ -570,7 +575,7 @@ const bpsList = (v) => {
   bpsShape(Array.isArray(a), "list");
   return a;
 };
-const bpsParts = (w) => (w === null || w === undefined ? [] : bpsList(w.Parts));
+const bpsParts = (w) => (present(w) ? bpsList(w.Parts) : []);
 const bpsOff = (o, k) => bpsNum(o?.[k]?.Offset);
 const stableBy = (items, key) =>
   items
@@ -613,21 +618,21 @@ const textWord = (s) => emitWord(0, [["L", s]]);
 const spanWord = (o) => emitWord(0, [bpsSpan(o)]);
 
 function bpsAssign(a) {
-  if (a.Array !== null && a.Array !== undefined) return spanWord(a);
+  if (present(a.Array)) return spanWord(a);
   if (a.Naked) {
     if (a.Name) return textWord(bpsStr(a.Name.Value));
     if (a.Value) return bpsWord(a.Value);
     return spanWord(a);
   }
   const v = jqAlt(a.Value, { Parts: [] });
-  const end = a.Value === null || a.Value === undefined ? bpsOff(a, "End") : bpsNum(jqAlt(a.Value?.Pos?.Offset, bpsOff(a, "End")));
+  const end = present(a.Value) ? bpsNum(jqAlt(a.Value.Pos?.Offset, bpsOff(a, "End"))) : bpsOff(a, "End");
   return emitWord(prov(v), [["S", `${bpsOff(a, "Pos")}:${end}`], ...bpsPieces(v)]);
 }
 
 const CLOSERS = { Block: "}", Subshell: ")", IfClause: "fi", WhileClause: "done", ForClause: "done", CaseClause: "esac" };
 
 function bpsArgv(c) {
-  if (c === null || c === undefined) return [];
+  if (!present(c)) return [];
   switch (c.Type) {
     case "CallExpr":
       return stableBy(
@@ -661,7 +666,7 @@ function bpsStmt(s) {
   const a = bpsArgv(s.Cmd);
   const r = bpsList(s.Redirs);
   const closer = () => CLOSERS[bpsStr(s.Cmd.Type)] ?? ")";
-  const w = a.length > 0 ? a : s.Cmd !== null && s.Cmd !== undefined && r.length > 0 ? [textWord(closer())] : [];
+  const w = a.length > 0 ? a : present(s.Cmd) && r.length > 0 ? [textWord(closer())] : [];
   if (w.length === 0) return null;
   return { o: bpsOff(s, "Pos"), t: ["G", w.length, r.length, ...w.flat(), ...r.flatMap(bpsRedir)] };
 }
@@ -682,6 +687,8 @@ function jqObjects(node, out = []) {
 }
 
 const isHeredocOp = (o) => o.Op === "<<" || o.Op === "<<-";
+const isHeredoc = (o) => isHeredocOp(o) && present(o.Word);
+const isStmt = (o) => (Object.hasOwn(o, "Cmd") || Object.hasOwn(o, "Redirs")) && !Object.hasOwn(o, "Type");
 
 function shellQuote(v) {
   bpsShape(typeof v === "string" || Number.isInteger(v), "scalar");
@@ -692,10 +699,10 @@ function shellQuote(v) {
 export function bpsTree(tree) {
   const all = jqObjects(tree);
   const bodies = all
-    .filter((o) => o.Hdoc?.Pos !== null && o.Hdoc?.Pos !== undefined)
+    .filter((o) => present(o.Hdoc?.Pos))
     .map((o) => [bpsOff(o.Hdoc, "Pos"), bpsOff(o.Hdoc, "End")]);
   const segs = all
-    .filter((o) => (Object.hasOwn(o, "Cmd") || Object.hasOwn(o, "Redirs")) && !Object.hasOwn(o, "Type"))
+    .filter(isStmt)
     .map(bpsStmt)
     .filter(Boolean)
     .map((s) => ({ ...s, k: bodies.some(([a, b]) => s.o >= a && s.o < b) ? 1 : 0 }));
@@ -705,15 +712,13 @@ export function bpsTree(tree) {
   const multiline = all
     .filter(
       (o) =>
-        o.Pos?.Line !== null &&
-        o.Pos?.Line !== undefined &&
-        o.End?.Line !== null &&
-        o.End?.Line !== undefined &&
+        present(o.Pos?.Line) &&
+        present(o.End?.Line) &&
         bpsNum(o.End.Line) > bpsNum(o.Pos.Line) &&
         !(
-          ((Object.hasOwn(o, "Cmd") || Object.hasOwn(o, "Redirs")) && !Object.hasOwn(o, "Type")) ||
+          isStmt(o) ||
           o.Type === "BinaryCmd" ||
-          (isHeredocOp(o) && o.Word !== null && o.Word !== undefined) ||
+          isHeredoc(o) ||
           (Object.hasOwn(o, "Patterns") && !Object.hasOwn(o, "Type")) ||
           BPS_LIST_HOLDERS.has(o.Type)
         ),
@@ -722,7 +727,7 @@ export function bpsTree(tree) {
   const dqEsc = (w) =>
     bpsParts(w).some((p) => p.Type === "DblQuoted" && bpsParts(p).some((x) => x.Type === "Lit" && bpsStr(x.Value).includes("\\")));
   const heredocs = all
-    .filter((o) => isHeredocOp(o) && o.Word !== null && o.Word !== undefined)
+    .filter(isHeredoc)
     .map((o) => {
       const op = bpsOff(o, "OpPos");
       const ln = o.OpPos.Line;
@@ -742,7 +747,7 @@ export function bpsTree(tree) {
         ],
       };
     });
-  const arrays = all.filter((o) => o.Array !== null && o.Array !== undefined).map((o) => ["Y", bpsOff(o, "End")]);
+  const arrays = all.filter((o) => present(o.Array)).map((o) => ["Y", bpsOff(o, "End")]);
   return [
     ...stableBy(segs, (s) => [s.k, s.o]).flatMap((s) => s.t),
     ...stableBy(heredocs, (h) => [h.o]).flatMap((h) => h.t),
@@ -772,7 +777,9 @@ export function bpsSeed(input, libPath, run = spawnSync, resolve = (name) => res
   } catch {
     return null;
   }
-  if (!program || createHash("sha256").update(program).digest("hex") !== BPS_JQ_SHA256) return null;
+  if (!program) return null;
+  const { createHash } = createRequire(import.meta.url)("node:crypto");
+  if (createHash("sha256").update(program).digest("hex") !== BPS_JQ_SHA256) return null;
   const shfmt = resolve("shfmt");
   if (!shfmt || !resolve("jq")) return null;
   const json = run(shfmt, ["-ln", "bash", "--to-json"], { timeout: BPS_SEED_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 << 20, input: command });

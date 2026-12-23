@@ -38,6 +38,7 @@ from hygiene_lib.protection import (
 )
 from hygiene_lib.rollup import (
     accumulate_child_rollup,
+    child_rollup_name,
     child_rollup_rows,
     children_rollup,
     empty_directory_paths,
@@ -48,7 +49,7 @@ from hygiene_lib.rollup import (
     metadata,
     reclaimable_local_bytes,
 )
-from hygiene_lib.root_children import root_child_names_case_sensitive
+from hygiene_lib.root_children import root_child_key, root_child_names_case_sensitive
 from hygiene_lib.stdlib_shadowing import annotate_stdlib_shadowing
 
 _TOP_OVERFLOW_CHILDREN_DISPLAYED = 5
@@ -85,8 +86,8 @@ class _ScanWalkState:
 
 def _raise_entry_cap_error(state: _ScanWalkState, relative: str) -> None:
     cap = engine.MAX_SNAPSHOT_ENTRIES
-    by_child = Counter(entry["path"].split("/", 1)[0] for entry in state.entries)
-    in_progress = relative.split("/", 1)[0]
+    by_child = Counter(child_rollup_name(entry["path"]) for entry in state.entries)
+    in_progress = child_rollup_name(relative)
     largest = ", ".join(
         f"{name} ({count}{', walk in progress' if name == in_progress else ''})"
         for name, count in by_child.most_common(_TOP_OVERFLOW_CHILDREN_DISPLAYED)
@@ -219,13 +220,10 @@ def _visit_directory(
         return None
     for child in children:
         path = Path(child.path)
-        child_key = (
-            child.name if state.root_children_sensitive else child.name.casefold()
-        )
+        child_key = root_child_key(child.name, state.root_children_sensitive)
         is_unselected_root_child = (
             state.allowed_root_children is not None
             and depth == 1
-            and directory == state.target
             and child_key not in state.allowed_root_children
         )
         if is_unselected_root_child:
@@ -255,6 +253,8 @@ def _visit_directory(
             state.errors.append({"path": relative, "error": str(exc)})
             state.unwalked_reasons[relative] = "scan-error"
             continue
+        finally:
+            state.node_cache.pop((path, None), None)
         total += added
         _record_scanned_entry(
             state,
@@ -307,9 +307,7 @@ def _allowed_root_children(
 ) -> set[str] | None:
     if root_children is None:
         return None
-    if sensitive:
-        return set(root_children)
-    return {name.casefold() for name in root_children}
+    return {root_child_key(name, sensitive) for name in root_children}
 
 
 def scan_tree(
@@ -354,11 +352,7 @@ def scan_tree(
         total_size = 0
         state.truncated.append(".")
     repositories = sorted(set(state.repositories))
-    error_paths = {
-        item["path"]
-        for item in state.errors
-        if isinstance(item, dict) and isinstance(item.get("path"), str)
-    }
+    error_paths = {item["path"] for item in state.errors}
     stdlib_shadowing: list[dict[str, Any]] = []
     review_ranking: dict[str, Any] | None = None
     if not sizes_only:

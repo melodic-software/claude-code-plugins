@@ -18,14 +18,6 @@ function environmentError(message) {
 const escapeLikeReportHtml = (text) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
-const evidenceBlockPositions = (line) => {
-  const escaped = escapeLikeReportHtml(line);
-  const opening = [line, escaped].map((text) => `<pre class="evidence">${text}`);
-  const middle = escaped;
-  const closing = `${escaped}</pre>`;
-  return new Set([...opening, middle, closing]);
-};
-
 const BLOCK_MARKER = /^\s*(?:[-*+]|\d+[.)]|#{1,6}|>)\s+/;
 const markdownRendering = (line) => {
   let text = line;
@@ -34,7 +26,11 @@ const markdownRendering = (line) => {
   return `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`;
 };
 
-const reportPositions = (line) => new Set([...evidenceBlockPositions(line), markdownRendering(line)]);
+const reportPositions = (line) => {
+  const escaped = escapeLikeReportHtml(line);
+  const evidence = [`<pre class="evidence">${line}`, `<pre class="evidence">${escaped}`, escaped, `${escaped}</pre>`];
+  return new Set([...evidence, markdownRendering(line)]);
+};
 
 const ruleByLine = new Map();
 function blockingRule(line) {

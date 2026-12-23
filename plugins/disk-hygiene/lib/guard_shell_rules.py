@@ -33,7 +33,6 @@ OPERATOR_LABELS: dict[str, str] = {
     for char in chars
 }
 
-_MARKER_TOKEN_SPLIT = re.compile(r"[^A-Za-z0-9._\-/\\:]+")
 _MARKER_TOKEN = re.compile(r"[A-Za-z0-9._\-/\\:]+")
 _LINE_CONTINUATION = re.compile(r"\\\r?\n")
 _PATH_SEPARATOR = re.compile(r"[/\\:]")
@@ -44,8 +43,6 @@ LAUNCHER_WRAPPERS = guard_powershell_rules.LAUNCHER_WRAPPERS
 display_text = guard_powershell_rules.display_text
 owner_run_tail = guard_powershell_rules.owner_run_tail
 powershell_decision = guard_powershell_rules.powershell_decision
-powershell_literal_paths = guard_powershell_rules.powershell_literal_paths
-powershell_mutation_verdict = guard_powershell_rules.powershell_mutation_verdict
 powershell_without_string_data = guard_powershell_rules.powershell_without_string_data
 
 _BASH_CODE_CHARS = frozenset("$`\\#;&|<>(){}\r\n")
@@ -54,7 +51,6 @@ _BASH_READER_SUBCOMMANDS: dict[str, frozenset[str]] = {
     "git": frozenset({"show", "log", "diff", "grep"}),
     "gh": frozenset({"issue", "pr"}),
 }
-_BASH_QUOTE_STRIP = str.maketrans("", "", "'\"")
 _BASH_QUOTED_HEREDOC = re.compile(
     r"<<-?[ \t]*(['\"])([A-Za-z0-9_]+)\1(?=[ \t\n;&|<>()]|$)"
 )
@@ -169,12 +165,13 @@ def normalize_case(value: str) -> str:
     return value
 
 
+def anchored_path(path: Path, cwd: Path | None) -> Path:
+    return path if cwd is None or path.is_absolute() else cwd / path
+
+
 def script_path_key(value: str, *, cwd: Path | None = None) -> str | None:
-    candidate = Path(value)
-    if cwd is not None and not candidate.is_absolute():
-        candidate = cwd / candidate
     try:
-        resolved = candidate.resolve(strict=True)
+        resolved = anchored_path(Path(value), cwd).resolve(strict=True)
     except OSError:
         return None
     return normalize_case(os.fspath(resolved))
@@ -261,8 +258,7 @@ def unparsable_reason(command: str) -> str:
 
 
 def marker_tokens(command: str) -> list[str]:
-    unfolded = _LINE_CONTINUATION.sub("", command)
-    return [token for token in _MARKER_TOKEN_SPLIT.split(unfolded) if token]
+    return _MARKER_TOKEN.findall(_LINE_CONTINUATION.sub("", command))
 
 
 def marker_tokens_with_words(command: str) -> list[tuple[str, str]]:
@@ -272,15 +268,13 @@ def marker_tokens_with_words(command: str) -> list[tuple[str, str]]:
         for match in _COARSE_TOKEN.finditer(unfolded)
     ]
     pairs: list[tuple[str, str]] = []
+    index = 0
     for match in _MARKER_TOKEN.finditer(unfolded):
-        owner = next(
-            (
-                text
-                for start, end, text in words
-                if start <= match.start() and match.end() <= end
-            ),
-            match.group(),
-        )
+        while index < len(words) and words[index][1] < match.end():
+            index += 1
+        owner = match.group()
+        if index < len(words) and words[index][0] <= match.start():
+            owner = words[index][2]
         pairs.append((match.group(), owner))
     return pairs
 
@@ -356,7 +350,7 @@ def bash_without_string_data(command: str) -> str | None:
         return None
     if any(
         _bash_reader_option_runs_program(words[0], word)
-        for word in command.translate(_BASH_QUOTE_STRIP).split()[1:]
+        for word in command.translate(_QUOTE_STRIP).split()[1:]
     ):
         return None
     return stripped
@@ -543,8 +537,8 @@ class _EngineMatcher:
         return any(
             self.samefile(candidate)
             or (carries_marker(token) and self.within_family(candidate))
-            for token, word in marker_tokens_with_words(command)
-            for candidate in (token, word)
+            for token, word in dict.fromkeys(marker_tokens_with_words(command))
+            for candidate in dict.fromkeys((token, word))
         )
 
     def provably_other_file(self, token: str, word: str) -> bool:
@@ -557,28 +551,19 @@ class _EngineMatcher:
         )
 
 
-def _powershell_data_free_relevant(
-    command: str, matcher: _EngineMatcher
-) -> tuple[bool, str]:
+def _powershell_data_free_relevant(command: str, matcher: _EngineMatcher) -> bool:
     if matcher.any_pair_hits_engine_or_family(command):
-        return True, command
+        return True
     written_words = literal_shell_words(command, allow_backslash=True)
     candidates = [token.strip("'\"") for token in command.split()] + (
         [] if written_words is None else list(written_words)
     )
-    if any(matcher.samefile(candidate) for candidate in dict.fromkeys(candidates)):
-        return True, command
-    return False, command
+    return any(matcher.samefile(candidate) for candidate in dict.fromkeys(candidates))
 
 
 def _words_relevant(command: str, words: list[str], matcher: _EngineMatcher) -> bool:
     if matcher.any_pair_hits_engine_or_family(command):
         return True
-    wrapper_indices = [
-        index
-        for index, word in enumerate(words)
-        if Path(word.casefold()).name in LAUNCHER_WRAPPERS
-    ]
     for index, word in enumerate(words):
         if carries_marker(word):
             if matcher.samefile(word) or matcher.within_family(word):
@@ -588,8 +573,10 @@ def _words_relevant(command: str, words: list[str], matcher: _EngineMatcher) -> 
             if (
                 index == 0
                 or matcher.path_ops.isabs(word)
-                or any(is_interpreter(w) for w in words[:index])
-                or any(w_index < index for w_index in wrapper_indices)
+                or any(
+                    is_interpreter(w) or Path(w.casefold()).name in LAUNCHER_WRAPPERS
+                    for w in words[:index]
+                )
             ):
                 return True
             continue
@@ -610,13 +597,12 @@ def engine_gate_relevant(
         return False
     data_free = powershell_without_string_data(command) if allow_backslash else None
     if data_free is not None:
-        hit, _ = _powershell_data_free_relevant(command, matcher)
-        if hit:
+        if _powershell_data_free_relevant(command, matcher):
             return True
         command = data_free
     marker_candidates = marker_tokens(command)
+    words = literal_shell_words(command, allow_backslash=allow_backslash)
     if not any(carries_marker(token) for token in marker_candidates):
-        words = literal_shell_words(command, allow_backslash=allow_backslash)
         extra = (
             [token.strip("'\"") for token in command.split()]
             if words is None
@@ -626,10 +612,9 @@ def engine_gate_relevant(
             matcher.names_engine(candidate)
             for candidate in dict.fromkeys([*marker_candidates, *extra])
         )
-    words = literal_shell_words(command, allow_backslash=allow_backslash)
     if words is None:
         pairs = marker_tokens_with_words(command)
-        if any(matcher.same_file_as_bundled(token) for token, _ in pairs):
+        if any(map(matcher.same_file_as_bundled, dict.fromkeys(marker_candidates))):
             return True
         marker_pairs = [pair for pair in pairs if carries_marker(pair[0])]
         return not (

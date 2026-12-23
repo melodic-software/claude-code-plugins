@@ -26,11 +26,17 @@ const DOUBTFUL_ALIASES = ['THROW', 'SEND', 'RECEIVE', 'GET', 'MOVE', 'ENABLE', '
 const DML_WORDS = ['INSERT', 'UPDATE', 'DELETE', 'MERGE'];
 
 /** Index after TOP (n) [PERCENT] at i, or i when no TOP stands there. */
-function skipTop(tokens, i) {
+export function skipTop(tokens, i) {
   if (!isWord(tokens[i], 'TOP') || !isPunct(tokens[i + 1], '(')) return i;
   const next = groupEnd(tokens, i + 1);
   return isWord(tokens[next], 'PERCENT') ? next + 1 : next;
 }
+
+/** Index after [IF EXISTS] at i, or i when it does not stand there. */
+const skipIfExists = (tokens, i) => (isWord(tokens[i], 'IF') && isWord(tokens[i + 1], 'EXISTS') ? i + 2 : i);
+
+/** Whether a name has a database part, or is a one-part name in `ctes`. */
+const isRemoteName = (parts, ctes) => parts.length >= 3 || (parts.length === 1 && ctes.has(parts[0]));
 
 /**
  * Where each of the comma-separated names starting at i starts, and the index after the last.
@@ -91,10 +97,10 @@ function writeTargets(tokens) {
       isWord(t, ...DDL_KINDS) &&
       (isWord(tokens[i - 1], ...DDL_VERBS) || (isWord(t, 'TABLE') && isWord(tokens[i - 1], 'EXTERNAL') && isWord(tokens[i - 2], ...DDL_VERBS)))
     ) {
-      const j = isWord(tokens[i + 1], 'IF') && isWord(tokens[i + 2], 'EXISTS') ? i + 3 : i + 1;
+      const j = skipIfExists(tokens, i + 1);
       for (const start of readNameList(tokens, j).starts) add(start, i);
     } else if (isWord(t, 'INDEX', 'STATISTICS', 'TRIGGER')) {
-      let j = isWord(tokens[i + 1], 'IF') && isWord(tokens[i + 2], 'EXISTS') ? i + 3 : i + 1;
+      let j = skipIfExists(tokens, i + 1);
       for (;;) {
         const on = isWord(tokens[j], 'ON') ? j : readNameList(tokens, j).next;
         if (!isWord(tokens[on], 'ON')) break;
@@ -180,9 +186,9 @@ const FROM_ENDS = ['WHERE', 'GROUP', 'HAVING', 'ORDER', 'OPTION', 'UNION', 'EXCE
  */
 function holdsRemoteSource(tokens, tableAt, from, to, ctes) {
   for (let i = from; i < to; i += 1) {
-    if (!tableAt[i] || isPunct(tokens[i - 1], '.')) continue;
+    if (!tableAt[i]) continue;
     const { parts } = readNameAt(tokens, i);
-    if (parts.length >= 3 || (parts.length === 1 && ctes.has(parts[0]))) return true;
+    if (isRemoteName(parts, ctes)) return true;
   }
   return false;
 }
@@ -208,7 +214,7 @@ function skipSystemTime(tokens, j) {
 }
 
 /** Index after the parenthesized group opening at i, counting depth only, or the token count when it never closes. */
-function groupEnd(tokens, i) {
+export function groupEnd(tokens, i) {
   let depth = 0;
   for (let j = i; j < tokens.length; j += 1) {
     if (isPunct(tokens[j], '(')) depth += 1;
@@ -247,7 +253,7 @@ function remoteStandIns(tokens) {
   const scopes = new Map();
   const scopeAt = (i) => scopes.get(scope[i]) ?? scopes.set(scope[i], { aliases: new Set(), exposed: new Set(), opaque: false }).get(scope[i]);
   for (let i = 0; i < tokens.length; i += 1) {
-    if (!tableAt[i] || isPunct(tokens[i - 1], '.')) continue;
+    if (!tableAt[i]) continue;
     let parts = [];
     let j;
     if (isPunct(tokens[i], '(')) {
@@ -255,7 +261,7 @@ function remoteStandIns(tokens) {
       if (!holdsRemoteSource(tokens, tableAt, i + 1, j, ctes)) continue;
     } else {
       ({ parts, next: j } = readNameAt(tokens, i));
-      if (!(parts.length >= 3 || (parts.length === 1 && ctes.has(parts[0])))) continue;
+      if (!isRemoteName(parts, ctes)) continue;
       if (isPunct(tokens[j], '(')) j = groupEnd(tokens, j);
     }
     const found = scopeAt(i);
@@ -277,6 +283,21 @@ function remoteStandIns(tokens) {
   return { ctes, scopes, scope };
 }
 
+/** For each ( the index groupEnd gives it, found in one pass; undefined for any other token. */
+function groupEnds(tokens) {
+  const ends = new Array(tokens.length);
+  const open = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (isPunct(tokens[i], '(')) {
+      open.push(i);
+      ends[i] = tokens.length;
+    } else if (isPunct(tokens[i], ')') && open.length > 0) {
+      ends[open.pop()] = i + 1;
+    }
+  }
+  return ends;
+}
+
 /**
  * Every definition shaped like a common table expression, `name [(columns)] AS (body)`: its
  * one-part name, upper-cased, where its body starts, and the index after the group that closes it.
@@ -285,10 +306,11 @@ function remoteStandIns(tokens) {
  */
 function cteDefinitions(tokens) {
   const found = [];
+  const ends = groupEnds(tokens);
   for (let i = 0; i < tokens.length; i += 1) {
     if (isPunct(tokens[i - 1], '.') || isPunct(tokens[i + 1], '.') || !isName(tokens[i])) continue;
-    const j = isPunct(tokens[i + 1], '(') ? groupEnd(tokens, i + 1) : i + 1;
-    if (isWord(tokens[j], 'AS') && isPunct(tokens[j + 1], '(')) found.push({ name: namePart(tokens[i].value), from: j + 2, next: groupEnd(tokens, j + 1) });
+    const j = ends[i + 1] ?? i + 1;
+    if (isWord(tokens[j], 'AS') && isPunct(tokens[j + 1], '(')) found.push({ name: namePart(tokens[i].value), from: j + 2, next: ends[j + 1] });
   }
   return found;
 }
@@ -355,7 +377,7 @@ function writesRemote(tokens) {
     const name = parts.join('.');
     return found.opaque || (parts.length === 1 && found.aliases.has(name)) || found.exposed.has(name) || (parts.length === 2 && found.exposed.has(`.${parts[1]}`));
   };
-  const remote = ({ parts, at, binds }) => parts.length >= 3 || (parts.length === 1 && ctes.has(parts[0])) || (binds && bound(parts, at));
+  const remote = ({ parts, at, binds }) => isRemoteName(parts, ctes) || (binds && bound(parts, at));
   return writeTargets(tokens).some(remote);
 }
 
@@ -368,15 +390,14 @@ function writesRemote(tokens) {
  */
 function createsRemoteView(tokens) {
   const inline = tokens.some((t, j) => isWord(t, 'RETURNS') && isWord(tokens[j + 1], 'TABLE'));
-  const { tableAt } = layout(tokens);
-  return tokens.some(
+  const first = tokens.findIndex(
     (t, i) =>
       (isWord(t, 'VIEW') || (inline && isWord(t, 'FUNCTION'))) &&
       isWord(tokens[i - 1], 'CREATE', 'ALTER') &&
       !isWord(tokens[i - 2], 'GRANT', 'DENY', 'REVOKE') &&
-      !isPunct(tokens[i - 2], ',') &&
-      holdsRemoteSource(tokens, tableAt, i + 1, tokens.length, new Set()),
+      !isPunct(tokens[i - 2], ','),
   );
+  return first !== -1 && holdsRemoteSource(tokens, layout(tokens).tableAt, first + 1, tokens.length, new Set());
 }
 
 /**

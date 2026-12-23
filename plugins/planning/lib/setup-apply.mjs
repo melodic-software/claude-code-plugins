@@ -206,14 +206,14 @@ function validateArrayValue(s, v, p, out) {
   if (s.maxItems !== undefined && v.length > s.maxItems) out.push(`${p} holds ${v.length} items; it takes at most ${s.maxItems}`);
   if (s.items !== undefined) v.forEach((item, i) => walkData(s.items, item, `${p}.${i}`, out));
 }
+const subSchema = (spec, k) => (Object.hasOwn(spec.properties ?? {}, k) ? spec.properties[k] : (spec.additionalProperties ?? true));
 function validateObjectValue(s, v, p, out) {
   const keys = Object.keys(v);
   if (keys.length < (s.minProperties ?? 0)) out.push(`${p} holds ${keys.length} key${keys.length === 1 ? "" : "s"}; it takes at least ${s.minProperties}`);
   for (const k of s.required ?? []) if (!Object.hasOwn(v, k)) out.push(`${p}.${k} is required`);
   for (const k of keys) {
     if (s.propertyNames !== undefined) walkData(s.propertyNames, k, `${p} key ${JSON.stringify(k)}`, out);
-    const sub = Object.hasOwn(s.properties ?? {}, k) ? s.properties[k] : (s.additionalProperties ?? true);
-    walkData(sub, v[k], `${p}.${k}`, out);
+    walkData(subSchema(s, k), v[k], `${p}.${k}`, out);
   }
 }
 function walkData(s, v, p, out) {
@@ -240,12 +240,9 @@ function allows(spec, raw, value) {
   }
   if (spec.type === "string") {
     if (!/^(["']).*\1$/.test(raw) && plainNonString(raw)) return false;
-    const length = [...value].length;
-    return (
-      length >= (spec.minLength ?? 0) &&
-      (spec.maxLength === undefined || length <= spec.maxLength) &&
-      (spec.pattern === undefined || Boolean(patternOf(spec)?.test(value)))
-    );
+    const broken = [];
+    validateStringValue(spec, value, "", broken);
+    return broken.length === 0;
   }
   return false;
 }
@@ -338,7 +335,7 @@ function checkObjectEntry(path, spec, k, child, ctx) {
   if (spec.propertyNames !== undefined) {
     for (const msg of validateData(spec.propertyNames, k, `${path} key ${JSON.stringify(k)}`)) ctx.report(msg);
   }
-  const sub = Object.hasOwn(spec.properties ?? {}, k) ? spec.properties[k] : (spec.additionalProperties ?? true);
+  const sub = subSchema(spec, k);
   if (Object.is(sub, false)) ctx.report(`${path}.${k} is not in the schema`);
   else if (!Object.is(sub, true)) checkValue(`${path}.${k}`, sub, child, ctx);
 }
@@ -356,7 +353,7 @@ function checkObjectNode(path, spec, node, values, ctx) {
 
 function checkScalarNode(path, spec, node, values, ctx) {
   const { raw } = node;
-  if (node.keys.size || node.list || /^[[{]/.test(raw)) {
+  if (node.keys.size || node.list || isFlow(raw)) {
     ctx.report(`${path} holds a map or a list${raw ? ` (${path}=${raw})` : ""}; it takes ${values}`);
   } else if ((raw === '""' || raw === "''") && !allows(spec, raw, "")) {
     ctx.report(`${path} is an empty string (${path}=${raw}); it takes ${values}`);
@@ -405,6 +402,8 @@ export function topLevelLines(text) {
     }));
 }
 
+const isFlow = (raw) => /^[[{]/.test(raw);
+const holdsCollection = (records, key, raw) => isFlow(raw) || records.some((r) => r.top === key && r.nested);
 const isWs = (c) => c === " " || c === "\t";
 function trimWs(s) {
   let a = 0;
@@ -515,7 +514,7 @@ function unread(records, tree) {
   for (const { path } of records) {
     let node = tree;
     let rest = path.split(".").map(trimWs).join(".");
-    while (rest !== "" && !node.list && !/^[[{]/.test(node.raw)) {
+    while (rest !== "" && !node.list && !isFlow(node.raw)) {
       const hit = longestTreeKey(node, rest);
       if (hit === null) { missed.push(path); break; }
       node = node.keys.get(hit);
@@ -530,7 +529,7 @@ function reportUnknownTopKeys({ tops, records, keys, twice, add }) {
   for (const key of new Set([...tops.map((t) => t.key), ...records.map((r) => r.top)])) {
     if (known(key) || twice.has(key)) continue;
     const raw = tops.find((t) => t.key === key)?.raw ?? "";
-    if (records.some((r) => r.top === key && r.nested) || /^[[{]/.test(raw)) add("file", `key ${key} is not in the schema and holds a map or a list`);
+    if (holdsCollection(records, key, raw)) add("file", `key ${key} is not in the schema and holds a map or a list`);
     else add("unknown", `key ${key} is not in the schema`);
   }
 }
@@ -553,7 +552,7 @@ function validateTopKeys({ tops, records, keys, exactKeyNames, add }) {
 function validateAgainstMeta({ tops, records, twice, scalarKind, add }) {
   const against = tops.find((t) => t.key === AGAINST);
   if (!against || twice.has(AGAINST)) return;
-  if (records.some((r) => r.top === AGAINST && r.nested) || /^[[{]/.test(against.raw)) add("file", `${AGAINST} holds a map or a list; it takes <plugin>@<version>`);
+  if (holdsCollection(records, AGAINST, against.raw)) add("file", `${AGAINST} holds a map or a list; it takes <plugin>@<version>`);
   else if (against.raw === "" || isNull(against.raw)) add(scalarKind, `${AGAINST} is empty or null; it takes <plugin>@<version>`);
 }
 
@@ -561,11 +560,11 @@ function validateProvenanceMeta({ tree, keys, twice, scalarKind, valueAt, proble
   const recorded = tree.keys.get(PROVENANCE);
   if (!recorded || twice.has(PROVENANCE)) return;
   const form = "default, chosen or chosen (default <value>)";
-  if (recorded.list || /^[[{]/.test(recorded.raw)) add("file", `${PROVENANCE} holds a list; it takes a block map of <key>: ${form}`);
+  if (recorded.list || isFlow(recorded.raw)) add("file", `${PROVENANCE} holds a list; it takes a block map of <key>: ${form}`);
   else if (recorded.raw !== "") add(scalarKind, `${PROVENANCE}=${recorded.raw} is not a map; it takes a block map of <key>: ${form}`);
   for (const [k, entry] of recorded.list ? [] : recorded.keys) {
     const at = `${PROVENANCE}.${k}`;
-    if (entry.keys.size || entry.list || /^[[{]/.test(entry.raw)) add("file", `${at} holds a map or a list; it takes ${form}`);
+    if (entry.keys.size || entry.list || isFlow(entry.raw)) add("file", `${at} holds a map or a list; it takes ${form}`);
     else if (!parseSource(valueAt(at))) add("file", `${at}=${entry.raw} is not ${form}`);
     else if (!Object.hasOwn(keys, k)) problems.push({ kind: "unknown", key: null, msg: `${at} names a key outside the schema`, fixable: false, entry: true });
   }
@@ -575,7 +574,7 @@ function validateSchemaMeta({ tops, records, schemaKey, add }) {
   const schemaLine = schemaKey && tops.find((t) => t.key === "$schema");
   if (!schemaLine) return;
   const scalar = records.find((r) => r.top === "$schema" && !r.nested);
-  if (records.some((r) => r.top === "$schema" && r.nested) || /^[[{]/.test(schemaLine.raw)) add("file", "$schema holds a map or a list; it takes one schema URL string");
+  if (holdsCollection(records, "$schema", schemaLine.raw)) add("file", "$schema holds a map or a list; it takes one schema URL string");
   else if (!scalar || scalar.value === "" || isNull(schemaLine.raw)) add("file", "$schema is empty or null; it takes one schema URL string");
 }
 
@@ -650,7 +649,7 @@ export function run(config) {
 function resolveRepoRoot(rawRoot) {
   let root = rawRoot;
   if (!root) {
-    const git = spawnSync("git", ["-C", process.cwd(), "rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" });
+    const git = gitIn(process.cwd(), "rev-parse", "--show-toplevel");
     if (git.status !== 0) refuse("not inside a git working tree; pass --root <dir>", 2);
     root = git.stdout.trim();
   }
@@ -899,12 +898,12 @@ function readFileAtRef(root, rel, ref, sha) {
   const tree = gitIn(root, "ls-tree", "-z", "--full-tree", sha, "--", rel);
   if (tree.status !== 0) refuse(`${rel} at ${ref} (${sha}): could not list it`);
   const entry = tree.stdout.split("\0").find(Boolean);
-  if (!entry) return { sha, text: null };
+  if (!entry) return { text: null };
   const [mode, type, oid] = entry.split("\t")[0].split(" ");
-  if (type !== "blob" || !/^1006[0-7]{2}$/.test(mode)) return { sha, mode };
+  if (type !== "blob" || !/^1006[0-7]{2}$/.test(mode)) return { mode };
   const blob = gitIn(root, "cat-file", "blob", oid);
   if (blob.status !== 0) refuse(`${rel} at ${ref} (${sha}): could not read it`);
-  return { sha, text: blob.stdout };
+  return { text: blob.stdout };
 }
 
 function runConventionResolver(config, args, input) {
@@ -1073,7 +1072,7 @@ function runCheckMode({ config, existing, rel, keys, against, check }) {
   const scalars = new Map(records.filter((r) => !r.nested).map((r) => [r.top, r.value]));
   const value = (k) => {
     if (!present.has(k)) return null;
-    if (isCollection(keys[k])) return leaves(k);
+    if (isCollection(keys[k])) return leaves(k) || "[]";
     const parsed = scalars.get(k) ?? "";
     if (parsed === "" || parsed.trim() !== parsed) return JSON.stringify(parsed);
     return spawnSync("bash", [config.reader, "-", k], { cwd: HERE, input: existing, encoding: "utf8" }).stdout.trim();
@@ -1120,7 +1119,7 @@ function carryOldEntry({ k, v, old, oldRec, oldDrift, keys, rel, wanted, default
     : "";
 }
 
-function computeMigration({ old, existing, against, keys, rel, wanted, defaulted, bothLine }) {
+function computeMigration({ old, existing, stale, against, keys, rel, wanted, defaulted, bothLine }) {
   const carried = new Map();
   const kept = [];
   if (old === null) return { carried, removeOld: false, migrateNotes: "" };
@@ -1128,8 +1127,7 @@ function computeMigration({ old, existing, against, keys, rel, wanted, defaulted
   const oldDrift = against === null || oldRec === null ? { stale: [], moved: [] } : computeDrift(old.text, oldRec, keys, against);
   const inNew = existing === null ? new Map() : topScalars(existing);
   const setInNew = new Set(existing === null ? [] : topLevelLines(existing).map((t) => t.key));
-  const newStale = against === null || existing === null ? [] : computeDrift(existing, recordedIn(existing), keys, against).stale;
-  const afterRun = (k) => newStale.find((s) => s.k === k)?.to ?? inNew.get(k);
+  const afterRun = (k) => stale.find((s) => s.k === k)?.to ?? inNew.get(k);
   kept.push(...bad);
   let carriedNotes = "";
   for (const [k, v] of values) {
@@ -1322,10 +1320,10 @@ function readExistingTarget(root, rel, opts, sha) {
   if (opts.ref === null) return { existing: readRepoFile(root, rel), exitCode: null };
   const at = readFileAtRef(root, rel, opts.ref, sha);
   if (at.mode) {
-    process.stdout.write(`WARN ${rel} at ${opts.ref} (${at.sha}): not a regular file (mode ${at.mode})\n`);
+    process.stdout.write(`WARN ${rel} at ${opts.ref} (${sha}): not a regular file (mode ${at.mode})\n`);
     return { existing: null, exitCode: 1 };
   }
-  process.stdout.write(`INFO read ${rel} at ${opts.ref}, commit ${at.sha}\n`);
+  process.stdout.write(`INFO read ${rel} at ${opts.ref}, commit ${sha}\n`);
   return { existing: at.text, exitCode: null };
 }
 
@@ -1349,11 +1347,11 @@ function computeWriteConfirmation(opts, { existing, changes, migrating, index, u
 }
 
 function executeWriteFlow({ config, opts, root, home, state, rel, indexRel, name, schema, keys, against, check, wanted, defaulted, settings, existing, old, bothLine }) {
-  const { carried, removeOld, migrateNotes } = computeMigration({ old, existing, against, keys, rel, wanted, defaulted, bothLine });
-  const writes = [...settings, ...carried];
   const rec = existing === null ? { against: null, entries: new Map(), present: true } : recordedIn(existing);
-  const given = (k) => wanted.has(k) || defaulted.has(k) || carried.has(k);
   const { stale, moved } = against === null || existing === null ? { stale: [], moved: [] } : computeDrift(existing, rec, keys, against);
+  const { carried, removeOld, migrateNotes } = computeMigration({ old, existing, stale, against, keys, rel, wanted, defaulted, bothLine });
+  const writes = [...settings, ...carried];
+  const given = (k) => wanted.has(k) || defaulted.has(k) || carried.has(k);
   const updates = stale.filter(({ k }) => !given(k));
   checkExistingForWrite(existing, check, (k) => given(k) || updates.some((u) => u.k === k), rel, against);
 
@@ -1365,7 +1363,7 @@ function executeWriteFlow({ config, opts, root, home, state, rel, indexRel, name
   const index = planIndexUpdate(root, indexRel, name, config.plugin);
   const { offer, offerRefused } = planUnboundOffer(state, root, home, opts.yes);
   const provenanceNotes = against !== null && existing !== null ? printable(formatNoRecord(rel, rec) + formatMovedLines(rel, moved.filter(({ k }) => !given(k)))) : "";
-  const unbound = offer !== null || offerRefused !== null;
+  const unbound = state === "unbound";
   if (!changes && index === null && !unbound && !removeOld) {
     process.stdout.write(migrateNotes + unchanged);
     return 0;

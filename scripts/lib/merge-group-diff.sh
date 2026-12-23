@@ -21,8 +21,8 @@ mg_diff::load() {
   return 0
 }
 
-mg_diff::check_match() {
-  local pattern="$1"
+mg_diff::check_gate() {
+  local pattern="${MG_DIFF_GLOBAL_WORKFLOW_RE}|$1"
   if [[ "${MG_DIFF_ACTIVE:-0}" -ne 1 ]]; then
     MG_DIFF_MATCHED=1
     return 0
@@ -36,9 +36,22 @@ mg_diff::check_match() {
   return 0
 }
 
-mg_diff::check_gate() {
-  local pattern="$1"
-  mg_diff::check_match "${MG_DIFF_GLOBAL_WORKFLOW_RE}|${pattern}"
+mg_diff::run_gate() {
+  local gate="$1" inputs="$2" pattern="$3"
+  shift 3
+  mg_diff::check_gate "$pattern"
+  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
+    echo "::notice::No $inputs changed since $DIFF_BASE; skipping $gate on merge_group."
+    return 0
+  fi
+  "$@"
+}
+
+mg_diff::unchanged_since_base() {
+  local changed
+  [[ -n "${DIFF_BASE:-}" ]] || return 1
+  changed="$(git diff --name-only "$DIFF_BASE...HEAD" -- "$@")" || return 1
+  [[ -z "$changed" ]]
 }
 
 mg_diff::changed_plugins() {

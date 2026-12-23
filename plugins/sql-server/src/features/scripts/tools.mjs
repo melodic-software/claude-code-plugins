@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { SCRIPT_TOKEN_LIFETIME_MS, scriptSettings } from '../../kernel/config/defaults.mjs';
+import { closeRecord, openRecord, requireAudit } from '../../kernel/policy/audit-gate.mjs';
 import { ToolInputError } from '../../kernel/policy/refusals.mjs';
 import { REQUIRES_USER_INTERACTION, databaseProperty, environmentProperty, nonEmptyString } from '../../kernel/policy/tool-registry.mjs';
 import { configFingerprint } from '../../kernel/session/config-fingerprint.mjs';
@@ -59,40 +60,6 @@ function acceptClient({ environment, acceptedClients }, client) {
   throw new ToolInputError(`environment ${environment} takes scripts only from the clients its acceptedClients lists`, { code: 'client-not-accepted', environment });
 }
 
-/** Refuses an environment that is not local and has no audit sink. */
-function requireAudit(binding, audit) {
-  if (audit !== undefined || binding.local) return;
-  throw new ToolInputError(`environment ${binding.environment} does not declare local true, so its scripts need an audit directory (audit.dir), and the config names none`, {
-    code: 'audit-unavailable',
-    environment: binding.environment,
-  });
-}
-
-/** Opens the pending record before anything is sent; a sink that cannot record refuses the run. */
-async function openRecord(binding, audit, fields) {
-  if (audit === undefined) return undefined;
-  try {
-    return (await audit.pending(fields)).id;
-  } catch (error) {
-    if (error?.pendingId !== undefined) await audit.outcome({ pendingId: error.pendingId, outcome: 'failed-before-send' }).catch(() => {});
-    throw new ToolInputError(`the audit sink could not record the script, so nothing was sent: ${error?.message ?? 'unknown failure'}`, {
-      code: 'audit-unavailable',
-      environment: binding.environment,
-    });
-  }
-}
-
-/** @returns {Promise<boolean>} false when the sink could not record the outcome. */
-async function closeRecord(audit, pendingId, fields) {
-  if (pendingId === undefined) return true;
-  try {
-    await audit.outcome({ pendingId, ...fields });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Runs one script call: the checks, the pending record, the run and the outcome record.
  * @param {object} context The registry's call context.
@@ -102,21 +69,25 @@ async function closeRecord(audit, pendingId, fields) {
 async function runCall({ binding, database, args, client, audit }, tool, body) {
   const settings = scriptSettings(binding);
   acceptClient(binding, client);
-  requireAudit(binding, audit);
+  requireAudit(binding, audit, 'scripts');
   const redeemed = await body.redeem?.();
   const prepared = checked(binding, args.scriptText, settings);
   const echo = { environment: binding.environment, database, limits: { ...settings.limits }, maxBytes: settings.maxBytes };
-  const pendingId = await openRecord(binding, audit, {
-    callId: randomUUID(),
-    environment: binding.environment,
-    database,
-    tool,
-    statementKind: 'SCRIPT',
-    statementText: args.scriptText,
-    keepText: Boolean(binding.audit?.scripts?.keepText),
-    ...(binding.expect === undefined ? {} : { serverIdentity: { ...binding.expect } }),
-    ...(redeemed?.dryRunId === undefined ? {} : { dryRunId: redeemed.dryRunId }),
-  });
+  const pendingId = await openRecord(
+    audit,
+    {
+      callId: randomUUID(),
+      environment: binding.environment,
+      database,
+      tool,
+      statementKind: 'SCRIPT',
+      statementText: args.scriptText,
+      keepText: Boolean(binding.audit?.scripts?.keepText),
+      ...(binding.expect === undefined ? {} : { serverIdentity: { ...binding.expect } }),
+      ...(redeemed?.dryRunId === undefined ? {} : { dryRunId: redeemed.dryRunId }),
+    },
+    'script',
+  );
   let result;
   try {
     result = await body.run({ ...prepared, settings, redeemed, pendingId });

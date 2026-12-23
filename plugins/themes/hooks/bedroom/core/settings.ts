@@ -80,6 +80,12 @@ export function accepts(key: Override, value: unknown): boolean {
   return isValid(SETTINGS[key], value)
 }
 
+/** The value a switch's word gives: on, off, or the other of `now` for no word; undefined for any other word. */
+export function flipped(word: string, now: boolean): boolean | undefined {
+  if (word === '') return !now
+  return word === 'on' || word === 'off' ? word === 'on' : undefined
+}
+
 /** HH:MM to minutes of the day. */
 export function minutesOf(text: string): number {
   return Number(text.slice(0, 2)) * 60 + Number(text.slice(3, 5))

@@ -4,8 +4,8 @@ review activity's merge verdict. Pure functions; the caller reads GitHub.
 
 `classify()` sorts a Dependabot pull request by the rules both lanes share
 (the pr-unblock lane's `.github/scripts/pr-unblock/dependency-classify.mjs`
-uses the same; contract: docs/conventions/pr-pipeline/README.md, "Dependabot
-pull requests"):
+uses the same, apart from registry provenance; contract:
+docs/conventions/pr-pipeline/README.md, "Dependabot pull requests"):
 
 - `auto`: every update is non-major, where major means the first numeric
   version component changes or, below 1.0, the second does; every
@@ -65,7 +65,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
-from babysit_util import json_object
+from babysit_util import dig, json_object
 
 AUTO = "auto"
 REVIEW = "review"
@@ -201,8 +201,7 @@ def counted_requests(
     repository, so another author's marker counts for nothing."""
     own = {i.casefold() for i in identities}
     found = []
-    for item in comments:
-        comment = json_object(item)
+    for comment in map(json_object, comments):
         login = str(json_object(comment.get("user")).get("login") or "").casefold()
         if (
             comment.get("author_association") not in TRUSTED_ASSOCIATIONS
@@ -221,13 +220,6 @@ def _when_utc(text: Any) -> datetime | None:
         return datetime.fromisoformat(str(text).replace("Z", "+00:00"))
     except ValueError:
         return None
-
-
-def rebase_requested(
-    comments: Iterable[Any], base_sha: str, identities: Collection[str] = ()
-) -> bool:
-    """Whether a counted request (`counted_requests`) names `base_sha`."""
-    return any(base == base_sha for base, _ in counted_requests(comments, identities))
 
 
 def is_signed_dependabot_commit(item: Any) -> bool:
@@ -322,21 +314,15 @@ def rebase_request(
     The others all base merges GitHub made (a stray update-branch): a
     recreate, which drops only them. Any other commit holds as edited and
     posts nothing, since a recreate would discard it."""
-    repo = target.repo
-    base_ref = target.base_ref
-    base_sha = target.base_sha
-    identities = options.identities
-    conflicting = options.conflicting
-    now = options.now
-    requests = counted_requests(comments, identities)
-    if any(base == base_sha for base, _ in requests):
+    requests = counted_requests(comments, options.identities)
+    if any(base == target.base_sha for base, _ in requests):
         return (
             REBASE_HOLD,
             None,
-            f"a Dependabot request at base {base_sha} was already posted",
+            f"a Dependabot request at base {target.base_sha} was already posted",
         )
-    now = now or datetime.now(UTC)
-    if not conflicting and any(
+    now = options.now or datetime.now(UTC)
+    if not options.conflicting and any(
         at is None or now - at < REQUEST_COOLDOWN for _, at in requests
     ):
         return (
@@ -348,7 +334,7 @@ def rebase_request(
     others = [c for c in commits if not is_signed_dependabot_commit(c)]
     for item in others:
         sha = str(json_object(item).get("sha") or "")[:12]
-        merge = is_base_merge(item, repo, base_ref, get)
+        merge = is_base_merge(item, target.repo, target.base_ref, get)
         if merge is None:
             return (
                 REBASE_HOLD,
@@ -365,8 +351,8 @@ def rebase_request(
     command = RECREATE_COMMAND if others else REBASE_COMMAND
     return (
         REBASE_HOLD,
-        rebase_body(base_sha, command),
-        f"asked `{command}` at base {base_sha}",
+        rebase_body(target.base_sha, command),
+        f"asked `{command}` at base {target.base_sha}",
     )
 
 
@@ -431,26 +417,19 @@ def parse_metadata(message: str) -> list[Update] | None:
     return updates
 
 
+def _jump_update(name: str, old: str, new: str) -> Update:
+    return Update(name, is_major(old, new), new, is_first_major(old, new))
+
+
 def parse_title(title: str, body: str) -> list[Update] | None:
     """The updates the title names, or a group's body `Updates` lines when
     they add up to its count; None when neither reads."""
     subject = _PREFIX.sub("", str(title), count=1)
     if group := _GROUP.search(subject):
-        found = [
-            Update(
-                m.group(1),
-                is_major(m.group(2), m.group(3)),
-                m.group(3),
-                is_first_major(m.group(2), m.group(3)),
-            )
-            for m in _UPDATE_LINE.finditer(str(body))
-        ]
+        found = [_jump_update(*m.groups()) for m in _UPDATE_LINE.finditer(str(body))]
         return found if len(found) == int(group.group(1)) else None
     if single := _SINGLE.search(subject):
-        old, new = single.group(2), single.group(3)
-        return [
-            Update(single.group(1), is_major(old, new), new, is_first_major(old, new))
-        ]
+        return [_jump_update(*single.groups())]
     return None
 
 
@@ -473,19 +452,12 @@ def subject_jump(message: str, update: Update) -> tuple[str, str] | None:
     return single.group(2), single.group(3)
 
 
-def subject_major(message: str, update: Update) -> bool | None:
-    """`subject_jump`'s `is_major`, or None."""
-    jump = subject_jump(message, update)
-    return None if jump is None else is_major(*jump)
-
-
 def own_globs(policy: Any) -> tuple[str, ...]:
     """The standards Dependabot policy's `fastTrack.own` globs (this
     organization's own releases), each `*` matching any run of characters,
     `/` included, as ci-workflows' automerge-dependabot gate reads them; ()
     when the policy has none or they are not a list of non-empty strings."""
-    track = policy.get("fastTrack") if isinstance(policy, dict) else None
-    own = track.get("own") if isinstance(track, dict) else None
+    own = dig(policy, "fastTrack", "own")
     if isinstance(own, list) and all(isinstance(g, str) and g for g in own):
         return tuple(own)
     return ()
@@ -511,7 +483,7 @@ def _from_subject(message: str, update: Update) -> Update:
     jump = subject_jump(message, update)
     if jump is None:
         return Update(update.name, None, update.version)
-    return Update(update.name, is_major(*jump), update.version, is_first_major(*jump))
+    return _jump_update(update.name, *jump)
 
 
 def _segment(head_ref: Any) -> str:
@@ -608,8 +580,7 @@ def review_only(
     path the entry covers (`_entry_covers`; any path when `paths` is None), in
     entry order; `dependabot-policy-unreadable` when the policy is None, has
     no `reviewOnly` list, or holds an entry missing a string field."""
-    auto = policy.get("autoMerge") if isinstance(policy, dict) else None
-    entries = auto.get("reviewOnly") if isinstance(auto, dict) else None
+    entries = dig(policy, "autoMerge", "reviewOnly")
     if not isinstance(entries, list) or not all(
         isinstance(e, dict)
         and all(isinstance(e.get(k), str) for k in _REVIEW_ONLY_KEYS)
@@ -646,7 +617,6 @@ def _entry_covers(entry: dict[str, str], path: str) -> bool:
 
 PROVENANCE_TIMEOUT = 10
 PROVENANCE_CALL_CAP = 20
-_PROVENANCE_ECOSYSTEMS = {"npm_and_yarn": "npm", "pip": "pip"}
 NPM_REGISTRY = "https://registry.npmjs.org"
 PYPI = "https://pypi.org"
 SIMPLE_JSON = "application/vnd.pypi.simple.v1+json"
@@ -682,10 +652,24 @@ def _when(text: Any) -> float | None:
         return None
 
 
+def _pep503(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name.lower())
+
+
 def _changed(name: str, before: str, now: str | None) -> str | None:
     if now is None:
         return f"provenance-missing:{name}"
     return None if now == before else f"provenance-changed:{name}"
+
+
+def _first_change(
+    name: str, now: str | None, earlier: Iterable[str | None]
+) -> str | None:
+    """`_changed` against the newest earlier identity, or None when no earlier
+    version has one. `earlier` is lazy: each identity may read the registry,
+    and those reads count toward the caller's cap."""
+    before = next((identity for identity in earlier if identity is not None), None)
+    return None if before is None else _changed(name, before, now)
 
 
 def _npm_identity(name: str, version: str, manifest: Any, get: Fetch) -> str | None:
@@ -693,7 +677,7 @@ def _npm_identity(name: str, version: str, manifest: Any, get: Fetch) -> str | N
     and path (never the ref), else the trusted publisher's `oidcConfigId`
     without any `oidc:` prefix, else None."""
     entry = json_object(manifest)
-    attestations = json_object(json_object(entry.get("dist")).get("attestations"))
+    attestations = json_object(dig(entry, "dist", "attestations"))
     if attestations.get("url"):
         body = json_object(
             get(
@@ -711,30 +695,22 @@ def _npm_identity(name: str, version: str, manifest: Any, get: Fetch) -> str | N
             ),
             {},
         )
-        payload = json_object(json_object(slsa.get("bundle")).get("dsseEnvelope")).get(
-            "payload"
-        )
+        payload = dig(slsa, "bundle", "dsseEnvelope", "payload")
         if not isinstance(payload, str):
             raise _UnreadableError("no SLSA provenance")
-        predicate = json_object(
-            json_object(json.loads(base64.b64decode(payload))).get("predicate")
-        )
+        predicate = dig(json.loads(base64.b64decode(payload)), "predicate")
         workflow = json_object(
-            json_object(
-                json_object(predicate.get("buildDefinition")).get("externalParameters")
-            ).get("workflow")
+            dig(predicate, "buildDefinition", "externalParameters", "workflow")
         )
         repository, path = workflow.get("repository"), workflow.get("path")
         if isinstance(repository, str) and isinstance(path, str):
             return f"workflow:{_repo_name(repository)}:{path}"
-        source = json_object(
-            json_object(predicate.get("invocation")).get("configSource")
-        )
+        source = json_object(dig(predicate, "invocation", "configSource"))
         uri, entry_point = source.get("uri"), source.get("entryPoint")
         if isinstance(uri, str) and isinstance(entry_point, str):
             return f"workflow:{_repo_name(re.sub(r'@[^@]*$', '', uri))}:{entry_point}"
         raise _UnreadableError("no workflow in the provenance")
-    trusted = json_object(json_object(entry.get("_npmUser")).get("trustedPublisher"))
+    trusted = json_object(dig(entry, "_npmUser", "trustedPublisher"))
     oidc = trusted.get("oidcConfigId")
     if not isinstance(oidc, str):
         return None
@@ -756,11 +732,11 @@ def _npm_reason(update: Update, get: Fetch) -> str | None:
         (v for v, t in stamped.items() if t is not None and t < at),
         key=lambda v: -(stamped[v] or 0.0),
     )
-    for v in earlier:
-        before = _npm_identity(update.name, v, versions[v], get)
-        if before is not None:
-            return _changed(update.name, before, now)
-    return None
+    return _first_change(
+        update.name,
+        now,
+        (_npm_identity(update.name, v, versions[v], get) for v in earlier),
+    )
 
 
 def _pip_version(filename: str) -> str | None:
@@ -790,7 +766,7 @@ def _pip_identity(provenance: list[tuple[str, str]], get: Fetch) -> str | None:
 
 
 def _pip_reason(update: Update, get: Fetch) -> str | None:
-    name = re.sub(r"[-_.]+", "-", update.name.lower())
+    name = _pep503(update.name)
     files = json_object(get(f"{PYPI}/simple/{name}/", SIMPLE_JSON)).get("files")
     if not isinstance(files, list):
         raise _UnreadableError("no files in the simple index")
@@ -819,11 +795,12 @@ def _pip_reason(update: Update, get: Fetch) -> str | None:
         ),
         key=lambda row: -row[0],
     )
-    for _, provenance in earlier:
-        before = _pip_identity(provenance, get)
-        if before is not None:
-            return _changed(update.name, before, now)
-    return None
+    return _first_change(
+        update.name, now, (_pip_identity(provenance, get) for _, provenance in earlier)
+    )
+
+
+_PROVENANCE_READERS = {"npm_and_yarn": _npm_reason, "pip": _pip_reason}
 
 
 def provenance_reasons(
@@ -837,10 +814,9 @@ def provenance_reasons(
     `pip` branch (`segment`, the head branch's ecosystem), in update order.
     `get(url, accept)` reads the registry and raises on any failure; past
     `cap` reads in all, the rest are unreadable."""
-    ecosystem = _PROVENANCE_ECOSYSTEMS.get(segment)
-    if ecosystem is None:
+    reason = _PROVENANCE_READERS.get(segment)
+    if reason is None:
         return ()
-    reason = _npm_reason if ecosystem == "npm" else _pip_reason
     calls = 0
 
     def counted(url: str, accept: str) -> Any:
@@ -941,7 +917,7 @@ def commits_refusal(
 
 
 def _signed(item: Any) -> tuple[Any, Any]:
-    author = json_object(json_object(json_object(item).get("commit")).get("author"))
+    author = json_object(dig(item, "commit", "author"))
     return author.get("name"), author.get("email")
 
 
@@ -1083,7 +1059,7 @@ def _pusher(item: Any, lane: str | None) -> str | None:
     the lanes App's (author login `lane`); None for any other commit."""
     if is_dependabot_commit(item):
         return DEPENDABOT_AUTHOR[0]
-    login = json_object(json_object(item).get("author")).get("login")
+    login = dig(item, "author", "login")
     return lane if lane and str(login or "").casefold() == lane else None
 
 
@@ -1101,8 +1077,7 @@ def push_refusal(
     the pull request. Every commit a push brought
     (its `after` and the ancestors its `before` lacks) must be its pusher's
     own (`_pusher`), every commit of the pull request must arrive in one of
-    those pushes, and the newest push must have pushed `head`. The pr-unblock
-    lane's twin is `pushRefusal` in dependency-classify.mjs."""
+    those pushes, and the newest push must have pushed `head`."""
     pushes = [
         json_object(a)
         for a in activities
@@ -1235,11 +1210,7 @@ def cdn_sync_paths(text: str | None) -> frozenset[str] | None:
     """`CDN_RECORD` and each of its `targets[].path` from the base's pins.json
     text, or None when it is absent or not a valid registry: the twin of
     `cdnPaths` in cdn-paths.mjs."""
-    try:
-        record = json.loads(text) if text is not None else None
-    except ValueError:
-        return None
-    targets = record.get("targets") if isinstance(record, dict) else None
+    targets = (_json_mapping(text) or {}).get("targets")
     if not isinstance(targets, list) or not all(isinstance(t, dict) for t in targets):
         return None
     found = [t.get("path") for t in targets]
@@ -1549,7 +1520,7 @@ def _requirement_name(code: str) -> str | None:
 def _project(line: str) -> str | None:
     """A requirement line's project name, normalized (PEP 503), or None."""
     found = _PROJECT.match(line)
-    return re.sub(r"[-_.]+", "-", found.group(1).lower()) if found else None
+    return _pep503(found.group(1)) if found else None
 
 
 def fix_content_refusal(path: Any, before: Any, after: Any) -> str | None:
@@ -1560,7 +1531,7 @@ def fix_content_refusal(path: Any, before: Any, after: Any) -> str | None:
         return package_json_refusal(before, after)
     if name in ("package-lock.json", "npm-shrinkwrap.json"):
         return lock_refusal(before, after)
-    if re.fullmatch(r"requirements[^/]*\.(txt|in)", name):
+    if _FIX_MANIFESTS["pip"].fullmatch(name):
         return requirements_refusal(before, after)
     return "content-unchecked"
 

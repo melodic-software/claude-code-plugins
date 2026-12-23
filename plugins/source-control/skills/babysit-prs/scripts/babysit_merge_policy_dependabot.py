@@ -6,6 +6,7 @@ import json
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from functools import cache
 from typing import Any
 from urllib.parse import quote
 
@@ -36,14 +37,8 @@ def _registry_json(url: str, accept: str) -> Any:
 
 
 def _commit_files(owner: str, name: str) -> Callable[[str], list[str] | None]:
-    cache: dict[str, list[str] | None] = {}
-
+    @cache
     def files(sha: str) -> list[str] | None:
-        if sha not in cache:
-            cache[sha] = read(sha)
-        return cache[sha]
-
-    def read(sha: str) -> list[str] | None:
         if not _types.SHA_RE.fullmatch(sha):
             return None
         status, payload = _gh._get(f"repos/{owner}/{name}/commits/{sha}")
@@ -111,20 +106,20 @@ def _dependabot_precheck(
     name: str,
     number: int,
     pr: Mapping[str, Any],
-) -> tuple[list[dict[str, Any]] | None, str | None, Eligibility | None]:
+) -> tuple[list[dict[str, Any]], str] | Eligibility:
     data = _gh._graphql(
         _eligibility.ELIGIBILITY, f"#{number}", o=owner, r=name, n=number
     )
     node = json_object(json_object(data.get("repository")).get("pullRequest"))
     if not node:
-        return None, None, _eligibility.Eligibility(False, "pull-request-unreadable")
+        return Eligibility(False, "pull-request-unreadable")
     if _cost._is_fork(node, owner):
-        return None, None, _eligibility.Eligibility(False, "fork")
+        return Eligibility(False, "fork")
     author = json_object(node.get("author"))
     if author.get("__typename") != "Bot" or not dependabot.is_dependabot(
         author.get("login")
     ):
-        return None, None, _eligibility.Eligibility(False, "not-dependabot-authored")
+        return Eligibility(False, "not-dependabot-authored")
     commits = _gh.pull_request_commits_once(
         f"{owner}/{name}",
         number,
@@ -136,18 +131,12 @@ def _dependabot_precheck(
     )
     total = pr.get("commits")
     if not isinstance(total, int) or isinstance(total, bool) or total != len(commits):
-        return (
-            None,
-            None,
-            _eligibility.Eligibility(
-                False, f"commits-listed:{len(commits)}-of:{total}"
-            ),
-        )
+        return Eligibility(False, f"commits-listed:{len(commits)}-of:{total}")
     head = str(json_object(pr.get("head")).get("sha") or "")
     ci = _ci_status(owner, name, head)
     if ci == "unreadable":
-        return None, None, _eligibility.Eligibility(False, "ci-status:unreadable")
-    return commits, ci, None
+        return Eligibility(False, "ci-status:unreadable")
+    return commits, ci
 
 
 def _dependabot_majors(tier: Any) -> list[str]:
@@ -230,11 +219,10 @@ def dependabot_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility
         main_sha = opts.main_sha or _dependabot_files._dependabot_main_sha(
             repo, opts.branch
         )
-        commits, ci, rejected = _dependabot_precheck(owner, name, number, opts.pr)
-        if rejected is not None or commits is None or ci is None:
-            return rejected or _eligibility.Eligibility(
-                False, "pull-request-unreadable"
-            )
+        ready = _dependabot_precheck(owner, name, number, opts.pr)
+        if isinstance(ready, Eligibility):
+            return ready
+        commits, ci = ready
         title = str(opts.pr.get("title") or "")
         body = str(opts.pr.get("body") or "")
         head_ref = str(json_object(opts.pr.get("head")).get("ref") or "")

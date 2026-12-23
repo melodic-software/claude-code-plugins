@@ -119,13 +119,7 @@ class OpsMixin:
         req = None
         if op.get("request") is not None:
             req = self._request(op["request"], runner="host")
-            if req["status"]["kind"] != "running":
-                raise DomainError(
-                    409,
-                    "wrong-status",
-                    f"Request {req['id']} is {req['status']['kind']}.",
-                    status=req["status"]["kind"],
-                )
+            self._request_in(req, ("running",))
             if req.get("qid") != (q and q["id"]):
                 raise _bad("qid", f"Request {req['id']} is {_on(req)}.")
         elif q is None:
@@ -156,13 +150,7 @@ class OpsMixin:
 
     def _op_fail_request(self, op):
         req = self._request(op["request"], runner="host")
-        if req["status"]["kind"] not in ("pending", "running"):
-            raise DomainError(
-                409,
-                "wrong-status",
-                f"Request {req['id']} is {req['status']['kind']}.",
-                status=req["status"]["kind"],
-            )
+        self._request_in(req, ("pending", "running"))
         reason = _text(op, "reason", limit=MAX_NOTE)
         req["status"] = {
             "kind": "failed",

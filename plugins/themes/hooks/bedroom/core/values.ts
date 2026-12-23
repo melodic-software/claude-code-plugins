@@ -2,7 +2,7 @@ import type { EngineInterface, Timer } from 'claude-code'
 
 import type { State } from '../scene/lib.js'
 import { readNow } from './clock.js'
-import type { Fields } from './piece.js'
+import type { Fields, Switch } from './piece.js'
 import { SCREEN, VALUES, WORLD } from './signals.gen.js'
 
 /**
@@ -14,6 +14,9 @@ import { SCREEN, VALUES, WORLD } from './signals.gen.js'
 export type Name = keyof typeof VALUES
 export const DIRECTION = ['tv', 'lava', 'pc', 'lamp', 'light'] as const
 export type Direction = (typeof DIRECTION)[number]
+/** The switches sent in the screen code instead of a value of their own. */
+export type ScreenSwitch = Exclude<Switch, Direction>
+export const isDirection = (key: Switch): key is Direction => (DIRECTION as readonly string[]).includes(key)
 const ORDER: readonly Name[] = [...DIRECTION, 'screen', 'world', 'clock']
 /** Names moved in one redraw, at most. */
 export const MOST_A_REDRAW = 3
@@ -64,8 +67,8 @@ let screenAt = -Infinity
 let hurryAt = -Infinity
 let takenBy = -Infinity
 let flipTakenBy = -Infinity
-const screenSent = new Set<'tape' | 'console'>()
-const unsure = new Map<'tape' | 'console', { value: number; clickedAt: number; sends: number }>()
+const screenSent = new Set<ScreenSwitch>()
+const unsure = new Map<ScreenSwitch, { value: number; clickedAt: number; sends: number }>()
 /**
  * How long the screen number rests before a noted switch's state is sent once more: first when the eases that settle
  * soon have settled, then when every ease the app may use has (an exponential or a spring of 4 s takes about 30 s to
@@ -133,6 +136,12 @@ export const CUE_HOLD_MS = 12_000
 let cueUntil = -Infinity
 let cueWaiting: number | undefined
 
+function sendWorld(code: number, now: number): void {
+  worldSent = code
+  worldAt = now
+  want('world', code)
+}
+
 /**
  * Sends a cue if world can move now, else keeps it waiting; the milliseconds until world can next move. The shader takes
  * a cue again only once world has left the cue codes, so the same cue while its code still shows sends the atmosphere
@@ -144,18 +153,14 @@ export function offerCue(id: number, now: number): number {
   if (now < free) return free - now
   const atmosphere = worldWaiting ?? worldSent
   if (worldSent === WORLD.top + id) {
-    worldSent = atmosphere
-    worldAt = now
+    sendWorld(atmosphere, now)
     worldWaiting = undefined
-    want('world', worldSent)
     return WORLD_GAP_MS
   }
-  worldSent = WORLD.top + id
-  worldAt = now
+  sendWorld(WORLD.top + id, now)
   cueUntil = now + CUE_HOLD_MS
   worldWaiting = atmosphere
   cueWaiting = undefined
-  want('world', worldSent)
   return CUE_HOLD_MS
 }
 
@@ -178,10 +183,8 @@ function offerWorld(code: number, now: number): number | undefined {
     return undefined
   }
   if (now - worldAt >= WORLD_GAP_MS) {
-    worldSent = code
+    sendWorld(code, now)
     worldWaiting = undefined
-    worldAt = now
-    want('world', code)
     return undefined
   }
   worldWaiting = code
@@ -323,6 +326,13 @@ function armWorld($: EngineInterface, delay: number): void {
   })
 }
 
+/** Sends the next screen change if its time has come and arms the timer for one that waits; the milliseconds until it. */
+function pumpAndArm($: EngineInterface, now: number): number | undefined {
+  const delay = pumpScreen(now)
+  if (delay !== undefined) armScreen($, now, delay)
+  return delay
+}
+
 function armScreen($: EngineInterface, now: number, delay: number): void {
   const at = now + delay
   if (screenTimer !== undefined && screenTimer.at <= at) return
@@ -330,8 +340,7 @@ function armScreen($: EngineInterface, now: number, delay: number): void {
   const timer = $.clock.after(delay, () => {
     screenTimer = undefined
     void readNow($).then(later => {
-      const again = pumpScreen(later)
-      if (again !== undefined) armScreen($, later, again)
+      pumpAndArm($, later)
       return ask($, 'a screen change waited its turn')
     })
   })
@@ -346,7 +355,7 @@ function armScreen($: EngineInterface, now: number, delay: number): void {
  * (confirmScreen): a change of one field from the last code, as a command is. Nothing is sent at a click, so the number
  * never turns back toward an older code while it moves, and a send never lands over a click just after it.
  */
-export function noteScreenClick(name: 'tape' | 'console', isOn: boolean, now: number): void {
+export function noteScreenClick(name: ScreenSwitch, isOn: boolean, now: number): void {
   const value = isOn ? 1 : 0
   const queued = screenQueue.find(change => change.field === name)
   if (queued !== undefined && queued.field !== 'hurry') queued.value = value
@@ -386,8 +395,7 @@ function armConfirm($: EngineInterface, now: number): void {
     void readNow($).then(later => {
       confirmScreen(later)
       const queued = screenQueue.length
-      const again = pumpScreen(later)
-      if (again !== undefined) armScreen($, later, again)
+      pumpAndArm($, later)
       armConfirm($, later)
       if (screenQueue.length < queued) return ask($, 'a clicked switch sent once more')
       return undefined
@@ -397,20 +405,19 @@ function armConfirm($: EngineInterface, now: number): void {
 }
 
 /** Notes a click on the tape or the console, and arms the send once more where one is due. */
-export function clickScreen($: EngineInterface, name: 'tape' | 'console', isOn: boolean, now: number): void {
+export function clickScreen($: EngineInterface, name: ScreenSwitch, isOn: boolean, now: number): void {
   noteScreenClick(name, isOn, now)
   armConfirm($, now)
 }
 
 /** Queues a command for the tape or the console and sends it when screen's turn comes; answers how long until it goes, in ms. */
-export async function commandScreen($: EngineInterface, name: 'tape' | 'console', target: number, why: string): Promise<number> {
+export async function commandScreen($: EngineInterface, name: ScreenSwitch, target: number, why: string): Promise<number> {
   const noted = unsure.get(name)
   if (noted !== undefined) noted.value = target
   queueScreen({ field: name, value: target })
   const now = await readNow($)
   const waitsBefore = screenQueue.length
-  const delay = pumpScreen(now)
-  if (delay !== undefined) armScreen($, now, delay)
+  const delay = pumpAndArm($, now)
   await ask($, why)
   return screenQueue.length < waitsBefore ? 0 : (delay ?? 0)
 }

@@ -36,24 +36,16 @@ function readLeg(
   };
 }
 
-function selectActiveLeg(legs: readonly LegSnapshot[]): LegSnapshot {
-  return legs.find((leg) => leg.ran) ?? legs[legs.length - 1];
-}
-
-function selectLaneClass(legs: readonly LegSnapshot[]): string {
-  for (const leg of legs) {
-    if (leg.ran && leg.laneClass) return leg.laneClass;
-  }
-  return legs[legs.length - 1].laneClass;
-}
-
 export function resolveApplyOutcome(
   env: Readonly<Record<string, string | undefined>>,
 ): ApplyOutcome {
-  const legs = [readLeg(env, "FB"), readLeg(env, "SUB"), readLeg(env, "KEY")];
+  const keyLeg = readLeg(env, "KEY");
+  const legs = [readLeg(env, "FB"), readLeg(env, "SUB"), keyLeg];
   const anyRan = legs.some((leg) => leg.ran);
-  const stagedManifest = selectActiveLeg(legs).manifest;
-  const laneClass = selectLaneClass(legs);
+  const stagedManifest = (legs.find((leg) => leg.ran) ?? keyLeg).manifest;
+  const laneClass = (
+    legs.find((leg) => leg.ran && leg.laneClass !== "") ?? keyLeg
+  ).laneClass;
   const pipeIdx = stagedManifest.indexOf("|");
   const stagedArtifact =
     pipeIdx >= 0 ? stagedManifest.slice(0, pipeIdx) : stagedManifest;

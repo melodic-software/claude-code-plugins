@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from handoff_chain import HOP_FILE_SHAPES, MovePointer
-from save_point_chain import _american, _next_span, _sibling, _successor
+from handoff_chain import HOP_FILE_SHAPES, IdSpec
+from save_point_chain import _american, _next_span, _sibling, _successor, load_handoff
 from save_point_doc import (
     SIZE_KINDS,
     Doc,
@@ -24,7 +24,8 @@ from save_point_doc import (
     _trim_blank,
     _universal,
     _value_lines,
-    parse_doc,
+    end_last_line,
+    move_pointer,
 )
 from save_point_entries import _entry_units, _family, _id_entries
 from save_point_retire import _moved_here, _resolved, _retire_shape_ok
@@ -156,17 +157,11 @@ def _amend_payload(raw: dict) -> str | None:
 
 
 def _load_amend_target(args: argparse.Namespace) -> AmendTarget | int:
-    path = Path(args.file)
-    if not path.is_file():
-        return _die(2, f"not a file: {path}")
-    try:
-        before = path.read_bytes()
-        text = before.decode("utf-8")
-        doc = parse_doc(path)
-    except (OSError, UnicodeDecodeError) as exc:
-        return _die(2, f"cannot read {path}: {exc}")
-    if not doc.has_frontmatter or doc.frontmatter.get("type") != "handoff":
-        return _die(2, f"not a handoff file (no 'type: handoff' frontmatter): {path}")
+    loaded = load_handoff(args.file)
+    if isinstance(loaded, int):
+        return loaded
+    doc, before = loaded
+    path = doc.path
     if doc.shape not in HOP_FILE_SHAPES:
         return _die(
             2,
@@ -183,7 +178,9 @@ def _load_amend_target(args: argparse.Namespace) -> AmendTarget | int:
     successor = _successor(path)
     if successor is not None:
         return _not_tip(path, successor, args.json)
-    return AmendTarget(path=path, before=before, text=text, doc=doc, now=now)
+    return AmendTarget(
+        path=path, before=before, text=before.decode("utf-8"), doc=doc, now=now
+    )
 
 
 def _americanize_amend(spec: AmendSpec, path: Path) -> None:
@@ -302,10 +299,8 @@ def _apply_section_rewrites(buf: AmendBuffers, sections: dict[str, str]) -> int 
                 f"section {title!r} moved to {buf.rel}#{heading}, which that file does not hold; nothing written",
             )
         end = next(e for name, _, e in current.sections if name == heading)
-        filled = [i for i in range(start + 1, end) if current.lines[i].strip()] or [
-            start
-        ]
-        old = current.lines[filled[0] : filled[-1] + 1] if filled != [start] else []
+        filled = [i for i in range(start + 1, end) if current.lines[i].strip()]
+        old = current.lines[filled[0] : filled[-1] + 1] if filled else []
         new = _trim_blank(_value_lines(value))
         if not new:
             return _die(1, f"section {title!r}: an empty body is never written")
@@ -313,12 +308,8 @@ def _apply_section_rewrites(buf: AmendBuffers, sections: dict[str, str]) -> int 
             return _die(
                 1, f"section {title!r} already holds that text; nothing written"
             )
-        if (
-            target is buf.hop
-            and end == len(buf.hop)
-            and not _line_parts(buf.hop[-1])[1]
-        ):
-            buf.hop[-1] += buf.hop_term
+        if target is buf.hop and end == len(buf.hop):
+            end_last_line(buf.hop, buf.hop_term)
         if old:
             target[filled[0] : filled[-1] + 1] = [line + eol for line in new]
             buf.replaced.append((title, old))
@@ -333,17 +324,16 @@ def _apply_section_appends(
     for title, items in append.items():
         lines = [line for item in items for line in _value_lines(item)]
         current = _content_doc(buf.hot)
-        held = [line for line in current.section(title) or [] if line.strip()]
-        pointer = MovePointer.parse(held[0]) if len(held) == 1 else None
-        if pointer is not None and pointer.moves(title):
+        pointer = move_pointer(current.section(title) or [], title)
+        if pointer is not None:
             end = _section_end(_content_doc(buf.hop), pointer.heading)
             if pointer.file != buf.rel or end < 0:
                 return _die(
                     1,
                     f"section {title!r} moved to {pointer.file}#{pointer.heading}, which this hop's file {buf.rel} does not hold; nothing written",
                 )
-            if end == len(buf.hop) and buf.hop and not _line_parts(buf.hop[-1])[1]:
-                buf.hop[-1] += buf.hop_term
+            if end == len(buf.hop):
+                end_last_line(buf.hop, buf.hop_term)
             buf.hop[end:end] = [line + buf.hop_term for line in lines]
             continue
         end = _section_end(current, title)
@@ -397,6 +387,10 @@ def _apply_next_and_floors(
     return None
 
 
+def _ids(doc: Doc | None, spec: IdSpec) -> set[int]:
+    return {n for n, _, _ in _id_entries(doc, spec) if n is not None} if doc else set()
+
+
 def _check_no_unretired_drops(
     buf: AmendBuffers,
     sections: dict[str, str],
@@ -404,12 +398,9 @@ def _check_no_unretired_drops(
     retired_doc: Doc,
     hop_text: str,
 ) -> int | None:
-    fm = doc.frontmatter
-    pred = (
-        _sibling(doc.path.parent, fm["previous_handoff"])
-        if fm.get("previous_handoff")
-        else None
-    )
+    if not sections:
+        return None
+    pred = _sibling(doc.path.parent, doc.frontmatter.get("previous_handoff", ""))
     if pred is not None:
         pred = _standing_doc(pred, _universal(hop_text)) or pred
     amended = _resolved(buf.hot, buf.hop, buf.rel)
@@ -426,14 +417,9 @@ def _check_no_unretired_drops(
         for id_spec in ID_SPECS:
             if title not in id_spec.sections:
                 continue
-            kept_ids = {n for n, _, _ in _id_entries(amended, id_spec) if n is not None}
-            prior_ids = (
-                {n for n, _, _ in _id_entries(pred, id_spec) if n is not None}
-                if pred
-                else set()
-            )
+            known = _ids(amended, id_spec) | _ids(pred, id_spec)
             for n, _, where in _id_entries(retired_doc, id_spec):
-                if where == title and n is not None and n not in kept_ids | prior_ids:
+                if where == title and n is not None and n not in known:
                     return _die(
                         1,
                         f"section {title!r}: the rewrite removes [{id_spec.prefix}{n}], added this hop; retire it in the same call",

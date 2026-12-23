@@ -27,18 +27,19 @@
  * Output: screenshots/manifest.json per lesson directory
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 
 import {
   formatLessonLabel,
-  lessonDirName,
+  lessonDirOf,
   loadCourseDir,
   parseCliArgs,
   parseDuration,
   resolveLogLevel,
+  writeJson,
 } from "./utils.js";
 
 const args = parseCliArgs({
@@ -135,12 +136,7 @@ for (const module of course.modules) {
     if (!dedupEntry) continue;
 
     const durationSec = parseDuration(lesson.duration);
-    const lessonDir = join(
-      courseDir,
-      "modules",
-      module.slug,
-      lessonDirName(lesson.position, lesson.title),
-    );
+    const lessonDir = lessonDirOf(join(courseDir, "modules"), module, lesson);
     const screenshotsDir = join(lessonDir, "screenshots");
     const transcriptPath = join(lessonDir, "transcript.md");
     const manifestPath = join(screenshotsDir, "manifest.json");
@@ -161,7 +157,7 @@ for (const module of course.modules) {
     totalDiscarded += discarded;
 
     if (!args["dry-run"]) {
-      writeFileSync(manifestPath, JSON.stringify(classified, null, 2), "utf-8");
+      writeJson(manifestPath, classified);
     }
 
     totalManifests++;

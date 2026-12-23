@@ -9,7 +9,7 @@ import type {
 } from "../merge-queue/blocker-issue-publisher.ts";
 import { createBlockerIssuePublisher } from "../merge-queue/blocker-issue-publisher.ts";
 import type { PipelineMergeQueueConfig } from "../merge-queue/config.ts";
-import { DEFAULT_MERGE_QUEUE_POLICY, loadPipelineMergeQueueConfig } from "../merge-queue/config.ts";
+import { resolvePipelineMergeQueueConfig } from "../merge-queue/config.ts";
 import type { GitHubClient } from "../merge-queue/github-queue-reader.ts";
 import { resolveGitHubClient, splitRepository } from "../merge-queue/github-queue-reader.ts";
 import {
@@ -67,24 +67,6 @@ interface RawClosedPr {
   readonly merged_at?: string | null;
   readonly merge_commit_sha?: string | null;
   readonly head?: { readonly ref?: string } | null;
-}
-
-function resolvePipelineConfig(
-  env: ReleaseBlockerCliEnv,
-  override?: PipelineMergeQueueConfig,
-): PipelineMergeQueueConfig {
-  if (override) {
-    return override;
-  }
-  const configFile = env.PIPELINE_CONFIG_FILE?.trim();
-  if (configFile) {
-    return loadPipelineMergeQueueConfig(configFile);
-  }
-  return Object.freeze({
-    policy: DEFAULT_MERGE_QUEUE_POLICY,
-    issueFieldIds: Object.freeze({}),
-    selfMergingAppIds: Object.freeze([]),
-  });
 }
 
 export function parseTripPayload(rawJson: string): TripBlockerPayload {
@@ -260,9 +242,9 @@ async function handleResolvedReleaseBlocker(
 function renderReleaseBlockerSummary(outcome: ReleaseBlockerCliOutcome): string {
   const lines = ["### Release Publish Plugins: Release Blocker", ""];
   if (outcome.mode === "tripped") {
-    const issueRef = outcome.publishResult.issueNumber
-      ? ` (#${outcome.publishResult.issueNumber})`
-      : "";
+    const issueRef = outcome.publishResult.action === "disabled"
+      ? ""
+      : ` (#${outcome.publishResult.issueNumber})`;
     lines.push(
       `- **Mode:** \`tripped\``,
       `- **Blocker issue:** ${outcome.publishResult.action}${issueRef}`,
@@ -292,7 +274,7 @@ export async function runReleaseBlockerCli(
   deps: ReleaseBlockerCliDeps = {},
 ): Promise<ReleaseBlockerCliOutcome> {
   const repository = (env.GITHUB_REPOSITORY ?? "").trim();
-  const loaded = resolvePipelineConfig(env, deps.config);
+  const loaded = deps.config ?? resolvePipelineMergeQueueConfig(env.PIPELINE_CONFIG_FILE);
   const blockerPolicy = loaded.policy.releaseCircuitBreaker.blockerIssue;
   const writeStdout = deps.writeStdout ?? ((text) => process.stdout.write(text));
 

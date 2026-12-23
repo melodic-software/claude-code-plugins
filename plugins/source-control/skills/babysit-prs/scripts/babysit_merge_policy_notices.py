@@ -84,11 +84,15 @@ BASE_BRANCH = re.compile(r"(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,255}")
 ACTIONS_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105 -- label/env-var name, not a secret
 
 
+def _eval_text(op: str, payload: dict[str, Any]) -> str | None:
+    result = _cli.merge_holds_eval(op, payload)
+    return result if isinstance(result, str) else None
+
+
 def lane_change(compare: Any) -> str | None:
     """Why a compare answer shows a head whose lane runs cannot be trusted,
     else None (merge-holds.mjs `laneChange`)."""
-    result = _cli.merge_holds_eval("lane-change", {"compare": compare})
-    return str(result) if isinstance(result, str) else None
+    return _eval_text("lane-change", {"compare": compare})
 
 
 def _lane_change_in(
@@ -109,7 +113,7 @@ def _lane_change_in(
     to_status, to_entries = _gh._get(
         f"repos/{owner}/{name}/contents/.github/workflows?ref={head}", env
     )
-    result = _cli.merge_holds_eval(
+    return _eval_text(
         "lane-change-listed",
         {
             "compare": compare,
@@ -117,7 +121,6 @@ def _lane_change_in(
             "to": to_entries if to_status == 200 else None,
         },
     )
-    return str(result) if isinstance(result, str) else None
 
 
 def cost_notices(annotations: Any, head: str, at: Any) -> list[tuple[str, Any]]:
@@ -132,21 +135,19 @@ def cost_notices(annotations: Any, head: str, at: Any) -> list[tuple[str, Any]]:
 def decided_head(notices: Collection[tuple[str, Any]], at: Any) -> str | None:
     """The sha of the newest of `notices` before `at`, else None
     (merge-holds.mjs `decidedHead`)."""
-    result = _cli.merge_holds_eval(
+    return _eval_text(
         "decided-head",
         {"notices": [{"sha": sha, "at": when} for sha, when in notices], "at": at},
     )
-    return str(result) if isinstance(result, str) else None
 
 
 def unran_head(activity: Any, ran: Any, decided: str, at: Any) -> str | None:
     """Why the head branch's push history shows a lane run missing before a
     decision made at `at`, else None (merge-holds.mjs `unranHead`)."""
-    result = _cli.merge_holds_eval(
+    return _eval_text(
         "unran-head",
         {"activity": activity, "ran": ran, "decided": decided, "at": at},
     )
-    return str(result) if isinstance(result, str) else None
 
 
 @dataclass(frozen=True)

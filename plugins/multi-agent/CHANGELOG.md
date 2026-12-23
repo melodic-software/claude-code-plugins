@@ -3,6 +3,32 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.0] - 2026-12-23
+
+### Changed
+
+- **Breaking:** `resolve-roles.sh spec` names the mechanical-work tier `balanced` instead of `fast`, as the organization's model levels do. The model in it is still `sonnet`.
+
+## [7.2.15] - 2026-12-23
+
+### Changed
+
+- Simplify how the registry audit workflow builds its result rows; the returned rows are unchanged.
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+- Reading a docs page through `docs-raw.sh` no longer starts the Claude CLI, and reading single sections skips a settings lookup.
+
+- The settings schema says what a workload is.
+
+- `resolve-roles.sh` and `setup.sh check` start fewer processes, so role resolution is faster. Their output is unchanged.
+
+### Fixed
+
+- The `ro-mechanical-workload-picked` eval asks for the setting it grades, and accepts that setting as nested YAML.
+
+- The README and the config schema say that `vendors.auto_delegation` counts only from your own `role_map_file`. The team file and the personal override are ignored for it.
+
 ## [7.2.14] - 2026-12-23
 
 ### Changed

@@ -13,6 +13,7 @@ import math
 import os
 import posixpath
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ import venv
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
+from types import FrameType
 from typing import NamedTuple, NoReturn, cast
 
 PYRIGHT_VERSION = "1.1.414"
@@ -316,7 +318,7 @@ def measure_pyright(root: Path) -> Counter[str]:
     cmd, extra_env = resolve_pyright()
     with tempfile.TemporaryDirectory() as tmp_venv:
         venv_dir = Path(tmp_venv)
-        venv.create(venv_dir, with_pip=False)
+        venv.create(venv_dir, with_pip=False, symlinks=os.name != "nt")
         py_bin = venv_python_path(venv_dir)
         result = run_tool(
             [*cmd, "--pythonpath", str(py_bin), "--warnings", "--outputjson"],
@@ -518,5 +520,12 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def exit_on_signal(signum: int, _frame: FrameType | None) -> NoReturn:
+    """Unwind, so that a run lib/ratchet.py stops at its timeout still removes its
+    temporary Python environment. The default action of SIGTERM skips that."""
+    raise SystemExit(128 + signum)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, exit_on_signal)
     raise SystemExit(main())

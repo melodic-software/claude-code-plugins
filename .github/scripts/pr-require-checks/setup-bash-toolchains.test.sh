@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/lib/install-pinned-duckdb.sh
+# test-scope: .github/scripts/lib/install-pinned-duckdb.sh .github/scripts/pr-require-checks/partition-toolchains.bash
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,7 +15,6 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/repo/plugins/animation" "$TMP/repo/plugins/playwright/skills/demo-video" \
   "$TMP/repo/lib/media-render" "$TMP/repo/plugins/explainer-video" \
   "$TMP/repo/.github/scripts/pr-require-checks" "$TMP/repo/.github/scripts/lib" \
-  "$TMP/repo/plugins/harness-ops/skills/inventory/scripts" \
   "$TMP/repo/plugins/testing/skills/check-visual-parity/scripts" \
   "$TMP/repo/node_modules/playwright" "$TMP/bin" "$TMP/home" "$TMP/rt"
 
@@ -31,7 +30,6 @@ printf 'echo relock-check >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/.github/scripts
 printf 'echo install-lefthook >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/.github/scripts/pr-require-checks/install-lefthook.sh"
 printf 'echo install-ffmpeg >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/.github/scripts/lib/install-pinned-ffmpeg.sh"
 cp "$ROOT/.github/scripts/lib/install-pinned-duckdb.sh" "$TMP/repo/.github/scripts/lib/install-pinned-duckdb.sh"
-printf 'echo install-inventory >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/plugins/harness-ops/skills/inventory/scripts/parser_reader.py"
 printf 'echo install-visualcheck $* >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/plugins/testing/skills/check-visual-parity/scripts/visual-compare.sh"
 printf 'echo node-playwright $* >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/node_modules/playwright/cli.js"
 
@@ -66,10 +64,9 @@ printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-v1.5.5-arm64.gz"
 
 PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" RUNNER_ARCH=X64 GITHUB_WORKSPACE="$TMP/repo" \
   GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=false \
-  bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "animation inventory duckdb visualcheck browser lefthook demovideo mediarender" >/dev/null
+  bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "animation duckdb visualcheck browser lefthook demovideo mediarender" >/dev/null
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
-  grep -qxF 'npm install --no-save @anthropic-ai/claude-code@latest' "$TMP/calls.log" &&
   grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt --requirement plugins/animation/requirements.txt --requirement plugins/playwright/skills/demo-video/requirements.txt --requirement lib/media-render/requirements.txt' "$TMP/calls.log" &&
   grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log" &&
   grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log" &&

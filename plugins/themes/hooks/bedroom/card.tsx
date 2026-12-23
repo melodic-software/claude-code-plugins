@@ -2,12 +2,13 @@ import { atom, read, update } from 'claude-code'
 import type { ElementTable, EngineInterface } from 'claude-code'
 
 import type { BedroomCard } from '../../types'
-import { TITLE_CAPS, describe, extraMsOf, runCommand, type TitleKey } from './core/commands.js'
+import { MOST, TITLE_CAPS, describe, extraMsOf, runCommand, type TitleKey } from './core/commands.js'
 import { ctxOf } from './core/context.js'
-import { SWITCHES, type Switch } from './core/piece.js'
+import { SWITCHES, type Ctx, type Switch } from './core/piece.js'
 import { coveringPlugin, isThemeOn } from './core/render.js'
-import { volumeOf } from './core/saved.js'
+import { objectsOn, volumeOf } from './core/saved.js'
 import { WEATHERS } from './core/settings.js'
+import { messageOf } from './core/telemetry.js'
 import { hallLightOn } from './pieces/hallway.js'
 import { bedName } from './pieces/sound.js'
 import { chosenName, namesOf, type Kind } from './pieces/sound-bank.js'
@@ -19,7 +20,7 @@ const card = atom({ plugin: 'themes', key: 'bedroom-card' } as const, {}, { shap
 let isCardOpen = false
 const drafts: Partial<Record<TitleKey, string>> = {}
 
-const STEPS = { dim: { by: 10, most: 80 }, glass: { by: 10, most: 95 }, blur: { by: 4, most: 40 }, volume: { by: 10, most: 100 } } as const
+const STEPS = { dim: { by: 10, most: MOST.dim }, glass: { by: 10, most: MOST.glass }, blur: { by: 4, most: MOST.blur }, volume: { by: 10, most: 100 } } as const
 type Stepped = keyof typeof STEPS
 const LOOK: readonly Stepped[] = ['dim', 'glass', 'blur']
 const TOGGLES = ['signal', 'hall'] as const
@@ -57,11 +58,11 @@ export const CHANGE_MS: Record<Switch, readonly [number, number]> = {
  * (the hallway off, the weather not a storm); a press then shows that answer. `door` is the hall light's switch, so it
  * carries a check while the light is on, as the time and weather rows mark the one in force; `pass` and `bolt` run once.
  */
-export const EVENT_BUTTONS = [
-  { key: 'event-pass', label: 'pass', words: 'hall pass' },
-  { key: 'event-door', label: 'door', words: 'hall light' },
-  { key: 'event-bolt', label: 'bolt', words: 'weather strike' },
-] as const
+export const EVENT_BUTTONS: readonly { key: string; label: string; words: string; isReady: (ctx: Ctx) => boolean; isOn?: (ctx: Ctx) => boolean }[] = [
+  { key: 'event-pass', label: 'pass', words: 'hall pass', isReady: ctx => ctx.setting('hall') },
+  { key: 'event-door', label: 'door', words: 'hall light', isReady: ctx => ctx.setting('hall'), isOn: ctx => hallLightOn(ctx.nowMs) },
+  { key: 'event-bolt', label: 'bolt', words: 'weather strike', isReady: ctx => ctx.setting('weather') === 'storm' },
+]
 const changing = new Map<Switch, { cancel: () => void }>()
 
 /** Forgets what was typed into a title's field once the title is set. */
@@ -89,7 +90,7 @@ async function press($: EngineInterface, words: string): Promise<void> {
   try {
     said = await runCommand($, words)
   } catch (error) {
-    said = `/bedroom ${words} failed: ${error instanceof Error ? error.message : String(error)}`
+    said = `/bedroom ${words} failed: ${messageOf(error)}`
   }
   if (words.startsWith('title ')) forgetDraft(words.split(' ')[1] ?? '')
   await refreshCard($, said, describe(ctxOf($)))
@@ -177,27 +178,21 @@ export function settingsCard($: EngineInterface, { Box, Text, Button, Input }: C
   const titlesLabel = now.titles ? 'titles: hide' : 'titles: show'
   const soundLabel = `sound: ${ctx.setting('sound') ? 'on' : 'off'}`
   const soundsLabel = now.sounds ? 'sounds: hide' : 'sounds: show'
-  const objectsLabel = `objects: ${!(saved.objects ?? true) ? 'off' : 'on'}`
+  const hasObjects = objectsOn(saved)
   const time = ctx.setting('time')
   const weather = ctx.setting('weather')
-  const choice = (row: 'time' | 'weather', word: string, chosen: string) => {
-    const label = word === chosen ? `${word} ✓` : word
-
-    return (
-      <Button key={`${row}-${word}`} label={label} onPress={() => press($, `${row} ${word}`)}>
-        {label}
-      </Button>
-    )
-  }
+  const button = (key: string, label: string, onPress: () => unknown, extra: { dimColor?: boolean; role?: 'dismiss' } = {}) => (
+    <Button key={key} label={label} onPress={onPress} {...extra}>
+      {label}
+    </Button>
+  )
+  const checked = (word: string, isChosen: boolean): string => (isChosen ? `${word} ✓` : word)
+  const choice = (row: 'time' | 'weather', word: string, chosen: string) => button(`${row}-${word}`, checked(word, word === chosen), () => press($, `${row} ${word}`))
   const stepper = (name: Stepped) => (
     <Box key={`step-${name}`} flexDirection="row" alignItems="center" columnGap="xs">
       <Text>{`${name} ${amountOf($, name)}`}</Text>
-      <Button key={`${name}-down`} label={`-${STEPS[name].by}`} onPress={() => step($, name, -1)}>
-        {`-${STEPS[name].by}`}
-      </Button>
-      <Button key={`${name}-up`} label={`+${STEPS[name].by}`} onPress={() => step($, name, 1)}>
-        {`+${STEPS[name].by}`}
-      </Button>
+      {button(`${name}-down`, `-${STEPS[name].by}`, () => step($, name, -1))}
+      {button(`${name}-up`, `+${STEPS[name].by}`, () => step($, name, 1))}
     </Box>
   )
 
@@ -206,31 +201,17 @@ export function settingsCard($: EngineInterface, { Box, Text, Button, Input }: C
       <Box key="head" flexDirection="row" flexWrap="wrap" justifyContent="space-between" alignItems="center" columnGap="sm" rowGap="xs">
         <Text bold>Bedroom settings</Text>
         <Box flexDirection="row" flexWrap="wrap" columnGap="xs" rowGap="xs">
-          <Button key="theme" label={themeLabel} onPress={() => press($, isThemeOn() && coveringPlugin() === undefined ? 'off' : 'on')}>
-            {themeLabel}
-          </Button>
-          <Button
-            key="reset"
-            label="reset"
-            onPress={() =>
-              pressChanging(
-                $,
-                'reset',
-                SWITCHES.filter(name => ctxOf($).saved.state[name] !== DEFAULT_STATE[name]),
-              )
-            }
-          >
-            reset
-          </Button>
-          <Button key="calibrate" label="calibrate" onPress={() => press($, 'calibrate')}>
-            calibrate
-          </Button>
-          <Button key="titles" label={titlesLabel} onPress={() => togglePanel($, 'titles')}>
-            {titlesLabel}
-          </Button>
-          <Button key="close" label="Close" role="dismiss" onPress={() => closeCard($)}>
-            Close
-          </Button>
+          {button('theme', themeLabel, () => press($, isThemeOn() && coveringPlugin() === undefined ? 'off' : 'on'))}
+          {button('reset', 'reset', () =>
+            pressChanging(
+              $,
+              'reset',
+              SWITCHES.filter(name => ctxOf($).saved.state[name] !== DEFAULT_STATE[name]),
+            ),
+          )}
+          {button('calibrate', 'calibrate', () => press($, 'calibrate'))}
+          {button('titles', titlesLabel, () => togglePanel($, 'titles'))}
+          {button('close', 'Close', () => closeCard($), { role: 'dismiss' })}
         </Box>
       </Box>
       <Box key="switches" flexDirection="row" flexWrap="wrap" columnGap="xs" rowGap="xs">
@@ -238,25 +219,9 @@ export function settingsCard($: EngineInterface, { Box, Text, Button, Input }: C
           const isChanging = changing.has(name)
           const label = `${name}: ${saved.state[name] ? 'on' : 'off'}${isChanging ? '…' : ''}`
 
-          return (
-            <Button
-              key={`switch-${name}`}
-              label={label}
-              dimColor={isChanging}
-              onPress={() => (changing.has(name) ? undefined : pressChanging($, name, [name]))}
-            >
-              {label}
-            </Button>
-          )
+          return button(`switch-${name}`, label, () => (changing.has(name) ? undefined : pressChanging($, name, [name])), { dimColor: isChanging })
         })}
-        {EVENT_BUTTONS.map(({ key, label, words }) => {
-          const shown = key === 'event-door' && hallLightOn(ctx.nowMs) ? `${label} ✓` : label
-          return (
-            <Button key={key} label={shown} dimColor={words === 'weather strike' ? weather !== 'storm' : !ctx.setting('hall')} onPress={() => press($, words)}>
-              {shown}
-            </Button>
-          )
-        })}
+        {EVENT_BUTTONS.map(({ key, label, words, isReady, isOn }) => button(key, checked(label, isOn?.(ctx) ?? false), () => press($, words), { dimColor: !isReady(ctx) }))}
       </Box>
       {now.titles
         ? TITLE_ROWS.map((keys, row) => (
@@ -284,22 +249,11 @@ export function settingsCard($: EngineInterface, { Box, Text, Button, Input }: C
                 {kinds.map(kind => (
                   <Box key={`bank-${kind}`} flexDirection="row" alignItems="center" columnGap="xs">
                     <Text>{kind}</Text>
-                    {namesOf(kind).map(name => {
-                      const label = name === chosenName(saved, kind) ? `${name} ✓` : name
-                      return (
-                        <Button key={`pick-${kind}-${name}`} label={label} onPress={() => press($, `sound pick ${kind} ${name}`)}>
-                          {label}
-                        </Button>
-                      )
-                    })}
+                    {namesOf(kind).map(name => button(`pick-${kind}-${name}`, checked(name, name === chosenName(saved, kind)), () => press($, `sound pick ${kind} ${name}`)))}
                   </Box>
                 ))}
                 {row === BANK_ROWS.length - 1
-                  ? [
-                      <Button key="toggle-objects" label={objectsLabel} onPress={() => press($, `sound objects ${!(saved.objects ?? true) ? 'on' : 'off'}`)}>
-                        {objectsLabel}
-                      </Button>,
-                    ]
+                  ? [button('toggle-objects', `objects: ${hasObjects ? 'on' : 'off'}`, () => press($, `sound objects ${hasObjects ? 'off' : 'on'}`))]
                   : []}
               </Box>
             ))
@@ -318,26 +272,17 @@ export function settingsCard($: EngineInterface, { Box, Text, Button, Input }: C
         <Box key="toggles" flexDirection="row" flexWrap="wrap" columnGap="xs" rowGap="xs">
           {TOGGLES.map(name => {
             const isOn = ctx.setting(name)
-            const label = `${name}: ${isOn ? 'on' : 'off'}`
 
-            return (
-              <Button key={`toggle-${name}`} label={label} onPress={() => press($, `${name} ${isOn ? 'off' : 'on'}`)}>
-                {label}
-              </Button>
-            )
+            return button(`toggle-${name}`, `${name}: ${isOn ? 'on' : 'off'}`, () => press($, `${name} ${isOn ? 'off' : 'on'}`))
           })}
         </Box>
       </Box>
       <Box key="sound" flexDirection="row" alignItems="center" columnGap="lg">
         <Box key="sound-controls" flexDirection="row" alignItems="center" columnGap="xs" flexShrink={0}>
-          <Button key="toggle-sound" label={soundLabel} onPress={() => press($, `sound ${ctx.setting('sound') ? 'off' : 'on'}`)}>
-            {soundLabel}
-          </Button>
+          {button('toggle-sound', soundLabel, () => press($, `sound ${ctx.setting('sound') ? 'off' : 'on'}`))}
           {stepper('volume')}
           <Text key="bed">{`bed: ${ctx.setting('sound') ? bedName() : 'off'}`}</Text>
-          <Button key="sounds" label={soundsLabel} onPress={() => togglePanel($, 'sounds')}>
-            {soundsLabel}
-          </Button>
+          {button('sounds', soundsLabel, () => togglePanel($, 'sounds'))}
         </Box>
         <Box key="said-box" flexGrow={1} flexShrink={1}>
           {now.said === undefined ? [] : [<Text key="said" dimColor maxLines={1}>{now.said}</Text>]}

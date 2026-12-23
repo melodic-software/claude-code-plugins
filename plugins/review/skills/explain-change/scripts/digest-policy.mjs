@@ -1,32 +1,16 @@
 #!/usr/bin/env node
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
-
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pluginUrl } from "./plugin-root.mjs";
 import { effectiveVisibility, prFromFacts } from "./repo-visibility.mjs";
-const { SECRET_PATTERNS, findSecret, publishGate: sharedGate } = await import(_pluginUrl("lib/publish-gate.mjs").href);
-const { findRoot, gateExplicit, resolveMedium: resolveViewMedium } = await import(_pluginUrl("lib/view-settings.mjs").href);
-const { mediumOf, reportLines } = await import(_pluginUrl("lib/view-registry.mjs").href);
+const { findSecret, publishGate: sharedGate } = await import(pluginUrl("lib/publish-gate.mjs").href);
+const { findRoot, gateExplicit, resolveMedium: resolveViewMedium } = await import(pluginUrl("lib/view-settings.mjs").href);
+const { mediumOf, reportLines } = await import(pluginUrl("lib/view-registry.mjs").href);
+const { DEFAULTS, LEVELS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, POLICIES, addSetting, decide, globMatcher, isSha, parseYamlLayer, readFacts, resolveDigestConfig } =
+  await import(pluginUrl("lib/review-digest.mjs").href);
 
-const { POLICIES, LEVELS, addSetting, isSha, decide, resolveDigestConfig } = await import(_pluginUrl("lib/review-digest.mjs").href);
-
-const { DEFAULTS, CONFIG_PATHS, MAX_RISK_PATHS, MAX_GLOB_LENGTH, parseYamlLayer, globMatcher } = await import(_pluginUrl("lib/review-digest.mjs").href);
-export { DEFAULTS, CONFIG_PATHS, MAX_RISK_PATHS, MAX_GLOB_LENGTH, parseYamlLayer, resolveDigestConfig, globMatcher, decide };
+export { DEFAULTS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, decide, findSecret, globMatcher, parseYamlLayer };
 /**
  * Where the digest goes, by the shared medium resolver: `option` is this plugin's `medium` option,
  * and the team file is read from the base commit only, never the working tree. `explicit` is what
@@ -50,8 +34,6 @@ export function resolveMedium(option, baseOid) {
     report: reportLines(resolution),
   };
 }
-
-export { SECRET_PATTERNS, findSecret };
 
 /**
  * Where an `artifact` page actually goes, by the shared publish gate. A pull
@@ -116,17 +98,8 @@ function main(argv) {
     );
     return 2;
   }
-  let facts;
-  try {
-    facts = JSON.parse(readFileSync(0, "utf8"));
-  } catch (error) {
-    process.stderr.write(`digest-policy: facts are not JSON (${error.message})\n`);
-    return 2;
-  }
-  if (!facts || typeof facts !== "object" || Array.isArray(facts)) {
-    process.stderr.write("digest-policy: facts must be a JSON object\n");
-    return 2;
-  }
+  const facts = readFacts("digest-policy");
+  if (!facts) return 2;
   const { config, warnings } = resolveDigestConfig(facts.baseRefOid, opts.settings);
   const policy = opts.policy ? { value: opts.policy, source: "argument" } : config.digest_policy;
   const result = decide(facts, { ...opts, policy: policy.value }, config);

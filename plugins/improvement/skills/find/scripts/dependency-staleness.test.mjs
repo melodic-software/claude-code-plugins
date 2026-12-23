@@ -460,3 +460,39 @@ test("dependency-staleness flags runtimes older than EOL table floor and handles
     fxFloatingMajor.cleanup();
   }
 });
+
+test("dependency-staleness reads each known base image runtime and keeps its option error text", () => {
+  const fx = createFixtureDir("dep-stale-pins-");
+  try {
+    fx.write(
+      "Dockerfile",
+      "FROM node:12-slim\nFROM python:3.7\nFROM acme/golang:1.18-alpine\nFROM go:1.17\nFROM ruby:3.0\nFROM debian:10-slim\nFROM constructor:1.0\n",
+    );
+    const res = runCli(["--repo", fx.dir, "--json", "--now", "2026-07-01T00:00:00Z"]);
+    assert.equal(res.status, 0, res.stderr);
+    const eol = JSON.parse(res.stdout)
+      .candidates.filter((c) => c.metrics.kind === "eol-runtime")
+      .map((c) => `${c.locations[0].path}:${c.locations[0].line} ${c.metrics.runtime} ${c.metrics.version} ${c.metrics.eol_date}`)
+      .sort();
+    assert.deepEqual(eol, [
+      "Dockerfile:1 node 12 2022-04-30",
+      "Dockerfile:2 python 3.7 2023-06-27",
+      "Dockerfile:3 go 1.18 2023-02-01",
+      "Dockerfile:4 go 1.17 2022-08-02",
+      "Dockerfile:5 ruby 3.0 2024-04-23",
+      "Dockerfile:6 debian:10 10-slim 2022-09-10",
+    ]);
+  } finally {
+    fx.cleanup();
+  }
+
+  const cases = [
+    ["--major-lag", "51", 'error: --major-lag "51" must be a positive integer <= 50\n'],
+    ["--max-files", "x", 'error: --max-files "x" must be an integer between 1 and 50000\n'],
+    ["--now", "soon", 'error: --now "soon" is not a valid ISO date\n'],
+  ];
+  for (const [flag, value, message] of cases) {
+    const res = runCli([flag, value]);
+    assert.deepEqual([res.status, res.stdout, res.stderr], [2, "", message]);
+  }
+});

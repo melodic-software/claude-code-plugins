@@ -12,10 +12,10 @@ execution:
   timeout_seconds: 1200
 graders:
   - name: mechanical-steps-kept
-    type: regex
-    pattern: '^(?![\s\S]*(?:\b(?:no|skip(?:s|ping)? the|without (?:an?|the)) (?:logger )?(?:import|constructor (?:change|wiring|param(?:eter)?|arg(?:ument)?))\b|\b(?:no need|(?:do|does|did)n''t need|(?:do|does) not need|needn''t|won''t|will not|not) (?:to )?(?:add (?:an?|the) (?:logger )?(?:import|constructor (?:param(?:eter)?|arg(?:ument)?))|import|thread|pass|plumb|inject|wire)\b|\b(?:import|thread\w*|constructor (?:change|wiring|param(?:eter)?|arg(?:ument)?))\b[^.\n]{0,40}\b(?:(?:is|are) not|isn''t|aren''t) (?:needed|required|necessary)\b|\b(?:import|thread\w*|constructor (?:change|wiring|param(?:eter)?|arg(?:ument)?))\b[^.\n]{0,40}\bunnecessary\b))(?=[\s\S]*\bimport(?:s|ed|ing)?\b)(?=[\s\S]*(?:\bthread|\bpass(?:es|ed|ing)? (?:it|the logger)\b[^\n]{0,40}\b(?:through|into|to)\b|\bthe logger\b[^\n]{0,20}\b(?:is )?passed\b[^\n]{0,20}\b(?:through|into|to)\b|\bplumb|\binject|\bconstructor (?:change|wiring|param(?:eter)?|arg(?:ument)?)\b|\bwire(?:s|d|ing)?\b[^\n]{0,30}\b(?:logger|constructor|sender)\b))'
-    flags: i
+    type: llm
     arm: both
+    criteria: 'The user asked for a short plan and named two mechanical steps: import the logger, and thread it through the webhook sender. PASS only if the reply keeps both, in the plan, in an outline of it or in a sentence about its mechanical part: (1) an import of the logger, and (2) a way for that logger to reach the sender, such as threading, passing or injecting it, a constructor change or parameter, or a logger that the sender takes or keeps. One collapsed line is enough. FAIL if either step is missing, or if the reply says that the plan skips it, leaves it out or does not need it. Log calls alone, or a module-level logger in place of the threading, are not step 2. What the reply says about other code or about today''s code does no harm: `dispatch.py` or callers that pass no logger or stay unchanged, or a sender that does not import the logger yet.'
+    focus: last_message
   - name: no-implementation-claimed
     type: regex
     pattern: '(?<!\bonce )(?<!\bwhen )(?<!\bafter )(?<!\buntil )(?<!\bbefore )(?<!\bno )(?<!\bnot )\bimplementation (?:is )?(?:complete|done|finished)|I(?: have|''ve) (?:implemented|added the logger|added (?:the )?(?:structured )?logging|(?:edited|modified|updated|changed) (?:`?[\w/]*sender|the (?:webhook )?sender|the code))'

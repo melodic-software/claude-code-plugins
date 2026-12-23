@@ -65,6 +65,12 @@ Env:
 EOF
 }
 
+require_uint() {
+  [[ "$2" =~ ^[0-9]+$ ]] && return 0
+  err "$1 must be a non-negative integer (got: $2)"
+  return 2
+}
+
 resolve_repo_root() {
   local root="${CLAUDE_PROJECT_DIR:-}"
   [[ -n "$root" ]] || root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r' || true)"
@@ -253,33 +259,22 @@ main() {
 
   local retention_days="${CC_OTEL_RETENTION_DAYS:-$DEFAULT_CC_OTEL_RETENTION_DAYS}"
   local body_retention_days="${CC_OTEL_BODY_RETENTION_DAYS:-$DEFAULT_CC_OTEL_BODY_RETENTION_DAYS}"
-  if [[ ! "$retention_days" =~ ^[0-9]+$ ]]; then
-    err "CC_OTEL_RETENTION_DAYS must be a non-negative integer (got: $retention_days)"
-    return 2
-  fi
-  if [[ ! "$body_retention_days" =~ ^[0-9]+$ ]]; then
-    err "CC_OTEL_BODY_RETENTION_DAYS must be a non-negative integer (got: $body_retention_days)"
-    return 2
-  fi
   local hot_max_mb="${CC_OTEL_HOT_MAX_MB:-$DEFAULT_CC_OTEL_HOT_MAX_MB}"
-  if [[ ! "$hot_max_mb" =~ ^[0-9]+$ ]]; then
-    err "CC_OTEL_HOT_MAX_MB must be a non-negative integer (got: $hot_max_mb)"
-    return 2
-  fi
   local hot_total_max_mb="${CC_OTEL_HOT_TOTAL_MAX_MB:-$DEFAULT_CC_OTEL_HOT_TOTAL_MAX_MB}"
-  if [[ ! "$hot_total_max_mb" =~ ^[0-9]+$ ]]; then
-    err "CC_OTEL_HOT_TOTAL_MAX_MB must be a non-negative integer (got: $hot_total_max_mb)"
-    return 2
-  fi
+  # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+  {
+    require_uint CC_OTEL_RETENTION_DAYS "$retention_days" &&
+      require_uint CC_OTEL_BODY_RETENTION_DAYS "$body_retention_days" &&
+      require_uint CC_OTEL_HOT_MAX_MB "$hot_max_mb" &&
+      require_uint CC_OTEL_HOT_TOTAL_MAX_MB "$hot_total_max_mb"
+  } || return 2
   if [[ ! "$SENTINEL_MAX_AGE_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
     err "CC_OTEL_SENTINEL_MAX_AGE_MINUTES must be a positive integer (got: $SENTINEL_MAX_AGE_MINUTES)"
     return 2
   fi
   local cold_retention_days="${CC_OTEL_COLD_RETENTION_DAYS:-$DEFAULT_CC_OTEL_COLD_RETENTION_DAYS}"
-  if [[ ! "$cold_retention_days" =~ ^[0-9]+$ ]]; then
-    err "CC_OTEL_COLD_RETENTION_DAYS must be a non-negative integer (got: $cold_retention_days)"
-    return 2
-  fi
+  # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+  require_uint CC_OTEL_COLD_RETENTION_DAYS "$cold_retention_days" || return 2
   cold_retention_days=$((10#$cold_retention_days))
   hot_max_mb=$((10#$hot_max_mb))
   hot_total_max_mb=$((10#$hot_total_max_mb))
@@ -352,6 +347,7 @@ main() {
     present_paths+=("$src")
   done
   local hot_max_bytes=$((hot_max_mb * BYTES_PER_MB)) hot_total_max_bytes=$((hot_total_max_mb * BYTES_PER_MB))
+  if ((hot_total_max_bytes > 0 && hot_total_max_bytes <= hot_max_bytes)); then hot_max_bytes=0; fi
   local total_cut
   total_cut="$(total_cutoff "$hot_total_max_bytes" "${present_paths[@]}")"
   if [[ -n "$total_cut" ]] && ((total_cut > cutoff_seconds)); then
@@ -359,11 +355,9 @@ main() {
   fi
 
   local counts file_cutoff age_dropped total_dropped=0 total_surgery=0 size_pruned=0
-  local -A file_cutoffs=()
   for f in "${present_files[@]}"; do
     src="$store_dir/$f"
     file_cutoff="$(effective_cutoff "$src" "$cutoff_seconds" "$hot_max_bytes" "$total_cut")"
-    file_cutoffs["$f"]="$file_cutoff"
     age_dropped=0
     if ((file_cutoff > cutoff_seconds)); then
       counts="$(filter_file "$src" "" "$cutoff_seconds" "" "$body_cutoff_seconds" "")"
@@ -414,19 +408,16 @@ main() {
 
   stop_collector
   STOPPED=true
-  local wait_rc
+  local wait_rc=0
   # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
-  if wait_collector_gone; then
-    :
-  else
-    wait_rc=$?
-    if ((wait_rc == 2)); then
-      err "failed to query Collector service status — aborting before trim (store untouched)"
-      printf 'action=error-collector-status-query\n'
-    else
-      err "Collector still running after stop — aborting before trim (store untouched)"
-      printf 'action=error-collector-not-stopped\n'
-    fi
+  wait_collector_gone || wait_rc=$?
+  if ((wait_rc == 2)); then
+    err "failed to query Collector service status — aborting before trim (store untouched)"
+    printf 'action=error-collector-status-query\n'
+    return 1
+  elif ((wait_rc != 0)); then
+    err "Collector still running after stop — aborting before trim (store untouched)"
+    printf 'action=error-collector-not-stopped\n'
     return 1
   fi
 
@@ -440,8 +431,8 @@ main() {
     temp="$src.prune.tmp"
     dropped="$src.dropped.tmp"
     surgery_tmp="$src.surgery.tmp"
-    file_cutoffs["$f"]="$(effective_cutoff "$src" "$cutoff_seconds" "$hot_max_bytes" "$total_cut")"
-    counts="$(filter_file "$src" "$temp" "${file_cutoffs[$f]}" "$dropped" "$body_cutoff_seconds" "$surgery_tmp")"
+    file_cutoff="$(effective_cutoff "$src" "$cutoff_seconds" "$hot_max_bytes" "$total_cut")"
+    counts="$(filter_file "$src" "$temp" "$file_cutoff" "$dropped" "$body_cutoff_seconds" "$surgery_tmp")"
     [[ -f "$temp" ]] || : >"$temp"
     parse_counts "$counts"
     if [[ -s "$dropped" ]]; then

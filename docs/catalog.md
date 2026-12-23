@@ -111,7 +111,7 @@ plugin manifests and kept in sync by CI. Never hand-edit it; the category vocabu
 
 ## Security
 
-- [`guardrails`](../plugins/guardrails): 23 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive-root /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.
+- [`guardrails`](../plugins/guardrails): 25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, semicolon chains, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.
 
 ## Workflow
 
@@ -148,7 +148,6 @@ plugin manifests and kept in sync by CI. Never hand-edit it; the category vocabu
 ## Audio
 
 - [`songwriting`](../plugins/songwriting): Songwriting craft companion: nine concern-scoped lyric-craft skills (workflow router, rhyme, object-writing, metaphor, meter-prosody, song-form, co-write, revise, practice) applying Pat Pattison's methods, with an object-writing agent that performs the sensory exercise itself and per-skill emission boundaries that route generation to the skill that owns it, plus Suno prompts (style, tagged lyrics, genre templates, troubleshooting) and making and editing songs in Suno through its MCP server.
-- [`suno`](../plugins/suno): Suno's official remote MCP server (https://api.suno.com/mcp) as a plugin: make, extend, cover, edit and manage songs in your own Suno account from Claude Code. You sign in to Suno in your browser through OAuth; the plugin holds no API key and runs no local process. Installs disabled, so opt in; generating songs spends your Suno credits.
 - [`retro-audio`](../plugins/retro-audio): Renders retro sound effects and short chiptune loops to WAV with the Python standard library only: an sfxr-style parameter model and an MML subset with Game Boy and NES pulse duties and channel limits for Game Boy, NES, and PICO-8 (four channels, one noise part). Another plugin can play the WAV; this one does not read that plugin's files.
 - [`speech`](../plugins/speech): Text-to-speech narration. The narrate skill turns a script into narration.wav plus words.json, with start and end times per word. The default backend runs Kokoro-82M locally. The optional elevenlabs backend sends text to the third-party ElevenLabs API (ELEVENLABS_API_KEY or key_wrapper) after showing character count against your quota, caching repeats; an organization can forbid it. You install espeak-ng (GPL-3.0); a hook installs Python packages, setup the models, check.py reports gaps.
 

@@ -243,6 +243,7 @@ export async function withPinEdit(github, items, { unpins = false } = {}) {
 }
 
 const undot = (text) => String(text).toLowerCase().replaceAll(/(^|\/)\./g, "$1\u0001");
+const matchesFolded = (folded, foldedGlobs) => foldedGlobs.some((glob) => posix.matchesGlob(folded, glob));
 export const matchesHoldPath = (path, glob) => posix.matchesGlob(undot(path), undot(glob));
 
 export const HOLD_PATH_CLASSES = Object.freeze([
@@ -487,12 +488,11 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py", "gate"],
   [".github/workflows/on-red-main-recovery.yml", "gate"],
   [".github/workflows/_measure-skill-edit-pass.yml", "gate"],
-  [".github/workflows/_measure-skill-edit-propose.yml", "gate"],
   [".github/workflows/_upstream-apply-changelog-leg.yml", "gate"],
   [".github/workflows/_upstream-apply-changelog-scrub.yml", "gate"],
   [".github/workflows/file-demotion-issues.yml", "gate"],
   [".github/workflows/maintenance-monitor-signals.yml", "gate"],
-  [".github/workflows/measure-skill-edit.yml", "gate"],
+  [".github/workflows/on-claude-code-release.yml", "gate"],
   [".github/workflows/on-command-label.yml", "gate"],
   [".github/workflows/on-issue-triage.yml", "gate"],
   [".github/workflows/on-mutation-tests.yml", "gate"],
@@ -586,15 +586,17 @@ export function pathHoldKind(files, holdPaths, on = true) {
   if (typeof posix.matchesGlob !== "function") {
     return { kind: "unread", reason: "this Node has no path.matchesGlob, so its hold paths cannot be checked" };
   }
-  const globs = [...holdPaths, ...HOLD_PATH_FLOOR];
-  const held = files.find((path) => globs.some((glob) => matchesHoldPath(path, glob)));
+  const globs = [...holdPaths, ...HOLD_PATH_FLOOR].map(undot);
+  const held = files.find((path) => matchesFolded(undot(path), globs));
   return held === undefined ? null : { kind: "hold-path", reason: `it changes ${held}, a hold path` };
 }
+
+const COST_GLOBS = COST_PATHS.flatMap((glob) => [glob, `${glob}/**`]).map((glob) => glob.toLowerCase());
 
 export function costHold(files, decision) {
   const held = (Array.isArray(files) ? files : []).find((path) => {
     const folded = String(path).toLowerCase().replaceAll(/(^|\/)\./g, "$1\u0001.");
-    return COST_PATHS.some((glob) => [glob, `${glob}/**`].some((each) => posix.matchesGlob(folded, each.toLowerCase())));
+    return matchesFolded(folded, COST_GLOBS);
   });
   return held === undefined || decision ? null : `it changes ${held}, a cost path`;
 }
@@ -602,13 +604,11 @@ export function costHold(files, decision) {
 const DECISION_LINK = /https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/(?:issues|pull)\/([0-9]+)#issuecomment-([0-9]+)/g;
 const DECISION_LINE = /^\*\*Decision recorded\.\*\*[ \t]+Cost:/;
 const DECISION_QUOTE = /(?<![A-Za-z0-9_])verbatim:[ \t]*"[^"\n]*[^" \t\r\n][^"\n]*"/;
-const DECISION_GAPS = {
-  quote: 'the owner\'s words quoted verbatim (`verbatim: "<his words>"`)',
-};
+const DECISION_QUOTE_GAP = 'the owner\'s words quoted verbatim (`verbatim: "<his words>"`)';
 
 export function decisionGaps(body) {
   const text = String(body ?? "").replaceAll(HTML_COMMENT, "");
-  return [...(DECISION_QUOTE.test(text) ? [] : [DECISION_GAPS.quote])];
+  return DECISION_QUOTE.test(text) ? [] : [DECISION_QUOTE_GAP];
 }
 export const PULL_OPENED_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -641,46 +641,15 @@ const BRANCH = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,255}$/;
 export function laneChange(compare) {
   const files = compare?.files;
   if (!Array.isArray(files)) return "no file list";
-  if (files.length >= 300) return "too many files";
+  if (files.length >= COMPARE_FILES) return "too many files";
   const lanes = REVIEW_LANES.map(([file]) => `.github/workflows/${file}`);
   return files.some((f) => lanes.includes(f?.filename)) ? "a review-lane workflow" : null;
 }
 
-// https://docs.github.com/en/rest/commits/commits#compare-two-commits
-const COMPARE_FILES_CAP = 300;
 // https://docs.github.com/en/rest/repos/contents#get-repository-content
 const DIRECTORY_CAP = 1000;
 
 const shasOf = (entries) => (Array.isArray(entries) && entries.length < DIRECTORY_CAP ? new Map(entries.map((entry) => [String(entry?.name), String(entry?.sha)])) : null);
-
-async function objectShas(read, repo, dir, ref) {
-  return shasOf(await read("GET", `/repos/${repo}/contents/${dir}?ref=${ref}`));
-}
-
-export async function changedPaths(read, repo, compare, to, paths) {
-  const files = compare?.files;
-  if (!Array.isArray(files)) return null;
-  if (files.length < COMPARE_FILES_CAP) {
-    const names = files.flatMap((f) => [f?.filename, f?.previous_filename]).filter((name) => typeof name === "string");
-    return paths.flatMap((path) => names.filter((name) => name === path || name.startsWith(`${path}/`)).slice(0, 1));
-  }
-  const from = compare?.merge_base_commit?.sha;
-  if (!isSha(from) || !isSha(to)) return null;
-  const changed = [];
-  const listings = new Map();
-  for (const path of paths) {
-    const dir = posix.dirname(path);
-    if (!listings.has(dir)) {
-      const ends = [await objectShas(read, repo, dir, from), await objectShas(read, repo, dir, to)];
-      listings.set(dir, ends.includes(null) ? null : ends);
-    }
-    const ends = listings.get(dir);
-    if (ends === null) return null;
-    const name = posix.basename(path);
-    if (ends[0].get(name) !== ends[1].get(name)) changed.push(path);
-  }
-  return changed;
-}
 
 export function laneChangeListed(compare, from, to) {
   const why = laneChange(compare);
@@ -1069,8 +1038,8 @@ export function ungatedSince(merges, holdPaths, diff = null, floor = null) {
     const globs = [...floor, ...holdPaths, ...CARRY_REFUSES];
     return !paths.some((path) => globs.some((glob) => matchesHoldGlob(path, glob)));
   }
-  const loaded = [...REVIEW_FLOOR, ...CARRY_REFUSES];
-  return Array.isArray(holdPaths) && pathHold(paths, holdPaths) === null && !paths.some((path) => loaded.some((glob) => matchesHoldPath(path, glob)));
+  const loaded = [...REVIEW_FLOOR, ...CARRY_REFUSES].map(undot);
+  return Array.isArray(holdPaths) && pathHold(paths, holdPaths) === null && !paths.some((path) => matchesFolded(undot(path), loaded));
 }
 
 const reviewKey = (value) => (typeof value === "string" ? value : Number.isSafeInteger(value) ? String(value) : null);
@@ -1221,8 +1190,7 @@ async function carries({ github, actions, repo, comment, head, base, branch, num
     if (decided === head) {
       return true;
     }
-    const compare = (range) => github("GET", `/repos/${repo}/compare/${range}`);
-    const whole = async (range) => wholeCommits((path) => github("GET", path), `/repos/${repo}/compare/${range}`, await compare(range));
+    const { compare, whole } = makeLiftReaders(github, repo);
     const then = await whole(`${tip}...${decided}`);
     const now = await whole(`${tip}...${head}`);
     const diffs = await capDiffs(github, repo, [`${tip}...${decided}`, `${tip}...${head}`], [then, now]);
@@ -1512,21 +1480,6 @@ export function unblockStops(statuses) {
   return stops;
 }
 
-export async function readStatuses(github, repo, head) {
-  const statuses = [];
-  for (let page = 1; page <= 10; page += 1) {
-    const rows = await github("GET", `/repos/${repo}/commits/${head}/statuses?per_page=100&page=${page}`);
-    if (!Array.isArray(rows)) {
-      throw new Error("the head's statuses did not read");
-    }
-    statuses.push(...rows);
-    if (rows.length < 100) {
-      return statuses;
-    }
-  }
-  throw new Error("more than 1000 statuses on the head");
-}
-
 export const TRACKER_BINDING_PATH = "docs/conventions/work-items.yaml";
 
 export function trackerBindingText(path) {
@@ -1806,14 +1759,16 @@ function evaluateVerifierHolds({ number, head, body, repo, env, verdictsFile, li
 
 async function evaluatePinHold({ github, items, head, approved, pinHolds, number, verdictsFile }) {
   const unpinned = verdictsFile ? pinHold(await withPinEdit(github, items), head) : null;
-  if (unpinned && approved.length) {
+  if (unpinned === null) return null;
+  if (approved.length) {
     console.log(`#${number}: no pin hold: ${approved.join(", ")} approved this head, which lifts '${escape(unpinned)}'.`);
+    return null;
   }
-  const pinHeld = unpinned !== null && approved.length === 0 && pinHolds;
-  if (unpinned !== null && approved.length === 0 && !pinHolds) {
+  if (!pinHolds) {
     console.log(pinOffNote(number, unpinned));
+    return null;
   }
-  return { unpinned, pinHeld };
+  return unpinned;
 }
 
 const asArray = (value) => (Array.isArray(value) ? value : []);
@@ -1944,9 +1899,9 @@ async function evaluatePathHolds({ github, repo, number, head, files, holdPaths,
   return reasons;
 }
 
-function logHoldResults({ number, reasons, verifier, pinHeld, unpinned }) {
+function logHoldResults({ number, reasons, verifier, pinHeld }) {
   for (const reason of reasons) console.log(`::error::#${number}: ${escape(reason)}.`);
-  if (pinHeld) console.log(`::error::#${number}: ${escape(unpinned)}.`);
+  if (pinHeld) console.log(`::error::#${number}: ${escape(pinHeld)}.`);
   for (const reason of verifier) console.log(`::error title=${VERIFIER_TITLE}::#${number}: ${escape(reason)}.`);
   if (!reasons.length) console.log(`#${number}: no member veto and no hold path.`);
 }
@@ -1977,8 +1932,8 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
     };
     const reasons = await evaluatePathHolds({ github, repo, number, head, files, holdPaths, approved, humans, decision, missing, pathHolds });
     const verifier = evaluateVerifierHolds({ number, head, body, repo, env, verdictsFile, linkFile, evidenceFile, files, verifyLifters, unlifted });
-    const { unpinned, pinHeld } = await evaluatePinHold({ github, items, head, approved, pinHolds, number, verdictsFile });
-    logHoldResults({ number, reasons, verifier, pinHeld, unpinned });
+    const pinHeld = await evaluatePinHold({ github, items, head, approved, pinHolds, number, verdictsFile });
+    logHoldResults({ number, reasons, verifier, pinHeld });
     return reasons.length || verifier.length || pinHeld ? 1 : 0;
   } catch (error) {
     console.log(`::error::merge-holds: ${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`);

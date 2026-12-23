@@ -88,7 +88,7 @@ jobs:
 
   explore:
     name: Explore
-    needs: [verify-trigger, resolve-handoff]
+    needs: [resolve-handoff]
     if: >-
       !cancelled() &&
       needs.resolve-handoff.outputs['should-invoke'] == 'true' &&
@@ -111,13 +111,10 @@ jobs:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
   research:
     name: Research
-    needs: [verify-trigger, resolve-handoff]
+    needs: [resolve-handoff]
     if: >-
       !cancelled() &&
       needs.resolve-handoff.outputs['should-invoke'] == 'true' &&
@@ -140,6 +137,3 @@ jobs:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the long-task set for one arm (or two, interleaved) and write results.jsonl.
 
-    run_arm.py --arm arms/opus-5-6-medium.json [--pair arms/opus-5-6-high.json]
+    run_arm.py --arm arms/opus-medium.json [--pair arms/opus-high.json]
                --out .work/long-tasks/<stamp> [--reps N] [--tasks id,id]
                [--order interleave|blocked] [--concurrency N]
                [--claude claude] [--keep-workspaces] [--no-usage-text] [--dry-run]
@@ -9,7 +9,8 @@
 Each (task, rep, arm) runs `claude -p` in a fresh git workspace under the system
 temp directory, then the task's check.py. Rows go to <out>/<arm>/results.jsonl
 (ok, capped, timeout) or errors.jsonl; a rerun skips the (task, rep) rows
-results.jsonl already holds. The README documents every field.
+results.jsonl already holds. The arm's model name is looked up once at the
+start, and arm.json records the full ID. The README documents every field.
 
 Exit codes: 0 every planned run recorded, 1 a run errored, 2 usage or preflight.
 """
@@ -74,6 +75,7 @@ PASSED_ENV_PREFIXES = ("LC_", "ANTHROPIC_")
 ANCESTOR_INSTRUCTIONS = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
 CHECK_TIMEOUT_S = 900
 USAGE_TIMEOUT_S = 120
+DEFAULT_TIMEOUT_S = 2700
 RECORD_FIELDS = (
     "usage",
     "thinking_tokens",
@@ -94,6 +96,7 @@ RECORD_FIELDS = (
     "lead_wait_count",
     "lead_waits_open",
     "lead_wait_ms",
+    "lead_wait_share",
     "lead_turns",
     "plan_utilization_before",
     "plan_utilization_after",
@@ -192,22 +195,19 @@ def isolation_settings(arm: Json, instructions_log: Path | None = None) -> Json:
     """Settings every run gets: user-scope instruction files excluded, auto memory off,
     and an InstructionsLoaded hook that records each instruction file that does load."""
     config = user_config_dir()
-    settings: Json = {
-        "claudeMdExcludes": [str(config / "CLAUDE.md"), str(config / "rules") + "/**"],
-        "autoMemoryEnabled": False,
-    }
+    merged = dict(cast(Json, arm["settings"]))
+    merged["claudeMdExcludes"] = [
+        *cast("list[str]", merged.get("claudeMdExcludes", [])),
+        str(config / "CLAUDE.md"),
+        str(config / "rules") + "/**",
+    ]
+    merged["autoMemoryEnabled"] = False
     if instructions_log is not None:
         parts = (sys.executable, str(HERE / "hook_record.py"), str(instructions_log))
         command = " ".join(shlex.quote(part) for part in parts)
-        settings["hooks"] = {
+        merged["hooks"] = {
             "InstructionsLoaded": [{"hooks": [{"type": "command", "command": command}]}]
         }
-    merged = dict(cast(Json, arm["settings"]))
-    for key, value in settings.items():
-        if key == "claudeMdExcludes":
-            merged[key] = list(cast("list[str]", merged.get(key, []))) + value
-        else:
-            merged[key] = value
     for key, value in CONTAINMENT.items():
         merged[key] = {**cast(Json, merged.get(key) or {}), **value}
     return merged
@@ -243,6 +243,7 @@ def run_env(arm: Json, timeout_s: int) -> dict[str, str]:
         for k, v in os.environ.items()
         if k in PASSED_ENV or k.startswith(PASSED_ENV_PREFIXES)
     }
+    env["CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK"] = "1"
     env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = str(timeout_s * 1000)
     env.update({str(k): str(v) for k, v in cast(Json, arm["env"]).items()})
     return env
@@ -259,14 +260,6 @@ def instruction_ancestors(path: Path) -> list[str]:
             if (parent / name).is_file():
                 found.append(str(parent / name))
     return found
-
-
-def _overlay(source: Path, dest: Path) -> None:
-    for path in sorted(source.rglob("*")):
-        if path.is_file():
-            target = dest / path.relative_to(source)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(str(path), str(target))
 
 
 def prepare_workspace(
@@ -291,7 +284,12 @@ def prepare_workspace(
     change = task.get("change_dir")
     if change:
         checklib.git(dest, "tag", "lt-base")
-        _overlay(task_dir / str(change), dest)
+        shutil.copytree(
+            str(task_dir / str(change)),
+            str(dest),
+            dirs_exist_ok=True,
+            copy_function=shutil.copyfile,
+        )
         checklib.git(dest, "add", "-A")
         message = str(task.get("change_message", "change"))
         checklib.git(dest, *ident, "commit", "-q", "-m", message)
@@ -356,44 +354,40 @@ def grading_command(task: Json, workspace: Path) -> list[str]:
     return sandbox_command(task, workspace, [python, check, str(workspace.resolve())])
 
 
+def _run_sandboxed(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+    # argv list, no shell: every caller passes a sandbox_command result
+    return subprocess.run(  # noqa: S603
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=CHECK_TIMEOUT_S,
+        stdin=subprocess.DEVNULL,
+        check=False,
+    )
+
+
 def workspace_diff(task: Json, workspace: Path) -> str:
     """The agent's change against the scaffold, from git run inside the sandbox, since the
     workspace's .git/config is the agent's to edit."""
+    output = ""
     for args in (
         ["add", "-A"],
         ["diff", "--cached", "--no-ext-diff", "--no-textconv", checklib.SCAFFOLD_TAG],
     ):
         cmd = sandbox_command(task, workspace, ["git", *checklib.GIT_SAFETY, *args])
         try:
-            # argv list, no shell: git inside bubblewrap
-            proc = subprocess.run(  # noqa: S603
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=CHECK_TIMEOUT_S,
-                stdin=subprocess.DEVNULL,
-                check=False,
-            )
+            proc = _run_sandboxed(cmd)
         except subprocess.TimeoutExpired:
             return f"git {args[0]} timed out after {CHECK_TIMEOUT_S}s"
         if proc.returncode != 0:
             return f"git {args[0]} failed: {proc.stderr[-1000:]}"
-        if args[0] == "diff":
-            return proc.stdout
-    return ""
+        output = proc.stdout
+    return output
 
 
 def run_check(task: Json, workspace: Path) -> Json:
     try:
-        # argv list, no shell: bubblewrap around the task's own check script
-        proc = subprocess.run(  # noqa: S603
-            grading_command(task, workspace),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=CHECK_TIMEOUT_S,
-            check=False,
-        )
+        proc = _run_sandboxed(grading_command(task, workspace))
     except subprocess.TimeoutExpired:
         return {"pass": 0, "check_error": f"check timed out after {CHECK_TIMEOUT_S}s"}
     lines = [line for line in proc.stdout.splitlines() if line.strip()]
@@ -525,12 +519,8 @@ def read_instructions(path: Path) -> list[Json]:
     if not path.is_file():
         return []
     seen: set[tuple[str, str]] = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            row = cast(Json, json.loads(line))
-            seen.add(
-                (str(row.get("file_path") or ""), str(row.get("memory_type") or ""))
-            )
+    for row in checklib.read_jsonl(path):
+        seen.add((str(row.get("file_path") or ""), str(row.get("memory_type") or "")))
     return [{"file": f, "memory_type": m} for f, m in sorted(seen)]
 
 
@@ -547,7 +537,6 @@ class RunContext:
 
 def build_record(ctx: RunContext, extra: Json) -> Json:
     init = cast(Json, ctx.metrics["init"])
-    latency = ctx.output.latency_s
     record: Json = {
         "prompt_id": ctx.task["id"],
         "rep": ctx.rep,
@@ -555,19 +544,16 @@ def build_record(ctx: RunContext, extra: Json) -> Json:
         "tags": ctx.task.get("tags", []),
         "status": status_of(ctx.metrics, ctx.output.timed_out),
         "grade": ctx.grade,
-        "model": init.get("model"),
+        "model_requested": ctx.arm["model_requested"],
+        "model": " then ".join(ctx.metrics["models"]) or None,
         "claude_code_version": init.get("claude_code_version"),
         "effort_requested": ctx.arm["effort"],
         "effort_applied": None,
         "effort_source": "requested",
-        "latency_s": latency,
+        "latency_s": ctx.output.latency_s,
     }
     for key in RECORD_FIELDS:
         record[key] = ctx.metrics[key]
-    wait_ms = float(ctx.metrics["lead_wait_ms"])
-    record["lead_wait_share"] = (
-        round(wait_ms / (latency * 1000.0), 4) if latency else None
-    )
     loaded: Json = {
         "setting_sources": ctx.arm["setting_sources"],
         "instructions": ctx.instructions,
@@ -587,6 +573,11 @@ def build_record(ctx: RunContext, extra: Json) -> Json:
     return record
 
 
+def run_dir_for(out: Path, job: Job) -> Path:
+    arm, task, rep = job
+    return out / str(arm["name"]) / "runs" / f"{task['id']}-r{rep}"
+
+
 class Runner:
     def __init__(self, args: argparse.Namespace, arms: list[Json]) -> None:
         self.args = args
@@ -601,12 +592,10 @@ class Runner:
         path = self.arm_dir(arm) / "results.jsonl"
         if not path.is_file():
             return set()
-        keys: set[tuple[str, int]] = set()
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                row = cast(Json, json.loads(line))
-                keys.add((str(row["prompt_id"]), int(row["rep"])))
-        return keys
+        return {
+            (str(row["prompt_id"]), int(row["rep"]))
+            for row in checklib.read_jsonl(path)
+        }
 
     def append(self, arm: Json, name: str, record: Json) -> None:
         with self.lock, (self.arm_dir(arm) / name).open("a", encoding="utf-8") as out:
@@ -625,7 +614,7 @@ class Runner:
         cmd = claude_command(
             str(self.args.claude), arm, task, str(task["prompt"]), settings
         )
-        timeout_s = int(task.get("timeout_s", 2700))
+        timeout_s = int(task.get("timeout_s", DEFAULT_TIMEOUT_S))
         env = run_env(arm, timeout_s)
         output = stream_run(cmd, workspace, env, timeout_s, run_dir)
         metrics = stream_metrics.summarize(output.events, output.latency_s)
@@ -650,7 +639,7 @@ class Runner:
 
     def run_one(self, job: Job) -> bool:
         arm, task, rep = job
-        run_dir = self.arm_dir(arm) / "runs" / f"{task['id']}-r{rep}"
+        run_dir = run_dir_for(self.out, job)
         if run_dir.exists():
             shutil.rmtree(str(run_dir))
         run_dir.mkdir(parents=True)
@@ -687,7 +676,7 @@ class Runner:
             path = self.arm_dir(arm) / "arm.json"
             if path.is_file() and path.read_text(encoding="utf-8") != text:
                 raise UsageError(
-                    f"{path} holds results of a different arm file; use a new --out"
+                    f"{path} holds results of a different arm file or model; use a new --out"
                 )
             path.write_text(text, encoding="utf-8")
         done = {str(arm["name"]): self.done_keys(arm) for arm in self.arms}
@@ -705,7 +694,7 @@ class Runner:
         return 0 if all(outcomes) else 1
 
 
-def preflight(args: argparse.Namespace, _arms: list[Json]) -> None:
+def preflight(args: argparse.Namespace) -> None:
     if sys.version_info < MIN_PYTHON:
         raise UsageError(f"Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later is required")
     if args.dry_run:
@@ -777,13 +766,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def print_plan(args: argparse.Namespace, jobs: list[Job]) -> None:
-    for arm, task, rep in jobs:
-        log = Path(str(args.out)) / str(arm["name"]) / "runs" / f"{task['id']}-r{rep}"
-        settings = isolation_settings(arm, log / "instructions.jsonl")
+    for job in jobs:
+        arm, task, rep = job
+        run_dir = run_dir_for(Path(str(args.out)), job)
+        settings = isolation_settings(arm, run_dir / "instructions.jsonl")
         prompt = "<prompt.md of {}>".format(task["id"])
         cmd = claude_command(str(args.claude), arm, task, prompt, settings)
         plan: Json = {"arm": arm["name"], "prompt_id": task["id"], "rep": rep}
-        plan.update(timeout_s=task.get("timeout_s", 2700), command=cmd)
+        plan.update(timeout_s=task.get("timeout_s", DEFAULT_TIMEOUT_S), command=cmd)
         print(json.dumps(plan))
 
 
@@ -797,8 +787,14 @@ def main(argv: list[str] | None = None) -> int:
             raise UsageError("the two arms share a name")
         selected = str(args.tasks).split(",") if args.tasks else None
         tasks = list_tasks(selected)
-        preflight(args, arms)
-    except (UsageError, ValueError, OSError) as exc:
+        preflight(args)
+        if not args.dry_run:
+            for arm in arms:
+                arm["model_requested"] = arm["model"]
+                arm["model"] = stream_metrics.MODEL_ID.resolve(
+                    str(arm["model"]), str(args.claude)
+                )
+    except (UsageError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
         print(f"run_arm: {exc}", file=sys.stderr)
         return 2
     jobs = plan_jobs(arms, tasks, int(args.reps), str(args.order))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from typing import Any
 
 from session_lib.constants import (
     CLAUDE,
@@ -26,9 +27,18 @@ class RoundsMixin:
         rounds = self.state["rounds"]
         return rounds[-1] if rounds else None
 
-    def _round(self, n):
-        rounds = self.state["rounds"]
+    def _round(self, n: int) -> dict[str, Any] | None:
+        rounds: list[dict[str, Any]] = self.state["rounds"]
         return rounds[n - 1] if 1 <= n <= len(rounds) else None
+
+    def _opened_round(self, q: dict[str, Any]) -> dict[str, Any]:
+        """Return the round of question q, else 409 while it has not opened."""
+        r = self._round(q["round"])
+        if r is None:
+            raise DomainError(
+                409, "round-not-open", f"Round {q['round']} has not opened yet."
+            )
+        return r
 
     def _step(self, action, actor):
         """Validate action against ROUND_TRANSITIONS and actor role, returning current round."""
@@ -42,9 +52,7 @@ class RoundsMixin:
                 status=status,
             )
         who, _ = ROUND_TRANSITIONS[(status, action)]
-        if (who == "claude" and actor is not CLAUDE) or (
-            who != "claude" and actor is CLAUDE
-        ):
+        if (who == "claude") != (actor is CLAUDE):
             raise DomainError(403, "owner-only", f"{action} is not available here.")
         if who == "owner":
             self._owner(actor)
@@ -94,8 +102,17 @@ class RoundsMixin:
     def _next_round_n(self):
         return len(self.state["rounds"]) + 1
 
-    def _round_size(self, n):
+    def _round_size(self, n: int) -> int:
         return sum(1 for q in self.state["questions"] if q["round"] == n)
+
+    def _check_question_slot(self, n: int) -> None:
+        """Refuse one more question in round n when it is at round_max."""
+        if self._round_size(n) >= self.round_max:
+            raise DomainError(
+                409,
+                "round-full",
+                f"Round {n} already holds {self.round_max} questions.",
+            )
 
     @property
     def round_max(self):

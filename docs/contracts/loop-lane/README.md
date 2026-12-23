@@ -16,9 +16,8 @@ the loop-layer contract that operates within that policy.
 
 ## Shared automation glossary
 
-Look up cross-repo automation terms (`Activity`, `Capability`, `Lane`, `Leg`, `Partition`,
-`Reconciler`, `Stage`, `Token broker`, `Trust root`, `Unblock`, `Verifier`) on demand before
-naming workflows, labels, or sections:
+Look up cross-repo automation terms (`Capability`, `Lane`, `Leg`, `Stage`) on demand before naming
+workflows, labels, or sections:
 [Shared automation glossary](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md).
 
 ## Contents

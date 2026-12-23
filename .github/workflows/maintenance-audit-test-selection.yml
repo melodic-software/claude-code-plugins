@@ -29,16 +29,12 @@ jobs:
     permissions:
       contents: read
     outputs:
-      outcome: ${{ steps.trace.outputs.outcome }}
-      shard: ${{ steps.trace.outputs.shard }}
-      gaps-count: ${{ steps.trace.outputs.gaps-count }}
       explicit-suites: ${{ steps.trace.outputs.explicit-suites }}
     concurrency:
       group: selection-audit-trace
       cancel-in-progress: false
     env:
       npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
       npm_config_fund: "false"
       npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
     steps:
@@ -73,11 +69,14 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
           install-only: 'true'
+      - name: Install Claude Code
+        timeout-minutes: 5
+        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
       - name: Install locked test toolchains
         timeout-minutes: 5
         run: node .github/capabilities/selection-audit/run-selection-audit.ts install-toolchains
       - name: Install DuckDB CLI
-        run: node .github/capabilities/selection-audit/run-selection-audit.ts install-duckdb
+        run: GITHUB_PATH='' bash .github/scripts/lib/install-pinned-duckdb.sh "$RUNNER_TEMP/duckdb" "$HOME/.cache/ci-tools"
       - name: Test the selection audit
         run: |
           bash scripts/selection-audit.test.sh
@@ -88,7 +87,6 @@ jobs:
           SHARD_INPUT: ${{ inputs.shard }}
           SUITES_INPUT: ${{ inputs.suites }}
           ANIMATION_REQUIRE_DEPS: '1'
-          INVENTORY_REQUIRE_ACORN: '1'
           CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
           PLUGIN_TEST_REQUIRE_NODE: '1'
         run: |

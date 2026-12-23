@@ -8,25 +8,25 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import handoff_fit
+import plugin_paths
 from handoff_chain import (
     HOP_FILE_SHAPES,
     SHAPES,
     WRITABLE_SHAPES,
     fitted,
-    hop_file_path,
     standing_rel,
     standing_rels,
 )
-from save_point_chain import _american, _forked, _write_atomic
+from save_point_chain import _american, _forked, _roll_back, load_handoff
 from save_point_doc import (
     Doc,
     _die,
-    _doc_from_lines,
     _fm_int,
     _line_parts,
     _posix,
-    _text_lines,
     _UnparsableShape,
+    line_term,
+    own_hop_path,
     parse_doc,
 )
 from save_point_emit import cmd_emit
@@ -58,16 +58,11 @@ class FillTarget:
 
 
 def _load_fill_target(raw_path: str) -> FillTarget | int:
-    path = Path(raw_path)
-    if not path.is_file():
-        return _die(2, f"not a file: {path}")
-    try:
-        text = path.read_bytes().decode("utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        return _die(2, f"cannot read {path}: {exc}")
-    doc = _doc_from_lines(path, _text_lines(text))
-    if not doc.has_frontmatter or doc.frontmatter.get("type") != "handoff":
-        return _die(2, f"not a handoff file (no 'type: handoff' frontmatter): {path}")
+    loaded = load_handoff(raw_path)
+    if isinstance(loaded, int):
+        return loaded
+    doc, raw = loaded
+    path = doc.path
     shape = doc.shape
     unsupported = f"fill only writes shape-2, shape-3 and shape-4 skeletons: {path}"
     if isinstance(shape, _UnparsableShape):
@@ -90,7 +85,7 @@ def _load_fill_target(raw_path: str) -> FillTarget | int:
             3,
             f"handoff_shape {shape} is not a shape fill writes ({', '.join(map(str, WRITABLE_SHAPES))}): read it, do not rewrite it: {path}",
         )
-    return FillTarget(path=path, text=text, doc=doc, shape=shape)
+    return FillTarget(path=path, text=raw.decode("utf-8"), doc=doc, shape=shape)
 
 
 def _validate_slot_strings(
@@ -181,7 +176,7 @@ def _check_slot_presence(
     optional: set[str],
     values: dict[str, str],
     paths: tuple[Path, Path],
-) -> int | tuple[int]:
+) -> int | None:
     path, slots_path = paths
     unknown = sorted(key for key in values if key not in slot_line)
     if unknown:
@@ -199,7 +194,6 @@ def _check_slot_presence(
             1,
             f"required slot {absent[0]!r} is absent from {_posix(slots_path)}; key it with its value and re-run",
         )
-    closing = -1
     if values.get("next") == NEXT_CLOSED:
         index = slot_line["next"]
         above = _line_parts(lines[index - 1])[0] if index else ""
@@ -208,8 +202,7 @@ def _check_slot_presence(
                 1,
                 f"a {NEXT_CLOSED!r} value rewrites the line above the `next` slot, which must be exactly 'Next:' (got {above!r}); fix the file or pass headline lines instead",
             )
-        closing = index
-    return (closing,)
+    return None
 
 
 def _americanize_fill(
@@ -324,14 +317,7 @@ def _prepare_hop_and_fit(
     writes: list[tuple[Path, str, bytes | None]] = []
     if not (retire or fitted(target.shape)):
         return out, writes
-    doc = target.doc
-    hop_number = _fm_int(doc, "hop") or 0
-    own = hop_file_path(
-        target.path.parent,
-        doc.frontmatter.get("chain_root", ""),
-        hop_number,
-        doc.frontmatter.get("session_id", ""),
-    )
+    own = own_hop_path(target.doc)
     rel = own.relative_to(target.path.parent).as_posix()
     try:
         before = own.read_bytes()
@@ -362,7 +348,7 @@ def _prepare_hop_and_fit(
                 movable=SHAPES[target.shape].movable,
                 cap=SHAPES[target.shape].cap_bytes or HOT_FILE_MAX_BYTES,
                 rel=rel,
-                hop_number=hop_number,
+                hop_number=_fm_int(target.doc, "hop") or 0,
                 term=term,
             ),
         )
@@ -376,14 +362,9 @@ def _prepare_hop_and_fit(
 def _commit_fill_writes(writes: list[tuple[Path, str, bytes | None]]) -> int | None:
     done: list[tuple[Path, bytes | None]] = []
     for target, payload, before in writes:
-        exc = _write_atomic(target, payload.encode("utf-8"))
+        exc = plugin_paths.write_error(target, payload)
         if exc is not None:
-            for written, original in done:
-                if original is None:
-                    written.unlink(missing_ok=True)
-                else:
-                    _write_atomic(written, original)
-            return _die(2, f"cannot write {target} ({exc}); nothing written")
+            return _die(2, f"cannot write {target} ({exc}); {_roll_back(done)}")
         done.append((target, before))
     return None
 
@@ -432,12 +413,12 @@ def cmd_fill(args: argparse.Namespace) -> int:
     if isinstance(scanned, int):
         return scanned
     slot_line, optional = scanned
-    checked = _check_slot_presence(
+    refused = _check_slot_presence(
         lines, slot_line, optional, values, (target.path, Path(args.slots))
     )
-    if isinstance(checked, int):
-        return checked
-    (closing,) = checked
+    if refused is not None:
+        return refused
+    closing = slot_line["next"] if values.get("next") == NEXT_CLOSED else -1
     _americanize_fill(values, retire, target.path)
     marker = handoff_fit.over_budget_marker(target.path)
     if (code := _check_budget_marker(values, target.shape, marker)) is not None:
@@ -446,8 +427,7 @@ def cmd_fill(args: argparse.Namespace) -> int:
     standing_key = _resolve_fill_standing_key(target)
     if isinstance(standing_key, int):
         return standing_key
-    term = (_line_parts(lines[0])[1] if lines else "") or "\n"
-    prepared = _prepare_hop_and_fit(out, target, retire, term, standing_key)
+    prepared = _prepare_hop_and_fit(out, target, retire, line_term(lines), standing_key)
     if isinstance(prepared, int):
         return prepared
     out, writes = prepared

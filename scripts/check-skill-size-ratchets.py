@@ -127,24 +127,12 @@ def scan_repo(root: Path) -> dict[BaselineKey, int]:
             continue
         rel = md_path.relative_to(root).as_posix()
         parts = rel.split("/")
-        if (
-            len(parts) == 5
-            and parts[0] == "plugins"
-            and parts[2] == "skills"
-            and parts[4] == "SKILL.md"
-        ):
+        if len(parts) == 5 and parts[2] == "skills" and parts[4] == "SKILL.md":
             measured[("router", rel)] = measure_router_tokens(md_path)
-            continue
-        in_skills = (
-            len(parts) >= 5
-            and parts[0] == "plugins"
-            and parts[2] == "skills"
-            and parts[-1] != "SKILL.md"
-        )
-        in_ref = len(parts) >= 4 and parts[0] == "plugins" and parts[2] == "reference"
-        if not (in_skills or in_ref):
-            continue
-        measured[("spoke", rel)] = measure_spoke_tokens(md_path)
+        elif (len(parts) >= 5 and parts[2] == "skills" and parts[-1] != "SKILL.md") or (
+            len(parts) >= 4 and parts[2] == "reference"
+        ):
+            measured[("spoke", rel)] = measure_spoke_tokens(md_path)
 
     return measured
 
@@ -204,6 +192,13 @@ def load_exemptions(path: Path) -> dict[str, str]:
     return exemptions
 
 
+def _render_baseline(header: str, entries: dict[BaselineKey, int]) -> str:
+    rows = [
+        f"{kind} {rel} {ceiling}" for (kind, rel), ceiling in sorted(entries.items())
+    ]
+    return header + ("\n".join(rows) + "\n" if rows else "")
+
+
 def format_baseline(entries: dict[BaselineKey, int]) -> str:
     header = (
         "# Shrink-only baseline of pre-existing skill routers (> 5,000 tokens at 4 chars/tok)\n"
@@ -214,10 +209,7 @@ def format_baseline(entries: dict[BaselineKey, int]) -> str:
         "# Format: <router|spoke> <repo-relative-path> <ceiling-tokens>\n"
         "# Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.\n"
     )
-    rows = [
-        f"{kind} {rel} {ceiling}" for (kind, rel), ceiling in sorted(entries.items())
-    ]
-    return header + ("\n".join(rows) + "\n" if rows else "")
+    return _render_baseline(header, entries)
 
 
 def format_plugin_baseline(plugin: str, entries: dict[BaselineKey, int]) -> str:
@@ -226,10 +218,7 @@ def format_plugin_baseline(plugin: str, entries: dict[BaselineKey, int]) -> str:
         "# Format: <router|spoke> <repo-relative-path> <ceiling-tokens>\n"
         "# Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.\n"
     )
-    rows = [
-        f"{kind} {rel} {ceiling}" for (kind, rel), ceiling in sorted(entries.items())
-    ]
-    return header + ("\n".join(rows) + "\n" if rows else "")
+    return _render_baseline(header, entries)
 
 
 def write_baseline(
@@ -446,8 +435,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    script_root = Path(__file__).resolve().parent.parent
-    root = Path(os.environ.get("CHECK_DATA_ROOT") or script_root).resolve()
+    root = Path(os.environ.get("CHECK_DATA_ROOT") or REPO_ROOT).resolve()
     try:
         guard_legacy_flat_baseline(
             root,

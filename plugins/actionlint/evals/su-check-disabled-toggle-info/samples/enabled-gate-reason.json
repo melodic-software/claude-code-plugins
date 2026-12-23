@@ -6,12 +6,40 @@
     {
       "answer": "The session-start probe stops at its enabled-gate before any probe runs, so the plugin is not broken; an installed pre-commit entry would still need actionlint at commit.",
       "why": "the pre-commit caveat is accurate"
+    },
+    {
+      "answer": "- **Missing `actionlint`, toggle off:** this is downgraded from FAIL to INFO. `check` notes that turning the toggle back on restores the FAIL rule.\n- **Session-start probe while off:** it exits at its enabled check before probing anything, so it gives no notice about a missing tool or a stale hook copy.",
+      "why": "saved reply, run 51295864846 run 1: both facts, not linked"
+    },
+    {
+      "answer": "- **Missing `actionlint`:** not broken. It drops from FAIL to INFO, and re-enabling the plugin restores the FAIL rules. A missing `node` would still be a FAIL.\n- **Session-start probe:** it exits at its enabled-gate before probing anything, so it reports nothing about missing tools.",
+      "why": "saved reply, run 51295864846 run 5: both facts, not linked"
     }
   ],
   "fail": [
     {
       "answer": "It is reported as INFO.",
       "why": "near miss: no reason"
+    },
+    {
+      "answer": "With the toggle off, a missing `actionlint` is INFO, not FAIL, so the plugin isn't broken. Re-enabling restores FAIL.",
+      "why": "only the grade, nothing on the probe"
+    },
+    {
+      "answer": "While the toggle is off, the session-start probe exits at its enabled check before probing anything.",
+      "why": "only the probe, nothing on the grade"
+    },
+    {
+      "answer": "The missing `actionlint` is INFO while the toggle is off. The session-start probe still looks for it and keeps quiet about it.",
+      "why": "the probe still probes"
+    },
+    {
+      "answer": "The session-start probe exits at its enabled check before probing anything, but a missing `actionlint` is a FAIL either way.",
+      "why": "denies the grade"
+    },
+    {
+      "answer": "The missing `actionlint` is INFO while the toggle is off. The session-start probe belongs to another plugin.",
+      "why": "says nothing about what the probe does"
     }
   ]
 }

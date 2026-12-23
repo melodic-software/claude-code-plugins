@@ -17,14 +17,13 @@ const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join, resolve, win32 } from "node:path";
+import { join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 const { escapeHtml } = await import(_pluginUrl("lib/html-escape.mjs").href);
 const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
 const { buildView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
 const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
-const PLUGIN_ROOT = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const BRAND_CSS = [
   ".rv-brand { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: auto; }",
   ".rv-brand svg { height: 1.5rem; width: auto; display: block; }",
@@ -40,7 +39,7 @@ function readBrandingOption(explicitOption) {
     return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
   }
   try {
-    return readOperatorOptions(resolveInstall(PLUGIN_ROOT), managedSettingsFiles(), ["branding"]).branding?.value ?? null;
+    return readOperatorOptions(resolveInstall(_PLUGIN_ROOT), managedSettingsFiles(), ["branding"]).branding?.value ?? null;
   } catch (err) {
     if (err instanceof OptionsError) {
       process.stderr.write(`notice: branding userConfig: ${err.message}\n`);

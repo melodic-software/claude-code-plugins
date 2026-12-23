@@ -329,6 +329,39 @@ class RoleLabelParity(unittest.TestCase):
                 self.assertEqual(self.labels(mapped), (None,) * 3)
 
 
+class RepeatedReads(unittest.TestCase):
+    def test_a_failed_parse_is_tried_again(self) -> None:
+        answers = iter([ValueError("no awk"), {"tracker.config.hold_labels.0": "x"}])
+
+        def records(_text: str) -> dict[str, str]:
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        def read(_path: str) -> str:
+            return yaml_binding("awaiting")
+
+        with self.assertRaises(ValueError):
+            binding.hold_labels(read, records)
+        self.assertEqual(binding.hold_labels(read, records), ("x",))
+
+    def test_each_text_and_parser_gets_its_own_answer(self) -> None:
+        for label in ("first", "second"):
+            for parser in ("one", "two"):
+                with self.subTest(label=label, parser=parser):
+                    found = {f"tracker.config.role_labels.{ROLE}": label + parser}
+                    self.assertEqual(
+                        binding.role_label(
+                            lambda _path, text=label: yaml_binding(text),
+                            lambda _text, found=found: found,
+                            ROLE,
+                            DEFAULT,
+                        ),
+                        label + parser,
+                    )
+
+
 class SkipKeysOnTheBinding(unittest.TestCase):
     def test_the_skip_key_covers_the_binding_file(self) -> None:
         self.assertLessEqual(set(binding.PATHS), set(skip.MAIN_PATHS))

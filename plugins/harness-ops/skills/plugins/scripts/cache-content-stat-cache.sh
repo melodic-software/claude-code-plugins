@@ -67,6 +67,15 @@ walk_roots_chunked() {
   fi
 }
 
+split_items_to() {
+  local -n __si_out="$1"
+  local -
+  set -f
+  local IFS=$'\x1e'
+  # shellcheck disable=SC2206  # splitting on the record separator with globbing off is the point
+  __si_out=($2)
+}
+
 append_install_record() {
   local __air_k="$1" __air_verdict="$2" __air_diff="$3" __air_miss="$4" __air_extra="$5"
   shift 5
@@ -133,14 +142,11 @@ try_stat_cache_fast_path() {
     stat_cache_file="$STAT_CACHE_DIR/$mp_stem.stat-v1.tsv"
   fi
 
-  local -a b_full=() b_owner=() b_rel=() extra_probe=() specs=()
+  local -a b_full=() b_owner=() b_rel=() extra_probe=() specs=("${g_dir[@]}")
   local -A extra_seen=() diff_list=() miss_list=() extra_list=() n_differ_map=() n_missing_map=()
   local awk_rc=0 stat_cache_dirty=0 walk_used_stat=$WALK_WITH_STAT tree_rc=0
   local s="${uniq_shas[0]}"
 
-  for ((gi = 0; gi < ${#g_sha[@]}; gi++)); do
-    specs+=("${g_dir[gi]}")
-  done
   git -C "$install_loc_native" ls-tree -r -z "$s" -- "${specs[@]}" >"$SPOOL.tree.z" 2>/dev/null || tree_rc=$?
   if [[ "$tree_rc" != "0" ]]; then
     for ((k = 0; k < n; k++)); do
@@ -189,7 +195,6 @@ try_stat_cache_fast_path() {
   local cache_in="/dev/null"
   [[ -n "$stat_cache_file" && -f "$stat_cache_file" && -r "$stat_cache_file" ]] && cache_in="$stat_cache_file"
   : >"$SPOOL.hits"
-  awk_rc=0
   LC_ALL=C awk -F $'\x1f' \
     -v f_meta="$SPOOL.meta" \
     -v f_cache="$cache_in" \
@@ -209,10 +214,8 @@ try_stat_cache_fast_path() {
       check_ctrl(sdir[k]); check_ctrl(root[k]); check_ctrl(ver[k])
       ikey[k] = $5 "\037" $6 "\037" $3 "\037" $4
       ks[++nk] = k
-      sdir_ks[$4] = (sdir_ks[$4] == "" ? k : sdir_ks[$4] " " k)
       sdir_set[$4] = 1
       root_ks[$5] = (root_ks[$5] == "" ? k : root_ks[$5] " " k)
-      root_set[$5] = 1
       checked_ikey[ikey[k]] = 1
       next
     }
@@ -288,7 +291,7 @@ try_stat_cache_fast_path() {
       fr = ""
       while ((p = match(sl, /\/[^\/]*$/)) > 0) {
         sl = substr(sl, 1, p - 1)
-        if (sl in root_set) { fr = sl; break }
+        if (sl in root_ks) { fr = sl; break }
       }
       if (fr == "") next
       rel = substr(f, length(fr) + 2)
@@ -381,40 +384,28 @@ try_stat_cache_fast_path() {
 
   ((awk_rc == 0)) || return 1
 
-  local ptag prest pk prel pfull ptblob psig pprobe one_hash link_target pline
+  local ptag pk prel pfull ptblob psig one_hash link_target
   local -a b_expected=() b_file_sig=()
   local -A k_has_batch=()
-  while IFS= read -r pline; do
-    [[ -n "$pline" ]] || continue
-    ptag="${pline%%$'\x1f'*}"
-    prest="${pline#*$'\x1f'}"
+  while IFS=$'\x1f' read -r ptag pk prel pfull ptblob psig; do
+    if [[ "$ptag" == HASH ]] && ((! walk_used_stat)) && [[ -L "$pfull" ]]; then
+      ptag=LINK
+    fi
     case "$ptag" in
       DIRTY) stat_cache_dirty=1 ;;
-      NOSRC) i_verdict["$prest"]="no-source-at-sha" ;;
+      NOSRC) i_verdict["$pk"]="no-source-at-sha" ;;
       MISS)
-        pk="${prest%%$'\x1f'*}"
-        prel="${prest#*$'\x1f'}"
         n_missing_map["$pk"]=$((${n_missing_map[$pk]:-0} + 1))
         miss_list["$pk"]+="$prel"$'\x1e'
         ;;
       EXTRA)
-        pk="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        prel="${prest%%$'\x1f'*}"
-        pprobe="${prest#*$'\x1f'}"
         extra_list["$pk"]+="$prel"$'\x1e'
-        [[ -n "${extra_seen[$pprobe]+set}" ]] || {
-          extra_seen["$pprobe"]=1
-          extra_probe+=("$pprobe")
+        [[ -n "${extra_seen[$pfull]+set}" ]] || {
+          extra_seen["$pfull"]=1
+          extra_probe+=("$pfull")
         }
         ;;
       LINK)
-        pk="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        prel="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        pfull="${prest%%$'\x1f'*}"
-        ptblob="${prest#*$'\x1f'}"
         link_target=$(readlink "$pfull" 2>/dev/null)
         one_hash=""
         if git_to one_hash -C "$install_loc_native" hash-object --stdin < <(printf '%s' "$link_target"); then
@@ -428,28 +419,6 @@ try_stat_cache_fast_path() {
         fi
         ;;
       HASH)
-        pk="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        prel="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        pfull="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        ptblob="${prest%%$'\x1f'*}"
-        psig="${prest#*$'\x1f'}"
-        if ((! walk_used_stat)) && [[ -L "$pfull" ]]; then
-          link_target=$(readlink "$pfull" 2>/dev/null)
-          one_hash=""
-          if git_to one_hash -C "$install_loc_native" hash-object --stdin < <(printf '%s' "$link_target"); then
-            if [[ "$one_hash" != "$ptblob" ]]; then
-              n_differ_map["$pk"]=$((${n_differ_map[$pk]:-0} + 1))
-              diff_list["$pk"]+="$prel"$'\x1e'
-            fi
-          else
-            n_missing_map["$pk"]=$((${n_missing_map[$pk]:-0} + 1))
-            miss_list["$pk"]+="$prel"$'\x1e'
-          fi
-          continue
-        fi
         b_full+=("$pfull")
         b_owner+=("$pk")
         b_rel+=("$prel")
@@ -473,18 +442,16 @@ try_stat_cache_fast_path() {
         h_k="${b_owner[hi]}"
         h_rel="${b_rel[hi]}"
         h_exp="${b_expected[hi]}"
-        if [[ "$line" == "$h_exp" ]]; then
+        filtered="$line"
+        [[ "$line" == "$h_exp" ]] ||
+          git_to filtered -C "$install_loc_native" hash-object \
+            --path "${i_srcdir[h_k]}/$h_rel" -- "${b_full[hi]}" 2>/dev/null ||
+          filtered=""
+        if [[ "$filtered" == "$h_exp" ]]; then
           [[ -z "${b_file_sig[hi]}" ]] || verified_new_lines+=("HF"$'\x1f'"$h_k"$'\x1f'"$h_rel"$'\x1f'"${b_file_sig[hi]}"$'\x1f'"$h_exp")
         else
-          filtered=""
-          if git_to filtered -C "$install_loc_native" hash-object \
-            --path "${i_srcdir[h_k]}/$h_rel" -- "${b_full[hi]}" 2>/dev/null &&
-            [[ "$filtered" == "$h_exp" ]]; then
-            [[ -z "${b_file_sig[hi]}" ]] || verified_new_lines+=("HF"$'\x1f'"$h_k"$'\x1f'"$h_rel"$'\x1f'"${b_file_sig[hi]}"$'\x1f'"$h_exp")
-          else
-            n_differ_map["$h_k"]=$((${n_differ_map[$h_k]:-0} + 1))
-            diff_list["$h_k"]+="$h_rel"$'\x1e'
-          fi
+          n_differ_map["$h_k"]=$((${n_differ_map[$h_k]:-0} + 1))
+          diff_list["$h_k"]+="$h_rel"$'\x1e'
         fi
         hi=$((hi + 1))
       done
@@ -509,7 +476,8 @@ try_stat_cache_fast_path() {
     done
   fi
 
-  local verdict n_differ n_missing n_extra d_rest d_item
+  local verdict n_differ n_missing n_extra item probe
+  local -a items=()
   for ((k = 0; k < n; k++)); do
     verdict="${i_verdict[k]}"
     local -a paths=()
@@ -519,26 +487,20 @@ try_stat_cache_fast_path() {
     if [[ -z "$verdict" ]]; then
       n_differ=${n_differ_map[$k]:-0}
       n_missing=${n_missing_map[$k]:-0}
-      d_rest="${diff_list[$k]:-}"
-      while [[ -n "$d_rest" ]]; do
-        d_item="${d_rest%%$'\x1e'*}"
-        d_rest="${d_rest#*$'\x1e'}"
-        paths+=("differs: $d_item")
+      split_items_to items "${diff_list[$k]:-}"
+      for item in ${items+"${items[@]}"}; do
+        paths+=("differs: $item")
       done
-      d_rest="${miss_list[$k]:-}"
-      while [[ -n "$d_rest" ]]; do
-        d_item="${d_rest%%$'\x1e'*}"
-        d_rest="${d_rest#*$'\x1e'}"
-        paths+=("missing-from-cache: $d_item")
+      split_items_to items "${miss_list[$k]:-}"
+      for item in ${items+"${items[@]}"}; do
+        paths+=("missing-from-cache: $item")
       done
-      d_rest="${extra_list[$k]:-}"
-      while [[ -n "$d_rest" ]]; do
-        d_item="${d_rest%%$'\x1e'*}"
-        d_rest="${d_rest#*$'\x1e'}"
-        pprobe="${i_srcdir[k]}/$d_item"
-        [[ -z "${ignored[$pprobe]+set}" ]] || continue
+      split_items_to items "${extra_list[$k]:-}"
+      for item in ${items+"${items[@]}"}; do
+        probe="${i_srcdir[k]}/$item"
+        [[ -z "${ignored[$probe]+set}" ]] || continue
         n_extra=$((n_extra + 1))
-        paths+=("extra-in-cache: $d_item")
+        paths+=("extra-in-cache: $item")
       done
       if [[ $((n_differ + n_missing + n_extra)) -gt 0 ]]; then
         verdict="stale-content"

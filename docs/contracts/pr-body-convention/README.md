@@ -39,7 +39,7 @@ the per-key (whole-list) override semantics. This doc never restates them. It ow
 - **`guardrails` enforcement of the issue format.** The same hook reads the sibling key
   `issue_body_required_sections`, which maps each issue kind a repository accepts to the headings
   that kind requires (the shape of the standards `components/issue-body-contract/contract.json`,
-  vendored here as [`docs/contracts/issue-body/contract.json`](../issue-body/contract.json)). It
+  synced here as [`issue-body-contract.json`](../../../plugins/bugs/reference/issue-body-contract.json)). It
   refuses a `gh issue create` or GitHub MCP issue create whose body completes no declared kind: a
   required `##` or `###` heading missing, empty, or answered `_No response_`. It names the closest
   kind and each heading to add. A repository that sets no mapping, or `none`, is not judged, and
@@ -120,10 +120,8 @@ only fixes the value's meaning.
 
 ## Resolution semantics
 
-Layering, per-key override, and the value grammar are entirely owned by
-[`config-resolution.md`](../../../plugins/source-control/reference/config-resolution.md), and this doc
-does not restate them. Two points worth surfacing here because they are easy to get wrong when
-reading only the mechanism doc:
+Two points are easy to get wrong when reading only
+[`config-resolution.md`](../../../plugins/source-control/reference/config-resolution.md):
 
 - **A later layer's list replaces the earlier layer's list wholesale**, never merges element-wise.
   Declaring `pr_body_required_sections` in a personal override is not additive to the team file's

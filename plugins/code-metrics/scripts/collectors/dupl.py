@@ -40,8 +40,6 @@ message; running the bare command instead would scan the working directory.
 
 from __future__ import annotations
 
-import json
-import os
 import re
 import shutil
 import subprocess
@@ -51,6 +49,9 @@ from adapter_paths import (
     UNKNOWN_VERSION,
     AdapterVerbs,
     dispatch,
+    dup_min_lines,
+    dup_min_tokens,
+    emit_rows,
     int_or_none,
     relative_to_cwd,
     require_python,
@@ -58,8 +59,6 @@ from adapter_paths import (
 
 NAME = "dupl"
 LANGUAGE = "go"
-DEFAULT_MIN_TOKENS = "50"
-DEFAULT_MIN_LINES = "5"
 GROUP_RE = re.compile(r"^found\s+\d+\s+clones:")
 INSTANCE_RE = re.compile(r"^\s+(?P<file>.+):(?P<start>\d+),(?P<end>\d+)\s*$")
 
@@ -130,14 +129,12 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print("dupl not on PATH", file=sys.stderr)
         return 3
-    min_lines = int_or_none(os.environ.get("CODE_METRICS_DUP_MIN_LINES")) or int(
-        DEFAULT_MIN_LINES
-    )
+    min_lines = dup_min_lines()
     result = subprocess.run(  # noqa: S603  # trusted dupl executable resolved via shutil.which
         [
             exe,
             "-t",
-            os.environ.get("CODE_METRICS_DUP_MIN_TOKENS") or DEFAULT_MIN_TOKENS,
+            dup_min_tokens(),
             *files,
         ],
         capture_output=True,
@@ -151,9 +148,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             file=sys.stderr,
         )
         return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_rows(rows)
 
 
 def measures() -> None:

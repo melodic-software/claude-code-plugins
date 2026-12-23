@@ -25,6 +25,14 @@ posture is on, then stop narrating it. Then make the `/output-style` offer in
 resolve: pasted text, a file, a URL, a pull request, a tracker item. Look
 instead of asking which kind it is.
 
+**If a model follows the target, do not rewrite it.** Decide this once you have read it. A skill
+body, a rules file or any other agent instructions get no rewrite and no draft of one, also when
+the user asks for bullets or for the point first. Reply that those two serve a person who scans,
+that only fewer words and a factual tone carry over, and that `docs-hygiene:write-for-agents` owns
+this text; add that the `docs-hygiene` plugin has to be enabled when it is not. A document written
+for people, such as a README, a runbook or `CONTRIBUTING.md`, is still reshaped, even if agents read
+it too.
+
 ## The four properties
 
 Read [`reference/doctrine.md`](reference/doctrine.md) for the rules and their
@@ -129,6 +137,7 @@ a percentage claim.
   file, any text a model follows), even when asked to and even when no route is
   available. That is `docs-hygiene:write-for-agents` when the `docs-hygiene`
   plugin is enabled. Take properties 2 and 4 there and leave 1 and 3 behind.
+  A document written for people that agents also read stays in scope ("Two modes" above).
 - **Documentation genre and language standards** (Diataxis type, terminology,
   controlled language at authoring time): `docs-hygiene:write-for-humans` when
   the `docs-hygiene` plugin is enabled.

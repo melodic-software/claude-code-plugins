@@ -3,6 +3,24 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.3] - 2026-12-23
+
+### Changed
+
+- Three web design reference links now point at the current MDN and Meta page addresses instead of redirects.
+
+## [0.33.2] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- `count-raw-values.mjs` orders many distinct colors faster, and `detect.mjs` reuses the shared path check. Output is unchanged.
+
+### Fixed
+
+- `/user-interface:write-animation` keeps the rule about fetched content on unbroken lines, so a search for it finds the skill.
+
 ## [0.33.1] - 2026-12-23
 
 ### Changed

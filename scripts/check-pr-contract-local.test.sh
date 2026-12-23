@@ -141,4 +141,31 @@ else
   fail "--allow-unmarked-follow-ups unexpected (rc=$rc) out=[$out] err=[$(cat "$TMP/followup-allow.err")]"
 fi
 
+rc=0
+out="$(bash "$SCRIPT" --standards-dir="$STD" --title="fix(scripts): a=b" --body-file="$valid_body" 2>"$TMP/equals.err")" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PR CONTRACT LOCAL:"*"passed"* ]]; then
+  ok "the --option=value forms are accepted, and a value may hold ="
+else
+  fail "--option=value forms unexpected (rc=$rc) out=[$out] err=[$(cat "$TMP/equals.err")]"
+fi
+
+rc=0
+out="$(bash "$SCRIPT" --standards-dir="$STD" --title= --body= 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *'invalid title ""'* ]]; then
+  ok "--title= and --body= set empty values"
+else
+  fail "empty --title= and --body= unexpected (rc=$rc): $out"
+fi
+
+for spec in "--body-file=|--body-file requires a path" "--standards-dir=|--standards-dir requires a directory" \
+  "--bogus=x|unknown option: --bogus=x"; do
+  rc=0
+  out="$(bash "$SCRIPT" "${spec%%|*}" 2>&1)" || rc=$?
+  if ((rc == 2)) && [[ "$out" == *"${spec#*|}"* ]]; then
+    ok "${spec%%|*} exits 2"
+  else
+    fail "${spec%%|*} should exit 2 (rc=$rc): $out"
+  fi
+done
+
 test_harness::report

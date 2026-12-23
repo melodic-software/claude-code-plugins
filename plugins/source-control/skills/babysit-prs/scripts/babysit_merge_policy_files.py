@@ -13,7 +13,7 @@ import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_history as _history
 import babysit_merge_policy_types as _types
-from babysit_util import is_json_object, json_array, json_object
+from babysit_util import dig, is_json_object, json_array, json_object
 from diff_risk import (
     MEDIA_SUFFIXES,
     ChangedFile,
@@ -75,9 +75,7 @@ def _changed_files(
     number, head = pr.get("number"), pr.get("headRefOid")
     if not _types.SHA_RE.fullmatch(str(head)):
         raise _types.PolicyReadError(f"#{number}: no head commit")
-    listing = _gh._paginated(
-        f"repos/{owner}/{name}/pulls/{number}/files?per_page=100", f"#{number} files"
-    )
+    listing = _gh._pull_files(owner, name, number)
     head_tree = _tree_entries(owner, name, str(head))
     base_tree = _tree_entries(owner, name, base_sha)
     complete = (
@@ -115,7 +113,6 @@ def _changed_files(
                 blob=blob,
                 previous_blob=previous_blob,
                 diff_read="patch" not in entry
-                and isinstance(path, str)
                 and not path.casefold().endswith(MEDIA_SUFFIXES)
                 and _diff_read(base_sha, str(head), path),
             )
@@ -208,9 +205,7 @@ def _own_commit(commit: Mapping[str, Any], user: Mapping[str, Any]) -> bool:
     may be web-flow or itself: the weaker case."""
     author = json_object(commit.get("author")).get("id")
     committer = json_object(commit.get("committer")).get("id")
-    verified = json_object(
-        json_object(json_object(commit.get("commit")).get("verification"))
-    ).get("verified")
+    verified = dig(commit, "commit", "verification", "verified")
     allowed = (author, WEB_FLOW_ID) if user.get("type") == "Bot" else (author,)
     return verified is True and author == user.get("id") and committer in allowed
 
@@ -246,12 +241,7 @@ def foreign_paths(
             files = json_array(json_object(payload).get("files"))
             if status != 200 or len(files) >= 300:
                 return None
-            for entry in map(json_object, files):
-                paths.update(
-                    p
-                    for p in (entry.get("filename"), entry.get("previous_filename"))
-                    if isinstance(p, str) and p
-                )
+            paths |= _gh._both_sides(map(json_object, files))
     except _types.PolicyReadError:
         return None
     return frozenset(paths.intersection(changed))

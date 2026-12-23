@@ -203,7 +203,7 @@ installed plugin only when an `enabledPlugins` scope sets it `true`, whatever it
 So each enable below closes a real load gap. Verification record. Claim: an installed marketplace
 plugin no `enabledPlugins` scope names does not load, even with `defaultEnabled: true`. Basis: a
 `claude plugin list --json` fixture probe on Claude Code 2.1.280 reported every such plugin disabled
-(full record in [audit-skill-visibility](../../audit-skill-visibility/SKILL.md)). Both docs pages
+(full record in [audit-skill-visibility](../../audit-skill-visibility/reference/installed-fleet.md)). Both docs pages
 disagree with that probe: the settings reference says a plugin with no entry at any scope falls
 back to its `defaultEnabled` value
 (<https://code.claude.com/docs/en/settings-reference#enabledplugins>), and the manifest reference

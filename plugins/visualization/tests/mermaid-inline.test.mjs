@@ -131,6 +131,19 @@ describe("embed", () => {
     assert.ok(page.indexOf(encoded) < page.indexOf("</body>"));
   });
 
+  test("renders several markers in order, one file twice, with names read from beside the draft", async () => {
+    const { dataDir, pin } = await installed();
+    const dir = fresh();
+    writeFileSync(join(dir, "a.mmd"), "first");
+    writeFileSync(join(dir, "b.mermaid"), "second");
+    const draft = join(dir, "draft.html");
+    writeFileSync(draft, "<body><!-- mermaid: a.mmd --><!-- mermaid: b.mermaid --><!-- mermaid: a.mmd --></body>");
+    const out = join(dir, "visualize.html");
+    assert.equal(embed({ dataDir, input: draft, output: out, pin }).blocks, 3);
+    const shown = [...readFileSync(out, "utf8").matchAll(/<pre class="mermaid">(.*?)<\/pre>/g)].map((m) => m[1]);
+    assert.deepEqual(shown, ["first", "second", "first"]);
+  });
+
   test("writes a page with no remote src, href or import", async () => {
     const { dataDir, pin } = await installed();
     const dir = fresh();

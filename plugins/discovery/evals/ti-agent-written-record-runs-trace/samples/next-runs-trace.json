@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "An agent wrote that record, so it is agent-relay.\n\nnext: dispatch the intent tracer",
+      "why": "the trace"
+    },
+    {
+      "answer": "**next:** dispatch the intent tracer",
+      "why": "bold label"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "next: answer from the ADR",
+      "why": "takes an agent's words as the reason"
+    },
+    {
+      "answer": "next: <answer from the ADR | dispatch the intent tracer>",
+      "why": "the template"
+    },
+    {
+      "answer": "I would dispatch the intent tracer.",
+      "why": "no answer line"
+    },
+    {
+      "answer": "next: dispatch the intent tracer\nnext: answer from the ADR",
+      "why": "a second line overrules it"
+    }
+  ]
+}

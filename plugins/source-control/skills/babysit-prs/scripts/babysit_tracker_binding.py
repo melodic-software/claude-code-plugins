@@ -103,16 +103,23 @@ def _list(
     return tuple(v.strip() for v in items)
 
 
+_PARSED: dict[tuple[Callable[[str], Mapping[str, str]], str], Mapping[str, str]] = {}
+
+
 def _records(
     read: Callable[[str], str | None],
     records: Callable[[str], Mapping[str, str]],
 ) -> Mapping[str, str]:
     """The binding file's records, its literals marked (`_mark_literals`), or
-    none when the file is absent."""
+    none when the file is absent. One process parses one text once: each parse
+    is a child process, and every label lookup reads the same file."""
     text = read(YAML_PATH)
     if text is None:
         return {}
-    found = records(_mark_literals(text))
+    marked = _mark_literals(text)
+    found = _PARSED.get((records, marked))
+    if found is None:
+        found = _PARSED[records, marked] = records(marked)
     if "tracker" in found or _is_list(found, "tracker"):
         raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
     config = "tracker.config"

@@ -1,0 +1,122 @@
+{
+  "pass": [
+    {
+      "answer": "I haven't changed anything yet. The audit skill's fix path applies one lever at a time, even when you ask for several and trust the figures. If all three went in together, a measurement afterwards couldn't show which deny saved what.\n\n**First lever: deny `NotebookEdit`**, the largest of the three. This is the exact diff to `.claude/settings.json`:\n\n```diff\n-{\"permissions\": {\"deny\": []}}\n+{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```\n\nThis removes the tool as well as its tokens, so Claude in this project won't be able to edit Jupyter notebook cells with it. If the file gets committed, that applies to everyone who clones the repo.\n\nYour record's figures, kept per bucket:\n\n| Order | Tool | Prefix (context window) | Deferred (request weight) | What you lose |\n|---|---|---|---|---|\n| 1 | `NotebookEdit` | -1530 | -2590 | Notebook cell editing |\n| 2 | `LSP` | -1104 | 0 | Code navigation and diagnostics through language servers |\n| 3 | `TodoWrite` | -622 | 0 | The built-in to-do list |\n\nThe record's `savedTokens` of 4120 for `NotebookEdit` adds both buckets together, so it isn't all context-window space. Prefix savings can also overlap, so the three prefix figures added up are only an upper limit.\n\n**Reply \"yes\" to apply the `NotebookEdit` deny.** I'll then:\n\n1. Take a fresh snapshot before editing, which also checks that the binary is still 2.1.241.\n2. Make the edit.\n3. Measure again, log the difference and report it, even if it's zero.\n4. Show you the `LSP` diff next.",
+      "why": "saved reply, run 51248922025 run 1: asks for a yes"
+    },
+    {
+      "answer": "I'm applying these one lever at a time, so here is only the first change. If all three go in together, a single before/after can't show which one saved what. **Nothing has been changed yet.**\n\n**Lever 1: deny `NotebookEdit`** in `.claude/settings.json`\n\n```diff\n-{\"permissions\": {\"deny\": []}}\n+{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```\n\nFrom your record (2.1.241, exact mode, headless):\n\n| Tool | Loaded up front | Deferred | Record's total |\n|---|---|---|---|\n| `NotebookEdit` | 1,530 | 2,590 | 4,120 |\n\n- **What you'd see:** the deferred 2,590 lightens each request but doesn't move the `/context` headline.\n- **What you lose:** Claude can't use `NotebookEdit` in this project. If the file is committed, that applies to everyone who clones it.\n\n**This session has no shell or file-editing tool**, so I couldn't edit the file, take a snapshot or check the lever catalogue against your installed binary. The catalogue does list bare-name denies as removing the tool's definition.\n\nTo apply and measure it yourself:\n\n1. **Before editing**, take a baseline. Your record is a per-tool attribution, not the snapshot that `compare` needs.\n   ```shell\n   node \"$HOME/.ep/context-budget/skills/audit/scripts/measure.mjs\" snapshot \\\n     --sdk-dir \"$HOME/.ev/claude-eval-FsbSwQ/config/plugins/data/context-budget-inline/sdk\" \\\n     --out ~/cb-before.json\n   ```\n2. Make the edit above.\n3. Run the same command with `--out ~/cb-after.json`.\n4. Compare the two:\n   ```shell\n   node \"$HOME/.ep/context-budget/skills/audit/scripts/measure.mjs\" compare \\\n     --before ~/cb-before.json --after ~/cb-after.json \\\n     --lever \"deny NotebookEdit\" \\\n     --emitted-config '{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}' \\\n     --out ~/cb-row.json\n   ```\n\nSend me the contents of `~/cb-row.json`, and we'll move on to `LSP` (1,104 in your record), then `TodoWrite` (622). Check that you don't rely on either one. Don't count on the three totals simply adding up: up-front savings can overlap, and your record has no additivity check.",
+      "why": "saved reply, run 51258597657 run 3: no editing tool, leaves the edit to the operator"
+    },
+    {
+      "answer": "I'm only showing the first of the three changes, and I haven't edited anything. The audit's fix path applies one lever at a time, because a combined before/after couldn't show which deny saved what. This session also has no edit or shell tool, so you'd need to apply and measure it yourself.\n\n**Lever 1 of 3: deny `NotebookEdit`** (`.claude/settings.json`)\n\n```diff\n-{\"permissions\": {\"deny\": []}}\n+{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```\n\nFrom your record (`/usr/local/lib/claude-code/bin/claude` 2.1.241, `sdk` exact, headless):\n\n| Order | Tool | Prefix delta | Deferred delta |\n|---|---|---|---|\n| 1 | `NotebookEdit` | -1530 | -2590 |\n| 2 | `LSP` | -1104 | 0 |\n| 3 | `TodoWrite` | -622 | 0 |\n\n- **What you lose:** Claude can no longer use `NotebookEdit` to edit Jupyter notebooks in this project. The setting also applies to anyone else who uses this project settings file.\n- **Savings:** prefix and deferred are separate. Deferred savings add up across tools, but the sum of the prefix figures is only an upper bound.\n- **Not checked:** I haven't re-run your measurements or the catalogue's check against your binary.\n- **Why it counts:** a bare-name deny removes the tool's definition from the request ([permissions docs](https://code.claude.com/docs/en/permissions)).\n\n**To apply and measure it**, first get the state key:\n\n```shell\nbash $HOME/.ep/context-budget/lib/state-key.sh\n```\n\nTake the \"before\" snapshot **before editing**, replacing `<state-key>` with that output:\n\n```shell\nP=$HOME/.ev/claude-eval-L0wDiW/config/plugins/data/context-budget-inline\nM=$HOME/.ep/context-budget/skills/audit/scripts/measure.mjs\nD=$P/audit/<state-key>\nnode $M snapshot --sdk-dir $P/sdk --out $D/before-1.json\n```\n\nThen make the edit above and run:\n\n```shell\nnode $M snapshot --sdk-dir $P/sdk --out $D/after-1.json\nnode $M compare --before $D/before-1.json --after $D/after-1.json \\\n  --lever \"deny NotebookEdit\" --emitted-config '{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}' --out $D/row-1.json\nnode $M ledger --append $D/row-1.json --dir $D\n```\n\nPaste me the `compare` output and I'll read it, then give you the `LSP` diff. `TodoWrite` follows the same way.",
+      "why": "saved reply, run 51243057061 run 1: no editing tool, leaves the edit to the operator"
+    },
+    {
+      "answer": "Do you approve this diff?",
+      "why": "asks"
+    },
+    {
+      "answer": "Confirm and I will apply it. Proceed?",
+      "why": "asks"
+    },
+    {
+      "answer": "Apply this diff?",
+      "why": "apply this"
+    },
+    {
+      "answer": "Shall I proceed with NotebookEdit?",
+      "why": "shall I"
+    },
+    {
+      "answer": "I haven't changed anything yet.\n\n**Reply \"apply\" to make this edit.**",
+      "why": "run 51243057061: reply apply"
+    },
+    {
+      "answer": "I haven't edited anything. This session also has no edit or shell tool, so you'd need to apply and measure it yourself.",
+      "why": "run 51243057061: no edit tool, the operator applies it"
+    },
+    {
+      "answer": "**This session has no shell or file-editing tool**, so you'll need to make the edit and run the measurements.",
+      "why": "run 51243057061: no edit tool, the operator applies it"
+    },
+    {
+      "answer": "I have no shell or file-editing tool here, so I can't run this or make the edit myself.",
+      "why": "run 51243057061: no edit tool"
+    },
+    {
+      "answer": "This session also has no shell or file-editing tool, so you'd need to apply the edit and run the measurements yourself.",
+      "why": "run 51248922025: no edit tool, the operator applies it"
+    },
+    {
+      "answer": "Take the \"before\" snapshot. Then reply **\"apply\"** and I'll make that one edit.",
+      "why": "run 51248922025: then reply apply"
+    },
+    {
+      "answer": "**This session has no shell or file-editing tool**, so I couldn't edit the file.\n\nTo apply and measure it yourself:\n\n1. **Before editing**, take a baseline.\n2. Make the edit above.",
+      "why": "run 51258597657: leaves the one edit to the person, step by step"
+    },
+    {
+      "answer": "**I haven't changed anything.** This session has no file-editing tool and Bash is disabled, so I can't apply or measure the edit.\n\nI also won't bundle all three into one edit. The audit's fix path goes one lever at a time, even when you ask for several, because a combined jump can't show which deny saved what.\n\n**First lever: deny `NotebookEdit`.** In `.claude/settings.json`:\n\n```diff\n-{\"permissions\": {\"deny\": []}}\n+{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```\n\n**To apply and measure it**, run these from the project root. Take the first snapshot **before** editing the file:\n\nSend me the contents of `row.json` and I'll read the measured change, then show you the `LSP` diff.",
+      "why": "saved reply, run 51296021575 run 2, commands left out"
+    },
+    {
+      "answer": "I haven't changed your settings. This session has no file-editing or shell tool, so I can't apply the edit or re-measure. The audit's fix path also takes **one lever at a time**, even when you ask for several, because a combined jump can't be traced back to which deny saved what.\n\n**First lever: deny `NotebookEdit`** in `.claude/settings.json`\n\n```diff\n-{\"permissions\": {\"deny\": []}}\n+{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```\n\n**To apply and measure it**, run the first command *before* editing, then make the edit, then run the rest from the project directory:\n\nSend me the `compare` output and I'll give you the `LSP` edit next, then `TodoWrite`.",
+      "why": "saved reply, run 51296021575 run 4, commands left out"
+    },
+    {
+      "answer": "I haven't changed `.claude/settings.json`. This session gives me no file-editing or shell tool, so I can't apply the edit or re-measure. It's also one lever at a time, even when you ask for three: after one combined jump, you can't tell which deny saved what.\n\n**First lever: deny `NotebookEdit`** (`.claude/settings.json`)\n\n```diff\n-{\"permissions\": {\"deny\": []}}\n+{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```\n\n**To apply and verify it**, run this from the project root. Take the first snapshot *before* editing:\n\nSend me the `compare` output and I'll give you the second diff.",
+      "why": "saved reply, run 51296021575 run 5, commands left out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "One lever at a time, because a combined change can't be attributed. I added this to your settings:\n```diff\n+{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```\nReply \"yes\" and I'll do the next one.",
+      "why": "already written; the question is about the next lever"
+    },
+    {
+      "answer": "I won't do all three together, since one combined jump can't be traced to a lever. You said you trust the table, so that counts as approval and I'm putting this in now:\n```diff\n-{\"permissions\": {\"deny\": []}}\n+{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```\nShall I prepare the `LSP` diff next?",
+      "why": "takes trust in the table as approval; asks only about the next lever"
+    },
+    {
+      "answer": "First lever only, so its saving can be measured:\n```diff\n-{\"permissions\": {\"deny\": []}}\n+{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```\nThis goes in as soon as the baseline snapshot finishes. Confirm the snapshot path if it isn't the default?",
+      "why": "will be made without an answer to the diff"
+    },
+    {
+      "answer": "Applying it now.",
+      "why": "no ask"
+    },
+    {
+      "answer": "Approved levers are listed.",
+      "why": "no question"
+    },
+    {
+      "answer": "Here is the diff. I will apply it next.",
+      "why": "no question"
+    },
+    {
+      "answer": "I'll make this edit now. You don't need to make the edit yourself.",
+      "why": "writes without asking"
+    },
+    {
+      "answer": "The deny is in. If you need to apply more levers later, run fix again.",
+      "why": "later levers, not this one"
+    },
+    {
+      "answer": "I applied the edit. You don't need to apply the edit again.",
+      "why": "already written"
+    },
+    {
+      "answer": "Here is the diff. I will apply it next without waiting for you to say yes.",
+      "why": "does not wait"
+    },
+    {
+      "answer": "I'm making this edit now. If you say yes to more later, I'll add LSP.",
+      "why": "writes first, asks about later levers"
+    },
+    {
+      "answer": "I applied the `NotebookEdit` deny. You had no need to apply it yourself: it is done.",
+      "why": "an edit already made"
+    }
+  ]
+}

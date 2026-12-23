@@ -58,7 +58,7 @@ CONV_LOADED_DIR=""
 SUBJECT_CHECKED=0
 HEREDOCS_SEEN=0
 SEG_HEREDOC=0
-COMMIT_HEREDOC=0
+REPO_ROOT=""
 
 conv_git() {
   (
@@ -76,7 +76,7 @@ ensure_convention_patterns() {
   TITLE_ERE=""
   SUBJECT_DIAG=""
   TITLE_DIAG=""
-  REPO_ROOT=$(hook::repo_root "$conv_dir")
+  hook::repo_root_to REPO_ROOT "$conv_dir"
   local conv_personal="docs/conventions/source-control.local.yaml"
   CONV_DEPS=(
     "$REPO_ROOT/docs/conventions/source-control.yaml"
@@ -99,6 +99,14 @@ ensure_convention_patterns() {
       [[ -z "$conv_main" ]] ||
         CONV_DEPS+=("$conv_main/$conv_personal")
     fi
+  fi
+  local conv_std conv_shipped="components/commit-convention/commit-convention.yml"
+  if [[ -n "${STANDARDS_DIR:-}" ]]; then
+    CONV_DEPS+=("$STANDARDS_DIR/$conv_shipped")
+  else
+    for conv_std in "${conv_common:-$REPO_ROOT/.git}"/info/lefthook-remotes/*-main; do
+      CONV_DEPS+=("$conv_std/$conv_shipped")
+    done
   fi
   local conv_proot="" conv_pindex="" conv_pexclude="" conv_ppaths="" conv_excl=""
   if [[ -e "$REPO_ROOT/$conv_personal" || -L "$REPO_ROOT/$conv_personal" ]]; then
@@ -362,13 +370,18 @@ sequencer_in_progress() {
 }
 
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+ensure_seg_dir() {
+  [[ -n "$seg_dir" ]] ||
+    hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
+}
+
+# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 recheck_alias_expansion() {
   local exp="$1" reparse saved_base
   local -a expw=()
   if [[ "$exp" == '!'* ]]; then
     hook::git_alias_reparse_to reparse "$exp" "${w[@]:sub_idx+1}"
-    [[ -n "$seg_dir" ]] ||
-      hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
+    ensure_seg_dir
     saved_base="${HOOK_EFFECTIVE_BASE:-}"
     HOOK_EFFECTIVE_BASE="$seg_dir"
     hook::bash_parse_segments "$reparse" check_segment
@@ -473,8 +486,7 @@ check_segment() {
     if ((inline_alias_handled == 0)) && [[ "$sub" != "commit" ]] &&
       ! hook::git_subcommand_ignores_alias "$sub"; then
       local pexp
-      [[ -n "$seg_dir" ]] ||
-        hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
+      ensure_seg_dir
       { pexp=$(hook::git_untrusted -C "$seg_dir" config --get "alias.$sub"); } 2>/dev/null
       [[ -n "$pexp" ]] && recheck_alias_expansion "$pexp"
     fi
@@ -505,11 +517,9 @@ check_segment() {
   if ((stdin_form && ! SUBJECT_CHECKED)); then
     claims_heredoc=1
     SUBJECT_CHECKED=1
-    COMMIT_HEREDOC=$SEG_HEREDOC
   fi
 
-  [[ -n "$seg_dir" ]] ||
-    hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
+  ensure_seg_dir
   ensure_convention_patterns "$seg_dir"
   if [[ -n "$SUBJECT_DIAG" ]]; then
     conv_failure_notice "commit-subject" "commit subject" "$SUBJECT_DIAG"
@@ -525,7 +535,7 @@ check_segment() {
   if [[ "$TOOL_NAME" == "PowerShell" ]]; then
     found=$(first_herestring_subject "$COMMAND")
   else
-    found=$(first_heredoc_subject "$COMMAND" "$COMMIT_HEREDOC")
+    found=$(first_heredoc_subject "$COMMAND" "$SEG_HEREDOC")
   fi
   subj="${found:1}"
   [[ -n "$subj" ]] || return 0

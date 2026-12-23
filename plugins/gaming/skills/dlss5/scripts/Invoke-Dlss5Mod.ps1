@@ -57,19 +57,19 @@ $PresetKeys = @{
     RestoreComputeSignature = @{ Section = 'Hotfix'; Type = 'bool' }; RestoreGraphicSignature = @{ Section = 'Hotfix'; Type = 'bool' }
     ShortcutKey = @{ Section = 'Menu'; Type = 'vk' }; FpsShortcutKey = @{ Section = 'Menu'; Type = 'vk' }
     FpsCycleShortcutKey = @{ Section = 'Menu'; Type = 'vk' }; FGShortcutKey = @{ Section = 'Menu'; Type = 'vk' }
-    ToggleKey = @{ Section = 'DlssNr'; Type = 'vk' }
-    Enabled = @{ Section = 'DlssNr'; Type = 'bool' }; AutoMask = @{ Section = 'DlssNr'; Type = 'bool' }
-    TransferStrength = @{ Section = 'DlssNr'; Type = 'number' }; ColourStrength = @{ Section = 'DlssNr'; Type = 'number' } # spellchecker:disable-line
-    WhitePointScale = @{ Section = 'DlssNr'; Type = 'number' }; MaxRatio = @{ Section = 'DlssNr'; Type = 'number' }
-    Intensity = @{ Section = 'DlssNr'; Type = 'number' }; LocalStructure = @{ Section = 'DlssNr'; Type = 'number' }
-    LocalTone = @{ Section = 'DlssNr'; Type = 'number' }; SkinStructure = @{ Section = 'DlssNr'; Type = 'number' }
-    Preset = @{ Section = 'DlssNr'; Type = 'uint' }; Style = @{ Section = 'DlssNr'; Type = 'uint' }
+}
+$NrKeys = @{
+    vk     = @('ToggleKey')
+    bool   = 'Enabled', 'AutoMask'
+    number = 'TransferStrength', 'ColourStrength', 'WhitePointScale', 'MaxRatio', 'Intensity', 'LocalStructure', 'LocalTone', 'SkinStructure' # spellchecker:disable-line
+    uint   = 'Preset', 'Style'
 }
 $W2Keys = @{
     bool   = 'SkinProtection', 'SkinToneEnabled', 'RunBeforeSR', 'FinishedPicture', 'HdrTransfer', 'DeferredDLSS', 'ResidualAcrossRR', 'Pass2AutoMask', 'Pass3AutoMask'
     number = 'SkinDetail', 'SkinColour', 'EnvironmentDetail', 'EnvironmentColour', 'ResidualAcrossRRBlend', 'WorkingScale', 'Pass2Intensity', 'Pass2LocalStructure', 'Pass2LocalTone', 'Pass2SkinStructure', 'Pass3Intensity', 'Pass3LocalStructure', 'Pass3LocalTone', 'Pass3SkinStructure' # spellchecker:disable-line
     uint   = 'Passes', 'PrivateUpscaler', 'Pass2Preset', 'Pass2Style', 'Pass3Preset', 'Pass3Style'
 }
+foreach ($t in $NrKeys.Keys) { foreach ($k in $NrKeys[$t]) { $PresetKeys[$k] = @{ Section = 'DlssNr'; Type = $t } } }
 foreach ($t in $W2Keys.Keys) { foreach ($k in $W2Keys[$t]) { $PresetKeys[$k] = @{ Section = 'DlssNr'; Type = $t; Builds = @('wilsjo2') } } }
 $HotkeyDefaults = [ordered]@{ ShortcutKey = '0x2D'; FpsShortcutKey = '0x21'; FpsCycleShortcutKey = '0x22'; FGShortcutKey = '0x23'; ToggleKey = '-1' }
 $PresetTypes = @{
@@ -142,33 +142,31 @@ function Root($d) {
 function ShortHash([string]$s, [int]$n) {
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($s))).Substring(0, $n).ToLowerInvariant()
 }
+function FileSha256($path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash }
 function GameKey($root) {
     $prefix = if ($root -match '\\steamapps\\common\\([^\\]+)') { $Matches[1] } else { Split-Path $root -Leaf }
     ($prefix -replace '[^A-Za-z0-9_-]', '_') + '_' + (ShortHash ($root.ToLowerInvariant()) 8)
 }
 function StateDir($root) { Join-Path $script:DataDir ('state\' + (GameKey $root)) }
+function BuildDir($build) { Join-Path $script:DataDir "builds\$build" }
+function New-ParentDir($path) { New-Item -ItemType Directory -Force -Path (Split-Path $path -Parent) | Out-Null }
 $JsonOpts = @{}; if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $JsonOpts.DateKind = 'String' }
 function LoadJson($p) { if (Test-Path -LiteralPath $p) { Get-Content -LiteralPath $p -Raw | ConvertFrom-Json @JsonOpts } }
-function Load-Snapshot($root) {
-    $s = LoadJson (Join-Path (StateDir $root) 'snapshot.json')
+function SaveJson($p, $value, [int]$depth = 2) { $value | ConvertTo-Json -Depth $depth | Set-Content -LiteralPath $p -Encoding utf8 }
+function Load-BuildMarker($build) { LoadJson (Join-Path (BuildDir $build) '.provisioned.json') }
+function Load-State($root, $name) {
+    $s = LoadJson (Join-Path (StateDir $root) $name)
     if ($s -and $s.gameDir -ne $root) { throw "state records gameDir '$($s.gameDir)', not '$root'; refusing" }
     $s
 }
-function Load-Manifest($root) {
-    foreach ($n in 'manifest.json', 'pending.json') {
-        $m = LoadJson (Join-Path (StateDir $root) $n)
-        if ($m) {
-            if ($m.gameDir -ne $root) { throw "state records gameDir '$($m.gameDir)', not '$root'; refusing" }
-            return $m
-        }
-    }
-}
+function Load-Snapshot($root) { Load-State $root 'snapshot.json' }
+function Load-Manifest($root) { foreach ($n in 'manifest.json', 'pending.json') { if ($m = Load-State $root $n) { return $m } } }
 
 function Tree($root) {
     $t = @{}
     foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
         $t[$f.FullName.Substring($root.Length + 1)] = @{
-            Length = $f.Length; Sha256 = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
+            Length = $f.Length; Sha256 = FileSha256 $f.FullName
         }
     }
     $t
@@ -292,7 +290,7 @@ function FileVer($path) {
 }
 function Test-Runtime($path) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return @{ Ok = $false; Reason = "missing: $path" } }
-    $h = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    $h = FileSha256 $path
     if ($h -eq $script:ModelHash) { return @{ Ok = $true; Hash = $h; Known = $true } }
     $sig = Get-AuthenticodeSignature -LiteralPath $path
     $ver = FileVer $path
@@ -320,12 +318,12 @@ function Get-LauncherBuild($root) {
     if ($a.buildid) { [pscustomobject]@{ launcher = 'Steam'; appId = $a.appid; buildId = $a.buildid; lastUpdated = $a.lastUpdated } }
 }
 
-function Assert-RegRead($err) { foreach ($x in $err) { if ($x.Exception -isnot [Management.Automation.ItemNotFoundException]) { throw $x.Exception } } }
+function Get-ReadError($err) { foreach ($x in $err) { if ($x.Exception -isnot [Management.Automation.ItemNotFoundException]) { $x } } }
 function RegProps($key) {
     if ($null -ne $script:Reg) { $v = $script:Reg[$key]; if ($v -is [Exception]) { throw $v }; return $v }
     $err = $null
     $p = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue -ErrorVariable err
-    Assert-RegRead $err
+    foreach ($x in Get-ReadError $err) { throw $x.Exception }
     if (-not $p) { return }
     $h = @{}
     foreach ($x in $p.PSObject.Properties) { if ($x.Name -notin 'PSPath', 'PSParentPath', 'PSChildName', 'PSDrive', 'PSProvider') { $h[$x.Name] = $x.Value } }
@@ -335,7 +333,7 @@ function RegKids($key) {
     if ($null -ne $script:Reg) { return @($script:Reg.Keys | Where-Object { $_.StartsWith("$key\") -and $_.Substring($key.Length + 1) -notmatch '\\' } | Sort-Object) }
     $err = $null
     @(Get-ChildItem -LiteralPath $key -ErrorAction SilentlyContinue -ErrorVariable err | ForEach-Object { "$key\$($_.PSChildName)" })
-    foreach ($x in $err) { if ($x.Exception -isnot [Management.Automation.ItemNotFoundException]) { $script:Unchecked += "registry: $($x.TargetObject) unreadable: $($x.Exception.Message)" } }
+    foreach ($x in Get-ReadError $err) { $script:Unchecked += "registry: $($x.TargetObject) unreadable: $($x.Exception.Message)" }
 }
 function Game($launcher, $name, $dir, $source) {
     $dir = "$dir".Trim().Trim('"') -replace '/', '\'
@@ -357,7 +355,7 @@ function ListDir($label, $path, [hashtable]$opts = @{}) {
     $pattern = $opts.Filter ?? '*'; $o = @{} + $opts; $o.Remove('Filter')
     $err = $null
     Get-ChildItem -LiteralPath $path @o -Force -ErrorAction SilentlyContinue -ErrorVariable err | Where-Object Name -like $pattern
-    foreach ($x in $err) { if ($x.Exception -isnot [Management.Automation.ItemNotFoundException]) { $script:Unchecked += "${label}: $(ErrorPath $x $path) unreadable: $($x.Exception.Message)" } }
+    foreach ($x in Get-ReadError $err) { $script:Unchecked += "${label}: $(ErrorPath $x $path) unreadable: $($x.Exception.Message)" }
 }
 function Find-SteamGames {
     $steam = (RegProps 'HKCU:\Software\Valve\Steam').SteamPath
@@ -599,7 +597,7 @@ function Merge-Preset($key, $layers) {
     }
     $p.ini = @($ini.Values)
     $dup = Get-HotkeyDup $ini
-    if ($dup) { throw "preset binds one key to several actions: $(($dup | ForEach-Object { ($_.Group.text | Sort-Object) -join ' and ' }) -join '; ')" }
+    if ($dup) { throw "preset binds one key to several actions: $(Format-HotkeyDup $dup)" }
     [pscustomobject]$p
 }
 function Merge-Ini($layers) {
@@ -619,6 +617,7 @@ function Get-HotkeyDup($ini) {
     }
     @($eff | Group-Object code | Where-Object Count -gt 1)
 }
+function Format-HotkeyDup($dup) { ($dup | ForEach-Object { ($_.Group.text | Sort-Object) -join ' and ' }) -join '; ' }
 function Get-Preset($key) {
     $layers = @(Get-PresetLayers $key)
     if ($key -and -not @($layers | Where-Object source -in 'shipped', 'local').Count) {
@@ -626,8 +625,7 @@ function Get-Preset($key) {
     }
     Merge-Preset $key $layers
 }
-function Find-Preset($root) {
-    $app = SteamAppId $root
+function Find-Preset($root, $app = (SteamAppId $root)) {
     foreach ($d in (Join-Path $script:DataDir 'presets'), $script:PresetDir) {
         foreach ($f in Get-ChildItem -LiteralPath $d -Filter '*.json' -File -ErrorAction SilentlyContinue) {
             $m = (LoadJson $f.FullName).match
@@ -677,11 +675,11 @@ function NormVal($v) {
 function Do-Snapshot($root, $lb) {
     $sp = Join-Path (StateDir $root) 'snapshot.json'
     $t = Tree $root
-    [pscustomobject]@{
+    SaveJson $sp ([pscustomobject]@{
         gameDir = $root; taken = (Get-Date).ToString('o'); launcherBuild = $lb
         dirs    = @($ModDirs | Where-Object { Test-Path -LiteralPath (Join-Path $root $_) -PathType Container })
         files   =@($t.Keys | Sort-Object | ForEach-Object { [pscustomobject]@{ Path = $_; Length = $t[$_].Length; Sha256 = $t[$_].Sha256 } })
-    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $sp -Encoding utf8
+    }) 4
     "snapshot: $($t.Count) files -> $sp"
 }
 
@@ -715,8 +713,8 @@ function Do-Apply($root) {
         if ($e -and ($err = Test-PresetValue $e.key $e.value $Build)) { throw "preset key $($e.key) ($($e.source) layer): $err. Remove it from that layer or apply another build; nothing was changed" }
     }
 
-    $src = Join-Path $script:DataDir "builds\$Build"
-    $marker = LoadJson (Join-Path $src '.provisioned.json'); $tag = $marker.tag
+    $src = BuildDir $Build
+    $marker = Load-BuildMarker $Build; $tag = $marker.tag
     $plan = [Collections.ArrayList]::new()
     foreach ($item in $files) {
         $p = Join-Path $src $item
@@ -752,17 +750,15 @@ function Do-Apply($root) {
     $pp = Join-Path $sd 'pending.json'
     $done = [Collections.ArrayList]::new()
     $savePending = {
-        [pscustomobject]@{ gameDir = $root; build = $Build; files = @($done | ForEach-Object { [pscustomobject]@{ Path = $_ } }) } |
-            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $pp -Encoding utf8
+        SaveJson $pp ([pscustomobject]@{ gameDir = $root; build = $Build; files = @($done | ForEach-Object { [pscustomobject]@{ Path = $_ } }) }) 4
     }
     & $savePending
-    $copied = [Collections.ArrayList]::new()
     try {
         foreach ($e in $plan) {
-            if ($script:FaultAfter -and $copied.Count -ge $script:FaultAfter) { throw 'injected copy fault' }
+            if ($script:FaultAfter -and $done.Count -ge $script:FaultAfter) { throw 'injected copy fault' }
             $d = Join-Path $root $e.To
-            New-Item -ItemType Directory -Force -Path (Split-Path $d -Parent) | Out-Null
-            [void]$copied.Add($d); [void]$done.Add($e.To); & $savePending
+            New-ParentDir $d
+            [void]$done.Add($e.To); & $savePending
             Copy-Item -LiteralPath $e.From -Destination $d
         }
         $edits = [ordered]@{}
@@ -774,14 +770,15 @@ function Do-Apply($root) {
         Edit-Ini (Join-Path $root 'OptiScaler.ini') @($edits.Values)
     }
     catch {
+        $copied = @($done | ForEach-Object { Join-Path $root $_ })
         $copied | ForEach-Object { Remove-Item -LiteralPath $_ -Force -ErrorAction SilentlyContinue }
         Remove-EmptyModDirs $root (Load-Snapshot $root)
         if (-not ($copied | Where-Object { Test-Path -LiteralPath $_ })) { Remove-Item -LiteralPath $pp -Force }
         throw
     }
 
-    $drv = try { (& nvidia-smi --query-gpu=driver_version --format=csv,noheader | Select-Object -First 1).Trim() } catch { 'unknown' }
-    [pscustomobject]@{
+    $drv = try { Get-DriverVersion } catch { 'unknown' }
+    SaveJson (Join-Path $sd 'manifest.json') ([pscustomobject]@{
         gameDir = $root; build = $Build; tag = $tag; buildSha256 = $marker.sha256; proxy = $Proxy; applied = (Get-Date).ToString('o'); driver = $drv
         launcher = $launch; launcherBuild = $lb; antiCheat = $acr; acknowledgement = $ack
         restoreComputeSignature = [bool]$RestoreComputeSignature
@@ -789,8 +786,8 @@ function Do-Apply($root) {
         preset = $pr
         runtimeHash = $rt.Hash; runtimeKnown = $rt.Known
         files = @($added | ForEach-Object {
-                [pscustomobject]@{ Path = $_; Sha256 = (Get-FileHash -LiteralPath (Join-Path $root $_) -Algorithm SHA256).Hash } })
-    } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $sd 'manifest.json') -Encoding utf8
+                [pscustomobject]@{ Path = $_; Sha256 = FileSha256 (Join-Path $root $_) } })
+    }) 8
     Remove-Item -LiteralPath $pp -Force
 
     "applied $Build $tag (proxy $Proxy, driver $drv) -> $root"
@@ -864,7 +861,7 @@ function Assert-Refresh($root, $mj, $gu) {
     if (-not $gu) { throw 'refusing refresh: this is not a launcher game update (a recorded build that changed, with only game files drifted). Run remove, show the user the drift, and use -Finish only on their request. Nothing was changed' }
     if ($ConfirmRefresh -ne $gu.Token) { throw "refusing refresh: the drift changed since the user saw it (confirmed '$ConfirmRefresh', now '$($gu.Token)'). Rerun status and show the new drift. Nothing was changed" }
     $script:Build = $mj.build; $script:Proxy = $mj.proxy; $script:Preset = $mj.preset.key; $script:RestoreComputeSignature = [bool]$mj.restoreComputeSignature
-    $src = Join-Path $script:DataDir "builds\$Build"
+    $src = BuildDir $Build
     $miss = @(@($BuildFiles[$Build]) + '.provisioned.json' | Where-Object { -not $_ -or -not (Test-Path -LiteralPath (Join-Path $src $_)) })
     if (-not $BuildFiles[$Build] -or $miss) { throw "refusing refresh: build $Build is not fully provisioned under $src (missing: $($miss -join ', ')); run /gaming:setup apply. Nothing was changed" }
     $null = Get-Preset $Preset
@@ -957,7 +954,7 @@ function Do-Capture($root) {
         }
     } while ($hit)
     $dup = Get-HotkeyDup (& $merged)
-    if ($dup) { "note: the preset layers already bind one key to several actions ($(($dup | ForEach-Object { ($_.Group.text | Sort-Object) -join ' and ' }) -join '; ')); apply refuses until one is rebound" }
+    if ($dup) { "note: the preset layers already bind one key to several actions ($(Format-HotkeyDup $dup)); apply refuses until one is rebound" }
     if (-not $took.Count) { 'nothing captured: no allow-listed key differs from what apply wrote, or every one conflicts' }
     else {
         $j = if ($old) { $old } elseif (@($layers | Where-Object source -eq 'shipped').Count) { [pscustomobject]@{} } else {
@@ -967,8 +964,8 @@ function Do-Capture($root) {
             }
         }
         $j | Add-Member -Force -NotePropertyName ini -NotePropertyValue @($ini.Values)
-        New-Item -ItemType Directory -Force -Path (Split-Path $lf -Parent) | Out-Null
-        $j | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $lf -Encoding utf8
+        New-ParentDir $lf
+        SaveJson $lf $j 6
         "captured $($took.Count) key(s) into local preset '$key' -> $lf"
         if ($j.match.exe) { "  matches on $($j.match.exe); check it is the game's executable" }
         $took.Values | ForEach-Object { "  $_" }
@@ -1015,11 +1012,12 @@ function Do-Reset($root) {
     try {
         Copy-Item -LiteralPath $stock -Destination $tmp -Force
         Edit-Ini $tmp $edits
-        $hash = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash
-        if ((Test-Path -LiteralPath $gi) -and (Get-FileHash -LiteralPath $gi -Algorithm SHA256).Hash -eq $hash) { return 'OptiScaler.ini already matches the stock ini plus the recorded preset; nothing to reset' }
-        $token = if (Test-Path -LiteralPath $gi) { (Get-FileHash -LiteralPath $gi -Algorithm SHA256).Hash.Substring(0, 12).ToLowerInvariant() } else { 'absent' }
+        $hash = FileSha256 $tmp
+        $giHash = if (Test-Path -LiteralPath $gi) { FileSha256 $gi }
+        if ($giHash -eq $hash) { return 'OptiScaler.ini already matches the stock ini plus the recorded preset; nothing to reset' }
+        $token = if ($giHash) { $giHash.Substring(0, 12).ToLowerInvariant() } else { 'absent' }
         if ($ConfirmReset -and $ConfirmReset -ne $token) { throw "OptiScaler.ini changed since the preview (previewed '$ConfirmReset', now '$token'); rerun reset without -ConfirmReset and show the user the new list. Nothing was written" }
-        $cur = if (Test-Path -LiteralPath $gi) { Read-Ini $gi } else { @{} }
+        $cur = if ($giHash) { Read-Ini $gi } else { @{} }
         $new = Read-Ini $tmp
         'reset discards these OptiScaler.ini values (now -> stock plus preset):'
         $diff = foreach ($k in @(@($cur.Keys) + @($new.Keys) | Sort-Object -Unique)) {
@@ -1033,7 +1031,7 @@ function Do-Reset($root) {
         Copy-Item -LiteralPath $tmp -Destination $gi -Force
         $own[0].Sha256 = $hash
         $mj | Add-Member -Force -NotePropertyName reset -NotePropertyValue (Get-Date).ToString('o')
-        $mj | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path (StateDir $root) 'manifest.json') -Encoding utf8
+        SaveJson (Join-Path (StateDir $root) 'manifest.json') $mj 8
         "reset: $gi rewritten to the stock $($mj.build) $($mj.tag) ini plus the recorded preset; manifest updated"
     }
     finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
@@ -1055,7 +1053,7 @@ function Do-Assess($root) {
     $gaps = $script:Unchecked
     $acr = Get-AntiCheat $root $launch $appId
     $pr = $null; $prErr = $null
-    try { $pr = Get-Preset (Find-Preset $root) } catch { $prErr = $_.Exception.Message }
+    try { $pr = Get-Preset (Find-Preset $root $appId) } catch { $prErr = $_.Exception.Message }
     $installed = try { if (($m = Load-Manifest $root).applied) { Get-PinState $m } } catch { "state unreadable: $($_.Exception.Message)" }
     $refusals = @()
     if (-not $hasExe) { $refusals += "no *.exe in $root; pass the directory that holds the game executable" }
@@ -1078,10 +1076,10 @@ function Do-Assess($root) {
 }
 
 function Install-Build($build, $zip, $pin) {
-    $h = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+    $h = FileSha256 $zip
     if ($h -ne $pin.Sha256) { throw "hash mismatch for $($pin.Asset): got $h, expected $($pin.Sha256); nothing extracted" }
     $allow = $BuildFiles[$build]
-    $dest = Join-Path $script:DataDir "builds\$build"
+    $dest = BuildDir $build
     $stage = "$dest.staging"
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -1092,7 +1090,7 @@ function Install-Build($build, $zip, $pin) {
             if (-not $e.Name -or ($rel -split '\\')[0] -notin $allow) { continue }
             $to = [IO.Path]::GetFullPath((Join-Path $stage $rel))
             if (-not $to.StartsWith("$stage\")) { throw "zip entry escapes the build dir: $($e.FullName)" }
-            New-Item -ItemType Directory -Force -Path (Split-Path $to -Parent) | Out-Null
+            New-ParentDir $to
             [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $to)
         }
     }
@@ -1100,8 +1098,7 @@ function Install-Build($build, $zip, $pin) {
     finally { $a.Dispose() }
     $missing = @($allow | Where-Object { -not (Test-Path -LiteralPath (Join-Path $stage $_)) })
     if ($missing) { Remove-Item -LiteralPath $stage -Recurse -Force; throw "zip lacks allow-listed entries: $($missing -join ', ')" }
-    [pscustomobject]@{ tag = $pin.Tag; asset = $pin.Asset; url = $pin.Url; sha256 = $h; provisioned = (Get-Date).ToString('o') } |
-        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage '.provisioned.json') -Encoding utf8
+    SaveJson (Join-Path $stage '.provisioned.json') ([pscustomobject]@{ tag = $pin.Tag; asset = $pin.Asset; url = $pin.Url; sha256 = $h; provisioned = (Get-Date).ToString('o') })
     if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction Stop }
     Move-Item -LiteralPath $stage -Destination $dest
     "provisioned $build ($($pin.Tag)) -> $dest"
@@ -1110,7 +1107,7 @@ function TempFile($ext) { Join-Path ([IO.Path]::GetTempPath()) ('dlss5-' + [guid
 function Do-ProvisionBuild($build) {
     $pin = $BuildPins[$build]
     if (-not $pin) { throw "unknown build '$build' (have: $($BuildPins.Keys -join ', '))" }
-    $marker = LoadJson (Join-Path $script:DataDir "builds\$build\.provisioned.json")
+    $marker = Load-BuildMarker $build
     if ($marker -and $marker.sha256 -eq $pin.Sha256) { return "already provisioned: $build ($($pin.Tag))" }
     $zip = TempFile '.zip'
     try {
@@ -1120,13 +1117,10 @@ function Do-ProvisionBuild($build) {
     finally { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
 }
 
-function Get-ScanRoots {
-    if ($null -ne $script:ScanRoots) { return @($script:ScanRoots) }
-    @(Find-Games | ForEach-Object installDir | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Sort-Object -Unique)
-}
-function Find-RuntimeCandidates {
+function Get-InstallDirs($games) { @($games | ForEach-Object installDir | Sort-Object -Unique) }
+function Find-RuntimeCandidates($roots) {
     $script:ScanGaps = @()
-    @(Get-ScanRoots | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | ForEach-Object {
+    @($roots | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | ForEach-Object {
             $err = $null
             Get-ChildItem -LiteralPath $_ -Recurse -File -Force -ErrorAction SilentlyContinue -ErrorVariable err | Where-Object Name -eq 'nvngx_dlssnr.dll'
             foreach ($x in $err) { $script:ScanGaps += "runtime scan: $(ErrorPath $x '') unreadable: $($x.Exception.Message)" }
@@ -1135,8 +1129,7 @@ function Find-RuntimeCandidates {
 function Do-Discover {
     $games = Find-Games
     $unchecked = $script:Unchecked
-    if ($null -eq $script:ScanRoots) { $script:ScanRoots = @($games | ForEach-Object installDir | Sort-Object -Unique) }
-    $cands = Find-RuntimeCandidates
+    $cands = Find-RuntimeCandidates @($script:ScanRoots ?? (Get-InstallDirs @($games)))
     [pscustomobject]@{
         games = @($games | Sort-Object launcher, name); unchecked = @($unchecked) + @($script:ScanGaps)
         runtimeCandidates = @($cands | ForEach-Object {
@@ -1148,18 +1141,17 @@ function Do-Discover {
 }
 function Place-Runtime($file, $kind, $from) {
     $dest = Join-Path $script:DataDir 'runtime\nvngx_dlssnr.dll'
-    New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+    New-ParentDir $dest
     Copy-Item -LiteralPath $file -Destination $dest -Force
     $rt = Test-Runtime $dest
-    [pscustomobject]@{ source = $kind; from = $from; sha256 = $rt.Hash; known = $rt.Known; provisioned = (Get-Date).ToString('o') } |
-        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $script:DataDir 'runtime\.provisioned.json') -Encoding utf8
+    SaveJson (Join-Path $script:DataDir 'runtime\.provisioned.json') ([pscustomobject]@{ source = $kind; from = $from; sha256 = $rt.Hash; known = $rt.Known; provisioned = (Get-Date).ToString('o') })
     "runtime placed from $kind ($from) -> $dest"
 }
 function Do-ProvisionRuntime {
     $rt = Test-Runtime $script:RuntimeDll
     if ($rt.Ok) { return "runtime ok: $($script:RuntimeDll)" }
     if ($script:RuntimeDllConfigured) { throw "configured runtime_dll refused: $($rt.Reason). Fix or unset runtime_dll." }
-    $cands = Find-RuntimeCandidates
+    $cands = Find-RuntimeCandidates @($script:ScanRoots ?? (Get-InstallDirs @(Find-Games)))
     $notes = @($script:ScanGaps)
     $ok = @()
     foreach ($c in $cands) {
@@ -1205,6 +1197,7 @@ function Probe($item, $source, [scriptblock]$get) {
     catch { [pscustomobject]@{ item = $item; found = $null; source = $source; checked = $null; error = $_.Exception.Message } }
 }
 function Tool($name) { if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { throw "$name not on PATH" }; $name }
+function Get-DriverVersion { $smi = Tool $script:Smi; (& $smi --query-gpu=driver_version --format=csv,noheader | Select-Object -First 1).Trim() }
 function GhApi($path, $jq) {
     $gh = Tool $script:Gh
     $o = & $gh api $path --jq $jq 2>&1
@@ -1228,13 +1221,13 @@ function Do-Refetch {
     $fmt = '"\(.tag_name)\(if .prerelease then " (prerelease)" else "" end)"'
     $rel = ".[] | $fmt"
     $items = @(
-        foreach ($r in $ForkRepos.dagherbou, $ForkRepos.wilsjo2) { Probe $r 'gh api releases' { GhApi "repos/$r/releases" $rel } }
+        foreach ($k in $ForkRepos.Keys | Sort-Object) { $r = $ForkRepos[$k]; Probe $r 'gh api releases' { GhApi "repos/$r/releases" $rel } }
         Probe 'renodx-dlss5' 'gh api releases' { GhApi 'repos/RankFTW/rhi-repo/releases?per_page=100' ('.[] | select(.tag_name | startswith("renodx-dlss5-")) | ' + $fmt) }
         Probe 'optiscaler/OptiScaler' 'gh api releases/latest' { GhApi 'repos/optiscaler/OptiScaler/releases/latest' '.tag_name' }
         foreach ($n in 1116, 1158) {
             Probe "OptiScaler PR #$n" 'gh api pulls' { GhApi "repos/optiscaler/OptiScaler/pulls/$n" '"\(.state) merged=\(.merged)"' }
         }
-        Probe 'GeForce driver' 'nvidia-smi' { $s = Tool $script:Smi; (& $s --query-gpu=driver_version --format=csv,noheader | Select-Object -First 1).Trim() }
+        Probe 'GeForce driver' 'nvidia-smi' { Get-DriverVersion }
         Probe 'GeForce driver (published)' 'NVIDIA driver lookup' {
             $d = ((& $script:HttpGet $NvDriverUrl) | ConvertFrom-Json).IDS.downloadInfo | Where-Object { $_.IsWHQL -in '1', 1, $true -and $_.IsBeta -in '0', 0, $false } | Select-Object -First 1
             if ($d.Version) { "$($d.Version) ($($d.ReleaseDateTime))" }
@@ -1251,7 +1244,7 @@ function Do-Refetch {
         $_
     }
     $out = [pscustomobject]@{ checked = (Get-Date).ToString('o'); items = $items; pinAdvice = @(Get-PinAdvice) } | ConvertTo-Json -Depth 4
-    New-Item -ItemType Directory -Force -Path (Split-Path $cp -Parent) | Out-Null
+    New-ParentDir $cp
     Set-Content -LiteralPath $cp -Value $out -Encoding utf8
     $out
 }
@@ -1273,7 +1266,7 @@ function SameTree($a, $b) {
     $true
 }
 function Put($path, $text) {
-    New-Item -ItemType Directory -Force -Path (Split-Path $path -Parent) | Out-Null
+    New-ParentDir $path
     Set-Content -LiteralPath $path -Value $text -NoNewline
 }
 function New-PeFixture([string]$Path, [int]$Magic = 0x20b, [int]$Machine = 0x8664, [string[]]$Imports = @(), [string[]]$DelayImports = @(), [string[]]$Exports = @(), [switch]$Clr, [switch]$VaDelay) {
@@ -1301,7 +1294,7 @@ function New-PeFixture([string]$Path, [int]$Magic = 0x20b, [int]$Machine = 0x866
         for ($i = 0; $i -lt $k; $i++) { W32 (0x628 + 4 * $i) (AddName $sorted[$i]); W16 ($ord + 2 * $i) $i; W32 ($eat + 4 * $i) 0x1D00 }
     }
     if ($Clr) { W32 ($dd + 112) 0x1D00; W32 ($dd + 116) 72 }
-    New-Item -ItemType Directory -Force -Path (Split-Path $Path -Parent) | Out-Null
+    New-ParentDir $Path
     [IO.File]::WriteAllBytes($Path, $b)
 }
 
@@ -1322,10 +1315,13 @@ function Do-Selftest {
         if ($url -match '/app/(\d+)/' -and $script:SteamPages[$Matches[1]] -and $headers.Cookie -eq $SteamCookie) { return $script:SteamPages[$Matches[1]] }
         throw "offline fixture: $url"
     }
+    function Set-Ack($name, $reviewId) {
+        $script:AcceptAntiCheatRisk = $name; $script:AntiCheatReviewId = $reviewId
+        $script:AntiCheatResearch = 'fixture research'; $script:AntiCheatSources = @('https://example.com/r')
+    }
     function Ack($d) {
         $a = (Do-Assess $d) | ConvertFrom-Json
-        $script:AcceptAntiCheatRisk = $a.gameName; $script:AntiCheatReviewId = $a.antiCheat.reviewId
-        $script:AntiCheatResearch = 'fixture research'; $script:AntiCheatSources = @('https://example.com/r')
+        Set-Ack $a.gameName $a.antiCheat.reviewId
     }
     try {
         $docs = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Gaming\dlss5'
@@ -1780,7 +1776,7 @@ public sealed class Dlss5DirHandle : IDisposable {
         $before = Tree $ag
         $script:AcceptAntiCheatRisk = $null
         Assert 'ack required: a signal refuses without an acknowledgement' (Throws { Do-Apply $ag } "*anti-cheat status 'signals'*-AcceptAntiCheatRisk*")
-        $script:AcceptAntiCheatRisk = 'Ack Game'; $script:AntiCheatResearch = 'r'; $script:AntiCheatSources = @('https://example.com/r'); $script:AntiCheatReviewId = $aa.antiCheat.reviewId
+        Set-Ack 'Ack Game' $aa.antiCheat.reviewId
         Assert 'ack mismatched: another name refuses' (Throws { Do-Apply $ag } '*does not match the game name*')
         $script:AcceptAntiCheatRisk = "tom clancy's ack game"; $script:AntiCheatReviewId = 'stale'
         Assert 'ack with a stale review id refuses' (Throws { Do-Apply $ag } '*changed since the review*')
@@ -1825,12 +1821,11 @@ public sealed class Dlss5DirHandle : IDisposable {
         $ta = "$tmp\twinA\Twin\Win64"; $tb = "$tmp\twinB\Twin\Win64"
         foreach ($t in $ta, $tb) { Put "$t\twin.exe" 'exe'; Put "$t\nvngx_dlss.dll" 'dlss' }
         $taa = (Do-Assess $ta) | ConvertFrom-Json
-        $script:AcceptAntiCheatRisk = $taa.gameName; $script:AntiCheatResearch = 'r'; $script:AntiCheatSources = @('https://example.com/r'); $script:AntiCheatReviewId = $taa.antiCheat.reviewId
+        Set-Ack $taa.gameName $taa.antiCheat.reviewId
         Assert 'ack bound to the game: a same-named twin elsewhere refuses' ($taa.gameName -eq ((Do-Assess $tb) | ConvertFrom-Json).gameName -and (Throws { Do-Apply $tb } '*changed since the review*') -and -not (Test-Path -LiteralPath (StateDir $tb)))
-        $script:AcceptAntiCheatRisk = 'Clean Game'; $script:AntiCheatResearch = 'r'; $script:AntiCheatSources = @('https://example.com/r'); $script:AntiCheatReviewId = $ua.antiCheat.reviewId
+        Set-Ack 'Clean Game' $ua.antiCheat.reviewId
         $script:SteamPages['222'] = '<div id="agecheck">'
         Assert 'ack bound to the review: a different unchecked source refuses' (Throws { Do-Apply $cg } "*changed since the review*Steam store page*")
-        $script:AcceptAntiCheatRisk = 'Clean Game'; $script:AntiCheatResearch = 'r'; $script:AntiCheatSources = @('https://example.com/r'); $script:AntiCheatReviewId = $ua.antiCheat.reviewId
         $script:SteamPages['222'] = '<div class="apphub_AppName">Clean Game</div><div class="anticheat_section"><div class="anticheat_name">BattlEye</div></div>'
         $before = Tree $cg
         Assert 'ack bound to the review: a signal found after it refuses and writes nothing' ((Throws { Do-Apply $cg } '*changed since the review*BattlEye*') -and (SameTree (Tree $cg) $before) -and -not (Test-Path -LiteralPath (StateDir $cg)))

@@ -15,6 +15,7 @@ Bias only: blur, sharpening and tone levels stay as the drawing has them (refere
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 import measure
 import workdir
@@ -40,15 +41,14 @@ def next_bias(tried, b, max_ratio, step):
     return None if nb in tried or not -0.2 <= nb <= 0.5 else nb
 
 
-def best(tried):
-    rows = sorted(
+def best(tried: dict[float, Any]) -> tuple[float, Any]:
+    return min(
         tried.items(),
         key=lambda br: (
             not ok(br[1]),
             br[1]["xor"] if ok(br[1]) else measure.xor_floor(br[1]),
         ),
     )
-    return rows[0]
 
 
 def main(argv=None):
@@ -64,23 +64,18 @@ def main(argv=None):
     ap.add_argument("--playwright-core", type=render.prereq.playwright_dir)
     a = ap.parse_args(argv)
     work = a.work.resolve()
-    k0, k1 = map(int, a.only.split("-")) if a.only else (0, 10**9)
-    ks = [
-        k
-        for k, *_ in json.loads(Path(workdir.index(work)).read_text(encoding="utf-8"))[
-            "drawings"
-        ]
-        if k0 <= k <= k1
-    ]
+    k0, k1 = workdir.only_range(a.only)
+    ks: list[int] = [k for k, *_ in workdir.drawings(work) if k0 <= k <= k1]
     start = {
         k: a.start
         if a.start is not None
-        else json.loads(Path(workdir.trace(work, k)).read_text(encoding="utf-8"))
+        else json.loads(workdir.trace(work, k).read_text(encoding="utf-8"))
         .get("brush", {})
         .get("bias", BRUSH["bias"])
         for k in ks
     }
-    tried, cand = {k: {} for k in ks}, dict(start)
+    tried: dict[int, dict[float, Any]] = {k: {} for k in ks}
+    cand = start
     out = workdir.out(work, "fit")
     workdir.rep(work, "fit").mkdir(parents=True, exist_ok=True)
     for rnd in range(a.rounds):
@@ -93,7 +88,7 @@ def main(argv=None):
             work,
             list(cand),
             workdir.rep(work, "fit"),
-            measure.ReplicaOptions(
+            render.RenderOptions(
                 query="brushes=fit-brushes.json",
                 workers=a.workers,
                 playwright_core=a.playwright_core,
@@ -113,10 +108,9 @@ def main(argv=None):
         "| k | start bias | fit bias | src/rep | xor % | xor/floor | ssim | ssim_e | pass | tried |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
-    fit = {}
-    for k in ks:
-        b, r = best(tried[k])
-        fit[k] = b
+    chosen = {k: best(tried[k]) for k in ks}
+    fit = {k: b for k, (b, _) in chosen.items()}
+    for k, (b, r) in chosen.items():
         lines.append(
             f"| {k} | {start[k]:.2f} | {b:.2f} | {ratio(r):.2f} | {r['xor']:.3f} | {measure.xor_floor(r):.2f} | {r['ssim']:.4f} | "
             f"{r['ssim_e']:.4f} | {'yes' if ok(r) else 'NO'} | {' '.join(f'{x:.2f}' for x in sorted(tried[k]))} |"
@@ -142,7 +136,7 @@ def main(argv=None):
         run = [k]
     path.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     print(f"appended to {path}; apply with extract.py {work} --apply")
-    return 0 if all(ok(best(tried[k])[1]) for k in ks) else 1
+    return 0 if all(ok(r) for _, r in chosen.values()) else 1
 
 
 if __name__ == "__main__":

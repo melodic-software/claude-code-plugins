@@ -3,6 +3,15 @@
 All notable changes to the `docs-naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.8] - 2026-12-23
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Share one copy of the repository root and root scope checks between the scripts. Output is unchanged.
+
 ## [0.11.7] - 2026-12-22
 
 ### Changed

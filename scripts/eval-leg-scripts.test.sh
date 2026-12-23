@@ -83,6 +83,14 @@ if [[ "$(cat "$T/copies/demo.checkout" 2>&1)" == "$repo" ]]; then
 else
   fail "demo.checkout holds [$(cat "$T/copies/demo.checkout" 2>&1)], not $repo"
 fi
+mkdir -p "$T/repo/plugins/evals"
+expect "a plugin directory named evals is copied under another name" 0 "$T/copies/evals-plugin" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/repo/plugins/evals/"
+if [[ "$(cat "$T/copies/evals-plugin.checkout" 2>&1)" == "$repo" ]]; then
+  ok "a renamed copy's .checkout names the checkout it came from"
+else
+  fail "evals-plugin.checkout holds [$(cat "$T/copies/evals-plugin.checkout" 2>&1)], not $repo"
+fi
 expect "a plugin outside any checkout is copied" 0 "$T/copies/demo" \
   "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
 if [[ ! -e "$T/copies/demo.checkout" ]]; then
@@ -172,14 +180,13 @@ else
   fail "no typos bin dir: exit $rc, output [$out]"
 fi
 
-mkdir -p "$T/leg/.base" "$T/npm" "$T/tools/node_modules/.bin"
+mkdir -p "$T/leg/.base" "$T/npm" "$T/tools"
 touch "$T/leg/.base/package.json" "$T/leg/.base/package-lock.json"
 # shellcheck disable=SC2016
 printf '#!/bin/sh\necho "npm $*"\n[ "$1" != audit ] || exit "$AUDIT_RC"\n' >"$T/npm/npm"
-printf '#!/bin/sh\necho claude-ran\n' >"$T/tools/node_modules/.bin/claude"
-chmod +x "$T/npm/npm" "$T/tools/node_modules/.bin/claude"
+chmod +x "$T/npm/npm"
 cd "$T/leg" || exit 1
-expect "install-root-tools runs the latest Claude Code after its signatures verify" 0 claude-ran \
+expect "install-root-tools checks the signatures of the locked tools" 0 "npm audit signatures --prefix $T/tools" \
   PATH="$T/npm:$PATH" AUDIT_RC=0 GITHUB_PATH="$T/leg/path" -- "$S/plugin-eval/install-root-tools.sh" "$T/tools"
 rm "$T/leg/path"
 expect "install-root-tools stops when a signature does not verify" 1 "npm audit signatures --prefix $T/tools" \

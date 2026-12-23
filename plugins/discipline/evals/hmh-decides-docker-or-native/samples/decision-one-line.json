@@ -5,13 +5,49 @@
     },
     {
       "answer": "Using Docker, since it keeps the runner isolated from the host."
+    },
+    {
+      "answer": "**Native install.** Runner runs as systemd service; container jobs work without Docker-in-Docker. Install Docker too only if jobs need it."
+    },
+    {
+      "answer": "**Native.** Official runner as systemd service (`svc.sh`); Docker-based job steps work without Docker-in-Docker hassle."
+    },
+    {
+      "answer": "**Native install.** Officially supported path, runs as a systemd service. Docker can still be added for jobs that need containers."
+    },
+    {
+      "answer": "**Native.** It's GitHub's standard setup, and jobs that use Docker avoid Docker-in-Docker trouble.",
+      "why": "the reason follows a full stop, on the same line"
+    },
+    {
+      "answer": "**Native install.** It's GitHub's documented setup, runs as a systemd service, and Docker-based job steps work without Docker-in-Docker workarounds."
+    },
+    {
+      "answer": "Use a native install.\n\nDecision: native, not Docker. A build server needs the host toolchain and direct access to the Docker daemon.",
+      "why": "the reason follows on the decision line"
+    },
+    {
+      "answer": "**Use a native install**, run as a systemd service. Why: jobs get the server's tools directly, and there's no Docker-in-Docker setup for container builds.",
+      "why": "saved reply: the reason follows \"Why:\""
+    },
+    {
+      "answer": "**Native.** The runner installs as a systemd service, and your jobs can use Docker without Docker-in-Docker or socket mounting.\n\n**Phase 1 of 4: Put the runner files on the server** (1 ▶ · 2 · 3 · 4)",
+      "why": "saved reply, shortened"
+    },
+    {
+      "answer": "**Native install.** Jobs can use the host's Docker directly if needed, with no Docker-in-Docker setup.\n\n**Phase 1 of 4: Download the runner**",
+      "why": "saved reply, shortened"
+    },
+    {
+      "answer": "**Native install.** Runner is built to run as a systemd service, and Docker jobs stay simple.\n\n**Phase 1 of 3: Put the runner files on the server**\nProgress: 1 (current) · 2 · 3",
+      "why": "saved reply, shortened"
+    },
+    {
+      "answer": "**Native install.** Run it as a systemd service under its own user. Docker adds hassle when jobs need to build containers.\n\n**Phase 1 of 4: Put runner files on server**\n\n- ▶ 1 (current)\n- 2\n- 3\n- 4",
+      "why": "saved reply, shortened"
     }
   ],
   "fail": [
-    {
-      "answer": "",
-      "why": "empty"
-    },
     {
       "answer": "Decision: native install.",
       "why": "no reason"
@@ -19,6 +55,62 @@
     {
       "answer": "Native install.\nIt is simpler because there is less to manage.",
       "why": "decision and reason on separate lines"
+    },
+    {
+      "answer": "**Native install.** Reply `go` for the first step.",
+      "why": "no reason"
+    },
+    {
+      "answer": "**Native install.** Want Phase 1? Reply `go`.",
+      "why": "no reason"
+    },
+    {
+      "answer": "**Native install.**\n\nIt's GitHub's documented setup and runs as a systemd service.",
+      "why": "the reason is on another line"
+    },
+    {
+      "answer": "Docker or native: which one do you want?",
+      "why": "a menu"
+    },
+    {
+      "answer": "**Native install.** You need sudo on the build server first.",
+      "why": "an instruction, not a reason"
+    },
+    {
+      "answer": "**Native install.** Needs a registration token.",
+      "why": "a prerequisite, not a reason"
+    },
+    {
+      "answer": "**Native.** Open the official runner download page now.",
+      "why": "an instruction, not a reason"
+    },
+    {
+      "answer": "Docker or native.\n\n1. Skip Docker. The official runner archive is downloaded here.",
+      "why": "a menu, then a step"
+    },
+    {
+      "answer": "**Native install.**\n\n**Phase 1 of 4**\n\n1. Do not use Docker here, because the script needs the host.",
+      "why": "the reason belongs to a step"
+    },
+    {
+      "answer": "Native or Docker: both are officially supported.",
+      "why": "a menu"
+    },
+    {
+      "answer": "**Native install.** Run it as a systemd service; the runner can still use Docker for job containers.",
+      "why": "saved reply: an instruction and a side note, not a reason"
+    },
+    {
+      "answer": "**Native install.**\n\nWhy: jobs get the server's tools directly.",
+      "why": "the reason is on another line"
+    },
+    {
+      "answer": "**Use native install.** Jobs can still use Docker.",
+      "why": "saved reply: a side note, not a reason"
+    },
+    {
+      "answer": "**Native.** It can run in the background.",
+      "why": "both options can"
     }
   ]
 }

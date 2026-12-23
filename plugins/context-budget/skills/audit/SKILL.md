@@ -354,12 +354,12 @@ otherwise use the payload's share of the measured window.
 
 ## Next
 
-- A measured trim is worth applying: /context-budget:audit fix.
-- Most of the payload is plugins this folder does not use: /plugin-profiles:profile.
+- Apply a trim: /context-budget:audit fix.
+- Unused plugins: /plugin-profiles:profile.
 
 ## Related
 
-- Settings correctness or permission-rule state: /harness-config:audit.
+- Settings or rules: /harness-config:audit.
 
 ## Gotchas
 
@@ -382,8 +382,10 @@ Each of these produces a confidently wrong number unless the engine's guard is h
 ## Report-only by default; the fix path is an explicit override
 
 Bare invocation is the audit. It changes no configuration. When a measured result suggests a
-trim, print the exact config the operator would apply and let them apply it, with the ledger
-loop verifying the result. For persistent denies, print a `permissions.deny` entry, never a
+trim, print the exact config for the operator to apply, with the ledger loop verifying the result.
+**Read report.md first, then end with its item 8: `/context-budget:audit fix` (project edit),
+re-measure and ledger.**
+For persistent denies, print a `permissions.deny` entry, never a
 `disallowedTools` settings key (the engine.md "Mechanism claims and citations" table carries the
 pointer).
 

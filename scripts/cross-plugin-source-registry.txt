@@ -124,10 +124,6 @@ evals/fixtures/repo-scaffold-guard.sh
 # components/issue-body-contract/contract.json in melodic-software/standards.
 reference/issue-body-contract.json
 
-# Dedicated check: the managed-files guard. Cluster line for the duplication audit: the
-# synced repository copy and the synced plugin copies.
-docs/contracts/issue-body/contract.json -> plugins/*/reference/issue-body-contract.json
-
 # Dedicated check: scripts/gitleaks-vendor-copies.test.sh. The license that
 # travels with the vendored gitleaks rules. Canonical:
 # vendor/gitleaks/LICENSE-gitleaks.

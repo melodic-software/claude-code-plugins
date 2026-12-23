@@ -127,32 +127,32 @@ _bupm_rest_path() {
   fi
   p="${p%/}"
   [[ "$p" == repositories/*/* ]] && p="repos/repository-id:/${p#repositories/}"
-  if { [[ "$p" =~ ^repos/[^/]+/[^/]+/issues/[^/]+/labels$ ]] && { [[ "$m" == DELETE || "$m" == PUT ]] || ! _bupm_literal "$m"; }; } ||
-    { [[ "$p" =~ ^repos/[^/]+/[^/]+/issues/[^/]+$ && "${3-}" == 1 ]] && { [[ "$m" == PATCH || "$m" == POST ]] || ! _bupm_literal "$m"; }; }; then
+  if { [[ "$p" =~ ^repos/[^/]+/[^/]+/issues/[^/]+/labels$ ]] && _bupm_method_may "$m" DELETE PUT; } ||
+    { [[ "$p" =~ ^repos/[^/]+/[^/]+/issues/[^/]+$ && "${3-}" == 1 ]] && _bupm_method_may "$m" PATCH POST; }; then
     BUPM_LABELS_CLEAR="$2 $full"
     return 1
   fi
-  if [[ "$p" =~ ^repos/([^/]+/[^/]+)/issues/([^/]+)/labels/(.+)$ ]] && { [[ "$m" == DELETE ]] || ! _bupm_literal "$m"; }; then
+  if [[ "$p" =~ ^repos/([^/]+/[^/]+)/issues/([^/]+)/labels/(.+)$ ]] && _bupm_method_may "$m" DELETE; then
     local label="${BASH_REMATCH[3]}" lrepo="${BASH_REMATCH[1]}" lnum="${BASH_REMATCH[2]}"
     _bupm_literal "$label" && printf -v label '%b' "${label//%/\\x}"
     ((odd)) && lnum=""
     _bupm_unlabel_value "$label" rest "$lrepo" "$lnum" "$host"
     return 1
   fi
-  if [[ "$p" =~ ^repos/[^/]+/[^/]+/labels/(.+)$ ]] && { [[ "$m" == DELETE || "$m" == PATCH || "$m" == POST ]] || ! _bupm_literal "$m"; }; then
+  if [[ "$p" =~ ^repos/[^/]+/[^/]+/labels/(.+)$ ]] && _bupm_method_may "$m" DELETE PATCH POST; then
     local name="${BASH_REMATCH[1]}"
     _bupm_literal "$name" && printf -v name '%b' "${name//%/\\x}"
     _bupm_unlabel_value "$name" label
     return 1
   fi
   if ! _bupm_literal "$full"; then
-    { [[ "$m" == DELETE ]] || ! _bupm_literal "$m"; } && BUPM_UNLABEL_PATH_VAR=1
+    _bupm_method_may "$m" DELETE && BUPM_UNLABEL_PATH_VAR=1
     [[ ("$m" == PATCH || "$m" == POST) && ("${p,,}" == *label* || "$p" != */*) ]] && BUPM_UNLABEL_PATH_VAR=1
-    if [[ "${3-}" == 1 ]] && { [[ "$m" == PATCH || "$m" == PUT ]] || [[ "$m" == POST && "$p" != */labels && "$p" != */issues ]] || ! _bupm_literal "$m"; }; then
+    if [[ "${3-}" == 1 ]] && { _bupm_method_may "$m" PATCH PUT || [[ "$m" == POST && "$p" != */labels && "$p" != */issues ]]; }; then
       BUPM_LABELS_CLEAR="$2 $full, a path from an expansion with a labels field"
       return 1
     fi
-    if [[ ! "$p" =~ $route_re && "$_bupm_joined" =~ $_bupm_rest_re ]] && { [[ "$m" == PUT ]] || ! _bupm_literal "$m"; }; then
+    if [[ ! "$p" =~ $route_re && "$_bupm_joined" =~ $_bupm_rest_re ]] && _bupm_method_may "$m" PUT; then
       BUPM_FORM="rest-merge"
       BUPM_UNRESOLVED="the route $full is not literal, and the command holds a merge route"
       return 0
@@ -561,7 +561,7 @@ _bupm_gh_group() {
         if [[ -z "$w" && ("$v" == edit || "$v" == delete) ]]; then w="$v"; else args+=("$v"); fi
       done
       if ((hits == 0)); then
-        [[ "$w" == edit ]] && _bupm_label_edit pr "" ${args[@]+"${args[@]}"}
+        [[ "$w" == edit ]] && _bupm_label_edit pr ${args[@]+"${args[@]}"}
         [[ -n "$w" ]] && _bupm_label_name ${args[@]+"${args[@]}"}
         [[ -z "$w" && "$_bupm_bare" == *remove-label* ]] && BUPM_UNLABEL_VAR=1
       fi
@@ -577,7 +577,7 @@ _bupm_gh_group() {
     BUPM_UNRESOLVED="the gh pr flag $BUPM_AT_VAR before the subcommand is not literal"
     return 0
   fi
-  [[ "$kind" == issue ]] && ((${#BUPM_AT[@]} == 0)) && _bupm_label_edit issue "" "$@"
+  [[ "$kind" == issue ]] && ((${#BUPM_AT[@]} == 0)) && _bupm_label_edit issue "$@"
   for i in ${BUPM_AT[@]+"${BUPM_AT[@]}"}; do
     w="${*:i+1:1}"
     args=("${@:1:i}" "${@:i+2}")
@@ -586,7 +586,7 @@ _bupm_gh_group() {
     hits=0 merges=0
     for v in "${subs[@]}"; do
       case "$kind $v" in
-        'pr edit') ((++hits)) && _bupm_label_edit pr "" ${args[@]+"${args[@]}"} ;;
+        'pr edit') ((++hits)) && _bupm_label_edit pr ${args[@]+"${args[@]}"} ;;
         'pr merge')
           ((++hits))
           ((merges++)) && ((++BUPM_EXTRA_MERGES))
@@ -598,7 +598,7 @@ _bupm_gh_group() {
           { _bupm_gh_stack_merge ${args[@]+"${args[@]}"} || [[ "$w" != merge ]]; } && rc=0
           ;;
         'label edit' | 'label delete') _bupm_label_name ${args[@]+"${args[@]}"} ;;
-        issue\ *) _bupm_label_edit issue "" ${args[@]+"${args[@]}"} ;;
+        issue\ *) _bupm_label_edit issue ${args[@]+"${args[@]}"} ;;
         *) ;;
       esac
     done
@@ -648,12 +648,11 @@ else
   _bupm_joined="${_bupm_lc//$'\\\n'/}"
   _bupm_bare="${_bupm_joined//[\"\'\\]/}"
   _bupm_pre_re='merge|enqueue|pr-verify-failed|removelabelsfromlabelable|remove-label|labels/|label[[:space:]]+(delete|edit)|needs-human|needs-session|outside-actor|issues/[^[:space:]]*labels|labels(\[\])?[=:]|clearlabels|labelids|deletelabel|updatelabel'
-  [[ "$_bupm_joined" =~ $_bupm_pre_re || "$_bupm_bare" =~ $_bupm_pre_re ]] || exit 0
+  [[ "$_bupm_bare" =~ $_bupm_pre_re ]] || exit 0
   # shellcheck source=merge-guard-holds.sh
   source "$_HOOK_SELF/merge-guard-holds.sh" || exit 70
-  [[ "$_bupm_lc" == *gh_repo* || "$_bupm_bare" == *gh_repo* ||
-    "$_bupm_lc" == *gh_host* || "$_bupm_bare" == *gh_host* ]] && BUPM_GHREPO=1
-  [[ "$_bupm_lc" == *gh_host* || "$_bupm_bare" == *gh_host* || "$_bupm_bare" == *--hostname* ]] && BUPM_HOSTNAMED=1
+  [[ "$_bupm_bare" == *gh_repo* || "$_bupm_bare" == *gh_host* ]] && BUPM_GHREPO=1
+  [[ "$_bupm_bare" == *gh_host* || "$_bupm_bare" == *--hostname* ]] && BUPM_HOSTNAMED=1
   # shellcheck disable=SC2016  # the backticks are literal regex text
   _bupm_rest_re='pulls/([^/[:space:]`]|`[^`]*`)+/(ccr/auto_)?merge'
   _bupm_word="(\"[^\"]*\"|'[^']*'|[^-[:space:]][^[:space:]]*)"
@@ -798,7 +797,6 @@ _bupm_api() {
   BUPM_OUT="$MG_OUT" BUPM_ERR="$MG_ERR"
   return "$rc"
 }
-_bupm_urlencode() { _mg_urlencode "$@"; }
 
 _bupm_unchecked() {
   local what="this pull request"
@@ -954,7 +952,7 @@ if [[ "$BUPM_FORM" == gh-pr-merge ]]; then
     [[ -n "$_bupm_branch" ]] || _bupm_refuse_target "no PR was named and the current branch could not be read"
   fi
   if [[ -z "$BUPM_NUM" ]]; then
-    _bupm_urlencode _bupm_head "$_bupm_branch"
+    _mg_urlencode _bupm_head "$_bupm_branch"
     [[ "$_bupm_branch" == *:* ]] || _bupm_head="${BUPM_REPO%%/*}:$_bupm_head"
     _bupm_api "repos/$BUPM_REPO/pulls?state=open&head=$_bupm_head" --jq '.[0].number // empty' ||
       _bupm_pr_unreadable
@@ -990,7 +988,7 @@ if ((BUPM_ADMIN)); then
   if [[ "$_bupm_q" != true && "$_bupm_q" != false ]]; then
     if _bupm_api "repos/$BUPM_REPO/pulls/$BUPM_NUM" --jq '.base.ref // empty' && [[ -n "$BUPM_OUT" ]]; then
       _bupm_qref=""
-      _bupm_urlencode _bupm_qref "$BUPM_OUT"
+      _mg_urlencode _bupm_qref "$BUPM_OUT"
       if _bupm_api "repos/$BUPM_REPO/rules/branches/$_bupm_qref" --jq 'any(.[]?; .type == "merge_queue")'; then
         _bupm_q="$BUPM_OUT"
         [[ "$_bupm_q" == false ]] &&

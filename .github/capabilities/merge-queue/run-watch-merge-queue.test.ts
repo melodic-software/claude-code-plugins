@@ -12,6 +12,7 @@ import type { MergeQueueSnapshotReader, PullRequestQueueRecord } from "./github-
 import { createGitHubQueueReader } from "./github-queue-reader.ts";
 import type { PrEscalationPort } from "./pr-escalation-publisher.ts";
 import {
+  buildWatchdogHealthInput,
   findOldestActionableFragment,
   isActionableFragmentContent,
   runWatchMergeQueueCli,
@@ -127,6 +128,42 @@ test("findOldestActionableFragment ignores bump:none fragments and returns oldes
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("buildWatchdogHealthInput flags foreign pull requests and picks the latest removal for the current head", () => {
+  const removal = (reason: string, beforeCommitOid: string | null, createdAt: string) =>
+    Object.freeze({ reason, beforeCommitOid, createdAt });
+  const removalEvents = [
+    removal("failed_checks", SHA_A, "2026-12-17T02:00:00Z"),
+    removal("merge_conflict", null, "2026-12-17T02:00:00Z"),
+    removal("manual", SHA_B, "2026-12-17T03:00:00Z"),
+    removal("manual", SHA_A, "not-a-date"),
+  ];
+  const health = buildWatchdogHealthInput(
+    [
+      makeOpenPr({ number: 1, removalEvents }),
+      makeOpenPr({ number: 2, removalEvents, isCrossRepository: true }),
+      makeOpenPr({ number: 3, removalEvents, headRepositoryFullName: "someone/fork" }),
+      makeOpenPr({ number: 4, removalEvents, baseRepositoryFullName: null }),
+      makeOpenPr({ number: 5, headRefName: "release/plugins", isCrossRepository: true }),
+      makeOpenPr({ number: 6, headRefName: "release/plugins", removalEvents }),
+    ],
+    new Set([153232337]),
+    DEFAULT_MERGE_QUEUE_POLICY,
+    { repository: REPO, releaseBranch: "release/plugins", oldestUnconsumedFragment: null },
+  );
+  assert.deepEqual(
+    health.ejectedRegularPrs.map((pr) => [pr.number, pr.isCrossRepository, pr.lastRemovalReason]),
+    [
+      [1, false, "merge_conflict"],
+      [2, true, "merge_conflict"],
+      [3, true, "merge_conflict"],
+      [4, true, "merge_conflict"],
+    ],
+  );
+  assert.equal(health.openReleasePr?.number, 6);
+  assert.equal(health.openReleasePr?.ejectionCountOnHead, 2);
+  assert.equal(health.openReleasePr?.lastRemovalReason, "merge_conflict");
 });
 
 test("dry-run evaluates stale release PR, stale fragment, and stranded regular PR without writing", async () => {
@@ -268,13 +305,13 @@ test("live mode publishes blockers, escalates stranded PRs, and auto-closes frag
 
   assert.equal(report.dryRun, false);
   assert.equal(published.length, 1);
-  assert.equal(published[0].dedupeKey, "stale-release-pr:release/plugins");
+  assert.equal(published[0]?.dedupeKey, "stale-release-pr:release/plugins");
   assert.equal(escalated.length, 1);
-  assert.equal(escalated[0].prNumber, 22455);
-  assert.equal(escalated[0].dedupeKey, "merge-queue-stranded-pr");
-  assert.equal(escalated[0].label, "needs-session");
+  assert.equal(escalated[0]?.prNumber, 22455);
+  assert.equal(escalated[0]?.dedupeKey, "merge-queue-stranded-pr");
+  assert.equal(escalated[0]?.label, "needs-session");
   assert.equal(closed.length, 1);
-  assert.equal(closed[0].dedupeKey, "stale-unconsumed-fragment");
+  assert.equal(closed[0]?.dedupeKey, "stale-unconsumed-fragment");
 });
 
 test("skips all GitHub reads and writes when watchdog.enabled is false", async () => {
@@ -319,7 +356,7 @@ test("skips all GitHub reads and writes when watchdog.enabled is false", async (
 test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and queries release branch when open PR page is full", async () => {
   const closed: CloseBlockerRequest[] = [];
   const published: PublishBlockerRequest[] = [];
-  const readerFilters: { headBranch?: string; limit?: number }[] = [];
+  const readerFilters: { headBranch: string | undefined; limit: number | undefined }[] = [];
 
   const fillerPrs = Array.from({ length: 100 }, (_, index) =>
     makeOpenPr({ number: 1000 + index, headRefName: `feat/pr-${index}` }),
@@ -395,11 +432,11 @@ test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and
   );
 
   assert.equal(readerFilters.length, 2);
-  assert.equal(readerFilters[1].headBranch, "release/plugins");
+  assert.equal(readerFilters[1]?.headBranch, "release/plugins");
   assert.equal(published.length, 1);
-  assert.equal(published[0].dedupeKey, "stale-release-pr:release/plugins");
+  assert.equal(published[0]?.dedupeKey, "stale-release-pr:release/plugins");
   assert.equal(closed.length, 1);
-  assert.equal(closed[0].dedupeKey, "stale-unconsumed-fragment");
+  assert.equal(closed[0]?.dedupeKey, "stale-unconsumed-fragment");
   assert.equal(report.closedFragmentBlocker?.action, "closed");
 });
 
@@ -469,7 +506,7 @@ test("watchdog evaluates stale release PR and stranded regular PR across paginat
     },
   ];
 
-  const graphqlCalls: { query: string; first?: number; after?: string | null }[] = [];
+  const graphqlCalls: { query: string; first: number | undefined; after: string | null }[] = [];
   const reader = createGitHubQueueReader({
     repository: REPO,
     github: async (_method, _path, body) => {

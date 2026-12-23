@@ -29,7 +29,7 @@ from babysit_postmerge_constants import (
 from babysit_postmerge_models import (
     PostMergeReadError,
     Run,
-    _is_job_id,
+    _positive_id,
     _RunSearchCappedError,
     _stamp,
 )
@@ -189,7 +189,7 @@ def _attempt_fields(payload: Any) -> dict[str, Any]:
 
 
 def load_attempts(path: str, repo: str) -> dict[str, dict[str, Any]]:
-    data = json_object(json.loads(Path(path).read_text(encoding="utf-8")))
+    data = _read_json_object(path)
     attempts = data.get("attempts")
     if (
         data.get("version") != ATTEMPTS_VERSION
@@ -231,7 +231,7 @@ def _attempt_settled(
     return (
         bool(listed)
         and all(j.get("status") == "completed" for j in listed)
-        and all(_is_job_id(j.get("id")) and _failed_steps(j) for j in failed)
+        and all(_positive_id(j.get("id")) and _failed_steps(j) for j in failed)
     )
 
 
@@ -248,7 +248,7 @@ def _attempt_answer_valid(value: Any, head_sha: str) -> bool:
         and is_json_object(jobs)
         and all(
             is_json_object(job)
-            and _is_job_id(job.get("id"))
+            and _positive_id(job.get("id"))
             and isinstance(job.get("steps"), list)
             and bool(job["steps"])
             and all(
@@ -285,7 +285,7 @@ def _attempt_jobs_entry_usable(key: str, entry: Any, now: datetime) -> bool:
 
 
 def load_attempt_jobs(path: str, repo: str, now: datetime) -> dict[str, dict[str, Any]]:
-    data = json_object(json.loads(Path(path).read_text(encoding="utf-8")))
+    data = _read_json_object(path)
     entries = data.get("jobs")
     if (
         data.get("version") != ATTEMPTS_VERSION
@@ -300,33 +300,34 @@ def load_attempt_jobs(path: str, repo: str, now: datetime) -> dict[str, dict[str
     }
 
 
-def _write_carried(path: str, payload: dict[str, Any], label: str) -> None:
+def _replace_text(path: str, text: str) -> None:
+    """Write `text` to a temp file beside `path`, then `os.replace` it, so a
+    reader sees the old file or the new one, never part of one."""
     target = Path(path)
     tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
     try:
-        tmp.write_text(json.dumps(payload), encoding="utf-8")
+        tmp.write_text(text, encoding="utf-8")
         tmp.replace(target)
-    except OSError as exc:
-        print(f"{label} not written to {path}: {exc}", file=sys.stderr)
+    except OSError:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
+        raise
+
+
+def _write_carried(path: str, payload: dict[str, Any], label: str) -> None:
+    try:
+        _replace_text(path, json.dumps(payload))
+    except OSError as exc:
+        print(f"{label} not written to {path}: {exc}", file=sys.stderr)
 
 
 def _replace_json(path: str, payload: Mapping[str, Any]) -> bool:
-    """Write `payload` to a temp file beside `path`, then `os.replace` it,
-    so a reader sees the old file or the new one, never part of one. Best
-    effort: a failure is logged and the old file stays."""
-    tmp: Path | None = None
+    """`_replace_text` with `payload` as JSON. Best effort: a failure is logged
+    and the old file stays."""
     try:
-        target = Path(path)
-        tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        tmp.replace(target)
+        _replace_text(path, json.dumps(payload, indent=2))
     except (OSError, TypeError, ValueError) as exc:
         print(f"post-merge answer not written to {path}: {exc}", file=sys.stderr)
-        if tmp is not None:
-            with contextlib.suppress(OSError):
-                tmp.unlink(missing_ok=True)
         return False
     return True
 

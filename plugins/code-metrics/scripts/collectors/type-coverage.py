@@ -63,14 +63,15 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    local_bin,
     normalize,
+    print_version,
     require_python,
-    version_or_unknown,
-    version_output,
 )
 
 NAME = "type-coverage"
@@ -91,10 +92,7 @@ console.log(JSON.stringify(program.getSourceFiles().map(f => f.fileName)));
 
 
 def resolve_binary() -> str | None:
-    local = Path(LOCAL_BIN)
-    if local.is_file() and os.access(local, os.X_OK):
-        return str(local.resolve())
-    return shutil.which(NAME)
+    return local_bin(NAME) or shutil.which(NAME)
 
 
 def typescript_resolves() -> bool:
@@ -127,11 +125,7 @@ def probe() -> int:
     if not typescript_resolves():
         print(NO_TYPESCRIPT, file=sys.stderr)
         return 1
-    output = version_output(exe, NAME)
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
-    return 0
+    return print_version(exe, NAME)
 
 
 def _key(path: str) -> str:
@@ -184,7 +178,7 @@ def program_files() -> tuple[set[str] | None, str]:
 
 
 def translate(
-    raw: str,
+    payload: Any,
     language: str,
     files: list[str],
     program: set[str] | None,
@@ -194,7 +188,6 @@ def translate(
     stderr: a row per scope file in the tsconfig program when the tool counted
     anything; scope files outside the program are named in a note, never
     given a 0."""
-    payload = json.loads(raw)
     percent = payload.get("percent")
     details = payload.get("details")
     notes: list[str] = []
@@ -275,7 +268,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if isinstance(payload, dict) and payload.get("totalCount"):
         program, why = program_files()
     try:
-        rows, notes = translate(result.stdout, language, files, program, why)
+        rows, notes = translate(payload, language, files, program, why)
     except (ValueError, TypeError, AttributeError) as exc:
         print(f"{NAME}.py: unparsable {NAME} output ({exc})", file=sys.stderr)
         return 3

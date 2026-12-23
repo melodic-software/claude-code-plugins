@@ -48,11 +48,11 @@ run_case "empty suites produces non-empty none sentinel partition and empty need
 
 run_case "single partition combines all matching toolchains in canonical order" \
   '["plugins/harness-ops/skills/inventory/inv.test.sh","plugins/animation/anim.test.sh"]' \
-  8 12 '["scope-1"]' '{"scope-1":"animation inventory duckdb"}'
+  8 12 '["scope-1"]' '{"scope-1":"animation duckdb"}'
 
 run_case "multi-partition balances toolchains by suite-seconds using LPT bin-packing" \
   '["lib/media-render/media-render.test.sh","plugins/animation/anim.test.sh","plugins/harness-ops/skills/inventory/inv.test.sh","plugins/guardrails/git-hooks/lefthook-remote.test.sh"]' \
-  2 12 '["scope-1","scope-2"]' '{"scope-1":"animation","scope-2":"inventory duckdb lefthook mediarender"}'
+  2 12 '["scope-1","scope-2"]' '{"scope-1":"animation","scope-2":"duckdb lefthook mediarender"}'
 
 run_case "unlisted suites use positive default weight instead of stacking on one partition" \
   '["plugins/testing/skills/check-visual-parity/v.test.sh","suites/unlisted-1.test.sh","plugins/unlisted/git-hooks/lefthook-remote.test.sh","suites/unlisted-3.test.sh","plugins/planning/shared/tests/ui-a.test.sh"]' \

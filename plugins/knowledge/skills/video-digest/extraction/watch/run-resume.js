@@ -18,7 +18,7 @@ import { runMain } from "../lib/run-main.js";
 import { normalizePortableTempPath, resolveTempSession } from "../lib/temp-session-paths.js";
 import { rangedSliceKey } from "../lib/time-range.js";
 import { resolveWorkRoot } from "../lib/work-root.js";
-import { resolveWorkSliceDir, YOUTUBE_WATCH_EPIC_DIR } from "../transcript/derive-video-slug.js";
+import { resolveWorkSliceDir, watchEpicDir } from "../transcript/derive-video-slug.js";
 import {
   detectRecoverableBootstrap,
   formatRecoverCommand,
@@ -58,7 +58,7 @@ function missingTempSessionDirs(tempSession) {
  * @returns {Promise<string[]>}
  */
 async function slicesForKey(workRoot, key) {
-  const epicDir = path.join(workRoot, ".work", YOUTUBE_WATCH_EPIC_DIR);
+  const epicDir = watchEpicDir(workRoot);
   const dirs = fs.existsSync(epicDir)
     ? fs.readdirSync(epicDir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     : [];
@@ -147,7 +147,7 @@ export async function runResumeCli(argv) {
         continuationPromptPath: continuationPromptPath(sliceDir),
         continuationPrompt,
         recoverableBootstrap: recovery.recoverable,
-        recoverCommand: recovery.recoverable ? formatRecoverCommand(sliceDir) : null,
+        recoverCommand: recovery.recoverable ? formatRecoverCommand(sliceDir, recovery) : null,
       },
       null,
       2,

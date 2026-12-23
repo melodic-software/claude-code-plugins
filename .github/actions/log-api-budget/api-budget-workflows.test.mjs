@@ -1,6 +1,5 @@
 // test-scope: .github/workflows/*.yml
 // test-scope: .github/actions/log-api-budget/action.yml .github/actions/log-api-budget/api-budget.bash
-// test-scope: .github/actions/run-upstream-write/action.yml
 // test-scope: .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -10,7 +9,6 @@ import { apiLimits } from "./rate-guard.mjs";
 
 const LIB = new URL("./api-budget.bash", import.meta.url);
 const ACTION = readFileSync(new URL("./action.yml", import.meta.url), "utf8");
-const RUN_UPSTREAM_WRITE = readFileSync(new URL("../run-upstream-write/action.yml", import.meta.url), "utf8");
 const CI = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
 
 function ciStatusLogStep() {
@@ -25,12 +23,10 @@ function ciStatusLogStep() {
   return { job, last };
 }
 
-test("log-api-budget and run-upstream-write delegate reporting to setup-api-budget@main without a duplicate local script", () => {
+test("log-api-budget delegates reporting to setup-api-budget@main without a duplicate local script", () => {
   assert.equal(existsSync(new URL("./log-api-budget.sh", import.meta.url)), false, "duplicate local log-api-budget.sh is removed");
   assert.match(ACTION, /uses: melodic-software\/ci-workflows\/\.github\/actions\/setup-api-budget@main\n/);
   assert.match(ACTION, /\n {8}mode: report\n {8}tokens: \$\{\{ inputs\.tokens \}\}\n {8}outside: \$\{\{ inputs\.outside \}\}/);
-  assert.match(RUN_UPSTREAM_WRITE, /uses: melodic-software\/ci-workflows\/\.github\/actions\/setup-api-budget@main\n/);
-  assert.match(RUN_UPSTREAM_WRITE, /\n {8}mode: report\n {8}tokens: lanes-app github-token/);
   assert.doesNotMatch(ACTION + readFileSync(LIB, "utf8"), /gh api[^\n]*rate_limit/);
 });
 
@@ -49,8 +45,10 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       "open-red-main-revert-pr": ["lanes-app", "lanes-app github-token"],
       "report-red-main-revert-failure": "github-token",
     },
+    "on-claude-code-release.yml": {
+      "select-release": "github-token",
+    },
     "upstream-apply-changelog.yml": {
-      "push-branches": ["lanes-app", "lanes-app github-token"],
       publish: ["lanes-app", "lanes-app github-token"],
     },
     "_upstream-apply-changelog-select.yml": {
@@ -58,14 +56,6 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
     },
     "_upstream-apply-changelog-scan.yml": {
       scan: "github-token",
-    },
-    "measure-skill-edit.yml": {
-      "check-inputs": "github-token",
-      "push-branch": ["lanes-app", "lanes-app github-token"],
-      publish: ["lanes-app", "lanes-app github-token"],
-    },
-    "_measure-skill-edit-propose.yml": {
-      "generate-edit": "github-token",
     },
   };
   for (const [file, tokens] of Object.entries(jobs)) {

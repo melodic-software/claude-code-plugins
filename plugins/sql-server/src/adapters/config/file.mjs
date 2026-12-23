@@ -11,7 +11,7 @@ const parseConfig = createConfigParser(
 const WATCH_DEBOUNCE_MS = 100;
 const WATCH_POLL_MS = 2_000;
 
-function isInside(child, dir) {
+export function isInside(child, dir) {
   const rel = relative(dir, child);
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
@@ -92,14 +92,7 @@ export function projectInsideRoots(projectDir, roots) {
 }
 
 export function loadConfig(configPath, { projectDir = projectDirOf() } = {}) {
-  const file = resolveConfig(configPath, projectDir);
-  let text;
-  try {
-    text = readFileSync(file, 'utf8');
-  } catch (error) {
-    throw new ConfigError(`cannot read --config ${configPath}: ${error.code ?? error.message}`);
-  }
-  return parseConfig(parseConfigText(text, `--config ${configPath}`));
+  return parseConfigBytes(createFileConfigSource(configPath, { projectDir }).read(), `--config ${configPath}`);
 }
 
 /**

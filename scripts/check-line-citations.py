@@ -24,7 +24,6 @@ WHAT STAYS QUIET, by construction:
   * a point-in-time record (a `docs/upstream/` decision record, a CHANGELOG or
     a `.changes/` fragment): it cites the tree as it was when written, and
     rewriting its line numbers later would falsify the record;
-  * an ADR: ADR changes go through `/architecture:adr`;
   * a recorded eval sample (a `samples/` folder under a plugin's `evals/`):
     it is a model's answer about a fixture repository, not about this tree;
   * whether the cited line still says what the citation claims: semantic drift
@@ -81,6 +80,8 @@ CITATION = re.compile(
     r"(?![\w.:/-]*\w)"
 )
 
+CITATION_HINT = re.compile(r":\d")
+
 FENCE = re.compile(r"^(?:\s*>)*\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})")
 
 LINE_SPEC = r":\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*"
@@ -94,7 +95,7 @@ URL = re.compile(r"https?://[^\s<>()\[\]`]*")
 RATCHET_BASELINE = "scripts/line-citation-baseline.txt"
 RATCHET_EXEMPT = "scripts/line-citation-exempt.txt"
 
-RECORD_PREFIXES = ("docs/adr/", "docs/upstream/", ".changes/")
+RECORD_PREFIXES = ("docs/upstream/", ".changes/")
 RECORD_NAMES = frozenset({"CHANGELOG.md"})
 
 
@@ -146,6 +147,8 @@ def prose_lines(citing: Path):
 def scan(citing: Path, tracked: set) -> list:
     findings = []
     for lineno, line in prose_lines(citing):
+        if not CITATION_HINT.search(line):
+            continue
         for match in CITATION.finditer(line):
             targets = candidates(match["path"], citing, tracked)
             if not targets:

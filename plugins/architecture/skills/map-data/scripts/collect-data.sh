@@ -4,6 +4,8 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/github-remote.sh
 source "${_sd%/*/*/*}/lib/github-remote.sh"
+# shellcheck source=plugins/architecture/lib/json-escape.sh
+source "${_sd%/*/*/*}/lib/json-escape.sh"
 unset _sd
 
 usage() {
@@ -22,16 +24,6 @@ EOF
 die() {
   printf 'collect-data.sh: %s\n' "$1" >&2
   exit "$2"
-}
-
-json_escape() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\n'/\\n}"
-  printf '%s' "$s"
 }
 
 repo=""
@@ -92,12 +84,12 @@ write_record() {
     {
       printf '{\n'
       printf '  "schema_version": 1,\n'
-      printf '  "generated_on": "%s",\n' "$(json_escape "$generated_on")"
-      printf '  "subject": "%s",\n' "$(json_escape "$subject")"
-      printf '  "status": "%s",\n' "$(json_escape "$status")"
-      printf '  "reason": "%s",\n' "$(json_escape "$reason")"
-      printf '  "source_tier": "%s",\n' "$(json_escape "$tier")"
-      printf '  "source_tool": "%s",\n' "$(json_escape "$tool")"
+      printf '  "generated_on": "%s",\n' "$(json_escaped "$generated_on")"
+      printf '  "subject": "%s",\n' "$(json_escaped "$subject")"
+      printf '  "status": "%s",\n' "$(json_escaped "$status")"
+      printf '  "reason": "%s",\n' "$(json_escaped "$reason")"
+      printf '  "source_tier": "%s",\n' "$(json_escaped "$tier")"
+      printf '  "source_tool": "%s",\n' "$(json_escaped "$tool")"
       for key in mechanisms modules entities attributes relationships mismatches; do
         printf '%s' "$sep"
         emit_array "$key" "$TMP/$key.tsv"
@@ -145,14 +137,12 @@ MISMATCHES="$TMP/mismatches.tsv"
 for f in "$MECH" "$MODS" "$ENTS" "$ATTRS" "$RELS" "$MISMATCHES"; do : >"$f"; done
 
 refuse() {
-  write_record refused "$1" none none
-  exit 0
-}
-
-clear_drawn() {
   : >"$ENTS"
   : >"$ATTRS"
   : >"$RELS"
+  : >"$MISMATCHES"
+  write_record refused "$1" none none
+  exit 0
 }
 
 if [[ "$live" -eq 1 ]]; then
@@ -167,10 +157,10 @@ fi
 add_mech() {
   local name="$1" tier="$2" shipped="$3" evidence="$4"
   local esc_name esc_tier esc_shipped esc_ev
-  esc_name="$(json_escape "$name")"
-  esc_tier="$(json_escape "$tier")"
-  esc_shipped="$(json_escape "$shipped")"
-  esc_ev="$(json_escape "$evidence")"
+  esc_name="$(json_escaped "$name")"
+  esc_tier="$(json_escaped "$tier")"
+  esc_shipped="$(json_escaped "$shipped")"
+  esc_ev="$(json_escaped "$evidence")"
   if ! grep -F -q "\"name\":\"$esc_name\"" "$MECH" 2>/dev/null; then
     printf '{"name":"%s","tier":"%s","shipped":"%s","evidence":"%s"}\n' \
       "$esc_name" "$esc_tier" "$esc_shipped" "$esc_ev" >>"$MECH"
@@ -200,7 +190,7 @@ entity_id() {
 : >"$TMP/sql.txt"
 : >"$TMP/cs.txt"
 : >"$TMP/py.txt"
-unshipped=""
+unshipped=0
 
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ -n "$rel" ]] || continue
@@ -233,31 +223,24 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   esac
 done < <(git -C "$repo" ls-files)
 
-scan_unshipped() {
-  local rel line
-  while IFS= read -r rel || [[ -n "$rel" ]]; do
-    [[ -n "$rel" ]] || continue
-    [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] || continue
-    if grep -E -q 'models\.Model' "$repo/$rel"; then
-      add_mech django model no "$rel"
-      unshipped="${unshipped} django"
-    fi
-    if grep -E -q 'sqlalchemy' "$repo/$rel" && grep -E -q 'mapped_column\(|Column\(' "$repo/$rel"; then
-      add_mech sqlalchemy model no "$rel"
-      unshipped="${unshipped} sqlalchemy"
-    fi
-  done <"$TMP/py.txt"
-  while IFS= read -r rel || [[ -n "$rel" ]]; do
-    [[ -n "$rel" ]] || continue
-    [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] || continue
-    if grep -E -q '\[ForeignKey' "$repo/$rel"; then
-      add_mech ef-annotation orm no "$rel"
-      unshipped="${unshipped} ef-annotation"
-    fi
-  done <"$TMP/cs.txt"
+add_unshipped() {
+  add_mech "$1" "$2" no "$3"
+  unshipped=1
 }
 
-scan_unshipped
+while IFS= read -r rel; do
+  if grep -E -q 'models\.Model' "$repo/$rel"; then
+    add_unshipped django model "$rel"
+  fi
+  if grep -E -q 'sqlalchemy' "$repo/$rel" && grep -E -q 'mapped_column\(|Column\(' "$repo/$rel"; then
+    add_unshipped sqlalchemy model "$rel"
+  fi
+done <"$TMP/py.txt"
+while IFS= read -r rel; do
+  if grep -E -q '\[ForeignKey' "$repo/$rel"; then
+    add_unshipped ef-annotation orm "$rel"
+  fi
+done <"$TMP/cs.txt"
 
 if [[ -s "$TMP/prisma.txt" ]]; then
   first_prisma="$(head -n 1 "$TMP/prisma.txt")"
@@ -375,15 +358,12 @@ parse_prisma() {
         field_type[nf] = ftype
         field_attrs[nf] = attrs
         field_line[nf] = li
-        if (index(attrs, "@id") > 0 || index(attrs, " @id") > 0 || attrs ~ /(^|[^A-Za-z0-9_])@id([^A-Za-z0-9_]|$)/) field_pk[nf] = 1
-        else field_pk[nf] = 0
-        if (attrs ~ /(^|[^A-Za-z0-9_])@unique([^A-Za-z0-9_]|$)/) field_unique[nf] = 1
-        else field_unique[nf] = 0
+        field_pk[nf] = (index(attrs, "@id") > 0)
+        field_unique[nf] = (attrs ~ /(^|[^A-Za-z0-9_])@unique([^A-Za-z0-9_]|$)/)
         field_opt[nf] = (is_opt(ftype) ? 1 : 0)
         field_list[nf] = (is_list(ftype) ? 1 : 0)
         field_base[nf] = base_type(ftype)
-        if (index(attrs, "fields:") > 0) field_has_fields[nf] = 1
-        else field_has_fields[nf] = 0
+        field_has_fields[nf] = (index(attrs, "fields:") > 0)
       }
       # implicit many-to-many: mutual list fields and no fields: side
       for (i = 1; i <= nf; i++) {
@@ -435,15 +415,11 @@ parse_prisma() {
         }
         refs = bracket_list(field_attrs[i], "references:")
         nsplit = split(cols, col, ",")
-        any_opt = field_opt[i]
         disagree = 0
         for (c = 1; c <= nsplit; c++) {
           key = field_model[i] SUBSEP col[c]
           fkset[col[c]] = 1
-          if (key in scalar_opt) {
-            if (scalar_opt[key] != field_opt[i]) disagree = 1
-            if (scalar_opt[key]) any_opt = 1
-          }
+          if (key in scalar_opt && scalar_opt[key] != field_opt[i]) disagree = 1
         }
         if (disagree) {
           printf "optionality-disagrees\n" > out_flag
@@ -467,14 +443,13 @@ parse_prisma() {
           exit 0
         }
         kind = (uniq ? "one-to-one" : "one-to-many")
-        if (uniq) token = (any_opt ? "|o--o|" : "||--o|")
-        else token = (any_opt ? "|o--o{" : "||--o{")
-        opt = (any_opt ? "yes" : "no")
+        if (uniq) token = (field_opt[i] ? "|o--o|" : "||--o|")
+        else token = (field_opt[i] ? "|o--o{" : "||--o{")
+        opt = (field_opt[i] ? "yes" : "no")
         from = entity_id(module, field_model[i])
         to = entity_id(module, field_base[i])
         printf "{\"from\":\"%s\",\"to\":\"%s\",\"cardinality\":\"%s\",\"columns\":\"%s\",\"references\":\"%s\",\"optional\":\"%s\",\"kind\":\"%s\",\"evidence\":\"%s\",\"tool\":\"prisma\"}\n", \
           jesc(from), jesc(to), token, jesc(cols), jesc(refs), opt, kind, jesc(path ":" field_line[i]) >> out_rels
-        for (c = 1; c <= nsplit; c++) fk_col[from SUBSEP col[c]] = 1
       }
     }
   ' "$repo/$rel"
@@ -1009,10 +984,7 @@ ef_config_class() {
 set -f
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ -n "$rel" ]] || continue
-  [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] || continue
-  if ! grep -E -q 'Has(One|Many|ForeignKey)' "$repo/$rel"; then
-    continue
-  fi
+  grep -E -q 'Has(One|Many|ForeignKey)' "$repo/$rel" || continue
   ef_seen=1
   ef_evidence="$rel"
   module="$(module_of "$rel")"
@@ -1109,16 +1081,16 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     to="$(entity_id "$module" "$pk_entity")"
     for entity in "$fk_entity" "$pk_entity"; do
       eid="$(entity_id "$module" "$entity")"
-      esc_id="$(json_escape "$eid")"
+      esc_id="$(json_escaped "$eid")"
       if ! grep -F -q "\"id\":\"$esc_id\"" "$EF_ENTS"; then
         printf '{"id":"%s","name":"%s","module":"%s","evidence":"%s"}\n' \
-          "$esc_id" "$(json_escape "$entity")" "$(json_escape "$module")" "$(json_escape "$rel")" >>"$EF_ENTS"
+          "$esc_id" "$(json_escaped "$entity")" "$(json_escaped "$module")" "$(json_escaped "$rel")" >>"$EF_ENTS"
       fi
     done
     printf '{"from":"%s","to":"%s","cardinality":"%s","columns":"%s","references":"%s","optional":"%s","kind":"%s","evidence":"%s","tool":"ef-fluent"}\n' \
-      "$(json_escape "$from")" "$(json_escape "$to")" "$token" "$(json_escape "$fk")" "$(json_escape "$principal")" "$optional" "$kind" "$(json_escape "$rel")" >>"$EF_RELS"
+      "$(json_escaped "$from")" "$(json_escaped "$to")" "$token" "$(json_escaped "$fk")" "$(json_escaped "$principal")" "$optional" "$kind" "$(json_escaped "$rel")" >>"$EF_RELS"
     printf '{"entity":"%s","name":"%s","type":"declared","nullable":"%s","pk":"no","fk":"yes","evidence":"%s"}\n' \
-      "$(json_escape "$from")" "$(json_escape "$fk")" "$optional" "$(json_escape "$rel")" >>"$EF_ATTRS"
+      "$(json_escaped "$from")" "$(json_escaped "$fk")" "$optional" "$(json_escaped "$rel")" >>"$EF_ATTRS"
   done
   [[ "$ef_bad" -eq 0 ]] || break
 done <"$TMP/cs.txt"
@@ -1128,12 +1100,10 @@ if [[ "$ef_seen" -eq 1 ]]; then
   add_mech ef-fluent orm yes "$ef_evidence"
 fi
 
-if [[ -n "$unshipped" ]]; then
-  clear_drawn
+if [[ "$unshipped" -eq 1 ]]; then
   refuse "partial-read"
 fi
 if [[ -n "$prisma_flag" ]]; then
-  clear_drawn
   refuse "$prisma_flag"
 fi
 
@@ -1155,7 +1125,7 @@ fi
 not_compared=0
 note_not_compared() {
   printf '{"kind":"not-compared","detail":"%s","evidence":"%s"}\n' \
-    "$(json_escape "$1 was not compared with $winner_tool: $2")" "$(json_escape "$3")" >>"$MISMATCHES"
+    "$(json_escaped "$1 was not compared with $winner_tool: $2")" "$(json_escaped "$3")" >>"$MISMATCHES"
   not_compared=$((not_compared + 1))
 }
 
@@ -1233,6 +1203,9 @@ if [[ $((${shipped_tools:-0} - not_compared)) -ge 2 ]]; then
     gsub(/"/, "\\\"", s)
     return s
   }
+  function note(kind, row) {
+    printf "{\"kind\":\"%s\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", kind, jesc(detail), jesc(field(line[row], "evidence")) >> mismatches
+  }
   BEGIN { n = 0 }
   {
     n++
@@ -1252,17 +1225,17 @@ if [[ $((${shipped_tools:-0} - not_compared)) -ge 2 ]]; then
       if (!(k in other)) {
         i = win[k]
         detail = from[i] "." cols[i] " -> " to[i] " is declared by " winner " and absent from the other shipped tier"
-        printf "{\"kind\":\"missing-in-other\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", jesc(detail), jesc(field(line[i], "evidence")) >> mismatches
+        note("missing-in-other", i)
       } else {
         j = other[k]
         i = win[k]
         if (card[i] != card[j]) {
           detail = from[i] "." cols[i] " cardinality " card[i] " in " winner " and " card[j] " in " tool[j]
-          printf "{\"kind\":\"cardinality\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", jesc(detail), jesc(field(line[i], "evidence")) >> mismatches
+          note("cardinality", i)
         }
         if (opt[i] != opt[j]) {
           detail = from[i] "." cols[i] " optionality " opt[i] " in " winner " and " opt[j] " in " tool[j]
-          printf "{\"kind\":\"optionality\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", jesc(detail), jesc(field(line[i], "evidence")) >> mismatches
+          note("optionality", i)
         }
       }
     }
@@ -1270,7 +1243,7 @@ if [[ $((${shipped_tools:-0} - not_compared)) -ge 2 ]]; then
       if (!(k in win)) {
         j = other[k]
         detail = from[j] "." cols[j] " -> " to[j] " is declared by " tool[j] " and absent from " winner
-        printf "{\"kind\":\"missing-in-winner\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", jesc(detail), jesc(field(line[j], "evidence")) >> mismatches
+        note("missing-in-winner", j)
       }
     }
   }
@@ -1290,8 +1263,6 @@ keep_rows() {
 keep_rows "$RELS" tool "$winner_tool" 0
 
 if grep -F -q '"cardinality":"unknown"' "$RELS"; then
-  clear_drawn
-  : >"$MISMATCHES"
   refuse "unknown-cardinality"
 fi
 

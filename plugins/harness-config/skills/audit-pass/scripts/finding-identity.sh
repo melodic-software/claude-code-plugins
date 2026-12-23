@@ -53,9 +53,9 @@ EOF
 
 sha256_stdin() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | cut -d' ' -f1
+    sha256sum
   else
-    shasum -a 256 | cut -d' ' -f1
+    shasum -a 256
   fi
 }
 
@@ -431,8 +431,7 @@ prose = not claim_id or len(claim_id if bound else claim) > 200
 if any(c.isspace() for c in claim.strip()):
     prose = (
         prose
-        or not sep
-        or not CLAIM_ID_RE.match(claim_id)
+        or not bound
         or not param
         or (
             param[0].isspace()

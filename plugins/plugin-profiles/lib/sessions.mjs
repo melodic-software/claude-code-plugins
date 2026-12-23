@@ -14,14 +14,13 @@ function agentsOf(run) {
   if (result.error || result.status !== 0) return [];
   try {
     const agents = JSON.parse(result.stdout);
-    return Array.isArray(agents) ? agents : [];
+    return Array.isArray(agents) ? agents.filter((a) => a && typeof a.cwd === "string") : [];
   } catch {
     return [];
   }
 }
 
-export const liveFolders = (env, run = () => listAgents(env)) =>
-  agentsOf(run).filter((a) => a && typeof a.cwd === "string").map((a) => a.cwd);
+export const liveFolders = (env, run = () => listAgents(env)) => agentsOf(run).map((a) => a.cwd);
 
 /** Other sessions whose folder resolves to the same settings file: in a git repository, those in every worktree and subdirectory. */
 export function othersInFolder(folder, ownSessionId, run = listAgents, levelOptions = {}) {
@@ -29,6 +28,6 @@ export function othersInFolder(folder, ownSessionId, run = listAgents, levelOpti
   const fileOf = (dir) => realPath(folderLevel(dir, levelOptions).file);
   const here = fileOf(folder);
   return agents
-    .filter((a) => a && typeof a.cwd === "string" && a.sessionId !== ownSessionId && fileOf(a.cwd) === here)
+    .filter((a) => a.sessionId !== ownSessionId && fileOf(a.cwd) === here)
     .map((a) => ({ name: a.name || a.sessionId, sessionId: a.sessionId, kind: a.kind ?? null }));
 }

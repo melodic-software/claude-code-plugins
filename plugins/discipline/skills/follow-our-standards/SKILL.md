@@ -65,7 +65,10 @@ the audit runs against.
 
 - **Each finding cites the doc it breaks**. Path plus the principle at
   issue. A finding without a citation is an opinion, not a standards
-  violation: locate it in the conventions or drop it.
+  violation: locate it in the conventions or drop it. Dropped means you neither
+  make that change nor recommend it. A linter's default rule that the
+  conventions do not name is no citation: at most say that the linter may
+  flag the line, and leave the line as it is.
 - **Respect a managed / locally-owned seam when the standards source
   declares one.** When a manifest marks which downstream files are
   upstream-owned (change via a reviewed sync) versus locally customizable,

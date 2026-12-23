@@ -294,13 +294,12 @@ else
 fi
 TRACKED_TOTAL=$(wc -l <"$TRACKED_FILE" | tr -d ' ')
 
-declare -a SOURCES=() BUDGET_KEYS=() PATTERNS=()
+declare -a SOURCES=() PATTERNS=()
 FM_BAD=0
 if [[ "$SUBCOMMAND" == "validate" ]]; then
-  for cli_i in "${!CLI_GLOBS[@]}"; do
+  for pat in "${CLI_GLOBS[@]}"; do
     SOURCES+=("<cli>")
-    BUDGET_KEYS+=("<cli>#$cli_i")
-    PATTERNS+=("${CLI_GLOBS[cli_i]}")
+    PATTERNS+=("$pat")
   done
 else
   while IFS= read -r rule; do
@@ -308,7 +307,6 @@ else
     while IFS= read -r pat; do
       [[ -z "$pat" ]] && continue
       SOURCES+=("$rule")
-      BUDGET_KEYS+=("$rule")
       PATTERNS+=("$pat")
     done < <(ip_parse_paths "$rule")
     fm_problem="$(ip_frontmatter_problem "$rule")"
@@ -324,20 +322,19 @@ fi
 INVALID=$FM_BAD
 OVERBROAD=0
 
-PREV_BUDGET_KEY=""
+PREV_SOURCE=""
 RUNNING_EXPANDED=0
 
 for idx in "${!PATTERNS[@]}"; do
   pattern="${PATTERNS[$idx]}"
   source="${SOURCES[$idx]}"
-  budget_key="${BUDGET_KEYS[$idx]}"
   status="ok"
   expanded_count=0
   match_count=0
   expansions=()
 
-  if [[ "$budget_key" != "$PREV_BUDGET_KEY" ]]; then
-    PREV_BUDGET_KEY="$budget_key"
+  if [[ "$SUBCOMMAND" == "validate" || "$source" != "$PREV_SOURCE" ]]; then
+    PREV_SOURCE="$source"
     RUNNING_EXPANDED=0
 
     UNIVERSE="$TRACKED_FILE"

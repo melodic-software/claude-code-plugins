@@ -103,9 +103,9 @@ from typing import TYPE_CHECKING, Any
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    path_probe,
+    report_partial,
     require_python,
-    version_or_unknown,
-    version_output,
 )
 
 NAME = "mypy-report"
@@ -128,15 +128,7 @@ SOURCE_FOUND_TWICE = re.compile(
 
 
 def probe() -> int:
-    exe = shutil.which(TOOL)
-    if not exe:
-        print(f"{TOOL} not on PATH", file=sys.stderr)
-        return 1
-    output = version_output(exe, TOOL)
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
-    return 0
+    return path_probe(TOOL)
 
 
 if TYPE_CHECKING:
@@ -365,7 +357,9 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     for row in [_row(language, None, language_counts, labels), *file_rows]:
         print(json.dumps(row))
     if held_out:
-        _report_partial("; ".join([collision_reason(held_out, len(files)), *notes]))
+        report_partial(
+            NAME, "; ".join([collision_reason(held_out, len(files)), *notes])
+        )
     if notes:
         print("; ".join(notes), file=sys.stderr)
     return 0
@@ -419,20 +413,6 @@ def collision_reason(held_out: list[tuple[str, str]], total: int) -> str:
         f"{len(held_out)} of {total} scope file(s) not measured: mypy derives the "
         f"same module name as an earlier scope file for {named}"
     )
-
-
-def _report_partial(reason: str) -> None:
-    """One line to the dispatcher's partial-reason file, which makes the run row
-    `partial`; stderr when the variable is unset (a direct invocation)."""
-    target = os.environ.get("CODE_METRICS_PARTIAL_REASON_FILE")
-    if target:
-        try:
-            with Path(target).open("w", encoding="utf-8") as handle:
-                handle.write(reason + "\n")
-            return
-        except OSError as exc:
-            print(f"{NAME}.py: cannot write {target}: {exc}", file=sys.stderr)
-    print(f"{NAME}.py: {reason}", file=sys.stderr)
 
 
 def _run_mypy(

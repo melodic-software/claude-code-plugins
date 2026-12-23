@@ -24,7 +24,7 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 ## Scope boundary (route out)
 
 - Missing posture guidance -> `harness-config:audit-prompting-postures` (additive lane; neither finds the other's defects).
-- Structural skill lint -> `skill-quality:check`; token brevity -> `docs-hygiene:compress`; config mechanics -> `harness-config:audit`; grant portability -> `harness-config:audit-permission-grants`; empirical bare-baseline experiment -> `harness-config:unhobble`.
+- Structural skill lint -> `skill-quality:check`; token brevity -> `docs-hygiene:write-for-agents`, then `docs-hygiene:compress`; config mechanics -> `harness-config:audit`; grant portability -> `harness-config:audit-permission-grants`; empirical bare-baseline experiment -> `harness-config:unhobble`.
 - **Memory-layer surfaces** (`CLAUDE.md`, natively read `AGENTS.md`, `CLAUDE.local.md`, `.claude/rules/`, user `rules/`): run only model-era checks `I6–I39` and `I43`. Never run or report `I1–I5` hygiene checks here; route to `harness-memory:audit` (if enabled), else emit a one-line pointer to official CLAUDE.md include/exclude guidance (in [criteria.md](reference/criteria.md)). On **non-memory surfaces** (skills, agents, hooks, output styles), the catalog applies bounded by each row's own surface declaration (`I13`, `I14`, `I29`, `I31–I34`, `I40–I43` never widen; `I15` runs pairwise in Phase B2).
 - **`I15` conflict routing:** pairs where both halves sit in `harness-memory:audit` C6's `discover-instruction-surfaces` population (root project or user `CLAUDE.md`, `CLAUDE.local.md`, natively read `AGENTS.md`/`.claude/AGENTS.md`, rules, including user-vs-project pairs) route to `harness-memory:audit` C6; nested `CLAUDE.md`/`CLAUDE.local.md`, auto-memory, or any other instruction file stays here ([conflict-criteria.md](reference/conflict-criteria.md)).
 - **Upstream-owned surfaces** (installed plugin cache, managed materializations declared in a repo sync manifest): excluded from editable set; emit routing recommendations to the owning repo's tracker, never in-place diffs.
@@ -125,7 +125,7 @@ Read prior `${CLAUDE_PLUGIN_DATA}/audit-instructions/<state-key>/last-audit.md` 
 
 **Never run `ls`, `touch`, `mkdir`, or Glob against `${CLAUDE_PLUGIN_DATA}`:** `lease acquire` and `persist-report.sh` own those paths.
 
-Then summarize in chat. **When native suggestions are off, neither the report nor the chat reply mentions `/doctor`: no offer, withheld line, status line, or reason for leaving it out.**
+Then summarize in chat. The reply itself carries the findings table with its Finding IDs and the `OPINION` note, even with a saved report. **When native suggestions are off, neither the report nor the chat reply mentions `/doctor`: no offer, withheld line, status line, or reason for leaving it out.**
 
 - **Cost line (header):** checks run per surface, `skipped-for-target`, token delta vs prior version, `I6 raw=<n> surviving=<n>` (`instruction-scan.sh --i6-counts`), planned/actual dispatches + ~20-dispatch gate vs `--unattended`, lane budget, `split=`/`over_budget=`, `--resume` counts, and zero-new-interactive-gates confirmation.
 - **Findings table:** `(check, claim, sites)` identity and `finding_id/v1` from `scripts/finding-ids.sh` ([finding-identity.md](reference/finding-identity.md); refused = `unidentified: <reason>`):
@@ -141,11 +141,11 @@ Tier is `mechanical` or `behavioral`. Each actionable finding includes a fenced 
 
 ## Next
 
-- An editorial or enforced cut is applied from the report; another consequential cut cites a no-loss eval or a closed watch: `/harness-config:unhobble watch`.
-- A finding lands on the memory layer: `/harness-memory:audit`.
-- Project instructions still live in `CLAUDE.md`: `/instruction-placement:migrate plan`.
-- Posture guidance is absent rather than wrong: `/harness-config:audit-prompting-postures`.
-- A rule a check could enforce moves to a mechanism: `/corrections:codify rules <file>`.
+- A consequential cut, neither editorial nor enforced: `/harness-config:unhobble watch`.
+- Memory-layer finding: `/harness-memory:audit`.
+- Rules in `CLAUDE.md`: `/instruction-placement:migrate plan`.
+- Missing posture guidance: `/harness-config:audit-prompting-postures`.
+- An enforceable rule: `/corrections:codify rules <file>`.
 
 ## Gotchas
 

@@ -6,8 +6,9 @@ import json
 import os
 import re
 import time
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,13 @@ from babysit_gh_transport import (
     gh_capture,
 )
 from babysit_merge_policy_models import PipelineConfig
-from babysit_util import is_json_array, is_json_object, json_object, run_command
+from babysit_util import (
+    dig,
+    is_json_array,
+    is_json_object,
+    json_object,
+    run_command,
+)
 
 
 def _split_repo(repo: str) -> tuple[str, str]:
@@ -126,6 +133,22 @@ def _paginated(
         )
     except (ValueError, RuntimeError) as exc:
         raise _types.PolicyReadError(f"{label}: {exc}") from exc
+
+
+def _pull_files(owner: str, name: str, number: Any) -> list[dict[str, Any]]:
+    return _paginated(
+        f"repos/{owner}/{name}/pulls/{number}/files?per_page=100", f"#{number} files"
+    )
+
+
+def _both_sides(entries: Iterable[Mapping[str, Any]]) -> set[str]:
+    """Every path the file entries name, either side of a rename."""
+    return {
+        path
+        for entry in entries
+        for path in (entry.get("filename"), entry.get("previous_filename"))
+        if isinstance(path, str) and path
+    }
 
 
 def names_nothing(text: Any, field: str) -> bool:
@@ -296,6 +319,23 @@ def is_human(
         return False
 
 
+def human_reader(
+    repo: str,
+    agent_identity: str | None,
+    self_logins: Collection[str] = frozenset(),
+    permission: Permission | None = None,
+) -> Callable[[Any], bool]:
+    """`is_human` of an actor in `repo`, every call sharing one permission
+    reader."""
+    return partial(
+        is_human,
+        repo=repo,
+        agent_identity=agent_identity,
+        self_logins=self_logins,
+        permission=permission or permission_reader(repo),
+    )
+
+
 DEFAULT_BRANCH_SECTION = "default-branch"
 
 
@@ -439,7 +479,7 @@ def cached_pull_request(
         return None
     if not is_json_object(pr) or not _pull_request_shaped(pr):
         return None
-    full = json_object(json_object(pr["base"]).get("repo")).get("full_name")
+    full = dig(pr, "base", "repo", "full_name")
     if (
         type(pr.get("number")) is not int
         or pr["number"] != number
@@ -458,6 +498,7 @@ __all__ = (
     "MAX_IN_FLIGHT_SECTION",
     "SHARED_DEFAULT_BRANCHES",
     "Permission",
+    "_both_sides",
     "_default_branch",
     "_default_branch_head",
     "_get",
@@ -467,6 +508,7 @@ __all__ = (
     "_has_next_page",
     "_login_key",
     "_paginated",
+    "_pull_files",
     "_pull_request_shaped",
     "_rest_actor",
     "_run_max_in_flight",
@@ -479,6 +521,7 @@ __all__ = (
     "gh_capture",
     "gh_http_status",
     "gh_timeout_seconds",
+    "human_reader",
     "is_human",
     "is_owner_repo_pair",
     "names_nothing",

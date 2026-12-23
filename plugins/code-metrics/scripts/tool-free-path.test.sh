@@ -25,19 +25,19 @@ assert_eq() {
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-tools="$(cm_ladder_tools | tr '\n' ' ')"
-tools="${tools% }"
-case " $tools " in
+ladder_tools="$(cm_ladder_tools | tr '\n' ' ')"
+ladder_tools="${ladder_tools% }"
+case " $ladder_tools " in
   *" lizard "* | *" type-coverage "* | *" mypy-report "* | *" cpd "* | *" line-counter "*)
     pass "the ladder lists shipped collectors"
     ;;
   *)
-    fail "the ladder lists shipped collectors" "lizard type-coverage mypy-report cpd line-counter" "$tools"
+    fail "the ladder lists shipped collectors" "lizard type-coverage mypy-report cpd line-counter" "$ladder_tools"
     ;;
 esac
-case " $tools " in
+case " $ladder_tools " in
   *" none "* | *" n/a "* | *" deferred "*)
-    fail "reserved rungs are not collectors" "no none/n/a/deferred" "$tools"
+    fail "reserved rungs are not collectors" "no none/n/a/deferred" "$ladder_tools"
     ;;
   *)
     pass "reserved rungs are not collectors"
@@ -80,6 +80,28 @@ case " $leaked " in
     fail "a collector put back on the path is reported as resolvable" "lizard among: $leaked" "$leaked"
     ;;
 esac
+
+mkdir -p "$WORK/stub-bin"
+for stub in eslint mypy pmd; do
+  printf '#!/usr/bin/env bash\nprintf "9.0.0\\n"\n' >"$WORK/stub-bin/$stub"
+  chmod +x "$WORK/stub-bin/$stub"
+done
+for name in awk sed mkdir ln python3 python; do
+  for exe in "$EMPTY/$name" "$EMPTY/$name.exe"; do
+    [[ -e "$exe" ]] && cp -a "$exe" "$WORK/stub-bin/"
+  done
+done
+EMPTY_STUBS="$WORK/empty-stubs"
+PATH="$WORK/stub-bin" cm_fill_tool_free_path "$EMPTY_STUBS"
+kept=""
+for stub in eslint mypy pmd; do
+  [[ -e "$EMPTY_STUBS/$stub" ]] && kept="$kept$stub "
+done
+assert_eq "tools named only inside an adapter or its shared module stay off the tool-free PATH" "" "$kept"
+rm -f "$WORK/leak/eslint"
+cp "$WORK/stub-bin/eslint" "$WORK/leak/eslint"
+leaked="$(cm_resolvable_ladder_collectors "$WORK/leak" | grep -x 'eslint.*' | sort -u | tr '\n' ' ')"
+assert_eq "an eslint put back on the path is reported with its adapter" "eslint eslint-complexity " "$leaked"
 
 REAL_PY="$(command -v python3 || command -v python)"
 REAL_PY="$("$REAL_PY" -c 'import os, sys; print(os.path.realpath(sys.executable))')"

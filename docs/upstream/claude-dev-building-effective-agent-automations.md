@@ -10,16 +10,15 @@
 - [Correlating later posts](#correlating-later-posts)
 
 This is the provenance record for acting on the claude.dev post about building scheduled agent
-automations. It follows the record shape of [claude-dev-sonnet-5-5-blog.md](claude-dev-sonnet-5-5-blog.md)
-and the [upstream-drift](../contracts/upstream-drift/README.md#required-parts) convention. Each
+automations. It follows the [upstream-drift](../contracts/upstream-drift/README.md#required-parts) convention. Each
 row is our decision in our own words; no row restates the post or a docs page.
 
 ## Status
 
 This branch ships three docs changes: this record, the loop-lane convention's
 [§8 Scheduled reader](../contracts/loop-lane/README.md#8-scheduled-reader) (convention 12.1.0),
-and a [CI funding](../conventions/pr-pipeline/README.md#funding) change
-that assigns each lane's role to one plan. Every other adopted item is its own open issue, named
+and a CI funding change that assigned each lane's role to one plan
+([current rule](../conventions/pr-pipeline/README.md#funding)). Every other adopted item is its own open issue, named
 in its row. The capacity work sits under #6958.
 
 ## Source and verification

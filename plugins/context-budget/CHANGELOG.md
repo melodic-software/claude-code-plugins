@@ -7,6 +7,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.4.2] - 2026-12-23
+
+### Fixed
+
+- **`audit`**: a bare audit reads the report contract before it replies, so its closing lines offer the before-and-after ledger row.
+
+## [2.4.1] - 2026-12-23
+
+### Changed
+
+- Simplified how the hook on/off setting is read; behavior is unchanged.
+
+- `measure.mjs verify-catalogue` reads through the Claude Code binary once instead of once per name, so it finishes sooner with the same result.
+
+### Fixed
+
+- **`audit`**: a report that prints a trim ends with the next steps, also when you asked it to apply the trim. For a project settings file it names `/context-budget:audit fix`, and for every trim it says how to get the before/after row in the ledger, including that a baseline has to be taken before the edit when the report has none.
+
+- **`audit`**: the ledger summary comes just before the next steps, which stay the last lines of the report.
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`.
+
+- A bare `/context-budget:audit` no longer offers to write the edit it prints, even when the request asks for it. It names `/context-budget:audit fix` as the way to have a project edit applied.
+
 ## [2.4.0] - 2026-12-23
 
 ### Changed

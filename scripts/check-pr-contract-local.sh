@@ -39,16 +39,17 @@ std_override=""
 
 while (($#)); do
   case "$1" in
+    --title=* | --body=* | --body-file=* | --standards-dir=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
+    *) ;;
+  esac
+  case "$1" in
     --title)
       [[ $# -ge 2 ]] || die_env "--title requires a value"
       title="$2"
       title_set=1
       shift 2
-      ;;
-    --title=*)
-      title="${1#--title=}"
-      title_set=1
-      shift
       ;;
     --body)
       [[ $# -ge 2 ]] || die_env "--body requires a value"
@@ -56,20 +57,10 @@ while (($#)); do
       body_set=1
       shift 2
       ;;
-    --body=*)
-      body="${1#--body=}"
-      body_set=1
-      shift
-      ;;
     --body-file)
       [[ $# -ge 2 && -n "$2" ]] || die_env "--body-file requires a path"
       body_file="$2"
       shift 2
-      ;;
-    --body-file=*)
-      body_file="${1#--body-file=}"
-      [[ -n "$body_file" ]] || die_env "--body-file requires a path"
-      shift
       ;;
     --allow-unmarked-follow-ups)
       fail_follow_ups="false"
@@ -83,11 +74,6 @@ while (($#)); do
       [[ $# -ge 2 && -n "$2" ]] || die_env "--standards-dir requires a directory"
       std_override="$2"
       shift 2
-      ;;
-    --standards-dir=*)
-      std_override="${1#--standards-dir=}"
-      [[ -n "$std_override" ]] || die_env "--standards-dir requires a directory"
-      shift
       ;;
     -h | --help)
       usage
@@ -125,49 +111,39 @@ fi
 failed=0
 checks_run=0
 
-checks_run=$((checks_run + 1))
+report_check() {
+  local label="$1" rc="$2" out="$3"
+  checks_run=$((checks_run + 1))
+  ((rc != 0)) || return 0
+  printf '[%s]\n%s\n' "$label" "$out" >&2
+  failed=1
+}
+
 rc=0
 out="$(node "$std_dir/$policy_rel" --title "$title" --body "$body" 2>&1)" || rc=$?
-if ((rc == 2)); then
-  die_env "pr-convention-policy failed to run: $out"
-elif ((rc != 0)); then
-  printf '[pr-convention-policy]\n%s\n' "$out" >&2
-  failed=1
-fi
+((rc != 2)) || die_env "pr-convention-policy failed to run: $out"
+report_check pr-convention-policy "$rc" "$out"
 
 sections_script="$ROOT/plugins/source-control/skills/pull-request/scripts/check-body-sections.sh"
 if [[ -f "$sections_script" ]]; then
-  checks_run=$((checks_run + 1))
   rc=0
   out="$(cd "$ROOT" && printf '%s' "$body" | bash "$sections_script" --contract 2>&1)" || rc=$?
-  if ((rc == 2)); then
-    die_env "check-body-sections.sh failed to run: $out"
-  elif ((rc != 0)); then
-    printf '[check-body-sections]\n%s\n' "$out" >&2
-    failed=1
-  fi
+  ((rc != 2)) || die_env "check-body-sections.sh failed to run: $out"
+  report_check check-body-sections "$rc" "$out"
 fi
 
 squash_script="$ROOT/scripts/ci-squash-header-lines.sh"
 if [[ -f "$squash_script" ]]; then
-  checks_run=$((checks_run + 1))
   rc=0
   out="$(TEXT="$body" bash "$squash_script" 2>&1)" || rc=$?
-  if ((rc != 0)); then
-    printf '[ci-squash-header-lines]\n%s\n' "$out" >&2
-    failed=1
-  fi
+  report_check ci-squash-header-lines "$rc" "$out"
 fi
 
 followups_script="$ROOT/scripts/ci-follow-ups-marker.sh"
 if [[ -f "$followups_script" ]]; then
-  checks_run=$((checks_run + 1))
   rc=0
   out="$(PR_BODY="$body" FAIL_ON_UNMARKED_FOLLOW_UPS="$fail_follow_ups" bash "$followups_script" 2>&1)" || rc=$?
-  if ((rc != 0)); then
-    printf '[ci-follow-ups-marker]\n%s\n' "$out" >&2
-    failed=1
-  fi
+  report_check ci-follow-ups-marker "$rc" "$out"
 fi
 
 if ((failed)); then

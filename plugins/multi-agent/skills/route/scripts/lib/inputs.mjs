@@ -10,6 +10,9 @@ import {
   VERDICTS,
   WORK_TYPES,
   die,
+  isPlainObject,
+  manifestPageDate,
+  manifestReadState,
 } from './common.mjs'
 
 const SAFE_RECORD_FIELDS = ['model', 'version', 'effort']
@@ -366,36 +369,16 @@ export function loadRecordsArg(spec) {
 }
 
 export function normalizeModels(doc) {
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) die('--models must be a JSON object')
+  if (!isPlainObject(doc)) die('--models must be a JSON object')
   const byVendor = new Map()
-  for (const [rawKey, entry] of Object.entries(doc)) {
+  for (const [rawKey, rawEntry] of Object.entries(doc)) {
     const vendor = rawKey.toLowerCase() === 'antigravity' ? 'gemini' : rawKey.toLowerCase()
-    if (Array.isArray(entry)) {
-      const ids = entry.filter((x) => typeof x === 'string' && x.length > 0)
-      byVendor.set(vendor, {
-        status: ids.length > 0 ? 'ok' : 'unavailable',
-        reason: null,
-        ids,
-        idSet: new Set(ids.map((s) => s.toLowerCase())),
-        idCanonical: new Map(ids.map((s) => [s.toLowerCase(), s])),
-        effortsByModel: new Map(),
-        defaultEffortByModel: new Map(),
-        versionByModel: new Map(),
-        contextWindowByModel: new Map(),
-        topContextWindow: null,
-        topEfforts: null,
-        defaultModel: null,
-        defaultEffort: null,
-        tools: null,
-        toolSet: null,
-        readOnlyToolSet: null,
-        image: null,
-        breaker: { open: false, reason: null, reset_at: null },
-        skippedModels: new Set(),
-      })
-      continue
+    let entry = rawEntry
+    if (Array.isArray(rawEntry)) {
+      const models = rawEntry.filter((x) => typeof x === 'string' && x.length > 0)
+      entry = { status: models.length > 0 ? 'ok' : 'unavailable', models }
     }
-    if (!entry || typeof entry !== 'object') continue
+    if (!isPlainObject(entry)) continue
     const status = entry.status ?? 'ok'
     const modelsArr = Array.isArray(entry.models) ? entry.models : []
     const ids = []
@@ -407,40 +390,28 @@ export function normalizeModels(doc) {
       const id = typeof m === 'string' ? m : m && typeof m.id === 'string' ? m.id : null
       if (!id) continue
       ids.push(id)
-      if (m && typeof m === 'object' && Array.isArray(m.efforts)) {
+      if (Array.isArray(m.efforts)) {
         effortsByModel.set(id.toLowerCase(), m.efforts)
       }
-      if (m && typeof m === 'object' && typeof m.default_effort === 'string' && m.default_effort.trim()) {
+      if (typeof m.default_effort === 'string' && m.default_effort.trim()) {
         defaultEffortByModel.set(id.toLowerCase(), m.default_effort.trim())
       }
-      if (m && typeof m === 'object' && typeof m.version === 'string' && m.version.trim()) {
+      if (typeof m.version === 'string' && m.version.trim()) {
         versionByModel.set(id.toLowerCase(), m.version.trim())
       }
-      if (
-        m &&
-        typeof m === 'object' &&
-        typeof m.context_window === 'number' &&
-        Number.isFinite(m.context_window) &&
-        m.context_window > 0
-      ) {
+      if (Number.isFinite(m.context_window) && m.context_window > 0) {
         contextWindowByModel.set(id.toLowerCase(), m.context_window)
       }
     }
     const topContextWindow =
-      typeof entry.context_window === 'number' &&
-      Number.isFinite(entry.context_window) &&
-      entry.context_window > 0
-        ? entry.context_window
-        : null
+      Number.isFinite(entry.context_window) && entry.context_window > 0 ? entry.context_window : null
     const toolList = (raw) =>
       Array.isArray(raw)
         ? raw.filter((x) => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim().toLowerCase())
         : null
     const tools = toolList(entry.tools)
     const readOnlyTools = toolList(entry.read_only_tools) ?? tools
-    const rawBreaker = entry.breaker && typeof entry.breaker === 'object' && !Array.isArray(entry.breaker)
-      ? entry.breaker
-      : null
+    const rawBreaker = isPlainObject(entry.breaker) ? entry.breaker : null
     const breaker = {
       open: Boolean(rawBreaker && Object.is(rawBreaker.open, true)),
       reason:
@@ -456,7 +427,6 @@ export function normalizeModels(doc) {
       status,
       reason: typeof entry.reason === 'string' ? entry.reason : null,
       ids,
-      idSet: new Set(ids.map((s) => s.toLowerCase())),
       idCanonical: new Map(ids.map((s) => [s.toLowerCase(), s])),
       effortsByModel,
       defaultEffortByModel,
@@ -466,7 +436,6 @@ export function normalizeModels(doc) {
       topEfforts: Array.isArray(entry.efforts) ? entry.efforts : null,
       defaultModel: typeof entry.default_model === 'string' ? entry.default_model : null,
       defaultEffort: typeof entry.default_effort === 'string' ? entry.default_effort : null,
-      tools,
       toolSet: tools ? new Set(tools) : null,
       readOnlyToolSet: readOnlyTools ? new Set(readOnlyTools) : null,
       image: typeof entry.image === 'boolean' ? entry.image : null,
@@ -560,17 +529,11 @@ export function loadBoundRecords({
         notes.push(`dropped record for '${sid}': invalid ${badFields.join(', ')} value`)
         continue
       }
-      const stampedRead =
-        mEntry.state !== 'read' ? 'unread' : Object.is(mEntry.stale, true) ? 'cached-stale' : 'live'
-      const stampedDate =
-        typeof mEntry.page_date === 'string' && DATE_RE.test(mEntry.page_date)
-          ? mEntry.page_date
-          : null
       const stamped = {
         ...r,
         source_id: sid,
-        page_date: stampedDate,
-        read: stampedRead,
+        page_date: manifestPageDate(mEntry),
+        read: manifestReadState(mEntry),
       }
       if (stamped.workload !== taskType) continue
       if (stamped.tokens) {

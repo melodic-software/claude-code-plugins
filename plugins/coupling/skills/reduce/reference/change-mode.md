@@ -112,6 +112,7 @@ new config key, a new placeholder table) is a proposal the human confirms, not a
 
 A run without `apply` ends its report by naming `/coupling:reduce change apply '<old>' '<new>'` as
 the command that makes the edits.
+Repeat in it the scope and any `--repo` target the run was given.
 
 Only `change apply` edits, and only after the human confirms the classified site list:
 

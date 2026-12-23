@@ -185,10 +185,6 @@ changelog_fragments::em_dash_purged() {
   return 1
 }
 
-changelog_fragments::em_dash_lines() {
-  changelog_fragments::body "$1" | LC_ALL=C grep -F $'\xe2\x80\x94' || true
-}
-
 changelog_fragments::is_release_pr() {
   [[ "${CHANGELOG_HEAD_REF:-}" == "$CF_RELEASE_BRANCH" ]]
 }
@@ -395,8 +391,7 @@ _cf_is_dependency_manifest_path() {
       .[Gg][Ii][Tt][Hh][Oo][Oo][Kk][Ss] | .[Gg][Ii][Tt][Hh][Oo][Oo][Kk][Ss]/*)
       return 1
       ;;
-    */*) base="${path##*/}" ;;
-    *) base="$path" ;;
+    *) base="${path##*/}" ;;
   esac
   case "$base" in
     package.json | package-lock.json | npm-shrinkwrap.json | yarn.lock | pnpm-lock.yaml | \
@@ -432,11 +427,16 @@ _cf_commit_only_dependency_manifests() {
   ((rc == 0 && count > 0))
 }
 
-changelog_fragments::dependabot_only() {
-  local dependabot_email='49699333+dependabot[bot]@users.noreply.github.com'           # magic-id: allow GitHub platform dependabot[bot] noreply address (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+_cf_lane_commit_allowed() {
+  local sha="$1" author="$2" email="$3" activity="$4"
   local lanes_email='337595936+melodic-automation-lanes[bot]@users.noreply.github.com' # magic-id: allow melodic-automation-lanes[bot] noreply address (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-  changelog_fragments::bot_only "$1" 'dependabot[bot]' "$dependabot_email" \
-    'melodic-automation-lanes[bot]' "$lanes_email" 'pr-unblock/review-dependency' 'manifests'
+  [[ "$author" == 'melodic-automation-lanes[bot]' && "$email" == "$lanes_email" ]] || return 1
+  [[ "$activity" == 'pr-unblock/review-dependency' ]] || _cf_commit_only_dependency_manifests "$sha"
+}
+
+changelog_fragments::dependabot_only() {
+  local dependabot_email='49699333+dependabot[bot]@users.noreply.github.com' # magic-id: allow GitHub platform dependabot[bot] noreply address (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+  changelog_fragments::bot_only "$1" 'dependabot[bot]' "$dependabot_email" _cf_lane_commit_allowed
 }
 
 changelog_fragments::standards_sync_only() {
@@ -446,7 +446,7 @@ changelog_fragments::standards_sync_only() {
 
 # shellcheck disable=SC2034 # CF_BOT_BLOCKER is read by the sourcing script
 changelog_fragments::bot_only() {
-  local base="$1" login="$2" email="$3" also="${4:-}" also_email="${5:-}" activity="${6:-}" also_manifests="${7:-}" tip=HEAD from commits sha parents an ae ce act verified has_primary=""
+  local base="$1" login="$2" email="$3" allow_fn="${4:-}" tip=HEAD from commits sha parents an ae ce act verified has_primary=""
   [[ "${CHANGELOG_PR_AUTHOR:-}" == "$login" && -n "${GITHUB_REPOSITORY:-}" ]] || return 1
   CF_BOT_BLOCKER=""
   if [[ -n "${CHANGELOG_PR_HEAD:-}" ]]; then
@@ -464,10 +464,7 @@ changelog_fragments::bot_only() {
     [[ "$ce" == 'noreply@github.com' && -n "$parents" && "$parents" != *" "* ]] || return 1
     if [[ "$an" == "$login" && "$ae" == "$email" ]]; then
       has_primary=1
-    elif [[ -n "$also" && "$an" == "$also" && "$ae" == "$also_email" ]]; then
-      [[ -n "$activity" && "$act" == "$activity" ]] ||
-        { [[ "$also_manifests" == manifests ]] && _cf_commit_only_dependency_manifests "$sha"; } || return 1
-    else
+    elif [[ -z "$allow_fn" ]] || ! "$allow_fn" "$sha" "$an" "$ae" "$act"; then
       return 1
     fi
     CF_BOT_BLOCKER=""

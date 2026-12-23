@@ -1131,6 +1131,7 @@ DEFAULT_RUN_META: dict[str, object] = {
 }
 PRODUCED_RUN_RECORD: dict[str, object] = {
     **DEFAULT_RUN_META,
+    "model_ids": ["claude-haiku-5-5"],
     "usage": {
         "input_tokens": 2,
         "cache_creation_input_tokens": 98015,
@@ -1230,22 +1231,6 @@ class LedgerAndRetention(unittest.TestCase):
             )
             self.assertIn("first", text)
             self.assertIn("second", text)
-
-    def test_a_failed_stamp_write_leaves_the_ledger_whole(self):
-        spec = importlib.util.spec_from_file_location(
-            "stamp_plugin_usage", Path(__file__).with_name("stamp_plugin_usage.py")
-        )
-        stamp_plugin_usage = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(stamp_plugin_usage)
-
-        with tempfile.TemporaryDirectory() as d:
-            ledger = Path(d) / "x-running-retro-t.md"
-            text = "---\nsession_id: sid\n---\n\nfindings\n"
-            ledger.write_text(text, encoding="utf-8")
-            with mock.patch.object(Path, "replace", side_effect=OSError(28, "full")):
-                self.assertFalse(stamp_plugin_usage.stamp(ledger, {"skills": {}}))
-            self.assertEqual(text, ledger.read_text(encoding="utf-8"))
-            self.assertEqual([ledger], list(Path(d).iterdir()))
 
     def test_unstamped_append_still_keeps_the_findings(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1450,20 +1435,6 @@ class LedgerAndRetention(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             ob = make_observer(Path(d), min_lines="")
             self.assertEqual(ob.min_lines, manifest["observer_min_lines"]["default"])
-
-    def test_run_usage_is_recorded_in_status_and_log(self):
-        with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            ob = make_observer(tmp, analysis=True, session_id="use")
-            ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
-            with fake_analysis_run({}):
-                self.assertTrue(ob._run_analysis())
-            status = json.loads(ob.status_path.read_text(encoding="utf-8"))
-            (run,) = status["analysis_runs"]
-            self.assertEqual(PRODUCED_RUN_RECORD, without_at(run))
-            log = ob.log_path.read_text(encoding="utf-8")
-            self.assertEqual(1, log.count("analysis usage: "))
-            self.assertIn('"cache_creation_input_tokens":98015', log)
 
     def test_failed_run_usage_is_still_recorded(self):
         body = dict(

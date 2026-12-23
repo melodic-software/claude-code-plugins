@@ -152,17 +152,17 @@ fi
 kv_name() {
   local n="${1//_/_U_}"
   n="${n//-/_H_}"
-  printf '%s' "${n//./_D_}"
+  KV_NAME="${n//./_D_}"
 }
 set_kv() {
-  local n
-  n="$(kv_name "$1")"
-  printf -v "VAL_$n" '%s' "$2"
-  printf -v "SRC_$n" '%s' "$3"
+  kv_name "$1"
+  printf -v "VAL_$KV_NAME" '%s' "$2"
+  printf -v "SRC_$KV_NAME" '%s' "$3"
 }
 kv_get() {
   local n
-  n="$1_$(kv_name "$2")"
+  kv_name "$2"
+  n="$1_$KV_NAME"
   printf '%s' "${!n:-}"
 }
 val() { kv_get VAL "$1"; }
@@ -251,10 +251,10 @@ if [[ "$MODE" == spec ]]; then
     high) on_failure=xhigh ;;
     *) on_failure=max ;;
   esac
-  fast_alias="$(val roles.worker.workloads.mechanical.model)"
-  [[ -n "$fast_alias" ]] || fast_alias=sonnet
-  printf '{"schema":1,"tiers":{"frontier":%s,"strong":%s,"fast":%s},"allowed_aliases":%s,"dispatch_aliases":%s,"launch_alias_dispatch_map":{"best":"opus"},"forbidden_aliases":%s,"effort_levels":%s,"frontier":[%s],"fanout":{"frontier_guard":%s,"model":%s},"rules":{"verifier_floor":"verifier >= worker","security_surface_tier":"frontier","effort_escalation":{"worker_start":%s,"on_failure":%s}},"roles":{%s}}\n' \
-    "$(json_str "$frontier_primary")" "$(json_str "$fanout_model")" "$(json_str "$fast_alias")" \
+  balanced_alias="$(val roles.worker.workloads.mechanical.model)"
+  [[ -n "$balanced_alias" ]] || balanced_alias=sonnet
+  printf '{"schema":1,"tiers":{"frontier":%s,"strong":%s,"balanced":%s},"allowed_aliases":%s,"dispatch_aliases":%s,"launch_alias_dispatch_map":{"best":"opus"},"forbidden_aliases":%s,"effort_levels":%s,"frontier":[%s],"fanout":{"frontier_guard":%s,"model":%s},"rules":{"verifier_floor":"verifier >= worker","security_surface_tier":"frontier","effort_escalation":{"worker_start":%s,"on_failure":%s}},"roles":{%s}}\n' \
+    "$(json_str "$frontier_primary")" "$(json_str "$fanout_model")" "$(json_str "$balanced_alias")" \
     "$(json_array_words "$ALIASES")" "$(json_array_words "$DISPATCH_ALIASES")" "$(json_array_words "$FORBIDDEN_ALIASES")" "$(json_array_words "$EFFORTS")" \
     "$(join "${frontier_parts[@]+"${frontier_parts[@]}"}")" "$fanout_guard" "$(json_str "$fanout_model")" \
     "$(json_str "$worker_start")" "$(json_str "$on_failure")" "$(join "${spec_roles[@]+"${spec_roles[@]}"}")"
@@ -583,10 +583,6 @@ for n in "${NOTES[@]+"${NOTES[@]}"}"; do
   printf 'resolve-roles: %s\n' "$n" >&2
 done
 
-session='null'
-[[ -n "$SESSION_MODEL" ]] && session="$(json_str "$SESSION_MODEL")"
-workload='null'
-[[ -n "$WORKLOAD" ]] && workload="$(json_str "$WORKLOAD")"
 printf '{"session_model":%s,"session_frontier":%s,"workload":%s,"roles":{%s},"vendors":%s,"layers":[%s],"notes":[%s]}\n' \
-  "$session" "$SESSION_FRONTIER" "$workload" "$(join "${out_roles[@]}")" "$(vendors_json)" "$(join "${LAYERS_JSON[@]+"${LAYERS_JSON[@]}"}")" \
+  "$(json_or_null "$SESSION_MODEL")" "$SESSION_FRONTIER" "$(json_or_null "$WORKLOAD")" "$(join "${out_roles[@]}")" "$(vendors_json)" "$(join "${LAYERS_JSON[@]+"${LAYERS_JSON[@]}"}")" \
   "$(join "${notes_json[@]+"${notes_json[@]}"}")"

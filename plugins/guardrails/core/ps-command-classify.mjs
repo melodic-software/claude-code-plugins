@@ -1,6 +1,8 @@
 import {
   callTargetIsBareSubexpression,
   callTargetIsInterpolatingString,
+  chompTrailingNewlines,
+  GIT_WORD_RE,
   isGitInterrogationOnly,
   isReadonlyCmdletPipeline,
   walkQuotedSpans,
@@ -152,11 +154,10 @@ function hasLauncher(cmd) {
 function mightInvokeGit(cmd) {
   const recovered = cmd.replaceAll("`", "");
   const lc = recovered.toLowerCase();
-  const gitRe = /(^|[\s;|&(){}"'/\\:=])git(?:\.exe)?([^a-z0-9_/\\]|$)/;
-  if (gitRe.test(lc)) {
+  if (GIT_WORD_RE.test(lc)) {
     if (!isReadonlyCmdletPipeline(cmd)) return true;
     const narrowed = walkQuotedSpans(lc, "cmpoperand").text;
-    if (gitRe.test(narrowed)) return true;
+    if (GIT_WORD_RE.test(narrowed)) return true;
   }
   if (/(^|[^a-z0-9_-])(?:iex|invoke-expression)([^a-z0-9_-]|$)/.test(lc)) return true;
   if (callTargetIsBareSubexpression(recovered) || callTargetIsInterpolatingString(recovered)) {
@@ -258,13 +259,11 @@ function reduceSafePsCommand(blanked) {
     .replace(
       /\$[A-Za-z_][A-Za-z0-9_]*(?::[A-Za-z_][A-Za-z0-9_]*)?\s*(?:\+=|-=|\*=|\/=|%=|=)\s*/g,
       " ",
-    )
-    .replace(/(?:\r?\n)+$/, "");
-  return toBashReady(reduced);
+    );
+  return toBashReady(chompTrailingNewlines(reduced));
 }
 
 export function classifyPowerShellGitCommand(cmd, options = {}) {
-  const sinkScope = options.sinkScope ?? "interrogation-ok";
   const hs = blankHerestrings(cmd, options.rawPayload ?? "");
   const scan = walkQuotedSpans(hs.blanked, "blank").text;
   let trigger = "";
@@ -274,60 +273,23 @@ export function classifyPowerShellGitCommand(cmd, options = {}) {
   else if (hasLauncher(hs.blanked)) trigger = "launcher";
   else if (hs.expandableSubexpr) trigger = "herestring-subexpr";
 
+  const result = (status, resultTrigger) => ({
+    status,
+    safeCommand: cmd,
+    trigger: resultTrigger,
+    herestringQuote: hs.quote,
+    untrusted: hs.untrusted,
+    untrustedReason: hs.untrustedReason,
+  });
   if (trigger) {
-    if (hs.untrusted || hs.expandable) {
-      return {
-        status: "block",
-        safeCommand: cmd,
-        trigger,
-        herestringQuote: hs.quote,
-        untrusted: hs.untrusted,
-        untrustedReason: hs.untrustedReason,
-      };
-    }
-    if (!mightInvokeGit(hs.blanked)) {
-      return {
-        status: "skip",
-        safeCommand: cmd,
-        trigger,
-        herestringQuote: hs.quote,
-        untrusted: false,
-        untrustedReason: "",
-      };
-    }
-    if (
-      sinkScope === "interrogation-ok" &&
-      trigger === "special-construct" &&
-      isGitInterrogationOnly(hs.blanked, hasDynamicInvocation, hasLauncher)
-    ) {
-      return {
-        status: "skip",
-        safeCommand: cmd,
-        trigger,
-        herestringQuote: hs.quote,
-        untrusted: false,
-        untrustedReason: "",
-      };
-    }
-    return {
-      status: "block",
-      safeCommand: cmd,
-      trigger,
-      herestringQuote: hs.quote,
-      untrusted: false,
-      untrustedReason: "",
-    };
+    if (hs.untrusted || hs.expandable) return result("block", trigger);
+    const cannotReachGit =
+      !mightInvokeGit(hs.blanked) ||
+      (trigger === "special-construct" &&
+        isGitInterrogationOnly(hs.blanked, hasDynamicInvocation, hasLauncher));
+    return result(cannotReachGit ? "skip" : "block", trigger);
   }
-  if (hs.untrusted) {
-    return {
-      status: "block",
-      safeCommand: cmd,
-      trigger: hs.untrustedReason || "herestring-comment-char",
-      herestringQuote: hs.quote,
-      untrusted: true,
-      untrustedReason: hs.untrustedReason,
-    };
-  }
+  if (hs.untrusted) return result("block", hs.untrustedReason || "herestring-comment-char");
   return {
     status: "parse",
     safeCommand: reduceSafePsCommand(hs.blanked),
@@ -340,7 +302,7 @@ export function classifyPowerShellGitCommand(cmd, options = {}) {
 
 function findCommandStatementBlankStart(cmd, i, kind) {
   if (i > 0 && !/[\s;|&{}()]/.test(cmd[i - 1])) return -1;
-  const lc = cmd.slice(i).toLowerCase();
+  const lc = cmd.slice(i, i + 32).toLowerCase();
   if (kind === "dynamic") {
     if (/^(?:iex|invoke-expression)(?:[^a-z0-9_-]|$)/.test(lc)) {
       return i + (lc.startsWith("iex") ? 3 : 18);
@@ -520,55 +482,32 @@ export function formatPowerShellUnparsableMessage(trigger, quote) {
   ].join("\n");
 }
 
+function denyPowerShell(suffix, reason) {
+  const ruleId = `powershell-unparsable-${suffix}`;
+  return { action: "deny", hardStop: { decision: "deny", reason, ruleId, form: ruleId } };
+}
+
+function denyUnparsable(trigger, quote) {
+  return denyPowerShell(trigger, formatPowerShellUnparsableMessage(trigger, quote));
+}
+
 export function preprocessPowerShellCommand(ctx) {
   let command = ctx.command;
   let attempts = 0;
-  let res = classifyPowerShellGitCommand(command, {
-    sinkScope: "interrogation-ok",
-    rawPayload: ctx.rawPayload,
-  });
+  let res = classifyPowerShellGitCommand(command, { rawPayload: ctx.rawPayload });
   while (res.status === "block") {
     if (res.untrusted) {
-      const trigger = res.untrustedReason || "herestring-comment-char";
-      const ruleId = `powershell-unparsable-${trigger}`;
-      return {
-        action: "deny",
-        hardStop: {
-          decision: "deny",
-          reason: formatPowerShellUnparsableMessage(trigger, res.herestringQuote),
-          ruleId,
-          form: ruleId,
-        },
-      };
+      return denyUnparsable(res.untrustedReason || "herestring-comment-char", res.herestringQuote);
     }
-    if (attempts > 4) {
-      return {
-        action: "deny",
-        hardStop: {
-          decision: "deny",
-          reason: PS_SINK_BUDGET_MESSAGE,
-          ruleId: "powershell-unparsable-budget-exhausted",
-          form: "powershell-unparsable-budget-exhausted",
-        },
-      };
-    }
+    if (attempts > 4) return denyPowerShell("budget-exhausted", PS_SINK_BUDGET_MESSAGE);
     const trigger = res.trigger || "unknown";
     if (!ctx.allowSet.has(`ps-unparsable-${trigger}`)) {
-      const ruleId = `powershell-unparsable-${trigger}`;
-      return {
-        action: "deny",
-        hardStop: {
-          decision: "deny",
-          reason: formatPowerShellUnparsableMessage(trigger, res.herestringQuote),
-          ruleId,
-          form: ruleId,
-        },
-      };
+      return denyUnparsable(trigger, res.herestringQuote);
     }
     command = blankPowerShellSinkOpaqueRegions(command, trigger);
     if (!command.trim()) return { action: "allow", command: "" };
     attempts += 1;
-    res = classifyPowerShellGitCommand(command, { sinkScope: "interrogation-ok" });
+    res = classifyPowerShellGitCommand(command);
   }
   if (res.status === "skip") return { action: "allow", command: "" };
   return { action: "parse", command: res.safeCommand };

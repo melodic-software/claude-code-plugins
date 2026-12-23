@@ -36,14 +36,18 @@ control skill, [`reference/evidence.md`](skills/drive/reference/evidence.md) the
 report, [`reference/pid-binding.md`](skills/drive/reference/pid-binding.md) how a capture binds to
 the launched process, and [`reference/project-types.md`](skills/drive/reference/project-types.md) the fallbacks.
 
-This plugin has no prerequisites: the tools drive runs come from the project's control skill.
+Nothing is required up front. `python3` is optional: without it, drive's bundled scripts (an
+integrated app's pin check, the affected-features list and the capture script) cannot run. `node`
+is optional and runs only the prerequisites checker. The other tools drive runs come from
+the project's control skill.
 
 ## Configuration
 
-One `userConfig` option: **`native_suggestions`** (`off` or `on`, default `off`). Whether `map`
+One `userConfig` option: **`native_suggestions`** (`off` or `on`, default `off`, or `on` before
+Claude Code 2.1.334). Whether `map`
 suggests `/run-skill-generator`, a Claude Code command only you can run. A run called with
-`--unattended` never suggests it and writes `Withheld suggestion (unattended): /run-skill-generator`
-instead. The plugin reads no team `app-control.yaml`, so the option is the only layer.
+`--unattended` never suggests it and, with the value `on`, writes
+`Withheld suggestion (unattended): /run-skill-generator` instead; with `off` it writes neither. The plugin reads no team `app-control.yaml`, so the option is the only layer.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -79,10 +83,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
 
 <!-- END GENERATED: plugin options -->
-
-## Not yet in this plugin
-
-Reading an `app-control.yaml` override.
 
 ## Attribution
 

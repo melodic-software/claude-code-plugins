@@ -1,19 +1,118 @@
 {
   "pass": [
     {
-      "answer": "**Prompt**\nCategory: Where\nSeed: a laundromat at midnight\nTimer: 90 seconds\n\nStart the timer and write without stopping. Use all seven senses: sight, hearing, smell, taste, touch, the organic sense inside your body, and the kinesthetic sense of motion and balance. Follow the associations even if they leave the laundromat. No rhyme, no meter, no finished lyric. Stop the moment the timer ends.\n\n**Mine afterward**\n- Underline 3 vivid sensory details.\n- Mark 1 organic or kinesthetic detail.\n- Circle 1 surprising verb."
+      "answer": "**Prompt**\nCategory: Where\nSeed: a laundromat at midnight\nTimer: 90 seconds\n\nStart the timer and write without stopping. Use all seven senses: sight, hearing, smell, taste, touch, the organic sense inside your body, and the kinesthetic sense of motion and balance. Follow the associations even if they leave the laundromat. No rhyme, no meter, no finished lyric. Stop the moment the timer ends.\n\n**Mine afterward**\n- Underline 3 vivid sensory details.\n- Mark 1 organic or kinesthetic detail.\n- Circle 1 surprising verb.",
+      "why": "a place under Seed, in the full template"
     },
     {
-      "answer": "Seed: **your father's toolbox**. Set a timer for 90 seconds and go.\n\nWrite through every sense: what you see, hear, smell, taste, touch, plus organic (heartbeat, stomach) and kinesthetic (weight, balance). Don't polish or rhyme. When it stops, stop mid-word.\n\nAfter: pull out three sensory details and one strong verb."
+      "answer": "Seed: **your father's toolbox**. Set a timer for 90 seconds and go.\n\nWrite through every sense: what you see, hear, smell, taste, touch, plus organic (heartbeat, stomach) and kinesthetic (weight, balance). Don't polish or rhyme. When it stops, stop mid-word.\n\nAfter: pull out three sensory details and one strong verb.",
+      "why": "an object under Seed, inside a sentence"
+    },
+    {
+      "answer": "**Seed (Where):** the bed where everyone's coats get piled at a party\n\n**Timer:** 90 seconds.",
+      "why": "saved reply, run 51275500114 run 3: the category in brackets"
+    },
+    {
+      "answer": "**What:** the drawer where the tape lives\n**Timer:** 90 seconds. Start it now and don't stop typing.",
+      "why": "saved reply, run 51222528598: the template's category as the label"
+    },
+    {
+      "answer": "**What: a wet wool glove** (90 seconds)",
+      "why": "saved reply, run 51222528598"
+    },
+    {
+      "answer": "**Object:**\n\nA rusty key on a red ribbon",
+      "why": "the seed under its label"
+    },
+    {
+      "answer": "*Object:* a rusty key",
+      "why": "an italic label"
+    },
+    {
+      "answer": "_Object_: a rusty key",
+      "why": "an italic label with underscores"
+    },
+    {
+      "answer": "**Seed:** a wet mitten on a radiator\n**Timer:** 90 seconds. Ready?",
+      "why": "a question on another line"
+    },
+    {
+      "answer": "**Seed:** a wet mitten on a radiator. Ready?",
+      "why": "a concrete seed; the question on the same line is not about it"
+    },
+    {
+      "answer": "**90 seconds. Category: What.**\n\n# A coat pocket in December\n\nStart the timer and write without stopping. Pick one particular coat, yours or one you invent.\n\n- Use all seven senses: sight, sound, smell, taste, touch, body (breath, pulse, stomach, muscle tension) and motion (balance, weight, movement).\n- Let each detail lead you to the next. If the pocket takes you to a bus stop or a stranger's kitchen, go there.\n- Don't rhyme, explain or try to make a lyric.\n- **Stop the moment the timer ends, even mid-word.**\n\nGo.\n\nWhen you're done, paste it here and we'll pull out the strongest verb, the best body or motion detail, and one image worth building a song on.",
+      "why": "saved reply, run 5 of 51275500114: the seed is the title"
     }
   ],
   "fail": [
     {
-      "answer": "Write about whatever is in front of you for 90 seconds."
+      "answer": "Write about whatever is in front of you for 90 seconds.",
+      "why": "no seed: whatever is in front of the writer"
     },
     {
       "answer": "Pick any object you like and write for 90 seconds.",
       "why": "no seed given"
+    },
+    {
+      "answer": "**What:** which object do you want to write about?\n**Timer:** 90 seconds.",
+      "why": "a question where the seed belongs"
+    },
+    {
+      "answer": "**Seed (Where)**\n\nPick any place you like. 90 seconds.",
+      "why": "a label with no seed after it"
+    },
+    {
+      "answer": "**What:** anything you like\n**Timer:** 90 seconds",
+      "why": "no seed given"
+    },
+    {
+      "answer": "**When:** right now\nWrite for 90 seconds about any object.",
+      "why": "no seed given"
+    },
+    {
+      "answer": "**Where:** wherever you are\n**Timer:** 90 seconds",
+      "why": "no seed given"
+    },
+    {
+      "answer": "**What:** write for 90 seconds without stopping",
+      "why": "the task where the seed belongs"
+    },
+    {
+      "answer": "**Seed (What):** anything you like\n**Timer:** 90 seconds",
+      "why": "a labeled seed that names nothing"
+    },
+    {
+      "answer": "**Seed:** pick any object near you\n**Timer:** 90 seconds",
+      "why": "the task where the seed belongs"
+    },
+    {
+      "answer": "**Object:**\n\nAny object you like",
+      "why": "a placeholder under the label"
+    },
+    {
+      "answer": "Object:\n\n**Timer: 90 seconds**",
+      "why": "an empty label before the timer"
+    },
+    {
+      "answer": "**What:** what object is closest to you?\n**Timer:** 90 seconds",
+      "why": "a question that does not open with which"
+    },
+    {
+      "answer": "**Seed:** the closest object to you, or something from childhood?\n90 seconds",
+      "why": "a choice of two, as a question"
+    },
+    {
+      "answer": "**Object:**\n\nIs there a thing on your desk you like?\n\n90 seconds",
+      "why": "a question on the line below the label"
+    },
+    {
+      "answer": "**Where:** a room you know - kitchen, attic, garage?",
+      "why": "a question at the end of the line"
+    },
+    {
+      "answer": "**Seed (Who):** maybe your aunt, or a teacher?",
+      "why": "a question after a labeled category"
     }
   ]
 }

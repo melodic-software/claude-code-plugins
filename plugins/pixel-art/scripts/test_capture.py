@@ -168,6 +168,31 @@ def fake_browser(payload=None, setup_error=None, probes=()):
         yield seen
 
 
+class BrowserSocketTest(unittest.TestCase):
+    def test_masks_text_and_pong_frames(self):
+        mask = bytes([1, 2, 3, 4])
+        sent = []
+        incoming = b"\x89\x02hi" + b"\x8a\x00" + b"\x81\x02ok"
+        client = capture.BrowserSocket(SimpleNamespace(sendall=sent.append), incoming)
+        with mock.patch.object(capture.os, "urandom", return_value=mask):
+            self.assertEqual(client.recv_text(), "ok")
+            for size in (2, 126, 65536):
+                client.send_text("a" * size)
+
+        def masked(payload):
+            return bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+
+        self.assertEqual(
+            [bytes(frame) for frame in sent],
+            [
+                b"\x8a\x82" + mask + masked(b"hi"),
+                b"\x81\x82" + mask + masked(b"aa"),
+                b"\x81\xfe\x00\x7e" + mask + masked(b"a" * 126),
+                b"\x81\xff" + struct.pack(">Q", 65536) + mask + masked(b"a" * 65536),
+            ],
+        )
+
+
 class CaptureTest(unittest.TestCase):
     def scene_and_out(self, tmp):
         scene = pathlib.Path(tmp) / "src" / "scene.html"

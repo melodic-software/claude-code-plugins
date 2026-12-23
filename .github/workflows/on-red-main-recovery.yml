@@ -44,8 +44,6 @@ jobs:
       issues: read
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
-    with:
-      runner: ubuntu-slim
 
   recover-red-main:
     name: Recover Red Main
@@ -69,7 +67,6 @@ jobs:
       pull-requests: write
     uses: melodic-software/ci-workflows/.github/workflows/recover-red-main.yml@main
     with:
-      runner: ubuntu-24.04
       run-id: ${{ format('{0}', inputs['run-id'] || github.event.workflow_run.id || '') }}
       head-sha: ${{ inputs['head-sha'] || github.event.workflow_run.head_sha || '' }}
       workflow-name: ${{ inputs['workflow-name'] || github.event.workflow_run.name || 'PR Require Checks' }}

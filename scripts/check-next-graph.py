@@ -73,11 +73,6 @@ class SetupError(Exception):
     """The gate could not run; exit 2."""
 
 
-def skill_path(root: Path, name: str) -> Path:
-    plugin, skill = name.split(":", 1)
-    return root / "plugins" / plugin / "skills" / skill / "SKILL.md"
-
-
 def frontmatter_stage(text: str) -> str | None:
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
@@ -116,13 +111,6 @@ def next_section(text: str) -> str | None:
     lines = text.splitlines()
     span = section_span(lines, "Next")
     return None if span is None else "\n".join(lines[span[0] : span[1]])
-
-
-def next_targets(text: str) -> list[str]:
-    section = next_section(text)
-    if section is None:
-        return []
-    return [f"{m.group(1)}:{m.group(2)}" for m in TOKEN.finditer(section)]
 
 
 class StageMap:
@@ -194,6 +182,11 @@ class StageMap:
         word = self.aliases.get(stage, stage)
         return self.ladder.index(word) if word in self.ladder else None
 
+    def entry_for(self, word: str) -> tuple[str | None, str | None]:
+        """The stage id a lower-case stage word names, and its entry skill."""
+        sid = self.names.get(word) or self.names.get(self.aliases.get(word, ""))
+        return sid, self.entries.get(sid or "")
+
     def known(self, stage: str) -> bool:
         return self.index(stage) is not None or stage in self.off_ladder
 
@@ -237,11 +230,8 @@ def declared(
 def _check_stage_entries(rel: str, section: str, stage_map: StageMap) -> list[str]:
     findings: list[str] = []
     for match in STAGE_TARGET.finditer(section):
-        word, target = match.group(1).lower(), match.group(2)
-        sid = stage_map.names.get(word) or stage_map.names.get(
-            stage_map.aliases.get(word, "")
-        )
-        entry = stage_map.entries.get(sid or "")
+        target = match.group(2)
+        sid, entry = stage_map.entry_for(match.group(1).lower())
         if entry is None:
             findings.append(
                 f"stage-entry: {rel} '## Next' routes to 'the {match.group(1)} stage', "
@@ -298,9 +288,9 @@ def _check_stage_transitions(
 
 
 def _check_map_entries(
-    root: Path,
     stage_map: StageMap,
     stages: dict[str, str | None],
+    with_next: set[str],
     inbound: dict[str, int],
 ) -> list[str]:
     findings: list[str] = []
@@ -315,9 +305,7 @@ def _check_map_entries(
                 f"entry-stage: /{entry} enters the {sid} stage, but its workflow-stage is "
                 f"'{stages[entry] or ''}'"
             )
-        if next_section(
-            skill_path(root, entry).read_text(encoding="utf-8")
-        ) is None and (sid not in stage_map.terminal):
+        if entry not in with_next and sid not in stage_map.terminal:
             findings.append(
                 f"no-next: /{entry} has no '## Next' section and {STAGE_MAP} gives the {sid} "
                 f"stage no terminal reason"
@@ -340,17 +328,21 @@ def check(root: Path) -> list[str]:
             f"map-drift: {STAGE_MAP} names the stages {stage_map.titles}, but {STEPS} numbers {names}"
         )
 
-    stages: dict[str, str | None] = {}
-    inbound: dict[str, int] = {}
+    skills: list[tuple[str, str, str]] = []
     for skill_md in sorted((root / "plugins").glob("*/skills/*/SKILL.md")):
         name = f"{skill_md.parts[-4]}:{skill_md.parts[-2]}"
-        stages[name] = frontmatter_stage(skill_md.read_text(encoding="utf-8"))
-
-    for skill_md in sorted((root / "plugins").glob("*/skills/*/SKILL.md")):
-        text = skill_md.read_text(encoding="utf-8")
         rel = skill_md.relative_to(root).as_posix()
-        name = f"{skill_md.parts[-4]}:{skill_md.parts[-2]}"
-        section = next_section(text) or ""
+        skills.append((name, rel, skill_md.read_text(encoding="utf-8")))
+    stages = {name: frontmatter_stage(text) for name, _, text in skills}
+
+    inbound: dict[str, int] = {}
+    with_next: set[str] = set()
+    for name, rel, text in skills:
+        section = next_section(text)
+        if section is None:
+            section = ""
+        else:
+            with_next.add(name)
         targets = [f"{m.group(1)}:{m.group(2)}" for m in TOKEN.finditer(section)]
 
         for target in dict.fromkeys(targets):
@@ -366,7 +358,7 @@ def check(root: Path) -> list[str]:
             _check_stage_transitions(name, stages[name], targets, stages, stage_map)
         )
 
-    findings.extend(_check_map_entries(root, stage_map, stages, inbound))
+    findings.extend(_check_map_entries(stage_map, stages, with_next, inbound))
 
     for key, edges in (
         ("loop-backs", stage_map.loop_backs),
@@ -405,11 +397,7 @@ def fix(root: Path, renames: dict[str, str]) -> list[str]:
     stage_map = read_map(root)
 
     def stage_token(match: re.Match) -> str:
-        word = match.group(1).lower()
-        sid = stage_map.names.get(word) or stage_map.names.get(
-            stage_map.aliases.get(word, "")
-        )
-        entry = stage_map.entries.get(sid or "")
+        _, entry = stage_map.entry_for(match.group(1).lower())
         if entry is None:
             return match.group(0)
         return match.group(0)[: match.start(2) - match.start(0)] + entry

@@ -22,17 +22,15 @@ escape_property() {
   printf '%s' "$s"
 }
 
-tail_lines() {
-  local n=${HYGIENE_TAIL_LINES:-35}
-  [[ "$n" =~ ^[1-9][0-9]*$ ]] || n=35
+positive_or() {
+  local n=${1:-$2}
+  [[ "$n" =~ ^[1-9][0-9]*$ ]] || n=$2
   printf '%s\n' "$n"
 }
 
-max_chars() {
-  local n=${HYGIENE_MAX_CHARS:-3500}
-  [[ "$n" =~ ^[1-9][0-9]*$ ]] || n=3500
-  printf '%s\n' "$n"
-}
+tail_lines() { positive_or "${HYGIENE_TAIL_LINES:-}" 35; }
+
+max_chars() { positive_or "${HYGIENE_MAX_CHARS:-}" 3500; }
 
 tail_of() {
   local limit_lines limit_chars
@@ -151,66 +149,61 @@ write_summary() {
 }
 
 aggregate_results() {
-  local input=$1 annotate=${2:-true} failed=0 check result description
+  local input=$1 annotate=${2:-true} check result description record
   local summary=${GITHUB_STEP_SUMMARY:-} summary_started=false composites=''
-  local job_status=${JOB_STATUS:-}
-  local real_failures=0 skipped_count=0 skipped_checks='' report_skipped=false
+  local job_status=${JOB_STATUS:-} skipped_checks='' report_skipped=false
+  local -a failures=() skips=() reported=()
   local GATE_ANNOTATIONS
   unset GATE_ANNOTATIONS
 
   while IFS='=' read -r check result; do
     [[ -n "$check" || -n "$result" ]] || continue
     if [[ "$result" == skipped ]]; then
-      skipped_count=$((skipped_count + 1))
+      skips+=("$check=$result")
       skipped_checks+="${skipped_checks:+, }$check"
     elif [[ "$result" != success ]]; then
-      real_failures=$((real_failures + 1))
+      failures+=("$check=$result")
     fi
   done <<<"$input"
 
-  if ((real_failures == 0 && skipped_count > 0)) && [[ "$job_status" != failure && "$job_status" != cancelled ]]; then
+  reported=(${failures[@]+"${failures[@]}"})
+  if ((${#failures[@]} == 0 && ${#skips[@]} > 0)) && [[ "$job_status" != failure && "$job_status" != cancelled ]]; then
     report_skipped=true
+    reported=("${skips[@]}")
   fi
 
-  while IFS='=' read -r check result; do
-    [[ -n "$check" && "$result" != success ]] || continue
-    [[ "$result" != skipped || "$report_skipped" == true ]] || continue
-    is_step_log_check "$check" && composites+="${composites:+ }$check"
-  done <<<"$input"
+  if [[ "$annotate" == true ]]; then
+    for record in ${reported[@]+"${reported[@]}"}; do
+      check=${record%%=*}
+      is_step_log_check "$check" && composites+="${composites:+ }$check"
+    done
 
-  while IFS='=' read -r check result; do
-    [[ -n "$check" || -n "$result" ]] || continue
-    [[ "$result" != skipped || "$report_skipped" == true ]] || continue
-
-    if [[ "$result" != success ]]; then
-      if [[ "$annotate" == true ]]; then
-        if [[ -z "${GATE_ANNOTATIONS+set}" ]] && is_step_log_check "$check"; then
-          GATE_ANNOTATIONS=$(gate_annotations) || GATE_ANNOTATIONS=''
-        fi
-        description=$(describe_failure "$check" "$result" "$composites")
-        printf '::error title=%s::%s\n' \
-          "$(escape_property "$check failed")" "$(escape_data "$description")"
-        if [[ -n "$summary" ]]; then
-          if [[ "$summary_started" == false ]]; then
-            printf '## Failed hygiene gates\n\n' >>"$summary"
-            summary_started=true
-          fi
-          write_summary "$summary" "$check" "$result" "$description"
-        fi
+    for record in ${reported[@]+"${reported[@]}"}; do
+      check=${record%%=*} result=${record#*=}
+      if [[ -z "${GATE_ANNOTATIONS+set}" ]] && is_step_log_check "$check"; then
+        GATE_ANNOTATIONS=$(gate_annotations) || GATE_ANNOTATIONS=''
       fi
-      failed=1
-    fi
-  done <<<"$input"
+      description=$(describe_failure "$check" "$result" "$composites")
+      printf '::error title=%s::%s\n' \
+        "$(escape_property "$check failed")" "$(escape_data "$description")"
+      [[ -n "$summary" ]] || continue
+      if [[ "$summary_started" == false ]]; then
+        printf '## Failed hygiene gates\n\n' >>"$summary"
+        summary_started=true
+      fi
+      write_summary "$summary" "$check" "$result" "$description"
+    done
+  fi
 
-  if ((skipped_count > 0)) && [[ "$report_skipped" != true && "$annotate" == true ]]; then
-    if ((real_failures > 0)); then
+  if ((${#skips[@]} > 0)) && [[ "$report_skipped" != true && "$annotate" == true ]]; then
+    if ((${#failures[@]} > 0)); then
       printf 'Skipped downstream hygiene check(s) after failure: %s\n' "$skipped_checks" >&2
     else
       printf 'Skipped hygiene check(s) after earlier job %s: %s\n' "$job_status" "$skipped_checks" >&2
     fi
   fi
 
-  return "$failed"
+  ((${#reported[@]} == 0))
 }
 
 self_test() {

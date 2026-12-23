@@ -3,6 +3,25 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.34] - 2026-12-23
+
+### Changed
+
+- Correct the screenshot file name in the build pipeline reference.
+
+## [2.0.33] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- **bump jszip from 3.10.1 to 3.10.2 in /plugins/ai-briefing/skills/generate/output/build in the npm-minor-patch group** (#23043).
+  - `jszip` 3.10.1→3.10.2
+
+- Simplify the deck build scripts with shared helpers for opening the deck, embedding the logo and naming theme keys. The validator now starts one browser instead of two. Generated decks look the same.
+
 ## [2.0.32] - 2026-12-21
 
 ### Changed

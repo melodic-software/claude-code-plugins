@@ -143,7 +143,7 @@ boundary.
      <https://code.claude.com/docs/en/best-practices#steer-the-session>; start fresh from a written
      spec, <https://code.claude.com/docs/en/best-practices#brainstorm-with-claude-first>; start each new context
      window from a progress file and the git log,
-     <https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents>
+     <https://www.anthropic.com/research/effective-harnesses-for-long-running-agents>
    - **Pointer**: restore options
      <https://code.claude.com/docs/en/checkpointing#rewind-and-summarize>; what is not restored
      <https://code.claude.com/docs/en/checkpointing#limitations>; snapshot retention

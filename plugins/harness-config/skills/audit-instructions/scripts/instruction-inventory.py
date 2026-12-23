@@ -202,7 +202,7 @@ def _classify_instruction_file(rel: str, declared: set[str]) -> str | None:
     return None
 
 
-def _discover_checks(_root: Path, files: list[str]) -> dict[str, list[str]]:
+def _discover_checks(files: list[str]) -> dict[str, list[str]]:
     checks: dict[str, list[str]] = {
         "ecosystem_records": [],
         "linter_formatter_configs": [],
@@ -256,7 +256,7 @@ def _build_inventory(root: Path) -> dict[str, Any]:
         if kind is not None and (root / rel).is_file():
             instruction_files.append({"path": rel, "kind": kind})
 
-    checks = _discover_checks(root, files)
+    checks = _discover_checks(files)
 
     source_exts_set: set[str] = set()
     for rel in files:
@@ -295,14 +295,13 @@ def _extract_promotion_candidates(
     root: Path, inv: dict[str, Any]
 ) -> list[dict[str, Any]]:
     candidates: list[dict[str, Any]] = []
-    existing_checks = inv["existing_checks"]
+    existing_check_counts = {k: len(v) for k, v in inv["existing_checks"].items()}
     for item in inv["instruction_files"]:
         rel = item["path"]
-        full = root / rel
-        if not full.is_file():
-            continue
         try:
-            lines = full.read_text(encoding="utf-8", errors="replace").splitlines()
+            lines = (
+                (root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+            )
         except OSError:
             continue
 
@@ -317,8 +316,6 @@ def _extract_promotion_candidates(
             if JUDGMENT_SIGNALS.search(stripped):
                 continue
 
-            target_rung: str | None = None
-            rationale = ""
             if PRE_EXEC_TOOL_BLOCK.search(stripped):
                 target_rung = "harness-hook"
                 rationale = (
@@ -340,8 +337,7 @@ def _extract_promotion_candidates(
                     "linter, formatter, or static-analysis rule (with git hook + CI backstop); "
                     "delete the prose rule once enforced."
                 )
-
-            if target_rung is None:
+            else:
                 continue
 
             digest = hashlib.sha256(f"{rel}:{lineno}:{stripped}".encode()).hexdigest()[
@@ -361,9 +357,7 @@ def _extract_promotion_candidates(
                         "prose_lines_to_delete": [lineno],
                         "zero_judgment": True,
                         "instruction_kind": item["kind"],
-                        "existing_check_counts": {
-                            k: len(v) for k, v in existing_checks.items()
-                        },
+                        "existing_check_counts": existing_check_counts,
                     },
                     "size_hint": "S",
                     "human_gated": True,

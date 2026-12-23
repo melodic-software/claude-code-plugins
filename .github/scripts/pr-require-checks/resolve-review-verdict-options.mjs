@@ -171,7 +171,7 @@ function loadRepoDependabotConfig(baseDir) {
       automationConfigError: "automation-config-dependabot-invalid",
     };
   }
-  return { repoConfig: isPlainObject(dep) ? dep : {}, automationConfigError: "" };
+  return { repoConfig: dep ?? {}, automationConfigError: "" };
 }
 
 function buildStaticExemptBots({ releaseBotId, standardsSyncBotId, webFlowId }) {
@@ -509,9 +509,6 @@ function resolveMergeGroupContext({ env, repo, standardsDir, baseDir, policyMod,
       gh,
       repo,
       prNumber,
-      prDetail: null,
-      expectedHeadSha: "",
-      expectedChangedFiles: undefined,
       standardsDir,
       baseDir,
       classifyDependabotPolicy: policyMod.classifyDependabotPolicy,

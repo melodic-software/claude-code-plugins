@@ -270,10 +270,9 @@ class ProjectSlugResolver:
         env: Mapping[str, str] | None = None,
     ) -> None:
         self.fs_root = Path(fs_root)
-        self._custom_fs_root = self.fs_root != Path("/")
         if drive_roots is not None:
             self.drive_roots = {k.upper(): Path(v) for k, v in drive_roots.items()}
-        elif not self._custom_fs_root:
+        elif self.fs_root == Path("/"):
             self.drive_roots = _default_drive_roots()
         else:
             self.drive_roots = {}
@@ -374,9 +373,8 @@ class ProjectSlugResolver:
             return f"{drive}:\\{rel}"
         return None
 
-    def _cwd_matches_slug(self, cwd: str, slug: str, pinned: str | None) -> bool:
-        if pinned is not None and slug == pinned:
-            return True
+    @staticmethod
+    def _cwd_matches_slug(cwd: str, slug: str) -> bool:
         enc = encode_project_slug(cwd)
         if not enc:
             return False
@@ -389,109 +387,91 @@ class ProjectSlugResolver:
         slug = project_dir.name
         pinned = validated_pinned_dir_name(self.env)
 
-        if pinned is not None and slug == pinned:
+        def outcome(
+            status: str,
+            via: str,
+            reason: str,
+            source_path: str | None = None,
+        ) -> ProjectResolution:
             return ProjectResolution(
                 slug=slug,
                 path=project_dir,
-                status="pinned",
-                source_path=None,
-                via="pinned",
-                reason="pinned by CLAUDE_CODE_PROJECT_DIR_NAME under CLAUDE_CONFIG_DIR",
+                status=status,
+                source_path=source_path,
+                via=via,
+                reason=reason,
+            )
+
+        if pinned is not None and slug == pinned:
+            return outcome(
+                "pinned",
+                "pinned",
+                "pinned by CLAUDE_CODE_PROJECT_DIR_NAME under CLAUDE_CONFIG_DIR",
             )
 
         win_match = _WIN_DRIVE_SLUG_RE.match(slug)
-        if len(slug) <= PROJECT_NAME_CAP and (
-            slug.startswith("-")
-            or (win_match and win_match.group(1).upper() in self.drive_roots)
-        ):
+        decodable = slug.startswith("-") or (
+            win_match is not None and win_match.group(1).upper() in self.drive_roots
+        )
+        if len(slug) <= PROJECT_NAME_CAP and decodable:
             source = self.decode_slug(slug)
             if source is not None:
-                return ProjectResolution(
-                    slug=slug,
-                    path=project_dir,
-                    status="exists",
-                    source_path=source,
-                    via="tree-walk",
-                    reason=f"transcripts of {source}, which still exists",
+                return outcome(
+                    "exists",
+                    "tree-walk",
+                    f"transcripts of {source}, which still exists",
+                    source,
                 )
 
         cwd = self.cwd_port.read_cwd(project_dir)
-        if cwd and self._cwd_matches_slug(cwd, slug, pinned):
+        if cwd and self._cwd_matches_slug(cwd, slug):
             exists = self._source_exists(cwd)
             if exists is True:
-                return ProjectResolution(
-                    slug=slug,
-                    path=project_dir,
-                    status="exists",
-                    source_path=cwd,
-                    via="transcript-cwd",
-                    reason=f"transcripts of {cwd}, which still exists",
+                return outcome(
+                    "exists",
+                    "transcript-cwd",
+                    f"transcripts of {cwd}, which still exists",
+                    cwd,
                 )
             if exists is False:
-                return ProjectResolution(
-                    slug=slug,
-                    path=project_dir,
-                    status="orphan",
-                    source_path=cwd,
-                    via="transcript-cwd",
-                    reason=f"transcripts of {cwd}, whose source path no longer exists",
+                return outcome(
+                    "orphan",
+                    "transcript-cwd",
+                    f"transcripts of {cwd}, whose source path no longer exists",
+                    cwd,
                 )
-            return ProjectResolution(
-                slug=slug,
-                path=project_dir,
-                status="unknown",
-                source_path=cwd,
-                via="transcript-cwd",
-                reason=f"recorded cwd {cwd} is on a root not accessible on this host",
+            return outcome(
+                "unknown",
+                "transcript-cwd",
+                f"recorded cwd {cwd} is on a root not accessible on this host",
+                cwd,
             )
 
         if len(slug) > PROJECT_NAME_CAP:
-            return ProjectResolution(
-                slug=slug,
-                path=project_dir,
-                status="unknown",
-                source_path=None,
-                via="unresolvable",
-                reason="the name is hash-truncated past 200 characters and no transcript cwd confirmed it",
+            return outcome(
+                "unknown",
+                "unresolvable",
+                "the name is hash-truncated past 200 characters and no transcript cwd confirmed it",
             )
 
-        if slug.startswith("-"):
-            return ProjectResolution(
-                slug=slug,
-                path=project_dir,
-                status="orphan",
-                source_path=None,
-                via="tree-walk",
-                reason="transcripts of a project whose source path no longer exists",
+        if decodable:
+            return outcome(
+                "orphan",
+                "tree-walk",
+                "transcripts of a project whose source path no longer exists",
             )
 
         if win_match:
-            drive = win_match.group(1).upper()
-            if drive not in self.drive_roots:
-                return ProjectResolution(
-                    slug=slug,
-                    path=project_dir,
-                    status="unknown",
-                    source_path=None,
-                    via="unresolvable",
-                    reason="the name is a Windows drive path encoding not accessible on this host",
-                )
-            return ProjectResolution(
-                slug=slug,
-                path=project_dir,
-                status="orphan",
-                source_path=None,
-                via="tree-walk",
-                reason="transcripts of a project whose source path no longer exists",
+            return outcome(
+                "unknown",
+                "unresolvable",
+                "the name is a Windows drive path encoding not accessible on this host",
             )
 
-        return ProjectResolution(
-            slug=slug,
-            path=project_dir,
-            status="unknown",
-            source_path=None,
-            via="unresolvable",
-            reason="the name is not a decodable POSIX path encoding",
+        return outcome(
+            "unknown",
+            "unresolvable",
+            "the name is not a decodable POSIX path encoding",
         )
 
     def resolve_all(self, projects_dir: Path) -> list[ProjectResolution]:

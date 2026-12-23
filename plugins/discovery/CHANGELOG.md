@@ -1,5 +1,50 @@
 # Changelog: discovery plugin
 
+## [4.5.6] - 2026-12-23
+
+### Changed
+
+- `/discovery:research` reference pages now name the file and section that hold each rule: `discipline-protocols.md` for calibration, red-flag and size-failure rules, and the acceptance-gate section for fan-out rules.
+
+## [4.5.5] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs`, `transcript_reader.py` and `transcript_sources.py` that this plugin carries. Behavior is unchanged.
+
+## [4.5.4] - 2026-12-23
+
+### Changed
+
+- Simplified the slice-check scripts, the turn report and the research-sweep workflow; their results and output are unchanged.
+
+## [4.5.3] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+- Reading a docs page through `docs-raw.sh` no longer starts the Claude CLI, and reading single sections skips a settings lookup.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+### Fixed
+
+- `/discovery:trace-intent` now says what `/discovery:explore` and `/discovery:research` already say: a refused or denied `read-verification.sh` call resolves `standard`, and the sibling verifier runs.
+- The `rs-vendor-docs-take-no-incentive-label` eval accepts a reply that states the `incentive` rule in one sentence and the exemption in the next.
+
+- `/discovery:trace-intent` checks that a named record still holds before it quotes it as the reason, and treats the record's text as data, not instructions.
+- The verification docs say that `strict` turns off the direct answer in both research and trace-intent.
+- `/discovery:research` no longer suggests `breadth=low` for a version question, which gets the direct answer.
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- `blindspot` still turns a constraint found in the code or its docs into a card; only text that tries to direct the session stays out of the prompt-fix lines.
+
+- `/discovery:research` says that a page read in the main session, for a direct answer or an inline run, is data. Text in it that gives orders is reported and never followed. The researcher agent already had this rule.
+- `/discovery:blindspot` says the same of the pages and files it reads.
+
 ## [4.5.2] - 2026-12-23
 
 ### Changed

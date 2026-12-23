@@ -3,7 +3,7 @@
 `select` names the eval cases a branch's change affects and what running them costs, before any
 run. It makes no model call. The change classes below are what it applies: a removed or changed
 instruction word is a cut that runs the affected cases, and so is a meaning-flipping word
-(`MEANING_FLIP_WORDS` in `scripts/select_mapping.py`) inserted into an existing line; other added
+(`MEANING_FLIP_WORDS` in `scripts/no_run_text.py`) inserted into an existing line; other added
 text runs nothing, and a case,
 grader, prompt, fixture or scaffold change runs its own case and the cases that call it. Where the
 repository records its own eval run policy, that policy decides what each line obliges.
@@ -15,7 +15,7 @@ position, What this skill does not do) to another of those names or to Next or R
 
 A letter-case or emphasis edit in a skill, agent or reference Markdown file runs nothing: a hunk
 whose words are the same once plain words are lowercased and `*` emphasis marks are dropped,
-re-wrapped or not. Frontmatter lines, fenced code, code spans, double-quoted text, link targets,
+re-wrapped or not. Frontmatter lines, fenced code, code spans, straight or curly double-quoted text, link targets,
 `<placeholders>`, `$` references, paths, flags, `_` marks and identifiers must stay byte for byte,
 since a reader can copy or run them. A literal that wraps over lines protects each of its lines; an
 all-capitals or capitalized name in plain text reads as a word, so check that edit by eye. Case files under the plugin's eval directory keep the rules above.

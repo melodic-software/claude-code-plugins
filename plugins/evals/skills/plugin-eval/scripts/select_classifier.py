@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import collections
+import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
     CutGroups = list[tuple[str, frozenset[str]]] | None
+
+_INSTRUCTION_FILE_RE = re.compile(
+    r"plugins/[^/]+/(?:skills/[^/]+/|reference/|context/|agents/)[^/]"
+)
 
 
 class SelectionDeps(NamedTuple):
@@ -25,6 +31,11 @@ class SelectionContext(NamedTuple):
     diff_base: str
     merge_base: str
     deps: SelectionDeps
+
+
+def _add_cases(bucket: dict[str, set[Any]], cases: Iterable[Any]) -> None:
+    for case in cases:
+        bucket[case.plugin].add(case)
 
 
 class SelectionState:
@@ -100,18 +111,30 @@ class SelectionState:
         self.modified_dispatchers: list[str] = []
         self.skill_or_agent_plugins: set[str] = set()
         self.no_run_paths: set[str] = set()
+        self.renamed_from: dict[str, str] = {}
         self.added_text: collections.defaultdict[str, set[str]] = (
             collections.defaultdict(set)
         )
 
     def _note_added_text(self, plugin: str, rel_path: str, owner: str) -> None:
         """Record a file that gains instruction text, unless `owner`, the skill or agent file it
-        belongs to, is new: a new one ships with its own case."""
+        belongs to, is new: a new one ships with its own case. A renamed file or owner is not new,
+        and a rename adds only new words. A file moved in from where no skill loads it is all new.
+        """
         select_mapping = self.deps.select_mapping
+        if rel_path in self.no_run_paths:
+            return
+        old_path = self.renamed_from.get(rel_path)
+        if old_path and not _INSTRUCTION_FILE_RE.match(old_path):
+            old_path = None
         if select_mapping.git_show(
-            self.repo_root, self.merge_base, owner
+            self.repo_root, self.merge_base, self.renamed_from.get(owner, owner)
         ) is not None and select_mapping.adds_instruction_text(
-            self.repo_root, self.diff_base, self.merge_base, rel_path
+            self.repo_root,
+            self.diff_base,
+            self.merge_base,
+            rel_path,
+            old_path,
         ):
             self.added_text[plugin].add(rel_path)
 
@@ -152,6 +175,7 @@ class SelectionState:
         expanded: list[tuple[str, str]] = []
         for code, path_a, path_b in entries:
             if code == "R" and path_b is not None:
+                self.renamed_from[path_b] = path_a
                 if self._handle_agent_rename(path_a, path_b):
                     continue
                 if select_mapping.is_no_run_file_change(
@@ -175,6 +199,7 @@ class SelectionState:
             expanded.remove(("D", old_path))
             expanded[expanded.index(("A", new_path))] = ("M", new_path)
             self.no_run_paths.add(new_path)
+            self.renamed_from[new_path] = old_path
         return expanded
 
     def _handle_agent_rename(self, path_a: str, path_b: str) -> bool:
@@ -183,15 +208,14 @@ class SelectionState:
         new_agent: tuple[str, str] | None = select_mapping._agent_key_from_path(path_b)
         if not (old_agent and new_agent):
             return False
-        kind = (
-            "cut"
-            if select_mapping.diff_blobs_has_cut(
+        self._note_added_text(new_agent[0], path_b, path_b)
+        select_mapping.note_agent_change(
+            self.changed_agents,
+            new_agent,
+            select_mapping.diff_blobs_has_cut(
                 self.repo_root, self.merge_base, path_a, path_b
-            )
-            else "additive"
+            ),
         )
-        if self.changed_agents.get(new_agent) != "cut":
-            self.changed_agents[new_agent] = kind
         self.skill_or_agent_plugins.add(new_agent[0])
         if select_mapping.skills_for_agent(self.repo_root, *old_agent) or any(
             select_mapping._case_covers_agent(c, old_agent) for c in self.all_cases
@@ -240,25 +264,32 @@ class SelectionState:
         elif select_mapping._is_script_path(inner_parts):
             self.script_only_skills.add((plugin, skill))
         else:
-            reason = (
-                "body_cut"
-                if select_mapping.diff_has_cut(self.repo_root, self.diff_base, rel_path)
-                else "body_additive"
+            self._record_body_change([(plugin, skill)], rel_path, rel_in_plugin)
+
+    def _record_body_change(
+        self, skill_keys: Iterable[tuple[str, str]], rel_path: str, rel_in_plugin: str
+    ) -> None:
+        select_mapping = self.deps.select_mapping
+        has_cut: bool = select_mapping.diff_has_cut(
+            self.repo_root, self.diff_base, rel_path
+        )
+        groups: CutGroups = None
+        if has_cut:
+            groups = select_mapping.file_cut_groups(
+                self.repo_root, self.diff_base, self.merge_base, rel_path
             )
-            self.changed_skills[(plugin, skill)].add(reason)
-            if reason == "body_cut":
-                self.cut_groups[(plugin, skill)][rel_in_plugin] = (
-                    select_mapping.file_cut_groups(
-                        self.repo_root, self.diff_base, self.merge_base, rel_path
-                    )
-                )
-            self.skill_or_agent_plugins.add(plugin)
+        for skill_key in skill_keys:
+            self.changed_skills[skill_key].add(
+                "body_cut" if has_cut else "body_additive"
+            )
+            if has_cut:
+                self.cut_groups[skill_key][rel_in_plugin] = groups
+            self.skill_or_agent_plugins.add(skill_key[0])
 
     def _classify_reference_path(
         self, plugin: str, rel_path: str, rel_in_plugin: str
     ) -> None:
-        select_mapping = self.deps.select_mapping
-        citing = select_mapping.skills_citing_plugin_file(
+        citing = self.deps.select_mapping.skills_citing_plugin_file(
             self.repo_root, plugin, rel_in_plugin
         )
         if not citing:
@@ -267,23 +298,7 @@ class SelectionState:
         self._note_added_text(
             plugin, rel_path, f"plugins/{plugin}/.claude-plugin/plugin.json"
         )
-        reason = (
-            "body_cut"
-            if select_mapping.diff_has_cut(self.repo_root, self.diff_base, rel_path)
-            else "body_additive"
-        )
-        groups = (
-            select_mapping.file_cut_groups(
-                self.repo_root, self.diff_base, self.merge_base, rel_path
-            )
-            if reason == "body_cut"
-            else None
-        )
-        for skill_key in citing:
-            self.changed_skills[skill_key].add(reason)
-            if reason == "body_cut":
-                self.cut_groups[skill_key][rel_in_plugin] = groups
-            self.skill_or_agent_plugins.add(skill_key[0])
+        self._record_body_change(citing, rel_path, rel_in_plugin)
 
     def _classify_eval_path(
         self, code: str, plugin: str, parts: list[str], rel_path: str
@@ -332,8 +347,7 @@ class SelectionState:
         if cited_cases:
             no_run = self.no_run_edit(code, rel_path, eval_abs, cited_cases)
             target = self.no_run_cases if no_run else self.run_cases
-            for case in cited_cases:
-                target[plugin].add(case)
+            target[plugin].update(cited_cases)
         elif Path(target_abs).exists():
             self.unmapped[plugin].add(rel_path)
 
@@ -342,15 +356,12 @@ class SelectionState:
     ) -> None:
         agent_key = (plugin, parts[3][:-3])
         self._note_added_text(plugin, rel_path, rel_path)
-        kind = (
-            "cut"
-            if self.deps.select_mapping.diff_has_cut(
-                self.repo_root, self.diff_base, rel_path
-            )
-            else "additive"
+        select_mapping = self.deps.select_mapping
+        select_mapping.note_agent_change(
+            self.changed_agents,
+            agent_key,
+            select_mapping.diff_has_cut(self.repo_root, self.diff_base, rel_path),
         )
-        if self.changed_agents.get(agent_key) != "cut":
-            self.changed_agents[agent_key] = kind
         if code == "D":
             self.deleted_agents.append((agent_key, rel_path))
         elif code == "A":
@@ -392,9 +403,14 @@ class SelectionState:
     def apply_skill_changes(self) -> None:
         select_mapping = self.deps.select_mapping
         for skill_key in self.script_only_skills:
-            for case in self.all_cases:
-                if select_mapping._case_covers_skill(case, skill_key):
-                    self.no_run_cases[case.plugin].add(case)
+            _add_cases(
+                self.no_run_cases,
+                (
+                    case
+                    for case in self.all_cases
+                    if select_mapping._case_covers_skill(case, skill_key)
+                ),
+            )
         for skill_key, reasons in sorted(self.changed_skills.items()):
             self._apply_one_skill_change(skill_key, reasons)
 
@@ -429,26 +445,21 @@ class SelectionState:
                         plugin, skill, skill_cases, self.cut_groups.get(skill_key, {})
                     )
                 )
-            for case in skill_cases:
-                (self.no_run_cases if case in uncovering else self.run_cases)[
-                    case.plugin
-                ].add(case)
+            _add_cases(self.no_run_cases, uncovering)
+            _add_cases(self.run_cases, (c for c in skill_cases if c not in uncovering))
         elif "flag_cut" in reasons:
             flags = self.flag_cuts[skill_key]
             passing = [
                 c for c in skill_cases if select_mapping.case_passes_flag(c, flags)
             ]
             reached = [c for c in passing if c not in uncovering]
-            for case in skill_cases:
-                (self.run_cases if case in reached else self.no_run_cases)[
-                    case.plugin
-                ].add(case)
+            _add_cases(self.run_cases, reached)
+            _add_cases(self.no_run_cases, (c for c in skill_cases if c not in reached))
             if skill_cases and not reached:
                 why = "covers" if passing else ",".join(sorted(flags))
                 self.uncovered[plugin].add(f"{plugin}:{skill}({why})")
         elif "body_additive" in reasons:
-            for case in skill_cases:
-                self.no_run_cases[case.plugin].add(case)
+            _add_cases(self.no_run_cases, skill_cases)
         self._apply_desc_reasons(plugin, skill, reasons, skill_cases, trigger_cases)
 
     def _apply_desc_reasons(
@@ -460,15 +471,12 @@ class SelectionState:
         trigger_cases: list[Any],
     ) -> None:
         if "desc_cut" in reasons:
-            for case in (*trigger_cases, *skill_cases):
-                self.run_cases[case.plugin].add(case)
+            _add_cases(self.run_cases, (*trigger_cases, *skill_cases))
         elif "desc_additive" in reasons:
-            for case in trigger_cases:
-                self.after_merge_cases[case.plugin].add(case)
+            _add_cases(self.after_merge_cases, trigger_cases)
         elif "desc_exempt" in reasons:
             self.no_run_exempt[plugin].add(f"{plugin}:{skill}")
-            for case in trigger_cases:
-                self.no_run_cases[case.plugin].add(case)
+            _add_cases(self.no_run_cases, trigger_cases)
         desc_only = reasons <= {"desc_cut", "desc_additive"}
         if not skill_cases or (desc_only and not trigger_cases):
             self.uncovered[plugin].add(f"{plugin}:{skill}")
@@ -492,8 +500,7 @@ class SelectionState:
                 self.uncovered[plugin].add(f"{plugin}:{agent_name}")
             else:
                 target = self.run_cases if kind == "cut" else self.no_run_cases
-                for case in agent_cases:
-                    target[case.plugin].add(case)
+                _add_cases(target, agent_cases)
         for case in self.all_cases:
             if (
                 case.plugin in self.skill_or_agent_plugins
@@ -551,37 +558,26 @@ class SelectionState:
                 if c.name not in scheduled_names
             }
         )
-        block_lists = (
-            det_cases,
-            suite_only,
-            judged,
-            no_run_names,
-            sorted(self.no_run_exempt.get(plugin, set())),
-            sorted(self.uncovered.get(plugin, set())),
-            ram_names,
-            sorted(self.plugin_wide.get(plugin, set())),
-            sorted(self.unmapped.get(plugin, set())),
-            sorted(self.unread_graders.get(plugin, set())),
-            refused.get(plugin, []),
-            sorted(self.added_text.get(plugin, set())),
-        )
-        if not any(block_lists):
-            return None
-        scheduled_cases = [
-            c for c in self.cases_by_plugin.get(plugin, []) if c.name in scheduled_names
-        ]
-        return {
+        block: dict[str, Any] = {
             "cases": det_cases,
             "suite-only": suite_only,
             "judged": judged,
             "affected-no-run": no_run_names,
-            "no-run-exempt": block_lists[4],
-            "uncovered": block_lists[5],
+            "no-run-exempt": sorted(self.no_run_exempt.get(plugin, set())),
+            "uncovered": sorted(self.uncovered.get(plugin, set())),
             "run-after-merge": ram_names,
-            "plugin-wide": block_lists[7],
-            "unmapped": block_lists[8],
-            "unread-graders": block_lists[9],
-            "compare-refused": block_lists[10],
-            "added-text": block_lists[11],
-            "agent-runs": sum(case.runs * self.deps.arms for case in scheduled_cases),
+            "plugin-wide": sorted(self.plugin_wide.get(plugin, set())),
+            "unmapped": sorted(self.unmapped.get(plugin, set())),
+            "unread-graders": sorted(self.unread_graders.get(plugin, set())),
+            "compare-refused": refused.get(plugin, []),
+            "added-text": sorted(self.added_text.get(plugin, set())),
         }
+        if not any(block.values()):
+            return None
+        scheduled_cases = [
+            c for c in self.cases_by_plugin.get(plugin, []) if c.name in scheduled_names
+        ]
+        block["agent-runs"] = sum(
+            case.runs * self.deps.arms for case in scheduled_cases
+        )
+        return block

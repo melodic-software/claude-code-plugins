@@ -71,6 +71,7 @@ Stdlib only; Python 3.10+.
 from __future__ import annotations
 
 import argparse
+import functools
 import importlib
 import json
 import os
@@ -83,6 +84,7 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 
 import observer_labels
+from observer_labels import InputError, epoch
 
 _PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
 
@@ -126,10 +128,6 @@ TEXT_FIELDS = ("finding", "rule", "evidence", "source", "command", "delivered")
 ITEM_TEXT_FIELDS = ("text", "input")
 
 
-class InputError(Exception):
-    pass
-
-
 def key_of(line: str) -> str:
     return re.sub(r"\.+$", "", line.strip().lower())
 
@@ -153,19 +151,6 @@ def rule_key(rule: str, source: str | None) -> str:
     if source is None or source == "conversation":
         return f"r:{finding_key(rule)}"
     return f"s:{finding_key(_source_key(source))}"
-
-
-def epoch(at: object) -> float | None:
-    if not isinstance(at, str):
-        return None
-    text = at[:-1] + "+00:00" if at.endswith(("Z", "z")) else at
-    try:
-        when = datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    if when.tzinfo is None:
-        when = when.replace(tzinfo=timezone.utc)
-    return when.timestamp()
 
 
 def as_row(value: object) -> Row:
@@ -222,7 +207,7 @@ class Item:
     evidence: str
     section: str
 
-    @property
+    @functools.cached_property
     def key(self) -> str:
         return finding_key(self.finding)
 
@@ -291,6 +276,10 @@ def parse_items(text: str) -> list[Item]:
 class Transcript:
     items: list[Row]
     deliveries: list[Delivery]
+
+    @functools.cached_property
+    def times(self) -> list[float]:
+        return [epoch(i["ts"]) or 0.0 for i in self.items]
 
 
 def _tool_summary(block: Row) -> Row:
@@ -495,19 +484,17 @@ def _in_window(at: object, since: date | None, until: date | None) -> bool:
 def _sent_row(d: Delivery, sent: list[Row], used: set[int]) -> Row | None:
     """The `auto_sent` row of this delivery: same kind, naming one of its findings, nearest in time."""
     keys = {i.key for i in d.items}
+    written, at = epoch(d.written) or 0.0, epoch(d.at) or 0.0
     best: tuple[float, int] | None = None
     for n, row in enumerate(sent):
-        when = epoch(row.get("at"))
         if (
             n in used
-            or when is None
             or row.get("delivery") != d.kind
             or row.get("key") not in keys
+            or (when := epoch(row.get("at"))) is None
         ):
             continue
-        gap = min(
-            abs(when - (epoch(d.written) or 0.0)), abs(when - (epoch(d.at) or 0.0))
-        )
+        gap = min(abs(when - written), abs(when - at))
         if best is None or gap < best[0]:
             best = (gap, n)
     if best is None:
@@ -727,21 +714,18 @@ def session_events(
     hits = _place_rows(rows, transcript, tally) if transcript is not None else {}
     events: list[Row] = []
     for line, row in enumerate(rows, 1):
-        if not _is_event(row):
+        if not _is_event(row) or not _in_window(
+            row.get("at"), window.since, window.until
+        ):
             continue
-        gate = row.get("trigger") == "gate"
-        shown = not gate
-        in_window = _in_window(row.get("at"), window.since, window.until)
-        if shown and transcript is None:
-            tally["unplaced"] += in_window
-            continue
-        if gate:
+        if row.get("trigger") == "gate":
             event = _gate_event(row, window.refusals)
+        elif transcript is None:
+            tally["unplaced"] += 1
+            continue
         else:
             hit = hits.get(line - 1)
             event = _shown_event(row, hit, ledgers.get((session, str(row.get("key")))))
-        if not in_window:
-            continue
         if window.strata is not None and event["stratum"] not in window.strata:
             continue
         if window.refusal_eligible and not event.get("refusal_eligible"):
@@ -762,6 +746,17 @@ class Redactor(Protocol):
     fail_closed: bool
 
     def redact(self, text: str) -> str: ...
+
+
+class _CachedRedactor:
+    """Packets repeat one event's text, so each string is redacted once."""
+
+    def __init__(self, redactor: Redactor) -> None:
+        self.fail_closed = redactor.fail_closed
+        self._redact = functools.lru_cache(maxsize=1024)(redactor.redact)
+
+    def redact(self, text: str) -> str:
+        return self._redact(text)
 
 
 def _redactor() -> Redactor:
@@ -873,13 +868,14 @@ def packet_pair(event: Row, transcript: Transcript | None) -> tuple[Row, Row]:
     }
     if event.get("command") is not None:
         base["command"] = event["command"]
-    items = transcript.items if transcript else []
+    timed = (
+        list(zip(transcript.items, transcript.times, strict=True)) if transcript else []
+    )
     cut = _cut_at(event)
-    before = [i for i in items if (epoch(i["ts"]) or 0.0) < cut]
+    before = [i for i, when in timed if when < cut]
     after: list[Row] = []
     released = _delivered_at(event, cut)
-    for item in items:
-        when = epoch(item["ts"]) or 0.0
+    for item, when in timed:
         if when < cut:
             continue
         after.append(item)
@@ -902,12 +898,8 @@ def packet_pair(event: Row, transcript: Transcript | None) -> tuple[Row, Row]:
 
 
 def run_packets(args: argparse.Namespace) -> tuple[str, Row]:
-    redactor = _redactor()
-    try:
-        envelope: Row = json.loads(Path(args.sample).read_text(encoding="utf-8"))
-        sample: list[Row] = envelope["data"]["sample"]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise InputError(f"{args.sample}: not a sample envelope ({exc!r})") from exc
+    redactor = _CachedRedactor(_redactor())
+    sample = observer_labels.read_sample(args.sample, lambda events: events)
     cache: dict[str, Transcript | None] = {}
     cut_rows: list[Row] = []
     full_rows: list[Row] = []
@@ -932,12 +924,8 @@ def run_packets(args: argparse.Namespace) -> tuple[str, Row]:
 
 
 def _labels(path: Path) -> dict[str, Row]:
-    try:
-        rows = observer_labels.read_jsonl(path)
-    except observer_labels.InputError as exc:
-        raise InputError(str(exc)) from exc
     out: dict[str, Row] = {}
-    for row in rows:
+    for row in observer_labels.read_jsonl(path):
         out.setdefault(str(row["id"]), row)
     return out
 
@@ -1001,15 +989,10 @@ def run_combine(args: argparse.Namespace) -> tuple[str, Row]:
 
 def run_rules(args: argparse.Namespace) -> tuple[str, Row]:
     name: str = args.field
-    try:
-        observer_labels.check_field(name)
-    except observer_labels.InputError as exc:
-        raise InputError(str(exc)) from exc
-    try:
-        envelope: Row = json.loads(Path(args.sample).read_text(encoding="utf-8"))
-        keys = {str(e["id"]): e.get("rule_key") for e in envelope["data"]["sample"]}
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise InputError(f"{args.sample}: not a sample envelope ({exc!r})") from exc
+    observer_labels.check_field(name)
+    keys = observer_labels.read_sample(
+        args.sample, lambda events: {str(e["id"]): e.get("rule_key") for e in events}
+    )
     groups: dict[tuple[str, object], Counter[str]] = {}
     for i, row in _labels(args.labels).items():
         if row.get(name) is None:

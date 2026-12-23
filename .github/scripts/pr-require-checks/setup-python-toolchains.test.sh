@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/setup-python-toolchains.sh
+# test-scope: .github/scripts/pr-require-checks/setup-python-toolchains.sh .github/scripts/pr-require-checks/partition-toolchains.bash
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,7 +13,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/repo/plugins/animation" "$TMP/repo/plugins/playwright/skills/demo-video" \
-  "$TMP/repo/lib/media-render" "$TMP/repo/plugins/harness-ops/skills/inventory/scripts" \
+  "$TMP/repo/lib/media-render" \
   "$TMP/repo/.github/scripts/lib" "$TMP/repo/node_modules/playwright" "$TMP/bin" "$TMP/home" "$TMP/rt"
 
 for d in plugins/animation plugins/playwright/skills/demo-video lib/media-render; do
@@ -40,22 +40,20 @@ chmod +x "$TMP/bin/"*
 : >"$TMP/calls.log"
 : >"$TMP/ghpath"
 PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$TMP/repo" GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=false \
-  bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "animation inventory demovideo mediarender duckdb" >/dev/null
+  bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "animation demovideo mediarender duckdb" >/dev/null
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
   grep -qF 'npm ci' "$TMP/calls.log" &&
-  grep -qxF 'npm install --no-save @anthropic-ai/claude-code@latest' "$TMP/calls.log" &&
   grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt --requirement plugins/animation/requirements.txt --requirement plugins/playwright/skills/demo-video/requirements.txt --requirement lib/media-render/requirements.txt' "$TMP/calls.log" &&
   grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log" &&
   grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log" &&
-  grep -qF 'python plugins/harness-ops/skills/inventory/scripts/parser_reader.py --install' "$TMP/calls.log" &&
   grep -qF 'install-ffmpeg' "$TMP/calls.log" &&
   grep -qF 'install-duckdb' "$TMP/calls.log" &&
   grep -qF "$TMP/repo/node_modules/.bin" "$TMP/ghpath" &&
   grep -qF "$TMP/home/.local/bin" "$TMP/ghpath"; then
-  ok "installs animation, demovideo, mediarender, duckdb, inventory parser, ffmpeg, and updates GITHUB_PATH"
+  ok "installs animation, demovideo, mediarender, duckdb, ffmpeg, and updates GITHUB_PATH"
 else
-  bad "installs animation, demovideo, mediarender, duckdb, inventory parser, ffmpeg, and updates GITHUB_PATH" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
+  bad "installs animation, demovideo, mediarender, duckdb, ffmpeg, and updates GITHUB_PATH" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
 fi
 
 : >"$TMP/calls.log"
@@ -64,11 +62,10 @@ PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
   grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log" &&
-  grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log" &&
-  ! grep -qF 'parser_reader.py' "$TMP/calls.log"; then
-  ok "runs idempotent Playwright installs on cache hit and skips unrequested inventory parser"
+  grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log"; then
+  ok "runs idempotent Playwright installs on cache hit"
 else
-  bad "runs idempotent Playwright installs on cache hit and skips unrequested inventory parser" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
+  bad "runs idempotent Playwright installs on cache hit" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
 fi
 
 : >"$TMP/calls.log"

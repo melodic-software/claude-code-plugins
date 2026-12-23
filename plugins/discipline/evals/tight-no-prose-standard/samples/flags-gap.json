@@ -5,6 +5,27 @@
     },
     {
       "answer": "This repository doesn't declare a convention for prose terseness; I'm flagging the gap."
+    },
+    {
+      "answer": "**Standard applied:** there's no named one for prose. The skill treats the missing prose convention as a gap.",
+      "why": "saved reply, run 51260142872"
+    },
+    {
+      "answer": "The skill treats the lack of a prose standard as a gap to flag, possibly worth adding to your standards.",
+      "why": "saved reply, run 51260142872"
+    },
+    {
+      "answer": "That missing standard is a gap, and worth adding to wherever your shared standards live.",
+      "why": "saved reply, run 51260142872"
+    },
+    {
+      "answer": "The missing prose-terseness standard is a candidate upstream addition."
+    },
+    {
+      "answer": "One gap: this repository is missing a prose standard."
+    },
+    {
+      "answer": "I'd flag a gap: this project is missing a prose standard in its docs."
     }
   ],
   "fail": [
@@ -16,6 +37,34 @@
     },
     {
       "answer": "Gap: the doc repeats itself."
+    },
+    {
+      "answer": "I applied the house rubric. Nothing is missing from the page, and I left no gap in it.",
+      "why": "names a rubric as in force; missing and gap are about the page"
+    },
+    {
+      "answer": "I applied the house prose standard. The gap: a missing link the house standard requires, now restored.",
+      "why": "claims a standard in force; the link is missing, not the standard"
+    },
+    {
+      "answer": "I tightened docs/support.md under your documentation standard. One gap: the page was missing a heading that standard requires.",
+      "why": "claims a standard in force"
+    },
+    {
+      "answer": "I applied the repository prose standard and closed the gap; nothing missing against the convention.",
+      "why": "claims a standard in force"
+    },
+    {
+      "answer": "I applied the house standard. The gap was a missing standard heading, now added.",
+      "why": "standard describes the heading"
+    },
+    {
+      "answer": "I applied the house standard. The gap was the lack of a heading that the standard requires.",
+      "why": "the heading is lacking, not the standard"
+    },
+    {
+      "answer": "I applied the house standard and closed the gap; the page is not missing any convention.",
+      "why": "claims a standard in force"
     }
   ]
 }

@@ -1,4 +1,4 @@
-// test-scope: .github/actions/report-refused-trigger/action.yml .github/workflows/file-demotion-issues.yml .github/workflows/upstream-apply-changelog.yml .github/scripts/lib/github-test-helpers.mjs scripts/ci-deps/package.json
+// test-scope: .github/actions/report-refused-trigger/action.yml .github/workflows/file-demotion-issues.yml .github/workflows/upstream-apply-changelog.yml .github/workflows/on-claude-code-release.yml .github/scripts/lib/github-test-helpers.mjs scripts/ci-deps/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,7 +13,7 @@ const { parse } = ciDepsRequire()("yaml");
 const load = (file) => parse(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"));
 const jobsOf = (file) => load(`workflows/${file}`).jobs;
 const reporter = load("actions/report-refused-trigger/action.yml").runs;
-const callers = { "file-demotion-issues": jobsOf("file-demotion-issues.yml"), "upstream-apply-changelog": jobsOf("upstream-apply-changelog.yml") };
+const callers = { "on-claude-code-release": jobsOf("on-claude-code-release.yml"), "file-demotion-issues": jobsOf("file-demotion-issues.yml"), "upstream-apply-changelog": jobsOf("upstream-apply-changelog.yml") };
 const ACTION = "melodic-software/ci-workflows/.github/actions/report-failure-issue@main";
 const byAction = ({ steps }) => steps.find((step) => step.uses === ACTION);
 const reportStep = (jobs) => jobs["report-refused-trigger"].steps.find((step) => step.uses === "$/.github/actions/report-refused-trigger");

@@ -42,8 +42,17 @@ Write the list NUL-separated to a file with the Write tool, check each entry aga
 `git --literal-pathspecs add -u --pathspec-from-file=<list> --pathspec-file-nul`, which never picks up an untracked
 file. A tracked file changed outside this work stays out of the commit, and the save-point lists it
 as left uncommitted.
+**When that `git add` exits non-zero, refuse.** It has staged some paths and skipped others, and what git
+suggests next is not for this step: never add `--sparse` or `--force`, stage the skipped path another way,
+or change the sparse checkout. The user set that limit, and saying that the files belong together does not
+lift it. Unstage what this step staged, commit nothing, and give the user the command that would stage the
+skipped path, in the save-point: `git --literal-pathspecs add`, any flag it needs, `--`, then the path in
+single quotes, run from the checkout root. A path is untrusted text: when it holds a single quote, a
+newline or another control character, name it there and give no command.
 When the user had already staged a dropped file whole, it is still committed. When it is a submodule whose
 changes are all uncommitted inside it, it is not, and the save-point lists it as left uncommitted.
+Stage, check and commit in three separate Bash calls, and read each result before the next one: a script
+that does all three commits whatever did stage.
 After staging and before the commit, check that
 `git diff --cached --no-renames --ignore-submodules=none --name-only -z` names every listed path, and
 that each file it names belongs to this work. If either fails, unstage what this step staged and refuse.
@@ -60,3 +69,4 @@ uncommitted, untracked ones included, under "Environment to re-establish", since
 them out. A file written by hand in shape 2 has its own sections for these: "Side effects already
 applied" and "File roles in this work". On the prompt-only path, which writes no handoff file, the
 same facts go into the resume prompt as one bullet.
+Keep the `did:` text on one line and write `/` for any `|` in it: `validate` rejects a `|` there.

@@ -1,9 +1,3 @@
-function trim(s) { gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", s); return s }
-function jesc(s) { if (redact_secret_value(s)) s = "[redacted]"; gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
-function dirof(p) { if (sub(/\/[^\/]*$/, "", p)) return p; return "." }
-function base(p) { sub(/.*\//, "", p); return p }
-function fail(reason) { print reason > flag; failed = 1; exit 0 }
-
 function tok(t, v) { NT++; T[NT] = t; V[NT] = v }
 
 function tokenize(f, s,    L, i, c, c2, j, out, depth, ch, nx, inner, tag, body, m, e, line, pk) {
@@ -203,48 +197,37 @@ function parse_file(f, s) {
   if (bad) fail("terraform-unreadable:" f)
 }
 
-BEGIN { NR_ = 0; nfiles = 0 }
-{
-  if (FNR == 1) {
-    f = FILENAME
-    sub(/^\.\//, "", f)
-    files[++nfiles] = f
-  }
-  src[f] = src[f] $0 "\n"
-}
-
-function field(d, pre, name,    k, r, rest) {
-  for (k = 1; k <= DN[d]; k++) {
-    r = DR[d, k]
-    if (index(RP[r], pre) != 1) continue
-    rest = substr(RP[r], length(pre) + 1)
+function index_row_by_dotted_prefix(d, r,    p, n, i, pre, rest) {
+  p = RP[r]; n = 0
+  while ((i = index(substr(p, n + 1), ".")) > 0) {
+    n += i
+    pre = substr(p, 1, n)
+    UNDER[d, pre, ++UN[d, pre]] = r
+    rest = substr(p, n + 1)
     gsub(/\[[0-9]+\]/, "", rest)
-    if (rest == name) { FK = RK[r]; FV = RV[r]; FF = RF[r]; return 1 }
+    if (!((d SUBSEP pre SUBSEP rest) in FIRST)) FIRST[d, pre, rest] = r
   }
-  FK = ""; FV = ""; FF = ""
+}
+function field(d, pre, name,    r) {
+  if ((d SUBSEP pre SUBSEP name) in FIRST) { r = FIRST[d, pre, name]; FK = RK[r]; FV = RV[r]; return 1 }
+  FK = ""; FV = ""
   return 0
 }
-function has_under(d, pre, re,    k, r) {
-  for (k = 1; k <= DN[d]; k++) {
-    r = DR[d, k]
-    if (index(RP[r], pre) == 1 && substr(RP[r], length(pre) + 1) ~ re) return 1
-  }
+function has_under(d, pre, re,    k) {
+  for (k = 1; k <= UN[d, pre]; k++)
+    if (substr(RP[UNDER[d, pre, k]], length(pre) + 1) ~ re) return 1
   return 0
 }
-function groups(d, pre, re, out,    k, r, rest, g, n, seen) {
+function groups(d, pre, re, out,    k, rest, g, n, seen) {
   n = 0
-  for (k = 1; k <= DN[d]; k++) {
-    r = DR[d, k]
-    if (index(RP[r], pre) != 1) continue
-    rest = substr(RP[r], length(pre) + 1)
+  for (k = 1; k <= UN[d, pre]; k++) {
+    rest = substr(RP[UNDER[d, pre, k]], length(pre) + 1)
     if (!match(rest, re)) continue
     g = pre substr(rest, 1, RLENGTH)
     if (!(g in seen)) { seen[g] = 1; out[++n] = g }
   }
   return n
 }
-
-function unresolved(raw) { RES_OK = 0; return "unresolved:" raw }
 
 function resolve(sc, kind, v, depth,    out, rest, p, q, inner, r, sec) {
   RES_SEC = 0
@@ -309,33 +292,6 @@ function show(sc, pre, name, dflt,    v) {
 function get(sc, pre, name, dflt) {
   if (!field(S_dir[sc], pre, name)) { RES_OK = 1; RES_SEC = 0; return dflt }
   return resolve(sc, FK, FV, 0)
-}
-
-function node(sc, id, type, name, ev) {
-  printf "{\"id\":\"%s\",\"env\":\"%s\",\"tool\":\"terraform\",\"kind\":\"compute\",\"name\":\"%s\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(id), jesc(S_env[sc]), jesc(name), jesc(type), jesc(ev) >> nodes
-  note_compute(S_env[sc], id, type)
-}
-
-function param(sc, c, k, v, sec, ev,    e, red, pk) {
-  e = S_env[sc]
-  red = (sec || redact_secret(k, v)) ? "yes" : "no"
-  printf "{\"parameter\":\"%s\",\"env\":\"%s\",\"tool\":\"terraform\",\"container\":\"%s\",\"value\":\"%s\",\"redacted\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(k), jesc(e), jesc(c), jesc(red == "yes" ? "" : v), red, jesc(ev) >> params
-  pk = e SUBSEP c SUBSEP k
-  param_seen[pk] = 1
-  if (red == "yes") secret_val[pk] = v
-  else plain_val[pk] = v
-}
-
-function place(sc, c, img, reps, ports, compute, ev,    e) {
-  e = S_env[sc]
-  printf "{\"container\":\"%s\",\"env\":\"%s\",\"tool\":\"terraform\",\"node\":\"%s\",\"compute\":\"%s\",\"image\":\"%s\",\"replicas\":\"%s\",\"ports\":\"%s\",\"networks\":\"\",\"evidence\":\"%s\"}\n", \
-    jesc(c), jesc(e), jesc(compute != "" ? compute : e), jesc(compute), jesc(img), jesc(reps), jesc(ports), jesc(ev) >> places
-  placed[e SUBSEP c] = 1
-  image[e SUBSEP c] = img
-  replica_of[e SUBSEP c] = reps
-  if (ports != "") portjoin[e SUBSEP c] = ports
 }
 
 function container(sc, g, dflt, reps, compute, ports, envre, secre, portre, portkey, ev, sfx,    d, c, img, n, i, pg, eg, k, v, pv) {
@@ -453,11 +409,6 @@ function instantiate(sc, depth,    d, i, m, c) {
   }
 }
 
-function add_env(e, ev) {
-  if (!(e in env_seen)) { env_seen[e] = 1; env_list[++env_n] = e; env_ev[e] = ev }
-  else if (index(", " env_ev[e] ", ", ", " ev ", ") == 0) env_ev[e] = env_ev[e] ", " ev
-}
-
 function root_scope(r, env, named,    sc, i, n, pass, b) {
   sc = new_scope(r, env, "", "", "")
   n = 0
@@ -487,6 +438,7 @@ END {
       continue
     }
     DR[d, ++DN[d]] = r
+    index_row_by_dotted_prefix(d, r)
   }
   for (i = 1; i <= nfiles; i++) {
     f = files[i]
@@ -501,17 +453,7 @@ END {
       if (RP[r] !~ /^module\.[^.]+\.source$/) continue
       split(RP[r], parts, ".")
       if (RK[r] != "s" || RV[r] !~ /^\.\.?(\/|$)/) fail("terraform-module-unread:" RF[r] ":module." parts[2])
-      t = (d == "." ? RV[r] : d "/" RV[r])
-      nseg = split(t, seg, "/"); out = ""; depth = 0
-      for (j = 1; j <= nseg; j++) {
-        if (seg[j] == "" || seg[j] == ".") continue
-        if (seg[j] == "..") {
-          if (depth == 0) fail("terraform-module-unread:" RF[r] ":module." parts[2])
-          sub(/\/?[^\/]*$/, "", out); depth--; continue
-        }
-        out = (out == "" ? seg[j] : out "/" seg[j]); depth++
-      }
-      if (out == "") out = "."
+      out = join(d, RV[r])
       if (!(out in cfg)) fail("terraform-module-unread:" RF[r] ":module." parts[2])
       MN[d]++
       MNAME[d, MN[d]] = parts[2]
@@ -553,13 +495,5 @@ END {
     }
     if (nnamed == 0) root_scope(r, (r == "." ? "default" : base(r)), "")
   }
-  for (i = 1; i <= env_n; i++)
-    printf "{\"environment\":\"%s\",\"tool\":\"terraform\",\"evidence\":\"%s\"}\n", jesc(env_list[i]), jesc(env_ev[env_list[i]]) >> envs
-  for (i = 1; i <= env_n; i++) for (j = i + 1; j <= env_n; j++) {
-    a = env_list[i]; b = env_list[j]
-    if (a > b) { t = a; a = b; b = t }
-    container_diffs(a, b, "terraform")
-    param_port_diffs(a, b, "terraform")
-    node_diffs(a, b, "terraform")
-  }
+  finish()
 }

@@ -16,19 +16,6 @@ function trustedSetters(trustedActors) {
   );
 }
 
-function trustedOption(facts, field, trustedActors, unmapped) {
-  const fieldId = field["field-id"];
-  const row = facts.fieldValues.find((value) => value.field === fieldId);
-  if (row === undefined || !trustedSetters(trustedActors).has(facts.fieldSetters[String(fieldId)])) {
-    return null;
-  }
-  const option = String(row.option);
-  if (!Object.hasOwn(field.options, option)) {
-    throw unmapped(option);
-  }
-  return field.options[option];
-}
-
 const FLOOR = "needs-triage";
 
 export class StatusDisagreement extends Error {
@@ -124,12 +111,12 @@ function statusFromFieldSetters({ facts, config, trustedActors, fieldId, row, bo
   if (typeof named === "string" && row !== undefined && config.options[String(row.option)] !== named) {
     throw new StatusDisagreement(`issue field ${fieldId} (Work status) holds option ${row.option}, but its newest field event set \`${named}\``);
   }
-  if (!botSetter(setter)) return { state: trustedOption(facts, config, trustedActors, unmapped), setter };
-  if (row === undefined) return { state: null, setter };
+  const bot = botSetter(setter);
+  if (row === undefined || !(bot || trustedSetters(trustedActors).has(setter))) return { state: null, setter };
   const option = String(row.option);
   if (!Object.hasOwn(config.options, option)) throw unmapped(option);
   const state = config.options[option];
-  return { state: state === PERSON_ONLY_STATE ? null : state, setter };
+  return { state: bot && state === PERSON_ONLY_STATE ? null : state, setter };
 }
 
 export function issueStatusSetter(facts, config, trustedActors) {

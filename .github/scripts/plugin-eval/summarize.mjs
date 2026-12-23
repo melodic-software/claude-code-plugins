@@ -4,7 +4,8 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { lastMessage } from "./last-messages.mjs";
+import { sanitizeEffort } from "./emit-eval-otel.mjs";
+import { blocks, lastMessage, traceLines } from "./last-messages.mjs";
 
 const PASS = "PASS";
 const FAIL = "FAIL";
@@ -15,23 +16,6 @@ const num = (value) => (typeof value === "number" && Number.isFinite(value) ? va
 const fixed = (value) => (num(value) === null ? "–" : value.toFixed(2));
 const signed = (value) => (num(value) === null ? "–" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}`);
 const cell = (text) => String(text).replaceAll(/[\r\n]+/g, " ").replaceAll("|", "\\|").replaceAll("@", "@\u200b");
-
-const readTrace = (path) => {
-  try {
-    return readFileSync(path, "utf8")
-      .split("\n")
-      .flatMap((line) => {
-        try {
-          const value = JSON.parse(line);
-          return value && typeof value === "object" ? [value] : [];
-        } catch {
-          return [];
-        }
-      });
-  } catch {
-    return null;
-  }
-};
 
 const ownSkill = (plugin) => (name) => typeof name === "string" && (plugin ? name.startsWith(`${plugin}:`) : true);
 
@@ -71,16 +55,8 @@ export function loadFailed(trace, turns) {
 function traceFiredOwnSkill(trace, skills, own, invoked) {
   const slashed = invoked !== null && own(invoked) && Array.isArray(skills) && skills.includes(invoked);
   if (slashed) return true;
-  const calls = trace
-    .filter((line) => line.type === "assistant")
-    .flatMap((line) => list(line.message?.content))
-    .filter((part) => part?.type === "tool_use");
+  const calls = trace.flatMap(blocks).filter((part) => part?.type === "tool_use");
   return calls.some((part) => (part.name === "Skill" ? own(part.input?.skill) : part.name === "Agent" && own(part.input?.subagent_type)));
-}
-
-function resolveRunTrace(run, base) {
-  if (typeof run?.tracePath !== "string" || !run.tracePath) return null;
-  return readTrace(isAbsolute(run.tracePath) ? run.tracePath : resolve(base, run.tracePath));
 }
 
 export function health(runs, { plugin, base, invoked = null }) {
@@ -90,7 +66,7 @@ export function health(runs, { plugin, base, invoked = null }) {
   let failed = 0;
   let loaded = null;
   for (const run of runs) {
-    const trace = resolveRunTrace(run, base);
+    const trace = traceLines(run, base);
     if (!trace) continue;
     kept += 1;
     if (loadFailed(trace, run.turns)) failed += 1;
@@ -255,18 +231,10 @@ function formatHealthBullet({ c, rowName, owner, base, redact }) {
   return `- ${cell(rowName)}: skill loaded: ${loaded}${aborted}; ${fired}`;
 }
 
-const EFFORT_TOKEN = /^(?:low|medium|high|xhigh|max|unset|default)$/;
-
-function validEffort(raw) {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  return EFFORT_TOKEN.test(trimmed) ? trimmed : null;
-}
-
 function readRecordedEffort(base) {
   if (typeof base !== "string" || !base) return null;
   try {
-    return validEffort(readFileSync(join(base, "effort"), "utf8"));
+    return sanitizeEffort(readFileSync(join(base, "effort"), "utf8"));
   } catch {
     return null;
   }
@@ -274,7 +242,7 @@ function readRecordedEffort(base) {
 
 function resolveEffort(result, effort, base) {
   for (const candidate of [effort, readRecordedEffort(base), result.effort, result.suite?.effort]) {
-    const clean = validEffort(candidate);
+    const clean = sanitizeEffort(candidate);
     if (clean) return clean;
   }
   return null;
@@ -284,7 +252,7 @@ function formatSummaryMeta(result, effort, base) {
   const costText = num(result.costUsd) === null ? "unknown" : `${result.costUsd.toFixed(2)} USD (list-price estimate)`;
   const resolvedEffort = resolveEffort(result, effort, base);
   const effortText = resolvedEffort ? `, effort ${cell(resolvedEffort)}` : "";
-  return `Claude Code ${cell(result.claudeVersion ?? "unknown")}, ablation ${cell(result.suite?.ablation ?? "with-without")}, threshold ${fixed(num(result.suite?.threshold) ?? 1)}${effortText}, cost ${costText}.`;
+  return `Claude Code ${cell(result.claudeVersion ?? "unknown")}, model ${cell(result.suite?.modelOverride ?? "unknown")}, judge ${cell(result.suite?.judgeModel ?? "unknown")}, ablation ${cell(result.suite?.ablation ?? "with-without")}, threshold ${fixed(num(result.suite?.threshold) ?? 1)}${effortText}, cost ${costText}.`;
 }
 
 function resolveOverallVerdict(rows) {

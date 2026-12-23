@@ -4,7 +4,7 @@
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/block-pr-poller.sh
 # test-scope: plugins/guardrails/hooks/fixtures/bash-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/bash-row-parity.expected.win32.jsonl
 # test-scope: plugins/guardrails/hooks/block-body-format-violation.sh plugins/guardrails/hooks/block-cd-prefix.sh plugins/guardrails/hooks/block-convention-violation.sh plugins/guardrails/hooks/block-credential-read.sh
-# test-scope: plugins/guardrails/hooks/block-cross-domain.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-exported-msys-pathconv.sh plugins/guardrails/hooks/block-fix-request-post.sh
+# test-scope: plugins/guardrails/hooks/block-cross-domain.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-semicolon-chain.sh plugins/guardrails/hooks/block-remote-exec.sh plugins/guardrails/hooks/block-exported-msys-pathconv.sh plugins/guardrails/hooks/block-fix-request-post.sh
 # test-scope: plugins/guardrails/hooks/block-foreground-wait.sh plugins/guardrails/hooks/block-github-post-content.sh plugins/guardrails/hooks/block-lane-pr-disable-auto.sh plugins/guardrails/hooks/block-no-verify-install.sh
 # test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-noncanonical-commit.sh plugins/guardrails/hooks/block-root-delete-target-bash-feeds.sh plugins/guardrails/hooks/block-root-delete-target-bash-segment.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-bash-subst.sh plugins/guardrails/hooks/block-root-delete-target-deleters.sh plugins/guardrails/hooks/block-root-delete-target-judge-tree.sh plugins/guardrails/hooks/block-root-delete-target-judge.sh
@@ -24,6 +24,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
+suite_shard_init
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(CLAUDE_PLUGIN_OPTION_|CLAUDE_CODE_|RUN_GUARDS_|HOOK_)')
 
 case "${OSTYPE:-}" in
@@ -177,13 +178,16 @@ CAPTURED="$TEST_TMPDIR/captured.jsonl"
 : >"$CAPTURED"
 declare -A WANT=()
 if [[ -z "$CAPTURE" ]]; then
-  while IFS= read -r rec; do
-    WANT["$(jq -r .id <<<"$rec")"]="$rec"
-  done < <(jq -c --arg v "$SHFMT_VERSION" "$JQ_VER"'
-    select(since <= ($v | ver)) | del(.since_shfmt)' <"$EXPECTED")
+  while IFS=$'\t' read -r id rec; do
+    WANT[$id]="$rec"
+  done < <(jq -r --arg v "$SHFMT_VERSION" "$JQ_VER"'
+    select(since <= ($v | ver)) | del(.since_shfmt) | "\(.id)\t\(tojson)"' <"$EXPECTED")
 fi
 
+TOTAL=0
 while IFS= read -r case_json; do
+  TOTAL=$((TOTAL + 1))
+  in_suite_shard "$TOTAL" || continue
   IFS=$'\t' read -r id tool repo must_deny only < <(jq -r '[.id, .tool, (.repo // "plain"), (.deny // false), (.only // "any")] | @tsv' <<<"$case_json")
   [[ "$only" == any || "$only" == "$PLATFORM" ]] || continue
   dir="$TEST_TMPDIR/$repo"
@@ -227,6 +231,11 @@ if [[ -n "$CAPTURE" ]]; then
   printf '%s\n' "$merged" >"$CAPTURE"
   echo "captured $(wc -l <"$CAPTURED") cases from $ROOT"
   exit 0
+fi
+
+if ((SHARD_I > 1)); then
+  report
+  exit
 fi
 
 RECAPTURE="$TEST_TMPDIR/recapture/hooks"

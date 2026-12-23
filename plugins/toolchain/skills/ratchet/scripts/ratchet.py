@@ -129,17 +129,14 @@ def load(path: str) -> RatchetData:
 
 
 def _validate_counter(where: str, raw_counter: object) -> str:
-    if not isinstance(raw_counter, dict):
+    if not isinstance(raw_counter, dict) or set(
+        cast(CounterEntry, raw_counter)
+    ) not in (set(KEYS), set(PER_FILE_KEYS)):
         fail(
             f"{where} must carry exactly the keys {', '.join(KEYS)}, "
             f"or {', '.join(PER_FILE_KEYS)} for a per-file counter."
         )
     counter = cast(CounterEntry, raw_counter)
-    if set(counter) not in (set(KEYS), set(PER_FILE_KEYS)):
-        fail(
-            f"{where} must carry exactly the keys {', '.join(KEYS)}, "
-            f"or {', '.join(PER_FILE_KEYS)} for a per-file counter."
-        )
     for key in ("name", "command", "field", "goal"):
         if not isinstance(counter[key], str) or not counter[key].strip():
             fail(f"{where}: {key} must be a non-empty string.")
@@ -163,15 +160,13 @@ def _validate_counter(where: str, raw_counter: object) -> str:
 
 
 def validate(path: str, data: object) -> None:
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or set(cast(dict[object, object], data)) - {
+        "break_glass"
+    } != {"counters"}:
         fail(
             f'{path} must be an object with the key "counters" and, optionally, "break_glass".'
         )
     mapping = cast(dict[object, object], data)
-    if set(mapping) - {"break_glass"} != {"counters"}:
-        fail(
-            f'{path} must be an object with the key "counters" and, optionally, "break_glass".'
-        )
     if not isinstance(mapping.get("break_glass", False), bool):
         fail(f'{path}: "break_glass" must be true or false.')
     counters = mapping["counters"]

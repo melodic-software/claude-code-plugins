@@ -3,6 +3,107 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.6.6] - 2026-12-23
+
+### Changed
+
+- Removed unused code and repeated logic from the `babysit-prs` scripts.
+
+- The merge hold covers `.github/workflows/on-claude-code-release.yml`, which reads model credentials, and no longer lists the workflows of the deleted `measure-skill-edit` lane.
+
+- Worktree cleanup and reaping skip the full file scan of worktrees used within the last day. Results are the same.
+
+- Section pointers in the config reference and the `babysit-loop` references open the file that holds the section, not the file it was split from.
+
+- The pull request readiness gate and the worktree audit and cleanup instructions now point to the files that hold the review thread reader and the worktree root convention.
+
+- Corrected stale file, section and identifier references in the `babysit-prs` safety and stuck-check reference files.
+
+- Broken pointers in the `pull-request` reference files now name the file that holds the text, and the `gh-artifacts.sh` path resolves from an installed plugin.
+
+- `/source-control:babysit-prs` and `/source-control:babysit-loop`: reference links and names that pointed at moved sections, removed script comments or a wrong setting name now point at the current ones.
+
+## [21.6.5] - 2026-12-23
+
+### Changed
+
+- Compare hold paths faster on large pull requests, and drop two unused readers, in the merge-hold check.
+
+- `babysit-prs`: the merge gate's trust, vouch and carried-approval checks now share their helper code. Its decisions, API reads, options and output are unchanged.
+
+## [21.6.4] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `telemetry-body-gate.sh` that this plugin carries. Behavior is unchanged.
+
+- /babysit-prs scores large pull requests faster: diff_risk.py reads each path pattern and workflow text once. No verdict, output or option changes.
+
+- Simplified how babysit-prs reads verifier evidence. The saved artifact listing is now loaded once per refresh instead of twice; verdicts and output are unchanged.
+
+## [21.6.3] - 2026-12-23
+
+### Changed
+
+- The commit and pull request hooks read a command holding a long here-doc much faster; what they block is unchanged.
+
+## [21.6.2] - 2026-12-23
+
+### Changed
+
+- Internal cleanup of the babysit merge gate scripts; behavior is unchanged.
+
+- Removed duplicated and unused code from the `babysit-prs` post-merge check and merge-gate scripts; behavior is unchanged.
+
+- The nightly worktree reap lists each repository's worktrees once instead of three times and finds repositories with fewer processes; the reap, review lane, doctor, promotion evidence and babysit scripts were simplified with the same decisions and output.
+
+- The bundled pre-PR ordering reference no longer quotes a chaining table that `verification` has dropped.
+
+- babysit-prs: parse the work-item tracker binding once per process instead of once per label lookup.
+
+## [21.6.1] - 2026-12-23
+
+### Changed
+
+- The pull-request scripts share helpers instead of repeating code, and `monitor-poll.sh` and `push-branch.sh` skip GitHub and git remote reads whose answer they already have.
+
+- The merge gate reads only the pipeline file, not the team config, when it looks up when unattended merging was enabled, so that lookup runs fewer git commands.
+
+- Worktree cleanup and reap share their recovery-archive, relock and removal steps instead of repeating them, and the in-use scan no longer resolves the same path twice; behavior is unchanged.
+
+### Removed
+
+- `/source-control:pull-request create`: the `## Glossary candidates` section of an unattended pull request. An unattended run still reads the glossary before it names new code, and still never writes it.
+
+## [21.6.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Simplify the merge-readiness check and the artifact publishing helpers; verdicts, messages and exit codes are unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The settings schema says what a merge rung is, and the pull request loop says what a capability tier and the diff risk score are.
+
+- The convention resolver that `/source-control:setup check` runs also reads the commit convention that the repository named by `standards_repository` ships, from a local checkout. The check warns when that checkout is missing.
+
+### Fixed
+
+- The `babysit_lane_logins` option description says what happens when it is unset: on your own pull requests the worker uses the repository's `merge.agent-identity`, and resolves nothing when there is none.
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`.
+
+- `babysit-prs`: a merge no longer waits for a silent-revert canary run that cannot come. A canary workflow file that is missing on the default branch now counts as no canary even when GitHub still lists its old runs. A canary run that the merge did get still counts.
+
+- `/source-control:pull-request review-comments` no longer returns the words of a collaborator whom the repository's trusted-actor list does not name. A repository without that list keeps every collaborator.
+
 ## [21.5.8] - 2026-12-23
 
 ### Removed

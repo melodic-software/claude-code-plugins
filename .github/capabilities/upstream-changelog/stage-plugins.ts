@@ -9,12 +9,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-export const STAGED_PLUGINS = [
-  "harness-ops",
-  "planning",
-  "implementation",
-  "verification",
-] as const;
+export const STAGED_PLUGINS = ["harness-ops"] as const;
 
 export function findFirstSymlink(rootDir: string): string | null {
   const stack = [rootDir];

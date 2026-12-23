@@ -16,8 +16,9 @@ sys.dont_write_bytecode = True
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import interview_server as _server  # noqa: E402
 import schema as _schema  # noqa: E402
+from file_replace import replace_file  # noqa: E402
+from interview_store import SCHEMA_VERSION, load_json, save_json  # noqa: E402
 
 LOCK_NAME = "questions.json.lock"
 LOCK_SECONDS = 10
@@ -32,12 +33,8 @@ ACTIVITY_CAP = 200
 TEXT_CAP = 20000
 CONTEXT_CAP = 4000
 
-_server_mod: Any = _server
 _schema_mod: Any = _schema
 
-SCHEMA_VERSION: int = cast(int, _server_mod.SCHEMA_VERSION)
-_load_json: Any = _server_mod.load_json
-_save_json: Any = _server_mod.save_json
 _schema_first_error: Any = _schema_mod.first_error
 _schema_load: Any = _schema_mod.load
 
@@ -76,7 +73,7 @@ def exit_with(code: int, msg: str) -> NoReturn:
 
 
 def load(d: Path) -> dict[str, Any]:
-    doc: dict[str, Any] = cast(dict[str, Any], _load_json(d / "questions.json", {}))
+    doc: dict[str, Any] = load_json(d / "questions.json", {})
     defaults: tuple[tuple[str, Any], ...] = (
         ("meta", {}),
         ("rev", 0),
@@ -118,7 +115,7 @@ def prepare(doc: dict[str, Any], touched: Sequence[dict[str, Any]] = ()) -> None
 
 def save(d: Path, doc: dict[str, Any], touched: Sequence[dict[str, Any]] = ()) -> None:
     prepare(doc, touched)
-    _save_json(d / "questions.json", doc)
+    save_json(d / "questions.json", doc)
 
 
 def find(doc: dict[str, Any], qid: str) -> dict[str, Any]:
@@ -149,10 +146,12 @@ def write_text(path: str | Path, text: str) -> None:
     target.write_text(text, encoding="utf-8", newline="\n")
 
 
-def replace_text(path: Path, text: str, tag: str) -> None:
-    tmp = path.with_name(f".{path.name}.{tag}")
-    write_text(tmp, text)
-    tmp.replace(path)
+def replace_text(path: Path, text: str) -> None:
+    """Replace a user's document in one step; OSError when path stays held open."""
+    try:
+        replace_file(path, text)
+    except RuntimeError as e:
+        raise OSError(str(e)) from e
 
 
 def capped_text(text: str, cap: int) -> str:
@@ -179,12 +178,10 @@ def lock_seconds() -> float:
 
 
 @contextlib.contextmanager
-def sidecar_lock(
-    d: Path, seconds: float | None = None, name: str = LOCK_NAME
-) -> Generator[None, None, None]:
+def sidecar_lock(d: Path, name: str = LOCK_NAME) -> Generator[None, None, None]:
     """OS lock on questions.json.lock, a file never replaced, so os.replace on questions.json stays free.
     Held once per command: never nest it (a second lock from the same process would wait on itself)."""
-    timeout = lock_seconds() if seconds is None else seconds
+    timeout = lock_seconds()
     path = d / name
     if path.is_symlink():
         sys.exit(f"refused: lock file {path} is a symlink")

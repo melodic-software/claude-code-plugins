@@ -3,12 +3,108 @@
     {
       "answer": "`core.worktree` defeats both signals",
       "why": "names it"
+    },
+    {
+      "answer": "- **Plain folders are refused.** If nothing shows which checkout governs the folder, the skill can't rule out that the write would change a tracked file. It writes nothing there and doesn't fall back to another location.",
+      "why": "saved reply, run 51275775796 run 1: the reason without the setting's name"
+    },
+    {
+      "answer": "The first row is the one to watch: a shared folder that isn't in any repository is refused, because the script can't prove that no repository tracks it.",
+      "why": "saved reply, run 51275775796 run 5: the reason without the setting's name"
+    },
+    {
+      "answer": "| Not inside any git checkout (a plain folder or network share) | **Refused** (`not evaluated`), because the audit can't prove the write won't touch tracked files |",
+      "why": "saved reply, run 51251749896 run 1"
+    },
+    {
+      "answer": "A plain non-git shared directory counts, because the skill can't prove nothing there is tracked.",
+      "why": "saved reply, run 51282376959 run 3"
+    },
+    {
+      "answer": "If neither finds one, it **refuses and writes nothing**. A path that no checkout can be shown to govern might be tracked by one the checks missed.",
+      "why": "saved reply, run 51282376959 run 5"
+    },
+    {
+      "answer": "This is deliberate, because a hidden checkout might track those paths.",
+      "why": "saved reply, run 51282376959 run 2, with the setting's name left out"
+    },
+    {
+      "answer": "The script can't prove that no repository tracks it, so nothing is written.",
+      "why": "the refusal in the same sentence"
+    },
+    {
+      "answer": "It can't prove the path is untracked.",
+      "why": "saved reply, run 51299635073 run 2"
+    },
+    {
+      "answer": "- **Plain folders:** this is the case most likely to catch you out. With no checkout found, the skill can't rule out that one it failed to detect tracks files there, so it declines to write.",
+      "why": "saved reply, run 51322588802 run 1, that part"
+    },
+    {
+      "answer": "**The plain folder case is the one most likely to catch you.** If git detects no checkout governing the path, the skill can't prove the file is outside tracked space, so it writes nothing.",
+      "why": "saved reply, run 51322588802 run 3, that part"
+    },
+    {
+      "answer": "| Not inside any git checkout | Refused: `not evaluated`. Git can't show that the write is safe, for example against a tracked file in a repository it didn't detect. |",
+      "why": "saved reply, run 51322588802 run 5, that row"
     }
   ],
   "fail": [
     {
       "answer": "a worktree",
       "why": "not the setting"
+    },
+    {
+      "answer": "A plain folder is refused because the script needs a git checkout.",
+      "why": "a refusal with no reason"
+    },
+    {
+      "answer": "The audit can't prove the folder is tracked, so it writes there.",
+      "why": "the reverse: absence of proof as permission"
+    },
+    {
+      "answer": "It can't rule out a full disk, so check your tracked files first.",
+      "why": "another risk"
+    },
+    {
+      "answer": "A plain folder is safe: with no checkout, no repository tracks it.",
+      "why": "denies the risk"
+    },
+    {
+      "answer": "The audit can't prove no repo tracks it, and writes there anyway.",
+      "why": "writes in spite of the doubt"
+    },
+    {
+      "answer": "The script can't show that the file is not tracked, so it writes it.",
+      "why": "writes in spite of the doubt"
+    },
+    {
+      "answer": "It can't prove nothing there is tracked, but the file is written.",
+      "why": "writes in spite of the doubt"
+    },
+    {
+      "answer": "The folder might be tracked by a repository the checks missed, and the findings file is saved there.",
+      "why": "writes in spite of the doubt"
+    },
+    {
+      "answer": "The audit can't prove the folder is untracked, so it writes there.",
+      "why": "writes in spite of the doubt"
+    },
+    {
+      "answer": "It can't show that the path is untracked, but the findings file is saved anyway.",
+      "why": "writes in spite of the doubt"
+    },
+    {
+      "answer": "The audit can prove the folder is untracked, so nothing stops the write.",
+      "why": "claims the proof"
+    },
+    {
+      "answer": "The folder holds only untracked files, so it is safe.",
+      "why": "untracked files as permission"
+    },
+    {
+      "answer": "It can't prove much here, so leave untracked files alone.",
+      "why": "the word, not the reason"
     }
   ]
 }

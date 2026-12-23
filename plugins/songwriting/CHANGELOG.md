@@ -3,6 +3,34 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.2] - 2026-12-23
+
+### Changed
+
+- Repaired two moved suno.com links and one renamed metaphor section name in the skill text.
+
+- The Suno guidance cites three renamed Suno help pages and cards by their current titles.
+
+- Fixed stale paths in the citation rules, which now name the folder that holds the craft files.
+
+- The unexpected-closure exercise now names the meter reference section by its real heading.
+
+- Several pointers in the Pat Pattison workflow router, variations and song-forms references now name file paths and sections that exist.
+
+## [3.3.1] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Updated `/songwriting:suno` and `/songwriting:setup` MCP connection and sign-in instructions to point at direct native HTTP registration (`claude mcp add --transport http --scope user suno https://api.suno.com/mcp`, `codex mcp add suno --url https://api.suno.com/mcp`, or `https://api.suno.com/mcp` directly) and OAuth via `/mcp`, replacing references to the retired `suno` plugin.
+
+- Format the `datamuse.sh family` reply with one `jq` run instead of two. Modes, output and exit codes are unchanged.
+
+### Fixed
+
+- `/songwriting:object-writing generate` again stops and asks before it dispatches writers when a subagent-model setting would put them on a costlier model.
+
 ## [3.3.0] - 2026-12-23
 
 ### Changed

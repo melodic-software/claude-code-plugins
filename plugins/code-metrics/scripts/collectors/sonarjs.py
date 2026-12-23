@@ -36,9 +36,7 @@ had no `eslint-plugin-sonarjs`, so the file is labeled unverified.
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -46,11 +44,11 @@ from pathlib import Path
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
-    match_path,
-    normalize,
+    emit_parsed,
+    eslint_results,
+    print_version,
     require_python,
-    version_or_unknown,
-    version_output,
+    resolve_eslint,
 )
 
 NAME = "sonarjs"
@@ -60,16 +58,6 @@ RULE = "sonarjs/cognitive-complexity"
 PLUGIN = "eslint-plugin-sonarjs"
 COGNITIVE_MESSAGE = re.compile(r"Cognitive Complexity from (?P<value>\d+)")
 DECLARED_NAME = re.compile(r"(?:function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)")
-
-
-def resolve_eslint() -> str | None:
-    exe = shutil.which("eslint")
-    if exe:
-        return exe
-    local = Path("node_modules") / ".bin" / "eslint"
-    if local.is_file() and os.access(local, os.X_OK):
-        return str(local.resolve())
-    return None
 
 
 def resolve_plugin() -> str | None:
@@ -95,35 +83,22 @@ def probe() -> int:
             file=sys.stderr,
         )
         return 1
-    output = version_output(exe, "eslint")
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
-    return 0
+    return print_version(exe, "eslint")
 
 
 def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
-    wanted_norm = {normalize(p): p for p in wanted}
-    document = json.loads(raw)
-    if not isinstance(document, list):
-        raise ValueError("eslint --format json did not print an array")
     rows: list[dict] = []
-    for result in document:
-        if not isinstance(result, dict):
-            continue
-        path = match_path(result.get("filePath", ""), wanted_norm)
-        if path is None:
-            continue
-        for message in result.get("messages") or []:
-            if message.get("ruleId") != RULE:
-                continue
+    for path, result, messages in eslint_results(raw, wanted, RULE):
+        source = result.get("source")
+        lines = source.splitlines() if isinstance(source, str) else []
+        for message in messages:
             match = COGNITIVE_MESSAGE.search(message.get("message", ""))
             if not match:
                 continue
             rows.append(
                 {
                     "file": path.replace("\\", "/"),
-                    "function": function_name(result, message),
+                    "function": function_name(lines, message.get("line")),
                     "start_line": message.get("line"),
                     "end_line": None,
                     "language": language,
@@ -135,17 +110,12 @@ def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
     return rows
 
 
-def function_name(result: dict, message: dict) -> str | None:
+def function_name(lines: list[str], line: object) -> str | None:
     """The rule's message names no function, so read a declared name off the
     reported line when ESLint included the file's `source`, and report `null`
     otherwise: an anonymous function has no name to print, and inventing one
     would be worse than none."""
-    source = result.get("source")
-    line = message.get("line")
-    if not isinstance(source, str) or not isinstance(line, int):
-        return None
-    lines = source.splitlines()
-    if not 1 <= line <= len(lines):
+    if not isinstance(line, int) or not 1 <= line <= len(lines):
         return None
     declared = DECLARED_NAME.search(lines[line - 1])
     return declared.group(1) if declared else None
@@ -174,18 +144,13 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         text=True,
         check=False,
     )
-    try:
-        rows = translate(result.stdout, language, files)
-    except (ValueError, TypeError) as exc:
-        print(
-            f"{NAME}.py: no parseable eslint output ({exc}); "
-            f"stderr: {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_parsed(
+        NAME,
+        "eslint",
+        result,
+        lambda raw: translate(raw, language, files),
+        (ValueError, TypeError),
+    )
 
 
 def measures() -> None:

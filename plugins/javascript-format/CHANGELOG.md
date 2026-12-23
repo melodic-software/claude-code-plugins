@@ -3,6 +3,24 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.2.9] - 2026-12-23
+
+### Changed
+
+- The git hooks check whether `node_modules` is committed once per directory instead of once per staged file directory.
+
+## [5.2.8] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- README: the Options reference is the only option table, so no option is missing from it.
+
+### Fixed
+
+- `/javascript-format:setup` says that a package manager's documentation page it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [5.2.7] - 2026-12-23
 
 ### Changed

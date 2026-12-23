@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/select-changed-suites.sh
+# test-scope: .github/scripts/pr-require-checks/select-changed-suites.sh scripts/lib/merge-group-diff.sh
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

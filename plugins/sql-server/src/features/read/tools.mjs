@@ -1,5 +1,6 @@
 import { effectiveSettings } from '../../kernel/config/defaults.mjs';
 import { ToolInputError } from '../../kernel/policy/refusals.mjs';
+import { isSemicolon, tokenizeOrRefuse } from '../../kernel/policy/statement.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString } from '../../kernel/policy/tool-registry.mjs';
 import { checkStatement } from './statement.mjs';
 
@@ -59,37 +60,8 @@ export const READ_TOOLS = [
 
 /** The offset just past the last character of code that is not a semicolon: comments and trailing blanks fall after it. */
 function codeEnd(sql) {
-  let end = 0;
-  let i = 0;
-  while (i < sql.length) {
-    const c = sql[i];
-    if (c === '-' && sql[i + 1] === '-') {
-      const stop = sql.slice(i).search(/[\r\n]/u);
-      i = stop === -1 ? sql.length : i + stop;
-    } else if (c === '/' && sql[i + 1] === '*') {
-      let depth = 1;
-      i += 2;
-      while (i < sql.length && depth > 0) {
-        if (sql.startsWith('/*', i)) {
-          depth += 1;
-          i += 2;
-        } else if (sql.startsWith('*/', i)) {
-          depth -= 1;
-          i += 2;
-        } else i += 1;
-      }
-    } else if (c === "'" || c === '[' || c === '"') {
-      const close = c === '[' ? ']' : c;
-      let j = i + 1;
-      while (j < sql.length && !(sql[j] === close && sql[j + 1] !== close)) j += sql[j] === close ? 2 : 1;
-      i = j + 1;
-      end = i;
-    } else {
-      if (!/[\s;]/u.test(c)) end = i + 1;
-      i += 1;
-    }
-  }
-  return end;
+  const { tokens } = tokenizeOrRefuse(sql, { strict: true, offsets: true });
+  return tokens.findLast((t) => !isSemicolon(t))?.end ?? 0;
 }
 
 /**

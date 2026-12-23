@@ -18,24 +18,17 @@ cm_ladder_tools() {
 }
 
 cm_ladder_path_bins() {
-  "$(_cm_python)" -I - "$_CM_LADDER" "$_CM_COLLECTORS" <<'PY' | sed $'s/\r$//'
+  local -a path_bin_tools
+  mapfile -t path_bin_tools < <(cm_ladder_tools)
+  "$(_cm_python)" -I - "$_CM_COLLECTORS" "${path_bin_tools[@]}" <<'PY' | sed $'s/\r$//'
 import ast
 import os
 import sys
 
-RESERVED = {"none", "n/a", "deferred"}
-ladder, collectors_dir = sys.argv[1], sys.argv[2]
-tools = []
-with open(ladder, encoding="utf-8") as handle:
-    for raw in handle:
-        if raw.startswith("#") or not raw.strip():
-            continue
-        parts = raw.rstrip("\n").split("\t")
-        if len(parts) >= 3 and parts[2] not in RESERVED and parts[2] not in tools:
-            tools.append(parts[2])
+collectors_dir, tools = sys.argv[1], sys.argv[2:]
 
 bins = set(tools)
-for tool in tools:
+for tool in [*tools, "adapter_paths"]:
     adapter = os.path.join(collectors_dir, f"{tool}.py")
     if not os.path.isfile(adapter):
         continue
@@ -69,7 +62,7 @@ PY
 
 _cm_is_python_interp() {
   case "$1" in
-    python | python[0-9] | python[0-9].* | python3 | python3.* | pypy | pypy3 | pypy3.*) return 0 ;;
+    python | python[0-9] | python[0-9].* | pypy | pypy3 | pypy3.*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -122,7 +115,7 @@ cm_resolvable_ladder_collectors() {
     [[ -n "$tool" ]] || continue
     adapter="$_CM_COLLECTORS/$tool.py"
     [[ -f "$adapter" ]] || continue
-    grep -q 'shutil.which' "$adapter" || continue
+    grep -q -e 'shutil.which' -e 'resolve_eslint' "$adapter" || continue
     if PATH="$dest" "$py" "$adapter" probe >/dev/null 2>&1; then
       printf '%s\n' "$tool"
     fi

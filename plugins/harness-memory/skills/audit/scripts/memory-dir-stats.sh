@@ -57,21 +57,9 @@ if [[ ! -f "$index" ]]; then
 fi
 
 strip_unloaded() {
-  tr -d '\r' <"$index" | LC_ALL=C awk '
+  tr -d '\r' <"$index" | LC_ALL=C awk "$(<"$SCRIPT_DIR/lib/uncomment.awk")"'
     BEGIN { fmcap = 20; fmbytecap = 1024 }
     function emit(s) { if (s ~ /[^[:space:]]/) print s }
-    # Remove every complete comment from s, each ending at the first `-->` after its
-    # own opener. An opener with no close takes the rest of s and arms `incomment`,
-    # holding the raw remainder so an unterminated block still counts at EOF.
-    function uncomment(s,   p, q, out) {
-      while ((p = index(s, "<!--")) > 0) {
-        out = out substr(s, 1, p - 1)
-        q = index(substr(s, p + 4), "-->")
-        if (q == 0) { incomment = 1; pending = substr(s, p) "\n"; return out }
-        s = substr(s, p + q + 6)
-      }
-      return out s
-    }
     NR == 1 && $0 == "---" { pending = $0 "\n"; fm = 1; next }
     fm == 1 {
       if ($0 == "---") { fm = 2; pending = ""; next }

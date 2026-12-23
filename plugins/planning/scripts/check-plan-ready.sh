@@ -33,6 +33,9 @@ die() {
   exit 2
 }
 
+# shellcheck source=lib/fence.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/fence.sh" || die "could not load lib/fence.sh beside this script"
+
 plan=""
 ledger=""
 ledger_named=0
@@ -111,19 +114,11 @@ case $? in
 esac
 
 review="$(
-  tr -d '\r' <"$plan" | awk '
+  tr -d '\r' <"$plan" | awk "$fence_awk"'
     function take(line) {
       if (level == "" && match(line, /(LOW|MEDIUM|HIGH|CRITICAL)/)) level = substr(line, RSTART, RLENGTH)
     }
-    match($0, /^[ \t]*(```+|~~~+)/) {
-      fence = substr($0, RSTART, RLENGTH)
-      sub(/^[ \t]*/, "", fence)
-      bare = (substr($0, RSTART + RLENGTH) ~ /^[ \t]*$/)
-      if (!in_fence) { in_fence = 1; fence_ch = substr(fence, 1, 1); fence_len = length(fence); next }
-      if (substr(fence, 1, 1) == fence_ch && length(fence) >= fence_len && bare) in_fence = 0
-      next
-    }
-    in_fence { next }
+    indented_fence($0) || in_fence { next }
     tolower($0) ~ /^[ \t>*_-]*reviewer[*_]*:[*_ \t]*skipped/ { skipped = 1 }
     /^#+[ \t]/ {
       window = 0
@@ -139,16 +134,11 @@ level="${review% *}"
 skipped="${review#* }"
 reviewer=not-skipped
 [[ "$skipped" -eq 1 ]] && reviewer=skipped
-case "$level" in
-  MEDIUM | HIGH | CRITICAL)
-    if [[ "$skipped" -eq 1 ]]; then
-      report review fail "blast=$level reviewer=skipped (a MEDIUM or higher plan needs the plan review; run it and record 'Reviewer: ran')"
-    else
-      report review pass "blast=$level reviewer=$reviewer"
-    fi
-    ;;
-  *) report review pass "blast=$level reviewer=$reviewer" ;;
-esac
+if [[ "$skipped" -eq 1 && "$level" =~ ^(MEDIUM|HIGH|CRITICAL)$ ]]; then
+  report review fail "blast=$level reviewer=skipped (a MEDIUM or higher plan needs the plan review; run it and record 'Reviewer: ran')"
+else
+  report review pass "blast=$level reviewer=$reviewer"
+fi
 
 if [[ -z "$failing" ]]; then
   echo "ready=yes"

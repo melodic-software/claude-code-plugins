@@ -186,7 +186,7 @@ against the artifact on disk, applies project fit, and writes both results back 
 artifact's index **before** surfacing anything. An engine earns no weaker boundary than a
 subagent. The verifier is `discovery:research-verifier`; its dispatch, the `verification:` write-back and the `skipped (cost)` path
 are the verifier block in SKILL.md. On the N-topic path the synthesized root index also goes to a fresh verifier for every verifier-owned row, the accepted-claim count included,
-before it is surfaced, per [dispatch.md](dispatch.md)'s fan-out section. A root that adds no claims
+before it is surfaced, per [dispatch.md](dispatch.md)'s [acceptance-gate](dispatch.md#the-acceptance-gate-why-it-grades-the-slice-path-not-the-payload) fan-out section. A root that adds no claims
 of its own and cites by ID takes no verifier: the restatement check, run on it with `--sub-slice`
 for each sub-slice, grades its pointers, this session checks its `accepted:` count, and the root records `verification: skipped (cost)` (that
 section's "A slice-root synthesis that adds no claims and cites by ID needs no verifier"). A claim a topic index

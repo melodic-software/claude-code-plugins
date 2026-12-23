@@ -1,13 +1,12 @@
 import type { EngineInterface, PromptOrigin, Register, Timer } from 'claude-code'
 import { desktopNotice, type DesktopCrossing } from './desktop-notice.js'
-import { parseZone } from './context-zone-reader.js'
+import { parseZone, snapshotPath } from './context-zone-reader.js'
 import { writeSnapshotFile } from './snapshot-writer.js'
-import { alias, basisFrom, effectiveEdges, RANK, readBands, tokenShape, usedPercent, zoneOfWindow, type Bands, type BasisSource, type TokenShape, type Zone } from './zone.js'
+import { alias, basisFrom, effectiveEdges, isObject, RANK, readBands, tokenShape, usedPercent, zoneOfWindow, ZONES, type Bands, type BasisSource, type TokenShape, type Zone } from './zone.js'
 import { ZONE_DEFAULTS } from './zone-defaults.js'
 
 const CONTRACT_DIR = 'context-usage'
 const PREFIX = 'context-usage: '
-const NEXT_ZONE: Partial<Record<Zone, Zone>> = { light: 'moderate', moderate: 'heavy' }
 const SESSION_ID = /^[A-Za-z0-9_-]+$/
 const PERSON_ORIGINS = ['composer', 'bridge']
 const REOFFER_MS = 5_000
@@ -16,15 +15,10 @@ const WRITE_TIMER_MS = 15_000
 const SCHEMA_VERSION = 2
 const DATA_ITEMS = ['zone', 'percent', 'tokens', 'window']
 const ACTIONS = ['none', 'save-state', 'handoff'] as const
-const ACTION_TEXT: Record<Action, string> = {
-  none: '',
-  'save-state': 'save-state',
-  handoff: 'handoff',
-}
 
 type Action = (typeof ACTIONS)[number]
 type Rule = { action: Action; text?: string }
-type Threshold = Rule & { at: number; at_percent: number }
+type Threshold = Rule & { at: number }
 type Settings = { bands: Bands; notices: string[]; margin: number; staleness: number; actions: Partial<Record<Zone, Rule>>; thresholds: Threshold[] }
 type Config = {
   enabled: boolean
@@ -145,29 +139,22 @@ const oneLine = (s: string): string => {
 }
 
 const asRule = (value: unknown): Rule | undefined => {
-  if (typeof value !== 'object' || value === null) return undefined
-  const v = value as Record<string, unknown>
-  if (v.action === 'block') return { action: 'none' }
-  if (!ACTIONS.includes(v.action as Action)) return undefined
-  const text = typeof v.text === 'string' ? oneLine(v.text) : ''
-  return { action: v.action as Action, ...(text !== '' ? { text } : {}) }
+  if (!isObject(value)) return undefined
+  if (value.action === 'block') return { action: 'none' }
+  if (!ACTIONS.includes(value.action as Action)) return undefined
+  const text = typeof value.text === 'string' ? oneLine(value.text) : ''
+  return { action: value.action as Action, ...(text !== '' ? { text } : {}) }
 }
 
 export const parseSettings = (zones: string | null): Settings => {
-  const { bands, notices } = readBands(zones)
-  let z: Record<string, unknown> = {}
-  try {
-    const parsed: unknown = zones === null ? {} : JSON.parse(zones)
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) z = parsed as Record<string, unknown>
-  } catch {
-  }
+  const { bands, notices, root: z } = readBands(zones)
   const margin = typeof z.approach_margin === 'number' ? z.approach_margin : NaN
   const s = z.staleness_seconds
   const staleness = typeof s === 'number' && s >= FLOOR_MS / 1000 && s <= ZONE_DEFAULTS.staleness_max_seconds ? s : ZONE_DEFAULTS.staleness_seconds
-  const actionsRaw = typeof z.actions === 'object' && z.actions !== null && !Array.isArray(z.actions) ? (z.actions as Record<string, unknown>) : {}
+  const actionsRaw = isObject(z.actions) ? z.actions : {}
   const actionsIn = alias(alias(alias(actionsRaw, 'light', 'smart'), 'moderate', 'acceptable'), 'heavy', 'dumb')
   const actions: Partial<Record<Zone, Rule>> = {}
-  for (const zone of ['light', 'moderate', 'heavy'] as const) {
+  for (const zone of ZONES) {
     const rule = asRule(actionsIn[zone])
     if (rule) actions[zone] = rule
   }
@@ -175,7 +162,7 @@ export const parseSettings = (zones: string | null): Settings => {
     .map(t => {
       const rule = asRule(t)
       const at = (t as Record<string, unknown>)?.at_percent
-      return rule && typeof at === 'number' && at > 0 && at <= 100 ? { ...rule, at, at_percent: at } : undefined
+      return rule && typeof at === 'number' && at > 0 && at <= 100 ? { ...rule, at } : undefined
     })
     .filter((t): t is Threshold => t !== undefined)
     .sort((a, b) => a.at - b.at)
@@ -216,7 +203,7 @@ export const recordReading = (s: Session, reading: Reading, settings: Settings) 
       s.approached.clear()
     } else s.armed = Math.max(s.armed, RANK[zone])
     s.last = zone
-    for (const t of settings.thresholds) if (percent !== undefined && percent >= t.at) s.fired.add(t.at_percent)
+    for (const t of settings.thresholds) if (percent !== undefined && percent >= t.at) s.fired.add(t.at)
     return
   }
   if (RANK[zone] > s.armed) {
@@ -230,8 +217,8 @@ export const recordReading = (s: Session, reading: Reading, settings: Settings) 
   s.last = zone
   if (percent !== undefined) {
     for (const t of settings.thresholds) {
-      if (!s.fired.has(t.at_percent) && percent >= t.at) {
-        s.fired.add(t.at_percent)
+      if (!s.fired.has(t.at) && percent >= t.at) {
+        s.fired.add(t.at)
         s.pending.push({ kind: 'threshold', zone, degraded: reading.degraded, rule: t })
       }
     }
@@ -249,9 +236,9 @@ export const recordReading = (s: Session, reading: Reading, settings: Settings) 
     { key: 'moderate', toward: 'moderate', near: s.armed < 1 && near(light, tok?.light) },
     { key: 'heavy', toward: 'heavy', near: s.armed < 2 && near(moderate, tok?.moderate) },
     ...settings.thresholds.map(t => ({
-      key: `t${t.at_percent}`,
+      key: `t${t.at}`,
       toward: 'an operator threshold',
-      near: percent !== undefined && !s.fired.has(t.at_percent) && percent >= t.at - settings.margin,
+      near: percent !== undefined && !s.fired.has(t.at) && percent >= t.at - settings.margin,
     })),
   ]
   for (const b of boundaries) {
@@ -273,8 +260,8 @@ const dataText = (r: Reading | undefined, cfg: Config) => {
 }
 
 const sentence = (source: string, rule: Rule) => {
-  const text = (rule.text ?? ACTION_TEXT[rule.action]).replace(/\.+$/, '')
-  return text === '' || rule.action === 'none' && rule.text === undefined ? '' : ` context-usage (${source}): ${text}.`
+  const text = (rule.text ?? (rule.action === 'none' ? '' : rule.action)).replace(/\.+$/, '')
+  return text === '' ? '' : ` context-usage (${source}): ${text}.`
 }
 
 export const renderEvent = (e: Event, s: Session, cfg: Config, settings: Settings) => {
@@ -285,7 +272,7 @@ export const renderEvent = (e: Event, s: Session, cfg: Config, settings: Setting
   }
   const line = (zone: Zone, degraded: boolean, hint: string) => `context-usage: ${verdictText(zone, degraded)}${data}${hint}.`
   const near = (zone: Zone) => {
-    const toward = NEXT_ZONE[zone]
+    const toward = ZONES[RANK[zone] + 1]
     return toward !== undefined && s.approached.has(toward) ? `, nearing ${toward}` : ''
   }
   switch (e.kind) {
@@ -461,7 +448,6 @@ const noticeShows = (st: State, surface: string) => st.notice !== undefined && (
 
 type Fire = { event: string; startMs: number; toolUseId?: unknown; agentId?: unknown }
 const PLAIN_ID = /^[A-Za-z0-9._-]+$/
-const RANK_WORD = ['light', 'moderate', 'heavy'] as const
 
 async function emitTelemetry($: EngineInterface, hook: string, status: string, data: Record<string, unknown>, fire: Fire) {
   const sink = await $.env.get('HOOK_TELEMETRY_SINK')
@@ -498,8 +484,8 @@ const crossingData = (s: Session, events: Event[], extra: Record<string, unknown
   const crossed = events.filter(e => e.kind === 'crossing').at(-1)
   const zone = s.reading?.zone ?? 'unknown'
   return crossed?.kind === 'crossing'
-    ? { zone, previous: crossed.from === 'unobserved' ? '' : crossed.from, armed: RANK_WORD[crossed.armedBefore], ...extra }
-    : { zone, previous: s.last ?? '', armed: RANK_WORD[s.armed], ...extra }
+    ? { zone, previous: crossed.from === 'unobserved' ? '' : crossed.from, armed: ZONES[crossed.armedBefore], ...extra }
+    : { zone, previous: s.last ?? '', armed: ZONES[s.armed], ...extra }
 }
 
 const mergeRestated = (pending: Event[]): Event[] => {
@@ -660,7 +646,7 @@ async function writeSnapshot($: EngineInterface, st: State, read: boolean) {
   const sig = JSON.stringify({ ...body, captured_at: undefined, valid_until: undefined })
   const same = s.written?.sig === sig
   if (same && s.written !== undefined && now - s.written.at < FLOOR_MS) return
-  const target = `${home}/.claude/${CONTRACT_DIR}/context/${sid}.json`
+  const target = snapshotPath(home, sid)
   if (body.context_window.used_percentage === null && (await diskHasFigures($, target, sid, now))) return
   const payload: Snapshot = {
     ...body,
@@ -668,10 +654,7 @@ async function writeSnapshot($: EngineInterface, st: State, read: boolean) {
     valid_until: isoSeconds(now + st.settings.staleness * 1000),
   }
   try {
-    const res = await writeSnapshotFile($, target, JSON.stringify(payload), {
-      prune: true,
-      ...(same ? { floorSeconds: FLOOR_MS / 1000 } : {}),
-    })
+    const res = await writeSnapshotFile($, target, JSON.stringify(payload), same ? { floorSeconds: FLOOR_MS / 1000 } : {})
     if (res.status === 'written' || res.status === 'skip') s.written = { sig, at: now }
     else logOnce($, st, 'write-failed', `snapshot write failed: ${res.reason}`)
   } catch (error) {

@@ -227,7 +227,7 @@ No Claude docs page covers this methodology, so the author's posts stay the
 sources, each read at its link.
 
 - **S1**: "A field guide to Claude Fable 5: Finding your unknowns", Thariq Shihipar,
-  Anthropic blog, published 2026-07-06. No docs page covers it:
+  Anthropic blog, published 2026-07-06
   (correlate with `https://claude.com/blog/a-field-guide-to-claude-fable-finding-your-unknowns`)
   (retrieved 2026-09-01,
   `sha256:ac8229699555d38eb0dfe6c80dd2e85353f30471a7abff0894d342b5107aad26`).

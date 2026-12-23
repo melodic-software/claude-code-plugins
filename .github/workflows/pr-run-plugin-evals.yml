@@ -38,7 +38,7 @@ on:
         type: string
         default: ""
       judge-model:
-        description: Optional --judge-model override for suite and calibrate runs (empty uses EVAL_JUDGE_MODEL).
+        description: Optional --judge-model override for suite and calibrate runs (empty uses EVAL_JUDGE_MODEL, or another family when that one is tested).
         required: false
         type: string
         default: ""
@@ -116,7 +116,8 @@ jobs:
       lane: eval-browser-dispatch
       lane-block: pr-run-plugin-evals
       base-sha: ${{ github.sha }}
-      options-json: ${{ format('{{"job-id":"run-eval","event-name":{0},"credit-next-leg":{1},"credit-next-reason":{2},"credit-marker":{3},"target":{4},"case":{5},"cases":{6},"tags":{7},"runs":{8},"max-cost-usd":{9},"deterministic-only":{10},"allow-tools":{11},"allow-real-servers":{12},"debug-errors":{13},"debug-commands":{14},"env-scrub":{15},"model":{16},"effort":{17},"judge-model":{18},"calibrate":{19},"advisory":{20},"ablation":{21},"probes":{22}}}', toJSON(github.event_name), toJSON(needs.check-key-credit.outputs.next-leg), toJSON(needs.check-key-credit.outputs.next-reason), toJSON(needs.check-key-credit.outputs.marker), toJSON(inputs.target), toJSON(inputs.case), toJSON(inputs.cases), toJSON(inputs.tag), toJSON(inputs.runs), toJSON(inputs.max-cost-usd), toJSON(inputs.deterministic-only == true), toJSON(inputs.allow-tools), toJSON(inputs.allow-real-servers == true), toJSON(inputs.debug-errors == true), toJSON(inputs.debug-commands == true), toJSON(inputs.env-scrub == true), toJSON(inputs.model), toJSON(inputs.effort), toJSON(inputs.judge-model), toJSON(inputs.mode == 'calibrate'), toJSON(inputs.advisory == true), toJSON(inputs.ablation), toJSON(inputs.probes == true)) }}
+      options-json: ${{ format('{{"event-name":{0},"target":{1},"case":{2},"cases":{3},"tags":{4},"runs":{5},"max-cost-usd":{6},"deterministic-only":{7},"allow-tools":{8},"allow-real-servers":{9},"debug-errors":{10},"debug-commands":{11},"env-scrub":{12},"model":{13},"effort":{14},"judge-model":{15},"calibrate":{16},"advisory":{17},"ablation":{18},"probes":{19}}}', toJSON(github.event_name), toJSON(inputs.target), toJSON(inputs.case), toJSON(inputs.cases), toJSON(inputs.tag), toJSON(inputs.runs), toJSON(inputs.max-cost-usd), toJSON(inputs.deterministic-only == true), toJSON(inputs.allow-tools), toJSON(inputs.allow-real-servers == true), toJSON(inputs.debug-errors == true), toJSON(inputs.debug-commands == true), toJSON(inputs.env-scrub == true), toJSON(inputs.model), toJSON(inputs.effort), toJSON(inputs.judge-model), toJSON(inputs.mode == 'calibrate'), toJSON(inputs.advisory == true), toJSON(inputs.ablation), toJSON(inputs.probes == true)) }}
+      leg-options-json: ${{ format('{{"credit-next-leg":{0},"credit-next-reason":{1},"credit-marker":{2}}}', toJSON(needs.check-key-credit.outputs.next-leg), toJSON(needs.check-key-credit.outputs.next-reason), toJSON(needs.check-key-credit.outputs.marker)) }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 
@@ -135,7 +136,8 @@ jobs:
       lane: eval-browser-dispatch
       lane-block: pr-run-plugin-evals
       base-sha: ${{ github.sha }}
-      options-json: ${{ format('{{"job-id":"run-eval-subscription","event-name":{0},"prev-reason":{1},"target":{2},"case":{3},"cases":{4},"tags":{5},"runs":{6},"max-cost-usd":{7},"deterministic-only":{8},"allow-tools":{9},"allow-real-servers":{10},"debug-errors":{11},"debug-commands":{12},"env-scrub":{13},"model":{14},"effort":{15},"judge-model":{16},"calibrate":{17},"advisory":{18},"ablation":{19},"probes":{20}}}', toJSON(github.event_name), toJSON(needs.run-eval.outputs.next-reason), toJSON(inputs.target), toJSON(inputs.case), toJSON(inputs.cases), toJSON(inputs.tag), toJSON(inputs.runs), toJSON(inputs.max-cost-usd), toJSON(inputs.deterministic-only == true), toJSON(inputs.allow-tools), toJSON(inputs.allow-real-servers == true), toJSON(inputs.debug-errors == true), toJSON(inputs.debug-commands == true), toJSON(inputs.env-scrub == true), toJSON(inputs.model), toJSON(inputs.effort), toJSON(inputs.judge-model), toJSON(inputs.mode == 'calibrate'), toJSON(inputs.advisory == true), toJSON(inputs.ablation), toJSON(inputs.probes == true)) }}
+      options-json: ${{ format('{{"event-name":{0},"target":{1},"case":{2},"cases":{3},"tags":{4},"runs":{5},"max-cost-usd":{6},"deterministic-only":{7},"allow-tools":{8},"allow-real-servers":{9},"debug-errors":{10},"debug-commands":{11},"env-scrub":{12},"model":{13},"effort":{14},"judge-model":{15},"calibrate":{16},"advisory":{17},"ablation":{18},"probes":{19}}}', toJSON(github.event_name), toJSON(inputs.target), toJSON(inputs.case), toJSON(inputs.cases), toJSON(inputs.tag), toJSON(inputs.runs), toJSON(inputs.max-cost-usd), toJSON(inputs.deterministic-only == true), toJSON(inputs.allow-tools), toJSON(inputs.allow-real-servers == true), toJSON(inputs.debug-errors == true), toJSON(inputs.debug-commands == true), toJSON(inputs.env-scrub == true), toJSON(inputs.model), toJSON(inputs.effort), toJSON(inputs.judge-model), toJSON(inputs.mode == 'calibrate'), toJSON(inputs.advisory == true), toJSON(inputs.ablation), toJSON(inputs.probes == true)) }}
+      leg-options-json: ${{ format('{{"prev-reason":{0}}}', toJSON(needs.run-eval.outputs.next-reason)) }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
 

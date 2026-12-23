@@ -8,7 +8,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
 # shellcheck source=lib/standards-cache.sh
 . "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
-base="" force=0 scope_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000"
+# shellcheck source=lib/plugin-hook-assets.sh
+. "$SCRIPT_DIR/lib/plugin-hook-assets.sh" || exit 2
+base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000"
 parts_host_ms="307 46 40 0.97" share_commit="0.26 0.29 0.28 0.17" share_push="0 0.19 0.18 0.63"
 desk_commit_ms=1934 desk_push_ms=1207 zero=0000000000000000000000000000000000000000
 case "$(uname -s 2>/dev/null)" in
@@ -22,15 +24,16 @@ fi
 
 usage() {
   cat >&2 <<'EOF'
-Time every pre-commit and pre-push entry that the root lefthook.yml and every shipped
-plugins/*/git-hooks/*.yml config hold, and fail a hook whose entries that ran together
+Time every pre-commit and pre-push entry that the root lefthook.yml, the standards configs
+it loads and every shipped plugins/*/git-hooks/*.yml config hold, and fail a hook whose
+entries that ran together
 take longer than its budget: 3 s each for pre-commit and pre-push. Each hook
-runs once per size in --sizes (lines in each of 10 fixture files, small to large), and
+runs once per size in --sizes (lines in each fixture file, small to large), and
 fails when any size runs over: the budget is a ceiling for every change size.
-pre-commit runs on a throwaway fixture repository with the 10 files staged. pre-push runs on
+pre-commit runs on a throwaway fixture repository with the files staged. pre-push runs on
 a shared clone of the real checkout, so its entries pay for the repository's size but
 not for the change's: HEAD checked out with origin/main pointed at it, one fixture
-commit adding the 10 files on top, pushed as a new non-default branch. Where the root has
+commit adding the files on top, pushed as a new non-default branch. Where the root has
 scripts/pre-push-branch-checks.sh, that commit also adds a blank line to it, so the hook
 runs every whole-branch check, under HEAD's copy's default_deadline_ms (exit 2 when it has
 none) scaled by the push reference ratio: a check that would be stopped on a push then
@@ -47,6 +50,8 @@ entries, since one slow stretch of a runner can put a fast entry over. A second 
 that exits non-zero fails too. The root's scripts/git-hook-over-budget.txt lists the entries
 known to run over (<entry> <linux|windows> <lines>, # comments): a listed entry prints at that
 --sizes size and every larger one, and is still judged at every smaller one.
+A plugin entry the root's scripts/plugin-hook-ci-jobs.txt names, or any plugin entry when the
+standards configs are found, is outside the total too, and judged on its own the same way.
 An entry named in the root's scripts/git-hook-budget-exempt.txt (one name a line, # comments)
 still runs and is judged like any other, but stays outside its hook's total at the largest
 --sizes size only; at every smaller size it counts like any other entry.
@@ -77,18 +82,32 @@ Under a tracer (TracerPid not 0) the times print and nothing is judged.
 The fixture sets checks.skipmissing to every tool the entries.json
 files name, so an entry whose tool is not installed reports SKIPPED. Locally it is
 listed as skipped with the tool, outside the total; under GITHUB_ACTIONS=true it fails
-the gate with the tool's name, since CI installs every hook tool first.
+the gate with the tool's name, since CI installs every hook tool first. An entry whose glob
+matches no fixture file does the same. Under GITHUB_ACTIONS=true, and with --standards, a
+remote this gate cannot time stops it: one that is not melodic-software/standards, one whose
+configs it cannot read, or a config that holds no entry it can read or that the standards
+checkout does not have. Otherwise, or with no standards checkout, that is a warning.
 
   scripts/check-git-hook-time-budget.sh [--base <ref> | --force] [--root <dir>]
                                         [--runs <n>] [--budget-ms <ms>] [--scope-only]
                                         [--ref-ms <ms>] [--ref-host-ms <ms>] [--sizes "<n> ..."]
+                                        [--standards <dir>]
+
+From another repository's CI, with this repository checked out at <plugins>, the tools
+check-plugins/action.yml installs on PATH, and the standards tree to time at <standards>:
+
+  bash <plugins>/scripts/check-git-hook-time-budget.sh --standards <standards>
 
   --base <ref>     run only when the diff from <ref> touches lefthook.yml, .lefthook/**,
                    plugins/*/git-hooks/**, a hook plugin's lib/git-hooks/**, an asset
-                   its git-hooks/entries.json lists, this script or one of its two
-                   scripts/git-hook-*.txt lists, or adds or removes a
+                   its git-hooks/entries.json lists, this script or one of its
+                   scripts/git-hook-*.txt or plugin-hook-ci-jobs.txt lists, or adds or removes a
                    plugins/*/.claude-plugin/plugin.json; otherwise report not applicable
   --force          run whatever the diff
+  --standards <dir> run whatever the diff, reading the standards remote from <dir>, and time
+                   only what lefthook.yml loads, not the plugins' own entries. An entry
+                   exclude_tags leaves out is judged on its own, since other repositories run it,
+                   and fails like any other when its tool is missing
   --root <dir>     the repository whose hook entries are timed (default: this one)
   --runs <n>       runs per entry; an entry's time is the median (default 3)
   --budget-ms <ms> the budget of each hook on the reference host (default 3000)
@@ -119,8 +138,9 @@ Locally it is a warning. On Windows only, the line starting "pre-push-branch-che
 Windows the pre-push checks are left to CI" is neither: there that hook leaves every check
 to CI by design, so that is what a push there pays.
 
-Exit 0 within budget or not applicable, 1 over budget, a tool missing in CI or an entry
-that could not start (exit 126 or 127), 2 usage or setup error. Findings print on stderr.
+Exit 0 within budget or not applicable, 1 over budget, an entry not timed in CI or one
+that could not start (exit 126 or 127), 2 usage or setup error, or a remote that cannot be
+timed in CI. Findings print on stderr.
 EOF
   exit 2
 }
@@ -130,6 +150,14 @@ while (($#)); do
     --base) base="${2:-}" && shift ;;
     --force) force=1 ;;
     --scope-only) scope_only=1 ;;
+    --standards)
+      STANDARDS_DIR="$(cd "${2:-}" 2>/dev/null && pwd)" || {
+        echo "GIT HOOK TIME BUDGET: --standards ${2:-}: no such directory." >&2
+        exit 2
+      }
+      standards_only=1 force=1
+      shift
+      ;;
     --root) ROOT="$(cd "${2:-}" && pwd)" || exit 2 && shift ;;
     --runs) runs="${2:-}" && shift ;;
     --budget-ms) budget_ms="${2:-}" && shift ;;
@@ -160,20 +188,25 @@ configs=("lefthook.yml")
 has_remotes=0
 std_dir=""
 mapfile -t remote_cfgs < <(standards_cache::remote_configs "$config")
+mapfile -t other_remotes < <(standards_cache::other_remotes "$config")
+mapfile -t unread < <(standards_cache::unread_remotes "$config")
+not_found=()
 if ((${#remote_cfgs[@]} > 0)); then
   std_dir="$(standards_cache::dir "$ROOT" 2>/dev/null || true)"
-  if [[ -n "$std_dir" ]]; then
-    for c in "${remote_cfgs[@]}"; do
-      if [[ -f "$std_dir/$c" ]]; then
-        configs+=("remote:$c")
-        has_remotes=1
-      fi
-    done
-  fi
+  for c in "${remote_cfgs[@]}"; do
+    if [[ -n "$std_dir" && -f "$std_dir/$c" ]]; then
+      configs+=("remote:$c")
+      has_remotes=1
+    else
+      not_found+=("$c")
+    fi
+  done
 fi
-for c in "$ROOT"/plugins/*/git-hooks/*.yml; do
-  [[ -f "$c" ]] && configs+=("${c#"$ROOT"/}")
-done
+if ((! standards_only)); then
+  for c in "$ROOT"/plugins/*/git-hooks/*.yml; do
+    [[ -f "$c" ]] && configs+=("${c#"$ROOT"/}")
+  done
+fi
 
 jobs_of() {
   local src="$ROOT/$1"
@@ -226,22 +259,23 @@ jobs_of() {
   ' "$src"
 }
 
-mapfile -t jobs < <(for c in "${configs[@]}"; do jobs_of "$c"; done)
+jobs=()
+for c in "${configs[@]}"; do
+  mapfile -t config_jobs < <(jobs_of "$c")
+  jobs+=("${config_jobs[@]}")
+  ((${#config_jobs[@]})) || [[ "$c" != remote:* ]] || unread+=("${c#remote:}")
+done
 declare -A excluded=()
-while IFS= read -r x; do excluded[$x]=1; done < <(awk '
-  /^[^ #]/ { ev = $0; sub(/:.*/, "", ev); on = 0; next }
-  function emit(v, a, n, i) {
-    sub(/[ \t]+#.*/, "", v); gsub(/[][\042\047]/, "", v)
-    n = split(v, a, /[ \t]*,[ \t]*|[ \t]+/)
-    for (i = 1; i <= n; i++) if (a[i] != "") print ev "\t" a[i]
-  }
-  /^[ \t]+exclude_tags:/ { v = $0; sub(/^[^:]*:[ \t]*/, "", v); on = (v == "" || v ~ /^#/); if (!on) emit(v); next }
-  on && /^[ \t]+-[ \t]/ { v = $0; sub(/^[ \t]+-[ \t]+/, "", v); emit(v); next }
-  on && /^[ \t]+[^ \t#]/ { on = 0 }' "$config")
+while IFS= read -r x; do excluded[$x]=1; done < <(standards_cache::exclude_tags "$config")
 excluded_here() { [[ -n "${excluded[$1$'\t'$2]:-}" || (-n "$3" && -n "${excluded[$1$'\t'${3#*:}]:-}") ]]; }
 declare -A exempt=()
 if [[ -f "$ROOT/scripts/git-hook-budget-exempt.txt" ]]; then
   while read -r x _; do [[ -z "$x" || "$x" == \#* ]] || exempt[$x]=1; done <"$ROOT/scripts/git-hook-budget-exempt.txt"
+fi
+ci_list=scripts/plugin-hook-ci-jobs.txt
+declare -A ci_only=()
+if [[ -f "$ROOT/$ci_list" ]]; then
+  while read -r x _; do [[ -z "$x" || "$x" == \#* ]] || ci_only[$x]=1; done <"$ROOT/$ci_list"
 fi
 declare -A over_from=()
 over_list=scripts/git-hook-over-budget.txt
@@ -255,33 +289,21 @@ if [[ -f "$ROOT/$over_list" ]]; then
     [[ "$os" != "$platform" ]] || over_from[$x]=$from
   done <"$ROOT/$over_list"
 fi
-if ((${#jobs[@]} == 0)); then
-  not_applicable "no hook config holds a pre-commit or pre-push entry."
-fi
+no_entry="no hook config holds a pre-commit or pre-push entry."
+((${#jobs[@]} + ${#unread[@]} + ${#other_remotes[@]} + ${#not_found[@]})) || not_applicable "$no_entry"
 
 if ((! force)); then
   (cd "$ROOT" && gate_entry::require_base "$base" "GIT HOOK TIME BUDGET: base $base is not a commit in this clone.")
   records="$(mktemp)" || exit 2
   trap 'rm -f "$records"' EXIT
-  watched=(lefthook.yml '.lefthook/*' 'plugins/*/git-hooks/*' scripts/check-git-hook-time-budget.sh scripts/git-hook-budget-exempt.txt "$over_list" .github/actions/pr-require-checks/check-hook-budget-windows/action.yml .github/scripts/pr-require-checks/run-hook-time-budget.sh)
+  watched=(lefthook.yml '.lefthook/*' 'plugins/*/git-hooks/*' scripts/check-git-hook-time-budget.sh scripts/git-hook-budget-exempt.txt "$over_list" "$ci_list" .github/actions/pr-require-checks/check-hook-budget-windows/action.yml .github/scripts/pr-require-checks/run-hook-time-budget.sh)
   for c in "${configs[@]:1}"; do
     plugin="${c%/git-hooks/*}"
     [[ "$plugin" != "$c" ]] || continue
     watched+=("$plugin/lib/git-hooks/*")
     entries="$ROOT/$plugin/git-hooks/entries.json"
     if [[ -f "$entries" ]]; then
-      jq -js '
-        if length != 1 or (.[0].entries | type) != "array" then error("invalid hook entries")
-        else .[0].entries[] end
-        | if type != "object" then error("invalid hook entry")
-          elif has("assets") | not then empty
-          elif (.assets | type) != "array" then error("invalid hook assets")
-          else .assets[] end
-        | if type != "string" or length == 0 or index("\u0000")
-             or test("^([/\\\\]|[A-Za-z]:)|(^|[/\\\\])\\.\\.([/\\\\]|$)")
-          then error("invalid hook asset path")
-          else ., "\u0000" end
-      ' "$entries" >"$records" || exit 2
+      plugin_hook_assets::list "$entries" >"$records" || exit 2
       while IFS= read -r -d '' a; do watched+=("$plugin/$a"); done <"$records"
     fi
   done
@@ -340,6 +362,25 @@ if ((scope_only)); then
   echo applies=true >&3
   exit 0
 fi
+not_timed() {
+  local what=$1 fix=$2
+  if [[ "${GITHUB_ACTIONS:-}" == true ]] || ((standards_only)); then
+    echo "FAIL: lefthook.yml: $what, so their time was not measured. $fix" >&2
+    exit 2
+  fi
+  echo "WARNING: lefthook.yml: $what, so their time is not measured. $fix"
+}
+((${#unread[@]} == 0)) || not_timed "this gate can read no hook entry in ${unread[*]}" \
+  "Fix: write a remote as '- git_url: <url>' with 'configs:' and one '- <path>' a line under it. For a file in a form jobs_of in scripts/check-git-hook-time-budget.sh does not read, such as extends, teach jobs_of that form. Not a fix: removing the remote or the file."
+((${#other_remotes[@]} == 0)) || not_timed "it loads hooks from ${other_remotes[*]}, and this gate times only the melodic-software/standards remote" \
+  "Fix: move the hooks to melodic-software/standards, or make this gate find that remote. Not a fix: a form of the remote this gate does not see."
+if ((${#not_found[@]})) && [[ -n "$std_dir" ]]; then
+  not_timed "$std_dir does not have the standards files it loads: ${not_found[*]}" \
+    "Fix: correct the path under remotes if the file moved, or use a standards checkout that has it. Not a fix: dropping a file that still exists from lefthook.yml."
+elif ((${#not_found[@]})); then
+  echo "WARNING: lefthook.yml: there is no standards checkout with the files it loads: ${not_found[*]}, so their time is not measured. Run lefthook install to fetch them, or set STANDARDS_DIR to a checkout of melodic-software/standards."
+fi
+((${#jobs[@]})) || not_applicable "$no_entry"
 
 now_us() { printf '%s' "${EPOCHREALTIME//[!0-9]/}"; }
 median() { sort -n | awk '{ v[NR] = $1 } END { print v[int((NR + 1) / 2)] }'; }
@@ -422,7 +463,7 @@ fi
 PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$(awk -v d="${deadline_ms:-$budget_ms}" -v r="$ratio_push" 'BEGIN { printf "%.0f", d * r }')"
 export PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS
 tracer="$(awk '/^TracerPid:/ { print $2 }' /proc/$$/status 2>/dev/null)"
-g() { git -C "$fx" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
+g() { git -C "$fx" -c user.name=fixture -c user.email=fixture@noreply.github.com -c commit.gpgsign=false "$@"; }
 g init -q -b main
 mkdir -p "$fx/.git/no-hooks" "$fx/.git/info/lefthook-remotes" "$fx/docs/conventions"
 g config core.hooksPath "$fx/.git/no-hooks"
@@ -499,7 +540,8 @@ write_fixture() {
   wdir=$1 lines=$2
   write_file src/one.sh 'echo "value %d of %d"' '#!/usr/bin/env bash'
   write_file src/two.sh 'printf "%%s\\n" "line %d of %d"' '#!/usr/bin/env bash'
-  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh"
+  write_file src/shell-tool 'echo "value %d of %d"' '#!/usr/bin/env bash'
+  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh" "$wdir/src/shell-tool"
   write_file src/three.py 'print("line %d of %d")' ''
   write_file src/four.js 'export const value%d = "item-%d";' ''
   write_file src/five.ts 'export const total%d: number = %d;' ''
@@ -509,7 +551,9 @@ write_fixture() {
   write_file docs/nine.md 'Line %d of the fixture guide, item %d.' $'# Fixture guide\n'
   write_file config/ten.json '  "key_%d": %d,' '{' '  "end": 0
 }'
+  write_file .github/workflows/eleven.yml '      - run: echo "value %d of %d"' $'name: Fixture\non: push\npermissions: {}\njobs:\n  list:\n    runs-on: ubuntu-24.04\n    steps:'
 }
+no_match="GIT HOOK TIME BUDGET: no fixture file matches this entry's glob"
 
 run_entry() {
   local cfg=$1 runner=$2 kind=$3 val=$4 ev=$5 args=$6 globs=$7 excludes=$8 dir path
@@ -544,6 +588,7 @@ run_entry() {
       mapfile -t matched < <(printf '%s\n' "${staged[@]}" | standards_cache::filter_paths "$globs" "$excludes")
     fi
     if ((${#matched[@]} == 0)); then
+      echo "$no_match"
       return 0
     fi
     call_args=("${matched[@]}")
@@ -558,17 +603,29 @@ run_entry() {
 
 log_head() { grep -v -E "^pre-push-branch-checks\.sh: this push's checks took [0-9]+ ms.* report it so the slow check" "$1" | head -n 5; }
 
+speed_up="make it read only the staged files (pre-commit) or the pushed range (pre-push), start fewer processes, and pass its tool every file in one call."
+still_over="If it is still over, report the measured times: moving a check to CI is the owner's decision."
+not_a_fix="Not a fix: a name in lefthook.yml exclude_tags, a row in scripts/git-hook-budget-exempt.txt or $over_list, a higher --budget-ms, or smaller --sizes."
 over=0
 counted=0
 judge_entry() {
-  local k=$1 name=$2 ev=$3 ex=$4 log="$fx/.git/m$1.log" rc=0 us missing ci="${GITHUB_ACTIONS:-}"
+  local k=$1 name=$2 ev=$3 lenient=$4 log="$fx/.git/m$1.log" rc=0 us missing ci="${GITHUB_ACTIONS:-}"
   counted=0
-  ((ex)) && ci=""
+  ((lenient)) && ci=""
   us="$(median <"$fx/.git/m$k.us")"
   [[ -s "$fx/.git/m$k.rc" ]] && rc="$(head -n 1 "$fx/.git/m$k.rc")"
-  missing="$(sed -n 's/.*SKIPPED: \(.*\) (missing).*/\1/p; s/.*NOTICE: \([^ ]*\) missing.*/\1/p; s/^standards-[a-z0-9-]*: \([^ ]*\) is not on PATH.*/\1/p; s/^standards-[a-z0-9-]*: \([^ ]*\) is not installed.*/\1/p' "$log" | head -n 1)"
+  if grep -qxF "$no_match" "$log"; then
+    if [[ "$ci" == true ]]; then
+      printf '  %-48s %9s  FAIL: no fixture file matches its glob, so its time was not measured. Fix: in claude-code-plugins, add a file it matches to write_fixture in scripts/check-git-hook-time-budget.sh. Not a fix: excluding the entry or changing its glob.\n' "$name" - >&2
+      over=1
+    else
+      printf '  %-48s %9s  not timed: no fixture file matches its glob\n' "$name" -
+    fi
+    return
+  fi
+  missing="$(sed -n 's/.*SKIPPED: \(.*\) (missing).*/\1/p; s/.*NOTICE: \([^ ]*\) missing.*/\1/p; s/^standards-[a-z0-9-]*: \([^ ]*\)[^:]* is not on PATH.*/\1/p; s/^standards-[a-z0-9-]*: \([^ ]*\)[^:]* is not installed.*/\1/p' "$log" | head -n 1)"
   if [[ -n "$missing" && "$ci" == true ]]; then
-    printf '  %-48s %9s  FAIL: %s is not installed on this runner\n' "$name" - "$missing" >&2
+    printf '  %-48s %9s  FAIL: %s is not installed on this runner, so the time was not measured. Fix: install it in the step list of the job that runs this gate. Not a fix: excluding or exempting the entry.\n' "$name" - "$missing" >&2
     over=1
     return
   elif [[ -n "$missing" ]]; then
@@ -577,13 +634,13 @@ judge_entry() {
   fi
   printf '  %-48s %9s  %7s  exit %s\n' "$name" "$(secs "$us")" "$(in_s "$us")" "$rc"
   if ((rc == 126 || rc == 127)); then
-    echo "FAIL: $name could not start (exit $rc), so its time was not measured:" >&2
+    echo "FAIL: $name could not start (exit $rc), so its time was not measured. Fix what it reports below, usually a missing script or runner. Not a fix: excluding the entry." >&2
     log_head "$log" | sed 's/^/    | /' >&2
     over=1
     return
   elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows the pre-push checks are left to CI /) { f = 1 } END { exit !f }' "$log"; }; then
     if [[ "$ci" == true ]]; then
-      echo "FAIL: $name did not run every check on the pushed range (exit $rc):" >&2
+      echo "FAIL: $name did not run every check on the pushed range (exit $rc). Fix what it reports below: an error, or a check too slow for its deadline. Not a fix: a longer deadline." >&2
       { grep -m 5 -E 'left to CI|was not checked' "$log" || log_head "$log"; } | sed 's/^/    | /' >&2
       over=1
     else
@@ -598,14 +655,14 @@ judge_entry() {
 }
 
 judge_shipped() {
-  local name=$1 us=$2 limit=$3 a=$4 b=$5 c=$6 from="${over_from[$1]:-}"
-  ((us > limit)) || return 0
+  local name=$1 us=$2 a=$3 b=$4 c=$5 from="${over_from[$1]:-}"
+  ((us > limit_us)) || return 0
   [[ -z "$tracer" || "$tracer" == 0 ]] || return 0
   if [[ -n "$from" ]] && ((size_now >= from)); then
-    echo "    over the $(secs "$limit") budget for the repositories that run it: known ($over_list)"
+    echo "    over the $(secs "$limit_us") budget for the repositories that run it: known ($over_list)"
     return 0
   fi
-  echo "    over the $(secs "$limit") budget for the repositories that run it: timed again below"
+  echo "    over the $(secs "$limit_us") budget for the repositories that run it: timed again below"
   again+=("$a $b $c $us $name")
 }
 
@@ -632,11 +689,11 @@ time_again() {
     us="$(median <"$fx/.git/m$c.us")"
     if ((us > limit_us)); then
       over=1
-      echo >&2 "FAIL: $name alone took $(secs "$first"), then $(secs "$us") when timed again, over the scaled budget of $(secs "$limit_us") both times; exclude_tags skips it here, but the repositories that pull lefthook-remote.yml run it on every commit. Make it faster."
+      echo >&2 "FAIL: $name alone took $(secs "$first"), then $(secs "$us") when timed again, over the scaled budget of $(secs "$limit_us") both times. This repository does not run it, but the repositories that load it run it on every commit. Fix: $speed_up $still_over $not_a_fix"
     elif [[ -s "$fx/.git/m$c.rc" ]]; then
       over=1
       rc="$(head -n 1 "$fx/.git/m$c.rc")"
-      echo >&2 "FAIL: $name alone took $(secs "$first"), over the scaled budget of $(secs "$limit_us"), then exited $rc when timed again, so the second time does not show it is fast enough:"
+      echo >&2 "FAIL: $name alone took $(secs "$first"), over the scaled budget of $(secs "$limit_us"), then exited $rc when timed again, so the second time does not show it is fast enough. Fix the error below, then $speed_up $still_over $not_a_fix"
       log_head "$fx/.git/m$c.log" | sed 's/^/    | /' >&2
     else
       echo "  $name timed again: $(secs "$us"), within the $(secs "$limit_us") budget"
@@ -644,9 +701,20 @@ time_again() {
   done
 }
 
+entry_file() {
+  local cfg=$1 ev=$2 kind=$3 val=$4
+  if [[ "$kind" == run ]]; then
+    printf '%s' "$val"
+  elif [[ "$cfg" == remote:* ]]; then
+    printf 'melodic-software/standards: .lefthook/%s/%s' "$ev" "$val"
+  else
+    printf '.lefthook/%s/%s' "$ev" "$val"
+  fi
+}
+
 time_hook() {
-  local ev=$1 what=$2 repo=$3 line cfg e name grp piped gpar g2 total=0 slow="" slow_us=0 tree="" push_ref
-  local i j k n unit_us unit_name ex shipped limit_us
+  local ev=$1 what=$2 repo=$3 line cfg e name kind val grp piped gpar g2 total=0 slow="" slow_us=0 slow_at="" tree="" push_ref
+  local i j k n us unit_us unit_name unit_at part_us ex shipped lenient limit_us
   local desk_ms=$desk_commit_ms ratio=$ratio_commit
   [[ "$ev" == pre-push ]] && desk_ms=$desk_push_ms && ratio=$ratio_push
   limit_us="$(limit_of "$ratio")"
@@ -681,25 +749,35 @@ time_hook() {
       fi
     fi
     parts=()
+    unit_at="" part_us=-1
     for ((k = i; k < j; k++)); do
-      IFS=$'\037' read -r cfg _ name _ _ _ g2 _ <<<"${rows[k]}"
+      IFS=$'\037' read -r cfg _ name _ kind val g2 _ <<<"${rows[k]}"
       ex=0
       shipped=0
       excluded_here "$ev" "$name" "$g2" && ex=1
-      if ((has_remotes)) && [[ "$cfg" == plugins/* ]]; then
+      if [[ "$cfg" == plugins/* ]] && { ((has_remotes)) || [[ -n "${ci_only[$name]:-}" || (-n "$g2" && -n "${ci_only[${g2#*:}]:-}") ]]; }; then
         shipped=1
       fi
-      judge_entry "$k" "$name" "$ev" "$((ex || shipped))"
-      if ((ex)); then
-        echo "    outside the total: lefthook.yml exclude_tags skips it here"
-        [[ "$cfg" == lefthook.yml || "$cfg" == remote:* ]] || ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us" "$i" "$j" "$k"
-      elif ((shipped)); then
-        echo "    outside the total: shipped plugin hook (not loaded by root lefthook.yml)"
-        ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us" "$i" "$j" "$k"
+      lenient=$((ex || shipped))
+      ((standards_only)) && lenient=0
+      judge_entry "$k" "$name" "$ev" "$lenient"
+      if ((ex || shipped)); then
+        if ((ex)); then
+          echo "    outside the total: lefthook.yml exclude_tags skips it here"
+        else
+          echo "    outside the total: shipped plugin hook (not loaded by root lefthook.yml)"
+        fi
+        if ((counted)) && [[ "$cfg" == plugins/* || ("$cfg" == remote:* && "$standards_only" == 1) ]]; then
+          judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$i" "$j" "$k"
+        fi
       elif [[ -n "${exempt[$name]:-}" && "$size_now" == "$size_max" ]]; then
         ((counted)) && echo "    outside the total: exempt from the hook budget (scripts/git-hook-budget-exempt.txt)"
       elif ((counted)); then
         parts+=("$fx/.git/m$k.us")
+        us="$(median <"$fx/.git/m$k.us")"
+        if ((us > part_us)); then
+          part_us=$us unit_at=$(entry_file "$cfg" "$ev" "$kind" "$val")
+        fi
       fi
     done
     if ((${#parts[@]})); then
@@ -714,7 +792,7 @@ time_hook() {
         printf '  %-48s %9s  %7s\n' "$unit_name total" "$(secs "$unit_us")" "$(in_s "$unit_us")"
       fi
       total=$((total + unit_us))
-      ((unit_us > slow_us)) && slow_us=$unit_us && slow=$unit_name
+      ((unit_us > slow_us)) && slow_us=$unit_us && slow=$unit_name && slow_at=$unit_at
     fi
     i=$j
   done
@@ -734,16 +812,16 @@ time_hook() {
     echo "  not judged: a tracer (pid $tracer) slows every syscall"
   elif ((total > limit_us)); then
     over=1
-    echo >&2 "FAIL: $ev took $(secs "$total"), over its scaled budget of $(secs "$limit_us") ($budget_ms ms x reference ratio $(awk -v r="$ratio" 'BEGIN { printf "%.2f", r }')); slowest entry: $slow at $(secs "$slow_us"). Optimize it first; move it to CI only if it still risks the budget."
+    echo >&2 "FAIL: $ev took $(secs "$total"), over its scaled budget of $(secs "$limit_us") ($budget_ms ms x reference ratio $(awk -v r="$ratio" 'BEGIN { printf "%.2f", r }')); slowest entry: $slow at $(secs "$slow_us") ($slow_at). Fix: $speed_up $still_over $not_a_fix"
   fi
 }
 
 echo "S, one no-op bash -c : spawn, median of 21: $(awk -v us="$S" 'BEGIN { printf "%.2f ms", us / 1e3 }')"
 echo "$ref_line"
 pp_remote="$(git -C "$ROOT" remote get-url origin 2>/dev/null || echo https://example.invalid/repo.git)"
-p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
+p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@noreply.github.com -c commit.gpgsign=false "$@"; }
 head_sha="$(git -C "$ROOT" rev-parse HEAD)" || exit 2
-git clone -q --shared --no-checkout "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
+git clone -q --shared --no-checkout -c commit.gpgsign=false "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
 if [[ -n "$std_dir" ]]; then
   link_remote_dir "$pp/repo/.git/info/lefthook-remotes/standards" "$std_dir" || {
     echo "GIT HOOK TIME BUDGET: could not link standards remote $std_dir into the push clone." >&2
@@ -756,8 +834,8 @@ for n in $sizes; do ((n > size_max)) && size_max=$n; done
 for n in $sizes; do
   size_now=$n
   write_fixture "$fx" "$n"
-  g add -A
-  time_hook pre-commit "10 staged files of $n lines each on the fixture" "$fx"
+  g add -A && g update-index --chmod=+x src/one.sh src/two.sh || exit 2
+  time_hook pre-commit "staged fixture files of $n lines each" "$fx"
   p checkout -q --detach "$head_sha" || exit 2
   write_fixture "$pp/repo/hook-budget-fixture" "$n"
   p add hook-budget-fixture || exit 2
@@ -765,7 +843,7 @@ for n in $sizes; do
     printf '\n' >>"$pp/repo/scripts/pre-push-branch-checks.sh" && p add scripts/pre-push-branch-checks.sh || exit 2
   fi
   p commit -q -m "hook budget fixture, $n lines a file" || exit 2
-  time_hook pre-push "one fixture commit of 10 files of $n lines each past HEAD of the real checkout, as a new branch" "$pp/repo" origin "$pp_remote"
+  time_hook pre-push "one commit of fixture files of $n lines each past HEAD of the real checkout, as a new branch" "$pp/repo" origin "$pp_remote"
 done
 
 echo

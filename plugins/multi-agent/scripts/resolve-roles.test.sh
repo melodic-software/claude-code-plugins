@@ -280,7 +280,7 @@ assert_eq "bundled haiku default fails closed with exit 2" 2 "$?"
 
 out="$("$SUT" spec)"
 assert_eq "spec subcommand exits 0" 0 "$?"
-assert_contains "spec exports frontier tier best" "$out" '"tiers":{"frontier":"best","strong":"opus","fast":"sonnet"}'
+assert_contains "spec exports frontier tier best" "$out" '"tiers":{"frontier":"best","strong":"opus","balanced":"sonnet"}'
 assert_contains "spec exports both best and fable in frontier guard set" "$out" '"frontier":["best","fable"]'
 assert_contains "spec exports dispatch_aliases without best" "$out" '"dispatch_aliases":["opus","sonnet","fable"]'
 assert_contains "spec exports launch_alias_dispatch_map" "$out" '"launch_alias_dispatch_map":{"best":"opus"}'

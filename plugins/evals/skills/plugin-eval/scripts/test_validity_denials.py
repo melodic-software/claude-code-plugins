@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-# test-scope: plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
+# test-scope: plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
 """Focused unit tests for the extracted denial classifiers and check_denials."""
 
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 
+from validity_case import plugin_name, skill_graders
 from validity_denials import (
     DenialOptions,
     absent_plugin_search,
@@ -371,6 +373,55 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertIsNone(load_redactor(str(bad_module)))
+
+
+def _run_validity() -> Any:
+    script = Path(__file__).resolve().parent / "run-validity.py"
+    spec = importlib.util.spec_from_file_location("run_validity", script)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class RenamedCopyTest(unittest.TestCase):
+    """A plugin its manifest names evals, run from a directory with another name."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.copy = Path(tmp.name) / "evals-plugin"
+        self.manifest = self.copy / ".claude-plugin" / "plugin.json"
+        self.manifest.parent.mkdir(parents=True)
+        self.manifest.write_text('{"name": "evals"}', encoding="utf-8")
+        (self.copy / "skills" / "methodology").mkdir(parents=True)
+
+    def graders(self, **bounds: int) -> tuple[list[Any], bool]:
+        match = '"skill"\\s*:\\s*"evals:methodology"'
+        config = {"tool": "Skill", "input_match": match, **bounds}
+        grader = {"name": "own", "type": "tool_used", "config": config}
+        return skill_graders({"graders": [grader]}, str(self.copy))
+
+    def test_a_required_call_to_its_own_skill_is_the_fired_check(self) -> None:
+        self.assertEqual(self.graders(min=1), (["own"], False))
+
+    def test_a_guard_on_its_own_skill_makes_the_case_a_control(self) -> None:
+        self.assertEqual(self.graders(min=0, max=0), ([], True))
+
+    def test_its_skills_keep_the_manifest_name(self) -> None:
+        module = _run_validity()
+        case = {"promptMarkdown": "/evals:methodology check this"}
+        self.assertEqual(module.slash_skill(case, str(self.copy)), "evals:methodology")
+        self.assertEqual(module.own_skills(str(self.copy)), ["evals:methodology"])
+
+    def test_the_directory_names_a_plugin_whose_manifest_does_not(self) -> None:
+        for text in ("{not json", "[]", "{}", '{"name": 3}', '{"name": ""}'):
+            with self.subTest(text=text):
+                self.manifest.write_text(text, encoding="utf-8")
+                self.assertEqual(plugin_name(self.copy), "evals-plugin")
+        self.manifest.unlink()
+        self.assertEqual(plugin_name(self.copy), "evals-plugin")
 
 
 if __name__ == "__main__":

@@ -246,5 +246,23 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
             $fail.Count | Should -BeGreaterOrEqual 1
             $fail[0].uri | Should -Match 'cisa\.gov'
         }
+
+        It 'logs exactly one GET and one FAIL line when <Case>' -ForEach @(
+            @{ Case = 'the request fails'; Fetch = { throw 'network down' }; Message = 'network down' }
+            @{
+                Case    = 'the payload lacks the vulnerabilities array'
+                Fetch   = { Set-Content -LiteralPath $OutFile -Value '{"other":1}' -Encoding utf8 }
+                Message = "Downloaded payload lacks 'vulnerabilities' array."
+            }
+        ) {
+            Mock Invoke-WebRequest $Fetch
+
+            Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath `
+                -WarningAction SilentlyContinue | Out-Null
+
+            $entries = @(Read-EgressLog -LogPath $script:logPath)
+            $entries.kind | Should -Be @('GET', 'FAIL')
+            $entries[1].message | Should -Be $Message
+        }
     }
 }

@@ -1,7 +1,7 @@
 # test-scope: plugins/planning/surface/tests/fixtures/*.json
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/*.schema.json plugins/planning/.claude-plugin/plugin.json
 # test-scope: plugins/planning/skills/interview/templates/checklist.md
-# test-scope: plugins/planning/scripts/check-round-codes.sh
+# test-scope: plugins/planning/scripts/check-round-codes.sh plugins/planning/scripts/check-open-questions.sh plugins/planning/scripts/lib/*.sh plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
 
 from __future__ import annotations
 
@@ -4425,23 +4425,23 @@ class TestRoundTooling(DirCase):
 
     def test_a_failed_sync_after_the_write_keeps_the_round_and_names_the_recovery(self):
         ledger = self.ledger()
-        (self.tmp / f".{ledger.name}.sync").mkdir()
-        rc, out, err = self.rp(
-            "add-round",
-            "--file",
-            self.round_file(question("Q4")),
-            "--round",
-            "2",
-            "--sync-ledger",
-            str(ledger),
-        )
-        self.assertEqual(rc, 1, out + err)
+        import round as r
+        from test_file_replace import held_open
+
+        argv = ["--file", self.round_file(question("Q4")), "--round", "2"]
+        argv += ["--sync-ledger", str(ledger)]
+        with (
+            held_open(ledger, sys.maxsize),
+            self.assertRaises(SystemExit) as cm,
+        ):
+            r.main(["--dir", str(self.dir), "add-round", *argv])
+        err = cm.exception.code
+        self.assertIsInstance(err, str, "a message, which exits 1")
         self.assertEqual(self.q("Q4")["round"], 2)
         self.assertEqual(ledger.read_text(encoding="utf-8"), self.LEDGER)
         self.assertIn("round 2 posted; register not synced (", err)
         recover = f"--dir {shlex.quote(str(self.dir))} sync-ledger --ledger {shlex.quote(str(ledger))}"
         self.assertIn(f"run: round.sh {recover}", err)
-        (self.tmp / f".{ledger.name}.sync").rmdir()
         rc, out, err = self.rp("sync-ledger", "--ledger", str(ledger))
         self.assertEqual(rc, 0, out + err)
         rows = ledger.read_text(encoding="utf-8").splitlines()
@@ -7644,7 +7644,7 @@ class TestFmt(LedgerCase):
         self.assertEqual(rc, 0, out)
 
     def test_a_topic_that_is_a_shorthand_term_is_never_inserted_twice(self):
-        from round import name_first_bare
+        from round_fmt import name_first_bare
 
         codes = ({"Q1"}, {"store"})
         line = "Q1 decides and Q1 again"

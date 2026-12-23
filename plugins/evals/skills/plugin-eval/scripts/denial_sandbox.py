@@ -30,6 +30,7 @@ from validity_case import (
     GRADER_CONFIG,
     GRADER_TYPE,
     LINE_TYPE,
+    SKILL_TOOL,
     TRACE_RESULT,
     TRACE_RESULT_ERROR,
     as_dict,
@@ -77,7 +78,6 @@ MESSAGE, BLOCK_TYPE = "message", "type"
 TOOL_USE, USE_ID, USE_NAME, USE_INPUT = "tool_use", "id", "name", "input"
 TOOL_RESULT, RESULT_USE_ID = "tool_result", "tool_use_id"
 TRACE_PLUGINS, LOADED_PATH = "plugins", "path"
-SKILL_TOOL = "Skill"
 
 
 def sandbox_dir(run: Any) -> str | None:
@@ -88,10 +88,35 @@ def sandbox_dir(run: Any) -> str | None:
     return str(out.parent) if out.name == "out" else None
 
 
+def _sandbox_path(run: Any, parts: Sequence[str]) -> str | None:
+    sandbox = sandbox_dir(run)
+    return str(Path(sandbox).joinpath(*parts)) if sandbox else None
+
+
 def own_data_dir(run: Any) -> str | None:
     """The run's own plugin-data directory (<sandbox>/config/plugins/data)."""
-    sandbox = sandbox_dir(run)
-    return str(Path(sandbox).joinpath(*SANDBOX_PLUGIN_DATA)) if sandbox else None
+    return _sandbox_path(run, SANDBOX_PLUGIN_DATA)
+
+
+def _climbs(pattern: str) -> bool:
+    return ".." in re.split(r"[\\/]", pattern)
+
+
+def _message_blocks(run: Any) -> list[dict[str, Any]]:
+    return [
+        block
+        for line in trace_lines(run)
+        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT))
+    ]
+
+
+def _denial_entries(run: Any) -> list[dict[str, Any]]:
+    return [
+        entry
+        for line in trace_lines(run)
+        if line.get(LINE_TYPE) == TRACE_RESULT
+        for entry in as_list(line.get(TRACE_DENIALS))
+    ]
 
 
 def in_tool_results(path: str | None, projects: str) -> bool:
@@ -147,42 +172,35 @@ def graded_tools(case: dict[str, Any]) -> set[Any]:
 
 def own_input(run: Any, denial: Denial) -> dict[str, Any]:
     use_id = denial[3]
-    found: dict[str, Any] = {}
-    for line in trace_lines(run):
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_ID) == use_id:
-                found = as_dict(block.get(USE_INPUT))
-        if line.get(LINE_TYPE) == TRACE_RESULT:
-            for entry in as_list(line.get(TRACE_DENIALS)):
-                if entry.get(DENIAL_ID) == use_id:
-                    return as_dict(entry.get(DENIAL_INPUT))
-    return found
+    for entry in _denial_entries(run):
+        if entry.get(DENIAL_ID) == use_id:
+            return as_dict(entry.get(DENIAL_INPUT))
+    for block in reversed(_message_blocks(run)):
+        if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_ID) == use_id:
+            return as_dict(block.get(USE_INPUT))
+    return {}
 
 
 def _denied_use_ids(run: Any) -> set[Any]:
-    ids: set[Any] = set()
-    for line in trace_lines(run):
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) == TOOL_RESULT and is_denial(block):
-                ids.add(block.get(RESULT_USE_ID))
-        if line.get(LINE_TYPE) == TRACE_RESULT:
-            for entry in as_list(line.get(TRACE_DENIALS)):
-                ids.add(entry.get(DENIAL_ID))
-    return ids
+    refused = {
+        block.get(RESULT_USE_ID)
+        for block in _message_blocks(run)
+        if block.get(BLOCK_TYPE) == TOOL_RESULT and is_denial(block)
+    }
+    return refused | {entry.get(DENIAL_ID) for entry in _denial_entries(run)}
 
 
 def allowed_bash_paths(run: Any, denied_id: Any) -> set[str]:
     denied = _denied_use_ids(run) | {denied_id}
     paths: set[str] = set()
-    for line in trace_lines(run):
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if (
-                block.get(BLOCK_TYPE) == TOOL_USE
-                and block.get(USE_NAME) == BASH_TOOL
-                and block.get(USE_ID) not in denied
-            ):
-                command = as_dict(block.get(USE_INPUT)).get(BASH_COMMAND)
-                paths |= {p for p in bash_paths(command) if p}
+    for block in _message_blocks(run):
+        if (
+            block.get(BLOCK_TYPE) == TOOL_USE
+            and block.get(USE_NAME) == BASH_TOOL
+            and block.get(USE_ID) not in denied
+        ):
+            command = as_dict(block.get(USE_INPUT)).get(BASH_COMMAND)
+            paths |= {p for p in bash_paths(command) if p}
     return paths
 
 
@@ -267,26 +285,24 @@ def own_data_denial(run: Any, denial: Denial) -> bool:
 def own_memory_denial(run: Any, denial: Denial) -> bool:
     """True when a finished without-arm denial targets own project memory."""
     _, paths, name, _, _, _ = denial
-    sandbox = sandbox_dir(run)
-    if run.arm != "without" or not sandbox or name in (None, SKILL_TOOL) or not paths:
+    projects = _sandbox_path(run, SANDBOX_PROJECTS)
+    if run.arm != "without" or not projects or name in (None, SKILL_TOOL) or not paths:
         return False
-    projects = str(Path(sandbox).joinpath(*SANDBOX_PROJECTS))
     return all(in_memory(p, projects) for p in paths) and finished(run)
 
 
 def own_config_read_denial(run: Any, denial: Denial) -> bool:
     """True when a finished without-arm denial reads/globs own <sandbox>/config."""
     _, paths, name, _, _, _ = denial
-    sandbox = sandbox_dir(run)
-    if run.arm != "without" or not sandbox or not finished(run):
+    config = _sandbox_path(run, SANDBOX_CONFIG)
+    if run.arm != "without" or not config or not finished(run):
         return False
-    config = str(Path(sandbox).joinpath(*SANDBOX_CONFIG))
     tool_input = own_input(run, denial)
     if name in (READ_TOOL, GLOB_TOOL):
         pattern = tool_input.get(GLOB_PATTERN)
         if name == GLOB_TOOL and (
             not isinstance(pattern, str)
-            or ".." in re.split(r"[\\/]", pattern)
+            or _climbs(pattern)
             or (rooted(pattern) and tool_input.get(TARGET_KEYS[1]) is not None)
         ):
             return False
@@ -305,21 +321,19 @@ def own_config_read_denial(run: Any, denial: Denial) -> bool:
 def own_results_denial(run: Any, denial: Denial) -> bool:
     """True when denial is a read aimed only under own tool-results directory."""
     reads = denial[5]
-    sandbox = sandbox_dir(run)
-    if not sandbox or not reads:
+    projects = _sandbox_path(run, SANDBOX_PROJECTS)
+    if not projects or not reads:
         return False
-    projects = str(Path(sandbox).joinpath(*SANDBOX_PROJECTS))
     return all(in_tool_results(p, projects) for p in reads)
 
 
 def own_transcript_denial(run: Any, denial: Denial) -> bool:
     """True when denial is a read aimed only at the session's own transcript."""
     reads = denial[5]
-    sandbox = sandbox_dir(run)
+    projects = _sandbox_path(run, SANDBOX_PROJECTS)
     session = init_line(run).get(TRACE_SESSION)
-    if not sandbox or not reads or not isinstance(session, str) or not session:
+    if not projects or not reads or not isinstance(session, str) or not session:
         return False
-    projects = str(Path(sandbox).joinpath(*SANDBOX_PROJECTS))
     return all(in_own_transcript(p, projects, session) for p in reads)
 
 
@@ -331,7 +345,7 @@ def own_copy_denial(run: Any, denial: Denial, roots: Sequence[str]) -> bool:
     if (
         name == GLOB_TOOL
         and isinstance(pattern, str)
-        and (rooted(pattern) or ".." in re.split(r"[\\/]", pattern))
+        and (rooted(pattern) or _climbs(pattern))
     ):
         return False
     copies = own_copies(run, roots)
@@ -355,7 +369,7 @@ def own_root_search(run: Any, denial: Denial) -> bool:
         or not isinstance(pattern, str)
     ):
         return False
-    if name == GLOB_TOOL and (rooted(pattern) or ".." in re.split(r"[\\/]", pattern)):
+    if name == GLOB_TOOL and (rooted(pattern) or _climbs(pattern)):
         return False
     same = normcase(str(resolve_safe(path))) == normcase(eval_root)
     return same and finished(run)

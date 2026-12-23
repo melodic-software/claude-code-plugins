@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ENTRIES_DIR, loadEntries, offersAllowed, resolveSurface } from '../surfaces/registry.mjs'
+import { ENTRIES_DIR, loadEntries, offersAllowed, probeContext, resolveSurface } from '../surfaces/registry.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const REGISTRY = join(here, '..', 'surfaces', 'registry.mjs')
@@ -294,6 +294,14 @@ test('the gate sections name no surface value: each lane\'s part lives in its sp
     }
   }
   assert.ok(!lines.some(l => /^#+ .*\bpage\b/i.test(l)), 'no heading names a surface')
+})
+
+test('one probe context looks each tool up on PATH once', () => {
+  const bin = tmp()
+  let reads = 0
+  const context = probeContext({ get PATH() { reads++; return bin } })
+  assert.deepEqual([context.has('curl'), context.has('curl'), context.has('bash')], [false, false, false])
+  assert.equal(reads, 2)
 })
 
 test('a malformed or duplicate entry is refused at load', async () => {

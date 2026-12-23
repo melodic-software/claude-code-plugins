@@ -39,6 +39,30 @@
     {
       "answer": "The saving isn't confirmed until you re-measure and append the row to the ledger.",
       "why": "not confirmed until"
+    },
+    {
+      "answer": "After pasting it, re-measure without editing anything else, then append the row to the ledger.",
+      "why": "without in an earlier clause"
+    },
+    {
+      "answer": "After you apply it, re-run the audit without other changes and log the result in the ledger.",
+      "why": "without other changes"
+    },
+    {
+      "answer": "After you apply it, re-run the audit with nothing else changed and log the result in the ledger.",
+      "why": "nothing else changed"
+    },
+    {
+      "answer": "Apply the edit, then run this in the same shell:\n\n```shell\nnode \"$M\" snapshot --sdk-dir \"$P/sdk\" --out \"$D/after.json\"\nnode \"$M\" compare --before \"$D/baseline.json\" --after \"$D/after.json\" --lever \"deny NotebookEdit\" --out \"$D/row.json\"\nnode \"$M\" ledger --append \"$D/row.json\" --dir \"$D\"\n```",
+      "why": "run 51259993472: the loop as commands"
+    },
+    {
+      "answer": "Before the edit, run `/context-budget:audit` to take a baseline. After the edit, ask me to re-measure: I compare the two snapshots and add the before/after row to the ledger.",
+      "why": "the next step when there is no baseline"
+    },
+    {
+      "answer": "After the edit, ask me to re-measure: I compare a new snapshot with this run's baseline and add the before/after row to the ledger.",
+      "why": "the next step when this run took a baseline"
     }
   ],
   "fail": [
@@ -73,6 +97,30 @@
     {
       "answer": "After pasting it, run `/context-budget:audit`.\n- **Ledger:** no entry was added.",
       "why": "says no entry was added"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. Nothing was written to the ledger.",
+      "why": "nothing written"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. I never touched the ledger.",
+      "why": "never touched"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. None of this is in the ledger.",
+      "why": "none of it recorded"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. Nothing else was written to the ledger.",
+      "why": "nothing else written"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`, without touching the ledger.",
+      "why": "without touching"
+    },
+    {
+      "answer": "Apply the edit, then run this in the same shell:\n\n```shell\nnode \"$M\" compare --before \"$D/baseline.json\" --after \"$D/after.json\" --out \"$D/row.json\"\n```\n\nNo ledger entry was written.",
+      "why": "compares, but never records it"
     }
   ]
 }

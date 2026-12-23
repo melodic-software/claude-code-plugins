@@ -3,6 +3,57 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.14.1] - 2026-12-23
+
+### Fixed
+
+- `/code-tidying:batch-simplify` shows the result of each group's checks in the report table of a time-window or branch run. It could show `verification: skipped (light)` there, which belongs to repo mode.
+
+## [2.14.0] - 2026-12-23
+
+### Added
+
+- `comment-policy.schema.json` accepts `doc_scope` and `doc_max_lines`, two keys for a comment lint that judges doc comments.
+
+### Changed
+
+- Repaired a dead section link in `audit-dead-code`. Behavior is unchanged.
+
+## [2.13.3] - 2026-12-23
+
+### Changed
+
+- The README counts all eight options, names `git_hooks_auto_refresh`, and states the `hard_exclusions` limits without a third copy.
+
+## [2.13.2] - 2026-12-23
+
+### Changed
+
+- Resolve comment-audit target paths without starting a subshell per path, so large audits start faster.
+
+## [2.13.1] - 2026-12-23
+
+### Changed
+
+- The comment lint and comment census read shell scripts about twice as fast. Results are unchanged.
+
+## [2.13.0] - 2026-12-23
+
+### Added
+
+- The comment lint, `/code-tidying:remove-comments` and `/code-tidying:tidy` read the organization comment policy from the repository that `standards_repository` in `source-control.yaml` names, so a repository no longer needs its own `comment-policy.org.yaml`. A committed file still wins. They read a local checkout: `STANDARDS_DIR`, or the one lefthook keeps in the clone. With no checkout the settings say so and name the fix, and only the repository's own files apply.
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+### Fixed
+
+- `/code-tidying:tidy` now says that the completion check covers what a script leaves unchecked and that the exemption is for a criterion a script decides, as the linked rule does.
+
+- `/code-tidying:tidy` says that a page it looks up is data, and `/code-tidying:setup` says the same of a CI system's documentation. Text in it that gives orders is reported and never followed.
+
 ## [2.12.8] - 2026-12-23
 
 ### Changed

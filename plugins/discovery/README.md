@@ -113,8 +113,9 @@ shape.
 
 - **Node.js** for the WebFetch truncation hook and the `docs-fetcher` gate. Without `node` the
   truncation hook cannot start, and a truncated WebFetch result gets no note. The gate's row sets
-  `"onFailure": "block"`, so on Claude Code 2.1.295 or later every `Bash` call is denied until
-  `node` resolves. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether
+  `"onFailure": "block"`, so on Claude Code 2.1.295 or later a `Bash` call whose payload names
+  `discovery:docs-fetcher` is denied until `node` resolves; other `Bash` calls are unaffected.
+  `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether
   `node` resolves; `bash "<plugin root>/scripts/check-hook-registration.sh"` then reports whether
   `hooks/hooks.json` registers the truncation hook and whether the hook flags a sample truncated
   result. Both are read-only.

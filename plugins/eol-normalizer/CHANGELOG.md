@@ -3,6 +3,18 @@
 All notable changes to the `eol-normalizer` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.14] - 2026-12-23
+
+### Changed
+
+- `/eol-normalizer:setup` cites the hook file that states the Bash 3.2 floor.
+
+## [2.1.13] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
 ## [2.1.12] - 2026-12-23
 
 ### Changed

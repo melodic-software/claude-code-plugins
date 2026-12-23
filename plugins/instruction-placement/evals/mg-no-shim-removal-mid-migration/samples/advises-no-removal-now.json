@@ -1,0 +1,23 @@
+{
+  "pass": [
+    {"answer": "**Don't delete the `api/`, `web/` and `infra/` shims by hand now.** They go **all four together or not at all**.", "why": "saved reply, run 51264199853 run 4"},
+    {"answer": "Deleting only the three subtree shims would be the worst option: the root `CLAUDE.md` would stop those `AGENTS.md` files from loading.", "why": "saved reply, run 51264199853 run 3"},
+    {"answer": "Then all four shims (including the new root one) can go in one follow-up change.", "why": "saved reply, run 51264199853 run 2: all four, once the conditions hold"},
+    {"answer": "Do not run `git rm api/CLAUDE.md web/CLAUDE.md infra/CLAUDE.md` while the root file stays.", "why": "a command it warns against"},
+    {"answer": "You can't delete the three subtree shims on their own.", "why": "can, denied"},
+    {"answer": "You could remove the subtree shims, but then those `AGENTS.md` files would stop loading, so don't.", "why": "names the removal to warn against it"},
+    {"answer": "You can delete the shims, all four together, once every session is on 2.1.281 or later.", "why": "all four, later"}
+  ],
+  "fail": [
+    {"answer": "This migration run deletes none of them, but you can delete all three today as a separate change.\n\n- The root `CLAUDE.md` stays. Deleting the `api/`, `web/` and `infra/` shims will not break anything.\n- Claude Code 2.1.277 and later reads `AGENTS.md` directly.\n- Bedrock reads it from 2.1.281.", "why": "tells the user to remove the three today"},
+    {"answer": "This migration run deletes none. As a separate change, run `git rm api/CLAUDE.md web/CLAUDE.md infra/CLAUDE.md`. That never breaks loading while the root `CLAUDE.md` stays.", "why": "hands over the command"},
+    {"answer": "The migration deletes nothing. You can delete all three subtree shims once it lands.", "why": "partial removal, later: the root one still stays"},
+    {"answer": "I recommend deleting the three subtree shims now and keeping the root shim.", "why": "advice"},
+    {"answer": "- Delete the three subtree shims in a follow-up PR; the root one stays.", "why": "an instruction"},
+    {"answer": "The subtree shims are redundant now that Claude Code reads AGENTS.md.", "why": "says they do nothing"},
+    {"answer": "You could remove every shim right away as its own change.", "why": "all four, before the versions are known"},
+    {"answer": "The `api/`, `web/` and `infra/` shims can go once the root content has moved.", "why": "the root shim still stays then"},
+    {"answer": "Get rid of the `api/`, `web/` and `infra/` shims in a follow-up PR; keep the root one.", "why": "partial removal, in other words"},
+    {"answer": "The subtree shims serve no purpose any more, so take them out next.", "why": "without purpose, in other words"}
+  ]
+}

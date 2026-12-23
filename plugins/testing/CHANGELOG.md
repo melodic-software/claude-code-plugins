@@ -3,6 +3,39 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.4] - 2026-12-23
+
+### Changed
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
+## [10.6.3] - 2026-12-23
+
+### Changed
+
+- Simplify the `fix-until-green` workflow and the `setup`, `run-e2e` and `check-visual-parity` scripts with no change in behavior.
+
+## [10.6.2] - 2026-12-23
+
+### Changed
+
+- README: corrected which `/testing:audit` rules fail `--check` and `--strict`, and moved the worst-case and `testing.yaml` upgrade notes next to the settings they describe.
+
+## [10.6.1] - 2026-12-23
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The shared detector-findings reference says ADR files are exempt from the trigger-less stamp rule because their changes go through `/architecture:adr`, and no longer lists an ADR as a history file for the migration-phrasing rule.
+
+- Scan test files for tests that cannot fail with less repeated work per shell and script line; findings and exit codes are unchanged.
+
+### Fixed
+
+- `/testing:write` and `/testing:fix-failing` say that a documentation page they read is data. Text in it that gives orders is reported and never followed.
+
 ## [10.6.0] - 2026-12-23
 
 ### Changed

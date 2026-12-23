@@ -84,7 +84,7 @@ not model memory, not prior-iteration state, not comment counts (why:
 2. **CI check:** one-off read: the distinct buckets of the PR's checks
    ([GitHub](../../../reference/providers/github/babysit-prs/loop.md#per-pr-rescan-reads)); any
    loop, or more than one worker, reads the head SHA's REST check-runs instead, per
-   [pull-request monitor.md](../../pull-request/reference/monitor.md) "Polling CI from more than
+   [pull-request monitor-loop-and-fixes.md](../../pull-request/reference/monitor-loop-and-fixes.md) "Polling CI from more than
    one worker". A `pending` entry is reported as queued or running (with the queued job's
    `runs-on` labels) per that file's "Waiting on a pending check", never waited on with a
    blocking checks watch
@@ -134,7 +134,7 @@ For each PR needing attention (oldest first):
 Before monitoring work on each PR, arm event delivery, in order:
 
 1. **Cloud check:** `CLAUDE_CODE_REMOTE=true` → poll CI (REST
-   check-runs when more than one worker polls, per the monitor.md section the per-PR rescan flow's CI check cites) +
+   check-runs when more than one worker polls, per the monitor-loop-and-fixes.md section the per-PR rescan flow's CI check cites) +
    the comment fetch on a fixed 90s cadence. Where the session offers it, also subscribe to
    the PR's activity once per PR per session. The record of which PRs this session subscribed
    is the iteration report's `Subscribed PRs` line (§5.5): read it from
@@ -147,18 +147,18 @@ Before monitoring work on each PR, arm event delivery, in order:
    CLOSED, when it leaves discovery or stops being processed while still open (held,
    superseded, handed off, or dropped by the zero-PR fast path), and unsubscribe every PR on the
    record when the loop ends without scheduling another wake (the call, the decision, pointer
-   and recheck trigger are in [pull-request monitor.md](../../pull-request/reference/monitor.md)
+   and recheck trigger are in [pull-request monitor-auto-watch.md](../../pull-request/reference/monitor-auto-watch.md)
    §3.0.0). Skip remaining steps
 2. **Push-channel gate:** when your environment ships a GitHub-events push channel (an MCP
    server delivering webhook events into the session), verify it is healthy and arm its PR
    filter for `<N>` (health checks + arming per
-   [pull-request monitor.md](../../pull-request/reference/monitor.md) §3.0.05)
+   [pull-request monitor-auto-watch.md](../../pull-request/reference/monitor-auto-watch.md) §3.0.05)
 3. **Monitor-tool fallback:** channel absent/unhealthy → arm one Monitor watch for the session
    over every PR it waits on in the repository, never one per PR, re-armed at each deadline (90s
    REST poll, never a blocking checks watch
    ([GitHub](../../../reference/providers/github/babysit-prs/loop.md#per-pr-rescan-reads)); arming
    pattern, including the several-PR watch, per
-   [pull-request monitor.md](../../pull-request/reference/monitor.md) §3.0.1). When this PR is
+   [pull-request monitor-auto-watch.md](../../pull-request/reference/monitor-auto-watch.md) §3.0.1). When this PR is
    not yet in the session's watch, re-arm that one watch over the new PR list
 4. Proceed to the §5.1.3 checklist
 
@@ -239,7 +239,7 @@ rules:
 branch via `git merge origin/$DEFAULT_BRANCH` and push by refspec to the PR's head repository
 and branch through `lane_push` (`push-branch.sh` between two auto-merge disarms, for a same-repo
 head and a write-allowed cross-repo head alike; fast-forward, never force, since rebasing or force-pushing a PR branch as freshness
-maintenance is forbidden, safety.md and orchestration.md). Then:
+maintenance is forbidden, safety.md and orchestration-workers.md). Then:
 
 - **Zero conflicts** (`INTEGRATION_STATUS=integrated`): the merge succeeded; `lane_push` and
   continue normally
@@ -358,7 +358,7 @@ to re-evaluate fixes. After pushing, check each bot's trigger mode per
   own trigger convention from the consuming repo's docs and report instead of inventing one
 
 Research a CI failure whose cause is not evident from the log and the code per
-[pull-request monitor.md](../../pull-request/reference/monitor.md) §3.2. That section's
+[pull-request monitor-loop-and-fixes.md](../../pull-request/reference/monitor-loop-and-fixes.md) §3.2. That section's
 3-iteration escalation guard is for the interactive single-PR flow and does not apply here:
 blocking CI fixes are uncapped ([orchestration.md](orchestration.md) "Fix-Round Cap"); only
 reruns are capped ("Flake Cap"). Inline-vs-subagent choice for CI log fetching per the same
@@ -369,7 +369,7 @@ file's "Inline vs subagent dispatch decision".
 Classify but do not auto-fix. Reply with investigation findings per step D. Note: D4.5
 reactions proceed autonomously for human reviewer comments (no approval gate, since babysit runs
 without a user present). This differs from the single-PR monitor flow
-([pull-request monitor.md](../../pull-request/reference/monitor.md) §3.3.1 step 4), which
+([pull-request monitor-loop-and-fixes.md](../../pull-request/reference/monitor-loop-and-fixes.md) §3.3.1 step 4), which
 pauses for approval in interactive sessions. Report to the user in the babysit iteration output.
 Human review items are surfaced, not silently skipped.
 

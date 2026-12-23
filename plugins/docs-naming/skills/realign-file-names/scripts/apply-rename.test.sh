@@ -391,6 +391,20 @@ case_dry_run() {
   assert_eq "a dry run leaves the record alone" "accepted" "$(status_of "$plan" "$id")"
 }
 
+case_detached_head() {
+  root="$(new_staged)"
+  git -C "$root" checkout -q --detach
+  rm -f "$root/.audit/plan.md"
+  stage "$root" >/dev/null
+  plan="$root/.audit/plan.md"
+  id="$(id_for "$plan" docs/Alpha-One.md)"
+  out="$(run --artifact "$plan" --id "$id" --root "$root" --dry-run)"
+  rc=$?
+  assert_contains "a plan staged on a detached head names it" "$(cat "$plan")" \
+    "branch: detached-$(git -C "$root" rev-parse --short HEAD)"
+  assert_eq "and the realign accepts that plan" "0" "$rc"
+}
+
 case_regenerate_only() {
   root="$(new_staged)"
   plan="$root/.audit/plan.md"
@@ -475,7 +489,7 @@ case_linked_worktree() {
 
 CASE_GROUPS=(
   "2 single_accepted_rename"
-  "1 historical_backtick_path"
+  "3 historical_backtick_path"
   "1 two_forms_on_one_line"
   "1 mode_bits_survive"
   "2 mutually_citing_pair"
@@ -485,23 +499,25 @@ CASE_GROUPS=(
   "1 self_citing_offender"
   "2 generated_never_text_edited"
   "2 missing_old_path"
-  "2 missing_old_path_pending"
-  "2 unresolvable_regenerator"
-  "2 interrupted_apply_resumes"
-  "2 dry_run"
-  "1 regenerate_only"
-  "2 plan_from_another_branch"
-  "2 pending_record_applies"
-  "2 root_outside_cwd"
-  "1 linked_worktree"
+  "5 missing_old_path_pending"
+  "5 unresolvable_regenerator"
+  "5 interrupted_apply_resumes"
+  "4 dry_run"
+  "3 regenerate_only"
+  "5 detached_head"
+  "4 plan_from_another_branch"
+  "4 pending_record_applies"
+  "4 root_outside_cwd"
+  "4 linked_worktree"
 )
-SHARD_COUNT=2
+SHARD_COUNT=5
 
-SHARD="${APPLY_RENAME_TEST_SHARD:-}"
+SHARD="${SUITE_SHARD:-}"
+unset SUITE_SHARD
 case "$SHARD" in
-  "" | 1 | 2) ;;
+  "" | [1-"$SHARD_COUNT"]/"$SHARD_COUNT") SHARD="${SHARD%/*}" ;;
   *)
-    printf 'APPLY_RENAME_TEST_SHARD must be 1 or 2, or unset to run every group; got %s\n' "$SHARD" >&2
+    printf 'SUITE_SHARD must be I/%d with 1 <= I <= %d, or unset to run every group; got %s\n' "$SHARD_COUNT" "$SHARD_COUNT" "$SHARD" >&2
     exit 2
     ;;
 esac

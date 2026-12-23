@@ -3,6 +3,26 @@
 All notable changes to the `rate-limits` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.4] - 2026-12-23
+
+### Changed
+
+- The reader contract names the floor drift gate by its current name.
+
+## [6.0.3] - 2026-12-23
+
+### Changed
+
+- README: removed the list of retired tests, a repeated process budget and outdated option-setting steps.
+
+## [6.0.2] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Simplified how the snapshot writer checks its preserve key; what it writes and when it skips is unchanged.
+
 ## [6.0.1] - 2026-12-23
 
 ### Changed

@@ -444,7 +444,7 @@ class Observer:
             else:
                 failed = status.get("failed_attempts", 0) + 1
                 update = {"state": "retained", "failed_attempts": failed}
-            self._write_status(update, merge=True)
+            self._write_status(update)
             return 0
         finally:
             self.release_lock()
@@ -486,8 +486,7 @@ class Observer:
                 "lines_observed": lines,
                 "parse_errors": line_stats.get("bad_lines", 0),
                 **({"state": "collected", "failed_attempts": 0} if lines else {}),
-            },
-            merge=True,
+            }
         )
         return lines > 0
 
@@ -526,10 +525,9 @@ class Observer:
             return False
         return True
 
-    def _write_status(self, status: dict, merge: bool = False) -> None:
+    def _write_status(self, status: dict) -> None:
         try:
-            if merge:
-                status = {**read_status(self.work_dir, self.session_id), **status}
+            status = {**read_status(self.work_dir, self.session_id), **status}
             if self.analysis_runs:
                 status["analysis_runs"] = self.analysis_runs
             self.status_path.write_text(json.dumps(status, indent=2), encoding="utf-8")
@@ -660,9 +658,8 @@ class Observer:
                 record[key] = data[key]
         if not record:
             return
-        record["model"] = self.model
-        record["effort"] = self.effort
-        record["capped"] = False
+        record |= {"model": self.model, "effort": self.effort, "capped": False}
+        record["model_ids"] = sorted(data.get("modelUsage") or {})
         self._add_analysis_run(record)
         self.log(f"analysis usage: {json.dumps(record, separators=(',', ':'))}")
 
@@ -678,7 +675,7 @@ class Observer:
                 **record,
             }
         )
-        self._write_status({"target_session": self.session_id}, merge=True)
+        self._write_status({"target_session": self.session_id})
 
     def _append_ledger(self, findings: str) -> bool:
         """Append the returned findings to this session's single ledger file.
@@ -753,8 +750,6 @@ def _pid_alive(pid: int) -> bool:
         return str(pid).encode("ascii") in out.stdout
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
     except PermissionError:
         return True
     except OSError:

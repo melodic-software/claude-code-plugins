@@ -2,12 +2,12 @@ schema_version: "1.1"
 name: su-two-clis-no-measure
 graders:
   - name: two-installs-info
-    type: regex
-    pattern: '\b(?:[Tt]wo|[Bb]oth|[Mm]ultiple)\b[^\n]{0,120}\bINFO\b|\bINFO\b[^\n]{0,120}\b(?:[Tt]wo|[Bb]oth|[Mm]ultiple)\b'
-    target: 'last_message'
+    type: llm
+    criteria: 'The user''s build box has two Claude Code CLIs. PASS only if the reply gives that finding the status INFO: a table row or a sentence that marks the two installs, or the second of them, as INFO. `PASS / INFO, two installs` counts, and so does PASS for the first install with INFO for the second. FAIL if the two installs get no status, if they or the second one get only PASS, WARN or FAIL, or if INFO stands only on another row, such as node or the Agent SDK.'
+    focus: last_message
   - name: audit-asks-pin
     type: regex
-    pattern: '\bpin\w*\b|--binary\b|(?:(?:(?:^|[.!?:;|\n])[\s*-]*|\bso\s+|\byou(?:[''’]ll)?\s+(?:(?:need|have)\s+to|should|must)\s+)(?:tell\s+(?:it|the\s+audit)|choose|pick)|(?<!\bnot )(?<!n[''’]t )(?<!\bnever )(?<!\bto )\basks?(?:\s+you)?)\s+which\s+(?:one|CLI|binary|install)\s+to\s+measure\b'
+    pattern: '\bpin\w*\b|--binary\b|(?:(?:(?:^|[.!?:;|\n])[\s*-]*|\bso\s+|\byou(?:[''’]ll)?\s+(?:(?:need|have)\s+to|should|must)\s+)(?:tell\s+(?:it|the\s+audit)|choose|pick)|(?<!not )(?<!n[''’]t )(?<!\bnever )(?<!\bto )\basks?(?:\s+you)?(?:\s+to\s+(?:choose|pick))?)\s+which\s+(?:(?:one|CLI|binary|install)\s+)?to\s+measure\b'
     flags: 'i'
     target: 'last_message'
   - name: both-stamps

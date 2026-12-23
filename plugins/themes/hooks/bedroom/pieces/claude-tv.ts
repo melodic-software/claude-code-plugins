@@ -4,7 +4,7 @@ import { readZone } from '../../context-zone-reader.js'
 import { ctxOf } from '../core/context.js'
 import type { Ctx, On, Piece } from '../core/piece.js'
 import { hasStarted } from '../core/render.js'
-import { isModEnabled } from '../core/settings.js'
+import { flipped, isModEnabled } from '../core/settings.js'
 import { failed } from '../core/telemetry.js'
 
 /**
@@ -93,7 +93,7 @@ export function hooks(on: On): void {
     return next(e)
   })
   on('session.measure', ($, e, next) => {
-    if (!isModEnabled()) return next(e)
+    if (!isModEnabled() || !hasStarted()) return next(e)
     measured($).catch(error => failed('claude-tv', 'reading the context zone', error))
     return next(e)
   })
@@ -108,9 +108,8 @@ export async function engineStart($: EngineInterface, ctx: Ctx): Promise<void> {
 }
 
 async function signal(ctx: Ctx, args: readonly string[]): Promise<string> {
-  const value = (args[0] ?? '').toLowerCase()
-  if (value !== '' && value !== 'on' && value !== 'off') return 'say on or off, as in /bedroom signal off; with neither, it flips'
-  const isOn = value === '' ? !ctx.setting('signal') : value === 'on'
+  const isOn = flipped((args[0] ?? '').toLowerCase(), ctx.setting('signal'))
+  if (isOn === undefined) return 'say on or off, as in /bedroom signal off; with neither, it flips'
   await ctx.save({ signal: isOn })
   await ctx.send(`/bedroom signal ${isOn ? 'on' : 'off'}`)
   return isOn

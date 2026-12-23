@@ -3,6 +3,28 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.2] - 2026-12-23
+
+### Changed
+
+- The setup skill's Windows surface record names the current `sandbox.failIfUnavailable` documentation section in place of a warning the page no longer has.
+
+- Three pointers in the guardrail references now name the files that hold the merge-widening exception and the loop-lane permission modes.
+
+## [7.0.1] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+### Fixed
+
+- The trigger contract states the binding records it relies on: the `surfaces` and `routines.enabled` entries, `scheduler_class`, `artifact_schemes`, and that a surface id recorded in two sections is rejected.
+- `/autonomy:setup` finds observability by scanning for it, and reports the setting or file it found. Its guardrail part names each execution surface, such as each runner pool, instead of one id for a whole class.
+- The drift-delta-sweep routine no longer refers to a generated file that is gone.
+
+- `/autonomy:setup` says that a pricing page it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [7.0.0] - 2026-12-23
 
 ### Removed

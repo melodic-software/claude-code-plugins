@@ -34,7 +34,7 @@ def _read_lane_eligibility(state: _AssessState) -> Any:
     opts = state.opts
     trusted: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
     if state.config.adoption_idle_hours is not None:
-        with contextlib.suppress(_types.PolicyReadError, _types.StopReadError):
+        with contextlib.suppress(_types.PolicyReadError):
             head = _config._default_branch_config(state.repo, state.default).base_sha
             skip = {_gh._login_key(state.inputs["identity"]), "dependabot"}
             trusted = _standards.trusted_actors(state.repo, head, exclude=skip)

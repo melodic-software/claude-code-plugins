@@ -49,7 +49,6 @@ const VALID = {
   risk_paths: isGlobs,
   opt_in_label: (v) => typeof v === "string",
 };
-export const isValidSetting = (key, value) => Object.hasOwn(VALID, key) && VALID[key](value);
 
 const real = (p) => {
   try {
@@ -58,12 +57,12 @@ const real = (p) => {
     return resolve(p);
   }
 };
-const within = (child, parent) => {
+export const within = (child, parent) => {
   const rel = relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 };
 
-function gitOut(root, args) {
+export function gitOut(root, args) {
   try {
     return execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   } catch {
@@ -94,13 +93,6 @@ export function baseReader(root, baseOid, warnings) {
 /** The root a team or personal override layer may come from, or null: never home, above it, or outside a working tree. */
 export function projectRootOf(root) {
   return root && !within(real(homedir()), real(root)) && git(root, ["rev-parse", "--is-inside-work-tree"]) ? root : null;
-}
-
-function layerPaths(root) {
-  if (!projectRootOf(root)) {
-    return { root: null, personal: null };
-  }
-  return { root, personal: join(root, PERSONAL_YAML) };
 }
 
 /**
@@ -170,14 +162,13 @@ export function parseYamlLayer(text, label, path, warnings) {
   return value;
 }
 
-function readTeamDigest(base, yamlPath, warnings) {
-  const yaml = base.read(yamlPath);
+function readTeamDigest(base, warnings) {
+  const yaml = base.read(TEAM_YAML);
   if (yaml === null) {
-    if (base.ref && existsSync(join(base.root, yamlPath))) warnings.push(`team ${yamlPath}: not on the base commit ${base.ref}; layer ignored`);
+    if (base.ref && existsSync(join(base.root, TEAM_YAML))) warnings.push(`team ${TEAM_YAML}: not on the base commit ${base.ref}; layer ignored`);
     return null;
   }
-  const value = parseYamlLayer(yaml, "team", yamlPath, warnings);
-  return value ? { value, path: yamlPath } : null;
+  return parseYamlLayer(yaml, "team", TEAM_YAML, warnings);
 }
 
 /** The review-digest surface, per-key over the shipped defaults. */
@@ -185,17 +176,18 @@ export function resolveDigestConfig(baseOid, options = {}) {
   const warnings = [];
   const config = {};
   for (const [key, value] of Object.entries(DEFAULTS)) config[key] = { value, source: "default" };
-  const paths = layerPaths(findRoot());
+  const root = projectRootOf(findRoot());
   const layers = [];
   const user = userConfigLayer(options);
   if (Object.keys(user).length) layers.push({ label: "userConfig", path: "", value: user });
-  if (paths.root) {
-    const base = baseReader(paths.root, baseOid, warnings);
-    const team = readTeamDigest(base, TEAM_YAML, warnings);
-    if (team) layers.push({ label: "team", path: `${base.ref}:${team.path}`, value: team.value });
-    if (existsSync(paths.personal) && personalOverrideApplies(paths.root, paths.personal, warnings)) {
-      const value = parseYamlLayer(readFileSync(paths.personal, "utf8"), "personal-override", paths.personal, warnings);
-      if (value) layers.push({ label: "personal-override", path: paths.personal, value });
+  if (root) {
+    const base = baseReader(root, baseOid, warnings);
+    const team = readTeamDigest(base, warnings);
+    if (team) layers.push({ label: "team", path: `${base.ref}:${TEAM_YAML}`, value: team });
+    const personal = join(root, PERSONAL_YAML);
+    if (existsSync(personal) && personalOverrideApplies(root, personal, warnings)) {
+      const value = parseYamlLayer(readFileSync(personal, "utf8"), "personal-override", personal, warnings);
+      if (value) layers.push({ label: "personal-override", path: personal, value });
     }
   }
   for (const layer of layers) {
@@ -297,6 +289,23 @@ export function globMatcher(glob, { nocase = false } = {}) {
 /** A changed path as the triggers compare it: forward slashes, no doubled slash, no leading `./`. */
 export const normPath = (p) => String(p).replace(/\\/g, "/").replace(/\/{2,}/g, "/").replace(/^(\.\/)+/, "");
 
+/** The label names of a facts object, whose labels are strings or `{name}` objects. */
+export const labelNames = (facts) => (Array.isArray(facts.labels) ? facts.labels : []).map((l) => (typeof l === "string" ? l : l?.name));
+
+/** The facts object on stdin, or null after `name` reports why it is unusable. */
+export function readFacts(name) {
+  let facts;
+  try {
+    facts = JSON.parse(readFileSync(0, "utf8"));
+  } catch (error) {
+    process.stderr.write(`${name}: facts are not JSON (${error.message})\n`);
+    return null;
+  }
+  if (facts && typeof facts === "object" && !Array.isArray(facts)) return facts;
+  process.stderr.write(`${name}: facts must be a JSON object\n`);
+  return null;
+}
+
 /**
  * The review-digest triggers that fire for a set of facts, and the counts they read.
  * @param {{files?: {path?: string, additions?: number, deletions?: number}[], additions?: number, deletions?: number, labels?: ({name?: string}|string)[]}} facts
@@ -312,7 +321,6 @@ export function triggers(facts, blastRadius, config) {
     facts.additions !== undefined || facts.deletions !== undefined
       ? num(facts.additions) + num(facts.deletions)
       : files.reduce((sum, f) => sum + num(f?.additions) + num(f?.deletions), 0);
-  const labels = (Array.isArray(facts.labels) ? facts.labels : []).map((l) => (typeof l === "string" ? l : l?.name));
   const patterns = [...CONFIG_PATHS.map((p) => globMatcher(p, { nocase: true })), ...value("risk_paths").map((p) => globMatcher(p))];
 
   const fired = [];
@@ -320,7 +328,7 @@ export function triggers(facts, blastRadius, config) {
   if (changed > value("max_changed_lines")) fired.push("changed-lines");
   if (value("blast_radius").includes(blastRadius)) fired.push("blast-radius");
   if (paths.some((p) => patterns.some((re) => re.test(p)))) fired.push("risk-path");
-  if (value("opt_in_label") !== "" && labels.includes(value("opt_in_label"))) fired.push("label");
+  if (value("opt_in_label") !== "" && labelNames(facts).includes(value("opt_in_label"))) fired.push("label");
   return { triggers: fired, facts: { files: paths.length, changed_lines: changed } };
 }
 

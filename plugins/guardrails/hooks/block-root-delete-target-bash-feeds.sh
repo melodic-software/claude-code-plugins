@@ -32,7 +32,15 @@ rdt_segment() {
   HOOK_SEG_WORD_QUOTED=(${rdt_sq[@]+"${rdt_sq[@]}"})
   set -- ${rdt_sw[@]+"${rdt_sw[@]}"}
   local rdt_seg_feed="$rdt_feed_in" j rdt_hd_at="$rdt_hd_n" rdt_dec_feed="$rdt_dec_prev" rdt_dec_out=0
-  local rdt_text_feed="$rdt_text_prev" rdt_text_out=""
+  local rdt_text_feed="$rdt_text_prev" rdt_text_out="" rdt_head_i=1 rdt_head
+  while ((rdt_head_i <= $#)) && [[ "${!rdt_head_i}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+    rdt_head_i=$((rdt_head_i + 1))
+  done
+  rdt_head="${!rdt_head_i-}"
+  rdt_head="${rdt_head##*/}"
+  rdt_head="${rdt_head,,}"
+  rdt_head="${rdt_head%.exe}"
+  rdt_head_i=$((rdt_head_i - 1))
   if ((rdt_flat == 0)); then
     rdt_seg_feed=open
   elif [[ -n "$rdt_prev" ]]; then
@@ -50,7 +58,7 @@ rdt_segment() {
   done
   rdt_dec_class "$@"
   ((rdt_dec_out && rdt_sink)) && rdt_block "decoder-sink"
-  ((rdt_sink_lit)) && rdt_dec_grep "$@"
+  ((rdt_sink_lit)) && rdt_dec_grep
   rdt_feed_class "$@"
   rdt_text_class "$@"
   rdt_check_segment "$@"
@@ -59,15 +67,7 @@ rdt_segment() {
 }
 
 rdt_dec_grep() {
-  local i=1 b
-  while ((i <= $#)) && [[ "${!i}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
-    i=$((i + 1))
-  done
-  b="${!i-}"
-  b="${b##*/}"
-  b="${b,,}"
-  b="${b%.exe}"
-  case "$b" in
+  case "$rdt_head" in
     grep | egrep | fgrep) rdt_dec_wait=0 ;;
     *)
       ((rdt_dec_wait)) && rdt_block "decoder-sink"
@@ -115,27 +115,17 @@ rdt_text_class() {
     *) return 0 ;;
   esac
   local -a words=("$@")
-  local n=$# i=0 b k w out nh=0 hd=0 r=-1
-  while ((i < n)) && [[ "${words[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
-    i=$((i + 1))
-  done
+  local n=$# i=$rdt_head_i k w out
   ((i < n)) || return 0
-  b="${words[i]##*/}"
-  b="${b,,}"
-  b="${b%.exe}"
-  case "$b" in
+  case "$rdt_head" in
     echo | printf | cat) ;;
     *) return 0 ;;
   esac
   for ((k = 0; k < ${#HOOK_SEG_REDIR_OP[@]}; k++)); do
     [[ "${HOOK_SEG_REDIR_OP[k]}" == '>'* && "${HOOK_SEG_REDIR_FD[k]:-1}" == 1 ]] && return 0
-    [[ "${HOOK_SEG_REDIR_OP[k]}" == '<<' || "${HOOK_SEG_REDIR_OP[k]}" == '<<-' ]] && nh=$((nh + 1))
-    [[ "${HOOK_SEG_REDIR_OP[k]}" == '<'* && "${HOOK_SEG_REDIR_FD[k]:-0}" == 0 ]] || continue
-    r=$k
-    hd=$((nh - 1))
   done
   i=$((i + 1))
-  case "$b" in
+  case "$rdt_head" in
     echo)
       while ((i < n)) && [[ "${words[i]}" =~ ^-[neE]+$ ]]; do
         i=$((i + 1))
@@ -159,10 +149,11 @@ rdt_text_class() {
       for (( ; i < n; i++)); do
         [[ "${words[i]}" == - ]] || return 0
       done
-      ((r >= 0)) || return 0
-      case "${HOOK_SEG_REDIR_OP[r]}" in
-        '<<' | '<<-') [[ -n "${rdt_hd_at-}" ]] && rdt_text_out="h$((rdt_hd_at + hd)):${HOOK_SEG_REDIR_TARGET[r]-}" ;;
-        '<<<') rdt_text_out="t${HOOK_SEG_REDIR_TARGET[r]-}" ;;
+      rdt_stdin_redir
+      ((RDT_IN_R >= 0)) || return 0
+      case "${HOOK_SEG_REDIR_OP[RDT_IN_R]}" in
+        '<<' | '<<-') [[ -n "${rdt_hd_at-}" ]] && rdt_text_out="h$((rdt_hd_at + RDT_IN_HD)):${HOOK_SEG_REDIR_TARGET[RDT_IN_R]-}" ;;
+        '<<<') rdt_text_out="t${HOOK_SEG_REDIR_TARGET[RDT_IN_R]-}" ;;
         *) ;;
       esac
       ;;
@@ -178,18 +169,12 @@ rdt_dec_class() {
     esac
   fi
   local -a words=("$@")
-  local n=$# i=0 b k w c dec=0 ops=0
-  while ((i < n)) && [[ "${words[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
-    i=$((i + 1))
-  done
+  local n=$# i=$rdt_head_i k w c dec=0 ops=0
   ((i < n)) || return 0
   for ((k = 0; k < ${#HOOK_SEG_REDIR_OP[@]}; k++)); do
     [[ "${HOOK_SEG_REDIR_OP[k]}" == '>'* && "${HOOK_SEG_REDIR_FD[k]:-1}" == 1 ]] && return 0
   done
-  b="${words[i]##*/}"
-  b="${b,,}"
-  b="${b%.exe}"
-  case "$b" in
+  case "$rdt_head" in
     base64 | base32 | basenc)
       for ((k = i + 1; k < n; k++)); do
         w="${words[k]}"
@@ -238,15 +223,9 @@ rdt_feed_class() {
   rdt_prev=open
   ((rdt_flat)) || return 0
   local -a words=("$@")
-  local n=$# i=0 base w
-  while ((i < n)) && [[ "${words[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
-    i=$((i + 1))
-  done
+  local n=$# i=$rdt_head_i
   ((i < n)) || return 0
-  base="${words[i]##*/}"
-  base="${base,,}"
-  base="${base%.exe}"
-  case "$base" in
+  case "$rdt_head" in
     find)
       rdt_find_scan "$i"
       ((RDT_FIND_OUT)) || return 0
@@ -431,11 +410,9 @@ rdt_parallel_check() {
     fi
   fi
   for ((k = e + 1; k < n; k++)); do
-    case "${words[k],,}" in
+    case "${words[k]}" in
       ::: | :::+ | :::: | ::::+) ;;
-      *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-        *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) rdt_parse "${words[k]}" ;;
-      *) ;;
+      *) rdt_names_deleter "${words[k],,}" && rdt_parse "${words[k]}" ;;
     esac
   done
   HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]}"})

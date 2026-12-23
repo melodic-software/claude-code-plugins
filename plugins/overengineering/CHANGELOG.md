@@ -3,6 +3,32 @@
 All notable changes to the `overengineering` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.2.3] - 2026-12-23
+
+### Changed
+
+- Planned mode names the current heading of the standards section it reads, "Consolidation doctrine: key tests".
+
+## [2.2.2] - 2026-12-23
+
+### Fixed
+
+- `/overengineering:audit` and `/overengineering:delta`: a run with nobody known to be present now counts as unattended without `--unattended`, so it asks nothing. Before, such a run counted as attended and could wait on a question.
+
+## [2.2.1] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- README: the read-only boundary of recurring runs is stated once.
+
+### Fixed
+
+- The rediscovery check in `/overengineering:audit` and `/overengineering:realign` says that a page it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [2.2.0] - 2026-12-23
 
 ### Added

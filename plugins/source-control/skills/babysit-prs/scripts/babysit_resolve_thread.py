@@ -597,25 +597,23 @@ def classify(
     line, because an independent resolver is still an unattended path and the
     permission grants' "never a security or P1 thread" is unconditional.
     """
-    autonomous = flags.autonomous
-    only_outdated = flags.only_outdated
-    include_human = flags.include_human
-    independent = flags.independent
-    pinned_thread = flags.pinned_thread
-    own_pr = flags.own_pr
     if thread["isResolved"]:
         return "skipped-already-resolved"
-    if not thread["botOnly"] and not include_human:
+    if not thread["botOnly"] and not flags.include_human:
         return "skipped-human-thread"
-    if include_human and not pinned_thread and thread.get("humanDeferred", True):
+    if (
+        flags.include_human
+        and not flags.pinned_thread
+        and thread.get("humanDeferred", True)
+    ):
         return "skipped-human-deferred"
-    if (autonomous or only_outdated) and not thread["isOutdated"]:
+    if (flags.autonomous or flags.only_outdated) and not thread["isOutdated"]:
         return "skipped-not-outdated"
-    if (autonomous or independent) and thread.get("severityFlagged", True):
+    if (flags.autonomous or flags.independent) and thread.get("severityFlagged", True):
         return "skipped-severity-marked"
-    if own_pr and autonomous and not thread.get("laneAnswered", False):
+    if flags.own_pr and flags.autonomous and not thread.get("laneAnswered", False):
         return "skipped-own-pr-not-lane-answered"
-    if independent and not _is_single_finding(thread):
+    if flags.independent and not _is_single_finding(thread):
         return "skipped-multi-finding-thread"
     return "eligible"
 
@@ -648,6 +646,22 @@ def gh_http_status(proc: subprocess.CompletedProcess[str]) -> int | None:
     return http_status_from_text(proc.stderr or "")
 
 
+def _read_evidence(argv: list[str], not_found: str) -> tuple[Any, str]:
+    """(payload, "") for one `gh` JSON read, or (None, refusal): `not_found` on
+    an HTTP 404, `refused-evidence-unverifiable` on any other failure."""
+    proc = gh_capture(argv)
+    if proc.returncode != 0:
+        return None, (
+            not_found
+            if gh_http_status(proc) == 404
+            else "refused-evidence-unverifiable"
+        )
+    try:
+        return json.loads(proc.stdout or "null"), ""
+    except json.JSONDecodeError:
+        return None, "refused-evidence-unverifiable"
+
+
 TRACKER_ITEM_RE = re.compile(
     r"\A(?:(?P<repo>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)#|#)?(?P<number>[0-9]+)\Z"
 )
@@ -666,7 +680,7 @@ def verify_fix_commit(repo: str, number: int, sha: str) -> tuple[bool, str]:
     world says no" from "the world could not be consulted" -- both refuse, but
     conflating them would report an API outage as a caller lying about a fix.
     """
-    proc = gh_capture(
+    payload, refused = _read_evidence(
         [
             "pr",
             "view",
@@ -675,14 +689,11 @@ def verify_fix_commit(repo: str, number: int, sha: str) -> tuple[bool, str]:
             repo,
             "--json",
             "headRefOid,headRepository,headRepositoryOwner",
-        ]
+        ],
+        "refused-evidence-unverifiable",
     )
-    if proc.returncode != 0:
-        return False, "refused-evidence-unverifiable"
-    try:
-        payload = json.loads(proc.stdout or "null")
-    except json.JSONDecodeError:
-        return False, "refused-evidence-unverifiable"
+    if refused:
+        return False, refused
     head_oid = dig(payload, "headRefOid")
     head_name = dig(payload, "headRepository", "name")
     head_owner = dig(payload, "headRepositoryOwner", "login")
@@ -699,19 +710,12 @@ def verify_fix_commit(repo: str, number: int, sha: str) -> tuple[bool, str]:
     ):
         return False, "refused-evidence-unverifiable"
 
-    compare = gh_capture(
-        ["api", f"repos/{head_owner}/{head_name}/compare/{sha}...{head_oid}"]
+    result, refused = _read_evidence(
+        ["api", f"repos/{head_owner}/{head_name}/compare/{sha}...{head_oid}"],
+        "refused-fix-commit-not-on-head",
     )
-    if compare.returncode != 0:
-        return False, (
-            "refused-fix-commit-not-on-head"
-            if gh_http_status(compare) == 404
-            else "refused-evidence-unverifiable"
-        )
-    try:
-        result = json.loads(compare.stdout or "null")
-    except json.JSONDecodeError:
-        return False, "refused-evidence-unverifiable"
+    if refused:
+        return False, refused
     status = dig(result, "status")
     behind_by = dig(result, "behind_by")
     if status in ("identical", "ahead") and behind_by == 0:
@@ -727,17 +731,12 @@ def verify_tracker_item(default_repo: str, token: str) -> tuple[bool, str]:
     owner, _, name = repo.partition("/")
     if not is_owner_repo_pair(owner, name):
         return False, "refused-evidence-unverifiable"
-    proc = gh_capture(["api", f"repos/{repo}/issues/{match.group('number')}"])
-    if proc.returncode != 0:
-        return False, (
-            "refused-tracker-item-not-found"
-            if gh_http_status(proc) == 404
-            else "refused-evidence-unverifiable"
-        )
-    try:
-        payload = json.loads(proc.stdout or "null")
-    except json.JSONDecodeError:
-        return False, "refused-evidence-unverifiable"
+    payload, refused = _read_evidence(
+        ["api", f"repos/{repo}/issues/{match.group('number')}"],
+        "refused-tracker-item-not-found",
+    )
+    if refused:
+        return False, refused
     state = dig(payload, "state")
     if state == "open":
         return True, ""
@@ -783,17 +782,11 @@ def verify_linked_pr(
         and any(isinstance(body, str) and citation.search(body) for body in replies)
     ):
         return False, "refused-linked-pr-not-cited"
-    proc = gh_capture(["api", f"repos/{repo}/pulls/{linked}"])
-    if proc.returncode != 0:
-        return False, (
-            "refused-linked-pr-not-found"
-            if gh_http_status(proc) == 404
-            else "refused-evidence-unverifiable"
-        )
-    try:
-        payload = json.loads(proc.stdout or "null")
-    except json.JSONDecodeError:
-        return False, "refused-evidence-unverifiable"
+    payload, refused = _read_evidence(
+        ["api", f"repos/{repo}/pulls/{linked}"], "refused-linked-pr-not-found"
+    )
+    if refused:
+        return False, refused
     state = dig(payload, "state")
     if not (state == "open" or dig(payload, "merged") is True):
         return False, (
@@ -832,19 +825,14 @@ def verify_disposition(
     otherwise reach whichever branch happened to be last and be reported as
     validated by a check that never looked at its evidence.
     """
-    disposition = evidence.disposition
-    fix_commit = evidence.fix_commit
-    tracker_item = evidence.tracker_item
-    counter_evidence = evidence.counter_evidence
-    linked_pr = evidence.linked_pr
-    if disposition == "fixed":
-        return verify_fix_commit(repo, number, str(fix_commit))
-    if disposition == "deferred":
-        return verify_tracker_item(repo, str(tracker_item))
-    if disposition == "incorrect":
-        return verify_counter_evidence(thread, str(counter_evidence))
-    if disposition == "linked-pr" and linked_pr is not None:
-        return verify_linked_pr(thread, repo, linked_pr.strip())
+    if evidence.disposition == "fixed":
+        return verify_fix_commit(repo, number, str(evidence.fix_commit))
+    if evidence.disposition == "deferred":
+        return verify_tracker_item(repo, str(evidence.tracker_item))
+    if evidence.disposition == "incorrect":
+        return verify_counter_evidence(thread, str(evidence.counter_evidence))
+    if evidence.disposition == "linked-pr" and evidence.linked_pr is not None:
+        return verify_linked_pr(thread, repo, evidence.linked_pr.strip())
     return False, "refused-evidence-unverifiable"
 
 
@@ -863,7 +851,7 @@ def repo_lane_identity(repo: str, number: int) -> tuple[str | None, str]:
         import babysit_merge_policy
 
         return babysit_merge_policy.lane_identity(repo, base_sha)
-    except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
+    except (RuntimeError, ValueError) as exc:
         return None, f"{type(exc).__name__}: {exc}"
 
 
@@ -1193,14 +1181,19 @@ def _resolve_self_logins(raw: str | None) -> frozenset[str]:
         )
 
 
+@dataclass(frozen=True)
+class _ResolveContext:
+    repo: str
+    number: int
+    mode: str
+    own_pr: bool
+
+
 def _evaluate_thread(
     thread: dict[str, object],
     args: argparse.Namespace,
-    repo_number: tuple[str, int],
-    mode_own: tuple[str, bool],
+    ctx: _ResolveContext,
 ) -> dict[str, object]:
-    repo, number = repo_number
-    _mode, own_pr = mode_own
     verdict = classify(
         thread,
         ClassifyFlags(
@@ -1209,7 +1202,7 @@ def _evaluate_thread(
             include_human=args.include_human,
             independent=args.independent_resolver,
             pinned_thread=bool(args.thread_id),
-            own_pr=own_pr,
+            own_pr=ctx.own_pr,
         ),
     )
     entry: dict[str, object] = {
@@ -1236,8 +1229,8 @@ def _evaluate_thread(
     if verdict == "eligible" and not stale_pin and args.independent_resolver:
         verified, evidence_refusal = verify_disposition(
             thread,
-            repo=repo,
-            number=number,
+            repo=ctx.repo,
+            number=ctx.number,
             evidence=DispositionEvidence(
                 disposition=args.disposition,
                 fix_commit=args.fix_commit,
@@ -1262,7 +1255,7 @@ def _evaluate_thread(
     elif not args.resolve:
         entry["action"] = "would-resolve"
     else:
-        _apply_thread_resolution(thread, entry, args, repo_number, mode_own)
+        _apply_thread_resolution(thread, entry, args, ctx)
     return entry
 
 
@@ -1270,11 +1263,8 @@ def _apply_thread_resolution(
     thread: dict[str, object],
     entry: dict[str, object],
     args: argparse.Namespace,
-    repo_number: tuple[str, int],
-    mode_own: tuple[str, bool],
+    ctx: _ResolveContext,
 ) -> None:
-    repo, number = repo_number
-    mode, own_pr = mode_own
     ok, err = resolve_thread(str(thread["id"]))
     entry["action"] = "resolved" if ok else "resolve-failed"
     if err:
@@ -1283,16 +1273,16 @@ def _apply_thread_resolution(
         append_resolve_thread_audit(
             {
                 "route": "source-control-babysit-resolve-thread",
-                "pr": f"{repo}#{number}",
+                "pr": f"{ctx.repo}#{ctx.number}",
                 "thread_id": thread["id"],
                 "path": thread.get("path"),
-                "mode": mode,
+                "mode": ctx.mode,
                 "disposition": args.disposition,
                 "expected_comment_count": args.expected_comment_count,
                 "expected_last_updated": args.expected_last_updated,
                 "is_outdated": thread.get("isOutdated"),
                 "severity_flagged": thread.get("severityFlagged"),
-                "own_pr": own_pr,
+                "own_pr": ctx.own_pr,
             }
         )
 
@@ -1309,7 +1299,7 @@ def _check_own_pr_gate(
         return False, lane_logins, lane_logins_source, None
     try:
         pr_author = fetch_pull_request_author(repo, number)
-    except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
+    except (RuntimeError, ValueError) as exc:
         print(json.dumps({"pr": args.pr, "error": f"{type(exc).__name__}: {exc}"}))
         return False, lane_logins, lane_logins_source, 2
     own_pr = is_self_login(pr_author, self_logins)
@@ -1388,7 +1378,7 @@ def main() -> int:
             self_logins=self_logins,
             lane_logins=lane_logins,
         )
-    except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
+    except (RuntimeError, ValueError) as exc:
         return _refuse(f"{type(exc).__name__}: {exc}")
 
     mode = (
@@ -1398,8 +1388,9 @@ def main() -> int:
         if args.independent_resolver
         else "explicit"
     )
+    ctx = _ResolveContext(repo, number, mode, own_pr)
     results = [
-        _evaluate_thread(thread, args, (repo, number), (mode, own_pr))
+        _evaluate_thread(thread, args, ctx)
         for thread in threads
         if not args.thread_id or thread["id"] == args.thread_id
     ]

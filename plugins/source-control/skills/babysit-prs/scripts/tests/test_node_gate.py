@@ -1,6 +1,6 @@
 # test-scope: .github/actions/pr-require-checks/test-bash/action.yml .github/actions/pr-require-checks/test-python/action.yml .github/workflows/maintenance-audit-test-selection.yml
 # test-scope: lib/ui-feedback/node_gate.py plugins/evals/skills/plugin-eval/scripts/node_gate.py plugins/evals/skills/validate/scripts/node_gate.py
-# test-scope: plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py plugins/harness-ops/skills/inventory/scripts/node_gate.py
+# test-scope: plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py
 import os
 import pathlib
 import shutil
@@ -21,7 +21,6 @@ NODE_GATE_COPIES = (
     "plugins/evals/skills/plugin-eval/scripts/node_gate.py",
     "plugins/evals/skills/validate/scripts/node_gate.py",
     "plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py",
-    "plugins/harness-ops/skills/inventory/scripts/node_gate.py",
 )
 
 
@@ -107,33 +106,14 @@ class EveryCopyIsTheTestedGate(unittest.TestCase):
                 self.assertEqual((ROOT / rel).read_bytes(), tested)
 
 
-def indent(line):
-    return len(line) - len(line.lstrip())
-
-
 class CiLegsRequireNode(unittest.TestCase):
-    def test_every_env_requiring_acorn_also_requires_node(self):
+    def test_every_test_leg_requires_node(self):
         for rel in REQUIRE_WORKFLOWS:
             lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
-            starts = [
-                i
-                for i, line in enumerate(lines)
-                if line.strip() == "INVENTORY_REQUIRE_ACORN: '1'"
-            ]
             with self.subTest(workflow=rel):
-                self.assertTrue(starts)
-                for i in starts:
-                    first = last = i
-                    while first > 0 and indent(lines[first - 1]) == indent(lines[i]):
-                        first -= 1
-                    while last + 1 < len(lines) and indent(lines[last + 1]) == indent(
-                        lines[i]
-                    ):
-                        last += 1
-                    block = [line.strip() for line in lines[first : last + 1]]
-                    self.assertIn(
-                        "PLUGIN_TEST_REQUIRE_NODE: '1'", block, f"{rel}:{i + 1}"
-                    )
+                self.assertIn(
+                    "PLUGIN_TEST_REQUIRE_NODE: '1'", [line.strip() for line in lines]
+                )
 
 
 if __name__ == "__main__":

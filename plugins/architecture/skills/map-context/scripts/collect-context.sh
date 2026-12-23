@@ -49,50 +49,33 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
+    --repo=* | --out=* | --focal=* | --actors=* | --generated-on=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
     --repo)
       [[ $# -ge 2 ]] || die "--repo needs a path" 2
       repo="$2"
       shift 2
-      ;;
-    --repo=*)
-      repo="${1#--repo=}"
-      shift
       ;;
     --out)
       [[ $# -ge 2 ]] || die "--out needs a path" 2
       out_file="$2"
       shift 2
       ;;
-    --out=*)
-      out_file="${1#--out=}"
-      shift
-      ;;
     --focal)
       [[ $# -ge 2 ]] || die "--focal needs a name" 2
       focal="$2"
       shift 2
-      ;;
-    --focal=*)
-      focal="${1#--focal=}"
-      shift
       ;;
     --actors)
       [[ $# -ge 2 ]] || die "--actors needs a file" 2
       actors_file="$2"
       shift 2
       ;;
-    --actors=*)
-      actors_file="${1#--actors=}"
-      shift
-      ;;
     --generated-on)
       [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
       generated_on="$2"
       shift 2
-      ;;
-    --generated-on=*)
-      generated_on="${1#--generated-on=}"
-      shift
       ;;
     *)
       die "unknown argument: $1" 2

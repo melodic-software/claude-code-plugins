@@ -48,7 +48,6 @@ import os from "node:os";
 import path from "node:path";
 
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
-import { parseVttSegment } from "@melodic/video-digestion/transcript/vtt-parser";
 
 import {
   CAPTIONS_PENDING_EXIT,
@@ -63,7 +62,6 @@ import {
 import { acquireMedia, resolveSourceAdapter } from "../adapters/registry.js";
 import { parseTargetArgs } from "../lib/portable-target.js";
 import { runMain } from "../lib/run-main.js";
-import { LANES, lanePath } from "../lib/slice-lanes.js";
 import {
   cuesInMediaTime,
   keyframeOffsetErrorSec,
@@ -77,11 +75,11 @@ import { deriveVideoSlug, resolveWorkSliceDir } from "../transcript/derive-video
 import { parseTranscriptStrategyOverride } from "../transcript/transcript-strategy.js";
 import { writeEnvelopeTranscriptArtifacts } from "../transcript/write-transcript.js";
 import { parseMaxFrameGapSecOverride } from "../watching/compute-coverage-plan.js";
+import { normalizeVttCues } from "../watching/cue-normalize.js";
 import { orchestrateWatching } from "../watching/orchestrate-watching.js";
-import { writeWatchingManifest } from "../watching/write-watching-manifest.js";
 import { detectRecoverableBootstrap } from "./detect-recoverable-bootstrap.js";
-import { recordDurationMismatch } from "./duration-mismatch.js";
 import { postBootstrapSlice } from "./post-bootstrap-slice.js";
+import { recordHarvestPhase, recordWatchingPhase } from "./record-watching.js";
 import { recoverWatchBootstrapCli } from "./recover-watch-bootstrap.js";
 import { checkTempSpace } from "./temp-space-check.js";
 import {
@@ -463,10 +461,9 @@ async function watchUrl({
 
   /** @param {import('./watch-state.js').WatchState} current */
   const finishSlice = async (current) => {
-    await fs.mkdir(lanePath(sliceDir, LANES.source), { recursive: true });
-    const harvestPath = lanePath(sliceDir, LANES.source, "harvested-links.json");
-    await fs.writeFile(harvestPath, `${JSON.stringify(harvestedLinks, null, 2)}\n`, "utf8");
-    let next = markPhaseComplete(current, "harvest", { linkCount: harvestedLinks.length });
+    const harvest = await recordHarvestPhase(current, sliceDir, harvestedLinks);
+    const { harvestPath } = harvest;
+    let next = harvest.state;
 
     if (skipResearch) {
       next = markPhaseComplete(next, "research", { skipped: true });
@@ -530,11 +527,7 @@ async function watchUrl({
   const cues =
     primaryWritten?.cues ??
     (primary.caption
-      ? parseVttSegment(await fs.readFile(primary.caption.path, "utf8")).map((cue) => ({
-          startSec: cue.startSec,
-          endSec: cue.endSec,
-          text: cue.text,
-        }))
+      ? normalizeVttCues(await fs.readFile(primary.caption.path, "utf8"))
       : []);
 
   state.status = "watching";
@@ -564,41 +557,18 @@ async function watchUrl({
       offsetErrorSec,
     });
   }
-  const selectedCount = watching.selectedFrames.length;
-  const targetMinFrames = watching.targetMinFrames ?? 0;
-  const highVolume = watching.highVolume ?? false;
 
   state.status = "vision";
-  state.frameSelection = {
-    selectedCount,
-    targetMinFrames,
-    highVolume,
-    overCap: false,
-    candidateCount: watching.candidateCount,
-  };
-
-  if (!timeRange) {
-    state = await recordDurationMismatch(state, sliceDir, {
+  const recorded = await recordWatchingPhase(state, sliceDir, {
+    watching,
+    tempSession,
+    durations: {
       metadataDurationSec: metadata.durationSec,
       probedDurationSec: watching.probedDurationSec,
-    });
-  }
-
-  const manifest = await writeWatchingManifest(sliceDir, watching, tempSession);
-  state.artifactPaths = {
-    selectionPath: manifest.selectionPath,
-    coveragePlanPath: manifest.coveragePlanPath,
-    frameCount: manifest.frameCount,
-    contactSheetCount: manifest.contactSheetCount,
-  };
-  state = markPhaseComplete(state, "watching", {
-    selectedCount,
-    highVolume,
-    densificationWindows: watching.densificationWindows.length,
-    frameCount: manifest.frameCount,
-    contactSheetCount: manifest.contactSheetCount,
-    targetMinFrames,
+    },
   });
+  const { manifest, selectedCount, targetMinFrames, highVolume } = recorded;
+  state = recorded.state;
   writeStderr("watch: watching end");
 
   const finished = await finishSlice(state);

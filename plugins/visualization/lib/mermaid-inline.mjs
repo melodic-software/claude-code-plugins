@@ -29,6 +29,7 @@ const MARKER = /<!--\s*mermaid:\s*(.+?)\s*-->/g;
 const REMOTE = /<script\b[^>]*\bsrc\s*=\s*["']?\s*(?:https?:)?\/\/|\bimport\s*\(\s*["'`]\s*(?:https?:)?\/\/|\bfrom\s+["']\s*(?:https?:)?\/\//i;
 
 export const versionOf = (url) => /\/mermaid@([^/]+)\//.exec(url)?.[1];
+const pinInfo = (pin) => ({ version: versionOf(pin.url), integrity: pin.integrity });
 export const bundlePath = (dataDir, pin = PIN) => join(dataDir, "mermaid", `mermaid-${versionOf(pin.url)}.min.js`);
 
 function hashOf(bytes, like) {
@@ -53,7 +54,7 @@ function verifiedBytes(dataDir, pin) {
 
 export async function install(dataDir, { pin = PIN, fetchImpl = fetch } = {}) {
   const path = bundlePath(dataDir, pin);
-  const done = { version: versionOf(pin.url), integrity: pin.integrity, path };
+  const done = { ...pinInfo(pin), path };
   if (status(dataDir, { pin }).ready) return { status: "present", ...done };
   const response = await fetchImpl(pin.url, { redirect: "error" });
   if (!response.ok) throw new Error(`GET ${pin.url} answered ${response.status}`);
@@ -68,9 +69,9 @@ export async function install(dataDir, { pin = PIN, fetchImpl = fetch } = {}) {
 export function status(dataDir, { pin = PIN } = {}) {
   try {
     const { path } = verifiedBytes(dataDir, pin);
-    return { ready: true, version: versionOf(pin.url), integrity: pin.integrity, path };
+    return { ready: true, ...pinInfo(pin), path };
   } catch (error) {
-    return { ready: false, version: versionOf(pin.url), integrity: pin.integrity, reason: error.message };
+    return { ready: false, ...pinInfo(pin), reason: error.message };
   }
 }
 
@@ -91,17 +92,17 @@ function runtime(bytes, pin) {
 export function embed({ dataDir, input, output, pin = PIN }) {
   const draft = readFileSync(input, "utf8");
   if (REMOTE.test(draft)) throw new Error(`${input} loads a script or module from the network; a local page must be self-contained`);
-  const files = [...draft.matchAll(MARKER)].map((m) => resolve(dirname(input), m[1]));
+  const fileOf = (name) => resolve(dirname(input), name);
+  const files = [...draft.matchAll(MARKER)].map((m) => fileOf(m[1]));
   if (!files.length) throw new Error(`${input} has no <!-- mermaid: <file> --> marker to render`);
   const other = files.find((file) => !/\.(mmd|mermaid)$/.test(file));
   if (other) throw new Error(`${other} is not a .mmd or .mermaid file`);
   const { bytes } = verifiedBytes(dataDir, pin);
-  let i = 0;
-  const body = draft.replace(MARKER, () => `<pre class="mermaid">${escapeHtml(readFileSync(files[i++], "utf8"))}</pre>`);
+  const body = draft.replace(MARKER, (_, name) => `<pre class="mermaid">${escapeHtml(readFileSync(fileOf(name), "utf8"))}</pre>`);
   const close = body.search(/<\/body>/i);
   const page = close < 0 ? `${body}\n${runtime(bytes, pin)}\n` : `${body.slice(0, close)}${runtime(bytes, pin)}\n${body.slice(close)}`;
   writeFileSync(output, page);
-  return { blocks: files.length, version: versionOf(pin.url), integrity: pin.integrity, output };
+  return { blocks: files.length, ...pinInfo(pin), output };
 }
 
 class UsageError extends Error {}

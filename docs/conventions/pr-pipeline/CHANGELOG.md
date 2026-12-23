@@ -1,5 +1,11 @@
 # Changelog for the PR pipeline convention
 
+## [17.2.2] - 2026-12-23
+
+### Changed
+
+- "Models" names the folder that holds the model levels, not one file in it.
+
 ## [17.2.1] - 2026-12-23
 
 ### Added

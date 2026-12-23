@@ -195,7 +195,7 @@ export function cuesInVideoTime(cues, offsetSec) {
  * @returns {Frame}
  */
 function frameInVideoTime(frame, offsetSec, offsetErrorSec) {
-  if (frame.timestampSec == null || !Number.isFinite(frame.timestampSec)) return frame;
+  if (!isFiniteNumber(frame.timestampSec)) return frame;
   return {
     ...frame,
     timestampSec: frame.timestampSec + offsetSec,
@@ -216,24 +216,25 @@ function frameInVideoTime(frame, offsetSec, offsetErrorSec) {
  * @returns {import('../watching/models.js').WatchingSelectionState}
  */
 export function watchingInVideoTime(watching, { offsetSec, offsetErrorSec }) {
-  const errorSec = offsetErrorSec ?? 0;
+  /**
+   * @template {{ timestampSec?: number|null, timestampErrorSec?: number|null }} Frame
+   * @param {Frame} frame
+   * @returns {Frame}
+   */
+  const shift = (frame) => frameInVideoTime(frame, offsetSec, offsetErrorSec ?? 0);
   return {
     ...watching,
-    sceneFrames: watching.sceneFrames.map((f) => frameInVideoTime(f, offsetSec, errorSec)),
-    uniqueFrames: watching.uniqueFrames.map((f) => frameInVideoTime(f, offsetSec, errorSec)),
-    selectedFrames: watching.selectedFrames.map((f) => frameInVideoTime(f, offsetSec, errorSec)),
-    densificationWindows: watching.densificationWindows.map((window) => ({
-      ...window,
-      startSec: window.startSec + offsetSec,
-      endSec: window.endSec + offsetSec,
-    })),
+    sceneFrames: watching.sceneFrames.map(shift),
+    uniqueFrames: watching.uniqueFrames.map(shift),
+    selectedFrames: watching.selectedFrames.map(shift),
+    densificationWindows: cuesInVideoTime(watching.densificationWindows, offsetSec),
     interleavedTimeline: watching.interleavedTimeline.map((entry) => ({
       ...entry,
       timestampSec:
-        entry.timestampSec == null || !Number.isFinite(entry.timestampSec)
-          ? entry.timestampSec
-          : entry.timestampSec + offsetSec,
-      ...(entry.frame ? { frame: frameInVideoTime(entry.frame, offsetSec, errorSec) } : {}),
+        isFiniteNumber(entry.timestampSec)
+          ? entry.timestampSec + offsetSec
+          : entry.timestampSec,
+      ...(entry.frame ? { frame: shift(entry.frame) } : {}),
     })),
   };
 }

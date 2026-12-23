@@ -100,12 +100,9 @@ if ($sd.ContainsKey("CustomRulePath")) {
                     $bareName = ($bareName -split "[\\/]")[-1]
                 }
                 if ($evaluators -contains $bareName) { exitTrust UNPINNABLE }
-                $isLoad = $cmdAst.InvocationOperator -ne
-                    [System.Management.Automation.Language.TokenKind]::Unknown
-                if (-not $isLoad) {
-                    $isLoad = [string]::IsNullOrEmpty($cmdName) -or
-                        $loaders -contains $bareName
-                }
+                $isLoad = $cmdAst.InvocationOperator -ne [System.Management.Automation.Language.TokenKind]::Unknown -or
+                    [string]::IsNullOrEmpty($cmdName) -or
+                    $loaders -contains $bareName
                 if (-not $isLoad) { continue }
                 if ($cmdAst.Parent -is [System.Management.Automation.Language.PipelineAst] -and
                     $cmdAst.Parent.PipelineElements.Count -gt 1 -and
@@ -153,8 +150,9 @@ if ($sd.ContainsKey("CustomRulePath")) {
                 if ($expanded -ne $lit) { [void]$pending.Add($expanded) }
             }
         }
+        $probed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
         foreach ($cand0 in $pending) {
-            if ([string]::IsNullOrWhiteSpace($cand0)) { continue }
+            if ([string]::IsNullOrWhiteSpace($cand0) -or -not $probed.Add($cand0)) { continue }
             foreach ($baseDir in @($curDir, $settingsDir)) {
                 $base = $cand0
                 try {
@@ -209,10 +207,7 @@ if ($sd.ContainsKey("CustomRulePath")) {
             $sha.Dispose()
         }
         $signature = -join ($sigBytes | ForEach-Object { $_.ToString("x2") })
-    } catch {
-        $signature = ""
-    }
-    if ([string]::IsNullOrEmpty($signature)) { exitTrust UNVERIFIABLE }
+    } catch { exitTrust UNVERIFIABLE }
     $trustDir = Join-Path $env:PSSA_STATE_BASE "trust-approvals" "pssa-$signature"
     if (-not (Test-Path -LiteralPath $trustDir -PathType Container)) {
         exitTrust "GATE pssa-$signature"
@@ -230,7 +225,6 @@ function readSource([string]$file) {
         $detectBom = $true
         $sr = [System.IO.StreamReader]::new($file, $strictUtf8, $detectBom)
         $text = $sr.ReadToEnd()
-        if ($null -eq $text) { $text = "" }
         return @{ Text = $text; Encoding = $sr.CurrentEncoding }
     } catch [System.Text.DecoderFallbackException] {
         return $null
@@ -530,21 +524,15 @@ if ($mode -eq "format") {
 
 $lintLines = [System.Collections.Generic.List[string]]::new()
 $lintFailed = $false
-$lintFound = $false
 foreach ($t in $files) {
-    $rel = $t.Rel
-    $file = $t.File
     try {
-        foreach ($line in @(lintFile $file $rel)) {
-            $lintLines.Add($line)
-            $lintFound = $true
-        }
+        foreach ($line in @(lintFile $t.File $t.Rel)) { $lintLines.Add($line) }
     } catch {
-        $lintLines.Add((errorLine $rel $_))
+        $lintLines.Add((errorLine $t.Rel $_))
         $lintFailed = $true
     }
 }
 $lintLines
 if ($lintFailed) { exit 4 }
-if ($lintFound) { exit 1 }
+if ($lintLines.Count -gt 0) { exit 1 }
 exit 0

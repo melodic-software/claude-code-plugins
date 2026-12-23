@@ -78,6 +78,21 @@ assert_contains "provenance: --remote is recorded verbatim" "$out" '"remote": "u
 out="$(bash "$SCRIPT" "$repo" --source=inline --remote=inline)"
 assert_contains "provenance: the = spelling works too" "$out" '"discovery_source": "inline"'
 
+hard_source=$'list "a"\tfrom C:\\temp\nsecond line\n'
+hard_remote=$'used, "owned"\tonly \\ new\nnot forks\r\n'
+bash "$SCRIPT" "$repo" --source "$hard_source" --remote "$hard_remote" >"$TEST_TMPDIR/hard.json"
+assert_equals "escaping: a record with tabs, newlines, quotes and backslashes exits 0" "$?" "0"
+if command -v node >/dev/null 2>&1; then
+  node -e '
+    const [file, source, remote] = process.argv.slice(1);
+    const record = JSON.parse(require("fs").readFileSync(file, "utf8"));
+    process.exit(record.discovery_source === source && record.remote === remote ? 0 : 1);
+  ' "$TEST_TMPDIR/hard.json" "$hard_source" "$hard_remote" 2>/dev/null
+  assert_equals "escaping: it parses as JSON and gives both values back unchanged" "$?" "0"
+else
+  pass "escaping: JSON parse skipped, node not installed"
+fi
+
 quiet="$(make_repo quiet)"
 printf 'Nothing references anything here.\n' >"$quiet/README.md"
 commit_repo "$quiet"
@@ -132,6 +147,14 @@ out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/remote-transport-dri
 assert_equals "drift: a different clone transport does not fail the check" "$?" "0"
 assert_contains "drift: but it is still reported" "$out" "remote transport differs on hub: remote"
 
+git -C "$repo" remote set-url origin "ssh://git@github.com/fixture-owner/hub.git"
+assert_contains "record: an SSH clone of a GitHub repository records the https remote" \
+  "$(bash "$SCRIPT" "$repo")" '"remote":"https://github.com/fixture-owner/hub"'
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/committed.json")"
+assert_equals "drift: a check from an SSH clone passes" "$?" "0"
+assert_not_contains "drift: and reports no transport difference" "$out" "remote transport differs"
+git -C "$repo" remote set-url origin "https://github.com/fixture-owner/hub.git"
+
 out="$(bash "$SCRIPT" "$repo" "$quiet" --edges-from "$repo" \
   --drift-against "$TEST_TMPDIR/committed.json")"
 assert_equals "drift: a new repository exits 3" "$?" "3"
@@ -184,6 +207,23 @@ assert_contains "posture: a mismatched remote posture is called out" "$out" "NOT
 assert_contains "posture: naming both sides" "$out" 'built with remote "used, owned only"'
 out="$(bash "$SCRIPT" "$repo" --remote "used, owned only" --drift-against "$TEST_TMPDIR/remote-posture.json")"
 assert_not_contains "posture: matching postures compare normally" "$out" "NOT COMPARABLE"
+
+quoted_remote='used, "owned" \ only'
+for posture in "$quoted_remote" "$hard_remote"; do
+  bash "$SCRIPT" "$repo" --remote "$posture" |
+    sed 's|"fixture-owner/ci-workflows"|"fixture-owner/gone-away"|' >"$TEST_TMPDIR/quoted-posture.json"
+  out="$(bash "$SCRIPT" "$repo" --remote "$posture" --drift-against "$TEST_TMPDIR/quoted-posture.json")"
+  assert_equals "posture: a quoted remote still reports real drift" "$?" "3"
+  assert_contains "posture: a quoted remote still names the lost edge, the drift that makes the posture line print" "$out" "removed edge: fixture-owner/gone-away"
+  assert_not_contains "posture: the same quoted remote is comparable" "$out" "NOT COMPARABLE"
+done
+sed 's/^  "remote": .*/  "remote": "used, \\"owned\\" \\\\ only",/' \
+  "$TEST_TMPDIR/quoted-posture.json" >"$TEST_TMPDIR/older-posture.json"
+out="$(bash "$SCRIPT" "$repo" --remote "$quoted_remote" --drift-against "$TEST_TMPDIR/older-posture.json")"
+assert_not_contains "posture: a record committed by an earlier version is comparable" "$out" "NOT COMPARABLE"
+out="$(bash "$SCRIPT" "$repo" --remote 'used, "all"' --drift-against "$TEST_TMPDIR/older-posture.json")"
+assert_contains "posture: a different quoted remote is still called out" "$out" \
+  'built with remote "used, \"owned\" \\ only" and this run declares "used, \"all\""'
 
 printf '{"schema_version": 2, "repositories": [], "edges": []}\n' >"$TEST_TMPDIR/v2.json"
 bad="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/v2.json" 2>&1)"

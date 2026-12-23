@@ -24,6 +24,10 @@ and why.** The briefing draws on both the live conversation and the
 durable, off-thread state a conversation does not hold. Ledger files,
 handoff save-points, workflow checklists, running-retro ledgers, open pull
 requests and work-items, and git state. It orients; it changes nothing.
+When the ask also wants a job picked back up, report the job's last recorded
+state and tell the user to run `/session-flow:keep-going` for it; do not
+restart the job or invoke that skill here, because a briefing is safe to ask
+for at any time only while it changes nothing.
 
 **Not the built-in `/recap`.** `/recap` summarizes only the *conversation*,
 never the durable state on disk or the work running off this thread, and this
@@ -38,7 +42,10 @@ now" matters, not just "what did we just say." The verification records
 
 1. **The conversation**, the goal, the load-bearing decisions, and the
    direction established in this session. Synthesize these inline.
-2. **Durable memory-tier state**. Read what exists, most-recent-first:
+2. **Durable memory-tier state** under `<memory_dir>`, which resolves as
+   [`save-point.md`](${CLAUDE_PLUGIN_ROOT}/reference/save-point.md) "Where save-points live"
+   says (`.work/` in a git work tree by default), never Claude Code's auto-memory directory,
+   which holds none of these files. Read what exists, most-recent-first:
    - handoff save-points (`<memory_dir>/handoffs/`), the last session's
      in-flight snapshot; its own brief names where the work stood. Read each
      section the briefing uses by name, with
@@ -48,10 +55,7 @@ now" matters, not just "what did we just say." The verification records
      the ask needs), never by position; open reminders in the latest closed handoff are
      reported in full, since an unattended close leaves user and `at close` entries for the
      next attended session to raise: a section moved to the archive file is
-     read from there; `<memory_dir>` resolves as
-     [`save-point.md`](${CLAUDE_PLUGIN_ROOT}/reference/save-point.md) "Where save-points live"
-     says (`.work/` in a git work tree by default), never Claude Code's auto-memory directory;
-     a handoff opened with Read instead has each `- Moved:` pointer's archive file read too, before a section or result is reported absent;
+     read from there; a handoff opened with Read instead has each `- Moved:` pointer's archive file read too, before a section or result is reported absent;
    - the workflow checklist (`<memory_dir>/<slug>/`), the stage ledger;
    - running-retro ledgers (`<memory_dir>/running-retros/`), accumulated
      in-flight findings.
@@ -284,7 +288,7 @@ when the person can run it, never that it is present. The four-part records live
   inspecting (beyond the `catch-up` status read) and resuming it is
   `/session-flow:keep-going`.
 - **Does not prescribe the next stage**; that is `/session-flow:workflow`.
-- **Does not score or codify**; that is `/session-flow:retro`.
+- **Does not score or codify**; that is `/session-flow:retro`. Its scores are for CI lane runs.
 - **Does not invoke the built-in `/recap`**. The model cannot invoke it
   ([reference/native-recap.md](reference/native-recap.md)); it synthesizes the conversation summary inline instead.
 

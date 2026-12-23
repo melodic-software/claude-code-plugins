@@ -152,6 +152,12 @@ describe("config", () => {
     assert.equal(out.max_rounds.value, 2);
   });
 
+  test("an unknown catalog id in the panel drops the panel for that layer with its reason", () => {
+    const out = resolveConfig({ root: repo("council_panel: [ghost]\n") });
+    assert.deepEqual(out.panel, { value: null, layer: "default" });
+    assert.deepEqual(out.problems, ["docs/conventions/review.yaml: council_panel: names ghost, not in the winning council_members (default); layer dropped"]);
+  });
+
   test("an unknown catalog id in a rule drops the rules for that layer", () => {
     const yaml = "council_rules:\n  - name: r\n    when:\n      size: [large]\n    members: [ghost]\n";
     const out = resolveConfig({ root: repo(yaml) });

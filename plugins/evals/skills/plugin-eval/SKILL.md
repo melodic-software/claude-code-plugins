@@ -33,12 +33,12 @@ row under [Sources](#sources). Background for a human reader:
 [case-authoring.md](reference/case-authoring.md), [reading-results.md](reference/reading-results.md)
 (JSON fields), [ci.md](reference/ci.md) (workflow file, exit codes, parser), and
 [records.md](reference/records.md) (the observations behind each source row). Tuning one case
-after a read, or confirming a change, is not an action and is answered from
-[iterating.md](reference/iterating.md), never from this page alone.
+after a read, or confirming a change (at 3 runs per case, then its noise report), is not an action
+and is answered from [iterating.md](reference/iterating.md), never from this page alone.
 
 ## Preflight
 
-Print every field, in order, before anything else (`leftover_sandboxes` and `tmp_free`: [probe](reference/sandboxes.md); `stale_run_roots`: [Stale run roots](reference/sandboxes.md#stale-run-roots); `eval_tmpdir`: [Sandbox start](reference/sandboxes.md#sandbox-start)):
+Print every field, in order, before anything else; with no way to probe the eval machine, ask for its `claude --version` and OS beside the target's path (`leftover_sandboxes` and `tmp_free`: [probe](reference/sandboxes.md); `stale_run_roots`: [Stale run roots](reference/sandboxes.md#stale-run-roots); `eval_tmpdir`: [Sandbox start](reference/sandboxes.md#sandbox-start)):
 
 ```text
 cli_version:         <claude --version>
@@ -62,8 +62,7 @@ eval_tmpdir:         <dir> (<n> characters) | too long: <dir> (<n> characters) |
 Preflight removes nothing and blocks on none of `leftover_sandboxes`, `stale_run_roots` and `tmp_free`. It prints no removal command either: `<tmp>` can be shared with another session's run, whose live or kept sandboxes a glob over `<tmp>/claude-eval-*` would delete. When `leftover_sandboxes` is above zero, point at the removal by results file instead ([sandboxes.md](reference/sandboxes.md#leftover-sandboxes)); when `stale_run_roots` is above zero, say the next run's start removes the ones no run still uses ([Pruning stale run roots](reference/sandboxes.md#pruning-stale-run-roots)). Report an unreadable path as `unknown`, never `0`.
 
 **Version floor:** Claude Code 2.1.269. Never assert that the command is installed: read `claude --version` and let the number decide. `floor_met: false` stops the run and reports the
-floor; nothing else is worth doing on a binary that cannot execute a case. `plugin eval is
-currently in early access` means an older binary: updating fixes it, no sign-up. `plugin eval is
+floor. `plugin eval is currently in early access` means an older binary: updating fixes it, no sign-up. `plugin eval is
 currently unavailable` means Anthropic has switched the command off for now, possibly by account
 or context: nothing local fixes it and there is no access to request, so wait and retry.
 
@@ -147,6 +146,7 @@ and point `--json` at the original's gitignored results directory.
 
 ### Tested model and judge
 
+`--model` never sets the judge: without `--judge-model`, it is the CLI's default.
 Resolve the model under test and the judge from the planned invocation, the cases' `model` keys,
 and the environment, by the `--model` and `--judge-model` rows of the command options table; an
 alias and a full model ID naming the same model are the same. Report `unknown` when either cannot
@@ -177,8 +177,8 @@ A skill or agent that is not yet wrapped is not a target: report the wrap route,
 The next preflight sees `wrapped-skill` or `wrapped-agent` and proceeds.
 
 For a `rules` target, invoke `/harness-config:unhobble` (if enabled) through the Skill tool: it measures standing instructions by stripping them and
-watching what the model stumbles over. When that plugin is absent, say so and describe the
-experiment in one sentence (strip the instructions on a branch, log observed stumbles, restore only
+watching what the model stumbles over. When that plugin is absent, name the
+skill, say that it is not available here, and describe the experiment in one sentence (strip the instructions on a branch, log observed stumbles, restore only
 what repeated evidence earns) so the user can run it by hand.
 
 ## Cost
@@ -307,8 +307,8 @@ Read in this order. Stopping early at any step is the finding.
    the file could not be read or an argument was wrong: say which. The steps below still apply to a VALID or counted run.
 
    A with-arm denial aimed at or under the plugin's directory, at a directory above it (which covers
-   its files), or with no absolute path or no known plugin directory, is a FAIL: the agent reached
-   for a plugin file it could not read, so the fact belongs in the hub. So is a with-arm Bash call
+   its files), or with no absolute path or no known plugin directory, is a FAIL: the agent could not
+   read a plugin file (directory named `evals`: rerun a renamed copy; otherwise the fact goes in the hub). So is a with-arm Bash call
    whose result reports a sandbox network denial (Sources: sandbox network denial report), whose
    hosts the summary names: the score measured a blocked request. Only an invocation probe, a
    control, or a case whose `prompt.md` or `case.yaml` tags include `no-network` turns it into a warning; a
@@ -345,7 +345,8 @@ Read the noise report's lines this way:
 
 - `verdict: within noise` or `verdict: n too small to call`: the gain is not established, whatever
   the delta's sign or size. Say so before any number.
-- `verdict: the interval excludes 0`: report the delta together with its interval.
+- `verdict: the interval excludes 0`, the only one that establishes a gain: report the delta together
+  with its interval.
 - `near ceiling`: the baseline leaves no headroom, so the suite has almost no room to show a gain.
   Add a case the model fails without the plugin before reading the delta again.
 - `not comparable` and `score check`: name the case. A score check means the run's reported score
@@ -384,10 +385,11 @@ A case at 1.00 in both arms is a passing case and a null measurement at once. Wh
 means (with-only graders, `arm: both`, the ablation mode, a plugin directory named `evals`):
 [reading-results.md, What a delta does and does not say](reference/reading-results.md#what-a-delta-does-and-does-not-say).
 
-End the reading with one line on the change under test: `promote` only when the run is VALID, the
+End the reading, even one made only from figures the user quotes, after any next steps, with one
+line on the change under test: `promote` only when the run is VALID, the
 noise report's verdict is that the interval excludes 0 with the with-arm ahead, the spot-read found
 no verdict it disagrees with, every counted run did the task, and a gap claimed beyond one model has
-its second-model run; otherwise `do not promote`, followed by the first condition that failed. Then remove the run's sandboxes, once its traces are no longer needed: [sandboxes.md](reference/sandboxes.md#removing-a-reads-sandboxes), or, for a run this session made under a run directory, Run step 5.
+its second-model run; otherwise `do not promote`, followed by the first condition that failed; for a spot-read still to do, add that a verdict its output contradicts means fixing that grader and rerunning. Then remove the run's sandboxes, once its traces are no longer needed: [sandboxes.md](reference/sandboxes.md#removing-a-reads-sandboxes), or, for a run this session made under a run directory, Run step 5.
 
 A no-loss two-version compare ships a cut only after a detection control, the before text with the
 changed rule removed, scores clearly lower on the same cases and model; otherwise report it as
@@ -400,17 +402,15 @@ every other cut keeps the detection control.
 
 Trust an `llm` grader's scores only after its judge, the model the suite uses, agrees with labeled answers on at least 90% of runs, and report any judge grader that is not calibrated as uncalibrated, never trusted silently. Before the first full run of a suite with a judge grader (`llm` or `baseline`), read [`${CLAUDE_SKILL_DIR}/reference/calibrating-a-judge.md`](reference/calibrating-a-judge.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
-When a model-routing catalog (`standards/components/model-routing/catalog.json`) promotes a new judge model, run `${CLAUDE_SKILL_DIR}/scripts/judge-promotion-hook.sh` (or `recalibrate-judge.py`) over labeled holdout pairs to verify Cohen's kappa, sensitivity, specificity, and `{modelSnapshot, rubricHash}` metadata before adopting the promoted judge.
-
 ## CI
 
-For a CI job, read [reference/ci.md](reference/ci.md): pin both models to full IDs and pass `--trust-plugin`.
+For a CI job, read [reference/ci.md](reference/ci.md): pin both models to full IDs, pass
+`--trust-plugin`, and read the JSON in addition to the exit code, since exit 1 and exit 2 have
+several causes.
 
 ## Boundary, the built-in `plugin eval` command
 
-- The **CLI** (`plugin eval`, a built-in command) owns execution, grading, the ablation arms, the JSON and the HTML report. It is gated
-  by the version floor under Preflight, so this skill reads the version and never assumes the
-  command is available. This skill owns what surrounds a spend: the preflight, the no-spend
+- The **CLI** (`plugin eval`, a built-in command) owns execution, grading, the ablation arms, the JSON and the HTML report. This skill owns what surrounds a spend: the preflight, the no-spend
   validation, the estimate and ceiling, target routing and the reading discipline. It never re-implements grading and never simulates a run or a score.
 - Success criteria and case design belong to `/evals:design`; come here once a suite exists.
 - The skill-creator JSON eval format is not a suite this command reads ([which tool fits](https://code.claude.com/docs/en/skills#evaluate-and-iterate-on-a-skill); [grading an agent's outcome](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)). Convert its cases to case
@@ -419,9 +419,9 @@ For a CI job, read [reference/ci.md](reference/ci.md): pin both models to full I
 
 ## Next
 
-- Validator FAIL, or a case file that failed to load: `/evals:validate <eval-dir>`.
-- Target turns out to be `CLAUDE.md` or rules rather than a plugin: `/harness-config:unhobble`.
-- Suite ran and the delta is read, and a case needs sharper criteria: `/evals:design <target>`.
+- A case fails to validate or load: `/evals:validate <eval-dir>`.
+- Target is `CLAUDE.md` or rules, not a plugin: `/harness-config:unhobble`.
+- A case needs sharper criteria: `/evals:design <target>`.
 
 ## Gotchas
 

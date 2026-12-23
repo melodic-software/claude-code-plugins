@@ -1,7 +1,7 @@
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { sinkOf, UsageError } from "./pull.mjs";
+import { parseFlagPairs, sinkOf } from "./pull.mjs";
 import { query, readRows } from "./store.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -12,15 +12,7 @@ export const LIMITS = [
 ];
 const USAGE = "usage: overlap.mjs [--sink DIR] [--since YYYY-MM-DD] [--until YYYY-MM-DD]";
 
-export function parseArgs(argv) {
-  const flags = {};
-  for (let i = 0; i < argv.length; i += 2) {
-    const name = /^--(sink|since|until)$/.exec(argv[i])?.[1];
-    if (!name || argv[i + 1] === undefined || name in flags) throw new UsageError(USAGE);
-    flags[name] = argv[i + 1];
-  }
-  return flags;
-}
+export const parseArgs = (argv) => parseFlagPairs(argv, ["sink", "since", "until"], USAGE);
 
 export function spanOf(row) {
   const end = Date.parse(row?.created_at ?? "");

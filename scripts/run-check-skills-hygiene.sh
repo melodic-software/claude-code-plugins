@@ -36,10 +36,10 @@ case "${1:-}" in
 esac
 
 gate_detector_eval_coverage() {
-  local changed=""
-  if [[ -n "${DIFF_BASE:-}" ]] && changed=$(git diff --name-only "$DIFF_BASE...HEAD" -- \
+  # shellcheck disable=SC2310  # the non-zero return IS the handled case
+  if mg_diff::unchanged_since_base \
     'plugins/*/skills/*/scripts/*' 'plugins/*/skills/*/evals/*' \
-    'scripts/check-detector-eval-coverage.sh' .github/workflows/pr-require-checks.yml) && [[ -z "$changed" ]]; then
+    'scripts/check-detector-eval-coverage.sh' .github/workflows/pr-require-checks.yml; then
     echo "::notice::No skill script or eval set changed since $DIFF_BASE; the scheduled run checks every pair."
     return 0
   fi
@@ -96,15 +96,6 @@ gate_eval_cases() {
   return "$status"
 }
 
-gate_orphaned_fixtures() {
-  mg_diff::check_gate '^scripts/(run-check-skills-hygiene\.sh|check-orphaned-fixtures\.sh|orphaned-fixtures-baseline\.txt)$|^plugins/[^/]+/.*(evals/|fixtures/|\.test\.)'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No fixture, eval, test, or orphaned-fixture baseline changed since $DIFF_BASE; skipping orphaned-fixtures on merge_group."
-    return 0
-  fi
-  scripts/check-orphaned-fixtures.sh --check
-}
-
 gate_precompute_compose() {
   mg_diff::check_gate '^scripts/(run-check-skills-hygiene\.sh|check-skill-precompute-compose\.sh)$'
   if [[ "${MG_DIFF_ACTIVE:-0}" -eq 1 && "$MG_DIFF_MATCHED" -eq 0 ]]; then
@@ -114,54 +105,33 @@ gate_precompute_compose() {
   scripts/check-skill-precompute-compose.sh --all
 }
 
-gate_spoke_plugin_root() {
-  mg_diff::check_gate '^scripts/(run-check-skills-hygiene\.sh|check-spoke-plugin-root|spoke-plugin-root)|^plugins/[^/]+/skills/'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No skill directory or spoke-plugin-root config changed since $DIFF_BASE; skipping spoke-plugin-root on merge_group."
-    return 0
-  fi
-  scripts/check-spoke-plugin-root.sh --check
-}
-
-gate_spoke_heading_cites() {
-  mg_diff::check_gate '^scripts/(run-check-skills-hygiene\.sh|check-spoke-heading-cites|spoke-heading-cites)|^plugins/[^/]+/skills/'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No skill directory or spoke-heading-cites config changed since $DIFF_BASE; skipping spoke-heading-cites on merge_group."
-    return 0
-  fi
-  scripts/check-spoke-heading-cites.sh --check
-}
-
-gate_fleet_finding_test_coverage() {
-  mg_diff::check_gate '^scripts/(run-check-skills-hygiene\.sh|check-fleet-finding-test-coverage\.sh)$|^plugins/repo-fleet-hygiene/'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No repo-fleet-hygiene file or checker changed since $DIFF_BASE; skipping fleet-finding-test-coverage on merge_group."
-    return 0
-  fi
-  scripts/check-fleet-finding-test-coverage.sh --check
-}
-
-gate_fleet_audit_doc_grammar() {
-  mg_diff::check_gate '^scripts/(run-check-skills-hygiene\.sh|check-fleet-audit-doc-grammar\.sh)$|^plugins/repo-fleet-hygiene/'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No repo-fleet-hygiene file or checker changed since $DIFF_BASE; skipping fleet-audit-doc-grammar on merge_group."
-    return 0
-  fi
-  scripts/check-fleet-audit-doc-grammar.sh --check
-}
-
 # shellcheck disable=SC2329 # invoked by hygiene_runner::run
 run_one_gate() {
   local gate="$1"
   case "$gate" in
     detector-findings-crosswalk) scripts/check-detector-findings-crosswalk.sh --check ;;
     detector-eval-coverage) gate_detector_eval_coverage ;;
-    spoke-plugin-root) gate_spoke_plugin_root ;;
-    spoke-heading-cites) gate_spoke_heading_cites ;;
+    spoke-plugin-root)
+      mg_diff::run_gate "$gate" "skill directory or spoke-plugin-root config" '^scripts/(run-check-skills-hygiene\.sh|check-spoke-plugin-root|spoke-plugin-root)|^plugins/[^/]+/skills/' \
+        scripts/check-spoke-plugin-root.sh --check
+      ;;
+    spoke-heading-cites)
+      mg_diff::run_gate "$gate" "skill directory or spoke-heading-cites config" '^scripts/(run-check-skills-hygiene\.sh|check-spoke-heading-cites|spoke-heading-cites)|^plugins/[^/]+/skills/' \
+        scripts/check-spoke-heading-cites.sh --check
+      ;;
     skill-size-ratchets) scripts/check-skill-size-ratchets.sh --check ;;
-    orphaned-fixtures) gate_orphaned_fixtures ;;
-    fleet-finding-test-coverage) gate_fleet_finding_test_coverage ;;
-    fleet-audit-doc-grammar) gate_fleet_audit_doc_grammar ;;
+    orphaned-fixtures)
+      mg_diff::run_gate "$gate" "fixture, eval, test, or orphaned-fixture baseline" '^scripts/(run-check-skills-hygiene\.sh|check-orphaned-fixtures\.sh|orphaned-fixtures-baseline\.txt)$|^plugins/[^/]+/.*(evals/|fixtures/|\.test\.)' \
+        scripts/check-orphaned-fixtures.sh --check
+      ;;
+    fleet-finding-test-coverage)
+      mg_diff::run_gate "$gate" "repo-fleet-hygiene file or checker" '^scripts/(run-check-skills-hygiene\.sh|check-fleet-finding-test-coverage\.sh)$|^plugins/repo-fleet-hygiene/' \
+        scripts/check-fleet-finding-test-coverage.sh --check
+      ;;
+    fleet-audit-doc-grammar)
+      mg_diff::run_gate "$gate" "repo-fleet-hygiene file or checker" '^scripts/(run-check-skills-hygiene\.sh|check-fleet-audit-doc-grammar\.sh)$|^plugins/repo-fleet-hygiene/' \
+        scripts/check-fleet-audit-doc-grammar.sh --check
+      ;;
     changed-skills) gate_changed_skills ;;
     evals-quality) gate_evals_quality ;;
     eval-cases) gate_eval_cases ;;

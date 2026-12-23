@@ -272,10 +272,7 @@ section named here that this file lacks is in that catalog.
   short interface strings (button labels, menu items, short status strings), which are terse by
   design, and operative lists kept terse for an agent reader (rules files, skill steps). A commit message
   body, a PR body, and longer interface prose (onboarding text, error explanations) are running
-  prose for people and are in scope. A repository
-  that compresses agent-read files with `/docs-hygiene:compress` and its `compress_articles`
-  setting at `cut` drops articles there on purpose; that setting's default, `keep`, does not
-  produce this tell.
+  prose for people and are in scope.
 - Reported, from a contributor guide: "Fork, branch per fix, PR w/ tests, wait CI green."
   Declined: the same steps as a numbered checklist in a skill's operative instructions.
 

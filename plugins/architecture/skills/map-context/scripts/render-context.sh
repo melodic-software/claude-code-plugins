@@ -29,32 +29,23 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
+    --record=* | --out=* | --dialect=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
     --record)
       [[ $# -ge 2 ]] || die "--record needs a path" 2
       record="$2"
       shift 2
-      ;;
-    --record=*)
-      record="${1#--record=}"
-      shift
       ;;
     --out)
       [[ $# -ge 2 ]] || die "--out needs a directory" 2
       outdir="$2"
       shift 2
       ;;
-    --out=*)
-      outdir="${1#--out=}"
-      shift
-      ;;
     --dialect)
       [[ $# -ge 2 ]] || die "--dialect needs likec4, c4-plantuml, or none" 2
       dialect="$2"
       shift 2
-      ;;
-    --dialect=*)
-      dialect="${1#--dialect=}"
-      shift
       ;;
     *)
       die "unknown argument: $1" 2
