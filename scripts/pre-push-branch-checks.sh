@@ -463,7 +463,7 @@ fixes=(
   "node scripts/generate-catalog.mjs"
   "node scripts/generate-cheatsheet.mjs --root ."
   "change the code at each place above (a noqa, a per-file ignore or an exclude is not a fix), then re-run scripts/run-ruff.sh check --force-exclude <paths>"
-  "fix the Biome violation(s) above (strict lint-ratchet preset), then re-run python3 scripts/lint-ratchet.py biome --check-ratchet .github/lint-ratchets.json --files <paths>"
+  "change the code at each place above (a biome-ignore, a rule switched off or a higher ceiling is not a fix), then re-run python3 scripts/lint-ratchet.py biome --check-ratchet .github/lint-ratchets.json --files <paths>"
   "rewrite each piped early-exit grep as grep ... <<<\"\$v\" or grep ... < <(producer), then re-run scripts/check-pipefail-grep-q.sh"
   "split the file along a responsibility boundary so it stays under 1,000 lines, or add a documented exclusion in docs/conventions/code-metrics.yaml"
   "add a sibling .test.sh wrapper (running node scripts/node-test.mjs), place the suite under a package in scripts/outside-node-packages.txt or scripts/node-subprojects.txt, or add an exclusion in scripts/outside-node-exclusions.txt; then re-run scripts/plan-test-lanes.sh --base $default"
