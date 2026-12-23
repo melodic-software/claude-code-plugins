@@ -50,7 +50,7 @@ def latest_check_activity(status_rollup: Any) -> datetime | None:
     depend on.
     """
     bm = _bm()
-    starts = [
+    starts = (
         parsed
         for entry in json_array(status_rollup)
         if is_json_object(entry)
@@ -60,8 +60,8 @@ def latest_check_activity(status_rollup: Any) -> datetime | None:
             )
         ]
         if parsed is not None
-    ]
-    return max(starts) if starts else None
+    )
+    return max(starts, default=None)
 
 
 def head_appeared_at(

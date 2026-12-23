@@ -405,23 +405,29 @@ def recover(
     also made its newest conversion to draft (server time) within
     `CONVERT_WINDOW` after one of those records: a draft a person made, or
     one the lane made outside a toggle, stays one. Two reads per such draft:
-    its comments and that conversion."""
+    its comments and that conversion. A draft that carries a merge-hold or
+    human-gated label (`merge_hold_label`) stays one too."""
+    import babysit_merge_primitives as primitives
+
     now = now or datetime.now(UTC)
     out = []
     for pr in drafts:
         number, head, node_id = pr.get("number"), pr.get("head"), pr.get("id")
-        labels = {str(name).casefold() for name in pr.get("labels") or ()}
         try:
             updated = datetime.fromisoformat(str(pr.get("updatedAt")))
         except ValueError:
             continue
-        if (
-            "do-not-merge" in labels
-            or now - updated > timedelta(hours=RECOVER_HOURS)
-            or not isinstance(node_id, str)
+        if now - updated > timedelta(hours=RECOVER_HOURS) or not isinstance(
+            node_id, str
         ):
             continue
         try:
+            if (labels := pr.get("labels")) and primitives.merge_hold_label(
+                labels,
+                human_gated=primitives.human_gated_label(repo),
+                holds=primitives.hold_labels(repo),
+            ):
+                continue
             comments = fetch_paginated_api(
                 f"repos/{repo}/issues/{number}/comments?per_page=100",
                 f"#{number} comments",

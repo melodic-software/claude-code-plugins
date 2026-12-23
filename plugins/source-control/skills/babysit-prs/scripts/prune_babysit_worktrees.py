@@ -612,14 +612,14 @@ def main() -> int:
     try:
         root = resolve_root(args.root)
         state_dir = resolve_state_dir(args.state_dir)
+        target_key = ""
+        if args.pr:
+            repo, number = parse_repo_number(args.pr)
+            target_key = f"{repo}#{number}"
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
-    target_key = ""
-    if args.pr:
-        repo, number = parse_repo_number(args.pr)
-        target_key = f"{repo}#{number}"
     rows: list[dict[str, object]] = []
     exit_code = 0
     for entry in iter_worktrees(root):

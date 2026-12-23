@@ -26,6 +26,7 @@ fixtures.clear_git_env()
 import babysit_merge_policy as policy  # noqa: E402
 import babysit_merge_policy_config as policy_config  # noqa: E402
 import babysit_merge_policy_config_read as config_read  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import babysit_merge_policy_models as policy_models  # noqa: E402
 import babysit_merge_policy_types as policy_types  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
@@ -771,6 +772,21 @@ class MergeHoldLabels(unittest.TestCase):
             ),
             (),
         )
+
+
+class IssueStatusConfigRead(unittest.TestCase):
+    def test_a_failed_read_of_the_document_is_read_again(self) -> None:
+        text = (
+            'models:\n  issue-status:\n    field-id: 1\n    options:\n      "2": ready\n'
+            "    order:\n      - ready\n"
+        )
+        with mock.patch.object(policy_gh, "run_command", side_effect=OSError("no awk")):
+            failed = policy._issue_status_config(text)
+        assert failed is not None
+        self.assertIn("no awk", failed.error or "")
+        again = policy._issue_status_config(text)
+        assert again is not None
+        self.assertFalse(again.error)
 
 
 def setUpModule() -> None:

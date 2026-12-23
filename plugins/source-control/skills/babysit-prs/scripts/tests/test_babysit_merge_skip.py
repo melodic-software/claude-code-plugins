@@ -775,6 +775,18 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
         self.assertEqual(inputs[skip.STANDARDS_INPUT], "unread")
         self.assertNotIn(".claude/source-control.md", inputs)
 
+    def test_an_unreadable_team_yaml_raises(self) -> None:
+        path = "docs/conventions/source-control.yaml"
+        (self.base / path).write_text("trusted_actors_source: repository\n")
+        _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
+        _git(
+            self.base, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c"
+        )
+        blob = skip.main_inputs(self.base)[path]
+        (self.base / ".git/objects" / blob[:2] / blob[2:]).unlink()
+        with self.assertRaisesRegex(RuntimeError, "git cat-file"):
+            skip.main_inputs(self.base)
+
     def test_an_opted_in_clone_keys_on_the_standards_list(self) -> None:
         (self.base / "docs/conventions/source-control.yaml").write_text(
             "trusted_actors_source: standards\nstandards_repository: example-org/standards\n"
