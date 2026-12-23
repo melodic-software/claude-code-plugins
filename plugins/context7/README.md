@@ -53,8 +53,9 @@ configure it with `/context7:setup`:
 ## Configuration
 
 The plugin has one `userConfig` option, `cli_update_hint` (options reference
-below), and ships **no MCP server**. Its network use is listed under
-[Data egress note](#data-egress-note). Two optional consumer-side settings:
+below), and ships **no MCP server**. It never opens a
+network surface by itself beyond the lookups you ask for. Two optional
+consumer-side settings:
 
 - `CONTEXT7_API_KEY` environment variable. Higher rate limits for both CLI
   and MCP paths.
@@ -67,10 +68,10 @@ below), and ships **no MCP server**. Its network use is listed under
 Lookup queries (your library question text) are sent to the Context7 backend
 (`context7.com` / `mcp.context7.com`). Don't put secrets in queries. The
 `ctx7` CLI also sends anonymous usage telemetry by default. Set
-`CTX7_TELEMETRY_DISABLED=1` to opt out. `/context7:lookup` reads the
-npm registry for the latest `ctx7` version at most once a day; `/context7:setup` and the `update` action read it
-on each run. The `update` action additionally fetches two public files from
-`raw.githubusercontent.com` (Upstash's reference skills). Read-only, nothing uploaded.
+`CTX7_TELEMETRY_DISABLED=1` to opt out. The `update` action additionally
+fetches two public files from `raw.githubusercontent.com` (Upstash's
+reference skills) and reads the npm registry for the latest `ctx7` version.
+Read-only, nothing uploaded.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
