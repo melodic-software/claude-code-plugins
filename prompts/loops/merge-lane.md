@@ -1,7 +1,5 @@
 # 2. Merge lane prompt
 
-## 2. Merge lane
-
 Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-injection.md) before pasting.
 
 `{{STOP}}` matters more than it looks. The drain-terminal state, stopping

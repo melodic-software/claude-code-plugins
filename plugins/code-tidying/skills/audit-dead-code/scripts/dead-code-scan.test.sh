@@ -444,6 +444,20 @@ assert_contains "drift survives a cap of 1" "$driftcap_out" "Finding shape: dete
 assert_contains "drift is exempt from the cap, ordinary candidates are not" "$driftcap_out" "Summary candidates: total=6 emitted=2 dropped-by-cap=4 cap=1"
 assert_contains "the capped run still counts its T3" "$driftcap_out" "Summary total: files-with-findings=2 T1=0 T2=1 T3=1"
 
+AGE_REPO="$TEST_TMPDIR/age-repo"
+init_repo "$AGE_REPO"
+for age_case in 'z old.sh:1600000000' 'a-new.sh:1700000000'; do
+  printf 'echo %s\n' "${age_case##*:}" >"$AGE_REPO/${age_case%%:*}"
+  stage_repo "$AGE_REPO"
+  GIT_AUTHOR_DATE="@${age_case##*:} +0000" GIT_COMMITTER_DATE="@${age_case##*:} +0000" \
+    git -C "$AGE_REPO" -c commit.gpgsign=false commit -q -m "${age_case%%:*}"
+done
+printf 'echo staged\n' >"$AGE_REPO/m-uncommitted.sh"
+stage_repo "$AGE_REPO"
+age_out="$(cd "$AGE_REPO" && bash "$SCAN" --analyzer grep 2>/dev/null | grep '^File: ')"
+assert_equal "candidates come oldest-untouched first, uncommitted last" \
+  $'File: z old.sh\nFile: a-new.sh\nFile: m-uncommitted.sh' "$age_out"
+
 help_exit=0
 bash "$SCAN" --help >/dev/null 2>&1 || help_exit=$?
 assert_exit "--help exits 0" 0 "$help_exit"

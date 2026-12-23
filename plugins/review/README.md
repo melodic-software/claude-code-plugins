@@ -268,12 +268,10 @@ needed. All three
 read the repository value from the default branch. The `council_*` keys configure
 `/review:council`: its member catalog, fallback panel, selection rules, round count, score table and
 the repository-only lane switch, read from the base branch when a change edits the file.
-`native_suggestions` (`on` or `off`, default `on`) turns off the line `/review:council` and
-`/review:quality-gate pr` end an attended run with, suggesting `/code-review ultra`, a command only
-you can run; a run called with `--unattended` writes
-`Withheld suggestion (unattended): /ultrareview` instead; `/review:council` writes it only with
-the value `on`, and `/review:quality-gate pr` still writes it with `off` too, a known gap. Keys,
-values and resolution:
+`native_suggestions` (`off` or `on`, default `off`, or `on` before Claude Code 2.1.334) turns on
+the line `/review:council` and `/review:quality-gate pr` end an attended run with, suggesting
+`/code-review ultra`, a command only you can run. A run called with `--unattended` writes
+`Withheld suggestion (unattended): /ultrareview` instead, and only with the value `on`. Keys, values and resolution:
 [`reference/config.md`](reference/config.md).
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
@@ -298,7 +296,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `council_members` | string | *(none)* | Your /review:council member catalog as JSON, the shape of council_members in docs/conventions/review.yaml, e.g. {"codex-adv":{"provider":"codex","brief":"adversarial"}}. Empty (default): the repository's value or three Opus members. The repository's value wins; invalid JSON is reported and ignored. |
 | `council_panel` | string | *(none)* | Your /review:council fallback panel as a JSON list of member ids. Empty (default): the repository's value or every catalog member. A repository's value wins; invalid JSON is reported and ignored. |
 | `council_rules` | string | *(none)* | Your /review:council selection rules as a JSON list, the same shape as council_rules in docs/conventions/review.yaml. Empty (default): the repository's rules or none. A repository's value wins; invalid JSON is reported and ignored. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /code-review ultra. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/review.yaml beats this option. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /code-review ultra. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in docs/conventions/review.yaml beats this option. |
 | `memory_write_gate_enabled` | boolean | `true` | Deny a Write or Edit by the five review agents with user memory outside the active repository's memory partition, or for code-reviewer and security-reviewer their findings path. Default true. As a security guard, only false in your own settings turns it off; a repository value cannot. |
 | `digest_policy` | string | *(none)* | When /review:explain-change offers a change digest: off, offer (the shipped default: when a trigger fires) or always (build at the ready flip). Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_files` | number, *min 0* | *(none)* | The digest files trigger fires when a pull request changes more files than this; shipped default 5. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |

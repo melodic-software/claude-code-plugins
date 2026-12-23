@@ -11,6 +11,7 @@ import {
 import {
   isPairFailed,
   loadOutcomesForWorkType,
+  orderedCandidateVendors,
   resolveOutcomesDir,
   selectActiveTrial,
   selectProvenOutcome,
@@ -18,23 +19,9 @@ import {
 import { clusterSources, evaluateSources, resolveConsensus } from './trust-model.mjs'
 
 export function computeEffectiveVendorOrder(opts, settings) {
-  if (opts.vendorOrderSet) return opts.vendorOrder
-  const baseOrder = ['claude', 'codex', 'gemini']
-  const ranked = baseOrder.map((v, idx) => ({
-    v,
-    rank: settings.vendors[v] ? settings.vendors[v].rank : null,
-    idx,
-  }))
-  if (ranked.some((x) => x.rank !== null)) {
-    ranked.sort((a, b) => {
-      if (a.rank !== null && b.rank !== null) return a.rank - b.rank || a.idx - b.idx
-      if (a.rank !== null) return -1
-      if (b.rank !== null) return 1
-      return a.idx - b.idx
-    })
-    return ranked.map((x) => x.v)
-  }
-  return opts.vendorOrder
+  if (opts.vendorOrder) return opts.vendorOrder
+  const rankOf = (v) => settings.vendors[v].rank ?? Number.POSITIVE_INFINITY
+  return ['claude', 'codex', 'gemini'].sort((a, b) => rankOf(a) - rankOf(b))
 }
 
 export function buildRoutingOffDecision(taskType) {
@@ -98,29 +85,9 @@ function filterActiveRows(mergedRows, settings, taskType) {
   return { rowById, disabledRows, activeRows }
 }
 
-function orderedCandidateVendors(effectiveVendorOrder, modelsByVendor) {
-  const seen = new Set()
-  const ordered = []
-  for (const v of effectiveVendorOrder) {
-    if (modelsByVendor.has(v) && !seen.has(v)) {
-      seen.add(v)
-      ordered.push(v)
-    }
-  }
-  for (const v of modelsByVendor.keys()) {
-    if (!seen.has(v)) {
-      seen.add(v)
-      ordered.push(v)
-    }
-  }
-  return ordered
-}
-
 function selectNonClaudeCapable({
   modelsByVendor,
-  skippedSilentVendors,
-  unavailableInUseVendors,
-  gatedVendors,
+  excludedVendors,
   effectiveVendorOrder,
   failedOutcomes,
   taskType,
@@ -128,48 +95,28 @@ function selectNonClaudeCapable({
   notes,
 }) {
   let anyFailed = false
-  let chosen = null
-  for (const v of orderedCandidateVendors(effectiveVendorOrder, modelsByVendor)) {
-    if (
-      v === 'claude' ||
-      skippedSilentVendors.has(v) ||
-      unavailableInUseVendors.has(v) ||
-      gatedVendors.has(v)
-    ) {
-      continue
-    }
-    const info = modelsByVendor.get(v)
-    if (!info || info.status !== 'ok' || info.ids.length === 0) continue
+  for (const vendor of orderedCandidateVendors(effectiveVendorOrder, modelsByVendor)) {
+    if (vendor === 'claude' || excludedVendors.has(vendor)) continue
+    const info = modelsByVendor.get(vendor)
+    if (info.status !== 'ok' || info.ids.length === 0) continue
     if (requireImage && !info.image) continue
 
-    const candidateModels = []
-    if (info.defaultModel && info.idSet.has(info.defaultModel.toLowerCase())) {
-      candidateModels.push(info.idCanonical.get(info.defaultModel.toLowerCase()) || info.defaultModel)
-    }
-    for (const id of info.ids) {
-      if (!candidateModels.includes(id)) candidateModels.push(id)
-    }
-
-    for (const candModel of candidateModels) {
-      const candVersion = info.versionByModel.get(candModel.toLowerCase()) || null
-      const candEffort = modelDefaultEffort(info, candModel) || 'default'
-      if (isPairFailed(failedOutcomes, { vendor: v, model: candModel, version: candVersion, effort: candEffort })) {
-        anyFailed = true
-        notes.push(`${v} ${candModel} @ ${candEffort} excluded: failed trial for ${taskType}`)
-        continue
+    const defaultId = info.defaultModel && info.idCanonical.get(info.defaultModel.toLowerCase())
+    for (const model of new Set(defaultId ? [defaultId, ...info.ids] : info.ids)) {
+      const version = info.versionByModel.get(model.toLowerCase()) || null
+      const effort = modelDefaultEffort(info, model) || 'default'
+      if (!isPairFailed(failedOutcomes, { vendor, model, version, effort })) {
+        return { chosen: { vendor, model, version, effort, basis: 'claude-cannot' }, anyFailed }
       }
-      chosen = {
-        vendor: v,
-        model: candModel,
-        version: candVersion,
-        effort: candEffort,
-        basis: 'claude-cannot',
-      }
-      break
+      anyFailed = true
+      notes.push(`${vendor} ${model} @ ${effort} excluded: failed trial for ${taskType}`)
     }
-    if (chosen) break
   }
-  return { chosen, anyFailed }
+  return { chosen: null, anyFailed }
+}
+
+function noPick(basis) {
+  return { vendor: null, model: null, version: null, effort: null, basis }
 }
 
 export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot }) {
@@ -198,6 +145,7 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
     contextTokens: opts.context,
     notes,
   })
+  const excludedVendors = new Set([...skippedSilentVendors, ...unavailableInUseVendors, ...gatedVendors])
   const { rowById, disabledRows, activeRows } = filterActiveRows(mergedRows, settings, opts.taskType)
   const recordsBySource = loadBoundRecords({
     recordSpecs: opts.records,
@@ -213,7 +161,6 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
     settings.worker.model || (claudeModels && claudeModels.defaultModel) || defaults.model
   if (
     claudeModels &&
-    claudeModels.skippedModels &&
     claudeModels.skippedModels.has(claudeDefaultModel.toLowerCase()) &&
     claudeModels.ids.length > 0
   ) {
@@ -231,9 +178,7 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
     recordsBySource,
     modelsByVendor,
     claudeModels,
-    skippedSilentVendors,
-    unavailableInUseVendors,
-    gatedVendors,
+    excludedVendors,
     claudeGated,
     taskType: opts.taskType,
     nowDate,
@@ -249,35 +194,29 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
   const trialsActive =
     settings.trials && settings.trials_prove !== null && settings.trials_fail !== null
 
-  let vendor = 'claude'
-  let model = claudeDefaultModel
-  let version = claudeVersion
-  let effort = claudeEffort
-  let basis = 'default'
+  let pick = {
+    vendor: 'claude',
+    model: claudeDefaultModel,
+    version: claudeVersion,
+    effort: claudeEffort,
+    basis: 'default',
+  }
   let tiesOut = []
 
   const provenPick = selectProvenOutcome({
     provenOutcomes,
     modelsByVendor,
-    skippedSilentVendors,
-    unavailableInUseVendors,
-    gatedVendors,
+    excludedVendors,
     effectiveVendorOrder,
     taskType: opts.taskType,
     taskClass: opts.taskClass,
     heavyEffort: opts.heavyEffort,
     notes,
   })
-  if (provenPick) {
-    vendor = provenPick.vendor
-    model = provenPick.model
-    version = provenPick.version
-    effort = provenPick.effort
-    basis = provenPick.basis
-  }
+  if (provenPick) pick = provenPick
 
   const clusters = clusterSources(leadingEvaluations, notes)
-  if (basis === 'default' && clusters.length >= 2) {
+  if (pick.basis === 'default' && clusters.length >= 2) {
     const consensus = resolveConsensus({
       clusters,
       leadingEvaluations,
@@ -290,21 +229,13 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
       notes,
     })
     tiesOut = consensus.tiesOut
-    if (consensus.resolved) {
-      vendor = consensus.resolved.vendor
-      model = consensus.resolved.model
-      version = consensus.resolved.version
-      effort = consensus.resolved.effort
-      basis = consensus.resolved.basis
-    }
+    if (consensus.resolved) pick = consensus.resolved
   }
 
-  if (basis === 'default' && opts.taskType === 'image' && (!claudeModels || !claudeModels.image)) {
+  if (pick.basis === 'default' && opts.taskType === 'image' && (!claudeModels || !claudeModels.image)) {
     const { chosen, anyFailed } = selectNonClaudeCapable({
       modelsByVendor,
-      skippedSilentVendors,
-      unavailableInUseVendors,
-      gatedVendors,
+      excludedVendors,
       effectiveVendorOrder,
       failedOutcomes,
       taskType: opts.taskType,
@@ -312,39 +243,25 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
       notes,
     })
     if (chosen) {
-      vendor = chosen.vendor
-      model = chosen.model
-      version = chosen.version
-      effort = chosen.effort
-      basis = chosen.basis
+      pick = chosen
       if (trialsActive) {
         notes.push(
           `trials active for ${opts.taskType}: review the image against the prompt and record verdict via vendor-state record`,
         )
       }
     } else if (anyFailed) {
-      vendor = null
-      model = null
-      version = null
-      effort = null
-      basis = 'user-choice'
+      pick = noPick('user-choice')
       notes.push(`every image-capable vendor failed trial for ${opts.taskType}; no recommendation made, user chooses`)
     } else {
-      vendor = null
-      model = null
-      version = null
-      effort = null
-      basis = 'no-capable-vendor'
+      pick = noPick('no-capable-vendor')
       notes.push(`no image-capable vendor available for ${opts.taskType}; no recommendation made`)
     }
   }
 
-  if (basis === 'default' && trialsActive) {
+  if (pick.basis === 'default' && trialsActive) {
     const trialPick = selectActiveTrial({
       modelsByVendor,
-      skippedSilentVendors,
-      unavailableInUseVendors,
-      gatedVendors,
+      excludedVendors,
       effectiveVendorOrder,
       failedOutcomes,
       taskType: opts.taskType,
@@ -352,21 +269,13 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
       heavyEffort: opts.heavyEffort,
       notes,
     })
-    if (trialPick) {
-      vendor = trialPick.vendor
-      model = trialPick.model
-      version = trialPick.version
-      effort = trialPick.effort
-      basis = trialPick.basis
-    }
+    if (trialPick) pick = trialPick
   }
 
-  if (basis === 'default' && claudeGated) {
+  if (pick.basis === 'default' && claudeGated) {
     const { chosen, anyFailed } = selectNonClaudeCapable({
       modelsByVendor,
-      skippedSilentVendors,
-      unavailableInUseVendors,
-      gatedVendors,
+      excludedVendors,
       effectiveVendorOrder,
       failedOutcomes,
       taskType: opts.taskType,
@@ -374,24 +283,16 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
       notes,
     })
     if (chosen) {
-      vendor = chosen.vendor
-      model = chosen.model
-      version = chosen.version
-      effort = chosen.effort
-      basis = chosen.basis
+      pick = chosen
     } else {
-      vendor = null
-      model = null
-      version = null
-      effort = null
-      basis = anyFailed ? 'user-choice' : 'no-capable-vendor'
+      pick = noPick(anyFailed ? 'user-choice' : 'no-capable-vendor')
       notes.push(
         anyFailed
           ? `every capable vendor failed trial for ${opts.taskType}; no recommendation made, user chooses`
           : `no available vendor satisfies required harness tools or context window for ${opts.taskType}; no recommendation made`,
       )
     }
-  } else if (basis === 'default' && clusters.length < 2) {
+  } else if (pick.basis === 'default' && clusters.length < 2) {
     notes.push(
       `fewer than 2 independent leading sources (${clusters.length}); keeping default claude`,
     )
@@ -399,11 +300,13 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
 
   return {
     work_type: opts.taskType,
-    vendor,
-    model,
-    effort,
-    basis,
-    pair_key: vendor ? `${vendor}:${model}:${version ?? 'null'}:${effort}:${opts.taskType}` : null,
+    vendor: pick.vendor,
+    model: pick.model,
+    effort: pick.effort,
+    basis: pick.basis,
+    pair_key: pick.vendor
+      ? `${pick.vendor}:${pick.model}:${pick.version ?? 'null'}:${pick.effort}:${opts.taskType}`
+      : null,
     sources: sourcesOut,
     ties: tiesOut,
     notes,

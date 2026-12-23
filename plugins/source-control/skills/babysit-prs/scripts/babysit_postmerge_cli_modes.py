@@ -7,7 +7,6 @@ import importlib
 import json
 import sys
 from collections.abc import Collection
-from functools import partial
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -155,6 +154,11 @@ def _judge_run(args: argparse.Namespace) -> int:
     return code
 
 
+def _settle_result(settled: list[int], warnings: list[str]) -> int:
+    _print_json({"settled": settled, "warnings": warnings})
+    return 0
+
+
 def _settle_from(args: argparse.Namespace) -> int:
     """`--settle-from`: mark settled each merge a readable check report lists
     in `settle` after re-verifying it against a fresh live check. Nothing here
@@ -170,52 +174,29 @@ def _settle_from(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         report = {"error": f"{type(exc).__name__}: {exc}"}
     if report.get("readable") is not True:
-        _print_json(
-            {
-                "settled": [],
-                "warnings": [f"settle-unposted: no readable report at {path}"],
-            }
-        )
-        return 0
+        return _settle_result([], [f"settle-unposted: no readable report at {path}"])
     requested = json_array(report.get("settle"))
     if not requested:
-        _print_json({"settled": [], "warnings": []})
-        return 0
+        return _settle_result([], [])
     self_logins = list(args.self_login)
     check_since = args.since
     if check_since is None:
         try:
             check_since, _ = pm.default_floor(repo, identity, self_logins)
         except pm.policy.PolicyReadError as exc:
-            _print_json(
-                {
-                    "settled": [],
-                    "warnings": [f"settle-unverified: floor unreadable: {exc}"],
-                }
-            )
-            return 0
-    reader = pm.pin_reader(repo, identity)
-    live = pm.check(
+            return _settle_result([], [f"settle-unverified: floor unreadable: {exc}"])
+    live = pm.live_check(
         repo,
-        agent_identity=identity,
-        is_human=pm._default_is_human(repo, identity, self_logins),
+        identity,
+        self_logins,
         merged_since=check_since,
         branch=args.branch,
-        pinned_sha=reader,
         lane_merges_only=args.lane_merges_only,
-        settled=reader.settled,
-        pin_hold=partial(pm.policy.pin_holds, repo),
     )
     if not live.readable:
-        _print_json(
-            {
-                "settled": [],
-                "warnings": [
-                    f"settle-unverified: live check unreadable: {live.reason}"
-                ],
-            }
+        return _settle_result(
+            [], [f"settle-unverified: live check unreadable: {live.reason}"]
         )
-        return 0
     allowed = {
         (entry["number"], entry["mergeCommit"])
         for entry in json_array(live.report().get("settle"))
@@ -237,8 +218,7 @@ def _settle_from(args: argparse.Namespace) -> int:
     post_warnings: list[str] = []
     if confirmed:
         posted, post_warnings = pm.settle(repo, confirmed, identity)
-    _print_json({"settled": posted, "warnings": warnings + post_warnings})
-    return 0
+    return _settle_result(posted, warnings + post_warnings)
 
 
 __all__ = [

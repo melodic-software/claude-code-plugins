@@ -199,15 +199,23 @@ fi
 repo="$TMP/portability"
 make_repo "$repo"
 mkdir -p "$repo/scripts" "$repo/plugins/demo/bin" "$repo/plugins/demo/evals"
-printf '#!/usr/bin/env bash\nprintf "gate got: %%s\\n" "$@"\nexit 1\n' >"$repo/scripts/check-shell-portability.sh"
+cat >"$repo/scripts/check-shell-portability.sh" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == --paths ]]; then
+  printf 'gate got: %s\n' "${@:2}"
+else
+  printf 'gate got base: %s\n' "$1"
+fi
+exit 1
+EOF
 git_test_config "$repo" add scripts
 git_test_config "$repo" commit -q -m "chore: stub portability gate"
 git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
 printf '#!/bin/sh\n' >"$repo/plugins/demo/bin/run-demo"
 printf '#!/usr/bin/env node\n' >"$repo/plugins/demo/bin/node-demo"
 printf '#!/bin/sh\n' >"$repo/plugins/demo/evals/stub"
-git_test_config "$repo" add plugins
 for mode in --base=origin/main --staged; do
+  [[ "$mode" != --staged ]] || git_test_config "$repo" add plugins
   out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" "$mode" 2>&1)"
   if [[ "$out" == *"FAIL  shell-portability"* && "$out" == *"gate got: plugins/demo/bin/run-demo"* && "$out" != *"gate got: plugins/demo/bin/node-demo"* && "$out" != *"gate got: plugins/demo/evals/stub"* ]]; then
     ok "$mode passes an extensionless shell command to the portability gate, and nothing the gate skips"
@@ -215,6 +223,16 @@ for mode in --base=origin/main --staged; do
     fail "$mode portability selection unexpected: $out"
   fi
 done
+
+git_test_config "$repo" commit -q -m "feat: add commands"
+printf '#!/bin/sh\n' >"$repo/plugins/demo/bin/new-demo"
+base_sha="$(git -C "$repo" rev-parse origin/main)"
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base=origin/main 2>&1)"
+if [[ "$out" == *"gate got base: $base_sha"* && "$out" == *"gate got: plugins/demo/bin/new-demo"* && "$out" != *"gate got: plugins/demo/bin/run-demo"* ]]; then
+  ok "a base run reads the portability baseline as CI does and adds only the untracked files"
+else
+  fail "base portability run unexpected: $out"
+fi
 
 repo="$TMP/contracts"
 make_repo "$repo"

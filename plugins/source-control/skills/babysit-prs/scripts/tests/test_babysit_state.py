@@ -155,6 +155,42 @@ class ScopedClobberTests(unittest.TestCase):
             self.assertEqual(sorted(state.load_state(path)["prs"]), ["owner/a#1"])
 
 
+class PrErrorScopeTests(unittest.TestCase):
+    def _saved_errors(self, mode: str, **kw: object) -> dict[str, object]:
+        with tempfile.TemporaryDirectory() as state_dir:
+            path = state.state_path_for(state_dir)
+            stored = dict.fromkeys(("owner/a#1", "owner/a#2", "owner/b#3"), "old")
+            save(path, make_snapshot([]), pr_errors=stored)
+            save(
+                path,
+                make_snapshot(
+                    [snapshot_pr("owner/a", 1)],
+                    mode=mode,
+                    generated_at="2026-07-10T01:00:00Z",
+                ),
+                **kw,
+            )
+            return state.load_state(path)["pr_errors"]
+
+    def test_an_unscoped_queue_run_replaces_every_error(self) -> None:
+        self.assertEqual(
+            self._saved_errors("queue", pr_errors={"owner/a#2": "new"}),
+            {"owner/a#2": "new"},
+        )
+
+    def test_a_scoped_queue_run_replaces_only_its_repositories(self) -> None:
+        self.assertEqual(
+            self._saved_errors("queue", scope_repos=["Owner/A"]),
+            {"owner/b#3": "old"},
+        )
+
+    def test_a_pinned_run_replaces_only_the_keys_it_observed(self) -> None:
+        self.assertEqual(
+            self._saved_errors("pr", pr_errors={"owner/a#2": "new"}),
+            {"owner/a#2": "new", "owner/b#3": "old"},
+        )
+
+
 class StalenessGuardTests(unittest.TestCase):
     def _seed(
         self, path: pathlib.Path, prs: dict[str, object], updated_at: str

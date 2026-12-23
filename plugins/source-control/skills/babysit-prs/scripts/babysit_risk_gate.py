@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
@@ -95,7 +94,7 @@ def collect_files_and_lanes(
             list(paths) if complete else None,
             req.config.floor,
         )
-    except (RuntimeError, ValueError, json.JSONDecodeError):
+    except (RuntimeError, ValueError):
         lanes = tuple(
             LaneEvidence(lane, False, "evidence-missing", None)
             for lane in d.review_evidence_mod.LANES

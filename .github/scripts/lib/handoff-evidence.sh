@@ -75,7 +75,7 @@ settle='
   | "\($f)\t\(any_of([$cs[] | fact($f; .)]))"'
 
 max_pages=20
-declare -A page_etag=() page_body=() page_next=()
+declare -A page_etag=() page_jobs=() page_next=()
 
 read_jobs() {
   local url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100"
@@ -92,16 +92,14 @@ read_jobs() {
     status=$(awk 'NR == 1 { print $2 }' <<<"$headers")
     if [[ $status == 200 && $rc -eq 0 ]]; then
       body=$(awk 'seen { print; next } { line = $0; sub(/\r$/, "", line) } line == "" { seen = 1 }' <<<"$out")
-    elif [[ $status == 304 && ${#cond[@]} -gt 0 ]]; then
-      body=${page_body[$url]}
-    else
-      return 1
-    fi
-    jobs=$(jq -nc 'input | .jobs[] | {name, conclusion, steps: [.steps[]? | {name, conclusion}]}' <<<"$body") || return 1
-    if [[ $status == 200 ]]; then
-      page_body[$url]=$body
+      jobs=$(jq -nc 'input | .jobs[] | {name, conclusion, steps: [.steps[]? | {name, conclusion}]}' <<<"$body") || return 1
+      page_jobs[$url]=$jobs
       page_etag[$url]=$(awk 'NR > 1 && tolower($0) ~ /^etag:/ { sub(/^[^:]*:[ \t]*/, ""); print; exit }' <<<"$headers")
       page_next[$url]=$(grep -i '^link:' <<<"$headers" | grep -o '<[^>]*>; *rel="next"' | sed 's/^<\([^>]*\)>.*/\1/') || page_next[$url]=""
+    elif [[ $status == 304 && ${#cond[@]} -gt 0 ]]; then
+      jobs=${page_jobs[$url]}
+    else
+      return 1
     fi
     listing+=${jobs:+$jobs$'\n'}
     url=${page_next[$url]}

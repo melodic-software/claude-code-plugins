@@ -20,6 +20,17 @@ rdt_find_check() {
   return 0
 }
 
+# shellcheck disable=SC2154  # words and n come from rdt_check_segment
+rdt_find_roots() {
+  while ((k < n)); do
+    w="${words[k]}"
+    [[ "$w" == -* || "$w" == '(' || "$w" == '!' ]] && break
+    sw+=("$w")
+    sq+=("${HOOK_SEG_WORD_QUOTED[k]:-0}")
+    k=$((k + 1))
+  done
+}
+
 # shellcheck disable=SC2034,SC2154  # words and n come from rdt_check_segment; RDT_FIND_OUT is read by rdt_feed_class
 rdt_find_scan() {
   local k w c key del=0 files0=0 follow=0
@@ -64,13 +75,7 @@ rdt_find_scan() {
       *) break ;;
     esac
   done
-  while ((k < n)); do
-    w="${words[k]}"
-    [[ "$w" == -* || "$w" == '(' || "$w" == '!' ]] && break
-    sw+=("$w")
-    sq+=("${HOOK_SEG_WORD_QUOTED[k]:-0}")
-    k=$((k + 1))
-  done
+  rdt_find_roots
   if ((${#sw[@]} == 0 && files0 == 0)); then
     sw+=(.)
     sq+=(0)
@@ -100,13 +105,7 @@ rdt_find_scan() {
       break
     fi
   done
-  while ((k < n)); do
-    w="${words[k]}"
-    [[ "$w" == -* || "$w" == '(' || "$w" == '!' ]] && break
-    sw+=("$w")
-    sq+=("${HOOK_SEG_WORD_QUOTED[k]:-0}")
-    k=$((k + 1))
-  done
+  rdt_find_roots
 
   RDT_FIND_SW=()
   RDT_FIND_SQ=()

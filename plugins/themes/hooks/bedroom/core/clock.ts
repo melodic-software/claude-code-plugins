@@ -28,6 +28,11 @@ export function minuteOfHalfDay(ms: number): number {
   return (hours % 12) * 60 + minutes
 }
 
+/** The generation of the minute chain in force, or undefined when none is held. */
+export async function heldGeneration($: EngineInterface): Promise<number | undefined> {
+  return (await $.state.get({ plugin: 'themes', key: 'bedroom-chain' })).value
+}
+
 /**
  * Calls onMinute just after each minute turns, with the milliseconds since the last call. A reload leaves the old copy's
  * chain running until it unloads, so each chain has a generation, the time it started, held in $.state: a chain stops
@@ -35,15 +40,15 @@ export function minuteOfHalfDay(ms: number): number {
  * clock never stops for want of it.
  */
 export async function startMinuteChain($: EngineInterface, onMinute: (gapMs: number) => void | Promise<void>): Promise<number> {
-  const { value } = await $.state.get({ plugin: 'themes', key: 'bedroom-chain' })
+  const value = await heldGeneration($)
   let last = await readNow($)
   const generation = Math.max(last, (value ?? 0) + 1)
   await $.state.set({ plugin: 'themes', key: 'bedroom-chain' }, generation)
   const arm = (from: number): void => {
     $.clock.after(60_050 - (from % 60_000), async () => {
-      const held = await $.state.get({ plugin: 'themes', key: 'bedroom-chain' })
-      if (held.value !== undefined && held.value > generation) return
-      if (held.value !== generation) await $.state.set({ plugin: 'themes', key: 'bedroom-chain' }, generation)
+      const held = await heldGeneration($)
+      if (held !== undefined && held > generation) return
+      if (held !== generation) await $.state.set({ plugin: 'themes', key: 'bedroom-chain' }, generation)
       const now = await readNow($)
       const gap = now - last
       last = now

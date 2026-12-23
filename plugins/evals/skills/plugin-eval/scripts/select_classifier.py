@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import collections
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
     CutGroups = list[tuple[str, frozenset[str]]] | None
+
+_INSTRUCTION_FILE_RE = re.compile(
+    r"plugins/[^/]+/(?:skills/[^/]+/|reference/|context/|agents/)[^/]"
+)
 
 
 class SelectionDeps(NamedTuple):
@@ -108,10 +113,14 @@ class SelectionState:
     def _note_added_text(self, plugin: str, rel_path: str, owner: str) -> None:
         """Record a file that gains instruction text, unless `owner`, the skill or agent file it
         belongs to, is new: a new one ships with its own case. A renamed file or owner is not new,
-        and a rename adds only new words."""
+        and a rename adds only new words. A file moved in from where no skill loads it is all new.
+        """
         select_mapping = self.deps.select_mapping
         if rel_path in self.no_run_paths:
             return
+        old_path = self.renamed_from.get(rel_path)
+        if old_path and not _INSTRUCTION_FILE_RE.match(old_path):
+            old_path = None
         if select_mapping.git_show(
             self.repo_root, self.merge_base, self.renamed_from.get(owner, owner)
         ) is not None and select_mapping.adds_instruction_text(
@@ -119,7 +128,7 @@ class SelectionState:
             self.diff_base,
             self.merge_base,
             rel_path,
-            self.renamed_from.get(rel_path),
+            old_path,
         ):
             self.added_text[plugin].add(rel_path)
 

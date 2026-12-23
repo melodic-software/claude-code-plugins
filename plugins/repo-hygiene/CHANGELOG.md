@@ -3,6 +3,14 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.11] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- The `clean` skill's destructive-command guard parses each command once, and its scripts share their manifest, pull-request map and selection-flag code; output and rules are unchanged.
+
 ## [2.0.10] - 2026-12-23
 
 ### Changed

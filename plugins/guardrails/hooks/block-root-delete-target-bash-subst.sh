@@ -138,17 +138,21 @@ rdt_shell_prog() {
   return 0
 }
 
+rdt_names_deleter() {
+  case "$1" in
+    *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
+      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # shellcheck disable=SC2034  # rdt_seg_feed, rdt_dec_feed, and rdt_text_feed are read by rdt_parse in bash-segment.sh
 rdt_scan_body() {
   local b="$1" rdt_seg_feed=open rdt_dec_feed=0 rdt_text_feed=""
   [[ -n "$b" ]] || return 0
   # shellcheck disable=SC2034  # read by hook::_bps_refuse through dynamic scope
   local HOOK_BPS_SPAN="$RDT_BPS_SPAN"
-  case "${b,,}" in
-    *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) ;;
-    *) return 0 ;;
-  esac
+  rdt_names_deleter "${b,,}" || return 0
   [[ "${rdt_span_gate:-}" == word ]] && rdt_span_prose "$b" && return 0
   local rdt_span_gate=
   rdt_scanned=$((rdt_scanned + ${#b}))
@@ -232,7 +236,7 @@ rdt_scan_substitutions() {
   local s="$1" q="" c nx
   # shellcheck disable=SC2016  # literal $( and backtick check
   [[ "$s" == *'$('* || "$s" == *'`'* || "$s" == *'<<'* ]] || return 0
-  local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi
+  local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi hlit
   local -a st_start=() st_q=() st_kind=() hd_delim=() hd_strip=() hd_quoted=() hd_sfx=() hd_interp=()
   local hd line lc body pre hfull nested="${2:-}" chunk skip
   local hd_word_re="^('[A-Za-z0-9_]+'|\"[A-Za-z0-9_]+\"|\\\\[A-Za-z0-9_]+)$"
@@ -253,7 +257,8 @@ rdt_scan_substitutions() {
       for ((k = 0; k < ${#hd_delim[@]}; k++)); do
         body=""
         while ((i < len)); do
-          line="${s:i}"
+          line="${s:i:256}"
+          [[ "$line" == *$'\n'* ]] || line="${s:i}"
           line="${line%%$'\n'*}"
           i=$((i + ${#line} + 1))
           lc="$line"
@@ -329,15 +334,10 @@ rdt_scan_substitutions() {
               ;;
           esac
         done
-        if ! [[ -z "$nested" && hcmt -lt 0 && "$pre" == "$hfull" && "${s:hstart:i-hstart}" =~ $hd_word_re ]] ||
-          ! { ((pd == 0)) && rdt_hd_plain "$pre" && rdt_hd_reader "$pre"; }; then
-          hq=0
-        fi
-        hi=0
-        if [[ -z "$nested" && hcmt -lt 0 && "${s:hstart:i-hstart}" =~ $hd_word_re ]] &&
-          ((pd == 0)) && rdt_hd_interp "$hfull"; then
-          hi=1
-        fi
+        hlit=0 hi=0
+        [[ -z "$nested" && hcmt -lt 0 && pd -eq 0 && "${s:hstart:i-hstart}" =~ $hd_word_re ]] && hlit=1
+        ((hlit)) && [[ "$pre" == "$hfull" ]] && rdt_hd_plain "$pre" && rdt_hd_reader "$pre" || hq=0
+        ((hlit)) && rdt_hd_interp "$hfull" && hi=1
         hd_delim+=("$hd")
         hd_strip+=("$hs")
         hd_quoted+=("$hq")

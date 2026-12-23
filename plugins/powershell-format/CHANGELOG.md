@@ -3,6 +3,14 @@
 All notable changes to the `powershell-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.1.6] - 2026-12-23
+
+### Changed
+
+- README: removed a second, partial option table; the generated options reference lists every option.
+
+- The approval check for custom rule modules looks up each path a rule file names once instead of repeating it. Which files an approval covers is unchanged.
+
 ## [4.1.5] - 2026-12-23
 
 ### Changed

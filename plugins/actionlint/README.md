@@ -12,7 +12,9 @@ It ships no rules of its own and no binary. It runs the `actionlint` already on 
 - **Every workflow file, with or without a config.** The entry lints each GitHub Actions workflow
   file a change touches. When the repository commits `.github/actionlint.yaml` or
   `.github/actionlint.yml` at its root, the config actionlint itself reads, actionlint applies it;
-  without one it runs on its built-in defaults. A repository with no workflow files gets nothing.
+  without one, your standards repository's config applies when there is one (see
+  [Configuration](#configuration)), else actionlint's built-in defaults. A repository with no
+  workflow files gets nothing.
   The entry never runs a command from the repository's github-actions record
   (`docs/conventions/ecosystems/github-actions.yaml`); `/toolchain:lint` and `/toolchain:check` run that on
   request. `/actionlint:setup check` reports which applies.
@@ -97,7 +99,7 @@ actionlint reads one config and has no extends, so the repository's own file rep
 
 The repository's own actionlint configuration file, when present, tunes actionlint; see
 [actionlint configuration: Configuration file](https://github.com/kjanat/actionlint/blob/v1.17.0/docs/config.md#configuration-file).
-One `userConfig` option, **`actionlint_enabled`** (boolean, default `true`), turns the
+The `userConfig` option **`actionlint_enabled`** (boolean, default `true`) turns the
 SessionStart probe on or off. It does not govern the git pre-commit entry, which
 `/actionlint:setup apply install-git-hooks` installs and its `decline` action turns off for a
 clone.

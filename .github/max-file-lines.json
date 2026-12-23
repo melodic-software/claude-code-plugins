@@ -61,7 +61,7 @@
       "reason": "Legacy oversize test suite pending split"
     },
     ".github/scripts/upstream-apply-changelog/upstream-apply-changelog.test.mjs": {
-      "maxLines": 1473,
+      "maxLines": 1382,
       "reason": "Legacy oversize test suite pending split"
     },
     "docs/contracts/rendered-views/README.md": {
@@ -230,10 +230,6 @@
     },
     "plugins/code-tidying/scripts/comment-census.py": {
       "maxLines": 1109,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/code-tidying/skills/audit-dead-code/scripts/dead-code-scan.sh": {
-      "maxLines": 1033,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh": {
@@ -548,10 +544,6 @@
       "maxLines": 1029,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/harness-ops/skills/plugins/scripts/fleet-state.sh": {
-      "maxLines": 1020,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/harness-ops/skills/plugins/scripts/fleet-state.test.sh": {
       "maxLines": 2198,
       "reason": "Legacy oversize test suite pending split"
@@ -689,7 +681,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/surface/exporters.py": {
-      "maxLines": 3205,
+      "maxLines": 3204,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/surface/index.html": {
@@ -697,11 +689,11 @@
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/surface/interview_server.py": {
-      "maxLines": 1908,
+      "maxLines": 1306,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/surface/round.py": {
-      "maxLines": 2886,
+      "maxLines": 2885,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/surface/session_bridge.py": {

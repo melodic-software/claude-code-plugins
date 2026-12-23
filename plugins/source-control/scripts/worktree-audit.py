@@ -155,9 +155,7 @@ def dirty(path: Path) -> bool | None:
     if code:
         return None
     for field in filter(None, out.split("\0")):
-        if field[:2] == "??" and (
-            field[3:] == ".work/" or field[3:].startswith(".work/")
-        ):
+        if field.startswith("?? .work/"):
             continue
         return True
     return False

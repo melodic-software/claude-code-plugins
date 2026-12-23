@@ -1,9 +1,9 @@
 // test-scope: .github/actions/pr-require-checks/lint-repo/action.yml
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
@@ -48,6 +48,37 @@ test("main is resolved to its tip's full sha before anything is cached, for the 
     const cached = readdirSync(join(dir, "ci-workflows-at-pin"));
     assert.ok(cached.includes(tip), `${tip} in ${cached.join(", ")}`);
     assert.ok(cached.every((name) => /^[0-9a-f]{40}$/.test(name)), cached.join(", "));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a git read that keeps failing is tried three times, 2 s then 4 s apart, and its last error is raised", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-workflows-at-pin-test-"));
+  try {
+    writeFileSync(
+      join(dir, "git"),
+      '#!/usr/bin/env bash\ncase " $* " in *" ls-remote "* | *" fetch "*) echo call >>"$CALLS"; echo "fatal: no route" >&2; exit 128 ;; esac\n',
+      { mode: 0o755 },
+    );
+    const sha = "a".repeat(40);
+    for (const [ref, what] of [["main", "git ls-remote of ci-workflows main"], [sha, `git fetch of ci-workflows ${sha}`]]) {
+      const calls = join(dir, `calls-${ref}`);
+      const out = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          "const waits = []; Atomics.wait = (...args) => waits.push(args[3]); const m = await import(process.argv[1]); const error = await m.fetchAtPin(process.argv[2], 'README.md').catch((thrown) => thrown.message); process.stdout.write(JSON.stringify({ error, waits }));",
+          MODULE,
+          ref,
+        ],
+        { encoding: "utf8", env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, CALLS: calls, TMPDIR: dir } },
+      );
+      assert.equal(out.status, 0, out.stderr);
+      assert.deepEqual(JSON.parse(out.stdout), { error: `${what} failed: fatal: no route`, waits: [2000, 4000] });
+      assert.equal(readFileSync(calls, "utf8"), "call\n".repeat(3));
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

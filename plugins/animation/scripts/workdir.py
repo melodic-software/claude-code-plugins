@@ -7,7 +7,9 @@
 roto.js reads the same d/ layout through its ?dir= parameter; capture.mjs names the frames and drawings it writes.
 """
 
+import json
 from pathlib import Path
+from typing import Any
 
 
 def name(k):
@@ -30,6 +32,16 @@ def traces_dir(work):
 
 def index(work):
     return traces_dir(work) / "index.json"
+
+
+def drawings(work: Path | str) -> list[Any]:
+    """The index's [k, pts, t1] rows."""
+    return json.loads(index(work).read_text(encoding="utf-8"))["drawings"]
+
+
+def only_range(spec: str | None) -> tuple[int, ...]:
+    """A --only K0-K1 value as inclusive (k0, k1); every drawing when it is empty."""
+    return tuple(map(int, spec.split("-"))) if spec else (0, 10**9)
 
 
 def trace(work, k):

@@ -53,6 +53,7 @@ it for delegation-heavy tasks.
   - [recommend-skills](#recommend-skills)
   - [step-away](#step-away)
   - [go-with-recommendations](#go-with-recommendations)
+  - [tidy-work](#tidy-work)
   - [setup](#setup)
 - [Consumer conventions](#consumer-conventions)
 - [Install](#install)
@@ -561,7 +562,7 @@ The skills adapt to the consuming repo rather than imposing structure:
 
 ## Requirements
 
-- Node.js on PATH: every hook launches through `node hooks/exec-bash.mjs`, so without it the hooks do not run.
+- Node.js on PATH: every hook launches through `node`, so without it the hooks do not run.
 - The observer's catch-up only: Python 3.10+, `jq`, and `claude` on PATH. `/session-flow:setup` checks each.
 - `/session-flow:find-handoff` uses Python 3.10+ when present to tell which transcript directories
   belong to this repository; without it, it lists only directories whose name matches a worktree
@@ -625,12 +626,6 @@ session network access, or with `--cloud` a `claude --cloud` process that starts
 from the pushed branch, but the skill itself performs no egress.
 
 ### Option details
-
-**`observer_analysis_enabled`.** Off, no catch-up runs, so ended sessions without live checks get
-no ledger and no catch-up spend.
-
-**`observer_analysis_bare`.** Turn it on only where auth is an env-var API key that survives
-`--bare`.
 
 **`worker_continuation`.** Read by `/session-flow:orchestrate` when it primes a session: `resume`
 (default) keeps a worker across related units, `respawn` starts each new unit in a fresh worker

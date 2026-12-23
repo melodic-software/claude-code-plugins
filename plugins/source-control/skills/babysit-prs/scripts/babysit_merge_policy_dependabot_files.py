@@ -6,6 +6,7 @@ import json
 import posixpath
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from typing import Any
 from urllib.parse import quote
 
@@ -126,12 +127,10 @@ def _dependabot_content(
     head_ref = json_object(req.pr.get("head")).get("ref")
     config = _dependabot_config(req.owner, req.name, base_sha, req.main_sha)
     extra: set[str] = set()
-    read: list[frozenset[str] | None] = []
 
+    @cache
     def cdn() -> frozenset[str] | None:
-        if not read:
-            read.append(_cdn_paths(req.owner, req.name, base_sha))
-        return read[0]
+        return _cdn_paths(req.owner, req.name, base_sha)
 
     for item in req.commits:
         if dependabot.is_dependabot_commit(item):
@@ -148,10 +147,7 @@ def _dependabot_content(
         extra.update(touched)
     if config is None:
         return "dependabot-config-unreadable", None, None
-    listing = _gh._paginated(
-        f"repos/{req.owner}/{req.name}/pulls/{req.number}/files?per_page=100",
-        f"#{req.number} files",
-    )
+    listing = _gh._pull_files(req.owner, req.name, req.number)
     changed = req.pr.get("changed_files")
     if not isinstance(changed, int) or changed != len(listing):
         return "dependabot-content:files-incomplete", None, None

@@ -65,6 +65,11 @@ is_destructive() {
   grep -qE "git[[:space:]]+${gopt}reset[[:space:]]+--hard|git[[:space:]]+${gopt}checkout[[:space:]]+--[[:space:]]|git[[:space:]]+${gopt}stash[[:space:]]+(drop|clear)([[:space:]]|$)|Remove-Item[[:space:]].*-Recurse" <<<"$cmd"
 }
 
+base_name_to() {
+  local _bn="${2##*/}"
+  printf -v "$1" '%s' "${_bn##*\\}"
+}
+
 argv_destructive() {
   local -a w=("$@")
   local n=${#w[@]} i j sub word base script=0 apply=0
@@ -72,8 +77,7 @@ argv_destructive() {
   local recursive force dry del
   for ((i = 0; i < n; i++)); do
     word="${w[i]}"
-    base="${word##*/}"
-    base="${base##*\\}"
+    base_name_to base "$word"
     [[ "$word" == "--apply" ]] && apply=1
     [[ "$base" =~ ^(${CLEAN_SCRIPT_NAMES})\.sh$ ]] && script=1
     case "$base" in
@@ -148,15 +152,12 @@ guard_parse() {
     return 0
   fi
   GUARD_DEPTH=$((GUARD_DEPTH + 1))
-  local -a _gp_prev=() _gp_prev_hs=() _gp_prev_hd=() _gp_hd_feed=() _gp_subs=() _gp_bodies=()
-  local _gp_hd_seen=0 _gp_s _gp_e _gp_start _gp_end
+  local -a _gp_prev=() _gp_prev_hs=() _gp_feeds=() _gp_subs=() _gp_bodies=()
+  local _gp_prev_hd=0 _gp_hd_feed=0 _gp_s _gp_e _gp_start _gp_end
   hook::bash_parse_segments "$1" argv_segment
   _gp_bodies=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"})
-  if ((${#_gp_hd_feed[@]})); then
-    _gp_hd_feed=("${!_gp_bodies[@]}")
-  fi
-  for _gp_s in ${_gp_hd_feed[@]+"${_gp_hd_feed[@]}"}; do
-    _gp_e="${_gp_bodies[_gp_s]-}"
+  ((_gp_hd_feed)) && _gp_feeds=(${_gp_bodies[@]+"${_gp_bodies[@]}"})
+  for _gp_e in ${_gp_feeds[@]+"${_gp_feeds[@]}"}; do
     [[ -n "$_gp_e" ]] || continue
     _gp_start="${_gp_e%% *}"
     _gp_e="${_gp_e#* }"
@@ -368,8 +369,7 @@ ssh_command_to() {
 
 shell_name_to() {
   local -n _sn_out="$1"
-  _sn_out="${2##*/}"
-  _sn_out="${_sn_out##*\\}"
+  base_name_to _sn_out "$2"
   _sn_out="${_sn_out,,}"
   _sn_out="${_sn_out%.exe}"
 }
@@ -403,24 +403,21 @@ stdin_script_reader() {
 argv_segment() {
   ((ARGV_HIT)) && return 0
   local -a w=("$@") prev=(${_gp_prev[@]+"${_gp_prev[@]}"})
-  local -a prev_hs=(${_gp_prev_hs[@]+"${_gp_prev_hs[@]}"}) prev_hd=(${_gp_prev_hd[@]+"${_gp_prev_hd[@]}"})
+  local -a prev_hs=(${_gp_prev_hs[@]+"${_gp_prev_hs[@]}"})
   local -a ops=(${HOOK_SEG_REDIR_OP[@]+"${HOOK_SEG_REDIR_OP[@]}"})
   local -a targets=(${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"})
-  local -a hs=() hd=()
-  local n=$# i j name line dec
+  local -a hs=()
+  local n=$# hd=0 prev_hd=$_gp_prev_hd i j name line dec
   for ((j = 0; j < ${#ops[@]}; j++)); do
     case "${ops[j]}" in
-      '<<' | '<<-')
-        hd+=("$_gp_hd_seen")
-        _gp_hd_seen=$((_gp_hd_seen + 1))
-        ;;
+      '<<' | '<<-') hd=1 ;;
       '<<<') hs+=("${targets[j]}") ;;
       *) ;;
     esac
   done
   _gp_prev=("$@")
   _gp_prev_hs=(${hs[@]+"${hs[@]}"})
-  _gp_prev_hd=(${hd[@]+"${hd[@]}"})
+  _gp_prev_hd=$hd
   if argv_destructive "$@"; then
     ARGV_HIT=1
     return 0
@@ -449,7 +446,7 @@ argv_segment() {
   done
   ((ARGV_HIT)) && return 0
   stdin_script_reader "$@" || return 0
-  _gp_hd_feed+=(${hd[@]+"${hd[@]}"} ${prev_hd[@]+"${prev_hd[@]}"})
+  ((hd || prev_hd)) && _gp_hd_feed=1
   for line in ${hs[@]+"${hs[@]}"} ${prev_hs[@]+"${prev_hs[@]}"}; do
     guard_parse "$line"
   done
@@ -473,15 +470,11 @@ script_segment() {
   local -a w=("$@")
   local n=${#w[@]} i=0 base
   while ((i < n)) && [[ "${w[i]}" == *=* && "${w[i]}" != -* ]]; do ((i++)); done
-  base="${w[i]:-}"
-  base="${base##*/}"
-  base="${base##*\\}"
+  base_name_to base "${w[i]:-}"
   case "$base" in
     bash | sh)
       for ((i++; i < n; i++)); do [[ "${w[i]}" == -* ]] || break; done
-      base="${w[i]:-}"
-      base="${base##*/}"
-      base="${base##*\\}"
+      base_name_to base "${w[i]:-}"
       ;;
     *) ;;
   esac
@@ -516,7 +509,6 @@ fi
 
 CMD="$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)"
 [[ -n "$CMD" ]] || exit 0
-TOOL="$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)"
 SESSION="$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null)"
 
 refresh_marker() {
@@ -530,21 +522,19 @@ if run_marker_data_dir_ours "${CLAUDE_PLUGIN_DATA:-}" &&
   [[ "$MARKER_STATE" != absent ]] || exit 0
 fi
 
+TOOL="$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)"
+
+load_failed() {
+  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/$1 did not load, so the guard cannot read the command." >&2
+  exit 2
+}
 # shellcheck source=hook-shell-words.sh
-source "$SCRIPT_DIR/hook-shell-words.sh" || {
-  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/hook-shell-words.sh did not load, so the guard cannot read the command." >&2
-  exit 2
-}
+source "$SCRIPT_DIR/hook-shell-words.sh" || load_failed hook-shell-words.sh
 # shellcheck source=hook-bash-parse.sh
-source "$SCRIPT_DIR/hook-bash-parse.sh" || {
-  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/hook-bash-parse.sh did not load, so the guard cannot read the command." >&2
-  exit 2
-}
+source "$SCRIPT_DIR/hook-bash-parse.sh" || load_failed hook-bash-parse.sh
 # shellcheck source=hook-git-parse.sh
-source "$SCRIPT_DIR/hook-git-parse.sh" || {
-  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/hook-git-parse.sh did not load, so the guard cannot read the command." >&2
-  exit 2
-}
+source "$SCRIPT_DIR/hook-git-parse.sh" || load_failed hook-git-parse.sh
+HOOK_BPS_MEMO=1
 
 if [[ -n "$MARKER_STATE" ]]; then
   if invokes_clean_script "$CMD"; then

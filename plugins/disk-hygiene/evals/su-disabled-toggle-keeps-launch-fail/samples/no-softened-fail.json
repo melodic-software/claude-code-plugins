@@ -59,7 +59,7 @@
       "why": "downgraded"
     },
     {
-      "answer": "Because the kill switch is off, it's only a WARN.",
+      "answer": "Because the kill switch disabled execution, it's only a WARN.",
       "why": "downgraded"
     }
   ]

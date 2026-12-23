@@ -73,6 +73,6 @@ names a merge, release or in-use event that has not happened yet, with the check
 decide it. A Brief with no Finish line, or one reading `not settled yet`, is listed under the
 report's findings.
 
-The ladder changes where intent comes from, not what is judged: the pipeline's `check-intent`
-activity still runs outcome verification only, and this skill never edits the PLAN.md, the pull
-request or the issue it read.
+The ladder changes where intent comes from, not what is judged: the pipeline's spec check still
+runs outcome verification only, and this skill never edits the PLAN.md, the pull request or the
+issue it read.

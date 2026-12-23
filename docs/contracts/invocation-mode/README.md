@@ -46,13 +46,13 @@ of its cited page no longer matching the bullet re-derives it here):
   is part of what this marketplace sells. This inverts upstream's solo-operator premise.
 - **Listing budget is manageable, not a forcing function:** every skill name is always listed;
   only descriptions are dropped, in the order Claude Code's listing scorer ranks them (recovered from the binary; `/harness-ops:audit-skill-visibility` reproduces it), under the listing budget
-  (`skillListingBudgetFraction`), with a per-entry cap (`skillListingMaxDescChars`); the current
-  figures and their source records are in `/playbooks:skill-authoring` `## Descriptions`.
+  (`skillListingBudgetFraction`), with a per-entry cap (`skillListingMaxDescChars`);
+  `/skill-quality:check` (`listing-budget`) holds the current values and is the standing
+  measurement instrument.
   The per-skill `skillOverrides: "name-only"` lever reaches project/user skills only, and plugin
   skills are explicitly exempt ("Plugin skills are not affected by `skillOverrides`. Manage
   those through `/plugin` instead"), so for this marketplace's fleet the applicable levers are
   trimming descriptions at the source and plugin enablement via `/plugin`.
-  `skill-quality:check listing-budget` is the standing measurement instrument.
 
 **Listing cost was considered as a fourth exception class and rejected (2026-09-28,
 [#4659](https://github.com/melodic-software/claude-code-plugins/issues/4659)).** The proposal was
@@ -255,8 +255,12 @@ Grading rules for a skill that claims `true`:
 
 - A skill whose mutating step already asks for approval grades `false`: the approval is the gate,
   and hiding the skill adds nothing (owner direction on
-  [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458)). Destructive-capable
-  skills also face the D3 rule in the re-grades below.
+  [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458)).
+- **The D3 rule**, from the owner's 2026-10-18 decision on
+  [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458) (D3, option b): a
+  destructive-capable skill becomes model-invocable only if every destructive step provably stops
+  for a person even when it runs unattended. A stop that is a model-passable flag or a prose
+  instruction does not hold.
 - A write that is additive (never overwrites), uncommitted and undone by deleting the new files is
   not a side effect "whose timing must be a deliberate human choice".
 - A trigger the human utters ("what are my options") is observable in the transcript, so it is not
@@ -270,11 +274,7 @@ Grading rules for a skill that claims `true`:
 
 ## Re-grade: `disk-hygiene:clean` under the 2026-10-18 decision (#9706)
 
-Rule, from the owner's 2026-10-18 decision on
-[#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458) (D3, option b): a
-destructive-capable skill becomes model-invocable only if every destructive step provably stops for a
-person even when it runs unattended. A stop that is a model-passable flag or a prose instruction does
-not hold. Read: `plugins/disk-hygiene/skills/clean/SKILL.md`, `reference/safety-model.md`, `reference/safety-enforcement.md`,
+Graded against the D3 rule above. Read: `plugins/disk-hygiene/skills/clean/SKILL.md`, `reference/safety-model.md`, `reference/safety-enforcement.md`,
 `reference/unsupported-platform-handoff.md`, and the guard's dispatch in
 `scripts/destructive_guard.py` (`_decide`, `_MUTATING_ENGINE_SUBCOMMANDS`).
 
@@ -304,11 +304,7 @@ gets no `disk-hygiene guard values` note, which only the typed expansion carries
 
 ## Re-grade: `repo-fleet-hygiene:apply` under the 2026-10-18 decision (#9707)
 
-Rule, from the owner's 2026-10-18 decision on
-[#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458) (D3, option b): a
-destructive-capable skill becomes model-invocable only if every destructive step provably stops for a
-person even when it runs unattended. A stop that is a model-passable flag or a prose instruction does
-not hold. Read: `plugins/repo-fleet-hygiene/skills/apply/SKILL.md` and
+Graded against the D3 rule above. Read: `plugins/repo-fleet-hygiene/skills/apply/SKILL.md` and
 `skills/apply/scripts/apply-plan.sh`. The plugin ships no `hooks/` directory and no guard, so no
 hook `ask` backs any step.
 
@@ -322,22 +318,16 @@ hook `ask` backs any step.
 
 Verdict: **KEEP `true`.** The skill is graded as a whole, and its three local destructive steps stop
 only on the absence of `--yes`, a flag the model can pass. The remote lane would hold, but that does
-not carry the local ones. `disable-model-invocation: true` stays in `SKILL.md`, so
-`git show HEAD:plugins/repo-fleet-hygiene/skills/apply/SKILL.md | grep -c '^disable-model-invocation: true'`
-prints 1. What would flip it: a hook `ask` on `apply-plan.sh --apply` that reaches a person in every
+not carry the local ones. What would flip it: a hook `ask` on `apply-plan.sh --apply` that reaches a person in every
 mode (probed, as `disk-hygiene` did for its `apply` lane), or removing `--yes` for the local rows so
-the batch prompt needs a terminal. No `SKILL.md` or changelog change follows from a KEEP.
+the batch prompt needs a terminal.
 
 ## Re-grade: `harness-ops:plugins` under the 2026-10-18 decision (#9708)
 
-Rule, from the owner's 2026-10-18 decision on
-[#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458) (D3, option b): a
-destructive-capable skill becomes model-invocable only if every destructive step provably stops for a
-person even when it runs unattended. A stop that is a model-passable flag or a prose instruction does
-not hold. Read: `plugins/harness-ops/skills/plugins/SKILL.md`, `context/sync.md`,
+Graded against the D3 rule above. Read: `plugins/harness-ops/skills/plugins/SKILL.md`, `context/sync.md`,
 `context/sync-install-enable.md`, `context/converge.md`, and the mutating calls in
-`scripts/sync-run.sh` (`run_cli`, `install_one`, `enable_one`). The plugin's `hooks/hooks.json`
-registers no `PreToolUse` hook, so no hook `ask` backs any step.
+`scripts/sync-run.sh` (`run_cli`, `install_one`, `enable_one`). The plugin ships no
+`hooks/hooks.json`, so no hook `ask` backs any step.
 
 | Mutating step | The line that stops it | Holds unattended? |
 |---|---|---|
@@ -354,25 +344,18 @@ registers no `PreToolUse` hook, so no hook `ask` backs any step.
 Verdict: **KEEP `true`.** The skill is graded as a whole, and no mutating step has a deterministic
 stop: `sync` mutates the fleet with no prompt by design ("`sync` is the on-demand and headless
 maintenance action with no such abort", sync-install-enable.md), its opt-ins (`--allow-downgrade`,
-`--install-new`, `--only-install`) are model-passable arguments, and `converge`'s gates are prose. `disable-model-invocation: true` stays in `SKILL.md`, so
-`git show HEAD:plugins/harness-ops/skills/plugins/SKILL.md | grep -c '^disable-model-invocation: true'`
-prints 1. What would flip it: a hook `ask` on the `claude plugin` mutating verbs this skill issues
+`--install-new`, `--only-install`) are model-passable arguments, and `converge`'s gates are prose. What would flip it: a hook `ask` on the `claude plugin` mutating verbs this skill issues
 that reaches a person in every mode (probed, as `disk-hygiene` did for its `apply` lane), or a split
-that leaves the model-invocable half read-only (`audit`). No `SKILL.md` or changelog change follows
-from a KEEP.
+that leaves the model-invocable half read-only (`audit`).
 
 ## Re-grade: `harness-ops:lanes` under the 2026-10-18 decision (#9710)
 
-Rule, from the owner's 2026-10-18 decision on
-[#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458) (D3, option b): a
-destructive-capable skill becomes model-invocable only if every destructive step provably stops for a
-person even when it runs unattended. A stop that is a model-passable flag or a prose instruction does
-not hold. Read: `plugins/harness-ops/skills/lanes/SKILL.md`, `context/config.md`,
+Graded against the D3 rule above. Read: `plugins/harness-ops/skills/lanes/SKILL.md`, `context/config.md`,
 `context/refresh.md`, `context/restart-consumer.md`, and the mutating calls in
 `scripts/lane-launcher.sh` (`refresh_repo_and_plugins`, `launch_lane`, `stop_lane_if_running`,
 `launch_cloud_lane`, `ensure_lane_worktree`, `_run_once_one`) and `scripts/restart-consumer.sh`.
-Neither script reads a confirmation from stdin, and the plugin's `hooks/hooks.json` registers no
-`PreToolUse` hook, so no hook `ask` backs any step.
+Neither script reads a confirmation from stdin, and the plugin ships no `hooks/hooks.json`, so no
+hook `ask` backs any step.
 
 | Mutating step | The line that stops it | Holds unattended? |
 |---|---|---|
@@ -392,12 +375,10 @@ Verdict: **KEEP `true`.** The skill is graded as a whole, and no mutating step h
 stop: `start` and `restart` pull, refresh the marketplace, stop sessions and launch
 `--permission-mode auto` lanes with no prompt, and `consume-restarts run` and `run-once` exist to run
 with no person present. The config-name scope guard and the run locks limit what runs; they do not
-ask anyone. `disable-model-invocation: true` stays in `SKILL.md`, so
-`git show HEAD:plugins/harness-ops/skills/lanes/SKILL.md | grep -c '^disable-model-invocation: true'`
-prints 1. What would flip it: a hook `ask` on `lane-launcher.sh` and `restart-consumer.sh` mutating
+ask anyone. What would flip it: a hook `ask` on `lane-launcher.sh` and `restart-consumer.sh` mutating
 actions that reaches a person in every mode (probed, as `disk-hygiene` did for its `apply` lane), or a
 split that leaves the model-invocable half read-only (`status`, `print-schedule` without
-`--write-script`, `consume-restarts check`). No `SKILL.md` or changelog change follows from a KEEP.
+`--write-script`, `consume-restarts check`).
 
 ## Cross-references
 
@@ -408,9 +389,8 @@ split that leaves the model-invocable half read-only (`status`, `print-schedule`
 - `skill-quality:check`: `listing-budget` (measurement) and check 24, the explicit-key criterion
   (enforcement: FAIL for a marketplace plugin skill, WARN elsewhere; class attribution is
   hand-verified against this doc, since only a `setup` skill's `true` is decidable by a static scan).
-- `playbooks:skill-authoring`: authoring-time pointers here ("Choosing the mode at authoring time"
-  for the mode, "Phrasing a chain to another skill" for the cross-skill phrasing rule this doc
-  leaves author-enforced).
+- `playbooks:skill-authoring` ("Skill-tool composition"): authoring-time pointers here for the mode
+  and for the cross-skill phrasing rule this doc leaves author-enforced.
 - Steering-lane provenance and lesson decision rows:
   `docs/upstream/aihero-course.md` (lane 8 section; the interim steering record dissolved into
   it at harvest).

@@ -132,6 +132,25 @@ function Write-StderrBanner {
     [Console]::Error.WriteLine('')
 }
 
+function Invoke-CatalogCheck {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory = $true)] $Entry,
+        [Parameter(Mandatory = $true)] [string] $ScriptPath,
+        [Parameter(Mandatory = $true)] [hashtable] $Arguments
+    )
+
+    $dispatch = Invoke-CheckWithTimeout -ScriptPath $ScriptPath -TimeoutSec (Get-CheckTimeoutSec -Arguments $Arguments) `
+        -Arguments $Arguments
+    if (-not $dispatch.ok) {
+        $dispatch.result = New-UnknownCheckResult -Entry $Entry `
+            -Summary "Check did not produce a valid result ($($dispatch.reason))." `
+            -ErrorReason $dispatch.reason -DurationMs ([int]$dispatch.elapsed_ms)
+    }
+    return $dispatch
+}
+
 $runStart = Get-Date
 $runId = $runStart.ToString('o')
 $runDate = $runStart.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
@@ -139,7 +158,6 @@ $runStamp = $runStart.ToUniversalTime().ToString('yyyy-MM-ddTHHmmssfffZ', [Globa
 $hostname = [System.Net.Dns]::GetHostName()
 $effectiveDry = $DryRun.IsPresent -or ($RunMode -eq 'first-run')
 $elevated = Test-IsElevated
-$osVersion = try { (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).Version } catch { 'unknown' }
 
 if ([string]::IsNullOrWhiteSpace($OutputBase)) { $OutputBase = Join-Path $env:USERPROFILE 'Documents\MachineHealth' }
 $OutputBase = [System.IO.Path]::GetFullPath($OutputBase)
@@ -206,15 +224,11 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
             }
             $checkArgs = Get-CheckArgument -CheckId $id -ScriptPath $scriptPath `
                 -MutedKeys (Get-MutedFindingKey -State $muteState -CheckId $id) -SampleSeconds $SampleSeconds
-            $dispatch = Invoke-CheckWithTimeout -ScriptPath $scriptPath -TimeoutSec (Get-CheckTimeoutSec -Arguments $checkArgs) `
-                -Arguments $checkArgs
+            $dispatch = Invoke-CatalogCheck -Entry $entry -ScriptPath $scriptPath -Arguments $checkArgs
+            $passResults.Add($dispatch.result)
             if ($dispatch.ok) {
-                $passResults.Add($dispatch.result)
                 Add-PassLog "check_ok id=$id severity=$($dispatch.result.severity) elapsed_ms=$($dispatch.elapsed_ms)"
             } else {
-                $passResults.Add((New-UnknownCheckResult -Entry $entry `
-                            -Summary "Check did not produce a valid result ($($dispatch.reason))." `
-                            -ErrorReason $dispatch.reason -DurationMs ([int]$dispatch.elapsed_ms)))
                 Add-PassLog "check_failed id=$id reason=$($dispatch.reason)"
             }
         }
@@ -229,6 +243,8 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
 }
 
 . (Join-Path $libRoot 'Get-ApprovalState.ps1')
+
+$osVersion = try { (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).Version } catch { 'unknown' }
 
 $guardWarnings = @()
 $stateLocation = Assert-StateBaseLocation -Path $StateBase -WarningVariable +guardWarnings -WarningAction SilentlyContinue
@@ -321,14 +337,12 @@ try {
 
     function Test-UserLoad {
         try {
-            if (-not ([System.Management.Automation.PSTypeName]'UserLoadInterop').Type) {
-                Add-Type -Namespace MH -Name UserLoadInterop -MemberDefinition @'
+            Add-Type -Namespace MH -Name UserLoadInterop -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)]
 public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
 [DllImport("kernel32.dll")] public static extern uint GetTickCount();
 '@
-            }
             $lii = New-Object MH.UserLoadInterop+LASTINPUTINFO
             $lii.cbSize = [System.Runtime.InteropServices.Marshal]::SizeOf($lii)
             if ([MH.UserLoadInterop]::GetLastInputInfo([ref]$lii)) {
@@ -342,11 +356,13 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     }
 
     $userLoaded = Test-UserLoad
-    if ($userLoaded -and -not $Force.IsPresent) {
-        Write-MachineHealthLog 'user_load_detected deferring_remediations'
-    } elseif ($userLoaded -and $Force.IsPresent) {
-        Write-MachineHealthLog 'user_load_detected force_override_engaged'
-        $userLoaded = $false
+    if ($userLoaded) {
+        if ($Force.IsPresent) {
+            Write-MachineHealthLog 'user_load_detected force_override_engaged'
+            $userLoaded = $false
+        } else {
+            Write-MachineHealthLog 'user_load_detected deferring_remediations'
+        }
     }
 
     $catalogPath = Join-Path $skillRoot 'catalog\checks.jsonc'
@@ -464,18 +480,12 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         $checkArgs = Get-CheckArgument -CheckId $entry.id -ScriptPath $scriptPath -RunLog $runLog `
             -BatteryReportPath $batteryReportPath -MutedKeys $muted -SampleSeconds $SampleSeconds
         Write-MachineHealthLog "check_dispatch id=$($entry.id) script=$($entry.script)"
-        $dispatch = Invoke-CheckWithTimeout -ScriptPath $scriptPath -TimeoutSec (Get-CheckTimeoutSec -Arguments $checkArgs) `
-            -Arguments $checkArgs
-
+        $dispatch = Invoke-CatalogCheck -Entry $entry -ScriptPath $scriptPath -Arguments $checkArgs
+        $checkResults.Add($dispatch.result)
         if (-not $dispatch.ok) {
-            $checkResults.Add((New-UnknownCheckResult -Entry $entry `
-                        -Summary "Check did not produce a valid result ($($dispatch.reason))." `
-                        -ErrorReason $dispatch.reason `
-                        -DurationMs ([int]$dispatch.elapsed_ms)))
             Write-MachineHealthLog ("check_failed id=$($entry.id) reason=$($dispatch.reason) " +
                 "elapsed_ms=$($dispatch.elapsed_ms)")
         } else {
-            $checkResults.Add($dispatch.result)
             Write-MachineHealthLog ("check_ok id=$($entry.id) severity=$($dispatch.result.severity) " +
                 "elapsed_ms=$($dispatch.elapsed_ms)")
         }
@@ -520,8 +530,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     }
 
     $remediationAttempts = [System.Collections.Generic.List[object]]::new()
-    $remediationsEnabled = (-not $effectiveDry) -and (-not $userLoaded) -and $stateWritable
-    $skipReason = if ($effectiveDry) { 'dry_run' } elseif ($userLoaded) { 'user_load' } elseif (-not $stateWritable) { 'state_location' } else { 'disabled' }
+    $skipReason = if ($effectiveDry) { 'dry_run' } elseif ($userLoaded) { 'user_load' } elseif (-not $stateWritable) { 'state_location' } else { $null }
+    $remediationsEnabled = $null -eq $skipReason
 
     $todoPath = Get-TodoPath -StateBase $StateBase
     $queuedTodoTitles = [System.Collections.Generic.List[string]]::new()
@@ -583,7 +593,7 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 
     $discoveredChecks = @()
     try {
-        $probes = @(Get-WindowsDiscoveryProbe)
+        $probes = @(Get-WindowsDiscoveryProbe -ExistingCheckId @($validatedChecks | ForEach-Object id))
         $discoveredChecks = @(Invoke-Discovery -Catalog $validatedChecks -ProbeResults $probes -MaxProposals 3)
     } catch {
         Write-MachineHealthLog "discovery_failed $($_.Exception.Message)"
@@ -776,7 +786,6 @@ $glanceRows
                 dry_run        = 'dry-run mode'
                 user_load      = 'user load detected'
                 state_location = 'state folder under a cloud sync root'
-                disabled       = 'no approvals in approvals.json'
             }[$skipReason]
             "_No remediations attempted ($reason)._"
         } else {
@@ -839,14 +848,7 @@ $glanceRows
         '_Elevation coverage not rendered._'
     }
 
-    $adminGatedCount = $elevated ? 0 : @(Get-ElevationMatrix).Count
-    $elevatedLabel = if ($elevated) {
-        'yes'
-    } elseif ($adminGatedCount -gt 0) {
-        "no - $adminGatedCount admin-gated capabilities skipped"
-    } else {
-        'no'
-    }
+    $elevatedLabel = $elevated ? 'yes' : "no - $(@(Get-ElevationMatrix).Count) admin-gated capabilities skipped"
 
     $replacements = @{
         '{{hostname}}'                 = $hostname

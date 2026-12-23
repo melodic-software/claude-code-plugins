@@ -62,8 +62,8 @@ fails, which it does for a file it cannot parse. Each failure prints as
 every author, not only Claude, once `/go-format:setup apply install-git-hooks [scope=local|shared]`
 registers it with the repository's hook manager (lefthook, husky or plain git hooks). Local scope
 stays in this clone; shared scope commits the copy under `.githooks/go-format/`.
-`/go-format:setup check` reports drift, and the SessionStart probe prints one line when the entry
-is missing, stale or edited.
+`/go-format:setup check` reports drift, and with plugin-diagnostics enabled its SessionStart probe
+prints one line when the entry is missing, stale or edited.
 
 When `goimports` is missing, the entry follows the check-placement convention: an agent commit
 fails with the install command, a person gets a one-line notice, and
@@ -79,7 +79,8 @@ fails with the install command, a person gets a one-line notice, and
 - **jq** on `PATH`. The session hook reads the file path with it. Absent: the row does nothing.
   [Install jq](https://jqlang.org/download/).
 - **goimports** on `PATH`. It is never downloaded on the fly; if it is not present, the session
-  hook skips the file, and the SessionStart probe reports the gap. For how to install it, see
+  hook skips the file, and the plugin-diagnostics SessionStart probe reports the gap when that
+  plugin is enabled. For how to install it, see
   [goimports: Overview](https://pkg.go.dev/golang.org/x/tools/cmd/goimports#pkg-overview).
 - **`go` on `PATH` (optional).** Used only to resolve the `-local` grouping
   prefix (`go list -m`). Absent: `goimports` still formats and orders imports, just
@@ -121,19 +122,8 @@ Then verify prerequisites with `/go-format:setup check`.
 ## Configuration
 
 There are no rules to configure. `goimports` runs with no consumer
-configuration to read. Two `userConfig` options tune the hooks themselves:
-
-| Option | Default | Effect |
-| -------- | --------- | -------- |
-| `go_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
-| `go_format_lint_gitignored` | `false` | Set `true` to also act on files the repository gitignores. |
-
-Set it interactively with `/plugin configure go-format@<marketplace>`, or headless on the
-install command:
-
-```shell
-claude plugin install go-format@<marketplace> --config go_format_enabled=false
-```
+configuration to read. The options in the Options reference below tune the hooks
+themselves; set `go_format_enabled` to `false` for a clean no-op.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

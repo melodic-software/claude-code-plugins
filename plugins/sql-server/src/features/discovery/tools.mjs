@@ -1,5 +1,6 @@
 import { describeEnvironment } from '../../kernel/config/describe.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
+import { anyTruncated, displayName, notVisible, padSets, toObjects } from '../../kernel/session/result-sets.mjs';
 import { DATABASE_SCOPE, DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_DATABASES, listObjects, listSchemas } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
@@ -115,15 +116,6 @@ export const DISCOVERY_TOOLS = [
   },
 ];
 
-const toObjects = ({ columns, rows }) => rows.map((row) => Object.fromEntries(columns.map((column, i) => [column, row[i]])));
-
-const NO_ROWS = Object.freeze({ columns: [], rows: [], truncated: false });
-const padSets = (sets, count) => Array.from({ length: count }, (_, i) => sets[i] ?? NO_ROWS);
-const anyTruncated = (sets) => sets.some((set) => set.truncated);
-/** The server answered, and its answer holds no such object. */
-const notVisible = (message) => Object.assign(new Error(message), { outcome: 'server-error' });
-const displayName = (schema, name) => (schema === undefined ? name : `${schema}.${name}`);
-
 const AZURE_SQL_DATABASE = 5;
 /**
  * Where an Azure SQL Database server lists its databases: a user database's sys.databases shows
@@ -167,8 +159,7 @@ export const discoveryOperations = (session) => ({
     // master lists every database, which public's VIEW ANY DATABASE shows to all: only the row cap cuts it.
     // https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#remarks
     const [server] = padSets(sets, 1);
-    const names = toObjects(server).map((row) => row.name);
-    return server.truncated ? { names, complete: false, reason: ROW_CAP_REASON } : { names, complete: true };
+    return judged({ names: toObjects(server).map((row) => row.name), truncated: server.truncated }, 1);
   },
 
   async listObjects({ database, schemas = [] }, { signal, startedAt } = {}) {

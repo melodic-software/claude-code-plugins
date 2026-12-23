@@ -123,17 +123,11 @@ function Invoke-KevFetch {
         [string] $LogPath
     )
 
-    Write-EgressLogLine -LogPath $LogPath -Kind 'GET' -Uri $script:CisaKevUrl
-
     $tempPath = "$CachePath.download"
+    $received = $false
     try {
-        $fetchParams = @{
-            Uri         = $script:CisaKevUrl
-            OutFile     = $tempPath
-            TimeoutSec  = 30
-            ErrorAction = 'Stop'
-        }
-        Invoke-WebRequest @fetchParams | Out-Null
+        Invoke-AllowlistedWeb -Uri $script:CisaKevUrl -OutFile $tempPath -TimeoutSec 30 -LogPath $LogPath | Out-Null
+        $received = $true
         $downloaded = Get-Content -LiteralPath $tempPath -Raw -ErrorAction Stop |
             ConvertFrom-Json -ErrorAction Stop
 
@@ -145,7 +139,7 @@ function Invoke-KevFetch {
         return @{ Data = $downloaded; Error = $null }
     } catch {
         $message = $_.Exception.Message
-        Write-EgressLogLine -LogPath $LogPath -Kind 'FAIL' -Uri $script:CisaKevUrl -Message $message
+        if ($received) { Write-EgressLogLine -LogPath $LogPath -Kind 'FAIL' -Uri $script:CisaKevUrl -Message $message }
         Write-Warning "Get-CisaKevCache: fetch failed; keeping prior cache. $message"
         if (Test-Path -LiteralPath $tempPath) {
             Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue

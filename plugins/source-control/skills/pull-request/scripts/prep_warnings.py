@@ -218,10 +218,6 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _match_corpus_trigger(path: str, pattern: str) -> bool:
-    return fnmatch.fnmatchcase(path, pattern)
-
-
 def corpus_triggers(paths: list[str]) -> list[str]:
     lines: list[str] = []
     for path in sorted(paths):
@@ -229,7 +225,7 @@ def corpus_triggers(paths: list[str]) -> list[str]:
         while normalized.startswith("./"):
             normalized = normalized[2:]
         for pattern, reason in CORPUS_TRIGGER_PATTERNS:
-            if _match_corpus_trigger(normalized, pattern):
+            if fnmatch.fnmatchcase(normalized, pattern):
                 lines.append(
                     f"corpus-trigger {path}: {reason}; prefer a minimal standalone PR"
                     " when possible so review rounds do not repeatedly pay full-corpus CI"

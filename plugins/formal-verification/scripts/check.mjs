@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { escapes, fileState } from "../lib/config-cascade.mjs";
 import { parse } from "../lib/yaml-subset.mjs";
-import { resolveSettings } from "./settings.mjs";
+import { isMain, resolveSettings } from "./settings.mjs";
 
 export const SECTIONS = [
   "Property",
@@ -62,7 +61,7 @@ const tokens = (pattern) => {
   return out;
 };
 
-export const globMatch = (pattern, path) => {
+const compileGlob = (pattern) => {
   const toks = tokens(pattern);
   const m = toks.length;
   const mid = m + 1;
@@ -77,27 +76,30 @@ export const globMatch = (pattern, path) => {
     }
     return set;
   };
-  let states = close(new Set([0]));
-  for (const c of path) {
-    const next = new Set();
-    for (const s of states) {
-      const i = s >= mid ? s - mid : s;
-      if (i === m) continue;
-      const tok = toks[i];
-      if (tok.t === "dirs") {
-        if (c === "/") next.add(i);
-        else next.add(mid + i);
-      } else if (tok.t === "lit" ? tok.c === c : tok.t === "one" && c !== "/") next.add(i + 1);
-      else if (tok.t === "seg" && c !== "/") next.add(i);
-      else if (tok.t === "all") next.add(i);
+  return (path) => {
+    let states = close(new Set([0]));
+    for (const c of path) {
+      const next = new Set();
+      for (const s of states) {
+        const i = s >= mid ? s - mid : s;
+        if (i === m) continue;
+        const tok = toks[i];
+        if (tok.t === "dirs") {
+          if (c === "/") next.add(i);
+          else next.add(mid + i);
+        } else if (tok.t === "lit" ? tok.c === c : tok.t === "one" && c !== "/") next.add(i + 1);
+        else if (tok.t === "seg" && c !== "/") next.add(i);
+        else if (tok.t === "all") next.add(i);
+      }
+      if (next.size === 0) return false;
+      states = close(next);
     }
-    if (next.size === 0) return false;
-    states = close(next);
-  }
-  return states.has(m);
+    return states.has(m);
+  };
 };
+export const globMatch = (pattern, path) => compileGlob(pattern)(path);
 const matcher = (pattern) => {
-  if (/[*?]/.test(pattern)) return (file) => globMatch(pattern, file);
+  if (/[*?]/.test(pattern)) return compileGlob(pattern);
   const plain = pattern.replace(/\/+$/, "");
   return (file) => file === plain || file.startsWith(`${plain}/`);
 };
@@ -230,22 +232,26 @@ const checkSkill = (projectDir, dir, ctx, report) => {
   for (const p of problems) fail(p);
   if (problems.length) return;
   const run = found.get("Run") ?? "";
+  const known = new Map();
+  const exists = (commit) => {
+    if (!known.has(commit)) known.set(commit, git(projectDir, ["cat-file", "-e", `${commit}^{commit}`]).ok);
+    return known.get(commit);
+  };
+  const isAncestor = (commit, ref) => exists(commit) && git(projectDir, ["merge-base", "--is-ancestor", commit, ref]).ok;
   for (const entry of data.checks) {
     const at = `check ${q(entry.id)}`;
     if (hasBody && !givesCommand(run, entry.command)) fail(`${at}: no run command: ## Run does not give its command on a line of its own`);
-    const known = git(projectDir, ["cat-file", "-e", `${entry.commit}^{commit}`]).ok;
-    const ancestor = known && git(projectDir, ["merge-base", "--is-ancestor", entry.commit, "HEAD"]).ok;
+    const ancestor = isAncestor(entry.commit, "HEAD");
     if (!ancestor) fail(`${at}: sync commit ${entry.commit} is not an ancestor of HEAD`);
     if (ctx.defaultRef)
       for (const [label, commit] of [["sync commit", entry.commit], ["seeded-break commit", entry.seeded_break.commit]]) {
-        const onDefault = git(projectDir, ["cat-file", "-e", `${commit}^{commit}`]).ok && git(projectDir, ["merge-base", "--is-ancestor", commit, ctx.defaultRef]).ok;
-        if (!onDefault) fail(`${at}: ${label} ${commit} is not on the default branch ${q(ctx.defaultLabel)}; a squash or rebase merge will discard it`);
+        if (!isAncestor(commit, ctx.defaultRef)) fail(`${at}: ${label} ${commit} is not on the default branch ${q(ctx.defaultLabel)}; a squash or rebase merge will discard it`);
       }
-    for (const pattern of entry.covers)
-      if (!ctx.headFiles.some(matcher(pattern))) fail(`${at}: covered path ${q(pattern)} is missing at HEAD`);
+    const tests = entry.covers.map(matcher);
+    for (const [i, pattern] of entry.covers.entries())
+      if (!ctx.headFiles.some(tests[i])) fail(`${at}: covered path ${q(pattern)} is missing at HEAD`);
     if (!ancestor) continue;
     const changed = lines(git(projectDir, ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", "-z", entry.commit, "HEAD"]).out);
-    const tests = entry.covers.map(matcher);
     const stale = changed.filter((f) => tests.some((t) => t(f))).sort();
     if (stale.length === 0) continue;
     const mode = entry.on_stale ?? ctx.onStale;
@@ -279,7 +285,6 @@ export const check = (projectDir, targets = [], { home, skillsDir: skillsOption,
   if (outside(skillsDir)) {
     out.push(`FAIL settings: the skills folder ${q(skillsRel)} is outside the repository`);
   } else {
-    ctx.headFiles = lines(git(projectDir, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).out);
     entries = kind(skillsDir) === "dir" || kind(skillsDir) === "link" ? readdirSync(skillsDir).sort() : [];
     for (const t of targets) {
       const d = resolvePath(projectDir, t);
@@ -293,6 +298,7 @@ export const check = (projectDir, targets = [], { home, skillsDir: skillsOption,
       if (kind(join(d, "sync.yaml")) !== null || kind(join(d, "model")) === "dir")
         report("WARN", e, "verification skill outside the contract: it holds a sync.yaml or model/ but is not named formal-<area>");
     }
+    if (dirs.length) ctx.headFiles = lines(git(projectDir, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).out);
     for (const d of [...dirs].sort()) checkSkill(projectDir, d, ctx, report);
   }
   for (const layer of settings.layers) for (const error of layer.errors ?? []) out.push(`WARN settings: ${q(error)}`);
@@ -303,15 +309,7 @@ export const check = (projectDir, targets = [], { home, skillsDir: skillsOption,
   return { code: failures ? 1 : 0, out };
 };
 
-const realPath = (p) => {
-  try {
-    return realpathSync(p);
-  } catch {
-    return resolvePath(p);
-  }
-};
-
-if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   let parsed;
   try {
     parsed = parseArgs({

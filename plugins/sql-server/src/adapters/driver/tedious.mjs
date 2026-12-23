@@ -205,7 +205,7 @@ export function createTediousDriver({ load = loadTedious, readFile } = {}) {
       } catch {
         throw new DriverError('the driver refused the connection settings', { kind: 'config' });
       }
-      const state = track(connection);
+      const wrapped = wrap(tedious, connection, track(connection));
       let loginNumber;
       connection.on('errorMessage', (message) => {
         loginNumber = selectLoginErrorNumber(loginNumber, message?.number);
@@ -215,7 +215,7 @@ export function createTediousDriver({ load = loadTedious, readFile } = {}) {
         const onAbort = () => {
           if (settled) return;
           settled = true;
-          reject(new DriverError('the connection attempt was abandoned', { kind: 'aborted', closed: wrap(tedious, connection, state).close() }));
+          reject(new DriverError('the connection attempt was abandoned', { kind: 'aborted', closed: wrapped.close() }));
         };
         if (signal?.aborted) {
           onAbort();
@@ -228,10 +228,10 @@ export function createTediousDriver({ load = loadTedious, readFile } = {}) {
           settled = true;
           if (error) {
             const classified = classifyConnectError(error, loginNumber);
-            classified.closed = wrap(tedious, connection, state).close();
+            classified.closed = wrapped.close();
             reject(classified);
           } else {
-            resolve(wrap(tedious, connection, state));
+            resolve(wrapped);
           }
         });
       });

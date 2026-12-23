@@ -155,19 +155,6 @@ The formatting and linting rules come from the
 `PSScriptAnalyzerSettings.psd1` already in your repository, which the entries read
 automatically. To change the rules, edit that file.
 
-One behavior knob is exposed as a native `userConfig` option:
-
-| Option | Default | Effect |
-|--------|---------|--------|
-| `powershell_format_enabled` | `true` | Toggle for the session-start probe; set `false` for a clean no-op. |
-
-Set it interactively with `/plugin configure powershell-format@<marketplace>`, or headless
-on the install command:
-
-```shell
-claude plugin install powershell-format@<marketplace> --config powershell_format_enabled=false
-```
-
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
 ### Options reference

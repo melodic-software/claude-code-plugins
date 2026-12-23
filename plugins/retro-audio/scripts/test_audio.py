@@ -124,6 +124,17 @@ class AudioTest(unittest.TestCase):
         samples = mml.render_mml("t120 l4 [c]3", "gameboy", rate=22050)
         self.assertAlmostEqual(len(samples) / 22050, 1.5, delta=0.01)
 
+    def test_repeated_tones_match_and_repeated_noise_keeps_advancing(self):
+        tones = mml.render_mml("t120 l8 [c r]2 c", "gameboy", rate=22050)
+        half = 2 * round(0.25 * 22050)
+        self.assertEqual(tones[:half], tones[half : 2 * half])
+        noise = mml.render_mml("t120 l4 [n]2", "gameboy", rate=22050)
+        half = len(noise) // 2
+        self.assertNotEqual(noise[:half], noise[half:])
+
+    def test_zero_attack_starts_at_full_level(self):
+        self.assertEqual(tone.envelope(0.0, 0.0, 0.1, 0.1), 1.0)
+
     def test_campfire_score_renders(self):
         score = (ROOT / "examples" / "campfire.mml").read_text()
         samples = mml.render_mml(score, "gameboy", rate=22050)

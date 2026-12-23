@@ -29,6 +29,8 @@ if [[ "${1:-}" == --resolve ]]; then
 fi
 checks_init pre-commit "$@" || exit 0
 if [[ " $CHECKS_ARGS " == *" --resolve "* ]]; then
+  # shellcheck disable=SC2034 # read by adapters.sh
+  SP_WANT_DETAIL=1
   rt_print lint "$PWD" ${resolve[@]+"${resolve[@]}"}
   exit 0
 fi
@@ -57,16 +59,15 @@ for ((i = 0; i < RT_GN; i++)); do
   whole=()
   for f in "${RT_FILES[@]}"; do
     if [[ -f "$f" && ! -L "$f" ]]; then
-      if [[ "$CHECKS_MODE" == pre-commit ]] && checks_partly_staged "$f"; then
-        rt_lint_index "$f" >"$CHECKS_TMP/index" 2>&1
-        rt_normalize "$CHECKS_TMP/index" "$?" >>"$contract" || failed=1
-      else
+      if ! checks_partly_staged "$f"; then
         whole+=("$f")
+        continue
       fi
-    elif checks_staged_gone "$f"; then
-      rt_lint_index "$f" >"$CHECKS_TMP/index" 2>&1
-      rt_normalize "$CHECKS_TMP/index" "$?" >>"$contract" || failed=1
+    elif ! checks_staged_gone "$f"; then
+      continue
     fi
+    rt_lint_index "$f" >"$CHECKS_TMP/index" 2>&1
+    rt_normalize "$CHECKS_TMP/index" "$?" >>"$contract" || failed=1
   done
   if ((${#whole[@]})); then
     rt_lint "${whole[@]}" >>"$contract" || failed=1

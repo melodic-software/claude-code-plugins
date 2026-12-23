@@ -93,7 +93,7 @@ for label in "${requested[@]+"${requested[@]}"}"; do
 done
 if ((status_named)); then
   fields=""
-  if wit_gh_capture read api -H "X-GitHub-Api-Version: 2026-03-10" "orgs/${target_repo%%/*}/issue-fields" \
+  if wit_gh_capture read api -H "$WIT_GH_FIELDS_API_HEADER" "orgs/${target_repo%%/*}/issue-fields" \
     --jq '.[] | select(.name == "Work status") | "\(.id) \(.options[]?.name)"'; then
     fields="$WIT_GH_OUT"
   elif [[ "$WIT_GH_ERR" != *"HTTP 404"* ]]; then
@@ -104,7 +104,6 @@ if ((status_named)); then
     status_field="${fields%% *}"
     options="$(cut -d' ' -f2- <<<"$fields")"
     kept="" dropped="" held="" picked=""
-    IFS=',' read -ra requested <<<"$labels"
     for label in "${requested[@]+"${requested[@]}"}"; do
       state="${label#status: }"
       roles="$(wit_hold_role_names "$label")"
@@ -196,10 +195,10 @@ ensure_hold_label() {
     err="$WIT_GH_ERR" failed=make
     wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
   fi
+  labels="$(tr ',' '\n' <<<"$labels" | grep -vxF -- "$hold_label" | paste -sd, -)"
   if [[ "$hold_label" != "$human" ]]; then
     printf 'create-item: could not %s %s (%s); holding the item with %s instead\n' \
       "$failed" "$hold_label" "${err:0:300}" "$human" >&2
-    labels="$(tr ',' '\n' <<<"$labels" | grep -vxF -- "$hold_label" | paste -sd, -)"
     labels="${labels:+$labels,}$human"
     hold_label="$human"
     ensure_hold_label
@@ -208,7 +207,6 @@ ensure_hold_label() {
   ((! keep_hold)) || held_by="and applying it after the create, since under status_trust its Work status holds only for a trusted actor"
   printf 'create-item: could not %s %s (%s); creating the item without it, %s\n' \
     "$failed" "$hold_label" "${err:0:300}" "$held_by" >&2
-  labels="$(tr ',' '\n' <<<"$labels" | grep -vxF -- "$hold_label" | paste -sd, -)"
   unsecured_hold="$hold_label"
   hold_label=""
 }
@@ -275,7 +273,7 @@ fi
 if [[ -n "$status_value" ]]; then
   field_body="$(jq -n -c --argjson field "$status_field" --arg value "$status_value" '{issue_field_values: [{field_id: $field, value: $value}]}')" ||
     exit "$EX_INTERNAL"
-  if ! wit_gh_capture write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
+  if ! wit_gh_capture write api -X POST -H "$WIT_GH_FIELDS_API_HEADER" \
     "repos/$target_repo/issues/$number/issue-field-values" --input - <<<"$field_body"; then
     extra_hold=""
     if [[ -n "$unsecured_hold" ]] && ! grep -qixF -- "$unsecured_hold" <<<"${dropped//,/$'\n'}"; then
@@ -329,22 +327,20 @@ if [[ -n "$status_value" ]]; then
   fi
 fi
 
-labels="$requested_labels"
-target_native_status="$native_status"
-if [[ -z "$target_native_status" && -n "$labels" ]]; then
+if [[ -z "$native_status" && -n "$requested_labels" ]]; then
   ready_a="$(printf '%s' "${WIT_AUTONOMOUS_ELIGIBLE_LABEL:-$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL}" | tr '[:upper:]' '[:lower:]')"
   ready_s="$(printf '%s' "${WIT_SESSION_OWNED_LABEL:-$WIT_DEFAULT_SESSION_OWNED_LABEL}" | tr '[:upper:]' '[:lower:]')"
-  IFS=',' read -ra created_labels <<<"$labels"
+  IFS=',' read -ra created_labels <<<"$requested_labels"
   for label in ${created_labels[@]+"${created_labels[@]}"}; do
     label_lc="$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')"
     if [[ "$label_lc" == "$ready_a" || "$label_lc" == "$ready_s" || "$label_lc" == "status: ready" ]]; then
-      target_native_status="Todo"
+      native_status="Todo"
       break
     fi
   done
 fi
-if [[ -n "$target_native_status" ]]; then
-  wit_gh_try_set_native_status "${target_repo%%/*}" "${target_repo##*/}" "$number" "$target_native_status" || true
+if [[ -n "$native_status" ]]; then
+  wit_gh_try_set_native_status "${target_repo%%/*}" "${target_repo##*/}" "$number" "$native_status" || true
 fi
 
 wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"

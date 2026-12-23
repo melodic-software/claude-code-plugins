@@ -55,14 +55,11 @@ function Get-AppLaunch {
         if ($App.InstallDir -and ($App.InstallDir.Split('\', [StringSplitOptions]::RemoveEmptyEntries).Count -gt $minimumInstallDirDepth)) {
             $dir = $App.InstallDir + '\'
         }
-        $matchesApp = {
-            param([string] $Path)
-            if (-not $Path) { return $false }
-            ($exe -and $Path -eq $exe) -or ($dir -and $Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase))
-        }
         $hasRecord = [bool]($exe -or $dir)
         foreach ($entry in $UserAssist) {
-            if ($entry.LastRun -and (& $matchesApp $entry.Path)) {
+            if (-not $entry.LastRun -or -not $entry.Path) { continue }
+            if (($exe -and $entry.Path -eq $exe) -or
+                ($dir -and $entry.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase))) {
                 $launches.Add([pscustomobject]@{ At = $entry.LastRun; Source = 'userassist' })
             }
         }
