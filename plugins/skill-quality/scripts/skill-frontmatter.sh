@@ -185,7 +185,6 @@ skill_frontmatter::text_field() {
   skill_frontmatter::strip_quotes "$(skill_frontmatter::field "$1")"
 }
 
-# Prints true or false, or nothing for a value (quoted ones included) that is not a boolean.
 skill_frontmatter::bool() {
   local val="$1"
   val="${val#"${val%%[![:space:]]*}"}"
@@ -201,8 +200,6 @@ skill_frontmatter::extract_triggers() {
   sed "s/\\([[:alpha:]]\\)'\\([[:alpha:]]\\)/\\1\\2/g" 2>/dev/null | grep -oE "'[^']+'" 2>/dev/null | sort -u
 }
 
-# Sets SKILLS_ROOT. Returns 1 when nothing names a root, and 2 when the root is
-# relative with nothing to anchor it; SKILLS_ROOT then holds the relative path.
 skill_settings::skills_root() {
   local git_root="" anchor
   [[ "$1" == 1 ]] && git_root="$2"
@@ -223,8 +220,6 @@ SETTINGS_LIB="${BASH_SOURCE[0]%/*}/../lib"
 SETTINGS_ROOT=""
 SETTINGS_LAYERS=()
 
-# <report> is the caller's one-argument message function; <fallback> ends the
-# message for a convention-home pointer that does not resolve.
 skill_settings::load_layers() {
   local root="$1" report="$2" fallback="$3" home
   SETTINGS_ROOT="$root"
@@ -242,8 +237,6 @@ skill_settings::load_layers() {
   SETTINGS_LAYERS=("$home/skill-quality.yaml" "$home/skill-quality.local.yaml")
 }
 
-# Sets SETTING_VALUE and SETTING_LAYER. Call it in the current shell, so the
-# caller's <report> can count.
 # shellcheck disable=SC2034  # both are read by the sourcing script
 skill_settings::resolve() {
   local key="$1" default="$2" max="$3" report="$4" rel value status

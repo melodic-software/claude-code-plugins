@@ -1045,7 +1045,6 @@ precompute_readonly_line() {
 
 # shellcheck disable=SC2016  # single quotes are deliberate: backticks and $ are literal regex, not shell expansion
 FENCE_RE='^(```+)([^`]*)$'
-# Reads one left-trimmed line. FENCE_LEN is the open fence's tick count, 0 outside one.
 fence_step() {
   local ticks
   FENCE_EVENT=""

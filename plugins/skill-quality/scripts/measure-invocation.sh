@@ -148,9 +148,9 @@ resolve_skill_md() {
 }
 
 read_query() {
-  IFS=$'\x1f' read -r -d '' id split expect < <(
-    jq -j ".queries[$2] | [.id, .split, .expect_trigger] | map(tostring) | join(\"\u001f\")" "$1"
-  )
+  id="$(jq -r ".queries[$2].id" "$1")"
+  split="$(jq -r ".queries[$2].split" "$1")"
+  expect="$(jq -r ".queries[$2].expect_trigger" "$1")"
   request="$(jq -r ".queries[$2].request" "$1")"
 }
 
@@ -612,14 +612,12 @@ cmd_emit() {
   note "runs per case: $runs ($layer)"
   local f root missing=0
   local -a files
-  local -A rivals_of=()
   mapfile -t files < <(probe_files "$dir")
   root="$(repo_root)"
   for f in "${files[@]}"; do
     local p
-    local -a need=()
-    rivals_of["$f"]="$(rival_plugins "$f" "$root")"
-    [[ -n "${rivals_of[$f]}" ]] && mapfile -t need <<<"${rivals_of[$f]}"
+    local -a need
+    mapfile -t need < <(rival_plugins "$f" "$root")
     ((${#need[@]})) && need+=("$(jq -r '.plugin // empty' "$f")")
     for p in "${need[@]}"; do
       if [[ ! -d "$root/plugins/$p" ]]; then
@@ -636,7 +634,7 @@ cmd_emit() {
   out_abs="$(cd "$out" && pwd -P)" || return 2
   root_abs="$(cd "$root" && pwd -P)" || return 2
   for f in "${files[@]}"; do
-    if [[ -n "${rivals_of[$f]}" && "$out_abs" != "$root_abs"/* ]]; then
+    if [[ -n "$(rival_plugins "$f" "$root")" && "$out_abs" != "$root_abs"/* ]]; then
       printf 'Error: emit-plugin-eval: %s lists cross-plugin rivals, so <out-dir> must sit inside %s; the CLI loads a case'"'"'s plugins only from inside the run target\n' "$f" "$root_abs" >&2
       ((made)) && rmdir "$out" 2>/dev/null
       exit 2
@@ -647,8 +645,8 @@ cmd_emit() {
     skill="$(jq -r '.skill' "$f")"
     plugin="$(jq -r '.plugin // empty' "$f")"
     leaf="${skill#*:}"
-    local -a rivals=()
-    [[ -n "${rivals_of[$f]}" ]] && mapfile -t rivals <<<"${rivals_of[$f]}"
+    local -a rivals
+    mapfile -t rivals < <(rival_plugins "$f" "$root")
     if ((${#rivals[@]})); then
       local -a paths
       paths=("$(rel_path "$out_abs/_" "$(cd "$root/plugins/$plugin" && pwd -P)")") || return 2
