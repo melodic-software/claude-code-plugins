@@ -168,6 +168,7 @@ EOF
   chmod +x "$STUB/gh"
   run_create() {
     : >"$STUB/calls.log"
+    rm -f "$STUB/field.json" "$STUB/label-read"
     (cd "$PROJECT" && CLAUDE_PROJECT_DIR="$PROJECT" GH_STUB_DIR="$STUB" WIT_WRITE_SPACING_S="${WIT_WRITE_SPACING_S:-0}" PATH="$STUB:$PATH" bash "$S" "$@")
   }
 
@@ -197,7 +198,6 @@ EOF
     "api -X POST -H X-GitHub-Api-Version: 2026-03-10 repos/o/r/issues/42/issue-field-values --input -"
   assert_eq "create-item with a Work status field writes needs-human, the hold, as the value" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
   assert_eq "create-item writes the value to the captured Work status field id" "48484079" "$(jq -r '.issue_field_values[0].field_id' "$STUB/field.json")"
-  rm -f "$STUB/field.json"
   GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=captured run_create --title t --body b --labels a,needs-human --repo o/r >/dev/null
   rc=$?
   CALLS="$(<"$STUB/calls.log")"
@@ -208,21 +208,17 @@ EOF
     "api --method DELETE repos/o/r/issues/42/labels/needs-human"
   assert_eq "create-item against the captured Work status options writes needs-human, the hold, as the value" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
   assert_eq "create-item against the captured Work status options writes to field 48484079" "48484079" "$(jq -r '.issue_field_values[0].field_id' "$STUB/field.json")"
-  rm -f "$STUB/field.json"
   OUT="$(WIT_HOLD_STATES_JSON='["parked"]' GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=ready,parked run_create --title t --body b --labels a,status:\ ready,status:\ parked --repo o/r)"
   assert_eq "create-item writes a configured hold state, not the first status, as the value" "parked" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
-  rm -f "$STUB/field.json"
   OUT="$(WIT_HOLD_STATES_JSON='["parked"]' GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=parked run_create --title t --body b --labels a,parked --repo o/r)"
   CALLS="$(<"$STUB/calls.log")"
   assert_contains "create-item reads a bare configured hold state as a status name" "$CALLS" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
   assert_eq "create-item writes a bare configured hold state to the field" "parked" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
-  rm -f "$STUB/field.json"
   OUT="$(WIT_HOLD_STATES_JSON='["parked"]' GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=ready,needs-human run_create --title t --body b --labels status:\ ready,needs-human --repo o/r)"
   assert_eq "create-item holds on the configured hold states alone, not the default list" "ready" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
   assert_contains "create-item keeps a role label whose option is no configured hold state" "$(<"$STUB/calls.log")" \
     "-f labels[]=needs-human"
-  rm -f "$STUB/field.json"
   OUT="$(WIT_OWNER_DECISION_LABEL=awaiting-owner GH_STUB_OPTIONS=ready,needs-owner-decision run_create --title t --body b --labels a,status:\ ready,awaiting-owner --repo o/r)"
   assert_eq "create-item writes a remapped owner-decision label as that role's option" "needs-owner-decision" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
   assert_contains "create-item holds an owner-decision item with the owner-decision role label" "$(<"$STUB/calls.log")" \
@@ -271,47 +267,35 @@ EOF
   OUT="$(WIT_HOLD_LABELS_JSON='["Needs-Owner-Decision"]' GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision --repo o/r)"
   assert_contains "create-item matches the owner-decision hold label in any letter case" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-owner-decision --jq .number"
-  rm -f "$STUB/field.json"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_OPTIONS=ready,needs-human run_create --title t --body b --labels gated --repo o/r)"
   assert_eq "create-item writes a lone remapped human-gated label as that role's option" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
-  rm -f "$STUB/field.json"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["needs-human","gated"]' GH_STUB_OPTIONS=ready,gated run_create --title t --body b --labels status:\ ready,needs-human --repo o/r)"
   assert_eq "create-item writes a default human-gated label as the remapped option" "gated" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
-  rm -f "$STUB/field.json"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["gated"]' GH_STUB_OPTIONS=ready,needs-human run_create --title t --body b --labels gated --repo o/r)"
   assert_contains "create-item keeps a role label whose other name is no configured hold state" "$(<"$STUB/calls.log")" \
     "-f labels[]=gated"
   assert_eq "create-item writes no field value for that role label" "absent" "$([[ -f "$STUB/field.json" ]] && echo present || echo absent)"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL='status: gated' WIT_HOLD_STATES_JSON='["needs-human","status: gated"]' GH_STUB_OPTIONS=ready,gated run_create --title t --body b --labels status:\ gated --repo o/r)"
   assert_contains "create-item keeps a prefixed role label whose bare option is no hold state" "$(<"$STUB/calls.log")" \
     "-f labels[]=status: gated"
   assert_eq "create-item writes no field value for that prefixed role label" "absent" "$([[ -f "$STUB/field.json" ]] && echo present || echo absent)"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["needs-human","gated"]' GH_STUB_OPTIONS=ready,gated run_create --title t --body b --labels status:\ needs-human --repo o/r)"
   assert_eq "create-item writes a prefixed default human-gated label as the remapped option" "gated" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
-  rm -f "$STUB/field.json" "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["parked"]' GH_STUB_OPTIONS=ready,gated run_create --title t --body b --labels status:\ needs-human --repo o/r)"
   assert_contains "create-item keeps a prefixed default human-gated label when no role option holds" "$(<"$STUB/calls.log")" \
     "-f labels[]=status: needs-human"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["needs-human"]' GH_STUB_OPTIONS=ready,gated run_create --title t --body b --labels gated --repo o/r)"
   assert_contains "create-item keeps a role label matching an option that is no configured hold state" "$(<"$STUB/calls.log")" \
     "-f labels[]=gated"
   assert_eq "create-item writes no field value for that option" "absent" "$([[ -f "$STUB/field.json" ]] && echo present || echo absent)"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["gated"]' GH_STUB_OPTIONS=needs-human,gated run_create --title t --body b --labels needs-human --repo o/r)"
   assert_eq "create-item writes the role option that is a configured hold state when both names are options" "gated" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
-  rm -f "$STUB/field.json"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["needs-human","gated"]' GH_STUB_OPTIONS=needs-human,gated run_create --title t --body b --labels gated --repo o/r)"
   assert_eq "create-item writes a role label's own option first when both names are hold states" "gated" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
-  rm -f "$STUB/field.json" "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_OPTIONS=ready run_create --title t --body b --labels a,status:\ ready,gated --repo o/r)"
   assert_contains "create-item keeps a role label when neither name is an option" "$(<"$STUB/calls.log")" \
     "-f labels[]=a -f labels[]=gated"
   assert_eq "create-item still writes the named status when neither role name is an option" "ready" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
-  rm -f "$STUB/field.json"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HOLD_STATES_JSON='["parked"' GH_STUB_VERSION=2.45.0 run_create --title t --body b --labels a --repo o/r 2>/dev/null)"
   assert_eq "create-item exits 1 when the hold states are not JSON" "1" "$?"
   assert_not_contains "create-item creates nothing when the hold states are not JSON" "$(cat "$STUB/calls.log" 2>/dev/null)" "repos/o/r/issues"
@@ -321,7 +305,6 @@ EOF
   assert_eq "create-item emits the created item after a failed hold-state write" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "create-item applies the dropped status names as labels when the Work status write fails" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-human"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=needs-spec GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-spec --repo o/r 2>/dev/null)"
   assert_eq "create-item exits 1 when a remapped repo's hold-state field write fails" "1" "$?"
   assert_contains "create-item creates a held item with the human-gated role label" "$(<"$STUB/calls.log")" \
@@ -329,18 +312,15 @@ EOF
   assert_contains "create-item applies the dropped status names after a failed hold-state write" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-spec"
   assert_not_contains "create-item keeps the human-gated label after a failed hold-state write" "$(<"$STUB/calls.log")" "--method DELETE"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HOLD_STATES_JSON='["Needs-Human"]' GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=Needs-Human GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,Needs-Human --repo o/r 2>/dev/null)"
   assert_contains "create-item adds the human-gated label when the hold state it drops is spelled in another case" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=needs-spec GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' GH_STUB_ADD_LABELS_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-spec --repo o/r 2>"$STUB/err")"
   rc=$?
   assert_contains "create-item still holds the item with the human-gated label when both later writes fail" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=gated --jq .number"
   assert_eq "create-item exits 1 when both later writes fail" "1" "$rc"
   assert_eq "create-item prints the item when both later writes fail" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
-  rm -f "$STUB/calls.log"
   OUT="$(GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-human run_create --title t --body b --labels a,needs-human --repo o/r)"
   CALLS="$(<"$STUB/calls.log")"
   assert_contains "create-item on the native path checks the hold label exists" "$CALLS" "api repos/o/r/labels/needs-human"
@@ -350,7 +330,6 @@ EOF
   assert_eq "create-item on the native path makes a missing hold label, then creates the item" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "create-item on the native path makes the missing hold label" "$(<"$STUB/calls.log")" "api --method POST repos/o/r/labels -f name=needs-human"
   assert_contains "create-item on the native path creates with the hold label it made" "$(<"$STUB/calls.log")" "issue create -R o/r --title t --body b --label a --label needs-human"
-  rm -f "$STUB/field.json"
   OUT="$(GH_STUB_LABEL_MISSING=1 GH_STUB_LABEL_CREATE_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-human run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   rc=$?
   CALLS="$(<"$STUB/calls.log")"
@@ -365,9 +344,7 @@ EOF
   OUT="$(GH_STUB_LABEL_MISSING=1 GH_STUB_LABEL_CREATE_ERR='gh: Forbidden (HTTP 403)' GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-human run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   assert_eq "create-item that may not make the hold label still creates the item" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "create-item names the refused label write, not the later read" "$(<"$STUB/err")" "HTTP 403"
-  rm -f "$STUB/label-read"
   OUT="$(GH_STUB_LABEL_MISSING_ONCE=1 GH_STUB_LABEL_CREATE_ERR='gh: Validation Failed (HTTP 422)' GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-human run_create --title t --body b --labels a,needs-human --repo o/r)"
-  rm -f "$STUB/label-read"
   assert_eq "create-item creates the item when another create made the hold label first" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "create-item reads the hold label again after a refused label write" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/labels -f name=needs-human"$'\n'"api repos/o/r/labels/needs-human"
@@ -432,7 +409,6 @@ EOF
   assert_contains "create-item under status_trust that falls back to REST creates with the hold label" "$CALLS" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
   assert_not_contains "create-item under status_trust that falls back to REST keeps the hold label" "$CALLS" "--method DELETE"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-spec GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-spec --repo o/r 2>"$STUB/err")"
   rc=$?
   assert_eq "create-item exits 1 when it cannot read the hold label and the Work status write fails" "1" "$rc"
@@ -442,7 +418,6 @@ EOF
   for failing in gated needs-spec; do
     other=gated
     [[ "$failing" != gated ]] || other=needs-spec
-    rm -f "$STUB/calls.log"
     OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-spec GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' GH_STUB_ADD_LABEL_ERR_FOR="$failing" run_create --title t --body b --labels a,needs-spec --repo o/r 2>"$STUB/err")"
     rc=$?
     assert_eq "create-item exits 1 when the $failing label request fails after a failed Work status write" "1" "$rc"
@@ -488,12 +463,10 @@ EOF
   OUT="$(GH_STUB_CREATE_NUMBER='no number' run_create --title t --body b --labels a --repo o/r 2>"$STUB/err")"
   assert_eq "create-item exits 1 when the created issue number cannot be read" "1" "$?"
   assert_contains "create-item says not to create again after an unreadable created number" "$(<"$STUB/err")" "the item may exist, so do not retry the create"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=needs-spec run_create --title t --body b --labels gated,needs-spec --repo o/r)"
   assert_contains "create-item keeps a requested human-gated label on a held item" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=gated --jq .number"
   assert_not_contains "create-item removes no requested human-gated label" "$(<"$STUB/calls.log")" "--method DELETE"
-  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=ready GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,status:\ ready --repo o/r 2>/dev/null)"
   assert_eq "create-item exits 0 when a non-hold field write fails and the label fallback lands" "0" "$?"
   assert_not_contains "create-item adds no human-gated label when a non-hold field write fails" "$(<"$STUB/calls.log")" "labels[]=gated"
