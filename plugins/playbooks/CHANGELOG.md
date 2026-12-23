@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.43.5] - 2026-12-23
+
+### Fixed
+
+- The pre-compute reference no longer names the deleted compose gate: a worktree-isolated session runs a block that mixes a git command with other lines.
+
 ## [0.43.4] - 2026-12-23
 
 ### Removed
