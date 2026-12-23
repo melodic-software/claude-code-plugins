@@ -176,6 +176,16 @@ class VideoFiles(unittest.TestCase):
         halves = [shown[0][:40].mean(), shown[0][56:].mean()]
         self.assertGreater(abs(halves[0] - halves[1]), 200)
 
+    def test_a_transport_stream_keeps_its_size(self):
+        numpy, encoder, decoder = (
+            cast("Any", import_module(n)) for n in ("numpy", "render", "decode")
+        )
+        noise = numpy.random.default_rng(0).integers(0, 256, (48, 90, 3), numpy.uint8)
+        with tempfile.TemporaryDirectory() as tmp:
+            film = encoder.encode([noise] * 12, "mp4", FPS, Path(tmp) / "film.ts")
+            shapes = [frame[0].shape for frame in decoder.frames(film, None)]
+        self.assertEqual(shapes, [(48, 90, 3)] * 12)
+
 
 if __name__ == "__main__":
     unittest.main()

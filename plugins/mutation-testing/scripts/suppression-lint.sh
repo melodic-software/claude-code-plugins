@@ -159,12 +159,12 @@ parse_record() {
       if (substr(body, 1, 1) == "\t") { err("tab indentation is not YAML"); next }
 
       if (!found) {
-        if (cur_indent == 0 && body ~ /^suppressions:[ \t]*(\{\}[ \t]*)?([ \t]#.*)?$/) {
+        if (cur_indent == 0 && body ~ /^suppressions:[ \t]*(\{[ \t]*\}[ \t]*)?([ \t]#.*)?$/) {
           found = 1
-          if (body ~ /^suppressions:[ \t]*\{\}/) done = 1
+          if (body ~ /^suppressions:[ \t]*\{/) done = 1
         } else if (cur_indent == 0 && body ~ /^suppressions:/) {
-          printf "F%s%s\n", tab, "suppressions: is not a block mapping:  " body
-          found = done = 1
+          refused = body
+          if (body ~ /^suppressions:[ \t]*[{[]/) exit
         }
         next
       }
@@ -196,7 +196,11 @@ parse_record() {
       }
       scalar(body)
     }
-    END { close_entry() }
+    END {
+      close_entry()
+      if (!found && refused != "")
+        printf "F%s%s\n", tab, "suppressions: is not a block mapping:  " refused
+    }
   ' "$1"
 }
 

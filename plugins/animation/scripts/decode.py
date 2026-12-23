@@ -14,6 +14,7 @@ the gray modes every measure reads.
                        mode_peaks adds each mode's share of the frame so a caller can say so
 """
 
+import json
 import shutil
 import subprocess
 import sys
@@ -32,8 +33,8 @@ MID = 16
 TOOLS = ["ffmpeg", "ffprobe", "ffmpeg-version"]
 
 
-def _ffprobe(video, entries):
-    """ffprobe's csv output of one -show_entries selection over the first video stream."""
+def _ffprobe(video, entries, layout="csv=p=0"):
+    """ffprobe's output, csv by default, of one -show_entries selection over the first video stream."""
     ffprobe = shutil.which("ffprobe")
     if ffprobe is None:
         sys.exit("decode: ffprobe not found on PATH")
@@ -47,7 +48,7 @@ def _ffprobe(video, entries):
             "-show_entries",
             entries,
             "-of",
-            "csv=p=0",
+            layout,
             str(video),
         ],
         capture_output=True,
@@ -59,9 +60,10 @@ def _ffprobe(video, entries):
 def probe(video):
     prereq.require(TOOLS)
     entries = "stream=width,height:stream_side_data=rotation"
-    size = _ffprobe(video, entries).replace("\n", ",").split(",")
-    w, h, *turn = (round(float(x)) for x in size if x)
-    if turn and turn[0] % 180 == 90:
+    stream = json.loads(_ffprobe(video, entries, "json"))["streams"][0]
+    w, h = stream["width"], stream["height"]
+    sides = stream.get("side_data_list", [])
+    if any(s.get("rotation", 0) % 180 == 90 for s in sides):
         w, h = h, w
     pts = _ffprobe(video, "frame=pts_time")
     return w, h, [float(t) for t in pts.replace(",", " ").split()]
