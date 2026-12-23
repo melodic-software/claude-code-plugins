@@ -345,12 +345,12 @@ function clearNotice($: EngineInterface, st: State, kind?: Notice['kind']) {
   $.ui.invalidate('ui.render')
 }
 
-async function takeLines($: EngineInterface, st: State, cfg: Config, held: boolean): Promise<string[]> {
+async function takeLines($: EngineInterface, st: State, cfg: Config): Promise<string[]> {
   if (!cfg.lines) {
     consume(st)
     return []
   }
-  if (held) return []
+  if (await operatorHolds($, st, cfg)) return []
   const lines = dueLines(st, cfg)
   if ((st.restate || st.restateIfLoud) && (st.reading?.size ?? 0) === 0) return []
   consume(st)
@@ -393,7 +393,7 @@ async function flushToasts($: EngineInterface, st: State, cfg: Config, held?: bo
 
 async function deliver<T extends { context?: readonly string[] }>($: EngineInterface, st: State, cfg: Config, target: T): Promise<T> {
   const held = await operatorHolds($, st, cfg)
-  const lines = await takeLines($, st, cfg, held)
+  const lines = await takeLines($, st, cfg)
   await flushToasts($, st, cfg, held)
   return withLines($, target, lines)
 }

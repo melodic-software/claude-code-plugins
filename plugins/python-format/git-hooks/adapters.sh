@@ -50,7 +50,7 @@ pf__dir() {
   local f="$1"
   [[ "$f" == /* || "$f" == [A-Za-z]:[\\/]* ]] || f="$2/$f"
   [[ "$f" == */* ]] && f="${f%/*}"
-  PF_DIR="$f"
+  printf '%s' "$f"
 }
 
 pf__config_dir() {
@@ -83,9 +83,10 @@ pf__detail() {
 
 # shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 rt_adapter() {
-  pf__dir "$2" "$3"
-  pf__config_dir "$PF_DIR" "$3" || return 1
-  pf__ruff "$PF_DIR" "$3"
+  local dir
+  dir="$(pf__dir "$2" "$3")"
+  pf__config_dir "$dir" "$3" || return 1
+  pf__ruff "$dir" "$3"
   pf__detail "$PF_CONFIG_DIR" "$3"
   RT_ADAPTER=ruff RT_TOOL=ruff RT_DIR="$3" RT_INSTALL="$PF_INSTALL"
   # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
