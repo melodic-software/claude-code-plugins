@@ -339,12 +339,11 @@ withheld; three of five initial answers revised on evidence).
   review" about work that is plainly there.
 - **C16 ALREADY-PRESENT**: both suppression halves — repo standards override a conflicting baseline
   smell, and skip what tooling already enforces — are carried in one sentence at
-  `plugins/review/agents/code-reviewer.md`, corroborated in `quality-gate/context/criteria.md` and
-  `code-review/SKILL.md`. No change.
-- **CI code-review lane checks each closing issue's criteria** (corrected 2026-11-21; this line
-  said the lane stays quality-only): it reads every issue the PR closes and reports each acceptance
-  criterion the change misses, or meets with no test that could fail if it broke
-  (`plugins/review/skills/code-review/SKILL.md`, "Closing issue").
+  `plugins/review/agents/code-reviewer.md`, corroborated in `quality-gate/context/criteria.md`.
+  No change.
+- **CI checks each closing issue's criteria** (corrected 2026-12-22): the `spec-verify` stage of
+  `on-pull-request-review.yml` checks the acceptance criteria of every issue the PR closes, and
+  `/review:quality-gate spec` does so locally.
 - **Container close-out review split out** to #3027: its mechanism is broken
   four ways as originally specified (no seam verb yields a closing PR; "union of merge commits"
   is the empty set under this repo's squash-merge default; the integration-branch execution shape

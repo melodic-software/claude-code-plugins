@@ -12,8 +12,7 @@ This directory is the source of truth: `ecosystem.schema.json` (per-file schema)
 
 Before it, the same command truth was encoded independently in at least three places across this
 marketplace, in the `toolchain` plugin's `/toolchain:check` reference table, its `/toolchain:lint` reference table
-(already divergent from `/toolchain:check`'s), and the `review` `ecosystem-specialist` agent's inline
-defaults, with no consumer-declared source any of them could defer to. The concern is cross-plugin
+(already divergent from `/toolchain:check`'s), and a `review` agent's inline defaults (since retired), with no consumer-declared source any of them could defer to. The concern is cross-plugin
 by demonstrated fact, so the contract lives here in marketplace conventions (the same reasoning as
 `docs/contracts/hook-telemetry/`), not inside any one plugin.
 
@@ -241,8 +240,8 @@ requires:
 ## Consumers
 
 Execution consumers of the verb keys (`build-cmd`, `test-cmd`, `test-changed-cmd`, `check-cmd`, `lint-cmd`, `fix-cmd`,
-`code-fix-cmd`) live under "Why this contract exists" (`toolchain:check`, `toolchain:lint`, the
-`review` `ecosystem-specialist`). `verification:confirm` is an execution consumer only when the
+`code-fix-cmd`) live under "Why this contract exists" (`toolchain:check`, `toolchain:lint`).
+`verification:confirm` is an execution consumer only when the
 `toolchain` plugin is not enabled: it then runs the project's build, test and lint commands itself,
 taken from the project's `CLAUDE.md` and rules rather than the verb keys, and before each command
 reads that command's `requires` (and a gate's own `requires`) from `docs/conventions/ecosystems/`, applying

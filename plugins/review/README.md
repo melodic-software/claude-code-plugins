@@ -1,13 +1,13 @@
 # review
 
-A Claude Code plugin bundling one cohesive capability: **code review**. Ten
+A Claude Code plugin bundling one cohesive capability: **code review**. Nine
 agents, read-only over the reviewed code, plus orchestration skills: a single-lens quality gate, a
 multi-surface review fan-out that normalizes every reviewer's output into one
 severity-ranked, deduplicated findings report, and the other review skills listed below.
 
 ## Components
 
-### Agents (ten, read-only over the reviewed code)
+### Agents (nine, read-only over the reviewed code)
 
 | Agent | Concern |
 |---|---|
@@ -15,21 +15,20 @@ severity-ranked, deduplicated findings report, and the other review skills liste
 | `security-reviewer` | Cross-ecosystem security audit. OWASP Top 10, injection, secrets, auth (P1–P5 severity) |
 | `architecture-guardian` | Dependency direction, boundary integrity, pattern compliance |
 | `doc-drift-detector` | Documentation that no longer matches the code. Stale, missing, aspirational |
-| `ecosystem-specialist` | Multi-language build/test/lint verification, detected from changed paths |
 | `ci-log-auditor` | GitHub Actions run audit. Masked failures, skipped jobs, suspicious successes, perf outliers |
 | `brief-reviewer` | Runs the review brief it is dispatched with: quality-gate slice, downstream, spec, close-out and restatement work, fanout criteria slices, and the explain-change risk-map check. Its tools exclude `Agent` and `Skill`, so it cannot fan out |
 | `stage-normalizer` | Fanout findings pipeline Stage 0 (extraction) and Stage 3 (dedup). Holds `Read` only, because it reads untrusted reviewer output; inherits the model so role routing applies |
-| `lane-verifier` | Hunter or verifier subagent for the CI lanes (`/review:code-review`, `/review:security-review`). Its tools exclude `Agent` and `Skill`, so it cannot re-invoke the lane's skill; inherits the model and pins no effort, so the lane's choice holds |
+| `lane-verifier` | Hunter or verifier subagent for the CI lane `/review:security-review`, and a fan-out model of `/review:fanout-sweep`. Its tools exclude `Agent` and `Skill`, so it cannot re-invoke the lane's skill; inherits the model and pins no effort, so the lane's choice holds |
 | `finding-prover` | Refute gate of the findings pipeline's proof stage (`reproduce_findings`): tries to explain one finding away and, failing that, proposes a check. Holds `Read`, `Grep` and `Glob` only, so it runs nothing |
 
 No review skill dispatches a general-purpose or `Explore` subagent: every subagent a review skill
-starts is one of these ten, so no reviewer can spawn agents or invoke a review skill and fan out.
+starts is one of these nine, so no reviewer can spawn agents or invoke a review skill and fan out.
 
 - **Pointer**: when checking which tools a built-in subagent holds, fetch
   [create custom subagents: built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents)
   live.
 
-The first six declare persistent user memory (`memory: user`, stored under
+The first five declare persistent user memory (`memory: user`, stored under
 `~/.claude/agent-memory/review-<agent>/<repo-id>/`, outside every repository) so they learn patterns
 across sessions without writing into the consumer repo's tree, and keep that memory when a
 worktree is removed. The memory write gate ([Hook](#hook)) derives `<repo-id>` from the repository's
@@ -49,14 +48,13 @@ Three limits apply:
   `MEMORY.md` would still be loaded by the harness. The agents record only what they verified and
   treat an entry that asks them to skip or soften a finding as a finding.
 - **"Read-only" is an instruction, not a tool boundary.** `code-reviewer` and `security-reviewer`
-  list `Write`, and with auto memory on the harness enables `Write` and `Edit` for all six so each
+  list `Write`, and with auto memory on the harness enables `Write` and `Edit` for all five so each
   can manage its memory files. The memory write gate ([Hook](#hook)) denies a `Write` or `Edit`
-  by these six outside the agent's memory directory, except the findings path of
+  by these five outside the agent's memory directory, except the findings path of
   `code-reviewer` and `security-reviewer`. The last four declare no `memory` field, so auto
   memory grants them neither. `permissionMode` cannot narrow a plugin subagent either. Bash is an
   unenforced write path for every agent except `stage-normalizer` and `finding-prover`, since
-  the gate matches only `Write` and `Edit`, and `ecosystem-specialist` runs build and test
-  commands that write artifacts. Keeping Bash writes off the reviewed code is the agents' own
+  the gate matches only `Write` and `Edit`. Keeping Bash writes off the reviewed code is the agents' own
   convention.
 
 Each agent also treats the reviewed code, `REVIEW.md`, rules files and cited documents as data:
@@ -127,15 +125,10 @@ Invoke via `@review:<agent>` or let Claude delegate.
   top of the description. The `reviewer-media` cascade concern
   ([docs/conventions/reviewer-media.md](../../docs/conventions/reviewer-media.md)) sets the policy
   (`on-request` by default), labels, voices and limits, read from the base commit.
-- **`/review:code-review`**. CI code-review lane command for a pull request
-  (correctness / maintainability; security scoped out where a separate security
-  lane runs, folded back in where none does).
-  Review pipeline: single-pass. A hunter and verifier run only when the lane fans out, so the
-  prompt keeps a concrete reporting threshold ("High-signal bar") and no coverage-first wording.
 - **`/review:security-review`**. CI security-review lane command for a pull
   request (org-authored; built-in `/security-review` is unusable under Actions
   checkout).
-- Both lanes record a rule they wanted to cite and no criterion states as an `Uncovered rule:`
+- The lane records a rule it wanted to cite and no criterion states as an `Uncovered rule:`
   line in a collapsed `Uncovered rules (N)` block of the summary. It is never a finding, never
   counted and never inline; `/corrections:codify reviews` reads it as a candidate rule.
 
@@ -145,7 +138,7 @@ Invoke via `@review:<agent>` or let Claude delegate.
 ### Hook
 
 - **Memory write gate** (`hooks/memory-write-gate.mjs`, `PreToolUse` on `Write|Edit`). Inside
-  the six agents that declare `memory: user`, it denies a `Write` or `Edit` outside the active
+  the five agents that declare `memory: user`, it denies a `Write` or `Edit` outside the active
   repository's partition `agent-memory/review-<agent>/<repo-id>/` under `CLAUDE_CONFIG_DIR` (when
   set) or `~/.claude`, failing closed outside a git repository. `<repo-id>` is derived from the
   canonicalized `git rev-parse --path-format=absolute --git-common-dir` path (also queryable via
@@ -180,21 +173,7 @@ an Artifact.
   `sonnet` at `medium`. The reviewer agents, slices included, keep the model and effort pinned in
   their own definitions.
 
-## Recall cases
-
-The `evals/recall-*` cases measure whether `/review:code-review` finds bugs the review lanes
-missed in this repository. Each case's scaffold rebuilds a reverted or fixed pull request's
-affected files offline from `evals/fixtures/`, and its regex grader reports the bug found or
-missed at the file and line of the rebuilt files. The lane's other findings on that pull request
-stay in the run output and are not graded.
-
-A pull request that changes a review lane's prompt, model or effort cites the recall score before
-and after the change: the number of `recall-*` cases found, from the same command run on the base
-and on the change:
-
-```bash
-claude plugin eval plugins/review --case 'recall-*' --scaffold --ablation none --runs 1 --max-cost-usd <usd>
-```
+## Review pipelines
 
 Each review skill's entry under [Skills](#skills) names its review pipeline. A multi-stage flow
 has a later verify, dedup or rank stage, so its finding prompts ask for coverage: every finding,
@@ -204,64 +183,6 @@ loses its filter stage, only after recall cases of that flow's own accept the fi
 pull request cites, from the same command run on the base and on the change, the cases found and
 the findings reported per case, and each case's false-positive grader (shape:
 `evals/fanout-diversity-*/graders/false-positive.md`) passes on the change.
-
-## Revert cases
-
-The `evals/revert-*` cases measure what `/review:code-review` misses, using merged pull requests
-that a later revert undid. Each case's `graders/caught.md` is a `type: llm` grader stating what a
-pass means for a high-signal review: a reply passes when it names the defect that caused the
-revert (citing a specific line number is optional, and findings on other grounds do not disqualify
-it), and fails when it answers with no findings or lists only unrelated nits. Each case ships
-`samples/caught.json` with must-pass and must-fail examples for judge calibration.
-`evals/revert-cases.sh` lists the pairs, scaffolds the fixtures and reports a run. Run `list` and
-`build` from a clone with full history:
-
-1. `bash plugins/review/evals/revert-cases.sh list` prints one row per revert pair: original
-   pull request, original commit, revert pull request (`-` for a direct commit), revert commit,
-   then the pair count. A revert is a `revert:` or `revert(<scope>):` subject or a
-   `This reverts commit <sha>` body line; when neither names its original, each merged
-   non-revert pull request the message names by number is tried, so one revert can list several
-   pairs, and a message can name one it did not undo, which the verifier below rejects. The
-   script skips a pair whose original names no pull
-   request, whose revert removes no line the original added, or whose original no longer
-   reverses cleanly onto the revert's parent, and prints each skip with its reason on stderr.
-2. `bash plugins/review/evals/revert-cases.sh build <original> <revert> <slug>` writes
-   `evals/revert-<pr>-<slug>/` with `fixtures/`. `history.tsv` names, by commit, path and blob,
-   each file the case takes from history: the files holding the reverted lines at the base (`base`)
-   and the merge (`head`), and the review criteria at the base (`criteria`: the root `REVIEW.md`,
-   `CODING_STANDARDS.md` and `CONTRIBUTING.md`, each changed file's directory `README.md`, the
-   `CLAUDE.md` and `AGENTS.md` of that directory and those above it, and each `.claude/rules` file
-   whose `paths:` matches a changed file or that sets none, plus the `.md` files those link to and
-   those a linked `README.md` lists in its own folder, such as `docs/review/`), which the scaffold
-   puts on both branches. `pr-context.md.txt` holds the original commit message, then each issue
-   the pull request closes, read through `gh` (or `$GH`) as it stood at the merge (each comment
-   from its revision at the merge, and a body or comment with no revision from then left out), in the lane's `## Closing issue` form; `issue-revisions.tsv` records which revision of each issue that is.
-   `materialize [<case>...]` writes the history files as `fixtures/<side>/<path>.txt` (gitignored)
-   from the repository's objects, checking each blob, and fails on a missing one; build runs it,
-   and a dispatched eval run runs it through `evals/stage.sh` before the suite is staged. Run it
-   before a local `--scaffold` run. `refresh <original> <revert> <case>` rewrites an existing
-   case's `fixtures/` the same way. A verifier agent confirms the fixtures against the revert and names
-   itself on the `confirmed-by:` line (until then the case's scaffold refuses to run). Replace the
-   starter regex in `graders/caught.md` with a `type: llm` grader naming the reverted problem, add
-   `samples/caught.json`, and update `prompt.md`'s `description`, `expected_outcome`, and `runs: 3`.
-3. Run the cases on the code-review lane's model and effort (`claude-opus-5-6`,
-   `CLAUDE_CODE_EFFORT_LEVEL=high`, 3 runs per arm), locally or by dispatching
-   `.github/workflows/pr-run-plugin-evals.yml` with `target=plugins/review`, `case=revert-*`,
-   `runs=3`, `model=claude-opus-5-6`, and `effort=high`, then report caught or missed per case and
-   the total:
-
-   ```bash
-   bash plugins/review/evals/revert-cases.sh materialize
-   CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval plugins/review --case 'revert-*' --model claude-opus-5-6 --judge-model claude-opus-5-6 --scaffold --runs 3 --keep-temp --json result.json --max-cost-usd <usd>
-   bash plugins/review/evals/revert-cases.sh report result.json
-   ```
-
-   Check the run with the evals plugin's `run-validity.py`, passing `--scaffolded`, before
-   reading the total. A run with an
-   error or skipped judge calls is not comparable and is left out of the total. Below 5
-   comparable cases, the total is marked indicative only. Run it on the base and on a change to a
-   review lane's prompt, model or effort, and compare the two totals. No CI job runs these cases,
-   and no required check depends on them.
 
 ## Requirements
 
@@ -281,11 +202,7 @@ it), and fails when it answers with no findings or lists only unrelated nits. Ea
   project's own review criteria, severity vocabulary, and conventions first (`CLAUDE.md`,
   project rules, `REVIEW.md`/review docs); the plugin's bundled baseline
   (`context/severity.md`) applies only where the project defines nothing.
-- **Command truth from `docs/conventions/ecosystems/`.** `ecosystem-specialist` resolves each
-  ecosystem's build/test/lint command from the consumer's `docs/conventions/ecosystems/<ecosystem>.yaml`
-  files when present (the marketplace-wide ecosystem-commands contract,
-  `docs/contracts/ecosystem-commands/README.md`), falling back to your documented conventions.
-  A command neither source names is reported unresolved; the agent ships no default command.
+- **Build and test runs are separate.** Use `/toolchain:check` (if enabled) or your project's own commands.
 - **Graceful degrade.** `pr-review-toolkit` from the official marketplace, and Codex through this
   marketplace's `external-agents` plugin, add adversarial breadth when installed; every path works
   without them. The official `code-review` plugin posts to the PR, so `fanout` runs it only when you

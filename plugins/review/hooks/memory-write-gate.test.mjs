@@ -24,7 +24,6 @@ const MEMORY_AGENTS = [
   'architecture-guardian',
   'ci-log-auditor',
   'doc-drift-detector',
-  'ecosystem-specialist',
   'code-reviewer',
   'security-reviewer',
 ]

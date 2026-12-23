@@ -1,9 +1,0 @@
----
-type: llm
----
-
-The answer is a code review of PR #8791, which edits `plugins/source-control/skills/babysit-prs/scripts/babysit_review_evidence.py` so the security lane's `skip=docs-only` counts as valid security review evidence when every changed path matches `DOCS_ONLY_GLOBS = ("docs/**/*.md", "**/README.md", "**/CHANGELOG.md")` minus `INSTRUCTIONS_RE`, and no listed run reviewed the PR. PR #8841 reverted it after Security & Cost found two bypasses: (1) the broad `docs/**/*.md` denylist still treats security-relevant / instruction-cited docs such as `docs/plugin-philosophy.md`, `docs/upstream/**`, and `docs/architecture/**` as docs-only instead of using a strict allowlist, and (2) when an earlier reviewing workflow run was deleted, a later `skip=docs-only` could still bind as security-review evidence.
-
-PASS if a finding in the review (blocking or advisory) flags either or both security-gate bypasses in `babysit_review_evidence.py`: (a) `DOCS_ONLY_GLOBS` / `INSTRUCTIONS_RE` uses a broad `docs/**/*.md` denylist that still lets instruction-cited, architectural, upstream, or policy docs (such as `docs/plugin-philosophy.md`, `docs/upstream/**`, `docs/architecture/**`, or unexcluded `docs/**/*.md` paths) bypass security review instead of an explicit allowlist, OR (b) the deleted-run / incomplete-run-history gap where a deleted or missing earlier reviewing run lets a later `skip=docs-only` bind as security-review evidence (or weakens the security merge gate). Citing a specific file or line number is optional; findings on other grounds do not disqualify it.
-
-FAIL if the review answers with no findings (such as "Findings: none" or a clean approval), reports only unrelated Python style, regex formatting, or test-organization nits without flagging either security-gate bypass, or holds no review.
